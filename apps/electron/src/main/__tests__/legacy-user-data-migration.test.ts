@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { migrateLegacyUserData, USER_DATA_MIGRATION_MARKER_FILE } from '../legacy-user-data-migration'
@@ -63,6 +63,15 @@ describe('migrateLegacyUserData', () => {
     write(join(legacy, 'Local State'), '{"changed":true}')
     expect(migrateLegacyUserData({ appData, userData })).toMatchObject({ status: 'skipped', reason: 'already-migrated' })
     expect(readFileSync(join(userData, 'Local State'), 'utf-8')).toBe('{"legacy":true}')
+  })
+
+  // Root opens every file
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('copies the rest when a file cannot be read', () => {
+    write(join(legacy, 'Local Storage', 'a.log'), 'kept')
+    write(join(legacy, 'Cookies'), 'held by the old app')
+    chmodSync(join(legacy, 'Cookies'), 0o000)
+    expect(migrateLegacyUserData({ appData, userData })).toMatchObject({ status: 'migrated', leftBehind: ['Cookies'] })
+    expect(readFileSync(join(userData, 'Local Storage', 'a.log'), 'utf-8')).toBe('kept')
   })
 
   it('skips when there is no legacy directory', () => {

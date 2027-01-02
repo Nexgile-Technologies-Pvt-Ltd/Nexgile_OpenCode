@@ -15,6 +15,7 @@ import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { DANGER_REPORTS, newAsk, newDanger, PERSON_ASKS, PERSON_REQUESTS, askedForm, lookedRequest, newRequest } from './person-request-things.ts'
+import { newPromise, PROMISES } from './promise-things.ts'
 import { newSaidNo, SAID_NO, saidNoForm } from './said-no-things.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
 import { inviteOutside, openedBy } from './asked-outside.ts'
@@ -823,6 +824,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'person_asks.list': { who: ['operator', 'auditor'], status: 200, request: at(PERSON_ASKS) },
   'person_asks.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: await newAsk(program) }) },
   'person_asks.decide': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newAsk(program)}/state`, body: { state: 'none' } }) },
+  'promises.list': { who: ['operator', 'auditor'], status: 200, request: at(PROMISES) },
+  'promises.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: await newPromise(program) }) },
+  'promises.decide': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newPromise(program)}/state`, body: { state: 'none' } }) },
   'person_requests.list': { who: ['operator', 'auditor'], status: 200, request: at(PERSON_REQUESTS) },
   'person_requests.days': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/person-request-days?what=delete&laws=ccpa,gdpr&came=2026-12-01') },
   'person_requests.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: await newRequest(program) }) },
@@ -1041,6 +1045,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'a2a.delete_call_back': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/tasks/none/pushNotificationConfigs/one') },
   'a2a.long_card': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/extendedAgentCard') },
   'a2a.file': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/files/none') },
+  'night_rest.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/night-rest') },
   'working_time.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/working-time') },
   'work.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/work') },
   'conversations.agents': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/chat-agents') },
@@ -1109,6 +1114,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'events.tell': { who: ['operator', 'builder'], status: 200, request: async () => ({ path: '/api/v1/areas/finance/events', body: { event: 'payment-received', key: 'inv-1' } }) },
   'runs.in_trouble': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/in-trouble') },
   'runs.settle': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/runs/settled', body: { runs: [await failedTestRun(program)], reason: 'Mia has booked it by hand' } }) },
+  // nothing of this run waits for the morning. What they do with one that does is in night-rest.integration.ts
+  'runs.let_out': { who: ['operator', 'administrator'], keys: false, status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/let-out`, body: { step: 'book', reason: 'Somebody waits for it' } }) },
   'runs.retry_step': {
     who: ['operator'],
     keys: false,

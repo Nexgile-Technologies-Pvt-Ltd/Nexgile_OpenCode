@@ -158,12 +158,26 @@ describe('what a person may decide', () => {
   test('not their own, nor what an agent wrote for them, unless the organisation lets them: with the reason', () => {
     for (const [own, key] of [['author', 'ownAuthor'], ['agent', 'ownAgent']] as const) {
       const page = decide(mine({ me: { own } }))
-      expect(buttons(page)).toEqual({ approve: false, ask_for_changes: true, merge: true })
+      expect(buttons(page)).toEqual({ approve: false, ask_for_changes: own === 'agent', merge: true })
       expect(read(page)).toContain(words(`decide.${key}`))
       const allowed = decide(mine({ me: { own, mayApproveOwn: true } }))
       expect(buttons(allowed)).toMatchObject({ approve: true })
       expect(read(allowed)).not.toContain(words(`decide.${key}`))
     }
+  })
+  test('nobody asks for changes on their own where the Git host always refuses it, and it says so', () => {
+    for (const [provider, url, refuses] of [
+      ['github', 'https://github.com/acme/shop/pull/214', true], ['bitbucket', 'https://git.acme.test/projects/S/repos/shop/pull-requests/214', true],
+      ['bitbucket', 'https://bitbucket.org/acme/shop/pull-requests/214', false], ['gitlab', 'https://gitlab.com/acme/shop/-/merge_requests/214', false], ['azure_devops', 'https://dev.azure.com/acme/s/_git/shop/pullrequest/214', false],
+    ] as const) {
+      for (const mayApproveOwn of [false, true]) {
+        const page = decide(mine({ me: { own: 'author', mayApproveOwn } }), { page: { url, repository: { ...PAGE.repository, provider } } })
+        expect([url, buttons(page)]).toEqual([url, { approve: mayApproveOwn, ask_for_changes: !refuses, merge: true }])
+        expect([url, read(page).includes(words('decide.ownChanges', { host: 'GitHub' }))]).toEqual([url, refuses])
+      }
+    }
+    // what our program opened for them, the host takes as somebody else's
+    expect(read(decide(mine({ me: { own: 'agent' } })))).not.toContain(words('decide.ownChanges', { host: 'GitHub' }))
   })
   test('without an account only comments go, by our program, and it says how to get one', () => {
     for (const account of ['not_linked', 'ended', 'sso', 'no_sign_in', 'turned_off'] as const) {

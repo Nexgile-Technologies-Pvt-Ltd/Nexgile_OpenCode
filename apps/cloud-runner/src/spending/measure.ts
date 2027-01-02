@@ -14,6 +14,14 @@ export interface UsedTokens {
   output: number
   cacheRead: number
   cacheWrite: number
+  /** The part of `cacheWrite` that the provider keeps for an hour, and not for five minutes: it asks more for it. */
+  cacheWriteLong?: number
+  /** The speed at which the provider says it answered, where that has a price of its own: `priority`, `fast`, `flex`. */
+  speed?: string
+  /** What the provider itself says that the call cost, in dollars. OpenRouter does: who answered, and for how much, shows only then. */
+  saidUsd?: number
+  /** The model that answered, where the provider can send another one than was asked for (Anthropic). */
+  model?: string
   /** What the provider charges by the piece beside the tokens, in dollars: searches of the web that it made for the model. */
   searchUsd?: number
 }
@@ -41,14 +49,15 @@ export function tokensOf(usage: unknown): Partial<UsedTokens> | null {
   }
   // Amazon Bedrock's Converse
   if (has(usage, 'inputTokens', 'outputTokens')) {
-    return { input: count(usage.inputTokens), output: count(usage.outputTokens), cacheRead: count(usage.cacheReadInputTokens), cacheWrite: count(usage.cacheWriteInputTokens) }
+    const kept = Array.isArray(usage.cacheDetails) ? usage.cacheDetails.reduce((sum: number, one) => sum + (isObject(one) && one.ttl === '1h' ? count(one.inputTokens) : 0), 0) : 0
+    return { input: count(usage.inputTokens), output: count(usage.outputTokens), cacheRead: count(usage.cacheReadInputTokens), cacheWrite: count(usage.cacheWriteInputTokens), ...longWrite(kept) }
   }
   // Chat completions, and all that speak like it
   if (has(usage, 'prompt_tokens', 'completion_tokens')) {
     const details = isObject(usage.prompt_tokens_details) ? usage.prompt_tokens_details : {}
     const read = count(details.cached_tokens) || count(usage.prompt_cache_hit_tokens) || count(usage.cached_tokens)
     const write = count(details.cache_write_tokens)
-    return { input: Math.max(0, count(usage.prompt_tokens) - read - write), output: count(usage.completion_tokens), cacheRead: read, cacheWrite: write }
+    return { input: Math.max(0, count(usage.prompt_tokens) - read - write), output: count(usage.completion_tokens), cacheRead: read, cacheWrite: write, ...saidCost(usage) }
   }
   if (has(usage, 'input_tokens', 'output_tokens', 'cache_read_input_tokens')) {
     const output = typeof usage.output_tokens === 'number' ? { output: count(usage.output_tokens) } : {}
@@ -56,7 +65,8 @@ export function tokensOf(usage: unknown): Partial<UsedTokens> | null {
     if (isObject(usage.input_tokens_details) || typeof usage.total_tokens === 'number') {
       const details = isObject(usage.input_tokens_details) ? usage.input_tokens_details : {}
       const read = count(details.cached_tokens)
-      return { input: Math.max(0, count(usage.input_tokens) - read), output: count(usage.output_tokens), cacheRead: read, cacheWrite: 0 }
+      const write = count(details.cache_write_tokens)
+      return { input: Math.max(0, count(usage.input_tokens) - read - write), output: count(usage.output_tokens), cacheRead: read, cacheWrite: write, ...saidCost(usage) }
     }
     const tools = isObject(usage.server_tool_use) ? { searchUsd: count(usage.server_tool_use.web_search_requests) * SEARCH_USD } : {}
     return {
@@ -64,11 +74,38 @@ export function tokensOf(usage: unknown): Partial<UsedTokens> | null {
       ...(typeof usage.input_tokens === 'number' ? { input: count(usage.input_tokens) } : {}),
       ...(typeof usage.cache_read_input_tokens === 'number' ? { cacheRead: count(usage.cache_read_input_tokens) } : {}),
       ...(typeof usage.cache_creation_input_tokens === 'number' ? { cacheWrite: count(usage.cache_creation_input_tokens) } : {}),
+      ...(isObject(usage.cache_creation) ? longWrite(count(usage.cache_creation.ephemeral_1h_input_tokens)) : {}),
+      ...(usage.speed === 'fast' ? { speed: 'fast' } : {}),
       ...output,
       ...tools,
+      ...saidCost(usage),
     }
   }
   return null
+}
+
+const longWrite = (tokens: number): Partial<UsedTokens> => (tokens > 0 ? { cacheWriteLong: tokens } : {})
+
+/**
+ * What OpenRouter says that it charged (https://openrouter.ai/docs/use-cases/usage-accounting). With a key of the customer's own behind it, what that
+ * provider charges comes on top. Without the word `is_byok` it is somebody else's field, and nobody knows what it holds.
+ */
+function saidCost(usage: Json): Partial<UsedTokens> {
+  const usd = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null)
+  const cost = usd(usage.cost)
+  if (cost === null || typeof usage.is_byok !== 'boolean') return {}
+  if (!usage.is_byok) return { saidUsd: cost }
+  const details = isObject(usage.cost_details) ? usage.cost_details : {}
+  const [all, asked, written] = [usd(details.upstream_inference_cost), usd(details.upstream_inference_prompt_cost), usd(details.upstream_inference_completions_cost)]
+  const behind = all ?? (asked !== null && written !== null ? asked + written : null)
+  return behind === null ? {} : { saidUsd: cost + behind }
+}
+
+/** OpenAI says it beside the usage, Amazon in an object of its own. What is usual has no name here. */
+function speedIn(value: Json): Partial<UsedTokens> {
+  const answer = isObject(value.response) ? value.response : isObject(value.metadata) ? value.metadata : value
+  const said = answer.service_tier ?? (isObject(answer.serviceTier) ? answer.serviceTier.type : undefined)
+  return said === 'priority' || said === 'fast' || said === 'flex' ? { speed: said } : {}
 }
 
 /** The searches of an answer whose usage does not count them: OpenAI's are among what it wrote, Google's beside it. */
@@ -92,7 +129,7 @@ function usageIn(value: unknown): Partial<UsedTokens> | null {
   if (!isObject(value)) return null
   for (const place of [value.usage, value.usageMetadata, isObject(value.message) ? value.message.usage : undefined, isObject(value.response) ? (value.response.usage ?? value.response.usageMetadata) : undefined, isObject(value.metadata) ? value.metadata.usage : undefined]) {
     const tokens = tokensOf(place)
-    if (tokens) return { ...tokens, ...searchedIn(value) }
+    if (tokens) return { ...tokens, ...searchedIn(value), ...speedIn(value), ...(value.type === 'message_start' && isObject(value.message) && typeof value.message.model === 'string' ? { model: value.message.model } : {}) }
   }
   return null
 }

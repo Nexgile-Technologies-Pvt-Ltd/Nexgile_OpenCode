@@ -7,10 +7,10 @@ import { LLM_QUERY_CLEANUP_MS } from '@nexgile/shared/agent'
 import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { getActiveWorkspace, getLlmConnection, getUtilityModel, getWorkspaces, type LlmConnection } from '@nexgile/shared/config'
 import { getModelShortName } from '@nexgile/shared/config/models'
-import { modelPricesOf, priceBilledTokens } from '@nexgile/shared/config/profile-settings'
 import { getRuntimeManagedSettings } from '@nexgile/shared/managed-settings/runtime'
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
+import { answerCostUsd } from '../../sessions/session-manager/answer-cost'
 import { buildBackendHostRuntimeContext } from '../../sessions/session-manager/runtime'
 import type { AgentInstance } from '../../sessions/session-manager/managed-session'
 import { typingAgent } from './agent-name'
@@ -122,9 +122,7 @@ export function createCompletionModels(options: { idleMs?: number; nameOf?: (per
           // The program that asks gives up earlier than the host by this much
           { signal: request.signal, timeoutMs: request.timeoutMs + LLM_QUERY_CLEANUP_MS },
         )
-        const prices = modelPricesOf(getLlmConnection(request.model.connection), model)
-        const costUsd = prices ? priceBilledTokens({ input: result.inputTokens ?? 0, output: result.outputTokens ?? 0, cacheRead: 0, cacheWrite: 0 }, prices) : result.costUsd ?? 0
-        return { text: result.text, costUsd }
+        return { text: result.text, costUsd: answerCostUsd(result, getLlmConnection(request.model.connection), model) }
       } finally {
         if (--one.asked === 0 && waiting.get(key) === one) one.timer = setTimeout(() => end(key), options.idleMs ?? IDLE_MS)
       }

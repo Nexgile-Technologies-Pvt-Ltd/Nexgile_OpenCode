@@ -53,6 +53,10 @@ export interface DecideProps {
   titleId: string
 }
 
+/** GitHub and Bitbucket Data Center take no decision at all from whoever opened a pull request. The others take "ask for changes". */
+const hostRefusesOwnChanges = ({ repository: { provider }, url }: Pick<PullRequestPageAnswer, 'repository' | 'url'>): boolean =>
+  provider === 'github' || (provider === 'bitbucket' && !/^https:\/\/bitbucket\.org\//.test(url))
+
 export function Decide({ client, at, store, own, page, head, host, places, ways, stray, mustBeFixed, name, startRepair, onChanged, onGo, fieldId, titleId }: DecideProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
@@ -78,6 +82,7 @@ export function Decide({ client, at, store, own, page, head, host, places, ways,
   const isOld = page.head !== head
   const ready = comments.filter((text) => text.body.trim() !== '' || text.stored !== null)
   const refusesOwn = me.own !== null && !me.mayApproveOwn
+  const refusesChanges = me.own === 'author' && hostRefusesOwnChanges(page)
   const decide = (decision: PullRequestDecision) => {
     setSays(null)
     if (decision !== 'approve' && ready.length === 0 && review.body.trim() === '') {
@@ -138,7 +143,7 @@ export function Decide({ client, at, store, own, page, head, host, places, ways,
       {may.comment && !isLocked && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isOpen && press('approve', t('web.pullRequests.decide.approve'), isLinked && may.approve && !refusesOwn && !isOld)}
-          {isOpen && press('ask_for_changes', t('web.pullRequests.decide.changes'), isLinked && !isOld)}
+          {isOpen && press('ask_for_changes', t('web.pullRequests.decide.changes'), isLinked && !refusesChanges && !isOld)}
           {isOpen && may.merge && <SecondaryButton className={button} disabled={busy || !isLinked || isOld || !ways?.length} aria-expanded={isMerging} aria-describedby={`${id}-note`} onClick={() => setMerging(!isMerging)} data-merge="">{t('web.pullRequests.decide.merge')}</SecondaryButton>}
           {(ready.length > 0 || review.body.trim() !== '') && press('comment', t('web.pullRequests.decide.onlyComments'), !isOld)}
         </div>
@@ -148,7 +153,7 @@ export function Decide({ client, at, store, own, page, head, host, places, ways,
       {refusal && !refusal.silent && <p role="alert" className="text-label-sm wrap-anywhere text-destructive" data-send-refused={refusal.reason ?? ''}>{t(refusal.key, refusal.values)}</p>}
       <div id={`${id}-note`} className="flex min-w-0 flex-col gap-1 text-label-sm wrap-anywhere text-secondary" data-decide-note="">
         {!may.comment && <p>{t('web.pullRequests.decide.onlyRead')}</p>}
-        {may.comment && isLinked && <p data-as="">{t('web.pullRequests.decide.as', { login: nameOf(me.login ?? ''), host })}{isOpen && refusesOwn && <> {t(me.own === 'agent' ? 'web.pullRequests.decide.ownAgent' : 'web.pullRequests.decide.ownAuthor')}</>}{isOpen && !refusesOwn && !may.approve && <> {t('web.pullRequests.decide.noApprove')}</>}</p>}
+        {may.comment && isLinked && <p data-as="">{t('web.pullRequests.decide.as', { login: nameOf(me.login ?? ''), host })}{isOpen && refusesOwn && <> {t(me.own === 'agent' ? 'web.pullRequests.decide.ownAgent' : 'web.pullRequests.decide.ownAuthor')}</>}{isOpen && !refusesOwn && !may.approve && <> {t('web.pullRequests.decide.noApprove')}</>}{isOpen && refusesChanges && <> {t('web.pullRequests.decide.ownChanges', { host })}</>}</p>}
         {may.comment && !isLinked && me.account !== 'linked' && (
           <p data-account={me.account}>
             {t(ACCOUNT_KEYS[me.account], { host })} {t('web.pullRequests.decide.byProgram')}

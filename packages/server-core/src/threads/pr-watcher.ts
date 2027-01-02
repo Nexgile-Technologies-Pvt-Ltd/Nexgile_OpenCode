@@ -558,7 +558,7 @@ export class ThreadPrWatcher {
     let method: ThreadMergeMethod
     try {
       if (may === 'no') noteRefusedWork({ by: 'right', what: 'merge', ...(thread.sessionId && { sessionId: thread.sessionId }), ...(thread.pr?.mergeWhenReadyBy && { from: [`person:${thread.pr.mergeWhenReadyBy}`] }) })
-      if (may === 'no') throw new Error('Whoever turned on Merge when ready does not have the right to merge here.')
+      if (may === 'no') throw new Error('Whoever turned on Merge when ready does not have the right to merge here, or has left. Somebody who may merge can turn it on again.')
       // CTL-6: a set of rules that came after somebody turned it on
       const refused = mayNotMergeItself([...threadFrom(thread), ...(thread.pr?.mergeWhenReadyBy ? [`person:${thread.pr.mergeWhenReadyBy}`] : [])])
       if (refused) throw new Error(refused)

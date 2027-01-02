@@ -846,7 +846,9 @@
       "unread": [74,"list .Approval.Unread"],
       "elsewhere": [75,".Approval.Elsewhere"],
       "one_of": [76,"list .Approval.OneOf"],
-      "danger": [77,"list .Approval.Danger"]
+      "not_now": [77,".Approval.NotNow"],
+      "papers": [78,".Approval.Papers"],
+      "danger": [79,"list .Approval.Danger"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -962,7 +964,8 @@
       "id": [1,"string"],
       "name": [2,"string"],
       "found": [3,"list .Approval.InFile.Found"],
-      "is_unread": [4,"bool"]
+      "is_unread": [4,"bool"],
+      "beside": [5,"list .Approval.InFile.Beside"]
     },
     "Approval.InFile.Found": {
       "kind": [1,"string"],
@@ -1652,6 +1655,30 @@
     },
     "Approval.OneOf.Other.PutsList": {
       "items": [1,"list .Approval.OneOf.Other.Put"]
+    },
+    "Approval.NotNow": {
+      "until": [1,"string"],
+      "because": [2,"string"],
+      "zone": [3,"string"],
+      "zones": [4,"int64"],
+      "reaches": [5,"string"]
+    },
+    "Approval.InFile.Beside": {
+      "what": [1,"string"],
+      "count": [2,"int64"],
+      "names": [3,"list string"],
+      "inside": [4,"string"]
+    },
+    "Approval.Papers": {
+      "file": [1,"string"],
+      "documents": [2,"int64"],
+      "is_mixed": [3,"bool"],
+      "parts": [4,"list .Approval.Papers.Part"]
+    },
+    "Approval.Papers.Part": {
+      "from_where": [1,"int64"],
+      "to": [2,"int64"],
+      "fields": [3,"Value"]
     },
     "Approval.Danger": {
       "id": [1,"string"],

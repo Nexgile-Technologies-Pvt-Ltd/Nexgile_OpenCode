@@ -148,6 +148,20 @@ export class SaidAmounts {
     return (await this.inCase(scope, [])).texts
   }
 
+  /**
+   * What the case began with, as it came, and what people have said since, without what systems have answered or an agent has said. For who may know what: a
+   * person who names somebody else's address has it.
+   */
+  async byOthers(scope: RunScope): Promise<{ began: Json[]; said: string[] }> {
+    const began: Json[] = []
+    const said: string[] = []
+    for await (const { by, texts, value } of this.said(scope, [])) {
+      if (by === 'others' && value !== undefined) began.push(value)
+      else if (by === 'person' || by === 'answer' || by === 'others') said.push(...texts.filter((text) => text !== ''))
+    }
+    return { began, said }
+  }
+
   /** What is quickly read comes first. */
   private async *said(scope: RunScope, observationIds: readonly string[]): AsyncGenerator<Said> {
     const { store, keys, observations, files } = this.parts

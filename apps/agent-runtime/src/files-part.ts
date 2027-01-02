@@ -4,7 +4,7 @@ import { createDocumentReader, createPrinter, type DocumentReader, PrintedFiles,
 import { AreaFiles } from '@nexgile/agent-runtime/area-files'
 import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
-import { type ContentChecksOptions, keepsFromModels, rulesForFiles, type RulesForFiles } from '@nexgile/agent-runtime/content-checks'
+import { type ContentChecksOptions, type ContentPolicy, keepsFromModels, rulesForFiles, type RulesForFiles } from '@nexgile/agent-runtime/content-checks'
 import { type Clock, type ContentOf, type ContentPlace, type DurableEngine, LinkedRefused, type LinkedSystems, type RunScope } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, type FilesOptions, type LinksOfAreas, ScannerAway, USUAL_FILE_RULES, USUAL_MOST_OF_AN_AREA } from '@nexgile/agent-runtime/files'
 import { MOST_PICTURES, MOST_PICTURES_OF_LARGE, type ShownToModels } from '@nexgile/agent-runtime/people'
@@ -76,6 +76,8 @@ export type FileDesk = Files & {
   shownToModels(of: ContentOf): Promise<ShownToModels>
   /** What the rules of the area, of the package and of the company do to a file that goes to a system. */
   rulesForSystems(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<RulesForFiles>
+  /** What they say to one that goes to somebody outside with something in it that stands on none of its pages. */
+  rulesForOutside(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<ContentPolicy['filesToOutside']>
 }
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
@@ -135,6 +137,7 @@ export function createFiles({ settings, areaSettings, engine, store, record, clo
     shower: createPageShower(),
     office,
     rulesForSystems: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => (companyLooks(areaId, 'to_system') ? 'holds_back' : rulesForFiles(await policyOf(areaId, { areaId, caseId, about: { run: runId } }))),
+    rulesForOutside: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => (await policyOf(areaId, { areaId, caseId, about: { run: runId } })).filesToOutside,
     papers,
     openedOf,
     waits: new PageWaits({ store, clock, engine, pages: pagesRead, papers, opened: openedOf, onError: (area, file, error) => log.warn('pages_not_read_now', { area, file, ...errorWords(error) }) }),

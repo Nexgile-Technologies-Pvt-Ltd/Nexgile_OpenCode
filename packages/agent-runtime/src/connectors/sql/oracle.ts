@@ -5,7 +5,8 @@
  * a person wrote also stands inside of ours, where only a query can stand.
  */
 import { ConnectionLost, ORACLE_FORMS, ORACLE_TIMEOUT, oracleCode, oracleConnectText, oracleFailure, rightsOf, SqlFailed } from '@nexgile/agent-ontology/from-sql'
-import type { Connection, FetchTypeResponse, Metadata as MetadataOf } from 'oracledb'
+import { KEPT_IN_ORACLE, lostInOracle } from '@nexgile/agent-ontology/questions'
+import type { BindParameters, Connection, FetchTypeResponse, Metadata as MetadataOf } from 'oracledb'
 import { MAX_ANSWER_BYTES, MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
 import { ifGoneBefore, ownCertificateFailure, SqlFailure } from './failure.ts'
 import { shortest } from './fit.ts'
@@ -84,6 +85,8 @@ export const oracleDialect = (isUnicode: boolean): Dialect => {
       }
     },
     number,
+    // in the signs of a keyboard, so that none of them gets lost on the way
+    ...(!isUnicode && { list: (items, place) => place(JSON.stringify(items).replace(/[^\0-\x7f]/g, (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`)) }),
     flag: (value, place) => `to_number(${place(value ? '1' : '0')})`,
     compared(column, name, sign, text, place) {
       // for Oracle a text without a letter is no value at all
@@ -204,9 +207,15 @@ class OracleSession implements Session {
     private readonly connection: Connection,
     /** The database is a copy, and gets its changes from another one. */
     private readonly isCopy: boolean,
-    isUnicode: boolean,
+    private readonly isUnicode: boolean,
   ) {
     this.dialect = oracleDialect(isUnicode)
+  }
+
+  /** Which of these texts have a letter that the database would lose. In Unicode that is none. */
+  private readonly lost = lostInOracle(async (signs) => (await this.connection.execute<[string]>(KEPT_IN_ORACLE, [signs])).rows![0]![0])
+  private async whatIsLost(values: readonly unknown[]): Promise<(value: unknown) => boolean> {
+    return this.isUnicode ? () => false : await this.lost(values)
   }
 
   static async of(settings: Settings, driver: Driver, connection: Connection): Promise<OracleSession> {
@@ -365,7 +374,9 @@ class OracleSession implements Session {
 
   /** The query stands inside of ours, which writes each value as the text that we want. Nothing but a query can stand there. */
   private async queryRead(question: Extract<Question, { kind: 'query' }>, limit: number): Promise<{ made: Made; described: Described[]; columns: Column[] }> {
-    const { text, values } = queryText(this.dialect, question)
+    const { text, values: given } = queryText(this.dialect, question)
+    const isLostHere = await this.whatIsLost(given.map((value) => value.text))
+    const values = given.map((value) => (value.as === undefined && isLostHere(value.text) ? { ...value, as: 'nvarchar' } : value))
     const inside = `(\n${text}\n) q`
     const described = (await this.columnsOf(`select * from ${inside}`)).map((column) => describedFrom(column, column.name))
     // the text of an expression is its name there, when it has none
@@ -411,7 +422,9 @@ class OracleSession implements Session {
   }
 
   private async rows(text: string, values: ReadonlyArray<string | number | null>): Promise<Array<Record<string, unknown>>> {
-    const { rows } = await this.connection.execute<Record<string, unknown>>(text, [...values], { outFormat: this.driver.OUT_FORMAT_OBJECT, maxRows: 0, fetchArraySize: 500, fetchTypeHandler: this.fetched })
+    const isLostHere = await this.whatIsLost(values)
+    const beside = values.map((value) => (isLostHere(value) ? { val: value, type: this.driver.DB_TYPE_NVARCHAR } : value))
+    const { rows } = await this.connection.execute<Record<string, unknown>>(text, beside as BindParameters, { outFormat: this.driver.OUT_FORMAT_OBJECT, maxRows: 0, fetchArraySize: 500, fetchTypeHandler: this.fetched })
     return rows ?? []
   }
 

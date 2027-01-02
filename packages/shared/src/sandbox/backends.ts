@@ -420,9 +420,6 @@ export function buildSandboxPlan(input: SandboxPlanInput, resolvePath?: (path: s
     // Apple's compilers keep what they made of the system's headers in a folder of the user that TMPDIR does not move (/var/folders/…/C). It is closed here, and without it nothing in Swift builds
     const env: Record<string, string> = {
       TMPDIR: input.tmpDir, CLANG_MODULE_CACHE_PATH: posix.join(input.tmpDir, 'clang-modules'),
-      // `git`, `make` and `python3` of macOS look up where Xcode has the real one, and say an error each time that they cannot keep the answer in the same place. That stays
-      // closed: whoever writes there decides what these names start for everybody of the account
-      xcrun_nocache: '1',
       NEXGILE_SANDBOX: 'sandbox-exec', NEXGILE_SANDBOX_NETWORK: input.network,
     };
     if (input.network === 'limited' && input.egress?.kind === 'tcp') Object.assign(env, proxyEnv(`http://127.0.0.1:${input.egress.port}`));

@@ -72,7 +72,7 @@ function numberAt(text: string, every: boolean): { key: string; rest: string } |
 const after = (rest: string): string => rest.replace(/^[\s:.,;)\]*_`–—-]+/, '');
 
 const cellsOf = (row: string): string[] => row.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map(plain);
-const isRule = (row: string): boolean => /^\s*\|?\s*:?-{2,}/.test(row) && /^[\s|:-]+$/.test(row);
+const isRule = (row: string): boolean => /^\s*(?:\|\s*)?:?-{2,}/.test(row) && /^[\s|:-]+$/.test(row);
 
 function fromRow(columns: readonly string[], cells: readonly string[], section: string | null, every: boolean): ChangeRequest | null {
   const at = cells.findIndex((c) => c.length <= 40 && numberAt(c, every) !== null);

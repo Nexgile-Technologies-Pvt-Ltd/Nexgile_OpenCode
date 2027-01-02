@@ -119,7 +119,7 @@ export function threadsOf(page: Page, route: string) {
 }
 
 /** One call of the app's own API for a thread of the workstream, by its title; the message of its refusal where it is refused. */
-export async function onThread(page: Page, route: string, title: string, call: 'sendToThread' | 'refreshPr' | 'stackAction' | 'prAction', ...args: unknown[]): Promise<string> {
+export async function onThread(page: Page, route: string, title: string, call: 'sendToThread' | 'refreshPr' | 'stackAction' | 'prAction' | 'setPrSwitch', ...args: unknown[]): Promise<string> {
   const thread = (await threadsOf(page, route)).find(one => one.title === title)
   if (!thread) throw new Error(`no thread ${title}`)
   return page.evaluate(async ({ slug, id, name, rest }) => {

@@ -117,6 +117,14 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 Three customers are called Anna Miller, and the action names one of them. When nothing in the case says that it is this one, the agent hears that first and can look further or ask. When it stays with it, a person decides, sees all of them side by side and can give the agent the right one, also where the package asks nobody. What decides which one is meant, and what is not seen, stands in [one of several](one-of-several.md).
 
+## Something of another customer in a letter
+
+The letter goes to Anna, and the account in it is Ben's: the agent has looked at five orders and has taken a line of the wrong one. It hears that before its letter goes out. What it sends again all the same, and what a step of the workflow sends with its words in it, a person reads first, with whose it is. What is found, and what is not, stands in [something of another customer in a letter](of-somebody-else.md).
+
+## Values out of two documents of one scan
+
+Five invoices lie in one scan, and the agent takes the amount of one and the account of the next. It hears that first. What it asks for again all the same, a person decides, also where the package asks nobody, and reads which value stands on which page. When all of it stands in one of the documents, the page says above the file on which page. How the Runtime finds the documents, and what it does not see, stands in [several documents in one scan](files.md#several-documents-in-one-scan). For a program, it is `papers` of `GET /approvals/{approval}`.
+
 ## What a system asks for by itself
 
 Some changes wait for a person, also where the package asks for no approval: a post that everybody can see, a mail to many people, something that is gone for good. The [description of the ready connection](ready-connections.md#a-person-says-yes-first) says which ones and why, and the page of the approval tells the reason. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked. An administrator can write actions that need no yes in this area into the settings of the connection (`asks_nobody`). Whoever takes something back has decided it themselves, so nobody else is asked for that reason.
@@ -124,6 +132,8 @@ Some changes wait for a person, also where the package asks for no approval: a p
 ## Somebody has said no
 
 Whoever does not want that a program decides about them stands in the [list of the area](said-no.md). Each action about them then waits for a yes, also one that the agent otherwise does by itself. The page says so, with the number of the entry.
+
+A [file that says more than its pages show](more-than-its-pages.md), such as one with changes that nobody has accepted or with a hidden sheet, goes to somebody outside only with a yes. The page names each file and what is in it.
 
 Whoever has had [many messages from agents](messages-to-one.md) within 24 hours gets the next one only with a yes, where the rules of the area or of the organization say so. The page says how many they were, and from which packages.
 
@@ -413,6 +423,8 @@ areas:
 
 The page of an approval and of a question says "Only working days count" beside the time until which somebody can answer.
 
+This is about your own people. From when until when agents may write to the telephones of others is [another rule](night-rest.md).
+
 ### When somebody is away
 
 Whoever goes on holiday opens the [inbox](console.md#inbox), presses **I am away…** and chooses the last day. For somebody who is ill and cannot say it, an administrator does it on the page [People and keys](console.md#people-and-keys), for their area. Nobody is asked why.
@@ -461,6 +473,7 @@ Where the page shows [what would come of it](#what-would-come-of-it), such as a 
 - **It can be stopped until then.** Everybody who may decide the approval can still say no, with a reason. Whoever has said yes can also name another time, or send it at once. After its time neither is possible.
 - **It is looked at once more at its time.** The system is asked again what would come of it. When that is something else by now, such as another name of the account or another picture, the yes does not fit any more, and people are asked anew with what is different. When what it is about is gone, the step fails and nothing is written.
 - **Whoever said yes must be allowed to decide at that time too.** When they have lost the role or their account is closed, somebody is asked anew.
+- **Not at night.** When the area lets [nothing go out at that hour](night-rest.md), it goes out in the morning after it, and the yes holds until then.
 - **An hour late is too late.** When no program ran at its time, or a stop held everything back, it still goes out within one hour. After that somebody is asked anew: a greeting for the morning is wrong in the evening.
 - **The latest time** is the end of the step or of the workflow, the time until which the system takes it (Instagram takes an answer for 24 hours), or 90 days, whichever comes first (`latest`). A yes is for now alone where the action has nothing to show, where something is taken back, in a test, and where another program than a run waits for the answer, such as one that calls over MCP.
 - **Where two people are needed**, each names a time or none, and it goes out at the later one.

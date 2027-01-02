@@ -3,7 +3,7 @@ declare module '@xmldom/xmldom/lib/index.js' {
   type XmlNode = import('./xml.ts').XmlNode
   type XmlDocument = import('./xml.ts').XmlDocument
   export class DOMParser {
-    constructor(options: { errorHandler: { warning: () => void; error: () => void; fatalError: (message: string) => never } })
+    constructor(options: { errorHandler: { warning: () => void; error: (message: unknown) => void; fatalError: (message: string) => never } })
     parseFromString(text: string, type: string): XmlDocument | undefined
   }
   export class XMLSerializer {

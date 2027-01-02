@@ -15,7 +15,9 @@ import { withoutUnseen } from '@nexgile/file-readers/unseen-words'
 import { WholeText } from '@nexgile/file-readers/whole'
 import { chartsWithoutNumbers } from '@nexgile/file-readers/office-charts'
 import { ZipParts } from '@nexgile/file-readers/zip-parts'
+import type { BesidePages } from '../../contracts/index.ts'
 import { countPdf } from '../pdf.ts'
+import { besideOf } from './beside.ts'
 import { type OwnDays, ownDays, timeIn, timeOfMail } from './own-days.ts'
 import type { Paper } from './papers.ts'
 import { hasSigns, plainText } from './plain-text.ts'
@@ -28,11 +30,13 @@ const MOST_PDF_MS = 45_000
 
 /** What a list and the record say about a file. It holds numbers, and no word of the file. */
 export interface AboutFile {
-  holds: Holds & { pages?: number }
+  holds: Holds & { pages?: number; /** Papers, one behind the other, in the scan of a pile. */ documents?: number }
   noticed: Array<Pick<Noticed, 'code' | 'count'>>
 }
 export type WholeFile = ReadFile & {
   about: AboutFile
+  /** What goes along in it and stands on none of its pages. Left out: nobody knows, such as of a file that did not open. */
+  beside?: BesidePages[]
   /** When it says itself that it was made and changed. */
   days?: OwnDays
   /** Of an archive, and of an email or a PDF with files: how many of the parts belong to which file, in their order. The email or the PDF itself has no name. */
@@ -43,14 +47,14 @@ export type WholeFile = ReadFile & {
 
 /** The files on an email are read one by one (`look-inside.ts`), so the email leaves none out but an empty one. So are those of a PDF. */
 const READ_BESIDE = { typeOf: () => 'file', max: Infinity }
-const NOTHING: AboutFile = { holds: {}, noticed: [] }
-const not = (why: Parameters<typeof unreadable>[0]): WholeFile => ({ ...unreadable(why), about: NOTHING })
+export const NOTHING_ABOUT: AboutFile = { holds: {}, noticed: [] }
+const not = (why: Parameters<typeof unreadable>[0]): WholeFile => ({ ...unreadable(why), about: NOTHING_ABOUT })
 
 export async function readWhole(file: FileBytes, type: ReadableContentType, cutting?: Cutting): Promise<WholeFile> {
   if (type === 'application/pdf') {
     const { read, pages, pictures, noticed: onTop, files, days } = await countPdf(file, { mostMs: MOST_PDF_MS })
     const noticed: Noticed[] = pictures.length > 0 ? [...onTop, { code: 'pictures', count: pictures.length, places: [...new Set(pictures)].map((page) => `page ${page}`) }] : onTop
-    return { ...told(read, noticed, { ...(pages > 0 && { pages }), ...(files.length > 0 && { files: files.length }) }, cutting), ...withDays(days) }
+    return { ...told(read, noticed, { ...(pages > 0 && { pages }), ...(files.length > 0 && { files: files.length }) }, cutting), beside: besideOf(type, noticed, {}), ...withDays(days) }
   }
   let opened: OpenFile
   let modern: Awaited<ReturnType<typeof readableFile>>
@@ -65,17 +69,19 @@ export async function readWhole(file: FileBytes, type: ReadableContentType, cutt
   }
   const whole = new WholeText()
   const holds: Holds = {}
+  const seenAnyway: string[] = []
   for await (const part of opened.parts(1)) {
     // a part of a Word file that cannot be read: a contract with a chapter missing is no contract
     if (part === null) return not('damaged')
     whole.add(part)
     Object.assign(holds, part.holds)
+    seenAnyway.push(...(part.seenAnyway ?? []))
   }
   const { text, places } = withoutUnseen(whole.markdown)
   const charts = isOfficeType(modern.contentType) ? chartsIn(modern.bytes) : 0
   const inPage = type === 'text/html' ? picturesInPage(wholeOf(file)) : 0
   const noticed: Noticed[] = [...whole.notes, ...(charts > 0 ? [{ code: 'charts' as const, count: charts, places: [] }] : []), ...(places > 0 ? [{ code: 'unseen' as const, count: places, places: [] }] : []), ...(inPage > 0 ? [{ code: 'pictures' as const, count: inPage, places: [] }] : [])]
-  return { ...told(blocksOf(text, modern.contentType), noticed, holds, cutting), ...withDays(daysOf(modern, whole.markdown)) }
+  return { ...told(blocksOf(text, modern.contentType), noticed, holds, cutting), beside: besideOf(modern.contentType, noticed, holds, seenAnyway), ...withDays(daysOf(modern, whole.markdown)) }
 }
 
 function daysOf({ bytes, contentType }: { bytes: FileBytes; contentType: string }, markdown: string): OwnDays {

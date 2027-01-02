@@ -4,7 +4,7 @@ import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
 import type { Danger } from '@nexgile/agent-spec/danger'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
-import type { DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
+import type { DataSchema, DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import type {
   ActionGateway,
@@ -21,6 +21,7 @@ import type {
   ModelClient, ModelRequest,
   ModelFailure,
   ModelMessage,
+  OutOfPapers,
   Questions,
   RunRecord,
   RunScope,
@@ -37,6 +38,7 @@ import type { AsksOther } from './other-helper.ts'
 import type { Places } from './places.ts'
 import type { CaseFiles, InputFile } from './input-files.ts'
 import type { CasePictures } from './pictures.ts'
+import type { PromisedInWork } from '../promises/told.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
 import type { RulesInUse, RunTime, StepRule } from './own-tools.ts'
@@ -283,6 +285,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   fit?: FitRules
   /** What somebody asks about their own data in what the agent works on, and people of the company have it before them (`../person-requests/asks.ts`). Left out: nothing. */
   ownData?: readonly OwnDataAsk[]
+  /** What was promised before in the matter that the agent works on, and nothing was done since (`../promises`). Left out: nothing. */
+  promised?: PromisedInWork
   /** What says that somebody was hurt, or can be, in what the agent works on, and people of the company look after it (`../danger/reports.ts`). Left out: nothing. */
   danger?: readonly Danger[]
   /** It was looked at before, and only this part of it is for the agent. */
@@ -373,6 +377,18 @@ export interface StepEnds {
   during<T>(call: () => Promise<T>): Promise<T>
 }
 
+/** Finds the papers of a scan in which the values of an action or of an answer stand (#2215). */
+export interface PapersOfValues {
+  /**
+   * `piles`: files of the case in which several papers lie one behind the other. `value`: with its true values. Null: none of them stands in one of these files.
+   *
+   * - Repeat: the same, as long as nobody has corrected a word that was read from a picture.
+   * - Restart: it is looked up again.
+   * - Cancel: it ends by itself, after the files are read.
+   */
+  look(scope: RunScope, piles: readonly string[], schema: DataSchema, value: JsonObject, observationIds: readonly string[]): Promise<OutOfPapers | null>
+}
+
 export interface AgentStepServices {
   ctx: DurableContext
   models: ModelClient
@@ -396,6 +412,8 @@ export interface AgentStepServices {
   sources: SourceAnswers
   /** The files that people gave with an answer in this case. */
   files: CaseFiles
+  /** Out of which papers of a scan the values of its answer are. Left out: nobody looks. */
+  papers?: PapersOfValues
   /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */
   pictures?: CasePictures
   /** Says by meaning to which topics a text belongs, for an area without a model `judge`. Left out: nobody can. */

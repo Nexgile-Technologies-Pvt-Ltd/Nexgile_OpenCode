@@ -1,7 +1,8 @@
 /**
- * RPL-9: nothing changes in a project whose system was switched off. Every route that writes is called once, by the Owner of the organisation, with the request
- * of its isolation fixture (isolation-fixtures.ts) and every project of the organisation closed. Triggers write down which rows of these projects changed, also
- * the rows that only hang on one, such as a comment.
+ * RPL-9: nothing changes in a project whose system was switched off. Every route that writes is called with the request of its isolation fixture
+ * (isolation-fixtures.ts) and every project of the organisation closed: by somebody who is an Owner of each of these projects and has a part only of the new
+ * one, in which the closing stands (#2552), by a guest who is an Editor of each and a Viewer of the new one, and by the Owner of the organisation. Triggers
+ * write down which rows of these projects changed, also the rows that only hang on one, such as a comment.
  *
  * **A new route needs nothing here when it asks for the person's role in the project**: everybody is a Viewer there (`specs/authz.ts`). One that asks for a right
  * in the organisation alone does not see it, and calls `refuseReadOnly`. A route that may change something there all the same is added to `MAY` with the reason.
@@ -13,10 +14,12 @@ import { ROUTES, type AnyRouteDef } from '@nexgile/platform-client'
 import { coworkThreadsEnvOf } from '../src/cowork/threads/env.ts'
 import { configureCoworkThreads } from '../src/cowork/threads/service.ts'
 import { FLAGS } from '../src/flags/registry.ts'
+import { createProject, DEFAULT_SPECS_LIMITS } from '../src/specs/store.ts'
 import { ISOLATION_FIXTURES, type FixtureSetup, type IsolationFixture } from './isolation-fixtures.ts'
 import { unreachableGitHubConfig } from './helpers/github.ts'
+import { guestRows } from './helpers/guests.ts'
 import { requestFor } from './helpers/isolation.ts'
-import { orgsWorld, twoOrgs, type OrgsWorld, type TwoOrgContext } from './helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from './helpers/two-orgs.ts'
 
 /** The routes that change a row of a project that can only be read, and why they may. */
 const MAY: Record<string, string> = {
@@ -59,15 +62,37 @@ const MAY: Record<string, string> = {
 /** Studio and the company map have projects and entries of their own, which no parity plan closes. */
 const ELSEWHERE = /^(studio|companyMap)/
 /** What the platform writes down about a call, and the work it leaves for later. */
-const NOT_OF_A_PROJECT = new Set(['audit_events', 'jobs', 'notifications', 'email_outbox', 'parity_plans', 'parity_closings'])
+const NOT_OF_A_PROJECT = new Set(['audit_events', 'jobs', 'notifications', 'email_outbox', 'org_guest_reads', 'parity_plans', 'parity_closings'])
 
 /** What waits for a workspace has the project that it is for, and none when it is somebody's own work in Cowork. */
 const NONE_IS_NONE = new Set(['workspace_line'])
 
 let w: OrgsWorld
 let ctx: TwoOrgContext
+/** The new project, in which each closing stands; somebody with a part of it, and a guest of it. */
+let next: string
+let sue: Person
+let gwen: Person
 let worlds = 0
-const another = async () => { ctx = await twoOrgs(w, `rd${++worlds}`) }
+async function another(): Promise<void> {
+  ctx = await twoOrgs(w, `rd${++worlds}`)
+  const [org, owner] = [ctx.orgA.id, ctx.members.A.owner.userId]
+  next = await w.t.db.withOrg(org, async (tx) => (await createProject(tx, { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }, { userId: owner, source: 'person' }, { name: 'The new system', key: 'NEXT', visibility: 'private', description: null })).id, { userId: owner })
+  sue = await w.signIn(`sue-rd${worlds}@a.test`)
+  gwen = await w.signIn(`gwen-rd${worlds}@client.test`)
+  await addMember(w, org, sue, 'editor')
+  await w.t.admin`insert into spec_project_area_members (org_id, project_id, user_id, role, added_by, created_at, updated_at) values (${org}, ${next}, ${sue.userId}, 'editor', ${owner}, now(), now())`
+  await guestRows(w.t.admin, { orgId: org, projectId: next, by: owner, userId: gwen.userId, email: gwen.email, role: 'viewer', now: w.clock.now })
+}
+/** Sue is an Owner of every old project that there is by now, and Gwen an Editor. */
+async function letIn(): Promise<void> {
+  const [org, owner] = [ctx.orgA.id, ctx.members.A.owner.userId]
+  const without = (await w.t.admin`
+    with old as (select id from spec_projects where org_id = ${org} and kind = 'project' and id <> ${next}),
+      her as (insert into spec_project_members (org_id, project_id, user_id, role, added_by) select ${org}::uuid, id, ${sue.userId}::uuid, 'owner', ${owner}::uuid from old on conflict (project_id, user_id) do update set role = 'owner')
+    select id from old where not exists (select 1 from org_guest_grants g join org_guests o on o.id = g.guest_id where g.project_id = old.id and o.user_id = ${gwen.userId} and g.ended_at is null)`) as Array<{ id: string }>
+  for (const { id } of without) await guestRows(w.t.admin, { orgId: org, projectId: id, by: owner, userId: gwen.userId, email: gwen.email, role: 'editor', now: w.clock.now })
+}
 /** An earlier route may have deleted the organisation, given it away or taken the Specs from it. Every later call would be refused for that, and say nothing. */
 const isWhole = async () => {
   const { A } = ctx.members
@@ -110,10 +135,10 @@ async function switchOff(): Promise<ReadonlySet<string>> {
   const closed = (await w.t.admin`
     with plans as (
       insert into parity_plans (id, org_id, project_id, name, old_project_name)
-      select gen_random_uuid(), p.org_id, p.id, 'Switched off for this test', 'Old' from spec_projects p where p.org_id = ${ctx.orgA.id} and p.kind = 'project' returning id, project_id
+      select p.id, p.org_id, ${next}, 'Switched off for this test', 'Old' from spec_projects p where p.org_id = ${ctx.orgA.id} and p.kind = 'project' and p.id <> ${next} returning id
     )
     insert into parity_closings (id, org_id, project_id, plan_id, read_only_project_id, switched_off_on, closed_at)
-    select gen_random_uuid(), ${ctx.orgA.id}, project_id, id, project_id, '2026-10-01', now() from plans returning project_id as id`) as Array<{ id: string }>
+    select gen_random_uuid(), ${ctx.orgA.id}, ${next}, id, id, '2026-10-01', now() from plans returning read_only_project_id as id`) as Array<{ id: string }>
   await w.t.admin`truncate test_changed`
   return new Set(closed.map((p) => p.id))
 }
@@ -140,16 +165,22 @@ test('no route changes a project whose system was switched off, but the ones nam
       await another()
       expect(await isWhole()).toBe(true)
     }
-    const s = await setUp(fixture)
-    const closed = await switchOff()
-    const { method, path, body } = requestFor(route, s.input)
-    const answer = await w.call(ctx.members.A.owner, method, path, body)
-    const rows = (await w.t.admin`select distinct at_table as "table", project_id as "projectId" from test_changed`) as Array<{ table: string; projectId: string | null }>
-    await switchOn()
-    const tables = [...new Set(rows.filter((r) => !NOT_OF_A_PROJECT.has(r.table) && (r.projectId === null ? !NONE_IS_NONE.has(r.table) : closed.has(r.projectId))).map((r) => r.table))].sort()
-    if (tables.length === 0) continue
-    reached.add(id)
-    if (!(id in MAY)) changed.push(`${id} answered ${answer.status} and changed ${tables.join(', ')}`)
+    let s = await setUp(fixture)
+    for (const caller of ['somebody with a part of the new project', 'a guest', 'the Owner'] as const) {
+      await letIn()
+      const who = { 'somebody with a part of the new project': sue, 'a guest': gwen, 'the Owner': ctx.members.A.owner }[caller]
+      const closed = await switchOff()
+      const { method, path, body } = requestFor(route, s.input)
+      const answer = await w.call(who, method, path, body)
+      const rows = (await w.t.admin`select distinct at_table as "table", project_id as "projectId" from test_changed`) as Array<{ table: string; projectId: string | null }>
+      await switchOn()
+      const tables = [...new Set(rows.filter((r) => !NOT_OF_A_PROJECT.has(r.table) && (r.projectId === null ? !NONE_IS_NONE.has(r.table) : closed.has(r.projectId))).map((r) => r.table))].sort()
+      if (tables.length === 0) continue
+      reached.add(id)
+      if (!(id in MAY)) changed.push(`${id}, called by ${caller}, answered ${answer.status} and changed ${tables.join(', ')}`)
+      // the next one finds what this one took away
+      s = await setUp(fixture)
+    }
   }
   expect(changed).toEqual([])
   // a reason that is needed no more is taken out of the list

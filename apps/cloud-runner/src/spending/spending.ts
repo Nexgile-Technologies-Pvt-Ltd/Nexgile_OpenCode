@@ -19,7 +19,7 @@ import { sideSessionId } from '../telemetry/usage.ts'
 import { costOfUse, NO_TOKENS, SpendBook, type Who } from './book.ts'
 import { SpendGate } from './gate.ts'
 import type { UsedTokens } from './measure.ts'
-import { costOf, freeModelOf, priceOf, type KnownPrice } from './prices.ts'
+import { costOf, costOfAnswer, freeModelOf, priceOf, type KnownPrice } from './prices.ts'
 import { askedModel, isLater } from './request.ts'
 import { createVoiceMeter, speakerOf } from './voice.ts'
 import { isOtherWork, typistOf } from '@nexgile/server-core/services/code-completion/agent-name'
@@ -264,10 +264,13 @@ export function createSpending(o: SpendingOptions): Spending {
         await untilStopped(signal)
         return { state: 'refused', status: 403, message: 'This work has used what it may cost. Do not try again.' }
       }
+      // The price of the moment in which it goes out
+      const connection = connectionOf(connectionSlug)
+      const call = { model: (asked?.model ?? 'unknown').slice(0, 200), price: priceOf(connection, asked?.model ?? null), priceOfAnother: (model: string) => priceOf(connection, model) }
       const ended = (used: UsedTokens | null) => {
         if (room === true || !asked) return
-        const price = priceOf(connectionOf(connectionSlug), asked.model)
-        room.ended(used && (price ? costOf(price, used) / 1e6 : undefined))
+        const answer = used && costOfAnswer(call, used)
+        room.ended(answer && (answer.priced ? answer.cost / 1e6 : undefined))
       }
       if (!gate.mayCount()) return room === true || !asked ? null : { state: 'go', inputTokens: asked.inputTokens, done: ended }
       if (gate.isOn() && isLater(method, path)) return { state: 'refused', status: 403, message: 'The organisation counts what models cost, and a batch of requests cannot be counted. Ask the model directly.' }
@@ -275,8 +278,7 @@ export function createSpending(o: SpendingOptions): Spending {
       const answer = await gate.enter(
         {
           agent,
-          model: (asked.model ?? 'unknown').slice(0, 200),
-          price: priceOf(connectionOf(connectionSlug), asked.model),
+          ...call,
           inputTokens: asked.inputTokens,
           outputTokens: asked.outputTokens,
           connectionKind: kindOf(connectionSlug),

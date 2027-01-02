@@ -95,8 +95,10 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
   const isOf = (id: SqlFragment) => tx.fragment`(${id} = pl.id or (pl.children is not null and starts_with(${id}, pl.children)))`
   const placeIfOther = (id: SqlFragment) => tx.fragment`nullif(${id}, pl.id)`
 
+  // In what follows a number ends where no letter of A to Z, digit or hyphen goes on. Not `[:alnum:]`: Chinese, Japanese and Korean write on without
+  // a space, 根据REQ-ORD-001处理, and which signs are letters depends on the language that the database was set up with.
   /** Whether the work item `i` names the rule with this number, as a word of its own. */
-  const namesRule = (number: SqlFragment) => tx.fragment`concat_ws(' ', i.title, i.purpose, i.acceptance::text) ~* ('(^|[^[:alnum:]-])' || replace(${number}, '.', '\\.') || '($|[^[:alnum:]-])')`
+  const namesRule = (number: SqlFragment) => tx.fragment`concat_ws(' ', i.title, i.purpose, i.acceptance::text) ~* ('(^|[^A-Za-z0-9-])' || replace(${number}, '.', '\\.') || '($|[^A-Za-z0-9-])')`
 
   /**
    * Whether a number that an item without a spec names is that of this feature's rule: the feature is in the item's Context, or none there has a
@@ -110,14 +112,14 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
 
   /** Whether a text names a rule by its number, alone or between two others: "REQ-DUE-001 to REQ-DUE-009". */
   const namesNumber = (text: SqlFragment, number: SqlFragment) => tx.fragment`(
-    ${text} ~ ('(^|[^[:alnum:]-])' || replace(${number}, '.', '\\.') || '($|[^[:alnum:]-])')
+    ${text} ~ ('(^|[^A-Za-z0-9-])' || replace(${number}, '.', '\\.') || '($|[^A-Za-z0-9-])')
     or (${number} ~ '[0-9]{1,6}$' and exists (
-      select 1 from regexp_matches(${text}, '(?:^|[^[:alnum:]-])' || replace(regexp_replace(${number}, '[0-9]+$', ''), '.', '\\.') || '([0-9]{1,6})[[:space:]]*(?:to|through|until|bis|[-–—…]|\\.\\.\\.?)[[:space:]]*(?:' || replace(regexp_replace(${number}, '[0-9]+$', ''), '.', '\\.') || ')([0-9]{1,6})', 'g') as m
+      select 1 from regexp_matches(${text}, '(?:^|[^A-Za-z0-9-])' || replace(regexp_replace(${number}, '[0-9]+$', ''), '.', '\\.') || '([0-9]{1,6})[[:space:]]*(?:to|through|until|bis|[-–—…]|\\.\\.\\.?)[[:space:]]*(?:' || replace(regexp_replace(${number}, '[0-9]+$', ''), '.', '\\.') || ')([0-9]{1,6})', 'g') as m
       where substring(${number} from '[0-9]{1,6}$')::int between m[1]::int and m[2]::int)))`
 
   /** Whether a text names a criterion of the requirement `pl`, or the requirement of the criterion `pl`: what is said of one is said of the other too. */
   const namesAround = (text: SqlFragment) => tx.fragment`(
-    ${text} ~* ('(^|[^[:alnum:]-])' || replace(pl.children, '.', '\\.') || '[0-9]') or ${text} ~* ('(^|[^[:alnum:]-])' || replace(pl.parent, '.', '\\.') || '($|[^[:alnum:].-])'))`
+    ${text} ~* ('(^|[^A-Za-z0-9-])' || replace(pl.children, '.', '\\.') || '[0-9]') or ${text} ~* ('(^|[^A-Za-z0-9-])' || replace(pl.parent, '.', '\\.') || '($|[^A-Za-z0-9.-])'))`
 
   /**
    * A file that was deleted and can be brought back for 30 days: its row is there, and nobody may open it. It is no thing of its own any

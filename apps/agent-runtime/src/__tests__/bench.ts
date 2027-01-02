@@ -93,6 +93,7 @@ import { PLACE_AREAS, PLACE_PARTS, PlacesBench, SEARCH_AREAS } from './places-be
 import { activate } from './orders.ts'
 import { SOCIAL_FILES, SOCIAL_KEYS, socialLines, SYSTEM_OF } from './social-office.ts'
 import { dangerCame, letterCame } from './person-request-things.ts'
+import { answerPromised } from './promise-things.ts'
 import { refundsToCompare, runWithRounds } from './pictured-runs.ts'
 import { Nights } from './nights.ts'
 import { activeSecondLetters, type SecondFlow } from './came-again-flows.ts'
@@ -107,6 +108,7 @@ import { AREA_FEATURES, type AreaFeature } from '../features.ts'
 import { PROJECT_KEYS, projectLines } from '../package-tests/__tests__/project-connections.ts'
 import { VISIT_KEYS, visitLines } from '../package-tests/__tests__/visit-connections.ts'
 import { TICKET, ticketFiles } from './ticket-desk.ts'
+import { COURIER_FILES, courierLine, COURIERS, laterThere } from './courier-office.ts'
 import { openStock, STOCK_SECRET } from './stock-service.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { longTalk, manyTalks } from './many-talks.ts'
@@ -325,7 +327,7 @@ SETTING_AREAS.parish = ''
 const PROOF_AREAS = ['chronicle', 'testimony', 'affidavit', 'namesake', 'handedon']
 for (const area of PROOF_AREAS) SETTING_AREAS[area] = ''
 // and those with requests of people about their data (#2180): for the whole way, for a phone, for a long list, for the buttons, and one where nobody has asked anything. The next two are for those who have said no to agents, and the last ones for what stands in the middle of a letter
-const REQUEST_AREAS = ['petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation', 'abstention', 'demurral', 'postscript', 'footnote', 'marginalia', 'addendum', 'peril', 'hazard', 'menace', 'jeopardy']
+const REQUEST_AREAS = ['petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation', 'abstention', 'demurral', 'postscript', 'footnote', 'marginalia', 'addendum', 'avowal', 'pledge', 'troth', 'peril', 'hazard', 'menace', 'jeopardy']
 for (const area of REQUEST_AREAS) if (area !== 'petition') SETTING_AREAS[area] = ''
 // and those with the overview above the list of the changes (#2199): one with a history, one for a phone, one where nothing has happened yet
 const OVERVIEW_AREAS = ['lookout', 'watchtower', 'crowsnest']
@@ -411,9 +413,12 @@ const CLOCK_CALL_AREAS = ['telegraph', 'semaphore', 'switchroom', 'heliograph', 
 for (const id of CLOCK_CALL_AREAS) BUDGET_AREAS[id] = { parts: [...SCHEDULE_PARTS, 'connections', 'runs'] }
 BUDGET_AREAS.pigeonry!.settings = '    twoPeople: [schedules]\n'
 BUDGET_AREAS.ticker!.settings = `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`call__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', call: { connection: 'stock', method: 'GET', path: `/stock/${i + 1}` } }])))}\n`
+// and those whose workflows send text messages over the same service (#2215, docs/agents/night-rest.md): where an administrator says from when until when, and where one waits for the morning
+const COURIER_AREAS = ['bellringer', 'sandman']
+for (const id of COURIER_AREAS) BUDGET_AREAS[id] = { parts: ['flows', 'settings', 'connections', 'runs'] }
 const stock = openStock()
 /** Each area has a path of its own there. In `intercom` a person connects it, so that it can go away. */
-const stockIn = (area: string): string => (CLOCK_CALL_AREAS.includes(area) && area !== 'intercom' ? `      stock: { kind: http, settings: { url: '${stock.url}/${area}', sign_in: { header: X-Api-Key } }, secret: { env: STOCK_KEY } }\n` : '')
+const stockIn = (area: string): string => COURIER_AREAS.includes(area) ? courierLine(`${stock.url}/${area}`) : (CLOCK_CALL_AREAS.includes(area) && area !== 'intercom' ? `      stock: { kind: http, settings: { url: '${stock.url}/${area}', sign_in: { header: X-Api-Key } }, secret: { env: STOCK_KEY } }\n` : '')
 // and those with addresses for events (FLW-2): the normal way twice, what an operator does, who may what, what goes wrong, a telephone, where two people have to agree, where only the file may, with a thousand of the file, and with none yet. The buttons are pressed in the last one
 const ADDRESS_PARTS = ['budgets', 'event_addresses', 'schedules', 'settings']
 for (const id of ['doorbell', 'letterbox', 'porter', 'knocker', 'keyhole', 'gatepost', 'peephole', 'wicket']) BUDGET_AREAS[id] = { parts: ADDRESS_PARTS }
@@ -1146,6 +1151,20 @@ Object.assign(installation.env, boxes.env, { CHECK_SECRET: COMPANY_SECRET })
 /** The areas whose Runtime is one that Nexgile runs for its customer, for a test of its support. Everywhere else the bench is a Runtime as every other one. */
 const hosted = new Set<string>()
 let helpLater = 0
+/** A package of these files is active in the area, and somebody answers for each of its workflows, which works with the connection of this name. */
+async function worksWith({ area, sponsor }: { area: string; sponsor: string }, files: Record<string, string>, connectionOf: Record<string, string>) {
+  const { releases, identities } = program!.runtime
+  const releaseId = await installedRelease(program!, { files: packageOf(files) }, area)
+  const active = await releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+  if (active.kind === 'refused') throw new Error(active.message)
+  const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+  for (const [workflow, connection] of Object.entries(connectionOf)) {
+    const result = await identities.put(area, { package: 'orders', kind: 'workflow', id: workflow, sponsor, until, connections: { [connection]: connection } }, { kind: 'person', id: 'test' })
+    if (result.kind === 'refused') throw new Error(result.message)
+  }
+  return {}
+}
+
 /** The program that is told by Studio which doors there are. The clock of the doors can go on, and nothing else with it. */
 const helpDoors = Object.assign(new HelpDoors({ file: join(installation.folder, 'help.json'), clock: { now: () => new Date(Date.now() + helpLater) }, store: () => program?.runtime.store ?? null, without: [] }), { isIn: (area: string) => hosted.has(area) })
 const helpLook = helpLooks({ doors: helpDoors, log: null, state: async () => ({}), program: () => program })
@@ -2848,6 +2867,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const run = await recordedRun(program!, { area })
     return { run, id: await letterCame(program!, area, run, letter) }
   },
+  /** An agent has promised something in an answer: `{ area, text, daysAgo, isOpen }`, in a run of its own, which is over or is at work. */
+  async promised({ area, isOpen = false, ...answer }) {
+    const run = await recordedRun(program!, { area, isOver: !isOpen })
+    return { run, id: await answerPromised(program!, area, run, answer) }
+  },
   /** A letter that may say that somebody was hurt, or can be: `{ area, text, name, contact, daysAgo, by }`, in a run of its own. */
   async dangerCame({ area, ...letter }) {
     const run = await recordedRun(program!, { area })
@@ -3240,17 +3264,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return (await apps.do(system, command, input)) ?? {}
   },
   /** The package of a team that speaks for its company on X, YouTube, Instagram and with Instantly (#2147). `sponsor`: the person who answers for what it does there. */
-  async speaksForUs({ area, sponsor }: { area: string; sponsor: string }) {
-    const { releases, identities } = program!.runtime
-    const releaseId = await installedRelease(program!, { files: packageOf(SOCIAL_FILES()) }, area)
-    const active = await releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
-    if (active.kind === 'refused') throw new Error(active.message)
-    const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-    for (const [workflow, app] of Object.entries(SYSTEM_OF)) {
-      const result = await identities.put(area, { package: 'orders', kind: 'workflow', id: workflow, sponsor, until, connections: { [app]: app } }, { kind: 'person', id: 'test' })
-      if (result.kind === 'refused') throw new Error(result.message)
-    }
-    return {}
+  speaksForUs: (of: { area: string; sponsor: string }) => worksWith(of, SOCIAL_FILES(), SYSTEM_OF),
+  /** The package that sends text messages, for `speaks` (#2215). `hours`: half an hour later today by the clock of Tokyo, so that nothing goes out now. */
+  async textsPeople(of: { area: string; sponsor: string }) {
+    await worksWith(of, COURIER_FILES, Object.fromEntries(COURIERS.map((id) => [id, 'sms'])))
+    return { hours: laterThere('Asia/Tokyo') }
   },
   /** One of its workflows begins: `{ area, workflow: "tell", input: { text } }`. */
   async speaks({ area, workflow, input, person = 'person-1' }: { area: string; workflow: string; input: object; person?: string }) {

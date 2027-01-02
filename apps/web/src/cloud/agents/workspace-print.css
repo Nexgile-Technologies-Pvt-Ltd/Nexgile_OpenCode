@@ -1,0 +1,54 @@
+/*
+ * Cowork on paper (Ctrl+P, "Save as PDF"), its first page and an open workspace, on top of what print.css does for every page. The app in it is
+ * as high as the window and its frames lie over each other, so a chat came out as its first screen beside the side list, and as an empty sheet
+ * from a narrow window. On paper only what the page is about is left, at its whole length. What is only for the screen has `data-print-hide`.
+ */
+@media print {
+  :root:has(#main):not(:has(.print-sheet)) #main :is([data-cowork-host], [data-cowork-home]) {
+    /* the bar of the workspace is not there, so nothing is kept free for it */
+    --shell-top-inset: 0px;
+    height: auto !important;
+    min-height: 0 !important;
+
+    /* the frames */
+    & :is(.panel-scroll, .panel-scroll > *, .panel-scroll > * > *, [data-panel-role]),
+    & .absolute.inset-0:not(:empty) {
+      position: static !important;
+    }
+
+    & :is(.panel-scroll, .panel-scroll > *, .panel-scroll > * > *, [data-panel-role]),
+    & :is(.h-full, .min-h-0, .min-h-full):not(:empty) {
+      width: auto !important;
+      min-width: 0 !important;
+      height: auto !important;
+      min-height: 0 !important;
+      overflow: visible !important;
+      contain: none !important;
+      transform: none !important;
+    }
+
+    /* a list and what is chosen in it follow each other */
+    & :is(.panel-scroll, .panel-scroll > *, .panel-scroll > * > *) {
+      display: block !important;
+    }
+
+    /* side lists that are folded away or wait beside the edge of a narrow window, what floats beside a chat, and signs to press */
+    & :is([inert], [data-panel-role="sidebar"], [data-panel-role="content"] aside, [data-slot="icon-button"], .turn-action-btn, .header-icon-btn, .panel-header-btn, .shell-card:empty) {
+      display: none !important;
+    }
+
+    /* a long line of code goes on in the next one, and the path of a file in a table too */
+    & :is(pre, .markdown-content .w-max) {
+      width: auto !important;
+    }
+
+    & .markdown-content td {
+      overflow-wrap: anywhere;
+    }
+
+    /* "7:34 AM" says nothing on a sheet that somebody reads next week */
+    & time[title]::after {
+      content: " (" attr(title) ")";
+    }
+  }
+}

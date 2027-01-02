@@ -1,7 +1,7 @@
 /**
  * Requests nobody answers (SGN-5): five working days after it was sent, the asking side hears once that a request has no
  * answer (`specs.project_requests.remind`, the worker, hourly, from 06:00 UTC on). A request to a project that is
- * archived or gone is left out: its page says so.
+ * archived, gone or can only be read is left out: its page says so.
  *
  * The requests are found across organisations with the system role (ids only); each is then locked, looked at again and
  * told of inside its own organisation.
@@ -43,7 +43,7 @@ function waiting(env: RequestRemindersEnv, now: Date, after: Found | null): Prom
     (tx) => tx.named('specs.project_requests.remind_due')<Found>`
       select r.org_id as "orgId", r.id from project_requests r
       join spec_projects a on a.org_id = r.org_id and a.id = r.project_id and a.archived_at is null and not ${readOnlyRow(tx, tx.fragment`a`)}
-      join spec_projects t on t.org_id = r.org_id and t.id = r.to_project_id and t.archived_at is null
+      join spec_projects t on t.org_id = r.org_id and t.id = r.to_project_id and t.archived_at is null and not ${readOnlyRow(tx, tx.fragment`t`)}
       where r.state = 'sent' and r.unanswered_noticed_at is null and r.sent_at < ${now}::timestamptz - make_interval(days => ${SENT_DAYS_AGO})
         and (${after?.orgId ?? null}::uuid is null or (r.org_id, r.id) > (${after?.orgId ?? null}::uuid, ${after?.id ?? null}::uuid))
       order by r.org_id, r.id limit ${BATCH}`,

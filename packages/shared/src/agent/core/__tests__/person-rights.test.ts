@@ -191,20 +191,19 @@ describe('what is asked of the host', () => {
 
   it('only a merge waits for what holds at this moment', async () => {
     host([])
-    expect(rightsOfNow({ command: 'gh pr merge 1' })).toBeUndefined() // a host that cannot ask
+    expect(rightsOfNow('s', { command: 'gh pr merge 1' })).toBeUndefined() // a host that cannot ask
     let not: PersonAct[] = []
-    let asked = 0
-    setPersonRights({ behind: () => ['mia'], refusal: (_, act) => (not.includes(act) ? `no ${act}` : undefined), known: () => true, askNow: async () => { asked++; not = ['merge'] } })
-    for (const call of [{ command: 'ls' }, { command: 'git push origin feature' }, {}, { source: 'github', tool: 'list_pull_requests' }]) expect(rightsOfNow(call)).toBeUndefined()
-    expect([asked, personToolRefusal('s', { command: 'gh pr merge 1' })]).toEqual([0, undefined])
-    await rightsOfNow({ command: 'gh pr merge 1' })
-    expect([asked, personToolRefusal('s', { command: 'gh pr merge 1' })]).toEqual([1, 'no merge'])
-    await rightsOfNow({ source: 'github', tool: 'merge_pull_request' })
-    expect(asked).toBe(2)
+    const asked: string[] = []
+    setPersonRights({ behind: (id) => [`of-${id}`], refusal: (_, act) => (not.includes(act) ? `no ${act}` : undefined), known: () => true, askNow: async (people) => { asked.push(people.join('+')); not = ['merge'] } })
+    for (const call of [{ command: 'ls' }, { command: 'git push origin feature' }, {}, { source: 'github', tool: 'list_pull_requests' }]) expect(rightsOfNow('s', call)).toBeUndefined()
+    expect([asked, personToolRefusal('s', { command: 'gh pr merge 1' })]).toEqual([[], undefined])
+    await rightsOfNow('s', { command: 'gh pr merge 1' })
+    expect([asked, personToolRefusal('s', { command: 'gh pr merge 1' })]).toEqual([['of-s'], 'no merge'])
+    await rightsOfNow('t', { source: 'github', tool: 'merge_pull_request' })
     not = []
-    expect([await mayStillMerge('mia'), asked]).toEqual(['no', 3])
+    expect([await mayStillMerge('mia'), asked]).toEqual(['no', ['of-s', 'of-t', 'mia']])
     setPersonRights(null)
-    expect([rightsOfNow({ command: 'gh pr merge 1' }), await mayStillMerge('mia')]).toEqual([undefined, 'yes'])
+    expect([rightsOfNow('s', { command: 'gh pr merge 1' }), await mayStillMerge('mia')]).toEqual([undefined, 'yes'])
   })
 
   it('what happens later is asked for whoever wanted it, or for nobody known', () => {

@@ -14,7 +14,7 @@ import { Check, LogOut, Monitor, MonitorSmartphone, UserRound } from 'lucide-rea
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { nameProps } from '../shell/display'
-import { isHandledBySession, lastWords } from '../shell/errors'
+import { codeOf, isHandledBySession, lastWords } from '../shell/errors'
 import { useOwnTranslation } from '../shell/own-installation'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
@@ -84,7 +84,12 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
     setBusy(item.id)
     setNotice(null)
     try {
-      await platform.call('me.sessions.revoke', { params: { sessionId: item.id } })
+      try {
+        await platform.call('me.sessions.revoke', { params: { sessionId: item.id } })
+      } catch (error) {
+        // signed out there meanwhile: what the person wants is done
+        if (codeOf(error) !== 'not_found') throw error
+      }
       setSessions(was => (was.status === 'done' ? { status: 'done', items: was.items.filter(s => s.id !== item.id) } : was))
       setNotice({ tone: 'info', text: t('web.account.sessions.revokedOne') })
     } catch (error) {

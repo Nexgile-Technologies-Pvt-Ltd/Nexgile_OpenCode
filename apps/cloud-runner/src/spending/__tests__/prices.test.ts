@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'bun:test'
 import type { LlmConnection } from '@nexgile/shared/config'
 import { getPiCatalogModels } from '@nexgile/shared/config/models-pi'
-import { costOf, freeModelOf, mostOf, priceOf } from '../prices.ts'
+import { costOf, costOfAnswer, freeModelOf, mostOf, priceOf } from '../prices.ts'
 
 const connection = (fields: Partial<LlmConnection>): LlmConnection => ({ slug: 'own', name: 'Own', providerType: 'pi', authType: 'api_key', createdAt: 1, ...fields }) as LlmConnection
 const listed = getPiCatalogModels('anthropic').find((model) => model.id.startsWith('claude-sonnet') && model.cost.input > 0)!
@@ -43,6 +43,49 @@ describe('what a model costs', () => {
     expect(costOf(price, { input: 0, output: 0, cacheRead: 1, cacheWrite: 0 })).toBe(1)
     expect(costOf(price, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, searchUsd: 0.03 })).toBe(30_000)
     expect(mostOf(price, 1_000, 100)).toBe(3_750 + 1_500)
+  })
+
+  it('a long question costs more, all of it, and is held at that', () => {
+    const price = priceOf(anthropic(), 'claude-haiku-5-5')!
+    expect(costOf(price, { input: 100_000, output: 1_000, cacheRead: 0, cacheWrite: 0 })).toBe(10_000 + 500)
+    expect(costOf(price, { input: 1_000, output: 1_000, cacheRead: 99_001, cacheWrite: 0 })).toBe(Math.ceil(500 + 99_001 * 0.05 + 2_500))
+    expect(mostOf(price, 200_000, 1_000)).toBe(200_000 * 0.625 + 2_500)
+    // what a contract names follows the list
+    const contract = org({ providerType: 'anthropic', modelPrices: { 'claude-haiku-5-5': { input: 0.05, output: 0.25, cacheRead: 0.005, cacheWrite: 0.0625, tiers: [{ inputTokensAbove: 100_000, input: 0.25, output: 1.25, cacheRead: 0.025, cacheWrite: 0.3125 }] } } })
+    expect(costOf(priceOf(contract, 'claude-haiku-5-5'), { input: 200_000, output: 0, cacheRead: 0, cacheWrite: 0 })).toBe(50_000)
+  })
+
+  it('what is kept for an hour, and an answer that came at another speed', () => {
+    const price = priceOf(anthropic(), 'claude-sonnet-5-6')!
+    expect(costOf(price, { input: 0, output: 0, cacheRead: 0, cacheWrite: 100_000, cacheWriteLong: 100_000 })).toBe(400_000)
+    expect(costOf(price, { input: 0, output: 10_000, cacheRead: 0, cacheWrite: 0, speed: 'fast' })).toBe(200_000)
+    const openai = priceOf(connection({ piAuthProvider: 'openai' }), 'gpt-6.2-sol')!
+    expect(['priority', 'flex', 'default'].map((speed) => costOf(openai, { input: 100_000, output: 0, cacheRead: 0, cacheWrite: 0, speed }))).toEqual([400_000, 100_000, 200_000])
+  })
+
+  it('the hour and the place', () => {
+    const deepseek = connection({ piAuthProvider: 'deepseek' })
+    expect([priceOf(deepseek, 'deepseek-flash', new Date('2027-01-04T02:00:00Z'))!.input, priceOf(deepseek, 'deepseek-flash', new Date('2027-01-04T12:00:00Z'))!.input]).toEqual([0.3, 0.15])
+    expect(priceOf(connection({ piAuthProvider: 'openai-eu' }), 'gpt-6.2-sol')!.input).toBe(2.2)
+    expect(priceOf(connection({ providerType: 'anthropic', vertex: { family: 'claude', projectId: 'p', region: 'europe-west1' } }), 'claude-sonnet-5-6')!.input).toBe(2.2)
+    expect(priceOf(connection({ providerType: 'anthropic', vertex: { family: 'claude', projectId: 'p', region: 'global' } }), 'claude-sonnet-5-6')!.input).toBe(2)
+    expect(priceOf(connection({ piAuthProvider: 'amazon-bedrock', providerOptions: { bedrock: { region: 'ap-northeast-1' } } }), 'amazon.nova-lite-v1:0')!.input).toBe(0.072)
+  })
+
+  it('what the provider says that it charged counts, also for a model that no list has; a price of the organisation stands before it', () => {
+    const said = { input: 1_000, output: 100, cacheRead: 0, cacheWrite: 0, saidUsd: 0.0123 }
+    const router = connection({ piAuthProvider: 'openrouter' })
+    expect(costOfAnswer({ model: 'anthropic/claude-haiku-5.5', price: priceOf(router, 'anthropic/claude-haiku-5.5') }, said)).toEqual({ cost: 12_300, priced: true })
+    expect(costOfAnswer({ model: 'brand/new', price: priceOf(router, 'brand/new') }, said)).toEqual({ cost: 12_300, priced: true })
+    expect(costOfAnswer({ model: 'brand/new', price: null }, { ...said, saidUsd: undefined })).toEqual({ cost: 0, priced: false })
+    const own = org({ piAuthProvider: 'openrouter', modelPrices: { 'brand/new': { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } } })
+    expect(costOfAnswer({ model: 'brand/new', price: priceOf(own, 'brand/new') }, said)).toEqual({ cost: 1_100, priced: true })
+  })
+
+  it('an answer of another model than was asked for has the price of that one, where somebody knows it', () => {
+    const call = { model: 'claude-fable-5-2', price: priceOf(anthropic(), 'claude-fable-5-2'), priceOfAnother: (model: string) => priceOf(anthropic(), model) }
+    const used = { input: 100_000, output: 0, cacheRead: 0, cacheWrite: 0 }
+    expect(['claude-fable-5-2', 'claude-opus-5', 'claude-opus-5-20260901', 'nobody-knows-it'].map((model) => costOfAnswer(call, { ...used, model }).cost)).toEqual([800_000, 500_000, 500_000, 800_000])
   })
 
   it('offers a model that costs nothing, that of the chat\'s own connection first', () => {

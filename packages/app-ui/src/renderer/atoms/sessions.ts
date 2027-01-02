@@ -12,6 +12,7 @@ import { atom } from 'jotai'
 import type { Getter, Setter } from 'jotai/vanilla'
 import { atomFamily } from 'jotai-family'
 import { endsStopped } from '@nexgile/shared/sessions/turn-stopped'
+import { forgetSessionSeen, isSessionShown, sessionAskedFor, sessionSeenAt, sessionShown } from './shown-sessions'
 import type { Session, Message } from '../../shared/types'
 
 /**
@@ -159,7 +160,11 @@ export function extractSessionMeta(session: Session): SessionMeta {
  * Each session gets its own atom - updates are isolated
  */
 export const sessionAtomFamily = atomFamily(
-  (_sessionId: string) => atom<Session | null>(null),
+  (sessionId: string) => {
+    const session = atom<Session | null>(null)
+    session.onMount = () => sessionShown(sessionId)
+    return session
+  },
   (a, b) => a === b
 )
 
@@ -496,6 +501,7 @@ export const removeSessionAtom = atom(
     // Clean up additional atom families to prevent memory leaks
     // These store per-session UI state that should be garbage collected
     backgroundTasksAtomFamily.remove(sessionId)
+    forgetSessionSeen(sessionId)
   }
 )
 
@@ -640,6 +646,7 @@ async function loadSessionMessages(
     // Clear any stale in-flight request so the caller gets a fresh fetch.
     sessionLoadingPromises.delete(sessionId)
   } else {
+    sessionAskedFor(sessionId)
     const loadedSessions = get(loadedSessionsAtom)
 
     // Already loaded, return current session
@@ -742,6 +749,46 @@ export const forceSessionMessagesReloadAtom = atom(
   null,
   async (get, set, sessionId: string): Promise<Session | null> => {
     return loadSessionMessages(get, set, sessionId, { force: true })
+  }
+)
+
+/** So many chats that are not on the screen keep their messages: going back to one of them shows it at once. */
+export const CHATS_KEPT_READY = 10
+
+/** A chat that was on the screen this short ago keeps its messages, also when there are more of them. */
+export const KEPT_AFTER_SHOWN_MS = 5 * 60_000
+
+/**
+ * Lets go of the messages of the chats that nobody looks at, all but those somebody looked at last. They are what
+ * fills the memory of a page that stays open for days: a long chat holds megabytes. Such a chat is then like one that
+ * was never opened here, in the list with all that the list shows, and read again from the server when it is opened.
+ * A chat that is working keeps its messages, and so does one of which `keep` says that only this page has them.
+ * Answers with the chats that let go.
+ */
+export const letGoOfMessagesAtom = atom(
+  null,
+  (get, set, keep: (sessionId: string) => boolean = () => false): string[] => {
+    const resting = [...new Set([...get(sessionMetaMapAtom).keys(), ...get(loadedSessionsAtom)])].filter((sessionId) => {
+      if (isSessionShown(sessionId) || sessionLoadingPromises.has(sessionId) || keep(sessionId)) return false
+      const session = get(sessionAtomFamily(sessionId))
+      return !!session && session.messages.length > 0 && !session.isProcessing
+    })
+    const over = resting
+      .sort((a, b) => sessionSeenAt(b) - sessionSeenAt(a))
+      .slice(CHATS_KEPT_READY)
+      .filter(sessionId => Date.now() - sessionSeenAt(sessionId) >= KEPT_AFTER_SHOWN_MS)
+    if (over.length === 0) return over
+
+    const loaded = new Set(get(loadedSessionsAtom))
+    for (const sessionId of over) {
+      const session = get(sessionAtomFamily(sessionId))!
+      // What the list reads from the messages is told by the chat itself from now on
+      const { messageCount, lastFinalMessageId, lastTurnStopped } = extractSessionMeta(session)
+      set(sessionAtomFamily(sessionId), { ...session, messages: [], messageCount, lastFinalMessageId, lastTurnStopped })
+      loaded.delete(sessionId)
+    }
+    set(loadedSessionsAtom, loaded)
+    return over
   }
 )
 

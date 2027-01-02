@@ -208,7 +208,7 @@ export const FEATURE_TEMPLATE_PROBLEMS_MAX = 20
 const PLACEHOLDER = /\{\{[^{}\n]{0,100}\}\}/g
 const FIXED_ID = new RegExp(`(?<![\\w-])${STABLE_REQUIREMENT_ID_SOURCE}(?![\\w-])`, 'gi')
 const TABLE_ROW = /^ {0,3}\|/
-const TABLE_RULE = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
+const TABLE_RULE = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
 
 const cellsIn = (row: string): number => row.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).length
 

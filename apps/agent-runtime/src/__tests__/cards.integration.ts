@@ -334,18 +334,20 @@ describe('what stands on a card', () => {
     const mia = await addPerson(program, 'Mia', { finance: [role] })
     const text = 'Sure! Here is the letter:\nDear [Name], the label is attached.'
     const id = await askApproval(program, {
-      run: await openRun(program), role, input: { text }, unfinished: [{ kind: 'gap', path: '/text', written: '[Name]' }, { kind: 'attachment', path: '/text', written: 'the label is attached.' }, { kind: 'to_us', path: '/text', written: 'Sure! Here is the letter:' }, { kind: 'nowhere', path: '/text', written: '0800 123 4567' }, { kind: 'salutation', path: '/text', written: 'Mr Kim', read: 'gender: female' }, { kind: 'salutation', path: '/text', written: 'Mr Lee' }],
+      run: await openRun(program), role, input: { text }, unfinished: [{ kind: 'gap', path: '/text', written: '[Name]' }, { kind: 'attachment', path: '/text', written: 'the label is attached.' }, { kind: 'to_us', path: '/text', written: 'Sure! Here is the letter:' }, { kind: 'nowhere', path: '/text', written: '0800 123 4567' }, { kind: 'salutation', path: '/text', written: 'Mr Kim', read: 'gender: female' }, { kind: 'salutation', path: '/text', written: 'Mr Lee' }, { kind: 'of_another', path: '/text', written: '5 Oak Road', read: 'Ben Weber (K-2)' }, { kind: 'of_another', path: '/text', written: 'K-3' }],
     })
     const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text /u.test(note))
     expect(await notes('en')).toEqual([
       'text is not finished: “[Name]” is a gap that nobody has filled in.', 'text speaks of an attachment, and nothing is attached: “the label is attached.”',
       'text says something to whoever works with the agent, and not to whoever gets it: “Sure! Here is the letter:”', 'text names “0800 123 4567”, and the agent has read that nowhere.',
       'text says “Mr Kim”, and the agent has read “gender: female”.', 'text says “Mr Lee”, and nothing that the agent has read says whether that is a man or a woman.',
+      'text names “5 Oak Road”, and that belongs to Ben Weber (K-2), who does not get it.', 'text names “K-3”, and that belongs to somebody who does not get it.',
     ])
     expect(await notes('de')).toEqual([
       'text ist nicht fertig: „[Name]“ ist eine Lücke, die niemand gefüllt hat.', 'text spricht von einem Anhang, und es hängt nichts an: „the label is attached.“',
       'text sagt etwas zu denen, die mit dem Agenten arbeiten, und nicht zu denen, die den Text bekommen: „Sure! Here is the letter:“', 'text nennt „0800 123 4567“, und der Agent hat das nirgends gelesen.',
       'text sagt „Mr Kim“, und der Agent hat „gender: female“ gelesen.', 'text sagt „Mr Lee“, und nichts, was der Agent gelesen hat, sagt, ob das ein Mann oder eine Frau ist.',
+      'text nennt „5 Oak Road“, und das gehört zu Ben Weber (K-2) und geht an jemand anderen.', 'text nennt „K-3“, und das gehört jemandem, der es nicht bekommt.',
     ])
   })
 
@@ -367,6 +369,19 @@ describe('what stands on a card', () => {
       'text: „3 × 49.90 EUR, that is 139.70 EUR“. Nachgerechnet sind es 149.70.', 'text: „Total: 72.40 EUR“. Die Zeilen darüber ergeben das nicht.',
       'text: „Tuesday, 8 January 2027“. Dieser Tag ist ein Freitag.', 'text: „Monday, 03/04/2027“. Dieser Tag ist ein anderer Wochentag.',
     ])
+  })
+
+  test('whoever is asked reads on the card that the values are out of two papers of one scan, and on which page all of them stand', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const notesOf = async (papers: NonNullable<ApprovalRequest['papers']>, language: 'en' | 'de' = 'en') =>
+      open(await look(mia, await askApproval(program, { run: await openRun(program), role, input: { amount: '1190.00', account: 'DE02' }, papers }), { language })).card.notes.filter((note) => /Scan|scan/u.test(note))
+    const mixed = { file: 'file-1', documents: 5, isMixed: true, parts: [{ from: 1, to: 2, paths: ['/amount'] }, { from: 3, to: 3, paths: ['/account'] }] }
+    expect(await notesOf(mixed)).toEqual(['A scan holds 5 documents, one behind the other, and what this request says is out of several of them. On pages 1 to 2: amount. On page 3: account.'])
+    expect(await notesOf(mixed, 'de')).toEqual(['In einem Scan liegen 5 Dokumente hintereinander, und was diese Anfrage sagt, steht in mehreren davon. Auf den Seiten 1 bis 2: amount. Auf Seite 3: account.'])
+    expect(await notesOf({ ...mixed, isMixed: false, parts: [{ from: 3, to: 3, paths: ['/amount', '/account'] }] })).toEqual(['On page 3: amount and account. A scan holds 5 documents, one behind the other.'])
+    // a list of payments takes each row out of another paper
+    expect(await notesOf({ ...mixed, isMixed: false })).toEqual([])
   })
 
   test('whoever is asked reads on the card what was done for a number that reads like this one', async () => {

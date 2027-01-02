@@ -7,7 +7,7 @@
  * - who may do what: every role on both sides, the person a project names, another organisation, signed out;
  * - the work item waits: its page, the lists, the brief, a run in the cloud, `tasks.md`;
  * - circles over two and three projects, also when two people close one at the same time;
- * - one side archived, a project, an item or a spec deleted; five working days without an answer; the kill switch.
+ * - one side archived or its system switched off, a project, an item or a spec deleted; five working days without an answer; the kill switch.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -22,6 +22,7 @@ import {
   WorkItemQueryPage,
   type SpecsRole,
 } from '@nexgile/platform-client'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { createCloudRun } from '../../handoff/service.ts'
@@ -828,6 +829,43 @@ describe('one side goes', () => {
     expect((await getItem(P.ben, answer.key)).requests).toBeUndefined()
   })
 
+  test('#2546: the system of one side was switched off: as when it is archived, and nobody there hears of it or finds it in their feed; opened again: all as before', async () => {
+    const { asking, receiving } = await twoProjects()
+    const item = await anItem(P.ann, asking)
+    const r = await sent(asking, receiving, { item: item.key })
+    const answered = await sent(asking, receiving, { item: item.key })
+    const answer = (await done(P.ben, receiving, answered.id, 'accept', { date: day(4) })).item!
+    const inFeed = (project: Project) => scalar(w.t.admin`select count(*)::int from spec_activity where project_id = ${project.id} and verb like 'specs.project_request.%'`)
+    const offered = async () => ((await api(P.ann, 'GET', `${base(asking.id)}/targets?q=${encodeURIComponent(receiving.name)}`)).body.items as Array<{ id: string }>).map(({ id }) => id)
+    const another = () => api(P.ann, 'POST', base(asking.id), { toProjectId: receiving.id, item: item.key, title: 'One more', need: 'Soon', neededBy: day(5) })
+    expect(await offered()).toEqual([receiving.id])
+
+    // the one that was asked
+    let again = await switchOff(w.t.admin, A, receiving.id, asking.id)
+    let before = [await told(P.ben, r.id), await inFeed(receiving)]
+    expect(await offered()).toEqual([])
+    expect((await another()).status).toBe(400)
+    expect(await read(P.ann, asking, r.id)).toMatchObject({ project: { name: receiving.name, gone: true }, warnings: ['project_gone'], allowed: ['withdraw'] })
+    expect(refusal(await act(P.ann, asking, r.id, '', { version: 1, title: 'x' }))).toEqual([409, 'conflict', 'project_gone'])
+    expect(await read(P.ben, receiving, r.id)).toMatchObject({ state: 'sent', allowed: [] })
+    expect((await done(P.ann, asking, r.id, 'withdraw')).state).toBe('withdrawn')
+    expect([await told(P.ben, r.id), await inFeed(receiving)]).toEqual(before)
+    await again()
+    expect([await offered(), (await another()).status]).toEqual([[receiving.id], 201])
+
+    // the one that asks: its request is answered with no, and the item that answers another one goes on without a word to it
+    const last = await sent(asking, receiving, { item: item.key })
+    again = await switchOff(w.t.admin, A, asking.id, receiving.id)
+    before = [await told(P.ann, last.id), await told(P.ann, answered.id), await inFeed(asking)]
+    expect(refusal(await act(P.ben, receiving, last.id, 'accept', { version: 1, date: day(3) }))).toEqual([409, 'conflict', 'project_gone'])
+    await done(P.ben, receiving, last.id, 'refuse', { reason: 'You are closed.' })
+    await patchItem(P.ben, answer.key, { dueDate: day(8) })
+    await patchItem(P.ben, answer.key, { status: 'done' })
+    expect([await told(P.ann, last.id), await told(P.ann, answered.id), await inFeed(asking)]).toEqual(before)
+    await again()
+    expect([(await read(P.ann, asking, last.id)).state, (await read(P.ann, asking, answered.id)).state]).toEqual(['refused', 'done'])
+  })
+
   test('the receiving project deleted for good: the request keeps its name and can be withdrawn', async () => {
     const { asking, receiving } = await twoProjects()
     const item = await anItem(P.ann, asking)
@@ -866,6 +904,11 @@ test('five working days without an answer: the asking side hears once, from 06:0
   const isOff: RequestRemindersEnv = { ...reminders, flagEnabled: () => false }
   await remindUnanswered(isOff)
   expect(await told(P.ann, r.id)).toEqual([])
+  // nobody can answer in a project whose system was switched off: the page says so, and no notice does
+  const again = await switchOff(w.t.admin, A, receiving.id, asking.id)
+  await remindUnanswered(reminders)
+  expect(await told(P.ann, r.id)).toEqual([])
+  await again()
   await Promise.all([remindUnanswered(reminders), remindUnanswered(reminders)])
   expect(await told(P.ann, r.id)).toEqual(['warning:unanswered'])
   expect((await told(P.owner, r.id)).filter((n) => n !== 'received')).toEqual(['warning:unanswered'])

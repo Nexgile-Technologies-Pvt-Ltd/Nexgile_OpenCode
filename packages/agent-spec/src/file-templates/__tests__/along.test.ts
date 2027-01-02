@@ -43,8 +43,8 @@ describe('Word', () => {
 
 describe('Excel', () => {
   const row = (words: string) => `<row r="1">${textCell('A1', words)}</row>`
-  const book = (rule = '', names = ''): OfficeFile => {
-    const file = excelFile([{ name: 'Offer', rows: row('{{x}}'), tail: rule }, { name: "Ada's sums", rows: row('margin') }, { name: 'Empty', rows: '' }], names)
+  const book = (rule = '', names = '', hidden = row('margin')): OfficeFile => {
+    const file = excelFile([{ name: 'Offer', rows: row('{{x}}'), tail: rule }, { name: "Ada's sums", rows: hidden }, { name: 'Empty', rows: '' }], names)
     file.write('xl/workbook.xml', file.text('xl/workbook.xml').replace('sheetId="2"', 'sheetId="2" state="hidden"').replace('sheetId="3"', 'sheetId="3" state="veryHidden"'))
     return file
   }
@@ -58,6 +58,15 @@ describe('Excel', () => {
     expect(along('xlsx', book('', "<definedName name=\"Kinds\">'Ada''s sums'!$A$1:$A$9</definedName>"))).toHaveLength(1)
   })
 
+  test('what stands beside the choices is no choice, such as a price', () => {
+    const beside = `<row r="1">${textCell('A1', 'Oslo')}${textCell('B1', '12.50')}</row>`
+    const [one, both] = [listFrom("'Ada''s sums'!$A$1:$A$9"), listFrom("'Ada''s sums'!$A$1:$A$9").replace('</dataValidations>', "<dataValidation type=\"list\" sqref=\"C1\"><formula1>'Ada''s sums'!$B:$B</formula1></dataValidation></dataValidations>")]
+    expect([along('xlsx', book(one, '', beside)).length, along('xlsx', book(both, '', beside)).length]).toEqual([1, 0])
+    // the choices of the second list hang on the first one
+    const names = "<definedName name=\"Oslo\">'Ada''s sums'!$B$1:$B$4</definedName>"
+    expect(along('xlsx', book(one.replace('</dataValidations>', '<dataValidation type="list" sqref="C1"><formula1>INDIRECT($B1)</formula1></dataValidation></dataValidations>'), names, beside))).toEqual([])
+  })
+
   test('comments with answers, which name who wrote them, and no notes', () => {
     const file = excelFile([{ name: 'Offer', rows: row('x') }])
     file.add('xl/comments1.xml', '<comments><commentList/></comments>', { type: 'spreadsheetml.comments+xml', kind: 'comments', of: 'xl/worksheets/sheet1.xml' })
@@ -67,13 +76,22 @@ describe('Excel', () => {
   })
 })
 
-test('PowerPoint: slides that are hidden', () => {
+test('PowerPoint: slides that are hidden, and the notes of the speaker', () => {
   const file = blankPowerPoint()
   const slide = (number: number, show: string) => file.add(`ppt/slides/slide${number}.xml`, `<p:sld xmlns:a="a" xmlns:p="p"${show}><p:cSld><p:spTree/></p:cSld></p:sld>`, { type: 'presentationml.slide+xml', kind: 'slide', of: 'ppt/presentation.xml' })
   slide(1, ' show="1"')
   expect(along('pptx', file)).toEqual([])
   slide(2, ' show="0"')
   expect(along('pptx', file)).toEqual(['A slide of it is hidden. It is in each file that is made of it, and whoever gets one can show it.'])
+  // what the speaker wants to say goes along as well, and the number of the slide does not
+  const notes = (number: number, type: string, words: string) => file.add(`ppt/notesSlides/notesSlide${number}.xml`, `<p:notes xmlns:a="a" xmlns:p="p"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>${words}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>`, { type: 'presentationml.notesSlide+xml', kind: 'notesSlide', of: `ppt/slides/slide${number}.xml` })
+  notes(1, 'sldNum', '7')
+  expect(along('pptx', file)).toHaveLength(1)
+  notes(2, 'body', 'They take it for 12 % less')
+  expect(along('pptx', file)[1]).toBe('Below a slide of it stands what only the speaker should see: “They take it for 12 % less”. It is in each file that is made of it, and whoever gets one can read it.')
   slide(3, ' showMasterSp="1" show="false"')
-  expect(along('pptx', file)).toEqual(['2 slides of it are hidden. They are in each file that is made of it, and whoever gets one can show them.'])
+  notes(4, 'body', 'Offer of {{day}}')
+  expect(along('pptx', file)).toHaveLength(2)
+  notes(3, 'body', 'Not now')
+  expect(along('pptx', file)).toEqual(['2 slides of it are hidden. They are in each file that is made of it, and whoever gets one can show them.', expect.stringMatching(/^Below 2 slides of it stands what only the speaker should see/)])
 })

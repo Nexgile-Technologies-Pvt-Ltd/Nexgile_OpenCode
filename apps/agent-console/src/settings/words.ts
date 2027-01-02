@@ -35,6 +35,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   modelConnections: 'setting.modelConnections',
   modelFacts: 'setting.modelFacts',
   models: 'setting.models',
+  nightRest: 'setting.nightRest',
   observationDays: 'setting.observationDays',
   outsidePlaces: 'setting.outsidePlaces',
   pageOwners: 'setting.pageOwners',

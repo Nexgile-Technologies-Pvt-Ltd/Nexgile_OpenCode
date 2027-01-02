@@ -9,7 +9,7 @@
  *   an Editor cannot close, a Viewer has no button; the kill switch; axe on the page and its dialogs; 320 px.
  *
  * - **The pages** while it is switched off: a document that is open says so at once, as the map and Knowledge do; nothing waits for
- *   anybody, and nothing is offered that is refused.
+ *   anybody, and nothing is offered that is refused. Whoever types on for a moment is not taken to another page by their letters (#2554).
  *
  * - **What other systems bring in**: its projects of Jira and its files in Figma are shown with the one button that is not refused, which
  *   removes them, and nothing is added; a source of its knowledge rests, and an Admin still says who reads what was copied; opened again
@@ -30,6 +30,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { BEGIN_NEW } from './support/new-spec.ts'
 import { connectPath, openSource } from './support/knowledge-page.ts'
+import { rowOf } from './support/knowledge-shop.ts'
 import { chosen, ownFigma } from './support/own-figma.ts'
 import { connected, copied, ownJira } from './support/own-jira.ts'
 import { editorContent, seedDocument } from './support/spec-editor.ts'
@@ -327,8 +328,82 @@ test('an open document says at once that its project can only be read; the map a
   await client.call('specs.closing.reopen', { params, body: { version: (await client.call('specs.closing.get', { params })).list!.version } })
   await expect(page.locator('[data-switched-off]')).toHaveCount(0)
   await expect(page.locator('[data-rights-note="more"]')).toContainText(en('specs.project.rights.canChange'))
-  await openShown(page, team, `${base}/features/kassa`, page.locator('[data-spec-editor] [contenteditable="true"]'))
   await openShown(page, team, base, waits.locator('[data-wait]').first())
+
+  // #2554: it closes again in the middle of a sentence. Nobody takes the letters after it: no G and H that open Home, no "?" that opens the list of the keys
+  const text = page.locator('[data-spec-editor] [contenteditable="true"]')
+  await openShown(page, team, `${base}/features/kassa`, text)
+  // the last letters before it are refused, and the document says so
+  team.people[ANA]!.consoleGuard.allow(/status of 403/)
+  await text.click()
+  await page.keyboard.type('eight ')
+  await close()
+  await expect(async () => {
+    await page.keyboard.type('eight ', { delay: 40 })
+    expect(await text.count()).toBe(0)
+  }).toPass({ intervals: [0], timeout: 30_000 })
+  await page.keyboard.type('eight?')
+  await expect(line).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`${base}/features/kassa$`))
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+test('pages that are open while the system is switched off and opened again follow; what somebody keeps for themselves there can only be read', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: CAL, orgRole: 'admin' }, { email: VIC, orgRole: 'viewer' }])
+  const { client, params } = await aPlan(team)
+  const old = (await client.call('specs.projects.list', { params: { orgId: team.orgId } })).items.find(({ key }) => key === OLD)!
+  const at = { orgId: team.orgId, projectId: old.id }
+  const base = specsPaths.project(team.orgSlug, OLD)
+  const [ana, cal] = [team.people[ANA]!.page, team.people[CAL]!.page]
+  const mine = clientOf(team, team.people[ANA]!)
+  const { area } = await mine.call('specs.knowledge.private.open', { params: at })
+  const idea = (await mine.call('specs.knowledge.project.createNote', { params: { ...at, projectId: area.id }, body: { name: 'Idee', markdown: '# Idee\n\nEin Korb für zwei.' } })).file
+  const shared = (await mine.call('specs.knowledge.project.createNote', { params: at, body: { name: 'Lager', markdown: '# Lager\n\nEine Kiste je Auftrag.' } })).file
+  const own = rowOf(ana, 'Idee')
+  const add = ana.getByRole('button', { name: en('specs.knowledge.tree.add.label'), exact: true })
+  const connect = cal.locator('[data-knowledge-systems-connect]')
+  const menu = async (entry: string) => {
+    await ana.locator('[data-page-bar-menu]').click()
+    await expect(ana.locator('[data-page-bar-entries]')).toBeVisible()
+    const found = await ana.locator('[data-page-bar-entries]').getByText(en(entry), { exact: true }).count()
+    await ana.keyboard.press('Escape')
+    return found
+  }
+  const version = async () => (await client.call('specs.closing.get', { params })).list!.version
+  await client.call('specs.closing.start', { params })
+
+  await openShown(ana, team, `${base}/knowledge`, own)
+  await openShown(cal, team, `${base}/knowledge`, connect)
+  await expect(add).toBeVisible()
+  await expect(own.locator('.tree-menu')).toHaveCount(1)
+  expect(await menu('specs.knowledge.pages.deleted.title')).toBe(1)
+  await client.call('specs.closing.close', { params, body: { version: await version(), on: '2026-12-01', reason: 'Der Rest folgt im Januar.' } })
+  await expect(ana.locator('[data-switched-off]')).toHaveCount(1)
+  await expect(add).toHaveCount(0)
+  await expect(connect).toHaveCount(0)
+  await expect(own).toBeVisible()
+  // what was deleted there is brought back by nobody, so nobody is led to it: the service refuses it, and the page blamed the reader's role
+  expect(await menu('specs.knowledge.pages.deleted.title')).toBe(0)
+  await openShown(ana, team, `${base}/knowledge?show=deleted`, ana.locator('#main').getByText(en('specs.closing.note.onlyRead'), { exact: true }))
+
+  // their own page and folder are read there, and nobody copies one of the project for themselves
+  await openShown(ana, team, `${base}/knowledge/${idea.id}`, ana.getByText('Ein Korb für zwei.'))
+  for (const entry of ['specs.knowledge.folders.rename', 'specs.knowledge.folders.move', 'specs.knowledge.delete']) expect(await menu(entry), entry).toBe(0)
+  await expect(own.locator('.tree-menu')).toHaveCount(0)
+  await openShown(ana, team, `${base}/knowledge/${shared.id}`, ana.getByText('Eine Kiste je Auftrag.'))
+  expect(await menu('specs.knowledge.private.copy')).toBe(0)
+
+  // the setting of Figma, and what people send, on pages that stay open
+  const ready = cal.locator('[data-figma-ready-only]')
+  await openShown(cal, team, `${base}/settings/figma`, ready)
+  await expect(ready).toBeDisabled()
+  await client.call('specs.closing.reopen', { params, body: { version: await version() } })
+  await expect(ready).toBeEnabled()
+  await expect.poll(() => menu('specs.knowledge.private.copy')).toBe(1)
+  await openShown(cal, team, `${base}/feedback/connect`, cal.locator('[data-connect-way="form"]').getByText(en('specs.feedback.connect.ways.off'), { exact: true }))
+  await client.call('specs.closing.close', { params, body: { version: await version(), on: '2026-12-01', reason: 'Der Rest folgt im Januar.' } })
+  await expect(cal.locator('[data-connect-way="form"]').getByText(en('specs.feedback.connect.ways.off'), { exact: true })).toHaveCount(0)
 })
 
 test('the tickets and the files in Figma of a closed project are shown, none is added or read, and each can be removed', async ({ browser, specsTeam }) => {

@@ -12,6 +12,7 @@ acrossByChance('three PostgreSQL, with amounts of 14 digits', three, { odd: 'lar
 acrossByChance('three PostgreSQL, with strange days', three, { odd: 'days' })
 acrossByChance('three PostgreSQL, with wide numbers', three, { odd: 'wide' })
 acrossByChance('three PostgreSQL, with cents and thousands', three, { isKept: true })
+acrossByChance('three PostgreSQL, with an exchange rate in each row', three, { isRated: true })
 acrossByChance('three PostgreSQL, with customers whom only a match knows', three, { matched: 'erp' })
 acrossByChance('three PostgreSQL, with customers whom only a match knows, where the CRM leads', three, { matched: 'crm' })
 acrossByChance('three PostgreSQL, with customers whom only a match knows, where Support has no number of the others', three, { matched: 'only' })

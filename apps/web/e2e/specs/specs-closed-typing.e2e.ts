@@ -5,6 +5,7 @@
  * words themselves (`specs-side-sheet`).
  */
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { allowClipboard, pasteElsewhere } from '../support/clipboard.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
@@ -19,9 +20,9 @@ test('the reason for an answer that somebody else gave first stands there to cop
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const shop = await basketShop(team, fakeGithub, { [EDITOR]: 'editor' })
   await found(shop, [basketDifference(shop)])
-  const { page, context, consoleGuard } = team.people[EDITOR]!
+  const { page, consoleGuard } = team.people[EDITOR]!
   consoleGuard.allow(/status of 409/)
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(page)
   await page.setViewportSize({ width: 320, height: 720 })
   const card = page.locator('[data-kept-typing]')
   const field = page.locator('[data-difference-reason]')
@@ -46,7 +47,7 @@ test('the reason for an answer that somebody else gave first stands there to cop
   await expectNoSeriousViolations(page, { include: '[data-kept-typing]' })
   await card.locator('[data-kept-copy]').click()
   await expect(card.getByRole('status').last()).toHaveText(en('web.keptTyping.copied'))
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(WHY)
+  expect(await pasteElsewhere(page)).toBe(WHY)
   await card.locator('[data-kept-close]').click()
   await expect(card).toHaveCount(0)
 

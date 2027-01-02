@@ -3,21 +3,19 @@
  * without the key) gets a wish in the words of a person, finds the guide, and does it on the pages. A program looks at what is there afterwards. Where it stops, or where a guide and the
  * page do not agree, is printed: that is what this test is for. `WISH=budget,role` tries some of them.
  */
-import type { BrowserContext } from '@playwright/test'
 import type { PlatformClient, TaskOverview } from '@nexgile/platform-client'
 import { setFlag } from './support/admin.ts'
 import { seedPast, shopPast } from './support/benefit.ts'
-import { expect, signInAs, test, type RealModel } from './support/fixtures.ts'
-import { withTheGuides } from './support/guide-reader.ts'
+import { signInAs, test } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { TASK_STARTS_FLAG } from './support/task-starts.ts'
+import { chosenOf, tryAll, unless } from './support/wishes.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 const FLAGS = ['comment_commands', 'auto_review', 'auto_approve', 'incident_agent', 'start_outside', 'person_budgets', 'own_roles', 'rule_sets', 'personal_secrets', 'message_rules', 'ip_list', 'local_folder', 'previews', 'shared_chats', 'published_creations', 'signed_commits', 'person_commits', 'repository_rights',
   'public_code_check', 'repository_wiki', 'identity_tokens', 'environments', 'own_machines', 'plugin_rules', 'adoption_numbers', 'findings', 'languages', 'terminal_program', 'voice_talk', 'dictation_languages', 'push', 'tunnels',
   'containers', 'settings_api', 'attack_tests'].map((name) => `cloud.${name}`)
-const AT_ONCE = 3
 
 interface Wish {
   /** The number of its gap in the plan. */
@@ -28,7 +26,6 @@ interface Wish {
   /** What has to be there afterwards: null when it is, else what was found. */
   holds(client: PlatformClient, org: { orgId: string }, repositoryId: string): Promise<unknown>
 }
-const unless = (is: boolean, found: unknown): unknown => (is ? null : found)
 
 const WISHES: Record<string, Wish> = {
   comments: {
@@ -353,40 +350,6 @@ const WORKSPACE_WISHES: Record<string, { gap: number; says: string; task: string
     holds: ({ task, address, check }) => unless(task.enabled && address !== null && JSON.stringify(check?.settings ?? null).includes('failed'), { address, check }),
   },
 }
-
-/** Each wish on a page of its own, `AT_ONCE` at a time, those for the end one after the other. */
-async function tryAll(context: BrowserContext, path: string, realModel: RealModel, wishes: ReadonlyArray<{ name: string; gap: number; says: string; last?: boolean; missing(): Promise<unknown> }>): Promise<void> {
-  const model = { baseUrl: realModel.proxy.baseUrl, model: realModel.upstreamModel }
-  const notThere: string[] = []
-  let waiting = wishes.filter(({ last }) => !last)
-  const one = async (): Promise<void> => {
-    for (let wish = waiting.shift(); wish; wish = waiting.shift()) {
-      const own = await context.newPage()
-      await own.goto(path)
-      const reading = await withTheGuides(own, model, wish.says)
-      if (process.env.SHOTS) await own.screenshot({ path: `${process.env.SHOTS}/wish-${wish.name}.png` })
-      const missing = await wish.missing().catch((error: Error) => error.message)
-      if (missing !== null) notThere.push(wish.name)
-      const lines = [
-        `[guides] ${wish.gap} ${wish.name}: ${missing === null ? 'is there' : `NOT THERE: ${JSON.stringify(missing).slice(0, 700)}`}`,
-        `  ${reading.done ?? `stuck: ${reading.stuck}`}`,
-        `  ${reading.steps.length} steps, guides: ${reading.guides.join(', ')}`,
-        ...reading.notes.map((note) => `  NOTE ${note}`),
-        ...(process.env.STEPS ? reading.steps.map((step) => `    ${step}`) : []),
-      ]
-      console.log(lines.join('\n'))
-      await own.close()
-    }
-  }
-  await Promise.all(Array.from({ length: AT_ONCE }, one))
-  waiting = wishes.filter(({ last }) => last)
-  await one()
-  const used = { input: 0, cached: 0, output: 0 }
-  for (const { usage } of realModel.proxy.responses) for (const part of ['input', 'cached', 'output'] as const) used[part] += usage?.[part] ?? 0
-  console.log(`[guides] ${realModel.upstreamModel}, ${realModel.proxy.responses.length} calls, ${used.input} tokens in (${used.cached} from the cache), ${used.output} out`)
-  expect(notThere).toEqual([])
-}
-const chosenOf = <T,>(wishes: Record<string, T>): Array<[string, T]> => Object.entries(wishes).filter(([name]) => !process.env.WISH || process.env.WISH.split(',').includes(name))
 
 // one of the wishes gives them another language, and that stays with the person
 test.use({ orgOwner: freshOwner('guides-alone') })

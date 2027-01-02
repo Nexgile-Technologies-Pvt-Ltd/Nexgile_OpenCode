@@ -627,7 +627,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
               aria-label={t('projectWorkspace.projectMenu', { name })}
               data-testid="project-name-menu"
             >
-              <span className="min-w-0 truncate">{name}</span>
+              <span className="min-w-0 truncate" title={name}>{name}</span>
               <ChevronDown className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
             </button>
           </DropdownMenuTrigger>

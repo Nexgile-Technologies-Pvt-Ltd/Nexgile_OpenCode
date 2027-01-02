@@ -99,6 +99,20 @@ describe('a question over two sources', () => {
     expect(regions.question.message).toBeNull()
     expect(regions.answer!.rows.reduce((whole, [, one]) => whole + Number(one), 0)).toBe(TOTAL)
   })
+  test('has an invoice in euros at its own amount behind ON too, whatever its rate says', async () => {
+    const wanted = all.filter((n) => (euros(n) ?? Infinity) < 100).length
+    expect(await asked('select count(*) as n from offer o join booked b on b.no = o.no and b.net * b.kursf < 100')).toEqual([[wanted]])
+    expect(await asked('select count(b.no) as n from offer o left join booked b on b.no = o.no and b.net * b.kursf < 100')).toEqual([[wanted]])
+  })
+  test('rounds no amount before all of them are added up, and shows cents, as one source alone does', async () => {
+    // a third of a cent in each row is a cent and a half in all of them
+    const third = (of: string) => `sum(${of} * b.net * b.kursf / 3000)`
+    const [[one]] = await asked(`select ${third('1')} as x from booked b`) as [[number]]
+    const { answer } = await a.ask(`select c.region, ${third('1')} as x from customer c join booked b on b.customer_no = c.customer_no group by c.region`)
+    expect(answer!.rows.every(([, value]) => /^-?\d+(?:\.\d{1,2})?$/.test(value!))).toBe(true)
+    expect(Number((TOTAL / 3000).toFixed(2))).toBe(one)
+    expect(await asked(`select count(distinct c.region) as n, ${third('1')} as x from customer c join booked b on b.customer_no = c.customer_no`)).toEqual([[expect.any(Number), one]])
+  })
 })
 
 describe('Ask', () => {

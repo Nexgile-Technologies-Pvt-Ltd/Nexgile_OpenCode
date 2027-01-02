@@ -37,6 +37,7 @@ import { DocumentFrame, InFrame } from '../editor/DocumentFrame'
 import { TABS_WITHOUT_DOCUMENT } from '../editor/document-frame'
 import { uncoverText } from '../editor/document-frame'
 import { useUnsentHold } from '../editor/unsent-hold'
+import { rightsIn } from '../hooks/use-own-rights'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/WithProject'
 import { addingFilesPath, asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, meetingQuestionOf, privateFolderPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
@@ -118,7 +119,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const mayErase = useFlag('specs.knowledge_removals', orgId) && canErase
   const { headingRef, focusNext, focusHere } = useMiddleHeading()
   const where: KnowledgeWhere = {
-    client, orgId, orgSlug, projectId, projectKey, canManage, canConnect, canAsk, isGuest, isOnlyRead: project.switchedOff !== undefined,
+    client, orgId, orgSlug, projectId, projectKey, canManage, canConnect, canAsk, isGuest, isOnlyRead: project.switchedOff !== undefined, rights: rightsIn(project),
     canDecide: canDecideKnowledge({ projectRole: project.myRole }),
     canApprove: canConnectPlaces(org) && project.switchedOff === undefined,
     headingRef,
@@ -137,7 +138,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
 
   // ── the files ───────────────────────────────────────────────────────────────
   const scope = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
-  const { data, store } = useKnowledgeTree(client, orgId, projectId, !isPart)
+  const { data, store } = useKnowledgeTree(client, orgId, projectId, !isPart, where.rights)
   const hold = useUnsentHold()
   const file = useOpenFile(client, orgId, projectId, fileId, hold)
   const detail = file.open?.state === 'ready' ? file.open.detail : null
@@ -154,7 +155,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const drawnHere = drawn.status === 'ready' && (drawn.value.items.length > 0 || (drawn.value.enabled && drawn.value.mayEdit)) ? drawn.value : null
 
   // KNW-3: what the person keeps for themselves. A space that is theirs alone needs no such place in it
-  const mayKeep = data.area !== null && !org.personal
+  const mayKeep = data.area !== null && !org.personal && !where.isOnlyRead
   const ownFolders = data.area?.folders ?? NO_FOLDERS
   const foldersOf = (isPrivate: boolean) => (isPrivate ? ownFolders : data.folders)
   const folderId = address.is === 'folder' || address.is === 'private' ? address.id : null
@@ -339,6 +340,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     scope,
     orgSlug,
     canManage,
+    isOnlyRead: where.isOnlyRead,
     canErase,
     canApprove: where.canApprove,
     locale,
@@ -482,7 +484,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     setOpen({ is: 'newPage', isPrivate, under: refOf(item), path: [...folderPath(foldersOf(isPrivate), from), item.name], ...(onMade ? { onMade } : {}) })
   const itemActions = (item: KnowledgeTreeItem, from: NewPlace): RowAction[] => {
     const { isPrivate } = from
-    if (!canManage && !isPrivate) return []
+    if (where.isOnlyRead || (!canManage && !isPrivate)) return []
     const { fileId: id, folderId: into, name } = item
     const remove: RowAction = { id: 'delete', label: t('specs.knowledge.delete'), icon: Trash2, danger: true, apart: true, run: () => askDelete(item, from) }
     if (item.connected) return id === null ? [] : [remove]
@@ -682,7 +684,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           </AddingPage>
         )
       case 'deleted':
-        return <DeletedPages where={where} areaId={data.area?.id ?? null} round={round} restoring={working?.id ?? null} onRestore={(deletion, isPrivate) => void restore(deletion, isPrivate)} onPurge={(deletion, isPrivate) => setOpen({ is: 'purge', deletion, isPrivate })} />
+        return <DeletedPages where={where} areaId={where.isOnlyRead ? null : data.area?.id ?? null} round={round} restoring={working?.id ?? null} onRestore={(deletion, isPrivate) => void restore(deletion, isPrivate)} onPurge={(deletion, isPrivate) => setOpen({ is: 'purge', deletion, isPrivate })} />
       default:
         return (
           <KnowledgeHome

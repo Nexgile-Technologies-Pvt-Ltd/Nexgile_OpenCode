@@ -3,7 +3,7 @@
  * down, or with a few words. The words of the first page (`home/draft.ts`) are in the box already. The project, its name
  * and its assistant's chat are made from them.
  */
-import { ArrowRight, FileText, LoaderCircle, SlidersHorizontal, Upload, UserRound, UsersRound, X } from 'lucide-react'
+import { ArrowRight, Check, CircleX, CloudUpload, FileText, HandCoins, LoaderCircle, Mail, ReceiptText, RotateCcw, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows, STUDIO_ASSISTANT_LIMITS } from '@nexgile/platform-client'
@@ -30,9 +30,9 @@ import { AgentStarter } from './start-agent'
 import './start.css'
 
 const EXAMPLES = [
-  { name: 'studio.start.examples.refund', text: 'studio.start.examples.refundText' },
-  { name: 'studio.start.examples.invoice', text: 'studio.start.examples.invoiceText' },
-  { name: 'studio.start.examples.supplier', text: 'studio.start.examples.supplierText' },
+  { Icon: RotateCcw, name: 'studio.start.examples.refund', text: 'studio.start.examples.refundText' },
+  { Icon: ReceiptText, name: 'studio.start.examples.invoice', text: 'studio.start.examples.invoiceText' },
+  { Icon: Mail, name: 'studio.start.examples.supplier', text: 'studio.start.examples.supplierText' },
 ] as const
 
 const WHO = [
@@ -58,23 +58,37 @@ function withFiles(files: readonly File[], given: readonly File[]): GivenFiles {
   return { files: next, refused: wrong ?? (tooMany ? { name: '', problem: { key: 'studio.assistant.documents.errors.tooMany', values: { max: STUDIO_ASSISTANT_LIMITS.documents } } } : null) }
 }
 
+const RULES = [
+  { Icon: CircleX, source: 'studio.start.picture.before', title: 'studio.start.picture.first', detail: 'studio.start.picture.firstDoes' },
+  { Icon: HandCoins, source: 'studio.start.picture.rule', title: 'studio.start.picture.second', detail: 'studio.start.picture.secondDoes' },
+  { Icon: UserRound, source: 'studio.start.picture.after', title: 'studio.start.picture.third', detail: 'studio.start.picture.thirdDoes' },
+] as const
+
 function Picture() {
   const { t } = useTranslation()
+  const [active, setActive] = useState(1)
+  const id = useId()
   return (
-    <>
-      <p>{t('studio.start.picture.line')}</p>
-      <div className="studio-start-picture" aria-hidden="true">
-        <div>
-          <b>{t('studio.start.picture.heading')}</b>
-          <p>{t('studio.start.picture.before')} <mark>{t('studio.start.picture.rule')}</mark> {t('studio.start.picture.after')}</p>
-        </div>
-        <ul>
-          <li><b>{t('studio.start.picture.first')}</b><small>{t('studio.start.picture.firstDoes')}</small></li>
-          <li data-on=""><b>{t('studio.start.picture.second')}</b><small>{t('studio.start.picture.secondDoes')}</small></li>
-          <li><b>{t('studio.start.picture.third')}</b><small>{t('studio.start.picture.thirdDoes')}</small></li>
-        </ul>
-      </div>
-    </>
+    <div className="studio-start-picture">
+      <h2><FileText aria-hidden="true" size={20} />{t('studio.start.picture.heading')}</h2>
+      <p className="studio-start-source">
+        {RULES.map(({ source }, i) => (
+          <span key={source}>{i > 0 && ' '}<span id={`${id}-source-${i}`} data-highlight={i === active || undefined}>{t(source)}</span></span>
+        ))}
+      </p>
+      <p id={id}>{t('studio.start.picture.line')}</p>
+      <ul aria-labelledby={id}>
+        {RULES.map(({ Icon, title, detail }, i) => (
+          <li key={title}>
+            <button type="button" aria-pressed={active === i} aria-describedby={`${id}-source-${i}`} onClick={() => setActive(i)}>
+              <Icon aria-hidden="true" size={18} />
+              <span><b>{t(title)}</b><small>{t(detail)}</small></span>
+              {active === i && <Check aria-hidden="true" size={17} />}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -178,7 +192,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
         }}
       >
         <div className="studio-start-drop" data-over={isOver || undefined}>
-          <span aria-hidden="true"><Upload className="size-6" /></span>
+          <span aria-hidden="true"><CloudUpload className="size-6" /></span>
           <div>
             <b>{t('studio.start.drop')}</b>
             <p>{t('studio.start.dropHint')}</p>
@@ -212,7 +226,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
           </ul>
         )}
         {refused && <p role="alert" className="px-6 pt-3 text-label-sm text-destructive wrap-anywhere">{refused.name && <bdi className="font-medium">{refused.name}: </bdi>}{t(refused.problem.key, refused.problem.values)}</p>}
-        <label htmlFor={`${id}-words`} className="start-label block px-6 pt-5">{files.length > 0 ? t('studio.start.wordsWithFiles') : t('studio.start.words')}</label>
+        <label htmlFor={`${id}-words`} className="start-label">{files.length > 0 ? t('studio.start.wordsWithFiles') : t('studio.start.words')}</label>
         <textarea
           ref={box} id={`${id}-words`} value={text} maxLength={STUDIO_ASSISTANT_LIMITS.messageChars} readOnly={busy} dir="auto" autoFocus={text !== ''}
           placeholder={t('studio.start.placeholder')} aria-invalid={isMissing || undefined} aria-describedby={isMissing ? `${id}-missing` : undefined}
@@ -221,12 +235,25 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
             setMissing(false)
           }}
         />
-        <div className="px-6 pt-4 empty:hidden"><UnitField client={client} value={unitId} onChange={setUnitId} disabled={busy || starter.project !== null} hint={t('studio.unit.belongs.hint')} /></div>
+        <div className="start-examples">
+          <span>{t('studio.start.examples.label')}</span>
+          {EXAMPLES.map(({ Icon, name, text: words }) => (
+            <button
+              key={name} type="button" className="start-chip" disabled={busy}
+              onClick={() => {
+                setText(t(words))
+                setMissing(false)
+                box.current?.focus()
+              }}
+            ><Icon size={15} aria-hidden="true" />{t(name)}</button>
+          ))}
+        </div>
+        <div className="pt-4 empty:hidden"><UnitField client={client} value={unitId} onChange={setUnitId} disabled={busy || starter.project !== null} hint={t('studio.unit.belongs.hint')} /></div>
         <div className="start-foot">
           {isMissing && <p id={`${id}-missing`} role="alert" className="text-label-sm text-destructive">{t('studio.start.missing')}</p>}
           {problem && !problem.silent && <RequestError problem={problem} />}
           <div className="start-go">
-            <p>{t('studio.start.nothingRuns')}</p>
+            <p><ShieldCheck size={17} aria-hidden="true" />{t('studio.start.nothingRuns')}</p>
             <button type="submit" className="start-button" disabled={busy} data-studio-start-go="">
               {busy ? t('studio.start.starting') : t('studio.start.go')}
               {busy ? <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : <ArrowRight aria-hidden="true" className="size-4 rtl:rotate-180" />}
@@ -234,19 +261,6 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
           </div>
         </div>
       </form>
-      <div className="start-examples">
-        <span>{t('studio.start.examples.label')}</span>
-        {EXAMPLES.map(({ name, text: words }) => (
-          <button
-            key={name} type="button" className="start-chip" disabled={busy}
-            onClick={() => {
-              setText(t(words))
-              setMissing(false)
-              box.current?.focus()
-            }}
-          >{t(name)}</button>
-        ))}
-      </div>
     </StartLayout>
   )
 }

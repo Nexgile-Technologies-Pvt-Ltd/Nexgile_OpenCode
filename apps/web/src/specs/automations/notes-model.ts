@@ -23,7 +23,7 @@ export interface NoteDraft {
 export const noteDraftChange = (d: NoteDraft): AutomationNoteChange => (d.no === null ? { op: 'add', part: d.part, text: d.text.trim() } : { op: 'change', no: d.no, was: d.was, text: d.text.trim() })
 
 /** A note is one line: pasted lines become one. */
-export const noteLine = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, ' ').slice(0, AUTOMATION_LIMITS.noteChars)
+export const noteLine = (text: string): string => text.replace(/(?<!\s)\s*[\r\n]\s*/g, ' ').slice(0, AUTOMATION_LIMITS.noteChars)
 
 /** As the server counts: a character is a character, also outside the first plane. */
 const charsOf = (text: string): number => [...text].length

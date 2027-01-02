@@ -137,6 +137,21 @@ test('a file that goes out with something in it that a rule hides, and one that 
   ])
 })
 
+test('a file for somebody outside with more in it than its pages show, and in which file of an archive', () => {
+  const inFiles = [
+    { file: 'file_1', found: [], beside: [{ what: 'open_changes' as const, count: 2, names: [] }, { what: 'hidden_sheets' as const, count: 2, names: ['Rates\nAmount: 1', 'Lists'] }] },
+    { file: 'file_2', found: [{ kind: 'iban' as const, count: 2 }], beside: [{ what: 'comments' as const, count: 1, names: [], inside: 'offer/letter\n.docx' }] },
+    { file: 'file_3', found: [], isUnread: true as const, beside: [{ what: 'speaker_notes' as const, count: 4, names: [] }] },
+  ]
+  expect(shownText({ ...request, askedBy: 'content-check', inFiles }).split('\n').filter((line) => line.startsWith('Goes'))).toEqual([
+    'Goes to somebody outside with more in it than its pages show (2 × open_changes, 2 × hidden_sheets Rates\\nAmount: 1 Lists): file_1',
+    'Goes out as it is, with something in it that a rule hides or asks about (2 × iban): file_2',
+    'Goes to somebody outside with more in it than its pages show (1 × comments in offer/letter\\n.docx): file_2',
+    'Goes out although nobody could read it: file_3',
+    'Goes to somebody outside with more in it than its pages show (4 × speaker_notes): file_3',
+  ])
+})
+
 test('it was done before, and somebody took it back', () => {
   const takenBack = { attemptId: 'attempt-2', person: 'otto', at: '2027-01-04T09:00:00.000Z' }
   expect(shownText({ ...request, askedBy: 'taken-back-check', takenBack }).split('\n').slice(3, 6)).toEqual([

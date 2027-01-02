@@ -12,8 +12,8 @@ import { isJsonName } from '@nexgile/agent-spec/own-tables'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import { AtOnce } from '../clock/index.ts'
-import type { CaseFiles, FileOfCase, PicturesOfFile, RowsOfCase } from '../agent-step/index.ts'
-import { type ContentKind, type ContentOf, isHiddenFromAgents, type LinkedSystems, type RunScope } from '../contracts/index.ts'
+import { type CaseFiles, type FileOfCase, type PicturesOfFile, type RowsOfCase, withDocuments } from '../agent-step/index.ts'
+import { type BesidePages, type ContentKind, type ContentOf, isHiddenFromAgents, type LinkedSystems, type RunScope } from '../contracts/index.ts'
 import type { GivenTables, GivenTablesQuestion, ReadsGivenTables } from '../own-tables/index.ts'
 import { type AboutFile, CHANGED_THERE, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, NO_FILES_HERE, NO_TABLE, NOT_GIVEN, notRead, type Paper, readerTypeOf, type RowsOrder, sheetOfText, type TablesOfFile, type WholeFile, WHY_UNREADABLE } from '../documents/index.ts'
 import { BEGINS_ARE_READ, beginOf, FileLost, FileNotGiven, FileParts, isLinked } from '../files/index.ts'
@@ -96,7 +96,12 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     }
   }
 
-  private async readFor({ areaId, caseId, releaseDigest }: ScopeOfFile, id: string, by: Waiting | null, signal?: AbortSignal, forWork?: 'for work'): Promise<FileOfCase | null> {
+  private async readFor(scope: ScopeOfFile, id: string, by: Waiting | null, signal?: AbortSignal, forWork?: 'for work'): Promise<FileOfCase | null> {
+    const file = await this.textOf(scope, id, by, signal, forWork)
+    return file && withDocuments(file)
+  }
+
+  private async textOf({ areaId, caseId, releaseDigest }: ScopeOfFile, id: string, by: Waiting | null, signal?: AbortSignal, forWork?: 'for work'): Promise<FileOfCase | null> {
     const { store, pictures } = this.deps
     const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
     if (found === null) return null
@@ -118,6 +123,17 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     if (read.kind === 'no_text') return { name, ...read }
     const parts = read.kind !== 'text' ? [] : told ? read.parts.map((part) => ({ ...part, place: form ? placeIn(form, part.place) : '' })) : read.parts
     return { name, ...asOfCase(read.kind === 'text' ? { ...read, parts } : read) }
+  }
+
+  async besidePages({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, id: string, signal?: AbortSignal): Promise<BesidePages[]> {
+    const found = await this.deps.store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
+    const { name, type: said, told } = found?.ofRun ?? found?.ofAnswer ?? { name: '', type: '', told: '' }
+    // somebody has written the text of it for a try or a test, and there is no such file
+    if (found === null || told !== null) return []
+    return this.reading(areaId, found, signal, async (bytes) => {
+      const reader = readerTypeOf({ type: found.ofRun ? said : await typeIn(bytes, name), name })
+      return reader === null || BEGINS_ARE_READ.has(reader) ? [] : ((await this.reader.readWhole(reader, bytes, signal)).beside ?? [])
+    }, () => [])
   }
 
   async rows({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsOfCase | null> {
@@ -241,7 +257,7 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     const reader = readerTypeOf({ type, name })
     if (reader === null) return { kind: 'no_text', why: PICTURE_TYPES.includes(mediaTypeOf(name)) ? 'damaged' : 'other_file', about: { holds: {}, noticed: [] } }
     const whole = await withBegin(BEGINS_ARE_READ.has(reader), bytes, (begin) => this.reader.readWhole(reader, begin, signal))
-    const { scans, about, files, papers: _, ...read } = whole
+    const { scans, about, beside: _, files, papers: __, ...read } = whole
     const papers = papersWithPictures(whole)
     return papers.length === 0 ? toldOf(whole) : { ...(await this.recognised(file, papers, { read, ...(files && !scans && { files }) }, signal)), about }
   }
@@ -340,5 +356,5 @@ export const bytesOf = (parts: FileParts, { objects }: Pick<Store, 'objects'>, a
   ofRun ? parts.whole(areaId, ofRun) : loadFile(objects, areaId, ofAnswer!)
 
 type Told = FileOfCase extends infer File ? (File extends { name: string } ? Omit<File, 'name'> : never) : never
-const toldOf = ({ scans: _, about, files, papers: __, ...read }: WholeFile): Told => ({ ...asOfCase(read), ...(read.kind === 'text' && files && { files }), about })
+const toldOf = ({ scans: _, about, beside: __, files, papers: ___, ...read }: WholeFile): Told => ({ ...asOfCase(read), ...(read.kind === 'text' && files && { files }), about })
 const asOfCase = (read: ReadFile): Told => (read.kind === 'text' ? { kind: 'text', parts: read.parts, notes: read.notes } : { kind: 'no_text', why: read.why })

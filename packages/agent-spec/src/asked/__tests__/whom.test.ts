@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { company, number } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
-import { type Askable, askableOf, checkQuestion, tellTables } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, linesOfWhom, tellTables, WHOM } from '../index.ts'
 import { sumWithoutToday, whomItCounts } from '../whom.ts'
 
 const over = (map: MapForNumbers, ids = Object.keys(map.objects), roles = ['sales']): Askable => askableOf({ ...map, examples: {} }, ids, () => true, roles, { things: Object.keys(map.things), connections: ['crm', 'erp', 'support', 'warehouse'] })
@@ -129,4 +129,12 @@ describe('the same sum without what a number says about today', () => {
   test('is none when the number says nothing about today, or counts them itself', () => {
     for (const more of [{ where: 'state != "cancelled"' }, { where: undefined }, { where: 'ordered_on < today() or channel == "web"' }, { formula: 'count_different(buyer_no)', where: 'ordered_on < today()' }]) expect([more, other(more)]).toEqual([more, null])
   })
+})
+
+test('the numbers that say whom they count, in short: so a card can say that the question names them and the query leaves them out', () => {
+  const lines = linesOfWhom(withBuyers()).split('\n')
+  expect(lines).toHaveLength(1)
+  expect(lines[0]).toStartWith('- active_buyers: Active buyers. ')
+  expect(lines[0]).toEndWith(`${WHOM} ${ACTIVE}.`)
+  expect(linesOfWhom(withBuyers({ looks_back: undefined }))).toBe('')
 })

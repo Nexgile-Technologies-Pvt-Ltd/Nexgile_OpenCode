@@ -16,6 +16,7 @@ import { ruleKey } from './feature-rules.ts';
 import { hasTemplatePlaceholder } from './placeholders.ts';
 import { splitCriterionId } from './requirement-form.ts';
 import { escapeUntrustedData } from './untrusted.ts';
+import { OF_A_WORD } from './word-edges.ts';
 
 /** Requirements of one question to an agent. */
 export const DEPTH_BATCH = 5;
@@ -416,7 +417,7 @@ export interface FilledGap {
 /** A sign of a list or a key that a writer put before the words although it was asked not to. */
 const LIST_SIGN = /^[-*+•]\s+/;
 const KEY = /^(?:\*\*)?(?:[RGQS]\d+(?:\.\d+)?(?:\*\*)?(?:\s*[:.)])?\s+|\d+(?:\.\d+)*(?:\*\*)?\s*[:.)]\s+)/;
-const GAP_KEYS = /(?<![\p{L}\p{N}])G\d+(?!\d)/giu;
+const GAP_KEYS = new RegExp(String.raw`(?<!${OF_A_WORD})G\d+(?!\d)`, 'giu');
 /** Words that Markdown reads as something else than a sentence when they begin a line of a list. */
 const BLOCK = /^\s*(?:#{1,6}(?:\s|$)|>|`{3}|~{3}|\||<)/;
 

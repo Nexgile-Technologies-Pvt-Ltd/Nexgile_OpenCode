@@ -470,7 +470,7 @@ const SidebarButton = React.forwardRef<HTMLButtonElement, SidebarButtonProps & R
         className={cn(
           // 28px row (24px for `compact` items), 13px label; the focus ring sits inside the
           // scrolling sidebar so it isn't clipped.
-          "group flex w-full items-center gap-2 rounded-sm pr-2 text-label text-left select-none -outline-offset-2",
+          "sidebar-entry group flex w-full items-center gap-2 rounded-sm pr-2 text-label text-left select-none -outline-offset-2",
           link.compact ? "h-control-sm" : "h-row-sidebar",
           // Hover-in instant, hover-out 100ms
           "transition-[background-color,color] duration-micro ease-out-subtle hover:duration-instant",

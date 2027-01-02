@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
-  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, addStart, appendRunEvent, beginTalk, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listStartedOf, listWaitsFor, moveApproval, moveRun, moveStep, namesOfIds, putEventWait, putPage, putPageWait, putPerson, searchRuns, setReleaseState, startStep, takeCase, takePage,
+  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, addStart, appendRunEvent, beginTalk, destroyCaseKey, endApproval, endStep, getRun, getRunFacts, listRuns, listStartedOf, listWaitsFor, listWaitsForMorning, moveApproval, moveRun, moveStep, namesOfIds, putEventWait, putPage, putPageWait, putPerson, searchRuns, setReleaseState, startStep, takeCase, takePage,
   type InboxTimes, type RunSearch, talkBecame, waitForTalk,
 } from '../index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
@@ -265,6 +265,29 @@ test('a run that comes back for its turn at a model says so once for each run, s
   ])
   // nobody of another area hears of it
   expect(await t.store.inArea('support', (tx) => listWaitsFor(tx, ['in line']))).toEqual([])
+})
+
+test('a run that waits for the morning says it once, since it was ready the first time, with the message that goes out first', async () => {
+  for (const id of ['at night', 'with two', 'at night, and over']) await run(id, id)
+  const wait = (runId: string, name: string, until: number, opened: number, ended: number | null = null) =>
+    owner`insert into agent_engine.waits ${owner({ run_id: runId, wait_key: `${name}#${opened}`, signal_name: name, until: minute(until), opened_at: minute(opened), ...(ended !== null && { outcome: 'deadline', decided_at: minute(ended) }) })}`
+  // an administrator changed the rule once meanwhile, and the wait began anew
+  await wait('at night', 'morning:text', 60, 1, 5)
+  await wait('at night', 'morning:text', 80, 5)
+  await wait('at night', 'mornings:text', 20, 1)
+  await wait('with two', 'morning:each/0/text', 90, 2)
+  await wait('with two', 'morning:each/1/text', 70, 3)
+  await wait('at night, and over', 'morning:text', 60, 1)
+  await owner`update runs set state = 'canceled', ended_at = now() where id = 'at night, and over'`
+  const all = (area: string) => t.store.inArea(area, (tx) => listWaitsFor(tx, ['at night', 'with two', 'at night, and over']))
+  const nobody = { about: 'time', role: null, standIn: null, people: [], name: null, key: 'not_at_this_hour', pages: null }
+  const byRun = (found: Awaited<ReturnType<typeof all>>) => found.toSorted((a, b) => (a.runId < b.runId ? -1 : 1))
+  expect(byRun(await all('finance'))).toEqual([{ ...nobody, runId: 'at night', id: 'text', since: minute(1), until: minute(80) }, { ...nobody, runId: 'with two', id: 'each/1/text', since: minute(3), until: minute(70) }] as never)
+  expect(await all('support')).toEqual([])
+  const mornings = (area: string, runId?: string) => t.store.inArea(area, (tx) => listWaitsForMorning(tx, runId))
+  expect((await mornings('finance')).map(({ runId, requestKey }) => [runId, requestKey])).toEqual([['with two', 'each/1/text'], ['at night', 'text'], ['with two', 'each/0/text']])
+  expect((await mornings('finance', 'at night')).map(({ until }) => until)).toEqual([minute(80)])
+  expect(await mornings('support')).toEqual([])
 })
 
 test('what is known of a run before its events: its release, how many there are, what was deleted, and its own runs', async () => {

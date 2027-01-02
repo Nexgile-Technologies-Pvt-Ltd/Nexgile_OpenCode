@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import type { WorkspaceLabelConfig, LabelConfig } from './types.ts';
 import { flattenLabels, findLabelById } from './tree.ts';
-import { readOwnJson, saveFileSync } from '../utils/files.ts';
+import { readOwnJson, saveFileSync, wholeEntries } from '../utils/files.ts';
 import { migrateLabelColors } from '../colors/migrate.ts';
 import { debug } from '../utils/debug.ts';
 
@@ -154,6 +154,7 @@ export function loadLabelConfig(workspaceRootPath: string): WorkspaceLabelConfig
 
   try {
     const config = readOwnJson<WorkspaceLabelConfig>(configPath, ['labels']);
+    config.labels = wholeEntries<LabelConfig>(configPath, config.labels ?? [], ['id', 'name'], 'children');
 
     // Auto-migrate old Tailwind class colors (e.g., "text-accent") to new EntityColor format, and
     // starter labels from the old purple / indigo to their new colors. If either changes, write it back.

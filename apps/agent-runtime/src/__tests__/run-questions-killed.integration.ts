@@ -14,7 +14,7 @@ import { createInstallation, type TestInstallation } from './test-program.ts'
 const PEOPLE = 50
 const KILLS = Number(process.env.KILLS ?? 50)
 const AWAY_MS = Number(process.env.AWAY_MS ?? 30_000)
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const PAGE = '/api/v1/areas/finance/run-questions'
 let t: TestInstallation
@@ -96,8 +96,10 @@ async function ask(caller: TestCaller, method: string, path: string, body?: unkn
   }
   throw new Error(`Nobody has answered ${method} ${path}`)
 }
+/** When the last program fell: on a slow computer the falls alone take minutes, and the patience for an answer counts from the last one on. */
+let fellAt = 0
 async function answered(caller: TestCaller, id: string): Promise<any> {
-  for (const last = Date.now() + 150_000; Date.now() < last; await Bun.sleep(300)) {
+  for (const since = Date.now(); Date.now() - Math.max(since, fellAt) < 150_000; await Bun.sleep(300)) {
     const found = (await ask(caller, 'GET', PAGE)).questions.find((one: { id: string }) => one.id === id)
     if (!found) throw new Error('The question is gone')
     if (found.state !== 'works') return found
@@ -110,10 +112,14 @@ test(`three programs are killed ${KILLS} times while fifty people ask: each gets
   let isDone = false
   const loops = Array.from({ length: 3 }, async (_, n) => {
     await Bun.sleep(n * 400)
-    for (let program = await start(); ; program = await start()) {
-      await Bun.sleep(50 + Math.random() * 900)
+    for (;;) {
+      const began = performance.now()
+      const program = await start()
+      // a program that needs longer to start lives longer too, as in falling-programs.ts: otherwise none gets to its work on a slow computer
+      await Bun.sleep((50 + Math.random() * 900) * Math.max(1, (performance.now() - began) / 2_000))
       if (isDone || falls >= KILLS) return program
       await end(program, falls++ % 5 === 4 ? 'SIGTERM' : 'SIGKILL')
+      fellAt = Date.now()
     }
   })
   const questions = await Promise.all(people.map(async (caller, n) => {

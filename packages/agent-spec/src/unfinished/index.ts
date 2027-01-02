@@ -16,7 +16,7 @@ export { type Contact, contactBeginsAt, contactsIn, Given } from './contacts.ts'
 export { salutationBeginsAt } from './salutations.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -31,7 +31,10 @@ export interface Unfinished {
   path: string
   /** As it stands in the text. A long sentence is cut. */
   written: string
-  /** For `salutation`: what stands in what the writer was given, when that says the other, such as "gender: female". Left out: nothing there says anything. */
+  /**
+   * For `salutation`: what stands in what the writer was given, when that says the other, such as "gender: female". Left out: nothing there says anything.
+   * For `of_another`, which `ofSomebodyElse` of `../claims` finds: whose it is.
+   */
   read?: string
   /** Of a sum what comes out, in the way of the text. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
   is?: string | null

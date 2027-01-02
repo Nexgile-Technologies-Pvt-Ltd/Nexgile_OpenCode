@@ -27,7 +27,7 @@ export {
   PART_KINDS, READER, READER_LANES, type PageBegin, type PageReaders, type PageSeen, type PartGiven, type PartWanted, type ReaderAnswer, type ReaderAsk, type ReaderCall, type ReaderOpened, type ReaderSaid,
 } from './readers.ts'
 export { NothingHappened, NotNow, notNowPauseMs, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StandsFor, type StepFailure, type StepOptions, type StepWork } from './engine.ts'
-export { approvalSignal, isUndoKey, isWaitedFor, pagesSignal, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type OthersWords, type PauseWithEnd, type SeenBy, undoKey, workerSignal } from './gateway.ts'
+export { approvalSignal, FOR_MORNING, isUndoKey, isWaitedFor, letOutKey, morningSignal, pagesSignal, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type OthersWords, type PauseWithEnd, type SeenBy, undoKey, waitsUntilThen, workerSignal } from './gateway.ts'
 export type { AskShare, BelowLeast, CheckedSentences, DeedKind, DeedShare, DeedState, HeldAsk, HeldPassage, HeldSentence, HeldSentences, HeldSource, HeldSourceKind, SentenceIs, SentenceShare, SentencesRule } from './sentences.ts'
 export type { FitRules, TextFits } from './fit.ts'
 export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPart, type FoundDocument, type LeftOut, type SeenPage, type SourceDocument } from './documents.ts'
@@ -35,11 +35,12 @@ export { type AnsweredBack, type AnsweredSince, type OwnWrite, ASK_REASONS, type
 export type { AskedDatabase } from './questions.ts'
 export { ATTEMPT_STATES, CannotLookYet, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type MessagesSent, type MessagesUse, type MessageTo, type PartsBefore, type PartUse, type PlacesBefore, type PlaceUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
-export type { AnsweredMeanwhile, Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedMail, AskedOutside, AskedPeople, OutsidePerson, Question, QuestionFieldDetails, QuestionRequest, Questions, FoundRecord, LetterDanger, OneOfSeveral, RunsTime, SaidOutside, TwoWays, UnfinishedText, UnreadAddress } from './approvals.ts'
+export type { AnsweredMeanwhile, Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedMail, AskedOutside, AskedPeople, OutsidePerson, Question, QuestionFieldDetails, QuestionRequest, Questions, FoundRecord, LetterDanger, OneOfSeveral, OutOfPapers, RunsTime, SaidOutside, TwoWays, UnfinishedText, UnreadAddress } from './approvals.ts'
 export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stops } from './stops.ts'
 export { type AskedObservation, MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
 export {
   CONTENT_GAPS,
+  BESIDE_PAGES,
   CHECK_SAYS,
   type CheckFinding,
   type JudgedFinding,
@@ -66,6 +67,9 @@ export {
   type ContentAllowed,
   type ContentAnswer,
   type FoundInFile,
+  type BesideFinding,
+  type BesidePage,
+  type BesidePages,
   type ContentChecks,
   type ContentFinding,
   type ContentGap,

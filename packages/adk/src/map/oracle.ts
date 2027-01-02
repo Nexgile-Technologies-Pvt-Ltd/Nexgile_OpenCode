@@ -1,7 +1,8 @@
 /** Opens an Oracle for the drafts, in Node.js. It is only read: how, says docs/agents/business-map.md. No program of Oracle is needed on this machine. */
 import { oracleRows } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, hostAddress, ORACLE_FORMS, oracleConnectText, oracleFailure, oracleReader, SqlFailed } from '@nexgile/agent-ontology/from-sql'
-import type { Connection, ExecuteOptions } from 'oracledb'
+import { KEPT_IN_ORACLE, lostInOracle } from '@nexgile/agent-ontology/questions'
+import type { BindParameters, Connection, ExecuteOptions } from 'oracledb'
 import { whyNoAnswer } from '../why-no-answer.ts'
 import type { OpenedDatabase } from './database.ts'
 import { oneConnection } from './one-connection.ts'
@@ -14,6 +15,9 @@ const load = async () => (await import('oracledb')).default
 
 export function openOracle(url: string, name: string, timeoutMs: number): OpenedDatabase {
   const { user, password, ...address } = hostAddress(url)
+  // one connection after the other, and what the database does with a letter stays the same
+  let now: Connection | undefined
+  const lost = lostInOracle(async (signs) => (await now!.execute<[string]>(KEPT_IN_ORACLE, [signs])).rows![0]![0])
   const { connection, close } = oneConnection<Connection>({
     async connect() {
       const { getConnection } = await load()
@@ -32,14 +36,17 @@ export function openOracle(url: string, name: string, timeoutMs: number): Opened
     },
     close: (made) => made.close({ drop: true }),
     async run(made, text, values) {
-      const { OUT_FORMAT_OBJECT, DB_TYPE_NUMBER, DB_TYPE_CLOB, DB_TYPE_NCLOB, DB_TYPE_LONG, STRING } = await load()
+      const { OUT_FORMAT_OBJECT, DB_TYPE_NUMBER, DB_TYPE_CLOB, DB_TYPE_NCLOB, DB_TYPE_LONG, DB_TYPE_NVARCHAR, STRING } = await load()
       // a number keeps each of its digits as a text, and a long text comes as one
       const texts = new Set<unknown>([DB_TYPE_NUMBER, DB_TYPE_CLOB, DB_TYPE_NCLOB, DB_TYPE_LONG])
       const fetchTypeHandler: FetchTypeHandler = ({ dbType }) => (texts.has(dbType) ? { type: STRING } : undefined) as ReturnType<FetchTypeHandler>
+      now = made
       for (let left = SETTLED_WITHIN; ; left--) {
         try {
           await made.execute('set transaction read only')
-          return (await made.execute<Record<string, unknown>>(text, [...values], { outFormat: OUT_FORMAT_OBJECT, maxRows: 0, fetchArraySize: 500, fetchTypeHandler })).rows ?? []
+          const isLost = await lost(values)
+          const beside = values.map((value) => (isLost(value) ? { val: value, type: DB_TYPE_NVARCHAR } : value)) as BindParameters
+          return (await made.execute<Record<string, unknown>>(text, beside, { outFormat: OUT_FORMAT_OBJECT, maxRows: 0, fetchArraySize: 500, fetchTypeHandler })).rows ?? []
         } catch (err) {
           const failure = oracleFailure(err as Error)
           if (left === 0 || !(failure instanceof SqlFailed) || failure.code !== 'ORA-01466') throw failure

@@ -130,7 +130,7 @@ export function formsIn(value: Json): Map<string, PlaceOfMark[]> {
 }
 
 /** The words of a field's name: `replyTo`, `reply_to` and `reply-to` have the same two. */
-const wordsOf = (name: string): string[] => name.normalize('NFKC').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+export const wordsOf = (name: string): string[] => name.normalize('NFKC').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 const GETS_IT = new Set(['to', 'cc', 'bcc', 'recipient', 'recipients', 'receiver', 'receivers', 'addressee', 'addressees', 'attendee', 'attendees', 'invitee', 'invitees', 'an', 'empfänger', 'empfaenger', 'kopie', 'blindkopie', 'teilnehmer'])
 const IS_TEXT = new Set(['subject', 'betreff', 'body', 'message', 'nachricht', 'html', 'template', 'vorlage'])
 /** The field says that whoever stands in it gets what is sent. */

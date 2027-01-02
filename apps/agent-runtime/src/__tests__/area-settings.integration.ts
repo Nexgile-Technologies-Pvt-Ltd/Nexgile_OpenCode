@@ -375,6 +375,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   modelConnections: { key: 'more', value: { kind: 'openai-compatible', address: 'https://more.example.com/v1', key: 'stored' } },
   modelFacts: { key: 'large', value: { connection: 'house', model: 'large', prices: { input: '1.00', output: '2.00' } } },
   models: { key: 'judge', value: { connection: 'house', model: 'small' } },
+  nightRest: { value: { hours: '08:00-20:00', freeDays: ['sun'] } },
   observationDays: { value: 30 },
   callMakers: { value: ['finance-lead'] },
   pageOwners: { value: ['finance-lead'] },

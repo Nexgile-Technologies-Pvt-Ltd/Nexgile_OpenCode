@@ -1,1 +1,0 @@
-{ "extends": "./tsconfig.json", "include": ["src/*.d.ts"], "files": ["src/oauth/consent.ts", "src/oauth/ConsentPage.tsx", "src/oauth/DevicePage.tsx", "src/shell/__tests__/service-words.test.ts", "e2e/settings-in-code.e2e.ts"] }

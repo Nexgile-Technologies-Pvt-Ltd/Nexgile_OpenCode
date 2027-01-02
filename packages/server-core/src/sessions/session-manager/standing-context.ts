@@ -16,6 +16,7 @@ import { LONG_RESPONSES_DIR } from '@nexgile/shared/utils'
 import type { ManagedSession } from './managed-session'
 import { turnSignInsNote } from './own-sign-ins'
 import { turnGitNote } from './person-git'
+import { printedAnswerNote } from './printed-answer'
 import { sessionLog } from './runtime'
 import { outsideNoteOf } from './turn-helpers'
 
@@ -36,6 +37,7 @@ export function standingContextOf(managed: ManagedSession, maxChars: number): st
   add(taskOf(managed, Math.floor(maxChars * TASK_SHARE)))
   add(specOf(managed, left))
   add(wordsFromOutside(managed.messages ?? []))
+  add(printedAnswerNote(managed))
   add(turnGitNote(managed))
   add(cloudSignInNote(managed.turnClouds ?? []))
   add(ownSecretsNote(managed.turnSecrets ?? null, false))

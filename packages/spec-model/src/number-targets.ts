@@ -13,6 +13,7 @@
  *
  * Pure and browser-safe.
  */
+import { withoutEnd } from './text-ends.ts';
 
 export const NUMBER_TARGET_SIDES = ['above', 'at_least', 'below', 'at_most'] as const;
 export type NumberTargetSide = (typeof NUMBER_TARGET_SIDES)[number];
@@ -138,7 +139,7 @@ export function numberTargetAt(text: string, from: number, to: number): NumberTa
   if (others.some((one) => one.at > side.at + side.words.length)) return null;
   const many = MANY.find(([words]) => amount[3] !== undefined && words.test(amount[3]))?.[1] ?? 1;
   const isUnit = amount[5] !== undefined && !NO_UNIT.test(amount[5]) && !IS_VERB.test(amount[5]);
-  const unit = amount[1] ?? amount[4] ?? (isUnit ? amount[5]!.replace(/\.+$/u, '') : null);
+  const unit = amount[1] ?? amount[4] ?? (isUnit ? withoutEnd(amount[5]!, '.') : null);
   const length = isUnit || amount[5] === undefined ? amount[0].length : amount[0].length - amount[5].length;
   const written = tail.slice(0, length).trimEnd();
   let behind = tail.slice(length).replace(/^\s?\/\s?/u, ' per ');
@@ -153,7 +154,7 @@ export function numberTargetAt(text: string, from: number, to: number): NumberTa
   } else {
     const between = periodIn(middle);
     if (between) [period, middle] = [between.words, middle.replace(between.words, ' ')];
-    const ahead = /(?:^[^\p{L}]*|(?<=[,;] ))(?:[^,]*), (?:the |der |die |das |le |la )?(?:number )?$|\S+\s*$/iu.exec(lead);
+    const ahead = /(?:^[^\p{L}]*|(?<=[,;] ))(?:[^,]*), (?:the |der |die |das |le |la )?(?:number )?$|\S+\s*$/iu.exec(lead.slice(-400));
     const first = between || !ahead ? null : periodIn(ahead[0]);
     if (first) [period, lead] = [first.words, lead.replace(first.words, ' ')];
   }

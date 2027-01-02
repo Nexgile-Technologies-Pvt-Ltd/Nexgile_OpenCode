@@ -82,7 +82,8 @@ import { saidByHooks } from './said-by-hooks.ts'
 import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
 import { throughAgentView } from '../../sandbox/agent-view.ts'
 import { setByTheClaudeProgram } from '../../sandbox/own-system.ts'
-import { lookAtFailure, withEditorTerminal, withModelsCommand, withOwnValues, withPictureThatFits } from './turn-control.ts'
+import { keyVariablesOf } from './connection-secrets.ts'
+import { lookAtFailure, withEditorTerminal, withModelsCommand, withoutConnectionKey, withOwnValues, withPictureThatFits } from './turn-control.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -544,7 +545,7 @@ export async function* chatTurn(
         PreToolUse: [{
           // a rule may ask somebody first (CTL-13), and a call whose hook ran out of time would run
           ...(messageRulesOf(this.config.session?.id) && { timeout: 86_400 }),
-          hooks: [this.pendingSteers.wrapHook(withEditorTerminal.call(this, withOwnValues(sessionId, resolvedCwd, withPictureThatFits.call(this, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
+          hooks: [this.pendingSteers.wrapHook(withoutConnectionKey.call(this, withEditorTerminal.call(this, withOwnValues(sessionId, resolvedCwd, withPictureThatFits.call(this, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -645,7 +646,7 @@ export async function* chatTurn(
               canAsk: () => isAttended(this.guardedModeCheck),
               onDebug: (msg) => this.onDebug?.(msg),
             };
-            const rights = beforeToolChecks(preToolUseInput.toolName, preToolUseInput.input);
+            const rights = beforeToolChecks(preToolUseInput.sessionId, preToolUseInput.toolName, preToolUseInput.input);
             if (rights) await rights;
             let baseResult = asJudged(runPreToolUseChecks(preToolUseInput), toolInput === givenInput ? null : toolInput);
             // A hooks.json PreToolUse hook answered `ask` (MSH-14): the call shows the approval card
@@ -839,7 +840,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          }))))))],
+          })))))))],
         }],
         // The values of secrets are replaced by their names (replaceToolOutput), and large MCP tool
         // results (external servers, session tools) are saved to a file and summarized or previewed,
@@ -869,7 +870,7 @@ export async function* chatTurn(
             async (input) => this.agentPostToolUseHook(input),
             // The profile's rate limit (PRV-04): the next request waits for its slot
             async () => this.waitForRequestSlot(),
-          ]),
+          ], () => keyVariablesOf(this.connectionEnv)),
         }],
         PostToolUseFailure: [{
           ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
@@ -877,7 +878,7 @@ export async function* chatTurn(
             async (input, _toolUseId, hookOptions) => lookAtFailure.call(this, input, hookOptions?.signal),
             async (input) => this.agentPostToolUseHook(input),
             async () => this.waitForRequestSlot(),
-          ]),
+          ], () => keyVariablesOf(this.connectionEnv)),
         }],
         // The run's limit of steps (a sub-task's `maxTurns`, `nexgile -p --max-steps`): the last one's tools are done, and no
         // further request goes out. The steps of a sub-agent are not counted

@@ -261,6 +261,8 @@ const backLine = (askable: Askable, one: AskableAcross): string => {
   const those = back === undefined ? null : whomItCounts(askable, one)
   return back === undefined ? '' : ` It counts over the ${back} ${COUNTS_BACK} So name that day alone, during('2026-12-31') for the end of 2026, and none when somebody asks how many there are now.${those === null ? '' : ` ${WHOM} ${those.condition}.`}`
 }
+/** The numbers whose line says whom they count, each in short, for whoever looks whether a question has left them out. */
+export const linesOfWhom = (askable: Askable): string => (askable.overThings?.numbers ?? []).map((one) => `- ${one.name}: ${one.title}.${backLine(askable, one)}`).filter((line) => line.includes(WHOM)).join('\n')
 function acrossLine(askable: Askable, one: AskableAcross): string {
   const { name, title, description, unit, also: words, written: { formula, where } } = one
   return `- ${name}${unit === null ? '' : ` (in ${unit}${taxIn(one.number?.tax)})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(askable, one)}${sayOfToday(askable, one)}`

@@ -8,6 +8,7 @@
  * Pure and browser-safe: the web app, platform-api and the checks of the skills share it.
  */
 import { isNotLiveHeading, parseFeatureRules, plainRuleText } from './feature-rules.ts';
+import { OF_A_WORD } from './word-edges.ts';
 
 /** The columns of an imported list of flags, in this order. The first two tell its rows apart. */
 export const FLAG_COLUMNS = ['flag', 'environment', 'state', 'since', 'detail'] as const;
@@ -114,7 +115,7 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function flagNamer(names: readonly string[]): (text: string) => string[] {
   const tests = names.map((name) => {
     const it = escaped(name);
-    return { name, test: new RegExp(isPlainWord(name) ? `(?:\`|"|'|“|‘|„|«)${it}(?:\`|"|'|”|’|“|»)` : `(?<![\\p{L}\\p{N}_-]|[\\p{L}\\p{N}][.:/])${it}(?![\\p{L}\\p{N}_-]|[.:/][\\p{L}\\p{N}])`, 'u') };
+    return { name, test: new RegExp(isPlainWord(name) ? `(?:\`|"|'|“|‘|„|«)${it}(?:\`|"|'|”|’|“|»)` : `(?<!${OF_A_WORD}|[_-]|[\\p{L}\\p{N}][.:/])${it}(?!${OF_A_WORD}|[_-]|[.:/][\\p{L}\\p{N}])`, 'u') };
   });
   return (text) => tests.filter(({ name, test }) => text.includes(name) && test.test(text)).map(({ name }) => name);
 }

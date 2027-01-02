@@ -53,7 +53,7 @@ export interface SavedAlertsOptions {
 }
 
 /** So many are proposed for a new area. */
-const PROPOSED = 9
+const PROPOSED = 10
 const BY_EMAIL: AlertWay = { by: 'email', roles: ['operator', 'administrator'] }
 /** The most useful first. Those whose part is off in the area are left out, and the next ones take their place. */
 const PROPOSALS: ReadonlyArray<[alert: string, rule: Pick<AlertRule, 'when'> & Partial<Pick<AlertRule, 'forMinutes' | 'tell' | 'againMinutes'>>]> = [
@@ -70,6 +70,8 @@ const PROPOSALS: ReadonlyArray<[alert: string, rule: Pick<AlertRule, 'when'> & P
   ['danger-in-a-letter', { when: { kind: 'danger_reported' }, againMinutes: 60 }],
   // a law gives days for it, and nobody who forgets it hears of it from a run
   ['request-due', { when: { kind: 'request_due', days: ALERT_NUMBERS.requestDays.before }, againMinutes: 1440 }],
+  // only the person who got the letter knows of it
+  ['promise-due', { when: { kind: 'promise_due', days: ALERT_NUMBERS.promiseDays.before }, againMinutes: 1440 }],
   ['action-unknown', { when: { kind: 'action_unknown' }, forMinutes: ALERT_NUMBERS.unknownActionMinutes }],
   ['schedule-late', { when: { kind: 'schedule_late' }, forMinutes: ALERT_NUMBERS.scheduleMinutes }],
   ['model-changes', { when: { kind: 'model_changed' } }],

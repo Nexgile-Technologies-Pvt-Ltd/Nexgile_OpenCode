@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { WorkspaceStatusConfig, StatusConfig, StatusCategory } from './types.ts';
 import { noteBrokenFile } from '../utils/broken-files.ts';
-import { readOwnJson, saveFileSync } from '../utils/files.ts';
+import { readOwnJson, saveFileSync, wholeEntries } from '../utils/files.ts';
 import { DEFAULT_ICON_SVGS } from './default-icons.ts';
 import {
   validateIconValue,
@@ -147,6 +147,7 @@ export function loadStatusConfig(workspaceRootPath: string): WorkspaceStatusConf
 
   try {
     const config = readOwnJson<WorkspaceStatusConfig>(configPath, ['statuses']);
+    config.statuses = wholeEntries<StatusConfig>(configPath, config.statuses ?? [], ['id', 'label']);
 
     // Validate required fixed statuses exist
     if (!validateStatusConfig(config)) {

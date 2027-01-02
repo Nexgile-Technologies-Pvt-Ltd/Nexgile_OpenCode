@@ -184,8 +184,12 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
       const name = `${++n}`
       const [file, done] = [join(disk, 'workspace', `${name}.sh`), join(disk, 'workspace', `${name}.done`)]
       writeFileSync(file, `{\n${script}\n} > ${name}.out 2>&1 < /dev/null\necho "exit $?" >> ${name}.out\nmv ${name}.out ${name}.done\n`)
-      await page.invoke('terminal:write', session, `${isWindows ? `& "$env:CLAUDE_CODE_GIT_BASH_PATH" ${name}.sh` : `/bin/bash ${name}.sh`}\r`)
-      await comes(`the terminal ran: ${script}`, ms, () => existsSync(done))
+      // a terminal there is Git's Bash, as on the other systems
+      await page.invoke('terminal:write', session, `/bin/bash ${name}.sh\r`)
+      await comes(`the terminal ran: ${script}`, ms, () => existsSync(done)).catch(async (err: unknown) => {
+        console.log(`[native] the terminal shows: ${(await page.invoke<{ buffer: string }>('terminal:open', session, {}).catch(String) as { buffer: string }).buffer ?? 'nothing'}`)
+        throw err
+      })
       return readFileSync(done, 'utf8').replaceAll('\r', '').trim()
     }
 

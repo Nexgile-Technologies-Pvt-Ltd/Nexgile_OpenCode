@@ -50,6 +50,7 @@ import { installSecondHalf } from './second-half'
 import { installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
+import { installStrayLetters } from './stray-letters'
 import { installTypingPlace } from './typing-place'
 import { installWholeNames } from './printing'
 import { installSeldomStyles } from './seldom-styles'
@@ -107,6 +108,7 @@ const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
 const cleanupSteadyPlaces = installSteadyPlaces()
 const cleanupTypingPlace = installTypingPlace()
+const cleanupStrayLetters = installStrayLetters()
 const cleanupTranslated = installTranslatedPage()
 const cleanupFrameFocus = installFrameFocus()
 const cleanupFieldHistory = installFieldHistory()
@@ -135,6 +137,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupOpensLater)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTypingPlace)
+if (import.meta.hot) import.meta.hot.dispose(cleanupStrayLetters)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFrameFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFieldHistory)

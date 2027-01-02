@@ -79,6 +79,7 @@ export const addTokens = (a: UsedTokens, b: UsedTokens): UsedTokens => ({
   output: a.output + b.output,
   cacheRead: a.cacheRead + b.cacheRead,
   cacheWrite: a.cacheWrite + b.cacheWrite,
+  ...(a.cacheWriteLong || b.cacheWriteLong ? { cacheWriteLong: (a.cacheWriteLong ?? 0) + (b.cacheWriteLong ?? 0) } : {}),
   ...(a.searchUsd || b.searchUsd ? { searchUsd: (a.searchUsd ?? 0) + (b.searchUsd ?? 0) } : {}),
 })
 export const costOfUse = (use: Pick<KeptUse, 'models'>): number => Object.values(use.models).reduce((sum, one) => sum + one.cost, 0)

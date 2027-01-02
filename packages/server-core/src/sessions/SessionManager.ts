@@ -84,6 +84,7 @@ import * as ownSecrets from './session-manager/own-secrets'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as shellEnv from './session-manager/shell-env'
+import * as printedAnswer from './session-manager/printed-answer'
 import * as editor from './session-manager/editor'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
@@ -1804,6 +1805,10 @@ export class SessionManager implements ISessionManager {
 
   setStepLimit(sessionId: string, steps: number | null): boolean {
     return chatCostLimit.setStepLimit.call(this, sessionId, steps)
+  }
+
+  setAnswerReader(sessionId: string, reader: printedAnswer.AnswerReader | null): void {
+    printedAnswer.setAnswerReader.call(this, sessionId, reader)
   }
 
   isAboveTaskLimit(sessionId: string, usd: number | null): boolean {

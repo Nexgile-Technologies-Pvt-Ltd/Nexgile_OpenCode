@@ -52,6 +52,7 @@ import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
 import { slipIn } from './settings-doubts.ts'
 import { namesAt, nearest } from './settings-names.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
+import { NO_NIGHT_REST, type NightRest, nightRestSchema } from '@nexgile/agent-runtime/night-rest'
 import { NOTHING_SAID, type WorkingTime, workingTimeSchema } from '@nexgile/agent-runtime/work-time'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
@@ -165,6 +166,8 @@ export interface AreaSettings {
   work: WorkLook
   /** When people of the area work: days, hours and public holidays. Nothing in it: nobody has said anything about it. */
   workingTime: WorkingTime
+  /** When agents may make a telephone ring. Nothing in it: at any hour. */
+  nightRest: NightRest
   /** How those write who write to this area: which of both 03/04/2027 is, and 1.234. Nothing in it: nobody has said it. */
   writing: WrittenInArea
   /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
@@ -570,6 +573,7 @@ export const AREA_VALUES = {
   pageReading: pageReadingSchema,
   work: workSchema,
   workingTime: workingTimeSchema,
+  nightRest: nightRestSchema,
   writing: writtenSchema,
   checks: z
     .record(
@@ -779,6 +783,7 @@ export function schemas({ folder, env }: SettingsSource) {
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     workingTime: AREA_VALUES.workingTime.nullish().transform((v): WorkingTime => v ?? NOTHING_SAID),
+    nightRest: AREA_VALUES.nightRest.nullish().transform((v): NightRest => v ?? NO_NIGHT_REST),
     writing: AREA_VALUES.writing.nullish().transform((v): WrittenInArea => v ?? NOT_SAID_HOW),
     memory: memorySchema,
     outside: z.strictObject({ places: z.array(z.enum(PLACE_NAMES, { error: `is one of ${PLACE_NAMES.join(', ')}` })).max(PLACE_NAMES.length).refine((names) => new Set(names).size === names.length, 'names a place twice').nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? { places: null }),

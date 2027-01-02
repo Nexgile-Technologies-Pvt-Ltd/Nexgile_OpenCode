@@ -37,7 +37,7 @@ export const ADDED_ALIKE = 'is added up without a minus, whatever'
 type Column = readonly [name: string, field: ObjectField]
 const named = (is: (text: string) => boolean, [name, field]: Column): boolean => is(name) || (field.title !== undefined && is(field.title))
 const isNumber = ({ type, ...field }: ObjectField): boolean => type === 'integer' || (type === 'string' && 'format' in field && field.format === 'decimal')
-const words = (said: string): string => apart(said).toLowerCase().split(/[^\p{L}\p{N}+-]+/u).filter((one) => one !== '').join(' ')
+export const words = (said: string): string => apart(said).toLowerCase().split(/[^\p{L}\p{N}+-]+/u).filter((one) => one !== '').join(' ')
 const whole = (...all: string[]): RegExp => new RegExp(`^(?:${all.join('|')})$`, 'u')
 
 /** What is taken off: a credit note and money that went back. "refunded" is a state of an order, and such an order counts for nothing. */
@@ -66,7 +66,7 @@ const KIND = new Set('kind type typ art tipo genre nature natur class category k
 const OF_DOCUMENT = new Set('document doc docs invoice bill billing transaction transactions trans trx txn tx movement move mvt posting booking entry entries journal ledger payment order record row line item stock inventory beleg rechnung rechnungs buchung buchungs bewegung bewegungs vorgang vorgangs zahlung mouvement facture pi(?:e|è)ce ecriture movimiento factura documento documenti movimento fattura lancamento fatura account receipt sales sale sub de du des of der do di del'.split(' '))
 const KIND_TOO = /^(?:beleg|rechnungs?|buchungs?|bewegungs?|vorgangs?|zahlungs?|umsatz|lagerbewegungs?|dokument(?:en)?)(?:art|typ)$|伝票|取引|入出金|類型|类型|種類|种类|区分|구분|유형|종류/iu
 const isSide = (name: string): boolean => SIDE_TOO.test(name) || nameWords(name).some((word) => SIDE.has(word))
-function isKind(name: string): boolean {
+export function isKindOfDocument(name: string): boolean {
   const all = nameWords(name)
   return KIND_TOO.test(name) || (all.some((word) => KIND.has(word)) && all.every((word) => KIND.has(word) || OF_DOCUMENT.has(word)))
 }
@@ -106,13 +106,13 @@ function sidesOf<T>(all: ReadonlyArray<readonly [value: string, of: T]>, column:
 }
 
 /** What the map says of each value of a column, by the value in small letters. */
-const meansIn = (field: ObjectField): ReadonlyMap<string, string> => new Map(codesOf(field).map(({ value, says }) => [value.toLowerCase(), says]))
+export const meansIn = (field: ObjectField): ReadonlyMap<string, string> => new Map(codesOf(field).map(({ value, says }) => [value.toLowerCase(), says]))
 /** Whether a column may say that its row counts the other way round. What the map lists is known, and otherwise its name has to say it. */
 function mayTurn([name, field]: Column, table: Rows): boolean {
   if ((field.type !== 'string' && field.type !== 'integer') || ('format' in field && field.format !== undefined) || !isSeen(name, field, table) || !rightsOf(field).includes('group') || isState(name, field) || named(isCard, [name, field])) return false
   const [side, listed] = [named(isSide, [name, field]), 'enum' in field && field.enum !== undefined ? field.enum.map(String) : [...meansIn(field).keys()]]
   if (field.type === 'integer' && !side) return false
-  return listed.length > 0 ? sidesOf(listed.map((value) => [value, value] as const), { means: meansIn(field), isSide: side }) !== null : side || named(isKind, [name, field])
+  return listed.length > 0 ? sidesOf(listed.map((value) => [value, value] as const), { means: meansIn(field), isSide: side }) !== null : side || named(isKindOfDocument, [name, field])
 }
 const isAmount = (column: Column): boolean => isNumber(column[1]) && !/(?:^|[^\p{L}])(?:signed|vorzeichen\p{L}*)(?:$|[^\p{L}])/iu.test(apart(column[0])) && (('currency' in column[1] && column[1].currency !== undefined) || ('currency_field' in column[1] && column[1].currency_field !== undefined) || named(namesMoney, column) || named((one) => measuredIn(one) === 'quantity', column))
 
@@ -144,7 +144,7 @@ export function addedAlike(text: string, question: CheckedQuestion, askable: Ask
   return [...new Map(found.toReversed()).values()].toReversed().slice(0, MOST_TABLES)
 }
 /** The invoices of these lines: that it is a credit note stands on the invoice. */
-function headsOf(table: Rows, askable: Askable): Array<Pick<Place, 'table' | 'by'>> {
+export function headsOf(table: Rows, askable: Askable): Array<Pick<Place, 'table' | 'by'>> {
   const wholes = new Set(wholesOf(table, askable).map(({ id }) => id))
   return askable.links.flatMap(({ from, to, many, when }) => {
     const [line, head] = many === 'to' ? [to, from] : [from, to]
@@ -153,7 +153,7 @@ function headsOf(table: Rows, askable: Askable): Array<Pick<Place, 'table' | 'by
   })
 }
 /** Of each value also what its rows add up to. */
-function withTotal(values: CheckedQuestion, path: string): CheckedQuestion {
+export function withTotal(values: CheckedQuestion, path: string): CheckedQuestion {
   const at = { from: 0, to: 0 }
   const total: Expr = { kind: 'call', name: 'sum', args: [{ kind: 'reference', reference: { root: 'row', path: [path] }, ...at }], ...at }
   return { ...values, limit: 12, columns: [...values.columns, { ...values.columns[1]!, title: 'total', how: 'sum', kind: 'number', from: { formula: total } }] }

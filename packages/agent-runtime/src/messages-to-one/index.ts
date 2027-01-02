@@ -6,10 +6,12 @@ import { kindOfException, MESSAGES_WITHIN_MS, type MessagesRule } from '@nexgile
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import type { ContentPolicy } from '../content-checks/index.ts'
 import type { ContentChecks, Json, MessagesUse, RunScope } from '../contracts/index.ts'
-import { KINDS_FOR_WORK } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { formsOf, recipientsIn, writersIn } from '../said-no/index.ts'
-import { inputsAbove, type Store } from '../store/index.ts'
+import { formsOf, recipientsIn } from '../said-no/index.ts'
+import type { Store } from '../store/index.ts'
+import { WhoWrote } from './who-wrote.ts'
+
+export { WhoWrote } from './who-wrote.ts'
 
 export interface MessagesToOneParts {
   store: Store
@@ -21,14 +23,13 @@ export interface MessagesToOneParts {
   isOn(areaId: string): boolean
 }
 export interface CountedMessages { rule: MessagesRule; use: MessagesUse & { most: number } }
-/** So many runs are kept, to ask only once who had written before they began. */
-const MOST_KEPT = 5_000
 
 export class MessagesToOne {
   private readonly sealer: Sealer
-  private readonly writers = new Map<string, ReadonlySet<string>>()
+  private readonly writers: WhoWrote
 
   constructor(private readonly parts: MessagesToOneParts) {
+    this.writers = new WhoWrote(parts)
     this.sealer = createSealer(parts.keys)
   }
 
@@ -41,7 +42,7 @@ export class MessagesToOne {
     const isLeftOut = exceptions(rule.except)
     const to = recipientsIn(input).filter((forms) => !forms.some(isLeftOut))
     if (to.length === 0) return null
-    const began = await this.whoWrote(scope)
+    const began = await this.writers.of(scope)
     // a try has its own count, and never counts with the real ones
     const about = ['messages to one', areaId, ...(isTry ? [caseId] : [])]
     const use = to.map((forms) => {
@@ -49,22 +50,6 @@ export class MessagesToOne {
       return { kept: digests.map((of) => of[0]!), known: digests.flat(), answers: began.find(({ wrote }) => forms.some((form) => wrote.has(form)))?.runId ?? null }
     })
     return { rule, use: { to: use, most: rule.most, withinMs: MESSAGES_WITHIN_MS } }
-  }
-
-  /** Who had written what this run, or one above it, began with. */
-  private async whoWrote({ areaId, runId }: RunScope): Promise<Array<{ runId: string; wrote: ReadonlySet<string> }>> {
-    const { store, content } = this.parts
-    const inputs = await store.inArea(areaId, (tx) => inputsAbove(tx, runId), 'messages.began')
-    return Promise.all(inputs.map(async ({ runId: of, caseId, input }) => {
-      const name = `${areaId}/${of}`
-      const known = this.writers.get(name)
-      if (known) return { runId: of, wrote: known }
-      const { value } = await content.reveal({ areaId, caseId, value: await store.load(areaId, input), kinds: KINDS_FOR_WORK })
-      const wrote = writersIn(value)
-      this.writers.set(name, wrote)
-      if (this.writers.size > MOST_KEPT) this.writers.delete(this.writers.keys().next().value!)
-      return { runId: of, wrote }
-    }))
   }
 }
 

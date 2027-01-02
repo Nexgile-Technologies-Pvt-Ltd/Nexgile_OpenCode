@@ -1,5 +1,6 @@
 /** CTL-3: the rights of the people of a workspace, as the heartbeat's answers say them. */
 import { describe, expect, it } from 'bun:test'
+import { RUNNER_DONE_FOR_MAX, RunnerDoneFor } from '@nexgile/platform-client/internal'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
 import { createWorkspacePeople, peopleAsker, STALE_MS } from '../workspace-people.ts'
 
@@ -168,5 +169,93 @@ describe('right before a merge the platform is asked once more (LST-3)', () => {
     const people = createWorkspacePeople({ hasPlatform: false, ask: () => { throw new Error('asked') } })
     await people.askNow()
     expect(people.refusal([MIA], 'merge')).toBeUndefined()
+  })
+})
+
+describe('somebody who left, where everybody who works here has every right (LST-3)', () => {
+  type Ask = NonNullable<Parameters<typeof createWorkspacePeople>[0]['ask']>
+  const plain = (ask?: Ask) => createWorkspacePeople({ hasPlatform: true, ...(ask && { ask }) })
+
+  it('nothing is asked of a platform that does not know the question', async () => {
+    const asked: unknown[] = []
+    const people = plain(async (doneFor) => { asked.push(doneFor); return {} })
+    people.onHeartbeat({})
+    expect(people.refusal([MIA], 'merge')).toBeUndefined()
+    expect(people.doneFor()).toBeUndefined()
+    await people.askNow([MIA])
+    expect(asked).toEqual([undefined])
+    expect(people.refusal([MIA], 'merge')).toBeUndefined()
+  })
+
+  it('whoever something was done for is named with the next heartbeat, and nothing is done for them after they left', () => {
+    const people = plain()
+    people.onHeartbeat({ left: [] })
+    expect(people.doneFor()).toEqual([])
+    for (const act of ['merge', 'sources', 'sign_ins'] as const) expect(people.refusal([MIA], act)).toBeUndefined()
+    expect(people.refusal([EDDIE], 'sources')).toBeUndefined()
+    const sent = { doneFor: people.doneFor()! }
+    expect(sent.doneFor).toEqual([MIA, EDDIE])
+    people.onHeartbeat({ left: [MIA] }, sent)
+    for (const act of ['merge', 'sources', 'sign_ins', 'threads', 'commands'] as const) expect(people.refusal([MIA], act)).toMatch(/does not work in this workspace any more/)
+    expect(people.refusal([EDDIE, MIA], 'merge')).toMatch(/any more/)
+    expect(people.refusal([EDDIE], 'merge')).toBeUndefined()
+    // what nobody known asked for is the work of whoever the workspace belongs to, which stops when they leave
+    expect(people.refusal([], 'merge')).toBeUndefined()
+    expect(people.known()).toBe(true)
+  })
+
+  it('right before a merge it is asked about the one who wants it, also when nothing was done for them before', async () => {
+    const asked: unknown[] = []
+    let gone: string[] = [MIA]
+    const people = plain(async (doneFor) => { asked.push(doneFor); return { left: gone } })
+    people.onHeartbeat({ left: [] })
+    await people.askNow([MIA])
+    expect(asked).toEqual([[MIA]])
+    expect(people.refusal([MIA], 'merge')).toMatch(/any more/)
+    // invited again
+    gone = []
+    await people.askNow([MIA])
+    expect(people.refusal([MIA], 'merge')).toBeUndefined()
+  })
+
+  it('an answer about others changes nothing for somebody about whom it was not asked', async () => {
+    const people = plain(async () => ({ left: [MIA] }))
+    people.onHeartbeat({ left: [] })
+    const sentBefore = { doneFor: people.doneFor()! }
+    await people.askNow([MIA])
+    people.onHeartbeat({ left: [] }, sentBefore)
+    expect(people.refusal([MIA], 'merge')).toMatch(/any more/)
+  })
+
+  it('while the platform is away the work goes on, and who left stays away', async () => {
+    let isAway = false
+    const people = plain(async () => { if (isAway) throw new Error('away'); return { left: [MIA] } })
+    people.onHeartbeat({ left: [] })
+    await people.askNow([MIA])
+    isAway = true
+    await people.askNow([EDDIE])
+    expect([people.refusal([EDDIE], 'merge'), people.refusal([MIA], 'merge')]).toEqual([undefined, expect.stringMatching(/any more/)])
+  })
+
+  it('with a list nobody is asked about: it says who works here', () => {
+    const people = plain()
+    people.onHeartbeat({ left: [] })
+    people.refusal([EDDIE], 'merge')
+    people.onHeartbeat({ people: LIST })
+    expect(people.doneFor()).toBeUndefined()
+    people.onHeartbeat({ left: [] })
+    expect(people.doneFor()).toEqual([EDDIE])
+  })
+
+  it('names at most as many as the platform takes, those of last, each once, and only ids of people', () => {
+    const people = plain()
+    people.onHeartbeat({ left: [] })
+    const ids = Array.from({ length: RUNNER_DONE_FOR_MAX + 5 }, () => crypto.randomUUID())
+    for (const id of ids) people.refusal([id], 'sources')
+    people.refusal([ids[10]!, 'not-a-person'], 'sources')
+    const named = people.doneFor()!
+    expect(named).toHaveLength(RUNNER_DONE_FOR_MAX)
+    expect([named[0], named.at(-1), new Set(named).size]).toEqual([ids[5], ids[10], RUNNER_DONE_FOR_MAX])
+    expect(RunnerDoneFor.safeParse(named).success).toBe(true)
   })
 })

@@ -27,9 +27,34 @@
       [role="tab"][aria-selected="true"],
       [role="radio"][aria-checked="true"],
       [aria-pressed="true"]
-    ):not([role^="menuitem"], [role="option"], [data-over-picture], .border-accent, .border-accent-solid, .border-foreground, .ring-2, .ring-4, .inset-ring-2) {
+    ):not(.sidebar-entry, [role^="menuitem"], [role="option"], [data-over-picture], .border-accent, .border-accent-solid, .border-foreground, .ring-2, .ring-4, .inset-ring-2) {
     --tw-inset-shadow: inset 0 -2px 0 var(--accent-text);
     box-shadow: var(--tw-inset-shadow);
+  }
+
+  /* Vertical navigation uses the leading edge. Keep the focus ring independent of selection. */
+  .sidebar-entry:is([aria-current="page"], [aria-current="true"], [data-selected="true"]) {
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset-inline-start: 3px;
+      inset-block: 24%;
+      width: 3px;
+      border-radius: 999px;
+      background: var(--accent-text);
+      @media (forced-colors: active) { background: Highlight; forced-color-adjust: none; }
+    }
+  }
+
+  .sidebar-group-label {
+    color: var(--text-tertiary);
+    font-size: .6875rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: .085em;
+    text-transform: uppercase;
   }
 
   /* The window canvas is the navigator surface on every host (no mid-gray chrome, P0-1).

@@ -74,6 +74,7 @@ describe('a step that works', () => {
         agentId: 'refund-agent',
         forPerson: 'person-7',
         observationIds: ['seen-before'],
+        waitsForHour: null,
         waitsForPause: null,
       },
       {
@@ -84,7 +85,9 @@ describe('a step that works', () => {
         agentId: 'refund-agent',
         forPerson: 'person-7',
         observationIds: ['seen-before', 'seen-R-1'],
+        hearsPapers: true,
         waitsUntil: null,
+        waitsForHour: null,
         waitsForPause: null,
       },
     ])

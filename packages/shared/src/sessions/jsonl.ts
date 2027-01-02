@@ -16,7 +16,7 @@ import { parsePermissionMode } from '../agent/mode-types.ts';
 import { toPortablePath, expandPath, normalizePath } from '../utils/paths.ts';
 import { debug } from '../utils/debug.ts';
 import { safeJsonParse } from '../utils/files.ts';
-import { brokenName, fieldsBeforeCut, noteBrokenFile } from '../utils/broken-files.ts';
+import { brokenName, fieldsBeforeCut, isNotedBroken, keepBrokenFile, noteBrokenFile, noteReplacedFile, noteWholeFile } from '../utils/broken-files.ts';
 import { onDisk } from '../utils/on-disk.ts';
 import { firstLineAsync, firstLineSync, type FirstLine } from '@nexgile/session-tools-core/first-line';
 import { pickSessionFields } from './utils.ts';
@@ -186,7 +186,7 @@ export function readSessionJsonl(sessionFile: string): StoredSession | null {
     // rather than losing the entire session's messages.
     // Expand session path tokens before parsing so embedded paths resolve correctly.
     const expandedMessageLines = lines.slice(1).map(line => expandSessionPath(line, sessionDir));
-    const messages = parseMessagesResilient(expandedMessageLines);
+    const messages = parseMessagesResilient(expandedMessageLines, sessionFile);
 
     // Migration: For sessions created before sdkCwd was added, use workingDirectory as fallback.
     // This is correct because the old code used workingDirectory for SDK's cwd parameter.
@@ -240,6 +240,7 @@ export function writeSessionJsonl(sessionFile: string, session: StoredSession): 
  * start deleted it (DSK-13).
  */
 export function replaceSessionFileSync(tmpFile: string, sessionFile: string): void {
+  keepBrokenFile(sessionFile);
   try {
     renameSync(tmpFile, sessionFile);
     return;
@@ -330,7 +331,10 @@ export async function rewriteSessionHeader(
 
   try {
     beforeReplace?.(parseHeaderLine(headerLine, sessionFile));
+    const isBroken = isNotedBroken(sessionFile);
     await replaceFile(tmpFile, sessionFile);
+    // The new file holds the same lines, also the one that cannot be read
+    if (isBroken) noteBrokenFile(sessionFile);
   } catch (error) {
     // When Windows deleted the file before a rename that still failed, the temp is the only copy left
     if (existsSync(sessionFile)) await unlink(tmpFile).catch(() => { /* already gone */ });
@@ -403,6 +407,7 @@ async function readStoredHeader(
 
 /** `replaceSessionFileSync`, without blocking. */
 export async function replaceSessionFile(tmpFile: string, sessionFile: string): Promise<void> {
+  keepBrokenFile(sessionFile);
   try {
     await rename(tmpFile, sessionFile);
     return;
@@ -589,8 +594,10 @@ export function mendSessionFile(sessionFile: string): SessionHeader | null {
     const text = [createSessionHeader(session), ...messages].map(line => `${makeSessionPathPortable(JSON.stringify(line), sessionDir)}\n`).join('');
     writeOwnFile(newFile, text);
     // The new one stands before the old one goes: whoever is stopped between the two leaves a copy that the next start takes (settleSessionTmpSync)
-    renameSync(sessionFile, brokenName(sessionFile));
+    const copy = brokenName(sessionFile);
+    renameSync(sessionFile, copy);
     renameSync(newFile, sessionFile);
+    noteReplacedFile(sessionFile, copy);
     debug(`[jsonl] Wrote the first line of a session again from its ${messages.length} message(s):`, sessionFile);
     return readSessionHeader(sessionFile);
   } catch (error) {
@@ -612,7 +619,7 @@ export function readSessionMessages(sessionFile: string): StoredMessage[] {
     // Skip first line (header), expand session path tokens, parse rest as messages resiliently
     const sessionDir = dirname(sessionFile);
     const expandedLines = lines.slice(1).map(line => expandSessionPath(line, sessionDir));
-    return parseMessagesResilient(expandedLines);
+    return parseMessagesResilient(expandedLines, sessionFile);
   } catch (error) {
     debug('[jsonl] Failed to read session messages:', sessionFile, error);
     return [];
@@ -622,8 +629,9 @@ export function readSessionMessages(sessionFile: string): StoredMessage[] {
 /**
  * Parse message lines resiliently: skip lines that fail JSON.parse
  * (e.g. truncated by a crash mid-write) rather than losing all messages.
+ * `sessionFile`, where they stand, is noted when one was left out: the person is told, and the next save keeps the file as it was (#2305).
  */
-function parseMessagesResilient(lines: string[]): StoredMessage[] {
+function parseMessagesResilient(lines: string[], sessionFile?: string): StoredMessage[] {
   const messages: StoredMessage[] = [];
   for (const line of lines) {
     try {
@@ -636,5 +644,6 @@ function parseMessagesResilient(lines: string[]): StoredMessage[] {
       debug('[jsonl] Skipping corrupted message line (truncated?):', line.substring(0, 100));
     }
   }
+  if (sessionFile) (messages.length < lines.length ? noteBrokenFile : noteWholeFile)(sessionFile);
   return messages;
 }

@@ -1381,11 +1381,12 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         <TypeIcon className="size-4 shrink-0 text-secondary" aria-hidden />
         {nameControl}
 
-        {/* Versions: arrows move between them; the arrow keys too while the control has focus */}
+        {/* Versions: arrows move between them; the arrow keys too while the control has focus. On a phone they stand under
+            History alone: with them in the row its ⋯ menu stood past the edge, and the name was one letter */}
         <div
           role="group"
           aria-label={t('artifacts.viewer.versions')}
-          className={cn('flex shrink-0 items-center', inPanel && HEADER_HIDE_BELOW.xs)}
+          className={cn('flex shrink-0 items-center', HEADER_HIDE_BELOW[inPanel ? 'xs' : 'sm'])}
           onKeyDown={onVersionKey}
           data-testid="artifact-versions"
         >

@@ -77,7 +77,7 @@ const MOST_SHOWN = 5
 const MOST_VALUES = 5
 const MOST_TEXT = 1_000_000
 
-const words = (name: string): string[] => name.replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
+export const words = (name: string): string[] => name.replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
 const setOf = (all: string): ReadonlySet<string> => new Set(all.split(' '))
 
 /** The last word of a field that tells one record from the others. */
@@ -97,7 +97,7 @@ const HOW_MUCH = setOf('limit top max size take results records rows hits page o
 /** What a person knows others by. */
 const TELLING = ['email', 'mail', 'phone', 'mobile', 'city', 'town', 'ort', 'stadt', 'address', 'street', 'zip', 'postal', 'postcode', 'plz', 'birthday', 'birth', 'company', 'department', 'country', 'total', 'amount', 'date', 'created', 'status']
 
-const lastWord = (field: string): string => words(field).at(-1) ?? ''
+export const lastWord = (field: string): string => words(field).at(-1) ?? ''
 /** `customerName`: what stands there, several can have. */
 export const isNameField = (field: string): boolean => NAMES.has(lastWord(field)) || (PARTS_OF_A_NAME.has(words(field).at(-1) ?? '') && words(field).length === 1)
 const isKeyField = (field: string, keys: readonly string[]): boolean => KEYS.has(lastWord(field)) || keys.includes(field.slice(field.lastIndexOf('.') + 1))
@@ -110,10 +110,10 @@ const looksLikeKey = (value: string): boolean => MAIL.test(value) || (/^(?=.*\d)
 type Scalar = string | number
 const isScalar = (value: unknown): value is Scalar => (typeof value === 'string' && value.trim() !== '') || typeof value === 'number'
 const isObject = (value: unknown): value is Record<string, Json> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const asWritten = (value: Scalar): string => String(value).trim().toLowerCase().replace(/^0+(?=\d)/u, '')
+export const asWritten = (value: Scalar): string => String(value).trim().toLowerCase().replace(/^0+(?=\d)/u, '')
 
 /** Text that a server of tools gives in the place of values. */
-function opened(value: Json): Json {
+export function opened(value: Json): Json {
   if (typeof value !== 'string' || value.length > MOST_TEXT || !/^\s*[[{]/u.test(value)) return value
   try {
     return JSON.parse(value) as Json
@@ -241,15 +241,22 @@ function byKey(rows: readonly Row[], value: Scalar, keys: readonly string[]): { 
 // ── Names ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** "Müller", "Mueller" and "MULLER" are one name here. */
-const plain = (text: string): string[] =>
+export const plain = (text: string): string[] =>
   text.toLowerCase().replaceAll('ß', 'ss').normalize('NFKD').replace(/\p{M}/gu, '').replace(/ae/gu, 'a').replace(/oe/gu, 'o').replace(/ue/gu, 'u').split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
+
+const OWN_NAMES = setOf('name title filename documentname')
+/** What a record is called. Two files came with one mail, and its subject is the name of the mail: files have names of their own. */
+function calledIn({ fields }: Row): Array<[field: string, name: string]> {
+  const hasOwn = [...fields.keys()].some((field) => OWN_NAMES.has(words(field).join('')))
+  return [...fields].flatMap(([field, value]) => (typeof value === 'string' && isNameField(field) && !(hasOwn && lastWord(field) === 'subject') ? [[field, value]] : []))
+}
 
 /** The names of a record: each by itself, and the first one with the last one. */
 function namesOf({ rows }: Member): string[][] {
-  const all = rows.flatMap(({ fields }) => {
-    const names = [...fields].filter(([field, value]) => typeof value === 'string' && isNameField(field))
+  const all = rows.flatMap((row) => {
+    const names = calledIn(row)
     const parts = names.filter(([field]) => PARTS_OF_A_NAME.has(words(field).slice(-2)[0]!) || PARTS_OF_A_NAME.has(lastWord(field)))
-    return [...names.map(([, value]) => String(value)), ...(parts.length > 1 ? [parts.map(([, value]) => String(value)).join(' ')] : [])]
+    return [...names.map(([, value]) => value), ...(parts.length > 1 ? [parts.map(([, value]) => value).join(' ')] : [])]
   })
   return all.map(plain).filter((name) => name.length > 0 && name.length <= 12)
 }
@@ -277,7 +284,7 @@ type Marks = Map<string, Mark>
  * A town says something. A number, a day or an address says more. `isSaid`: somebody has written it, and there a short number without a currency can count
  * anything.
  */
-function marksIn(text: string, into: Marks = new Map(), { hasWords = true, isSaid = false } = {}): Marks {
+export function marksIn(text: string, into: Marks = new Map(), { hasWords = true, isSaid = false } = {}): Marks {
   const add = (mark: string, written: string, weight: Mark['weight']): void => {
     if (!into.has(mark)) into.set(mark, { written, weight })
   }
@@ -518,7 +525,7 @@ function lookAt({ answers, at, place, field, members, mine, people, byPeople }: 
 
   // the names under which they were looked for, or that the record has, as far as somebody in the case has said them
   const asked = leavesOf(opened(answer.input)).flatMap(({ value }) => (typeof value === 'string' ? [value] : []))
-  const called = mine.rows.flatMap(({ fields }) => [...fields].flatMap(([name, value]) => (typeof value === 'string' && isNameField(name) ? [value] : [])))
+  const called = mine.rows.flatMap((row) => calledIn(row).map(([, name]) => name))
   const looked = [...called, ...asked].map((text) => ({ text, name: plain(text) }))
     .filter(({ name }) => name.join('').length > 2 && name.length <= 12 && fits(own, name) > 0 && standsIn(saidWords, name))
   const by = looked.length === 0 ? 'list' : 'name'

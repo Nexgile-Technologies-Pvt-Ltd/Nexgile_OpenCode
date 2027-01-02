@@ -80,6 +80,7 @@ import { cloudSignInsVersion } from '../cloud-sign-ins/tokens.ts'
 import { personalSecretsVersion } from '../personal-secrets/delivery.ts'
 import { rulesVersion } from '../rule-sets/runner.ts'
 import { peopleForRunner } from './access.ts'
+import { whoLeft } from './who-left.ts'
 import { createRunnerDeliveries, type RunnerDeliveriesOptions } from './deliveries.ts'
 import { RunnerEventSinks, type RunnerEventSink } from './event-sinks.ts'
 import type { Notifier } from '../../notifications/notify.ts'
@@ -218,7 +219,7 @@ export interface RunnerControl {
   workspace(p: RunnerPrincipal): Promise<WorkspaceInfo>
   heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse>
   /** CTL-3: who may do what in the workspace now, as the heartbeat says it every half minute. */
-  people(p: RunnerPrincipal): Promise<RunnerPeopleResponse>
+  people(p: RunnerPrincipal, doneFor?: readonly string[]): Promise<RunnerPeopleResponse>
   gitCredentials(p: RunnerPrincipal, body: GitCredentialsRequest, meta: RunnerRequestMeta): Promise<GitCredentialsResponse>
   protectorKey(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<ProtectorKeyResponse>
   secrets(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<WorkspaceSecretsResponse>
@@ -483,13 +484,20 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
     return ws.info
   }
 
-  async function people(p: RunnerPrincipal): Promise<RunnerPeopleResponse> {
+  /** Who works there, or where that is not limited, who of these people does not any more. The workspaces of agents have no people. */
+  const workersIn = async (tx: OrgTx, isAgents: boolean | undefined, workspaceId: string, doneFor: readonly string[]): Promise<RunnerPeopleResponse> => {
+    if (isAgents) return {}
+    const people = await peopleForRunner(tx, workspaceId)
+    return people ? { people } : { left: await whoLeft(tx, workspaceId, doneFor, new Date(o.now())) }
+  }
+
+  async function people(p: RunnerPrincipal, doneFor: readonly string[] = []): Promise<RunnerPeopleResponse> {
     const out = await o.db.withOrg(p.orgId, async (tx) => {
       const ws = await heartbeatWorkspace(tx, p.workspaceId)
-      return ws && { people: ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId) }
+      return ws && (await workersIn(tx, ws.agent, p.homeWorkspaceId, doneFor))
     }, { name: 'runners.people' })
     if (!out) throw new ApiError('not_found')
-    return out.people ? { people: out.people } : {}
+    return out
   }
 
   async function heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse> {
@@ -523,14 +531,14 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const personSourcesVersion = (await o.personSources?.().forRunner(tx, p.homeWorkspaceId))?.version
         const containers = await o.containers?.(tx)
         const phones = await o.phones?.(tx)
-        const people = ws.agent ? undefined : await peopleForRunner(tx, p.homeWorkspaceId)
+        const workers = await workersIn(tx, ws.agent, p.homeWorkspaceId, body.doneFor ?? [])
         // CTL-6: the runner fetches the sets of rules again when it differs
         const rules = await rulesVersion(tx, p.homeWorkspaceId)
         // MCH-13: the runner takes its tokens for clouds away, or asks for them again, when it differs
         const cloudSignIns = await cloudSignInsVersion(tx, p.homeWorkspaceId)
         // CTL-8: the same for the own secrets of the people who work here
         const personalSecrets = await personalSecretsVersion(tx, p.homeWorkspaceId, o.now())
-        return { ws, diskWarning, changed, systemsVersion, personSourcesVersion, browserSignInsVersion, rules, cloudSignIns, personalSecrets, containers, phones, people, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        return { ws, diskWarning, changed, systemsVersion, personSourcesVersion, browserSignInsVersion, rules, cloudSignIns, personalSecrets, containers, phones, workers, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -559,7 +567,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...(out.personalSecrets !== undefined ? { personalSecretsVersion: out.personalSecrets } : {}),
       ...(out.containers ? { containers: out.containers } : {}),
       ...(out.phones ? { phones: out.phones } : {}),
-      ...(out.people ? { people: out.people } : {}),
+      ...out.workers,
       ...(out.changed.length > 0 ? { changedPullRequests: out.changed } : {}),
     }
   }

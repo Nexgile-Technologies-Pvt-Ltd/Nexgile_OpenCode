@@ -20,6 +20,7 @@ chanceTests('three PostgreSQL, with amounts of 14 digits', three, FEWER, { odd: 
 chanceTests('three PostgreSQL, with strange days', three, FEWER, { odd: 'days' })
 chanceTests('three PostgreSQL, with wide numbers', three, FEWER, { odd: 'wide' })
 chanceTests('three PostgreSQL, with cents and thousands', three, FEWER, { isKept: true, seesSome: true, hides: true })
+chanceTests('three PostgreSQL, with an exchange rate in each row', three, FEWER, { isRated: true, seesSome: true })
 chanceTests('three PostgreSQL, with customers whom only a match knows, where the CRM leads', three, FEWER, { matched: 'crm' })
 chanceTests('three PostgreSQL, with customers whom only a match knows, where Support has no number of the others', three, FEWER, { matched: 'only' })
 chanceTests('three PostgreSQL, with customers whom only a match knows, for somebody who gets only some rows of each', three, FEWER, { matched: 'erp', seesSome: true })

@@ -180,7 +180,7 @@ export function ownScript(text: string): string {
 }
 
 /** The text of a message, which is kept as HTML. */
-export const plainText = (html: string): string => html.replace(/<(?:br|\/p|\/div|\/li)\b[^>]*>/gi, ' ').replace(/<[a-z/!][^>]*>/gi, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+export const plainText = (html: string): string => html.replace(/<(?:br|\/p|\/div|\/li)\b[^<>]*>/gi, ' ').replace(/<[a-z/!][^<>]*>/gi, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
 
 /** `1970-01-02 04:30:00`, a length of time since the first second of 1970, as `1 day 4 hours 30 minutes`. */
 export function lengthWords(text: string): string {

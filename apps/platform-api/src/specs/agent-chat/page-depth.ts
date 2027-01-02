@@ -24,7 +24,7 @@ const NAMED = 12
 /** The heading of a requirement in a feature's page, in a text that has none of the page's sections above it. */
 const REQUIREMENT_HEADING = /^ {0,3}###[ \t]/m
 const SECTION_HEADING = /^ {0,3}##?[ \t]/m
-const ITEM_OF_A_LIST = /^\s*\d{1,6}[.)][ \t]/m
+const ITEM_OF_A_LIST = /^[^\S\r\n]*\d{1,6}[.)][ \t]/m
 /** The part of the longest text of a call that a page may have to be handed in again whole, with what is missing. */
 const ROOM_TO_GROW = 0.6
 /** Vague words of these kinds are named: the agent takes them over from a brief. The other kinds ("an order with several invoices") are mostly right. */

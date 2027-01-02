@@ -143,6 +143,9 @@ The chat can read the code of your connected repositories, without a workspace a
 mails to customers?" The answer names the lines, such as `mail-worker/src/send.ts:21`. Select one, and the code opens beside the chat as it was at the commit that
 was read, with **Open at GitHub** (or your Git host) for the same line there. **Copy with links** takes the answer into a mail or a ticket.
 
+It needs an AI connection that answers at once ([the table above](#cowork-begins-with-a-chat)). When the model is at an address of your own, on Amazon Bedrock or on Google
+Vertex AI, your workspace answers instead, and the line **Looks in** is not there.
+
 Above the chat stands where and how it looks:
 
 - **Looks in**: every repository in [the index of your code](code-index-on-the-platform.md) that you may open. With up to four they stand there by name, and a cross takes one away. **+ Repository** opens a
@@ -150,7 +153,7 @@ Above the chat stands where and how it looks:
 - **Quick** takes a few steps and answers in seconds. **Thorough** takes more steps from several sides and says what it looks at; an answer takes up to some minutes and
   costs more. The browser keeps what you chose last.
 
-Below each answer you read how many pieces of how many repositories it read, how long that took and what it cost. **What it looked at** lists its steps. When something
+Below each answer you read how many pieces of how many repositories it read, how long that took and, when the price of the model is known, what it cost. **What it looked at** lists its steps. When something
 is missing, a line says so:
 
 | It says | What to do |

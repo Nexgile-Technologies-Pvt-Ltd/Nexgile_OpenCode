@@ -434,7 +434,7 @@ export function ArtifactsGallery() {
 
   return (
     // Tab walks the gallery's controls one by one (data-tab-scope="local"), not the app's zones
-    <div className="relative flex h-full flex-col" data-testid="artifacts-gallery" data-view={state.view} data-tab-scope="local" {...sharedDrop.handlers}>
+    <div className="relative flex h-full flex-col [@media(max-height:32rem)]:overflow-y-auto" data-testid="artifacts-gallery" data-view={state.view} data-tab-scope="local" {...sharedDrop.handlers}>
       {/* The panel's title row (PanelHeaderRow): at the window's right edge it keeps the corner free
           for the title-bar controls. Crowded, the title truncates and Open shared turns icon-only. */}
       <PanelHeaderRow className="px-gutter" contentClassName="gap-2">
@@ -462,7 +462,7 @@ export function ArtifactsGallery() {
       {loaded && mayMake && <MakeSomethingNewRow types={makeNewTypes} onPick={startNew} className="shrink-0 px-gutter pb-3" />}
       {loaded && artifacts.length > 0 && header}
       {/* `contain: strict`: a new page of cards lays out inside the list, not the whole window */}
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden" style={{ contain: 'strict' }} data-testid="artifacts-gallery-scroll">
+      <div ref={scrollRef} className="min-h-0 flex-1 [@media(max-height:32rem)]:min-h-72 overflow-y-auto overflow-x-hidden" style={{ contain: 'strict' }} data-testid="artifacts-gallery-scroll">
         {body}
         {count < items.length && <div ref={sentinelRef} className="h-px" aria-hidden data-testid="artifacts-gallery-more" />}
       </div>

@@ -509,6 +509,35 @@ With five pages or more that nobody has read yet, the run does not hold a worker
 
 Whoever looks sees how far it is: the page of the run says "Reading "plans-hall-2.pdf"", "Page 212 of 640" and that the run waits, with a bar, and so does the answer in a [conversation](conversations.md). The lists of runs say the same in one line. For a program, `waitsFor` of `GET /runs/{run}` has an entry with `about: file` and `pages: { read, of }`, and an answer of a conversation has `reads`. Who may not see the values of the run sees the numbers without the name of the file.
 
+### Several documents in one scan
+
+Somebody lays the post of a morning into the scanner, and one file comes out of it with five invoices. To an agent this is one text. It can take the amount of the first invoice and the account of the second, and both stand in "the file".
+
+So a program looks where one document ends and the next one begins. No model is asked, and it is always on, also for a PDF that is no scan. It goes by what the pages say:
+
+- **how they count themselves**: "Page 1 of 2", "Seite 1 von 2", "Strona 1 z 2" and the same in about 25 languages, and "1/2" in a line of its own. When the count begins again, a new document does;
+- **the number of the document**: of an invoice, of a credit note, and in a pile without both of a delivery note. Another number is another document. `RE-2O27-O8I5` of a scan is `RE-2027-0815`.
+
+Then the agent reads at the top of the file how many documents lie in it and on which pages each one stands, and in the text it reads at each first page that another document begins there. A page that a document counts and that is not in the file is named too: "page 2 of 3 is not in this file". In the list **Files** of the run it says "5 documents", and "Look" where a page is missing.
+
+**When it mixes two of them all the same**, nothing is done yet. Before an action, the gateway holds each value of it that says by itself where it is from against the pages of each document: amounts, accounts, email addresses, the number of the document and other numbers of five signs or more. Where no single document has them all:
+
+1. **The agent hears it first**, with the pages: "amount" on page 1, "account" on page 2. It can take all of it from one of them. In the record this is the refusal `mixed_papers`. When an agent gives the values in its answer and a step behind it acts, it hears the same about its answer.
+2. **What it asks for again all the same, a person decides**, and what a step of the workflow asks for, they decide at once. The page of the request says above the buttons which value stands on which pages, and so do the cards in Slack, Teams and an email. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
+
+When all of it stands in one document and a person is asked anyway, the page says above the file on which page that is, so nobody looks for it.
+
+Nothing is asked about:
+
+- a list, such as the payments of a week, of which each row is out of another document. What stands above the rows has to be in the same one as each of them;
+- a value that a business system has said in this case, such as the account of the supplier in the ERP;
+- a value of which the first document names none of its own, such as the number of the delivery note behind an invoice;
+- days, names and sentences, and amounts of fewer than three digits. They stand on many papers by chance.
+
+**What to do for a pile.** A start for each invoice is better than one for the pile, because each one gets its own run, its own limits and its own key. Where your scanner can cut a pile at blank sheets or at a barcode, let it. Where it cannot, give the agent a list as its output with a row for each document, and let the steps behind it work on each row by itself, with [`each`](interpreter.md#what-each-kind-does).
+
+**What it does not see:** two letters without a number and without a count of their pages are one document. So are two invoices that lie on one page. A document of other kinds, such as a contract, is found only by the count of its pages. And a page whose text nobody could read belongs to the document before it.
+
 ### A person says what a word is
 
 **Where:** the page of a run has the tab **Files**, and the page of an approval the button **Look at the pages** at each file of the run that holds pages. The page of a question has it at each file that the text of the question names, so whoever is asked whether the numbers are right puts a wrong one right on the photo itself.
@@ -672,6 +701,7 @@ A read or an action can hand a file of the case to its system, and get files bac
 
 - **It goes out** when the connection opens files: the guide of each kind of connection says whether it does ([over HTTP](http.md#files), [in ServiceNow, in SharePoint and over SFTP](file-places.md), [to your own functions](workers.md#files)). Files come from all of these, and from [the tools of an MCP server](mcp.md#files-in-an-answer). Where the call only says what a file is called, how large it is or what its digest is, nothing of the content leaves, and `file.sent` is not written. Any file of the case can go: one with which the run began, one that a person gave with an answer, one that an agent made, and one that came from another system. The number of a file that this case does not have is refused with `bad_input`, before anybody is asked.
 - **What stands in a file leaves with it.** So where the [content checks](content-checks.md) of an area do something with what goes to a system, they look at the name and the text of the file too. When they refuse something in it, the call is refused. When they ask, a person decides about the action, and a read is refused. **What they only hide in a text cannot be hidden in a file,** so there a person decides too: the approval names the file and says what was found, by kind and number. An area that wants such files to leave without a question sets the kind to `note` or `let_through` for `to_system`.
+- **What stands on none of its pages leaves too:** changes that nobody has accepted, comments, hidden sheets, the notes of a speaker. When the file goes to somebody outside the company, [a person hears of it first](more-than-its-pages.md), in each area and without a setting.
 - **A file that nobody can read as a whole**, such as a photo, or one with a text of more than 2,000,000 characters, waits for a person where the checks refuse something or ask about it. Where they only hide, it goes out, and the record says that nobody could look into it.
 - **It comes in** as every other file: its kind by its content, and viruses. It belongs to the case then, and later steps, agents and systems get it by its number. An agent whose own tool has brought it [opens it](#files-that-an-agent-opens). `types` and `max_bytes` of its field hold for it too. One that cannot be taken is left out of a list, and the answer says why. A field that may be empty stays empty. A read whose answer cannot be without the file ends with `file_not_kept`.
 - **The same file has the same number.** When a read brings the same bytes again in the same run, nothing is kept twice, and the check whether something has changed since sees that nothing has.

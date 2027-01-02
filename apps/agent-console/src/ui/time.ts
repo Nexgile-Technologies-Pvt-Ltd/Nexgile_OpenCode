@@ -122,3 +122,6 @@ function atWall(wanted: number, timeZone?: string): number {
   // the clocks that are further ahead show it first
   return wanted - (offsets.toSorted((a, b) => b - a).find((offset) => ahead(wanted - offset) === offset) ?? offsets[0]!)
 }
+
+/** `Berlin` of `Europe/Berlin`: what people call the zone. */
+export const cityOf = (timeZone: string): string => timeZone.split('/').at(-1)!.replaceAll('_', ' ')

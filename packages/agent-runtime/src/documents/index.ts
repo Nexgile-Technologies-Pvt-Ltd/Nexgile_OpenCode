@@ -11,7 +11,7 @@ export { createDocumentReader, type DocumentReader, type DocumentReaderOptions, 
 export { type AnyFile, cannotRead, FORM_BY_TYPE, isInPart, type NamedFile, readAny, withoutPictures } from './whole/any.ts'
 export { readerTypeOf, type WholeType } from './whole/kinds.ts'
 export { type InsideOf, nameOfPage, type Paper, paperOf } from './whole/papers.ts'
-export type { AboutFile, WholeFile } from './whole/read-whole.ts'
+export { type AboutFile, NOTHING_ABOUT, type WholeFile } from './whole/read-whole.ts'
 export { CHANGED_THERE, isTable, LOST, NO_FILES_HERE, NO_TABLE, NOT_GIVEN, notRead, type RowsOrder, sheetOfText } from './whole/table.ts'
 export type { LinesOfFile, LinesOrder } from './whole/lines.ts'
 export type { TableBegin, TableBeginOrder } from './whole/table-begin.ts'

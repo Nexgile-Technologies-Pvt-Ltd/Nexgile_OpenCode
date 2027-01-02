@@ -33,7 +33,7 @@ function RadioIndicator({ selected, className }: { selected: boolean; className?
     <span
       aria-hidden
       className={cn(
-        'grid size-4 shrink-0 place-items-center rounded-full',
+        'grid size-4 shrink-0 place-items-center rounded-full forced-colors:border',
         selected ? 'bg-accent-solid' : 'inset-ring-[1.5px] inset-ring-[var(--border-control)]',
         className
       )}

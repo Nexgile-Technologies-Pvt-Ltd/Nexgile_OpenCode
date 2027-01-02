@@ -1,5 +1,5 @@
 /** Which lines of what holds in an area come from the rules of the organisation, for the page that shows them: an area cannot make those looser. */
-import { type AskedQuestion, looserMessages, looserSense, looserSources, type OwnJudgedRule, SEVERITIES } from '@nexgile/agent-spec/content-rules'
+import { type AskedQuestion, looserMessages, FILE_EXTRAS, looserSense, looserSources, type OwnJudgedRule, SEVERITIES } from '@nexgile/agent-spec/content-rules'
 import type { AreaChecks } from '../company-checks/index.ts'
 import { type ContentPolicy, type HarmPolicy, type KindForPeople, NOTHING_ASKED } from '../content-checks/index.ts'
 import { CONTENT_PLACES, CONTENT_SHAPES, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
@@ -28,6 +28,7 @@ export function linesOf({ content, checks }: HeldRules, own: ContentPolicy, hold
   const says = (path: string, rule: string, neutral: string, held: string): void => void (rule !== neutral && rule === held && from.push(path))
   for (const place of CONTENT_PLACES) for (const kind of CONTENT_SHAPES) says(`places.${place}.${kind}`, content.places[place][kind], NOTHING_ASKED.places[place][kind], holds.places[place][kind])
   for (const mark of ORDER_MARKS) says(`marks.${mark}`, content.marks[mark], NOTHING_ASKED.marks[mark], holds.marks[mark])
+  for (const what of FILE_EXTRAS) says(`filesToOutside.${what}`, content.filesToOutside[what], NOTHING_ASKED.filesToOutside[what], holds.filesToOutside[what])
   from.push(...content.notKept.filter((kind) => !own.notKept.includes(kind)).map((kind) => `notKept.${kind}`))
   for (const kind of ['date', 'link'] as const) if (CONTENT_PLACES.some((place) => !['let_through', 'note'].includes(content.places[place][kind])) && content.hiddenAs[kind] === holds.hiddenAs[kind]) from.push(`hiddenAs.${kind}`)
   if (content.sources && holds.sources && looserSources(content.sources, holds.sources).length === 0 && looserSources(holds.sources, content.sources).length === 0) from.push('sources')

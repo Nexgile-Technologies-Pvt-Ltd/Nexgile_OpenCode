@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { getProjectThreadsPath } from '@nexgile/shared/threads'
 import { GOAL_FILE_VERSION, GOAL_LIMITS, goalFileSchema, type GoalFile } from '@nexgile/shared/threads/goals'
 import { atomicWriteFileSync } from '@nexgile/shared/utils'
+import { noteBrokenFile } from '@nexgile/shared/utils/broken-files'
 
 export const GOAL_FILE = 'goal.json'
 const PAST = /^goal-([\w-]+)\.json$/
@@ -43,13 +44,17 @@ function parse(path: string): GoalFile {
   let data: unknown
   try {
     data = JSON.parse(readFileSync(path, 'utf8'))
-  } catch {
+  } catch (error) {
+    if (error instanceof SyntaxError) noteBrokenFile(path)
     throw new GoalFileError('The file of this goal cannot be read.')
   }
   const version = (data as { version?: unknown } | null)?.version
   if (typeof version === 'number' && version > GOAL_FILE_VERSION) throw new GoalFileError('A newer version of the app wrote this goal.')
   const read = goalFileSchema.safeParse(data)
-  if (!read.success) throw new GoalFileError(`The file of this goal cannot be read (${read.error.issues[0]?.path.join('.') || 'its shape'}).`)
+  if (!read.success) {
+    noteBrokenFile(path)
+    throw new GoalFileError(`The file of this goal cannot be read (${read.error.issues[0]?.path.join('.') || 'its shape'}).`)
+  }
   return read.data
 }
 

@@ -56,10 +56,10 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, unread, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, papers, unread, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
-    checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
+    checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, ...(papers ? [papers] : []), unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
   ])
 }
 
@@ -159,6 +159,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(now?.answered?.length ? [say('answered_since')] : []),
       ...(view.isAnswer && now !== null && now.kind !== 'cannot_tell' && now.answered === null ? [say('answered_unknown')] : []),
       ...(view.mailSender === null ? [] : [say(`mail_${view.mailSender}`)]),
+      ...(view.notNow === null ? [] : [say(`not_now_${view.notNow.because}`, { place: written(view.notNow.zone.split('/').at(-1)!.replaceAll('_', ' ')), at: writer.moment(view.notNow.until) })]),
       ...view.farAbove.map(({ what, before, highest, half, since }) => {
         const size = (value: string): string => (what === 'amount' ? writer.money({ value, currency: view.amount?.currency ?? '' }) : what === 'currency' ? written(value) : writer.number(value))
         return say(`far_${what}`, { count: writer.number(String(before)), highest: size(highest), half: size(half ?? ''), since: writer.dayOf(since) })
@@ -175,12 +176,13 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...view.unfinished.map(({ path, kind, written: there, read, is }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
         if (kind === 'sum' || kind === 'weekday') return is === null ? say(`open_${kind}_unknown`, words) : say(`open_${kind}`, { ...words, is: kind === 'sum' ? written(is) : writer.dayOfWeek(Number(is)) })
-        return say(read === null ? `open_${kind}` : 'open_salutation_read', { ...words, read: written(read ?? '') })
+        return say(read === null ? `open_${kind}` : kind === 'of_another' ? 'open_of_another_read' : 'open_salutation_read', { ...words, read: written(read ?? '') })
       }),
       ...view.unread.map(({ path, address, near }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), address: written(address) }
         return near.length === 0 ? say('unread', words) : say('unread_near', { ...words, near: writer.list(near.map((one) => written(one))) })
       }),
+      ...papersOnCard(view, writer),
       // the letter itself stands on the page: a card goes to another program
       ...view.danger.map(({ says }) => say('danger', { says: writer.list(says.map((one) => say(`danger_${one}`))) })),
       say(view.effect),
@@ -198,7 +200,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...view.asksFirst.map((reason) => say(`first_${reason}`)),
       ...(view.isMarked ? [say('marked')] : []),
       ...(view.hasOpenDocuments ? [say('documents')] : []),
-      ...view.inFiles.map(({ name, isUnread }) => say(isUnread ? 'file_unread' : 'file_holds', { name: name === null ? say('some_file') : written(name) })),
+      ...view.inFiles.flatMap((file) => inFileOnCard(file, writer)),
       ...view.checks.flatMap(({ name: by, reason: said, isAway, judged }) => {
         if (judged !== null) return againstRule(by, said, judged, writer)
         const { name, reason } = checkIn(language, by, said)
@@ -244,6 +246,37 @@ function elsewhereOnCard({ kind, to, for: whose, count, since, last, was }: NonN
   if (kind === 'first' || since === null || last === null) return [writer.say('elsewhere_first', say), writer.say('elsewhere_ask')]
   const before = { ...say, count: writer.number(String(count)), since: writer.dayOf(since), last: writer.dayOf(last) }
   return [writer.say(count === 1 ? 'elsewhere_one' : 'elsewhere_other', before), ...(was === null ? [] : [writer.say('elsewhere_was', { was: list(was) })]), writer.say('elsewhere_ask')]
+}
+
+/** A file goes out as it is. So the card says what a rule has found in it, and what whoever gets it can open although no page shows it. */
+function inFileOnCard({ name: said, found, beside, isUnread }: ApprovalView['inFiles'][number], writer: CardWriter): string[] {
+  const say = writer.say.bind(writer)
+  const name = said === null ? say('some_file') : written(said)
+  const inWords = ({ what, count, names, inside }: (typeof beside)[number]): string => {
+    const plain = { count: writer.number(String(count)), names: writer.list(names.map((one) => say('beside_name', { name: written(one) }))) }
+    const words = what === 'hidden_cells' || what === 'hidden_text' ? say(`beside_${what}`, plain) : say(`beside_${what}_${count === 1 ? 'one' : 'other'}`, plain)
+    return inside === null ? words : say('beside_inside', { what: words, name: written(inside) })
+  }
+  const all = beside.slice(0, MOST_BESIDE).map(inWords)
+  return [
+    ...(isUnread ? [say('file_unread', { name })] : found.length > 0 || beside.length === 0 ? [say('file_holds', { name })] : []),
+    ...(all.length === 0 ? [] : [say('file_beside', { name, what: writer.list(beside.length > MOST_BESIDE ? [...all, say('beside_more')] : all) })]),
+  ]
+}
+/** Of an archive with many files. The Console says all of it. */
+const MOST_BESIDE = 6
+
+const MOST_ON_CARD = 8
+/** On which page of the scan of a pile it stands, or that it is out of two papers of it. A list whose rows are out of a paper each says nothing here. */
+function papersOnCard({ papers, files, inputFields }: Pick<ApprovalView, 'papers' | 'files' | 'inputFields'>, writer: CardWriter): string[] {
+  if (papers === null || (!papers.isMixed && papers.parts.length > 1)) return []
+  const say = writer.say.bind(writer)
+  const parts = papers.parts.slice(0, MOST_ON_CARD).map(({ from, to, fields }) => {
+    const names = [...new Set(fields.map((way) => written(nameOf(wayOf(way), inputFields))))].slice(0, MOST_ON_CARD)
+    return say(from === to ? 'papers_page' : 'papers_pages', { from: writer.number(String(from)), to: writer.number(String(to)), fields: writer.list(names) })
+  })
+  const name = files.find(({ id }) => id === papers.file)?.name
+  return [say(papers.isMixed ? 'papers_mixed' : 'papers_one', { name: name === undefined ? say('papers_file') : say('papers_named', { name: written(name) }), count: writer.number(String(papers.documents)), parts: parts.join(' ') })]
 }
 
 /** The sentence that is against a rule in words, and why a model thinks so: the one who decides has to read the sentence, not only the name of the rule. */

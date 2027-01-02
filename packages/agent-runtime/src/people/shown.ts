@@ -2,6 +2,7 @@
  * What an approver reads, as plain text. The page of the inbox shows the same content with a better look; this text is what is kept word for
  * word with the decision, so that an auditor sees in two years what the person saw.
  */
+import { pagesOfDocument } from '@nexgile/agent-spec/documents'
 import { isMay, type May, shownBefore, type StandsFor } from '@nexgile/agent-spec/shown-before'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import type { News } from '../came-again/index.ts'
@@ -132,6 +133,7 @@ const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) =>
   nowhere: () => 'It stands in nothing that the agent has read', salutation: () => 'Nothing that the agent has read says whether that is a man or a woman',
   sum: (is) => (is == null ? 'The lines above it do not make that' : `That makes ${line(is)}`),
   weekday: (is) => (is == null ? 'That day is another day of the week' : `That day is a ${DAYS_OF_THE_WEEK[Number(is) - 1]}`),
+  of_another: () => 'It belongs to somebody who does not get this',
 }
 
 function severalLines({ paths, by, name, took, others, more, tells, said, isTheirs, isCut }: NonNullable<ApprovalRequest['oneOf']>[number]): string[] {
@@ -194,7 +196,11 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
   for (const { kind, path, written, read, is } of request.unfinished ?? []) {
-    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : `The agent has read “${line(read)}”`}: ${line(written)}`)
+    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : `The agent has read “${line(read)}”`}: ${line(written)}`)
+  }
+  if (request.papers && (request.papers.isMixed || request.papers.parts.length === 1)) {
+    const { file, documents, isMixed, parts } = request.papers
+    lines.push(`${isMixed ? 'Out of several documents of one file' : 'Where it stands'}: ${parts.map((part) => `${pagesOfDocument(part)} (${part.paths.map((path) => line(path.slice(1))).join(', ')})`).join('; ')} of the file ${line(file)}, which holds ${documents} documents, one behind the other.`)
   }
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
   for (const { path, address, near } of request.unread ?? []) lines.push(`Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)
@@ -210,7 +216,10 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   lines.push(...(request.shows ? comesOfIt(request.shows, digestOf(request.shows as unknown as Json)) : []))
   if (request.observationIds.length > 0) lines.push(`Rests on: ${request.observationIds.join(', ')}`)
   lines.push(...files.map(({ name, digest, version = null, newer = null }) => `${version === null ? `Began with the file: ${valueLine(name)}` : `Written file: ${valueLine(name)}, version ${version}${newer === null ? '' : ', and there is a newer one'}`}, SHA-256 ${digest}`))
-  for (const { file, found, isUnread } of request.inFiles ?? []) lines.push(isUnread ? `Goes out although nobody could read it: ${line(file)}` : `Goes out as it is, with something in it that a rule hides or asks about${found.length === 0 ? '' : ` (${found.map(({ kind, by, count }) => `${count} × ${by === undefined ? kind : valueLine(by)}`).join(', ')})`}: ${line(file)}`)
+  for (const { file, found, isUnread, beside } of request.inFiles ?? []) {
+    if (isUnread || found.length > 0 || !beside) lines.push(isUnread ? `Goes out although nobody could read it: ${line(file)}` : `Goes out as it is, with something in it that a rule hides or asks about${found.length === 0 ? '' : ` (${found.map(({ kind, by, count }) => `${count} × ${by === undefined ? kind : valueLine(by)}`).join(', ')})`}: ${line(file)}`)
+    if (beside) lines.push(`Goes to somebody outside with more in it than its pages show (${beside.map(({ what, count, names, inside }) => `${count} × ${what}${names.length === 0 ? '' : ` ${names.map(valueLine).join(' ')}`}${inside === undefined ? '' : ` in ${valueLine(inside)}`}`).join(', ')}): ${line(file)}`)
+  }
   if (request.people.never) lines.push(`Must not decide, because it is about them: ${request.people.never.map(line).join(', ')}`)
   if (isAboutThem) lines.push('The email address of whoever decides stands in this request.')
   if (request.ownAllowed) lines.push(`Own requests may be approved: ${line(request.ownAllowed)}`)

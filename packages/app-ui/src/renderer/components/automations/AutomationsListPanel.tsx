@@ -274,7 +274,7 @@ export function AutomationsListPanel({
   // Empty state
   if (automations.length === 0) {
     return (
-      <div className={cn('flex flex-col flex-1 min-h-0', className)}>
+      <div className={cn('flex flex-col flex-1 min-h-0 overflow-y-auto', className)}>
         {banner}
         <EntityListEmptyScreen
           icon={<Webhook />}

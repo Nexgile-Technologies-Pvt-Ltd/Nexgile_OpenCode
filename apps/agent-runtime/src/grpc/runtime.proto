@@ -1279,7 +1279,9 @@ message Approval {
   repeated Unread unread = 74;
   Elsewhere elsewhere = 75;
   repeated OneOf one_of = 76;
-  repeated Danger danger = 77;
+  NotNow not_now = 77;
+  Papers papers = 78;
+  repeated Danger danger = 79;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1431,11 +1433,20 @@ message Approval {
     optional string name = 2;
     repeated Found found = 3;
     bool is_unread = 4;
+    repeated Beside beside = 5;
 
     message Found {
       string kind = 1;
       optional string by = 2;
       int64 count = 3;
+    }
+
+    message Beside {
+      // One of: open_changes, comments, hidden_sheets, hidden_cells, hidden_slides, hidden_text, speaker_notes.
+      string what = 1;
+      int64 count = 2;
+      repeated string names = 3;
+      optional string inside = 4;
     }
   }
 
@@ -1522,6 +1533,16 @@ message Approval {
     string since = 5;
   }
 
+  message NotNow {
+    string until = 1;
+    // One of: early, late, day, holiday.
+    string because = 2;
+    string zone = 3;
+    int64 zones = 4;
+    // One of: phone, email.
+    string reaches = 5;
+  }
+
   message TwoWay {
     repeated string path = 1;
     // One of: day, number, moment.
@@ -1576,11 +1597,24 @@ message Approval {
 
   message Unfinished {
     repeated string path = 1;
-    // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday.
+    // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday, of_another.
     string kind = 2;
     string written = 3;
     optional string read = 4;
     optional string is_what = 5 [json_name = "is"];
+  }
+
+  message Papers {
+    string file = 1;
+    int64 documents = 2;
+    bool is_mixed = 3;
+    repeated Part parts = 4;
+
+    message Part {
+      int64 from_where = 1 [json_name = "from"];
+      int64 to = 2;
+      google.protobuf.Value fields = 3;
+    }
   }
 
   message Danger {

@@ -2,7 +2,8 @@
  * How people write that a thing has hurt somebody, or can, in the languages of most letters. `<3>` stands for up to three words in between (`re`). Narrow: "this
  * price is a shock", "my feelings are hurt" and "the candle has burnt down" are none of these.
  */
-import { both, re as asWritten } from '../own-data/words.ts'
+import { re as asWritten } from '../own-data/pattern.ts'
+import { both } from '../own-data/words.ts'
 import type { Danger } from './index.ts'
 
 /**

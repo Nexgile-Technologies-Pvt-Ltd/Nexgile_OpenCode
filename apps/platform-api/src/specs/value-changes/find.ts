@@ -226,15 +226,21 @@ export const itemFields = (i: Pick<ItemRow, 'title' | 'purpose' | 'acceptance' |
   ['outOfScope', i.outOfScope],
 ]
 
-const STYLE = /<(script|style)\b[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi
+const STYLE = /<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)|<!--[\s\S]*?(?:-->|$)/gi
 const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', euro: '€', pound: '£', yen: '¥' }
 /** What a drawing says to who looks at it: the words between its marks. */
-export const wordsOfDrawing = (html: string): string =>
-  html
-    .replace(STYLE, '\n')
+export function wordsOfDrawing(html: string): string {
+  const shown = html.replace(STYLE, '\n')
+  // behind the last `>` no mark ends any more, and nothing is to be looked for from each `<`
+  const end = shown.lastIndexOf('>') + 1
+  const words = shown
+    .slice(0, end)
     .replace(/<\/?(?:b|i|em|strong|span|a|small|u|mark|sup|sub)\b[^>]*>/gi, '')
     .replace(/<[^>]*>/g, '\n')
-    .replace(/&(?:#(\d{1,6})|([a-z]+));/gi, (all, code: string | undefined, name: string | undefined) => (code ? String.fromCodePoint(Math.min(Number(code), 0x10ffff)) : (ENTITIES[name!.toLowerCase()] ?? all)))
+  return `${words}${shown.slice(end)}`.replace(/&(?:#(\d{1,6})|([a-z]{1,40}));/gi, (all, code: string | undefined, name: string | undefined) =>
+    code ? String.fromCodePoint(Math.min(Number(code), 0x10ffff)) : (ENTITIES[name!.toLowerCase()] ?? all),
+  )
+}
 
 /** Other requests are answered between two texts. */
 const breathe = () => new Promise<void>((resolve) => setImmediate(resolve))

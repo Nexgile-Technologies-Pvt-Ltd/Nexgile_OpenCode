@@ -13,14 +13,14 @@ const ownerOf = async (tx: OrgTx, workspaceId: string): Promise<string | null> =
 }
 
 export function registerRefusedWorkSink({ auditSink }: { auditSink: AuditSink }): () => void {
-  return registerRunnerEventSink(['work.refused'], async (event, { orgId, workspaceId, runnerInstanceId, tx }) => {
+  return registerRunnerEventSink(['work.refused'], async (event, { orgId, workspaceId, runnerInstanceId, left, tx }) => {
     const data = event.data as RunnerEventData<'work.refused'>
     // a task that begins by itself works for whoever the workspace belongs to. Closed out of it themselves, they are in no list that the runner has, so it names nobody.
     const beginsByItself = data.by === 'right' && data.what === 'threads' && !data.typed && !event.sessionId
     await auditSink.record({
       action: 'workspace.work_refused',
       orgId,
-      actor: { type: 'runner', id: event.userId ?? (beginsByItself ? await ownerOf(tx, workspaceId) : null) },
+      actor: { type: 'runner', id: event.userId ?? left ?? (beginsByItself ? await ownerOf(tx, workspaceId) : null) },
       target: { type: 'workspace', id: workspaceId },
       outcome: 'denied',
       details: {

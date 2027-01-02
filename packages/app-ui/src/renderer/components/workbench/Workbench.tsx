@@ -455,7 +455,7 @@ export default function Workbench() {
       <PanelHeaderRow
         className="titlebar-drag-region pl-3 pr-2.5 border-b border-separator"
         contentClassName="gap-1"
-        style={{ height: TITLE_BAR_HEIGHT }}
+        style={{ height: `${TITLE_BAR_HEIGHT / 16}rem` }}
         compensateForStoplight={false}
       >
         <span className={cn('min-w-0 truncate text-sm font-medium text-foreground/80 px-1', HEADER_HIDE_BELOW['6rem'])}>{t('workbench.title')}</span>

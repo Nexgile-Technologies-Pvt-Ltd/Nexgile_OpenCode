@@ -280,7 +280,7 @@ test('keep private: until somebody else opens it, and a private copy after that'
     await publishNow(page).click()
     await expect(publishing(page)).toHaveCount(0)
     await expect(barTitle(page)).toHaveText('Prices of Eddie.md')
-    await expectLines(page, ['Ours', '  Prices.md', '  Prices of Eddie.md', words('name'), '  Weekly.md'])
+    await expectLines(page, ['Ours', '  Prices of Eddie.md', '  Prices.md', words('name'), '  Weekly.md'])
   })
 
   await test.step('somebody else is not offered to keep it, and may copy it for themselves', async () => {
@@ -290,8 +290,8 @@ test('keep private: until somebody else opens it, and a private copy after that'
     await expect(keepButton(owners)).toHaveCount(0)
     await barAction(owners, words('copy'))
     await expect(state(owners)).toHaveText(words('name'))
-    await expectLines(owners, ['Ours', '  Prices.md', '  Prices of Eddie.md', words('name'), '  Prices of Eddie.md'])
-    await expectLines(page, ['Ours', '  Prices.md', '  Prices of Eddie.md', words('name'), '  Weekly.md'], 'one person does not see what another one keeps')
+    await expectLines(owners, ['Ours', '  Prices of Eddie.md', '  Prices.md', words('name'), '  Prices of Eddie.md'])
+    await expectLines(page, ['Ours', '  Prices of Eddie.md', '  Prices.md', words('name'), '  Weekly.md'], 'one person does not see what another one keeps')
   })
 })
 

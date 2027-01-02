@@ -5,9 +5,9 @@
 import type { RunConnections } from '../connection-choices/choose.ts'
 import type { PublicProof } from '@nexgile/agent-spec/public-agents'
 import type { AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, Json, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef, WhyNotTo } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, BesidePages, CameAlong, Clock, ContentChecks, Json, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef, WhyNotTo } from '../contracts/index.ts'
 import type { ClassDesk } from '../classes/index.ts'
-import type { RulesForFiles } from '../content-checks/index.ts'
+import type { ContentPolicy, RulesForFiles } from '../content-checks/index.ts'
 import type { Connectors } from '../connectors/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
@@ -15,15 +15,19 @@ import type { Eyes } from '../observations/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import type { LetterDangers } from '../danger/reports.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
+import type { Promises } from '../promises/keeper.ts'
 import type { ReleaseIndex } from '../search/index.ts'
 import type { MessagesToOne } from '../messages-to-one/index.ts'
 import type { SaidNoLook } from '../said-no/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
+import type { NightRests } from '../night-rest/index.ts'
 import type { Recipients } from './recipients.ts'
+import type { LettersOfOthers } from './of-others.ts'
 import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
+import type { ValuesOfPapers } from './papers.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
 
@@ -45,6 +49,8 @@ export interface RunFacts {
   isCall: boolean
   /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
   isMarked: boolean
+  /** Files of its case in which several papers lie one behind the other. */
+  piles?: readonly string[]
   /** It has its end. What it asked for may still be on its way. */
   isOver: boolean
   /** Headers from its start, for the connections whose settings take them. */
@@ -223,6 +229,10 @@ export interface FilesToSend {
   textsOf(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<string[] | null>
   /** What the rules of the area and of the package do to a file that goes to a system. */
   rulesFor(scope: ActionRequest['scope']): Promise<RulesForFiles>
+  /** What follows when one goes to somebody outside with something in it that stands on none of its pages. Left out, or null: nothing, and nobody looks. */
+  toOutside?(scope: ActionRequest['scope']): Promise<ContentPolicy['filesToOutside'] | null>
+  /** What that is in this one. */
+  besidePages?(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<BesidePages[]>
 }
 
 /** Links that open one file for a short time: `FileLinks` of `../people`. */
@@ -306,6 +316,8 @@ export interface GatewayParts {
   observations: Observations
   /** Reads the letters in an answer for what somebody asks about their own data (`../person-requests/asks.ts`). Left out: nobody does. */
   ownData?: Pick<LetterAsks, 'find' | 'keep'>
+  /** Reads what goes out to people for what it promises them (`../promises`), and says what was promised to whoever has sent a letter. Left out: nobody does. */
+  promises?: Pick<Promises, 'ofAction' | 'inLetters'>
   /** Reads the same letters for what says that somebody was hurt, or can be, and knows which action rests on one (`../danger/reports.ts`). Left out: nobody does. */
   dangers?: Pick<LetterDangers, 'find' | 'keep' | 'forAction'>
   approvals: Pick<Approvals, 'ask' | 'get' | 'use' | 'times'> & {
@@ -316,6 +328,8 @@ export interface GatewayParts {
     notDone?(what: { areaId: string; approvalId: string; runId: string; requestKey: string; reason: string; byAnother?: boolean }): Promise<void>
     /** The call of this request was held back after `use`, and nothing has left. Left out: the yes is gone, also for another step that waits for it. */
     giveBack?(what: { areaId: string; approvalId: string; runId: string; requestKey: string }): Promise<void>
+    /** People had said yes for a time, and then the action waits for the morning: their yes is for `until` now. Left out: they are asked again. */
+    restsUntil?(what: { areaId: string; approvalId: string; runId: string; requestKey: string; until: Date }): Promise<void>
   }
   /** Which agent may change an object in a case. */
   rights: Pick<WriteRights, 'take'>
@@ -378,10 +392,16 @@ export interface GatewayParts {
   taken?: Pick<TakenFromTexts, 'look'>
   /** Without it, a text that nobody has finished goes out as it is. */
   unfinished?: Pick<UnfinishedTexts, 'look'>
+  /** Without it, an action goes out at any hour, also one that makes a telephone ring. */
+  nightRest?: Pick<NightRests, 'look' | 'isLetOut'>
   /** Without it, nobody hears that an agent shows people who do not know each other the addresses of one another. */
-  recipients?: Pick<Recipients, 'strangers'>
+  recipients?: Pick<Recipients, 'strangers' | 'isOutside'>
   /** Without it, nobody hears that a record was taken out of several that fit just as well. */
   several?: Pick<SeveralRecords, 'look'>
+  /** Without it, nobody hears that a letter to one customer holds what belongs to another one. */
+  ofOthers?: Pick<LettersOfOthers, 'look'>
+  /** Out of which papers of a scan the values of an action are. Without it, nobody looks. */
+  papers?: Pick<ValuesOfPapers, 'look'>
   clock: Clock
   log: GatewayLog
 }

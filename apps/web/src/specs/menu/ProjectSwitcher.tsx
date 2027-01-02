@@ -130,7 +130,7 @@ function Projects({ org, current, onFollow }: { org: CurrentOrg; current: string
       <ul ref={list} aria-label={t('specs.menu.switcher.title')} className="project-switcher-list">
         {found.map(project => (
           <li key={project.id}>
-            <ShellLink href={projectPath(org.slug, project.key)} className="project-menu-row" aria-current={project.id === current ? 'true' : undefined} onClick={onFollow} data-switch-to={project.key}>
+            <ShellLink href={projectPath(org.slug, project.key)} className="project-menu-row sidebar-entry" aria-current={project.id === current ? 'true' : undefined} onClick={onFollow} data-switch-to={project.key}>
               <span aria-hidden="true" className="project-switcher-letters">{initialsOf(project.name)}</span>
               <span className="project-menu-name" dir="auto" {...nameProps(project.name, PROJECT_NAME_MAX)} title={project.name} />
               <span className="project-switcher-key">{project.key}</span>

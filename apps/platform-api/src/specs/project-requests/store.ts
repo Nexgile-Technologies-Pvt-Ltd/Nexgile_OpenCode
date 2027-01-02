@@ -21,7 +21,7 @@ import {
 } from '@nexgile/platform-client'
 import { addWorkingDays } from '@nexgile/spec-model/urgent-fix'
 import { ApiError } from '../../http/errors.ts'
-import { allowedSpecsActions, findLiveProject, viewableProjectCondition, type SpecsAction } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, readOnlyRow, viewableProjectCondition, type SpecsAction } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
 
 export const PROJECT_REQUESTS_FLAG = 'specs.project_requests'
@@ -37,12 +37,14 @@ export interface RequestRow {
   projectId: string
   projectKey: string
   projectName: string
-  projectArchived: boolean
+  /** Archived, or its system was switched off, so that it can only be read: nothing changes there any more, and nobody is told. */
+  projectClosed: boolean
   /** The receiving project; null once it is deleted for good. */
   toProjectId: string | null
   toProjectKey: string | null
   toProjectName: string
-  toProjectArchived: boolean
+  /** The same, or deleted for good. */
+  toProjectClosed: boolean
   title: string
   need: string
   /** `YYYY-MM-DD`. */
@@ -83,8 +85,8 @@ export const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0,
 /** The rows `where` picks (`r` is the request); `tail` orders and limits them. */
 export function requestsOf(tx: OrgTx, where: ReturnType<OrgTx['fragment']>, tail: ReturnType<OrgTx['fragment']> = tx.fragment`order by r.sent_at desc, r.id desc`): Promise<RequestRow[]> {
   return tx.named('specs.project_requests.read')<RequestRow>`
-    select r.id, r.number, r.project_id as "projectId", ap.key as "projectKey", ap.name as "projectName", ap.archived_at is not null as "projectArchived",
-      r.to_project_id as "toProjectId", tp.key as "toProjectKey", coalesce(tp.name, r.to_project_name) as "toProjectName", (tp.id is null or tp.archived_at is not null) as "toProjectArchived",
+    select r.id, r.number, r.project_id as "projectId", ap.key as "projectKey", ap.name as "projectName", (ap.archived_at is not null or ${readOnlyRow(tx, tx.fragment`ap`)}) as "projectClosed",
+      r.to_project_id as "toProjectId", tp.key as "toProjectKey", coalesce(tp.name, r.to_project_name) as "toProjectName", (tp.id is null or tp.archived_at is not null or ${readOnlyRow(tx, tx.fragment`tp`)}) as "toProjectClosed",
       r.title, r.need, r.needed_by::text as "neededBy", r.state, r.accepted_for::text as "acceptedFor", r.refusal_reason as reason,
       r.item_id as "itemId", i.number as "itemNumber", i.title as "itemTitle", i.status as "itemStatus", i.assignee_user_id as "itemAssigneeId", coalesce(si.deleted_at is not null, false) as "itemHidden",
       r.spec_id as "specId", s.slug as "specSlug", s.title as "specTitle", coalesce(s.deleted_at is not null, false) as "specHidden",
@@ -148,7 +150,7 @@ export function warningsOf(r: RequestRow, side: ProjectRequestSide, today: strin
   if (r.state === 'sent' && today >= unansweredFrom(r.sentAt)) out.push('unanswered')
   if (r.state === 'accepted' && answerGone(r)) out.push('item_canceled')
   if (askingGone(r)) out.push('asking_canceled')
-  if (side === 'asked' ? r.toProjectArchived : r.projectArchived) out.push('project_gone')
+  if (side === 'asked' ? r.toProjectClosed : r.projectClosed) out.push('project_gone')
   return out
 }
 
@@ -173,7 +175,7 @@ export function requestSettingsOf(settings: unknown, visibility: 'private' | 'or
 }
 
 /** SQL: whether the project `p` takes requests (`requestSettingsOf`'s rule). */
-export const takesRequests = (tx: OrgTx) => tx.fragment`coalesce((p.settings #>> '{requests,allowed}')::boolean, p.visibility = 'organisation')`
+export const takesRequests = (tx: OrgTx) => tx.fragment`(coalesce((p.settings #>> '{requests,allowed}')::boolean, p.visibility = 'organisation') and not ${readOnlyRow(tx)})`
 
 export async function readRequestSettings(tx: OrgTx, projectId: string, forUpdate = false): Promise<RequestSettings | null> {
   const lock = forUpdate ? tx.fragment`for no key update` : tx.fragment``
@@ -247,7 +249,7 @@ export function summaryJson(r: RequestRow, v: RequestView): ProjectRequestSummar
     acceptedFor: r.acceptedFor,
     sentAt: iso(r.sentAt)!,
     answeredAt: iso(r.answeredAt),
-    project: { name: asked ? r.toProjectName : r.projectName, key: (otherId && v.keys.get(otherId)) ?? null, gone: asked ? r.toProjectArchived : r.projectArchived },
+    project: { name: asked ? r.toProjectName : r.projectName, key: (otherId && v.keys.get(otherId)) ?? null, gone: asked ? r.toProjectClosed : r.projectClosed },
     item: item || null,
     spec: asked && r.specId && !r.specHidden ? { id: r.specId, slug: r.specSlug ?? '', title: r.specTitle ?? '' } : null,
     otherItemKey: asked ? answerKey : itemKey,
@@ -260,11 +262,11 @@ export function summaryJson(r: RequestRow, v: RequestView): ProjectRequestSummar
 export async function allowedActs(tx: OrgTx, r: RequestRow, side: ProjectRequestSide, userId: string): Promise<ProjectRequest['allowed']> {
   if (side === 'asked') {
     if (!isOpen(r.state) || !(await projectActionsOf(tx, r.projectId, userId)).has('workItem.write')) return []
-    return r.toProjectArchived ? ['withdraw'] : ['edit', 'withdraw']
+    return r.toProjectClosed ? ['withdraw'] : ['edit', 'withdraw']
   }
   if (!r.toProjectId || r.state === 'withdrawn' || r.state === 'done' || !(await mayAnswer(tx, r.toProjectId, userId))) return []
   const out: ProjectRequest['allowed'] = []
-  if (!r.projectArchived && mayAccept(r)) out.push('accept')
+  if (!r.projectClosed && mayAccept(r)) out.push('accept')
   if (r.state !== 'refused') out.push('refuse')
   if (r.state === 'accepted' && !answerGone(r)) out.push('move')
   return out

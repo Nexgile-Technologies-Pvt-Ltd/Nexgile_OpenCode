@@ -285,6 +285,21 @@ describe('ClaudeEventAdapter', () => {
       expect(next!.type === 'usage_update' && next!.turn!.costUsd).toBeCloseTo(usd(100, 0), 9);
     });
 
+    it('a request so long that it costs more counts so while it runs, and the result says which tokens were in it (#2305)', async () => {
+      const model = 'claude-haiku-5-5';
+      const said = async (message: unknown) => (await adapter.adapt(message as any)).filter(e => e.type === 'usage_update');
+      const answer = (id: string, usage: object, parent: string | null = null) =>
+        ({ type: 'assistant', message: { id, model, content: [], usage: { cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...usage } }, parent_tool_use_id: parent, session_id: 'sess-1' });
+      await said(answer('msg_1', { input_tokens: 50_000, output_tokens: 100 }));
+      const [long] = await said(answer('msg_2', { input_tokens: 1_000, cache_read_input_tokens: 120_000, cache_creation_input_tokens: 10_000, cache_creation: { ephemeral_1h_input_tokens: 10_000 }, output_tokens: 200 }));
+      const billedLong = [{ inputTokensAbove: 100_000, input: 1_000, output: 200, cacheRead: 120_000, cacheWrite: 10_000 }];
+      expect(long).toMatchObject({ turn: { billedTokens: { input: 51_000, cacheRead: 120_000 }, billedLong } });
+      // 0.10 and 0.50 for the first, 0.50, 2.50, 0.05 and, for an hour, 1.00 for the second
+      expect(long!.type === 'usage_update' && long!.turn!.costUsd).toBeCloseTo((50_000 * 0.1 + 100 * 0.5 + 1_000 * 0.5 + 120_000 * 0.05 + 10_000 * 1 + 200 * 2.5) / 1_000_000, 9);
+      const ended = (await adapter.adapt({ type: 'result', subtype: 'success', is_error: false, usage: { input_tokens: 51_000, output_tokens: 300, cache_read_input_tokens: 120_000, cache_creation_input_tokens: 10_000 }, total_cost_usd: 1, modelUsage: {}, session_id: 'sess-1' } as any)).find(e => e.type === 'complete');
+      expect(ended).toMatchObject({ usage: { billedTokens: { input: 51_000 }, billedLong } });
+    });
+
     it('should not emit usage_update for sidechain messages', async () => {
       const events = await adapter.adapt({
         type: 'assistant',

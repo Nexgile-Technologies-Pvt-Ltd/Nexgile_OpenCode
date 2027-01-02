@@ -168,7 +168,7 @@ body {
   padding-left: max(1rem, var(--banner-stoplight, 0px));
   padding-right: calc(1rem + var(--banner-caption, 0px));
 }
-@media (max-width: 768px) {
+@media (max-width: 48rem) {
   .shell-banner {
     padding-left: 1rem;
     padding-right: 1rem;
@@ -588,7 +588,7 @@ html.dark[data-scenic] .fullscreen-overlay-background {
  * ============================================================================ */
 
 /* Constrain floating elements (dropdowns, selects) in narrow panel containers */
-@container panel (max-width: 448px) {
+@container panel (max-width: 28rem) {
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"],
   [data-slot="select-content"] {
@@ -615,7 +615,7 @@ html.dark[data-scenic] .fullscreen-overlay-background {
    Toggle rows (anything containing a Switch) stay horizontal — iOS-style:
    label on the left, switch on the right. Stretching the switch to 100% width
    produced a long black pill bar that looked broken. */
-@container panel (max-width: 448px) {
+@container panel (max-width: 28rem) {
   [data-layout="settings-row"]:not(:has([data-slot="switch"])) {
     flex-direction: column;
     align-items: stretch;
@@ -628,6 +628,11 @@ html.dark[data-scenic] .fullscreen-overlay-background {
     margin-left: 0;
     flex-wrap: wrap;
     justify-content: flex-start;
+  }
+
+  /* Several buttons, or a state and its button, go on in the next line */
+  [data-layout="settings-control"] > .flex {
+    flex-wrap: wrap;
   }
 
   /* Full-width form controls (selects, inputs) in stacked layout */
@@ -644,7 +649,7 @@ html.dark[data-scenic] .fullscreen-overlay-background {
    1.3× touch target scaling on mobile (shell ≤ 768px)
    Formula: round(desktop_value × 1.3)
    ========================================================================== */
-@container shell (max-width: 768px) {
+@container shell (max-width: 48rem) {
   /* Panel header buttons: X, share, back chevron.
      Apple HIG minimum tap target is 44pt; min-width/height enforces the floor
      even if internal padding alone wouldn't reach it. */
@@ -694,26 +699,26 @@ html.dark[data-scenic] .fullscreen-overlay-background {
 
   /* TopBar icon buttons: +, ?, nav arrows (desktop: 28×28 → 36×36) */
   .header-icon-btn {
-    width: 36px;
-    height: 36px;
+    width: var(--compact-button);
+    height: var(--compact-button);
   }
 
   /* IconButton primitive: 28px → 36px touch target */
   [data-slot="icon-button"] {
-    width: 36px;
-    height: 36px;
+    width: var(--compact-button);
+    height: var(--compact-button);
   }
 
   /* Input toolbar items: attach, task, workspace pill, model picker (desktop: h-7 = 28px → 36px) */
   .input-toolbar-btn {
-    height: 36px;
-    min-width: max(36px, var(--finger-room, 0px));
+    height: var(--compact-button);
+    min-width: max(var(--compact-button), var(--finger-room, 0px));
   }
 
   /* Send button (desktop: 28×28 → 36×36) */
   .send-btn {
-    width: 36px;
-    height: 36px;
+    width: var(--compact-button);
+    height: var(--compact-button);
   }
 
   /* Settings form controls: 44px minimum height + 16px font.
@@ -759,25 +764,25 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   /* Workspace pill chevron: 12px is hard to read at narrow widths,
      bump to 16px so the dropdown affordance is clearly tappable. */
   [data-workspace-switcher="topbar"] [data-slot="chevron"] {
-    width: 16px;
-    height: 16px;
+    width: calc(0.8 * var(--compact-sign));
+    height: calc(0.8 * var(--compact-sign));
   }
 }
 
 /* TopBar lives outside the shell container, so the workspace pill chevron
    needs a viewport-media equivalent for the topbar variant specifically. */
-@media (max-width: 768px) {
+@media (max-width: 48rem) {
   /* TopBar lives outside the shell container, so mirror the compact 36px
      button target here instead of relying only on @container shell rules. */
   .header-icon-btn {
-    width: 36px;
-    height: 36px;
+    width: var(--compact-button);
+    height: var(--compact-button);
     border-radius: 8px;
   }
 
   [data-workspace-switcher="topbar"] [data-slot="chevron"] {
-    width: 16px;
-    height: 16px;
+    width: calc(0.8 * var(--compact-sign));
+    height: calc(0.8 * var(--compact-sign));
   }
 }
 
@@ -787,12 +792,16 @@ html.dark[data-scenic] .fullscreen-overlay-background {
    fixed so the App content area reads the same variable for its padding-top.
    ========================================================================== */
 :root {
+  /* A button in compact and the sign in it. With larger letters both grow as far as the row has room for five of them, so that the
+     signs, which go by the letters, do not lie over each other */
+  --compact-button: max(36px, min(1.75rem, 10cqw));
+  --compact-sign: max(20px, min(1.25rem, 5cqw));
   --topbar-height: 44px;
   /* Desktop has no top bar band: the sidebar and the panel headers run to the window top and
      act as the title bar (AppShell). Compact keeps the fixed TopBar above the panels. */
   --shell-top-inset: 0px;
 }
-@media (max-width: 768px) {
+@media (max-width: 48rem) {
   :root {
     --topbar-height: 56px;
     --shell-top-inset: var(--topbar-height);
@@ -801,8 +810,8 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   /* Bump TopBar icons from 18px → 20px in compact mode. Kept tight inside the
      36×36 button so it doesn't dominate the bar. */
   .header-icon-btn svg {
-    width: 20px;
-    height: 20px;
+    width: var(--compact-sign);
+    height: var(--compact-sign);
   }
 }
 
@@ -813,13 +822,13 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   --shell-top-inset: var(--topbar-height);
 }
 [data-compact-topbar] .header-icon-btn {
-  width: 36px;
-  height: 36px;
+  width: var(--compact-button);
+  height: var(--compact-button);
   border-radius: 8px;
 }
 [data-compact-topbar] .header-icon-btn svg {
-  width: 20px;
-  height: 20px;
+  width: var(--compact-sign);
+  height: var(--compact-sign);
 }
 
 /* TurnCard action buttons (Copy, Markdown) — outside @container/shell,

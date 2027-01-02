@@ -15,6 +15,7 @@ import { additionsOf, requirementsOfChange, withAdditions, type Addition, type O
 import { EARS_LANGUAGES, isTranslatedHeading, plainWords, SPEC_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import { featureRuleSectionOf, isItalicNote, parseFeatureRules, plainRuleText, requirementBlocksOf, ruleKey, splitRuleRef, type RequirementBlock } from './feature-rules.ts';
 import { featurePageSectionOf } from './feature-template.ts';
+import { headingInLine } from './grammar/spec/lines.ts';
 import { parseRequirements } from './grammar/spec/requirements.ts';
 import { hasTemplatePlaceholder } from './placeholders.ts';
 import { criterionIdFor } from './requirement-ids.ts';
@@ -61,7 +62,6 @@ export interface PairedPage {
   ids: Record<string, PlaceNow>;
 }
 
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(?![ \t])(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const linesOf = (markdown: string): string[] => markdown.replace(/\r\n?/g, '\n').split('\n');
 
@@ -93,10 +93,10 @@ function sectionsOf(markdown: string): Section[] {
       continue;
     }
     if (f) fence = f[1]!;
-    const h = f ? null : HEADING.exec(line);
+    const h = f ? undefined : headingInLine(line);
     // the title itself is the page's; an empty line keeps the count
-    if (h && h[1]!.length === 1) out.at(-1)!.lines.push('');
-    else if (h && h[1]!.length === 2) out.push({ name: plainRuleText(h[2] ?? ''), from: i + 1, lines: [] });
+    if (h?.level === 1) out.at(-1)!.lines.push('');
+    else if (h?.level === 2) out.push({ name: plainRuleText(h.text), from: i + 1, lines: [] });
     else out.at(-1)!.lines.push(line);
   }
   return out;
@@ -200,8 +200,8 @@ function withStories(markdown: string, plan: PairPlan): string {
     const missing = trimmed(
       own.lines.flatMap((line, i) => {
         if (i === 0 || isOfCriterion(i) || hasTemplatePlaceholder(line)) return [];
-        const h = HEADING.exec(line);
-        if (h) return isCriteriaHeading(plainRuleText(h[2] ?? '')) ? [] : [line];
+        const h = headingInLine(line);
+        if (h) return isCriteriaHeading(plainRuleText(h.text)) ? [] : [line];
         return !line.trim() || !here.has(ruleKey(plainRuleText(line))) ? [line] : [];
       }),
     ).filter((line, i, all) => line.trim() || all[i - 1]?.trim());
@@ -223,7 +223,7 @@ function withSections(markdown: string, plan: PairPlan, language: SpecLanguage):
   const { text } = plan;
   const lines = linesOf(markdown);
   // an empty page has no title yet
-  const title = plan.page.trim() ? undefined : linesOf(text).find((line) => HEADING.exec(line)?.[1]!.length === 1);
+  const title = plan.page.trim() ? undefined : linesOf(text).find((line) => headingInLine(line)?.level === 1);
   if (title) lines.unshift(title, '');
   const said = new Set(lines.map((line) => ruleKey(plainRuleText(line))).filter(Boolean));
   const requirements = parseRequirements(text).requirements;
@@ -249,8 +249,8 @@ function place(lines: string[], name: string, title: string, body: readonly stri
       return;
     }
     if (f) fence = f[1]!;
-    const h = f ? null : HEADING.exec(line);
-    if (h) headings.push({ line: i, level: h[1]!.length, name: h[1]!.length === 2 ? sectionNamed(plainRuleText(h[2] ?? '')) : '' });
+    const h = f ? undefined : headingInLine(line);
+    if (h) headings.push({ line: i, level: h.level, name: h.level === 2 ? sectionNamed(plainRuleText(h.text)) : '' });
   });
   const sections = headings.filter((h) => h.level === 2);
   const at = sections.find((h) => h.name === name);
@@ -313,7 +313,7 @@ function withNumbers(markdown: string, ids: ReadonlyMap<string, string>, except:
       }
       if (f) fence = f[1]!;
       if (f || except(line) || splitRuleRef(line).ref !== null) return line;
-      const lead = HEADING.exec(line) ? line.search(/[^#\s]/) : -1;
+      const lead = headingInLine(line) ? line.search(/[^#\s]/) : -1;
       return line.replace(NAMED, (all, _word, id: string, at: number) => (at === lead ? all : (ids.get(id) ?? all)));
     })
     .join('\n');
@@ -321,7 +321,7 @@ function withNumbers(markdown: string, ids: ReadonlyMap<string, string>, except:
 
 function placeOf(plan: PairPlan, id: string, now: string): PlaceNow {
   const heading = /^\d+$/.test(id) ? plan.requirements.find((r) => r.id === id)?.lines[0] : undefined;
-  const was = heading === undefined ? undefined : /^\p{L}+[ \u00a0]\d{1,4}/u.exec(plainRuleText(HEADING.exec(heading)?.[2] ?? ''))?.[0];
+  const was = heading === undefined ? undefined : /^\p{L}+[ \u00a0]\d{1,4}/u.exec(plainRuleText(headingInLine(heading)?.text ?? ''))?.[0];
   return { id: now, ...(was === undefined ? {} : { was }) };
 }
 

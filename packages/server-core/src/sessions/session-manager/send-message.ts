@@ -81,6 +81,7 @@ import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
 import { beginTurnCloud, turnCloudNote } from './cloud-sign-in'
 import { beginTurnSecrets, turnSecretsNote } from './own-secrets'
 import { beginTurnGit, turnGitNote } from './person-git'
+import { printedAnswerNote } from './printed-answer'
 import { beginTurnShell } from './shell-env'
 import { sourceTurnOf, turnSignInsNote } from './own-sign-ins'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
@@ -1038,6 +1039,8 @@ export async function sendAdmittedMessage(
     const sessionContext = isCompactCommand ? null : this.takeTaskSessionContext(managed, _isAuthRetry)
     const specsNote = isCompactCommand ? null : await this.takeCoworkSpecsNote(managed, _isAuthRetry)
     if (specsNote) turnContext.push(specsNote)
+    const printedNote = isCompactCommand ? null : printedAnswerNote(managed)
+    if (printedNote) turnContext.push(printedNote)
     const gitNote = isCompactCommand ? null : turnGitNote(managed)
     if (gitNote) turnContext.push(gitNote)
     const cloudNote = isCompactCommand ? null : turnCloudNote(managed)

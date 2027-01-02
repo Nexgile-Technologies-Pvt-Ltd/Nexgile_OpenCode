@@ -123,6 +123,7 @@ export function WhenFields(props: WhenProps) {
         {kind === 'score' && number('under', 'alerts.form.under', undefined, t('alerts.form.under.hint'))}
         {kind === 'queue_long' && number('runs', 'alerts.form.runs')}
         {kind === 'ends_soon' && number('days', 'alerts.form.days', undefined, t('alerts.form.days.hint', { count: NUMBERS.endsInDays }))}
+        {kind === 'promise_due' && number('days', 'alerts.form.days', undefined, t('alerts.form.days.promise.hint', { count: NUMBERS.promiseDays.most }))}
         {kind === 'request_due' && number('days', 'alerts.form.days', undefined, t('alerts.form.days.request.hint', { count: NUMBERS.requestDays.most }))}
         {!UNTIMED.has(kind) && kind !== 'tries_over' && kind !== 'calls_wrong' && (
           <SpanField

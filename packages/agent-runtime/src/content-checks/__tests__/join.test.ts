@@ -1,7 +1,7 @@
 /** The rules of the settings file and those that were written on top of them (BAS-2, #1981): whatever is added, nothing gets through that did not before. */
 import { describe, expect, test } from 'bun:test'
 import * as inStudio from '@nexgile/agent-spec/content'
-import { FIT_AWAY, FIT_RULES, SEVERAL_TOPICS, SURENESS } from '@nexgile/agent-spec/content-rules'
+import { FILE_EXTRA_RULES, FILE_EXTRAS, FIT_AWAY, FIT_RULES, SEVERAL_TOPICS, SURENESS } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '../../contracts/index.ts'
 import { chosenLines, type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, NOTHING_ASKED, parseContentPolicy, KINDS_FOR_PEOPLE, withAtLeast, withoutChosen, writeContentPolicy } from '../index.ts'
 import { movesDays } from '../policy.ts'
@@ -30,6 +30,8 @@ describe('joined', () => {
     const both = joinPolicies(file, own)
     expect(both.marks[ORDER_MARKS[0]!]).toBe('approval')
     expect(both.outsideCheckFails).toBe('refuse')
+    // what nobody has said is the usual, and that is a person: with something looser from one of them it stays so
+    expect(joinPolicies(policy({ filesToOutside: { comments: 'refuse', hidden: 'note' } }), policy({ filesToOutside: { comments: 'note', hidden: 'note' } })).filesToOutside).toEqual({ open_changes: 'approval', comments: 'refuse', hidden: 'note', speaker_notes: 'approval' })
     // two with one name: each finds what it finds
     expect(both.own.map(({ name, words }) => [name, words])).toEqual([['Project', ['Bluebird']], ['Project (2)', ['Redwood']]])
     expect(both.topics.map(({ name }) => name)).toEqual(['Law', 'Health'])
@@ -87,6 +89,7 @@ describe('joined', () => {
         own: Array.from({ length: next(3) }, (_, at) => ({ name: `rule ${at}`, words: [pick(['alpha', 'beta', 'gamma']), 'delta'], then: pick(CONTENT_RULES) })),
         topics: Array.from({ length: next(3) }, (_, at) => ({ name: `topic ${at}`, about: pick(['A question about the law', 'A question about health']), then: pick(['note', 'approval', 'refuse'] as const) })),
         outsideCheckFails: pick(['note', 'approval', 'refuse'] as const),
+        filesToOutside: { [pick(FILE_EXTRAS)]: pick(FILE_EXTRA_RULES) },
         notKept: Array.from({ length: next(3) }, () => pick(CONTENT_SHAPES)),
         onlyTopics: pick([undefined, [LAW, HEALTH], [LAW], [HEALTH]].map((topics) => topics && { topics, sure: pick(SURENESS), several: pick(SEVERAL_TOPICS), then: pick(FIT_RULES), away: pick(FIT_AWAY) })),
         sense: pick([undefined, {}, { least: '0.95' }, { least: '0.5', then: 'note' }, { then: 'refuse' }] as const),
@@ -214,7 +217,7 @@ test('own words that let more through in one place alone are named, and so is an
 test('written as the settings file has it, and read again: the same', () => {
   for (const input of [
     undefined,
-    { places: { to_model: { email: 'ask', iban: 'refuse' }, to_system: { phone: 'note' } }, marks: { [ORDER_MARKS[0]!]: 'note' }, outsideCheckFails: 'refuse' },
+    { places: { to_model: { email: 'ask', iban: 'refuse' }, to_system: { phone: 'note' } }, marks: { [ORDER_MARKS[0]!]: 'note' }, outsideCheckFails: 'refuse' }, { filesToOutside: { open_changes: 'note', hidden: 'refuse' } },
     { own: [{ name: 'One alone', words: ['Bluebird'] }] }, { topics: [{ name: 'Law', about: 'A question about the law' }] }, { readable: ['Acme'] },
     { places: { to_model: { date: 'hide', link: 'hide' } }, hiddenAs: { date: 'moved', link: 'person' } }, { places: { input: { date: 'hide' } }, hiddenAs: { date: 'year' } },
     { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { whatWasDone: {} }, { sources: {}, whatWasDone: { below: 'say_so' } }, { everyQuestion: {} }, { whatWasDone: {}, everyQuestion: { below: 'try_again' } }, { messagesToOne: {} }, { messagesToOne: { most: 7, over: 'refuse', except: ['acme.com', '+49 30 1234567'] } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },

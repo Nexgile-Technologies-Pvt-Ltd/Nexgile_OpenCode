@@ -53,6 +53,6 @@ asks_first: [{ because: strangers, when: { see_each_other: [to, cc] } }]
 
 ## What stays with you
 
-- An address that the agent has read and that belongs to somebody else. It wrote to Mara Hill, and you meant the other Mara. What can go wrong there belongs into the [approval of the action](approvals.md).
+- An address that the agent has read and that belongs to somebody else. It wrote to Mara Hill, and you meant the other Mara. When its search has found both, the Runtime asks [which one is meant](one-of-several.md). When the letter speaks of the order of one Mara and goes to the other, it finds [something of somebody else in the letter](of-somebody-else.md). The rest belongs into the [approval of the action](approvals.md).
 - An address that is wrong in your own data.
 - Who may get an email at all. [`only`](ready-connections.md) of the connection holds mails to the domains that you name, and [a no of somebody](said-no.md) holds all of them back.

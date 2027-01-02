@@ -94,7 +94,7 @@ test('a run reads from the one and books in the other, with the digests that the
   // one that is killed comes back with the next run
   const pidsOf = (name: string) => [...logOf(folder, name).matchAll(/^began (\d+)/gm)].map(([, pid]) => Number(pid))
   for (const pid of pidsOf('books')) if (isRunning(pid)) process.kill(pid, 'SIGKILL')
-  await dev.line(/^The program of "books" has ended by itself: .* It is started again when a run needs it\.$/)
+  await dev.line(/^The program of "books" has ended by itself(?: with 1)?: .* It is started again when a run needs it\.$/)
   expect((await runs('INV-2')).state).toBe('done')
   expect(logOf(folder, 'books')).toContain('booked 119.00 for INV-2')
 

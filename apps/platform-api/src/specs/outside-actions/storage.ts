@@ -29,7 +29,8 @@ interface TextBlock {
   within: readonly string[]
 }
 
-const TOKEN = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<[^>]*>|[^<]+/g
+/** What nothing closes goes to the end, and a tag holds no `<`: else each `<` of a page that is cut off is looked after to its end. */
+const TOKEN = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<[^<>]*>|[^<]+/g
 const BLOCKS: ReadonlySet<string> = new Set(['p', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'td', 'th', 'div', 'blockquote', 'pre', 'ac:task-body', 'ac:rich-text-body', 'ac:layout-cell'])
 const SILENT: ReadonlySet<string> = new Set(['ac:parameter', 'ac:plain-text-body', 'ac:plain-text-link-body', 'ac:task-id', 'ac:task-status', 'ac:task-uuid', 'ac:placeholder'])
 const NAMED: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', euro: '€', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', bdquo: '„', sbquo: '‚', laquo: '«', raquo: '»', hellip: '…', middot: '·', bull: '•', deg: '°', sect: '§', times: '×', eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', aacute: 'á', acirc: 'â', ccedil: 'ç', ntilde: 'ñ', oacute: 'ó', ocirc: 'ô', iacute: 'í', uacute: 'ú', oslash: 'ø', aring: 'å', aelig: 'æ', copy: '©', reg: '®', trade: '™', frac12: '½', plusmn: '±', le: '≤', ge: '≥', ne: '≠', rarr: '→', larr: '←' }

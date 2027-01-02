@@ -206,6 +206,25 @@ describe('the time', () => {
 })
 
 describe('a time that went by', () => {
+  test('in the night, when nothing may go out: the yes holds until the morning, and only for the request that it belongs to', async () => {
+    const [held, other] = [await asked(), await asked()]
+    for (const a of [held, other]) await yes(a, 'ada', inMs(HOUR))
+    w.clock.forward(HOUR)
+    await clockwork.lookAt('finance')
+    const said = (await now(held)).decisions
+    const rests = (of: Asked, until: string, more: object = {}) => w.approvals.restsUntil({ ...area, approvalId: of.id, runId: of.runId, requestKey: of.request.requestKey, until: new Date(until), ...more })
+    const morning = inMs(9 * HOUR)
+    for (const more of [{ requestKey: 'another' }, { runId: 'another' }]) await rests(other, morning, more)
+    await rests(held, morning)
+    // an earlier time changes nothing any more
+    await rests(held, inMs(HOUR))
+    w.clock.forward(9 * HOUR)
+    await clockwork.lookAt('finance')
+    expect([(await now(held)).asksAgain, (await now(other)).asksAgain]).toEqual([undefined, true])
+    expect((await now(held)).decisions).toEqual(said)
+    expect(codeOf(await use(held))).toBe('ok')
+  })
+
   test('is made up for within an hour. After that somebody is asked anew, and whoever said yes hears that nothing was done', async () => {
     const [soon, late] = [await asked(), await asked()]
     for (const a of [soon, late]) await yes(a, 'ada', inMs(HOUR))

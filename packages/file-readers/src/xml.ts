@@ -38,11 +38,17 @@ export interface XmlDocument extends XmlNode {
 
 const ELEMENT = 1
 
+/** So many parts of a text that stand in no tree are no small mistake any more. The parser looks at all before each, which takes minutes for 100,000. */
+const LOST_PARTS = 1_000
+
 export function parseXml(text: string): XmlDocument & { documentElement: XmlElement } {
+  let lost = 0
   const document = new DOMParser({
     errorHandler: {
       warning: () => undefined,
-      error: () => undefined,
+      error: (message: unknown) => {
+        if (String(message).includes('element parse error') && ++lost > LOST_PARTS) throw new Error('the XML is damaged')
+      },
       fatalError: () => {
         throw new Error('the XML is damaged')
       },

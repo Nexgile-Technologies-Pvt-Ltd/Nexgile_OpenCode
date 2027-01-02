@@ -85,6 +85,24 @@ describe('heartbeat diskFull (RUN-09)', () => {
 })
 
 describe('a workspace in which many small things begin and end (LST-4)', () => {
+  it('asks who left only where the platform can be asked, and the answer comes with what was asked (LST-3)', async () => {
+    const { api, bodies } = recordingApi()
+    const MIA = '01a00000-0000-7000-8000-000000000002'
+    let doneFor: string[] | undefined
+    const answered: Array<string[] | undefined> = []
+    const beat = start(api, { doneFor: () => doneFor, onAnswer: (_, sent) => void answered.push(sent.doneFor) })
+    try {
+      await beat.beat()
+      doneFor = [MIA]
+      await beat.beat()
+      expect('doneFor' in bodies[0]!).toBe(false)
+      expect(bodies[1]!.doneFor).toEqual([MIA])
+      expect(answered).toEqual([undefined, [MIA]])
+    } finally {
+      beat.stop()
+    }
+  })
+
   it('tells three changes at once, and the next beat of the clock carries the others', async () => {
     const { api, bodies } = recordingApi()
     let busySessions = 0

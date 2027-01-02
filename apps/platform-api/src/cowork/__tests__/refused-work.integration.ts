@@ -54,6 +54,22 @@ test('a rule and a missing right, with the person, the chat and the address', as
   ])
 })
 
+test('somebody who left since they worked there is named; who never worked there is not, and nothing else is told of them', async () => {
+  const ws = await s.workspace()
+  const mergeOf = (userId: string) => s.tellEvent(ws, EVENT, { by: 'right', what: 'merge' }, { userId })
+  const ofEditor = s.P.editor.userId
+  await s.tellEvent(ws, EVENT, { by: 'rules', what: 'skills' }, { userId: ofEditor })
+  await s.w.t.admin`delete from workspace_access where workspace_id = ${ws} and user_id = ${ofEditor}`
+  await mergeOf(ofEditor)
+  await mergeOf(s.P.none.userId)
+  const rows = (await page()).filter(({ target }) => target.id === ws).reverse()
+  expect(rows.map(({ actor, details }) => [details.what, actor.id])).toEqual([['skills', ofEditor], ['merge', ofEditor], ['merge', null]])
+  expect(rows[1]!.actor.displayName).toBe(rows[0]!.actor.displayName)
+  // the event itself is theirs no more: what counts usage or tells of a thread names them not
+  const events = await s.w.t.admin`select user_id from runner_events where workspace_id = ${ws} order by received_at, id` as Array<{ user_id: string | null }>
+  expect(events.map((one) => one.user_id)).toEqual([ofEditor, null, null])
+})
+
 test('an event that comes twice is one row; somebody of another organisation has no name in it, and reads none of it', async () => {
   const ws = await s.workspace()
   const twice = { id: Bun.randomUUIDv7(), userId: s.P.outsider.userId }

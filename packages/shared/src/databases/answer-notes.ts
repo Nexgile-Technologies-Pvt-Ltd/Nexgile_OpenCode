@@ -96,6 +96,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, year, first, second, third, fourth]) => ({ year: year!, first: first!, second: second!, third: third!, fourth: fourth! }),
   },
   { key: 'dataAnswer.says.leftOutWith', is: /^Not counted here: rows of "(.+?)" that have (".+")\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },
+  { key: 'dataAnswer.says.byWayOf', isBeside: true, is: /^Not counted here: rows of "(.+?)" without an entry in "(.+?)", because they are looked for by way of it\.$/, read: ([, of, by]) => ({ of: of!, by: by! }) },
+  { key: 'dataAnswer.says.sameNumber', isBeside: true, is: /^"(.+?)" and "(.+?)" are one and the same number here, so the second one says nothing of its own\.$/, read: ([, first, second]) => ({ first: first!, second: second! }) },
   { key: 'dataAnswer.says.leftOutYes', is: /^Not counted here: rows of "(.+?)" where (".+") is yes\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },
   { key: 'dataAnswer.says.countedMore', is: /^Counted without a number of the company: most of them take only the rows of (.+?) with (.+), and this question says nothing about that\.(?: In the words of the company: (.+?) with (.+)\.)?$/, read: ownWords },
   { key: 'dataAnswer.says.lookedInMore', is: /^Looked for among all rows of (.+?): most numbers of the company take only those with (.+), and this question says nothing about that\.(?: In the words of the company: (.+?) with (.+)\.)?$/, read: ownWords },
@@ -215,15 +217,26 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, amount, of, by, place, values], language) => ({ amount: amount!, of: of!, by: by!, place: place!, ...(values !== undefined && { values: countsIn(values, language) }) }),
   },
   {
+    key: ([, , , , , values]) => (values === undefined ? 'dataAnswer.says.sameAgain' : 'dataAnswer.says.sameAgainSome'), isBeside: true,
+    is: /^"(.+?)" of "(.+?)" is added up over every "(.+?)" of "(.+?)", and the same can be in it more than once(?:: (".*" \d+))?\.$/,
+    read: ([, amount, of, by, place, values], language) => ({ amount: amount!, of: of!, by: by!, place: place!, ...(values !== undefined && { values: countsIn(values, language) }) }),
+  },
+  {
     key: () => 'dataAnswer.says.takenOffTwice', isBeside: true,
     is: /^"(.+?)" of "(.+?)" is taken off here, although it is below zero already\.$/,
     read: ([, amount, of]) => ({ amount: amount!, of: of! }),
   },
   { key: 'dataAnswer.says.allOfTheirs', isBeside: true, is: /^Every row of "(.+?)" counts here whose "(.+?)" has one of "(.+)", also those that have nothing to do with it\.$/, read: ([, counted, of, looked]) => ({ counted: counted!, of: of!, looked: looked! }) },
+  { key: 'dataAnswer.says.allOfTheirsSame', isBeside: true, is: /^Each "(.+?)" with one "(.+)" that matches counts here with all of them, also those that do not match\.$/, read: ([, of, counted]) => ({ of: of!, counted: counted! }) },
   { key: 'dataAnswer.says.ofItsKind', isBeside: true, is: /^"(.+?)" of "(.+?)" can be "(.+)", and all the others count here too\.$/, read: ([, field, of, text]) => ({ field: field!, of: of!, text: text! }) },
   {
     key: 'dataAnswer.says.codeChosen', isBeside: true, is: /^Only the rows of "(.+?)" count here in which "(.+?)" is (".+"), and nobody has explained what that means\.$/,
     read: ([, of, field, values], language) => ({ of: of!, field: field!, values: markedNames(values!, language) }),
+  },
+  { key: 'dataAnswer.says.countsOther', isBeside: true, is: /^This is how many (.{1,60}) there are, and the question asks for (.{1,60})\.$/, read: ([, counted, said]) => ({ counted: counted!, said: said! }) },
+  {
+    key: 'dataAnswer.says.everyLine', isBeside: true, is: /^"(.+?)" counts every row of "(.+?)" here, whatever stands in (".+")\. The question only chooses by them what has at least one such row\.$/,
+    read: ([, of, table, fields], language) => ({ of: of!, table: table!, fields: withinMarks(fields!, language) }),
   },
   { key: 'dataAnswer.says.onlyLate', isBeside: true, is: /^"(.+)" counts only what is late already, and the question asks for all that is not paid\.$/, read: ([, number]) => ({ number: number! }) },
   {
@@ -395,11 +408,16 @@ export const ASKS_MORE = 'The question asks for more than this one number, and t
 /** "740 credit notes, over 114,142": the amount is of the credit notes, and 740 are all invoices. */
 export const ofOtherRows = (all: string, some: string): string => `"${all}" also counts rows that "${some}" leaves out.`
 /** "Turnover of the customers with a lift", where the question only speaks of lifts: each of them buys other things too. */
-export const allOfTheirRows = (counted: string, of: string, looked: string): string => `Every row of "${counted}" counts here whose "${of}" has one of "${looked}", also those that have nothing to do with it.`
+/** What was looked for can be one of the counted rows itself: "whose customer has an invoice" would say nothing then. */
+export const allOfTheirRows = (counted: string, of: string, looked: string): string => (looked === counted
+  ? `Each "${of}" with one "${counted}" that matches counts here with all of them, also those that do not match.`
+  : `Every row of "${counted}" counts here whose "${of}" has one of "${looked}", also those that have nothing to do with it.`)
 /** "How many repairs?", counted over all jobs, where the column "Kind" says which of them is a repair. */
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
 export const codeChosen = (field: string, table: string, values: readonly string[]): string => `Only the rows of "${table}" count here in which "${field}" is ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(', ')}, and nobody has explained what that means.`;
+/** "How many active contracts do we have?", and the card shows how many customers have one. */
+export const countsOther = (counted: string, said: string): string => `This is how many ${counted} there are, and the question asks for ${said}.`
 /** "How much is still not paid?", and the card shows what is overdue. */
 export const onlyLate = (title: string): string => `"${title}" counts only what is late already, and the question asks for all that is not paid.`
 /** "How many customers do we have?" as the number of the company without those who ever revoked a contract. */

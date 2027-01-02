@@ -34,6 +34,8 @@ export const ALERT_NUMBERS = {
   endsInDays: 14,
   /** Before the day by which somebody who asked about their data wants an answer. No law gives more than some months for it. */
   requestDays: { before: 7, most: 30 },
+  /** Before the day by which an agent has promised something and nobody has it. Somebody needs the time to do it. */
+  promiseDays: { before: 1, most: 14 },
   unknownActionMinutes: 10,
 } as const
 
@@ -77,6 +79,8 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('ends_soon'), days: z.number().int().min(1).max(ALERT_NUMBERS.endsInDays) }),
   /** Somebody may have asked about their data and nobody has looked at it yet, or the day by which a noted request wants its answer is so near (END-5). */
   z.strictObject({ kind: z.literal('request_due'), days: z.number().int().min(1).max(ALERT_NUMBERS.requestDays.most).default(ALERT_NUMBERS.requestDays.before) }),
+  /** An agent has written "we will call you on Friday", and nothing was done since. So many days before that one, and then until somebody has it (END-5). */
+  z.strictObject({ kind: z.literal('promise_due'), days: z.number().int().min(1).max(ALERT_NUMBERS.promiseDays.most).default(ALERT_NUMBERS.promiseDays.before) }),
   /** A letter may say that somebody was hurt, or can be, and nobody looks after it yet (END-5). */
   z.strictObject({ kind: z.literal('danger_reported') }),
   /** Nobody can say whether an action happened. */

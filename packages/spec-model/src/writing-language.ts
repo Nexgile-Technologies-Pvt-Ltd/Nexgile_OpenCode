@@ -5,6 +5,7 @@
 import { EARS_LANGUAGES, plainWords, proseLanguage, SPEC_LANGUAGES, writtenLanguage, type SpecLanguage } from './ears-languages.ts';
 import { parseRequirementsMd } from './ears.ts';
 import { hasOwnText } from './starter-text.ts';
+import { withoutEnd } from './text-ends.ts';
 
 /** A document as its language is worked out: its kind (`requirements`, `design`, a steering document …) and its text. */
 export interface LanguageDocument {
@@ -17,8 +18,8 @@ const FENCED = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?^ {0,3}\1[^\n]*$/g
 
 /** The language of the headings that hold a feature's requirements and rules, or null: a new page has no other words yet. */
 function headingLanguage(markdown: string): SpecLanguage | null {
-  for (const [, heading] of markdown.replace(FENCED, '').matchAll(/^ {0,3}#{2,6}[ \t]+(.+?)[ \t#]*$/gm)) {
-    const words = plainWords(heading!);
+  for (const [, heading] of markdown.replace(FENCED, '').matchAll(/^ {0,3}#{2,6}[ \t]+(.+)$/gm)) {
+    const words = plainWords(withoutEnd(heading!, ' \t#'));
     const found = SPEC_LANGUAGES.find((language) => {
       const { requirements, criteria, behaviourRules } = EARS_LANGUAGES[language].headings;
       return new RegExp(`^(?:${requirements.read}|${criteria.read}|${behaviourRules.read})$`, 'iu').test(words);

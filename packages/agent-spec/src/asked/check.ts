@@ -22,8 +22,10 @@ import { dayPartOf, digitsOf, FUNCTIONS, inUnits, isZero, MEASURES, onlySomeRows
 import { aboutYear } from './business-year.ts'
 import { askedByLines, handedOver } from './own-words.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
+import { saysRoundAbout } from './round-about.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, wordsUsed, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
+import { sameTwice } from './same-twice.ts'
 import { listOf, outOfEach, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
 import { historyOf, isOfOneTime } from './histories.ts'
 import { atLastDays, sayLastDay } from './standings.ts'
@@ -73,6 +75,8 @@ export interface CheckedColumn {
   currencyFrom?: string
   /** It is an exchange rate, which belongs to the amounts of its own row. */
   isRate?: true
+  /** In the last step over several sources: a source has already changed this amount with the rate of its row, so it is shown with as many digits as where one source does all of it. */
+  isChanged?: true
   /** Of a column that names the unit or the currency of another one in the same answer: what that one has in `unitFrom` or `currencyFrom`. */
   namesFor?: string
   /** The number with one meaning that stands here. */
@@ -294,7 +298,7 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   if (options.isForShape) return checked
   const allDays = ofAllDays(checked.question, askable)
   const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)
-  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...(withoutNone(query, checked.question, askable) === null ? [] : [WITHOUT_NONE]), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...(withoutNone(query, checked.question, askable) === null ? [] : [WITHOUT_NONE]), ...byAllDays(query, checked.question, askable), ...sameTwice(query, checked.question), ...saysRoundAbout(checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {

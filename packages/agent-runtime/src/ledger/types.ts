@@ -1,6 +1,6 @@
 /** What the ledger knows beyond the contract (`../contracts/ledger.ts`): when to look, what was seen, what does not fit. */
 import type { Attempt, DoneThere, Json, JsonObject } from '../contracts/index.ts'
-import type { SettledBy } from '../store/index.ts'
+import type { AreaTx, SettledBy } from '../store/index.ts'
 
 /** What somebody saw of the business system. */
 export type Evidence =
@@ -64,6 +64,8 @@ export interface ClaimOptions {
   shown?: { input: JsonObject; key: string[] }
   /** For whoever goes on with the attempt after a restart. */
   note?: JsonObject
+  /** What else is written down when it is claimed, and only then: in the same transaction. */
+  also?: (tx: AreaTx, attemptId: string) => Promise<void>
 }
 
 export interface LedgerAttempt extends Attempt {

@@ -3635,6 +3635,32 @@ exports[`every event has a sentence in every language en 1`] = `
     What the person saw: Two refunds for Ada Example, and no date."
 ,
   
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. The day has not begun yet in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. It is too late for today in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. Nothing goes out on this day in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. It is a public holiday in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. It is too late for today in New York.
+    (waiting)
+    Clocks where it may arrive: New York, Los Angeles"
+,
+  
+"action.let_out: Olivia Owner did not let “Refund to the customer” wait for the morning.
+    (plain)
+    Reason: Ada Example waits at the door."
+,
+  
 "approval.asked: “Refund to the customer” needed an approval, because “When a refund is allowed” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.
     (waiting)
     Request: Pay back 300 EUR to Ada Example
@@ -3878,6 +3904,26 @@ exports[`every event has a sentence in every language en 1`] = `
 "content.checked: The check of the content counted 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, 7 names, 8 postal addresses, 9 dates of birth, 10 user names, 11 tax numbers, 12 identity card numbers, 13 health insurance numbers, 14 passport numbers, 15 driving licences, 16 number plates, 17 bank codes or account numbers, 18 IP addresses, 19 MAC addresses, 20 places on the map, 21 × “Customer number”, 22 links, 23 dates, 24 times of day, 25 ages, 26 numbers of phones or SIM cards, 27 towns, 28 countries, 29 regions, 30 organisations, 31 jobs, 32 decrypted values, and 33 decrypted values and let it through.
     (plain)
     Details: in what came back from outside"
+,
+  
+"content.checked: More was in a file for somebody outside than its pages show: 1 open change, 2 comments, 3 hidden sheets, hidden rows or columns, 5 hidden slides, hidden words, and notes of the speaker on 7 slides.
+    (plain)
+    Details: on the way to another system"
+,
+  
+"content.checked: A file is to go to somebody outside, and more is in it than its pages show: 1 open change, 2 comments, 3 hidden sheets, hidden rows or columns, 5 hidden slides, hidden words, and notes of the speaker on 7 slides. A person decides first.
+    (waiting)
+    Details: on the way to another system"
+,
+  
+"content.checked: A file did not go to somebody outside, because more is in it than its pages show: 1 open change, 2 comments, 3 hidden sheets, hidden rows or columns, 5 hidden slides, hidden words, and notes of the speaker on 7 slides.
+    (bad)
+    Details: on the way to another system"
+,
+  
+"content.checked: The check of the content held a text with 1 bank account back until a person decides. A file did not go to somebody outside, because more is in it than its pages show: 1 open change. More was in a file for somebody outside than its pages show: 2 comments.
+    (bad)
+    Details: on the way to another system"
 ,
   
 "content.checked: The check of the content hid 1 decrypted value, 2 decrypted values, 3 jobs, 4 organisations, 5 regions, 6 countries, 7 towns, 8 numbers of phones or SIM cards, 9 ages, 10 times of day, 11 dates, 12 links, 13 × “Customer number”, 14 places on the map, 15 MAC addresses, 16 IP addresses, 17 bank codes or account numbers, 18 number plates, 19 driving licences, 20 passport numbers, 21 health insurance numbers, 22 identity card numbers, 23 tax numbers, 24 user names, 25 dates of birth, 26 postal addresses, 27 names, 28 passwords or keys, 29 phone numbers, 30 email addresses, 31 US social security numbers, 32 bank accounts, and 33 card numbers.
@@ -7957,6 +8003,32 @@ exports[`every event has a sentence in every language de 1`] = `
     Was die Person gesehen hat: Two refunds for Ada Example, and no date."
 ,
   
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo hat der Tag noch nicht begonnen.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo ist es dafür heute zu spät.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo geht an diesem Tag nichts hinaus.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo ist ein Feiertag.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In New York ist es dafür heute zu spät.
+    (waiting)
+    Uhren, wo es ankommen kann: New York, Los Angeles"
+,
+  
+"action.let_out: Olivia Owner hat „Refund to the customer“ nicht bis zum Morgen warten lassen.
+    (plain)
+    Begründung: Ada Example waits at the door."
+,
+  
 "approval.asked: „Refund to the customer“ brauchte eine Freigabe, weil „When a refund is allowed“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
     (waiting)
     Anfrage: Pay back 300 EUR to Ada Example
@@ -8200,6 +8272,26 @@ exports[`every event has a sentence in every language de 1`] = `
 "content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel, 7 Namen, 8 Postanschriften, 9 Geburtsdaten, 10 Benutzernamen, 11 Steuernummern, 12 Ausweisnummern, 13 Nummern der Krankenversicherung, 14 Passnummern, 15 Führerscheinnummern, 16 Kennzeichen, 17 Bankleitzahlen oder Kontonummern, 18 IP-Adressen, 19 MAC-Adressen, 20 Orte auf der Karte, 21 × „Customer number“, 22 Links, 23 Datumsangaben, 24 Uhrzeiten, 25 Altersangaben, 26 Nummern von Telefonen oder SIM-Karten, 27 Orte, 28 Länder, 29 Regionen, 30 Organisationen, 31 Berufe, 32 entschlüsselte Werte und 33 entschlüsselte Werte gezählt und durchgelassen.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
+,
+  
+"content.checked: In einer Datei für jemanden außerhalb stand mehr, als ihre Seiten zeigen: 1 offene Änderung, 2 Kommentare, 3 ausgeblendete Blätter, ausgeblendete Zeilen oder Spalten, 5 ausgeblendete Folien, verborgene Wörter und Notizen für den Vortrag auf 7 Folien.
+    (plain)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
+"content.checked: Eine Datei soll an jemanden außerhalb gehen, und in ihr steht mehr, als ihre Seiten zeigen: 1 offene Änderung, 2 Kommentare, 3 ausgeblendete Blätter, ausgeblendete Zeilen oder Spalten, 5 ausgeblendete Folien, verborgene Wörter und Notizen für den Vortrag auf 7 Folien. Erst entscheidet ein Mensch.
+    (waiting)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
+"content.checked: Eine Datei ging nicht an jemanden außerhalb, weil in ihr mehr steht, als ihre Seiten zeigen: 1 offene Änderung, 2 Kommentare, 3 ausgeblendete Blätter, ausgeblendete Zeilen oder Spalten, 5 ausgeblendete Folien, verborgene Wörter und Notizen für den Vortrag auf 7 Folien.
+    (bad)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat einen Text mit 1 Bankverbindung zurückgehalten, bis eine Person entscheidet. Eine Datei ging nicht an jemanden außerhalb, weil in ihr mehr steht, als ihre Seiten zeigen: 1 offene Änderung. In einer Datei für jemanden außerhalb stand mehr, als ihre Seiten zeigen: 2 Kommentare.
+    (bad)
+    Einzelheiten: auf dem Weg zu einem anderen System"
 ,
   
 "content.checked: Die Prüfung des Inhalts hat 1 entschlüsselter Wert, 2 entschlüsselte Werte, 3 Berufe, 4 Organisationen, 5 Regionen, 6 Länder, 7 Orte, 8 Nummern von Telefonen oder SIM-Karten, 9 Altersangaben, 10 Uhrzeiten, 11 Datumsangaben, 12 Links, 13 × „Customer number“, 14 Orte auf der Karte, 15 MAC-Adressen, 16 IP-Adressen, 17 Bankleitzahlen oder Kontonummern, 18 Kennzeichen, 19 Führerscheinnummern, 20 Passnummern, 21 Nummern der Krankenversicherung, 22 Ausweisnummern, 23 Steuernummern, 24 Benutzernamen, 25 Geburtsdaten, 26 Postanschriften, 27 Namen, 28 Passwörter oder Schlüssel, 29 Telefonnummern, 30 E-Mail-Adressen, 31 US-Sozialversicherungsnummern, 32 Bankverbindungen und 33 Kartennummern verdeckt.

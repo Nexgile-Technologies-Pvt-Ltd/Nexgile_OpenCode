@@ -85,7 +85,7 @@ A search that a person started works in their name. When they leave the organisa
 ## What it costs
 
 Before a search begins, the page says what it will probably cost. For that the service reads the names and sizes of the files at the Git host, and 48 of the files themselves (all of them
-in a small repository): how many hold a way in or a dangerous place decides how many parts there will be. The price is the one of the AI model in the settings; what earlier searches of
+in a small repository): how many hold a way in or a dangerous place decides how many parts there will be. The price is the one of the AI model in the settings, or the usual one of a large model where nobody knows it, and the page then says so; what earlier searches of
 the same repository cost corrects the number. Once the search runs, its first step counts what is really there, and the page shows the new number.
 
 Measured on 31 December 2026 with a small and cheap model (0.30 US dollars for a million tokens in, 1.20 out):

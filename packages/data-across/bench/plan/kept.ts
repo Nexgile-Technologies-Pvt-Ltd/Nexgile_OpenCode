@@ -65,7 +65,7 @@ export function tablesInFull(tables: readonly AskableTable[]): AskableTable[] {
 }
 
 /** `12.3456` with two digits is `12.35`. A half goes away from zero. */
-function rounded(exact: string, digits: number): string {
+export function rounded(exact: string, digits: number): string {
   const [, sign = '', whole = '', behind = ''] = /^(-?)(\d+)(?:\.(\d+))?$/.exec(exact)!
   if (behind.length <= digits) return exact
   const number = BigInt(whole + behind.slice(0, digits)) + (behind[digits]! >= '5' ? 1n : 0n)

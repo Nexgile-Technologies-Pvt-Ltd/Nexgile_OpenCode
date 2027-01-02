@@ -137,12 +137,13 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
   if (value === null && (part === 'messages' || part === 'messages_over')) return t('studio.contentRules.areasDecide')
   if (value === null && part === 'class_unmarked') return t('studio.contentRules.classes.noClass')
   if (value === null && part.startsWith('class')) return t('studio.contentRules.difference.notNamed')
-  if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'memory' || part === 'outside_places' || part === 'clouds' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
+  if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'files_outside' || part === 'memory' || part === 'outside_places' || part === 'clouds' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
   switch (part) {
     case 'harm': return what === undefined ? t(value === 'on' ? 'studio.contentRules.difference.looks' : 'studio.contentRules.difference.nothing') : t(`studio.contentRules.harm.rule.${value}`, { defaultValue: value })
     case 'harm_away': return t(`studio.contentRules.harm.away.${value}`, { defaultValue: value })
     case 'mark': return t(`studio.contentRules.marks.then.${value}`, { defaultValue: value })
     case 'outside': return t(`studio.contentRules.outside.${value}`, { defaultValue: value })
+    case 'files_outside': return t(`studio.contentRules.filesOutside.then.${value}`, { defaultValue: value })
     case 'memory': case 'clouds': case 'outside_places': return value === 'nowhere' || value === 'some' ? listedWord(t, part === 'outside_places' ? 'outside' : part, value) : value
     case 'memory_service': case 'cloud_service': case 'outside_place': return t('studio.contentRules.difference.allowed')
     case 'sources': return leastWord(t, value)
@@ -194,6 +195,7 @@ function subjectOf(t: TFunction, { part, what = '', level }: StudioContentRulesC
   switch (part) {
     case 'kind': return t('studio.contentRules.difference.kind', { kind: kindWord(t, what), place: where })
     case 'mark': return isMark(what) ? markWord(t, what) : what
+    case 'files_outside': return t('studio.contentRules.difference.filesOutside', { what: t(`studio.contentRules.filesOutside.${what}`, { defaultValue: what }) })
     case 'harm': {
       if (what === '') return t('studio.contentRules.harm.title')
       const subject = t(`studio.contentRules.harm.${what}`, { defaultValue: what })
@@ -312,7 +314,7 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   if (has('memory', 'memory_service')) words.push(t('studio.contentRules.summary.memory'))
   if (has('outside_places', 'outside_place')) words.push(t('studio.contentRules.summary.runs'))
   if (has('clouds', 'cloud_service')) words.push(t('studio.contentRules.summary.clouds'))
-  for (const part of ['readable', 'mark', 'shown', 'outside', 'label'] as const) if (has(part)) words.push(t(`studio.contentRules.summary.${part}`))
+  for (const part of ['readable', 'mark', 'shown', 'outside', 'files_outside', 'label'] as const) if (has(part)) words.push(t(`studio.contentRules.summary.${part}`))
   if (has('maker_not', 'place_not')) words.push(t('studio.contentRules.summary.noText'))
   if (has('not_kept')) words.push(t('studio.contentRules.summary.notKept'))
   if (has('hidden_as')) words.push(t('studio.contentRules.summary.hiddenAs'))

@@ -339,9 +339,9 @@ export interface FormRequirement {
 const numbersOf = (text: string): string[] => text.match(/\d+(?:[.,:]\d+)*/g) ?? [];
 /** What must come along letter for letter: where a link leads, and code. */
 const exactOf = (source: string): string[] => [
-  ...[...source.matchAll(/\]\(([^()\s]+)[^)]*\)/g)].map((m) => m[1]!),
+  ...[...source.matchAll(/\]\(([^()\s]+)[^)]{0,2000}\)/g)].map((m) => m[1]!),
   ...[...source.matchAll(/`([^`]+)`/g)].map((m) => m[1]!),
-  ...(source.match(/<https?:[^>\s]+>|(?<![(<])https?:\/\/[^\s<>)]+/g) ?? []),
+  ...(source.match(/<https?:[^<>\s]+>|(?<![(<])https?:\/\/[^\s<>)]+/g) ?? []),
 ];
 /** Words that turn a sentence round, in the languages of the specs, and those that say the same as a "not" (`cannot be cancelled`, `refuses to cancel it`). */
 const NOT = /(?<![\p{L}\p{N}])(?:not|never|no|none|nobody|nothing|cannot|\p{L}+n['’]t|without|unless|only|refus\p{L}*|reject\p{L}*|den(?:y|ies|ied)|prevent\p{L}*|block\p{L}*|forbid\p{L}*|nicht|nichts|nie|niemals|niemand|kein\p{L}*|ohne|nur|verweiger\p{L}*|ablehn\p{L}*|lehnt|abgelehnt|verhinder\p{L}*|verbiet\p{L}*|sperr\p{L}*|ne|n['’]\p{L}+|pas|jamais|aucune?|rien|personne|sans|seulement|uniquement|rejet\p{L}*|emp[êe]ch\p{L}*|interdi\p{L}*|bloqu\p{L}*)(?![\p{L}\p{N}])/iu;
@@ -382,7 +382,7 @@ function inTheirWords(rule: LineRule, written: WrittenForm, known: ReadonlySet<s
 /** The rule's own lines as criteria. A point below a line that ends with a colon says nothing alone, so that line stands before it. */
 function ownLines(rule: LineRule, isHeading: boolean): string[] {
   const said = linesOf(rule, isHeading).map((l) => asLine(l.source));
-  const lead = said[0]!.replace(/\s*[:：](?=[*_]*$)/, '');
+  const lead = said[0]!.replace(/(?<!\s)\s*[:：](?=[*_]*$)/, '');
   if (said.length === 1 || lead === said[0] || !isSaid(lead) || (isHeading && rule.below.length > 0)) return said;
   const whole = said.slice(1).map((point) => `${said[0]} ${point}`);
   return whole.some((line) => line.length > FEATURE_RULE_MAX_CHARS) ? said : [lead, ...whole];

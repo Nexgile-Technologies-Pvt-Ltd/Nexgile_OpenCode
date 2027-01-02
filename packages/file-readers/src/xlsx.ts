@@ -23,7 +23,7 @@ import { Pictures, type Converted } from './pictures.ts'
 import { readDrawings } from './xlsx-drawings.ts'
 import { MAX_FORMULA_LINES } from './xlsx-formulas.ts'
 import { WorkbookRules } from './xlsx-rules.ts'
-import { readWorkbook, type Sheet } from './xlsx-sheets.ts'
+import { readWorkbook, type Sheet, type Workbook } from './xlsx-sheets.ts'
 
 /** Writes a sheet, and says at which row it stopped if the text is full. */
 function writeSheet(sheet: Sheet, blocks: Block[], isDrawnOn: boolean, out: Writer): number | null {
@@ -56,9 +56,9 @@ function hiddenCells(sheet: Sheet): string | null {
 const note = (code: ReadingNoteCode, places: string[], count = places.length): ReadingNote[] => (count > 0 ? [{ code, count, places: places.slice(0, READING_PLACES_MAX) }] : [])
 
 /** The notes on what a person does not see, or not in a table, at a first look. */
-function notesOn(sheets: Sheet[]): ReadingNote[] {
+function notesOn(sheets: Sheet[], charts: Workbook['chartSheets']): ReadingNote[] {
   return [
-    ...note('hidden_sheets', sheets.filter((sheet) => sheet.hidden).map((sheet) => sheet.name)),
+    ...note('hidden_sheets', [...sheets, ...charts].filter((sheet) => sheet.hidden).map((sheet) => sheet.name)),
     ...note('hidden_cells', sheets.flatMap((sheet) => hiddenCells(sheet) ?? [])),
     ...note('comments', [], sheets.reduce((n, sheet) => n + sheet.remarks.length, 0)),
   ]
@@ -92,10 +92,14 @@ export function convertXlsx(bytes: FileBytes, limits: { maxChars: number; maxCel
     if (drawing !== undefined) out.add(`## ${hidden ? 'Hidden sheet: ' : ''}${name}\n\n${drawing}`)
   }
   if (!out.list('## Named ranges', rules.names()) || workbook.names.length > MAX_FORMULA_LINES) unsaid.push('Named ranges')
+  // without a word, a formula, a remark or a drawing of its own, or with nothing but lists that everybody can open in their cells
+  const lists = new Set(rules.onlyLists())
+  const seenAnyway = sheets.filter((sheet) => sheet.hidden && sheet.remarks.length === 0 && !drawn.has(sheet.path) && ((sheet.rows.length + sheet.formulas.all.length === 0 && sheet.stopped === null) || lists.has(sheet))).map(({ name }) => name)
+  const more = seenAnyway.length > 0 ? { seenAnyway } : {}
   const holds = { sheets: sheets.length, rows: sheets.reduce((n, sheet) => n + sheet.rows.length, 0), formulas: sheets.reduce((n, sheet) => n + sheet.formulas.all.length, 0) }
-  const notes = [...note('formulas_left_out', unsaid), ...notesOn(sheets)]
+  const notes = [...note('formulas_left_out', unsaid), ...notesOn(sheets, workbook.chartSheets)]
   const { pictures: found, ...placed } = pictures.place(out.parts.join('\n\n'))
-  if (cut.length === 0) return { markdown: placed.markdown, notes: [...notes, ...placed.notes], pictures: found, holds }
+  if (cut.length === 0) return { markdown: placed.markdown, notes: [...notes, ...placed.notes], pictures: found, holds, ...more }
 
   const [first, ...others] = cut as [(typeof cut)[number], ...typeof cut]
   const place = ({ sheet, row, cells }: (typeof cut)[number]) => `Sheet "${sheet.name}" from row ${row} (${cells} ${cells === 1 ? 'cell' : 'cells'})`
@@ -106,5 +110,6 @@ export function convertXlsx(bytes: FileBytes, limits: { maxChars: number; maxCel
     notes: [{ code: 'cells_left_out', count: cut.length, places: cut.map(place) }, ...notes, ...placed.notes],
     pictures: found,
     holds,
+    ...more,
   }
 }

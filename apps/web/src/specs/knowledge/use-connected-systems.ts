@@ -29,8 +29,8 @@ export interface ProjectSystems {
   choose(system: Pick<ConnectedSystem, 'id'>, on: boolean): Promise<void>
 }
 
-/** Those of one project; null: of none, for the project is not there yet. */
-export function useProjectSystems(client: SystemsClient, orgId: string, projectId: string | null): ProjectSystems {
+/** Those of one project; null: of none, for the project is not there yet. They are read again when `rights` change: the answer says whether the reader may choose. */
+export function useProjectSystems(client: SystemsClient, orgId: string, projectId: string | null, rights = ''): ProjectSystems {
   const [found, setFound] = useState<{ projectId: string; systems: ConnectedSystems } | null>(null)
   const [error, setError] = useState<unknown>(null)
   const latest = useRef(0)
@@ -50,7 +50,7 @@ export function useProjectSystems(client: SystemsClient, orgId: string, projectI
   }, [client, orgId, projectId, read])
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, rights])
   const choose = async ({ id: connectionId }: Pick<ConnectedSystem, 'id'>, on: boolean) => {
     if (projectId !== null) await read(projectId, () => client.call('specs.systems.set', { params: { orgId, projectId, connectionId }, body: { on } }))
   }

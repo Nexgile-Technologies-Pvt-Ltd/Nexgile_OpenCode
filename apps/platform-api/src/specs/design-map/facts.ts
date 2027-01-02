@@ -49,9 +49,9 @@ const USES = new Set([...section('service', 2), ...section('service', 3), ...sec
 const USED_BY = new Set([...section('module', 3), 'called by', 'callers'])
 const PARTS = new Set([...section('overview', 1), 'parts', 'parts that run'])
 
-const HEADING = /^ {0,3}(#{1,6})\s+(?!\s)(|.*?(?!##|\s).)\s*#*\s*$/
+const HEADING = /^ {0,3}(#{1,6})\s+(?!\s)(|.*?(?!##|\s).)\s*(?:#+\s*)?$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
-const LINK = /\[((?:\\.|[^[\]\\])*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g
+const LINK = /(?<!\\)\[((?:\\.|[^[\]\\])*)\]\(<?([^)\s>]{1,2000})>?(?:\s+"[^"]*")?\)/g
 /** A line that is all in italics: a template's hint. */
 const isHint = (text: string): boolean => /^_[^_].*_$/s.test(text) || /^\*[^*].*[^*]\*$/s.test(text)
 

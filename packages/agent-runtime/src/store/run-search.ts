@@ -1,5 +1,5 @@
 /** Runs as people look for them (CNS-3): by the key of the case or a number in another system, with whom they wait for, and the names that ids stand for. */
-import { IN_LINE } from '../contracts/index.ts'
+import { FOR_MORNING, IN_LINE } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
@@ -54,7 +54,7 @@ export interface RunWaitsFor {
   people: string[]
   /** Of an event its id, of a worker the connection, of an agent its name on its card, of a connection and a file its name, of a stop the id of what it covers. */
   name: string | null
-  /** Of an event which one of them, of a worker the function, of an agent the connection, of a connection that is not there the kind that it has to have, of a stop what it covers. Of a time the code of the outcome after which the call is made again then, such as `in_use`, and null where the package names the time. Null also when the area hides the key of the event, or it is too long. */
+  /** Of an event which one of them, of a worker the function, of an agent the connection, of a connection that is not there the kind that it has to have, of a stop what it covers. Of a time the code of the outcome after which the call is made again then, such as `in_use`, or `not_at_this_hour` when something is ready and nobody is to be disturbed now, and null where the package names the time. Null also when the area hides the key of the event, or it is too long. */
   key: string | null
   since: Date
   /** When it is over without an answer. Of a time: when the step goes on. Of a stop: when it ends by itself. Null: only the end of the run ends it. */
@@ -98,6 +98,11 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
         (select distinct on (w.run_id) w.run_id, 'model', substr(w.signal_name, length(${IN_LINE}::text) + 1), null, null,
             (select min(before.opened_at) from agent_engine.waits before where before.run_id = w.run_id and before.signal_name = w.signal_name), null::timestamptz, null::int, null::int
           from agent_engine.waits w where w.outcome is null and starts_with(w.signal_name, ${IN_LINE}) and w.run_id in (select id from asked) order by w.run_id, w.opened_at)
+        union all
+        -- what is ready goes out at another hour. It asks again when an administrator changes the rule, and each time is a wait of its own
+        (select distinct on (w.run_id) w.run_id, 'time', substr(w.signal_name, length(${FOR_MORNING}::text) + 1), null, 'not_at_this_hour',
+            (select min(before.opened_at) from agent_engine.waits before where before.run_id = w.run_id and before.signal_name = w.signal_name), w.until, null::int, null::int
+          from agent_engine.waits w where w.outcome is null and starts_with(w.signal_name, ${FOR_MORNING}) and w.run_id in (select id from asked) order by w.run_id, w.until, w.signal_name)
       ) one
     )
     -- a yes for a later time was said: it waits for that time and for no person

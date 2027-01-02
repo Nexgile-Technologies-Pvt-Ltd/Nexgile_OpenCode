@@ -17,6 +17,7 @@
 import { EARS_LANGUAGES, labelled, SPEC_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import { builtInFeatureTemplate } from './feature-template.ts';
 import { featureRuleSectionOf, isNotLiveHeading, matchFeatureRules, parseFeatureRules, plainRuleText, requirementBlocksOf, ruleKey, ruleSimilarity, type FeatureRule, type RequirementBlock, type RuleChangeAction } from './feature-rules.ts';
+import { headingInLine } from './grammar/spec/lines.ts';
 import { parseRequirements } from './grammar/spec/requirements.ts';
 import { hasTemplatePlaceholder } from './placeholders.ts';
 import { countedCriteria, splitCriterionId } from './requirement-form.ts';
@@ -45,7 +46,6 @@ export interface OwnRequirement {
   criteria: readonly OwnCriterion[];
 }
 
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(?![ \t])(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const linesOf = (markdown: string): string[] => markdown.replace(/\r\n?/g, '\n').split('\n');
 const numberOf = (criterionId: string): number => Number(/(\d+)$/.exec(criterionId)?.[1] ?? 0);
@@ -280,7 +280,7 @@ const isGuidance = (line: string): boolean => /^\s*_.+_\s*$/.test(line) && GUIDA
 
 /** A criterion as an item of a numbered list. */
 function itemLines(lines: readonly string[], number: number): string[] {
-  const m = /^(\s*)(?:([-*+]|\d{1,9}[.)])([ \t]+))?(.*)$/.exec(lines[0]!)!;
+  const m = /^(\s*)(?:([-*+]|\d{1,9}[.)])([ \t]+))?(.*)$/s.exec(lines[0]!)!;
   const words = m[4]!;
   const { rest } = splitCriterionId(words);
   // `1.2 WHEN …`, the way design.md names it
@@ -308,7 +308,7 @@ function trimEnd(lines: readonly string[]): string[] {
 function newRequirement(own: OwnRequirement, addition: Addition, ref: string, level: number, language: SpecLanguage): string[] {
   const title = own.title;
   const heading = `${'#'.repeat(level)} ${title ? labelled(language, ref, title) : ref}`;
-  const shift = level - (HEADING.exec(own.lines[0]!)?.[1]!.length ?? level);
+  const shift = level - (headingInLine(own.lines[0]!)?.level ?? level);
   const numbers = new Map(addition.criteria.map((c) => [c.id, c.number]));
   const startsAt = new Map(own.criteria.map((c) => [c.from, c]));
   const out: string[] = [heading];
@@ -327,8 +327,8 @@ function newRequirement(own: OwnRequirement, addition: Addition, ref: string, le
     if (fence) {
       if (f && f[1]!.startsWith(fence) && line.trim() === f[1]) fence = null;
     } else if (f) fence = f[1]!;
-    const h = fence || f ? null : HEADING.exec(line);
-    if (h) out.push(`${'#'.repeat(Math.min(6, Math.max(level + 1, h[1]!.length + shift)))} ${h[2] ?? ''}`.trimEnd());
+    const h = fence || f ? undefined : headingInLine(line);
+    if (h) out.push(`${'#'.repeat(Math.min(6, Math.max(level + 1, h.level + shift)))} ${h.text}`.trimEnd());
     // a line of the template that nobody filled in says nothing
     else if (fence || !hasTemplatePlaceholder(line)) out.push(line);
   }
@@ -364,7 +364,7 @@ export function withAdditions(page: string, requirements: readonly OwnRequiremen
     const items = a.criteria.map((c) => linesOfOwn(c.id, c.number));
     if (last) edits.push({ line: last.blockEnd ?? last.endLine, remove: 0, insert: items.flatMap((item) => (isLoose ? ['', ...item] : item)) });
     else {
-      const level = HEADING.exec(lines[block.line]!)![1]!.length;
+      const level = headingInLine(lines[block.line]!)!.level;
       edits.push({ line: block.end, remove: 0, insert: ['', `${'#'.repeat(Math.min(6, level + 1))} ${EARS_LANGUAGES[language].headings.criteria.text}`, '', ...items.flat()] });
     }
   }
@@ -381,7 +381,7 @@ export function withAdditions(page: string, requirements: readonly OwnRequiremen
   // from the end, so that the earlier lines stay where they are; of two at one line the later one goes in first
   edits.map((e, order) => ({ ...e, order })).sort((x, y) => y.line - x.line || y.order - x.order).forEach((e) => lines.splice(e.line, e.remove, ...e.insert));
   const text = lines.join('\n');
-  return (page.trim() && /\n$/.test(page) ? `${text.replace(/\s+$/, '')}\n` : text.replace(/^\n+/, '')).replace(/\n/g, eol);
+  return (page.trim() && /\n$/.test(page) ? `${text.trimEnd()}\n` : text.replace(/^\n+/, '')).replace(/\n/g, eol);
 }
 
 /** Where new requirements go on a page (as `featureRequirementPlace` of the editor), and what goes for them: an example of the template, a line of guidance. */
@@ -395,8 +395,8 @@ function placeForNew(lines: readonly string[], blocks: readonly RequirementBlock
       return;
     }
     if (f) fence = f[1]!;
-    const h = f ? null : HEADING.exec(line);
-    if (h) headings.push({ line: i, level: h[1]!.length, name: h[2] ?? '' });
+    const h = f ? undefined : headingInLine(line);
+    if (h) headings.push({ line: i, level: h.level, name: h.text });
   });
   const sections = headings.filter((h) => h.level <= 2);
   const isRules = (h: { level: number; name: string }) => featureRuleSectionOf(`## ${h.name}`);
@@ -415,12 +415,12 @@ function placeForNew(lines: readonly string[], blocks: readonly RequirementBlock
   const own = blocks.filter((b) => b.line > at.line && b.line < sectionEnd);
   const filled = own.filter((b) => !isUnfilled(b));
   const last = filled.at(-1);
-  if (last) return { line: last.end, remove: 0, level: HEADING.exec(lines[last.line]!)![1]!.length, isWithSection: true };
+  if (last) return { line: last.end, remove: 0, level: headingInLine(lines[last.line]!)!.level, isWithSection: true };
   const example = own[0];
   const guidance = lines.findIndex((line, i) => i > at.line && i < (example?.line ?? sectionEnd) && isGuidance(line));
   if (example) {
     const from = guidance >= 0 && endBefore(example.line) === guidance + 1 ? guidance : example.line;
-    return { line: from, remove: own.at(-1)!.end - from, level: HEADING.exec(lines[example.line]!)![1]!.length, isWithSection: true };
+    return { line: from, remove: own.at(-1)!.end - from, level: headingInLine(lines[example.line]!)!.level, isWithSection: true };
   }
   const notLive = headings.find((h) => h.line > at.line && h.line < sectionEnd && h.level > 2 && isNotLiveHeading(plainRuleText(h.name)));
   const end = endBefore(notLive?.line ?? sectionEnd);

@@ -70,6 +70,7 @@ import {
   sessionIdsAtom,
   loadedSessionsAtom,
   forceSessionMessagesReloadAtom,
+  letGoOfMessagesAtom,
   backgroundTasksAtomFamily,
   extractSessionMeta,
   windowWorkspaceIdAtom,
@@ -2135,6 +2136,16 @@ export default function App() {
 
   const connectionState = useTransportConnectionState()
   const showTransportConnectionBanner = shouldShowTransportConnectionBanner(connectionState)
+
+  // A page that stays open does not hold every chat that was ever opened in it. Without the server nothing could be read again.
+  useEffect(() => {
+    if (showTransportConnectionBanner) return
+    const timer = setInterval(() => {
+      const onTheirWay = new Set([...failedSendsRef.current.keys(), ...sendsUnderWayRef.current.values()])
+      store.set(letGoOfMessagesAtom, sessionId => onTheirWay.has(sessionId))
+    }, 60_000)
+    return () => clearInterval(timer)
+  }, [showTransportConnectionBanner, store])
 
   const handleReconnectTransport = useCallback(() => {
     void window.electronAPI.reconnectTransport().catch((error) => {

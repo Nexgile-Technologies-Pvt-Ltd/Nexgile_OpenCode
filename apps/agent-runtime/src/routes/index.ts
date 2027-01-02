@@ -118,6 +118,7 @@ import { evidenceRoutes } from './evidence.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
 import { dangerRoutes } from './danger.ts'
 import { personRequestRoutes } from './person-requests.ts'
+import { promiseRoutes } from './promises.ts'
 import { saidNoRoutes } from './said-no.ts'
 import { studioRoutes } from './studio.ts'
 import { studioPageRoutes } from './studio-page.ts'
@@ -132,6 +133,7 @@ import { usageRoutes } from './usage.ts'
 import { usePlannedRoutes } from './use-planned.ts'
 import { useReportRoutes } from './use-report.ts'
 import { workRoutes } from './work.ts'
+import { nightRestRoutes } from './night-rest.ts'
 import { workingTimeRoutes } from './working-time.ts'
 import { workerRoutes } from './worker.ts'
 import { visitorRoutes } from './visitors.ts'
@@ -191,6 +193,7 @@ export const ROUTES: readonly Route[] = [
   ...evidenceRoutes,
   ...dangerRoutes,
   ...personRequestRoutes,
+  ...promiseRoutes,
   ...saidNoRoutes,
   ...studioPageRoutes,
   ...studioRoutes,
@@ -241,6 +244,7 @@ export const ROUTES: readonly Route[] = [
   ...sheetRoutes,
   ...workRoutes,
   ...workingTimeRoutes,
+  ...nightRestRoutes,
   ...toursRoutes,
   ...brokenPageRoutes,
   ...runRoutes,

@@ -6,14 +6,30 @@
 import { useEffect } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { useStore } from 'jotai'
 import { toast } from 'sonner'
+import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { getFileManagerName } from '@/lib/platform'
+import { getSessionTitle } from '@/utils/session'
 
 export type BrokenFileNotice = Awaited<ReturnType<typeof window.electronAPI.getBrokenFiles>>[number]
 
 /** The lists that read the files are asked for first. */
 const AFTER_START_MS = 5_000
 const SHOWN = 3
+const CHAT = /^sessions\/([^/]+)\/session\.jsonl$/
+
+/** A chat is known by its name, every other file by where it stands. `nameOf`: the chats that this person sees. */
+export function calledInNotice(file: string, t: TFunction, nameOf: (chat: string) => string | undefined): string {
+  const chat = CHAT.exec(file)?.[1]
+  const name = chat && nameOf(chat)
+  return name ? t('toast.brokenFiles.chat', { name }) : file
+}
+
+function whatBecomesOfThem(files: readonly BrokenFileNotice[]) {
+  if (files.every(({ isOfEarlier }) => isOfEarlier)) return 'toast.brokenFiles.earlier'
+  return files.every(({ isReplaced }) => isReplaced) ? 'toast.brokenFiles.replaced' : 'toast.brokenFiles.still'
+}
 
 export function BrokenFilesText({ files, t }: { files: readonly BrokenFileNotice[]; t: TFunction }) {
   return (
@@ -22,12 +38,12 @@ export function BrokenFilesText({ files, t }: { files: readonly BrokenFileNotice
         {files.slice(0, SHOWN).map(({ name, path }) => <li key={path} className="break-words">{name}</li>)}
         {files.length > SHOWN && <li>{t('toast.brokenFiles.more', { count: files.length - SHOWN })}</li>}
       </ul>
-      <p>{t(files.every(({ isReplaced }) => isReplaced) ? 'toast.brokenFiles.replaced' : 'toast.brokenFiles.still')}</p>
+      <p>{t(whatBecomesOfThem(files))}</p>
     </>
   )
 }
 
-function tell(t: TFunction, files: readonly BrokenFileNotice[]): void {
+function tell(t: TFunction, files: readonly BrokenFileNotice[], nameOf: (chat: string) => string | undefined): void {
   const fileManager = getFileManagerName()
   const show = (): void => {
     window.electronAPI.showInFolder(files[0]!.path).catch((error: unknown) => {
@@ -38,7 +54,7 @@ function tell(t: TFunction, files: readonly BrokenFileNotice[]): void {
     id: 'broken-files',
     duration: Infinity,
     className: 'toast-in-full',
-    description: <BrokenFilesText files={files} t={t} />,
+    description: <BrokenFilesText files={files.map(file => ({ ...file, name: calledInNotice(file.name, t, nameOf) }))} t={t} />,
     // A browser has no folder of the app to show
     ...(window.electronAPI.getRuntimeEnvironment() === 'electron' ? { action: { label: t('sessionMenu.showInFileManager', { fileManager }), onClick: show } } : {}),
   })
@@ -67,7 +83,12 @@ export function watchBrokenFiles(onNews: (files: readonly BrokenFileNotice[]) =>
 
 export function useBrokenFiles(workspaceId: string | null | undefined): void {
   const { t } = useTranslation()
+  const store = useStore()
   useEffect(() => {
-    if (workspaceId) return watchBrokenFiles(files => tell(t, files), () => window.electronAPI.getBrokenFiles())
-  }, [workspaceId, t])
+    const nameOf = (id: string) => {
+      const chat = store.get(sessionMetaMapAtom).get(id)
+      return chat && getSessionTitle(chat)
+    }
+    if (workspaceId) return watchBrokenFiles(files => tell(t, files, nameOf), () => window.electronAPI.getBrokenFiles())
+  }, [workspaceId, store, t])
 }

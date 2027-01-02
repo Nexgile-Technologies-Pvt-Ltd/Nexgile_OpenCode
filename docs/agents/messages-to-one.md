@@ -36,10 +36,12 @@ An empty rule, `messagesToOne: {}`, is one: three messages, and from the fourth 
 With a rule of the organization and one of the area **the stricter of both holds**: the smaller number, `refuse` instead of `ask`, and only those are left out whom both leave out. In the Console
 an area can only be stricter than its settings file, and a value that lets more through than the one before waits for a [second administrator](area-settings.md).
 
+This is about how many. From when until when agents may make a telephone ring is [another rule](night-rest.md): what is ready at night waits for the morning, and is counted when it goes out.
+
 ## What is counted
 
-Each action that goes out to somebody: an email, a message to a telephone number in a chat program, a call. The Runtime finds the email addresses and telephone numbers in the fields of the action that say who gets it, such as `to`, `cc`, `recipient`
-or `phone`, and not those that only stand in the text.
+Each action that goes out to somebody: an email, a message to a telephone number in a chat program, a call. The Runtime finds the email addresses and telephone numbers in the fields of the action that say who gets it, such as `to`, `cc` or `recipient`,
+and not those that only stand in the text.
 
 | | |
 | --- | --- |

@@ -15,9 +15,9 @@ import { Doors } from '../src/doors.ts'
 import type { Log } from '../src/log.ts'
 import { REGION } from '../src/machine.ts'
 import { Disks, DiskSnapshots, hasEachFolder } from '../src/native/disks.ts'
-import { familyOf, loginNameOf, namedSo, straysOf, takeLoginName } from '../src/native/tree.ts'
+import { familyOf, leftTo, straysOf } from '../src/native/tree.ts'
 import { SameAccount } from '../src/native/account.ts'
-import { LOG, startFileIn } from '../src/native/keeper.ts'
+import { LOG, startFileIn, worksBeside } from '../src/native/keeper.ts'
 import { accountFor, closeFolder, removeNative, startKeeper } from '../src/native/native.ts'
 import { packageIn } from '../src/native/packages.ts'
 import { NativeRunners } from '../src/native/runners.ts'
@@ -89,8 +89,8 @@ runSnapshotContract('native', async () => ({
   crossRegionCopy: 'never' as const,
 }), { timeoutMs: 60_000 })
 
-/** Where a program in a session of its own, outside of the disk, is known by its login name alone: a Mac with the account. */
-const hasLoginNames = isWhole && systemHere() === 'macos'
+/** Where everything that the account leaves behind ends with the last workspace: a Mac with the account. */
+const endsAll = isWhole && systemHere() === 'macos'
 const isAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
@@ -205,10 +205,29 @@ describe('a runner without a container', () => {
     for (const name of readdirSync(foldersIn(folder).runner(spec.runnerInstanceId))) expect(readFileSync(join(foldersIn(folder).runner(spec.runnerInstanceId), name), 'utf8')).not.toContain(spec.bootstrapToken)
   })
 
+  test('while another workspace works, a program outside of the disk that macOS says nothing about stays; it ends when this one starts alone', async () => {
+    const answers = async (of: string) => (await fetch((await runners.status(of)).endpoint?.healthUrl ?? 'http://127.0.0.1:1').catch(() => null))?.status === 200
+    const mine = foldersIn(folder).runner(spec.runnerInstanceId)
+    const beside = contractSpec(IMAGE)
+    const other = (await runners.create(beside)).providerRef
+    await runners.start(other)
+    await until(() => answers(other))
+    expect(await worksBeside(mine)).toBe(true)
+    const left = endsAll ? [(await ask<{ pid: number }>('/stray')).pid] : []
+    await runners.stop(ref, { graceSeconds: 5 })
+    expect(left.every(isAlive)).toBe(true)
+    // those of the tests before, too
+    for (const r of await runners.listManaged()) if (r.providerRef !== ref) await runners.delete(r.providerRef)
+    expect(await worksBeside(mine)).toBe(false)
+    ref = (await runners.wake(ref, { ...contractSpec(IMAGE, spec), env: spec.env })).providerRef
+    await until(() => answers(ref))
+    expect(left.some(isAlive)).toBe(false)
+  }, 60_000)
+
   test('a stop ends what it started too, also when it does not listen', async () => {
     const { pid } = await ask<{ pid: number }>('/env')
     const { pid: child } = await ask<{ pid: number }>('/child')
-    const left = hasLoginNames ? [(await ask<{ pid: number }>('/stray')).pid] : []
+    const left = endsAll ? [(await ask<{ pid: number }>('/stray')).pid] : []
     await fetch(new URL('/deaf', (await runners.status(ref)).endpoint!.healthUrl))
     expect([pid, child, ...left].every(isAlive)).toBe(true)
     await runners.stop(ref, { graceSeconds: 1 })
@@ -248,7 +267,7 @@ describe('a runner without a container', () => {
     await until(async () => (await fetch((await runners.status(ref)).endpoint?.healthUrl ?? 'http://127.0.0.1:1').catch(() => null))?.status === 200)
     const { pid } = await ask<{ pid: number }>('/env')
     const keeper = (JSON.parse(readFileSync(join(foldersIn(folder).runner(next.runnerInstanceId), 'keeper.json'), 'utf8')) as { pid: number }).pid
-    const left = hasLoginNames ? [(await ask<{ pid: number }>('/stray')).pid] : []
+    const left = endsAll ? [(await ask<{ pid: number }>('/stray')).pid] : []
     process.kill(keeper, 'SIGKILL')
     await until(() => !isAlive(pid), 10_000)
     expect(await runners.status(ref)).toMatchObject({ phase: 'failed', exitCode: 137 })
@@ -319,20 +338,21 @@ describe('who belongs to a program', () => {
     const started = `  200 node server.js NEXGILE_RUNNER_DATA_DIR=${disk} LANG=C\n  201 node server.js NEXGILE_RUNNER_DATA_DIR=${disk}x LANG=C\n  202 npm start HOME=${disk}/home PATH=/bin\n  203 vi ${disk}/home/notes\n`
     expect(straysOf(disk, standing, started).sort()).toEqual([100, 103, 200, 202])
   })
-  test('on a Mac all of it has the login name of its workspace, also a program of the system that stands elsewhere; its gateway and another workspace are not ended with it', () => {
-    const [mine, other] = ['0199b1c2-aabb-7ccd-8dd0-112233445566', '0199b1c2-aabb-7ccd-8dd0-112233445567'].map(loginNameOf) as [string, string]
-    expect([mine === other, mine, mine.length]).toEqual([false, expect.stringMatching(/^nx[0-9a-f]{9}$/), 11])
-    const ps = `  1     0 root\n  300   561 ${mine}\n  301   561 ${other}\n  302     0 ${mine}\n  303     1 ${mine}\n  304   561 \n  305   561 ${mine}\n${process.pid}   561 ${mine}\n  306  5610 ${mine}\n`
-    expect(namedSo(mine, 561, ps)).toEqual([300, 305])
-    expect(namedSo('', 561, ps)).toEqual([])
-  })
-  test('only root of a Mac gives a session a login name', async () => {
-    if (process.platform !== 'darwin' || process.getuid!() !== 0) expect(await takeLoginName(loginNameOf('x'))).toBe(false)
-    else {
-      // the session of another program, so that this one keeps its own
-      const program = `import{takeLoginName}from${JSON.stringify(join(import.meta.dir, '../src/native/tree.ts'))};console.log(await takeLoginName("nxtest00001"));console.log(Bun.spawnSync(["/bin/sh","-c","ps -o logname= -p $$"],{uid:1,gid:1}).stdout.toString().trim())`
-      const child = Bun.spawn([process.execPath, '-e', program], { detached: true, stdout: 'pipe' })
-      expect(await new Response(child.stdout).text()).toBe('true\nnxtest00001\n')
-    }
+  test('on a Mac with no other workspace: whose own parent ended, and what is below; not a runner under its keeper, not what the machine asks for, and nobody else', () => {
+    const ps = [
+      '    1     0     0', '  100     1     0', //  the machine
+      '  200   100     0', '  201   200   561', '  202   201   561', //  a keeper, its runner and a command of it
+      '  203   200     1', //  its gateway
+      '  210   100   561', //  what the machine asks for as the account
+      '  300     1   561', '  301   300   561', '  302   301   561', //  left behind, with two below
+      '  303     1  5610', '  304     1     0', '  305   304   561', //  somebody else's, and a child of the system itself
+      '  306     1   561', //  what macOS started for the account
+      '  307   999   561', // its parent ended while the list was made
+      `${process.pid}     1   561`, 'PID odd line',
+    ].join('\n')
+    expect(leftTo(561, ps)).toEqual([300, 301, 302, 306])
+    expect(leftTo(562, ps)).toEqual([])
+    // no list of a system has a circle; one would not hold this up
+    expect(leftTo(561, '  400   401   561\n  401   400   561\n')).toEqual([])
   })
 })

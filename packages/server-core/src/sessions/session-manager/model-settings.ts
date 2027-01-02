@@ -21,7 +21,7 @@ import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
-import { modelPricesOf, type ProfileModelPrices, type ProfileModelSettings } from '@nexgile/shared/config/profile-settings'
+import { claudeCostFactor, modelPricesOf, type ProfileModelPrices, type ProfileModelSettings } from '@nexgile/shared/config/profile-settings'
 import { sessionModelNow } from './mini-completion'
 import { sessionLog } from './runtime'
 import { translated } from './project-usage'
@@ -43,6 +43,9 @@ function connectionOf(managed: ManagedSession) {
 
 /** The prices that replace what the engine says the session's turns cost: the profile's, or those of the organisation's contract. */
 export const sessionModelPrices = (managed: ManagedSession): ProfileModelPrices | undefined => modelPricesOf(connectionOf(managed), sessionModelNow(managed))
+
+/** How many times as much the session's turns cost as its engine says. */
+export const sessionCostFactor = (managed: ManagedSession): number => claudeCostFactor(connectionOf(managed))
 
 /** The error limit of the profile the session runs on, or 0 for none. */
 export const sessionMistakeLimit = (managed: ManagedSession): number => mistakeLimitOf(managed.id, sessionModelSettings(managed))

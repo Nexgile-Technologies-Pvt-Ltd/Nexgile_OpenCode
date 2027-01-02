@@ -1,7 +1,7 @@
 import type { InformationClass } from './classes.ts'
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding, Judging } from './content.ts'
+import type { BesideFinding, CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding, Judging } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { WayStep } from './questions.ts'
 import type { TextFits } from './fit.ts'
@@ -101,6 +101,8 @@ export type RunEvent =
   | ActionFailed
   | ActionUnknown
   | ActionLookedFor
+  | ActionPutOff
+  | ActionLetOut
   | ApprovalAsked
   | ApprovalSaid
   | ApprovalDecided
@@ -1478,6 +1480,29 @@ interface ActionUnknown2 extends Omit<ActionUnknown1, 'v' | 'problem'> {
 
 type ActionUnknown = ActionUnknown1 | ActionUnknown2
 
+/** It may go out, and would make a telephone ring at night. The run waits, and asks again at that time. The same again writes nothing when it is for the same time. */
+interface ActionPutOff {
+  type: 'action.put_off'
+  v: 1
+  requestKey: string
+  until: Time
+  /** Too early or too late in the day, a day of the week that is free, or a public holiday. */
+  because: 'early' | 'late' | 'day' | 'holiday'
+  /** The time zone by whose clock it is the wrong time. */
+  clock: string
+  /** All of them by which `until` is a right one. */
+  clocks: string[]
+}
+
+/** Somebody who looks after the runs did not want it to wait for the morning: it may go out at this hour. */
+interface ActionLetOut {
+  type: 'action.let_out'
+  v: 1
+  requestKey: string
+  person: string
+  reason: string
+}
+
 /** A person looked what became of an attempt that nobody knows about, and could not tell. Nothing changes: the next person reads it. */
 interface ActionLookedFor {
   type: 'action.looked_for'
@@ -1920,7 +1945,14 @@ interface ContentChecked2 extends Omit<ContentChecked1, 'v'> {
   v: 2
 }
 
-type ContentChecked = ContentChecked1 | ContentChecked2
+/** The same of a file for somebody outside that holds something which stands on none of its pages. */
+interface ContentChecked3 extends Omit<ContentChecked1, 'v'> {
+  v: 3
+  /** By kind, and no name of a sheet: it can be called after somebody. */
+  beside: BesideFinding[]
+}
+
+type ContentChecked = ContentChecked1 | ContentChecked2 | ContentChecked3
 
 /** In a long conversation the agent has not heard every message word for word (CHT-5). Without this event it has. */
 interface ConversationHeard {
@@ -2209,6 +2241,8 @@ export const RUN_EVENTS = {
   'action.failed': [1, 2],
   'action.unknown': [1, 2],
   'action.looked_for': [1],
+  'action.put_off': [1],
+  'action.let_out': [1],
   'approval.asked': [1, 2, 3, 4],
   'approval.said': [1, 2, 3],
   'approval.decided': [1, 2],
@@ -2219,7 +2253,7 @@ export const RUN_EVENTS = {
   'outside.opened': [1],
   'outside.answered': [1, 2],
   'outside.ended': [1],
-  'content.checked': [1, 2],
+  'content.checked': [1, 2, 3],
   'database.asked': [1, 2],
   'database.put_together': [1, 2, 3],
   'other_agent.told': [1],

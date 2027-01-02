@@ -315,8 +315,8 @@ export const isTaskScheduler = (text: string): boolean => /<Tasks?\b[^>]*>/.test
 export const taskSchedulerRoot = (text: string, tell: Parameters<typeof readXml>[1]): XmlElement | null =>
   readXml(
     `<all>${text
-      .replace(/<\?xml[^>]*\?>/g, '')
-      .replace(/<!--\s*(\\[^<>]*?)\s*-->\s*<Task\b/g, (_, path: string) => `<Task path="${path.replace(/"/g, '&quot;')}"`)}</all>`,
+      .replace(/<\?xml[^<>]*\?>/g, '')
+      .replace(/<!--\s*(\\[^<>]*)-->\s*<Task\b/g, (_, path: string) => `<Task path="${path.trimEnd().replace(/"/g, '&quot;')}"`)}</all>`,
     tell,
   )
 

@@ -51,6 +51,8 @@ export interface KnowledgeWhere {
   canConnect: boolean
   /** Its system was switched off (RPL-9): no place is connected there any more. */
   isOnlyRead: boolean
+  /** `rightsIn` the project: what has its own answer about them asks again when they change. */
+  rights: string
   canApprove: boolean
   canAsk: boolean
   isGuest: boolean
@@ -152,7 +154,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
       entries: [
         hasOldSpecs && { id: 'old-specs', label: t('specs.oldSpecs.title'), icon: History, href: oldSpecsPath(orgSlug, projectKey) },
         !isPart && data.state === 'ready' && !isEmpty && { id: 'download', label: t('specs.knowledge.pages.download'), icon: FileArchive, onSelect: onDownload },
-        (canManage || !!data.area?.id) && { id: 'deleted', label: t('specs.knowledge.pages.deleted.title'), icon: Undo2, href: knowledgeDeletedPath(orgSlug, projectKey) },
+        (canManage || (!where.isOnlyRead && !!data.area?.id)) && { id: 'deleted', label: t('specs.knowledge.pages.deleted.title'), icon: Undo2, href: knowledgeDeletedPath(orgSlug, projectKey) },
       ],
     },
   ]
@@ -193,7 +195,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
           )}
         </div>
         {!isPart && sources && <SharedSources orgId={where.orgId} projectId={where.projectId} shared={[]} ask={sources.ask} canAsk={where.canAsk} client={where.client} onAsk={(ask) => onAsk({ ...sources, ask })} />}
-        {!isPart && !where.isGuest && <ConnectedSystems orgId={where.orgId} orgSlug={orgSlug} projectId={where.projectId} client={where.client} hideNone={canConnect} />}
+        {!isPart && !where.isGuest && <ConnectedSystems orgId={where.orgId} orgSlug={orgSlug} projectId={where.projectId} client={where.client} rights={where.rights} hideNone={canConnect} />}
         {!isPart && !where.isGuest && <ArrivingMeetingsEntry {...where} />}
         {canManage && !where.isGuest && <MailAddress orgId={where.orgId} projectId={where.projectId} client={where.client} />}
       </div>
@@ -228,7 +230,7 @@ export function KnowledgeFolderPage({ where, folderId, isPrivate, folders, isRea
   const rowOf = useItemRow(where, actionsOf, isPrivate)
   const isGone = level?.state === 'gone' || (isRead && !folder)
   if (isGone) return <GonePage title={t('specs.knowledge.folder.title')} text={t('specs.knowledge.folder.gone')} href={knowledgePath(orgSlug, projectKey)} headingRef={where.headingRef} />
-  const isOurs = (where.canManage || isPrivate) && level !== undefined && level.noPages !== 'connected'
+  const isOurs = (where.canManage || (isPrivate && !where.isOnlyRead)) && level !== undefined && level.noPages !== 'connected'
   const above = folderPath(folders, folder?.parentId ?? null)
   // the fifth level takes pages and files, and nothing below them
   const isDeepest = folderDepth(folders, folderId) >= KNOWLEDGE_TREE_LEVELS
@@ -343,7 +345,7 @@ export function KnowledgeConnectPage({ where, sources, onRead, onFilesChanged }:
         {!where.canConnect || where.isOnlyRead ? <p className="text-label">{t(where.isOnlyRead ? 'specs.closing.note.onlyRead' : 'specs.knowledge.source.cannotConnect')}</p>
           : sources ? <KnowledgeSources {...sourceProps(where)} only={only} onRead={onRead} onFilesChanged={onFilesChanged} />
           : <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
-        {where.canConnect && !where.isOnlyRead && <ConnectedSystems orgId={where.orgId} orgSlug={where.orgSlug} projectId={where.projectId} client={where.client} />}
+        {where.canConnect && !where.isOnlyRead && <ConnectedSystems orgId={where.orgId} orgSlug={where.orgSlug} projectId={where.projectId} client={where.client} rights={where.rights} />}
       </div>
     </>
   )

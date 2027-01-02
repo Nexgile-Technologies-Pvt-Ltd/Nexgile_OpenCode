@@ -136,6 +136,11 @@ export class KnowledgeTreeStore {
     if (!this.data.area?.id) this.set({ area: { id, folders: [] } })
   }
 
+  /** Whether the person may have an area can be another answer now. */
+  askAreaAgain(): void {
+    this.areaAskedAt = null
+  }
+
   /** What is known of the area: asked for until there is one. */
   private async askArea(): Promise<PrivateArea | null> {
     const { area } = this.data

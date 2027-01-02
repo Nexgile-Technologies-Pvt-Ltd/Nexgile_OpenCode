@@ -67,15 +67,20 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"Net amount" of "Invoice" is taken off here, although it is below zero already.', '“Net amount” of “Invoice” is taken off here, although it is below zero already. So it makes the result larger.'],
   ['"Net amount" of "Invoice" is added up without a minus, whatever "Kind" of "Invoice" says.', '“Net amount” of “Invoice” was added up without a minus, whatever “Kind” of “Invoice” says.'],
   ['"Net amount" of "Invoice item" is added up without a minus, whatever "Kind" of "Invoice" says: "invoice" 1200 and "credit_note" 54.', '“Net amount” of “Invoice item” was added up without a minus, whatever “Kind” of “Invoice” says. The rows counted here: invoice (1,200) and credit_note (54).'],
+  ['"Amount" of "Figure" is added up over every "Scenario" of "Figure", and the same can be in it more than once.', '“Amount” of “Figure” was added up over every “Scenario” of “Figure”. The same can be in it more than once, such as a plan beside what came, or an offer beside its invoice.'],
+  ['"Amount" of "Figure" is added up over every "Scenario" of "Figure", and the same can be in it more than once: "Actual" 1200, "Budget" 240 and "Forecast 2" 120.', '“Amount” of “Figure” was added up over every “Scenario” of “Figure”. The same can be in it more than once, such as a plan beside what came, or an offer beside its invoice. The rows counted here: Actual (1,200), Budget (240), and Forecast 2 (120).'],
   ['"Net price" of "Order item" is for as many as "Price unit" says, and nothing here divides by that.', '“Net price” of “Order item” is a price for as many pieces as “Price unit” says, and nothing here divided by that.'],
   ['"Net price" of "Order item" is for as many as "Price unit" says, and nothing here divides by that: "1" 1500 and "100" 12.', '“Net price” of “Order item” is a price for as many pieces as “Price unit” says, and nothing here divided by that. The rows counted here: 1 (1,500) and 100 (12).'],
   ['"Net amount" of "Invoice item" is added up as it stands, whatever currency "Currency" of "Invoice" names.', '“Net amount” of “Invoice item” is added up as it stands, whatever currency “Currency” of “Invoice” names.'],
   ['Every row of "Invoice" counts here whose "Customer" has one of "Rental contract", also those that have nothing to do with it.', 'All rows of “Invoice” count here whose “Customer” has an entry in “Rental contract”, also those that have nothing to do with it.'],
+  ['Each "Customer" with one "Invoice" that matches counts here with all of them, also those that do not match.', 'Each entry of “Customer” with at least one matching row in “Invoice” counts here with all of its rows there, also those that do not match.'],
   ['"Kind" of "Job" can be "repair", and all the others count here too.', '“Kind” of “Job” can be “repair”. All the others count here too.'],
   ['The map says of "State" of "Job": "void: entered by mistake, it does not count." Nothing here looks at that, and every row counts.', 'The company map says of “State” of “Job”: “void: entered by mistake, it does not count.” Nothing looked at that here, and every row counts.'],
   ['The map says of "State" of "Job": "void: "a mistake". It does not count." Nothing here looks at that, and every row counts: "done" 4866, "a, b" 177 and "open" 2.', 'The company map says of “State” of “Job”: “void: "a mistake". It does not count.” Nothing looked at that here, and every row counts: done (4,866), a, b (177), and open (2).'],
   ['"City" is closed for every question, and so the lines here are by "Customer kind".', 'Nobody is allowed to see “City” in an answer, so this answer is grouped by “Customer kind” instead.'],
   ['"First name", "Last name" are closed for every question, and so the lines here are by "Team".', 'Nobody is allowed to see “First name” and “Last name” in an answer, so this answer is grouped by “Team” instead.'],
+  ['This is how many customers there are, and the question asks for contracts.', 'This is how many customers there are. The question asks for contracts.'],
+  ['"Quantity" counts every row of "Bill line" here, whatever stands in "Division" and "Kind". The question only chooses by them what has at least one such row.', '“Quantity” counts every row of “Bill line” that belongs to what was found, whatever stands in “Division” and “Kind”.'],
   ['"Amount overdue" counts only what is late already, and the question asks for all that is not paid.', '“Amount overdue” counts only what is late already. The question asks for all that is not paid.'],
   ['What has "revoked" or "ended" as "Contract state" of "Contract" does not count here, and the question does not say so.', 'Not counted here: what has “revoked” or “ended” as “Contract state” of “Contract”. The question does not say so.'],
   ['Only the rows of "Customer" count here in which "Customer kind" is "P", "X", and nobody has explained what that means.', 'Only rows count here where “Customer kind” of “Customer” is “P” and “X”. Nobody has explained what that means.'],
@@ -181,6 +186,11 @@ const OF_YEAR: ReadonlyArray<[note: string, says: string]> = [
   ['The lines are split by years of the calendar, and the business year of the company begins in October, so these are not its years.', 'The rows are split by years of the calendar. The business year begins in October, so these are not business years.'],
   ['The lines are split by quarters of the calendar, and the business year of the company begins in February, so these are not its quarters.', 'The rows are split by quarters of the calendar. The business year begins in February, so these are not its quarters.'],
 ];
+/** One number under two names, and a way round about (packages/agent-spec/src/asked/same-twice.ts, round-about.ts): beside the number too. */
+const OF_QUERY: ReadonlyArray<[note: string, says: string]> = [
+  ['Not counted here: rows of "Letters about claims" without an entry in "Orders", because they are looked for by way of it.', 'Not counted here: rows of “Letters about claims” without an entry in “Orders”, because they are looked for by way of it.'],
+  ['"how many 2026" and "how many 2025" are one and the same number here, so the second one says nothing of its own.', '“how many 2026” and “how many 2025” are one and the same number here, so the second one says nothing of its own.'],
+];
 /** They stand beside the number. */
 const ALWAYS = 'Counted over all days: the time in this query chooses only among the rows of order and claim, and "Turnover" and "Claims" have none here.';
 const ALWAYS_SAYS = 'Counted over all days: “Turnover” and “Claims”. The period in the question only chooses among the rows of order and claim.';
@@ -208,7 +218,7 @@ describe('what is said beside the rows', () => {
     const wrong: string[] = [];
     for (const [language, [open, close]] of Object.entries(MARKS)) {
       const own = (await Bun.file(resolve(import.meta.dir, `../../i18n/locales/${language}.json`)).json()) as Record<string, string>;
-      for (const [note] of [...NOTES, ...OF_YEAR]) {
+      for (const [note] of [...NOTES, ...OF_YEAR, ...OF_QUERY]) {
         const says = notesForReaders([note]).map((one) => noteInWords(one, language, (key, values) => inWords(own, key, values)))[0]!;
         let depth = 0;
         // a rule of the map is quoted whole, and can quote a name itself
@@ -282,7 +292,7 @@ describe('a card', () => {
     expect([ALWAYS, TWICE].map(isKnownNote)).toEqual([true, true]);
     expect(restsInWords(card, 'en', t)).toEqual({ beside: [ALWAYS_SAYS, ALWAYS_SAYS.replace('“Turnover” and “Claims”', '“Turnover”'), TWICE_SAYS], below: [NOTES[1]![1]], from: [] });
   });
-  it.each(OF_YEAR.map((one) => [...one] as const))('has beside the number: %s', (note, says) => {
+  it.each([...OF_YEAR, ...OF_QUERY].map((one) => [...one] as const))('has beside the number: %s', (note, says) => {
     expect(isKnownNote(note)).toBe(true);
     expect(restsInWords(cardOf([NOTES[1]![0], note]), 'en', t)).toEqual({ beside: [says], below: [NOTES[1]![1]], from: [] });
   });

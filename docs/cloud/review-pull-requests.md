@@ -52,7 +52,7 @@ A comment stands beside one line or several, or answers a conversation that is t
 - **When the host does not answer**, it is asked three times within a minute. Before each new try the service looks at the host what arrived, so that nothing stands there twice.
 - **Approve** and **Ask for changes** hold for the commit that the person saw. When there is a newer one, nothing is sent, and the page says so. Comments go out all the same.
 - **An own pull request**, also one that an agent opened for the person, cannot be approved, unless an Owner or Admin allows it under **Settings**, **Git**, **Approving one's own work**.
-  The rules of the Git host hold in any case: GitHub lets nobody approve what they opened under their own name. A pull request that our program opened names no person at
+  The rules of the Git host hold in any case: GitHub and Bitbucket Data Center let nobody approve what they opened under their own name, nor ask for changes on it: **Ask for changes** is greyed out there. A pull request that our program opened names no person at
   the host. It belongs to the owner of the workspace in which a chat or a thread stood on its branch before it was opened ([what is read](read-pull-requests.md)).
 
 **Merge** shows the ways that the repository allows, does it under the own name and with the rules of the host, and shows the host's words when it refuses. A pull request

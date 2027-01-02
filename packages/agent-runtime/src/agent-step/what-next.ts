@@ -92,6 +92,7 @@ const OF_REFUSAL: Partial<Record<Refusal, string>> = {
   not_approved: FOR_GOOD,
   outdated: FOR_GOOD,
   said_no: 'Do not get the same done in another way, and do not write to them in another way. Say in your answer that only a person may do it.',
+  not_at_this_hour: 'Do not get the same done in another way, and do not wait for it. Say in your answer from when on it may go out, so that somebody asks for it again then.',
   not_allowed: 'Do not get the same done in another way. Say in your answer that it is not allowed.',
   content: 'Leave that out if the rest is still of use. Never write it in another form to get it through.',
   many_messages: 'Do not send it to them in another way, and do not ask for it once more in this step. Say in your answer that it did not go out.',

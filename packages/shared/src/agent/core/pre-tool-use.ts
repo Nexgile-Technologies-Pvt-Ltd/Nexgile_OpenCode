@@ -942,14 +942,14 @@ function personCall(toolName: string, input: Record<string, unknown>): PersonCal
 }
 
 /** To wait for before `runPreToolUseChecks`: what a person may do is asked at this moment where the call cannot be taken back. Undefined: nothing to wait for. */
-export const beforeToolChecks = (toolName: string, input: Record<string, unknown>): Promise<void> | undefined => rightsOfNow(personCall(toolName, input));
+export const beforeToolChecks = (sessionId: string, toolName: string, input: Record<string, unknown>): Promise<void> | undefined => rightsOfNow(sessionId, personCall(toolName, input));
 
 /**
  * Why a call that somebody has just allowed does not run after all. They can have thought about it for hours, and the rights of whoever the turn works for
  * and the sets of rules of the chat hold at the moment in which it runs.
  */
 export async function refusedMeanwhile(ctx: PreToolUseInput): Promise<string | undefined> {
-  await beforeToolChecks(ctx.toolName, ctx.input);
+  await beforeToolChecks(ctx.sessionId, ctx.toolName, ctx.input);
   return personToolRefusal(ctx.sessionId, personCall(ctx.toolName, ctx.input)) ?? refusedByRules(ruledCall(ctx));
 }
 

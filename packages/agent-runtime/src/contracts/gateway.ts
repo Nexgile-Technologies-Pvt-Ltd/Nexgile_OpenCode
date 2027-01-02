@@ -28,6 +28,8 @@ export interface ActionRequest extends AskedAsHelper {
   nowhere?: readonly UnfinishedText[]
   /** For an action that a step asks for: the fields of its input in which something stands that a model has given, such as the customer whom an agent has chosen. */
   chosenByAi?: readonly string[]
+  /** For an action of an agent that has not heard yet out of which papers of a scan its values are: it hears that before a person is asked. */
+  hearsPapers?: true
   /** The agent that asks; null: a step of the workflow asks itself. */
   agentId: string | null
   /**
@@ -75,6 +77,11 @@ export interface ActionRequest extends AskedAsHelper {
    * that has an end. So it is no refusal, and the record has none. Left out: nobody waits for it.
    */
   waitsForPause?: string | null
+  /**
+   * Whoever asks waits when it may not go out at this hour, and asks again when it may (`until` of the refusal), if that is before this time; null: whenever
+   * it is. Then it is no refusal, and the record says until when it waits. Left out: nobody waits for it.
+   */
+  waitsForHour?: string | null
   /** Which try of its step this is, from the second one on. The record says then how each of them has failed, and not the first one alone. */
   nth?: number
 }
@@ -87,6 +94,9 @@ export interface PauseWithEnd {
 /** Whether who asks waits for its end, as `ActionRequest.waitsForPause` says. A pause of the run itself or of all its work holds it in any case. */
 export const isWaitedFor = ({ covers, until }: PauseWithEnd, before: ActionRequest['waitsForPause']): boolean =>
   before !== undefined && (covers === 'tool' || covers === 'connection') && (before === null || new Date(until) < new Date(before))
+
+/** Whether who asks waits until something may go out, as `ActionRequest.waitsForHour` says. */
+export const waitsUntilThen = (until: Time, before: ActionRequest['waitsForHour']): boolean => before !== undefined && (before === null || new Date(until) < new Date(before))
 
 /** Who has said no, and the words. A model reads them as data. */
 export interface OthersWords {
@@ -110,10 +120,11 @@ export type ActionResult =
    * `isSilent`: with `unavailable`, a check asked the business system, and nobody answered there. The same request can have an answer later,
    * and whoever asks decides for how long to try. Without the two, a check failed in a way that nobody expects to pass.
    * `pause`: with `stopped`, a pause of this tool, its connection or the area that ends by itself. Whoever has the time waits for it and asks again with the same request.
+   * `until`: with `not_at_this_hour`, when it may go out: it would make a telephone ring at night (docs/agents/night-rest.md). Ask again then with the same request.
    * `said`: `message` begins with these words, and they can quote somebody else: the system that said no, or the person. What stands behind them is
    * ours. Not there when all of it is ours.
    */
-  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true; pause?: PauseWithEnd; said?: OthersWords }
+  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true; pause?: PauseWithEnd; until?: Time; said?: OthersWords }
   /** A person has to approve it first. The answer comes as the signal `approvalSignal(approvalId)`; then ask again with `approvalId`. */
   | { kind: 'waiting'; approvalId: string }
   /**
@@ -166,6 +177,7 @@ export const REFUSALS = {
   needs_proof: 'Whoever asks has no account, and has not proven that the answer is about them',
   no_access: 'The area does not let this agent or workflow use the connection of the tool, or the person behind it does not give it their access',
   not_for_class: 'The class of the case, such as PROTECTED, does not let anything of it go to this system',
+  not_at_this_hour: 'It would make a telephone ring at night, or on a day on which the area lets none ring',
   said_no: 'It is about somebody who has said no to what agents do with them',
   address_not_read: 'It goes to an address that the agent has read nowhere',
   strangers: 'People who do not know each other would read the addresses of one another',
@@ -180,9 +192,11 @@ export const REFUSALS = {
   not_true: 'The text of the action says that something was done or will be done, and nothing shows it',
   not_finished: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, says something to whoever works with the agent, names a telephone number or a link that the agent has read nowhere, addresses somebody as Mr or Ms without having read it, or has worked out a sum or a day of the week wrongly',
   not_complete: 'The text of the action is for whoever asked, and leaves out something that they asked for',
+  mixed_papers: 'The values of the action stand in several documents that lie one behind the other in the same file, such as invoices in one scan',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
   one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',
+  of_somebody_else: 'Something in its text belongs to somebody who does not get it',
   over_limit: 'The limit does not leave this amount',
   many_messages: 'Somebody who would get it has had enough messages from agents within 24 hours',
   unavailable: 'A check could not be made, so nothing is allowed',
@@ -201,5 +215,11 @@ export const approvalSignal = (approvalId: string): string => `approval:${approv
 export const questionSignal = (questionId: string): string => `question:${questionId}`
 /** The name of the signal by which a run hears that its call of a function has ended, or that a worker for it is free (ADK-4). */
 export const workerSignal = (callId: string): string => `worker:${callId}`
+/** Before the key of the request in the name of the signal for a run that waits until something may go out. */
+export const FOR_MORNING = 'morning:'
+/** The name of the signal by which such a run hears that the rule of the area has changed. */
+export const morningSignal = (requestKey: string): string => `${FOR_MORNING}${requestKey}`
+/** The key of the event which says that somebody did not want this action to wait for the morning. */
+export const letOutKey = (requestKey: string): string => `${requestKey}/let_out`
 /** The name of the signal that a run gets when others have read the pages of its file (`recognition/waits.ts`). */
 export const pagesSignal = (waitId: string): string => `pages:${waitId}`

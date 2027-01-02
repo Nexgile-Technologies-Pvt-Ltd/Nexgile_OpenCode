@@ -174,9 +174,11 @@ export const LOOKED_IN_MORE = 'Looked for among all rows'
 export function sayUnusual(askable: Askable, tables: ReadonlyArray<{ id: string; name: string }>, question: string, begin: typeof COUNTED_MORE | typeof LOOKED_IN_MORE = COUNTED_MORE, /** Tables of the query around EXISTS. What is said of them belongs there, and not inside. */ around: readonly string[] = []): string[] {
   const said = columnsNamed(question.replaceAll('"', ' '))
   const told = new Set<string>()
+  const isOfATime = /(?<![\p{L}\p{N}_])during\s*\(|'\d{4}-\d\d/iu.test(question)
   return tables.flatMap(({ id, name }) => {
     const whole = (condition: string): string => condition.replace(NAME, (word) => (word.startsWith("'") || word.includes('.') || NO_COLUMN.has(word.toLowerCase()) ? word : `${name}.${word}`))
-    const open = usualOf(askable, id).filter((one) => !told.has(whole(one)) && (![...columnsNamed(one)].some((column) => said.has(column)) || leavesOutAnother(one, question)) && !around.some((outside) => [...one.matchAll(NAME)].some(([word]) => word.startsWith(`${outside}.`))))
+    // what runs today is no habit of a question about last year: "turnover of 2026 with customers who rented a crane" came without everybody who had brought theirs back
+    const open = usualOf(askable, id).filter((one) => !(isOfATime && one.includes('today()')) && !told.has(whole(one)) && (![...columnsNamed(one)].some((column) => said.has(column)) || leavesOutAnother(one, question)) && !around.some((outside) => [...one.matchAll(NAME)].some(([word]) => word.startsWith(`${outside}.`))))
     for (const one of open) told.add(whole(one))
     if (open.length === 0) return []
     const where = open.join(' and ')

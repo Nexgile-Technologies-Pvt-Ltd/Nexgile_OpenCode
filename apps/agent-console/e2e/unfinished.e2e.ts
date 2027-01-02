@@ -23,7 +23,7 @@ test('whoever is asked reads what is open in the letter, and writes it right', a
   await expect(title).toBeVisible()
   await expect(main.getByText('text: “[Customer Name]” is a gap that nobody has filled in.')).toBeVisible()
   await expect(main.getByText('text speaks of an attachment, and nothing is attached: “Please find the return label attached.”')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('Something in the text of this request is open or does not add up, so a person looks at it before it goes out.')
+  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('Something in the text of this request is open, does not add up, or belongs to somebody else, so a person looks at it before it goes out.')
   const change = main.getByRole('button', { name: 'Change the text' })
   expect((await title.boundingBox())!.y).toBeLessThan((await change.boundingBox())!.y)
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -131,4 +131,50 @@ test('whoever is asked reads what the agent has worked out wrongly, with what co
   await expect(page.getByText('the agent has your text')).toBeVisible()
   const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
   expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'sum', is: '149.70' }, { kind: 'weekday', is: '5' }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
+})
+
+test('whoever is asked reads whose account stands in the letter, beside the gap in it', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const text = 'Dear Anna,\n\nyour lamp has arrived. We pay the 149.70 EUR back to DE02 1203 0000 0000 2020 51 by [date].\n\nKind regards\nYour lamp shop'
+  const unfinished = [{ kind: 'of_another', path: '/text', written: 'DE02 1203 0000 0000 2020 51', read: 'Ben Weber (K-1002)' }, { kind: 'of_another', path: '/text', written: '149.70' }]
+  const letter = { role, caseKey: 'L-6', title: 'Write to the customer L-6', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null }
+  const asked = await bench.tell('ask', { ...letter, unfinished })
+  const both = await bench.tell('ask', { ...letter, caseKey: 'L-7', title: 'Write to the customer L-7', unfinished: [...unfinished, { kind: 'gap', path: '/text', written: '[date]' }] })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  const title = main.getByText('Something in the text belongs to somebody else', { exact: true })
+  await expect(title).toBeVisible()
+  await expect(main.getByText('text names “DE02 1203 0000 0000 2020 51”. The agent has read it in the record of Ben Weber (K-1002), and the text goes to somebody else.')).toBeVisible()
+  await expect(main.getByText('text names “149.70”. The agent has read it in the record of somebody who does not get this.')).toBeVisible()
+  await expect(main.getByText('Say yes only when whoever gets it may know this.')).toBeVisible()
+  await expect(main.getByText('The text is not finished', { exact: true })).toHaveCount(0)
+  const change = main.getByRole('button', { name: 'Change the text' })
+  expect((await title.boundingBox())!.y).toBeLessThan((await change.boundingBox())!.y)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+
+  // what is open in it stands beside it, in a notice of its own
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${both.id}`)
+  await expect(title).toBeVisible()
+  await expect(main.getByText('The text is not finished', { exact: true })).toBeVisible()
+  await expect(main.getByText('text: “[date]” is a gap that nobody has filled in.')).toBeVisible()
+  await page.setViewportSize(PHONE)
+  await fits(page)
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Etwas im Text gehört jemand anderem', { exact: true })).toBeVisible()
+  await expect(main.getByText('text nennt „DE02 1203 0000 0000 2020 51“. Der Agent hat das im Datensatz von Ben Weber (K-1002) gelesen, und der Text geht an jemand anderen.')).toBeVisible()
+  await fits(page)
+  await page.getByLabel('Sprache').selectOption('en')
+
+  await change.click()
+  const right = text.replace('DE02 1203 0000 0000 2020 51', 'your account').replace('[date]', 'Friday')
+  await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
+  await main.getByRole('button', { name: 'Give the agent this text' }).click()
+  await expect(page.getByText('the agent has your text')).toBeVisible()
+  const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${both.id}`)
+  expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'of_another', read: 'Ben Weber (K-1002)' }, { kind: 'of_another', read: null }, { kind: 'gap' }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
 })

@@ -277,6 +277,12 @@ export class PreparedRelease {
     return tool?.kind === 'read' && tool.object !== null ? (own(this.pkg.objects, tool.object)?.key ?? []) : []
   }
 
+  /** What a read is called, and what it reads: `find-customers customer`. */
+  nameOf(read: SeenThrough): string {
+    const tool = read.kind === 'code' ? null : this.tool(read)
+    return [read.id, ...(tool?.kind === 'read' && tool.object !== null ? [tool.object] : [])].join(' ')
+  }
+
   private holder(key: string, make: () => Holder): Holder {
     let holder = this.holders.get(key)
     if (!holder) this.holders.set(key, (holder = make()))

@@ -45,7 +45,7 @@ export default function AcceptScreen() {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [checked, setChecked] = useState(false)
   const [sending, setSending] = useState(false)
-  const [problem, setProblem] = useState<{ key: string; values?: { requestId: string } } | null>(null)
+  const [problem, setProblem] = useState<{ key: string; values?: Record<string, string | number> } | null>(null)
   // It stands in for another page: the tab would keep the name of that one, and at `/` "Loading" for as long as somebody fills in the form
   useShellTitle(load.status === 'loading' ? null : load.status === 'newcomer' ? 'web.titles.welcome' : 'web.legal.accept.title')
 

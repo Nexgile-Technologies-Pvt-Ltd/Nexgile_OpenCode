@@ -77,7 +77,7 @@ type Extra<V extends SideVerb> = Omit<AuditDetailsOf<V>, 'project_id' | 'request
 async function record<V extends SideVerb>(tx: OrgTx, w: WorkItemsContext, r: RequestRow, actor: SpecsChangeActor, side: 'asked' | 'received', verb: V, extra: Extra<V>): Promise<void> {
   for (const at of ['asked', 'received'] as const) {
     const projectId = at === 'asked' ? r.projectId : r.toProjectId
-    if (!projectId || (at === 'asked' ? r.projectArchived : r.toProjectArchived)) continue
+    if (!projectId || (at === 'asked' ? r.projectClosed : r.toProjectClosed)) continue
     const data = { project_id: projectId, request: keyOfRequest(r), side: at, ...extra } as unknown as AuditDetailsOf<V>
     await recordSpecsEvent(tx, w, {
       projectId,
@@ -177,7 +177,7 @@ async function itemOf(tx: OrgTx, projectId: string, ref: string, forUpdate = fal
 export async function updateRequest(tx: OrgTx, w: WorkItemsContext, actor: SpecsChangeActor, projectId: string, requestId: string, body: UpdateProjectRequestBody): Promise<void> {
   const r = await changed(tx, projectId, requestId, body.version, 'asked')
   if (!isOpen(r.state)) throw closed(r)
-  if (r.toProjectArchived) throw refused('project_gone', 'The other project is archived: withdraw this request.')
+  if (r.toProjectClosed) throw refused('project_gone', 'The other project is archived or can only be read: withdraw this request.')
   const title = body.title ?? r.title
   const need = body.need === undefined || body.need === r.need ? r.need : await storedNeed(tx, body.need)
   const neededBy = body.neededBy ?? r.neededBy
@@ -232,7 +232,7 @@ export async function acceptRequest(tx: OrgTx, w: WorkItemsContext, actor: Specs
   if (given?.status === 'canceled') throw invalid('body.item', 'must not be a canceled work item')
   const r = await changed(tx, projectId, requestId, body.version, 'received')
   if (!mayAccept(r)) throw r.state === 'accepted' ? refused('accepted', 'This request is accepted already: change its date instead.') : closed(r)
-  if (r.projectArchived) throw refused('project_gone', 'The project that asked is archived.')
+  if (r.projectClosed) throw refused('project_gone', 'The project that asked is archived or can only be read.')
   if (given && given.status !== 'done') await setDueDate(tx, w, actor, given.id, body.date)
   const item = given ?? (await createWorkItem(tx, w, actor, projectId, { title: r.title, description: { purpose: r.need }, dueDate: body.date }))
   const done = item.status === 'done'

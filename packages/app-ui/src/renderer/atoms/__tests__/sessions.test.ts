@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test'
 import { createStore } from 'jotai'
 import type { Message, Session } from '../../../shared/types'
 import {
@@ -13,6 +13,11 @@ import {
   initializeSessionsAtom,
   replaceLoadedSessionAtom,
   withMessagesOfEvents,
+  letGoOfMessagesAtom,
+  updateSessionAtom,
+  removeSessionAtom,
+  CHATS_KEPT_READY,
+  KEPT_AFTER_SHOWN_MS,
 } from '../sessions'
 
 function msg(id: string, role: Message['role'] = 'user'): Message {
@@ -336,5 +341,126 @@ describe('what a list knows of a chat whose turn was stopped', () => {
     expect(extractSessionMeta(makeSession({ messages: [msg('u1'), msg('a1', 'assistant'), stopped] })).lastTurnStopped).toBe(true)
     // Somebody went on since the server said it
     expect(extractSessionMeta(makeSession({ lastTurnStopped: true, messages: [msg('u2')] })).lastTurnStopped).toBe(false)
+  })
+})
+
+describe('messages of chats that nobody looks at', () => {
+  const START = new Date('2027-01-04T09:00:00Z').getTime()
+  let asked: string[] = []
+  const originalWindow = globalThis.window
+  let round = 0
+
+  beforeEach(() => {
+    round += 1
+    asked = []
+    setSystemTime(START)
+    const electronAPI: Partial<Window['electronAPI']> = {
+      getSessionMessages: async (id: string) => {
+        asked.push(id)
+        return makeSession({ id, messages: [msg(`${id}-question`), msg(`${id}-answer`, 'assistant')] })
+      },
+    }
+    globalThis.window = { electronAPI } as unknown as typeof globalThis.window
+  })
+  afterEach(() => {
+    setSystemTime()
+    globalThis.window = originalWindow
+  })
+
+  /** A window with so many chats, of which each was opened for a minute, one after the other. */
+  async function afterLookingAt(count: number, over: Partial<Session> = {}) {
+    const store = createStore()
+    const ids = Array.from({ length: count }, (_, i) => `r${round}-chat-${i}`)
+    store.set(initializeSessionsAtom, ids.map(id => makeSession({ id, messageCount: 2, ...over })))
+    for (const id of ids) {
+      const leave = store.sub(sessionAtomFamily(id), () => {})
+      await store.set(ensureSessionMessagesLoadedAtom, id)
+      setSystemTime(Date.now() + 60_000)
+      leave()
+    }
+    return { store, ids }
+  }
+  const held = (store: ReturnType<typeof createStore>, ids: string[]) => ids.filter(id => store.get(sessionAtomFamily(id))!.messages.length > 0)
+
+  it('stay for the chats looked at last, and for none that was left longer than a few minutes ago', async () => {
+    const { store, ids } = await afterLookingAt(CHATS_KEPT_READY + 8)
+    // Each of the first eight was left ten minutes ago or earlier
+    expect(store.set(letGoOfMessagesAtom).sort()).toEqual(ids.slice(0, 8).sort())
+    expect(held(store, ids)).toEqual(ids.slice(8))
+    expect([...store.get(loadedSessionsAtom)]).toEqual(ids.slice(8))
+    expect(store.set(letGoOfMessagesAtom)).toEqual([])
+  })
+
+  it('stay while somebody only just left them, however many they are', async () => {
+    const { store, ids } = await afterLookingAt(CHATS_KEPT_READY)
+    for (const id of ids) store.sub(sessionAtomFamily(id), () => {})()
+    const more = Array.from({ length: 3 }, (_, i) => `r${round}-more-${i}`)
+    for (const id of more) {
+      store.set(sessionAtomFamily(id), makeSession({ id }))
+      await store.set(ensureSessionMessagesLoadedAtom, id)
+    }
+    setSystemTime(Date.now() + KEPT_AFTER_SHOWN_MS - 1)
+    expect(store.set(letGoOfMessagesAtom)).toEqual([])
+    setSystemTime(Date.now() + 1)
+    expect(store.set(letGoOfMessagesAtom)).toHaveLength(3)
+  })
+
+  it('are read again when the chat is opened again', async () => {
+    const { store, ids } = await afterLookingAt(CHATS_KEPT_READY + 6)
+    const first = ids[0]!
+    store.set(letGoOfMessagesAtom)
+    expect(held(store, [first])).toEqual([])
+    asked = []
+    await store.set(ensureSessionMessagesLoadedAtom, first)
+    expect(asked).toEqual([first])
+    expect(store.get(sessionAtomFamily(first))!.messages.map(m => m.id)).toEqual([`${first}-question`, `${first}-answer`])
+    // It was just asked for, so the next round leaves it alone, also before the page shows it
+    expect(store.set(letGoOfMessagesAtom)).not.toContain(first)
+  })
+
+  it('stay for a chat on the screen, one that works, one that is being read and one of which only this page has a message', async () => {
+    const { store, ids } = await afterLookingAt(CHATS_KEPT_READY + 9)
+    const [shown, works, reading, unsent, other] = ids as [string, string, string, string, string]
+    const leave = [store.sub(sessionAtomFamily(shown), () => {}), store.sub(sessionAtomFamily(shown), () => {})]
+    leave[0]!()
+    store.set(updateSessionAtom, works, session => session && { ...session, isProcessing: true })
+    let arrive = () => {}
+    window.electronAPI.getSessionMessages = (id: string) => new Promise((resolve) => { arrive = () => resolve(makeSession({ id, messages: [msg('late')] })) })
+    const read = store.set(forceSessionMessagesReloadAtom, reading)
+    setSystemTime(Date.now() + 24 * 60 * 60_000)
+
+    const gone = store.set(letGoOfMessagesAtom, id => id === unsent)
+    expect(held(store, [shown, works, reading, unsent, other])).toEqual([shown, works, reading, unsent])
+    expect(gone).toContain(other)
+    arrive()
+    await read
+    expect(store.get(sessionAtomFamily(reading))!.messages.map(m => m.id)).toEqual(['late'])
+    leave[1]!()
+  })
+
+  it('go for a chat that was never opened here and only told its events', async () => {
+    const { store, ids } = await afterLookingAt(CHATS_KEPT_READY)
+    const background = `r${round}-background`
+    store.set(initializeSessionsAtom, [...ids.map(id => store.get(sessionAtomFamily(id))!), makeSession({ id: background, messages: [msg('told', 'assistant')] })])
+    expect(store.set(letGoOfMessagesAtom)).toEqual([background])
+  })
+
+  it('leave what the list shows of the chat as it was', async () => {
+    const { store, ids } = await afterLookingAt(CHATS_KEPT_READY + 6)
+    const first = ids[0]!
+    // More came while the chat was open than the server had counted when the list was read
+    store.set(updateSessionAtom, first, session => session && { ...session, messages: [...session.messages, msg('more'), { ...msg('end', 'assistant'), isIntermediate: false }] })
+    const before = extractSessionMeta(store.get(sessionAtomFamily(first))!)
+    const inList = store.get(sessionMetaMapAtom)
+    expect(before.messageCount).toBe(4)
+    expect(store.set(letGoOfMessagesAtom)).toContain(first)
+    expect(extractSessionMeta(store.get(sessionAtomFamily(first))!)).toEqual(before)
+    expect(store.get(sessionMetaMapAtom)).toBe(inList)
+  })
+
+  it('a chat that is deleted is forgotten', async () => {
+    const { store, ids } = await afterLookingAt(CHATS_KEPT_READY + 6)
+    store.set(removeSessionAtom, ids[0]!)
+    expect(store.set(letGoOfMessagesAtom)).not.toContain(ids[0])
   })
 })

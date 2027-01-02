@@ -99,6 +99,8 @@ export interface LLMQueryResult {
   model?: string;
   inputTokens?: number;
   outputTokens?: number;
+  /** What came from the provider's cache, and went into it, beside `inputTokens` */
+  cached?: { read: number; write: number };
   /** Cost of the call in USD, when the backend reports it */
   costUsd?: number;
   /** Non-fatal warning attached to a partially-successful result (e.g. SDK stopped at max_turns). */

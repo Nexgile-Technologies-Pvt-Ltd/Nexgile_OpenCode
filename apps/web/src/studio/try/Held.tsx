@@ -33,12 +33,12 @@ export function Held({ sentences }: { sentences: TrySentences }) {
   const { t } = useTranslation()
   const id = useId()
   const { claims, held, became, asks } = sentences
-  const count = isAboutAsks(sentences) ? { held: asks?.answered ?? 0, claims: asks?.asked ?? 0 } : { held, claims }
+  const found = isAboutAsks(sentences) ? { held: asks?.answered ?? 0, claims: asks?.asked ?? 0 } : { held, claims }
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1.5" data-try-sentences={became}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <p id={id} className="text-label-sm font-medium text-secondary">{titleOf(t, sentences)}</p>
-        {count.claims > 0 && <SentencesCount {...count} isGood={isGoodTry(sentences)} />}
+        {found.claims > 0 && <SentencesCount {...found} isGood={isGoodTry(sentences)} />}
       </div>
       <Lines sentences={sentences} />
     </section>

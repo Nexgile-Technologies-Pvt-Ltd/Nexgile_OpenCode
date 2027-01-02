@@ -1,7 +1,7 @@
-/** The rest of what a version can say (SAF-1): what happens with keys, with hidden orders, and when a check does not answer. */
+/** The rest of what a version can say (SAF-1): what happens with keys, with hidden orders, when a check does not answer, and with a file for somebody outside. */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CONTENT_PLACES, CONTENT_SHAPES, MARK_RULES, type MarkRule, ORDER_MARKS, OUTSIDE_FAILS, type OutsideFails, KINDS_FOR_PEOPLE } from '@nexgile/agent-spec/content'
+import { CONTENT_PLACES, CONTENT_SHAPES, FILE_EXTRA_RULES, FILE_EXTRAS, type FileExtraRule, MARK_RULES, type MarkRule, ORDER_MARKS, OUTSIDE_FAILS, type OutsideFails, KINDS_FOR_PEOPLE } from '@nexgile/agent-spec/content'
 import { SecondaryButton } from '../../pages/page-parts'
 import { Card, type CardProps, ChangeDialog, Choice, Fact, SMALL_BUTTON } from './parts'
 import { KindsDialog } from './PersonalData'
@@ -23,6 +23,7 @@ export function Others({ rules, edit }: CardProps) {
   const shown = rules.content?.shownToPeople ?? []
   const marks = rules.content?.marks ?? {}
   const outside = rules.content?.outsideCheckFails
+  const files = rules.content?.filesToOutside ?? {}
   const areas = t('studio.contentRules.areasDecide')
   return (
     <Card title={t('studio.contentRules.others.title')} name="others">
@@ -52,6 +53,18 @@ export function Others({ rules, edit }: CardProps) {
             onChange={(rule) => edit.choose((now) => withContent(now, { outsideCheckFails: rule === 'areas' ? undefined : rule }))} className="max-w-xl"
           />
         ) : <Fact name="outside" label={t('studio.contentRules.outside.label')}>{outside ? t(`studio.contentRules.outside.${outside}`) : areas}</Fact>}
+      </div>
+      <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-3" data-rules-files="">
+        <h3 className="text-label-sm font-medium">{t('studio.contentRules.filesOutside.title')}</h3>
+        <p className="text-label-sm text-secondary">{t('studio.contentRules.filesOutside.about')}</p>
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+          {FILE_EXTRAS.map((what) => (edit ? (
+            <Choice<Decided<FileExtraRule>>
+              key={what} name={`file-${what}`} label={t(`studio.contentRules.filesOutside.${what}`)} className="justify-between" value={files[what] ?? 'areas'} options={[['areas', areas] as const, ...FILE_EXTRA_RULES.map((rule) => [rule, t(`studio.contentRules.filesOutside.then.${rule}`)] as const)]}
+              onChange={(rule) => edit.choose((now) => withContent(now, { filesToOutside: withField(now.content?.filesToOutside, what, rule === 'areas' ? undefined : rule) }))}
+            />
+          ) : <Fact key={what} name={`file-${what}`} label={t(`studio.contentRules.filesOutside.${what}`)}>{files[what] ? t(`studio.contentRules.filesOutside.then.${files[what]}`) : areas}</Fact>))}
+        </div>
       </div>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t border-border pt-3" data-rules-shown={shown.length}>
         <div className="min-w-0 flex-1 basis-56 text-label-sm">

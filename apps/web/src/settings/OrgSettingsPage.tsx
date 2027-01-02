@@ -165,7 +165,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
           {isListWaiting && <div className="-mb-4" data-answer-waits="" />}
           {groups.map(group => (
             <div key={group.id} className="flex flex-col gap-1" data-settings-group={group.id}>
-              <p id={`${id}-${group.id}`} className="px-3 text-label-sm font-medium text-tertiary">{t(group.titleKey)}</p>
+              <p id={`${id}-${group.id}`} className="sidebar-group-label px-3">{t(group.titleKey)}</p>
               <ul aria-labelledby={`${id}-${group.id}`} className="flex flex-col gap-0.5">
                 {group.pages.map(page => (
                   <li key={page.id}>
@@ -179,7 +179,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
                         event.preventDefault()
                         go(page.id)
                       }}
-                      className={`flex items-center gap-3 rounded-md px-3 py-1.5 text-label no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${page.id === navId ? 'bg-accent-tint font-semibold text-accent' : 'text-secondary hover:bg-fill-hover hover:text-foreground'}`}
+                      className={`sidebar-entry flex items-center gap-2.5 rounded-md px-3 py-1.5 text-label no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${page.id === navId ? 'bg-accent-tint font-semibold text-accent' : 'text-secondary hover:bg-fill-hover hover:text-foreground'}`}
                     >
                       <PageIcon id={page.id} />
                       {t(page.titleKey)}

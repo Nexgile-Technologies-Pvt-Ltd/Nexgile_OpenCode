@@ -239,6 +239,18 @@ const MONTH: Record<AlertKind, Month> = {
     ],
     told: [[{ what: 'may_have_come' }, '4 10:00', '4 16:00'], [{ what: 'noted', request: '1' }, '10 23:00', '21 09:00']],
   },
+  promise_due: {
+    when: { days: 1 },
+    does: [
+      // two of one day are one message: it is over when the last one is kept
+      ['7 10:00', (at) => w.promised(PROMISES[0], '2026-12-10', at)], ['7 11:00', (at) => w.promised(PROMISES[1], '2026-12-10', at)], ['9 12:00', (at) => w.keptPromise(PROMISES[0], at)], ['11 08:00', (at) => w.keptPromise(PROMISES[1], at)],
+      // somebody has it before its day comes near
+      ['7 12:00', (at) => w.promised(PROMISES[2], '2026-12-16', at)], ['8 12:00', (at) => w.keptPromise(PROMISES[2], at)],
+      // nobody ever does it: after two weeks it stands on its page alone
+      ['12 09:00', (at) => w.promised(PROMISES[3], '2026-12-13', at)],
+    ],
+    told: [[{ due: '2026-12-10' }, '8 23:00', '11 08:00'], [{ due: '2026-12-13' }, '12 09:00', '27 23:00']],
+  },
   danger_reported: {
     when: {},
     // each letter by itself, until somebody looks after it
@@ -276,6 +288,7 @@ let late = ''
 
 /** The requests of `request_due`, by their numbers. */
 const requests: { slow?: number; soon?: number } = {}
+const PROMISES = ['5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0011', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0012', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0013', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0014'] as const
 const ASKS = ['5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0001', '5f0e8a52-1c1c-4b0e-9a51-0c4d5b0a0002'] as const
 
 test('each kind comes when it should, and not when it should not', async () => {

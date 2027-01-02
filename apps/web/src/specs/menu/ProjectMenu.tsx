@@ -172,7 +172,7 @@ function MenuBody({ org, project, current, places, counts, userId, firstSteps, o
         </ul>
         {menuGroups(places, pins.shown, lastTool, seesFew).map(group => (
           <section key={group.id} data-menu-group={group.id}>
-            <h2>{t(group.name)}</h2>
+            <h2 className="sidebar-group-label">{t(group.name)}</h2>
             <ul>{group.places.map(place => row(place))}</ul>
           </section>
         ))}
@@ -271,7 +271,7 @@ function Counter({ of, counts }: { of: PlaceCounter; counts: ProjectMenuCounts |
 
 function Row({ href, icon: Icon, name, id, isCurrent, onFollow, children }: { href: string; icon: LucideIcon; name: string; id: string; isCurrent: boolean; onFollow?: (() => void) | undefined; children?: ReactNode }) {
   return (
-    <ShellLink href={href} className="project-menu-row" aria-current={isCurrent ? 'page' : undefined} data-place={id} data-tip={name} onClick={onFollow}>
+    <ShellLink href={href} className="project-menu-row sidebar-entry" aria-current={isCurrent ? 'page' : undefined} data-place={id} data-tip={name} onClick={onFollow}>
       <Icon aria-hidden="true" />
       <span className="project-menu-name">{name}</span>
       {children}

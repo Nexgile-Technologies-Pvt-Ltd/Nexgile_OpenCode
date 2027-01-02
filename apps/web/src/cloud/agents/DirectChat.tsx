@@ -40,7 +40,7 @@ import { takeFocus } from './take-focus'
 import { workspacesStoreFor } from './workspaces-store'
 import { CodePicker } from './CodePicker'
 import { ChatSetForYou } from './ChatSetForYou'
-import { NoModelNote, useMissingModel } from './NoModelNote'
+import { MODEL_CONNECT_ACTION, NoModelNote, useMissingModel } from './NoModelNote'
 import { DirectChatHeader } from './DirectChatHeader'
 import { useTalkSwitch } from '../../talk/host'
 import type { Props } from './DirectChatMenu'
@@ -362,7 +362,11 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
       <div className="relative mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-1 pt-3 sm:px-6">
         {storageFailed && <p className="mb-2 text-label-sm text-secondary">{t('cloud.cowork.direct.temporary')}</p>}
         {inWorkspace && !thread && !busy && !error && <div className="mb-3" data-answers-in-workspace=""><Notice tone="info">{t('cloud.cowork.direct.workspaceNote')}</Notice></div>}
-        {missing && !error && <NoModelNote orgSlug={slug} mayConnect={mayConnect} helper={missing.helper} onConnect={missing.isFirst ? connectHere : undefined} />}
+        {missing && !error && (
+          <div className="mb-3">
+            <NoModelNote orgSlug={slug} mayConnect={mayConnect} helper={missing.helper} onConnect={missing.isFirst ? connectHere : undefined} />
+          </div>
+        )}
         {connecting && <connecting.Form key={connecting.at} orgId={orgId} slug={slug} from={connecting.from} onConnected={onConnected} />}
         {lost.length > 0 && !busy && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-sunken px-3 py-2 text-label-sm" data-chat-lost="">
           <p role="status">{t('specs.start.documents.lost', { count: lost.length, names: lost.join(', ') })}</p>
@@ -374,8 +378,8 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
           <p role="alert">{t(error.key, error.values)}{error.contact && ` ${t('chat.hidden.whomToAsk', { contact: error.contact })}`}</p>
           {error.usageLink && <a className="text-accent underline" href={usagePath(slug)}>{t('cloud.start.usage')}</a>}
           {invalidModel && mayConnect && (missing?.isFirst
-            ? <button type="button" onClick={event => connectHere(event.currentTarget)} className="px-2 font-medium text-accent underline" data-no-model-connect="">{t('cloud.start.noModel.connect')}</button>
-            : <ShellLink href={settingsPath(slug, 'ai')} className="text-accent underline">{t(error.key === 'cloud.cowork.direct.credentials' ? 'cloud.cowork.direct.settingsAI' : 'cloud.start.noModel.connect')}</ShellLink>)}
+            ? <button type="button" onClick={event => connectHere(event.currentTarget)} className={MODEL_CONNECT_ACTION} data-no-model-connect="">{t('cloud.start.noModel.connect')}</button>
+            : <ShellLink href={settingsPath(slug, 'ai')} className={MODEL_CONNECT_ACTION}>{t(error.key === 'cloud.cowork.direct.credentials' ? 'cloud.cowork.direct.settingsAI' : 'cloud.start.noModel.connect')}</ShellLink>)}
           {error.key === ANSWERS_IN_WORKSPACE ? <button type="button" onClick={() => run(draft)} className="px-2 font-medium text-accent">{t('cloud.cowork.direct.workspaceStart')}</button>
             : draft.text.trim() && !invalidModel && !error.isFinal && <button type="button" onClick={() => retryExecution ? run(draft, offer?.question === draft.text ? offer : undefined) : void book.ask()} className="px-2 font-medium text-accent">{t('common.retry')}</button>}
         </div>}

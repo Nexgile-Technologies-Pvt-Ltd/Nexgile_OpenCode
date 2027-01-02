@@ -66,6 +66,7 @@ import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepPrompt, StepTool } from './types.ts'
 import type { StepData, StepTemplate } from './write-step.ts'
+import type { PromisedInWork } from '../promises/told.ts'
 import { repositoriesOfWork, type RepositoryOfWork } from '../workbenches/work.ts'
 
 /** What counts when the agent's file says nothing. The descriptions in `agents.ts` of the package format name the same numbers. */
@@ -117,6 +118,8 @@ export interface AgentRequestInput {
   fitRules?: FitRules | null
   /** `AgentStepRequest.ownData`. Not for helpers: they answer an agent. */
   ownData?: readonly OwnDataAsk[]
+  /** `AgentStepRequest.promised`. Not for helpers. */
+  promised?: PromisedInWork
   /** `AgentStepRequest.danger`. Not for helpers. */
   danger?: readonly Danger[]
 }
@@ -162,6 +165,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     ...(input.person && { person: input.person }),
     ...(input.fitRules && { fit: input.fitRules }),
     ...(input.ownData && { ownData: input.ownData }),
+    ...(input.promised && { promised: input.promised }),
     ...(input.danger && { danger: input.danger }),
     input: input.input,
     about,
@@ -209,7 +213,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ helper, ref }) => helper.package === undefined
-            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, ownData: undefined, danger: undefined, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
+            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, fitRules: null, ownData: undefined, promised: undefined, danger: undefined, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
             : otherHelperOf(helper, names.get(ref)!)),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },

@@ -39,6 +39,8 @@ export interface Converted {
   notes: ReadingNote[]
   pictures: FilePicture[]
   holds?: Holds
+  /** Of the hidden sheets, those that hide nothing (`ReadPart.seenAnyway`). */
+  seenAnyway?: string[]
   /** The text with what `markdown` leaves out (the addresses in an email), for the personal data finder only: it is neither stored nor shown. */
   whole?: string
 }

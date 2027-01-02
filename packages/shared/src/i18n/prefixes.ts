@@ -945,6 +945,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.beginning.of.*': 'apps/web/src/studio/content-rules/BeginWith.tsx',
   'studio.contentRules.checks.away.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.checks.found.*': 'apps/web/src/studio/content-rules/words.ts',
+  'studio.contentRules.filesOutside.*': 'apps/web/src/studio/content-rules/Others.tsx',
+  'studio.contentRules.filesOutside.then.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.fit.away.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.fit.several.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.fit.sure.*': 'apps/web/src/studio/content-rules/words.ts',

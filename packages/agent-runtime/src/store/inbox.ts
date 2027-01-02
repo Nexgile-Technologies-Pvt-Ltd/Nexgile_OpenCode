@@ -360,6 +360,11 @@ export async function putApprovalOff(tx: AreaTx, id: string, { goesAt, at }: { g
   await tellOfAsked(tx, 'approval', id)
 }
 
+/** Everybody has said yes, and it goes out later than they had said: at their time it would wake somebody. */
+export async function putGivenOff(tx: AreaTx, id: string, goesAt: Date): Promise<void> {
+  await sqlOf(tx)`update approvals set goes_at = ${goesAt} where area_id = ${tx.area} and id = ${id} and state = 'given'`
+}
+
 /** It goes out at once after all, so its yes is one without a time. */
 export async function putApprovalForward(tx: AreaTx, id: string): Promise<void> {
   await sqlOf(tx)`update approvals set goes_at = null where area_id = ${tx.area} and id = ${id} and state = 'open'`

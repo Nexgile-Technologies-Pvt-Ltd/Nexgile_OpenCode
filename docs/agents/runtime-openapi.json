@@ -178,6 +178,9 @@
       "name": "new_parts"
     },
     {
+      "name": "night_rest"
+    },
+    {
       "name": "notices"
     },
     {
@@ -218,6 +221,9 @@
     },
     {
       "name": "planned_pauses"
+    },
+    {
+      "name": "promises"
     },
     {
       "name": "proofs"
@@ -2805,6 +2811,49 @@
                             "most",
                             "over",
                             "except"
+                          ]
+                        },
+                        "filesToOutside": {
+                          "type": "object",
+                          "properties": {
+                            "open_changes": {
+                              "type": "string",
+                              "enum": [
+                                "note",
+                                "approval",
+                                "refuse"
+                              ]
+                            },
+                            "comments": {
+                              "type": "string",
+                              "enum": [
+                                "note",
+                                "approval",
+                                "refuse"
+                              ]
+                            },
+                            "hidden": {
+                              "type": "string",
+                              "enum": [
+                                "note",
+                                "approval",
+                                "refuse"
+                              ]
+                            },
+                            "speaker_notes": {
+                              "type": "string",
+                              "enum": [
+                                "note",
+                                "approval",
+                                "refuse"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "open_changes",
+                            "comments",
+                            "hidden",
+                            "speaker_notes"
                           ]
                         },
                         "onlyTopics": {
@@ -5488,6 +5537,7 @@
                         "whatWasDone",
                         "everyQuestion",
                         "messagesToOne",
+                        "filesToOutside",
                         "onlyTopics",
                         "sense",
                         "severity",
@@ -39300,6 +39350,7 @@
                           "queue_long",
                           "ends_soon",
                           "request_due",
+                          "promise_due",
                           "danger_reported",
                           "action_unknown",
                           "tries_over",
@@ -92215,6 +92266,795 @@
           },
           "409": {
             "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/promises": {
+      "get": {
+        "tags": [
+          "promises"
+        ],
+        "operationId": "promises.list",
+        "summary": "What agents have promised by a day, in letters and answers: \"A colleague will call you on Friday\". `nobody`: nothing was done since in the same case. `held`: a run of the case is open, or something was done. `over`: a person has decided. The nearest day first, 50 at a time.",
+        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "list",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "nobody",
+              "type": "string",
+              "enum": [
+                "nobody",
+                "held",
+                "over"
+              ]
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "promises": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "what": {
+                            "type": "string",
+                            "enum": [
+                              "answer",
+                              "money",
+                              "send",
+                              "do"
+                            ]
+                          },
+                          "sentence": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "words": {
+                            "type": "string",
+                            "enum": [
+                              "shown",
+                              "hidden",
+                              "others_data"
+                            ]
+                          },
+                          "person": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "due": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "saysDay": {
+                            "type": "boolean"
+                          },
+                          "isLate": {
+                            "type": "boolean"
+                          },
+                          "madeAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "action": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "run": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "package": {
+                                "type": "string"
+                              },
+                              "workflow": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "package",
+                              "workflow"
+                            ]
+                          },
+                          "done": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "run": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "action",
+                              "run",
+                              "at"
+                            ]
+                          },
+                          "openRun": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "open",
+                              "kept",
+                              "none",
+                              "elsewhere"
+                            ]
+                          },
+                          "decidedBy": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
+                          "decidedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "what",
+                          "sentence",
+                          "words",
+                          "person",
+                          "due",
+                          "saysDay",
+                          "isLate",
+                          "madeAt",
+                          "action",
+                          "run",
+                          "done",
+                          "openRun",
+                          "state",
+                          "decidedBy",
+                          "decidedAt"
+                        ]
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "nobody": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "late": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "today": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    }
+                  },
+                  "required": [
+                    "promises",
+                    "next",
+                    "nobody",
+                    "late",
+                    "today"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "auditor"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/promises/{promise}": {
+      "get": {
+        "tags": [
+          "promises"
+        ],
+        "operationId": "promises.get",
+        "summary": "One of these promises.",
+        "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "promise",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "what": {
+                      "type": "string",
+                      "enum": [
+                        "answer",
+                        "money",
+                        "send",
+                        "do"
+                      ]
+                    },
+                    "sentence": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "words": {
+                      "type": "string",
+                      "enum": [
+                        "shown",
+                        "hidden",
+                        "others_data"
+                      ]
+                    },
+                    "person": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
+                    "due": {
+                      "type": "string",
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "saysDay": {
+                      "type": "boolean"
+                    },
+                    "isLate": {
+                      "type": "boolean"
+                    },
+                    "madeAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "action": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "run": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "package": {
+                          "type": "string"
+                        },
+                        "workflow": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "package",
+                        "workflow"
+                      ]
+                    },
+                    "done": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "action": {
+                          "type": "string"
+                        },
+                        "run": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "action",
+                        "run",
+                        "at"
+                      ]
+                    },
+                    "openRun": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "kept",
+                        "none",
+                        "elsewhere"
+                      ]
+                    },
+                    "decidedBy": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
+                    "decidedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "what",
+                    "sentence",
+                    "words",
+                    "person",
+                    "due",
+                    "saysDay",
+                    "isLate",
+                    "madeAt",
+                    "action",
+                    "run",
+                    "done",
+                    "openRun",
+                    "state",
+                    "decidedBy",
+                    "decidedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "auditor"
+        ],
+        "x-feature": "organization_rules"
+      }
+    },
+    "/api/v1/areas/{area}/promises/{promise}/state": {
+      "put": {
+        "tags": [
+          "promises"
+        ],
+        "operationId": "promises.decide",
+        "summary": "Says that it is kept (`kept`), that it promises nothing (`none`), or that another system sees to all of its kind from this workflow (`elsewhere`): then no more of them are noted. `open` takes that back. The record gets the kind and the day, and not the sentence.",
+        "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "promise",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "kept",
+                      "none",
+                      "elsewhere"
+                    ]
+                  }
+                },
+                "required": [
+                  "state"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
             "content": {
               "application/json": {
                 "schema": {
@@ -229637,6 +230477,446 @@
         "x-feature": "flows"
       }
     },
+    "/api/v1/areas/{area}/night-rest": {
+      "get": {
+        "tags": [
+          "night_rest"
+        ],
+        "operationId": "night_rest.get",
+        "summary": "From when until when agents of the area may make a telephone ring, by the clock where the telephone is. What is ready at another hour waits until then. An administrator says it with the setting `nightRest`",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"flows\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "hours": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "freeDays": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "mon",
+                          "tue",
+                          "wed",
+                          "thu",
+                          "fri",
+                          "sat",
+                          "sun",
+                          "holidays"
+                        ]
+                      }
+                    },
+                    "emails": {
+                      "type": "boolean"
+                    },
+                    "always": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "counts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "numbers": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "holidays": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "place": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "en",
+                        "de",
+                        "place"
+                      ]
+                    },
+                    "actions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "packageTitle": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "reaches": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "phone",
+                              "chat",
+                              "maybe",
+                              "email",
+                              null
+                            ]
+                          },
+                          "isAtAnyHour": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "packageTitle",
+                          "action",
+                          "title",
+                          "reaches",
+                          "isAtAnyHour"
+                        ]
+                      }
+                    },
+                    "waiting": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "next"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "hours",
+                    "freeDays",
+                    "emails",
+                    "always",
+                    "counts",
+                    "numbers",
+                    "timeZone",
+                    "holidays",
+                    "actions",
+                    "waiting"
+                  ]
+                },
+                "example": {
+                  "hours": "08:00-20:00",
+                  "freeDays": [
+                    "sun",
+                    "holidays"
+                  ],
+                  "emails": false,
+                  "always": [
+                    "sign-in-codes"
+                  ],
+                  "counts": [],
+                  "numbers": 1,
+                  "timeZone": "Europe/Berlin",
+                  "holidays": {
+                    "place": "de-be",
+                    "en": "Germany, Berlin",
+                    "de": "Deutschland, Berlin"
+                  },
+                  "actions": [
+                    {
+                      "package": "dunning",
+                      "packageTitle": "Reminders",
+                      "action": "send-text",
+                      "title": "Send a text message",
+                      "reaches": "phone",
+                      "isAtAnyHour": false
+                    }
+                  ],
+                  "waiting": {
+                    "count": 3,
+                    "next": "2027-01-04T07:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "flows"
+      }
+    },
+    "/api/v1/areas/{area}/runs/{run}/let-out": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "runs.let_out",
+        "summary": "What this run has ready for the morning goes out now, because it cannot wait. Everything else is looked at as always. The name and the reason stand in the record of the run.",
+        "description": "Needs the role operator or administrator in the area. Not with an access key. Only where the area has the part \"flows\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "step",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "administrator"
+        ],
+        "x-feature": "flows"
+      }
+    },
     "/api/v1/areas/{area}/my-tours": {
       "get": {
         "tags": [
@@ -253644,6 +254924,48 @@
                               ]
                             }
                           },
+                          "beside": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "what": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open_changes",
+                                    "comments",
+                                    "hidden_sheets",
+                                    "hidden_cells",
+                                    "hidden_slides",
+                                    "hidden_text",
+                                    "speaker_notes"
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "names": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "inside": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "what",
+                                "count",
+                                "names",
+                                "inside"
+                              ]
+                            }
+                          },
                           "isUnread": {
                             "type": "boolean"
                           }
@@ -253652,6 +254974,7 @@
                           "id",
                           "name",
                           "found",
+                          "beside",
                           "isUnread"
                         ]
                       }
@@ -254102,6 +255425,48 @@
                         null
                       ]
                     },
+                    "notNow": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "until": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "because": {
+                          "type": "string",
+                          "enum": [
+                            "early",
+                            "late",
+                            "day",
+                            "holiday"
+                          ]
+                        },
+                        "zone": {
+                          "type": "string"
+                        },
+                        "zones": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "reaches": {
+                          "type": "string",
+                          "enum": [
+                            "phone",
+                            "email"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "until",
+                        "because",
+                        "zone",
+                        "zones",
+                        "reaches"
+                      ]
+                    },
                     "twoWays": {
                       "type": "array",
                       "items": {
@@ -254548,7 +255913,8 @@
                               "nowhere",
                               "salutation",
                               "sum",
-                              "weekday"
+                              "weekday",
+                              "of_another"
                             ]
                           },
                           "written": {
@@ -254575,6 +255941,60 @@
                           "is"
                         ]
                       }
+                    },
+                    "papers": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "file": {
+                          "type": "string"
+                        },
+                        "documents": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "isMixed": {
+                          "type": "boolean"
+                        },
+                        "parts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "from": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "to": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "required": [
+                              "from",
+                              "to",
+                              "fields"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "file",
+                        "documents",
+                        "isMixed",
+                        "parts"
+                      ]
                     },
                     "danger": {
                       "type": "array",
@@ -255910,10 +257330,12 @@
                     "handedOverBy",
                     "farAbove",
                     "mailSender",
+                    "notNow",
                     "twoWays",
                     "cameAgain",
                     "oneOf",
                     "unfinished",
+                    "papers",
                     "danger",
                     "answered",
                     "isAnswer",
@@ -258639,6 +260061,48 @@
                                   ]
                                 }
                               },
+                              "beside": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "enum": [
+                                        "open_changes",
+                                        "comments",
+                                        "hidden_sheets",
+                                        "hidden_cells",
+                                        "hidden_slides",
+                                        "hidden_text",
+                                        "speaker_notes"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    },
+                                    "names": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "inside": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "count",
+                                    "names",
+                                    "inside"
+                                  ]
+                                }
+                              },
                               "isUnread": {
                                 "type": "boolean"
                               }
@@ -258647,6 +260111,7 @@
                               "id",
                               "name",
                               "found",
+                              "beside",
                               "isUnread"
                             ]
                           }
@@ -259097,6 +260562,48 @@
                             null
                           ]
                         },
+                        "notNow": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "until": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "because": {
+                              "type": "string",
+                              "enum": [
+                                "early",
+                                "late",
+                                "day",
+                                "holiday"
+                              ]
+                            },
+                            "zone": {
+                              "type": "string"
+                            },
+                            "zones": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "reaches": {
+                              "type": "string",
+                              "enum": [
+                                "phone",
+                                "email"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "until",
+                            "because",
+                            "zone",
+                            "zones",
+                            "reaches"
+                          ]
+                        },
                         "twoWays": {
                           "type": "array",
                           "items": {
@@ -259543,7 +261050,8 @@
                                   "nowhere",
                                   "salutation",
                                   "sum",
-                                  "weekday"
+                                  "weekday",
+                                  "of_another"
                                 ]
                               },
                               "written": {
@@ -259570,6 +261078,60 @@
                               "is"
                             ]
                           }
+                        },
+                        "papers": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "file": {
+                              "type": "string"
+                            },
+                            "documents": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isMixed": {
+                              "type": "boolean"
+                            },
+                            "parts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "to": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "fields": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "to",
+                                  "fields"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "file",
+                            "documents",
+                            "isMixed",
+                            "parts"
+                          ]
                         },
                         "danger": {
                           "type": "array",
@@ -260905,10 +262467,12 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "notNow",
                         "twoWays",
                         "cameAgain",
                         "oneOf",
                         "unfinished",
+                        "papers",
                         "danger",
                         "answered",
                         "isAnswer",
@@ -262647,6 +264211,48 @@
                                   ]
                                 }
                               },
+                              "beside": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "enum": [
+                                        "open_changes",
+                                        "comments",
+                                        "hidden_sheets",
+                                        "hidden_cells",
+                                        "hidden_slides",
+                                        "hidden_text",
+                                        "speaker_notes"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    },
+                                    "names": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "inside": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "count",
+                                    "names",
+                                    "inside"
+                                  ]
+                                }
+                              },
                               "isUnread": {
                                 "type": "boolean"
                               }
@@ -262655,6 +264261,7 @@
                               "id",
                               "name",
                               "found",
+                              "beside",
                               "isUnread"
                             ]
                           }
@@ -263105,6 +264712,48 @@
                             null
                           ]
                         },
+                        "notNow": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "until": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "because": {
+                              "type": "string",
+                              "enum": [
+                                "early",
+                                "late",
+                                "day",
+                                "holiday"
+                              ]
+                            },
+                            "zone": {
+                              "type": "string"
+                            },
+                            "zones": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "reaches": {
+                              "type": "string",
+                              "enum": [
+                                "phone",
+                                "email"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "until",
+                            "because",
+                            "zone",
+                            "zones",
+                            "reaches"
+                          ]
+                        },
                         "twoWays": {
                           "type": "array",
                           "items": {
@@ -263551,7 +265200,8 @@
                                   "nowhere",
                                   "salutation",
                                   "sum",
-                                  "weekday"
+                                  "weekday",
+                                  "of_another"
                                 ]
                               },
                               "written": {
@@ -263578,6 +265228,60 @@
                               "is"
                             ]
                           }
+                        },
+                        "papers": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "file": {
+                              "type": "string"
+                            },
+                            "documents": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isMixed": {
+                              "type": "boolean"
+                            },
+                            "parts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "to": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "fields": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "to",
+                                  "fields"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "file",
+                            "documents",
+                            "isMixed",
+                            "parts"
+                          ]
                         },
                         "danger": {
                           "type": "array",
@@ -264913,10 +266617,12 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "notNow",
                         "twoWays",
                         "cameAgain",
                         "oneOf",
                         "unfinished",
+                        "papers",
                         "danger",
                         "answered",
                         "isAnswer",
@@ -266636,6 +268342,48 @@
                                   ]
                                 }
                               },
+                              "beside": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "enum": [
+                                        "open_changes",
+                                        "comments",
+                                        "hidden_sheets",
+                                        "hidden_cells",
+                                        "hidden_slides",
+                                        "hidden_text",
+                                        "speaker_notes"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    },
+                                    "names": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "inside": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "count",
+                                    "names",
+                                    "inside"
+                                  ]
+                                }
+                              },
                               "isUnread": {
                                 "type": "boolean"
                               }
@@ -266644,6 +268392,7 @@
                               "id",
                               "name",
                               "found",
+                              "beside",
                               "isUnread"
                             ]
                           }
@@ -267094,6 +268843,48 @@
                             null
                           ]
                         },
+                        "notNow": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "until": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "because": {
+                              "type": "string",
+                              "enum": [
+                                "early",
+                                "late",
+                                "day",
+                                "holiday"
+                              ]
+                            },
+                            "zone": {
+                              "type": "string"
+                            },
+                            "zones": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "reaches": {
+                              "type": "string",
+                              "enum": [
+                                "phone",
+                                "email"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "until",
+                            "because",
+                            "zone",
+                            "zones",
+                            "reaches"
+                          ]
+                        },
                         "twoWays": {
                           "type": "array",
                           "items": {
@@ -267540,7 +269331,8 @@
                                   "nowhere",
                                   "salutation",
                                   "sum",
-                                  "weekday"
+                                  "weekday",
+                                  "of_another"
                                 ]
                               },
                               "written": {
@@ -267567,6 +269359,60 @@
                               "is"
                             ]
                           }
+                        },
+                        "papers": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "file": {
+                              "type": "string"
+                            },
+                            "documents": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isMixed": {
+                              "type": "boolean"
+                            },
+                            "parts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "to": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "fields": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "to",
+                                  "fields"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "file",
+                            "documents",
+                            "isMixed",
+                            "parts"
+                          ]
                         },
                         "danger": {
                           "type": "array",
@@ -268902,10 +270748,12 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "notNow",
                         "twoWays",
                         "cameAgain",
                         "oneOf",
                         "unfinished",
+                        "papers",
                         "danger",
                         "answered",
                         "isAnswer",

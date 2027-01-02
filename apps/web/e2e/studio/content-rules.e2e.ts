@@ -210,6 +210,10 @@ test('from an empty page to a version that works in a Runtime, and back again in
   await expect(choice(page, 'what-was-asked')).toHaveValue('agents')
   await choice(page, 'what-was-asked').selectOption('try_again')
   await choice(page, 'outside').selectOption('refuse')
+  // A file goes to somebody outside, and something is in it that stands on none of its pages
+  await expect(choice(page, 'file-open_changes')).toHaveValue('areas')
+  await choice(page, 'file-open_changes').selectOption('refuse')
+  await choice(page, 'file-comments').selectOption('approval')
   // Where agents remember: the choice begins with every service, and without the last one it is nowhere outside
   await expect(choice(page, 'memory')).toHaveValue('areas')
   await choice(page, 'memory').selectOption('some')
@@ -233,7 +237,7 @@ test('from an empty page to a version that works in a Runtime, and back again in
   expect(written).toMatchObject({
     content: {
       places: { to_model: { name: 'hide', iban: 'hide' }, to_system: { birth_date: 'refuse' } }, harm: { tell: ['approver'], says: { refused: { en: 'We cannot take this text in. Ask the works council.' } } }, topics: [{ name: 'Prices', places: ['input', 'from_outside', 'to_model', 'to_system'] }], marks: { invisible_characters: 'approval' },
-      own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'say_so' }, everyQuestion: { below: 'try_again' }, messagesToOne: { most: 5, over: 'refuse', except: ['example.com', '+49 30 1234567'] },
+      own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', filesToOutside: { open_changes: 'refuse', comments: 'approval' }, sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'say_so' }, everyQuestion: { below: 'try_again' }, messagesToOne: { most: 5, over: 'refuse', except: ['example.com', '+49 30 1234567'] },
     },
     checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] }, memory: { services: ['agentcore', 'vertex'] }, outside: { places: ['e2b'] },
   })

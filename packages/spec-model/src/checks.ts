@@ -258,7 +258,7 @@ const SEVERITY_ORDER: Record<SpecCheckSeverity, number> = { error: 0, warning: 1
 function bugfixSectionLine(markdown: string, section: BugfixSectionId): number {
   const lines = markdown.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    const heading = /^#{2}\s+(.+?)\s*$/.exec(lines[i]!);
+    const heading = /^##\s(.*)$/s.exec(lines[i]!);
     if (heading && bugfixSectionOfHeading(heading[1]!.trim()) === section) return i + 1;
   }
   return 1;

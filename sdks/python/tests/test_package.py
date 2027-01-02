@@ -1437,5 +1437,7 @@ def test_an_approval_that_asks_about_another_place_than_before() -> None:
     assert approval.anywhere("It is a fair.").value == {"to": "anywhere", "reason": "It is a fair."}
     wrong = says(lambda: approval.known_place(to="iban", whose=["x"], within="366d"))
     assert wrong == "What says where it goes is a list: to=lambda c: [c.input.iban]."
-    wrong = says(lambda: approval.known_place(to=["x"], whose=lambda c: c.input.supplierId, within="366d"))
+    wrong = says(
+        lambda: approval.known_place(to=["x"], whose=lambda c: c.input.supplierId, within="366d")  # type: ignore[arg-type,return-value]
+    )
     assert wrong.startswith("What says for whom it goes there is a list: whose=lambda c: [c.input.supplierId].")

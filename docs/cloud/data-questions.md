@@ -77,7 +77,7 @@ the chat and no answer that goes to another place.
 - **The card goes by the same rule.** Its number comes from the rows, as before. What the agent writes beside it (the unit, the period, the reasons) has no number that nobody gave, or is left out. A card of
   a number that the statement writes down itself is not made, and a second count of that kind proves nothing.
 - **The card speaks the language of its reader.** Days that the agent wrote as it asked for them (`2026-12-01 to 2026-12-31`) stand there as "December 2026" or "2026年12月". And when the map knows no currency, the name of
-  the rows is no unit: a turnover is never "2,486,077 orders". Kilograms and pieces that were added up as one quantity are said below the number, with how many rows have which unit. So are credit notes, or both sides of an account, that were added up without a minus.
+  the rows is no unit: a turnover is never "2,486,077 orders". Kilograms and pieces that were added up as one quantity are said below the number, with how many rows have which unit. So are credit notes, or both sides of an account, that were added up without a minus. And so is what one table holds several times, such as a budget beside what came, or an offer beside its invoice.
 - **The agent hears of it** with your next message, and is told beforehand to let the question work out everything that it wants to say, such as how much more it is.
 - It does not say whether the sentence around a number is right. A number of the West can stand beside the name of the North, and a number that you wrote yourself can be said again: read the card, which
   nobody but the app writes. In the other modes of a chat nothing is left out, since there an agent writes about much that no source gave.

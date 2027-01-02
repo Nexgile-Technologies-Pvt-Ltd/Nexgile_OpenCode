@@ -27,6 +27,8 @@ export interface FileOfCase {
   attached?: Array<{ name: string; base64: string }>
   /** Three pages as a PDF: the second is the picture of a delivery note with one thing of every kind on it (`testPageWithEverything`). */
   isDrawn?: true
+  /** A PDF file with these lines on its pages. */
+  lines?: string[][]
   /** What was read on each page, as `pageWith` has it. `real`: the program of the Runtime reads them, which takes a few seconds. Without it, nobody has read it. */
   pages?: string[][] | { real: number[] }
   /** What a reader found on these pages beside their words (BLD-4), or why it has found nothing. */
@@ -91,8 +93,8 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
   const { caseId } = await scopeOf(program, run, area)
   const ids: string[] = []
   const names = new Map<string, string>()
-  for (const [index, { name, base64, zip, attached, isDrawn, pages, everything = {}, read }] of files.entries()) {
-    const bytes = isDrawn ? await deliveryNote() : attached ? filledPdf([{ words: [[72, 760, 'Tender for a bridge']] }], attached.map(({ base64, ...file }) => ({ ...file, content: Buffer.from(base64, 'base64') }))) : zip ? zipFile(zip.map(({ base64, ...file }) => ({ ...file, bytes: Buffer.from(base64, 'base64') }))) : base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
+  for (const [index, { name, base64, zip, attached, isDrawn, lines, pages, everything = {}, read }] of files.entries()) {
+    const bytes = isDrawn ? await deliveryNote() : lines ? pdfFile(lines.map((page) => ({ lines: page }))) : attached ? filledPdf([{ words: [[72, 760, 'Tender for a bridge']] }], attached.map(({ base64, ...file }) => ({ ...file, content: Buffer.from(base64, 'base64') }))) : zip ? zipFile(zip.map(({ base64, ...file }) => ({ ...file, bytes: Buffer.from(base64, 'base64') }))) : base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
     const file = await handIn(program, name, bytes, { id: startedBy.id, headers: {} }, true, area)
     await program.runtime.store.inArea(area, (tx) => giveFilesToRun(tx, [{ id: file.id, field: `papers.${index + 1}` }], { runId: run, caseId }), 'test')
     ids.push(file.id)

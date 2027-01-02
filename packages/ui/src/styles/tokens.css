@@ -113,7 +113,7 @@
   --font-default: var(--font-sans);
 
   /* 4b ── sizes (radii live in @theme below) */
-  --h-control-sm: 24px; --h-control: 28px; --h-control-lg: 32px; --h-control-xl: 40px;
+  --h-control-sm: 1.5rem; --h-control: 1.75rem; --h-control-lg: 2rem; --h-control-xl: 2.5rem;
   --row-sidebar: 28px; --row-menu: 32px; --row-list: 36px; --row-list-2: 54px; --row-touch: 44px;
   /* Layout grid: every panel has ONE content edge. Titles, row glyphs, group chevrons and sidebar
      sections sit on the gutter. Hover/selection fills and icon-button boxes bleed past it, so the

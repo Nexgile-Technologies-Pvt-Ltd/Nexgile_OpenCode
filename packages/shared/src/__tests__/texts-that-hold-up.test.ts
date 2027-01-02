@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { deriveSavedArtifactName } from '../artifacts/save-from-chat.ts'
 import { extractSymbols } from '../codebase-index/symbols.ts'
 import { languageByContent } from '../codebase-index/mainframe-code.ts'
-import { ownScript } from '../codebase-index/readers/exports/servicenow-records.ts'
+import { ownScript, plainText } from '../codebase-index/readers/exports/servicenow-records.ts'
 import { readNotebook } from '../codebase-index/readers/notebook.ts'
 import { switchedOff } from '../codebase-index/test-code.ts'
 import { GivenNumbers } from '../databases/given-numbers.ts'
@@ -15,6 +15,7 @@ import { compareVersionsIn, readVersionRange } from '../package-versions/index.t
 import { maskPersonalData } from '../personal-data/index.ts'
 import { maskSecretLines } from '../security-scan/fingerprint.ts'
 import { slowPlaces } from '../security-scan/survey/slow.ts'
+import { quotedCode } from '../specs/quoted-code.ts'
 import { scriptsNamedBy } from '../threads/goals.ts'
 import { followsTemplate } from '../threads/pr-template.ts'
 import { isTestCommand } from '../threads/test-output.ts'
@@ -33,6 +34,8 @@ const TEXTS: ReadonlyArray<readonly [string, () => unknown]> = [
   ['the marks above a test', () => switchedOff('a.cs', [...times(`[${'A(1), '.repeat(300)}`, 3), 'public void Adds() {', '}'], 4, 5)],
   ['a PL/I declaration', () => languageByContent('a.inc', [`DCL ${spaces(8_000)}A${spaces(8_000)}!`])],
   ['a script of ServiceNow', () => ownScript(`function${spaces(8_000)}(a) {}${spaces(8_000)}x`)],
+  ['a message of ServiceNow', () => plainText('<a '.repeat(200_000))],
+  ['the code that an answer quotes', () => quotedCode('```\n'.repeat(120_000))],
   ['a picture in an answer', () => new GivenNumbers().notGiven(`![a](${'0'.repeat(200_000)}`)],
   ['the parts of a number in an answer', () => new GivenNumbers().notGiven('1.'.repeat(70_000))],
   ['the parts of a name in an answer', () => new GivenNumbers().notGiven('1/'.repeat(70_000))],

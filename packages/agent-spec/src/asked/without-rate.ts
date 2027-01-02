@@ -6,7 +6,7 @@ import type { Expr } from '../expr/tree.ts'
 import { mapColumns, partsOf, RATE_IN_ROW } from '../meanings/index.ts'
 import type { Askable } from './askable.ts'
 import type { AskedBeside } from './asked-beside.ts'
-import type { CheckedQuestion } from './check.ts'
+import type { CheckedQuestion, CheckedTable } from './check.ts'
 import { conditionsIn } from './forgotten-codes.ts'
 import { placeOf, tablesOfSums } from './things.ts'
 import { titleOf } from './unexplained.ts'
@@ -32,17 +32,22 @@ function withoutIt([rate, ...sides]: readonly Expr[]): Expr {
   return joined('and', [...areOther, isNone])!
 }
 
+const hasNone = (expr: Expr): boolean => ratesIn(expr).length === 0
+/** The same table without the conditions behind ON that need a rate: the rows that they leave out for want of one are looked for. */
+const withoutRates = (one: CheckedTable): CheckedTable => (one.on?.only && !hasNone(one.on.only) ? { ...one, on: { ...one.on, only: joined('and', conditionsIn(one.on.only).filter(hasNone)) } } : one)
+
 /** What is to be asked beside a question, as `mayStandForNothing` has it. `sums`: the same as there. */
 export function amountsWithoutRate(question: CheckedQuestion, askable: Askable, sums: readonly CheckedQuestion[] = []): AskedBeside[] {
   const tables = question.across ? tablesOfSums(askable.tables) : askable.tables
   const seen = new Set<string>()
   return (question.across ? sums.filter(({ isFirstDay }) => !isFirstDay) : [question]).flatMap((one) => {
     const conditions = one.where === null ? [] : conditionsIn(one.where)
-    const plain = conditions.filter((each) => ratesIn(each).length === 0)
+    const plain = conditions.filter(hasNone)
+    const tablesOfAll = one.tables.map(withoutRates)
     const overRows = [...one.columns.flatMap(({ from }) => ('formula' in from ? [...partsOf(from.formula)] : []))].flatMap((part) => (part.kind === 'call' && ['sum', 'average', 'min', 'max'].includes(part.name) ? [part] : []))
     const uses = [
-      ...overRows.flatMap(({ args: [value, only] }) => ratesIn(value!).map((rate) => ({ rate, rows: [...plain, ...(only ? conditionsIn(only).filter((each) => ratesIn(each).length === 0) : [])] }))),
-      ...conditions.flatMap((each) => ratesIn(each).map((rate) => ({ rate, rows: plain }))),
+      ...overRows.flatMap(({ args: [value, only] }) => ratesIn(value!).map((rate) => ({ rate, rows: [...plain, ...(only ? conditionsIn(only).filter(hasNone) : [])] }))),
+      ...[...conditions, ...one.tables.flatMap(({ on }) => (on?.only ? [on.only] : []))].flatMap((each) => ratesIn(each).map((rate) => ({ rate, rows: plain }))),
     ]
     return uses.flatMap(({ rate, rows }): AskedBeside[] => {
       const path = pathIn(rate.args[0]!)
@@ -72,7 +77,7 @@ export function amountsWithoutRate(question: CheckedQuestion, askable: Askable, 
       }
       const alone = made([{ as: 't0', id: object, isOptional: false, on: null }], joined('and', [...rows, wanted].flatMap((each) => inTable(each) ?? [])), undefined, rows.every((each) => inTable(each) !== null) && one.tables.length === 1)
       if (one.tables.some((each) => each.once !== undefined)) return [{ ...alone, alone: null }]
-      return [{ ...made(one.tables, joined('and', [...rows, wanted]), one.chosen, true), alone: one.tables.length > 1 || one.chosen !== undefined || table.thing !== undefined ? alone : null }]
+      return [{ ...made(tablesOfAll, joined('and', [...rows, wanted]), one.chosen, true), alone: one.tables.length > 1 || one.chosen !== undefined || table.thing !== undefined ? alone : null }]
     })
   })
 }

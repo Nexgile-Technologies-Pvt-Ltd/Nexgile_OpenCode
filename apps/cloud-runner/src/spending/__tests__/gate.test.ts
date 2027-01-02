@@ -89,6 +89,18 @@ describe('a call', () => {
     expect(gate.open().measured).toBe(6 * 2_000)
   })
 
+  it('so long that it costs more is held at that, and counts at that, so a budget ends where the bill does', async () => {
+    platform = new FakePlatform(1 * USD)
+    const gate = start()
+    const price: KnownPrice = { ...PRICE, tiers: [{ inputTokensAbove: 100_000, input: 5, output: 50, cacheRead: 0.5, cacheWrite: 6.25 }] }
+    const first = await go(gate, call('a', { price, inputTokens: 120_000, outputTokens: 1_000 }))
+    expect(platform.asked[0]!.purses[0]).toMatchObject({ needMicrousd: 120_000 * 6.25 + 1_000 * 50 })
+    first.done({ input: 120_000, output: 1_000, cacheRead: 0, cacheWrite: 0 })
+    expect(gate.open().measured).toBe(650_000)
+    // at the price for a short one seven of them would have gone, for 4.55 dollars
+    expect((await gate.enter(call('a', { price, inputTokens: 120_000, outputTokens: 1_000 }))).state).toBe('ended')
+  })
+
   it('that never reached the model costs nothing, and one is over once', async () => {
     const gate = start()
     const one = await go(gate, call('a'))

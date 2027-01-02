@@ -6,7 +6,7 @@
  * Both engines report here: the Pi server with a `side_usage` message for each request, the Claude SDK with its `result`.
  */
 import { getLlmConnection } from '../config/storage.ts';
-import { modelPricesOf, priceBilledTokens } from '../config/profile-settings.ts';
+import { claudeCostFactor, modelPricesOf, priceOneRequest } from '../config/profile-settings.ts';
 
 export interface SideTokens {
   /** Without what came from the provider's cache. */
@@ -48,7 +48,7 @@ export function reportSideUsage(by: SideRequester, model: string | undefined, to
     ...(by.connectionSlug ? { connectionSlug: by.connectionSlug } : {}),
     ...(model ? { model } : {}),
     tokens,
-    costUsd: prices ? priceBilledTokens(tokens, prices) : costUsd,
+    costUsd: prices ? priceOneRequest(tokens, prices) : costUsd,
   });
 }
 
@@ -65,7 +65,7 @@ export async function* withSideUsage<M extends { type: string }>(messages: Async
         output: usage?.output_tokens ?? 0,
         cacheRead: usage?.cache_read_input_tokens ?? 0,
         cacheWrite: usage?.cache_creation_input_tokens ?? 0,
-      }, costUsd ?? 0);
+      }, (costUsd ?? 0) * claudeCostFactor(by.connectionSlug ? getLlmConnection(by.connectionSlug) : undefined));
     }
     yield message;
   }

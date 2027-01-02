@@ -109,12 +109,12 @@ export function OtherWays({ org, project, client, mayChange, open, onOpen, onNot
           icon={Link2}
           title={t('specs.feedback.connect.ways.form')}
           text={t('specs.feedback.connect.ways.formText')}
-          state={isFormOn !== null && onOff(isFormOn)}
+          state={mayChange && isFormOn !== null && onOff(isFormOn)}
           action={action('form', 'specs.feedback.connect.ways.change')}
           panel={<FeedbackFormSettings org={org} project={project} client={client} onNotAllowed={onNotAllowed} onChanged={(form) => setIsFormOn(form.enabled)} isPart />}
           isKept
         />
-        {mail?.available && <MailWay org={org} project={project} client={client} mail={mail} mayChange={mayChange} onChanged={setMail} open={open} onOpen={onOpen} />}
+        {!isOff && mail?.available && <MailWay org={org} project={project} client={client} mail={mail} mayChange={mayChange} onChanged={setMail} open={open} onOpen={onOpen} />}
       </ul>
     </Card>
   )

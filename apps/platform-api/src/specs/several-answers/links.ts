@@ -1,10 +1,11 @@
 /** NXT-2: how what several models said is put in the words of a chat: with its links, and for the agent's next answer. Pure. */
 import type { SeveralResult } from '@nexgile/spec-model/several-answers'
+import { OF_A_WORD } from '@nexgile/spec-model/word-edges'
 import type { KeptSource } from './store.ts'
 
 const KEYS = String.raw`S\d+(?:(?:\s*[,;&/]\s*|\s+(?:and|und|et)\s+)S\d+)*`
 /** A key as the prompt asks for it, in round brackets, and as a word of a sentence ("S9 says that …"): models write all three. */
-const CITED = new RegExp(String.raw`\[(${KEYS})\]|\((${KEYS})\)|(?<![\p{L}\p{N}_[\x60:/.-])(S\d+)(?![\p{L}\p{N}_\]\x60])`, 'gu')
+const CITED = new RegExp(String.raw`\[(${KEYS})\]|\((${KEYS})\)|(?<!${OF_A_WORD}|[_[\x60:/.-])(S\d+)(?!${OF_A_WORD}|[_\]\x60])`, 'gu')
 
 /** Every key in `text` as `put` writes it. A word that the question or a source has too, such as S3 for a store of files, stays where no square brackets say that it is a key. */
 function keysAs(text: string, sources: readonly KeptSource[], put: (source: KeptSource) => string, between: string, keepsRound: boolean): string {

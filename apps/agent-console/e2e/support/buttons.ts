@@ -6313,6 +6313,31 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => row().getByRole('button', { name: /^Undo/ }), shows: () => expect(row().getByRole('button', { name: /^It is none/ })).toBeVisible(), count: async () => Number((await get(`person-asks/${id}`)).state === 'open') }
     },
   },
+  'a promise of an agent that somebody has kept': {
+    route: 'promises.decide',
+    hears: /^It is kept\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('promised', { area: 'addendum', text: `We will call you tomorrow about ${unique('lamp')}.` })) as { id: string }
+      const { page, get } = await at(bench, context, 'addendum', 'promises', ['operator'])
+      const row = (): Locator => page.locator(`[data-promise="${id}"]`)
+      await settled(page)
+      return { page, button: () => row().getByRole('button', { name: /^It is kept/ }), shows: () => expect(row()).toContainText('It is kept.'), count: async () => Number((await get(`promises/${id}`)).state === 'kept') }
+    },
+  },
+  'a promise of an agent that waits for somebody after all': {
+    route: 'promises.decide',
+    hears: /^It is open again\.$/,
+    async open(bench, context) {
+      const { id } = (await bench.tell('promised', { area: 'addendum', text: `We will call you tomorrow about ${unique('lamp')}.` })) as { id: string }
+      const { page, get } = await at(bench, context, 'addendum', 'promises', ['operator'])
+      const row = (): Locator => page.locator(`[data-promise="${id}"]`)
+      await settled(page)
+      await row().getByRole('button', { name: /^It is no promise/ }).click()
+      await expect(row()).toContainText('It is no promise.')
+      await settled(page)
+      return { page, button: () => row().getByRole('button', { name: /^Undo/ }), shows: () => expect(row().getByRole('button', { name: /^It is kept/ })).toBeVisible(), count: async () => Number((await get(`promises/${id}`)).state === 'open') }
+    },
+  },
   'a letter that says that somebody was hurt, and somebody looks after it': {
     route: 'danger_reports.decide',
     hears: /^You look after it now\.$/,
