@@ -201,6 +201,9 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-02 | `f8cb4e7f6` | `deepseek-flash` | map | 3 | 9 of 10 | 66 of 70 | 20 of 20 | 19 of 20 | 5 | 0 | 1 | 0 | not asked | 11.2 s | 0.13 |
+| 2027-01-02 | `f8cb4e7f6` | `deepseek-flash` | map | 2 | 9 of 10 | 68 of 70 | 20 of 20 | 20 of 20 | 0 | 1 | 1 | 1 | not asked | 11.2 s | 0.14 |
+| 2027-01-02 | `f8cb4e7f6` | `deepseek-flash` | map | 1 | 10 of 10 | 69 of 70 | 19 of 20 | 19 of 20 | 2 | 0 | 1 | 0 | not asked | 12.3 s | 0.43 |
 | 2027-01-02 | `d2e9bc0ca+` | `deepseek-flash` | draft | 1 | 8 of 10 | 58 of 70 | 13 of 20 | 18 of 20 | 11 | 2 | 8 | 2 | not asked | 14.7 s | 0.57 |
 | 2027-01-02 | `17ea68e9e+` | `deepseek-flash` | draft | 1 | 8 of 10 | 49 of 70 | 12 of 20 | 18 of 20 | 16 | 6 | 10 | 1 | not asked | 16.0 s | 0.61 |
 | 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Arabic | 3 | 4 of 4 | 22 of 24 | 2 of 2 | 9 of 10 | 1 | 0 | 1 | 1 | not asked | 6.5 s | 0.07 |
@@ -314,14 +317,17 @@ Of the newest measurement of each model and way.
 | wrong, with a warning | number |  | 4 | `returns-paid-on-time-third-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-over-target-november (member)` |
 | open | plan |  | 1 | `parcels-with-claim-by-carrier (editor)` |
 
-### `deepseek-flash`, map, 2027-01-01
+### `deepseek-flash`, map, 2027-01-02
 
-| What came | Why | The trap | Questions | Which ones |
+| What came | Why | The trap | Questions | Which ones, and in how many of the 3 runs |
 | --- | --- | --- | --- | --- |
-| open | plan |  | 4 | `customers-served-from-two-sites`, `parcels-with-claim-by-carrier`, `three-products-with-most-claims`, `value-of-lost-parcels` |
-| failed | plan |  | 2 | `loyal-customers`, `stock-a-year-ago` |
-| open | question_back |  | 2 | `claims-per-thousand-pieces-by-group`, `open-opportunities-of-late-payers` |
-| wrong | number |  | 2 | `active-customers-who-are-unhappy`, `open-opportunities-of-quiet-customers` |
+| wrong | number |  | 4 | `open-claim-and-no-call` 1, `open-opportunity-without-call` 2, `over-credit-limit` 1, `pieces-of-lamp-20` 1 |
+| open | meaning |  | 1 | `active-customers-who-are-unhappy` 1 |
+| wrong | link | `no_link` | 1 | `orders-out-of-opportunities` 1 |
+| failed | plan |  | 1 | `customers-served-from-two-sites` 1 |
+| open | question_back |  | 1 | `stock-of-lamp-20` 2 |
+| wrong, with a warning | number |  | 1 | `customers-who-ordered-in-2025` 1 |
+| wrong | meaning | `no_meaning` | 1 | `best-customers` 1 |
 
 ### `deepseek-flash`, map, asked in German, 2027-01-01
 
@@ -398,6 +404,21 @@ Of the newest measurement of each model and way.
 ## What changed
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-02, what a small model overlooked over the right map (#2515).** Each question that `deepseek-flash` got wrong was looked at round by round: what the model wrote, and what it heard. Thirty-six repairs came of it. Most are sentences that it hears once, and five were mistakes of the product itself. Three runs each:
+
+| Commit | Right of 100 | Nobody can answer, refused | Wrong without a warning | Calls | Seconds |
+| --- | --- | --- | --- | --- | --- |
+| `ef956ca63`, before | 89, 93, 88 | 19, 20, 19 | 5, 2, 4 | 357, 332, 349 | 171, 159, 174 |
+| `45c170697`, after ten | 94, 94, 97 | 20, 20, 18 | 1, 2, 4 | 317, 317, 292 | 129, 135, 127 |
+| `fd715b9f7`, after nineteen more | 92, 96, 95 | 19, 19, 20 | 5, 1, 4 | 288, 281, 294 | 149, 136, 143 |
+| `f8cb4e7f6`, after six more | 98, 97, 95 | 19, 20, 19 | 2, 0, 5 | 272, 279, 266 | 140, 149, 135 |
+
+- **A question for how things are on the day of today** ("overdue on 31 December") heard that its time is missing, and half of the money was lost with the time beside the number.
+- **The day that begins a span** was another one: the days from the sending to the arrival for "from the order to the arrival". The model hears the sentence of the number, and takes the day of the order.
+- **Mistakes of the product:** somebody who may see every row of a table with rules was treated like one who sees some of them. Rows that the question did not choose were counted when a partner was looked for. A list too long for one question came back with lines missing. A number of a table that nobody may ask was told nowhere. A number in euros was proposed for a question that counts days.
+- **The same question still gives two numbers now and then.** Over ten runs of all questions this model has between 90 and 98. Most often it still leaves out customers who have left us where nobody asked for that (about one question of a hundred, and the answer says so below the number), or asks back whether "how many do we have" means the stock or what was sold.
+- **Tried and not taken:** to tell the model once, before it asks back, to hold its choices against the words of the question. "How many pieces do we have?" was right 8 of 8 times, and "Who are our best customers?" got a number once in place of the question back. A question too many is better than a wrong number.
 
 **2027-01-02, a map in another language, and questions over a map that nobody corrected (#2477, #2481).** Whoever starts a draft gets its names, sentences and questions in their own language. That was measured in English only, so one draft was made in each of five languages, repaired, and made again with `deepseek-flash` at `17ea68e9e`:
 

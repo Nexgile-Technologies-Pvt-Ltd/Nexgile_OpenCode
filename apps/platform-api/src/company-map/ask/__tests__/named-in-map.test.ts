@@ -102,6 +102,10 @@ test('sees that two things belong to the same customer, and that nothing says wh
   const through = (question: string, text = query('ticket'), read = ['customer', 'order', 'ticket'], tables: typeof led = led) => onlyThrough(tables, question, text, read)
   expect(through('Which share of the orders came out of a ticket?')).toEqual({ counted: 'order', looked: 'ticket', through: 'customer' })
   expect(through('How many orders belong to a ticket?', 'SELECT orders FROM customer c WHERE c.client IN (SELECT t.client FROM ticket t)')).toEqual({ counted: 'order', looked: 'ticket', through: 'customer' })
+  // one more EXISTS asks that the customer has an order at all
+  const twice = `${query('ticket')} WHERE EXISTS (SELECT 1 FROM order x WHERE x.client = customer.client AND during(x.ordered_on, '2026'))`
+  expect(through('Which share of the orders came out of a ticket?', twice)).toEqual({ counted: 'order', looked: 'ticket', through: 'customer' })
+  expect(through('How many have an order and a ticket?', 'SELECT count(*) FROM customer c WHERE EXISTS (SELECT 1 FROM order x WHERE x.client = c.client) AND EXISTS (SELECT 1 FROM ticket t WHERE t.client = c.client)')).toBeNull()
   // the question says whom both belong to; a link leads from one to the other; nothing is looked for; one of them is not named
   expect(through('Orders of customers with a ticket')).toBeNull()
   expect(through('Which share of the orders came out of a claim?', query('claim'), ['customer', 'order', 'claim'])).toBeNull()

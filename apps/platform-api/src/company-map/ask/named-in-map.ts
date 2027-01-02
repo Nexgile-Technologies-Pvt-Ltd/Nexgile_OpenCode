@@ -7,6 +7,7 @@ import { isArabicFormOf } from '@nexgile/agent-spec/writing'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
 import type { KeptNote } from '../../data-connections/notes.ts'
 import type { TableNames } from '../across/told.ts'
+import { withoutLooks } from './its-time.ts'
 
 /** "claim" and "claims", "client" and "clients": one of them is the other with at most two letters more, or a form of it in Arabic. */
 const isSame = (one: string, other: string): boolean => isArabicFormOf(one, other) || (Math.min(one.length, other.length) >= 4 && Math.abs(one.length - other.length) <= 2 && (one.startsWith(other) || other.startsWith(one)))
@@ -189,7 +190,10 @@ export function onlyThrough(tables: readonly TableNames[], question: string, que
   if (inside.size === 0) return null
   const isSaid = ({ words }: TableNames): boolean => words.some((own) => { const [only, ...others] = wordsOf(own); return only !== undefined && others.length === 0 && said.some((word) => isSame(only, word)) })
   const named = tables.filter(isSaid)
-  for (const looked of named.filter(({ name }) => inside.has(name.toLowerCase()))) for (const counted of named.filter(({ name }) => !inside.has(name.toLowerCase()) && names.has(name))) {
+  // "orders" beside EXISTS counts them, also where one more EXISTS asks that there is one in this year
+  const beside = wordsOf(withoutLooks(query).replaceAll('_', ' '))
+  const isBeside = ({ words }: TableNames): boolean => words.some((own) => { const [only, ...others] = wordsOf(own); return only !== undefined && others.length === 0 && beside.some((word) => isSame(only, word)) })
+  for (const looked of named.filter(({ name }) => inside.has(name.toLowerCase()))) for (const counted of named.filter((one) => one !== looked && names.has(one.name) && (!inside.has(one.name.toLowerCase()) || isBeside(one)))) {
     const [from, to, wholes, others] = [ledFrom(tables, counted), ledFrom(tables, looked), wholeOf(tables, counted.name), wholeOf(tables, looked.name)]
     if (wholes.some((name) => others.includes(name) || to.has(name)) || others.some((name) => from.has(name))) continue
     const both = tables.filter(({ name }) => from.has(name) && to.has(name))

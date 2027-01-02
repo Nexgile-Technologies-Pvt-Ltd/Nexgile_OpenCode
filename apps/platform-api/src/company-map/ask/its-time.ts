@@ -38,6 +38,13 @@ function closedAt(text: string, from: number): number {
   }
   return text.length
 }
+/** What a query looks for with EXISTS or IN, and the rest of it. */
+function looksOf(query: string): { inside: string[]; outside: string } {
+  const inside = [...query.matchAll(LOOKS_IN)].map(({ index, 0: begins }) => query.slice(index, closedAt(query, index + begins.indexOf('('))))
+  return { inside, outside: inside.reduce((text, one) => text.replace(one, ' '), query) }
+}
+/** A query without what it looks for. */
+export const withoutLooks = (query: string): string => looksOf(query).outside
 /** So many times does this part of a query choose: `during('2026-12')` and `during('2025-12')` are two, and so are two years in one of them. */
 function manyTimes(part: string): number {
   const days = daysIn(part)
@@ -51,8 +58,7 @@ export function looksInAllDays(tables: ReadonlyArray<Pick<TableNames, 'name' | '
   const many = timesIn(question).length
   if (many < 2) return null
   const query = withPlainNames(asked)
-  const inside = [...query.matchAll(LOOKS_IN)].map(({ index, 0: begins }) => query.slice(index, closedAt(query, index + begins.indexOf('('))))
-  const outside = inside.reduce((text, one) => text.replace(one, ' '), query)
+  const { inside, outside } = looksOf(query)
   if (manyTimes(outside) === 0 || manyTimes(outside) + inside.reduce((sum, one) => sum + manyTimes(one), 0) >= many) return null
   const names = inside.filter((one) => !namesDays(one)).flatMap((one) => /\bfrom\s+"?([\p{L}\p{N}_]+)/iu.exec(one)?.[1]?.toLowerCase() ?? [])
   return tables.find(({ name, hasDays }) => hasDays && names.includes(name.toLowerCase()))?.name ?? null
