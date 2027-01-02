@@ -7,7 +7,7 @@ import { requestOf, type Asked } from './asked'
 
 /** What an answer says beside its people. */
 export interface PeopleAnswer extends PageAnswer<PersonLine>, Omit<PeoplePage, 'items' | 'next'> {}
-const OPTIONS = { keyOf: ({ id }: PersonLine) => id }
+const OPTIONS = { keyOf: ({ id }: PersonLine) => id, counts: true }
 
 export const usePeople = (orgId: string, asked: Asked, columns: readonly PeopleColumn[]) => {
   const request = requestOf(asked)

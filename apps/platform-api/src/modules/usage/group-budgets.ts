@@ -15,6 +15,8 @@ import { beginsWith, holdsWords } from '../../text-search/looked-for.ts'
 
 interface Row extends GroupBudgetRow {
   name: string
+  /** By what the list is ordered: in small letters as the database writes them, which are others than those of JavaScript in some languages. */
+  key: string
   fromDirectory: boolean
   ownerName: string | null
 }
@@ -39,7 +41,7 @@ function readCursor(cursor: string | undefined): After | null {
 async function rowsOf(tx: OrgTx, which: { id?: string; ownerId?: string; q?: string | undefined; after?: After | null; limit: number }): Promise<Row[]> {
   return tx.named('budgets.groups_page')<Row>`
     select b.id::text as id, coalesce(b.group_id, b.directory_group_id)::text as "groupId", b.share, b.work, b.period, b.amount_microusd::float8 as amount, b.warn_percent as "warnPercent", b.version,
-      b.owner_user_id::text as "ownerId", b.created_at as "createdAt", b.updated_at as "updatedAt", coalesce(g.name::text, d.display_name::text) as name, b.group_id is null as "fromDirectory",
+      b.owner_user_id::text as "ownerId", b.created_at as "createdAt", b.updated_at as "updatedAt", coalesce(g.name::text, d.display_name::text) as name, lower(coalesce(g.name::text, d.display_name::text)) as key, b.group_id is null as "fromDirectory",
       left(coalesce(nullif(u.display_name, ''), u.primary_email, ''), 200) as "ownerName"
     from spend_group_budgets b left join org_groups g on g.org_id = b.org_id and g.id = b.group_id left join org_directory_groups d on d.org_id = b.org_id and d.id = b.directory_group_id
       left join users u on u.id = b.owner_user_id
@@ -119,7 +121,7 @@ export async function listGroupBudgets(tx: OrgTx, now: Date, page: { q?: string 
   const [counted] = await tx.named('budgets.groups_count')<{ total: number }>`select count(*)::int as total from spend_group_budgets where org_id = ${tx.orgId}`
   return {
     items: await standing(tx, shown, now, timeZone),
-    nextCursor: rows.length > L.page && last ? writeCursor({ name: last.name.toLowerCase(), id: last.id }) : null,
+    nextCursor: rows.length > L.page && last ? writeCursor({ name: last.key, id: last.id }) : null,
     total: counted!.total,
     several: counted!.total === 0 ? 0 : (await inSeveral(tx)).length,
     timeZone,

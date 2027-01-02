@@ -453,7 +453,8 @@ test('@speed names of every kind, 200 roles and 1,000 people with one of them', 
   await expect(holders(page).locator('[data-role-holders-count]')).toHaveText('1,000')
   await expect(holders(page).locator('[data-role-holder]')).toHaveCount(OWN_ROLE_LIMITS.page)
   await holders(page).locator('[data-role-holders-more]').click()
-  await expect(holders(page).locator('[data-role-holder]')).toHaveCount(2 * OWN_ROLE_LIMITS.page)
+  // the last row of the first page comes once more with the second, which shows whether one before it was taken away
+  await expect(holders(page).locator('[data-role-holder]')).toHaveCount(2 * OWN_ROLE_LIMITS.page - 1)
   // the three cards are narrow beside each other: no field stands out over its card
   for (const width of [1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: 800 })

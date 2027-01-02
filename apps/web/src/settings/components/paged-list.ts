@@ -10,6 +10,9 @@
  *   never lost, whichever of the two began first.
  * - A refresh that is asked for while one runs comes after it, once, however often it was asked for: a list of ten pages
  *   in a project in which something happens all the time comes to its end, and does not begin anew each time.
+ * - A page that begins at a number of rows (`counts`) moves when somebody takes one of the rows before it away: the next
+ *   page would leave one out, and nobody would see it. So the last row that is there is read with each page once more, and
+ *   when another one stands in its place, the list is read from its start.
  */
 export interface PageAnswer<T> {
   items: readonly T[]
@@ -37,12 +40,18 @@ export interface PagedListOptions<T, P extends PageAnswer<T> = PageAnswer<T>> {
   keyOf?: (item: T) => string
   /** The pages so far and the next one as one, for an answer whose other parts have to be put together too. */
   join?: (before: P, next: P) => P
+  /** `nextCursor` is the number of the rows before the page, or that number in base64. It needs `keyOf`. */
+  counts?: boolean
   /** A refresh nobody asked for that fails is not told: the list stays as it is, and the next change reads it again. */
   quiet?: boolean
 }
 
 /** Most pages one refresh reads, so a runaway cursor stops. */
 export const MAX_REFRESH_PAGES = 50
+/** The place one row before this one: a number, or a number in base64 as the reports give it. */
+const oneBefore = (place: string): string => (/^\d+$/.test(place) ? String(Number(place) - 1) : btoa(String(Number(atob(place)) - 1)).replace(/=+$/, ''))
+/** So often a reading begins again because rows moved meanwhile. After that it takes the list as it comes. */
+const MOST_BEGINS = 3
 /** A refresh that has not answered for so long (a lost connection) does not hold up the next one. */
 export const REFRESH_HANGS_MS = 10_000
 
@@ -86,6 +95,16 @@ export class PagedList<T, P extends PageAnswer<T> = PageAnswer<T>> {
     return { ...next, items: [...before.items, ...(had ? next.items.filter((item) => !had.has(keyOf(item))) : next.items)] }
   }
 
+  /** The page after these rows. Null: another row stands in the place of the last one of them. */
+  private async pageAfter(before: P, cursor: string): Promise<P | null> {
+    const { counts, keyOf } = this.options
+    const last = before.items.at(-1)
+    if (!counts || !keyOf || last === undefined) return this.fetchPage(cursor)
+    const page = await this.fetchPage(oneBefore(cursor))
+    const [again, ...items] = page.items
+    return again !== undefined && keyOf(again) === keyOf(last) ? { ...page, items } : null
+  }
+
   /** Reads the first page (again), showing the loading state; `want`: as many pages as it takes for so many items, shown at once. */
   load(want = 0): Promise<void> {
     this.set({ status: 'loading', error: null, items: [], page: null, hasMore: false, loadingMore: false })
@@ -94,8 +113,9 @@ export class PagedList<T, P extends PageAnswer<T> = PageAnswer<T>> {
 
   /** The next page, added below. Does nothing while one is loading or when there is none. */
   async loadMore(): Promise<void> {
-    const cursor = this.snap.page?.nextCursor
-    if (this.snap.loadingMore || this.snap.status !== 'ready' || !cursor) return
+    const before = this.snap.page
+    const cursor = before?.nextCursor
+    if (this.snap.loadingMore || this.snap.status !== 'ready' || !before || !cursor) return
     this.set({ loadingMore: true, error: null })
     if (this.running) {
       this.running.want = this.snap.items.length + 1
@@ -103,8 +123,10 @@ export class PagedList<T, P extends PageAnswer<T> = PageAnswer<T>> {
     }
     const generation = this.generation
     try {
-      const page = await this.fetchPage(cursor)
-      if (generation === this.generation && this.snap.page) this.show(this.join(this.snap.page, page))
+      const page = await this.pageAfter(before, cursor)
+      if (generation !== this.generation || !this.snap.page) return
+      if (page === null) return this.begin(this.snap.items.length + 1)
+      this.show(this.join(this.snap.page, page))
     } catch (error) {
       if (generation === this.generation) this.set({ loadingMore: false, error })
     }
@@ -137,10 +159,16 @@ export class PagedList<T, P extends PageAnswer<T> = PageAnswer<T>> {
   private async read(reading: Reading, generation: number): Promise<void> {
     try {
       let page: P = await this.fetchPage(undefined)
+      let begins = 1
       for (let pages = 1; pages < MAX_REFRESH_PAGES && generation === this.generation; pages += 1) {
         const cursor = page.nextCursor
         if (cursor === null || page.items.length >= reading.want) break
-        const next = await this.fetchPage(cursor)
+        const next = begins < MOST_BEGINS ? await this.pageAfter(page, cursor) : await this.fetchPage(cursor)
+        if (next === null) {
+          begins += 1
+          page = await this.fetchPage(undefined)
+          continue
+        }
         page = this.join(page, next)
         if (next.nextCursor === cursor) break
       }
