@@ -22,6 +22,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'for-colleagues': () => import('./for-colleagues.integration.ts'),
   gateway: () => import('./gateway.integration.ts'),
   helpers: () => import('./helpers.integration.ts'),
+  'kept-otherwise': () => import('./kept-otherwise.integration.ts'),
   'knowledge-bases': () => import('./knowledge-bases.integration.ts'),
   'knowledge-facts': () => import('./knowledge-facts.integration.ts'),
   'knowledge-groups': () => import('./knowledge-groups.integration.ts'),
