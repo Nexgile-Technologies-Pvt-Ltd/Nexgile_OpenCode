@@ -192,7 +192,9 @@ const isSaid = (facts: readonly Fact[], text: string, day: string): boolean =>
 export function countedFromAnotherDay(values: readonly TakenValue[], texts: readonly DatedText[], readOn: readonly string[]): ReadTwoWays[] {
   const days = values.filter((one) => canBeCounted(one, readOn))
   if (days.length === 0) return []
-  const read = texts.map((one) => ({ ...one, said: countedDaysIn(one.text) }))
+  // nobody reads a text before it is written: such a day is that of a meeting, or of a clock that is wrong
+  const isLater = (day: string): boolean => readOn.every((read) => read < day)
+  const read = texts.map((one) => ({ ...one, writtenOn: one.writtenOn !== null && isLater(one.writtenOn) ? null : one.writtenOn, said: countedDaysIn(one.text) }))
   if (read.every(({ said, writtenOn }) => said.length === 0 || writtenOn === null || readOn.every((day) => day === writtenOn))) return []
   const facts = new Map<string, Fact[]>()
   const factsOf = (text: string): Fact[] => facts.get(text) ?? facts.set(text, factsIn(text, { hasNames: false })).get(text)!

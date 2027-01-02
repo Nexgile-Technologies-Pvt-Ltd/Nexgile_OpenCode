@@ -10363,6 +10363,7 @@
   "inbox.far.records.more": "Since {{since}}, people said yes to {{number}} like it. The largest changed {{highest}}, and half changed {{half}} or fewer.",
   "inbox.far.two": "{{field}}: this can be read in two ways",
   "inbox.far.two.area": "The settings of this area say how people write here, and by them it is the other one.",
+  "inbox.far.two.counted": "The text says “{{written}}” and is from {{from}}. Counted from there it is {{other}}. This request takes {{took}}.",
   "inbox.far.two.day": "The text says “{{written}}”. That can be {{took}} or {{other}}. This request takes it as {{took}}.",
   "inbox.far.two.language": "The text is in {{by}}, and there the day comes first. So it is the other one.",
   "inbox.far.two.nothing": "Nothing there says which one is meant. Look at the text, or ask whoever wrote it.",

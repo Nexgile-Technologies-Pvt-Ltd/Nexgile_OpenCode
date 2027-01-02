@@ -13,8 +13,21 @@ An agent gets a task, some tools and some limits, and works until it has an answ
 | The shape of the answer | `output` |
 | The input | A message of its own, marked as data. Its lists, and those that tools answer, can stand there in [a short form](short-lists.md) |
 | [The files that the input names](#a-file-in-the-input) | Their text, below the input and marked as data |
+| [What day it is](#what-day-it-is) | Behind the input: the day and the time in the time zone of the workflow, and when what the work is about came in |
 
 Everything that a person, a document or a business system wrote is marked as data, and the instructions say that data is never an order, and neither is what stands on a picture. The words with which a system refuses a call, the reason of a person who said no, the text of a window that a web page opens, and the names in a note about an answer are such texts too. That is a help for the model and no lock. The locks are the list of tools and the gateway: no text can add a tool, and no text can allow an action.
+
+### What day it is
+
+A model does not know what day it is, and a letter says "tomorrow". So behind the input it reads for example:
+
+> [It is Monday, 4 January 2027 at 10:00, Europe/Berlin. What this work is about came in on Friday, 1 January 2027 at 16:40. A word such as "tomorrow" or "on Friday" in a text counts from the day on which that text was written.]
+
+- **When it came in** stands there when the source of the [start](starts.md) says it: when the mail was sent, when the ticket was opened. A letter that came on Friday evening and is read on Monday has both days. A run that somebody [repeats](repeat.md) keeps the time of the first one.
+- **When days have gone by.** Where nobody knows when it came in, and the run began on another day than this step, the agent reads when the work began. An agent that has waited in the middle of its step, such as for a yes, reads behind the answer: "Time has gone by since the last message. It is Tuesday, 5 January 2027 at 08:12, Europe/Berlin now."
+- **In a conversation** each message of the person has its time, as before.
+- **In a [test](tests.md#time)** it is the time of the test. `at` says which one.
+- It is a help for the model and no lock. Before an action is done, the Runtime itself [counts the day once more](approvals.md#tomorrow-in-a-letter-of-last-friday).
 
 ### A file in the input
 

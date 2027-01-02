@@ -153,13 +153,15 @@ test('a day or a number that can be read in two ways stands there with both, and
     { path: '/parts/1/on', kind: 'day' as const, written: '03/04/2027', took: '2027-03-04', other: '2027-04-03', tells: 'text' as const, by: 'Saturday\n03/04/2027' },
     { path: '/weight', kind: 'number' as const, written: '1.234', took: '1234', other: '1.234', tells: 'area' as const },
     { path: '/until', kind: 'day' as const, written: '05/06/2027', took: '2027-05-06', other: '2027-06-05', tells: 'language' as const, by: 'fr' },
+    { path: '/from', kind: 'day' as const, written: 'next\nFriday', took: '2027-01-15', other: '2027-01-08', tells: 'text' as const, writtenOn: '2027-01-01' },
   ]
-  expect(shownText({ ...request, askedBy: 'reading-check', twoWays }).split('\n').slice(3, 9)).toEqual([
+  expect(shownText({ ...request, askedBy: 'reading-check', twoWays }).split('\n').slice(3, 10)).toEqual([
     'Asked for by: reading-check',
     'Read in two ways: day. “03/04/2027” in a text can be 2027-04-03 or 2027-03-04, and this has 2027-04-03. Nothing says which one is meant.',
     'Read in two ways: parts/1/on. “03/04/2027” in a text can be 2027-03-04 or 2027-04-03, and this has 2027-03-04. “Saturday\\n03/04/2027” in the same text speaks for the other one.',
     'Read in two ways: weight. “1.234” in a text can be 1234 or 1.234, and this has 1234. By the settings of the area it is the other one.',
     'Read in two ways: until. “05/06/2027” in a text can be 2027-05-06 or 2027-06-05, and this has 2027-05-06. The text is written in the language fr, where the day comes first.',
+    'Counted from another day: from. “next\\nFriday” in a text of 2027-01-01 is 2027-01-08, and this has 2027-01-15.',
     'Case: case-1',
   ])
 })

@@ -125,6 +125,8 @@ export interface TwoWays {
   /** What says that the other one is meant: the same text, with `by`; what the area says about how people write there; the language of the text, in `by`, such as `fr`; or nothing. */
   tells: 'text' | 'area' | 'language' | 'nothing'
   by?: string
+  /** `written` is a word such as "tomorrow", and its text is from this day: `other` is counted from there, and `took` from a later day on which it was read. */
+  writtenOn?: string
 }
 
 /** What somebody of the company has written to a customer since the work began that wants to answer them too: by hand, or with another program. */

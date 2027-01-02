@@ -65,6 +65,24 @@ areas:
 - **Only actions are looked at**, and only fields of the input that are a day (`format: date`), a moment (`format: date-time`), a decimal or a whole number. An answer that names its sources is held to them: where the document shows how it writes its days, [only the one that it means counts](sources-of-answers.md).
 - **A day that an agent works out** stands in no text, so mostly nothing is said about it. By chance it can be the other one: 30 days after 04/03/2027 is 3 April. Then it is looked at like one that was taken over, and whoever is asked sees what it is.
 
+## "Tomorrow" in a letter of last Friday
+
+A customer writes on Friday evening: "Please come tomorrow." The agent reads it on Monday. Whoever counts from Monday sends somebody on Tuesday, three days too late, and a visit on a Tuesday looks like every other one.
+
+So before an action is done, the Runtime counts for each day of its input: does one of the texts of the case say a word such as "tomorrow", and does this day only come out of it when somebody counts from today, or from the day on which the run began, and not from the day on which the text was written? Then a person is asked, in every area, whatever the package says. They read: "The text says “tomorrow” and is from Friday, 1 January 2027. Counted from there it is Saturday, 2 January 2027. This request takes Tuesday, 5 January 2027." The button "No, take 2 January 2027" gives the agent the other day. All the rest is as for [a day that can be read in two ways](#a-day-or-a-number-that-can-be-read-in-two-ways): who decides, the cards, the emails, and that nobody is asked twice.
+
+| What | How |
+| --- | --- |
+| The words | "tomorrow", "yesterday", "the day after tomorrow", "in three days", "in 2 weeks", "a week ago", "on Friday", "next Tuesday", "Friday of next week", "at the end of the month", in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish |
+| When a text was written | The day above a letter ("Hamburg, 1 January 2027") or in the head of a mail, also of an [older one below an answer](old-mails.md). Else the time that the system gives beside the text, such as `sentAt` or `created_at`. Else when a message of a conversation was sent, when an event came in, or when that with which the run [began](starts.md) happened over there, and when nobody says it, when the run was asked for |
+| Nobody knows it | Nobody is asked. It is the same for a file without a day above it |
+| The text says the day itself | "Tomorrow, that is Tuesday", "by 5 January": nobody is asked about it. "On Tuesday I am away" does not count |
+| Two can be meant | "Next Friday" is for some the coming one and for others the one after it. Each of them is right, and so is each day of "next week" |
+| Shortly after midnight | Until 4 o'clock in the morning "tomorrow" can also be the day that has just begun |
+| A list of a system | The free days of a calendar do not say why one of them was taken. A day that a system says by itself does |
+
+Nobody is asked about a word that gives no day without a calendar of work, such as "in three working days", or about "today". And what an agent writes in a text, such as "Somebody comes tomorrow", is not counted: there the [check of the sentences](sources-of-answers.md) and the one who reads it have to look.
+
 ## What a system asks for by itself
 
 Some changes wait for a person, also where the package asks for no approval: a post that everybody can see, a mail to many people, something that is gone for good. The [description of the ready connection](ready-connections.md#a-person-says-yes-first) says which ones and why, and the page of the approval tells the reason. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked. An administrator can write actions that need no yes in this area into the settings of the connection (`asks_nobody`). Whoever takes something back has decided it themselves, so nobody else is asked for that reason.

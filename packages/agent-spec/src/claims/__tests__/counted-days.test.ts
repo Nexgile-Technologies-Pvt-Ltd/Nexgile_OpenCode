@@ -98,6 +98,11 @@ describe('a day that was counted from the day on which somebody read it', () => 
     expect(asked('2027-01-05', [letter(COME), letter(COME, null)])).toEqual([])
   })
 
+  test('a text that is from a later day than it is read has no day that anybody knows', () => {
+    expect(asked('2027-01-05', [letter(COME, '2027-01-09')])).toEqual([])
+    expect(asked('2027-01-05', [letter(COME, '2027-01-03')], ['2027-01-02', MONDAY])).toHaveLength(1)
+  })
+
   test('the run began on one day and goes on at another: both are days from which somebody can have counted', () => {
     expect(asked('2027-01-03', [letter(COME)], [MONDAY, '2027-01-02'])).toEqual([['tomorrow', '2027-01-03', '2027-01-02', FRIDAY]])
   })

@@ -2,12 +2,15 @@
  * "Deliver it on 03/04/2027" (#2215): whoever is asked for a yes reads above the buttons that this can be 3 April or 4 March, and gives the agent the other
  * one with one press. An administrator says once how people write here.
  */
+import type { Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { settled } from './support/settled.ts'
 import { invoice, read, talking } from './support/talk.ts'
 
 const PHONE = { width: 390, height: 844 }
+const picture = async (page: Page, name: string): Promise<void> => void (process.env.PICTURES && (await page.screenshot({ path: `${process.env.PICTURES}/${name}.png`, fullPage: true })))
 const AREA = 'finance'
 const DAY = { path: '/day', kind: 'day', written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' }
 const WEIGHT = { path: '/parts/0/weight', kind: 'number', written: '1.234', took: '1234', other: '1.234', tells: 'text', by: '12,50' }
@@ -63,11 +66,42 @@ test('whoever is asked reads both days above the buttons, and gives the agent th
   await expect(main.getByText('Der Text ist auf Französisch geschrieben, und da steht der Tag vorn. Gemeint ist also die andere Lesart.')).toBeVisible()
 })
 
+test('"tomorrow" in a letter of Friday: whoever is asked reads from when it is, and which day that makes', async ({ context, bench }) => {
+  const role = `movers-${crypto.randomUUID().slice(0, 8)}`
+  const TOMORROW = { path: '/day', kind: 'day', written: 'tomorrow', took: '2027-01-05', other: '2027-01-02', tells: 'text', writtenOn: '2027-01-01' }
+  const asked = await bench.tell('ask', delivery(role, 'D-5', { title: 'Move the delivery D-5', askedBy: 'reading-check', because: null, input: { day: '2027-01-05', parts: [] }, twoWays: [TOMORROW] }))
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  await expect(main.getByText(/^The text says “tomorrow” and is from Friday,? 1 January 2027\. Counted from there it is Saturday,? 2 January 2027\. This request takes Tuesday,? 5 January 2027\.$/)).toBeVisible()
+  await expect(main.getByText('The same text says')).toHaveCount(0)
+  const no = main.getByRole('button', { name: 'No, take 2 January 2027' })
+  await expect(no).toBeVisible()
+  await settled(page)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+    await picture(page, `tomorrow-${colorScheme}`)
+  }
+  await page.setViewportSize(PHONE)
+  await fits(page)
+  await picture(page, 'tomorrow-phone')
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Im Text steht „tomorrow“, und er ist von Freitag, 1. Januar 2027. Von da an gezählt ist das Samstag, 2. Januar 2027. Diese Anfrage nimmt Dienstag, 5. Januar 2027.')).toBeVisible()
+  await fits(page)
+  await page.getByLabel('Sprache').selectOption('en')
+  await no.click()
+  await expect(page.getByText('You said no to “Move the delivery D-5”.')).toBeVisible()
+  const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
+  expect(await said.json()).toMatchObject({ state: 'refused', decisions: [{ answer: 'no', reason: '“tomorrow” means 2 January 2027.', wanted: { day: '2027-01-02', parts: [] } }] })
+})
+
 test('the card in a conversation says it too', async ({ bench, context }) => {
   // a made-up refund has no day, so the answer about this request has it from here
   await context.route(/\/approvals\/[^/]+$/, async (route) => {
     const response = await route.fetch()
-    await route.fulfill({ response, json: { ...(await response.json()), twoWays: [{ ...DAY, path: ['day'], by: null }] } })
+    await route.fulfill({ response, json: { ...(await response.json()), twoWays: [{ ...DAY, path: ['day'], by: null, writtenOn: null }] } })
   })
   const number = invoice()
   const { page, card } = await talking(bench, context, `Please pay 48.09 back for ${number}.`, { invoices: { [number]: '48.09' } })

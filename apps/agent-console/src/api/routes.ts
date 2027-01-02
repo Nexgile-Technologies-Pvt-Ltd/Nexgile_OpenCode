@@ -32124,6 +32124,7 @@ export interface ApiRoutes {
         other: string
         tells: "text" | "area" | "language" | "nothing"
         by: string | null
+        writtenOn: string | null
       }>
       answered: Array<{
         by: string | null
@@ -32787,6 +32788,7 @@ export interface ApiRoutes {
           other: string
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
+          writtenOn: string | null
         }>
         answered: Array<{
           by: string | null
@@ -33320,6 +33322,7 @@ export interface ApiRoutes {
           other: string
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
+          writtenOn: string | null
         }>
         answered: Array<{
           by: string | null
@@ -33851,6 +33854,7 @@ export interface ApiRoutes {
           other: string
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
+          writtenOn: string | null
         }>
         answered: Array<{
           by: string | null
