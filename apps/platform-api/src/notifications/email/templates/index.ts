@@ -2238,7 +2238,7 @@ function numberToldEmail(data: NotificationPayload<'company_map.number_told'>, c
     subject, heading: subject,
     paragraphs: [
       { key: `${base}.${is}.body`, params },
-      ...restsInWords({ missing: data.missing ?? [] }, readerLocale(), (key, values) => String(ctx.t(key, values))).beside.map((text): Msg => ({ key: `${P}.data.answer.line`, params: { text } })),
+      ...restsInWords({ missing: data.missing, says: data.says }, readerLocale('en-GB'), (key, values) => String(ctx.t(key, values))).beside.map((text): Msg => ({ key: `${P}.data.answer.line`, params: { text } })),
       ...(data.from !== null && data.to !== null ? [data.from === data.to ? { key: `${base}.day`, params: { day: dayWords(data.from) } } : { key: `${base}.days`, params: { from: dayWords(data.from), to: dayWords(data.to) } }] : []),
       ...(data.before !== null && is !== 'changes' ? [{ key: `${base}.before`, params }] : []),
       { key: data.sources.length > 0 ? `${base}.asked` : `${base}.askedAt`, params: { time, sources: data.sources.join(', ') } },

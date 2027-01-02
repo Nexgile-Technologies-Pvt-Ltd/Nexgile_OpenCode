@@ -703,6 +703,15 @@ describe('a number of the company map that somebody watches (USE-6)', () => {
     expect(at).not.toContain(-1)
     expect(mail({}).text).not.toContain('5 of 100 rows')
   })
+  test('says right behind the value up to when its table goes, and nothing of it in a short email (#2215)', () => {
+    const says = ['The newest "Day" of the rows of "Delivery <b>" is 2026-12-27, so there is none of the last 3 days in this answer. Say so.']
+    const { text, html } = mail({ value: '0', says })
+    const at = ['under the limit', '27 Dec 2026', 'At the look before'].map((words) => text.indexOf(words))
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+    expect(at).not.toContain(-1)
+    expect(html).not.toContain('<b>')
+    expect(mail({ value: '0', says }, 'minimal').text).not.toContain('27 Dec')
+  })
   test('a value close to its limit is not written as if it were the limit, and one day is one day', () => {
     expect(mail({ value: '94.996', before: '95.004' }).subject).toBe('“Deliveries on time” is 94.996%, under the limit of 95%')
     expect(mail({ is: 'over', unit: 'JPY', value: '100.4', limit: '100' }).subject).toContain('¥100.4')

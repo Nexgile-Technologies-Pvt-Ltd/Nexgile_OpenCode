@@ -84,6 +84,26 @@ describe('a fall is told', () => {
     expect(new Set(((await m.sql`select user_id as "userId" from data_questions`) as unknown as Array<{ userId: string }>).map(({ userId }) => userId))).toEqual(new Set([m.editor.userId]))
   })
 
+  test('a table that nobody filled for three nights: whoever hears of the fall reads up to when it goes', async () => {
+    for (let day = -12; day <= -4; day++) await isWell(dayOf(SEVEN, day))
+    await m.watch({ numberId: 'pieces', rule: { is: 'under', limit: '10' }, people: [colleague.userId, m.viewer.userId] })
+    await m.to(SEVEN)
+    expect(await m.work()).toEqual(['told'])
+    const told = new Map((await m.told()).map(({ who, payload }) => [who, payload]))
+    const newest = `The newest "done_on" of the rows of "Delivery" is ${dayOf(SEVEN, -4)}, so there is none of `
+    for (const who of [m.editor, colleague]) expect(told.get(who.userId)).toMatchObject({ title: 'Pieces', from: YESTERDAY, to: YESTERDAY, says: [expect.stringContaining(newest)] })
+    // whoever may not ask for the number hears neither its table nor a day of it
+    expect(told.get(m.viewer.userId)).toMatchObject({ title: null, value: null })
+    expect(told.get(m.viewer.userId)).not.toHaveProperty('says')
+    // filled again, a fall is a fall
+    await m.clear()
+    for (let day = -12; day <= -1; day++) await m.day(dayOf(SEVEN, day), 5, 5)
+    await m.watch({ numberId: 'pieces', rule: { is: 'under', limit: '10' } })
+    await m.to(SEVEN, 2 * HOUR)
+    expect(await m.work()).toEqual(['told'])
+    expect((await m.told()).map(({ payload }) => [payload.value, payload.says])).toEqual([['5', undefined]])
+  })
+
   test('50 falls at days by chance, each of them once and at once, with two copies of the service, and none that is not there', async () => {
     const next = numbers(2470)
     const DAYS = 170

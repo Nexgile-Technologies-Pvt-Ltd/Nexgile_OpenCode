@@ -14,6 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { type CompanyMapNumberValue, NUMBER_WATCH_LIMITS as L, type NumberWatchPause } from '@nexgile/platform-client'
+import { isBesideNote, notesForReaders } from '@nexgile/shared/databases/answer-notes'
 import { isBeside } from '@nexgile/shared/databases/missing'
 import { unlessHalted } from '../../authz/halted.ts'
 import { memberAllows } from '../../authz/policy.ts'
@@ -243,7 +244,7 @@ async function end(env: WatchEnv, tx: OrgTx, { watch: before, look, days, holder
     await store.lookWaits(tx, look.id, { next, message })
     return 'waiting'
   }
-  const { given: { value, sources, number, missing }, rows } = outcome.given
+  const { given: { value, sources, number, missing, notes }, rows } = outcome.given
   const seen = { value, before: watch.lastValue, rows, sources }
   const stands = { inARow: watch.inARow, isTold: watch.isTold, lastValue: value ?? watch.lastValue, toldDue: watch.toldDue, toldAt: watch.toldAt }
   if (watch.leastRows !== null && rows !== null && rows < watch.leastRows) {
@@ -254,7 +255,7 @@ async function end(env: WatchEnv, tx: OrgTx, { watch: before, look, days, holder
   const judged = judge(holds(watch, value, watch.lastValue), watch, watch, look.dueAt)
   const isTold = judged.state === 'told'
   await store.lookedAt(tx, watch.id, { ...stands, inARow: judged.inARow, isTold: judged.isTold, ...(isTold && { toldDue: look.dueAt, toldAt: at }) }, at)
-  if (isTold) await tell(env, tx, { watch, look: { ...look, ...seen }, days, hearing: hearing!, title: number.title, unit: number.unit, missing: missing.filter(isBeside), at })
+  if (isTold) await tell(env, tx, { watch, look: { ...look, ...seen }, days, hearing: hearing!, title: number.title, unit: number.unit, missing: missing.filter(isBeside), says: notesForReaders(notes).filter(isBesideNote), at })
   return ends({ state: judged.state, ...seen })
 }
 const NO_ANSWER_NOW = 'The number gives no answer at the moment: something that it is worked out of has changed or was stopped. Its page in the map says what.'
@@ -268,12 +269,14 @@ interface Telling {
   unit: string | null
   /** Rows without a partner in another source, where so many have none that it stands beside the number (ACR-6). */
   missing: CompanyMapNumberValue['missing']
+  /** What the number means another thing without, such as the day up to which its table goes. */
+  says: string[]
   at: Date
 }
 const short = (text: string, most = 200): string => (text.length > most ? `${text.slice(0, most - 1).toWellFormed()}…` : text)
 
 /** Everybody who is to hear it hears what they may, and the tasks that wait for it start. */
-async function tell(env: WatchEnv, tx: OrgTx, { watch, look, days, title, unit, missing, at }: Telling): Promise<void> {
+async function tell(env: WatchEnv, tx: OrgTx, { watch, look, days, title, unit, missing, says, at }: Telling): Promise<void> {
   const { people, rooms } = (await store.hearersOf(tx, [watch.id])).get(watch.id)!
   const [maker] = await tx.named('company_map.watched_by')<{ name: string | null }>`select display_name as name from users where id = ${watch.personId}`
   const by = short(maker?.name ?? '')
@@ -281,9 +284,9 @@ async function tell(env: WatchEnv, tx: OrgTx, { watch, look, days, title, unit, 
     watchId: watch.id, is: watch.is, isStill: watch.isTold, lookedAt: at.toISOString(), timeZone: watch.timeZone,
     numberId: watch.numberId, title: short(title), unit: unit && short(unit, 40), limit: watch.limit, value: look.value && short(look.value, 100), before: look.before && short(look.before, 100), change: watch.is === 'changes' ? changeOf(look.value, look.before) : null,
     from: days?.from ?? null, to: days?.to ?? null, sources: look.sources.slice(0, SOURCES_SAID).map((name) => short(name)),
-    ...(missing.length > 0 && { missing }),
+    ...(missing.length > 0 && { missing }), ...(says.length > 0 && { says }),
   }
-  const closed = { ...open, numberId: null, title: null, unit: null, limit: null, value: null, before: null, change: null, from: null, to: null, sources: [], missing: undefined }
+  const closed = { ...open, numberId: null, title: null, unit: null, limit: null, value: null, before: null, change: null, from: null, to: null, sources: [], missing: undefined, says: undefined }
   const heard = { people: 0, closed: 0, rooms: 0 }
   const hearings = hearingsOf(env, tx, [watch.numberId])
   for (const person of new Set([...(watch.me ? [watch.personId] : []), ...people])) {

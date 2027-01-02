@@ -2103,6 +2103,8 @@ export const NOTIFICATION_TYPES = {
       from: z.iso.date().nullable(), to: z.iso.date().nullable(), sources: z.array(Display).max(5), lookedAt: Moment, timeZone: z.string().max(100),
       /** ACR-6: so many rows have no partner in another source that it belongs beside the number. */
       missing: z.array(AnswerMissing).max(20).optional(),
+      /** What the answer says beside the number, such as that its table ends before these days. */
+      says: z.array(z.string().max(2_000)).max(20).optional(),
     }),
     defaults: { inApp: true, email: true },
     sensitive: true,
