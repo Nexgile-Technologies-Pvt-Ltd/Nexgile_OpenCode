@@ -50,6 +50,8 @@ import {
   watchedPrTargets,
   type BaseFailures,
   type ThreadPrTarget,
+  isPassingFailure,
+  MERGE_TRIES_MS,
   prBehindRepairMessage,
   prChecksMessage,
   prConflictRepairMessage,
@@ -282,6 +284,7 @@ export class ThreadPrWatcher {
       return next
     }, (entry) => {
       if (on) entry.seen = entry.seen.filter(key => !key.startsWith('merge-failed:'))
+      delete entry.mergeTriedSince
     })
     if (on) void this.poll(workspaceId, this.host.resolve(workspaceId, projectIdOrSlug).config.id, threadId)
     return saved
@@ -532,13 +535,14 @@ export class ThreadPrWatcher {
           say('merge_failed', { detail: entry.codeHeld })
           seen.add(`code-wait:${head}`)
         }
-      } else if (mergeWhenReadyOn && await this.mergeWhenReady(saved, target, cwd, view, summary, entry, seen, say, project)) {
+      } else if (mergeWhenReadyOn && await this.mergeWhenReady(saved, target, cwd, view, summary, entry, seen, say, project, now)) {
         // Read again at the next tick: the merge resolves the thread. Of a stack at once: the next part goes on from there.
         delete entry.polledAt
         if (saved.stack) void this.poll(workspaceId, projectId, thread.id)
       } else {
         const ready = readyKey(view, summary)
-        if (ready && !seen.has(ready)) {
+        // while it is still to be merged by itself, nobody has to merge it
+        if (ready && !seen.has(ready) && !(mergeWhenReadyOn && entry.mergeTriedSince)) {
           say('ready', summary.checks === 'none' ? { detail: PR_READY_NO_CHECKS } : {})
           seen.add(ready)
         }
@@ -579,6 +583,7 @@ export class ThreadPrWatcher {
     seen: Set<string>,
     say: (news: ThreadPrNews, extra?: { method?: ThreadMergeMethod; detail?: string }) => void,
     project: LoadedProject,
+    now: Date,
   ): Promise<boolean> {
     if (!readyToMerge(view, summary)) return false
     const head = view.headRefOid!
@@ -610,10 +615,17 @@ export class ThreadPrWatcher {
       await this.github.prMerge(cwd, target.pr, { method, head, ...(thread.pr?.mergeWhenReadyBy ? { for: [thread.pr.mergeWhenReadyBy] } : {}) })
     } catch (error) {
       this.host.log?.warn(`[threads] ${project.config.slug}: Merge when ready, #${target.pr.number}: ${errorText(error)}`)
+      // The host has no time now, or is not there: the next reads try again, and nobody has to do anything
+      if (isPassingFailure(error)) {
+        if (entry.mergeTriedSince?.head !== head) entry.mergeTriedSince = { head, at: now.toISOString() }
+        if (now.getTime() - Date.parse(entry.mergeTriedSince.at) < MERGE_TRIES_MS) return false
+      }
+      delete entry.mergeTriedSince
       seen.add(failed)
       say('merge_failed', { detail: whyNotMerged(errorText(error)) })
       return false
     }
+    delete entry.mergeTriedSince
     seen.add(asked).add(readyKey(view, summary)!)
     say('merged_when_ready', { method })
     this.host.log?.info(`[threads] ${project.config.slug}: Merge when ready merged #${target.pr.number} (${method})`)

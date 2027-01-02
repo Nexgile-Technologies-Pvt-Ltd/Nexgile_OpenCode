@@ -58,6 +58,7 @@ import {
 } from '@nexgile/shared/threads/worktrees'
 import { someoneWaits } from '@nexgile/shared/utils/give-way'
 import { removeFolder } from '@nexgile/shared/utils/remove-folder'
+import { defaultBranchOf, followDefaultBranch } from '../services/coding-repos/default-branch'
 import { gitReason, resolveBase } from '../services/coding-repos/worktree'
 import { putPointersBack } from '../services/coding-repos/large-files'
 import { fillWorktreeSubmodules, submoduleWork } from '../services/coding-repos/worktree-submodules'
@@ -468,12 +469,19 @@ export class ThreadWorktrees {
     const branch = name.trim().replace(/^origin\//, '')
     const valid = await git(repoRoot, ['check-ref-format', '--branch', branch])
     if (!branch || branch.startsWith('-') || !valid.ok) throw new Error(`The base branch "${name}" is not a branch name: ${change}`)
-    await git(repoRoot, ['fetch', '--quiet', 'origin', branch], { timeoutMs: FETCH_TIMEOUT_MS })
+    const fetched = await git(repoRoot, ['fetch', '--quiet', 'origin', branch], { timeoutMs: FETCH_TIMEOUT_MS })
+    const renamed = fetched.ok ? null : await this.renamedDefault(repoRoot, branch)
+    if (renamed) return `origin/${renamed}`
     for (const ref of [`origin/${branch}`, branch]) {
       const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
       if (found.ok && found.stdout.trim()) return ref
     }
     throw new Error(`The base branch "${branch}" is not in ${repoRoot}, locally or on origin: ${change}`)
+  }
+
+  /** #2305: `branch` could not be fetched. Was it the default branch, and has the server given that another name? */
+  private async renamedDefault(dir: string, branch: string): Promise<string | null> {
+    return (await defaultBranchOf(dir)) === branch ? followDefaultBranch(dir, branch) : null
   }
 
   /** THR-05: what the **Base branch** picker offers: the default branch threads start from, and every local and `origin` branch by name. */
@@ -910,12 +918,15 @@ export class ThreadWorktrees {
     const status = await git(worktree, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'])
     if (!status.ok) return { outcome: 'failed', detail: gitReason(status.stderr) }
     if (status.stdout.trim()) return { outcome: 'refused', detail: 'dirty' }
-    const base = thread.base
+    let base = thread.base
     const slash = base.indexOf('/')
     if (slash > 0) {
       const remote = base.slice(0, slash)
+      const branch = base.slice(slash + 1)
       const remotes = (await git(worktree, ['remote'])).stdout.split('\n').map(s => s.trim())
-      if (remotes.includes(remote)) await git(worktree, ['fetch', '--quiet', remote, base.slice(slash + 1)], { timeoutMs: FETCH_TIMEOUT_MS })
+      const fetched = !remotes.includes(remote) || (await git(worktree, ['fetch', '--quiet', remote, branch], { timeoutMs: FETCH_TIMEOUT_MS })).ok
+      const renamed = fetched || remote !== 'origin' ? null : await this.renamedDefault(worktree, branch)
+      if (renamed) base = `origin/${renamed}`
     }
     const contained = await git(worktree, ['merge-base', '--is-ancestor', base, 'HEAD'])
     if (contained.ok) return { outcome: 'up_to_date' }

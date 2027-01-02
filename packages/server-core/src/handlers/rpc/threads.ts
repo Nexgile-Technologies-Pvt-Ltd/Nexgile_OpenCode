@@ -34,6 +34,8 @@ import { goalSources } from '../../threads/goal-source'
 import { configureThreadsService, getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { sessionRuntimeHooks, setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { setThreadSessionTools } from '../../sessions/session-manager/project-tools'
+import { onDefaultBranchRenamed } from '../../services/coding-repos/default-branch'
+import { followRenamedDefaultBranch } from './threads-background'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.GET_SETTINGS,
@@ -236,6 +238,7 @@ const stacksOn = (): boolean => sessionRuntimeHooks.stackedPullRequests?.isOn() 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
   setStacksHost(stacksOn)
   const log = deps.platform.logger
+  onDefaultBranchRenamed(followRenamedDefaultBranch)
 
   configureThreadsService(() => ({
     resolveWorkspaceRoot: (workspaceId) => getWorkspaceByNameOrId(workspaceId)?.rootPath ?? null,

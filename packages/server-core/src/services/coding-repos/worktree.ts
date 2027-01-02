@@ -14,6 +14,7 @@ import type { CreateWorktreeRequest, CreateWorktreeResult, GitHubRepo } from '@n
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import { bitbucketAddressOfUrl } from '@nexgile/shared/threads/bitbucket'
 import { runGit, runGitResult } from '../git'
+import { followDefaultBranch } from './default-branch'
 import { commonGitDir, repoCommandDir, worktreeParentFor } from './discover'
 import { fillWorktreeSubmodules } from './worktree-submodules'
 import { gitHubRepoLister, isValidGitHost, isValidListedPath, isValidNameWithOwner, listedRepoKey } from './github'
@@ -57,7 +58,8 @@ export function worktreePathIn(parent: string, name: string, exists: (path: stri
 }
 
 /**
- * What to branch from: the remote's default branch, refreshed when the network allows, else the current branch, else
+ * What to branch from: the remote's default branch, refreshed when the network allows (and the one of now, when the server has given it another name,
+ * `default-branch.ts`), else the current branch, else
  * (a checkout on no branch) its commit: the name `HEAD` would mean the new worktree's own head later, so what was
  * changed since would always be nothing.
  */
@@ -67,7 +69,9 @@ export async function resolveBase(dir: string): Promise<string> {
   for (const ref of candidates) {
     const branch = ref.replace(/^origin\//, '')
     // Best effort: offline or no access still leaves the last fetched state usable
-    await runGitResult(dir, ['fetch', '--quiet', 'origin', branch], FETCH_TIMEOUT_MS)
+    const fetched = await runGitResult(dir, ['fetch', '--quiet', 'origin', branch], FETCH_TIMEOUT_MS)
+    const renamed = fetched.ok ? null : await followDefaultBranch(dir, branch)
+    if (renamed) return `origin/${renamed}`
     if (await runGit(dir, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])) return ref
   }
   return (await runGit(dir, ['symbolic-ref', '--quiet', '--short', 'HEAD'])) ?? (await runGit(dir, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])) ?? 'HEAD'

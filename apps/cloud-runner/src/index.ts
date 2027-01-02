@@ -2636,7 +2636,12 @@ if (github) {
   const { followRenames } = await import('./github/renamed-repositories.ts')
   void loadedChats().then(() => {
     g.onSynced(() => void followRenames(g.checkouts, {
-      threads: renamed => threadsBackground.followRenamedRepository(renamed),
+      threads: async (renamed) => {
+        const followed = await threadsBackground.followRenamedRepository(renamed)
+        // The platform tells of a merge or a review only for what it knows that a thread waits for, by the name of now
+        if (followed) beatSoon?.()
+        return followed
+      },
       chats: renamed => chats?.renameBoundPrs(renamed),
       index: codeIndex && (fullName => codeIndex!.removeFiles(fullName)),
       branch: renamed => threadsBackground.followRenamedDefaultBranch(renamed),

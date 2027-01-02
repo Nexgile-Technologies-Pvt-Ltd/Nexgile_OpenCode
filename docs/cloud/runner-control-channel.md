@@ -247,8 +247,8 @@ agent jobs and RUN-08's durable tasks) and the GitHub events that start a trigge
 repo, event }]`, where `event` is an event name such as `push` or `event.action` such as `pull_request.opened`).
 `watches.ts` keeps them in `runner_watches`, so a workspace that stopped still reacts:
 
-- **Stored per heartbeat.** The heartbeat transaction compares them with the workspace's rows and replaces the rows
-  only when they differ (a heartbeat with the same watches writes nothing). Only watches of the workspace's own
+- **Stored per heartbeat.** The heartbeat transaction compares them with the workspace's rows, adds the new ones and removes those
+  that are not named any more (a heartbeat with the same watches writes nothing, and a row that stays keeps what is still to be told). Only watches of the workspace's own
   repositories are kept, `repo` in lower case (`owner/name`), a pull request number from 1, an event name of lower-case
   letters and `_` with an optional `.action`; anything else is dropped and logged once per change
   (`runner_watch_dropped` with the count). An empty list removes them. The rows stay while the workspace is stopped

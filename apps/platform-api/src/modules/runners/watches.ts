@@ -97,18 +97,27 @@ export function watchesOf(hb: Pick<RunnerHeartbeat, 'watchedPullRequests' | 'git
   return { watches: [...seen.values()], dropped }
 }
 
-/** Replaces the workspace's watches when they differ from the stored ones; true when it wrote. */
+/**
+ * Replaces the workspace's watches when they differ from the stored ones; true when it wrote. One that stays is not touched: what happened to its pull
+ * request (`changed_at`) is still to be told, and nobody would tell it when another thread's pull request came in the same half minute.
+ */
 export async function replaceWatches(tx: OrgTx, workspaceId: string, watches: readonly RunnerWatch[]): Promise<boolean> {
   const rows = await tx.named('runners.watches_current')<{ kind: RunnerWatch['kind']; repo: string; number: number | null; event: string | null }>`
     select kind, repo, number, event from runner_watches where org_id = ${tx.orgId} and workspace_id = ${workspaceId}`
-  const stored = new Set(rows.map((r) => keyOf(r.kind === 'pull_request' ? { kind: 'pull_request', repo: r.repo, number: Number(r.number) } : { kind: 'github_trigger', repo: r.repo, event: r.event ?? '' })))
+  const storedKeys = rows.map((r) => keyOf(r.kind === 'pull_request' ? { kind: 'pull_request', repo: r.repo, number: Number(r.number) } : { kind: 'github_trigger', repo: r.repo, event: r.event ?? '' }))
+  const stored = new Set(storedKeys)
   const next = new Set(watches.map(keyOf))
   if (stored.size === next.size && [...next].every((k) => stored.has(k))) return false
-  if (rows.length > 0) {
-    await tx.named('runners.watches_delete')`delete from runner_watches where org_id = ${tx.orgId} and workspace_id = ${workspaceId}`
+  const gone = rows.filter((_, n) => !next.has(storedKeys[n]!))
+  if (gone.length > 0) {
+    await tx.named('runners.watches_delete')`
+      delete from runner_watches w using jsonb_to_recordset((${{ gone }}::jsonb) -> 'gone') as g(kind text, repo text, number int, event text)
+      where w.org_id = ${tx.orgId} and w.workspace_id = ${workspaceId} and w.kind = g.kind and w.repo = g.repo
+        and w.number is not distinct from g.number and w.event is not distinct from g.event`
   }
-  if (watches.length > 0) {
-    const list = watches.map((w) => (w.kind === 'pull_request' ? { kind: w.kind, repo: w.repo, number: w.number, event: null } : { kind: w.kind, repo: w.repo, number: null, event: w.event }))
+  const come = watches.filter((w) => !stored.has(keyOf(w)))
+  if (come.length > 0) {
+    const list = come.map((w) => (w.kind === 'pull_request' ? { kind: w.kind, repo: w.repo, number: w.number, event: null } : { kind: w.kind, repo: w.repo, number: null, event: w.event }))
     await tx.named('runners.watches_insert')`
       insert into runner_watches (org_id, workspace_id, kind, repo, number, event)
       select ${tx.orgId}, ${workspaceId}, w->>'kind', w->>'repo', (w->>'number')::int, w->>'event'
@@ -128,15 +137,15 @@ export async function renameWatches(tx: OrgTx, renamed: readonly { repositoryId:
     return was && name && was !== name ? [{ id: r.repositoryId, was, name }] : []
   })
   if (names.length === 0) return 0
-  const rows = await tx.named('runners.watches_renamed_from')<{ workspaceId: string; kind: string; repo: string; number: number | null; event: string | null }>`
+  const rows = await tx.named('runners.watches_renamed_from')<{ workspaceId: string; kind: string; repo: string; number: number | null; event: string | null; changedAt: Date | null }>`
     delete from runner_watches w using jsonb_to_recordset((${{ names }}::jsonb) -> 'names') as x(id uuid, was text, name text), workspace_repositories wr
     where w.org_id = ${tx.orgId} and w.repo = x.was and wr.org_id = w.org_id and wr.workspace_id = w.workspace_id and wr.repository_id = x.id
-    returning w.workspace_id as "workspaceId", w.kind, x.name as repo, w.number, w.event`
+    returning w.workspace_id as "workspaceId", w.kind, x.name as repo, w.number, w.event, w.changed_at as "changedAt"`
   if (rows.length === 0) return 0
   await tx.named('runners.watches_renamed_to')`
-    insert into runner_watches (org_id, workspace_id, kind, repo, number, event)
-    select ${tx.orgId}, w."workspaceId", w.kind, w.repo, w.number, w.event
-    from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as w("workspaceId" uuid, kind text, repo text, number int, event text)
+    insert into runner_watches (org_id, workspace_id, kind, repo, number, event, changed_at)
+    select ${tx.orgId}, w."workspaceId", w.kind, w.repo, w.number, w.event, w."changedAt"
+    from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as w("workspaceId" uuid, kind text, repo text, number int, event text, "changedAt" timestamptz)
     on conflict do nothing`
   return rows.length
 }

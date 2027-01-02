@@ -556,6 +556,24 @@ export interface PrWatchEntry {
   /** SCN-7: the commit whose new lines were compared with public code last, and why the pull request waits because of them. */
   codeSeen?: string
   codeHeld?: string
+  /** Merge when ready: since when its host does not answer the merge of this commit, or has no time for it (`isPassingFailure`). */
+  mergeTriedSince?: { head: string; at: string }
+}
+
+/** So long Merge when ready tries again by itself when the Git host does not answer; then a person is told. */
+export const MERGE_TRIES_MS = 6 * 60 * 60_000
+
+/** What `gh` and the clients of the other hosts say when their host has no time, or is not there at all. */
+const PASSING = /rate limit|too many requests|\bHTTP (?:429|5\d\d)\b|bad gateway|service unavailable|gateway time-?out|something went wrong while executing your query|couldn't respond to your request in time|error connecting to|\bdial tcp\b|no such host|could not resolve host|connection (?:refused|reset|timed out)|i\/o timeout|TLS handshake timeout|deadline exceeded|unexpected EOF|\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN)\b|did not answer within|could not be reached|asks to wait/i
+
+/**
+ * Whether a request to a Git host failed because of the moment (too many requests, the host is down, no network), so that the same request can go through
+ * later. Everything else is an answer: somebody has to do something. `status`: of a client that knows it; null when nothing answered.
+ */
+export function isPassingFailure(error: unknown): boolean {
+  const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined
+  if (typeof status === 'number') return status === 429 || status >= 500 || (status === 403 && /rate limit/i.test(String(error)))
+  return PASSING.test(error instanceof Error ? error.message : String(error))
 }
 
 /** Whether a PR is due: `minutes` after its last read, or every 10 once it has been quiet for an hour. */

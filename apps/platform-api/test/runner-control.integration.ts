@@ -1904,6 +1904,14 @@ describe('platform calls and GitHub wakes (M3)', () => {
     await send('check_run', check('completed'))
     w.clock.now += 6_000
     expect([await beat(r, [7, 8]), await beat(other, [9])]).toEqual([[{ repo: repo!, number: 8 }], [{ repo: repo!, number: 9 }]])
+    // what happened to one is still told when the list changes before it was: another thread's pull request came, and one went
+    w.clock.now += 60_000
+    await send('pull_request_review', review)
+    w.clock.now += 2_000
+    expect(await beat(r, [7, 11])).toBeUndefined()
+    w.clock.now += 4_000
+    expect(await beat(r, [7, 11, 12])).toEqual([{ repo: repo!, number: 7 }])
+    expect((await watchRows(r.id)).map((one) => one.number)).toEqual([7, 11, 12])
     // one that stopped reads everything when it wakes
     await m3Stop(other.id)
     await send('check_run', check('completed'))
