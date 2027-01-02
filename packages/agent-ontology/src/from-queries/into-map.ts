@@ -6,6 +6,7 @@ import type { Expr } from '@nexgile/agent-spec/expr'
 import { checkAcross, checkNumber, fieldOfThing, Reach, type MapForNumbers } from '@nexgile/agent-spec/meanings'
 import { leadingPart, type BusinessObject, type MapThing, type ObjectField, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { functionsIn } from '../from-models/formula.ts'
+import { inFullOf, movesOfField, type MovesOf } from '../from-models/kept.ts'
 import { changed, column, columnName, columnsOf, write, type ColumnName } from '../from-models/tree.ts'
 import { Untold, type Why } from '../from-models/why.ts'
 import { fieldForColumn } from '../from-sql/objects.ts'
@@ -95,13 +96,16 @@ function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InM
     }
   }
 
+  // the query works with what the source keeps, such as cents, and the map has the amounts in full
+  const moves: MovesOf = ([table, field]) => { const { object, name } = fieldAt({ table: table!, field: field! }); return movesOfField(object.fields[name]) }
+  const [formula, where] = [inFullOf(found.formula, moves), found.where && inFullOf(found.where, moves)]
   const isOne = new Set(found.tables.map((table) => objectAt(table).id)).size === 1 && !found.rates
-  const unit = unitOf(found, (name) => fieldAt(name), into)
+  const unit = unitOf({ ...found, formula }, (name) => fieldAt(name), into)
   const rest = { ...(unit === null ? {} : { unit }) }
   if (isOne) {
     const object = objectAt(found.tables[0]!)
     const nameOf = (name: ColumnName) => fieldAt(name).name
-    const number: SaidNumber = { object: object.id, formula: write(found.formula, nameOf), ...(found.where ? { where: write(found.where, nameOf) } : {}), ...rest, ...(found.day ? { day: nameOf(found.day.column) } : {}) }
+    const number: SaidNumber = { object: object.id, formula: write(formula, nameOf), ...(where ? { where: write(where, nameOf) } : {}), ...rest, ...(found.day ? { day: nameOf(found.day.column) } : {}) }
     wrongIn(checkNumber(number, objectAt(found.tables[0]!)).problems)
     return { ok: true, said: number, objects: [...objects.values()], instead }
   }
@@ -118,7 +122,7 @@ function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InM
     // the text of a formula calls a field of another table by both names
     const inText = (expr: Expr): string => write(expr, nameOf)
     const number: SaidNumber = {
-      thing: thing.id, formula: inText(found.formula), ...(found.where ? { where: inText(found.where) } : {}), ...rest,
+      thing: thing.id, formula: inText(formula), ...(where ? { where: inText(where) } : {}), ...rest,
       ...(found.rates ? { rates: { object: objectAt(found.rates.table).id, ...(found.day && same(found.day.column, found.rates.day) ? {} : { day: nameOf(found.rates.day) }) } } : {}),
       ...(found.day ? { day: nameOf(found.day.column) } : {}),
     }

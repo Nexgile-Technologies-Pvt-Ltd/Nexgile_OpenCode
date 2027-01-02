@@ -201,6 +201,7 @@ export const GIT_ROUTES = {
     response: DetachInstallationAnswer,
     auth: 'session',
     scope: 'org',
+    idempotency: 'supported',
   }),
   'webhooks.github': defineRoute({
     id: 'webhooks.github',

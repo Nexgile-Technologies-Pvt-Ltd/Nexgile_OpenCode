@@ -5,6 +5,7 @@ export { by, exactOf, isAsWritten, minus, plus, times, written, writtenWith, typ
 export { writeNumberPipeline, type NumberPipeline } from './number-pipeline.ts'
 export { hiddenIn, type Hidden } from './hidden.ts'
 export { writeFormula, writeNumber, type FormulaValues, type NumberQuery, type NumberRows, type WrittenFormula } from './number.ts'
+export { alphabetOf, ENCODING_OF_POSTGRES, type InAlphabet, signsOf } from './alphabet.ts'
 export { canBeKey, commonKeySql, keyIsNear, keyIsOneOf, NoKeyColumn, type KeyColumn, type KeyEngine } from './key-sql.ts'
 export { writeQuestion, type QuestionTable, type WrittenQuestion } from './question.ts'
 export { partRead } from './read.ts'

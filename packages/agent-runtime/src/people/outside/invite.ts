@@ -177,10 +177,12 @@ export interface AskedNow {
   insteadOf?: string | null
 }
 export async function noteAsked({ record }: Pick<PeopleDeps, 'record'>, tx: AreaTx, row: Waiting, { id, person, until, link, by, refused, group, insteadOf }: AskedNow): Promise<void> {
-  const said = { type: 'outside.asked', outsideId: id, about: kindOf(row), askedId: row.id, address: person.email, name: person.name, language: person.language, until: until.toISOString(), link, by, refused } as const
+  const said = { type: 'outside.asked', outsideId: id, about: kindOf(row), askedId: row.id, address: person.email, name: person.name, language: person.language, until: until.toISOString(), link, by } as const
+  const ofSeveral = { group: group ?? null, insteadOf: insteadOf ?? null }
   await record.appendIn(tx, {
     scope: scopeOf(tx, row), eventKey: `outside.asked:${id}:${link}`, actor: by === null ? { kind: 'system' } : { kind: 'person', id: by },
-    event: group === undefined && insteadOf === undefined ? { ...said, v: 1 } : { ...said, v: 2, group: group ?? null, insteadOf: insteadOf ?? null },
+    // the newest version only where it says what the ones before cannot
+    event: refused === 'said_no' ? { ...said, v: 3, refused, ...ofSeveral } : group === undefined && insteadOf === undefined ? { ...said, v: 1, refused } : { ...said, v: 2, refused, ...ofSeveral },
   })
 }
 

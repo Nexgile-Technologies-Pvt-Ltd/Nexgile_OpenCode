@@ -113,6 +113,7 @@ export { addFacts, countByLink, countFacts, countPairs, decideFacts, decidePair,
 export * from './knowledge-measurements.ts'
 export * from './knowledge-records.ts'
 export * from './knowledge-settings.ts'
+export * from './knowledge-whole.ts'
 export * from './knowledge-sources.ts'
 export * from './known-questions.ts'
 export * from './amounts-in-parts.ts'

@@ -230,13 +230,15 @@ function expandToolPath(path: string): string {
 const FILE_READ_TOOLS = new Set(['Read', 'Glob', 'Grep']);
 
 /**
- * One of the app's docs under a home folder that the model made up: file tools take absolute paths, so a model writes
- * `~/.nexgile-opencode/docs/x.md` out itself and guesses (`/root/.nexgile-opencode/docs/x.md`). Null when the path is
- * something else or is there.
+ * One of the app's docs under a folder that the model made up: file tools take absolute paths, so a model writes
+ * `~/.nexgile-opencode/docs/x.md` out itself and guesses the home folder (`/root/.nexgile-opencode/docs/x.md`) or the
+ * place in the config folder (`/data/config/workspaces/cloud/.nexgile/docs/x.md`). Null when the path is something else
+ * or is there.
  */
 function guessedAppDoc(path: string): string | null {
-  const marker = APP_DOCS.slice(1);
   const slashes = path.replace(/\\/g, '/');
+  const isInConfig = slashes.startsWith(`${resolveConfigDir().replace(/\\/g, '/')}/`);
+  const marker = isInConfig ? '/docs' : APP_DOCS.slice(1);
   const at = slashes.lastIndexOf(marker);
   if (at < 0) return null;
   const rest = slashes.slice(at + marker.length);

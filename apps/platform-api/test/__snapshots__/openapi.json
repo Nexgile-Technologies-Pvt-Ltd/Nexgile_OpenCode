@@ -13151,7 +13151,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -30406,7 +30407,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/config": {
@@ -47494,7 +47496,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "put": {
         "tags": [
@@ -89442,7 +89445,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -113560,7 +113564,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -114848,7 +114853,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/skills": {
@@ -142261,6 +142267,10 @@
                                             "title": {
                                               "type": "string",
                                               "maxLength": 4000
+                                            },
+                                            "isBug": {
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "required": [
@@ -142873,6 +142883,10 @@
                                                     "title": {
                                                       "type": "string",
                                                       "maxLength": 4000
+                                                    },
+                                                    "isBug": {
+                                                      "type": "boolean",
+                                                      "const": true
                                                     }
                                                   },
                                                   "required": [
@@ -309293,7 +309307,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -311173,7 +311188,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -312949,7 +312965,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "patch": {
         "tags": [
@@ -319506,7 +319523,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "patch": {
         "tags": [
@@ -320108,7 +320126,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [
@@ -325220,7 +325239,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "patch": {
         "tags": [
@@ -329913,7 +329933,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       },
       "get": {
         "tags": [

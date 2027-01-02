@@ -11,7 +11,7 @@ import { RecordSeals, RecordsInSearch } from '@nexgile/agent-runtime/document-re
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Files } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
-import { BaseChooser, type BaseDesk, BaseKeeper, BaseSearching, CardVectors, ChoosesByModel, Drafts, GroupDesk, GroupMeasurements, GroupMeasurer, type GroupParts, GroupSearching, KnowledgeBases, KnownQuestions, Measurements, Measurer, type RightsThere, StepsInBases, usersIn, withLabelOf } from '@nexgile/agent-runtime/knowledge-bases'
+import { BaseChooser, type BaseDesk, BaseKeeper, BaseSearching, CardVectors, ChoosesByModel, Drafts, GroupDesk, GroupMeasurements, GroupMeasurer, type GroupParts, GroupSearching, KnowledgeBases, KnownQuestions, Measurements, Measurer, type RightsThere, StepsInBases, usersIn, WholeBases, withLabelOf } from '@nexgile/agent-runtime/knowledge-bases'
 import { type FactGraphDesk, FactGraphSearch, FactGraphWriter, type FactGraphWriterParts, FactKeeper, FactQuestions, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { createSealer } from '@nexgile/agent-runtime/content-checks'
 import { type BrowsersForPages, createPageReader, FreshRights, FreshSearch, Gates, KnowledgeSources, NoticeDoor, SourceKeeper, SourceRights } from '@nexgile/agent-runtime/knowledge-sources'
@@ -79,6 +79,8 @@ export interface KnowledgeInProgram {
   searching: BaseSearching
   /** The questions whose answer is known, and how many of them find it (KBS-5). */
   questions: KnownQuestions
+  /** One of them as a file, to take it along. */
+  whole: WholeBases
   measurements: Measurements
   /** Several bases that are searched as one (KNW-8): which there are, the search in them for people, and how well it finds the right base. */
   asOne: { desk: GroupDesk; searching: GroupSearching; measurements: GroupMeasurements }
@@ -187,6 +189,7 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
     changedThere: facts.changedThere({ places: graphs, ring: () => factGraphs.ring() }),
     searching,
     questions: new KnownQuestions({ store, clock, outside: indexes, there, ring }),
+    whole: new WholeBases({ store, clock, files, there, outside: indexes }),
     asOne: {
       desk: new GroupDesk({ store, clock, packagesOf: releases.inUse.bind(releases), modelsOf: (area) => ({ meaning: modelOf(area) !== null, model: roleOf(area) !== null }) }),
       searching: new GroupSearching({ store, clock, group: asGroup, outside: indexes, there }),

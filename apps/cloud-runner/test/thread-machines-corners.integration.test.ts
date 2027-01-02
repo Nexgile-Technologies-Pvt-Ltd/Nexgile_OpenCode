@@ -65,7 +65,7 @@ describe.skipIf(!!threadMachinesSkip)('threads on machines of their own, where i
     })
     await world.settings({ worksOn: { own: true } })
   }, 120_000)
-  afterAll(async () => { await world?.stop() })
+  afterAll(async () => { await world?.stop() }, 60_000)
 
   it('the Git host is away: the thread starts and works, its work is in the workspace also without its machine, and its pull request comes when the host is back', async () => {
     world.gh.setFault({ kind: 'git', repository: REPO, status: 503 })

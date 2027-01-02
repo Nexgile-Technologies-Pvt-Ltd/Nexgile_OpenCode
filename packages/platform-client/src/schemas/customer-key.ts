@@ -165,7 +165,7 @@ export const CUSTOMER_KEY_ROUTES = {
   'customerKey.get': defineRoute({ id: 'customerKey.get', method: 'GET', path: PATH, ...common }),
   /** Names the key, or another one; one that is in use is checked first, and then the data keys go from the one to the other. */
   'customerKey.set': defineRoute({ id: 'customerKey.set', method: 'PUT', path: PATH, body: SetCustomerKeyBody, ...common, idempotency: 'supported' }),
-  'customerKey.remove': defineRoute({ id: 'customerKey.remove', method: 'DELETE', path: PATH, query: z.strictObject({ version: z.coerce.number().int().min(1) }), ...common }),
+  'customerKey.remove': defineRoute({ id: 'customerKey.remove', method: 'DELETE', path: PATH, query: z.strictObject({ version: z.coerce.number().int().min(1) }), ...common, idempotency: 'supported' }),
   'customerKey.check': defineRoute({ id: 'customerKey.check', method: 'POST', path: `${PATH}/check`, body: VersionBody, ...common, idempotency: 'supported' }),
   /** Puts everything under the key. Goes on in the background. */
   'customerKey.use': defineRoute({ id: 'customerKey.use', method: 'POST', path: `${PATH}/use`, body: VersionBody, ...common, idempotency: 'supported' }),

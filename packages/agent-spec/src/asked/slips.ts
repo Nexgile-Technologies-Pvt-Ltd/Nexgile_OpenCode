@@ -12,10 +12,11 @@ import { calledIn, insideAll } from './numbers.ts'
 import type { AskedExpr, AskedQuery } from './parse.ts'
 import type { QueryProblem } from './problem.ts'
 import { outOfEach } from './scope.ts'
+import { everyReading } from './standings.ts'
 import { placeOf, saysWhichRow } from './things.ts'
 import { forgottenCodes } from './forgotten-codes.ts'
 import { looksPast } from './looks-past.ts'
-import { asItStandsIn, overToo, unexplainedIn } from './unexplained.ts'
+import { asItStandsIn, onlyIn, overToo, unexplainedIn } from './unexplained.ts'
 import { pricedPer, unitsTogether } from './units-together.ts'
 import { addedAlike, takenOff } from './alike.ts'
 import { columnsNamed, LOOKED_IN_MORE, lookedIn, sayUnusual, usualOf } from './usual.ts'
@@ -208,8 +209,6 @@ function countedNumbers(question: CheckedQuestion, { tables, links }: Askable): 
   })
 }
 
-/** With this begins the note of amounts of which a query takes those in one currency. */
-export const ONE_CURRENCY = 'Only amounts in'
 interface AddedUp { name: string; used: { table: Pick<AskableTable, 'id' | 'title'> } }
 /** The number of the company that adds up these amounts in all currencies, each changed into the same one. Null: it has none. */
 export function changedIn({ overThings }: Askable, { name, used }: AddedUp): { id: string; name: string; title: string; unit: string } | null {
@@ -218,7 +217,7 @@ export function changedIn({ overThings }: Askable, { name, used }: AddedUp): { i
 }
 export function oneCurrency(askable: Askable, added: AddedUp, currency: string): string {
   const all = changedIn(askable, added)
-  return `${ONE_CURRENCY} ${currency} count here, and what "${added.used.table.title}" has in another currency is left out.${all === null ? '' : ` ${all.name} (${all.title}) has all of them, changed into ${all.unit}.`}`
+  return `${onlyIn(currency, added.used.table.title)}${all === null ? '' : ` ${all.name} (${all.title}) has all of them, changed into ${all.unit}.`}`
 }
 
 /** With this ends the note of a number that leaves out what has come to an end since the time that a question names. */
@@ -317,5 +316,5 @@ export function slipsIn(text: string, question: CheckedQuestion, askable: Askabl
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
   const ids = question.used.numbers.length === 0 ? [] : lookedIn(askable, question.chosen ?? [])
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE, question.tables.flatMap(({ id }) => askable.tables.find((one) => one.id === id)?.name ?? []))
-  return [alwaysCounted(question, askable) ?? orderedByOtherDays(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...everyTime(question, askable.tables), ...ownNamesElsewhere(question, askable), ...[...asItStandsIn(text, question, askable), ...unitsTogether(text, question, askable), ...pricedPer(text, question, askable), ...addedAlike(text, question, askable), ...takenOff(question, askable)].map(({ note }) => note), ...unexplainedIn(text, question, askable), ...overToo(text, question, askable), ...[...looksPast(text, question, askable), ...forgottenCodes(text, question, askable)].map(({ note }) => note), ...leftOut(question, askable)].filter((one) => one !== null)
+  return [alwaysCounted(question, askable) ?? orderedByOtherDays(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...everyTime(question, askable.tables), ...everyReading(question, askable.tables), ...ownNamesElsewhere(question, askable), ...[...asItStandsIn(text, question, askable), ...unitsTogether(text, question, askable), ...pricedPer(text, question, askable), ...addedAlike(text, question, askable), ...takenOff(question, askable)].map(({ note }) => note), ...unexplainedIn(text, question, askable), ...overToo(text, question, askable), ...[...looksPast(text, question, askable), ...forgottenCodes(text, question, askable)].map(({ note }) => note), ...leftOut(question, askable)].filter((one) => one !== null)
 }

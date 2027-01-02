@@ -47,6 +47,10 @@ afterAll(async () => {
   await w?.close()
 })
 beforeEach(clearSources)
+// the clock goes on by almost seven days in here, and a session that nobody uses for seven days ends
+beforeEach(async () => {
+  for (const person of Object.values(P)) expect((await w.call(person, 'GET', '/api/v1/me')).status).toBe(200)
+})
 
 describe('a run', () => {
   test('a first sync copies everything page by page; the next one asks only for what changed, and one without changes writes nothing', async () => {

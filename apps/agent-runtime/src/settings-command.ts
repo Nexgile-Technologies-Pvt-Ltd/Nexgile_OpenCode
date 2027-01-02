@@ -2,7 +2,6 @@
  * `settings list` and `settings write`: what administrators changed in the Console, for whoever keeps the settings in files (BAS-2, #1981).
  * They need the settings and the database and nothing else, and change neither. docs/agents/area-settings.md is the guide.
  */
-import { writeFileSync } from 'node:fs'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { type NotHolding, inFile, kindOf, type StoredSetting, withChange } from '@nexgile/agent-runtime/area-settings'
 import { systemClock } from '@nexgile/agent-runtime/clock'
@@ -16,6 +15,7 @@ import type { LogFields } from './log.ts'
 import type { Output } from './main.ts'
 import { withOwnParts } from './new-parts/now.ts'
 import type { Environment } from './models-part.ts'
+import { sayNotWritten, writeNewFile } from './new-file.ts'
 import { objectsForCommand } from './objects-part.ts'
 import { namesIn } from './routes/people.ts'
 import { parseSettings, type Settings, settingsText } from './settings.ts'
@@ -91,7 +91,7 @@ async function list(areas: string[], areaSettings: AreaSettingsNow, store: Store
   return 0
 }
 
-function write(areas: string[], to: string | undefined, settings: Settings, areaSettings: AreaSettingsNow, output: Output, env: Environment): number {
+async function write(areas: string[], to: string | undefined, settings: Settings, areaSettings: AreaSettingsNow, output: Output, env: Environment): Promise<number> {
   const kinds = areaSettingKinds(settings)
   const changes: SettingForFile[] = []
   for (const areaId of areas) {
@@ -138,11 +138,9 @@ function write(areas: string[], to: string | undefined, settings: Settings, area
 
   if (to === undefined) output.out(after.replace(/\n$/, ''))
   else {
-    try {
-      writeFileSync(to, after, { flag: 'wx', mode: 0o600 })
-    } catch (err) {
-      const { code } = err as NodeJS.ErrnoException
-      output.err(code === 'EEXIST' ? `${to} is there already. Name a new file.` : `${to} could not be written (${code ?? 'unknown error'})`)
+    const problem = await writeNewFile(to, after)
+    if (problem) {
+      output.err(sayNotWritten(to, problem))
       return 1
     }
     output.err(`${to} has ${changes.length === 0 ? 'the settings file as it is' : `the settings file with ${changes.length} ${changes.length === 1 ? 'change' : 'changes'} from the Console`}.`)

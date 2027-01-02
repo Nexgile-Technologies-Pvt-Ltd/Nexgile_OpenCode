@@ -41,6 +41,8 @@ export interface ReadTwoWays {
    */
   tells: 'text' | 'area' | 'language' | 'nothing'
   by?: string
+  /** `written` is a word such as "tomorrow", and the text is from this day. Then `other` is counted from there, and `took` from a later day. */
+  writtenOn?: string
 }
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/u

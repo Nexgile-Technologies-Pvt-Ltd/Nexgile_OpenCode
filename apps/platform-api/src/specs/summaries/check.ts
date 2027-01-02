@@ -11,7 +11,7 @@ import { agentChatHeadings } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { KnownFacts, saysNotDecided, sentencesOf, SUMMARY_LIMITS, SUMMARY_PARTS, summaryMarkdown, summaryWords, type SummaryPart, type SummaryStatement } from '@nexgile/spec-model/one-page-summary'
 import { uuidArray } from '../work-items/rules.ts'
-import { hrefOf, idsOfKeys, isNow, keyOf, labelOf, parseRef, readSources, storedOf, textsOf, type LinkPlace, type ParsedRef, type SourceNow, type SourcesReader, type SourceState, type StoredSource } from './sources.ts'
+import { hrefOf, idsOfKeys, isNow, keyOf, labelOf, nameOf, parseRef, readSources, storedOf, textsOf, type LinkPlace, type ParsedRef, type SourceNow, type SourcesReader, type SourceState, type StoredSource } from './sources.ts'
 import type { WrittenStatement } from './store.ts'
 
 export interface GivenStatement {
@@ -99,7 +99,7 @@ export function checkStatements(given: readonly GivenStatement[], to: SummaryPla
     for (const ref of written) {
       const found = known.named.get(ref)
       const { source } = found ?? {}
-      if (!found) problems.push(`${at}: "${ref.slice(0, 80)}" is no reference. Take it as propose_summary or a search gave it: doc:<id>, doc:<id>#<heading>, phase:<id>, release:<id>, kb:<file id>, OP-1, THM-1 or the key of a work item.`)
+      if (!found) problems.push(`${at}: "${ref.slice(0, 80)}" is no reference. Take it as propose_summary or a search gave it: doc:<id>, doc:<id>#<heading>, phase:<id>, release:<id>, kb:<file id>, OP-1, THM-1 or the key of a work item (item:OP-1 when the project's own key is OP or THM).`)
       else if (!source) problems.push(`${at}: ${ref.slice(0, 80)} is not in this project, or the person cannot open it.${found.ref.kind === 'document' ? ' A knowledge file is named kb:<file id>.' : ''}`)
       else if (source.kind === 'document' && known.summaries.has(source.id)) problems.push(`${at}: ${ref.slice(0, 80)} is a one-page summary itself. Name the page that says it.`)
       else own.push({ ...found, source })
@@ -144,7 +144,7 @@ async function namedSources(tx: OrgTx, reader: SourcesReader, written: readonly 
     return ref ? [{ written: w, ref }] : []
   })
   const ids = await idsOfKeys(tx, reader.projectId, refs.map((r) => r.ref))
-  const found = refs.map((r) => ({ ...r, id: r.ref.id ?? ids.get(r.ref.key ?? '') ?? null }))
+  const found = refs.map((r) => ({ ...r, id: r.ref.id ?? ids.get(nameOf(r.ref)) ?? null }))
   const now = await readSources(tx, reader, found.flatMap((r) => (r.id ? [{ kind: r.ref.kind, id: r.id }] : [])))
   return new Map(
     found.map(({ written: w, ref, id }) => {

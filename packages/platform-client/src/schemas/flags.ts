@@ -280,6 +280,7 @@ export const FLAG_KEYS = [
   'specs.folders',
   'specs.terms',
   'specs.quality_targets',
+  'specs.two_ways',
   'specs.missing_topics',
   'specs.scope',
   'specs.goals',

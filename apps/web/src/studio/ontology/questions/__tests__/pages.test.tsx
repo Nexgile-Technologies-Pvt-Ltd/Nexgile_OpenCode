@@ -172,6 +172,18 @@ describe('the form', () => {
     // money is counted in its currency
     expect(choices(withFields({ paid: { type: 'string', format: 'decimal', currency: 'EUR' } }))).toHaveLength(before)
   })
+  test('asks of each number whether the source keeps it in full, with an example for each answer', () => {
+    const order = shown('object', 'order')
+    const fields = order.content.fields as Record<string, object>
+    const withFields = (more: Record<string, object>) => form({ ...order, content: { ...order.content, fields: { ...fields, ...more } } } as StudioMapEntry)
+    const choices = (page: string) => [...page.matchAll(/<select[^>]*data-column-kept="".*?<\/select>/g)].map(([all]) => all)
+    const before = choices(form(order)).length
+    const [cents, ...others] = choices(withFields({ paid_ct: { type: 'integer', title: 'Paid' } })).slice(before)
+    expect([textOf(cents!).trim(), others]).toEqual([expect.stringMatching(/^In full, as it stands there 4,711 means 47\.11 12 means 12,000 12 means 12,000,000 /), []])
+    const coins = withFields({ paid: { type: 'string', format: 'decimal', currency_field: 'currency', kept_in: 'minor_units' } })
+    expect(choices(coins).at(-1)).toContain('<option value="minor_units" selected="">4,711 means 47.11 euros, or 4,711 yen</option>')
+    expect(textOf(view({ ...order, content: { ...order.content, fields: { ...fields, paid: { type: 'string', format: 'decimal', kept_in: 'thousands', currency: 'EUR' } } } } as StudioMapEntry))).toContain('In the source, 12 means 12,000.')
+  })
   test('the card of a table says in what each of its numbers is counted', () => {
     const order = shown('object', 'order')
     const text = textOf(view({ ...order, content: { ...order.content, fields: { ...(order.content.fields as object), uom: { type: 'string', title: 'Unit of the line' }, boxes: { type: 'integer', unit_field: 'uom' }, weight: { type: 'string', format: 'decimal', unit: 'kg' } } } } as StudioMapEntry))

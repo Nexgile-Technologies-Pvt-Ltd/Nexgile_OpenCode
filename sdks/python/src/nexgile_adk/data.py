@@ -21,7 +21,7 @@ from nexgile_adk.part import Amount, maybe_amount
 from nexgile_adk.part import written as _given
 
 __all__ = [
-    "ColumnRight", "Fields", "Group", "Shape", "Tax", "boolean", "choice", "date", "decimal", "email", "field", "file", "integer", "list", "moment", "object", "openapi", "sql", "text", "time", "uri",
+    "ColumnRight", "Fields", "Group", "KeptIn", "Shape", "Tax", "boolean", "choice", "date", "decimal", "email", "field", "file", "integer", "list", "moment", "object", "openapi", "sql", "text", "time", "uri",
 ]  # fmt: skip
 
 
@@ -250,6 +250,21 @@ def object(
 
 ColumnRight: TypeAlias = Literal["show", "group", "add_up", "join"]
 Tax: TypeAlias = Literal["included", "excluded", "alone"]
+KeptIn: TypeAlias = Literal[
+    "minor_units",
+    "millionths",
+    "ten_thousandths",
+    "thousandths",
+    "hundredths",
+    "hundreds",
+    "thousands",
+    "ten_thousands",
+    "hundred_thousands",
+    "millions",
+    "ten_millions",
+    "hundred_millions",
+    "billions",
+]
 """What agents may do with a column in an answer: show its values, group by it, add its amounts up, join two tables by it."""
 
 
@@ -265,6 +280,7 @@ def field(
     value_words: Mapping[str, Sequence[str] | Sequence[int]] | None = None,
     written: Literal["yyyymmdd", "yyyy-mm-dd"] | None = None,
     tax: Tax | None = None,
+    kept_in: KeptIn | None = None,
     unit: str | None = None,
     unit_field: str | None = None,
 ) -> Shape:
@@ -275,6 +291,8 @@ def field(
     ``"yyyy-mm-dd"`` for a text such as 2026-11-04. What is no day there is empty.
     ``tax``: for an amount, whether the tax is in it: ``"included"`` for what somebody pays, ``"excluded"`` for the price without it, ``"alone"`` for
     the tax itself. Both kinds are then never added up or compared as if they were the same.
+    ``kept_in``: in what the source keeps a number that it does not keep in full: ``"hundredths"`` for whole cents, so that 4711 is 47.11,
+    ``"thousands"`` for 12 that means 12,000, ``"minor_units"`` for the smallest coin of the currency of each row. Every question then has it in full.
     ``unit``: in what a number is counted, when it is the same in every row: ``"kg"``. ``unit_field``: the field with the unit of each row, when they
     have several. Two units are then never added up or compared: a sum takes one of them, or has one line for each.
 
@@ -298,6 +316,7 @@ def field(
                 value_words=words,
                 written=written,
                 tax=tax,
+                kept_in=kept_in,
                 unit=unit,
                 unit_field=unit_field,
             ),

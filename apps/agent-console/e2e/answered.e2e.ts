@@ -2,10 +2,17 @@
  * Somebody of the company has answered the customer already (#2215): whoever has to say yes reads that above the buttons. From the letter of the customer to
  * the yes after which nothing goes out it is tried in `customers.e2e.ts`; here are the other answers that there can be.
  */
+import type { Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { invoice, read, talking } from './support/talk.ts'
+
+/** For the comment that closes an issue: `PICTURES=<folder>` keeps them. */
+test.use({ deviceScaleFactor: process.env.PICTURES ? 2 : 1 })
+const picture = async (page: Page, name: string): Promise<void> => {
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}.png` })
+}
 
 const PHONE = { width: 390, height: 844 }
 const AREA = 'finance'
@@ -71,6 +78,7 @@ test('the card in a conversation says it too, and a system that cannot tell it i
   await fits(page)
   const yes = mine.getByRole('button', { name: 'Yes, do it' })
   await read(yes)
+  await picture(page, 'answered-in-a-talk')
   await yes.click()
   await expect(mine).toContainText('Mia said yes.')
   await expect(mine.getByText('answered the customer')).toHaveCount(0)

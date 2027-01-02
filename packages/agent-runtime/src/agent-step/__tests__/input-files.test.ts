@@ -85,7 +85,7 @@ describe('in a step', () => {
     expect(result.kind).toBe('done')
     const { messages, instructions } = model.requests[0]!
     expect(messages).toHaveLength(1)
-    expect(messages[0]!.text).toMatch(/^<data-[0-9a-f]{16} source="input">\n[^]*"file-1"[^]*\n<\/data-[0-9a-f]{16}>\n\n<data-([0-9a-f]{16}) source="the file &#34;a &#34;b&#34; &#60;c&#62;\.pdf&#34; in &#34;letters\.1&#34;">\n\[Page 1\]\nWe have moved to Example Street 5\.\n<\/data-\1>$/)
+    expect(messages[0]!.text).toMatch(/^<data-[0-9a-f]{16} source="input">\n[^]*"file-1"[^]*\n<\/data-[0-9a-f]{16}>\n\n<data-([0-9a-f]{16}) source="the file &#34;a &#34;b&#34; &#60;c&#62;\.pdf&#34; in &#34;letters\.1&#34;">\n\[Page 1\]\nWe have moved to Example Street 5\.\n<\/data-\1>\n\n\[It is Monday, 4 January 2027 at 10:00, Europe\/Berlin\. [^\n]*\]$/)
     expect(instructions).not.toContain('moved')
   })
 
@@ -93,7 +93,7 @@ describe('in a step', () => {
     const model = new PlayedModel([says(GOOD)])
     const parts = services(model, undefined, { files: { read: () => Promise.reject(new Error('Nobody asks for a file here')), rows: async () => null } })
     await runAgentStep(stepRequest(), parts)
-    expect(model.requests[0]!.messages[0]!.text).toMatch(/^<data-([0-9a-f]{16}) source="input">[^]*<\/data-\1>$/)
+    expect(model.requests[0]!.messages[0]!.text).toMatch(/^<data-([0-9a-f]{16}) source="input">[^]*<\/data-\1>\n\n\[It is Monday, 4 January 2027 at 10:00, Europe\/Berlin\. [^\n]*\]$/)
   })
 
   test('after a stop at each moment the file is read once, and the model gets the same message', async () => {

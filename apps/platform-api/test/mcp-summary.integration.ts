@@ -529,6 +529,24 @@ describe('bringing one up to date', () => {
     expect(await state('theme')).toBe('changed')
   })
 
+  // #2543: no new project gets the key OP, one from before keeps it
+  test('a work item of a project whose key is OP is named item:OP-1, and OP-1 stays the open point', async () => {
+    const s = await aShop()
+    const [itemId, now] = [Bun.randomUUIDv7(), new Date(w.clock.now)]
+    await w.t.admin`insert into work_items (id, org_id, project_id, number, title, created_at, updated_at) values (${itemId}, ${A}, ${s.id}, 1, 'Keep a basket for longer', ${now}, ${now})`
+    await w.t.admin`update spec_projects set key = 'OP' where id = ${s.id}`
+    const risk = { text: 'People lose what they chose when the basket is kept for a month only.', sources: ['item:OP-1'] }
+    const id = await aSummary({ ...s, key: 'OP' }, { statements: withPart(statementsOf(s), 'risk', risk) })
+    const sources = (await look(id)).sources.filter((x) => x.kind === 'item' || x.kind === 'point')
+    expect(sources.map((x) => [x.kind, x.id, x.path?.replace(/^.*\/specs/, ''), x.state]).sort()).toEqual([['item', itemId, '/OP/items/OP-1', 'same'], ['point', s.point, '/OP/open-points/OP-1', 'same']])
+    await w.t.admin`update work_items set title = 'Keep a basket for ever', updated_at = ${new Date(w.clock.now)} where id = ${itemId}`
+    const { result } = await tool(await turnOf(P.editor, s.id), { summary: id })
+    const { statements, changed } = result.facts.summary as { statements: Array<{ part: string; sources: string[] }>; changed: Array<{ ref: string; title: string }> }
+    expect(statements.filter((x) => ['decisions', 'risk'].includes(x.part)).map((x) => x.sources)).toEqual([['OP-1'], ['item:OP-1']])
+    expect(changed.map((x) => x.ref)).toEqual(['item:OP-1'])
+    expect((await look(id)).sources.filter((x) => x.state !== 'same').map((x) => x.id)).toEqual([itemId])
+  })
+
   test('while the suggestions wait, the page is held against what it still says', async () => {
     const s = await aShop()
     const id = await aSummary(s)

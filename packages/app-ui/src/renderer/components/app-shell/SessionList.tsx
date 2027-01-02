@@ -35,6 +35,8 @@ import { buildCollapsedGroupsScopeSuffix } from "@/utils/session-list-collapse"
 import { ancestorIds, flatRow, type SessionListRow } from "@/utils/session-tree"
 import { FlipOnChange, SPRING } from "@nexgile/ui/motion"
 import { useListReorderFlip } from "@/hooks/useListReorderFlip"
+import { useOptionalAppShellContext } from "@/context/AppShellContext"
+import { startTypingAhead } from "./input/typed-ahead"
 import { useRoleAllows } from "@/host"
 
 export type { SessionListRow }
@@ -587,6 +589,7 @@ export function SessionList({
 
   // --- Focus zone ---
   const { focusZone } = useFocusContext()
+  const onInputChange = useOptionalAppShellContext()?.onInputChange
   const { zoneRef, isFocused, shouldMoveDOMFocus } = useFocusZone({ zoneId: 'navigator' })
 
   // Keyboard eligibility: zone-focused OR search input focused (for arrow navigation)
@@ -867,6 +870,7 @@ export function SessionList({
             const params: { status?: string; label?: string } = {}
             if (currentFilter?.kind === 'state') params.status = currentFilter.stateId
             else if (currentFilter?.kind === 'label') params.label = currentFilter.labelId
+            startTypingAhead(t('chatInput.placeholder.describeTask'), onInputChange)
             navigate(routes.action.newSession(Object.keys(params).length > 0 ? params : undefined))
           }}
         >

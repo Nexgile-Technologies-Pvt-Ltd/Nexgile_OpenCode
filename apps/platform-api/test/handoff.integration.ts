@@ -1553,6 +1553,58 @@ describe('stop', () => {
     }
     expect((await api.call(P.dana, 'GET', runPath(run.id))).body.run).toMatchObject({ status: 'stopped', errorCode: 'project_archived' })
   })
+
+  test('#2548: the system of the project is switched off: what runs or waits ends as with an archived one, nothing more begins, and the run says why', async () => {
+    const projects = `/api/v1/orgs/${A}/spec-projects`
+    const look = () => runQueued(specsActivityJobKind('handoff.project'))
+    const ok = async (answer: Promise<{ status: number; text: string; body: Record<string, any> }>) => {
+      const { status, text, body } = await answer
+      expect(status, text).toBeLessThan(300)
+      return body
+    }
+    const { id: shop } = await ok(api.call(P.owner, 'POST', projects, { name: 'New shop', key: 'NEU', visibility: 'organisation' }))
+    const plan = `${projects}/${shop}/parity/${(await ok(api.call(P.owner, 'POST', `${projects}/${shop}/parity`, { name: 'Old to new', old: { projectId } }))).id}/closing`
+    await ok(api.call(P.owner, 'POST', plan))
+    const version = async () => (await ok(api.call(P.owner, 'GET', plan))).list.version as number
+    const closes = async () => ok(api.call(P.owner, 'POST', `${plan}/close`, { version: await version(), on: '2026-06-01', reason: 'The new one runs' }))
+    const opens = async () => ok(api.call(P.owner, 'POST', `${plan}/reopen`, { version: await version() }))
+
+    const [goesOn, mine] = [await newItem(), await newItem()]
+    const run = await running(P.dana, goesOn.key)
+    const waits = await created(P.dana, mine.key)
+    const told = () => callsOf('threads:stopThread').length
+    const before = told()
+    // opened again before anybody looked: what runs goes on
+    await closes()
+    await opens()
+    expect((await look()).every((err) => err === null)).toBe(true)
+    expect([(await runRow(run.id))!.status, (await runRow(waits.id))!.status, told()]).toEqual(['running', 'queued', before])
+
+    await closes()
+    try {
+      expect((await look()).every((err) => err === null)).toBe(true)
+      for (const id of [run.id, waits.id]) expect(await runRow(id)).toMatchObject({ status: 'stopped', errorCode: 'project_read_only' })
+      expect(told()).toBe(before + 1)
+      expect(callsOf('threads:stopThread').at(-1)!.args).toEqual([ENGINE_WS, RUNNER_PROJECT, run.threadId])
+      const shown = [await item(goesOn.key), await comments(goesOn.key)]
+      await event(run, { state: 'finished', summary: 'All of it is done.' })
+      expect([await item(goesOn.key), await comments(goesOn.key)]).toEqual(shown)
+      // one whose turn comes before anybody looked
+      await w.t.admin`update work_item_runs set status = 'queued', finished_at = null, error_code = null where id = ${waits.id}`
+      const starting = starts.length
+      await due(DISPATCH_JOB, waits.id)
+      await runQueued()
+      expect(await runRow(waits.id)).toMatchObject({ status: 'refused', errorCode: 'project_read_only' })
+      expect(starts.length).toBe(starting)
+      expect((await api.call(P.dana, 'GET', runPath(run.id))).body.run).toMatchObject({ status: 'stopped', errorCode: 'project_read_only' })
+    } finally {
+      await opens()
+    }
+    const next = await created(P.dana, mine.key)
+    await runQueued()
+    expect((await runRow(next.id))!.status).not.toBe('refused')
+    await stopActive()
+  })
 })
 
 // ── the runner's failures ───────────────────────────────────────────────────

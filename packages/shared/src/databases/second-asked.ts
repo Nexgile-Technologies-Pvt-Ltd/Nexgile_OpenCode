@@ -5,7 +5,7 @@
 
 /** An amount, in the words of each language. */
 const AMOUNT = {
-  en: 'sums?|amounts?|values?|total|share|percentage|average|turnover|revenue|volume|price|costs?', de: String.raw`\p{L}{0,30}(?:summe|betrag|wert|anteil|umsatz|höhe|durchschnitt|volumen|preis|kosten)`,
+  en: 'sums?|amounts?|values?|total|share|percentage|average|turnover|revenue|volume|price|costs?|worth', de: String.raw`\p{L}{0,30}(?:summe|betrag|wert|anteil|umsatz|höhe|durchschnitt|volumen|preis|kosten)`,
   fr: String.raw`montant|somme|total|valeur|part|pourcentage|moyenne|chiffre d['’]affaires|volume|prix|coût`, es: 'importe|suma|total|valor|monto|parte|porcentaje|media|promedio|volumen|precio|coste|costo|facturación',
   it: 'importo|somma|totale|valore|quota|percentuale|media|fatturato|volume|prezzo|costo', pt: 'valor|montante|soma|total|parte|percentual|percentagem|média|volume|preço|custo|faturamento|faturação',
   nl: 'bedrag|som|totaal|waarde|aandeel|percentage|gemiddelde|omzet|volume|prijs|kosten',
@@ -14,10 +14,10 @@ const AMOUNT = {
 const SOME = String.raw`(?:[\p{L}'’]{1,30} ){0,2}`
 /** Behind something that was asked: "…, and how much". A question that begins with "And how many" goes on from the one before it. */
 const SECOND = new RegExp(String.raw`(?<=[\p{L}\p{N}][^\p{L}\p{N}]{1,3})(?:${[
-  String.raw`(?:and|as well as) (?:(?:for|over|of|at|in|with|to|by|about) )?(?:how (?:many|much)|(?:what|which) ${SOME}(?:${AMOUNT.en}))`, String.raw`und (?:(?:über|für|mit|in|von|zu|um|auf|an|bei) )?(?:wie ?viele?n?|wie hoch|welche[mnrs]? ${SOME}(?:${AMOUNT.de}))`,
-  String.raw`et (?:(?:pour|de|à|sur|avec|en) )?(?:combien|quel(?:le)?s? ${SOME}(?:${AMOUNT.fr}))`, String.raw`[ye] (?:(?:por|de|con|a|en) )?(?:cu[áa]nt[oa]s?|(?:qué|que|cuál) ${SOME}(?:${AMOUNT.es}))`,
-  String.raw`ed? (?:(?:per|di|con|a|in) )?(?:quant[oiae]|(?:quale?|che) ${SOME}(?:${AMOUNT.it}))`, String.raw`e (?:(?:por|de|com|em|a) )?(?:quant[oa]s?|(?:que|qual) ${SOME}(?:${AMOUNT.pt}))`,
-  String.raw`en (?:(?:voor|van|met|in|over) )?(?:hoeveel|(?:welke?|wat) ${SOME}(?:${AMOUNT.nl}))`,
+  String.raw`(?:and|as well as) (?:(?:for|over|of|at|in|with|to|by|about|on|from|across|among) )?(?:how (?:many|much)|(?:what|which) ${SOME}(?:${AMOUNT.en}))`, String.raw`und (?:(?:über|für|mit|in|von|zu|um|auf|an|bei|aus|nach) )?(?:wie ?viele?n?|wie hoch|welche[mnrs]? ${SOME}(?:${AMOUNT.de})|was (?:sind|waren|ist|war) (?:sie|es|er|diese|das) (?:zusammen |insgesamt )?wert)`,
+  String.raw`et (?:(?:pour|de|à|sur|avec|en|par|dans|chez) )?(?:combien|quel(?:le)?s? ${SOME}(?:${AMOUNT.fr}))`, String.raw`[ye] (?:(?:por|de|con|a|en|para|sobre|entre) )?(?:cu[áa]nt[oa]s?|(?:qué|que|cuál) ${SOME}(?:${AMOUNT.es}))`,
+  String.raw`ed? (?:(?:per|di|con|a|in|da|su|tra) )?(?:quant[oiae]|(?:quale?|che) ${SOME}(?:${AMOUNT.it}))`, String.raw`e (?:(?:por|de|com|em|a|para|sobre|entre) )?(?:quant[oa]s?|(?:que|qual) ${SOME}(?:${AMOUNT.pt}))`,
+  String.raw`en (?:(?:voor|van|met|in|over|op|aan|bij|uit) )?(?:hoeveel|(?:welke?|wat) ${SOME}(?:${AMOUNT.nl}))`,
 ].join('|')})(?!\p{L})`, 'iu')
 /** "Number and value of the credit notes" */
 const OF = String.raw`(?: [\p{L}'’-]{1,30}){0,4}`

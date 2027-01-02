@@ -114,7 +114,8 @@ export class ProjectStarter {
         this.made = { name, project }
         return project
       } catch (error) {
-        if (codeOf(error) !== 'key_taken' || index === keys.length - 1) throw error
+        // `key_reserved`: the service knows letters of the app that this page does not know yet
+        if (!['key_taken', 'key_reserved'].includes(codeOf(error) ?? '') || index === keys.length - 1) throw error
       }
     }
     throw new Error('unreachable')

@@ -3,13 +3,15 @@
  * said by somebody else too: by a system that was read, by a rule, by a file of the case, or by a person. Where nobody has said it, a person is
  * asked every time, whatever the package says.
  */
+import type { DatedText } from '@nexgile/agent-spec/claims'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { CaseFiles } from '../agent-step/index.ts'
 import type { Json, Observations, RunScope } from '../contracts/index.ts'
 import { TalkTexts } from '../conversations/texts.ts'
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { getRun, getTurnOfRun, listEventsOfFamily, listFilesBehind, type Store } from '../store/index.ts'
+import { getRun, getTurnOfRun, listEventsOfFamily, listFilesBehind, startOfRun, type Store } from '../store/index.ts'
 import { plain } from './amounts.ts'
+import { datedIn, datedText, dayOf } from './written-when.ts'
 
 /** The amounts of money in an input, as their schema says it, each in its shortest form. */
 export function moneyIn(schema: DataSchema, value: Json | undefined): string[] {
@@ -64,6 +66,19 @@ export interface SaidAmountsParts {
   files: Pick<CaseFiles, 'read'>
 }
 
+/** What somebody has said in a case. `value` is there when it came as one, and `at` when somebody knows when it was written. */
+interface Said {
+  by: 'system' | 'rule' | 'person' | 'agent' | 'others'
+  texts: string[]
+  value?: Json
+  at?: Date
+}
+/** `texts`: each by itself, since each has a writer of its own. `dated`: with the day on which it was written. */
+export interface SaidInCase {
+  texts: string[]
+  dated: (timeZone: string) => DatedText[]
+}
+
 export class SaidAmounts {
   private readonly talk: TalkTexts
 
@@ -89,38 +104,50 @@ export class SaidAmounts {
    * All that was said in the case, each text by itself, since each has a writer of its own. What one person wrote in a conversation is one text, and what
    * the agent answered there is another one: the person has read it before they wrote again. What a rule has worked out is no text of anybody.
    */
-  async texts(scope: RunScope, observationIds: readonly string[]): Promise<string[]> {
-    const all: string[] = []
-    const ofPerson: string[] = []
-    for await (const { by, texts } of this.said(scope, observationIds)) if (by !== 'rule') (by === 'person' ? ofPerson : all).push(...texts.filter((text) => text !== ''))
-    return ofPerson.length === 0 ? all : [...all, ofPerson.join('\n\n')]
+  async inCase(scope: RunScope, observationIds: readonly string[]): Promise<SaidInCase> {
+    const said: Said[] = []
+    for await (const one of this.said(scope, observationIds)) if (one.by !== 'rule') said.push(one)
+    const of = (wanted: (by: Said['by']) => boolean) => said.flatMap(({ by, texts }) => (wanted(by) ? texts.filter((text) => text !== '') : []))
+    const ofPerson = of((by) => by === 'person')
+    return {
+      texts: [...of((by) => by !== 'person'), ...(ofPerson.length === 0 ? [] : [ofPerson.join('\n\n')])],
+      dated: (timeZone) => said.flatMap(({ by, texts, value, at }) => {
+        const written = at === undefined ? { writtenOn: null } : dayOf(at, timeZone)
+        // the word of the agent itself is no word of a writer, but the person who reads it can have agreed to the day in it
+        if (by === 'agent') return texts.map((text) => ({ text, writtenOn: null }))
+        return value === undefined ? texts.map((text) => datedText(text, written)) : datedIn(value, written, timeZone)
+      }),
+    }
   }
 
   /** What is quickly read comes first. */
-  private async *said(scope: RunScope, observationIds: readonly string[]): AsyncGenerator<{ by: 'system' | 'rule' | 'person' | 'agent' | 'others'; texts: string[] }> {
+  private async *said(scope: RunScope, observationIds: readonly string[]): AsyncGenerator<Said> {
     const { store, keys, observations, files } = this.parts
     const { areaId, runId, caseId } = scope
-    for (const answer of await observations.answers(scope, observationIds)) if (answer && answer.tool.kind !== 'code') yield { by: 'system', texts: textsOf(answer.output) }
+    for (const answer of await observations.answers(scope, observationIds)) if (answer && answer.tool.kind !== 'code') yield { by: 'system', texts: textsOf(answer.output), ...(answer.output !== undefined && { value: answer.output }) }
 
     const { key, events, first, turns, given } = await store.inArea(areaId, async (tx) => {
       const { events, firstRunIds } = await listEventsOfFamily(tx, runId, ['rule.decided', 'question.answered'])
       const first = []
       const turns = []
       for (const id of firstRunIds) {
-        const [run, turn] = [await getRun(tx, id), await getTurnOfRun(tx, id)]
-        if (run) first.push(run.input)
-        if (turn) turns.push({ runId: id, said: turn.said, answered: turn.answered })
+        const [run, turn, start] = [await getRun(tx, id), await getTurnOfRun(tx, id), await startOfRun(tx, id)]
+        if (run) first.push({ input: run.input, at: start?.happenedAt ?? run.createdAt })
+        if (turn) turns.push({ runId: id, said: turn.said, saidAt: turn.saidAt, answered: turn.answered })
       }
       return { key: await readCaseKey(keys, tx, scope), events, first, turns, given: (await listFilesBehind(tx, runId)).filter(({ step }) => step === null) }
     }, 'gateway.said')
     for (const row of events) {
       const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
       if (event.type === 'rule.decided') yield { by: 'rule', texts: textsOf(event.output) }
-      if (event.type === 'question.answered') yield { by: 'others', texts: textsOf(event.answer) }
+      if (event.type === 'question.answered') yield { by: 'others', texts: textsOf(event.answer), value: event.answer, at: row.at }
     }
-    for (const input of first) yield { by: 'others', texts: textsOf(await store.load(areaId, input)) }
-    for (const { runId: of, said, answered } of turns) {
-      yield { by: 'person', texts: [(await this.talk.openSaid({ areaId, runId: of }, key, said))?.text ?? ''] }
+    for (const { input, at } of first) {
+      const value = await store.load(areaId, input)
+      yield { by: 'others', texts: textsOf(value), value, at }
+    }
+    for (const { runId: of, said, saidAt, answered } of turns) {
+      yield { by: 'person', texts: [(await this.talk.openSaid({ areaId, runId: of }, key, said))?.text ?? ''], at: saidAt }
       if (answered) yield { by: 'agent', texts: [(await this.talk.openAnswer({ areaId, runId: of }, key, answered))?.text ?? ''] }
     }
     for (const { id } of given) {

@@ -19,8 +19,10 @@ import { insideAll } from './numbers.ts'
 import { isOfHundred, notOfHundred, type Part } from './of-hundred.ts'
 import { digitsOf, isZero } from './outside.ts'
 import { type AskedExpr, type AskedItem, type AskedQuery, BEST_OF_EACH, type CompareSign, MAX_ITEMS } from './parse.ts'
+import { SHARED_PLACE, sharedPlace } from './shared-place.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { outOfEach } from './scope.ts'
+import { type StandsInLines, standsInLines } from './standings.ts'
 import { saysTax } from './tax.ts'
 import { saysUnit } from './units.ts'
 import { mapped } from './walk.ts'
@@ -219,10 +221,11 @@ function howOf({ name, isDistinct, of, ...spot }: Pick<Extract<AskedExpr, { kind
 }
 
 /** Of a column of the lines what has to be known before something is made of it. `mayAdd` throws when the map says that a sum of it means nothing. */
-interface Cell { column: CheckedColumn; part: Part<LineFormula>; adds: boolean; isMixed: boolean; tax: TaxOf | null; measure: UnitOf | null; /** The column of the lines that names the unit of each of them. */ unitAt: number | null; mayAdd(isSum: boolean): void }
+interface Cell { column: CheckedColumn; part: Part<LineFormula>; adds: boolean; isMixed: boolean; tax: TaxOf | null; measure: UnitOf | null; /** The column of the lines that names the unit of each of them. */ unitAt: number | null; stands?: StandsInLines | undefined; mayAdd(isSum: boolean): void }
 /** The columns that come out, when the lines are those of this question. Throws what does not go together. `limit`: the most lines of an answer. `notes`: what whoever reads the answer has to know of it. */
 export function overLinesOf({ query, each, one, names }: Split, question: CheckedQuestion, askable: Askable, limit: number, mayAdd: (at: number, isSum: boolean) => void, notes: Set<string>): OverLines {
-  const cells = question.columns.map((column, at): Cell => ({ column, part: partIn(column, askable), adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), tax: taxIn(column, question), ...unitOf(column, question), mayAdd: (isSum) => mayAdd(at, isSum) }))
+  const stands = standsInLines(question, (id) => askable.tables.find((table) => table.id === id))
+  const cells = question.columns.map((column, at): Cell => ({ column, stands: stands[at], part: partIn(column, askable), adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), tax: taxIn(column, question), ...unitOf(column, question), mayAdd: (isSum) => mayAdd(at, isSum) }))
   const ofEach = question.used.numbers[0] === undefined ? '' : outOfEach(askable, question.used.numbers[0], 'median')
   const lines = (spot: Spot): void => {
     if (question.isGrouped && question.keys.length === 0) fail('not_allowed', `The query gives one line, of everything, so nothing can be made of its lines. Say with GROUP BY what each line stands for${ofEach === '' ? '.' : `, such as ${ofEach}, with the WHERE inside.`}`, spot)
@@ -240,8 +243,9 @@ export function overLinesOf({ query, each, one, names }: Split, question: Checke
   const beyond = each && [...each.items.flatMap((item) => ('at' in item ? [] : [{ formulas: everyFormula(item.formula), spot: item.item as Spot }])), ...(each.kept ? [{ formulas: insideTest(each.kept.test).flatMap(everyFormula), spot: each.kept.spot }] : [])].find(({ formulas }) => formulas.some(({ is }) => is === 'over' || is === 'place'))
   if (beyond && isOneLine(question)) fail('not_allowed', ALONE, beyond.spot)
   if (one === null) return { isOfAll: true, each: beside, one: null }
+  const standing = (from: LineFormula): StandsInLines | undefined => everyFormula(from).flatMap((part) => (part.is === 'cell' && cells[part.at]!.stands ? [cells[part.at]!.stands] : []))[0]
   // what stands beside each line can be added up too: the shares of the ten largest
-  const own = beside === null ? cells : beside.columns.map(({ column, from }): Cell => (from.is === 'cell' ? cells[from.at]! : { column, part: partIn(column, askable), adds: isAdded(from, cells), isMixed: false, tax: taxIn(column, question), ...unitOf(column, question, beside.columns), mayAdd: () => undefined }))
+  const own = beside === null ? cells : beside.columns.map(({ column, from }): Cell => (from.is === 'cell' ? { ...cells[from.at]!, ...(isOfNewest(each?.kept?.test, cells[from.at]!.stands) && { stands: undefined }) } : { column, part: partIn(column, askable), adds: isAdded(from, cells), isMixed: false, stands: isOfNewest(each?.kept?.test, standing(from)) ? undefined : standing(from), tax: taxIn(column, question), ...unitOf(column, question, beside.columns), mayAdd: () => undefined }))
   lines(one[0]!)
   return {
     isOfAll: each !== null || query.limit === null,
@@ -254,6 +258,14 @@ export function overLinesOf({ query, each, one, names }: Split, question: Checke
       return { column: columnOf(formula, own, digits, item, titleOf(item), notes), from: formula }
     }),
   }
+}
+/** `rank() OVER (PARTITION BY tank ORDER BY read_at DESC) = 1`: of each tank its newest line alone. */
+function isOfNewest(test: LineTest | undefined, stands: StandsInLines | undefined): boolean {
+  if (!test || !stands) return false
+  if (test.is === 'and') return isOfNewest(test.left, stands) || isOfNewest(test.right, stands)
+  if (test.is !== 'compare' || test.op !== '=') return false
+  const [place, one] = test.left.is === 'place' ? [test.left, test.right] : [test.right, test.left]
+  return place.is === 'place' && one.is === 'number' && Number(one.value) === 1 && stands.isNewest(place.order.flatMap(({ by, isDescending }) => (by.is === 'cell' ? [{ at: by.at, isDescending }] : [])))
 }
 const ALONE = "WHERE leaves one line here, and the place or the share of a line alone says nothing: it is always the first one and has all of it. Work it out of all lines and choose this one around them: SELECT region, place FROM (SELECT region, turnover, rank() OVER (ORDER BY turnover DESC) AS place FROM order GROUP BY region) WHERE region = 'South'."
 /** Whether a condition holds each column by which the lines are made to one value, as `region = 'South'` does for a line for each region. */
@@ -410,6 +422,10 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
           const its = everyFormula(one.of).flatMap((part) => (part.is === 'cell' && !cells[part.at]!.adds ? [cells[part.at]!.column.title] : []))[0] ?? 'This'
           return fail('not_allowed', `The lines of "${its}" cannot be added up: a share and an average are no sums, and who is counted once in each line can stand in several of them. For the whole, ask the same number without GROUP BY.`, spot)
         }
+        for (const part of one.how === 'sum' ? everyFormula(one.of) : []) {
+          const stands = part.is === 'cell' ? cells[part.at]!.stands : undefined
+          if (stands && !(stands.times !== null && one.upTo === null && stands.times.every((at) => one.by.includes(at)))) fail('not_allowed', stands.says, spot)
+        }
         if (one.how !== 'min' && one.how !== 'max') for (const part of everyFormula(one.of)) if (part.is === 'cell') cells[part.at]!.mayAdd(one.how === 'sum')
         if (isOpenUnit(made.measure) && !everyFormula(one.of).every((part) => part.is !== 'cell' || cells[part.at]!.measure?.holder == null || one.by.includes(cells[part.at]!.unitAt ?? -1))) return fail('wrong_unit', `Each line of "${made.measure.called}" has a unit of its own, and nobody adds up or compares kilograms and pieces. Choose one unit in WHERE, or take only the lines of one unit together: PARTITION BY the column that names it.`, spot)
         // all lines together are other rows than one of them: what was paid in May and the whole year without the tax do not differ by the tax alone
@@ -495,9 +511,9 @@ export class TooManyLines extends Error {
 export interface WorkedOn { question: CheckedQuestion; rows: Array<Array<string | null>>; more: boolean; notes: string[] }
 
 /** What comes out of the lines. `isCut`: the sources have more of them. Without `over` in the question the lines stay as they are. Throws `TooManyLines`. */
-export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLine[], isCut: boolean): WorkedOn {
+export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLine[], isCut: boolean, next?: AnswerLine): WorkedOn {
   const { over, ...asked } = question
-  if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: fromNothing(question, lines) }
+  if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: [...fromNothing(question, lines), ...sharedPlace(question, lines, next)] }
   // (a source can give fewer lines at once than the query takes)
   if (isCut && (over.isOfAll || lines.length < asked.limit)) throw new TooManyLines(lines.length)
   const sameWeight = (made: readonly LineColumn[], madeOf: readonly LineColumn[] | null): string[] => (lines.length > 1 && isAverageOfRates(made.map(({ from }) => from), question, madeOf?.map(({ from }) => from) ?? null) ? [SAME_WEIGHT] : [])
@@ -506,8 +522,13 @@ export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLin
     const { columns, order, limit, kept } = over.each
     const made = new Lines(now.rows, asked)
     const all = made.sorted(order).filter((at) => kept === undefined || made.passes(kept, at))
+    const sharedLast = (of: readonly LineColumn[], [first]: typeof order, sorted: readonly number[]): string[] => {
+      const by = first && of.find((one) => isSameShape(one.from, first.by))
+      const [last, next] = [sorted[limit - 1], sorted[limit]].map((at) => (by === undefined || at === undefined ? null : made.written(by, at, false)))
+      return by !== undefined && NUMBERS.has(by.column.kind) && last != null && last === next ? [SHARED_PLACE] : []
+    }
     now = { question: { ...asked, columns: columns.map(({ column }) => column), ...(order.some(({ by }) => by.is !== 'cell') && { order: [] }) }, rows: all.slice(0, limit).map((at) => columns.map((one) => made.written(one, at, over.one !== null))), more: all.length > limit, notes: [] }
-    now.notes = over.one ? [] : [...fromNothing(question, now.rows, columns), ...sameWeight(columns, null)]
+    now.notes = over.one ? [] : [...fromNothing(question, now.rows, columns), ...sameWeight(columns, null), ...sharedLast(columns, order, all)]
   }
   if (over.one) {
     const made = new Lines(now.rows, now.question)

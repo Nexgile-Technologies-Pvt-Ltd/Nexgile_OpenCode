@@ -39,6 +39,8 @@ export interface TestDatabaseOptions extends Partial<Omit<CreateDbOptions, 'url'
   migrationsDir?: string
   /** false: an empty database (no migrations), for tests of the startup migration check. */
   migrate?: boolean
+  /** Of an empty database: the alphabet in which it keeps its texts, such as LATIN1 (default: the one of the server). */
+  encoding?: string
   /** Print the template copy time (default true). */
   report?: boolean
 }
@@ -129,7 +131,7 @@ export async function createTestDatabase(options: TestDatabaseOptions = {}): Pro
         await conn.unsafe(`create database "${name}" template "${tpl}"`)
         createdMs = Math.round(performance.now() - started)
       } else {
-        await conn.unsafe(`create database "${name}"`)
+        await conn.unsafe(`create database "${name}"${options.encoding === undefined ? '' : ` encoding '${options.encoding}' template template0 locale_provider libc lc_collate 'C' lc_ctype 'C'`}`)
       }
     } finally {
       await conn`select pg_advisory_unlock(${TEMPLATE_LOCK_ID})`.catch(() => {})

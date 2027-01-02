@@ -4013,6 +4013,52 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "truncated": {
               "type": "boolean",
             },
+            "twoWays": {
+              "additionalProperties": false,
+              "properties": {
+                "total": {
+                  "minimum": 1,
+                  "type": "integer",
+                },
+                "values": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "line": {
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "readings": {
+                        "items": {
+                          "maxLength": 100,
+                          "type": "string",
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array",
+                      },
+                      "written": {
+                        "maxLength": 100,
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "line",
+                      "written",
+                      "readings",
+                    ],
+                    "type": "object",
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                },
+              },
+              "required": [
+                "total",
+                "values",
+              ],
+              "type": "object",
+            },
             "variant": {
               "additionalProperties": false,
               "properties": {
@@ -4851,6 +4897,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "items": {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "isBug": {
+                                      "const": true,
+                                      "type": "boolean",
+                                    },
                                     "key": {
                                       "maxLength": 40,
                                       "type": "string",

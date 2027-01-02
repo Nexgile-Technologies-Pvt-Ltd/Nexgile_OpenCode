@@ -59,6 +59,8 @@ export class HelpdeskWorld {
   readonly invoices = new Map([['INV-1', { invoiceId: 'INV-1', customerId: 'C-1', amount: '120.00', status: 'paid' }], ['INV-2', { invoiceId: 'INV-2', customerId: 'C-1', amount: '80.00', status: 'open' }]])
   /** Every refund that was booked, also a second one for the same invoice. */
   readonly refunds: Array<{ invoiceId: string; amount: string; key: string | null }> = []
+  /** What was sent to customers, for an action of a test. */
+  readonly letters: string[] = []
   /** What was sold, by month and product, for the example "turnover". Amounts as the system writes them. */
   turnover: Array<{ month: string; product: string; amount: string }> = []
   /** It books what it is asked to, and nobody hears of it. */
@@ -104,6 +106,7 @@ export class HelpdeskWorld {
       if (this.isSilent) return Response.json({ error: 'away' }, { status: 502 })
       return Response.json({ refundId: `R-${refund.invoiceId}` })
     }
+    if (kind === 'letters' && request.method === 'POST') return Response.json({ letterId: `L-${this.letters.push(((await request.json()) as { text: string }).text)}` })
     if (kind === 'refunds' && this.isSilent) return Response.json({ error: 'away' }, { status: 503 })
     if (kind === 'refunds') return Response.json(this.refunds.some(({ invoiceId }) => invoiceId === url.searchParams.get('invoiceId')) ? { refundId: `R-${url.searchParams.get('invoiceId')}`, status: 'booked' } : { status: 'none' })
     return Response.json({ error: 'not_found' }, { status: 404 })
@@ -146,6 +149,39 @@ export class HelpdeskWorld {
     })
     return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
   }
+}
+
+/** An action with a text that goes to somebody outside. */
+const LETTER_ACTION = `id: write-to-customer
+title: Write to the customer
+object: invoice
+connection: ledgerly
+call: { method: POST, path: /letters }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, title: Number of the invoice, minLength: 1, maxLength: 40 }
+    text: { type: string, title: The letter, maxLength: 2000 }
+  required: [invoiceId, text]
+output: { type: object, properties: { letterId: { type: string } }, required: [letterId] }
+effect: final
+undo: null
+key: ["\${input.invoiceId}", "\${input.text}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-refund, expect: "one_of(\${output.status}, 'booked', 'none')" }
+limit: { count_of: actions, max: 40, per: day, for: area }
+approval: { when: always, by: role:employee, deadline: 24h, stand_in: role:finance-lead, own: { reason: Whoever asks for a letter answers for it. } }
+state: approved
+source: { kind: document, ref: returns.md, quote: "A refund of at most 500 euros is booked by whoever is asked for it." }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }
+`
+/** The agent can write to a customer too, and whoever talks with it says yes to each letter. */
+export function withLetters(files: Map<string, Uint8Array>): Map<string, Uint8Array> {
+  const change = (path: string, from: string, to: string) => files.set(path, new TextEncoder().encode(new TextDecoder().decode(files.get(path)).replaceAll(from, to)))
+  change('agents/refunds.yaml', 'read:find-rules, action:', 'read:find-rules, action:write-to-customer, action:')
+  change('policies/helpdesk.cedar', 'Action::"book-refund",', 'Action::"book-refund", Action::"write-to-customer",')
+  return files.set('ontology/actions/write-to-customer.yaml', new TextEncoder().encode(LETTER_ACTION))
 }
 
 /** A rule that a person decides, with a form of every kind of field that a rule can have. */

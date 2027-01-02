@@ -3,6 +3,7 @@
  * order counts: what a person can do something about comes before "it ended with 1".
  */
 import type { EnvironmentBuildErrorCode } from '@nexgile/shared/protocol'
+import { hostAllowedByRules, rulesInForce, saidBySets } from '@nexgile/shared/rule-sets/in-force'
 
 const ADMIN_OUTPUT = /sudo: (?:command )?not found|sudo: not found|are you root\?|superuser privileges|Could not open lock file \/var\/lib\/(?:dpkg|apt)|List directory \/var\/lib\/apt\/lists\/partial is missing|must be (?:run as )?root|(?:apt|apt-get|dpkg|apk|yum|dnf): (?:command )?not found/i
 const ADMIN_COMMAND = /(?:^|[\s;&|(])(?:sudo|apt|apt-get|dpkg|apk|yum|dnf)\s/
@@ -38,6 +39,7 @@ const REFUSED = [
   // infra/runner/system/system.sh
   /This workspace does not reach ([\w.-]+), where/,
   /Blocked by the Nexgile (?:sandbox )?network policy(?:: ([\w.-]+) resolves)?/,
+  /The rules that hold here do not let it reach ([\w.-]+?)(?::\d+)?(?: \([^)\n]*\))?\.(?:\s|$)/,
   /host='([\w.-]+)'[^\n]*Tunnel connection failed: 403/,
   /unable to access '?https?:\/\/([\w.-]+)[^\n]*response 403/,
   /(?:CONNECT tunnel failed, response 403|Tunnel connection failed: 403)()/,
@@ -75,6 +77,14 @@ export interface FailedStep {
   hasPackages?: boolean
 }
 
+/** CTL-6: with a set of rules in the way, an administrator looked in Network access, where the address already stood. */
+function whoRefuses(host: string | undefined): string {
+  const { network } = rulesInForce(null).rules
+  if (!network || (host && hostAllowedByRules({ network }, host, 443))) return 'the network rules of your organisation do not allow. An administrator can add it to the allowed addresses.'
+  const sets = `the rules of this workspace do not allow${saidBySets(null, 'network')}. An administrator can add it to them in Settings > Rule sets`
+  return host ? `${sets}.` : `${sets}, or to the allowed addresses where the rules have it.`
+}
+
 export function whyFailed(s: FailedStep): { code: EnvironmentBuildErrorCode; message: string } {
   const what = s.kind === 'check' ? 'The check command' : `The step "${s.label}"`
   const question = QUESTION.test(s.last.trimEnd()) ? ` Its last line looks like a question ("${s.last.trim().slice(-120)}"), and nobody can answer one during a build: use an option such as --yes.` : ''
@@ -89,7 +99,7 @@ export function whyFailed(s: FailedStep): { code: EnvironmentBuildErrorCode; mes
   if (away) return { code: 'network', message: `${what} did not get through. ${away[1]!.trim()}` }
   for (const pattern of REFUSED) {
     const found = pattern.exec(s.output)
-    if (found) return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} asked for ${found[1] || 'an address'}, which the network rules of your organisation do not allow. An administrator can add it to the allowed addresses.` }
+    if (found) return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} asked for ${found[1] || 'an address'}, which ${whoRefuses(found[1])}` }
   }
   for (const pattern of FORBIDDEN) {
     const found = pattern.exec(s.output)

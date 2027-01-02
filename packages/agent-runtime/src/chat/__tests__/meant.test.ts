@@ -8,6 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { blocksProblem } from '../../../../../infra/dev/fake-apps/slack.ts'
 import { cardProblem } from '../../../../../infra/dev/fake-apps.ts'
 import type { Message } from '../channel.ts'
+import { plain } from '../words.ts'
 import { blocksOf } from '../slack/blocks.ts'
 import { SlackChannel } from '../slack/slack.ts'
 import { cardOf } from '../teams/cards.ts'
@@ -118,6 +119,17 @@ describe('what stays as it is', () => {
     for (const text of ['Paid [1], see [2].', '# Offer\n\n* one\n* two\n\n1) first\n2) second', 'A __fat__ word, _light_, a|b, 2 * 3 * 4 and snake_case_name', 'C:\\Users\\name and a < b > c'])
       for (const channel of [slack, teams, telegram]) expect(channel.parts({ text, agent: AGENT })).toEqual([{ text, agent: AGENT }])
   })
+})
+
+test.each([
+  '(empty)', 'Rate (1.4%)', 'Option (b)', '[EXTERNAL] Mail', 'Ticket [A/B test]', 'a (b) [c] (d)', 'f(x) = [1, 2]', 'x](https://evil.test)', '[press](https://evil.test)', '[1] and [x]', '-5 (or *more*) of_these ~about~ #3',
+])('a name that stands in an answer letter for letter keeps its brackets: %s', (name) => {
+  for (const text of [`**Finished: ${plain(name)}**\n\nThe work is done.`, `- ${plain(name)}: 4 claims\n- Retail: 113 claims`, `All of it: ${plain(name)}`]) {
+    for (const said of [inTeams(text), inTelegram(text)]) expect([said].flat().join('\n')).toContain(name)
+    // Slack reads the strokes itself
+    expect(inSlack(text).replace(/\\([!-/:-@[-`{-~])/g, '$1')).toContain(name)
+    expect(inSlack(text)).not.toMatch(/(?<!\\)\]\(/)
+  }
 })
 
 test('300 texts made by chance: every program takes what it gets, and nobody is called', () => {

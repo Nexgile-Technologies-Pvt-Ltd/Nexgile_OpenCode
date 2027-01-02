@@ -26,5 +26,5 @@ export function answerInWords<T>({ language }: Pick<Texts, 'language'>, asked: {
   if (kind === undefined) return answer
   // the numbers of the sentences say nothing here: the next line of the story has the sentences themselves
   const { take_out: _, ...rest } = answer as Readonly<Record<string, unknown>>
-  return answerIn(language, kind, kind === 'sentences' ? rest : (answer as Readonly<Record<string, unknown>>))
+  return answerIn(language, kind, kind === 'sentences' || kind === 'deeds' || kind === 'deed_text' ? rest : (answer as Readonly<Record<string, unknown>>))
 }

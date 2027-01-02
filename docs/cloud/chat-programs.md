@@ -200,9 +200,11 @@ so does who linked which account and who answered an approval. The words of the 
   sending and writing that down, the message is looked for before it is sent again. While the program asks for patience, everything waits as long as it says.
 - **To the tasks that listen.** While an event is heard, `cowork_task_starts` says whether a trigger waits in its channel (`cowork/task-triggers/chats-queue.ts`). If one may, the job
   `cowork.task_chats` gets the number of the message, never its words, and reads it at the chat program.
-- **What is lost comes back.** `cowork_chat.sweep` looks each minute for what waits without a job.
+- **What is lost comes back.** `cowork_chat.sweep` looks each minute for what waits without a job. What cannot go on (its organisation is halted, or its job ends with an error each time) keeps
+  nobody else from it.
 - **Without an address.** Where nothing may come in from outside, each process with background jobs opens a line to the chat program itself and holds it (`cowork/chat/lines.ts`). Slack allows ten lines
-  for one app and gives each event to one of them; when a process stops, the others go on.
+  for one app and gives each event to one of them; when a process stops, the others go on. A program whose login does not open, because its organisation's own key is away, has no new line
+  (`cowork_chat.line_not_begun`), and the other organisations have theirs.
 - **Whether it still works** is asked every five minutes (`cowork_chat.check`), with the rights that the app has.
 - **One app for each organisation.** There is no app of ours that everybody installs. Whoever wants one, listed in the directory of Slack, needs its review, a public address and a page about privacy. The
   file and the installation are ready for it, and the owner of the platform decides.

@@ -40,11 +40,11 @@ describe('the small company', () => {
   const start = (times_in_queries = 'user') => { const tables = company(3, 320, idOf); return { tables, start: startOf(tables, { times_in_queries }) } }
 
   // it does not say in which zone it reads a time
-  test.each([['utc', 'eddie.editor'], ['user', 'victor.viewer'], ['user', 'rita.requester']] as const)('27 of 27 questions have the answer that a database with the same records gives, where a time is read in the zone "%s" of %s', async (times, user) => {
+  test.each([['utc', 'eddie.editor'], ['user', 'victor.viewer'], ['user', 'rita.requester']] as const)('28 of 28 questions have the answer that a database with the same records gives, where a time is read in the zone "%s" of %s', async (times, user) => {
     const { tables, start: begin } = start(times)
     const all = await whole(tables, ZONE, true, DIGITS)
     const w = serviceNowWorld(business, begin)
-    expect(QUESTIONS).toHaveLength(27)
+    expect(QUESTIONS).toHaveLength(28)
     const at = `TIMESTAMPTZ '${NOW.toISOString()}'`
     for (const [asks, sql] of QUESTIONS) {
       const expected = await asked(all, sql.replaceAll('current_date', `CAST(${at} AS DATE)`).replaceAll('now()', at))

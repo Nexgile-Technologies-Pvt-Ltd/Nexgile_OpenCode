@@ -574,7 +574,7 @@ const [
   { installRunnerHosts },
   { ensureEngineWorkspace },
   { installRunnerCredentials },
-  { getExtraCommandEnv, ruledOutSecrets, setExtraCommandEnv, setPlainCommandEnv },
+  { getExtraCommandEnv, getSecretCommandEnv, ruledOutSecrets, setExtraCommandEnv, setPlainCommandEnv },
   { CLAUDE_AUTH_ENV_KEYS, isThreadSession },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
@@ -761,6 +761,7 @@ const rules = platformApi && session ? new WorkspaceRules({
   issuer: session.registration.platform.issuer,
   workspaceId: servedWorkspaceId,
   repositories: () => (github?.checkouts.connected() ?? session!.registration.workspace.repositories).map(repository => repository.cloneUrl),
+  besideGit: { [cfg.github.host]: [cfg.github.apiUrl.host, ...(cfg.devGh.host ? [cfg.devGh.host] : [])] },
   comesFrom: sessionId => browserSessions?.comesFrom(sessionId) ?? [],
   looksAtMessages: () => keyProxy !== null,
   changed: async () => {
@@ -850,7 +851,7 @@ if (platformApi && session && !building && !cfg.system && process.env.NEXGILE_GI
     token: session.token,
     personOf: id => browserSessions?.ownSecretsPerson(id) ?? null,
     everybodys: () => getExtraCommandEnv(),
-    ruledOut: (names, sessionId, atShell) => (atShell && rules ? underRules(rules.atTerminal(sessionId, atShell), () => ruledOutSecrets(names, null)) : ruledOutSecrets(names, sessionId)),
+    ruledOut: (names, sessionId, atShell) => (atShell && rules ? underRules(rules.atTerminal(sessionId, atShell).rules, () => ruledOutSecrets(names, null)) : ruledOutSecrets(names, sessionId)),
     changed: place => cloudSignIns?.savedChanged(place),
     left: person => terminals.endThoseOf(person),
     timeScale: cfg.timeScale,
@@ -1444,7 +1445,7 @@ if (sandboxForced) {
       phones: phones?.facts() ?? null,
       databases: sideServices!.running()?.map(one => ({ ...one, name: `${one.name} ${one.version}` })) ?? null,
       // the platform calls every workspace so in which an agent alone works, and gives none of them the organisation's secrets
-      secrets: session?.registration.workspace.kind === 'specs_agent' ? 'never' : Object.keys(getExtraCommandEnv()).length > 0 ? 'some' : 'none',
+      secrets: session?.registration.workspace.kind === 'specs_agent' ? 'never' : Object.keys(getSecretCommandEnv()).length > 0 ? 'some' : 'none',
     }
   })
   // The editor in the browser is a program for Linux

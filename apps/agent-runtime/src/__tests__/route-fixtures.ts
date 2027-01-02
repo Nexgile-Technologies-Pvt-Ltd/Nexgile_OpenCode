@@ -1412,6 +1412,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.document': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document?name=limits&version=1` }) },
   'knowledge_bases.document_file': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document/file?name=limits&version=1` }) },
   'knowledge_bases.scans': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/scans` }) },
+  'knowledge_bases.whole': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/whole` }) },
+  'knowledge_bases.whole_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/whole/file?version=1` }) },
   'knowledge_bases.document_place': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await printedBase(program)).path}/document/place?name=letter&part=1` }) },
   'knowledge_bases.set_readers': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/document/readers?name=limits`, body: { readers: ['role:administrator', 'role:approver'] } }) },
   'knowledge_bases.erase': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/document?name=limits` }) },

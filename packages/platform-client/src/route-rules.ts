@@ -9,8 +9,8 @@
  *    `org` and has a body or query field named `orgId` breaks the rule unless it is listed as an exemption.
  * 3. `runner` routes live under `/internal/v1/runner/` with no `:orgId` or `:workspaceId` (the credential names the
  *    workspace); `operator` routes under `/internal/v1/ops/`. Other internal-listener paths need an exemption.
- * 4. Every `POST` answering 201 or 202 declares `idempotency`; `'supported'` only on `POST`, `PATCH` or `PUT` with a JSON
- *    response; `{ refuse }` needs a reason. `repeatable` is for a route that changes something and takes no key.
+ * 4. Every `POST` answering 201 or 202 declares `idempotency`; `'supported'` only on a route that changes something and has a
+ *    JSON response, and not on a `DELETE` that answers nothing (204); `{ refuse }` needs a reason. `repeatable` is for a route that changes something and takes no key.
  * 5. A route of Studio (`studio.…`) takes a token with exactly one right of `STUDIO_SCOPES` or `STUDIO_AUDIT_SCOPE`, or says why only people reach it
  *    (`peopleOnly`), and never both (OPN-1).
  * 6. Ids are unique and look like `<area>.<verb>`; no two routes share a method and path; every path parameter has
@@ -126,7 +126,8 @@ export function structuralRouteProblems(route: AnyRouteDef): RouteRuleProblem[] 
   const idem = route.idempotency
   if (idem !== undefined) {
     if (idem === 'supported') {
-      if (route.method !== 'POST' && route.method !== 'PATCH' && route.method !== 'PUT') add('idempotency', `idempotency 'supported' is for POST, PATCH and PUT routes, not ${route.method}`)
+      if (!UNSAFE_METHODS.includes(route.method)) add('idempotency', `idempotency 'supported' is for a route that changes something, not ${route.method}`)
+      if (route.method === 'DELETE' && route.status === 204) add('idempotency', `is a DELETE that answers nothing: asked again it says not_found, which is as good, so it takes no key`)
       if (isNonJsonResponse(route.response)) add('idempotency', `idempotency 'supported' needs a JSON response (got ${route.response.kind})`)
     } else if (typeof idem === 'object' && idem !== null && 'byHandler' in idem) {
       if (!isReason(idem.byHandler)) add('idempotency', 'idempotency { byHandler } needs a reason')

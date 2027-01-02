@@ -110,6 +110,8 @@ export interface RawAnswer {
   hides?: { rows: boolean; values: boolean }
   /** There were more rows than the limit. */
   more: boolean
+  /** With `more`: the first row behind them, where the system gave it. By it one knows whether the last place is shared. */
+  next?: Array<string | null>
   /** What the question took over there, from a system that says it. */
   used?: ReadUse
   /** How far a copy is behind, in seconds. `unknown`: it is behind and cannot tell how far. Null: the database does not say that it is a copy. */

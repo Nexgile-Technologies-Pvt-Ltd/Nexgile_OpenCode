@@ -17,6 +17,7 @@ import { CLOCKS_MS, isText, squeezed, stillComing } from './common.ts'
 import type { AppFunctions, FunctionParts, PrepareParts } from './index.ts'
 import type { AppShows, ShownBefore, ShownPart, ShowParts } from './shown.ts'
 import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
+import { saidIn } from './texts/mail.ts'
 
 type Asks = Pick<PrepareParts, 'ask'>
 const PER_PAGE = 100
@@ -450,7 +451,7 @@ const sameAddress = (one: string | null | undefined, other: string | null | unde
 const kindOf = ({ ue_type: type, from_address_email: from, eaccount }: Mail): string => KINDS[type ?? 0] ?? (sameAddress(from, eaccount) ? 'by_hand' : 'came_in')
 const wordsOf = ({ body, content_preview: preview }: Mail): string => (isText(body?.text) ? body.text.trim() : isText(body?.html) ? asText(body.html) : (preview ?? '').trim())
 const mailFrom = (one: Mail): JsonObject => ({
-  mail: one.id, talk: textOf(one.thread_id), kind: kindOf(one), isAutomatic: one.is_auto_reply === 1, from: textOf(one.from_address_email), to: addressesOf(one.to_address_email_list), cc: addressesOf(one.cc_address_email_list), subject: one.subject ?? '', text: wordsOf(one), isCut: textOf(one.body_fallback_reason) !== null,
+  mail: one.id, talk: textOf(one.thread_id), kind: kindOf(one), isAutomatic: one.is_auto_reply === 1, from: textOf(one.from_address_email), to: addressesOf(one.to_address_email_list), cc: addressesOf(one.cc_address_email_list), subject: one.subject ?? '', text: wordsOf(one), ...saidIn({ plain: isText(one.body?.text) || isText(one.body?.html) ? one.body.text : one.content_preview, page: one.body?.html, subject: one.subject }), isCut: textOf(one.body_fallback_reason) !== null,
   files: (one.attachment_json?.files ?? []).flatMap(({ filename }) => (isText(filename) ? [filename] : [])), isUnread: one.is_unread === 1, person: textOf(one.lead), lead: textOf(one.lead_id), sender: one.eaccount, campaign: textOf(one.campaign_id), at: timeOf(one.timestamp_email ?? one.timestamp_created),
 })
 /** Mails that somebody has written by hand in the same talk. What a campaign sends is no answer. */

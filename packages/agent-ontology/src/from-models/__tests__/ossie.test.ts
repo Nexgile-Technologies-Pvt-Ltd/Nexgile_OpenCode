@@ -84,8 +84,9 @@ describe('the examples of others', () => {
       ...['cumulative_sales', 'brand_rank_in_store', 'monthly_sales_change'].map((name) => `number ${name}: over_rows`), 'number customer_lifetime_value: several_tables (Store sale, Customer)', 'number store_productivity: several_tables (Store sale, Store)',
     ])
   })
+  // (the draft says of `total_cents` that it is kept in cents, so the map has it in full and nothing divides it once more)
   test('fields that are called different from their columns', () => {
-    expect(saysOf(only('renamed_fields.yaml'))).toEqual([['Total revenue', 'sum(total_cents / 100)', null, 'o_orderdate'], ['Order count', 'count_different(o_orderkey)', null, 'o_orderdate'], ['Customer count', 'count_different(o_custkey)', null, 'o_orderdate'], ['Gross revenue', 'sum(o_totalprice)', null, 'o_orderdate']])
+    expect(saysOf(only('renamed_fields.yaml'))).toEqual([['Total revenue', 'sum(total_cents)', null, 'o_orderdate'], ['Order count', 'count_different(o_orderkey)', null, 'o_orderdate'], ['Customer count', 'count_different(o_custkey)', null, 'o_orderdate'], ['Gross revenue', 'sum(o_totalprice)', null, 'o_orderdate']])
   })
   test('tables by a text and by their parts', () => {
     const read = readModel(filesIn('public/ossie').filter(({ path }) => path.endsWith('dataset_sources.yaml')))

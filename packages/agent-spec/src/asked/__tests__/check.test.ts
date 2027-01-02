@@ -111,7 +111,7 @@ describe('names', () => {
   test('that nobody knows are said with the nearest one and with those that there are', () => {
     expect(said('select region from ordr')).toEqual(['unknown_table: There is no table "ordr". Did you mean order? The tables are order, order_line, customer, product, invoice, complaint.'])
     expect(said('select regoin from order')).toEqual(['unknown_field: There is no column "regoin" in order. Did you mean region? order has order_no, order_day, customer, region, net_amount, state, promised_day, shipped_day.'])
-    expect(said('select segment from order')[0]).toStartWith('unknown_field: There is no column "segment" in order. There is customer.segment. order has ')
+    expect(said('select segment from order')[0]).toStartWith('unknown_field: There is no column "segment" in order. There is customer.segment. Write it with its table, such as customer.segment, everywhere in the query. The tables between are brought along. order has ')
     expect(said('select x.region from order o')).toEqual(['unknown_table: "x" is no table of this query. It has o.'])
     // the name that the database has for a column is no name here
     expect(said('select ctry_cd from order')[0]).toStartWith('unknown_field: There is no column "ctry_cd" in order.')

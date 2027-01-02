@@ -60,6 +60,23 @@ test('by how many percent something has changed has no number where it was a los
   }
 })
 
+test('who has the most and who has the fewest: of several with the same number the answer says so, and that those with none are missing, of one system and of two', async () => {
+  const shared = 'Others have the same value as the last one here', none = 'Those that have none at all are not in this answer'
+  for (const from of ["select order_day, count(*) as n from order where during(order_day, 'last year') group by order_day order by n", 'select c.since, count(*) as n from order o join customer c on o.customer = c.customer_no group by c.since order by n']) {
+    const all = (await asked('olivia', `${from} desc`)).rows.map(([, n]) => Number(n))
+    for (const [way, counts] of [[' desc', all], ['', all.toReversed()]] as const) {
+      // up to the last one of the first number that several have, and up to the one before
+      const last = counts.findIndex((n, at) => at > 0 && n === counts[at - 1] && n !== counts[at + 1])
+      expect([from, way, last > 0]).toEqual([from, way, true])
+      for (const [limit, isShared] of [[last, true], [last + 1, false]] as const) {
+        const { rows, result } = await asked('olivia', `${from}${way} limit ${limit}`)
+        const said = JSON.stringify(result)
+        expect([from, way, limit, rows.map(([, n]) => Number(n)), said.includes(shared), said.includes(none)]).toEqual([from, way, limit, counts.slice(0, limit), isShared, way === ''])
+      }
+    }
+  }
+})
+
 test('a sum that grows, and the average and the middle one of the months, with a word of what they are made of', async () => {
   const { rows: months } = await asked('olivia', MONTHS.replace('%s', ''))
   const cents = months.map(([, value]) => Math.round(Number(value) * 100))

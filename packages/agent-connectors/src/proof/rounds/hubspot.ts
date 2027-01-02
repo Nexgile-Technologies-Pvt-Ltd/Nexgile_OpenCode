@@ -224,6 +224,8 @@ export const hubspot: Round = {
     await start('deal-changed', {}, { deal }, { within: '2m' })
     await start('ticket-made', {}, { ticket }, { within: '2m' })
     await start('ticket-changed', {}, { ticket }, { within: '2m' })
+    // a check puts no two records together: nobody could take them apart again
+    await start('records-merged', { object: 'contacts' }, null)
     await read('find-contacts', { mail: mail('customer') }, { within: '2m', has: has('contact', contact) })
     await read('find-companies', { words: name('a company') }, { within: '2m', has: has('company', company) })
     await read('find-deals', { words: name('a deal') }, { within: '2m', has: has('deal', deal) })

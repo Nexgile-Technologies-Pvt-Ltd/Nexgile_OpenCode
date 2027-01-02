@@ -96,6 +96,11 @@ describe('the lines of one answer', () => {
     ])
     expect(facts('select region, average_order, count(distinct customer) from order group by 1', [['DE', '60.10', '3'], ['AT', '30.00', '3'], ['CH', '9.90', '3']])).toEqual([ALWAYS.replace('Turnover', 'Average order'), 'Region: DE is Germany, AT is Austria, CH is Switzerland.', 'Average order is highest for Germany (60.10 EUR) and lowest for Switzerland (9.90 EUR).', 'Customer is the same in each line.'])
     // a credit is no part of what was sold
+    // of several with the same number none has the most alone
+    const orders = (...counts: string[]) => facts('select customer.name, count(*) as n from order join customer on order.customer = customer.customer_no group by 1', counts.map((n, at) => [String.fromCharCode(65 + at), n])).at(-1)
+    expect(orders('4', '4', '1', '4', '2', '2')).toBe('n is highest for A; B and D alike (4, each is 23.5 % of all) and lowest for C (1).')
+    expect(orders('9', '1', '1')).toBe('n is highest for A (9, which is 81.8 % of all) and lowest for B and C alike (1).')
+    expect(orders('9', '1', '1', '1', '1', '1', '1')).toBe('n is highest for A (9, which is 60 % of all) and lowest for 6 of them, each with the same, such as B (1).')
     expect(facts('select region, turnover from order group by 1', [['DE', '60.10'], ['AT', '30.00'], ['CH', '-9.90']]).at(-1)).toBe('Turnover is highest for Germany (60.10 EUR) and lowest for Switzerland (-9.90 EUR).')
   })
   test('nothing is added up when lines are missing, when they are single rows, or when the amounts have several currencies', () => {

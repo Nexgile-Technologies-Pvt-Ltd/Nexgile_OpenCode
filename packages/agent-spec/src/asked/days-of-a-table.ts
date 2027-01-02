@@ -2,7 +2,7 @@
 import type { ObjectField } from '../schema/objects.ts'
 import type { AskableTable } from './askable.ts'
 import { historyOf } from './histories.ts'
-import { standingOf } from './standings.ts'
+import { mayFind, standingOf } from './standings.ts'
 
 /** A table as a database describes it. `isHidden`: whoever asks sees nothing of this column, or only a part. */
 export interface DatabaseTable { name: string; primaryKey: readonly string[] | null; columns: ReadonlyArray<{ name: string; type: string; isHidden?: boolean }> }
@@ -35,7 +35,15 @@ export function saysOfItsDays({ name, primaryKey, columns }: DatabaseTable): str
   }
   const standing = standingOf(table)
   if (!standing) return null
-  const { day, amounts } = standing
+  const { each, times, of, amounts, isCopy } = standing
   const named = amounts.slice(0, 4).join(', ')
-  return `Each row says how it stood on one ${day}, so ${named} ${amounts.length > 1 ? 'are' : 'is'} never added up over several days: how it stands is the sum over the rows of the last ${day} of the time that is meant, and for each month over those of the last ${day} that stands there in that month.`
+  const never = `${named} ${amounts.length > 1 ? 'are' : 'is'} never added up over several`
+  const time = times.join(' and ')
+  if (isCopy) {
+    const now = each === 'reading' ? `the newest copy of each ${of.join(', ')}` : `the rows of the last ${time}`
+    return `Each row is a copy of one ${of.join(', ')} as it was ${{ day: 'on', period: 'in', reading: 'at' }[each]} one ${time}, so each of them stands there again and again. A question that names no time is about ${now}, also when it only counts. Nothing is counted or added up over several ${each === 'period' ? 'periods' : each === 'day' ? 'days' : 'of these times'}.`
+  }
+  if (each === 'day') return `Each row says how it stood on one ${time}, so ${never} days: how it stands is the sum over the rows of the last ${time} of the time that is meant, and for each month over those of the last ${time} that stands there in that month.`
+  if (each === 'reading') return `Each row says how it stood at the time of one reading (${time}), so ${never} readings: how it stands is the newest reading${of.length === 0 ? '' : ` of each ${of.join(', ')}`} of the time that is meant.`
+  return `Each row says how it stood in one period (${time}), so ${never} periods: how it stands is the sum over the rows of the last ${time} of the time that is meant${mayFind(standing) ? '' : `. They are texts, so look first how they are written: "9" comes after "12"`}.`
 }

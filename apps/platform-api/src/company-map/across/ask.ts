@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { addedAlike, type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, fromNothing, inTitles, lastDaysToSay, looksPast, matchesAmong, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, unitsTogether, withAlike, withPer, withTakenOff, withUnits, withValues, workOnLines } from '@nexgile/agent-spec/asked'
+import { addedAlike, type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, firstByText, forgottenCodes, fromNothing, inOrderOfNumbers, inTitles, lastDaysToSay, looksPast, matchesAmong, mayShareAName, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, unitsTogether, withAlike, withPer, withTakenOff, withUnits, withValues, workOnLines } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
@@ -187,7 +187,7 @@ interface Planned {
   source: PartsSource
   isBegun: boolean
 }
-type Lines = Pick<AcrossAnswer, 'columns' | 'isCut' | 'notes'> & { rows: readonly Row[]; partners: PartnersFound[] }
+type Lines = Pick<AcrossAnswer, 'columns' | 'isCut' | 'notes'> & { rows: readonly Row[]; partners: PartnersFound[]; /** The first line that is not shown any more. */ next?: Row }
 /** What the other systems say about the records of an answer. */
 type Further = Pick<AcrossAnswer, 'differs' | 'rows' | 'notes' | 'plan'>
 
@@ -279,7 +279,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const first = [...planned.values()]
     await begins(first)
     const { question, over, beside } = ready
-    const { partners: found, ...all } = isAcross(question) ? await numbers(question) : asking.isForCount || over?.isOfAll ? await everyOneOf(first[0]!, question.limit) : await linesOf(first[0]!)
+    const { partners: found, next, ...came } = isAcross(question) ? await numbers(question) : asking.isForCount || over?.isOfAll ? await everyOneOf(first[0]!, question.limit) : await linesOf(first[0]!)
+    const all = over || asking.isForCount ? came : { ...came, rows: await sortedByNumber(question, came) }
     const begun = [...planned.values()].filter(({ isBegun }) => isBegun)
     const nameOf = (connection: string): string => places.get(connection)!.row.name
     const partners = missingOf(found, nameOf)
@@ -293,10 +294,10 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       plan: question.across ? tellPlans(begun.map(({ plan, records: own }) => ({ plan, isAsked: (part) => records.includes(own.get(part)!) })), nameOf) : tellPlan(begun[0]!.plan, nameOf, (part) => records.includes(begun[0]!.records.get(part)!)),
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
-    const [said, until, { told, nothings }] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun), oncePutBeside(question)])
+    const [said, until, { told, nothings }] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun), oncePutBeside(question, lines.rows)])
     // what has no line is not in the average either
     const gone = asking.isForCount ? [] : timesWithoutLine(question, lines.rows, lines.isCut, { begin: said.notes.some((note) => note.startsWith(KNOWN_SINCE)), end: until.length > 0 })
-    const changed = worked ? [] : fromNothing(question, lines.rows)
+    const changed = worked ? [] : [...fromNothing(question, lines.rows), ...sharedPlace(question, lines.rows, next)]
     answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...changed, ...until, ...said.notes.flatMap((note) => (told.has(note) ? told.get(note) ?? [] : [note])), ...nothings, ...gone] }
     if (worked) answer = { ...answer, columns: [...worked.question.columns], rows: worked.rows, isCut: worked.more, facts: factsOf(worked.question, worked.rows, worked.more), orderedBy: orderOf(worked.question), notes: [...worked.notes, ...answer.notes] }
   } catch (error) {
@@ -415,12 +416,21 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     for await (const more of one.source.ask(part!, among, until)) rows.push(...more)
     return rows
   }
+  /** Amounts that a source keeps as texts stand in the order of their signs. All lines are put right here. When only the first ones came, they are the wrong ones, and there is no answer (#2481). */
+  async function sortedByNumber(question: CheckedQuestion, { rows, isCut }: Pick<Lines, 'rows' | 'isCut'>): Promise<readonly Row[]> {
+    if (!isCut && rows.length < question.limit) return inOrderOfNumbers(question, rows)
+    const first = firstByText(question, rows, ready.askable)
+    const problem = first?.problem((await askBeside(first.values, AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])).catch(() => null)) ?? []) ?? null
+    if (signal.aborted) throw stopped()
+    if (problem !== null) throw new No('refused', 'not_possible', problem)
+    return rows
+  }
   /**
    * What the notes of a question say once its sources were asked, each with a small question beside it. Null: nobody has to hear of it. Amounts that are added up as they stand although a column names the
    * currency of each can all be in the same one after all (#2519). And where the map says that some rows do not count, and nothing looks at that, it is how many of them there are (#2530). When a source
    * does not say it, the note stays. Quantities in several units are only said where a line of the answer has more than one of them.
    */
-  async function oncePutBeside(question: CheckedQuestion): Promise<{ told: ReadonlyMap<string, string | null>; nothings: string[] }> {
+  async function oncePutBeside(question: CheckedQuestion, lines: readonly Row[]): Promise<{ told: ReadonlyMap<string, string | null>; nothings: string[] }> {
     // nobody reads the notes of a number that a draft tries
     if (asking.map) return { told: new Map(), nothings: [] }
     const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
@@ -433,16 +443,18 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       })),
       Promise.all([...looksPast(asking.question, question, ready.askable), ...forgottenCodes(asking.question, question, ready.askable)].map(async (one) => { const rows = await rowsOf(one.values); return [one.note, rows === null ? one.note : withValues(one, rows)] as const })),
       // 9999-12-31 for "no end" and "n/a" for a phone number: only the source knows whether they stand there, and when it does not say so nobody guesses
-      Promise.all(mayStandForNothing(asking.question, question, ready.askable, isAcross(question) ? await firstQuestions(question, ready.askable) : []).map(async ({ alone, ...whole }) => {
+      Promise.all([...mayStandForNothing(asking.question, question, ready.askable, isAcross(question) ? await firstQuestions(question, ready.askable) : []).map(async ({ alone, ...whole }) => {
         for (const one of [whole, ...(alone ? [alone] : [])]) {
           const { asks, among, note } = one
           const rows = await rowsOf(asks, among && { columns: [among.column], rule: null, keys: among.texts }, one === alone ? tablesOfSums(ready.askable.tables) : undefined)
           if (rows !== null) return note(rows) ?? []
         }
         return []
-      })),
+      }),
+      // and two customers with one name: only the source knows how many have it
+      ...mayShareAName(question, ready.askable, lines, asking.isForCount).map(async ({ asks, among, note }) => note((await rowsOf(asks, among && { columns: [among.column], rule: null, keys: among.texts })) ?? []) ?? [])]),
       // "how it stood on the last day that there is": without the day nobody sees that it is one of two weeks ago
-      Promise.all(lastDaysToSay(question, (id) => ready.askable.tables.find((table) => table.id === id)).map(async ({ note, asks, withDay }) => { const day = (await rowsOf(asks))?.[0]?.[0]; return [note, day ? withDay(day) : note] as const })),
+      Promise.all(lastDaysToSay(question, (id) => ready.askable.tables.find((table) => table.id === id)).map(async ({ note, asks, withTime }) => { const last = (await rowsOf(asks))?.[0]; return [note, last ? withTime(last) : note] as const })),
       sidesAndUnits(question, rowsOf),
     ])
     return { told: new Map<string, string | null>([...amounts, ...explained, ...days, ...sides]), nothings: nothings.flat() }
@@ -496,8 +508,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     one.isBegun = true
     try {
       if (plan.last !== null) return await several(one, until)
-      const { rows, isCut } = await source.alone(plan.parts[0]!, until)
-      return { columns: [...plan.columns], rows, isCut, notes: [], partners: [] }
+      const { rows, isCut, next } = await source.alone(plan.parts[0]!, until)
+      return { columns: [...plan.columns], rows, isCut, ...(next && { next }), notes: [], partners: [] }
     } catch (error) {
       const why = source.why() ?? error
       throw why instanceof NoPart ? noPart(one, why) : why
@@ -518,8 +530,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const { ms, bytes, memoryBytes } = result.used
     together = { ms: Math.round(ms) + (together?.ms ?? 0), bytes: bytes + (together?.bytes ?? 0), memoryBytes: Math.max(memoryBytes, together?.memoryBytes ?? 0) }
     withoutPairs.push(...result.noPairs)
-    const { columns, rows, more } = result.answer
-    return { columns: columns as CheckedColumn[], rows, isCut: more, notes: result.notes, partners: result.partners }
+    const { columns, rows, more, next } = result.answer
+    return { columns: columns as CheckedColumn[], rows, isCut: more, ...(next && { next }), notes: result.notes, partners: result.partners }
   }
   /** Numbers that are made of several sources. Each sum is asked as a question of its own, and a program puts them together. */
   async function numbers(question: Parameters<typeof answerNumbers>[0]): Promise<Lines> {
@@ -527,7 +539,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const partners: PartnersFound[] = []
     /** Why the first of them has none. The others only end because of it. */
     let why: { error: unknown } | null = null
-    const { columns, rows, more, notes: own } = await answerNumbers(question, ready.askable, async (asks, _tables, fits) => {
+    const { columns, rows, more, next, notes: own } = await answerNumbers(question, ready.askable, async (asks, _tables, fits) => {
       try {
         const one = planned.get(JSON.stringify(asks)) ?? (await later(asks, fits))
         // such a question has as many lines as it has groups, and a source gives only so many of them at once
@@ -539,7 +551,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
         throw error
       }
     }).catch((error: unknown) => { throw why ? why.error : error })
-    return { columns, rows, isCut: more, notes: [...own, ...notes], partners }
+    return { columns, rows, isCut: more, ...(next && { next }), notes: [...own, ...notes], partners }
   }
   async function everyLineOf(one: Planned, most: number): Promise<{ rows: Row[]; more: boolean }> {
     one.isBegun = true

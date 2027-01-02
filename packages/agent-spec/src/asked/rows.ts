@@ -32,6 +32,18 @@ export interface RowValue {
 }
 /** Functions of a day that give a number, as they are called in the trees. */
 export const DAY_PARTS: Readonly<Record<string, string>> = { year: 'year_of', quarter: 'quarter_of', month: 'month_of', day: 'day_of', dayofmonth: 'day_of', day_of_month: 'day_of', dow: 'weekday_of', isodow: 'weekday_of', weekday: 'weekday_of', dayofweek: 'weekday_of', dayofweekiso: 'weekday_of' }
+/** How long a span each part can be read from. A week lies in two months, and in two years. */
+const SPANS: readonly PeriodUnit[] = ['day', 'month', 'quarter', 'year']
+const LONGEST: Readonly<Record<string, PeriodUnit>> = { weekday_of: 'day', weekday: 'day', day_of: 'day', day_of_month: 'day', day: 'day', month_of: 'month', month_of_year: 'month', month: 'month', quarter_of: 'quarter', quarter_of_year: 'quarter', quarter: 'quarter', year_of: 'year', year: 'year' }
+const TRUNCS = new Set(['date_trunc', 'datetrunc', 'trunc'])
+/** `month(date_trunc('month', d))` is `month(d)`, and small models ask so for the month of the year. 'own day': no column stands in the span. Null: this is no span, or one that is too long for the part. */
+export function insideOfSpan(expr: AskedExpr, part: string): AskedExpr | 'own day' | null {
+  if (expr.kind !== 'call' || !TRUNCS.has(expr.name)) return null
+  const [first, second] = expr.args
+  const [unit, of] = unitIn(first) !== null ? [unitIn(first), second] : [unitIn(second), first]
+  const longest = LONGEST[part]
+  return unit === null || longest === undefined || !SPANS.includes(unit) || SPANS.indexOf(unit) > SPANS.indexOf(longest) ? null : (of ?? 'own day')
+}
 /** The last one of each: a comparison with a number that is none of them finds nothing, or everything. */
 const LAST_PART: Readonly<Record<string, number>> = { quarter_of: 4, month_of: 12, day_of: 31, weekday_of: 7 }
 const WEEKDAYS = 'weekday(…) counts from Monday, which is 1, to Sunday, which is 7'
@@ -219,7 +231,10 @@ export class Rows {
     return from === to ? compare('==', own, day(from, spot), spot) : both([compare('>=', own, day(from, spot), spot), compare('<=', own, day(to, spot), spot)])!
   }
 
-  dayColumn(expr: AskedExpr): UsedColumn {
+  /** `part`: what is taken of the day. */
+  dayColumn(expr: AskedExpr, part?: string): UsedColumn {
+    const inside = part === undefined ? null : insideOfSpan(expr, part)
+    if (inside !== null && inside !== 'own day') return this.dayColumn(inside, part)
     const of = expr.kind === 'call' && expr.name === 'date' && expr.args.length === 1 ? expr.args[0]! : expr
     if (of.kind !== 'name') return this.fail('wrong_arguments', 'The name of a column with a day has to stand here.', of)
     const column = this.scope.column(of.table, of.name, of)
@@ -379,7 +394,7 @@ export class Rows {
 
   /** `date_trunc('month', order_day)` */
   beginOf(expr: AskedExpr): { unit: PeriodUnit; column: UsedColumn } | null {
-    if (expr.kind !== 'call' || (expr.name !== 'date_trunc' && expr.name !== 'datetrunc' && expr.name !== 'trunc') || expr.args.length !== 2) return null
+    if (expr.kind !== 'call' || !TRUNCS.has(expr.name) || expr.args.length !== 2) return null
     const [first, second] = expr.args
     const [unit, of] = unitIn(first) !== null ? [unitIn(first), second!] : [unitIn(second), first!]
     if (unit === null && [first, second].some((one) => one?.kind === 'text' && isOfBusinessYear(one.value))) this.fail('not_allowed', BY_YEAR, expr)
@@ -445,7 +460,7 @@ export class Rows {
     if (op === '*' && a && b) this.fail('wrong_type', 'Two amounts of money are never multiplied.', expr)
     if (op === '/' && b && !a) this.fail('wrong_type', 'A number is never divided by an amount of money.', expr)
     const money = op === '/' ? (a && b ? (this.sameMoney(a, b, expr), null) : a) : op === '*' ? (a ?? b) : this.sameMoney(a, b, expr)
-    return { type: { is: 'number', isWhole: op !== '/' && left.type.isWhole && right.type.isWhole, money, tax: this.scope.tax(op, left.type.tax, right.type.tax, expr, looksLikeRate(left.type.tax === null ? expr.left : under)), measure: this.scope.unit(op, this.inUnits(left), this.inUnits(right), expr, true) }, expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, column: null }
+    return { type: { is: 'number', isWhole: op !== '/' && left.type.isWhole && right.type.isWhole, money, tax: this.scope.tax(op, left.type.tax, right.type.tax, expr, looksLikeRate(left.type.tax === null ? expr.left : under)), measure: this.scope.unit(op, this.inUnits(left), this.inUnits(right), expr, true) }, expr: this.scope.inFull({ kind: 'math', op, left: left.expr, right: right.expr, from, to }), column: null }
   }
   private isZero(expr: AskedExpr): boolean {
     return expr.kind === 'number' && Number(expr.value) === 0
@@ -473,7 +488,7 @@ export class Rows {
     const whole = (made: Expr): RowValue => ({ type: { is: 'number', isWhole: true, money: null, tax: null, measure: null }, expr: made, column: null })
     if (OTHER_WEEKDAYS.has(name) && args.length === 1) return this.fail('not_allowed', `"${name}" begins with another day in each database. ${WEEKDAYS}: write weekday(${args[0]!.kind === 'name' ? args[0]!.name : '…'}), and weekday(…) >= 6 for the weekend.`, expr)
     if (name === 'dayname' || name === 'monthname') return this.fail('not_allowed', `Write a number in place of the name. ${name === 'dayname' ? WEEKDAYS : 'month(…) counts from 1 to 12'}.`, expr)
-    if (Object.hasOwn(DAY_PARTS, name) && args.length === 1) return whole(call(DAY_PARTS[name]!, [refTo(this.dayColumn(args[0]!), expr)], expr))
+    if (Object.hasOwn(DAY_PARTS, name) && args.length === 1) return whole(call(DAY_PARTS[name]!, [refTo(this.dayColumn(args[0]!, DAY_PARTS[name]), expr)], expr))
     if (SAME_CASE.has(name) && args.length === 1) {
       const value = this.value(args[0]!)
       if (value.type.is !== 'text') this.fail('wrong_type', `"${name}" takes a text.`, expr)

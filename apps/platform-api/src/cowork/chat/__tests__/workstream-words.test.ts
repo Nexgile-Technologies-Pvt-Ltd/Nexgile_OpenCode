@@ -92,7 +92,7 @@ describe('a summary', () => {
     expect(text).toContain('• Finished: seven more')
     expect(text).toContain('🛠️')
     expect(text).not.toContain('[press](https://evil.test)')
-    expect(summaryText(summaryOf(facts({ goal: { unit: '<!channel> [x](https://evil.test)' } }))!, CHANNEL, (one) => one)).toContain('\\<\\!channel\\> \\[x\\]\\(https')
+    expect(summaryText(summaryOf(facts({ goal: { unit: '<!channel> [x](https://evil.test)' } }))!, CHANNEL, (one) => one)).toContain('\\<\\!channel\\> \\[x\\](https')
     expect(text).not.toContain(' *now* ')
   })
 })

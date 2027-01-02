@@ -25,6 +25,8 @@ export interface GitCall {
   input?: Buffer | string | Readable
   timeoutMs?: number
   signal?: AbortSignal
+  /** Hears the number of the program as soon as it runs. */
+  started?: (pid: number) => void
 }
 
 /** What a variable of the process around us would change: another repository, another index, another language. */
@@ -59,6 +61,7 @@ export interface GitRunning {
 /** Git with its output as a stream. */
 export function gitStream(dir: string, args: readonly string[], call: GitCall = {}): GitRunning {
   const child = start(dir, args, call)
+  if (child.pid !== undefined) call.started?.(child.pid)
   let stderr = ''
   child.stderr.setEncoding('utf8').on('data', (text: string) => { if (stderr.length < 64_000) stderr += text })
   const timer = setTimeout(() => child.kill('SIGKILL'), call.timeoutMs ?? TIMEOUT_MS)

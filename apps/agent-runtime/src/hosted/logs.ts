@@ -8,7 +8,7 @@
 import { closeSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync, writeSync } from 'node:fs'
 import { constants } from 'node:os'
 import { join } from 'node:path'
-import { jsonLog, type Log, type LogFields } from '../log.ts'
+import { jsonLog, type Log, type LogFields, programLog } from '../log.ts'
 
 /** Names of errors that our programs, Bun and PostgreSQL give. Another one can be of the customer's code. */
 const ERRORS: ReadonlySet<string> = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'AggregateError', 'AbortError', 'TimeoutError', 'SystemError', 'PostgresError', 'SQLError', 'ZodError', 'StoreError', 'SettingsError', 'HttpError', 'BucketProblem', 'CopyBroken', 'NotRestored', 'Stuck'])
@@ -77,7 +77,7 @@ export function hostedLog({ folder, write, now = () => new Date(), fileBytes = 1
   }
   // the same time in both, so a line of the one is found in the other
   let at = now()
-  const [whole, outside] = [jsonLog(keep, () => at), jsonLog(write, () => at)]
+  const [whole, outside] = [jsonLog(keep, () => at), write ? jsonLog(write, () => at) : programLog({ now: () => at })]
   const both = (level: 'info' | 'warn' | 'error') => (event: string, fields: LogFields = {}): void => {
     at = now()
     whole[level](event, fields)

@@ -30,11 +30,11 @@ export interface Deed {
 const ENDED: Record<DeedState, string> = {
   done: 'it was done', failed: 'it was NOT done', unknown: 'nobody knows whether it was done', approved: 'a person has approved it, and it is not done yet', refused: 'a person has refused it, and it was NOT done',
   over: 'nobody has approved it in time, and it was NOT done', withdrawn: 'it was taken back, and it was NOT done', open: 'it waits for the yes of a person, and is not done yet', comes: 'it is done as soon as this answer is written',
-  may_come: 'it is done as soon as this answer is written, when the work goes this way',
+  may_come: 'it is done as soon as this answer is written, when the work goes this way', with_it: 'this text belongs to it, and it is done together with the text, not before',
 }
 const WHEN: Record<Deed['when'], string> = { now: 'in this answer', earlier: 'before this answer', after: 'after this answer' }
 
-const SHOWS: Record<DeedKind, ReadonlySet<DeedState>> = { did: new Set(['done', 'comes', 'may_come']), will: new Set(['done', 'comes', 'may_come', 'approved', 'open']) }
+const SHOWS: Record<DeedKind, ReadonlySet<DeedState>> = { did: new Set(['done', 'comes', 'may_come', 'with_it']), will: new Set(['done', 'comes', 'may_come', 'with_it', 'approved', 'open']) }
 
 export const DEED_INSTRUCTIONS = `You check what another program says about its own work. You get the sentences of its answer to a person, each with a number, and a list of everything that was really done, each with a number and with how it ended.
 
@@ -127,10 +127,13 @@ export async function holdDeeds(texts: readonly AnswerText[], deeds: readonly De
   return { deeds: found.every((some) => some !== null) ? found.flat() : null, problem, asked }
 }
 
+const OF_AN_ACTION = `This answer is the text of an action, such as a mail or a note, that the program is about to do. The last entry of the list is this action. It carries a sentence about itself: "I am writing to you because ...", or "We refund you EUR 20.00" in the text of that very refund. It shows nothing else that its text says was done, or is going to be done.`
+
 function questionAbout(some: ReadonlyArray<{ at: number; claim: Claim }>, answer: string, deeds: readonly Deed[]): string {
   const lines = deeds.map((deed, index) => `[${index + 1}] ${lineOf(deed)}`)
   return [
     lines.length === 0 ? 'What was really done: nothing. The program has done nothing for this answer, and nothing before it.' : `What was really done:\n${markAsData('what was done', lines.join('\n'))}`,
+    ...(deeds.some(({ state }) => state === 'with_it') ? [OF_AN_ACTION] : []),
     markAsData('the whole answer', answer),
     `Its sentences:\n${markAsData('sentences', some.map(({ at, claim }) => `${at + 1}. ${claim.text}`).join('\n'))}`,
   ].join('\n\n')

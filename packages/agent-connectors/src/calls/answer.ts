@@ -3,6 +3,7 @@ import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { type AppAnswer, type Fields, type ActionDescription, type Next, type OwnFields, type Place, type RunName, type SaysNo, type Source, stepsOf } from '../schema/index.ts'
 import { filledLine } from './fill.ts'
+import { saidIn } from '../run/texts/mail.ts'
 import { asText } from './html.ts'
 import type { PageAsk } from './request.ts'
 
@@ -50,6 +51,13 @@ function from(source: Source, entry: Json, run: Run): Json | undefined {
   if ('plain' in source) {
     const value = valueAt(entry, source.plain, run)
     return typeof value === 'string' ? asText(value) : value
+  }
+  if ('said' in source || 'older' in source || 'passes_on' in source) {
+    const value = valueAt(entry, 'said' in source ? source.said : 'older' in source ? source.older : source.passes_on, run)
+    // one without a text has no parts, and one that the account may not see stays away
+    if (typeof value !== 'string') return value === undefined || 'said' in source ? value : 'older' in source ? [] : false
+    const { said, older, passesOn } = saidIn({ [source.page ? 'page' : 'plain']: value, ...(source.subject && { subject: valueAt(entry, source.subject, run) }) })
+    return 'said' in source ? said : 'older' in source ? older.map((one) => ({ ...one })) : passesOn
   }
   if ('as_text' in source) {
     const value = valueAt(entry, source.as_text, run)

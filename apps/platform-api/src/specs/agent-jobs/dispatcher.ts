@@ -108,7 +108,7 @@ import { promptJobSources, storedJobSourcesOf } from './sources.ts'
 import { openPointsOn } from '../open-points/service.ts'
 import { readJob, type AgentJobRow } from './store.ts'
 import { LOST_AT_MOST, ROOM_AT_MOST_MS, runTurns, signOfLife, type TurnRunner } from './turns.ts'
-import { isOfTurns, jobWatch, readStatus, startOf, turnsSession } from './watch.ts'
+import { isOfTurns, jobWatch, readStatus, startOf, turnsSession, worksOn } from './watch.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A job over the concurrency limit is looked at again this much later. */
@@ -500,6 +500,7 @@ async function dispatchJob(payload: Record<string, unknown>, ctx: JobContext): P
       const askedBy = job.requestedBy
       // it may have waited for a long time: nobody reads in a project that was deleted meanwhile
       if (await isArchived(tx, job.projectId)) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: 'target_gone', errorDetail: 'project_deleted' }) }
+      if (!(await worksOn(tx, job))) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'refused', errorCode: 'project_read_only' }) }
       // ACC-2: no default AI connection that reaches the project's agent workspace: no runner is woken
       const readiness = await agentReadiness(tx, job.projectId, { flagOn: true, canFix: false, hosted: env.hostedModel ?? null })
       if (!readiness.ready) {
@@ -1133,7 +1134,7 @@ async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: st
         return
       }
       await stopRunnerJob(env, job, runnerWsId)
-      if (over === 'feature_disabled') await endJob(env, job.orgId, job.id, { status: 'canceled', errorCode: 'feature_disabled' })
+      if (over === 'feature_disabled' || over === 'project_read_only') await endJob(env, job.orgId, job.id, { status: 'canceled', errorCode: over })
       return
     }
   } finally {
@@ -1168,6 +1169,11 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
   const current = await asked(env, job, () => readStatus(env, job))
   if (!current || current.finishedAt) {
     if (current) await keepJobUsage(env, job, usage)
+    return
+  }
+  if (!(await asked(env, job, () => env.db.withOrg(job.orgId, (tx) => worksOn(tx, job), { name: 'specs.agent_jobs.works' })))) {
+    const ended = await endJob(env, job.orgId, job.id, { status: 'canceled', errorCode: 'project_read_only', usage })
+    if (!ended) await keepJobUsage(env, job, usage)
     return
   }
   const kind = agentJobKind(job.kind)

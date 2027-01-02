@@ -577,6 +577,16 @@ describe('retries', () => {
       expect((await failure(off.c.call('things.delete', thing))).code).toBe('not_found')
     })
 
+    test('of something that says what it deleted hears that, with the same key', async () => {
+      const thing = { params: { orgId: ORG, thingId: 't' } }
+      const { c, calls } = client((_, n) => (n === 0 ? 'network' : json(THING)), { samePress: true })
+      await failure(c.call('things.detach', thing))
+      expect(await c.call('things.detach', thing)).toEqual(THING)
+      const [first, again] = calls.map((x) => x.headers.get('idempotency-key'))
+      expect(first).toBeString()
+      expect(again).toBe(first!)
+    })
+
     test('is forgotten after three minutes', async () => {
       const now = Date.now
       try {

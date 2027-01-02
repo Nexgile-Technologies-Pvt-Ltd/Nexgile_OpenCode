@@ -3,7 +3,7 @@
  * database, over two, and of a number of the company. What is right is worked out here from the lists, in cents.
  */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { type AcrossWorld, acrossWorld, ENTRIES, INVOICES, regionOf } from './across-world.ts'
+import { accountNo, type AcrossWorld, acrossWorld, ENTRIES, INVOICES, regionOf } from './across-world.ts'
 
 let a: AcrossWorld
 beforeAll(async () => { a = await acrossWorld() }, 120_000)
@@ -44,6 +44,39 @@ test('by how many percent something has changed has no number where it was a los
     expect([name, question.message, answer?.rows.map(([region, value]) => [region, value === null ? null : shown(Number(value))])]).toEqual([name, null, right])
     const why = answer!.notes.filter((note) => note.includes('has no number'))
     expect([name, why]).toEqual([name, [`"change" has no number in ${lost} of these ${right.length} lines, because what it has changed from is 0 or less there, and from that nothing changes by a percentage. Say so, and do not write 0.`]])
+  }
+})
+
+test('of several with the same number one stands there by chance, and the answer says so: of one system, of two, and with the number of the company', async () => {
+  const SHARED = 'Others have the same value as the last one here and are not in this answer. So which of them stands here is by chance.'
+  // each customer has three invoices, and no two invoices are of the same amount
+  for (const query of ['SELECT customer_no, %s FROM invoice GROUP BY customer_no ORDER BY n DESC LIMIT 2', 'SELECT c.name, %s FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.name ORDER BY n DESC LIMIT 2']) {
+    for (const [what, isShared] of [['count(*) AS n', 1], ['sum(amount) AS n', 0]] as const) {
+      const { answer, question } = await a.ask(query.replace('%s', what))
+      expect([query, what, question.message, answer?.rows.length, answer?.notes.filter((note) => note === SHARED).length, answer && 'next' in answer]).toEqual([query, what, null, 2, isShared, false])
+    }
+  }
+  // the turnover of each region is another one
+  expect((await a.ask('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover DESC LIMIT 1')).answer!.notes).not.toContain(SHARED)
+})
+
+test('of two customers with one name only those are counted whom this person may see: whoever sees one of them hears nothing of the other', async () => {
+  const SHARE = '"name" of "Customer" is the same for several of them, "Kranbau" 2, and each name stands here in one line.'
+  // one in the North and one in the South
+  await a.crmShop.admin.query('update sales.accounts set name = \'Kranbau\' where account_no = any($1)', [[accountNo(4), accountNo(5)]])
+  await a.fields(a.editor, { region: [regionOf(4)] })
+  await a.fields(a.admin, { region: [regionOf(4), regionOf(5)] })
+  await a.set(a.crm, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'accounts', sees: 'own', column: 'region', is: 'field', field: 'region' }] } })
+  try {
+    for (const query of ["SELECT name, count(*) AS n FROM customer WHERE name IN ('Kranbau', 'Customer 6') GROUP BY name ORDER BY name", "SELECT c.name, count(*) AS n FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.name IN ('Kranbau', 'Customer 6') GROUP BY c.name ORDER BY c.name"]) {
+      const [own, all] = [(await a.ask(query)).answer!, (await a.ask(query, { who: a.admin })).answer!]
+      expect([query, own.rows.length, Number(all.rows[1]![1]) / Number(own.rows[1]![1])]).toEqual([query, 2, 2])
+      expect([own.notes.filter((note) => note.includes('is the same for several')), all.notes.filter((note) => note.includes('is the same for several'))]).toEqual([[], [SHARE]])
+    }
+  } finally {
+    await a.fields(a.editor, {})
+    await a.fields(a.admin, {})
+    await a.crmShop.admin.query("update sales.accounts set name = 'Customer ' || right(account_no, 6)::int where name = 'Kranbau'")
   }
 })
 

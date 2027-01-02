@@ -14,6 +14,8 @@ export function refusedByNetworkRules(text: string): boolean {
     || lower.includes('blocked by the nexgile sandbox network policy')
     // ...and to one for an allowed name that leads to an address of its own network
     || lower.includes('blocked by the nexgile network policy')
+    // ...and where a set of rules says which addresses may be reached (`addressRuledOut`)
+    || lower.includes('the rules that hold here do not let it reach ')
 }
 
 /**

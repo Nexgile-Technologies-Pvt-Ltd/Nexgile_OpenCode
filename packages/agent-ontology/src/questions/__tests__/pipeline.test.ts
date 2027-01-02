@@ -71,6 +71,16 @@ describe('the stock of each day', () => {
     const columns = Object.fromEntries(Object.entries(fields).map(([name, of]) => [name, { ...of, column: name }])) as unknown as Columns
     return words(writePipeline(found.question, new Map([[as, { alias: as, fields: columns, table, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, most: 10 }))
   }
+  test('of a year and a month too', () => {
+    const ledger = askableOf({
+      objects: { ledger: { title: 'Ledger', table: 'ledger', key: ['account', 'year', 'month'], fields: { account: field('string', 'account'), year: field('integer', 'year'), month: field('integer', 'month'), balance: field('integer', 'balance', { agents_may: ['show', 'add_up'] }) }, questions: { connection: 'orders-db', rows: [{ who: 'all', all: true }] } } },
+      links: {}, numbers: {}, examples: {},
+    } as never, ['ledger'], () => true)
+    const found = checkQuestion('select sum(balance) from ledger', ledger, { today: TODAY, limit: 10 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const table: TableDescription = { schema: 'shop', name: 'ledger', kind: 'table', columns: [], primaryKey: ['_id'], uniqueKeys: [], foreignKeys: [], rows: { count: 500, how: 'statistics' }, readable: true, indexes: [['_id']] }
+    expect(() => writePipeline(found.question, new Map([['t0', { alias: 't0', fields: ledger.tables[0]!.fields, table, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, most: 10 })).toThrow('Name one, as in year = … AND month = …, or make a line for each with GROUP BY year, month.')
+  })
   test('is asked for one day, or for each of them, and the refusal says so', () => {
     for (const text of ['select sum(pieces) from stock', "select product, sum(pieces) from stock where during(day, '2027-04') group by product"]) {
       expect(asked(text)).toThrow(NotWritten)

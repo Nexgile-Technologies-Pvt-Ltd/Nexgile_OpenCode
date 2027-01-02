@@ -48,6 +48,15 @@ export * from './specs-opening.ts'
 /** A project key as the server stores it; a request may send any text, which the server refuses with 422 `invalid_key`. */
 export const SPEC_PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}$/
 
+/**
+ * The letters that the app gives to its own things in every project: `TC-3` is a test case, `GOAL-3` a goal of a product document. With one of
+ * them as its key a project would have a work item `TC-3` too, and nobody could say which of the two is meant (#2543): 422 `key_reserved` for a
+ * new project and for a new key. A project that has one from before keeps it. `own-letters.test.ts` finds the letters in the code.
+ */
+export const SPEC_OWN_LETTERS = { TC: 'test_case', BUG: 'test_bug', FB: 'feedback_item', THM: 'feedback_theme', CR: 'change_request', OP: 'open_point', GOAL: 'goal' } as const
+export type SpecOwnLetters = keyof typeof SPEC_OWN_LETTERS
+export const isOwnLetters = (key: string): key is SpecOwnLetters => Object.hasOwn(SPEC_OWN_LETTERS, key)
+
 export const SPEC_ACTIVITY_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api', 'github', 'gitlab', 'azure_devops', 'bitbucket', 'system'] as const
 export const SpecActivitySourceSchema = z.enum(SPEC_ACTIVITY_SOURCES)
 
@@ -112,7 +121,7 @@ export const SpecProjectsPage = Page(SpecProjectListItem)
 
 export const CreateSpecProjectBody = z.strictObject({
   name: nameText(120),
-  /** 2 to 6 capital letters and digits, starting with a letter (`NEX`); anything else answers 422 `invalid_key`. */
+  /** 2 to 6 capital letters and digits, starting with a letter (`NEX`); anything else answers 422 `invalid_key`, and letters of the app (`SPEC_OWN_LETTERS`) 422 `key_reserved`. */
   key: z.string().max(32),
   description: descriptionText(2000).nullable().optional(),
   visibility: SpecProjectVisibilitySchema,
@@ -121,7 +130,7 @@ export const CreateSpecProjectBody = z.strictObject({
 /** SPJ-1: a new project made from this one, with the parts to copy (each at most once). */
 export const CopySpecProjectBody = z.strictObject({
   name: nameText(120),
-  /** As for a new project: 422 `invalid_key`, 409 `key_taken`. */
+  /** As for a new project: 422 `invalid_key` and `key_reserved`, 409 `key_taken`. */
   key: z.string().max(32),
   description: descriptionText(2000).nullable().optional(),
   visibility: SpecProjectVisibilitySchema,

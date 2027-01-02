@@ -2,7 +2,7 @@
  * `boxes serve` is the service that makes sealed boxes, a program of its own (SBX-1). `boxes state` and `boxes try` ask it as the Runtime does,
  * so whoever installs it sees whether it works, and what a program of theirs does in a box, before anybody turns it on for an area.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type BenchImage, BenchKeeper, type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, BROWSER, type BoxUse, COMPUTER, ComputerKeeper, DockerBoxes, KubernetesBoxes, NotGiven, READER, READER_SECONDS, ReaderKeeper, type SourceFetch, RemoteBoxes, serveBoxes, WORKBENCH } from '@nexgile/agent-runtime/box'
@@ -10,7 +10,8 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import { byWay, type OpenNetwork, wayTo } from '@nexgile/agent-runtime/http'
 import { type BoxesSettings, BOXES_SETTINGS, readBoxesSettings } from './boxes-settings.ts'
 import { readTemplateCommand, TEMPLATE_USAGE, type TemplateCommand, templateCommand } from './boxes-template.ts'
-import { errorWords, jsonLog, type Log } from './log.ts'
+import { WrongCall, writeWhole } from './draft-map-file.ts'
+import { errorWords, programLog, type Log } from './log.ts'
 import type { Output } from './main.ts'
 import { openOutside } from './models-part.ts'
 import { DEFAULT_SETTINGS, readSettings, SettingsError } from './settings.ts'
@@ -87,7 +88,7 @@ export const sourcesOver = (network: Partial<Pick<OpenNetwork, 'fetch' | 'isOver
 }
 
 /** Opens the port of the service and begins to try the boxes out. For tests and for `boxes serve`. */
-export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = jsonLog(), network?: Pick<OpenNetwork, 'proxyOf' | 'mayCall' | 'authorities'> & Partial<Pick<OpenNetwork, 'fetch' | 'isOverProxy'>>): { url: string; keeper: BoxKeeper; browser: BoxKeeper | null; stop(): Promise<void> } {
+export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = programLog(), network?: Pick<OpenNetwork, 'proxyOf' | 'mayCall' | 'authorities'> & Partial<Pick<OpenNetwork, 'fetch' | 'isOverProxy'>>): { url: string; keeper: BoxKeeper; browser: BoxKeeper | null; stop(): Promise<void> } {
   const { waitMs, sitesInside, unreachable, listen, key, oldKey } = settings
   const sites = { inside: sitesInside, ...(network && { proxyOf: network.proxyOf, mayCall: network.mayCall, authorities: network.authorities }) }
   const keeperOf = (its: Its & Pick<BoxesSettings, 'most' | 'warm'>, runs: BoxUse): BoxKeeper =>
@@ -154,7 +155,7 @@ export async function boxesCommand(command: BoxesCommand, output: Output, env: R
         return 0
       }
       const told = untilStopped(settings.endsWithInput)
-      const log = jsonLog()
+      const log = programLog()
       const service = startBoxes(settings, env, log, await openOutside(settings, env))
       log.info('listening', { host: settings.listen.host, port: Number(new URL(service.url).port), boxes: settings.maker.kind })
       if (!told.aborted) await new Promise((resolve) => told.addEventListener('abort', resolve, { once: true }))
@@ -218,8 +219,13 @@ async function tryProgram({ program, language, files, sites, out }: Extract<Boxe
     else {
       for (const { name, bytes } of end.files) {
         const file = join(out, name)
-        mkdirSync(dirname(file), { recursive: true })
-        writeFileSync(file, bytes)
+        try {
+          mkdirSync(dirname(file), { recursive: true })
+          writeWhole(file, bytes, { isSecret: false })
+        } catch (err) {
+          output.err(err instanceof WrongCall ? err.message : `${file} cannot be written (${(err as NodeJS.ErrnoException).code ?? 'unknown error'}).`)
+          return 1
+        }
         output.err(`${file} (${bytes.byteLength.toLocaleString('en')} bytes)`)
       }
     }

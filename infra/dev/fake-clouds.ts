@@ -30,6 +30,8 @@ export interface Setup {
   google?: GoogleProject
   azure?: AzureTenant
   vault?: VaultServer
+  /** Files of somebody else's website, which anybody may read: `partner.test/delivery.json` and what is in it. */
+  pages?: Record<string, unknown>
 }
 interface Cloud {
   handles(host: string): unknown
@@ -61,9 +63,11 @@ export function startFakeClouds({ port = 0, host = '127.0.0.1', now = Date.now, 
   const clouds: Clouds = {}
   const all = { aws: new Map<string, FakeAws>(), google: new Map<string, FakeGoogle>(), azure: new Map<string, FakeAzure>(), vault: new Map<string, FakeVault>() }
   const calls: FakeClouds['calls'] = []
+  const pages = new Map<string, unknown>()
   let ahead = 0
   const setup = (to: Setup): void => {
     for (const [issuer, at] of Object.entries(to.readAt ?? {})) issuers.read(issuer, at)
+    for (const [address, page] of Object.entries(to.pages ?? {})) pages.set(address, page)
     // the files and the keys stay when only the rules change
     const kept = <T extends { files: Map<string, Uint8Array>; keys: Keys }>(before: T | undefined, next: T): T => {
       before?.files.forEach((file, name) => next.files.set(name, file))
@@ -112,6 +116,11 @@ export function startFakeClouds({ port = 0, host = '127.0.0.1', now = Date.now, 
     }
     const [, name = '', path = ''] = /^\/([^/]+)(\/.*)?$/.exec(url.pathname) ?? []
     const call = { method: request.method, host: decodeURIComponent(name), path: path || '/', signedPath: url.pathname, query: url.searchParams, headers: Object.fromEntries(request.headers), body, now: now() + ahead * 1000 }
+    const page = pages.get(call.host + call.path)
+    if (page !== undefined) {
+      calls.push({ host: call.host, method: request.method, path: call.path, status: 200 })
+      return { status: 200, body: page as CloudAnswer['body'] }
+    }
     // for an account that is not there, the last one says no
     const there = Object.values(all).flatMap((some) => [...some.values()] as Cloud[]).filter((one) => one.handles(call.host))
     const cloud = there.find((one) => one.isFor(call)) ?? there.at(-1)

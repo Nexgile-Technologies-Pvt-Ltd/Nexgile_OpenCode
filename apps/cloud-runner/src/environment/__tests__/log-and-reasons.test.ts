@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSecretMask, secretForms } from '@nexgile/shared/agent/secret-output'
 import { ENVIRONMENT_BUILD_LIMITS } from '@nexgile/shared/protocol'
+import { addressRuledOut, type RulesInForce, setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { BuildLog } from '../build-log.ts'
 import { bashArgs, runCommand } from '../run-command.ts'
 import { whyFailed, type FailedStep } from '../why-failed.ts'
@@ -267,6 +268,27 @@ describe('why a step failed', () => {
     const why = whyFailed(failed({ command, output, last: output.split('\n').at(-1)!, hasPackages: true }))
     expect(why.code).toBe(code)
     expect(why.message).toContain(says)
+  })
+
+  // "Add it to the allowed addresses" sent an administrator to a list where the address already stood
+  test('an address that a set of rules does not name: which set, and its page', () => {
+    const held: RulesInForce = { rules: { network: ['registry.npmjs.org', '*.pythonhosted.org'] }, saidBy: { network: ['Careful'] } }
+    const ofStep = (output: string) => whyFailed(failed({ output, last: output }))
+    const pip = "ProxyError('Tunnel connection failed: 403 Forbidden')"
+    setRulesOfSessions(() => held)
+    try {
+      const sets = 'the rules of this workspace do not allow (set of rules: Careful). An administrator can add it to them in Settings > Rule sets'
+      for (const output of [addressRuledOut('npm.test', 443, held), `curl: (22) 403\n${addressRuledOut('npm.test', 8443, { ...held, saidBy: {} })}`, "fatal: unable to access 'https://npm.test/a': CONNECT tunnel failed, response 403"]) {
+        expect(ofStep(output)).toEqual({ code: 'step_failed', message: `The step "Libraries" asked for npm.test, which ${sets}.` })
+      }
+      // it is not known which address it was
+      expect(ofStep(pip).message).toContain(`asked for an address, which ${sets}, or to the allowed addresses where the rules have it.`)
+      // the rules name it, so the list of the organisation does not
+      expect(ofStep("host='files.pythonhosted.org' Tunnel connection failed: 403").message).toContain('asked for files.pythonhosted.org, which the network rules of your organisation do not allow')
+    } finally {
+      setRulesOfSessions(null)
+    }
+    expect(ofStep(pip).message).toContain('asked for an address, which the network rules of your organisation do not allow. An administrator can add it to the allowed addresses.')
   })
 
   test('a question that nobody can answer is quoted', () => {

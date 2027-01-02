@@ -3,23 +3,37 @@
  * - they leave the organisation (or are removed): the rows go with their membership, and the servers are told;
  * - the organisation is deleted: everybody's go;
  * - they are disabled: their accounts go from every organisation, as their API tokens do;
- * - `git.person_accounts.sweep`, daily: sign-ins that nobody came back from; accounts that the choice of the organisation has no use
- *   for (a sign-in that ended in the moment of the change); accounts at servers that the organisation has no connection to any more
- *   (GitHub's App was uninstalled at GitHub); and renewals that end within 14 days, so that somebody who was away for months finds
- *   their account as they left it. The commits that are shown with their names go here too (commits.ts).
+ * - `git.person_accounts.sweep`, daily: sign-ins that nobody came back from, and the commits that are shown with their names
+ *   (commits.ts). It orders `git.person_accounts.look_after` for each organisation that has something to do, and does none of it
+ *   itself: an organisation whose own key is away, or whose server says nothing, holds up no other one (LST);
+ * - `git.person_accounts.look_after`, of one organisation: accounts that its choice has no use for (a sign-in that ended in the
+ *   moment of the change); accounts at servers that it has no connection to any more (GitHub's App was uninstalled at GitHub); and
+ *   renewals that end within 14 days, so that somebody who was away for months finds their account as they left it.
  */
+import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
+import { isOpenOrg, unlessHalted } from '../../../authz/halted.ts'
 import type { AppDeps } from '../../../http/deps.ts'
-import type { JobRegistry } from '../../../jobs/registry.ts'
+import type { JobPlaces, JobRegistry } from '../../../jobs/registry.ts'
 import { registerOnUserDisabled } from '../../identity/hooks.ts'
+import { isOwnKeyAway } from '../../keys/provider.ts'
 import { auditActorOf, registerOnMemberLeaving, registerOnOrgDeleted } from '../../orgs/hooks.ts'
+import { inTurns } from '../../repository-rights/ask.ts'
 import { dropCommits } from './commits.ts'
 import { HostAway } from './hosts.ts'
-import { RENEW_AHEAD_MS, type PersonGit } from './service.ts'
+import { type PersonGit, RENEW_AHEAD_MS, type Taken } from './service.ts'
 import { leaveServers } from './sign-ins.ts'
 
 export const PERSON_ACCOUNTS_SWEEP_JOB = 'git.person_accounts.sweep'
+export const PERSON_ACCOUNTS_ORG_JOB = 'git.person_accounts.look_after'
 const EVERY_SECONDS = 86_400
-const RENEWALS = 500
+/** Of one organisation in a day. Who is left has 13 more days. */
+const RENEWALS = 2_000
+const SERVERS_AT_ONCE = 8
+const PEOPLE_AT_ONCE = 4
+/** So long one server of an organisation is asked in a day. One that says nothing takes half a minute for each of its people. */
+const ASKS_MS = 120_000
+const ONE_MS = 30_000
+const AT_SERVERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 4)), isWaiting: true }
 const NOBODY = { requestId: null, ip: null, userAgent: null }
 
 export function registerPersonGitHooks(people: PersonGit): () => void {
@@ -46,7 +60,20 @@ export function registerPersonGitHooks(people: PersonGit): () => void {
   }
 }
 
-export function registerPersonGitJobs(registry: JobRegistry, deps: Pick<AppDeps, 'personGit' | 'auditSink'>): void {
+/** In a question over `person_git_accounts a` with its organisation's `org_git_settings s`: the choice has no use for the account, or none for its access. */
+const isUseless = (tx: Pick<Tx, 'fragment'>): SqlFragment =>
+  tx.fragment`coalesce(s.repositories_by, 'list') <> 'person' and (coalesce(s.commit_identity, 'bot') = 'bot' or (s.commit_identity = 'bot_with_person' and a.state <> 'identity'))`
+const isDue = (tx: Pick<Tx, 'fragment'>, now: Date): SqlFragment => tx.fragment`a.state = 'valid' and a.renews_until < ${new Date(now.getTime() + RENEW_AHEAD_MS)}`
+
+/** What the organisation's choice has no use for, to be given back at its servers. */
+async function takeUseless(people: PersonGit, tx: OrgTx): Promise<Taken[]> {
+  const [useless] = await tx.named('git.person.useless_of')<{ to: string }>`
+    select coalesce(s.commit_identity, 'bot') as to from person_git_accounts a left join org_git_settings s on s.org_id = a.org_id where a.org_id = ${tx.orgId} and ${isUseless(tx)} limit 1`
+  if (!useless) return []
+  return useless.to === 'bot' ? people.take(tx, null, {}, 'setting', { type: 'system', id: null }, NOBODY) : people.forgetAccess(tx)
+}
+
+export function registerPersonGitJobs(registry: JobRegistry, deps: Pick<AppDeps, 'personGit' | 'auditSink'>, { asksMs = ASKS_MS } = {}): void {
   const people = deps.personGit
   if (registry.has(PERSON_ACCOUNTS_SWEEP_JOB)) return
   registry.register(PERSON_ACCOUNTS_SWEEP_JOB, {
@@ -55,40 +82,63 @@ export function registerPersonGitJobs(registry: JobRegistry, deps: Pick<AppDeps,
     maxAttempts: 3,
     async handler(_payload, ctx) {
       const now = ctx.now()
-      const { signIns, useless, left, due, commits } = await ctx.db.system(
+      const { signIns, organisations, commits } = await ctx.db.system(
         'git.person_accounts',
         async (tx) => {
           const signIns = await tx.named('git.person.sweep_sign_ins')`delete from person_git_sign_ins where expires_at <= ${now} returning 1`
-          const useless = await tx.named('git.person.sweep_useless')<{ orgId: string; to: string }>`
-            select distinct a.org_id as "orgId", coalesce(s.commit_identity, 'bot') as to from person_git_accounts a left join org_git_settings s on s.org_id = a.org_id
-            where coalesce(s.repositories_by, 'list') <> 'person' and (coalesce(s.commit_identity, 'bot') = 'bot' or (s.commit_identity = 'bot_with_person' and a.state <> 'identity')) limit 1000`
-          const left = await tx.named('git.person.sweep_left')<{ orgId: string }>`
-            select distinct k.org_id as "orgId" from (select org_id, provider, base_url from person_git_accounts union select org_id, provider, base_url from git_person_apps) k
-            where not exists (
-              select 1 from git_installations i left join git_token_credentials c on c.org_id = i.org_id and c.installation_id = i.id
-              where i.org_id = k.org_id and i.removed_at is null and i.provider = k.provider and (k.provider = 'github' or (regexp_replace(c.base_url, '/+$', '') = k.base_url and c.relay_source is null)))
-            limit 1000`
-          const due = await tx.named('git.person.sweep_due')<{ orgId: string; userId: string; baseUrl: string }>`
-            select org_id as "orgId", user_id as "userId", base_url as "baseUrl" from person_git_accounts
-            where state = 'valid' and renews_until < ${new Date(now.getTime() + RENEW_AHEAD_MS)} order by renews_until limit ${RENEWALS}`
-          return { signIns: signIns.length, useless: [...useless], left: [...left], due: [...due], commits: await dropCommits(tx, now) }
+          const organisations = await tx.named('git.person.sweep_orgs')<{ orgId: string }>`
+            select k.org_id as "orgId" from (
+              select a.org_id from person_git_accounts a left join org_git_settings s on s.org_id = a.org_id where (${isUseless(tx)}) or (${isDue(tx, now)})
+              union
+              select k.org_id from (select org_id, provider, base_url from person_git_accounts union select org_id, provider, base_url from git_person_apps) k
+              where not exists (
+                select 1 from git_installations i left join git_token_credentials c on c.org_id = i.org_id and c.installation_id = i.id
+                where i.org_id = k.org_id and i.removed_at is null and i.provider = k.provider and (k.provider = 'github' or (regexp_replace(c.base_url, '/+$', '') = k.base_url and c.relay_source is null)))
+            ) k where ${isOpenOrg(tx, tx.fragment`k.org_id`)}`
+          return { signIns: signIns.length, organisations: [...organisations], commits: await dropCommits(tx, now) }
         },
         { name: 'git.person.sweep' },
       )
-      for (const { orgId, to } of useless) {
-        people.giveAllBack(await ctx.db.withOrg(orgId, (tx) => (to === 'bot' ? people.take(tx, null, {}, 'setting', { type: 'system', id: null }, NOBODY) : people.forgetAccess(tx)), { name: 'git.person.sweep_take' }))
-      }
-      for (const { orgId } of left) people.giveAllBack(await ctx.db.withOrg(orgId, (tx) => leaveServers(deps, tx, { type: 'system', id: null }, NOBODY), { name: 'git.person.sweep_left' }))
-      let renewed = 0
-      for (const { orgId, userId, baseUrl } of due) {
-        try {
-          if ('token' in (await people.renewNow({ orgId, userId }, baseUrl, AbortSignal.timeout(30_000)))) renewed++
-        } catch (err) {
-          // the server does not answer: there are 13 days left to ask again
-          if (!(err instanceof HostAway)) throw err
-        }
-      }
-      ctx.log.info('Git accounts of people swept', { event: 'git.person_accounts_swept', sign_ins: signIns, organisations: useless.length, left: left.length, due: due.length, renewed, commits })
+      const day = now.toISOString().slice(0, 10)
+      for (const { orgId } of organisations) await ctx.queue.enqueue({ kind: PERSON_ACCOUNTS_ORG_JOB, orgId, payload: {}, maxAttempts: 3, dedupeKey: `${PERSON_ACCOUNTS_ORG_JOB}:${orgId}:${day}` })
+      ctx.log.info('Git accounts of people swept', { event: 'git.person_accounts_swept', sign_ins: signIns, organisations: organisations.length, commits })
     },
+  })
+  registry.register(PERSON_ACCOUNTS_ORG_JOB, {
+    samplePayload: {},
+    places: AT_SERVERS,
+    maxAttempts: 3,
+    handler: unlessHalted(async (_payload, ctx) => {
+      const orgId = ctx.orgId!
+      people.giveAllBack(await ctx.db.withOrg(orgId, (tx) => takeUseless(people, tx), { name: 'git.person.sweep_take' }))
+      people.giveAllBack(await ctx.db.withOrg(orgId, (tx) => leaveServers(deps, tx, { type: 'system', id: null }, NOBODY), { name: 'git.person.sweep_left' }))
+      const due = await ctx.db.withOrg(
+        orgId,
+        (tx) => tx.named('git.person.due_of')<{ userId: string; baseUrl: string }>`
+          select a.user_id as "userId", a.base_url as "baseUrl" from person_git_accounts a where a.org_id = ${tx.orgId} and ${isDue(tx, ctx.now())} order by a.renews_until limit ${RENEWALS}`,
+        { name: 'git.person.due_of' },
+      )
+      const count = { renewed: 0, away: 0, failed: 0 }
+      let keyAway: unknown = null
+      await inTurns([...Map.groupBy(due, (one) => one.baseUrl)], SERVERS_AT_ONCE, async ([baseUrl, those]) => {
+        const until = performance.now() + asksMs
+        await inTurns(those, PEOPLE_AT_ONCE, async ({ userId }) => {
+          if (keyAway || ctx.signal.aborted || performance.now() > until) return
+          try {
+            if ('token' in (await people.renewNow({ orgId, userId }, baseUrl, AbortSignal.timeout(ONE_MS)))) count.renewed++
+          } catch (err) {
+            // nobody's account opens without the organisation's key
+            if (isOwnKeyAway(err)) return void (keyAway = err)
+            // the server does not answer: there are 13 days left to ask again
+            if (err instanceof HostAway) return void count.away++
+            count.failed++
+            ctx.log.error('A Git account of a person could not be renewed', { event: 'git.person_account_not_renewed', org_id: orgId, user_id: userId, err })
+          }
+        })
+      })
+      // the worker comes back when the key is there
+      if (keyAway) throw keyAway
+      ctx.log.info('Git accounts of an organisation looked after', { event: 'git.person_accounts_looked_after', org_id: orgId, due: due.length, ...count })
+    }),
   })
 }

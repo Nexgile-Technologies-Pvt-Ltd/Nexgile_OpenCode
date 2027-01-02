@@ -4,7 +4,7 @@
  * again with the same id, as such programs do; what was accepted is written down, and `compare.ts` looks for it on both sides.
  */
 import type { Behaviour } from './runner.ts'
-import type { Answer, Asker, Platform } from './platform.ts'
+import { answerOf, type Answer, type Asker, type Platform } from './platform.ts'
 import type { CoworkWorld, Side } from './world.ts'
 import { SHARE_OF_THE_LARGE } from './world.ts'
 
@@ -148,7 +148,7 @@ export class Load {
     try {
       const got = await this.platform.fetch('/api/v1/me/notifications/stream', { headers: { ...this.platform.headersOf(asker, 'GET'), accept: 'text/event-stream' }, signal: leave.signal })
       if (!got.ok || !got.body) {
-        this.platform.note(asker.side, 'the stream of news', performance.now(), { status: got.status, text: await got.text(), body: null, retryAfter: null })
+        this.platform.note(asker.side, 'the stream of news', performance.now(), await answerOf(got))
         await Bun.sleep(5_000)
         return
       }

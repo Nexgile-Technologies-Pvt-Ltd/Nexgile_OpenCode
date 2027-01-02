@@ -77,7 +77,7 @@ type OnServer = Answer<'files.begin'>
 
 /** The four questions to the Runtime that a file on its way needs. */
 export interface FileWays {
-  begin(file: { name: string; size: number; type?: string }): Promise<OnServer>
+  begin(about: { name: string; size: number; type?: string }, file: File): Promise<OnServer>
   goOn(id: string, from: number, bytes: Blob, options: CallOptions): Promise<OnServer>
   get(id: string, options: CallOptions): Promise<OnServer>
   drop(id: string): Promise<unknown>
@@ -284,7 +284,7 @@ export class FilesOnTheirWay {
           this.change(key, { isFromBefore: there.received > 0 })
           this.heard(key, there)
         } else if (id === null) {
-          const begin = this.begins.then(() => (signal.aborted ? null : ways.begin({ name: file.name, size: file.size, ...(file.type !== '' && { type: file.type }) })))
+          const begin = this.begins.then(() => (signal.aborted ? null : ways.begin({ name: file.name, size: file.size, ...(file.type !== '' && { type: file.type }) }, file)))
           // one that is taken out holds up nobody, also while its request is still on the way
           this.begins = Promise.race([begin.catch(() => {}), new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))])
           const begun = await begin

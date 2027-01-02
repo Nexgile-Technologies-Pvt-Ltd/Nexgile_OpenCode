@@ -115,7 +115,7 @@ export interface HandoffEnv {
   logger: Logger
   metrics: HandoffMetrics
   /** OPS-16: `specs.run_in_cloud` (and DSI-1's `specs.contracts`, CWK-2's `specs.run_steps`, CWK-3's `specs.run_check`, `specs.knowledge` for the meetings it reads, `specs.tests` for the results of a try, CWK-7's `specs.model_words`) for the organisation (and the person). */
-  flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.run_check' | 'specs.knowledge' | 'specs.tests' | 'specs.model_words' | 'specs.terms' | 'cloud.company_map', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.run_check' | 'specs.knowledge' | 'specs.tests' | 'specs.model_words' | 'specs.terms' | 'specs.two_ways' | 'cloud.company_map', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-15's runner calls. */
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
   /** CTL-5: what a person may read is asked at the Git hosts before a run begins in their name. */

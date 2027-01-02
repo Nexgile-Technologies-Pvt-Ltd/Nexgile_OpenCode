@@ -275,13 +275,17 @@ after/ontology/actions/book-refund.yaml:22:8 riskier action.limit changed in boo
 | Code | Means |
 | --- | --- |
 | 0 | Good |
-| 1 | The package, or what you asked for, has a problem. `verify` refuses a release with this code, and `check-server` and `check-memory` name what is wrong. Or a person was asked, and did not say yes |
+| 1 | The package, or what you asked for, has a problem. `verify` refuses a release with this code, and `check-server` and `check-memory` name what is wrong. Or a person was asked, and did not say yes. Or the answer could not be written |
 | 2 | Wrong use: a command, an option or a folder that does not exist |
 | 3 | The Runtime or the database does not know you, or does not let you |
 | 4 | The Runtime, the database or the server cannot be reached, or cannot answer now |
 | 130 | Stopped with Ctrl+C |
 
 A file is written whole or not at all. After Ctrl+C, on a full disk or without the right to write, the old file is there as it was, and nothing lies beside it.
+
+**The answer itself can have no place to go**, as with `nexgile-agents runs --json > runs.json` on a full disk. Then the command says so on the error output and ends with 1, so that no script goes on with half a file. What the command had to do is done all the same: `activate` has activated the release. A reader who stops early, as in `nexgile-agents check | head`, is no error.
+
+**A mistyped word does nothing.** The command names it, and which one you probably meant: `There is no option --jsno. Did you mean --json?` Options stand behind the command, and not before it.
 
 There are no colours and no moving signs, so a log of a build server reads like a terminal. A name or a text of somebody else can hold signs that colour or delete a line, or turn it around: they are written out, such as `\u001b`. The commands of the Runtime itself do the same.
 

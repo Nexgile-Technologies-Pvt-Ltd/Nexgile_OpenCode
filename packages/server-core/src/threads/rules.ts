@@ -5,9 +5,10 @@
  * keeps that from its start, so everything that goes on with the thread later is held by the same sets, and by those of whoever writes to it then.
  */
 import { getManagedSettings, isModelAllowed } from '@nexgile/shared/managed-settings'
-import { forWorkFrom, rulesOfWork, saidBy, type RulesInForce } from '@nexgile/shared/rule-sets/in-force'
+import { matchesGlob } from '@nexgile/shared/managed-settings/match'
+import { forWorkFrom, hostAllowedByRules, rulesInForce, rulesOfWork, saidBy, type RulesInForce } from '@nexgile/shared/rule-sets/in-force'
 import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
-import type { ThreadHeldBack, ThreadRecord } from '@nexgile/shared/threads'
+import type { ThreadHeldBack, ThreadRecord, ThreadReport } from '@nexgile/shared/threads'
 
 /** How many sources a record keeps. */
 const FROM_KEPT = 200
@@ -67,4 +68,37 @@ export function threadsADay(from: readonly string[]): { most: number; refusal: s
       ? `No thread may start in this workspace${saidBy(held, 'threadsADay')}.`
       : `This workspace started ${threads(most)} today, and may not start more until tomorrow${saidBy(held, 'threadsADay')}.`,
   }
+}
+
+/** The name of a variable, as keys have it: at least two words of capital letters. */
+const KEY_NAME = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g
+const ADDRESS = /\bhttps?:\/\/[^\s"'`<>()[\]]+/gi
+/** How many names one answer holds. */
+const NAMED = 5
+
+/**
+ * What a thread hears once when its report says that it waits for a key or an address which the rules of its chat would not let through, and names no rule.
+ * A cheap model wrote "SIGNING_KEY is empty, please make it available", and the person would have entered a key that was there. Whether somebody entered it
+ * is not said: not everybody in the organisation may know which secrets there are.
+ */
+export function ruledOutWish(sessionId: string, report: Pick<ThreadReport, 'outcome' | 'summary' | 'waitsOn' | 'question' | 'couldNotReach'>): string {
+  if (report.outcome === 'finished') return ''
+  const held = rulesInForce(sessionId)
+  const text = [report.summary, report.waitsOn, report.question?.text, ...report.couldNotReach].filter(Boolean).join('\n')
+  const missing = (kind: 'secrets' | 'network', names: readonly string[]): string[] => {
+    const sets = held.saidBy[kind] ?? []
+    return sets.length === 0 || sets.some((set) => text.includes(set)) ? [] : [...new Set(names)].slice(0, NAMED)
+  }
+  const { secrets } = held.rules
+  const keys = missing('secrets', secrets ? (text.match(KEY_NAME) ?? []).filter((name) => !secrets.some((entry) => matchesGlob(entry, name))) : [])
+  const hosts = missing('network', (text.match(ADDRESS) ?? []).flatMap((address) => {
+    const url = URL.parse(address.replace(/[.,;:!?]+$/, ''))
+    return url && !hostAllowedByRules(held.rules, url.hostname, Number(url.port) || (url.protocol === 'http:' ? 80 : 443)) ? [url.host] : []
+  }))
+  if (keys.length + hosts.length === 0) return ''
+  const said = [
+    ...(keys.length ? [`they do not let ${keys.join(', ')} through to this chat${saidBy(held, 'secrets')}, whether somebody entered it or not`] : []),
+    ...(hosts.length ? [`they do not let it reach ${hosts.join(', ')}${saidBy(held, 'network')}`] : []),
+  ].join(', and ')
+  return ` But the person does not read there what is in the way. It is the rules that hold here: ${said}. If your task waits for that, call report_to_project once more with the same outcome, and say in waits_on and in the question which set of rules it is and that an owner or admin can change it in Settings > Rule sets. If it does not, end your turn now.`
 }

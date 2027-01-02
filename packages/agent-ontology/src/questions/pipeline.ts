@@ -21,7 +21,7 @@ import { exactOf } from './exact.ts'
 import { firstLook } from './first-look.ts'
 import { onlyAsks } from './guard.ts'
 import type { QuestionTable } from './question.ts'
-import { bare, functionOf, holds, keyRead, lastOf, nameOf, numberRead, readFormula, type FunctionKind, type ReadFormula } from './read.ts'
+import { bare, functionOf, holds, isChangedAmount, keyRead, lastOf, nameOf, numberRead, readFormula, type FunctionKind, type ReadFormula } from './read.ts'
 import { briefOf, wayOf, type WayStep } from './way.ts'
 import { NotWritten, type Asking } from './write.ts'
 
@@ -318,7 +318,8 @@ class Lines {
         return (cells: ReadonlyArray<string | null>) => keyRead(key, column, cells[cell] ?? null, question.isPart)
       }
       const { uses, read } = asks[index]!
-      return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided, question.isPart)
+      const isSplit = uses.isDivided || isChangedAmount(source.formula, (id) => rows.field(id).kept !== null)
+      return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), isSplit, question.isPart)
     })
     for (const one of [...asks, keeps]) for (const index of one?.uses.functions ?? []) functionPlaces.set(index, place(this.functions[index]!.name, `$${this.functions[index]!.name}`))
     for (const [index, size] of this.sizes) if (functionPlaces.has(index)) place(size, `$${size}`)

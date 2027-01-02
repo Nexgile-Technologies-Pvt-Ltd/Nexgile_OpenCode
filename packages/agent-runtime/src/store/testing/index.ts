@@ -142,10 +142,13 @@ export async function addTestRun(store: Store, area: string, options: { releaseI
 /** The last day on which somebody answers for an agent or a workflow of a test: far ahead, because a program that starts pauses one whose day is over. */
 export const LAST_DAY = new Date(Date.now() + 400 * 86_400_000).toISOString().slice(0, 10)
 
-/** Lets each agent and each workflow of a package use every connection that the package names, with its own account. */
+/**
+ * Lets each agent and each workflow of a package use every connection that the package names, with its own account. Who answers for them came through the sign-in service of `test-program.ts`: a
+ * program that finds somebody of another one does not start.
+ */
 export async function openConnections(store: Store, area: string, pkg: Pick<AgentPackage, 'manifest' | 'agents' | 'workflows' | 'connections'>, options: { except?: string[] } = {}): Promise<void> {
   const at = new Date('2026-12-01T09:30:00Z')
-  const { id: sponsor } = await store.asAdministrator((tx) => putPerson(tx, { id: 'answers-for-agents', issuer: 'https://id.example.com', subject: 'answers-for-agents', email: 'answers-for-agents@acme.test', name: 'Ann Answers', at }))
+  const { id: sponsor } = await store.asAdministrator((tx) => putPerson(tx, { id: 'answers-for-agents', issuer: 'https://sign-in.example.com', subject: 'answers-for-agents', email: 'answers-for-agents@acme.test', name: 'Ann Answers', at }))
   const connections = Object.fromEntries(Object.keys(pkg.connections?.connections ?? {}).map((name) => [name, name]))
   const all = [...Object.keys(pkg.agents).map((id) => ({ kind: 'agent' as const, id })), ...Object.keys(pkg.workflows).map((id) => ({ kind: 'workflow' as const, id }))]
   await store.inArea(area, async (tx) => {

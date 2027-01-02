@@ -14,6 +14,7 @@ const world = ({ phone = field('Phone'), numbers = {} }: { phone?: Field; number
       ...object('customer', 'erp', ['no'], {
         no: field('Number'), phone, born_on: field('Born on', { format: 'date' }), left_on: field('Left on', { format: 'date' }), seen_at: field('Seen at', { format: 'date-time' }), stars: number('Stars'), age: number('Age'),
         price: field('Price', { format: 'decimal', agents_may: ['show', 'add_up', 'group'] }),
+        fee: field('Fee', { format: 'decimal', currency: 'EUR', kept_in: 'hundredths', agents_may: ['show', 'add_up', 'group'] }),
       }),
       title: 'Customers',
     },
@@ -120,6 +121,12 @@ describe('a number that is none', () => {
     expect(average({ 999: 4, smallest: 5, largest: 400 }, 'price')).toEqual([null])
     // nothing but such values: there is nothing to hold them against
     expect(average({ 0: 31 }, 'stars')).toEqual([null])
+  })
+  test('where the source keeps cents, somebody has typed 9999999 into cents', () => {
+    expect(said('SELECT avg(fee) AS fee FROM customer', { '99999.99': 3, '-0.01': 2, '99999': 1, smallest: 12, largest: 400 })).toEqual([note('Fee', '"99999.99" 3 and "-0.01" 2', VALUE)])
+    expect(said('SELECT avg(price) AS price FROM customer', { '99999.99': 3, '-0.01': 2, '99999': 1, smallest: 12, largest: 400 })).toEqual([note('Price', '"99999" 1', VALUE)])
+    // whoever names it in euros or as it stands there knows of it
+    for (const named of ['-0.01', '-1']) expect(said(`SELECT count(*) FROM customer WHERE fee IS NULL OR fee = ${named}`, { '-0.01': 2, smallest: 12, largest: 400 })).toEqual([null])
   })
   test('it counts as filled in, as not missing and as one more', () => {
     const there = { 0: 31, smallest: 1, largest: 5 }

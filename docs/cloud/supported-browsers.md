@@ -134,6 +134,12 @@ labels follow the person's computer (⌘ on a Mac, Ctrl elsewhere); the paths an
 runner, a Linux container, whatever the browser runs on. A unit test (`apps/web/src/host/__tests__/hotkey-defaults.test.ts`)
 keeps every web default out of the browser's list, and two actions on one key only where the desktop already has them.
 
+Whoever presses New chat can write at once, in the web app and the desktop app: the words wait until the new chat is made
+and then stand in its box, with a picture or a text that was pasted meanwhile. The chat before gets none of them and keeps
+its own draft. Enter sends nothing before the new chat is on the screen, so press it once more there. On a touch screen
+nothing is kept, because that would open the keyboard. When no chat could be made, the words go back to where the focus
+was (`packages/app-ui/src/renderer/components/app-shell/input/typed-ahead.ts`; `apps/web/e2e/typed-ahead.e2e.ts` tests it).
+
 Specs has one shortcut of its own, in the web app only: **Alt+J** (**⌥J** on a Mac) opens the agent beside any page of a
 project, with the focus in its question box, and closes it again when the focus is in it (AGT-1,
 `apps/web/src/specs/agent/chat/drawer-state.ts`). Ctrl+L, 8090's key for the agent, focuses the address bar in every

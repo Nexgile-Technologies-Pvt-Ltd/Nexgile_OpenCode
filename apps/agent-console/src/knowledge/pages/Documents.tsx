@@ -1,8 +1,9 @@
 /** What is in a knowledge base: how documents come into it, those that nobody could read, and the list of all others, with the way to take some or all of them out. */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { isNotInText, noticedTexts } from '../../files/holds.ts'
 import { kindWord } from '../../files/words.ts'
-import type { TextKey } from '../../i18n/index.ts'
+import { type TextKey, withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -22,12 +23,15 @@ import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { useSaw } from '../../ui/use-saw.ts'
 import { basePath, documentPath } from '../address.ts'
+import type { SavedBase } from '../saved-base.ts'
 import { systemCalled, systemOfDocument } from '../systems.ts'
+import { forgetGiven, givenTo, takerOf } from '../taking-in.ts'
 import { useBaseDesk } from '../use-base-desk.ts'
 import { listOf, readerName, whyUnreadable } from '../words.ts'
 import { AddingCard, ArrivedCard, DropPlace } from './AddFiles.tsx'
 import type { OfBase } from './BasePage.tsx'
 import { NotAsked } from './NotAsked.tsx'
+import { SavedState, useSaved } from './ReadSaved.tsx'
 import { Refused } from './Refused.tsx'
 
 const KINDS = { pdf: 'files.kind.pdf', word: 'files.kind.word', excel: 'files.kind.excel', powerpoint: 'files.kind.powerpoint', text: 'files.kind.text', csv: 'files.kind.csv', web: 'files.kind.web', email: 'files.kind.email', zip: 'files.kind.zip' } as const satisfies Record<string, TextKey>
@@ -45,6 +49,9 @@ interface Looked {
 const [ON_A_PAGE, MOST_CHOSEN] = [50, 200]
 /** In a question. */
 const MOST_NAMED = 5
+/** A base as a file: few people come for it. */
+const TAKE_IN = { path: 'knowledge-bases/take-in', load: async () => (await withLateTexts(import('./TakeIn.tsx'), 'bases', 'bases.adding', 'bases.known', 'bases.saved', 'files', 'inside', 'sending')).TakeIn }
+const SAVE = { path: 'knowledge-bases/save', load: async () => (await withLateTexts(import('./SaveBase.tsx'), 'bases.saved')).SaveBase }
 
 export function Documents(of: OfBase) {
   const { area, me, base } = of
@@ -63,13 +70,24 @@ export function Documents(of: OfBase) {
   // once there it stays: the base can say that none is left before the list does, and the list has to say what became of the last one
   const hasUnread = useRef(false)
   hasUnread.current ||= base.unreadable > named
+  const [saved, setSaved] = useState<SavedBase | null>(() => givenTo(area.id, base.id))
+  const choice = useSaved(setSaved)
+  const { client } = useConsole()
+  const taker = takerOf({ client, area: area.id, base: base.id, desk })
+  const taking = useSyncExternalStore(taker.subscribe, taker.get, taker.get)
+  const leave = useCallback(() => {
+    forgetGiven(area.id, base.id)
+    setSaved(null)
+  }, [area.id, base.id])
   const isNothingYet = base.latest === 0 && base.waiting === 0 && base.unreadable === 0 && adding === null
   return (
     <>
       {may.change && (
         <>
           {arrived.length > 0 && <ArrivedCard desk={desk} arrived={arrived} />}
-          <DropPlace desk={desk} most={base.mostOfAFile} isFirst={isNothingYet} everyKind={area.features?.includes('files') ?? false} classes={area.classes ?? []} />
+          <DropPlace desk={desk} most={base.mostOfAFile} isFirst={isNothingYet} everyKind={area.features?.includes('files') ?? false} classes={area.classes ?? []} onSaved={(files) => void choice.read(files)} />
+          {choice.state !== 'no' && <div className="mb-4"><SavedState state={choice.state} /></div>}
+          {(saved || taking) && <OpenPage page={TAKE_IN} isQuiet area={area} base={base} known={of.known} taker={taker} saved={saved} onDone={leave} />}
           {adding && <AddingCard desk={desk} adding={adding} needsApproval={base.needsApproval && !may.approve} />}
           {hasUnread.current && <Unreadable {...of} named={named} />}
         </>
@@ -81,7 +99,19 @@ export function Documents(of: OfBase) {
       ) : (
         <DocumentList {...of} />
       )}
+      {may.change && may.search && base.inUse > 0 && <Save area={area.id} base={base} />}
     </>
+  )
+}
+
+function Save({ area, base }: { area: string; base: OfBase['base'] }) {
+  const { t } = useTexts()
+  const [isOpen, setOpen] = useState(false)
+  return (
+    <section aria-label={t('bases.save')} className="mt-6 space-y-3">
+      <Button aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{t('bases.save')}</Button>
+      {isOpen && <OpenPage page={SAVE} area={area} base={base} />}
+    </section>
   )
 }
 

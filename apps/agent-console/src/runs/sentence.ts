@@ -576,7 +576,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return newer(event)
     case 'outside.asked': {
       const who = words.person(`outside:${event.outsideId}`)
-      const about = [fact('runs.fact.address', event.address), fact('runs.fact.group', event.v === 2 ? event.group : null)]
+      const about = [fact('runs.fact.address', event.address), fact('runs.fact.group', event.v === 1 ? null : event.group)]
       if (event.refused !== null) return say('bad', sentence('runs.story.outsideRefused', { who }), fact('runs.fact.reason', words.t(`outside.why.${event.refused}`)), ...about)
       const until = words.times.moment(event.until)
       if (event.by !== null && event.link === 1) return say('waiting', sentence('runs.story.outsideAdded', { by: words.person(event.by), who, until }), ...about)

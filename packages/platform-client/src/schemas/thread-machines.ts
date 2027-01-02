@@ -186,6 +186,7 @@ export const THREAD_MACHINE_ROUTES = {
     auth: 'session_or_token',
     scopes: ['workspaces:write'],
     scope: 'org',
+    idempotency: 'supported',
   }),
   'threadMachines.load': defineRoute({
     id: 'threadMachines.load',

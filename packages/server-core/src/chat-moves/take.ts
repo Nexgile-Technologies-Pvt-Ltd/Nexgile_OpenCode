@@ -172,7 +172,7 @@ export async function tidyMoves(host: Pick<TakeHost, 'journal' | 'chats'>, ids: 
 
 async function undo(host: Pick<TakeHost, 'journal' | 'chats'>, journal: Journal): Promise<void> {
   await (journal.isJoined ? host.chats.forget(journal.chatId, journal.id) : host.chats.remove(journal.chatId))
-  for (const { place, head } of [...journal.places].reverse()) await (place.inPlace ? leaveInPlace(place, head) : removePlace(place, head))
+  for (const { place, head } of [...journal.places].reverse()) await (place.inPlace ? leaveInPlace(place, head, () => writeJournal(host, journal)) : removePlace(place, head))
   await rm(journalOf(host, journal.id), { force: true })
 }
 
@@ -232,7 +232,7 @@ async function takeOnce(host: TakeHost, id: string, path: string, { mayJoin, may
     for (const [i, folder] of pack.folders.entries()) {
       if (folder.at === undefined) {
         const place = chosen.get(i)!
-        await (place.inPlace ? changeInPlace(reader, folder, place).catch(error => orBeside(error, proposed.has(i))) : makeFolder(reader, folder, place))
+        await (place.inPlace ? changeInPlace(reader, folder, place, () => writeJournal(host, journal)).catch(error => orBeside(error, proposed.has(i))) : makeFolder(reader, folder, place))
         made[i] = chosen.get(i)!.folder
       } else {
         const known = knownPlace(pack.folders, checkouts, i)

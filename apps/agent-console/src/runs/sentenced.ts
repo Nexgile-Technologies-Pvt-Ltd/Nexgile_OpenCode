@@ -14,14 +14,28 @@ const OF_WORK = {
   stopped: 'runs.sentences.work.stopped', nobody: 'runs.sentences.work.stoppedByNobody',
 } as const satisfies Record<Event['became'] | 'nobody', TextKey>
 
+/** When it is the text of an action, such as a mail. */
+const OF_TEXT = {
+  enough: 'runs.sentences.text.enough', said: 'runs.sentences.text.said', again: 'runs.sentences.text.again', asks: 'runs.sentences.text.asks', let_go: 'runs.sentences.text.letGo', taken_out: 'runs.sentences.text.takenOut',
+  stopped: 'runs.sentences.text.stopped', nobody: 'runs.sentences.text.stoppedByNobody',
+} as const satisfies Record<Event['became'] | 'nobody', TextKey>
+
 /** More of them nobody reads in a story. All stand in the event, and on the page of whoever is asked. */
 const FIRST = 8
 
 export function sentencesText(event: Event, agent: string, words: Words): string {
   const { claims, held, became, person } = event
   const share: Share = event
-  if (claims === 0) return words.sentence('runs.sentences.nothing', { agent })
   const who = person === null ? '' : words.person(person)
+  const action = event.v === 3 ? words.tool({ kind: 'action', id: event.action.id }) : null
+  if (claims === 0) {
+    if (became !== 'taken_out') return words.sentence('runs.sentences.nothing', { agent })
+    return action === null ? words.sentence('runs.sentences.allTakenOut', { agent, who }) : words.sentence('runs.sentences.text.allTakenOut', { action, who })
+  }
+  if (action !== null) {
+    const values = { agent, who, action, held: share.deeds?.held ?? held, claims: share.deeds?.said ?? claims }
+    return became in OF_TEXT ? words.sentence(OF_TEXT[became === 'stopped' && person === null ? 'nobody' : became], values) : plainWord(became)
+  }
   if (isAboutWork(share) || isWorkWrong(share)) {
     const { deeds } = share
     const values = { agent, who, held: deeds?.held ?? held, claims: deeds?.said ?? claims }

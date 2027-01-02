@@ -111,7 +111,7 @@ describe('the answer picks the message', () => {
 
   test('anything else: unexpected, with the requestId when there is one', () => {
     expect(createOrgProblem(apiError(500, 'internal', undefined, { requestId: 'req_42' }))).toEqual({ key: 'web.common.unexpectedWithId', values: { requestId: 'req_42' } })
-    expect(createOrgProblem(new PlatformApiError({ status: 0, code: 'network', message: 'offline' }))).toEqual({ key: 'web.common.unexpected' })
+    expect(createOrgProblem(new PlatformApiError({ status: 0, code: 'network', message: 'offline' }))).toEqual({ key: 'cloud.common.offline' })
     expect(createOrgProblem(new Error('boom'))).toEqual({ key: 'web.common.unexpected' })
     // A 402 for another limit is not the organisations limit
     expect(createOrgProblem(apiError(402, 'quota_exceeded', { limit: 'members', max: 5 })).key).toBe('web.common.unexpectedWithId')

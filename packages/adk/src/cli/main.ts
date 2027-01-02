@@ -3,7 +3,8 @@
 import { clearScreenDown, cursorTo, moveCursor } from 'node:readline'
 import { createInterface, type Interface } from 'node:readline/promises'
 import type { Surroundings, Typing } from './command.ts'
-import { CommandError, EXIT } from './exit.ts'
+import { CommandError, EXIT, systemWords } from './exit.ts'
+import { answer, NAME, type Streams } from './frame.ts'
 import { run } from './run.ts'
 
 /** Asks on the error output, so that a pipe gets the answer of the command alone. */
@@ -72,9 +73,39 @@ function say(text: string): void {
   line?.prompt(true)
 }
 
+/** Nobody can stand in a folder that is not there any more, and the system has no name for it then. */
+function folderHere(): string | null {
+  try {
+    return process.cwd()
+  } catch {
+    return null
+  }
+}
+
 const isTerminal = process.stdin.isTTY && process.stderr.isTTY
-const around: Surroundings = { cwd: process.cwd(), env: process.env, ask: isTerminal ? ask : null, listen: isTerminal ? listen : null, windows: process.platform === 'win32', untilStopped }
-// "nexgile-agents check | head": the reader has seen enough, and that is no error
-for (const stream of [process.stdout, process.stderr]) stream.on('error', (err: NodeJS.ErrnoException) => { if (err.code !== 'EPIPE') throw err })
-// not `process.exit`: what was printed may still be on its way into a pipe
-process.exitCode = await run(process.argv.slice(2), around, { out: (text) => void process.stdout.write(text), error: say })
+const cwd = folderHere()
+const around: Surroundings = { cwd: cwd ?? '/', env: process.env, ask: isTerminal ? ask : null, listen: isTerminal ? listen : null, windows: process.platform === 'win32', untilStopped }
+/** Why the answer is not where it should be: what was said first. */
+let notWritten: NodeJS.ErrnoException | null = null
+/** When the last of it is out, or nobody takes it. */
+let out = Promise.resolve()
+const print = (text: string): void => {
+  out = new Promise((resolve) => process.stdout.write(text, (err) => {
+    if (err) notWritten ??= err
+    resolve()
+  }))
+}
+// each write hears of it itself, and what is said beside the answer is not what was asked for
+for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {})
+const args = process.argv.slice(2)
+const streams: Streams = { out: print, error: say }
+const exit = cwd === null
+  ? await answer(args, around, streams, NAME, () => { throw new CommandError(EXIT.problem, 'cannot_read', 'The folder in which you are is not there any more. Go to another one, and call the command again.') })
+  : await run(args, around, streams)
+await out
+// "nexgile-agents check | head": the reader has seen enough, and that is no error. A script that reads an empty file has to hear of it
+const lost = notWritten as NodeJS.ErrnoException | null
+const isLost = lost !== null && lost.code !== 'EPIPE'
+if (isLost) say(`The answer could not be written: ${systemWords(lost)}.${exit === EXIT.ok ? ' What the command had to do is done.' : ''}\n`)
+// not `process.exit`: something may still be on its way into a pipe
+process.exitCode = isLost && exit === EXIT.ok ? EXIT.problem : exit

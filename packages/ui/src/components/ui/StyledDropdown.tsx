@@ -95,12 +95,16 @@ DropdownMenuTrigger.displayName = 'DropdownMenuTrigger'
 
 export { DropdownMenu, DropdownMenuTrigger, DropdownMenuSub }
 
+/** Where the focus stays when a menu closes: a dialog, and a field that somebody writes in. */
+const KEEPS_FOCUS = '[role="dialog"], [role="alertdialog"], textarea, [contenteditable="true"]'
+
 /**
  * A menu gives the focus back to its button when its exit animation ends. A dialog that a shortcut opened in between
- * (Escape, then Ctrl+K) has the focus by then and keeps it: what is typed belongs there.
+ * (Escape, then Ctrl+K) has the focus by then and keeps it, and so does the box of a new chat that was asked for in the
+ * menu: what is typed belongs there.
  */
-export function leaveFocusInDialog(event: Event): void {
-  if (document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) event.preventDefault()
+export function leaveFocusWhereItIs(event: Event): void {
+  if (document.activeElement?.closest(KEEPS_FOCUS)) event.preventDefault()
 }
 
 // ── Content ──────────────────────────────────────────────────────────────────
@@ -131,7 +135,7 @@ export const StyledDropdownMenuContent = React.forwardRef<
       )}
       onCloseAutoFocus={(event) => {
         onCloseAutoFocus?.(event)
-        leaveFocusInDialog(event)
+        leaveFocusWhereItIs(event)
       }}
       {...props}
     />

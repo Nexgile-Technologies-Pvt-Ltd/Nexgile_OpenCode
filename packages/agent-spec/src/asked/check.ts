@@ -12,6 +12,7 @@ import { withTablesBeside } from './beside.ts'
 import { choiceIn, Choices, joined } from './choice.ts'
 import { aboutCents, isKeptInCents, unitOr } from './cents.ts'
 import { dayIn } from './days.ts'
+import { countsItself, WITHOUT_NONE, withoutNone } from './fewest.ts'
 import { parseQuery, type AskedExpr, type AskedQuery, type ParsedQuery } from './parse.ts'
 import { misreadIn } from './misread.ts'
 import { checkBeside, checkNumbers, insideAll } from './numbers.ts'
@@ -24,12 +25,13 @@ import type { CommonKey } from './things.ts'
 import { listOf, outOfEach, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
 import { historyOf, isOfOneTime } from './histories.ts'
 import { atLastDays, sayLastDay } from './standings.ts'
-import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, ONE_CURRENCY, slipsIn, sortedAlone } from './slips.ts'
+import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, slipsIn, sortedAlone } from './slips.ts'
 import { sumOfCases } from './sum-of-cases.ts'
 import { withNamesInHaving, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
 import { aboutTax, saysTax } from './tax.ts'
 import { aboutUnits, type ChosenUnits, howToChoose, type InOrder, oneUnit, saysUnit, withNamesFor } from './units.ts'
 import { inOwnWords } from './in-titles.ts'
+import { ONE_CURRENCY } from './unexplained.ts'
 import { columnsNamed, lookedIn, sayUnusual } from './usual.ts'
 import { oneOfEach, withWays } from './ways.ts'
 import { wordsFor } from './words.ts'
@@ -169,6 +171,8 @@ export interface QuestionOptions {
   limit: number
   /** Nobody reads the lines: only how many there are is wanted, or one number out of all of them. So a line can also stand for what may be shown and is no group, such as each order. */
   isCounted?: boolean
+  /** What is asked is whether a sum of it means something at all, and over which days is looked at elsewhere. */
+  isOfAnyDay?: boolean
   /** Something may be worked out of the lines, and out of so many of them at most: a share of the whole, an average of the months. Whoever asks then goes through `workOnLines`. */
   overLines?: number
 }
@@ -213,7 +217,7 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
       return
     }
     const item = split.query.items[at]!
-    const alone = checkLines(text, { ok: true, query: { ...split.query, items: [{ ...item, as: null, expr: { kind: 'call', name: isSum ? 'sum' : 'avg', args: [item.expr], isDistinct: false, only: null, from: item.from, to: item.to } }], orderBy: [], limit: null } }, askable, options)
+    const alone = checkLines(text, { ok: true, query: { ...split.query, items: [{ ...item, as: null, expr: { kind: 'call', name: isSum ? 'sum' : 'avg', args: [item.expr], isDistinct: false, only: null, from: item.from, to: item.to } }], orderBy: [], limit: null } }, askable, { ...options, isOfAnyDay: true })
     if (!alone.ok) { const { code, message, from: begin, to } = alone.problems[0]!; throw new QueryError(code, message, begin, to) }
     for (const note of alone.question.notes) if (note.startsWith(ONE_CURRENCY)) left.add(note)
   }
@@ -248,16 +252,18 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   const isTable = (one: QuestionCheck): boolean => !one.ok && one.problems.some(({ code }) => code === 'unknown_table' || code === 'unknown_link')
   const held = along.find(({ ok }) => ok) ?? (isTable(asItStands) ? along.find((one) => !isTable(one)) : undefined) ?? asItStands
   if (!held.ok) return held
-  const last = orProblem(() => atLastDays(held.question, (id) => askable.tables.find((table) => table.id === id)))
+  const last = options.isOfAnyDay ? { question: held.question, said: [] } : orProblem(() => atLastDays(held.question, (id) => askable.tables.find((table) => table.id === id)))
   if ('problems' in last) return last
   const checked = { ok: true as const, question: { ...last.question, notes: [...held.question.notes, ...last.said.map(sayLastDay)] } }
   const sorted = sortedAlone(query, checked.question, askable, options.overLines !== undefined)
   if (sorted !== null) return { ok: false, problems: [sorted] }
+  const ofItself = countsItself(query, checked.question, askable)
+  if (ofItself !== null) return { ok: false, problems: [ofItself] }
   const misread = misreadIn(text, query, askable, options.overLines !== undefined)
   if (misread.length > 0) return { ok: false, problems: misread }
   const allDays = ofAllDays(checked.question, askable)
   const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)
-  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...(withoutNone(query, checked.question, askable) === null ? [] : [WITHOUT_NONE]), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {

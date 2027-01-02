@@ -412,6 +412,8 @@ export const SPECS_MCP_LIMITS = {
   /** DPH-6 `record_requirement_cases`: cases of one call. `read_spec_document`: cases without an answer beside a page. */
   recordedCases: 200,
   openCases: 60,
+  /** `read_spec_document`: days and amounts beside a page that can be read in two ways. */
+  twoWays: 50,
   /** SCP-6 `propose_question_sets`: the questions people were asked, and the open points nobody was asked about, of one answer. */
   knownQuestions: 100,
   unaskedPoints: 60,
@@ -4103,6 +4105,15 @@ const GoalsNote = z.strictObject({
 })
 export type GoalsNote = z.infer<typeof GoalsNote>
 
+/** Days and amounts of a document that can be two ("03/04/2027", "1.500 EUR") and that nothing in it settles. */
+const TwoWaysNote = z.strictObject({
+  /** All of them; `values` holds the first. */
+  total: z.number().int().min(1),
+  /** In the order of the text: the 1-based line of the whole document, what stands there, and both things that it can be. */
+  values: z.array(z.strictObject({ line: z.number().int().min(1), written: z.string().max(100), readings: z.array(z.string().max(100)).length(2) })).max(SPECS_MCP_LIMITS.twoWays),
+})
+export type TwoWaysNote = z.infer<typeof TwoWaysNote>
+
 /** DPH-6: how complete a page of requirements is, and its cases without an answer. */
 const CasesNote = z.strictObject({
   ...PageDepth.shape,
@@ -4223,6 +4234,8 @@ const ReadSpecDocumentOutput = z.strictObject({
   goals: GoalsNote.optional(),
   /** DPH-6: on the first page of requirements, how they stand with the project's list of cases; absent without a requirement, and while the list is off. */
   cases: CasesNote.optional(),
+  /** On the first page, days and amounts that can be read in two ways: ask which is meant, and never choose; absent when there are none. */
+  twoWays: TwoWaysNote.optional(),
   /** SCP-11: on the first page of a requirements document, what the team left out for now; absent when that is nothing. */
   notNow: NotNowNote.optional(),
   /** DSI-5: on the first page, that places rest on frames, which `read_frames` reads; absent when none does. */

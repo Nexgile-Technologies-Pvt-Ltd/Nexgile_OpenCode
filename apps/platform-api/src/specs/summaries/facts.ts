@@ -20,7 +20,7 @@ import { agentIndex, type IndexPart } from '../folders/for-agent.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { projectPhases } from '../work-items/planning.ts'
 import { uuidArray } from '../work-items/rules.ts'
-import { isNow, keyOf, pageTitle, projectBase, readSources, type PageRow, type SourcesReader } from './sources.ts'
+import { isNow, keyOf, pageTitle, projectBase, readSources, refOf, type PageRow, type SourcesReader } from './sources.ts'
 import { readStatements, versionsOf, waitingOn, type SummaryRow } from './store.ts'
 
 export const FACTS_LIMITS = {
@@ -206,7 +206,7 @@ async function summaryNow(tx: OrgTx, reader: SourcesReader, row: SummaryRow): Pr
   const refs = new Map<string, string>()
   for (const s of row.sources) {
     const source = now.get(keyOf(s))
-    if (isNow(source)) refs.set(keyOf(s), s.kind === 'document' ? `doc:${s.id}` : s.kind === 'knowledge' ? `kb:${s.id}` : s.kind === 'phase' || s.kind === 'release' ? `${s.kind}:${s.id}` : source.label)
+    if (isNow(source)) refs.set(keyOf(s), refOf(source))
   }
   const changed = row.sources.flatMap((s) => {
     const source = now.get(keyOf(s))

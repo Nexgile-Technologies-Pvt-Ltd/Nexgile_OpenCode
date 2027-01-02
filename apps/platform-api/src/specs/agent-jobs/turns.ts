@@ -289,7 +289,7 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
       if (Date.now() > deadline() + LATE_MS) return leave(new TurnNotAnswered('timeout', 'no_answer'))
       const what = await watch()
       if (!what) continue
-      if (what === 'feature_disabled') state.end = { status: 'canceled', errorCode: 'feature_disabled' }
+      if (what === 'feature_disabled' || what === 'project_read_only') state.end = { status: 'canceled', errorCode: what }
       leave(new TurnsOver())
     }
   })().catch((err: unknown) => leave(err instanceof Error ? err : new Error('watch')))

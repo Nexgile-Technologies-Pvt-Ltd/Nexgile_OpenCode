@@ -177,7 +177,7 @@ const One = z.strictObject({ check: TaskCheck })
 export const TASK_CHECK_ROUTES = {
   'tasks.check.read': defineRoute({ id: 'tasks.check.read', method: 'GET', path: PATH, params: TaskParams, response: TaskCheckRead, ...write }),
   'tasks.check.save': defineRoute({ id: 'tasks.check.save', method: 'PUT', path: PATH, params: TaskParams, body: SaveTaskCheckBody, response: One, ...write, idempotency: 'supported' }),
-  'tasks.check.remove': defineRoute({ id: 'tasks.check.remove', method: 'DELETE', path: PATH, params: TaskParams, response: z.strictObject({ deleted: z.literal(true) }), ...write }),
+  'tasks.check.remove': defineRoute({ id: 'tasks.check.remove', method: 'DELETE', path: PATH, params: TaskParams, response: z.strictObject({ deleted: z.literal(true) }), ...write, idempotency: 'supported' }),
   'tasks.check.try': defineRoute({
     id: 'tasks.check.try', method: 'POST', path: `${PATH}/try`, params: TaskParams, body: TryTaskCheckBody, response: TaskCheckTried, ...write,
     idempotency: { refuse: 'It changes nothing, and its answer is about the messages of now.' },

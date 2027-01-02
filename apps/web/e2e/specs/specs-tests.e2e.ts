@@ -492,7 +492,7 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
   // the list's 403 feature_disabled while Tests are off, which the page answers
   consoleGuard.allow(/\/spec-projects\/[0-9a-f-]+\/test-cases\?limit=100$/)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'TC')
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'TCS')
   const first = await newCase(team, target, { title: 'Sign in with a passkey' })
   const second = await newCase(team, target, { title: 'Sign out everywhere' })
   const editor = team.people[EDITOR]!.page
@@ -553,7 +553,7 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
 
 test('two people at once, on a page that follows the project: a text that was open while somebody else changed it is not written over theirs', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'TC')
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'TCS')
   const client = clientOf(team)
   const made = await newCase(team, target, { title: 'Sign in with a passkey' })
   const item = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Sign in', description: { purpose: 'A passkey signs in.' } } })

@@ -84,5 +84,5 @@ export const DATA_ROWS_ROUTES = {
   'data.beginMyAccount': defineRoute({
     id: 'data.beginMyAccount', method: 'POST', path: `${at}/data-connections/:connectionId/my-account/sign-in`, params: OfConnection, response: z.strictObject({ url: z.url().max(8_000) }), answerSeconds: 60, ...people,
   }),
-  'data.deleteMyAccount': defineRoute({ id: 'data.deleteMyAccount', method: 'DELETE', path: `${at}/data-connections/:connectionId/my-account`, params: OfConnection, response: z.strictObject({ connection: DataConnection }), ...people }),
+  'data.deleteMyAccount': defineRoute({ id: 'data.deleteMyAccount', method: 'DELETE', path: `${at}/data-connections/:connectionId/my-account`, params: OfConnection, response: z.strictObject({ connection: DataConnection }), ...people, idempotency: 'supported' }),
 } as const

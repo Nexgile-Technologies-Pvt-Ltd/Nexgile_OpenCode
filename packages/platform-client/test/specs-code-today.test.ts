@@ -1,7 +1,7 @@
 /** QAL-2: the sentences about a place that says something else than the code does today, as a page and as a file has them. */
 import { describe, expect, test } from 'bun:test'
 import en from '../../shared/src/i18n/locales/en.json'
-import { CODE_TODAY_WHYS, codeTodayWords, forFile, isOtherToday, type CodeToday } from '../src'
+import { CODE_TODAY_WHYS, codeTodayWords, forFile, isOtherToday, isSameWork, type CodeToday } from '../src'
 
 const words = en as Record<string, string>
 const t = (key: string, values: Record<string, unknown> = {}): string => {
@@ -24,6 +24,10 @@ describe('what is known of the code', () => {
     expect(say(wrong)).toBe('This is what the code does today, and a person decided that it is wrong (OP-14). Right is: “After 60 days.”')
     expect(CODE_TODAY_WHYS.map((why) => isOtherToday({ why, right: null }))).toEqual([true, true, true, true])
     expect(isOtherToday(wrong)).toBe(false)
+  })
+  test('a card and a bug with the same letters and number, in a project whose key is BUG, are two', () => {
+    const [card, bug] = [{ key: 'BUG-3', title: 'a' }, { key: 'BUG-3', title: 'b', isBug: true as const }]
+    expect([isSameWork(card, bug), isSameWork(bug, card), isSameWork(card, { ...card, title: 'c' }), isSameWork(bug, { ...bug }), isSameWork(bug, { ...bug, key: 'BUG-4' })]).toEqual([false, false, true, true, false])
   })
   test('lines that were changed: the day, when it is known', () => {
     expect(say(known({ why: 'changed', does: null, at: '2026-12-29T08:00:00.000Z' }))).toBe('Its lines of code were changed on 2026-12-29, and nobody has compared them with this text since.')

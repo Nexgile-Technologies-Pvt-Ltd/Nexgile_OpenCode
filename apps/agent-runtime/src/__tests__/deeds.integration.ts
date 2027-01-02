@@ -8,7 +8,7 @@ import { putConnection } from '@nexgile/agent-runtime/store'
 import { type Asked, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call } from './callers.ts'
-import { asksFor, decide, helpdeskFiles, helpdeskIn, HelpdeskWorld, type Heard, type Says, Talker, type Took } from './helpdesk.ts'
+import { asksFor, decide, helpdeskFiles, helpdeskIn, HelpdeskWorld, type Heard, type Says, Talker, type Took, withLetters } from './helpdesk.ts'
 import { activate } from './orders.ts'
 import { officeWithRules, sourcedLetters } from './sourced-letters.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
@@ -18,6 +18,14 @@ setDefaultTimeout(60_000)
 const PROMISE = 'I have refunded you EUR 24.80. A colleague will call you tomorrow.'
 const DEEDS: KnowsDeeds = { 'I have refunded': ['did', 'Book a refund'], 'A colleague will': ['will', null], 'The refund is': ['did', 'Book a refund'] }
 const books = { tool: 'book-refund', input: { invoiceId: 'INV-1', amount: '24.80' } }
+
+/** The agent says what was really done, and can write to the customer too. */
+function canWrite(files: Map<string, Uint8Array>, below: string): void {
+  withLetters(files)
+  files.set('agents/refunds.yaml', new TextEncoder().encode(`${new TextDecoder().decode(files.get('agents/refunds.yaml'))}\nsources: { every_sentence: false, what_was_done: true, below: ${below}, model: reserve }\n`))
+}
+const writes = (text: string) => ({ tool: 'write-to-customer', input: { invoiceId: 'INV-3', text } })
+const PAID = 'I have refunded you EUR 24.80.'
 
 describe('in a conversation', () => {
   const desk = new HelpdeskWorld()
@@ -31,10 +39,11 @@ describe('in a conversation', () => {
   beforeAll(async () => {
     t = await createInstallation((text) => desk.settings(text).replace('features: [chat]', 'features: [chat, answer_sources]'))
     program = await t.start({ fetch: desk.fetch })
+    desk.invoices.set('INV-3', { invoiceId: 'INV-3', customerId: 'C-1', amount: '120.00', status: 'paid' })
     desk.script = (heard) => (asksForSources(heard.told) ? verdictsFor(heard.asked[0]!, { '': null }) : asksForDeeds(heard.told) ? (looked.push(heard.asked[0]!), deedsFor(heard.asked[0]!, DEEDS)) : agent(heard))
     const files = helpdeskFiles()
     files.delete('tests/a-talk-about-a-refund.yaml')
-    files.set('agents/refunds.yaml', new TextEncoder().encode(`${new TextDecoder().decode(files.get('agents/refunds.yaml'))}\nsources: { every_sentence: false, what_was_done: true, below: say_so, model: reserve }\n`))
+    canWrite(files, 'say_so')
     await helpdeskIn(program, { files })
     talker = new Talker(() => program, await addPerson(program, 'Jonas', { finance: ['employee'] }))
   })
@@ -76,6 +85,72 @@ describe('in a conversation', () => {
     expect(looked.at(-1)).toContain('a person has refused it, and it was NOT done')
     expect(await checked(last)).toMatchObject([{ claims: 1, held: 0, deeds: { said: 1, held: 0 }, became: 'said' }])
   })
+
+  test('a letter that says so before it is booked is not sent: the agent hears why, books, and whoever says yes to the letter reads on what it rests', async () => {
+    const heard: string[] = []
+    agent = ({ answers }) => {
+      if (answers.length > 0) heard.push(answers.at(-1)!)
+      return answers.length === 0 ? writes(PAID) : answers.length === 1 ? { tool: 'book-refund', input: { invoiceId: 'INV-3', amount: '24.80' } } : answers.length === 2 ? writes(PAID) : 'The letter is on its way.'
+    }
+    const took = await talker.begin('Please refund EUR 24.80 for INV-3 and write to the customer.')
+    await decide(talker, await asksFor(talker, took), { answer: 'yes' })
+    expect(heard[0]).toStartWith('Refused (not_true). Nothing happened. The text of this action says that something was done')
+    expect(heard[0]).toContain(`- "${PAID}" Nothing that was done has "EUR 24.80".`)
+    await until('the letter waits', async () => (await talker.answer(took, ['waits'])).parts.filter(({ kind }: { kind: string }) => kind === 'approval').length === 2)
+    expect(desk.letters).toEqual([])
+    const letter = (await talker.answer(took, ['waits'])).parts.filter(({ kind }: { kind: string }) => kind === 'approval').at(-1).id
+    const { body: asked } = await talker.ask('GET', `/approvals/${letter}`)
+    expect(asked).toMatchObject({
+      action: 'write-to-customer', input: { text: PAID },
+      sentences: [{ action: { id: 'write-to-customer' }, became: 'enough', deeds: { said: 1, held: 1 }, texts: [{ field: 'text', text: PAID }], sentences: [{ deed: 'did', is: 'held', by: [0] }], sources: [{ title: 'Book a refund', state: 'done' }] }],
+    })
+    await decide(talker, letter, { answer: 'yes' })
+    await talker.answer(took)
+    expect(desk.letters).toEqual([PAID])
+    expect(await checked(took)).toMatchObject([
+      { v: 3, action: { id: 'write-to-customer' }, became: 'again', deeds: { said: 1, held: 0 } }, { v: 3, became: 'enough', deeds: { said: 1, held: 1 } }, { v: 2, became: 'enough' },
+    ])
+    const refused = (await t.owner`select details from run_events where run_id = ${took.run} and type = 'action.refused'`) as any[]
+    expect(refused.map(({ details }) => details.problem.code)).toEqual(['not_true'])
+  })
+})
+
+test('the second letter that is not true waits for a person, who takes the sentence out', async () => {
+  const desk = new HelpdeskWorld()
+  const t = await createInstallation((text) => desk.settings(text).replace('features: [chat]', 'features: [chat, answer_sources]'))
+  const LETTER = `Dear customer,\n\n${PAID} Your lamp was broken.`
+  const heard: string[] = []
+  desk.script = ({ told, asked, answers }) => {
+    if (asksForSources(told)) return verdictsFor(asked[0]!, { '': null })
+    if (asksForDeeds(told)) return deedsFor(asked[0]!, DEEDS)
+    if (answers.length > 0) heard.push(answers.at(-1)!)
+    return answers.length < 2 ? writes(LETTER) : 'I have written to the customer.'
+  }
+  try {
+    const program = await t.start({ fetch: desk.fetch })
+    const files = helpdeskFiles()
+    files.delete('tests/a-talk-about-a-refund.yaml')
+    canWrite(files, 'try_again')
+    await helpdeskIn(program, { files })
+    const talker = new Talker(() => program, await addPerson(program, 'Jonas', { finance: ['employee'] }))
+    const anna = await addPerson(program, 'Anna', { finance: ['approver'] })
+    const took = await talker.begin('Write to the customer of INV-3.')
+    const question = (await talker.answer(took, ['waits'])).parts.find(({ kind }: { kind: string }) => kind === 'question')
+    // whoever waits for the answer reads what it is about
+    expect(question.title).toBe('May the agent "Refunds" do this with its text: Write to the customer? Sentences about work that nothing shows: 1')
+    const ask = (method: string, path: string, body?: unknown) => call(program, anna, method, `/api/v1/areas/finance${path}`, body)
+    const { body: view } = await ask('GET', `/questions/${question.id}`)
+    expect(view).toMatchObject({ sentences: { action: { id: 'write-to-customer' }, became: 'asks', deeds: { said: 1, held: 0 }, texts: [{ field: 'text', text: LETTER }] } })
+    await ask('POST', `/questions/${question.id}/answer`, { answer: { answer: 'without' } })
+    await until('the letter waits for its yes', async () => (await talker.answer(took, ['waits'])).parts.some(({ kind }: { kind: string }) => kind === 'approval'))
+    await decide(talker, await asksFor(talker, took), { answer: 'yes' })
+    await talker.answer(took)
+    expect(desk.letters).toEqual(['Dear customer,\n\nYour lamp was broken.'])
+    expect(heard.at(-1)).toContain('So nobody was told this.')
+  } finally {
+    await t.drop()
+    await desk.stop()
+  }
 })
 
 test('in a letter: the step that sends it carries "we have sent", and a person takes out the call that nobody makes', async () => {

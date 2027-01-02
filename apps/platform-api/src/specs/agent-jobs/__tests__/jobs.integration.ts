@@ -26,6 +26,7 @@
  * and a final job keeping no passage's text.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AgentJob, DocumentCaseStates, SpecCommentThreadList, type HeldText, type SpecCommentThread } from '@nexgile/platform-client'
 import { createHash } from 'node:crypto'
@@ -1966,6 +1967,45 @@ describe('the kill switch specs.agent_drafting', () => {
     const next = await created(P.editor, { kind: 'draft', target: 'requirements', specId: queued.specId })
     await dispatchAll()
     expect((await jobRow(next))!.status).toBe('succeeded')
+  })
+})
+
+describe('#2548: the system of the project is switched off', () => {
+  test('a job that waits does not begin, one at work ends within seconds and writes nothing, and a new one is refused; opened again, the next goes through', async () => {
+    // the jobs of the tests before count in the person's hour
+    w.clock.now += 3_600_000
+    const [waits, works, answers] = [await newSpec(), await newSpec(), await newSpec({ markdown: { requirements: DRAFT_MD } })]
+    script = () => null
+    const asked = (spec: { specId: string }) => created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+    const [worksId, answersId] = [await asked(works), await asked(answers)]
+    await runQueued()
+    expect([(await jobRow(worksId))!.status, (await jobRow(answersId))!.status]).toEqual(['running', 'running'])
+    const waitsId = await asked(waits)
+    const before = await docRow(answers.docs.requirements!)
+    const open = await switchOff(w.t.admin, A, projectId)
+    try {
+      // the answer that comes before anybody looked again
+      runner.push('specs:agentJobFinished', [ENGINE_WS, result(answersId, { reply: replyWith(DRAFT_MD.replace('for 24 hours.', 'for 48 hours.')) })])
+      await until(async () => (await jobRow(answersId))!.finishedAt !== null, 'the job whose answer came')
+      expect(await jobRow(answersId)).toMatchObject({ status: 'canceled', errorCode: 'project_read_only', suggestionCount: 0, costUsd: expect.any(Number) })
+      expect(await suggestionsOf(answers.docs.requirements!)).toEqual([])
+      expect(await docRow(answers.docs.requirements!)).toEqual(before)
+      await until(async () => (await jobRow(worksId))!.finishedAt !== null, 'the job at work')
+      expect(await jobRow(worksId)).toMatchObject({ status: 'canceled', errorCode: 'project_read_only' })
+      expect(stopsOf(worksId)).toHaveLength(1)
+      const calls = callsOf('specs:runAgentJob').length
+      await dispatchAll()
+      expect(await jobRow(waitsId)).toMatchObject({ status: 'refused', errorCode: 'project_read_only', costUsd: null })
+      expect(callsOf('specs:runAgentJob').length).toBe(calls)
+      const refused = await create(P.owner, { kind: 'draft', target: 'requirements', specId: waits.specId })
+      expect([refused.status, refused.body.error.code]).toEqual([403, 'forbidden'])
+    } finally {
+      await open()
+    }
+    script = () => ({ reply: replyWith(`${ONE_LINE}\nOpen again.\n`) })
+    const next = await asked(waits)
+    await dispatchAll()
+    expect(await jobRow(next)).toMatchObject({ status: 'succeeded', errorCode: null })
   })
 })
 

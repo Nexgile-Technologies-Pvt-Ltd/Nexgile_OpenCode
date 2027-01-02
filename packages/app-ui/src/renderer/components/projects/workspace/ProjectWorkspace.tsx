@@ -125,6 +125,7 @@ import { goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { hostNow } from '@nexgile/ui/host-clock'
 import { notifyGoalChanged } from '@/components/editor-commands/GoalChip'
 import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
+import { chatIsMade, startTypingAhead } from '@/components/app-shell/input/typed-ahead'
 import { isListedChat } from '@/utils/session'
 import {
   BROWSER_PANEL_WIDTH_KEY,
@@ -172,7 +173,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const [renaming, setRenaming] = useState<string | null>(null)
   const side = useProjectSideQuestions(workspaceId, slug)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
-  const { onCreateSession, onOpenUrl, isCompactMode } = useAppShellContext()
+  const { onCreateSession, onInputChange, onOpenUrl, isCompactMode } = useAppShellContext()
   const browserSessions = useAtomValue(browserDockSessionsAtom)
   const browserDockId = projectBrowserDockId(workspaceId, project.config.id)
   const browserExpanded = useAtomValue(browserDockTabsAtom)[browserDockId]?.expanded
@@ -373,13 +374,16 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
 
   const newChat = useCallback(async () => {
     const goFromHere = navigateFromHere()
+    startTypingAhead(t('chatInput.placeholder.describeTask'), onInputChange)
     try {
       const session = await onCreateSession(workspaceId, { projectId: project.config.id })
+      chatIsMade(session?.id ?? null)
       if (session?.id) goFromHere(routes.view.allSessions(session.id))
     } catch (err) {
+      chatIsMade(null)
       showChatNotStarted(t, err)
     }
-  }, [onCreateSession, workspaceId, project.config.id, t])
+  }, [onCreateSession, onInputChange, workspaceId, project.config.id, t])
 
   const mayChange = useRoleAllows('projects:update')
   const mayPause = useRoleAllows('threads:setPaused')

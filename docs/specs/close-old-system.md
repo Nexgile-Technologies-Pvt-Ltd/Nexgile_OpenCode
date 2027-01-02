@@ -71,6 +71,10 @@ From then on
   system is opened again;
 - **its [automations](automations.md#limits-and-switches) rest**: none starts, and what one was doing is canceled within a minute, as nobody could turn
   them off there. They go on when the system is opened again;
+- **its agents stop**: one that is at work ends within seconds and writes nothing more, one that waits for its turn does not begin, and work that goes
+  on by itself for hours, such as [recovering specs from code](recovery-runs.md), pauses. Work handed to an agent in the cloud stops too, and what the agent did so far stays on its branch.
+  What they wrote before stays, and what an agent is asked in [Ask the agent](ask-the-agent.md) about the project is answered as before. An answer that
+  waits until its person [lets it through](restricted-sources.md) waits on. When the system is opened again, whoever needs them starts them again;
 - the later dates are planned.
 
 **Open it again** gives everybody their rights back and takes away the later dates that were planned and that nobody has ticked off. It needs the same

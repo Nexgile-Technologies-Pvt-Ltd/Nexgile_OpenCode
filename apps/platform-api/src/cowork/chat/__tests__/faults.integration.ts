@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Db } from '@nexgile/db'
 import { chatWorld, hours, madeUpChat, type ChatWorld, type Room, type Spot, type Written } from '../../../../test/helpers/chat-world.ts'
+import { createOrg, uniqueEmail } from '../../../../test/helpers/two-orgs.ts'
 import { sweepChats, tidyChats } from '../jobs.ts'
 
 setDefaultTimeout(120_000)
@@ -122,6 +123,40 @@ describe('a process is stopped at every step', () => {
     await W.settle()
     expect(W.fake.shown(at).length).toBeGreaterThanOrEqual(said)
     expect(W.fake.shown(at).at(-1)!.text).toContain('Finished')
+  })
+
+  test('what stays as it is, hundreds of times, takes nobody its turn: not that of a halted organisation, and not what ends with an error each time', async () => {
+    const at = await spot()
+    await W.post(write(at, 'Repair the total'))
+    const admin = W.T.w.t.admin
+    await admin`delete from jobs where kind like 'cowork_chat.%'`
+    W.T.w.clock.now += 61_000
+    const queued = async () => ((await admin`select distinct org_id as org, payload->>'place' as place from jobs where kind = 'cowork_chat.hear' and status = 'queued'`) as Array<{ org: string; place: string }>)
+    const own = ((await admin`select distinct place from cowork_chat_events where done_at is null and org_id = ${W.T.A}`) as Array<{ place: string }>).map((row) => row.place)
+    expect(own).toHaveLength(1)
+    const elsewhere = await createOrg(W.T.w, await W.T.w.signIn(uniqueEmail('elsewhere')), 'Elsewhere', `elsewhere-${Date.now().toString(36)}`)
+    const then = new Date(W.T.w.clock.now - 3_600_000)
+    await admin`
+      with program as (
+        insert into cowork_chat_programs (id, org_id, kind, outside_id, name, created_at, updated_at) select gen_random_uuid(), ${elsewhere.id}, kind, outside_id, name, ${then}, ${then} from cowork_chat_programs where id = ${W.programId} returning id)
+      insert into cowork_chat_events (id, org_id, program_id, key, place, kind, written_at, heard_at) select gen_random_uuid(), ${elsewhere.id}, program.id, 'k' || n, 'place ' || n, 'message', ${then}, ${then} from program, generate_series(1, 12) n`
+    try {
+      await admin`update organizations set key_locked_at = now() where id = ${elsewhere.id}`
+      expect(await sweepChats(real, W.T.w.clock.now, () => true, 2)).toBe(1)
+      expect(await queued()).toEqual([{ org: W.T.A, place: own[0]! }])
+      // halted no more: these twelve never end, and the thirteenth has its turn all the same
+      await admin`delete from jobs where kind like 'cowork_chat.%'`
+      await admin`update organizations set key_locked_at = null where id = ${elsewhere.id}`
+      let rounds = 0
+      do expect(await sweepChats(real, W.T.w.clock.now, () => true, 2)).toBe(2)
+      while (!(await queued()).some(({ org }) => org === W.T.A) && ++rounds < 200)
+      expect(rounds).toBeLessThan(200)
+    } finally {
+      await admin`delete from cowork_chat_programs where org_id = ${elsewhere.id}`
+      await admin`delete from jobs where org_id = ${elsewhere.id}`
+    }
+    await W.settle()
+    expect(W.last().told[0]).toContain('Repair the total')
   })
 })
 

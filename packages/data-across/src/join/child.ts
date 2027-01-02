@@ -186,8 +186,8 @@ async function answer(connection: DuckDBConnection, question: StatementFrame, ro
     const chunk = await result.fetchChunk()
     if (chunk === null || chunk.rowCount === 0) return { columns, rows, more: false }
     for (const row of chunk.getRows()) {
-      if (rows.length === question.limit) return { columns, rows, more: true }
       const texts = row.map((value, at) => textOf(value, types[at]!))
+      if (rows.length === question.limit) return { columns, rows, more: true, next: texts }
       for (const text of texts) room.bytes -= text === null ? 4 : text.length + 3
       if (room.bytes < 0) throw new No({ no: 'too_much_answer' })
       rows.push(texts)

@@ -24,6 +24,7 @@
  *   (`sources/coverage.ts`); a source that is added or taken away starts another one.
  * - SCP-10: the variants of the project go with each run, so a mark for a variant the project does not have, and a value a
  *   variant leaves empty, are found (`variants/project-variants.ts`); another list starts another run.
+ * - #2547: a day or an amount that can be two is found while `specs.two_ways` is on; each of its `readings` can be suggested in its place.
  * - SCP-11: the requirements that are "not now" go with each run (`scope/document-scope.ts`): nothing has to cover them.
  * - DSI-7: what a feature that uses AI has to say, and what its test sets came to: a document that says something about AI is
  *   checked with the project's test sets (`tests/ai/test-sets.ts`), and not before they are read.
@@ -63,7 +64,7 @@ import { followCoverage } from '../sources/coverage'
 import { followProjectVariants } from '../variants/project-variants'
 import { onProjectEvent } from '../versions/store'
 import { createServerRead } from './server-read'
-import { checksStore, type ShownFinding } from './store'
+import { checksStore, choicesOf, type ShownFinding } from './store'
 import { ChecksFailed, type ChecksClient } from './worker-client'
 
 /** The wait after the last change before the checks run. */
@@ -109,6 +110,7 @@ export interface SpecChecksDeps {
   qualityOn?: (orgId: string) => boolean
   /** DPH-1: whether the requirements on the page of a feature are checked (`specs.full_depth`). */
   depthOn?: (orgId: string) => boolean
+  twoWaysOn?: (orgId: string) => boolean
   /** The project's event stream (the page's shared one). */
   onEvent?: (orgId: string, projectId: string, listener: (event: { verb: string }) => void) => () => void
 }
@@ -126,6 +128,19 @@ export class TextChanged extends Error {
 export function hasPendingDeletion(doc: ProseMirrorNode, from: number, to: number): boolean {
   const type = doc.type.schema.marks[N.suggestionDelete]
   return Boolean(type) && doc.rangeHasMark(from, to, type!)
+}
+
+/** The words that the pending suggestions propose in place of the range: what they insert in the same block. */
+function proposedFor(doc: ProseMirrorNode, from: number, to: number): string {
+  const taken = new Set<unknown>()
+  doc.nodesBetween(from, to, (node) => {
+    for (const mark of node.marks) if (mark.type.name === N.suggestionDelete) taken.add(mark.attrs.suggestionId)
+  })
+  let words = ''
+  doc.resolve(from).parent.descendants((node) => {
+    if (node.isText && node.marks.some((mark) => mark.type.name === N.suggestionInsert && taken.has(mark.attrs.suggestionId))) words += node.text
+  })
+  return words
 }
 
 /** The text of a block as it stands, without what is only suggested; `prose`: also without what stands in backticks. */
@@ -184,6 +199,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   let testedAt = Number.NEGATIVE_INFINITY
   let testedLoading = false
   const qualityOn = deps.qualityOn ?? qualityTargetsOn
+  const twoWaysOn = deps.twoWaysOn ?? ((orgId) => flagsStore.isOn(orgId, 'specs.two_ways'))
   const depthOn = deps.depthOn ?? ((orgId) => flagsStore.isSetOn(orgId, 'specs.full_depth'))
 
   // the page's editors have the plugin from the start (`specPageExtensions`); another editor gets it here
@@ -247,7 +263,8 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   let language = target.projectId ? knownStandard(target.projectId)?.language : undefined
   let languageAsked = false
   const loadLanguage = () => {
-    if (!api || !target.projectId || !SPEC_KINDS.has(target.kind)) return
+    // a page of another kind has no criteria to read, but days and amounts that its language settles
+    if (!api || !target.projectId || target.kind === 'skill' || !(SPEC_KINDS.has(target.kind) || twoWaysOn(target.orgId))) return
     const known = knownStandard(target.projectId)
     if (known) language = known.language
     else if (!languageAsked) {
@@ -343,7 +360,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const aiTestSets = testSets && files.some((f) => f.kind === 'requirements' && usesAi(f.markdown)) ? testSets.facts() : null
     let result
     try {
-      result = await client.run(files, { ...options, ...(target.kind === 'feature' && depthOn(target.orgId) ? { featureRequirements: true } : {}), ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...(mapWords.list.length > 0 ? { mapWords: mapWords.list } : {}), ...proofOf(files) })
+      result = await client.run(files, { ...options, ...(twoWaysOn(target.orgId) ? { twoWays: true } : {}), ...(target.kind === 'feature' && depthOn(target.orgId) ? { featureRequirements: true } : {}), ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...(mapWords.list.length > 0 ? { mapWords: mapWords.list } : {}), ...proofOf(files) })
     } catch (error) {
       if (!stopped && mine === round) unavailable(error)
       return
@@ -353,7 +370,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const rest = result.findings.filter((f) => f.file !== target.kind)
     const placed = placeFindings(own, { doc, ...serialized })
     const ownShown = shown(placed, t, 'f-', (i) => placed[i]!.from !== null && placed[i]!.to !== null && placed[i]!.from! < placed[i]!.to!).map((f, i) =>
-      f.replacement !== undefined && f.underlined && hasPendingDeletion(doc, placed[i]!.from!, placed[i]!.to!) ? { ...f, suggested: true } : f,
+      choicesOf(f).length > 0 && f.underlined && hasPendingDeletion(doc, placed[i]!.from!, placed[i]!.to!) ? { ...f, suggested: true, ...(f.readings ? { proposed: proposedFor(doc, placed[i]!.from!, placed[i]!.to!) } : {}) } : f,
     )
     const all: CheckMark[] = ownShown.flatMap((f, i) => (f.underlined ? [{ id: f.id, from: placed[i]!.from!, to: placed[i]!.to!, severity: f.severity, code: f.code, text: f.text }] : []))
     // What nobody has written yet is no mistake of anybody: nothing is underlined in a document of headings alone, and in a sentence of the
@@ -404,16 +421,17 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
 
   // one request per finding however often it is pressed; the same press again after a failure keeps its key
   const replacing = new Map<string, { key: string; running: Promise<void> | null }>()
-  const replace = (id: string): Promise<void> => {
+  const replace = (id: string, chosen?: string): Promise<void> => {
     const finding = checksStore.get(target.documentId).findings.find((f) => f.id === id)
-    if (!api || stopped || editor.isDestroyed || finding?.replacement === undefined) return Promise.reject(new TextChanged())
+    const text = chosen ?? finding?.replacement
+    if (!api || stopped || editor.isDestroyed || !finding || text === undefined || !choicesOf(finding).includes(text)) return Promise.reject(new TextChanged())
     const state = editor.state
     const range = checkRange(state, id)
     const found = finding.values?.found
     // the underline moves with every edit: what it covers now has to be the word that was found
     if (!range || state.doc.textBetween(range.from, range.to) !== found) return Promise.reject(new TextChanged())
     if (hasPendingDeletion(state.doc, range.from, range.to)) return Promise.resolve()
-    const press = `${range.from}:${found}:${finding.replacement}`
+    const press = `${range.from}:${found}:${text}`
     const known = replacing.get(press)
     if (known?.running) return known.running
     const entry: { key: string; running: Promise<void> | null } = { key: known?.key ?? createIdempotencyKey(), running: null }
@@ -421,10 +439,10 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     entry.running = (async () => {
       try {
         const anchor = (deps.anchor ?? collabAnchor)(target.kind, state, range.from, range.to)
-        await api.call('specs.suggestions.create', { params: { orgId: target.orgId, documentId: target.documentId }, body: { kind: 'replace', anchor, text: finding.replacement! } }, { idempotencyKey: entry.key })
+        await api.call('specs.suggestions.create', { params: { orgId: target.orgId, documentId: target.documentId }, body: { kind: 'replace', anchor, text } }, { idempotencyKey: entry.key })
         replacing.delete(press)
         // shown as proposed at once; the next run reads the suggestion's marks
-        checksStore.update(target.documentId, { findings: checksStore.get(target.documentId).findings.map((f) => (f.id === id && f.line === finding.line && f.column === finding.column ? { ...f, suggested: true } : f)) })
+        checksStore.update(target.documentId, { findings: checksStore.get(target.documentId).findings.map((f) => (f.id === id && f.line === finding.line && f.column === finding.column ? { ...f, suggested: true, ...(f.readings ? { proposed: text } : {}) } : f)) })
       } finally {
         entry.running = null
       }

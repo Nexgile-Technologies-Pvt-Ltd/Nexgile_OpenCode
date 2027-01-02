@@ -15,6 +15,8 @@ export interface NumbersAnswer {
   /** One value for each column, as the answer of one database has them. */
   rows: Array<Array<string | null>>
   more: boolean
+  /** With `more`: the first line behind them. */
+  next?: Array<string | null>
   /** For whoever reads it, and for the model: why a line has no number, and what is missing in one. */
   notes: string[]
 }
@@ -83,7 +85,7 @@ export function answerOf(question: AcrossQuestion, worked: Worked, titles: Title
     return path ? divided.get(path[2]!) === true : expr.kind === 'minus' ? isDividedIn(expr.of) : expr.kind === 'math' && (expr.op === '/' || isDividedIn(expr.left) || isDividedIn(expr.right))
   }
   const rowOf = (line: WorkedLine) => columns.map((column) => ('key' in column.from ? keyAt(line, column.from.key) : numberRead(column, valueOf(column.from.formula, line).value, isDividedIn(column.from.formula))))
-  return { columns: [...columns], rows: shown.map(rowOf), more: lines.length > limit, notes: [...why(question, shown, valueOf), ...(cut ? beside(columns, rowOf(cut)) : []), ...about(worked, titles)] }
+  return { columns: [...columns], rows: shown.map(rowOf), more: lines.length > limit, ...(lines[limit] && !isNameless(lines[limit]) && { next: rowOf(lines[limit]) }), notes: [...why(question, shown, valueOf), ...(cut ? beside(columns, rowOf(cut)) : []), ...about(worked, titles)] }
 }
 
 /** Two amounts that are changed or divided have more digits than somebody reads. */

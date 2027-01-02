@@ -47,7 +47,7 @@ import { Decide } from './writing/Decide'
 import { Keys } from './writing/Keys'
 import { moved, type Marked } from './writing/marking'
 import type { Text } from './writing/own-review'
-import { cardOf, useMarking, type Marks } from './writing/use-marking'
+import { cardOf, useMarking, WRITES, type Marks } from './writing/use-marking'
 import { cardOfComment, LineTools, placeOfMarks, useWriting } from './writing/use-writing'
 import { focusPart, PANEL, WritingPanel, type PanelPart } from './writing/WritingPanel'
 
@@ -61,8 +61,6 @@ const COLUMNS_KEY = 'nexgile.web.pull-request.columns'
 /** A third column for the questions and the decision. */
 const WITH_PANEL = '(min-width: 80rem)'
 const NONE: readonly Beside[] = []
-/** What takes the letters itself. */
-const WRITES = 'textarea, select, input:not([type="checkbox"]), [contenteditable], [data-panel]'
 
 const NO_FILES: readonly PullRequestFile[] = []
 /** The marked lines and the one below them; null: it is another piece of the file, or its end. */

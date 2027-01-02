@@ -2,13 +2,14 @@
  * `office serve` is the service that opens files of old Office programs (FIL-3) and prints files as PDFs (FIL-4), a program of its own from an image that
  * has LibreOffice. `office state`, `office try` and `office print` ask it as the Runtime does, so whoever installs it sees whether it works.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { parseArgs } from 'node:util'
 import { kindOfBytes } from '@nexgile/agent-spec/file-kinds'
 import { takeAwayLeft } from '@nexgile/file-readers/folders'
 import { createDocumentReader, createPrinter, OfficeAway, officeProcess, PRINTED_TYPES, type PrintedType, readAny, RemoteOffice, serveOffice, WHY_UNREADABLE } from '@nexgile/agent-runtime/documents'
-import { errorWords, jsonLog, type Log } from './log.ts'
+import { writeWhole } from './draft-map-file.ts'
+import { errorWords, programLog, type Log } from './log.ts'
 import type { Output } from './main.ts'
 import { OFFICE_SETTINGS, type OfficeSettings, readOfficeSettings } from './office-settings.ts'
 import { DEFAULT_SETTINGS, readSettings, SettingsError } from './settings.ts'
@@ -46,7 +47,7 @@ export function readOfficeCommand(args: string[]): OfficeCommand | null {
 const COMMAND = 'soffice'
 
 /** Opens the port of the service. For tests and for `office serve`. */
-export function startOffice({ listen, key, oldKey, atOnce }: OfficeSettings, log: Log = jsonLog()): { url: string; stop(): Promise<void> } {
+export function startOffice({ listen, key, oldKey, atOnce }: OfficeSettings, log: Log = programLog()): { url: string; stop(): Promise<void> } {
   try {
     return serveOffice({
       reader: officeProcess(atOnce), atOnce, key, oldKey, version: VERSION, listen,
@@ -75,7 +76,7 @@ export async function officeCommand(command: OfficeCommand, output: Output, env:
         return 1
       }
       const told = untilStopped(settings.endsWithInput)
-      const log = jsonLog()
+      const log = programLog()
       const service = startOffice(settings, log)
       const lookNoMore = takeAwayLeft()
       log.info('listening', { host: settings.listen.host, port: Number(new URL(service.url).port), files: settings.atOnce })
@@ -145,9 +146,9 @@ async function print({ file, pdf }: Extract<OfficeCommand, { what: 'print' }>, b
     return 1
   }
   try {
-    writeFileSync(pdf, printed.pdf)
+    writeWhole(pdf, printed.pdf, { isSecret: false })
   } catch (err) {
-    output.err(`${pdf} cannot be written (${(err as NodeJS.ErrnoException).code ?? 'unknown error'}).`)
+    output.err((err as Error).message)
     return 2
   }
   output.out(`${pdf} is written: ${Math.ceil(printed.pdf.length / 1024).toLocaleString('en-US')} KB.`)

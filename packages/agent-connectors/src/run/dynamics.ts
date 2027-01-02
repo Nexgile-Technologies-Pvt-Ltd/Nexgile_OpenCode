@@ -27,6 +27,7 @@ import { base64Of, bytesOfBase64, wholeOf } from './files.ts'
 import { type Answered, answersOf } from './answered.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import { htmlIn } from './texts/letter.ts'
+import { saidApart } from './texts/mail.ts'
 
 const [PERSON, COMPANY] = ['contacts', 'accounts'] as const
 const CASES = 'incidents'
@@ -533,10 +534,10 @@ const readMessages: AppFunction = async (parts) => {
   if (mails.length + notes.length === 0) await parts.ask({ method: 'GET', path: '/incidents({id})', query: { $select: 'incidentid' } }, { id })
   if (mails.length > MOST_MESSAGES || notes.length > MOST_MESSAGES) parts.note(`This case has very many messages: only the newest ${MOST_MESSAGES} mails and notes are here.`)
   const messages = [
-    ...mails.slice(0, MOST_MESSAGES).map((one) => ({ message: one.activityid!, kind: 'mail', subject: one.subject ?? null, text: isText(one.description) ? asText(one.description) : '', from: one[`_emailsender_value${WORDS}`] ?? one.sender ?? null, mail: one.sender ?? null, to: addressesIn(one.torecipients).join(', ') || null, isFromCustomer: one.directioncode === false, isPublic: true, hasFiles: Number(one.attachmentcount ?? 0) > 0, at: one.createdon! })),
-    ...notes.slice(0, MOST_MESSAGES).map((one) => ({ message: one.annotationid!, kind: 'note', subject: one.subject ?? null, text: isText(one.notetext) ? asText(one.notetext) : '', from: one[`_createdby_value${WORDS}`] ?? null, mail: null, to: null, isFromCustomer: false, isPublic: false, hasFiles: one.isdocument === true, at: one.createdon! })),
+    ...mails.slice(0, MOST_MESSAGES).map((one) => ({ message: one.activityid!, kind: 'mail', subject: one.subject ?? null, text: isText(one.description) ? asText(one.description) : '', given: { page: one.description, subject: one.subject }, from: one[`_emailsender_value${WORDS}`] ?? one.sender ?? null, mail: one.sender ?? null, to: addressesIn(one.torecipients).join(', ') || null, isFromCustomer: one.directioncode === false, isPublic: true, hasFiles: Number(one.attachmentcount ?? 0) > 0, at: one.createdon! })),
+    ...notes.slice(0, MOST_MESSAGES).map((one) => ({ message: one.annotationid!, kind: 'note', subject: one.subject ?? null, text: isText(one.notetext) ? asText(one.notetext) : '', given: { page: one.notetext }, from: one[`_createdby_value${WORDS}`] ?? null, mail: null, to: null, isFromCustomer: false, isPublic: false, hasFiles: one.isdocument === true, at: one.createdon! })),
   ]
-  return { messages: messages.sort((a, b) => String(a.at).localeCompare(String(b.at))) }
+  return { messages: saidApart(messages.sort((a, b) => String(a.at).localeCompare(String(b.at)))) }
 }
 const addressesIn = (value: Json | undefined): string[] => (isText(value) ? value.split(';').map((one) => one.trim()).filter((one) => one !== '') : [])
 

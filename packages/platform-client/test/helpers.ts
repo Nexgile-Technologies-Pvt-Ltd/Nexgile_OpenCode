@@ -142,6 +142,17 @@ export const TEST_ROUTES = {
     scope: 'org',
     repeatable: true,
   }),
+  /** It answers with what was deleted, so it takes a key. */
+  'things.detach': defineRoute({
+    id: 'things.detach',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/things/:thingId/link',
+    params: z.strictObject({ orgId: Id, thingId: z.string().min(1).max(64) }),
+    response: Thing,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
   'tokens.create': defineRoute({
     id: 'tokens.create',
     method: 'POST',

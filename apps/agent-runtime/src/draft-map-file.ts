@@ -1,5 +1,5 @@
 /** What the sources of `draft-map` share: the file with the map, what is kept during a break, mistakes of the person who called, and how numbers are said. */
-import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { ENTRY_KINDS } from '@nexgile/agent-ontology'
 import { EMPTY_MAP, type BusinessMap, type MergeReport } from '@nexgile/agent-ontology/entry'
@@ -24,11 +24,15 @@ export function readMap(path: string): BusinessMap {
   }
 }
 
-export function writeWhole(path: string, text: string): void {
+/** Puts it in the place of what was there. Half a file is never there, also on a full disk. `isSecret`: only its owner can read it. */
+export function writeWhole(path: string, text: string | Uint8Array, { isSecret = true }: { isSecret?: boolean } = {}): void {
   const beside = `${path}.${process.pid}.tmp`
   try {
-    writeFileSync(beside, text, { mode: 0o600 })
-    chmodSync(beside, 0o600)
+    const there = statSync(path, { throwIfNoEntry: false })
+    // `/dev/null` is no file, and the renaming would put one in its place for every program of the machine
+    if (there && !there.isFile() && !there.isDirectory()) return writeFileSync(path, text)
+    writeFileSync(beside, text, { mode: isSecret ? 0o600 : 0o666 })
+    if (isSecret) chmodSync(beside, 0o600)
     renameSync(beside, path)
   } catch (error) {
     rmSync(beside, { force: true })

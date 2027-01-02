@@ -31,7 +31,8 @@ rejects. Nothing is applied by the agent.
   (`details.limitKey: 'specs.agent.daily_cost'`) until midnight UTC.
 
 Other failures are not outages: `no_document` (the model answered without a document), `cost_limit` (one job reached
-`SPECS_AGENT_JOB_MAX_COST_USD`), `timeout`, `too_many_pending` (500 suggestions wait in the document) and `target_gone`.
+`SPECS_AGENT_JOB_MAX_COST_USD`), `timeout`, `too_many_pending` (500 suggestions wait in the document), `target_gone` and
+`project_read_only` (the system of the project was switched off while the job waited or ran; `refused` or `canceled`).
 
 ## Dashboard
 

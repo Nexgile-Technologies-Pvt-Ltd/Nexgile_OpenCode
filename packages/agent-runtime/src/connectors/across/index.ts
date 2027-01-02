@@ -137,6 +137,8 @@ class NoAnswer extends Error {
   }
 }
 
+/** `next`: the first line that is not shown, with `more`. */
+type RoundLines = Pick<Extract<RunResult, { ok: true }>['answer'], 'rows' | 'more' | 'next'>
 /** All that the sources are asked for one question. Most questions have one plan. Numbers that are made of several sources can have one for each of their sums. */
 class Round {
   private readonly at: Date
@@ -170,7 +172,7 @@ class Round {
   }
 
   /** Plans a question, asks its sources and puts their rows together. Rejects when there is no answer. */
-  async put(question: CheckedQuestion, tables: readonly AskableTable[], extraParts: number, fits?: ReadonlyMap<string, number>): Promise<Pick<Extract<RunResult, { ok: true }>['answer'], 'rows' | 'more'>> {
+  async put(question: CheckedQuestion, tables: readonly AskableTable[], extraParts: number, fits?: ReadonlyMap<string, number>): Promise<RoundLines> {
     const planned = planQuestion({ question, tables, rowsOf: (object) => this.rows.get(object) ?? null, canChoose: (connection) => this.about.get(connection)?.canChoose ?? true, partners: { extraParts }, ...(fits && { fits }) })
     if (!planned.ok) throw new NoAnswer(notPlanned(planned))
     const { plan } = planned
@@ -288,12 +290,12 @@ class Round {
     if (error instanceof NoAnswer) return this.no(error.outcome)
     throw error
   }
-  yes(question: CheckedQuestion, lines: ReadonlyArray<Array<string | null>>, more: boolean, notes: readonly string[] = []): Answered {
+  yes(question: CheckedQuestion, { rows: lines, more, next }: RoundLines, notes: readonly string[] = []): Answered {
     const partners = foundOf(this.counted)
     const why = noNumberOf(partners, this.counted)
     if (why !== null) return this.no({ kind: 'refused', code: 'no_partner', message: [why, ...sayNoPairs(this.noPairs)].join(' ') })
     try {
-      const said = questionAnswer(question, lines, more)
+      const said = questionAnswer(question, lines, more, next)
       return {
         outcome: {
           kind: 'done', at: this.at.toISOString(), version: null, more: said.more, output: fitted(outputSchemaOf(this.all.outputSchema), said.output, 'the sources'),
@@ -316,8 +318,7 @@ export async function askAcross(all: AskedAcross, first: Plan, sources: Sources,
   const round = new Round(all, sources, { ...options, signal: AbortSignal.any([options.signal, ends.signal]) }, first.parts)
   try {
     await round.look(first.parts.flatMap(({ connection, title, tables }) => asked(tables).map((table) => ({ connection, title, table }))))
-    const { rows, more } = await round.put(all.question, all.tables, EXTRA_PARTS)
-    return round.yes(all.question, rows, more, round.rights(all.question))
+    return round.yes(all.question, await round.put(all.question, all.tables, EXTRA_PARTS), round.rights(all.question))
   } catch (error) {
     return round.noFor(error)
   } finally {
@@ -334,12 +335,12 @@ export async function askNumbers(all: AskedAcross & { question: AcrossQuestion }
   const needed = [...question.across.objects, ...matchesAmong(overThings.map.things, question.across.objects).map(({ partner }) => partner)]
   let looked: Promise<void> | undefined
   try {
-    const { columns, rows, more, notes } = await answerNumbers(question, { tables, overThings }, async (part, objects, fits) => {
+    const { columns, notes, ...answer } = await answerNumbers(question, { tables, overThings }, async (part, objects, fits) => {
       // whether this person may ask all of them was looked at before
       await (looked ??= round.look(objects.flatMap(({ seen, ...table }) => (seen && needed.includes(table.id) ? [{ connection: table.connection, title: table.title, table: asked([{ ...table, seen }])[0]! }] : []))))
       return round.put(part, objects, EXTRA_PARTS_OF_SUM, fits)
     })
-    return round.yes({ ...question, columns }, rows, more, [...round.rights(question, overThings), ...notes])
+    return round.yes({ ...question, columns }, answer, [...round.rights(question, overThings), ...notes])
   } catch (error) {
     return error instanceof NoNumber ? round.no({ kind: 'refused', code: 'bad_query', message: error.message }) : round.noFor(error)
   } finally {

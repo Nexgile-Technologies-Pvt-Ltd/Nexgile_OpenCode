@@ -667,6 +667,7 @@ The page **Knowledge bases** (`areas/<area>/knowledge-bases`) is there where the
 - What this person may do comes with the base (`may`). `e2e/knowledge-bases.e2e.ts` compares for nine roles what the pages offer with what the routes let them do.
 - What a person does there can take the page itself away, such as the base that they delete. Its dialog stays until it is known how it went, also when the answer got lost (`kept.ts`).
 - Each tab but the first loads its own code and texts when somebody opens it (`BasePage.tsx`), so that a new one does not make the others slower.
+- `saved-base.ts` reads a [saved base](knowledge-bases.md#a-base-as-a-file) in the browser, slice by slice, and believes nothing of it: the routes check each document again. `taking-in.ts` belongs to the Console as `adding.ts` does, and takes the settings, the documents and the questions in, one after the other. `e2e/saved-base.e2e.ts` goes the whole way.
 - **Test a search** keeps the question out of the address and out of the storage of the browser, because it can hold a name. It is remembered while the Console is open, and no longer (`TestSearch.tsx`). The numbers of a measurement are said in `testing.ts`, whose tests count them against lists made by hand.
 - **Several bases as one** are a page of their own under the list (`TestAsOne.tsx`), and a choice in the field **Search in** of **Test a search**. What both show is said in `together.ts`. The address names the group, and never the question. `e2e/knowledge-base-together.e2e.ts` tries it.
 

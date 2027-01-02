@@ -401,6 +401,7 @@ describe('Copy project', () => {
     const copies = async () => (await one<{ n: number }>(w.t.admin`select count(*)::int as n from spec_project_copies where source_project_id = ${source.projectId}`)).n
     expect((await copy(source, P.owner, ['product'], { key: source.key })).body.error.code).toBe('key_taken')
     expect((await copy(source, P.owner, ['product'], { key: 'bad key' })).body.error.code).toBe('invalid_key')
+    expect((await copy(source, P.owner, ['product'], { key: 'GOAL' })).body.error.code).toBe('key_reserved')
     expect((await copy(source, P.owner, [])).status).toBe(400)
     expect((await copy(source, P.owner, ['product', 'product'])).status).toBe(400)
     expect((await copy(source, P.owner, ['specs'])).status).toBe(400)

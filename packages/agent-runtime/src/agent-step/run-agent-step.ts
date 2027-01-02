@@ -51,7 +51,7 @@ import { FILE, fileTool, openFile } from './file-step.ts'
 import { besideOf, type Fitting, fitText, textOfInput } from './fitting-step.ts'
 import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
-import { buildFirstMessage, buildInstructions, chatMessage, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, type WrittenName } from './prompt.ts'
+import { buildFirstMessage, buildInstructions, chatMessage, dayIn, nowIs, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, timeOfWork, type WrittenName } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { PROPOSAL_TOKENS, proposeFacts, saysEnough, textsOfCase } from './propose-step.ts'
 import { ofDocuments, ofFile, ofInput, ofMemory, ofPackage, ofPerson, partsOf, type ReadThing } from './read-here.ts'
@@ -64,6 +64,7 @@ import { readsShort, ShortLists } from './short-lists.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { PAGES_OVERDUE, stepWithFile } from './long-file.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
+import { holdTextOfAction } from './text-of-action.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
@@ -264,6 +265,8 @@ class AgentStep {
   private hasAskedTables = false
   /** What its tools have said to it, for an agent that asks tables. Its own words are not here. */
   private readonly toldByTools: string[] = []
+  /** The day of which it knows: as `dayIn` writes it. */
+  private knownDay = ''
   /** What it was told before its first word, with what it has answered before in the conversation. */
   private toldFirst: readonly string[] = []
   /** Its own words, which it has put into its memory or into a file: they are no source when it reads them again. */
@@ -273,6 +276,8 @@ class AgentStep {
   private noPictures = false
   /** It has answered once more, because sentences of its answer had no source. */
   private hasTriedAgain = false
+  /** So often it has heard of a tool that the text for it says what nothing shows, by its name. */
+  private readonly heardOfText = new Map<string, number>()
   /** An error of the engine, such as a canceled run. Pi would turn it into a tool result, so it is kept here. */
   private escaped: { error: unknown } | null = null
   /** It has called a tool of its workbench, so there can be a box. */
@@ -444,6 +449,7 @@ class AgentStep {
       this.shared = shared
       this.messages.push(...this.first(parts, files, older))
       if (this.hearsAll) this.toldFirst = [withoutRules(this.system), ...this.messages.map(({ text }) => text)]
+      this.tellTime()
       await this.findLevel()
       await this.work()
     }
@@ -455,6 +461,24 @@ class AgentStep {
     if (!this.ending) throw new Error('The loop of the agent step ended without an answer and without a reason')
     if (this.ending.kind === 'done') await this.passOn(this.ending.output)
     return this.endedWith(this.ending)
+  }
+
+  /** In a conversation each message says when it was sent, and the last one was sent now. */
+  private tellTime(): void {
+    const { chat, happenedAt, time: { startedAt, timeZone } } = this.request
+    const now = this.services.ctx.now()
+    this.knownDay = dayIn(chat ? new Date(chat.sentAt) : now, timeZone)
+    const last = this.messages.at(-1)
+    if (!chat && last?.role === 'user') this.messages[this.messages.length - 1] = { ...last, text: `${last.text}\n\n${timeOfWork({ now, timeZone, startedAt: new Date(startedAt), happenedAt: happenedAt === undefined ? null : new Date(happenedAt) })}` }
+  }
+
+  /** What to say behind an answer that came on another day than the one before it. */
+  private isLater(): string {
+    const [now, { timeZone }] = [this.services.ctx.now(), this.request.time]
+    const day = dayIn(now, timeZone)
+    if (day <= this.knownDay) return ''
+    this.knownDay = day
+    return nowIs(now, timeZone)
   }
 
   /** Looks only at what came in, for a step whose agent works on it more than once. */
@@ -1117,11 +1141,31 @@ class AgentStep {
       call: (requestKey, given, observationIds) => asks && (this.wrongQueries.get(name) ?? 0) > MOST_CORRECTIONS ? Promise.resolve(NO_MORE_CORRECTIONS) : this.told(requestKey, ref, title ?? ref.id, (onWait) => {
         const { [ANSWERS_QUESTION]: answer, ...rest } = given
         const answersQuestion = answersQuestions ? questionIn(answer) : undefined
+        if (ref.kind === 'action' && this.request.agent.sources?.deeds !== undefined) return this.actWithText({ ref, name, input, title: title ?? ref.id }, requestKey, given, observationIds, onWait)
         return this.callGateway(ref, requestKey, answersQuestions ? rest : given, observationIds, {
           ...(answersQuestion && { answersQuestion }), ...(asks && { tells: answerText }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null || this.collects), ...(this.calculates && ref.kind === 'read' && { keepsFile: (output: Json) => answerFile(this.services.calculations!, this.request.scope, output) }), ...(onWait && { onWait }),
         })
       }, { ofTables: asks !== undefined }),
     }
+  }
+
+  /** "I have refunded you" in a mail goes out with the mail. So what its text says was done has to be true before the action is. */
+  private async actWithText(tool: Pick<StepTool, 'ref' | 'name' | 'input'> & { title: string }, key: string, given: JsonObject, observationIds: string[], onWait?: HearsWaits): Promise<ToolOutcome> {
+    const { agent, key: step, scope, forPerson, until = null } = this.request
+    const { ctx, record, questions } = this.services
+    const held = await holdTextOfAction({
+      ctx, record, questions, scope, step, actor: this.actor, sources: agent.sources!, agent: agent.title ?? agent.id, agentId: agent.id, forPerson, until,
+      things: this.things, done: this.doneAround(), heard: this.heardOfText, isOver: () => this.isOver(),
+      ask: (askKey, question) => this.askJudge(askKey, agent.sources!.model, question), write: (at, events) => this.written.write(at, events),
+    }, { key, tool: { ...tool, id: tool.ref.id }, input: given, fits: (input) => schemaErrors(this.tools.get(tool.name)!.check, input).length === 0, ...(onWait && { onWait }) })
+    if ('outcome' in held) return held.outcome
+    const outcome = await this.callGateway(tool.ref, key, held.input, observationIds, { ...(onWait && { onWait }) })
+    return held.note === undefined || outcome.kind !== 'told' || outcome.isError ? outcome : { ...outcome, aside: held.note, acts: held.input }
+  }
+
+  /** What was done before this moment, and what comes after the step. */
+  private doneAround(): Deed[] {
+    return [...this.doneBefore, ...this.deeds, ...(this.request.done ?? []).filter(({ when }) => when === 'after')]
   }
 
   private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'tells' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
@@ -1616,8 +1660,9 @@ class AgentStep {
     let before = ''
     if (didNothing) before = isKnown ? SAID_BEFORE : ''
     else if (isAction && outcome && this.countAct(toolName, outcome.acts ?? asked) > 1) before = DONE_BEFORE
-    const text = outcome && !outcome.isError ? `${said}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${before}`
-    this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
+    const aside = outcome?.aside ?? ''
+    const text = outcome && !outcome.isError ? `${said}${aside}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${aside}${before}`
+    this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text: `${text}${this.isLater()}`, isError: event.message.isError })
     if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)
     if (outcome && !outcome.isError) this.tellDecision(toolName, outcome)
     if (outcome) this.heard(toolName, outcome, this.asked.get(toolCallId))
@@ -1823,7 +1868,7 @@ class AgentStep {
     const answer = ++this.settled
     const looked = await lookAtSentences(this.services.ctx, {
       output, schema: chat ? undefined : agent.output, things: this.things, sources, answer,
-      done: [...this.doneBefore, ...this.deeds, ...(this.request.done ?? []).filter(({ when }) => when === 'after')],
+      done: this.doneAround(),
       askFor: (which) => (nth, question) => this.askJudge(`${step}/sentences-${answer}/${which === 'sentences' ? 'model' : which}-${nth}`, sources.model, question),
     })
     if (this.isOver()) return

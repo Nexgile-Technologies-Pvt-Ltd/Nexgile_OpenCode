@@ -24,6 +24,8 @@ export const duckdb: QuestionSql = {
   times: (left, right) => `(${left} + cast(0 as decimal(19, 0))) * ${right}`,
   // a macro of the closed process (packages/data-across/src/join/quotient.ts): DuckDB itself divides with 15 digits
   divided: (left, right) => `quotient(${left}, ${right})`,
+  // of a number of 64 bits, a hundredth is nearer to what is meant than 0.01 times it
+  partOf: (number, by, { type }) => (/^(?:double|float|real)/i.test(type) ? `${number} / ${by}` : null),
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind }) => (kind === 'date' ? 'day' : 'local'),
   writtenDay: duckdbDay,
@@ -49,6 +51,7 @@ function app(isLocal: RegExp | null): QuestionSql {
     timeSort,
     // such a number has no fixed digits behind the point, and then it is not added up exactly
     number: (name, sort) => (/^(?:double|float)$/i.test(sort.type) ? `cast(${name} as decimal(38, 12))` : duckdb.number(name, sort)),
+    partOf: () => null,
     fixedTime: (time, sort) => (isInstant(sort) ? `timestamptz '${time}+00'` : `timestamp '${time}'`),
     inUtc: (name) => `(${name} at time zone 'UTC')`,
     inZone: (name, isOfZone, zone) => `(${isOfZone ? name : `${name} at time zone 'UTC'`} at time zone '${zone}')`,

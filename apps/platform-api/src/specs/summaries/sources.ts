@@ -3,7 +3,7 @@
  * open points, feedback themes and work items, and knowledge files.
  *
  * - The agent names a source by a reference (`parseRef`): `doc:<id>#<heading>`, `phase:<id>`, `release:<id>`, `OP-3`, `THM-1`, `SHOP-12`,
- *   `kb:<id>`.
+ *   `kb:<id>`. In a project whose own key is OP or THM its third work item is `OP-3` too: that one is `item:OP-3`.
  * - What is kept of a source is its id, its address, which the links in the text have, and a **mark**: a hash of what a summary may say of
  *   it. Another mark later on is a change. Nothing of its words is kept.
  * - `readSources` answers with the reader's rights: one that they may not open is `hidden`, and never called changed or gone.
@@ -82,7 +82,7 @@ export function parseRef(written: string): ParsedRef | null {
   if (scheme) {
     const [id = '', ...more] = rest!.split('#')
     const kind = ({ doc: 'document', phase: 'phase', release: 'release', kb: 'knowledge' } as const)[scheme.toLowerCase()]
-    if (scheme.toLowerCase() === 'item') return parseRef(rest!)
+    if (scheme.toLowerCase() === 'item') return itemRef(rest!.trim().toUpperCase())
     if (!kind || !UUID.test(id.trim())) return null
     const heading = more.join('#').replace(/\s*::.*$/s, '').trim()
     return { kind, id: id.trim().toLowerCase(), ...(kind === 'document' && heading ? { heading } : {}) }
@@ -90,10 +90,19 @@ export function parseRef(written: string): ParsedRef | null {
   const key = ref.toUpperCase()
   if (/^OP-[1-9]\d{0,8}$/.test(key)) return { kind: 'point', key }
   if (/^THM-[1-9]\d{0,8}$/.test(key)) return { kind: 'theme', key }
-  return /^[A-Z][A-Z0-9]{1,5}-[1-9]\d{0,5}$/.test(key) ? { kind: 'item', key } : null
+  return itemRef(key)
 }
 
-/** The ids of what the keys name in the project. */
+const itemRef = (key: string): ParsedRef | null => (/^[A-Z][A-Z0-9]{1,5}-[1-9]\d{0,5}$/.test(key) ? { kind: 'item', key } : null)
+
+/** The reference of a source that is there, as `parseRef` reads it. */
+export function refOf(s: Pick<SourceNow, 'kind' | 'id' | 'label'>): string {
+  if (s.kind === 'document' || s.kind === 'knowledge') return `${s.kind === 'document' ? 'doc' : 'kb'}:${s.id}`
+  if (s.kind === 'phase' || s.kind === 'release') return `${s.kind}:${s.id}`
+  return s.kind === 'item' && parseRef(s.label)?.kind !== 'item' ? `item:${s.label}` : s.label
+}
+
+/** The ids of what the keys name in the project, by `nameOf`. */
 export async function idsOfKeys(tx: OrgTx, projectId: string, refs: readonly ParsedRef[]): Promise<Map<string, string>> {
   const numbers = (kind: OnePageSourceKind) => `{${[...new Set(refs.flatMap((r) => (r.kind === kind && r.key ? [Number(r.key.slice(r.key.lastIndexOf('-') + 1))] : [])))].join(',')}}`
   const rows = await tx.named('specs.summaries.keys')<{ kind: 'point' | 'theme' | 'item'; id: string; number: number; projectKey: string }>`
@@ -101,8 +110,11 @@ export async function idsOfKeys(tx: OrgTx, projectId: string, refs: readonly Par
     union all select 'theme', t.id, t.number, '' from feedback_themes t where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.number = any(${numbers('theme')}::int[])
     union all select 'item', w.id, w.number, p.key from work_items w join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
       where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.number = any(${numbers('item')}::int[])`
-  return new Map(rows.map((r) => [r.kind === 'point' ? openPointKey(r.number) : r.kind === 'theme' ? themeKey(r.number) : workItemKey(r.projectKey, r.number), r.id]))
+  return new Map(rows.map((r) => [nameOf({ kind: r.kind, key: r.kind === 'point' ? openPointKey(r.number) : r.kind === 'theme' ? themeKey(r.number) : workItemKey(r.projectKey, r.number) }), r.id]))
 }
+
+/** A key with its kind: `OP-3` can be a point and a work item. */
+export const nameOf = (ref: Pick<ParsedRef, 'kind' | 'key'>): string => `${ref.kind} ${ref.key}`
 
 // ---- as they are now ----
 

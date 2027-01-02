@@ -1,17 +1,24 @@
 /** "New knowledge base": its name and who answers for it. All the rest has a usual value, and can be changed later. */
 import { useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { basePath } from '../address.ts'
+import type { SavedBase } from '../saved-base.ts'
+import { askedBase, firstWritten, idOf, settingsOf, type Written, type Wrong, writtenFrom, wrongIn } from '../settings.ts'
+import { giveTo } from '../taking-in.ts'
 import { noteWanted } from '../wanted-by.ts'
-import { askedBase, firstWritten, idOf, settingsOf, type Written, type Wrong, wrongIn } from '../settings.ts'
 import type { Base } from '../words.ts'
 import { Refused } from './Refused.tsx'
 import { AccessFields, ApprovalField, AsOneFields, NameFields, OwnerField, RuleFields, useChoices, WritersField, wrongText } from './SettingsFields.tsx'
+
+/** Out of a base that somebody has saved as a file. */
+const FROM_FILE = { path: 'knowledge-bases/from-file', load: async () => (await import('./ReadSaved.tsx')).ReadSaved }
 
 export interface NewBaseProps {
   area: AreaOfMe
@@ -34,6 +41,7 @@ export function NewBase({ area, bases, at, refresh }: NewBaseProps) {
   const [ownId, setOwnId] = useState<string | null>(asked?.id ?? null)
   const [wrong, setWrong] = useState<Wrong>({})
   const [round, setRound] = useState(0)
+  const [saved, setSaved] = useState<SavedBase | null>(null)
   const form = useRef<HTMLDivElement>(null)
   const focusOn = useFocusAfterDrawing()
   const id = ownId ?? idOf(written.title)
@@ -58,6 +66,7 @@ export function NewBase({ area, bases, at, refresh }: NewBaseProps) {
         setWritten(first())
         setOwnId(asked?.id ?? null)
         setWrong({})
+        setSaved(null)
         setRound(round + 1)
       }}
       isReady={() => {
@@ -74,12 +83,27 @@ export function NewBase({ area, bases, at, refresh }: NewBaseProps) {
       hasArrived={() => bases.some((base) => base.id === id && base.title === written.title.trim() && base.owner === written.owner)}
       said={() => t('bases.new.said')}
       onDone={() => {
+        if (saved) giveTo(area.id, id, saved)
         if (asked?.release && asked.id === id) noteWanted(area.id, id, asked.release)
         leadOn(basePath(area.id, id))
       }}
     >
       <div key={round} ref={form} className="space-y-4">
         {asked && <Notice>{t(asked.searchers.length > 0 ? 'bases.new.asked.for' : 'bases.new.asked', { id: asked.id, roles: new Intl.ListFormat(language).format(asked.searchers) })}</Notice>}
+        {saved ? (
+          <Notice>{t('bases.new.filled', { title: visible(saved.base.title) })}</Notice>
+        ) : (
+          <OpenPage
+            page={FROM_FILE} isQuiet
+            onRead={(one) => {
+              setSaved(one)
+              setWrong({})
+              setWritten({ ...written, ...writtenFrom(one.base) })
+              // packages know it by this name, also in the other area
+              if (asked === null && /^[a-z][a-z0-9-]{0,62}$/.test(one.base.id)) setOwnId(one.base.id)
+            }}
+          />
+        )}
         <NameFields {...fields} choices={NO_CHOICES} />
         <Rest area={area} id={id} isOpen={isOff} onId={setOwnId} {...fields} />
       </div>

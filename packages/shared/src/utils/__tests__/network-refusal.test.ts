@@ -8,6 +8,7 @@ import { fetchRegistryDocument } from '../../catalog/registry.ts'
 import { fetchLiveEntry } from '../../catalog/live.ts'
 import { gitErrorText } from '../../plugins/git.ts'
 import { fetchRawFile } from '../../skills/marketplace/github.ts'
+import { addressRuledOut } from '../../rule-sets/in-force.ts'
 import { networkProblemText, networkRefusalText, onClosedCloudPort, refusedByNetworkRules } from '../network-refusal.ts'
 
 const realFetch = globalThis.fetch
@@ -86,6 +87,7 @@ describe('refusedByNetworkRules', () => {
     expect(refusedByNetworkRules('logs: Proxy refused to open a tunnel: 403 Forbidden')).toBe(true)
     expect(refusedByNetworkRules('Proxy response (403) !== 200 when HTTP Tunneling')).toBe(true)
     expect(refusedByNetworkRules('403 x-nexgile-egress-reason: not_allowed')).toBe(true)
+    expect(refusedByNetworkRules(addressRuledOut('x.test', 443, { rules: { network: [] }, saidBy: { network: ['Careful'] } }))).toBe(true)
   })
 
   it("not the server's own answer, nor a proxy that is down", () => {

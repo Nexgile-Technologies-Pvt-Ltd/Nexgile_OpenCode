@@ -195,12 +195,12 @@ export async function placesOfQueries(tx: AreaTx, { runId, requestKey }: Pick<Re
   return last === undefined ? [] : last.isPart ? rows.filter(({ isPart }) => isPart).map(({ number }) => number) : [last.number]
 }
 
-/** The last word of each step about the sentences of its answer (SAF-5), as numbers of events, in their order. `before`: only what was written before this event. */
+/** The last word of each step about the sentences of its answer (SAF-5), and about the text of each of its actions, as numbers of events, in their order. `before`: only what was written before this event. */
 export async function placesOfSentences(tx: AreaTx, runId: string, { before = null }: { before?: number | null } = {}): Promise<number[]> {
   const rows = await sqlOf(tx)<{ number: number }>`
     select max(number) as number from run_events
     where area_id = ${tx.area} and run_id = ${runId} and type = 'sentences.checked' and (${before}::int is null or number < ${before})
-    group by details->>'step' order by 1`
+    group by details->>'step', details->'action'->>'requestKey' order by 1`
   return rows.map(({ number }) => number)
 }
 

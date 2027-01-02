@@ -308,7 +308,7 @@ export const TASK_TRIGGER_ROUTES = {
   }),
   'tasks.triggers.add': defineRoute({ id: 'tasks.triggers.add', method: 'POST', path: PATH, params: TaskParams, body: AddTaskTriggerBody, response: One, status: 201, idempotency: 'supported', ...write }),
   'tasks.triggers.update': defineRoute({ id: 'tasks.triggers.update', method: 'PATCH', path: `${PATH}/:triggerId`, params: TriggerParams, body: UpdateTaskTriggerBody, response: One, ...write, idempotency: 'supported' }),
-  'tasks.triggers.remove': defineRoute({ id: 'tasks.triggers.remove', method: 'DELETE', path: `${PATH}/:triggerId`, params: TriggerParams, response: z.strictObject({ deleted: z.literal(true) }), ...write }),
+  'tasks.triggers.remove': defineRoute({ id: 'tasks.triggers.remove', method: 'DELETE', path: `${PATH}/:triggerId`, params: TriggerParams, response: z.strictObject({ deleted: z.literal(true) }), ...write, idempotency: 'supported' }),
 } as const
 
 /** The filters of a trigger that are set, by the names of the catalogue. */

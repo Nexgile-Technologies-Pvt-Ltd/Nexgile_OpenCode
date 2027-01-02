@@ -25,6 +25,7 @@ export function severalAnswersKind(envOf: () => SeveralEnv): AgentJobKind {
   return {
     kind: SEVERAL_KIND,
     automatable: false,
+    writesNothing: true,
 
     async authorize(_tx, _actor, input) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'documentId', 'workItemIds', 'sources'])

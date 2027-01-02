@@ -1,5 +1,6 @@
 /** The frame around one command: reads its arguments, and prints what it gives back. */
 import { parseArgs } from 'node:util'
+import { closest } from '@nexgile/agent-spec/expr'
 import { written } from '@nexgile/agent-spec/signs'
 import type { Call, Command, Option, Result, Surroundings } from './command.ts'
 import { CommandError, EXIT, wrongUse, type ExitCode } from './exit.ts'
@@ -73,7 +74,8 @@ function readCall(command: Command, args: string[], typed: string): Call {
     const option = Object.hasOwn(known, token.name) ? known[token.name] : undefined
     if (!option) {
       const secret = /^(?:key|secret|password|token|access-key|private-key)$/.test(token.name)
-      throw wrongUse(`There is no option ${token.rawName}. ${secret ? 'A secret is never an argument, because others on this machine can see arguments: use a variable or a file. ' : ''}${see}`)
+      const meant = secret ? null : closest(token.name, Object.keys(known))
+      throw wrongUse(`There is no option ${token.rawName}. ${meant === null ? '' : `Did you mean --${meant}? `}${secret ? 'A secret is never an argument, because others on this machine can see arguments: use a variable or a file. ' : ''}${see}`)
     }
     if (!option.value) {
       if (token.value !== undefined) throw wrongUse(`--${token.name} is a switch and takes no value. ${see}`)

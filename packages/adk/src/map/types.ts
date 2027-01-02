@@ -5,7 +5,7 @@
  * silently means another entry than the day before: it stops to compile.
  */
 import { keyOf, type BusinessMap, type MapEntry } from '@nexgile/agent-ontology/entry'
-import { DataSchemaSchema, fieldNameProblem, isObjectLink, ObjectDataSchema, ObjectFieldSchema, whyNotInUse, type DataSchema, type Link, type ObjectData, type Tax, type Validity, type WrittenDay } from '@nexgile/agent-spec/schema'
+import { DataSchemaSchema, fieldNameProblem, isObjectLink, ObjectDataSchema, ObjectFieldSchema, whyNotInUse, type DataSchema, type KeptIn, type Link, type ObjectData, type Tax, type Validity, type WrittenDay } from '@nexgile/agent-spec/schema'
 
 export interface TypedPart {
   name: string
@@ -144,12 +144,14 @@ function linksOf(map: BusinessMap, day: string): MapTypes['links'] {
 }
 
 /** What a field is, in one line for a comment. Empty when its name and its type say it all. */
-export function aboutField(name: string, shape: DataSchema & { column?: string; written?: WrittenDay; tax?: Tax; unit?: string; unit_field?: string }, links: readonly string[] = []): string {
+export function aboutField(name: string, shape: DataSchema & { column?: string; written?: WrittenDay; tax?: Tax; kept_in?: KeptIn; unit?: string; unit_field?: string }, links: readonly string[] = []): string {
   const parts = [shape.title, shape.description]
   if (shape.type === 'string' && shape.currency) parts.push(`Money in ${shape.currency}.`)
   if (shape.type === 'string' && shape.currency_field) parts.push(`Money in the currency that ${shape.currency_field} names.`)
   if (shape.column !== undefined && shape.column !== name) parts.push(`In the source: ${shape.column}.`)
   if (shape.tax !== undefined) parts.push({ included: 'The tax is in it.', excluded: 'Without the tax.', alone: 'The tax alone.' }[shape.tax])
+  // a question has it in full, and a program reads what the source has
+  if (shape.kept_in !== undefined) parts.push(`The source keeps it in ${shape.kept_in === 'minor_units' ? 'the smallest coin of its currency' : shape.kept_in.replaceAll('_', ' ')}.`)
   if (shape.unit !== undefined) parts.push(`Counted in ${shape.unit}.`)
   if (shape.unit_field !== undefined) parts.push(`Counted in the unit that ${shape.unit_field} names.`)
   if (shape.written !== undefined) parts.push(`The source writes this day as ${shape.written === 'yyyymmdd' ? '20261104' : '2026-11-04'}.`)

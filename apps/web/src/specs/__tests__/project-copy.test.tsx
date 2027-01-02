@@ -112,6 +112,7 @@ describe('checkCopy', () => {
     expect(checkCopy(values({ parts: [] }))).toEqual([{ field: 'parts', key: 'specs.project.copy.partsRequired' }])
     expect(checkCopy(values({ name: '  ', key: '', parts: [] })).map(f => f.field)).toEqual(['name', 'key', 'parts'])
     expect(checkCopy(values({ key: '1AB' }))[0]).toEqual({ field: 'key', key: 'specs.project.errors.invalidKey' })
+    expect(checkCopy(values({ key: 'FB' }))[0]).toEqual({ field: 'key', key: 'specs.project.errors.keyOfFeedback', values: { key: 'FB' } })
     expect(checkCopy(values({ name: 'x'.repeat(PROJECT_NAME_MAX + 1) }))[0]?.key).toBe('specs.project.form.nameTooLong')
     expect(checkCopy(values({ description: 'bell\u0007' }))[0]?.field).toBe('description')
   })

@@ -99,6 +99,8 @@ export async function layoutProblems(page: Page, except = ''): Promise<LayoutPro
       if (style.wordBreak !== 'break-all') for (const match of text.matchAll(/[\p{L}]{3,}/gu)) {
         // Japanese and Chinese have no spaces, and a line may end behind nearly each of their signs
         if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(match[0])) continue
+        // a Korean page keeps its words whole (languages.css); one Korean word in an English sentence ends a line as the browser does it
+        if (/\p{Script=Hangul}/u.test(match[0]) && !document.documentElement.lang.startsWith('ko')) continue
         range.setStart(node, match.index); range.setEnd(node, match.index + match[0].length)
         const lines = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)))
         if (lines.size > 1 && style.hyphens !== 'auto') { say('broken word', `${match[0]} in ${text}`, parent); break }

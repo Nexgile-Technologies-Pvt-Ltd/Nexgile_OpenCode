@@ -209,6 +209,8 @@ internal static class Api
         knowledge_bases.measurement_file GET /api/v1/areas/{area}/knowledge-bases/{base}/measurements/{number}/file
         knowledge_bases.people GET /api/v1/areas/{area}/knowledge-bases/{base}/people
         knowledge_bases.search_of_run GET /api/v1/areas/{area}/runs/{run}/searches/{receipt}
+        knowledge_bases.whole GET /api/v1/areas/{area}/knowledge-bases/{base}/whole
+        knowledge_bases.whole_file GET /api/v1/areas/{area}/knowledge-bases/{base}/whole/file
         knowledge_facts.view GET /api/v1/areas/{area}/knowledge-bases/{base}/facts
         knowledge_facts.set_kinds PUT /api/v1/areas/{area}/knowledge-bases/{base}/facts/kinds
         knowledge_facts.read POST /api/v1/areas/{area}/knowledge-bases/{base}/facts/readings

@@ -58,6 +58,7 @@ import { en } from '../support/session-checks.ts'
 import { chooseMode, expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, test, testBefore, type SpecsTeam } from './support/specs-fixtures.ts'
+import { switchOffSystem } from './support/switched-off.ts'
 import { expectPanelOpen, openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -622,6 +623,44 @@ test.describe('agent drafting with runner containers', () => {
       expect(await pending(team, target.documents.requirements!)).toEqual([])
     } finally {
       never.open()
+    }
+  })
+
+  test('#2548: the system of the project is switched off while the agent writes: it ends by itself within seconds, says why, and nothing of it comes into the document; opened again, the next draft does', async ({ browser, specsTeam, scriptedModel }) => {
+    test.setTimeout(480_000)
+    const late = gate()
+    let asked = 0
+    const model = await scriptedModel(body => (jobAsked(body) ? { content: fenced(DRAFTED), ...(++asked === 1 && { holdUntil: late.promise }) } : undefined), { reply: 'ok' })
+    try {
+      const team = await specsTeam(browser, [])
+      await shareModels(team.org, model, { [model.model]: { inputPrice: 0, outputPrice: 1 } }, model.model)
+      const target = await editorSpec(team, {}, 'AZ')
+      const documentId = target.documents.requirements!
+      await seedDocument(team, documentId, BEFORE)
+      const page = team.owner.page
+      const draft = async () => {
+        await openDocument(page, team, target, 'requirements')
+        await runDocumentAction(page, 'agent.draft')
+        await expectPanelOpen(page, 'agent')
+        await panel(page).locator('[data-agent-submit]').click()
+      }
+      await draft()
+      await expect.poll(() => asked, { message: 'the agent asks the model', timeout: 240_000, intervals: [500] }).toBe(1)
+      const open = await switchOffSystem(team.orgId, target.project.id)
+      const jobs = async () => (await clientOf(team).call('specs.agentJobs.list', { params: { orgId: team.orgId, projectId: target.project.id }, query: { documentId } })).jobs
+      await expect.poll(async () => (await jobs())[0], { message: 'the job ends by itself', timeout: 20_000, intervals: [500] }).toMatchObject({ status: 'canceled', errorCode: 'project_read_only' })
+      await expect(panel(page)).toContainText(en('specs.agent.errors.projectReadOnly'))
+      await expectNoSeriousViolations(page)
+      late.open()
+      await page.reload()
+      await expect(editorContent(page)).toContainText('Requirements Document')
+      expect(await pending(team, documentId)).toEqual([])
+      await open()
+      await draft()
+      await expect(status(page)).toContainText(en('specs.agent.status.succeeded'), { timeout: 240_000 })
+      expect((await pending(team, documentId)).length).toBeGreaterThan(0)
+    } finally {
+      late.open()
     }
   })
 

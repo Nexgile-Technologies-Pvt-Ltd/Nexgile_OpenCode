@@ -28,6 +28,8 @@ export class CalculatingWorld {
   paper: CameAlong = { name: 'bills.csv', mediaType: 'text/csv', bytes: new Uint8Array() }
   /** What an order says in its note, and where its delivery was moved. */
   note = ''
+  /** What the system says beside the note of an order, such as when it was written. */
+  besideNote: JsonObject = {}
   readonly moved: JsonObject[] = []
   /** How people write to this area. */
   written: WrittenInArea = {}
@@ -58,6 +60,7 @@ export class CalculatingWorld {
     this.refunds.length = 0
     this.papers.length = 0
     this.note = ''
+    this.besideNote = {}
     this.moved.length = 0
     this.written = {}
     this.connect()
@@ -73,7 +76,7 @@ export class CalculatingWorld {
     this.w.outside.gateway = new Gateway({
       packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations,
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
-      saidAmounts, taken: new TakenFromTexts({ store, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), connectors: { of: async () => this.shop() }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
+      saidAmounts, taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), connectors: { of: async () => this.shop() }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
       filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), rights: new StoredRights({ store, clock }),
     })
   }
@@ -119,7 +122,7 @@ export class CalculatingWorld {
     return {
       kind: 'http',
       opens: ({ operation, input }) => (operation.path === '/papers' ? [String(input.paper)] : []),
-      read: async ({ operation, input }) => (operation.path === '/orders' ? done({ note: this.note }) : operation.path === '/papers' ? { ...done({ note: 'The bills of the year', paper: placeOfFile(0) }), files: [this.paper] } : String(operation.path).includes('refund') ? done({ status: 'booked' }) : done({ invoiceId: input.invoiceId ?? 'R-1', ...this.invoice })),
+      read: async ({ operation, input }) => (operation.path === '/orders' ? done({ note: this.note, ...this.besideNote }) : operation.path === '/papers' ? { ...done({ note: 'The bills of the year', paper: placeOfFile(0) }), files: [this.paper] } : String(operation.path).includes('refund') ? done({ status: 'booked' }) : done({ invoiceId: input.invoiceId ?? 'R-1', ...this.invoice })),
       write: async ({ operation, input, files }) => {
         if (operation.path === '/papers') {
           for (const file of files?.values() ?? []) this.papers.push({ name: file.name, type: file.mediaType, begin: Buffer.concat(await Array.fromAsync(file.read())).toString('latin1', 0, 4) })

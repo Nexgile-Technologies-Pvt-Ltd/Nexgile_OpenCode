@@ -17,7 +17,7 @@ import { renderedTemplateBytes, specTemplateType } from '@nexgile/spec-model/tem
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names'
 import type { SpecDocumentRow, SpecProjectKind, SpecProjectMemberRow, SpecProjectRepositoryRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import { AGENT_WORKSPACE_REPOSITORIES, PROGRAMME_LIMITS, PROJECT_REPOSITORIES_MAX, DEFAULT_APPROVAL_POLICY, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, PROGRAMME_LIMITS, PROJECT_REPOSITORIES_MAX, DEFAULT_APPROVAL_POLICY, DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT, SPEC_OWN_LETTERS, SPEC_PROJECT_KEY_PATTERN, isOwnLetters, type AgentReads } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { memberMay } from '../authz/own-roles.ts'
@@ -212,6 +212,12 @@ export function limitReached(ctx: SpecsContext, limit: SpecsLimitName, max: numb
 
 const keyTaken = (key: string) => new ApiError('key_taken', undefined, { details: { key } })
 const invalidKey = (key: string) => new ApiError('invalid_key', undefined, { details: { key: key.slice(0, 32) } })
+
+/** What a new key has to be, for a new project and for one that gets another. */
+function checkKey(key: string): void {
+  if (!PROJECT_KEY.test(key)) throw invalidKey(key)
+  if (isOwnLetters(key)) throw new ApiError('key_reserved', undefined, { details: { key, means: SPEC_OWN_LETTERS[key] } })
+}
 const lastOwner = () => new ApiError('last_owner')
 
 /** True for the deferred owner trigger's refusal (migration 0012). */
@@ -273,12 +279,12 @@ async function requireRoomFor(tx: OrgTx, ctx: SpecsContext, kind: MadeProjectKin
 }
 
 /**
- * Create a project; the actor becomes its owner. 422 `invalid_key`, 409 `key_taken`, 422 `limit_reached`.
+ * Create a project; the actor becomes its owner. 422 `invalid_key` and `key_reserved`, 409 `key_taken`, 422 `limit_reached`.
  * `builtinSkills: false` (SPJ-1's copy of a project's skills, which brings the old project's copies) skips the copies
  * of the built-in skills.
  */
 export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, input: CreateProjectInput, opts: { builtinSkills?: boolean } = {}): Promise<SpecProjectRow> {
-  if (!PROJECT_KEY.test(input.key)) throw invalidKey(input.key)
+  checkKey(input.key)
   // One project creation of the organisation at a time, so the count below is exact.
   await tx.named('specs.project.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.projects:${tx.orgId}`}, 0))`
   const kind = input.kind ?? 'project'
@@ -802,7 +808,7 @@ type ProjectField = 'name' | 'description' | 'visibility' | 'key' | 'speakerName
 
 /**
  * Change a project's name, description, visibility or key; fields equal to what is stored change nothing (and a
- * request that changes nothing records nothing). A key: 422 `invalid_key`, 409 `key_locked` once a work item of the
+ * request that changes nothing records nothing). A key: 422 `invalid_key` and `key_reserved`, 409 `key_locked` once a work item of the
  * project exists (its next item number moved past 1, SPC-10), 409 `key_taken`.
  */
 export async function updateProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: UpdateProjectInput): Promise<SpecProjectRow> {
@@ -815,7 +821,7 @@ export async function updateProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   const speakerNames = input.speakerNames !== undefined && input.speakerNames !== project.speakerNames ? (fields.push('speakerNames'), input.speakerNames) : project.speakerNames
   let key = project.key
   if (input.key !== undefined && input.key !== project.key) {
-    if (!PROJECT_KEY.test(input.key)) throw invalidKey(input.key)
+    checkKey(input.key)
     if (project.nextItemNumber > 1) throw new ApiError('key_locked')
     await freeKeyForProject(tx, input.key)
     const used = await tx.named('specs.project.key_used')`select 1 from spec_projects where org_id = ${tx.orgId} and key = ${input.key}`

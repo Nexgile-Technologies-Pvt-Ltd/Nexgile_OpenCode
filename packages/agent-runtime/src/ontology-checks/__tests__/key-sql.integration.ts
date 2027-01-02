@@ -1,8 +1,9 @@
 /** The key rules of the map in a PostgreSQL. The other systems: `mysql.container.ts` and so on, beside this file. */
 import { expect, test } from 'bun:test'
-import { keyIsNear } from '@nexgile/agent-ontology/questions'
+import { keyIsNear, signsOf } from '@nexgile/agent-ontology/questions'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
 import { SQL } from 'bun'
+import { databaseIn } from '../../connectors/sql/__tests__/in-alphabet.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 
 keySqlTests('postgresql', async () => {
@@ -10,6 +11,8 @@ keySqlTests('postgresql', async () => {
   const admin = new SQL(database.url, { max: 1 })
   return { url: database.url, schema: 'public', run: (statement) => admin.unsafe(statement), close: async () => { await admin.close(); await database.drop() } }
 })
+// as older systems are kept. The three have other letters behind those of the keyboard
+for (const name of ['LATIN1', 'WIN1252', 'LATIN2']) keySqlTests('postgresql', () => databaseIn(name), 500, { name, signs: signsOf(name)! })
 
 test('the cheap condition loses no row in a database that is not in UTF-8, where each sign has one byte', async () => {
   const database = await createTestDatabase({ migrate: false, report: false })

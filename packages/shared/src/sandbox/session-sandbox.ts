@@ -16,9 +16,8 @@ import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { ORG_PLUGINS_DIR } from '../plugins/paths.ts';
-import { hostAllowedByRules, rulesOfSession } from '../rule-sets/in-force.ts';
+import { addressRuledOut, hostAllowedByRules, type RulesInForce, rulesInForce } from '../rule-sets/in-force.ts';
 import { noteRefusedWork } from '../rule-sets/refused-work.ts';
-import type { HeldRules } from '../rule-sets/join.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxMount, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
 import { ANDROID_TOOLS_FOLDER, applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, phoneCommandEnv, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_PHONES_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
@@ -105,7 +104,7 @@ export function inboundFolderName(id: string): string {
 export interface SessionSandboxOptions {
   sessionId: string;
   /** CTL-6: the rules that say which hosts are reached, asked at each connection; false: none, for the runner's own Git. Default: those of the chat `sessionId`. */
-  rulesOf?: (() => HeldRules) | false;
+  rulesOf?: (() => RulesInForce) | false;
   /** LST-3: told of each host that these rules keep from the command. Default: those of the chat `sessionId` go to whoever listens in this process. */
   onRuledOut?: (host: string) => void;
   /** The session's folder (writable inside the sandbox). */
@@ -576,14 +575,15 @@ export class SessionSandbox {
    * The network policy in force right now (read on every connection). In forced mode a host the workspace's list
    * names only with ports is reached on those ports alone (`egressPortAllowed`, #474).
    */
-  private egressAllowed(host: string, port: number): boolean {
+  private egressAllowed(host: string, port: number): boolean | { note: string } {
     const settings = this.settings();
     // CTL-6: the rules of the chat narrow whatever the settings say
     const { rulesOf, sessionId, onRuledOut } = this.options;
-    if (rulesOf !== false && !hostAllowedByRules(rulesOf ? rulesOf() : rulesOfSession(sessionId), host, port)) {
+    const held = rulesOf === false ? null : rulesOf ? rulesOf() : rulesInForce(sessionId);
+    if (held && !hostAllowedByRules(held.rules, host, port)) {
       if (onRuledOut) onRuledOut(host);
       else if (!rulesOf) noteRefusedWork({ by: 'rules', what: 'network', sessionId, host });
-      return false;
+      return { note: addressRuledOut(host, port, held) };
     }
     if (!settings.enabled || settings.network === 'open') return true;
     if (settings.network === 'blocked') return false;

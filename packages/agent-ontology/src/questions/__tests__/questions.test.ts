@@ -4,7 +4,7 @@ import { parseDay, parseExpression, type Expr, writeDay } from '@nexgile/agent-s
 import { numberAtLastDays } from '@nexgile/agent-spec/asked'
 import { checkNumber, type Columns } from '@nexgile/agent-spec/meanings'
 import { table } from '../../from-sql/__tests__/memory-database.ts'
-import { beginOf, minuteInYear, shiftsOf, shiftsWithin, summersOf } from '../clock.ts'
+import { beginOf, minuteInYear, rulesOf, type Shift, shiftsApart, shiftsOf, shiftsWithin, summersOf } from '../clock.ts'
 import { exactOf, isAsWritten, minus, NotWritten, QUESTION_SQL, RowsWriter, written, writeNumber, writtenWith, type AskedRows, type Asking } from '../index.ts'
 
 const fields = {
@@ -207,6 +207,33 @@ describe('the clock of the company', () => {
       // a minute before each change, at it, and an hour later; and each time 50 days later, where nothing happens
       const times = shifts.flatMap(({ since }) => (since?.endsWith(':00') ? [-61, -1, 0, 1, 59, 60, 72_000].map((minutes) => later(since, minutes)) : []))
       expect([from, to, times.filter((time) => at(all, time) !== at(shifts, time))]).toEqual([from, to, []])
+    }
+  })
+  test('"the last Sunday of March" is one rule, and a year that somebody changed by itself stands alone', () => {
+    const newest = summersOf(shiftsOf({ from: 'UTC', to: 'Europe/London' }, '2027-03-31')).find((one) => 'others' in one)!
+    const [begins, ends] = ([0, 1] as const).map((edge) => rulesOf(newest.others[0]!.years.map(({ year, spans }) => ({ year, at: spans[0]![edge] })), 10_000))
+    expect(begins).toEqual({ rules: [{ first: 1981, last: 2036, latest: minuteInYear(3, 31, 1, 0), offset: 4 }, { first: 1972, last: 1980, latest: minuteInYear(3, 21, 2, 0), offset: 1 }], rest: [] })
+    // in 1995 the summer ended a week before its rule
+    expect(ends).toMatchObject({ rules: [{ first: 1996, last: 2036, latest: minuteInYear(10, 31, 0, 59) }, { first: 1981, last: 1994 }, { first: 1972, last: 1980 }], rest: [{ year: 1995, at: minuteInYear(10, 22, 0, 59) }] })
+    // a year in between without a summer is in none
+    const sundays = [2036, 2035, 2034, 2033, 2032, 2031, 2030, 2029, 2028].map((year) => ({ year, at: 3_310_100 - 10_000 * new Date(Date.UTC(year, 2, 31)).getUTCDay() }))
+    expect(rulesOf(sundays, 10_000)).toMatchObject({ rules: [{ first: 2028, last: 2036, latest: 3_310_100 }], rest: [] })
+    expect(rulesOf(sundays.filter(({ year }) => year !== 2030), 10_000)).toEqual({ rules: [], rest: sundays.filter(({ year }) => year !== 2030) })
+    // where the minutes are left out
+    expect(rulesOf(sundays.map(({ year, at }) => ({ year, at: Math.floor(at / 100) })), 100)).toMatchObject({ rules: [{ first: 2028, last: 2036, latest: 33_101 }], rest: [] })
+    expect(rulesOf([], 100)).toEqual({ rules: [], rest: [] })
+  })
+  test('each clock alone says the same as both together, at each change since 1916 and after the years that are known', () => {
+    const minutesAt = (shifts: readonly Shift[], time: string): number => { const one = shifts.find(({ since }) => since === null || time >= since)!; return one.months ? one.months[Number(time.slice(5, 7)) - 1]! : one.minutes }
+    for (const [from, to] of [['America/New_York', 'Europe/Berlin'], ['Europe/Berlin', 'Australia/Sydney'], ['Europe/London', 'America/New_York'], ['Europe/Lisbon', 'Europe/London'], ['Africa/Casablanca', 'Europe/London'], ['Africa/Cairo', 'America/St_Johns'], ['Europe/Amsterdam', 'Europe/Berlin']] as const) {
+      const all = shiftsOf({ from, to }, '2027-03-31')
+      const [company, database] = shiftsApart({ from, to }, '2027-03-31')
+      for (const { since } of all.slice(0, -1)) {
+        for (const minutes of [-121, -61, -1, 0, 1, 61, 121]) {
+          const time = new Date(Date.parse(`${since!.replace(' ', 'T')}Z`) + minutes * 60_000).toISOString().slice(0, 19).replace('T', ' ')
+          if (minutesAt(company, time) - minutesAt(database, time) !== minutesAt(all, time)) throw new Error(`${from}, ${to}: ${time} is ${minutesAt(company, time)} less ${minutesAt(database, time)}, and together ${minutesAt(all, time)}`)
+        }
+      }
     }
   })
   test('a midnight that somebody kept as a moment stays on its day, whenever and wherever it was', () => {

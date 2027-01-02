@@ -32,6 +32,12 @@ One JSON object a line, on the standard output:
 
 What is wrong in an area also stands on the page of its troubles in the Console, in words for its people ([runtime.md](runtime.md#what-an-operator-has-to-repair)). Your alerts can rest on both: [alerts.md](alerts.md), [telemetry.md](telemetry.md#charts-and-alerts).
 
+### When the log itself cannot be written
+
+No agent stands still for it. When the disk with the log is full, the Runtime says so once on the error output and goes on. What it would have written in the meantime is lost, and the record of the runs has everything all the same. As soon as there is room again, the log goes on by itself, and `log_lines_lost` says how many `lines` are missing `since` when.
+
+When the program that takes the log has ended, as after `… run | logger`, the Runtime goes on too. But nobody can give it a new one: start it again when you need the log. So let the system take the log that also starts the program, such as systemd, Docker or Kubernetes.
+
 ### From a number to the line
 
 Somebody says that it did not work. Ask for the number: it is on each page and in each message where something went wrong here, and one tap selects all of it.
@@ -84,6 +90,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `part_failed_to_start` | error | One `part` did not start, so the program ends | Look at `code`. Start it again when the reason is gone |
 | `part_failed_to_stop` | error | One `part` broke while the program was ending | Nothing. What it had in its hands goes on at the next start |
 | `part_did_not_stop` | warn | One `part` was not done when the time of the stop was over | Nothing. Comes it at each stop, then give the program more time ([runtime.md](runtime.md#the-stop)) |
+| `log_lines_lost` | warn | The log could not be written for some time: so many `lines` are missing, `since` when | See why its disk was full ([more](#when-the-log-itself-cannot-be-written)) |
 | `part_is_down` | warn | `/health/ready` has found that a `part` (`database`, `objects` or `engine`) does not answer | Repair that part. The runs wait and go on by themselves |
 | `part_is_full` | warn | The disk of the object store is full | Make room ([runtime.md](runtime.md#the-object-store)) |
 | `part_not_followed` | warn | A change of a switch or a setting was not carried out everywhere yet: `what` | Nothing |
@@ -285,6 +292,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `people.signal_failed` | warn | An answer of a person is written down, and the run could not be told yet | Nothing. It is told when the database is back |
 | `mail_design_not_used` | warn | The design for emails of your organization cannot be used: `why`. Emails go out in the plain one | [mail-designs.md](mail-designs.md) |
 | `person_requests_failed`, `person_request_failed`, `person_request_place_failed`, `person_request_find_failed` | warn | The search for the data of a person, or their deletion, did not go on at one place | Nothing. The page of the request says what is still open ([requests-of-people.md](requests-of-people.md)) |
+| `translation_not_recorded` | warn | Somebody asked for the texts of an approval or a question in their language, and the record could not note what they were shown. So they see no translation | Nothing. They press again. If it happens often, look at the [database](#the-database) |
 
 ## Chat programs and conversations
 

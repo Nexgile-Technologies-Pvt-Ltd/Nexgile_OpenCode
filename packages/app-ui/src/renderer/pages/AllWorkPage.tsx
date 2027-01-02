@@ -9,6 +9,7 @@ import { allWorkAtom, nextWaitingAskedAtom } from '@/atoms/all-work'
 import { AllWork, type AllWorkHost } from '@/components/all-work/AllWork'
 import { SignIn } from '@/components/chat-to-cloud/parts'
 import { Button } from '@/components/ui/button'
+import { startTypingAhead } from '@/components/app-shell/input/typed-ahead'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { peekAppHost } from '@/host'
 import { useFreshAllWork, useOpenWork } from '@/hooks/useAllWork'
@@ -27,7 +28,7 @@ export function AllWorkPage() {
   const { isOffered, isSignedOut, items, sources } = useAtomValue(allWorkAtom)
   const nextAsked = useAtomValue(nextWaitingAskedAtom)
   const { hotkey } = useActionLabel('work.next')
-  const { workspaces } = useAppShellContext()
+  const { onInputChange, workspaces } = useAppShellContext()
   const heading = useRef<HTMLHeadingElement>(null)
   const openWork = useOpenWork()
   useFreshAllWork()
@@ -67,12 +68,16 @@ export function AllWorkPage() {
   }, [isOffered])
   // The one line about the sign-in says it for all of them
   const shown = useMemo(() => (!isOffered ? STARTING : isSignedOut ? sources.filter(({ id }) => id === 'computer') : sources), [isOffered, isSignedOut, sources])
+  const newChat = () => {
+    startTypingAhead(t('chatInput.placeholder.describeTask'), onInputChange)
+    void navigate(routes.action.newSession())
+  }
   return (
     <div className="h-full overflow-y-auto" data-all-work-area="">
       <div className="mx-auto w-full max-w-[100rem] px-6 pt-10 pb-8">
         <AllWork
           items={items} sources={shown} hasComputer host={host} heading={heading} headingLook="text-title font-semibold" nextAsked={nextAsked} nextHotkey={hotkey}
-          start={<Button variant="secondary" onClick={() => navigate(routes.action.newSession())} data-new-chat="">{t('allWork.newChat')}</Button>}
+          start={<Button variant="secondary" onClick={newChat} data-new-chat="">{t('allWork.newChat')}</Button>}
           notice={isSignedOut && (
             <div role="status" className="rounded-lg border border-border bg-raised px-3 py-2 text-label" data-testid="all-work-sign-in">
               <p>{t('allWork.signIn.about')}</p>
