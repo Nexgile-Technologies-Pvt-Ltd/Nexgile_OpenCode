@@ -243,6 +243,8 @@ export function setupHost(options: HostSetup = {}) {
     crash,
     windowConfirm: () => true,
     pickFiles: async () => null,
+    // Without waiting for the connection to come back (reads-again.test.ts has that)
+    readPatienceMs: 0,
     ...options.deps,
   })
   return { host, api: host.api, client, env, page, logged }

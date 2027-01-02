@@ -1,6 +1,6 @@
 /** A model asks about tables (DAT-5): what the gateway lets through, whose rows come back, and what the record says. On a real PostgreSQL. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
+import { askableOf, checkQuestion, rowsFor, workOnLines } from '@nexgile/agent-spec/asked'
 import { QUESTION_ATTACKS } from '@nexgile/agent-spec/testing'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import type { ActionResult } from '../../contracts/index.ts'
@@ -16,9 +16,10 @@ afterAll(() => w?.drop(), 60_000)
 function byHand(person: string, query: string): Array<Array<string | null>> | null {
   const { objects } = w.package
   const roles = ROLES[person]!
-  const found = checkQuestion(query, askableOf(w.package, [...FIGURE_TABLES], FIGURES_TODAY, roles), { today: FIGURES_TODAY, limit: 1000 })
+  const found = checkQuestion(query, askableOf(w.package, [...FIGURE_TABLES], FIGURES_TODAY, roles), { today: FIGURES_TODAY, limit: 1000, overLines: 1000 })
   if (!found.ok) return null
-  return answerOf(found.question, (id): AnswerTable => ({ fields: objects[id]!.fields, rows: w.rows[id as FigureTable], zone: objects[id]!.questions!.time_zone ?? 'UTC', seen: rowsFor(objects[id]!, roles)!.where }), { today: FIGURES_TODAY, person: { id: person, email: `${person}@acme.test` } })
+  const lines = answerOf(found.question, (id): AnswerTable => ({ fields: objects[id]!.fields, rows: w.rows[id as FigureTable], zone: objects[id]!.questions!.time_zone ?? 'UTC', seen: rowsFor(objects[id]!, roles)!.where }), { today: FIGURES_TODAY, person: { id: person, email: `${person}@acme.test` } })
+  return found.question.over ? workOnLines(found.question, lines.slice(0, found.question.limit), lines.length > found.question.limit).rows : lines
 }
 const rowsOf = (result: ActionResult) => (result as unknown as { output: { rows: Array<Array<string | null>> } }).output.rows
 const sorted = (lines: unknown[]) => lines.map((line) => JSON.stringify(line)).sort()
@@ -153,6 +154,32 @@ describe('what is not in use today', () => {
       expect(await w.linesOf('olivia', 'select count(*) from order o join customer c on o.customer = c.customer_no')).toMatch(/^bad_query: .*No link of the map brings/)
     })
   })
+})
+
+test('a business year goes by the word of the map that says when it begins, as long as this word holds (#2215)', async () => {
+  const whole = w.package
+  const word = { id: 'fiscal-year', title: 'Fiscal year', description: 'The twelve months by which we count.', business_year: { begins_in: 10, called_after: 'end' }, state: 'approved', source: { kind: 'person', ref: 'The head of finance' }, owner: 'role:finance-head', valid: { from: '2027-01-01', until: null } } as const
+  const has = async (own: object, work: () => Promise<void>) => {
+    w.package = { ...whole, words: { ...whole.words, 'fiscal-year': { ...word, ...own } as never } }
+    w.restart()
+    try { await work() } finally { w.package = whole; w.restart() }
+  }
+  const turnover = (words: string) => `select region, turnover from order where during('${words}') group by region`
+  // the days of the calendar that it stands for, by whoever knows them
+  const asCalendar = async (days: string) => sorted((await w.linesOf('olivia', turnover(days))) as unknown[])
+  const [ended, soFar] = [await asCalendar('2025-10 to 2026-09'), await asCalendar('2026-10 to 2027-09')]
+  expect([ended.length > 3, ended.join() === soFar.join()]).toEqual([true, false])
+  await has({}, async () => {
+    expect(sorted((await w.linesOf('olivia', turnover('last business year'))) as unknown[])).toEqual(ended)
+    expect(sorted((await w.linesOf('olivia', turnover('business year 2027'))) as unknown[])).toEqual(soFar)
+    const { scope } = await w.ask('olivia', turnover('FY26'))
+    const { sql } = (await w.asked(scope))[0]!
+    // from the first of October to the end of September, where the company is
+    expect(sql).toContain(`(t0."ord_ts" >= timestamptz '2025-09-30 22:00:00+00' and t0."ord_ts" < timestamptz '2026-09-30 22:00:00+00')`)
+  })
+  const NOBODY = /^bad_query: .*The map does not say when the business year of the company begins, so nobody knows these days\. Ask the person/
+  expect(await w.linesOf('olivia', turnover('last business year'))).toMatch(NOBODY)
+  for (const own of [{ state: 'draft' }, { valid: { from: '2027-01-01', until: '2027-05-31' } }]) await has(own, async () => { expect([own, await w.linesOf('olivia', turnover('last business year'))]).toEqual([own, expect.stringMatching(NOBODY)]) })
 })
 
 test('"last month" goes by the clock of the table: on the night after 29 February it is March in Berlin and still February in New York', async () => {

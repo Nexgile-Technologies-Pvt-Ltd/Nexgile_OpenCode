@@ -6,6 +6,7 @@ import { useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Camera, FolderGit2, Map as MapIcon, Plus, Sparkles, type LucideIcon } from 'lucide-react'
 import type { DesignMap, SpecProjectDetail } from '@nexgile/platform-client'
+import { photoEndings } from '../../host/files/photos'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
@@ -18,7 +19,7 @@ import { WaitingLinks } from './FromCode'
 
 const PAPER_FLAGS = ['specs.agent_chat', 'specs.agent_writes', 'specs.agent_chat_attachments'] as const
 /** What the agent can look at. */
-const PHOTO_TYPES = 'image/png,image/jpeg,image/webp,image/gif'
+const PHOTO_TYPES = `image/png,image/jpeg,image/webp,image/gif${photoEndings()}`
 
 export interface EmptyMapProps {
   at: { orgSlug: string; projectKey: string }

@@ -95,7 +95,7 @@ export function ValueField({ id, field, value, onChange, disabled, isWrong = fal
           onBlur={() => { if (understood(field, value) !== value) onChange(understood(field, value)) }} className={`${FIELD} h-9 w-full`}
         />
       )}
-      {isWrong && <p id={`${id}-wrong`} className="text-label-sm text-destructive wrap-anywhere">{whyNotTyped(field, value) ?? t(`studio.tests.wrong.${['integer', 'decimal', 'date'].includes(field.type) ? field.type : 'value'}`)}</p>}
+      {isWrong && <p id={`${id}-wrong`} className="text-label-sm text-destructive wrap-anywhere">{whyNotTyped(field, value) ?? t(`studio.tests.wrong.${field.type === 'number' ? 'decimal' : ['integer', 'decimal', 'date'].includes(field.type) ? field.type : 'value'}`)}</p>}
     </div>
   )
 }

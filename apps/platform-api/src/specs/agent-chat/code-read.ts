@@ -11,6 +11,7 @@ import type { OrgTx } from '@nexgile/db'
 import { CODE_NOT_WHOLE_MAX, CODE_RELEASES_OPENED_MAX, CODE_REPOSITORIES_OPENED_MAX, type AgentChatCitation, type AgentChatCodeNotWhole, type AgentChatCodeRead, type AgentChatCodeSearch, type AgentChatOpenedRelease, type AgentChatOpenedRepository } from '@nexgile/platform-client'
 import { openingStep, type KeptReading } from '../../code-index/reading.ts'
 import { codeReadOf, notifyAnswer } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** A repository as the answer lists it. */
 export function openedRepository(repo: { id: string; fullName: string }, reading: Pick<KeptReading, 'state' | 'percent' | 'error'>): AgentChatOpenedRepository {
@@ -155,7 +156,7 @@ export async function finalCodeRead(tx: OrgTx, messageId: string, streamed: Agen
     join workspace_repositories wr on wr.workspace_id = m.workspace_id and wr.org_id = m.org_id and wr.reading
     join repositories r on r.id = wr.repository_id and r.org_id = wr.org_id
     where m.id = ${messageId} and m.org_id = ${tx.orgId} and lower(r.full_name) in ${tx.sql([...commits.keys()])}
-    order by lower(r.full_name), r.id`
+    order by ${nameOrder(tx, tx.fragment`r.full_name`)}, r.id`
   return rows.reduce((out, r) => {
     const known = out.opened.find((o) => o.id === r.id)
     return known?.state === 'open' ? out : withOpened(out, openedRepository(r, { state: 'open', percent: null, error: null }))

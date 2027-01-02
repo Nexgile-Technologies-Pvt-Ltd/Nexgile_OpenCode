@@ -81,6 +81,10 @@ export function besideOf({ question, tables, isOpen }: ToBeside): { question: Ch
       const key = 'key' in column.from ? question.keys[column.from.key] : undefined
       const field = key && (key.kind === 'field' || (key.kind === 'part' && key.part === 'day')) && key.field.startsWith(`${as}.`) ? key.field.slice(as.length + 1) : null
       if (field === null || !Object.hasOwn(thing.shared, field)) return []
+      // what the answer shows of it can be its last four letters, and those say the same as nobody
+      const from = thing.from[field]!
+      const its = thing.parts.find(({ name }) => name === from.part)!.table
+      if (!isOpen(its.id, [columnIn(its.fields[from.field], from.field)])) return []
       const own = table.fields[field]!
       const held = heldIn(own, zoneOf(thing.parts, thing.from[field]!.part))
       // a time of which the answer has the day alone

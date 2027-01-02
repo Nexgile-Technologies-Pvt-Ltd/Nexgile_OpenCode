@@ -812,6 +812,19 @@ describe('who approved how many in which time', () => {
     m.w.clock.now += 900_000
     await m.approve(id, `object/fast-${L.fastApprovals + 2}`)
     expect((await people())[0]!.fast.length).toBe(1)
+
+    // an organisation that shows nobody what single people do: everybody reads the sum and themselves
+    const read = async (who: typeof admin) => StudioMapReviewers.parse((await m.w.call(who, 'GET', m.url(id, '/reviewers'))).body)
+    const show = async (shown: boolean) => expect((await m.w.call(owner, 'PUT', `/api/v1/orgs/${m.c.orgA.id}/studio/builders/people`, { shown })).status).toBe(200)
+    const all = { people: 2, approved: L.fastApprovals + 4, rejected: 2, changed: expect.any(Number), fast: 1 }
+    expect(await read(m.c.members.A.viewer)).toMatchObject({ shown: true, all, people: [{}, {}] })
+    await show(false)
+    try {
+      expect(await read(m.c.members.A.viewer)).toMatchObject({ shown: false, all, people: [] })
+      expect(await read(admin)).toMatchObject({ shown: false, all, people: [{ person: { id: admin.userId }, approved: L.fastApprovals + 3, fast: [{}] }] })
+    } finally {
+      await show(true)
+    }
   })
 })
 

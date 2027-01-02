@@ -5,7 +5,7 @@
 import { idFrom, type Command, type NewStep } from '@nexgile/agent-spec/edit'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { GROUP_OF_PART, type GroupsOn } from '@nexgile/agent-spec/new-parts'
-import { filePath, isScriptLanguage, PACKAGE_PARTS, PART_NAMES, partOfPath, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
+import { filePath, isScriptLanguage, PACKAGE_PARTS, PART_NAMES, partOfPath, templateFileName, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
 import { newFile } from '@nexgile/agent-spec/starters'
 import { dateTimeFormat } from '../../format'
 import { serverNow } from '../../server-clock'
@@ -39,9 +39,9 @@ export const partsListed = (files: PackageFiles, on: GroupsOn): PartName[] => LI
 /** Whether a skill may get a file of its own: as above, a project that has one goes on with it. */
 export const takesSkillFiles = (files: PackageFiles, on: GroupsOn): boolean => isOffered('skillFiles', on) || idsOf(files, 'skillFiles').length > 0
 
-/** The name of a template from the name of its file: "Claim letter.DOCX" becomes "claim-letter.docx". */
+/** The name of a template from the name of its file: "Claim letter.DOCX" and "Claim letter.dotx" become "claim-letter.docx". */
 export function templateName(file: string, taken: ReadonlySet<string> = new Set()): string {
-  const [, stem = file, ending = ''] = /^(.*?)(\.[^.]*)?$/s.exec(file)!
+  const [, stem = file, ending = ''] = /^(.*?)(\.[^.]*)?$/s.exec(templateFileName(file))!
   const end = ending.toLowerCase()
   return `${idFrom(stem, 'template', new Set([...taken].filter((name) => name.endsWith(end)).map((name) => name.slice(0, name.length - end.length))))}${end}`
 }

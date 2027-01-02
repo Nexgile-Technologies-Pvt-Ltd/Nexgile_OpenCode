@@ -7,6 +7,7 @@
  */
 import type { Message, Tool } from '@earendil-works/pi-ai'
 import { carriedOver, type Change, type Idea, isOfWords, REPAIRED_KINDS } from '@nexgile/agent-ontology/repairs'
+import { tellingWords } from '@nexgile/agent-spec/writing'
 import { throughOutage } from '@nexgile/db'
 import { type CompanyMapKey, DATA_LIMITS, MAP_WRONG_CAUSES, type MapWrongCause } from '@nexgile/platform-client'
 import { acrossText, mapText } from '@nexgile/shared/databases'
@@ -101,7 +102,6 @@ const ABOUT = [
 ].join('\n')
 
 const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const wordsIn = (of: string): string[] => of.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []
 
 /** What the model says it changes, as far as it is one. */
 function changesIn(given: unknown): Change[] | null {
@@ -199,8 +199,8 @@ export async function lookWithModel(look: Look, byProgram: ReadonlyArray<{ idea:
   const lineOf = (key: string): string => { const one = entries.get(key)!; return `${key}: ${titleOf(one.content)}${typeof one.content.description === 'string' ? `. ${one.content.description.slice(0, 120)}` : ''}` }
   const inRoom = (texts: readonly string[], room: number): string => { let left = room; return texts.filter((one) => (left -= one.length) >= 0).join('\n\n') }
   const isOne = (kind: string): boolean => (REPAIRED_KINDS as readonly string[]).includes(kind)
-  const wanted = new Set(wordsIn(`${wrong.question} ${voice.said ?? ''}`))
-  const near = (key: string): number => wordsIn(lineOf(key)).filter((word) => wanted.has(word)).length
+  const wanted = new Set(tellingWords(`${wrong.question} ${voice.said ?? ''}`))
+  const near = (key: string): number => tellingWords(lineOf(key)).filter((word) => wanted.has(word)).length
   const index = [...entries.keys()].filter((key) => isOne(entries.get(key)!.kind)).map((key) => ({ key, n: near(key) })).toSorted((a, b) => b.n - a.n).slice(0, INDEX_LINES).map(({ key }) => lineOf(key))
 
   const told = await env.db.withOrg(asker.orgId, (tx) => toldOfMap(env, tx, asking, { words: wrong.question }), { name: 'map_wrong.told' })
@@ -292,8 +292,8 @@ export async function lookWithModel(look: Look, byProgram: ReadonlyArray<{ idea:
       return inRoom(names.map((one) => textOf(one) ?? `${one.slice(0, 200)}: there is no such entry.`), ENTRY_ROOM) || 'Give names, each as kind/id.'
     }
     if (tool === 'find_entries') {
-      const asked = new Set(wordsIn(typeof args.words === 'string' ? args.words : ''))
-      const found = [...entries.keys()].map((key) => ({ key, n: wordsIn(lineOf(key)).filter((word) => asked.has(word) || [...asked].some((one) => one.length > 3 && word.startsWith(one))).length })).filter(({ n }) => n > 0).toSorted((a, b) => b.n - a.n).slice(0, 30)
+      const asked = new Set(tellingWords(typeof args.words === 'string' ? args.words : ''))
+      const found = [...entries.keys()].map((key) => ({ key, n: tellingWords(lineOf(key)).filter((word) => asked.has(word) || [...asked].some((one) => one.length > 3 && word.startsWith(one))).length })).filter(({ n }) => n > 0).toSorted((a, b) => b.n - a.n).slice(0, 30)
       return found.map(({ key }) => lineOf(key)).join('\n') || 'Nothing in the map says that.'
     }
     if (tool === 'count') {

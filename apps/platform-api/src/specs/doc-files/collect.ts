@@ -279,6 +279,7 @@ async function collectParts(env: CollectEnv, orgId: string, userId: string, proj
       words: fileWords(t),
       appendices,
       ...(request.onePage ? { isOnePage: true, paper: request.onePage } : {}),
+      ...(await inOrg((tx) => hasAiWords(tx, [...inFile])) ? { hasAiWords: true } : {}),
     },
     items,
     template: null,
@@ -289,6 +290,21 @@ async function collectParts(env: CollectEnv, orgId: string, userId: string, proj
 
 /** What a part of a file is called: a spec, or a document of the project itself. */
 const titleOf = (part: CombinedPart): string => (part.spec ? part.spec.title : combinedTitle(part.documents[0]))
+
+const AGENTS = '{agent,automation,mcp}'
+/**
+ * Whether an agent wrote words of one of these: itself, in a run that began by itself, or as the program of a developer over MCP. Who changes a word
+ * afterwards does not make the others their own.
+ */
+async function hasAiWords(tx: OrgTx, documentIds: readonly string[]): Promise<boolean> {
+  const ids = `{${documentIds.join(',')}}`
+  // a version gathers who changed the text since the one before; the last changes are in no version yet, and then in no list (`authors.ts`)
+  const [row] = await tx.named('specs.document_files.ai_words')<{ has: boolean }>`
+    select exists (select 1 from spec_document_versions v where v.org_id = ${tx.orgId} and v.document_id = any(${ids}::uuid[]) and v.sources && ${AGENTS}::text[])
+      or exists (select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.id = any(${ids}::uuid[]) and (d.sources_since_version && ${AGENTS}::text[] or exists (
+        select 1 from spec_document_updates u where u.org_id = d.org_id and u.document_id = d.id and u.id > d.authors_upto_update_id and u.source = 'server' and u.source_ref ->> 'kind' = any(${AGENTS}::text[])))) as has`
+  return row!.has
+}
 
 // ── a document ──────────────────────────────────────────────────────────────
 

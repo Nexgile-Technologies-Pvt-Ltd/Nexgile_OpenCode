@@ -28,6 +28,7 @@ import {
   type WorkItemPhase,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { registerOnMemberRemoved } from '../../modules/orgs/hooks.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { HAS_LEFT } from '../guests/former.ts'
@@ -159,6 +160,7 @@ export async function createView(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
 
 /** Change a view the person may edit (the route found it and checked `canEdit` and the right to share). */
 export async function updateView(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, view: SavedViewRow, body: Omit<UpdateSavedViewBody, 'query' | 'layout'> & { query?: WorkItemViewQuery; layout?: ViewLayout }): Promise<SavedViewRow> {
+  refuseOverwriting<NonNullable<UpdateSavedViewBody['was']>>({ name: view.name, query: view.query, layout: view.layout }, { name: body.name, query: body.query, layout: body.layout }, body.was)
   const sharing = body.shared !== undefined && body.shared !== view.shared
   if (sharing && view.projectId === null) throw invalid('body.shared', 'a view of "My work" cannot be shared')
   if (sharing && body.shared) {

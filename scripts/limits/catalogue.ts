@@ -303,6 +303,7 @@ import { CODE_RELEASE_LIMITS } from '../../packages/protocol/src/code-releases.t
 import { DESCRIBE_CHAPTERS_MAX, DESCRIBE_CHAPTERS_TEXT_CHARS } from '../../packages/shared/src/specs/describe-chapters.ts'
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
 import { agentLimitBounds } from '../../apps/platform-api/src/agent-limits/limits.ts'
+import { ATTACHED_TO_PDF_MAX_BYTES } from '../../apps/platform-api/src/knowledge/attached-files.ts'
 import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts'
 import { REVIEW_MAX_FINDINGS } from '../../packages/spec-model/src/agent-jobs-review.ts'
 import { REVIEW_LIMITS } from '../../apps/platform-api/src/review/env.ts'
@@ -1236,7 +1237,7 @@ function routeArea(routes: readonly RouteLimits[]): LimitArea {
       limits.push({
         what,
         key: rule.callers ? `${KEY_NAMES[rule.key]}, ${CALLER_NAMES[rule.callers]}` : KEY_NAMES[rule.key],
-        limit: num(rule.limit),
+        limit: rule.eachAddress ? `${num(rule.limit)}, and ${num(rule.eachAddress)} of each IP address that do not count` : num(rule.limit),
         window: duration(rule.windowSeconds),
         over: r.countedBy === 'gateway' ? `${RATE_LIMITED}, before the upgrade` : RATE_LIMITED,
         owner: owned(r.id),
@@ -1247,7 +1248,8 @@ function routeArea(routes: readonly RouteLimits[]): LimitArea {
     title: 'Every route',
     intro:
       'The rules each route declares (PLT-13; the binder refuses a route without one). Counted in a sliding window per ' +
-      'key; a person signed in through an API token is counted as that person. The WebSocket route is counted by the ' +
+      'key; a person signed in through an API token is counted as that person. What is refused for a rule of one address or ' +
+      'person does not count for an organisation or for all callers together. The WebSocket route is counted by the ' +
       'gateway before the upgrade. In development and test only, `PLATFORM_RATE_LIMIT_FACTOR` multiplies these limits ' +
       'and the next table\'s (the local stack sets 100 for the end-to-end suites).',
     limits,
@@ -2427,8 +2429,9 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Groups of similar knowledge files on a page', key: 'request', limit: num(KNOWLEDGE_COPY_GROUPS_MAX), window: '—', over: 'the page says how many there are; the others follow once these are decided', owner: 'REG-2' },
     { what: 'Similar knowledge files a decision names, and a group shows', key: 'request', limit: num(KNOWLEDGE_COPY_FILES_MAX), window: '—', over: '400 `validation_failed`; a longer group says how much of it is shown', owner: 'REG-2' },
     { what: 'Text compared of each of two similar files', key: 'request', limit: `${num(KNOWLEDGE_COMPARE_MAX_CHARS)} characters`, window: '—', over: 'the text after them is not compared, and the page says so', owner: 'REG-2' },
-    { what: 'Files attached to a saved email that become knowledge files', key: 'email', limit: num(KNOWLEDGE_ATTACHMENTS_MAX), window: '—', over: 'the others stay in the email, whose note `attachments_left_out` counts them', owner: 'DRD-11' },
-    { what: 'Emails attached to an email, one inside the other', key: 'email', limit: num(KNOWLEDGE_ATTACHMENTS_DEPTH), window: '—', over: 'what is attached to the last one stays in it, counted in its note', owner: 'DRD-11' },
+    { what: 'Files attached to a saved email or a PDF that become knowledge files', key: 'file', limit: num(KNOWLEDGE_ATTACHMENTS_MAX), window: '—', over: 'the others stay in it, and its note `attachments_left_out` counts them', owner: 'DRD-11' },
+    { what: 'Files of one PDF that become knowledge files, unpacked', key: 'file', limit: bytesInWords(ATTACHED_TO_PDF_MAX_BYTES), window: '—', over: 'the same; a smaller one after them still becomes a file', owner: '#2215' },
+    { what: 'Emails and PDFs attached to one another, one inside the other', key: 'file', limit: num(KNOWLEDGE_ATTACHMENTS_DEPTH), window: '—', over: 'what is attached to the last one stays in it, counted in its note', owner: 'DRD-11' },
     { what: 'Pictures of a knowledge file that people and the agent can describe', key: 'file', limit: num(KNOWLEDGE_PICTURES_MAX), window: '—', over: 'the pictures after them are counted in the file\'s note, without a mark in its text', owner: 'DRD-8' },
     { what: 'Pictures one Describe the drawings looks at', key: 'agent job', limit: num(DESCRIBE_DRAWINGS_MAX_PICTURES), window: '—', over: 'the others wait for the next time someone presses the button', owner: 'DRD-8' },
     {

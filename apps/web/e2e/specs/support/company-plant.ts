@@ -99,8 +99,11 @@ export class Plant<At extends Started, Ask extends { do: string }> {
   }
   close(): void {
     for (const program of this.programs) program.kill('SIGKILL')
-    this.system?.kill('SIGKILL')
+    if (this.system) this.end(this.system)
     rmSync(this.folder, { recursive: true, force: true })
+  }
+  protected end(system: ChildProcess): void {
+    system.kill('SIGKILL')
   }
 }
 

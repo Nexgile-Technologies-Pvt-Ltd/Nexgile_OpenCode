@@ -290,7 +290,7 @@ describe('the file for a spreadsheet', () => {
     expect(await r.list()).toMatchObject({ isCut: true, all: STUDIO_AGENTS_LIMITS.looked })
     const file = await r.call(r.viewer, 'GET', '/csv')
     expect([file.status, file.text.split('\r\n').length]).toEqual([200, STUDIO_AGENTS_LIMITS.looked + 2])
-    expect(file.headers.get('content-disposition')).toContain('-not-all.csv')
+    expect(file.headers.get('content-disposition')).toMatch(/''[a-z0-9-]+-agents-\d{4}-\d\d-\d\d-not-all\.csv$/)
   })
 })
 

@@ -14,12 +14,20 @@ import { needsOfEntries, type EntryNeed } from './needs.ts'
 import { isOfPartners, type PairCount, partnersFell } from './partners.ts'
 import { withQuery } from './query.ts'
 import type { Finding, KeyCount, KnownTable, Watched } from './store.ts'
+import { type CountedWords, isOfWords, type WordsToCount, wordsGone, wordsToCount } from './words.ts'
 
 /** So long an entry stays in use while somebody is asked whether it is still right: nobody knows what a type means that the company made itself. */
 export const ASK_FOR_MS = 7 * DAY
 
 /** Without the names that could be the new ones: everybody who may see the entry reads this, and a table that Cowork keeps to itself can be among them. */
-export const reasonOf = (changes: readonly Pick<SourceChange, 'fact'>[]): string => [...new Set(changes.map(({ fact }) => fact))].join(' ').slice(0, L.note)
+export function reasonOf(changes: readonly Pick<SourceChange, 'fact'>[]): string {
+  const facts = [...new Set(changes.map(({ fact }) => fact))]
+  // whole sentences: half of one says nothing, and nobody could say it in another language (`SAYS` of packages/shared/src/databases/point-words.ts)
+  const more = (left: number): string => (left === 0 ? '' : ` And ${left} more like that.`)
+  let [kept, length] = [0, -1]
+  while (kept < facts.length && length + 1 + facts[kept]!.length + more(facts.length - kept - 1).length <= L.note) length += 1 + facts[kept++]!.length
+  return kept === 0 ? (facts[0] ?? '').slice(0, L.note) : `${facts.slice(0, kept).join(' ')}${more(facts.length - kept)}`
+}
 
 /** An entry with the text that counts, or that counted until it was stopped. */
 export interface WatchedText {
@@ -43,7 +51,7 @@ export interface SourceLook {
   /** When a table of the list was seen first. Undefined: it is not in it. */
   since(table: TableName): number | undefined
   /** How many keys found a partner when somebody counted last, by the names of the entries. */
-  counts: ReadonlyMap<string, Pick<KeyCount, 'digest' | 'pairs' | 'countedAt'>>
+  counts: ReadonlyMap<string, Pick<KeyCount, 'digest' | 'pairs' | 'countedAt'> & Partial<Pick<KeyCount, 'words'>>>
 }
 
 export interface Judged extends Watched {
@@ -91,7 +99,7 @@ function withKeys(needs: readonly EntryNeed[], texts: readonly WatchedText[], so
  * Judges all entries of a source together, because a number needs the columns that its object names. Entries that somebody stopped by hand are left out: what a person decided is no matter of a
  * program. `around`: entries of other sources that numbers over a thing need to be read. `unread`: entries whose form nobody knows any more.
  */
-export function judge(texts: readonly WatchedText[], watched: readonly Watched[], sources: readonly string[], look: SourceLook, around: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }> = []): { judged: Judged[]; unread: string[] } {
+export function judge(texts: readonly WatchedText[], watched: readonly Watched[], sources: readonly string[], look: SourceLook, around: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }> = []): { judged: Judged[]; unread: string[]; words: Map<string, WordsToCount[]> } {
   const known = new Map(watched.map((one) => [rowName(one.key, one.source), one]))
   const byName = new Map(texts.map((text) => [nameOf(text.key), text]))
   const answersOf = new Map<string, Renamed[]>()
@@ -100,20 +108,31 @@ export function judge(texts: readonly WatchedText[], watched: readonly Watched[]
   const contents = new Map(texts.map(({ key, content }) => [nameOf(key), withAnswers(content, answersOf.get(nameOf(key)) ?? [], look.now.engine)]))
   const answered = answersOf.size === 0 ? null : new Map(needsOfEntries(texts.map(({ key }) => ({ kind: key.kind, content: contents.get(nameOf(key))! })), sources, around).needs.map((one) => [rowName(one.key, one.source), one]))
 
+  const words = wordsNow(texts, look)
+
   const judged = withKeys(asWritten.needs, texts, sources, look).flatMap((own): Judged[] => {
     const text = byName.get(nameOf(own.key))!
     const row = known.get(rowName(own.key, own.source)) ?? null
     if (text.state === 'outdated' && !row?.finding) return []
-    const first = judgeOne(text, own, row, look)
+    const first = judgeOne(text, own, row, look, words)
     const needed = answered?.get(rowName(own.key, own.source))
     // the source is as it was, whatever somebody said about a new name meanwhile
     if (!needed || first.finding === null || first.finding.state === 'back') return [{ ...first, content: text.content, ...(first.finding?.state === 'back' && { same: [] }) }]
-    return [{ ...judgeOne(text, needed, row, look), content: contents.get(nameOf(own.key))! }]
+    return [{ ...judgeOne(text, needed, row, look, words), content: contents.get(nameOf(own.key))! }]
   })
-  return { judged, unread: asWritten.unread }
+  const isJudged = new Set(judged.map(({ key, source }) => rowName(key, source)))
+  const chosen = asWritten.needs.flatMap(({ key, source, need }) => (isJudged.has(rowName(key, source)) ? need.tables.flatMap((table) => table.words ?? []) : []))
+  return { judged, unread: asWritten.unread, words: wordsToCount(chosen) }
 }
 
-function judgeOne(text: WatchedText, { key, source, need: asWritten, statement }: EntryNeed, row: Watched | null, look: SourceLook): Omit<Judged, 'content'> {
+/** What was counted last of the objects that say today what they said then, by their ids. */
+type WordsNow = ReadonlyMap<string, { found: readonly CountedWords[]; at: Date | null }>
+const wordsNow = (texts: readonly WatchedText[], { counts }: Pick<SourceLook, 'counts'>): WordsNow => new Map(texts.flatMap(({ key, digest }) => {
+  const count = key.kind === 'object' ? counts.get(nameOf(key)) : undefined
+  return count?.words?.found && count.words.of === digest ? [[key.id, { found: count.words.found, at: count.countedAt }] as const] : []
+}))
+
+function judgeOne(text: WatchedText, { key, source, need: asWritten, statement }: EntryNeed, row: Watched | null, look: SourceLook, words: WordsNow): Omit<Judged, 'content'> {
   const { now, readAt, lookedAt, prints, since } = look
   const isStopped = text.state === 'outdated'
   // somebody approved it after the change was seen: then it is right as it is, and only what is missing says otherwise
@@ -122,15 +141,19 @@ function judgeOne(text: WatchedText, { key, source, need: asWritten, statement }
   const before: SourceBefore | null = row?.rightAt ? { engine: now.engine, tables, wasThere: (table) => (since(table) ?? Infinity) <= row.rightAt!.getTime(), ...(isKnown && { isPast: true }), names: row.names } : null
   const need = withQuery(asWritten, statement, before, now)
   const said = isKnown ? [] : row?.right ?? []
-  const { changes: fell, shares } = partnersFell(pairsOf(text, look).filter((pair) => pair.source === source), row?.shares ?? null, {
-    digest: text.digest, earlier: row?.finding?.changes ?? [], isRight: (place) => isKnown || said.some((one) => one.place === place),
-  })
+  const than = { digest: text.digest, earlier: row?.finding?.changes ?? [], isRight: (place: string) => isKnown || said.some((one) => one.place === place) }
+  const { changes: fewer, shares: partners } = partnersFell(pairsOf(text, look).filter((pair) => pair.source === source), row?.shares ?? null, than)
+  const chosen = asWritten.tables.flatMap((table) => table.words ?? [])
+  const gone = chosen.length === 0 ? null : wordsGone(chosen, new Map([...words].map(([id, { found }]) => [id, found])), row?.shares ?? null, than)
+  const shares = gone === null || (Object.keys(gone.words).length === 0 && partners === null) ? partners : { ...(partners?.digest === text.digest ? partners : { digest: text.digest, of: {} }), words: gone.words }
+  const fell = [...fewer, ...(gone?.changes ?? [])]
   // the share that somebody called right is the one that later ones are held against, so nothing of it is left to remember
-  const right = said.filter((one) => !isOfPartners(one))
+  const right = said.filter((one) => !isOfPartners(one) && !isOfWords(one))
   const changes = [...sourceChanges(need, before, now, text.title).filter(({ place, is, isWhole }) => isWhole || is === null || !right.some((one) => one.place === place && one.is === is)), ...fell]
   const earlier = row?.finding && !isKnown ? { ...row.finding, state: row.finding.state === 'back' ? ('stopped' as const) : row.finding.state, digest: row.digest } : null
   // the time to answer runs from the night in which the keys were counted. What a list says that was read before that night is not said of a later moment
-  const countedAt = fell.length > 0 && fell.length === changes.length ? look.counts.get(nameOf(key))?.countedAt : null
+  const counted = [look.counts.get(nameOf(key))?.countedAt, ...chosen.map(({ object }) => words.get(object)?.at)].flatMap((one) => (one ? [one.getTime()] : []))
+  const countedAt = fell.length > 0 && fell.length === changes.length && counted.length > 0 ? new Date(Math.max(...counted)) : null
   const at = countedAt && countedAt > readAt ? countedAt : readAt
   const decision = decide(changes, earlier, { at, digest: text.digest, askForMs: ASK_FOR_MS })
   const base = { key, source, text, digest: text.digest, needs: [...new Set(tablesFor(need, now).map(placeKey))], right, same: isKnown ? [] : row?.same ?? [], names: row?.names ?? [], found: (row?.found ?? []).filter(({ fit }) => isThere(fit, now)), told: row?.told ?? null, shares }

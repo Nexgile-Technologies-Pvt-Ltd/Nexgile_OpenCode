@@ -54,6 +54,7 @@ export function NewCustomAgentDialog({
   const openAgentFile = onOpenFileExternal ?? onOpenFile
   const [scope, setScope] = React.useState<'workspace' | 'user'>('workspace')
   const [name, setName] = React.useState('')
+  const fieldId = React.useId()
   const [id, setId] = React.useState('')
   const [idEdited, setIdEdited] = React.useState(false)
   const [description, setDescription] = React.useState('')
@@ -154,9 +155,10 @@ export function NewCustomAgentDialog({
               placeholder="code-reviewer"
               aria-label={t('agents.new.id')}
               aria-invalid={!!idProblem || undefined}
+              aria-describedby={idProblem ? `${fieldId}-problem` : undefined}
               className="font-mono text-mono-ui"
             />
-            {idProblem && <span className="text-destructive">{idProblem}</span>}
+            {idProblem && <span id={`${fieldId}-problem`} className="text-destructive">{idProblem}</span>}
             {!idProblem && effectiveId && <span className="text-tertiary">{t('agents.new.idHelp', { id: effectiveId })}</span>}
           </label>
           <label className="flex flex-col gap-1 text-label-sm text-secondary">

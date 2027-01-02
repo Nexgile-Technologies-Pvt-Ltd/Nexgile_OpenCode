@@ -20,7 +20,8 @@ stops working on the next request.
 ### Registration flood
 
 More than 5,000 registrations were tried within a day (`oauth_registrations_total{result=~"created|rate_limited"}`):
-the daily limit of everyone together is reached, and every new app is refused with 429 until the day's window passes
+the daily limit of everyone together is reached, and every new app is refused with 429 until the day's window passes,
+except the first 20 a day of each address
 (log `oauth_registration_flood`). Apps that already registered keep working. The likely causes: someone scripting
 registrations (each needs nothing but an HTTP request), or a client with a bug that registers again on every start
 instead of keeping its client id (many registrations with the same `client_name` and `software_id`).

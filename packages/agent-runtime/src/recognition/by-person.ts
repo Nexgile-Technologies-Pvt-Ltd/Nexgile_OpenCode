@@ -5,7 +5,7 @@
  */
 import type { Clock, JsonObject, RunEvent } from '../contracts/index.ts'
 import { addAreaEvent, readCaseKey, type RuntimeKeys, type StoredRunRecord } from '../record/index.ts'
-import { type AreaTx, getRelease, getRun, holdBaseOfFile, wantPagesAgain } from '../store/index.ts'
+import { type AreaTx, getRelease, getRun, holdBaseOfFile, holdRun, wantPagesAgain } from '../store/index.ts'
 import { keyToRead, type Owner } from './owner.ts'
 
 export interface ToldParts {
@@ -43,7 +43,8 @@ export async function heldFor(tx: AreaTx, { keys, record, clock }: ToldParts, ow
     }
   }
   const { areaId, runId, caseId } = owner
-  const run = await getRun(tx, runId)
+  // the run before its pages, as whoever reads them (`page-pieces.ts`) and whoever deletes the values of a run
+  const run = (await holdRun(tx, runId)) && (await getRun(tx, runId))
   const release = run && (await getRelease(tx, run.releaseId))
   if (!release) return null
   return {

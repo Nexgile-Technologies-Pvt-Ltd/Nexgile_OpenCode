@@ -7,14 +7,14 @@
  * 2. Its pipeline ends: ten jobs, three failed, one of them allowed to. The card names the two that count and shows the part of a log
  *    around the failure, without the password that the job printed.
  * 3. The thread is told by itself, with the last lines of the logs. It asks for the rest with the tool `failed_checks`, repairs, pushes,
- *    and the next pipeline is green. Before that it ran no test itself.
+ *    and the next pipeline is green. Before that it ran no test itself. The description of the merge request says both, then.
  * 4. A connection that may not read logs: the card names the permission that is missing, and the thread goes on without.
  */
 import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expect, test } from './support/fixtures.ts'
-import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
+import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabMergeRequests, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
 import { pictures } from './support/pictures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, landingPush, lastToolCallName, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
@@ -158,6 +158,8 @@ test.describe('why a check failed, on GitLab @gitlab', () => {
       expect(answers[0]!.length).toBeLessThanOrEqual(12_000)
       for (const text of [...told, ...answers]) expect(text).not.toContain(password)
       expect(commands.filter(c => /npm|vitest|tsc|test /.test(c))).toEqual([])
+      await expect.poll(async () => (await fakeGitlabMergeRequests(fakeGitlabToken())).find(mr => mr.iid === iid)?.description, { timeout: 90_000, message: 'its description says the repair, too' })
+        .toBe(`Added ${file} and pushed.\n\nRepaired the price and pushed.\n\nOpened by Nexgile OpenCode from the thread "${title}".`)
 
       await gitlabCommand('pipeline', { project: FAKE_GITLAB_PROJECT, iid, jobs: [...passed(8), { name: 'unit', stage: 'test' }, { name: 'types', stage: 'test' }] })
       await expect(card.getByTestId('pr-card-status')).toContainText(en('threads.pr.checks.passing'), { timeout: 150_000 })

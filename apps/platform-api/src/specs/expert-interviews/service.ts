@@ -88,7 +88,7 @@ const CONFLICTS = {
 } as const
 const conflict = (reason: keyof typeof CONFLICTS) => new ApiError('conflict', CONFLICTS[reason], { details: { reason } })
 
-type Verb = 'started' | 'sent' | 'stopped' | 'answered' | 'passed_on' | 'decided' | 'done'
+type Verb = 'started' | 'sent' | 'stopped' | 'answered' | 'passed_on' | 'decided' | 'left' | 'done'
 const event = (tx: OrgTx, env: ExpertInterviewsEnv, interview: Pick<InterviewRow, 'id' | 'projectId'>, actor: SpecsChangeActor | null, verb: Verb, data: { questions?: number; answer?: string } = {}) =>
   recordSpecsEvent(tx, env.events, {
     projectId: interview.projectId,
@@ -369,8 +369,10 @@ export async function placeStatement(env: ExpertInterviewsEnv, asked: Asked, int
       const question = (await questionsOf(tx, [interviewId])).find((q) => q.id === statement?.questionId)
       if (!statement || !question) throw new ApiError('not_found')
       if (statement.state !== 'confirmed' || statement.problem === null) throw conflict('state')
-      if (body.leave) await writeOutcome(tx, statement, { problem: 'left' }, null, now())
-      else if (body.documentId) {
+      if (body.leave) {
+        await writeOutcome(tx, statement, { problem: 'left' }, null, now())
+        await event(tx, env, interview, actor, 'left')
+      } else if (body.documentId) {
         if (statement.what !== 'new') throw invalid('body.documentId', 'is only for a new rule')
         if ((await syncFeatureRules(tx, body.documentId, now()))?.projectId !== projectId) throw invalid('body.documentId', 'must be a feature of this project')
       }

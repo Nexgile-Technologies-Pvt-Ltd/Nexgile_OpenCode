@@ -29,6 +29,7 @@ export { addressesOf, kindOf, outsideOf, personAt, standsOf, type Waiting } from
 export { outsideLink } from './outside/outbox.ts'
 export { OutsideRules, type OutsideAllowed, type RuleResult } from './outside/rules.ts'
 export { PostgresQuestions } from './questions.ts'
+export { endedRole } from './roles-over.ts'
 export { asPutOff, latestOf } from './later.ts'
 export { INBOX_REFUSALS, LONGEST_REASON, type InboxRefusal, type Refused, whyNotTaken } from './refusals.ts'
 export { EFFECT_WORDS, filesShown, shownText, type AskedBack } from './shown.ts'
@@ -38,4 +39,4 @@ export { heldFor, type HeldAsked, STOPPED_WORKER, takeBack } from './taken-back.
 export { PLAYED_WITH_NAME, type PlayedPerson, playedPerson, roleOfPlayed, TESTER_ROLE, TESTERS, VISITORS_ROLE } from './testers.ts'
 export { dueNow, nextStep, planAskedLate, planHandedOver, planOf, stepDue, stepsOf, type DueStep, type Plan } from './times.ts'
 export type { ApprovalSubject, SubjectPart } from './types.ts'
-export { mayDecide, namesOf, personIn, whoOf, type Asked, type MayDecide, type MayNot, type PersonNow } from './who.ts'
+export { mayDecide, namesOf, ownNamesOf, personIn, whoOf, type Asked, type MayDecide, type MayNot, type PersonNow } from './who.ts'

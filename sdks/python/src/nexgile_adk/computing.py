@@ -29,7 +29,7 @@ from typing import Literal
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.errors import WrongPackage
-from nexgile_adk.part import Duration, Part, Role, Used, Value, duration_text, json_of, maybe_duration, written
+from nexgile_adk.part import AnswerClock, Duration, Part, Role, Used, Value, duration_text, json_of, maybe_duration, written
 from nexgile_adk.resources import Connection
 
 __all__ = ["Asked", "Browser", "Checks", "Repository", "Workbench", "asked", "browser", "checks", "repository", "workbench"]
@@ -70,13 +70,19 @@ class Asked:
     value: Mapping[str, Json]
 
 
-def asked(by: Role, deadline: Duration, *, stand_in: Role | None = None, give_up: Duration | None = None) -> Asked:
+def asked(
+    by: Role, deadline: Duration, *, stand_in: Role | None = None, give_up: Duration | None = None, clock: AnswerClock | None = None
+) -> Asked:
     """Who sees the page and says yes, each time before a step ``computer`` sends, buys, deletes or accepts something.
 
     After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails. At a `workbench` they say yes to a package that is
     not named, and can take the workbench over. After ``give_up`` the agent goes on without the package.
+
+    ``clock`` says which part of the time counts for them: all of it, or only ``"working_days"`` or ``"working_hours"`` of the area.
     """
-    return Asked(written(to=by, deadline=duration_text(deadline), stand_in=stand_in, give_up=maybe_duration(give_up)))
+    return Asked(
+        written(to=by, deadline=duration_text(deadline, clock), stand_in=stand_in, give_up=maybe_duration(give_up, clock), clock=clock)
+    )
 
 
 @dataclass(frozen=True, slots=True)

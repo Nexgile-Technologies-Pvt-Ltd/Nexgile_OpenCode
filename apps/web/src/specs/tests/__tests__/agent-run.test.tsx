@@ -256,9 +256,9 @@ describe("the agent's progress", () => {
   const keyOf = (id: string) => (id === ID(102) ? 'TC-2' : null)
   test('queued, running a case, between cases, finished', () => {
     expect(agentRunSentence(agentRun({ status: 'queued', done: 0, currentExecutionId: null }), keyOf, former)).toEqual({ key: 'specs.tests.agent.status.queued', values: { count: 3 } })
-    expect(agentRunSentence(agentRun(), keyOf, former)).toEqual({ key: 'specs.tests.agent.status.running', values: { key: 'TC-2', n: 2, total: 3 } })
+    expect(agentRunSentence(agentRun(), keyOf, former)).toEqual({ key: 'specs.tests.agent.status.running', values: { key: 'TC-2', n: '2', total: 3 } })
     // the case is not on the page (another filter or page): its number only
-    expect(agentRunSentence(agentRun({ currentExecutionId: ID(103), done: 2 }), keyOf, former)).toEqual({ key: 'specs.tests.agent.status.runningCase', values: { n: 3, total: 3 } })
+    expect(agentRunSentence(agentRun({ currentExecutionId: ID(103), done: 2 }), keyOf, former)).toEqual({ key: 'specs.tests.agent.status.runningCase', values: { n: '3', total: 3 } })
     expect(agentRunSentence(agentRun({ currentExecutionId: null }), keyOf, former)).toEqual({ key: 'specs.tests.agent.status.between', values: { done: 1, total: 3 } })
     expect(agentRunSentence(agentRun({ status: 'finished', done: 3, currentExecutionId: null }), keyOf, former)).toEqual({ key: 'specs.tests.agent.status.finished', values: { count: 3 } })
     expect(en('specs.tests.agent.status.finished', { count: 1 })).toBe('The agent ran 1 case.')

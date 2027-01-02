@@ -27,6 +27,17 @@ describe('what a model is told', () => {
     expect(all.text).toContain('- turnover (in EUR): Turnover. What customers pay for their orders, without tax. An order that was cancelled does not count. Also called sales, revenue. It is sum(net_amount) of the rows with state != "cancelled", by order_day.')
     expect(all.text).toContain("- complaint JOIN order ON complaint.about_no = order.order_no: several rows of complaint for one of order, where complaint.about is 'order'")
   })
+  test('what the map says of a code in the question, the column that names the rows first, and nothing of other words', () => {
+    const order = FIGURES.objects.order!
+    const objects = { ...FIGURES.objects, order: { ...order, fields: { ...order.fields, channel: { type: 'string', agents_may: ['show'], description: 'Such as W-20 or M-7.' }, [order.key[0]!]: { ...order.fields[order.key[0]!]!, description: '8 digits. 00000020 is the order W-20.' } } } } as Record<string, BusinessObject>
+    const askable = askableOf({ ...FIGURES, objects }, TABLES, TODAY)
+    const says = (question: string): string[] => tellTables(askable, [question]).text.split('\n\n').filter((part) => part.startsWith('What the map says of a code')).flatMap((part) => part.split('\n').slice(1))
+    expect(says('How many pieces of w-20 did we sell?').map((line) => line.replace(/ \(.*?\)/, ''))).toEqual(['- "w-20": order.order_no: 8 digits. 00000020 is the order W-20.', '- "w-20": order.channel: Such as W-20 or M-7.'])
+    for (const question of ['How many pieces did we sell?', 'Of W-2, W-200, AW-20 and 20', 'digits of an order', '']) expect([question, says(question)]).toEqual([question, []])
+    const from = performance.now()
+    says('a.b-'.repeat(20_000))
+    expect(performance.now() - from).toBeLessThan(500)
+  })
   test('no column that nobody may touch, no name of the database, and no rule about rows', () => {
     for (const hidden of ['bank_account', 'sales_person', 'iban', 'rep_mail', 'trade.orders', 'net_amt', 'role:', 'person.email']) expect(all.text).not.toContain(hidden)
   })
@@ -89,7 +100,9 @@ describe('what a model is told', () => {
       "SELECT order_no FROM order WHERE during(shipped_day, 'last month') AND NOT contains(order_no, 'X') AND region IN ('DE') AND net_amount BETWEEN 1 AND 2 AND shipped_day IS NOT NULL AND starts_with(order_no, 'A') AND order_no LIKE 'A%'",
       "SELECT CASE WHEN net_amount > 100 THEN 'large' ELSE 'small' END AS size, count(*), avg(net_amount), min(net_amount), max(net_amount), count(DISTINCT customer), round(sum(net_amount), 0) FROM order GROUP BY 1",
       'SELECT year(order_day), quarter(order_day), month(order_day), weekday(order_day), turnover FROM order GROUP BY 1, 2, 3, 4',
-    ]) { const found = checkQuestion(query, ASKABLE, { today: TODAY, limit: 100 }); expect([query, found.ok ? [] : found.problems]).toEqual([query, []]) }
+      "SELECT date_trunc('month', order_day) AS month, turnover, 100 * turnover / sum(turnover) OVER () AS share, sum(turnover) OVER (ORDER BY month) AS so_far FROM order GROUP BY 1",
+      "SELECT avg(turnover) FROM (SELECT date_trunc('month', order_day) AS month, turnover FROM order GROUP BY 1)", 'SELECT median(net_amount) FROM order',
+    ]) { const found = checkQuestion(query, ASKABLE, { today: TODAY, limit: 100, overLines: 100 }); expect([query, found.ok ? [] : found.problems]).toEqual([query, []]) }
     expect(QUERY_RULES.length).toBeLessThan(4_000)
   })
 })

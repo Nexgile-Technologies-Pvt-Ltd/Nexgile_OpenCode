@@ -279,10 +279,11 @@ describe('who changed what', () => {
     await areaEvent('role.given', '2027-01-04T00:00:00Z', { person: 'max', role: 'operator', reason: 'New here' }, by)
     await areaEvent('key.revoked', '2027-01-04T10:00:00Z', { id: 'k-1' }, { kind: 'access_key', id: 'k-1' })
     await areaEvent('role.taken', '2027-01-04T11:00:00Z', { person: 'nobody-knows', role: 'operator' }, { kind: 'person', id: 'nobody-knows' })
+    await areaEvent('person.away', '2027-01-04T10:30:00Z', { person: 'max' }, by)
     await areaEvent('stop.set', '2027-01-04T11:30:00Z')
     await areaEvent('role.taken', '2027-01-05T00:00:00Z', { person: 'max', role: 'operator' }, by)
-    expect((await listed(['role.given', 'role.taken', 'key.revoked'])).map(({ type, actor, actorName, aboutName, details }) => [type, actor.kind, actorName, aboutName, details.reason ?? null])).toEqual([
-      ['role.taken', 'person', null, null, null], ['key.revoked', 'access_key', 'Nightly import', 'Nightly import', null], ['role.given', 'person', 'Ada Okoro', 'Max Bauer', 'New here'],
+    expect((await listed(['role.given', 'role.taken', 'key.revoked', 'person.away'])).map(({ type, actor, actorName, aboutName, details }) => [type, actor.kind, actorName, aboutName, details.reason ?? null])).toEqual([
+      ['role.taken', 'person', null, null, null], ['person.away', 'person', 'Ada Okoro', 'Max Bauer', null], ['key.revoked', 'access_key', 'Nightly import', 'Nightly import', null], ['role.given', 'person', 'Ada Okoro', 'Max Bauer', 'New here'],
     ])
     expect(await inArea((tx) => listAreaChanges(tx, THE_4TH, { types: ['role.given'] }), 'sales')).toEqual([])
     expect(await listed([])).toEqual([])

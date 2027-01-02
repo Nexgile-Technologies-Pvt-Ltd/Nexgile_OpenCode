@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { objectOfTable } from '@nexgile/agent-ontology/from-table'
-import type { DataConnection } from '@nexgile/platform-client'
+import type { CompanyMapEntry, DataConnection } from '@nexgile/platform-client'
 import { type AcrossWorld, acrossWorld } from './across-world.ts'
 import { untidy } from './untidy-world.ts'
 
@@ -50,7 +50,13 @@ afterAll(async () => { await a?.close() }, 60_000)
 /** `120.50` and `120.5` are one number. */
 const plain = (value: unknown): string | null => (value === null || value === undefined ? null : /^-?\d+\.\d+$/.test(String(value)) ? String(value).replace(/\.?0+$/, '') : String(value))
 const shopSays = async (sql: string): Promise<Array<Array<string | null>>> => (await a.crmShop.admin.query({ text: sql, rowMode: 'array' })).rows.map((row: unknown[]) => row.map(plain))
+/** The orders here end in April, their last "until" is in August, and an answer over their days says so. These tests are about the other notes (that one: until.integration.ts). */
+const isOfEnd = (note: string): boolean => /^The newest "(?:made_\w+|until)" of the rows of "Order" is 2026-0[48]-\d\d[ ,]/.test(note)
 async function answerTo(question: string): Promise<{ rows: Array<Array<string | null>>; notes: string[] }> {
+  const { notes, rows } = await allOf(question)
+  return { rows, notes: notes.filter((note) => !isOfEnd(note)) }
+}
+async function allOf(question: string): Promise<{ rows: Array<Array<string | null>>; notes: string[] }> {
   const { question: asked, answer } = await a.ask(question)
   if (!answer) throw new Error(`${question}\n${asked.message}`)
   return { rows: answer.rows.map((row) => row.map(plain)), notes: answer.notes }
@@ -66,7 +72,7 @@ describe('the list of the tables', () => {
   test('a type that the company made is what the type below it holds, and its name stays where it holds words of its own', async () => {
     const types = new Map(((await tableOf('crm', 'order')).columns as Row[]).map(({ name, type }) => [name, type]))
     expect([types.get('net'), types.get('state'), types.get('Order No')]).toEqual(['numeric(12,2)', 'character varying(20)', 'character(10)'])
-    expect(types.get('kind')).toBe('grown.order_kind')
+    expect(types.get('kind')).toBe(`enum('web', 'shop', 'It''s a gift')`)
     expect(types.get('mail')).toMatch(/^(?:public\.)?citext$/)
   })
 })
@@ -142,6 +148,8 @@ describe('times without a zone', () => {
   test('are taken as UTC as long as nobody said more, and the answer says so', async () => {
     const answer = await answerTo(MADE)
     expect(answer).toEqual({ rows: await byClock(`(made_at at time zone 'UTC' at time zone 'Europe/Berlin')`), notes: [NOTE] })
+    // both stand there: up to when the orders go, and by which clock
+    expect((await allOf(MADE)).notes).toEqual([expect.stringMatching(/^The newest "made_at" of the rows of "Order" is 2026-04-0\d /), NOTE])
     expect((await answerTo(`select count(*) from shop_order where made_at >= '2026-04-01'`)).notes).toEqual([NOTE])
     // over two sources, and where its minutes are held against a time that has a zone
     expect((await answerTo(`select carrier, count(*) from "order" where made_at < '2026-04-01' group by carrier`)).notes).toEqual([NOTE])
@@ -157,7 +165,10 @@ describe('times without a zone', () => {
     const tables = await tableOf('crm', 'order')
     const after = await zone('Europe/Berlin')
     expect([after.state, after.settings?.time_zone, after.version]).toEqual(['ready', 'Europe/Berlin', before.version + 1])
-    expect(await tableOf('crm', 'order')).toEqual(tables)
+    // only what said that nobody had named a clock is gone
+    const { unsaidClock, ...known } = tables
+    expect(unsaidClock).toEqual(['made_at'])
+    expect(await tableOf('crm', 'order')).toEqual(known)
     // the clock of the database is that of the company, so a month is what the database calls one
     expect(await answerTo(MADE)).toEqual({ rows: await byClock('made_at'), notes: [] })
     expect(await answerTo(`select count(*) from shop_order where made_at >= '2026-04-01'`)).toEqual({ rows: await shopSays(`select count(*) from grown."order" where made_at >= '2026-04-01'`), notes: [] })
@@ -178,5 +189,25 @@ describe('times without a zone', () => {
     const { sign_in: _, ...rest } = settings as Record<string, string | number>
     const { error } = await a.x.call(a.x.P.admin, 'PATCH', `/api/v1/orgs/${a.x.A}/data-connections/${a.crm.id}`, { expectedVersion: version, place: { way: 'password', settings: { ...rest, time_zone: 'Berlin' }, relaySystemId: null } }, 400)
     expect(error.details).toEqual([expect.objectContaining({ path: 'body.place.settings.time_zone' })])
+  })
+})
+
+// the last ones here: they change what the database can hold
+describe('the company needs one more state', () => {
+  const kinds = async () => (await a.map(a.editor, 'GET', '/entries/object/shop-order')) as unknown as CompanyMapEntry
+  const readAgain = async () => { a.x.w.clock.now += 60_000; await a.x.call(a.x.P.admin, 'POST', `${a.x.at(a.crm.id)}/check`, {}, 202); await a.x.work() }
+
+  test('whoever asks for it gets its rows, and the page of the entry says that it does not name it', async () => {
+    await a.crmShop.admin.query(`alter type grown.order_kind add value 'phone'; alter type grown.order_kind add value 'it''s "new"'`)
+    await a.crmShop.admin.query(`insert into grown."order" ("Order No", kind, state, net) values ('Z-999', 'phone', 'open', 5)`)
+    await readAgain()
+    expect((await tableOf('crm', 'order')).columns.find(({ name }: Row) => name === 'kind').type).toBe(`enum('web', 'shop', 'It''s a gift', 'phone', 'it''s "new"')`)
+    expect(await answerTo(`select count(*) from shop_order where kind = 'phone'`)).toEqual({ rows: [['1']], notes: [] })
+    expect((await answerTo(`select kind, count(*) from shop_order group by kind order by 1`)).rows).toEqual(await shopSays(`select kind::text, count(*) from grown."order" group by 1 order by 1`))
+    await expect(answerTo(`select count(*) from shop_order where kind = 'fax'`)).rejects.toThrow(`It has web, shop, It's a gift, phone`)
+    const { open, content, counts } = await kinds()
+    expect(open.filter(({ code }) => code === 'new_words')).toEqual([expect.objectContaining({ kind: 'warning', risk: 'low', text: expect.stringContaining(`"phone" and "it's "new""`) })])
+    // nobody has changed what somebody approved
+    expect([counts, (content.fields as Row).kind.enum]).toEqual([true, ['web', 'shop', `It's a gift`]])
   })
 })

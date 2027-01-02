@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { focusLater, tellElsewhere, useShown, useStillAt, type TakeFocus } from '../meanwhile'
 import type { DecisionsHandle } from './Decisions'
+import { entryName } from './entry-name'
 import type { EntrySnapshot, EntryStore } from './entry-store'
 import type { MapDecide, MapEntry, MapItem, MapKey } from './map-entry'
 import type { MapStore } from './map-store'
@@ -132,7 +133,7 @@ export function useReview<Entry extends MapEntry>({ list, one, openKey, hasPage,
     if (!decided) return false
     const { entry } = decided
     const isWaiting = body.decision === 'approve' && entry.state !== 'approved'
-    say({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${body.decision}`, { title: entry.title.trim() || entry.id }), key: { kind: entry.kind, id: entry.id } })
+    say({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${body.decision}`, { title: entryName(entry) }), key: { kind: entry.kind, id: entry.id } })
     const goesOn = !stays && GOES_ON.has(body.decision) && !staysAfter?.(body.decision)
     if (goesOn) await goOn(entry, focus)
     took(entry, decided.version, isWaiting)
@@ -147,13 +148,13 @@ export function useReview<Entry extends MapEntry>({ list, one, openKey, hasPage,
     if (!stays) move(focus)
     const changed = await send(entry, { decision: 'change', revision: entry.revision, content })
     if (!changed) return false
-    const { blocks, digest, revision, title, id } = changed.entry
+    const { blocks, digest, revision } = changed.entry
     if (blocks.length === 0 && digest) {
       await decide(changed.entry, { decision: 'approve', seen: digest, revision }, focus, stays)
       return true
     }
     // It is saved, and the page says what is still in the way
-    say({ words: t('studio.map.done.change', { title: title.trim() || id }), key: null })
+    say({ words: t('studio.map.done.change', { title: entryName(changed.entry) }), key: null })
     took(changed.entry, changed.version)
     if (isAt(entry)) arrive(heading.current)
     return true

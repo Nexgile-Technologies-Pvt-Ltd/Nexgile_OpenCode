@@ -14,8 +14,9 @@
  * counts and columns, never a value) on a line of its own; the answer's `personalData` adds what only the text shows.
  * `bun ingest-worker.ts <content type> hide '<json>'` prints the file with the chosen values hidden instead (exit 3 for
  * one whose values cannot be), and `… examples` a few values of each kind, partly covered. DRD-8: `… picture <key>`
- * prints the picture of the file with that key (exit 5 when there is none). DRD-11: `… attachments` prints the files
- * attached to a saved email (`attached-files.ts`). DRD-13: `… <characters> password` (or `… parts <number> password`) reads a
+ * prints the picture of the file with that key (exit 5 when there is none), and of the photo of an iPhone a JPEG
+ * (`pictures/phone-photo.ts`). DRD-11: `… attachments` prints the files
+ * attached to a saved email or a PDF (`attached-files.ts`). DRD-13: `… <characters> password` (or `… parts <number> password`) reads a
  * file with a password, which comes before the bytes on stdin (`password-frame.ts`); a locked file ends with an exit code that says why it is locked.
  *
  * The parent (`extractor.ts`, in platform-api or in the extract service) starts it with only PATH and TMPDIR in its
@@ -32,8 +33,7 @@
  * HTML.
  */
 import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
-import { KNOWLEDGE_ATTACHMENTS, packFiles } from './attached-files.ts'
-import { isMessageType } from '@nexgile/file-readers/file-types'
+import { KNOWLEDGE_ATTACHMENTS, packFiles, readAttached } from './attached-files.ts'
 import { FileLocked } from '@nexgile/file-readers/locked'
 import { PAGE_KEY } from '@nexgile/file-readers/pictures'
 import { openFile, readableFile } from '@nexgile/file-readers/read-file'
@@ -44,6 +44,7 @@ import { answered, readWhole, resultOf, type OpenFile } from './file-parts.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { splitPassword } from './password-frame.ts'
 import { decodeFile, HideError, hideInFile, isPlainText, scanFile } from './personal-data/file.ts'
+import { jpegOfPhoto, PHOTO_TYPE } from './pictures/phone-photo.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from './reading-report.ts'
 
 /** `bytes` of `contentType` as Markdown with its reading report. */
@@ -113,6 +114,10 @@ async function main(): Promise<void> {
   try {
     const locked = process.argv.at(-1) === 'password' ? splitPassword(input) : null
     const [file, password] = locked ? [locked.bytes, locked.password] : [input, null]
+    if (given === PHOTO_TYPE && process.argv[3] === 'picture') {
+      await Bun.write(Bun.stdout, await jpegOfPhoto(file))
+      return
+    }
     if (!isKnowledgeContentType(given) || isKnowledgeImageType(given)) throw new Error('unsupported content type')
     if (process.argv[3] === 'hide') {
       const { hide, leaveOut } = JSON.parse(process.argv[4] ?? '') as HideRequest
@@ -120,8 +125,7 @@ async function main(): Promise<void> {
       return
     }
     if (process.argv[3] === 'attachments') {
-      if (!isMessageType(given)) throw new Error('no message')
-      await Bun.write(Bun.stdout, packFiles(await (await import('@nexgile/file-readers/message-parts')).attachedFiles(file, given, KNOWLEDGE_ATTACHMENTS)))
+      await Bun.write(Bun.stdout, packFiles(await readAttached(file, given)))
       return
     }
     const { bytes, contentType } = await readableFile(file, given, password)

@@ -13,6 +13,7 @@ import { guestSigner } from '../guests/approvers.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { decideLocked, requireChangeRequests, type ChangeRequestsEnv } from './service.ts'
 import { keptEffect, requestsWhere, suggestionsFor, verdictsOf, type ChangeRequestRow } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface OutsidePerson {
   id: string
@@ -28,7 +29,7 @@ export async function outsideDeciders(tx: OrgTx, projectId: string): Promise<Out
       where gr.org_id = ${tx.orgId} and gr.project_id = ${projectId} and gr.role = 'approver' and gr.ended_at is null and gr.ends_at > now())
     select c.user_id::text as id, left(u.display_name, 200) as name, min(v.email_domain) as domain
     from candidates c join users u on u.id = c.user_id cross join lateral guest_documents(c.user_id) v
-    where v.project_id = ${projectId} and v.role = 'approver' group by c.user_id, u.display_name order by lower(u.display_name), c.user_id`
+    where v.project_id = ${projectId} and v.role = 'approver' group by c.user_id, u.display_name order by ${nameOrder(tx, tx.fragment`u.display_name`)}, c.user_id`
 }
 
 interface Given {

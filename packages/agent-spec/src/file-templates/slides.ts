@@ -1,88 +1,14 @@
-/** Markdown as slides: each heading begins one, and what has no room on it goes on on the next one. */
-import { markdownInSlide, paragraphInSlide, runsInSlide } from './powerpoint.ts'
-import { type Block, blocksOf, plainWords, type Words } from './markdown.ts'
+/** Markdown as slides. Which ones a text gives is said in `slide-plan.ts`: here they are written into a presentation. */
+import { markdownInSlide, paragraphInSlide, runsInSlide } from './drawn.ts'
+import { blocksOf, plainWords, runsLeft, type Words } from './markdown.ts'
 import { OfficeFile } from './office-file.ts'
-import { escapeXml, mapXml, elementsNamed, attributeIn } from './xml-map.ts'
-import { widthsOf } from './word-words.ts'
+import { type Box, CODE_SIZE, indentOf, MARGIN, type Slide, slidesOf, type SlideRoom, type TableOnSlide } from './slide-plan.ts'
+import { lettersOfFont, linesIn } from './table-room.ts'
+import { escapeXml, mapXml, elementsNamed, attributeIn, childNamed, type MappedElement } from './xml-map.ts'
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 const P = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
 const NO_GROUP = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>'
-
-/** Lines of the body of a slide, and the signs of one, with letters of 20 points. */
-const [LINES, SIGNS] = [12, 75]
-const linesOf = (text: string, signs = SIGNS): number => text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / signs)), 0)
-const linesOfBlock = (block: Block): number => (block.kind === 'line' ? 0 : block.kind === 'code' ? linesOf(block.text, 60) : block.kind === 'table' ? 0 : linesOf(plainWords(block.words)))
-
-type Table = Extract<Block, { kind: 'table' }>
-interface Slide {
-  layout: 'title' | 'obj' | 'titleOnly'
-  title: Words[]
-  body: Block[]
-  table?: Table
-}
-
-/** Which slides a text gives. */
-function slidesOf(blocks: readonly Block[]): Slide[] {
-  const slides: Slide[] = []
-  let title: Words[] = []
-  let body: Block[] = []
-  let [lines, isShown] = [0, true]
-  const end = () => {
-    if (body.length > 0 || !isShown) slides.push({ layout: 'obj', title, body })
-    ;[body, lines, isShown] = [[], 0, true]
-  }
-  /** Those that stand on the first slide, under its title. */
-  let under: readonly Block[] = []
-  for (const [index, block] of blocks.entries()) {
-    if (under.includes(block)) continue
-    if (block.kind === 'heading' && block.level <= 2) {
-      end()
-      ;[title, isShown] = [block.words, false]
-      const next = blocks.findIndex((one, at) => at > index && one.kind === 'heading' && one.level <= 2)
-      const following = blocks.slice(index + 1, next < 0 ? undefined : next)
-      // a text that begins with its title and one or two sentences has a slide for them
-      if (slides.length === 0 && block.level === 1 && next > 0 && following.length <= 2 && following.every(({ kind }) => kind === 'paragraph')) {
-        slides.push({ layout: 'title', title, body: following })
-        ;[under, isShown] = [following, true]
-      }
-      continue
-    }
-    if (block.kind === 'table') {
-      if (body.length > 0) end()
-      isShown = true
-      slides.push(...tablesOf(block).map((table): Slide => ({ layout: 'titleOnly', title, body: [], table })))
-      continue
-    }
-    const need = linesOfBlock(block)
-    if (need === 0) continue
-    if (lines > 0 && lines + need > LINES) end()
-    body.push(block)
-    lines += need
-  }
-  end()
-  return slides.length > 0 ? slides : [{ layout: 'obj', title: [], body: [] }]
-}
-
-/** A table with more rows than a slide has room for, in several, each with its head. */
-function tablesOf(table: Table): Table[] {
-  const signs = Math.max(8, Math.floor(110 / table.sides.length))
-  const heightOf = (cells: readonly (readonly Words[])[]) => Math.max(1, ...cells.map((words) => linesOf(plainWords(words), signs)))
-  const tables: Table[] = []
-  let [rows, lines] = [[] as Table['rows'], heightOf(table.head)]
-  for (const cells of table.rows) {
-    const need = heightOf(cells)
-    if (rows.length > 0 && lines + need > LINES + 1) {
-      tables.push({ ...table, rows })
-      ;[rows, lines] = [[], heightOf(table.head)]
-    }
-    rows.push(cells)
-    lines += need
-  }
-  return [...tables, { ...table, rows }]
-}
-
-interface Room { x: number; y: number; width: number; height: number }
 
 /** `look`: a presentation whose layouts are used. Its own slides are taken away: they only show what it looks like. */
 export function slidesFrom(markdown: string, look: OfficeFile): OfficeFile | null {
@@ -97,12 +23,13 @@ export function slidesFrom(markdown: string, look: OfficeFile): OfficeFile | nul
   const layoutOf = (type: Slide['layout']): string | undefined => layouts.find((name) => typeOf(name) === type) ?? layouts.find((name) => typeOf(name) === 'obj') ?? layouts[0]
   if (layouts.length === 0) return null
 
-  const ids = slidesOf(blocksOf(markdown)).map((slide, index) => {
-    const [name, layout] = [`ppt/slides/slide${index + 1}.xml`, layoutOf(slide.layout)!]
-    const id = look.add(name, slideXml(slide, roomIn(look, layout)), { type: 'presentationml.slide+xml', kind: 'slide', of: presentation })
-    look.relate(name, 'slideLayout', layout)
-    return `<p:sldId id="${256 + index}" r:id="${id}"/>`
+  const rooms = new Map(layouts.map((name) => [name, roomIn(look, name)]))
+  const slides = slidesOf(blocksOf(markdown), rooms.get(layoutOf('obj')!)!).map((slide, index) => {
+    const layout = layoutOf(slide.layout)!
+    return { name: `ppt/slides/slide${index + 1}.xml`, layout, text: slideXml(slide, rooms.get(layout)!) }
   })
+  const ids = look.addAll(slides, { type: 'presentationml.slide+xml', kind: 'slide', of: presentation }).map((id, index) => `<p:sldId id="${256 + index}" r:id="${id}"/>`)
+  for (const { name, layout } of slides) look.relate(name, 'slideLayout', layout)
   const list = `<p:sldIdLst>${ids.join('')}</p:sldIdLst>`
   const xml = look.text(presentation).replace(/<p:sldIdLst\b[^>]*?(?:\/>|>[\s\S]*?<\/p:sldIdLst>)/, '')
   // the list stands behind those of the masters and before the size of the slides
@@ -110,43 +37,83 @@ export function slidesFrom(markdown: string, look: OfficeFile): OfficeFile | nul
   return look
 }
 
-const placeholder = (id: number, name: string, type: string, paragraphs: string) =>
-  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph ${type}/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr><a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`
+/** `box`: where it stands, when this is not where the layout has it. `scale`: how much smaller its letters are, in hundredths. */
+const placeholder = (id: number, name: string, type: string, paragraphs: string, { box: own, scale = 100 }: { box?: Box | undefined; scale?: number } = {}) =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph ${type}/></p:nvPr></p:nvSpPr>${own ? box([own.x, own.y, own.width, own.height].map((points) => Math.round(points * POINT))) : '<p:spPr/>'}<p:txBody><a:bodyPr><a:normAutofit${scale < 100 ? ` fontScale="${scale * 1000}"` : ''}/></a:bodyPr><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`
 const text = (words: readonly Words[]) => paragraphInSlide(words, '', '')
 
-function slideXml({ layout, title, body, table }: Slide, room: Room): string {
-  const shapes = [placeholder(2, 'Title 1', layout === 'title' ? 'type="ctrTitle"' : 'type="title"', text(title))]
-  if (layout === 'title') shapes.push(placeholder(3, 'Subtitle 2', 'type="subTitle" idx="1"', body.map((block) => text('words' in block ? block.words : [])).join('') || '<a:p/>'))
-  else if (layout === 'obj') shapes.push(placeholder(3, 'Content 2', 'idx="1"', markdownInSlide(body, { runHead: '', paragraphHead: '' }, { isBody: true })))
-  if (table) shapes.push(tableXml(table, room))
+/** PowerPoint makes the letters smaller only when somebody types, so a long title says itself how much smaller its letters are. */
+function scaleOfTitle(title: readonly Words[], { title: { width, height, size }, letters }: SlideRoom): number {
+  for (let scale = 100; scale > 40; scale -= 10) {
+    const own = (size * scale) / 100
+    if (linesIn(title, width / (own * letters), true) * own * 1.2 <= height) return scale
+  }
+  return 40
+}
+
+function slideXml({ layout, title, body, table, box: own, scale = 100 }: Slide, room: SlideRoom): string {
+  const shapes = [placeholder(2, 'Title 1', layout === 'title' ? 'type="ctrTitle"' : 'type="title"', text(title), { scale: scaleOfTitle(title, room) })]
+  if (layout === 'title') shapes.push(placeholder(3, 'Subtitle 2', 'type="subTitle" idx="1"', body.map(({ block }) => paragraphInSlide('words' in block ? block.words : [], '<a:pPr marL="0" indent="0"><a:buNone/></a:pPr>', '')).join('') || '<a:p/>'))
+  else if (layout === 'obj') {
+    const numbers = new Map(body.map(({ block, number }) => [block, number]))
+    shapes.push(placeholder(3, 'Content 2', 'idx="1"', markdownInSlide(body.map(({ block }) => block), { runHead: '', paragraphHead: '' }, { isBody: true, numbers, indent: indentOf(room.size), codeSize: Math.min(CODE_SIZE, (room.size * scale) / 100) / (scale / 100) }), { box: own, scale }))
+  }
+  if (table) shapes.push(tableXml(table))
   return `${XML}<p:sld ${P}><p:cSld><p:spTree>${NO_GROUP}${shapes.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
 }
 
+/** English Metric Units in a point. */
+const POINT = 12_700
 const LINE = (side: string) => `<a:${side} w="6350"><a:solidFill><a:srgbClr val="BFBFBF"/></a:solidFill></a:${side}>`
-const ROW_HEIGHT = 370_840
 
-function tableXml({ sides, head, rows }: Table, { x, y, width }: Room): string {
-  const widths = widthsOf([head, ...rows].map((cells) => cells.map(plainWords)), sides.length, width)
-  const cell = (words: readonly Words[], column: number, isHead: boolean) =>
-    `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="${{ left: 'l', center: 'ctr', right: 'r' }[sides[column]!]}"/>${runsInSlide(words.map((one) => (isHead ? { ...one, bold: true } : one)), '<a:rPr sz="1400"/>')}<a:endParaRPr sz="1400"/></a:p></a:txBody><a:tcPr>${['lnL', 'lnR', 'lnT', 'lnB'].map(LINE).join('')}${isHead ? '<a:solidFill><a:srgbClr val="F2F2F2"/></a:solidFill>' : '<a:noFill/>'}</a:tcPr></a:tc>`
-  const row = (cells: readonly (readonly Words[])[], isHead: boolean) => `<a:tr h="${ROW_HEIGHT}">${sides.map((_, column) => cell(cells[column] ?? [], column, isHead)).join('')}</a:tr>`
-  return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Table 3"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${width}" cy="${ROW_HEIGHT * (rows.length + 1)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1"/><a:tblGrid>${widths.map((one) => `<a:gridCol w="${one}"/>`).join('')}</a:tblGrid>${row(head, true)}${rows.map((cells) => row(cells, false)).join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`
+function tableXml({ sides, head, rows, widths, heights, size, box: { x, y, width } }: TableOnSlide): string {
+  const isLeft = runsLeft(head.map(plainWords).join(' '))
+  const [beside, above] = [MARGIN.beside(size), MARGIN.above].map((points) => Math.round(points * POINT))
+  const cell = (words: readonly Words[], column: number, isHead: boolean) => {
+    const runsToLeft = runsLeft(plainWords(words))
+    const side = { left: runsToLeft ? 'r' : 'l', center: 'ctr', right: runsToLeft ? 'l' : 'r' }[sides[column]!]
+    return `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="${side}"${runsToLeft ? ' rtl="1"' : ''}/>${runsInSlide(words.map((one) => (isHead ? { ...one, bold: true } : one)), `<a:rPr sz="${size * 100}"/>`)}<a:endParaRPr sz="${size * 100}"/></a:p></a:txBody><a:tcPr marL="${beside}" marR="${beside}" marT="${above}" marB="${above}">${['lnL', 'lnR', 'lnT', 'lnB'].map(LINE).join('')}${isHead ? '<a:solidFill><a:srgbClr val="F2F2F2"/></a:solidFill>' : '<a:noFill/>'}</a:tcPr></a:tc>`
+  }
+  const row = (cells: readonly (readonly Words[])[], index: number) => `<a:tr h="${Math.round(heights[index]! * POINT)}">${sides.map((_, column) => cell(cells[column] ?? [], column, index === 0)).join('')}</a:tr>`
+  const all = [head, ...rows]
+  const height = heights.reduce((sum, one) => sum + one, 0)
+  return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Table 3"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${Math.round(x * POINT)}" y="${Math.round(y * POINT)}"/><a:ext cx="${Math.round(width * POINT)}" cy="${Math.round(height * POINT)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1"${isLeft ? ' rtl="1"' : ''}/><a:tblGrid>${widths.map((one) => `<a:gridCol w="${Math.round(one * POINT)}"/>`).join('')}</a:tblGrid>${all.map(row).join('')}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`
 }
 
-/** Where the body of the slides stands: in the layout, or in the master above it. */
-function roomIn(look: OfficeFile, layout: string): Room {
+/** Where the title and the body of the slides stand and how large their letters are: in the layout, or in the master above it. */
+function roomIn(look: OfficeFile, layout: string): SlideRoom {
   const master = look.relationsOf(layout).find(({ kind }) => kind === 'slideMaster')?.target
-  for (const name of [layout, ...(master ? [master] : [])]) {
-    const xml = look.text(name)
-    const root = mapXml(xml)
-    for (const shape of root ? elementsNamed(root, 'p:sp') : []) {
-      const [holder] = elementsNamed(shape, 'p:ph')
-      const type = holder ? (attributeIn(xml, holder, 'type') ?? 'obj') : ''
-      const [off, size] = [elementsNamed(shape, 'a:off')[0], elementsNamed(shape, 'a:ext').find((one) => attributeIn(xml, one, 'cx') !== null)]
-      if ((type === 'body' || type === 'obj') && off && size) return { x: Number(attributeIn(xml, off, 'x')), y: Number(attributeIn(xml, off, 'y')), width: Number(attributeIn(xml, size, 'cx')), height: Number(attributeIn(xml, size, 'cy')) }
+  const levels = [layout, ...(master ? [master] : [])].map((name) => look.text(name)).map((xml) => ({ xml, root: mapXml(xml) }))
+  const read = (isWanted: (type: string) => boolean, style: 'p:titleStyle' | 'p:bodyStyle', other: Box & { size: number }) => {
+    let found: Box | null = null
+    let [size, before]: Array<number | null> = [null, null]
+    const readLook = (xml: string, element: MappedElement | undefined) => {
+      const [first] = element ? elementsNamed(element, 'a:lvl1pPr') : []
+      if (!first) return
+      const inside = xml.slice(first.from, first.to)
+      size ??= Number(/<a:defRPr\b[^>]*?\ssz="(\d+)"/.exec(inside)?.[1] ?? 0) / 100 || null
+      const [, points, percent] = /<a:spcBef>\s*<a:spc(?:Pts val="(\d+)"|Pct val="(\d+)%?")/.exec(inside) ?? []
+      before ??= points !== undefined ? Number(points) / 100 : percent !== undefined ? (Number(percent) / 100_000) * (size ?? other.size) : null
     }
+    for (const { xml, root } of levels) for (const shape of root ? elementsNamed(root, 'p:sp') : []) {
+      const [holder] = elementsNamed(shape, 'p:ph')
+      if (!holder || !isWanted(attributeIn(xml, holder, 'type') ?? 'obj')) continue
+      const [off, ext] = [elementsNamed(shape, 'a:off')[0], elementsNamed(shape, 'a:ext').find((one) => attributeIn(xml, one, 'cx') !== null)]
+      const points = (element: MappedElement, name: string) => Number(attributeIn(xml, element, name)) / POINT
+      if (off && ext) found ??= { x: points(off, 'x'), y: points(off, 'y'), width: points(ext, 'cx'), height: points(ext, 'cy') }
+      readLook(xml, elementsNamed(shape, 'a:lstStyle')[0])
+      break
+    }
+    for (const { xml, root } of levels) readLook(xml, root ? elementsNamed(root, style)[0] : undefined)
+    return { box: found ?? other, size: size ?? other.size, before: before ?? 0 }
   }
-  return { x: 838_200, y: 1_825_625, width: 10_515_600, height: 4_351_338 }
+  const body = read((type) => type === 'body' || type === 'obj', 'p:bodyStyle', { x: 66, y: 144, width: 828, height: 342, size: 20 })
+  const title = read((type) => type === 'title' || type === 'ctrTitle', 'p:titleStyle', { x: 66, y: 28, width: 828, height: 104, size: 28 })
+  // what PowerPoint leaves free inside of each box
+  const inside = ({ width, height }: Box) => ({ width: width - 14.4, height: height - 7.2 })
+  const theme = master ? look.relationsOf(master).find(({ kind }) => kind === 'theme')?.target : undefined
+  const letters = lettersOfFont(/<a:minorFont>\s*<a:latin\b[^>]*?\stypeface="([^"]*)"/.exec(theme ? look.text(theme) : '')?.[1] ?? '')
+  return { ...body.box, size: body.size, before: body.before, letters, title: { ...inside(title.box), size: title.size } }
 }
 
 // --- The presentation that is used when a company has none --------------------------------------------------------------------------------

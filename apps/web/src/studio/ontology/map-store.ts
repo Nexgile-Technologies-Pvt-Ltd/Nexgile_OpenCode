@@ -18,6 +18,8 @@ export interface MapSnapshot<Filters extends MapFilters = MapFilters> {
 }
 
 const PAGE = 50
+/** In what steps so many entries are read. */
+export const stepOf = (wanted: number): number => (wanted > PAGE ? 100 : PAGE)
 /** So many entries are read again after a new version; the others come with a press. */
 const MOST_AGAIN = 300
 /** Fewer than this many below the last decision: the next page is read before it is needed. */
@@ -81,7 +83,7 @@ export class MapStore<Filters extends MapFilters = MapFilters> {
       const entries: MapItem[] = []
       let list: MapEntries
       do {
-        list = await this.page(filters, entries.length > 0 ? list!.next : null, wanted > PAGE ? 100 : PAGE)
+        list = await this.page(filters, entries.length > 0 ? list!.next : null, stepOf(wanted))
         if (turn !== this.turn) return
         entries.push(...list.entries)
       } while (list.next !== null && entries.length < wanted)

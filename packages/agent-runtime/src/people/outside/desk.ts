@@ -19,9 +19,10 @@ import {
   type AreaTx, type FileRow, type GivenOutside, type InboxKind, type OutsideRow, type QuestionFile,
 } from '../../store/index.ts'
 import type { PostgresApprovals } from '../approvals.ts'
-import { type OutsideParts, type PeopleDeps, scopeOf } from '../deps.ts'
+import { type OutsideParts, type PeopleDeps, scopeOf, timesIn } from '../deps.ts'
 import type { Mailer } from '../mail/mailer.ts'
 import { failureOf } from '../mail/outbox.ts'
+import { replyToOf } from '../mail/reply.ts'
 import type { PostgresQuestions } from '../questions.ts'
 import { contentRefused, MAY_NOT, refused, type Refused, sentenceProblem } from '../refusals.ts'
 import { askedIn } from '../signals.ts'
@@ -67,8 +68,8 @@ export interface PageDesign {
 export interface Door {
   standing: Standing
   language: MailLanguage
-  /** `isForTests`: the settings say that the area is there for tests, so nothing is asked in earnest. */
-  area: { name: string; timeZone: string; isForTests?: true }
+  /** `isForTests`: the settings say that the area is there for tests, so nothing is asked in earnest. `replyTo`: who reads an answer by email. Nobody without it. */
+  area: { name: string; timeZone: string; isForTests?: true; replyTo?: string }
   address: string | null
   until: Date | null
   /** Null: the page looks as it always did. */
@@ -163,7 +164,7 @@ export class OutsideDesk {
   async look(link: Link): Promise<Door | null> {
     const found = await this.behind(link.areaId, link.id)
     const isRight = found && this.isLink(found.one, link)
-    if (found && isRight === false) await this.change(link, async (tx, held, now) => (standingOf(held.one, now) === 'open' ? await this.wrong(tx, held, now) : { kind: 'ended' }))
+    // it counts nowhere: nobody guesses 32 bytes, and a mail system that writes the address anew, such as in small letters, and opens it ten times must not close the link of the person
     if (!found || isRight === false) return null
     const { one, person, known, area } = found
     const design = pageDesign(await this.designFor(link.areaId, found.asked), person.language)
@@ -288,7 +289,8 @@ export class OutsideDesk {
       if (!mayRenew(row, one, await listOutside(tx, kindOf(row), row.id), now) || one.linkNumber !== number) return { kind: 'late' }
       const why = await whyNotAsked(deps, tx, known, row, await packageBehind(tx, row.runId))
       if (why !== null) return { kind: 'not_asked', why }
-      const { endsAt, remindAt } = one.endsAt > now ? timesFor({}, now, one.endsAt) : timesFor(asked, now, row.endsAt)
+      const times = timesIn(deps, areaId)(row.clock)
+      const { endsAt, remindAt } = one.endsAt > now ? timesFor({}, now, one.endsAt, times) : timesFor(asked, now, row.endsAt, times)
       await renewOutside(tx, id, { link: newLink(deps.outside.keys, areaId, id), at: now, remindAt, endsAt })
       await noteAsked(deps, tx, row, { id, person, until: endsAt, link: number + 1, by, refused: null, ...(one.enough !== null && { group: one.group }) })
       await addOutsideMail(tx, { outsideId: id, kind: 'again', linkNumber: number + 1 }, now)
@@ -346,7 +348,7 @@ export class OutsideDesk {
       const why = isKnown ? 'twice' : await whyNotAsked(deps, tx, known, held, await packageBehind(tx, held.runId))
       if (why !== null) return { kind: 'not_asked', why }
       const newId = Bun.randomUUIDv7()
-      const { endsAt, remindAt } = timesFor(asked, now, held.endsAt)
+      const { endsAt, remindAt } = timesFor(asked, now, held.endsAt, timesIn(deps, areaId)(held.clock))
       if (before?.state === 'asked') await endOne(deps, tx, held, before, { state: 'taken_back', by }, now)
       await addOutside(tx, {
         id: newId, about, aboutId: id, place: Math.max(...rows.map(({ place }) => place)) + 1, at: now, endsAt, is: { link: newLink(deps.outside.keys, areaId, newId), remindAt },
@@ -395,10 +397,10 @@ export class OutsideDesk {
     }, 'outside.get')
     if (found === null) return null
     const { one, row, area } = found
-    const { name, timeZone } = area
+    const [{ name, timeZone }, replyTo] = [area, replyToOf(area)]
     const asked = await outsideOf(this.deps, areaId, row)
     const person = personAt(asked, one)
-    return { row, one, asked, person, known: (await addressesOf(this.deps, { areaId, caseId: row.caseId }, [person]))[0]!, area: { name, timeZone, ...(isForTests(area) && { isForTests: true as const }) } }
+    return { row, one, asked, person, known: (await addressesOf(this.deps, { areaId, caseId: row.caseId }, [person]))[0]!, area: { name, timeZone, ...(isForTests(area) && { isForTests: true as const }), ...(replyTo !== null && { replyTo }) } }
   }
 
   /** The design of the organisation in which this person got the email. */
@@ -422,7 +424,7 @@ export class OutsideDesk {
     return number === one.linkNumber && isSame(openSecret(this.deps.outside.keys, ['outside_link', areaId, id], one.link), secret)
   }
 
-  /** A wrong code, or a link that somebody has made up: five are free, then each one waits longer, and the tenth closes the link. */
+  /** A wrong code: five are free, then each one waits longer, and the tenth closes the link. */
   private async wrong(tx: AreaTx, held: Held, now: Date): Promise<Extract<Opened, { kind: 'wrong' | 'ended' }>> {
     const tries = held.one.tries + 1
     const wait = tries < FREE_TRIES ? null : new Date(now.getTime() + FIRST_WAIT_MS * 2 ** (tries - FREE_TRIES))

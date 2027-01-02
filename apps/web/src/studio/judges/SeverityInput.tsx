@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { SEVERITIES, type JudgeSeverity, type Severity } from '@nexgile/agent-spec/schema'
 import type { StudioJudgeCounts } from '@nexgile/platform-client'
 import { formatList } from '../../format'
+import { NumberInput } from '../../shell/NumberInput'
 import { FIELD, LABEL } from './parts'
 import { isSingle, NAMED, severityFrom, severityWith, severityWords } from './severity-fields'
 import { severityWord } from './Severity'
@@ -62,9 +63,9 @@ export function SeverityInput({ id, title, scale, value, onChange, start, mayBeU
               <div key={word} className="flex min-w-0 flex-col gap-1">
                 <label htmlFor={`${id}-${word}`} className={`${LABEL} wrap-anywhere`}>{t('studio.judges.severity.goesTo', { severity: severityWord(t, word) })}</label>
                 {kind === 'percent' ? (
-                  <input
-                    id={`${id}-${word}`} type="number" inputMode="numeric" min={least} max={goodFrom - 1} step={1} value={value[word] ?? ''} {...wrong} className={`${FIELD} h-9 w-full`} data-severity-to={word}
-                    onChange={(event) => change(word, event.target.value === '' ? undefined : Math.trunc(event.target.valueAsNumber))}
+                  <NumberInput
+                    id={`${id}-${word}`} isWhole value={value[word]} {...wrong} className={`${FIELD} h-9 w-full`} data-severity-to={word}
+                    onChange={(upTo) => change(word, upTo)}
                   />
                 ) : (
                   <select id={`${id}-${word}`} value={value[word] ?? ''} {...wrong} onChange={(event) => change(word, event.target.value === '' ? undefined : Number(event.target.value))} className={`${FIELD} h-9 w-full`} data-severity-to={word}>

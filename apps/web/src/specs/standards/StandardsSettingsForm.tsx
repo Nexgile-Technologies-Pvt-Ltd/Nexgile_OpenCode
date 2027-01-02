@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ListChecks, Plus, X } from 'lucide-react'
 import { STANDARDS_API_LIMITS, type PlatformClient, type Standards } from '@nexgile/platform-client'
+import { amountText } from '../typed-numbers'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { costWords } from '../agent/model'
@@ -33,7 +34,7 @@ export function kindsWith(kinds: readonly string[], { out, put }: { out: readonl
 }
 
 const NO_KINDS = { out: [], put: [] } as const
-const fieldsOf = (standards: Standards) => ({ enabled: standards.enabled, cost: String(standards.dailyCostUsd) })
+const fieldsOf = (standards: Standards) => ({ enabled: standards.enabled, cost: amountText(standards.dailyCostUsd) })
 
 export function StandardsSettingsForm({ client, orgId, standards, spentTodayUsd, isUnpriced, onSaved, onChanged }: StandardsSettingsFormProps) {
   const { t, i18n } = useTranslation()

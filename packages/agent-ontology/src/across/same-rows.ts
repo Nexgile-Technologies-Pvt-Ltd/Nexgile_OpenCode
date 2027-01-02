@@ -48,7 +48,7 @@ export interface SameRows {
 
 /** The columns of a table that are worth a comparison: no key, no long text, no picture. */
 export function columnsToCompare(table: TableDescription, key: readonly string[], others: readonly ColumnDescription[]): string[] {
-  const fits = table.columns.filter(({ name, kind, maxLength }) => !key.includes(name) && ['text', 'integer', 'decimal', 'date', 'moment', 'uuid'].includes(kind) && (maxLength === undefined || maxLength <= 1_000))
+  const fits = table.columns.filter(({ name, kind, maxLength, notAsked }) => !notAsked && !key.includes(name) && ['text', 'integer', 'decimal', 'date', 'moment', 'uuid'].includes(kind) && (maxLength === undefined || maxLength <= 1_000))
   const known = (name: string) => Math.max(0, ...others.map((other) => sameField(name, other.name)))
   return (fits.length <= MOST_COLUMNS ? fits : fits.map((column) => ({ column, known: known(column.name) })).sort((left, right) => right.known - left.known).slice(0, MOST_COLUMNS).map(({ column }) => column)).map(({ name }) => name)
 }

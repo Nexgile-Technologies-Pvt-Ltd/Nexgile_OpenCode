@@ -335,12 +335,22 @@ describe('without the code nothing is answered', () => {
     expect(await w.notices(a.id)).toEqual(['asked sam'])
   })
 
-  test('made-up links count too, and look like links that never were', async () => {
+  test('made-up links look like links that never were, and a program that opens the link in small letters, again and again, closes it for nobody', async () => {
     const a = await askQuestion()
     await round()
     const link = linkTo('jonas@weber.test')
-    for (let i = 0; i < MOST_CODE_TRIES; i++) expect(await desk.look({ ...link, secret: `guess${i}` })).toBeNull()
-    expect(await statesOf(a)).toEqual(['closed'])
+    for (let i = 0; i < 2 * MOST_CODE_TRIES; i++) {
+      for (const secret of [`guess${i}`, link.secret.toLowerCase(), link.secret.slice(0, -1), `${link.secret}=`]) {
+        expect(await desk.look({ ...link, secret })).toBeNull()
+        expect(await desk.sendCode({ ...link, secret })).toEqual({ kind: 'unknown' })
+      }
+    }
+    expect(await statesOf(a)).toEqual(['asked'])
+    // and the person gets in at once, with all tries that they have
+    await desk.sendCode(link)
+    const right = codeIn('jonas@weber.test')
+    expect(await desk.open({ ...link, code: right === '111111' ? '222222' : '111111' })).toEqual({ kind: 'wrong', left: MOST_CODE_TRIES - 1, wait: null })
+    expect((await desk.open({ ...link, code: right })).kind).toBe('opened')
   })
 
   test('a code goes out once a minute and five times an hour, and never when the mail server says no', async () => {

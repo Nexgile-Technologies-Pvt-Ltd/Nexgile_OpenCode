@@ -5,7 +5,7 @@
  * It only adds a sentence to an answer that is there. So whatever goes wrong here leaves the answer as it is.
  */
 import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
-import { isPlan, mayBeTold, type Missing, missingOf, type Newest, questionOfNewest, type Reach } from './reach.ts'
+import { isPlan, mayBeTold, type Missing, missingOf, type Newest, olderThan, questionOfNewest, type Reach, type Which } from './reach.ts'
 import type { QuestionTable } from './question.ts'
 
 /** What is not up to date is asked again after this time, and so is a table that could not be asked. */
@@ -25,6 +25,8 @@ export interface ReachAt extends Reach {
 
 export class KnownReaches {
   private readonly known = new Map<string, { at: number; newest: Newest | null }>()
+  /** Two questions can need the same at the same moment, such as one that is counted in two ways. */
+  private readonly running = new Map<string, Promise<Newest | null>>()
   private readonly now: () => Date
 
   constructor(now: () => Date) {
@@ -39,12 +41,17 @@ export class KnownReaches {
       const key = JSON.stringify([of.key, of.id, of.field, of.fields[of.field], of.zone, today])
       const missing = (newest: Newest) => missingOf(of, newest, this.now(), of.zone)
       const before = this.known.get(key)
-      const age = before ? this.now().getTime() - before.at : Infinity
+      const since = before ? this.now().getTime() - before.at : Infinity
+      // the clock of a machine can be set back, and then nothing is known from later on
+      const age = since < 0 ? Infinity : since
       if (before?.newest === null && age < AGAIN_AFTER_FAILURE_MS) continue
       if (before?.newest && age < KEPT_MS && (before.newest.isPlanned || missing(before.newest) === null)) continue
       let newest = before?.newest && age < AGAIN_MS ? before.newest : null
       if (newest === null) {
-        newest = await asked(async (isLater) => (await ask(questionOfNewest(of, { today }, of, isLater), of)).flatMap(([time]) => time ?? []), (found) => missing(found) !== null)
+        const asks = this.running.get(key) ?? asked(async (which) => (await ask(questionOfNewest(of, { today }, of, which), of)).flatMap(([time]) => time ?? []), (found) => missing(found) !== null)
+        this.running.set(key, asks)
+        newest = await asks
+        this.running.delete(key)
         if (this.known.size >= MOST_KNOWN) this.known.clear()
         this.known.set(key, { at: this.now().getTime(), newest })
       }
@@ -55,11 +62,19 @@ export class KnownReaches {
   }
 }
 
+/** So many more questions say how often such a table is filled. */
+const MOST_OLDER = 2
+
 /** Null: the database did not say it. */
-async function asked(times: (isLater: boolean) => Promise<string[]>, isMissing: (newest: Newest) => boolean): Promise<Newest | null> {
+async function asked(times: (which: Which) => Promise<string[]>, isMissing: (newest: Newest) => boolean): Promise<Newest | null> {
   try {
-    const newest = { times: await times(false), isPlanned: false }
-    return isMissing(newest) ? { ...newest, isPlanned: isPlan((await times(true)).length) } : newest
+    const newest = { times: await times('newest'), isPlanned: false }
+    for (let more = 0, from = olderThan(newest.times); more < MOST_OLDER && from !== null && isMissing(newest); more++) {
+      const older = await times({ until: from })
+      newest.times.push(...older)
+      from = olderThan(older) && olderThan(newest.times)
+    }
+    return isMissing(newest) ? { ...newest, isPlanned: isPlan((await times('later')).length) } : newest
   } catch {
     return null
   }

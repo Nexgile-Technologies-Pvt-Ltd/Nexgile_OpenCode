@@ -7,11 +7,12 @@
  * - `form_answers`, `signatures`, `put_on_top`: in a PDF, the fields of a form with an answer and the boxes that are ticked, digital signatures that nobody
  *   has checked, and words, stamps and drawings that somebody has put on a page later, each marked in the text;
  * - `hidden_sheets`, `hidden_cells`, `hidden_slides`, `hidden_text`: what a person who opens the file does not see at once;
- * - `cells_left_out`, `formulas_left_out`: the sheets that are not whole; `attachments_left_out`: files of an email;
+ * - `cells_left_out`, `formulas_left_out`: the sheets that are not whole;
+ * - `attachments_left_out`: files attached to an email or a PDF that the caller does not read; `files_attached`: those of a PDF that it does read, by their names;
  * - `macros`: parts of a web page whose content is made only when it is shown;
  * - `pictures`: pictures in the text that nobody read; `encoding_guessed`: the bytes did not say what letters they are.
  */
-export const READING_NOTES = ['struck_text', 'open_changes', 'comments', 'form_answers', 'signatures', 'put_on_top', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures'] as const
+export const READING_NOTES = ['struck_text', 'open_changes', 'comments', 'form_answers', 'signatures', 'put_on_top', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'files_attached', 'attachments_left_out', 'pictures'] as const
 export type ReadingNoteCode = (typeof READING_NOTES)[number]
 
 export interface ReadingNote {
@@ -31,7 +32,7 @@ export interface Holds {
   slides?: number
   /** Slides with speaker notes. */
   notes?: number
-  /** Attached to an email. */
+  /** Attached to an email or a PDF. */
   files?: number
 }
 

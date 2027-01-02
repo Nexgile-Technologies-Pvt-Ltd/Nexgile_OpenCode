@@ -71,7 +71,7 @@ export function knowledgeSharedHandlers(deps: AppDeps): Handlers<typeof KNOWLEDG
       audit: { none: 'a question to the Owners and Admins, which gives nobody anything: what they share is audited' },
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
-        const { ask, changed } = await askForSource(orgScope(ctx).tx, deps.notifier, callerOf(ctx), params.projectId, body.note, new Date(deps.now()))
+        const { ask, changed } = await askForSource(orgScope(ctx).tx, deps.notifier, callerOf(ctx), params.projectId, body, new Date(deps.now()))
         if (changed) ctx.log.info('Knowledge source asked for', { event: 'knowledge.source_asked', project_id: params.projectId })
         return { ask }
       },

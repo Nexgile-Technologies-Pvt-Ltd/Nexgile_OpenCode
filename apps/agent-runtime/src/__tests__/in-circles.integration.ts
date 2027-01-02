@@ -88,6 +88,7 @@ test('a robot that answers each answer gets five, and then the next run waits un
 
   expect((await world.ask(otto, 'DELETE', `${AREA}/stops/${stop!.stopId}`, { reason: 'The robot may have one more' })).status).toBeLessThan(300)
   await until('the sixth goes on', async () => (await inState('desk', 'done')).length === 6, 30_000)
+  expect((await troubles()).filter(({ code }) => code === 'start.in_circles')).toEqual([])
   expect(ours().length).toBe(6)
   await robot()
   await until('the seventh is not held', async () => (await inState('desk', 'done')).length === 7, 30_000)

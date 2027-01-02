@@ -6,7 +6,7 @@
  * It is the first look and not the last one: what is approved is asked with all questions before it counts (quality/gate.ts).
  */
 import type { Change } from '@nexgile/agent-ontology/repairs'
-import { fold } from '@nexgile/agent-spec/asked'
+import { tellingWords } from '@nexgile/agent-spec/writing'
 import { ApiError } from '../../http/errors.ts'
 import type { OpenSources } from '../access.ts'
 import { nameOf } from '../needs.ts'
@@ -37,11 +37,10 @@ export interface KnownTry {
   signal: AbortSignal
 }
 
-const wordsOf = (text: string): string[] => fold(text).match(/[\p{L}\p{N}]{3,}/gu) ?? []
 /** The words that come to an entry or leave it. */
 function wordsIn(changes: readonly Change[], here: MapHere): Set<string> {
   const all = changes.flatMap(({ kind, id, set }) => Object.entries(set).flatMap(([path, value]) => [JSON.stringify(value) ?? '', JSON.stringify(here.entries.get(nameOf({ kind, id }))?.content[path.split('.')[0]!]) ?? '']))
-  return new Set(all.flatMap(wordsOf))
+  return new Set(all.flatMap(tellingWords))
 }
 
 export async function onKnown({ env, asker, here, tried, after, changes, isOfWords, timeZone, mayGoOn, signal }: KnownTry, open: OpenSources): Promise<OnKnown> {
@@ -50,7 +49,7 @@ export async function onKnown({ env, asker, here, tried, after, changes, isOfWor
   const changed = new Set(changes.map(nameOf))
   const goesOver = ({ connectionId, plan }: CountedQuestion): boolean => connectionId === null && [here.open, after].some((map) => restsOf(plan.statement, map, env.now())?.rests.some((key) => changed.has(nameOf(key))) === true)
   const words = isOfWords ? wordsIn(changes, here) : new Set<string>()
-  const likely = ({ question }: CountedQuestion): number => wordsOf(question).filter((word) => words.has(word)).length
+  const likely = ({ question }: CountedQuestion): number => tellingWords(question).filter((word) => words.has(word)).length
   const those = isOfWords
     ? all.map((one) => ({ one, n: likely(one) + (goesOver(one) ? 1 : 0) })).filter(({ n }) => n > 0).toSorted((a, b) => b.n - a.n).slice(0, MOST_ASKED).map(({ one }) => one)
     : all.filter(goesOver).slice(0, MOST_COUNTED)

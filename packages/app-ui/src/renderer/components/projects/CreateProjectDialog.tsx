@@ -54,7 +54,7 @@ import { useRegisterModal } from '@/context/ModalContext'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { projectsAtom } from '@/atoms/projects'
-import { projectDraftsAtom, readDraft } from '@/atoms/project-drafts'
+import { projectDraftsAtom, readDraft, withDraft } from '@/atoms/project-drafts'
 import type { LoadedProject, ProjectConfig, ProjectFolderCheck } from '@nexgile/shared/projects/types'
 import { PROJECT_INSTRUCTIONS_MAX, PROJECT_NAME_MAX, instructionsOverBy } from '@nexgile/shared/projects/instructions'
 import {
@@ -125,12 +125,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
 
   const saveDraft = React.useCallback((next: ProjectDraft | null) => {
     if (!workspaceId) return
-    setDrafts(prev => {
-      const copy = { ...prev }
-      if (next) copy[workspaceId] = { ...next, savedAt: Date.now() }
-      else delete copy[workspaceId]
-      return copy
-    })
+    setDrafts(prev => withDraft(prev, workspaceId, next && { ...next, savedAt: Date.now() }))
   }, [workspaceId, setDrafts])
 
   // Fresh state each time the dialog opens (or the saved draft when resuming).
@@ -482,9 +477,10 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
                 className="max-h-[30vh] overflow-y-auto"
                 placeholder={t('projectInstructions.placeholder')}
                 aria-invalid={instructionsOver > 0}
+                aria-describedby={instructionsOver > 0 ? 'new-project-instructions-problem' : undefined}
               />
               {instructionsOver > 0 && (
-                <div role="alert" className="mt-1 text-label-sm text-destructive">
+                <div id="new-project-instructions-problem" role="alert" className="mt-1 text-label-sm text-destructive">
                   {t('projectInstructions.tooLong', {
                     max: PROJECT_INSTRUCTIONS_MAX.toLocaleString(i18n.resolvedLanguage),
                     over: instructionsOver.toLocaleString(i18n.resolvedLanguage),
@@ -601,7 +597,7 @@ function ImportSourcePicker({
         <DialogDescription>{t('newProject.importDescription')}</DialogDescription>
       </DialogHeader>
       <div className={BODY_CLASS}>
-      <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[color:var(--border-control)] bg-background px-2.5">
+      <div className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[color:var(--border-control)] bg-background px-2.5 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-focus">
         <Search className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
         <input
           autoFocus

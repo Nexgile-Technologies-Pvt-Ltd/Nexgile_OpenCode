@@ -37,6 +37,7 @@ import {
   type ContentsMovePlan,
 } from '@nexgile/spec-model/spec-contents'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { lockProject } from '../project-docs.ts'
 import type { SpecView } from '../reads.ts'
@@ -59,6 +60,7 @@ import {
   type HeadingSourceRow,
   type ItemRow,
 } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export const FOLDERS_FLAG = 'specs.folders'
 
@@ -85,7 +87,7 @@ export async function progressOf(tx: OrgTx, projectId: string): Promise<Map<stri
 /** The product, steering and system design documents of the project, by title. */
 export async function contentsDocuments(tx: OrgTx, projectId: string) {
   const rows = await readProjectDocuments(tx, projectId)
-  return rows.map((d) => ({ ...d, updatedAt: d.updatedAt.toISOString() })).sort((a, b) => a.title.localeCompare(b.title, 'en') || (a.id < b.id ? -1 : 1))
+  return rows.map((d) => ({ ...d, updatedAt: d.updatedAt.toISOString() })).sort((a, b) => compareNames(a.title, b.title) || (a.id < b.id ? -1 : 1))
 }
 
 export type SpecWithProgress = SpecView & { workItems: { total: number; done: number }; finished: boolean }
@@ -261,6 +263,7 @@ export async function changeFolder(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   const contents = await Contents.lock(tx, projectId)
   const folder = contents.folder(folderId)
   const to = { name: body.name ?? folder.name, description: body.description === undefined ? folder.description : body.description || null }
+  refuseOverwriting({ name: folder.name, description: folder.description }, to, body.was)
   if (to.name === folder.name && to.description === folder.description) return contents.tree()
   const beside = contents.folders.find((f) => f.id !== folder.id && f.parentId === folder.parentId && sameFolderName(f.name, to.name))
   if (beside) throw new ApiError('name_taken', 'A folder with this name is already there.', { details: { id: beside.id } })

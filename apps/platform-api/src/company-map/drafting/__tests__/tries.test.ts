@@ -1,7 +1,7 @@
 /** What a place of a draft gives, and when a number gives the same (#2519). No database: the rows are said here. */
 import { describe, expect, test } from 'bun:test'
 import type { PlaceNumber } from '@nexgile/agent-ontology/drafting/numbers'
-import { askPlace, isTheSame } from '../numbers/tries.ts'
+import { askPlace, isTheSame, valuesIn } from '../numbers/tries.ts'
 
 describe('a view that rounds each of its groups', () => {
   test('is as many halves of its last digit off as it can be, and is the same number', () => {
@@ -45,4 +45,11 @@ describe('a place says out of how many lines its value is', () => {
     expect(await ask(sum({ isSum: false }), [{ MONAT: 202611, c0: '12.5' }])).toEqual({ ...november, value: '12.5' })
     expect(asked[0]).not.toContain('count(')
   })
+})
+
+test('the different values of a column are asked for in the words of each system, and never more than a few', () => {
+  const of = (system: string) => valuesIn({ system } as never, ['dbo', 'VBAK'], 'ST"ATE', 61)
+  expect(of('sqlserver')).toBe('select distinct top (61) [ST"ATE] as [v] from [dbo].[VBAK]')
+  expect(of('postgresql')).toBe('select distinct "ST""ATE" as "v" from "dbo"."VBAK" limit 61')
+  expect(of('bigquery')).toBe('select distinct `ST"ATE` as `v` from `dbo`.`VBAK` limit 61')
 })

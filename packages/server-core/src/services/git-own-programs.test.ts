@@ -93,6 +93,23 @@ it('until it is trusted, none of its programs starts, whoever asks', async () =>
   expect(existsSync(ran)).toBe(false)
 })
 
+it('a chat that works in a trusted folder inside it is told which folder is meant: the one with the repository', async () => {
+  const inside = join(folder, 'pages')
+  mkdirSync(inside)
+  addTrustedFolder(inside)
+  try {
+    expect(await getStatus(inside)).toMatchObject({ kind: 'unavailable', toTrust: { folder, program: expect.stringMatching(/^(core|filter|diff)\./) } })
+    expect(existsSync(ran)).toBe(false)
+    addTrustedFolder(folder)
+    expect((await getStatus(inside)).kind).toBe('repo')
+  } finally {
+    removeTrustedFolder(folder)
+    removeTrustedFolder(inside)
+    rmSync(inside, { recursive: true })
+    rmSync(ran, { force: true })
+  }
+})
+
 it('once it is trusted, all of them answer', async () => {
   addTrustedFolder(folder)
   for (const [place, ask] of [...PLACES, ...ANYWHERE]) expect({ place, isAnswered: Boolean(await ask()) }).toEqual({ place, isAnswered: true })

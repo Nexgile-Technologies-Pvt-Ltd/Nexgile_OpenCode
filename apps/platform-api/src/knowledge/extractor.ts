@@ -19,7 +19,7 @@
  * values hidden, `examples` some of them partly covered; both run in the same way, under the same limits. So does
  * `picture` (DRD-8), which gives one picture of a file.
  *
- * DRD-11: `attachments` gives the files attached to a saved email, and `reads` tells whether files of a type can be read
+ * DRD-11: `attachments` gives the files attached to a saved email or a PDF, and `reads` tells whether files of a type can be read
  * at all: old Office files need LibreOffice, which the extract service's image has and platform-api's has not.
  *
  * DRD-5: `recognise` reads the text of scanned pages (recognise/run.ts), page after page.
@@ -31,7 +31,7 @@ import { wholeText } from '@nexgile/db'
 import { fileURLToPath } from 'node:url'
 import { KNOWLEDGE_LOCKED_REASONS, type KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { isPersonalDataKind, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
-import { unpackFiles, type AttachedFile } from './attached-files.ts'
+import { ATTACHED_TO_PDF_MAX_BYTES, PHOTOS_MAX_BYTES, unpackFiles, type AttachedFile } from './attached-files.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG, type KnowledgeConfig } from './config.ts'
 import { CANNOT_HIDE_EXIT, LOCKED_EXITS, NO_PICTURE_EXIT } from './converter-exits.ts'
 import { converterOutput, EXTRACT_FAILURES, ExtractUnavailable, type ConverterEnd, type ConverterLimits, type ExtractFailure } from './converter-process.ts'
@@ -104,7 +104,7 @@ export interface KnowledgeExtractor {
   hide(bytes: Uint8Array, contentType: string, request: HideRequest, opts?: { signal?: AbortSignal }): Promise<Uint8Array>
   /** The picture of a file with this key (`FilePicture.key`, or `pageKey` for a page of a PDF), or null when it has none, or a larger one than `IMAGE_MAX_BYTES`. */
   picture(bytes: Uint8Array, contentType: string, key: string, opts?: { signal?: AbortSignal }): Promise<Uint8Array | null>
-  /** The files attached to a saved email that Knowledge can read, at most `KNOWLEDGE_ATTACHMENTS_MAX`. */
+  /** The files attached to a saved email or a PDF that Knowledge can read, at most `KNOWLEDGE_ATTACHMENTS_MAX`; one of a PDF that is too large or empty comes without bytes. */
   attachments(bytes: Uint8Array, contentType: string, opts?: { signal?: AbortSignal }): Promise<AttachedFile[]>
   /** Whether files of this type can be read here (DRD-11); true while an extract service does not say. */
   reads(contentType: string): Promise<boolean>
@@ -191,6 +191,8 @@ const failureOf = (code: number | null): ExtractFailure => KNOWLEDGE_LOCKED_REAS
 
 /** Hiding makes a file larger at most by its markers, and what is attached to an email is a part of it; twice the size and a megabyte is no answer. */
 const partCap = (bytes: number) => bytes * 2 + 1024 * 1024
+/** What is attached to a PDF is packed in it, and the converter keeps to a limit of its own. */
+const attachedCap = (bytes: number, contentType: string) => PHOTOS_MAX_BYTES + (contentType === 'application/pdf' ? partCap(ATTACHED_TO_PDF_MAX_BYTES / 2) : partCap(bytes))
 
 export function processExtractor(options: ProcessExtractorOptions): KnowledgeExtractor {
   const { command = [process.execPath, INGEST_WORKER_PATH], maxChars, timeoutMs, recognise, ...limits } = options
@@ -252,7 +254,7 @@ export function processExtractor(options: ProcessExtractorOptions): KnowledgeExt
       return out
     },
     async attachments(bytes, contentType, opts = {}) {
-      const { out, failure, code } = await run([contentType, 'attachments'], bytes, partCap(bytes.byteLength), opts.signal)
+      const { out, failure, code } = await run([contentType, 'attachments'], bytes, attachedCap(bytes.byteLength, contentType), opts.signal)
       if (failure) throw new ExtractError(failure)
       const files = code === 0 ? unpackFiles(out) : null
       if (!files) throw new ExtractError('convert_error')

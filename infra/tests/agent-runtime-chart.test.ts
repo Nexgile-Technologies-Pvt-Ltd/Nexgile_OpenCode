@@ -75,8 +75,9 @@ function values(more: object): string {
   return file
 }
 
+/** In `--set-file settings=<path>`, Helm takes a `\` for the sign that goes before a comma, so a path of Windows needs `/`. */
 function render(more: object, args = ['--set-file', `settings=${SETTINGS}`]): { resources: Resource[]; problem: string } {
-  const { status, stdout, stderr } = run('helm', ['template', 'agents', CHART, '--namespace', 'agents', '--values', values(more), ...args])
+  const { status, stdout, stderr } = run('helm', ['template', 'agents', CHART, '--namespace', 'agents', '--values', values(more), ...args.map((arg) => (/^settings=[A-Z]:\\/.test(arg) ? arg.replaceAll('\\', '/') : arg))])
   if (status !== 0) return { resources: [], problem: stderr }
   return { resources: stdout.split(/^---$/m).map((text) => Bun.YAML.parse(text) as Resource | null).filter((one) => one !== null), problem: '' }
 }

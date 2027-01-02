@@ -9,6 +9,7 @@ import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { deliveriesOf, NOT_STARTED, type Delivery } from './delivery.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const uuids = (ids: Iterable<string>) => `{${[...new Set(ids)].join(',')}}`
 
@@ -99,7 +100,7 @@ export async function peopleOf(tx: OrgTx, listIds: readonly string[]): Promise<M
     from demand_list_members m
     left join memberships o on o.org_id = m.org_id and o.user_id = m.user_id
     left join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and m.list_id = any(${uuids(listIds)}::uuid[]) order by name nulls last, m.user_id`
+    where m.org_id = ${tx.orgId} and m.list_id = any(${uuids(listIds)}::uuid[]) order by ${nameOrder(tx, tx.fragment`case when o.user_id is not null then u.display_name end`)} nulls last, m.user_id`
   for (const { listId, ...person } of rows) out.set(listId, [...(out.get(listId) ?? []), person])
   return out
 }
@@ -115,7 +116,7 @@ export interface ListHead {
 
 /** Every list of a project, also those the person may not open: what may be known of them. */
 export const listHeads = (tx: OrgTx, projectId: string) =>
-  tx.named('specs.demands.heads')<ListHead>`select id, name, kind, revision, is_limited as "isLimited", is_hidden as "isHidden" from demand_list_heads(${projectId}::uuid) order by name, id`
+  tx.named('specs.demands.heads')<ListHead>`select id, name, kind, revision, is_limited as "isLimited", is_hidden as "isHidden" from demand_list_heads(${projectId}::uuid) order by ${nameOrder(tx, tx.fragment`name`)}, id`
 
 /** How far the reading of a list's edition is, and how many demands and changes wait for a person (or for the comparison). */
 export async function demandProgress(tx: OrgTx, list: Pick<ListRow, 'id' | 'edition'>): Promise<{ read: number; total: number; waiting: number }> {

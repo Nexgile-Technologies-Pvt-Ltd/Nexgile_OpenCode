@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { addAttempt, destroyCaseKey, endAttempt, findRuns, forgetCase, forgetRuns, markAttemptSent, putArea, searchRuns, type AreaTx, type AttemptRow } from '../index.ts'
+import { addAttempt, destroyCaseKey, endAttempt, findRuns, forgetCase, forgetRuns, markAttemptSent, migrateStore, putArea, searchRuns, type AreaTx, type AttemptRow } from '../index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 let t: TestStore
@@ -44,6 +44,19 @@ describe('what of an action somebody can have in hand', () => {
     ['names of fields that end like one and are none', ['x'], { paid: 'ok2', valid: 120, amountPaid: 12, prepaid: 3, void: 5, model: 2 }, ['ok2']],
   ])('%s', async (_, key, output, numbers) => {
     expect((await numbersOf(key, output)).sort()).toEqual([...numbers].sort())
+  })
+
+  // PostgreSQL plans the first uses in a connection with the value itself, so each of these is the first one of its connection
+  test.each<[string, string[]]>([['[iban 1 kfzqt]', []], ['[x', []], ['{"broken', []], ['[EXT] Order 4711', ['[ext] order 4711']], ['["A-1"]', ['a-1']], ['{"no":7}', ['7']]])('a key field that begins with a bracket, asked about first: %s', async (key, numbers) => {
+    const fresh = new SQL(t.ownerUrl, { max: 1 })
+    try {
+      for (const mode of ['auto', 'force_custom_plan', 'force_generic_plan']) {
+        await fresh.unsafe(`set plan_cache_mode = ${mode}`)
+        expect([mode, ((await fresh`select n from numbers_of(${JSON.stringify([key])}::text::jsonb, null) n`) as Array<{ n: string }>).map(({ n }) => n)]).toEqual([mode, numbers])
+      }
+    } finally {
+      await fresh.close()
+    }
   })
 
   test('of very many the first ones, and the key always', async () => {
@@ -146,5 +159,19 @@ describe('an action', () => {
     await done(open.attempt, { receipt: 'R-B-2' })
     expect(await keptOf(open.attempt.id)).toEqual(['b-2', `nxg-${open.attempt.key.slice(0, 40)}`, 'r-b-2'])
     expect(all.length).toBeGreaterThan(10)
+  })
+
+  test('whose key begins with a bracket is taken like every other, and does not stop the update of a database from before', async () => {
+    const [hidden, subject] = [await action('[iban 1 kfzqt]'), await action('[EXT] Order 4711')]
+    for (const { attempt } of [hidden, subject]) await done(attempt, { receipt: `R-${attempt.id}` })
+    const kept = [await keptOf(hidden.attempt.id), await keptOf(subject.attempt.id)]
+    expect(kept).toEqual([[`nxg-${hidden.attempt.key.slice(0, 40)}`, `r-${hidden.attempt.id}`], ['[ext] order 4711', `nxg-${subject.attempt.key.slice(0, 40)}`, `r-${subject.attempt.id}`]].map((all) => all.sort()))
+    // as it was before the two migrations, with the function of that day
+    const first = readFileSync(`${import.meta.dir}/../../../migrations/0286_action_numbers.sql`, 'utf8')
+    await owner.unsafe(first.slice(first.indexOf('create function numbers_of'), first.indexOf('create table action_numbers')).replace('create function', 'create or replace function'))
+    await owner`delete from action_numbers`
+    await owner`delete from schema_migrations where id in (287, 305)`
+    expect(await migrateStore({ url: t.ownerUrl, version: 'x' })).toEqual(['0287_numbers_of_actions_before.sql', '0305_keys_in_brackets.sql'])
+    expect([await keptOf(hidden.attempt.id), await keptOf(subject.attempt.id)]).toEqual([kept[0]!, kept[1]!.filter((n) => !n.startsWith('['))])
   })
 })

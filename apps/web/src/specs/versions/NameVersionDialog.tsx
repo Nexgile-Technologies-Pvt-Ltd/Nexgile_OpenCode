@@ -9,6 +9,7 @@ import { VERSION_LIMITS, type DocumentVersionSummary } from '@nexgile/platform-c
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { useOpened } from '../../shell/opened'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { versionProblem, type VersionsClient } from './store'
@@ -26,6 +27,7 @@ export interface NameVersionDialogProps {
 export function NameVersionDialog({ client, orgId, documentId, version, onClose, onDone }: NameVersionDialogProps) {
   const { t } = useTranslation()
   const id = useId()
+  const seen = useOpened({ name: version?.name ?? null })
   const [name, setName] = useState(version?.name ?? '')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -35,7 +37,7 @@ export function NameVersionDialog({ client, orgId, documentId, version, onClose,
   )
   const trimmed = name.trim()
   const tooLong = trimmed.length > VERSION_LIMITS.nameChars
-  const empty = trimmed === '' && !version?.name
+  const empty = trimmed === '' && !seen.opened.name
 
   async function submit() {
     if (busy || tooLong || empty) return
@@ -43,7 +45,7 @@ export function NameVersionDialog({ client, orgId, documentId, version, onClose,
     setProblem(null)
     try {
       if (version) {
-        const updated = await client.call('specs.versions.rename', { params: { orgId, versionId: version.id }, body: { name: trimmed === '' ? null : trimmed } })
+        const updated = await seen.send((was) => client.call('specs.versions.rename', { params: { orgId, versionId: version.id }, body: { name: trimmed === '' ? null : trimmed, was } }))
         onDone(updated)
         return
       }

@@ -5,7 +5,7 @@
 import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
-import { addTrouble, type AreaTx, putReceivers, type ReceiverName, type Store } from '@nexgile/agent-runtime/store'
+import { addTrouble, type AreaTx, endTroubleEverywhere, putReceivers, type ReceiverName, type Store } from '@nexgile/agent-runtime/store'
 import { dayCounter } from '@nexgile/agent-runtime/studio-link'
 import { eventCounter, Follower, type FollowerOptions, MetricsSender, recordStream, traces, type Receiver, type Service } from '@nexgile/agent-runtime/telemetry'
 import { errorWords, type Log } from './log.ts'
@@ -36,7 +36,7 @@ export function telemetryPart({ settings, network, classes, programId, store, lo
   // counted also before the Runtime is paired, so that Studio then has the days before too
   if (settings.studio) makers.studio = () => dayCounter()
 
-  const saying: Pick<FollowerOptions, 'onAway' | 'onBack' | 'onGivenUp' | 'onError'> = {
+  const saying: Pick<FollowerOptions, 'onAway' | 'onBack' | 'onWorks' | 'onGivenUp' | 'onError'> = {
     onAway({ receiver, code, since, areas }) {
       log.warn('receiver_away', { receiver, code, since: since.toISOString() })
       const message = `The system that gets ${WORDS[receiver]} does not take it (${code}). The events wait in the database and are sent later. Runs go on.`
@@ -44,6 +44,7 @@ export function telemetryPart({ settings, network, classes, programId, store, lo
       void Promise.all(areas.map((area) => store.inArea(area, (tx) => addTrouble(tx, trouble), 'telemetry.trouble'))).catch((err: unknown) => log.error('telemetry_failed', errorWords(err)))
     },
     onBack: ({ receiver, awayMs }) => log.info('receiver_back', { receiver, awaySeconds: Math.round(awayMs / 1000) }),
+    onWorks: (receiver) => void store.asAdministrator((tx) => endTroubleEverywhere(tx, { code: 'telemetry.away', about: { receiver } }), 'telemetry.back').catch((err: unknown) => log.error('telemetry_failed', errorWords(err))),
     onGivenUp: ({ receiver, events }) => log.warn('events_given_up', { receiver, events }),
     onError: (err) => log.error('telemetry_failed', errorWords(err)),
   }

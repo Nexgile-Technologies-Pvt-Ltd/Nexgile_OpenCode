@@ -49,7 +49,7 @@ function ProjectsToTick({ draft, orgId, client, busy, shared, onChange }: Requir
   const locale = i18n.language || 'en'
   const { snapshot, store } = useSpecsProjects(orgId, client)
   const [query, setQuery] = useState('')
-  const all = projectChoices(snapshot.items, shared, locale)
+  const all = projectChoices(snapshot.items, shared)
   const shown = foundProjects(all, query)
   const ticked = new Set(draft.projects)
   const count = ticked.size

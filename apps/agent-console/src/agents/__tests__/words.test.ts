@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import { approvalCondition, doorLine, doorWords, limitText, NOT_GIVEN, toolSentences, usedText } from '../one-agent.ts'
-import { actionsText, canEnd, coveredBy, dollarsIn, effectOf, stopCommand, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
+import { actionsText } from '../held-actions.ts'
+import { canEnd, coveredBy, dollarsIn, effectOf, stopCommand, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -71,6 +72,7 @@ test('the command for the server has nothing in it that a shell would run', () =
   const how = { form: 'pause', allowsReserve: false, reason: `It's $(rm x) \`y\` "z"\n--form end` } as const
   expect(stopCommand('finance', { covers: 'agent', id: 'refund-booker' }, how)).toBe(`bun run apps/agent-runtime/src/main.ts stops set --area 'finance' --agent 'refund-booker' --form pause --reason='It'\\''s $(rm x) \`y\` "z"\n--form end'`)
   expect(stopCommand('finance', { covers: 'area', id: null }, { ...how, form: 'end', reason: 'x' })).toBe(`bun run apps/agent-runtime/src/main.ts stops set --area 'finance' --form end --reason='x'`)
+  expect(stopCommand('finance', { covers: 'connection', id: 'ledger' }, { ...how, until: '2027-01-10T05:00:00.000Z', reason: 'x' })).toEndWith(`--connection 'ledger' --form pause --until 2027-01-10T05:00:00.000Z --reason='x'`)
   expect(stopCommand('finance', { covers: 'model', id: 'big' }, { ...how, allowsReserve: true, reason: 'x' })).toEndWith(`--model 'big' --form pause --allows-reserve --reason='x'`)
 })
 

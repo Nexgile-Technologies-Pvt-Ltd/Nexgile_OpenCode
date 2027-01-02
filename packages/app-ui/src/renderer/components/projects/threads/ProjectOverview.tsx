@@ -25,7 +25,7 @@ import { useProjectArtifacts } from '@/components/projects/ProjectArtifacts'
 import { ArtifactPanelContext, openArtifact } from '@/components/artifacts/artifact-open'
 import { LiveArtifactGalleryCard } from '@/components/artifacts/LiveArtifactGalleryCard'
 import { LiveFileGalleryCard } from '@/components/artifacts/LiveFileGalleryCard'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import {
@@ -410,7 +410,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
       </header>
       {searching && (
         <div className="shrink-0 border-b border-separator px-4 py-2">
-          <div className="flex h-8 items-center gap-1.5 rounded-lg border border-[color:var(--border-control)] bg-background px-2">
+          <div className="flex h-8 items-center gap-1.5 rounded-lg border border-[color:var(--border-control)] bg-background px-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-focus">
             <Search className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
             <input
               autoFocus
@@ -873,6 +873,7 @@ function useFieldFromMenu() {
 /** **Rename…**: the title as a text field. Enter saves, Escape leaves it as it was. */
 function RenameField({ title, onSave, onSaved, onCancel }: { title: string; onSave: (title: string) => Promise<boolean>; onSaved: () => void; onCancel: () => void }) {
   const { t } = useTranslation()
+  const id = useId()
   const [value, setValue] = useState(title)
   const [invalid, setInvalid] = useState(false)
   const ref = useFieldFromMenu()
@@ -899,11 +900,12 @@ function RenameField({ title, onSave, onSaved, onCancel }: { title: string; onSa
         }}
         aria-label={t('threads.overview.rename.label', { title })}
         aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : undefined}
         className="h-7"
         data-testid="overview-rename-input"
       />
       {invalid && (
-        <div className="text-label-sm text-destructive" role="alert" data-testid="overview-rename-error">{t('threads.overview.rename.invalid')}</div>
+        <div id={`${id}-error`} className="text-label-sm text-destructive" role="alert" data-testid="overview-rename-error">{t('threads.overview.rename.invalid')}</div>
       )}
     </div>
   )

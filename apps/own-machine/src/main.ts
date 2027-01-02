@@ -25,7 +25,7 @@ import { groupOfKvm, NoKvm } from '../../platform-api/src/modules/runners/provid
 import { confinementOf, loadAppArmor, tryOut } from './confinement.ts'
 import { ask, askOrWaits, type Status } from './control.ts'
 import { machineDocker } from './docker.ts'
-import { diskOf, dockerInfo, type DockerInfo } from './facts.ts'
+import { diskOf, dockerInfo, mostWatchers, watchersNeeded, type DockerInfo } from './facts.ts'
 import { Cards, cardsAtFirst, factOf } from './graphics.ts'
 import { mayKeep, newKey, readIdentity, writeIdentity } from './identity.ts'
 import { Images } from './images.ts'
@@ -41,7 +41,7 @@ import { newestRelease, NoWay, pairWith, Refused } from './way.ts'
 import { factsOf, selfOf } from './linux.ts'
 import { ACCOUNT } from './native/account.ts'
 import { stopKeeper } from './native/keeper.ts'
-import { accountFor, closeFolder, keepHere, mustBeOurs, nativeFacts, removeNative } from './native/native.ts'
+import { accountFor, closeFiles, closeFolder, keepHere, mustBeOurs, nativeFacts, removeNative } from './native/native.ts'
 import { installService, INSTALLED, logOf, removeService } from './native/service.ts'
 import { foldersIn, systemHere, type NativeSystem } from './native/system.ts'
 import { namedProxy, NOT_PAIRED, untilPaired, wayOf, work } from './worker.ts'
@@ -165,6 +165,7 @@ async function nativeSelf(settings: Settings, system: NativeSystem, { switches }
   say('So use a machine that has no other task, and give it only to people whom you trust.')
   if (!switches.has('yes') && !(await saysWord('yes'))) return null
   await closeFolder(settings.folder, system)
+  await closeFiles(settings, system)
   if (!(await account.isThere())) await account.ready()
   return nativeFacts(settings, system)
 }
@@ -227,6 +228,12 @@ async function checkDocker(settings: Settings, look: Look): Promise<void> {
       if (freeGiB < 40) throw new Problem(`Only ${freeGiB} GB of the disk with ${docker.folder} are free. The image of the workspaces alone needs about 20 GB while it is renewed.`)
       return { totalGiB, freeGiB }
     }, (d) => `${disk(d.freeGiB)} of ${disk(d.totalGiB)} are free`)
+    await look(() => {
+      const most = mostWatchers()
+      const needed = watchersNeeded(docker.memoryMiB, most)
+      if (needed !== null) throw new Problem(`All workspaces here together can have ${most} programs that watch files, which is few for as many as fit on this machine. A development server then says "too many open files". Everything else works. To raise it: echo fs.inotify.max_user_instances=${needed} | sudo tee /etc/sysctl.d/60-nexgile.conf && sudo sysctl --system`)
+      return most
+    }, (most) => (most > 0 ? `The workspaces here can have ${most} programs that watch files` : 'This machine does not say how many programs can watch files'))
     const confinement = confinementOf(settings)
     await loadAppArmor(settings, docker)
     const images = new Images({ folder: settings.folder, exec: machineDocker, way: { server: settings.server, proxy: null, ca: null }, architecture: docker.architecture, own: settings.image, tryOut: (image) => tryOut(machineDocker, image, confinement, docker, settings.folder), log: { info() {}, warn() {} } }, new Programs(settings.folder).read().version)

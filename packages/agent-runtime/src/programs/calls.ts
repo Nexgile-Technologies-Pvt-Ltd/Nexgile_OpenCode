@@ -194,7 +194,7 @@ export class WebhookCalls {
       type: call.event,
       timestamp: kept.at,
       data: {
-        area: areaId, run: run.id, number: kept.number, package: run.package, workflow: run.workflow, parent: run.parentRunId, isTest: run.isTest,
+        area: areaId, run: run.id, number: kept.number, ...(run.repeats && { firstRun: run.repeats.origin.runId }), package: run.package, workflow: run.workflow, parent: run.parentRunId, isTest: run.isTest,
         ...saidBy(kept.event).says, ...more, link: `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/runs/${encodeURIComponent(run.id)}`,
       },
     })

@@ -15,6 +15,7 @@
  */
 import { inMailWidth, MAIL_FONT, mailButton, withoutLinks } from '@nexgile/agent-spec/mails'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
+import { sayableName } from '@nexgile/spec-model/feedback-live'
 import type { AppLanguageCode } from '@nexgile/platform-client'
 import { NO_AI_CONTEXT, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n/contexts'
 import { tHtml, type TranslateFn } from '@nexgile/shared/i18n/html'
@@ -42,6 +43,8 @@ export interface RenderContext {
   isSingleOrg?: boolean
   /** The organisation is a person's personal space (`organizations.personal`): its emails say so (`inSpaceWording`). */
   personal: boolean
+  /** The person works for more than one organisation (`several-places.ts`): the sender's name says which one writes. */
+  hasSeveralPlaces?: boolean
   /** False where the organisation uses no AI (`org_ai_policies.uses_ai`): its emails offer no agent (`inSpaceWording`). */
   usesAi?: boolean
   /** The name that emails come from (`PLATFORM_EMAIL_FROM`). */
@@ -54,6 +57,8 @@ export interface RenderContext {
   mandatory?: boolean
   /** The organisation has fixed that it is sent (EVA-8). */
   fixed?: boolean
+  /** PLATFORM_EMAIL_REPLY_TO. Null: nobody reads what somebody answers by email, and the email says so. */
+  replyTo: string | null
   /** The notification settings page; null for an address that is not a person's account (an invitation). */
   preferencesPath: string | null
   /** WEB-15's unsubscribe page for this email's type (or a digest's types), with its token; null for mandatory types. */
@@ -95,6 +100,14 @@ const PREFERENCES: Msg = { key: 'web.notifications.email.layout.preferences' }
 const UNSUBSCRIBE: Msg = { key: 'web.notifications.email.layout.unsubscribe' }
 const UNSUBSCRIBE_ALL: Msg = { key: 'web.notifications.email.layout.unsubscribe_all' }
 const BRAND: Msg = { key: 'web.notifications.email.layout.brand' }
+/** "Acme via Nexgile", as the sender's name. Null for a name that none can be (`sayableName`), and for a personal space. */
+export function fromOrg(ctx: Pick<RenderContext, 'orgName' | 'product' | 'personal'>): Msg | null {
+  const orgName = ctx.personal ? null : sayableName(ctx.orgName)
+  return orgName ? { key: 'web.notifications.email.feedback.live.from', params: { orgName, product: ctx.product || 'Nexgile' } } : null
+}
+/** Whoever reads that a colleague has asked them something presses Reply. The colleague never hears of it. */
+const replyOf = ({ replyTo }: Pick<RenderContext, 'replyTo'>): Msg =>
+  replyTo === null ? { key: 'web.notifications.email.layout.reply.nobody' } : { key: 'web.notifications.email.layout.reply.to', params: { mailbox: /<([^<>]+)>$/.exec(replyTo)?.[1] ?? replyTo } }
 
 /** The texts of emails and of messages on phones in a language, English where one is missing (`languages/texts.ts`). */
 export const emailTranslator = (language: AppLanguageCode = 'en'): TranslateFn => translatorFor(language)
@@ -121,7 +134,7 @@ export function inSpaceWording(ctx: RenderContext): RenderContext {
 }
 
 /** Values that are an address, and that somebody may want to copy out of the email. */
-const ADDRESSES: ReadonlySet<string> = new Set(['domain', 'host'])
+const ADDRESSES: ReadonlySet<string> = new Set(['domain', 'host', 'mailbox'])
 
 /**
  * The values of a sentence, as they are read: everybody can give an organisation or themselves a name and invite a stranger, and the
@@ -175,6 +188,7 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
   const unsubscribeAll = ctx.unsubscribeAllUrl === null ? null : link(ctx.publicUrl, ctx.unsubscribeAllUrl)
   const subject = subjectLine(lineOf(ctx, body.subject))
   const stop = body.stop ?? UNSUBSCRIBE
+  const from = body.from ?? (ctx.hasSeveralPlaces ? fromOrg(ctx) : null)
 
   const footerLinks = [
     preferences ? html`<a href="${preferences}" style="${STYLE.footerLink}">${htmlOf(ctx, PREFERENCES)}</a>` : null,
@@ -192,7 +206,7 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
 ${first === null ? '' : html`<div style="${FIRST}">${first}${body.isFirstAlone ? FILLS_THE_LINE : ''}</div>\n`}<table role="presentation" dir="ltr" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="${STYLE.page}"><tr><td align="center" style="padding:24px 0;">
 ${safe(inMailWidth(560, html`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;">
 <tr><td bgcolor="#ffffff" style="${STYLE.card}">
-<p style="${STYLE.brand}">${htmlOf(ctx, body.from ?? BRAND)}</p>
+<p style="${STYLE.brand}">${htmlOf(ctx, from ?? BRAND)}</p>
 <h1 style="${STYLE.heading}">${htmlOf(ctx, body.heading)}</h1>
 ${body.paragraphs.map((p) => html`<p style="${STYLE.p}">${htmlOf(ctx, p)}</p>\n`)}${
     body.items && body.items.length > 0 ? html`<ul style="padding-left:20px;margin:0 0 12px;">${body.items.map((i) => html`<li style="${STYLE.li}">${i.href ? html`<a href="${link(ctx.publicUrl, i.href)}" style="${STYLE.itemLink}">${htmlOf(ctx, i)}</a>` : htmlOf(ctx, i)}</li>`)}</ul>\n` : ''
@@ -200,6 +214,7 @@ ${body.paragraphs.map((p) => html`<p style="${STYLE.p}">${htmlOf(ctx, p)}</p>\n`
     action ? html`${safe(mailButton({ link: html`${action.href}`.value, words: htmlOf(ctx, action.label).value, ground: '#18181b', letters: '#ffffff', margin: '24px 0 0' }))}\n` : ''
   }</td></tr>
 <tr><td style="${STYLE.footer}">
+<p style="margin:0 0 6px;">${htmlOf(ctx, replyOf(ctx))}</p>
 <p style="margin:0 0 6px;">${htmlOf(ctx, body.reason)}</p>
 ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i) => (i === 0 ? [l] : [safe(' · '), l]))}</p>\n` : ''}</td></tr>
 </table>`.value))}
@@ -217,6 +232,7 @@ ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i
     ...(action ? ['', `${textOf(ctx, action.label)}: ${action.href}`] : []),
     '',
     '-- ',
+    textOf(ctx, replyOf(ctx)),
     textOf(ctx, body.reason),
     ...(preferences ? [`${textOf(ctx, PREFERENCES)}: ${preferences}`] : []),
     ...(unsubscribe ? [`${textOf(ctx, stop)}: ${unsubscribe}`] : []),
@@ -224,5 +240,5 @@ ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i
     '',
   ].join('\n')
 
-  return { subject, text, html: page.value, ...(body.from ? { from: textLine(String(ctx.t(body.from.key, asRead(body.from.params, true)))) } : {}) }
+  return { subject, text, html: page.value, ...(from ? { from: textLine(String(ctx.t(from.key, asRead(from.params, true)))) } : {}) }
 }

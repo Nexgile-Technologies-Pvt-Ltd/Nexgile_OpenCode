@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { closeSheet, openSheet, useSheet } from '../../../specs/components/sheet-address'
-import { useKeptMost, useKeptPlaces, useKeptTurned, useMoreAgain } from '../../kept-place'
+import { useKeptLines, useKeptMost, useKeptPlaces, useKeptTurned, useMoreAgain } from '../../kept-place'
 import { navigateShell, useShellPath, useShellSearch } from '../../router'
 import { ShellLink } from '../../ShellLink'
 
@@ -43,6 +43,12 @@ function List() {
   )
 }
 
+/** A list that is there only once its answer came. `hold` in the tab: it does not come. */
+function Late() {
+  const [open, setOpen] = useKeptLines('late')
+  return <button type="button" aria-expanded={open.has('a')} onClick={() => setOpen(new Set(open.has('a') ? [] : ['a']))}>Late line</button>
+}
+
 const PART = 20
 /** Three lists that grow with a button: all of it is known (`most`), each part is asked for (`part`), and a group of lines opens (`group`). */
 function Grows() {
@@ -70,6 +76,7 @@ function Grows() {
       <button type="button" aria-expanded={turned.get('a') === true} onClick={() => setTurned(new Map(turned).set('a', turned.get('a') !== true))}>Group</button>
       {turned.get('a') === true && <ul id="group">{line('group', 1)}</ul>}
       <ul id="part">{Array.from({ length: parts.count }, (_, at) => line('part', at))}</ul>
+      {parts.count > 0 && sessionStorage.getItem('hold') === null && <Late />}
       {!parts.isReading && parts.count < 70 && <button type="button" onClick={ask}>More parts</button>}
       {/* a board: its columns come late too, and it scrolls to the side */}
       <div id="board" data-keeps-place="board" style={{ width: 300, overflowX: 'auto' }}>{parts.count > 0 && <div style={{ width: 2000, height: 40 }}><ShellLink href={`${HOME}/SHOP-card`}>card</ShellLink></div>}</div>

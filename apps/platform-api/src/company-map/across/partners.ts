@@ -41,9 +41,11 @@ export function noNumber({ missing }: Missing, found: readonly PartnersFound[]):
   if (!one) return null
   const border = Math.min(...found.flatMap((each) => (each.notCounted === undefined && each.level === 'no_number' ? [each.missing.no_number] : [])))
   const without = one.without === one.rows ? 'None' : `Only ${(one.rows - one.without).toLocaleString('en-US')}`
+  // two systems know the same customer, and both call it that
+  const [own, other] = one.of === one.partner ? [`"${one.of}" in "${one.in}"`, `"${one.partner}" in "${one.partnerIn}"`] : [`"${one.of}"`, `"${one.partner}"`]
   const message = [
     `${without} of ${one.rows.toLocaleString('en-US')} rows of "${one.of}" in "${one.in}" ${one.without === one.rows ? 'has' : 'have'} a "${one.partner}" in "${one.partnerIn}". ${shareInWords(one, 'en-US', border)} would be missing, which is more than the ${border}% that the company map allows, so there is no number: it would look right and be wrong.`,
-    `What can be answered is the same about "${one.of}" alone, without anything of "${one.partner}", or which rows of "${one.of}" have no "${one.partner}". Whoever looks after the map can correct how the two are linked, or allow more.`,
+    `What can be answered is the same about ${own} alone, without anything of ${other}, or which rows of ${own} have no ${other}. Whoever looks after the map can correct how the two are linked, or allow more.`,
   ].join(' ')
   return { message, instead: { missing: one, alone: [{ of: one.of, in: one.in }] } }
 }

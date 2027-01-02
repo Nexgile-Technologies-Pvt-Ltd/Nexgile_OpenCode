@@ -70,6 +70,7 @@ export function previewContext(publicUrl = SAMPLE_PUBLIC_URL): RenderContext {
   return {
     t: emailTranslator(),
     publicUrl,
+    replyTo: null,
     orgName: SAMPLE_ORG.name,
     orgSlug: SAMPLE_ORG.slug,
     personal: false,

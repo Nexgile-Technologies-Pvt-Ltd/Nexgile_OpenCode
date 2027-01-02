@@ -227,6 +227,42 @@ export async function deleteMemory(tx: AreaTx, memoryId: string): Promise<{ entr
   return { entries: new Set(gone.map(({ number }) => number)).size, held: row!.held }
 }
 
+/**
+ * Puts what stands in one memory behind what stands in another one: each entry with its history, its times and what people have said about it, so that nobody takes
+ * it for new, and what waits for a person with it. What is being deleted, or is past its time, stays behind and goes as it would have gone. Who calls this
+ * holds both, and has looked whether something has to stay. The search reads the entries again: `moved` says which ones. Null: one of the two is not there any more.
+ */
+export async function moveMemory(tx: AreaTx, from: string, to: string, now: Date): Promise<{ moved: Array<{ number: number; version: number; text: string }>; proposals: number } | null> {
+  const sql = sqlOf(tx)
+  const goes = JSON.stringify(all(await sql<{ number: number }>`
+    select number, first_at as "firstAt", used_at as "usedAt", idle_since as "idleSince", kind, kind_by as "kindBy", importance, fades from agent_memory_state
+    where area_id = ${tx.area} and memory_id = ${from} and deletion_id is null and until > ${now} order by number for update`))
+  const place = one(await sql<{ after: number }>`
+    update agent_memories t set last_number = t.last_number + f.last_number from agent_memories f
+    where t.area_id = ${tx.area} and t.id = ${to} and f.area_id = ${tx.area} and f.id = ${from} returning t.last_number - f.last_number as after`)
+  if (!place) return null
+  const { after } = place
+  // before the entries go: with them, a program would hear that somebody has deleted what it has sent
+  await sql`update agent_memory_sent set memory_id = ${to}, number = number + ${after} where area_id = ${tx.area} and memory_id = ${from} and number in (select g.number from jsonb_to_recordset(${goes}::text::jsonb) as g(number int))`
+  const proposals = all(await sql<{ waits: boolean }>`
+    update agent_memory_proposals set memory_id = ${to}, against_number = against_number + ${after} where area_id = ${tx.area} and memory_id = ${from} returning decision is null as waits`)
+  // in one statement, because the same call of a run stands only once
+  await sql`
+    with gone as (delete from agent_memory_entries where area_id = ${tx.area} and memory_id = ${from} and number in (select g.number from jsonb_to_recordset(${goes}::text::jsonb) as g(number int))
+      returning number, version, text, person, reason, run_id, request_key, written_at, until, agreed_by, access_key, source, said_at, kind, kind_by)
+    insert into agent_memory_entries (area_id, memory_id, number, version, text, person, reason, run_id, request_key, written_at, until, agreed_by, access_key, source, said_at, kind, kind_by)
+      select ${tx.area}, ${to}, number + ${after}, version, text, person, reason, run_id, request_key, written_at, until, agreed_by, access_key, source, said_at, kind, kind_by from gone order by number, version`
+  const moved = all(await sql<{ number: number; version: number; text: string }>`
+    with had as (
+      update agent_memory_state s set first_at = g."firstAt", used_at = g."usedAt", idle_since = g."idleSince", kind = g.kind, kind_by = g."kindBy", importance = g.importance, fades = g.fades
+      from jsonb_to_recordset(${goes}::text::jsonb) as g(number int, "firstAt" timestamptz, "usedAt" timestamptz, "idleSince" timestamptz, kind text, "kindBy" text, importance text, fades text)
+      where s.area_id = ${tx.area} and s.memory_id = ${to} and s.number = g.number + ${after} returning s.number, s.version
+    )
+    select h.number, h.version, e.text from had h join agent_memory_entries e on e.area_id = ${tx.area} and e.memory_id = ${to} and e.number = h.number and e.version = h.version order by h.number`)
+  await sql`delete from agent_memories m where area_id = ${tx.area} and id = ${from} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)`
+  return { moved, proposals: proposals.filter(({ waits }) => waits).length }
+}
+
 /** Entries that are past their time, with their history, proposals that nobody has answered in time, and memories in which nothing stands or waits. Gives how many entries. */
 export async function deleteOldMemory(tx: AreaTx, now: Date, { isNoted = false }: { isNoted?: boolean } = {}): Promise<number> {
   if (await keepsAllAfterRestore(tx)) return 0

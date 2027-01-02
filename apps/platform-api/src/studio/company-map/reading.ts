@@ -6,7 +6,7 @@ import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { diffContents } from '@nexgile/agent-ontology/entry'
 import { answerOf, type AnswerTable, type AnswerValue } from '@nexgile/agent-ontology/questions'
-import { askableOf, checkQuestion, queryName, type Askable, type AskableNumber, type CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { askableOf, checkQuestion, queryName, type Askable, type AskableNumber, type CheckedQuestion, workOnLines } from '@nexgile/agent-spec/asked'
 import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
 import { bytesOfDraft, bytesOfWords, PackageMemory, readPackage, valueOfFile, wordsOf, type PackageFiles } from '@nexgile/agent-spec/files'
 import { pathOfShared, takeEntries, type EntriesToTake, type EntryToTake, type SharedKind, type TakenEntries } from '@nexgile/agent-spec/library'
@@ -202,13 +202,14 @@ function sideOf(model: Model, test: PackageTest): Side | null {
 class NoRows extends Error {}
 /** The lines of an answer, or null when nobody can work it out here. */
 async function linesOf({ askable, tables }: Side, query: string, today: string): Promise<ReadonlyArray<ReadonlyArray<string | null>> | null> {
-  const found = checkQuestion(query, askable, { today, limit: 10_000 })
+  const found = checkQuestion(query, askable, { today, limit: 10_000, overLines: 10_000 })
   if (!found.ok) return null
   const ask = (question: CheckedQuestion) => answerOf(question, (id) => { const table = tables.get(id); if (!table) throw new NoRows(); return table }, { today })
   try {
-    if (!isAcross(found.question)) return ask(found.question)
+    const worked = (rows: Parameters<typeof workOnLines>[1]) => workOnLines(found.question, rows, false).rows
+    if (!isAcross(found.question)) return worked(ask(found.question))
     const { rows } = await answerNumbers(found.question, askable, (question) => Promise.resolve({ rows: ask(question), more: false }))
-    return rows
+    return worked(rows)
   } catch {
     return null
   }

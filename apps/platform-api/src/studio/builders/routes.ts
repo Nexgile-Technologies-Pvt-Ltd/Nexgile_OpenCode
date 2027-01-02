@@ -4,6 +4,7 @@ import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { slugForFile } from '../../modules/orgs/file-name.ts'
 import { XLSX_CONTENT_TYPE } from '../../specs/old-system-files/excel.ts'
 import { runExportFileName } from '../../testing/run-csv.ts'
 import { useCsv, useExcel } from '../all-runtimes/use-file.ts'
@@ -43,13 +44,13 @@ export function studioBuildersHandlers(deps: AppDeps): Handlers<typeof STUDIO_BU
             orgId: tx.orgId, actor: by.audit, action: 'studio.builders.exported', target: { type: 'organization', id: tx.orgId }, outcome: 'success', ...by.meta,
             details: { from: read.days.from, to: read.days.to, by: read.by, then: read.then, as, lines },
           }, tx)
-          return read
+          return { ...read, slug: await slugForFile(tx) }
         }, { userId: by.userId, name: 'studio.builders.file' })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         // as with the report of the use: a file with commas and no sign for a spreadsheet is for a program
         const table = buildersTable(report, as === 'xlsx' || separator ? chosen : null)
-        const name = `who builds ${report.days.from} ${report.days.to}`
+        const name = `${report.slug} who builds ${report.days.from} ${report.days.to}`
         return as === 'xlsx'
           ? { body: useExcel(table, now), contentType: XLSX_CONTENT_TYPE, fileName: runExportFileName(name).replace(/\.csv$/, '.xlsx') }
           : { body: useCsv(table, separator), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(name) }

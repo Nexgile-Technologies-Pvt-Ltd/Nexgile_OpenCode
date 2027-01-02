@@ -20,14 +20,10 @@ export async function unlinkGithub(page: Page): Promise<void> {
 
 /** GitHub's page signs in `login`; without this it is the fake's first person. */
 export async function signedInAtGithub(page: Page, login: string): Promise<void> {
-  // the engine of Safari ends when the next page begins before this one stands, as no person is that quick
-  const after = page.context().browser()?.browserType().name() === 'webkit' ? 1 : 0
+  // The request goes on with another address, and the fake answers it. Answered here, the next sign-in in the same window ended the engine of Safari
   await page.context().route(`${stack.fakeGithub}/login/oauth/authorize**`, async (route) => {
     const url = new URL(route.request().url())
     url.searchParams.set('login', login)
-    const answer = await route.fetch({ url: url.toString(), maxRedirects: 0 })
-    // a page that sends the browser on: a browser test cannot answer with a redirect everywhere (#822)
-    const to = answer.headers().location!.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
-    await route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><title>GitHub</title><meta http-equiv="refresh" content="${after};url=${to}">` })
+    await route.continue({ url: url.toString() })
   })
 }

@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { all, crm, inCrm, inErp } from '../../across/__tests__/tables.ts'
 import { memorySource, type Row } from '../../across/__tests__/worlds.ts'
-import { proposeThings } from '../../across/index.ts'
+import { type LinkProposal, proposeThings } from '../../across/index.ts'
 import { type BusinessMap, EMPTY_MAP, mergeDrafts } from '../../entry/index.ts'
 import { memoryDatabase, type MadeTable, table } from '../../from-sql/__tests__/memory-database.ts'
 import { type Deed, Desk, type DeskOptions, type DraftSource, type DraftTool, type Inside, linksInstead, lookInside, noDecisions, Pool, without } from '../index.ts'
@@ -388,5 +388,70 @@ describe('the fields by which tables are brought together', () => {
       const { finds, opened } = pool.finds({ tables: [], things: 'all' }, AT)
       expect([finds.length > 0, opened]).toEqual([true, []])
     }
+  })
+})
+
+describe('a table that only one system has, and others name', () => {
+  const meters = Array.from({ length: 300 }, (_, at): Row => ({ meter_no: `1 ${['EMH', 'ISK', 'LGZ'][at % 3]} ${String(10_000 + at * 53)}`, point: `DE${700_000 + at * 131}`, medium: at % 3 === 0 ? 'GAS' : 'POWER' }))
+  const sources = [
+    sourceOf('Billing', [made('b.meters', { meter_no: 'text(20)', point: 'text(12)', medium: 'text(10)' }, meters)]),
+    sourceOf('Field', [
+      made('f.jobs', { job_no: 'text(10)', meter: 'text(20)', place: 'text(12)' }, Array.from({ length: 200 }, (_, at): Row => ({ job_no: `WO-${at}`, meter: meters[(at * 7) % 300]!.meter_no!.replaceAll(' ', '').toLowerCase(), place: meters[(at * 7) % 300]!.point! }))),
+      made('f.visits', { visit_no: 'text(10)', apparatus: 'text(20)' }, Array.from({ length: 200 }, (_, at): Row => ({ visit_no: `V-${at}`, apparatus: meters[(at * 11) % 300]!.meter_no! }))),
+    ]),
+  ]
+  const opened = async () => {
+    const insides = new Map<string, Inside>()
+    for (const source of sources) insides.set(source.connection, await lookInside(source, { today: TODAY }))
+    const proposals = await proposeThings(sources.map((source) => without(source, insides.get(source.connection)!, new Set())), { today: TODAY })
+    return { proposals, ask: (links: typeof proposals.links) => { pool = new Pool(sources, insides, { ...proposals, links }, noDecisions(), new Set(), EMPTY_MAP); desk = deskOf() } }
+  }
+  const everything = () => pool.finds({ tables: ['billing b.meters', 'field f.jobs', 'field f.visits'] as never }, AT)
+  const links = () => everything().finds.flatMap(({ find }) => (find.kind === 'link' ? [find.content as unknown as { from: { fields: string[]; key_rule?: object }; to: object }] : [])).map(({ from, to }) => ({ ...from, to }))
+  const thing = () => everything().finds.find(({ find }) => find.kind === 'thing')!.find.content.in
+  const MADE = { from_source: 'field', to_source: 'billing', to_table: 'b.meters' }
+
+  test('the programs find it by the name that the company has for it, though no list of words knows it', async () => {
+    const { proposals, ask } = await opened()
+    expect(proposals.links.map(({ from, to }) => [from.table.name, from.columns, to.table.name, to.columns])).toEqual([['jobs', ['meter'], 'meters', ['meter_no']]])
+    ask(proposals.links)
+    // the same number written in another way goes by the one key that the first link made
+    expect(textOf(await call('try_link', { ...MADE, from_table: 'f.visits', from_columns: ['apparatus'], to_columns: ['meter_no'] }))).toContain('It holds: 100 %')
+    expect(thing()).toEqual({ billing: expect.objectContaining({ key: 'meter_no', only: 'letters_and_digits' }) })
+    expect(links().map(({ fields, key_rule: rule, to }) => [fields, rule, to])).toEqual([[['meter'], { capitals: true }, { thing: 'meter-as-one' }], [['apparatus'], { only: 'letters_and_digits' }, { thing: 'meter-as-one' }]])
+  })
+  test.each([['after', (own: LinkProposal[], other: LinkProposal) => [...own, other]], ['before', (own: LinkProposal[], other: LinkProposal) => [other, ...own]]])('a link by another number of it, that came %s the first, says by which one it goes', async (_, inOrder) => {
+    const { proposals, ask } = await opened()
+    ask([])
+    expect(textOf(await call('try_link', { ...MADE, from_table: 'f.jobs', from_columns: ['place'], to_columns: ['point'] }))).toContain('It holds: 100 %')
+    const [byPoint] = pool.decisions.across
+    ask(inOrder(proposals.links, byPoint!))
+    // by the key of the thing no row would find its meter
+    expect(thing()).toEqual({ billing: expect.objectContaining({ key: 'meter_no' }) })
+    expect(links().find(({ fields }) => fields[0] === 'place')!.to).toEqual({ thing: 'meter-as-one', fields: ['point'] })
+    expect(links().find(({ fields }) => fields[0] === 'meter')!.to).toEqual({ thing: 'meter-as-one' })
+    const { finds, not } = everything()
+    expect(not).toEqual([])
+    const link = finds.find(({ find }) => find.kind === 'link' && (find.content.from as { fields: string[] }).fields[0] === 'place')!.find
+    expect([link.content.many, link.open![0]!.text]).toEqual(['from', 'Does place in jobs of Field hold the same as point in meters of Billing?'])
+    // agents bring tables together only by fields that say so
+    const { fields } = finds.find(({ find }) => find.content.id === 'meter' && find.kind === 'object')!.find.content as unknown as { fields: Record<string, { agents_may: string[] }> }
+    expect(Object.entries(fields).filter(([, { agents_may: may }]) => may.includes('join')).map(([name]) => name)).toEqual(['meter_no', 'point'])
+  })
+  test('two meters that hang at one place are found both by it, and the link says so', async () => {
+    const { proposals, ask } = await opened()
+    ask([])
+    await call('try_link', { ...MADE, from_table: 'f.jobs', from_columns: ['place'], to_columns: ['point'] })
+    const [byPoint] = pool.decisions.across
+    const { meeting } = byPoint!
+    ask([...proposals.links, { ...byPoint!, meeting: { ...meeting, proof: { ...meeting.proof, other: { ...meeting.proof.other, several: 3 } } } }])
+    expect(everything().finds.flatMap(({ find: { kind, content } }) => (kind === 'link' ? [[(content.from as { fields: string[] }).fields[0], content.many]] : [])).toSorted()).toEqual([['meter', 'from'], ['place', 'both']])
+  })
+  test('only one of its numbers is used: then it is the key', async () => {
+    const { ask } = await opened()
+    ask([])
+    await call('try_link', { ...MADE, from_table: 'f.jobs', from_columns: ['place'], to_columns: ['point'] })
+    expect(thing()).toEqual({ billing: { object: 'meter', key: 'point' } })
+    expect(links().map(({ fields, to }) => [fields, to])).toEqual([[['place'], { thing: 'meter-as-one' }]])
   })
 })

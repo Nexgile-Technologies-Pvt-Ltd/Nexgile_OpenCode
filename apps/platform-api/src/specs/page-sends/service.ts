@@ -12,6 +12,7 @@ import { metaOf } from '../agent-chat/service.ts'
 import { allowedSpecsActions, findLiveProject, projectPeople, type ProjectPerson, type SpecsCheck } from '../authz.ts'
 import { notifyPagesSent } from './notify.ts'
 import { closedChats, type PageAt } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export interface Sender {
   userId: string
@@ -33,7 +34,7 @@ async function takersOf(tx: OrgTx, userId: string, projectId: string): Promise<A
 
 export async function sendPeople(tx: OrgTx, userId: string, projectId: string): Promise<SentPagePeople> {
   const people = await takersOf(tx, userId, projectId)
-  return { items: people.sort((a, b) => a.name.localeCompare(b.name)).slice(0, SENT_PAGE_LIMITS.people).map(({ id, name }) => ({ id, name })) }
+  return { items: people.sort((a, b) => compareNames(a.name, b.name)).slice(0, SENT_PAGE_LIMITS.people).map(({ id, name }) => ({ id, name })) }
 }
 
 interface Card extends PageAt {

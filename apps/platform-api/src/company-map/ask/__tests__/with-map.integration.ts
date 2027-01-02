@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test } from 'bun:test'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
-import { type MapAnswer, type MapAskLine } from '@nexgile/platform-client'
+import { DataAnswerCard, type MapAnswer, type MapAskLine } from '@nexgile/platform-client'
 import { type GotByModel, type ModelSays, ScriptedChat } from '../../../../test/helpers/scripted-chat.ts'
 import { partInWords } from '../../../cowork/chat/data/words.ts'
 import type { RowsPart } from '../../../data-connections/ask.ts'
@@ -30,9 +30,9 @@ const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 
 beforeAll(async () => {
   // two tables that the map left out: an old copy of one of its things, and something else
-  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1); update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); grant select on sales.old_customers, sales.carriers, sales.offices to ${erpShop.reader}`) })
+  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1), add column land char(2); update sales.accounts set land = case when account_no <= 'C-000007' then 'PL' else 'DE' end; update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column region text, add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR', add column kind char(1) not null default 'R'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
-  env = dataEnv(app.deps)
+  env = w.quiet(dataEnv(app.deps))
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
   expect(made.status).toBe(201)
 }, 180_000)
@@ -348,6 +348,22 @@ describe('a question over two systems', () => {
     }
   })
 
+  test('a list of amounts, asked for as how many rows come back, is no amount: the model hears it, and the card never has a currency beside a count of rows', async () => {
+    const list = (unit: string | null) => withMap({ query: 'SELECT invoice.amount, customer.region FROM invoice JOIN customer ON customer.customer_no = invoice.customer_no', row: 'how_many', unit, no_check: 'One way.' })
+    for (const unit of ['EUR', '€', 'dollars']) {
+      model.reset(first([list(unit)], [withMap({ query: 'SELECT customer.region, sum(invoice.amount) AS cost FROM invoice JOIN customer ON customer.customer_no = invoice.customer_no GROUP BY customer.region', row: 'all', unit: 'EUR', label_column: 'region', no_check: 'One way.' })]))
+      const { card } = (await ask(`What did we write on invoices in ${unit}, by region?`)).answer!
+      expect(told()).toContain(`is how many rows come back, and that is ${INVOICES.length.toLocaleString('en')} and no amount in ${unit}.`)
+      expect([model.asked.length, card!.points!.labels.length > 1]).toEqual([2, true])
+    }
+    // it stays with it
+    model.reset(first([list('EUR')], [list('EUR')], [['cannot_answer', { reasons: [{ why: 'missing', of: null }], closest: [] }]]))
+    expect((await ask('What did we write on invoices, in each region?')).answer!.result).toBe('none')
+    // and who means how many there are gets that, without a currency
+    model.reset(first([list('EUR')], [list('invoices')]))
+    expect((await ask('How many invoices did we write, in euros?')).answer!.card).toMatchObject({ value: String(INVOICES.length), unit: 'invoices' })
+  })
+
   test('how many things fit, when the query counts them itself: the number is the one it counted, and not that there is one row', async () => {
     const owes = new Map<number, number>()
     for (const { customer, cents } of INVOICES) owes.set(customer, (owes.get(customer) ?? 0) + cents)
@@ -380,7 +396,9 @@ describe('a question over two systems', () => {
       const all = String(new Set(INVOICES.map(({ customer }) => customer)).size)
       expect(Number(all)).toBeGreaterThan(50)
       for (const [title, query] of [['one source', 'SELECT i.customer_no FROM invoice i GROUP BY i.customer_no'], ['two', "SELECT c.account_no FROM customer c WHERE c.region <> 'nowhere' AND EXISTS (SELECT 1 FROM invoice i WHERE i.customer_no = c.customer_no)"]]) {
-        model.reset(first([withMap({ query, row: 'how_many', unit: 'customers', no_check: 'There is only one way.' })]))
+        const count = [withMap({ query, row: 'how_many', unit: 'customers', no_check: 'There is only one way.' })]
+        // the second one leaves out a region that is nowhere, and is told so once
+        model.reset(first(count, count))
         const { answer } = await ask(`How many customers got an invoice, out of ${title}?`)
         expect([title, answer!.result, answer!.card?.value]).toEqual([title, 'card', all])
       }
@@ -428,6 +446,64 @@ describe('a question over two systems', () => {
     model.reset(first([amount], [amount]))
     expect((await ask('What is our turnover, and how many percent is it of itself?')).answer!.card).toMatchObject({ value: ALL })
     expect(model.asked).toHaveLength(2)
+  })
+
+  test('the median, the average month, a sum so far and the largest together are worked out of the lines, and who forgets it is told once (#2481)', async () => {
+    const cents = INVOICES.map(({ cents }) => cents).toSorted((a, b) => a - b), half = cents.length / 2
+    const months = [...Map.groupBy(INVOICES, ({ no }) => 1 + (no % 12))].toSorted(([a], [b]) => a - b).map(([, all]) => all.reduce((sum, one) => sum + one.cents, 0))
+    const MONTHS = "SELECT date_trunc('month') AS month, turnover FROM invoice GROUP BY 1"
+    const byMonth = withMap({ query: MONTHS, row: 'all', period: null })
+    const money = (value: number) => String(Number(value.toFixed(2)))
+
+    model.reset(first([withMap({ query: 'SELECT avg(amount) AS middle FROM invoice', no_check: 'One way.' })], [withMap({ query: 'SELECT median(amount) AS middle FROM invoice', no_check: 'One way.' })]))
+    expect((await ask('What is the median of our invoices?')).answer!.card).toMatchObject({ kind: 'number', value: money((cents[half - 1]! + cents[half]!) / 200), unit: 'EUR' })
+    expect(told()).toContain('The question asks for the median')
+
+    model.reset(first([byMonth], [withMap({ query: `SELECT avg(turnover) AS average FROM (${MONTHS})`, period: null })]))
+    const { card } = (await ask('How much turnover do we make in a month on average?')).answer!
+    expect(card).toMatchObject({ kind: 'number', value: money(months.reduce((sum, one) => sum + one, 0) / 1200), unit: 'EUR', points: null, says: expect.arrayContaining(['Worked out of 12 lines, one for each "month".']) })
+    expect(told()).toContain('The question asks for an average')
+    // for the average of the months there have to be months
+    expect(told()).not.toContain('Leave out GROUP BY')
+
+    model.reset(first([byMonth], [withMap({ query: "SELECT date_trunc('month') AS month, sum(turnover) OVER (ORDER BY month) AS so_far FROM invoice GROUP BY 1", row: 'all', period: null })]))
+    const grown = (await ask('Show the running total of our turnover by month')).answer!.card!
+    let sum = 0
+    expect(grown.points!.series[0]!.values).toEqual(months.map((one) => money((sum += one) / 100)))
+    expect([grown.points!.labels.length, grown.unit]).toEqual([12, 'EUR'])
+    expect(told()).toContain('The question asks for a sum that grows')
+
+    // what the two largest regions have of everything is everything
+    model.reset(first([withMap({ query: 'SELECT sum(share) AS together FROM (SELECT region, 100 * turnover / sum(turnover) OVER () AS share FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY region ORDER BY share DESC LIMIT 2)' })]))
+    expect((await ask('What share of our turnover do the two largest regions have together, in percent?')).answer!.card).toMatchObject({ kind: 'number', value: '100', unit: '%' })
+    expect(model.asked).toHaveLength(1)
+  })
+
+  test('the days of the week have their own word in the card, for whoever writes their names (#2481)', async () => {
+    const weekday = (no: number) => new Date(Date.UTC(2026, no % 12, 15)).getUTCDay() || 7
+    const days = [...Map.groupBy(INVOICES, ({ no }) => weekday(no))].map(([at, all]) => [at, all.reduce((sum, { cents }) => sum + cents, 0)] as const).toSorted(([a, one], [b, other]) => other - one || a - b)
+    model.reset(first([withMap({ query: 'SELECT weekday() AS day, turnover GROUP BY 1 ORDER BY turnover DESC, 1', row: 'first', label_column: 'day', value_column: 'turnover', period: null })]))
+    const { card } = (await ask('On which day of the week do we have the most turnover?')).answer!
+    expect(card).toMatchObject({ value: euros(days[0]![1]), points: { of: 'weekday', labels: days.map(([at]) => String(at)), series: [{ values: days.map(([, n]) => euros(n)) }] } })
+    expect(DataAnswerCard.safeParse(card).error).toBeUndefined()
+  })
+
+  test('an average of one line, an average of something else, the newest for the oldest: the model is told each once (#2481)', async () => {
+    const ONE_YEAR = withMap({ query: "SELECT avg(turnover) AS average FROM (SELECT date_trunc('year') AS year, turnover FROM invoice GROUP BY 1)", period: null })
+    const EACH = withMap({ query: 'SELECT avg(turnover) AS average FROM (SELECT customer_no, turnover FROM invoice GROUP BY customer_no)', period: null })
+    model.reset(first([ONE_YEAR], [EACH]))
+    const buying = [...Map.groupBy(INVOICES, ({ customer }) => customer)].map(([, all]) => all.reduce((sum, { cents }) => sum + cents, 0))
+    expect((await ask('How much does a customer buy for on average?')).answer!.card).toMatchObject({ value: String(Number((buying.reduce((sum, one) => sum + one, 0) / buying.length / 100).toFixed(2))) })
+    expect(told()).toContain('The SELECT behind FROM gives one line alone')
+    // and it may stay with it
+    model.reset(first([ONE_YEAR], [ONE_YEAR]))
+    expect((await ask('How much do we make in a year on average?')).answer!.card).toMatchObject({ value: ALL })
+
+    // the largest invoice
+    const most = withMap({ query: 'SELECT turnover FROM invoice ORDER BY turnover DESC LIMIT 1', period: null })
+    model.reset(first([most], [withMap({ query: 'SELECT max(amount) AS most FROM invoice', no_check: 'One way.', period: null })]))
+    expect((await ask('What is our largest invoice worth?')).answer!.card).toMatchObject({ value: String(Math.max(...INVOICES.map(({ cents }) => cents)) / 100) })
+    expect(told()).toContain('without GROUP BY there is only one, with the number of all rows together')
   })
 
   test('one number was asked for and each region has one: the model is told once, and is free to stay with it', async () => {
@@ -483,6 +559,29 @@ describe('a question over two systems', () => {
     } finally {
       await w.change('number/turnover', { where: undefined })
     }
+  })
+  test('a question that calls a number of the company by its name, and a model that works it out in its own way: said once, and the card has the number that was approved', async () => {
+    const counting = INVOICES.filter(({ customer }) => customer !== 1)
+    const average = (of: typeof INVOICES): string => String(Math.round(of.reduce((sum, { cents }) => sum + cents, 0) / of.length) / 100)
+    expect(average(counting)).not.toBe(average(INVOICES))
+    await w.write('number/average-bill', { title: 'Average bill', description: 'What one bill is about.', object: 'invoice', formula: 'sum(amount) / count(not is_missing(no))', where: `customer_no != '${debtorNo(1)}'`, unit: 'EUR', day: 'sent_on' })
+    await w.approve('number/average-bill')
+    onTestFinished(async () => { await w.map(w.admin, 'POST', '/entries/number/average-bill', { decision: 'stop', revision: (await w.map(w.admin, 'GET', '/entries/number/average-bill')).revision, note: 'Made up' }) })
+    const [mine, theirs] = [withMap({ query: 'SELECT avg(amount) AS bill FROM invoice', no_check: 'One way.' }), withMap({ query: 'SELECT average_bill FROM invoice' })]
+    const valueOf = (card: { value?: string | null } | null | undefined): number => Math.round(Number(card?.value) * 100) / 100
+    model.reset(first([mine], [theirs]))
+    const { answer } = await ask('What is our average bill?')
+    expect(answer!.card).toMatchObject({ checkedNumber: 'average-bill' })
+    expect([model.asked.length, valueOf(answer!.card)]).toEqual([2, Number(average(counting))])
+    expect(told()).toContain('The question says "Average bill", and the company has a number of this name: average_bill (in EUR): Average bill. What one bill is about.')
+    // it stays with its own way, and is not told again
+    model.reset(first([mine], [mine]))
+    expect(valueOf((await ask('What is our average bill, all in all?')).answer!.card)).toBe(Number(average(INVOICES)))
+    expect(model.asked).toHaveLength(2)
+    // whoever asks for something else is told nothing
+    model.reset(first([mine]))
+    await ask('What is a bill worth?')
+    expect(model.asked).toHaveLength(1)
   })
   test('whose first invoice is of these months: the first and the last day of many rows choose, over both databases', async () => {
     const months = new Map<number, number>()
@@ -572,6 +671,7 @@ describe('a model that gives up before it has tried', () => {
       model.reset(first([cannot(why)], [withMap()]))
       expect((await ask(`${QUESTION} ${why}`)).answer!.card).toMatchObject({ kind: 'number' })
       expect(told()).toContain(says)
+      if (why === 'missing') expect(told()).toContain('a number near it, with that part left out, is a wrong one')
       model.reset(first([cannot(why)], [cannot(why)]))
       expect((await ask(`${QUESTION} Or not, ${why}`)).answer).toMatchObject({ result: 'none', reasons: [{ why }] })
       expect(model.asked).toHaveLength(2)
@@ -624,6 +724,155 @@ describe('a model that gives up before it has tried', () => {
     expect((await ask('And how many customers have a complaint today?')).answer!.result).toBe('card')
     expect(model.asked).toHaveLength(1)
   })
+  test('hears once that nothing says which invoice belongs to which complaint, and that it counts all invoices of customers with one', async () => {
+    const theirs = withMap({ query: 'SELECT 100 * count(DISTINCT i.no) FILTER (WHERE i.amount > 0) / count(DISTINCT i.no) AS share FROM customer c JOIN invoice i ON i.customer_no = c.customer_no WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.account_no = c.account_no)', no_check: 'One way.', unit: '%' })
+    model.reset(first([theirs], [cannot('missing')]))
+    expect((await ask('Which share of each invoice came out of a complaint?')).answer).toMatchObject({ result: 'none', reasons: [{ why: 'missing' }] })
+    expect(told()).toContain('No link of the map says which complaint belongs to which invoice. Both belong to customer, so query takes every invoice of each customer that has any complaint.')
+    // who stays with it is taken at its word, and a question that names the customers hears nothing
+    model.reset(first([theirs], [theirs]))
+    expect((await ask('Which share of each invoice came out of a complaint, or of a call?')).answer).toMatchObject({ result: 'card' })
+    model.reset(first([theirs]))
+    expect((await ask('Which share of each invoice is of customers with a complaint?')).answer).toMatchObject({ result: 'card' })
+    expect(model.asked).toHaveLength(1)
+  })
+  test('hears once that the rows of all years choose, where the question names a time for the number and another one for whom it is of', async () => {
+    const theirs = (inside: string) => withMap({ query: `SELECT sum(i.amount) AS total FROM customer c JOIN invoice i ON i.customer_no = c.customer_no WHERE during(i.sent_on, '2026-03') AND EXISTS (SELECT 1 FROM invoice j WHERE j.customer_no = c.customer_no${inside})`, no_check: 'One way.' })
+    model.reset(first([theirs('')], [theirs(" AND during(j.sent_on, '2026-02')")]))
+    expect((await ask('What did we bill in March 2026 to customers who got an invoice in February 2026?')).answer).toMatchObject({ result: 'card' })
+    expect(told()).toContain('The question names more than one time, and invoice is looked at inside of EXISTS without any: it takes the rows of all years.')
+    // who stays with it is taken at its word, and where one time is named nothing is said
+    model.reset(first([theirs('')], [theirs('')]))
+    expect((await ask('What did we bill in March 2026 to customers who got an invoice in any of the months of 2026?')).answer).toMatchObject({ result: 'card' })
+    model.reset(first([theirs('')]))
+    expect((await ask('What did we bill in March 2026 to customers who ever got an invoice?')).answer).toMatchObject({ result: 'card' })
+    expect(model.asked).toHaveLength(1)
+  })
+  test('hears once that JOIN counts the same, where most of the customers inside of EXISTS are not known to the source of the invoices', async () => {
+    const [query, joined] = ['SELECT count(*) AS n FROM invoice i WHERE EXISTS (SELECT 1 FROM customer c WHERE c.customer_no = i.customer_no AND c.region = \'North\')', "SELECT count(*) AS n FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.region = 'North'"]
+    const [theirs, right] = [query, joined].map((one) => withMap({ query: one, no_check: 'One way.', unit: 'invoices' }))
+    // a hundred more customers of the North without any invoice, and an invoice each for as many others whom the CRM does not know
+    const [north, strange] = ['from generate_series(600001, 600100) n', 'from generate_series(700001, 700100) n']
+    await w.crmShop.admin.query(`insert into sales.accounts (account_no, name, region, email) select 'C-' || n, 'Made up ' || n, 'North', n || '@buyers.test' ${north}`)
+    await w.erpShop.admin.query(`insert into sales.invoices (no, customer_no, amount, sent_on) select n, lpad(n::text, 10, '0'), 10, '2026-03-15' ${strange}`)
+    onTestFinished(async () => {
+      await w.crmShop.admin.query("delete from sales.accounts where account_no = any(select 'C-' || n from generate_series(600001, 600100) n)")
+      await w.erpShop.admin.query('delete from sales.invoices where no > 700000')
+    })
+    model.reset(first([theirs!], [right!]))
+    expect((await ask('How many invoices are of customers of the North?')).answer!.card).toMatchObject({ value: String(INVOICES.filter(({ customer }) => regionOf(customer) === 'North').length) })
+    expect(told()).toContain('Each row of invoice belongs to one customer. So leave EXISTS out, JOIN customer ON the link')
+    // who stays with it has no number, and the person reads why
+    model.reset(first([theirs!], [theirs!]))
+    expect((await ask('How many invoices do customers of the North have?')).answer).toMatchObject({ result: 'no', no: { why: 'stopped', message: expect.stringContaining('would be missing, which is more than the 20% that the company map allows') } })
+  })
+  test('hears once what the question says in digits and the query does not, and not when it stands there', async () => {
+    const [all, one] = ['', ` WHERE c.account_no = '${accountNo(20)}'`].map((where) => withMap({ query: `SELECT turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no${where}` }))
+    const ofOne = euros(INVOICES.filter(({ customer }) => customer === 20).reduce((sum, { cents }) => sum + cents, 0))
+    model.reset(first([all!], [one!]))
+    const named = (await ask('What is the turnover of C-20?')).answer!.card!
+    expect([named.value, named.says ?? []]).toEqual([ofOne, []])
+    expect(told()).toContain('The question says "C-20", and query never uses it: it counts everything, also what is outside of "C-20". Write it into WHERE too, as a value of the column that has it.')
+    model.reset(first([one!]))
+    expect((await ask('Turnover of customer C-20, please')).answer!.card).toMatchObject({ value: ofOne })
+    expect(model.asked).toHaveLength(1)
+    // who stays with it is not told twice, and the card says it: the number can be the one of everything
+    model.reset(first([all!], [all!]))
+    const stays = (await ask('What is the turnover of complaints that came within 14 days?')).answer!.card!
+    expect(stays).toMatchObject({ value: ALL })
+    expect(stays.says![0]).toBe('The question says "14 days", and what was counted never names it.')
+    expect(told()).toContain('The question says "14 days", and query never uses it: it counts everything, also what is outside of "14 days". Write it into WHERE too: between two days of a row it is days_between(first_day, last_day) <= 14, and up to today during(\'last 14 days\'). When query has it in other words')
+    // the same words again cost no model, and the card still says it
+    model.reset()
+    expect((await ask('What is the turnover of complaints that came within 14 days?')).answer).toMatchObject({ isAgain: true, card: { value: ALL, says: [stays.says![0]] } })
+    expect(model.asked).toHaveLength(0)
+  })
+  test('hears once of a country that the query leaves out, and of one that nobody has named', async () => {
+    const { content } = await w.map(w.editor, 'GET', '/entries/object/account')
+    await w.change('object/account', { fields: { ...content.fields, land: { type: 'string', title: 'Country', description: 'Where they are.', agents_may: ['show', 'group'] } } })
+    try {
+      const of = (where: string) => withMap({ query: `SELECT turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no${where}` })
+      const inPoland = euros(INVOICES.filter(({ customer }) => customer <= 7).reduce((sum, { cents }) => sum + cents, 0))
+      model.reset(first([of(" WHERE c.region = 'North'")], [of(" WHERE c.land = 'PL'")]))
+      const { id, answer } = await ask('hey what did we sell in poland??')
+      expect(answer!.card).toMatchObject({ value: inPoland })
+      expect(told()).toContain('The question says "Poland", and query never uses it: it counts everything, also what is outside of "Poland". Write it into WHERE too, such as country = \'PL\' or as the source writes it, and count Poland alone. The column stands in the table, or in one that it leads to. A region or an office that only lies near it is not the same.')
+      // the question before has it, so this one has it too, and nobody is asked. Germany was never spoken of
+      model.reset(first([of(" WHERE c.land = 'PL' AND during(i.sent_on, '2026')")]))
+      expect((await ask('only what we sent in 2026', { follows: id })).answer!.card).toMatchObject({ value: inPoland })
+      expect(model.asked).toHaveLength(1)
+      // the second one is the query of the question before, so it is told of that too, and then it is taken at its word
+      model.reset(first([of(" WHERE c.land = 'DE'")], [of(" WHERE c.land = 'PL'")], [of(" WHERE c.land = 'PL'")]))
+      expect((await ask('and all in all?', { follows: id })).answer!.card).toMatchObject({ value: inPoland })
+      expect(told()).toContain('query takes only Germany, and neither the question nor one before it names this country. Take the one that is meant, or none.')
+      model.reset(first([of(" WHERE c.land = 'DE'")]))
+      expect((await ask('What did our German customers buy?')).answer!.result).toBe('card')
+      expect(model.asked).toHaveLength(1)
+      // it is no question which country is meant, where the map has the country of each customer
+      const back: Call = ['ask_back', { question: 'Poland is none of our regions. Which one do you mean?', options: ['The North', 'The South'] }]
+      const missing: Call = ['cannot_answer', { reasons: [{ why: 'missing', of: 'poland' }], closest: [] }]
+      for (const gaveUp of [back, missing]) {
+        model.reset(first([gaveUp], [of(" WHERE c.land = 'PL'")]))
+        expect((await ask('sales poland')).answer!.card).toMatchObject({ value: inPoland })
+        expect(told()).toContain("Poland is a country, and the map says in which country each customer is: customer.land. So what is meant is clear. Count it with customer.land = 'PL', or as the source writes it, and JOIN customer where the number stands in another table.")
+        await w.sql`delete from company_map_asked`
+      }
+      model.reset(first([back], [back]))
+      expect((await ask('sales poland')).answer!.result).toBe('which')
+    } finally {
+      await w.change('object/account', { fields: content.fields })
+    }
+  })
+  test('hears once of a month that the query does not count', async () => {
+    const of = (where = '') => withMap({ query: `SELECT turnover FROM invoice${where}` })
+    const inDecember = euros(INVOICES.filter(({ no }) => no % 12 === 11).reduce((sum, { cents }) => sum + cents, 0))
+    model.reset(first([of()], [of(" WHERE during('2026-12')")]))
+    expect((await ask('turnover dec')).answer!.card).toMatchObject({ value: inDecember })
+    expect(told()).toContain('The question says "dec", and query never uses it: it counts everything, also what is outside of "dec". Write it into WHERE too, such as during(\'2026-12\') for a month and during(\'2026-Q4\') for a quarter. When the question names no year, take the last one of them that there was.')
+    model.reset(first([of(" WHERE during('2026-11')")], [of(" WHERE during('2026-12')")]))
+    expect((await ask('What was our turnover in December, all in all?')).answer!.card).toMatchObject({ value: inDecember })
+    model.reset(first([of(" WHERE during('2026-Q4')")]))
+    expect((await ask('Turnover from October to December')).answer!.result).toBe('card')
+    expect(model.asked).toHaveLength(1)
+  })
+  test('hears once that it counts another number of the company than the question asks for', async () => {
+    await w.write('number/credit', { title: 'Credit', object: 'debtor', formula: 'sum(limit)', unit: 'EUR' })
+    await w.approve('number/credit')
+    const [turnover, credit] = [withMap({ query: 'SELECT turnover FROM invoice' }), withMap({ query: 'SELECT credit FROM debtor' })]
+    model.reset(first([turnover], [credit]))
+    const right = (await ask('What is the credit that we give?')).answer!.card!
+    expect(right.value).not.toBe(ALL)
+    expect(told()).toContain('The question asks for "Credit", and query has turnover in its place: that is another number, and it would be read as Credit. Count credit. When it cannot be counted in this way, end with cannot_answer, missing.')
+    // who stays with it is taken at its word, and where the query has the number nobody is asked
+    model.reset(first([turnover], [turnover]))
+    expect((await ask('Is there any credit?')).answer!.card).toMatchObject({ value: ALL })
+    model.reset(first([credit]))
+    expect((await ask('How high is the credit of everybody?')).answer!.card).toMatchObject({ value: right.value })
+    expect(model.asked).toHaveLength(1)
+    // one under the name of another is never shown
+    model.reset(first([withMap({ query: 'SELECT turnover AS credit FROM invoice' })], [credit]))
+    expect((await ask('Credit, please')).answer!.card).toMatchObject({ value: right.value })
+    expect(told()).toContain('"credit" is the name of another number of the company, and this column shows turnover.')
+  })
+  test('hears once that a share is no answer to how many, and stays free to keep it', async () => {
+    const share = withMap({ query: "SELECT 100 * count(*) FILTER (WHERE during('2026-01')) / count(*) AS share FROM invoice", no_check: 'One way.' })
+    model.reset(first([share], [withMap({ query: "SELECT count(*) AS n FROM invoice WHERE during('2026-01')", no_check: 'One way.' })]))
+    expect((await ask('How many of them came in January?')).answer!.card).toMatchObject({ value: String(INVOICES.filter(({ no }) => no % 12 === 0).length) })
+    expect(told()).toContain('The question asks how many or how much, and query gives a part of a hundred. Count them themselves, with the same conditions in WHERE.')
+    model.reset(first([share]))
+    expect(Number((await ask('What share of them came in January?')).answer!.card!.value)).toBeCloseTo(100 / 12, 1)
+    expect(model.asked).toHaveLength(1)
+  })
+  test('hears once that one of two numbers is no answer to which one is more', async () => {
+    const both = withMap({ query: 'SELECT turnover, count(*) AS bills FROM invoice', value_column: 'turnover' })
+    model.reset(first([both], [withMap({ query: "SELECT turnover - turnover FILTER (WHERE during('2026-01')) AS rest FROM invoice" })]))
+    const inJanuary = INVOICES.filter(({ no }) => no % 12 === 0).reduce((sum, { cents }) => sum + cents, 0)
+    expect((await ask('Is our turnover more than that of January?')).answer!.card!.value).toBe(euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0) - inJanuary))
+    expect(told()).toContain('The question holds one number against another, and the card would show one alone, without bills. Let one number answer it')
+    model.reset(first([both]))
+    expect((await ask('Turnover, and how many bills?')).answer!.card).toMatchObject({ value: ALL })
+    expect(model.asked).toHaveLength(1)
+  })
   test('hears once that its number is of complaints, where it says itself that customers are counted', async () => {
     await w.write('number/received', { title: 'Received', object: 'complaint', formula: 'count()', unit: 'complaints' })
     await w.approve('number/received')
@@ -640,6 +889,44 @@ describe('a model that gives up before it has tried', () => {
     expect((await ask('How many complaints are there?')).answer!.card).toMatchObject({ value: String(COMPLAINTS.length) })
     expect(model.asked).toHaveLength(1)
   })
+  test('hears once that the company has a number for how many customers there are, in whatever language somebody asks', async () => {
+    await w.write('number/customers', { title: 'Customers', description: 'Whoever we deliver to in the North.', object: 'account', formula: 'count()', where: "region == 'North'", unit: 'customers' })
+    await w.approve('number/customers')
+    // over since yesterday: the tests behind this one count customers by hand
+    onTestFinished(async () => { await w.change('number/customers', { valid: { from: '2026-01-01', until: new Date(w.x.w.clock.now - 86_400_000).toISOString().slice(0, 10) } }) })
+    const [byHand, own] = ['SELECT count(*) AS n FROM account', 'SELECT customers FROM account'].map((query) => withMap({ query, no_check: 'One way.', unit: 'customers' }))
+    const north = Array.from({ length: CUSTOMERS }, (_, at) => regionOf(at + 1)).filter((region) => region === 'North').length
+    model.reset(first([byHand!], [own!]))
+    expect((await ask('Combien de clients avons-nous ?')).answer!.card).toMatchObject({ value: String(north), checkedNumber: 'customers' })
+    expect(told()).toContain('query counts the rows of account by hand, and the company has a number that says how many Customers there are, and who is one: customers. Whoever we deliver to in the North. It is count() of the rows with region == \'North\'. Take customers in query')
+    // whoever means each row of it stays with it, and hears it once
+    model.reset(first([byHand!], [byHand!]))
+    expect((await ask('Combien de clients avons-nous en tout ?')).answer!.card).toMatchObject({ value: String(CUSTOMERS), says: ['The company has a number of its own for this: customers (Customers).'] })
+    expect(model.asked).toHaveLength(2)
+  })
+  test('hears once that its number is no money, where the question asks for euros', async () => {
+    const complaints = withMap({ query: 'SELECT count(*) AS n FROM complaint', no_check: 'One way.', unit: 'complaints' })
+    model.reset(first([complaints], [['cannot_answer', { reasons: [{ why: 'missing', of: null }], closest: [] }]]))
+    expect((await ask('What did complaints cost us, in euros?')).answer).toMatchObject({ result: 'none', reasons: [{ why: 'missing' }] })
+    expect(told()).toContain('The question says "in euros", and the number counts complaints: that is no money, and a number near it would be wrong.')
+    // who stays with it is taken at its word, and the card says what was counted
+    model.reset(first([complaints], [complaints]))
+    expect((await ask('What did complaints cost us, in euros?')).answer!.card).toMatchObject({ value: String(COMPLAINTS.length), unit: 'complaints' })
+    model.reset(first([withMap({ query: 'SELECT turnover FROM invoice', unit: 'EUR' })]))
+    expect((await ask('What is our turnover, in euros?')).answer!.card).toMatchObject({ value: ALL })
+    expect(model.asked).toHaveLength(1)
+  })
+  test('a column for each of them, and a card that would show one alone: the model hears once how all of them are shown', async () => {
+    const query = "SELECT 100 * count(*) FILTER (WHERE c.region = 'North') / count(*) AS north, 100 * count(*) FILTER (WHERE c.region = 'South''s') / count(*) AS south FROM invoice i JOIN customer c ON c.customer_no = i.customer_no"
+    const [one, all] = [withMap({ query, no_check: 'no other table has it', value_column: 'north' }), withMap({ query, no_check: 'no other table has it', row: 'all' })]
+    model.reset(first([one], [all]))
+    const { card } = (await ask('Invoices of the regions in percent of the whole')).answer!
+    expect(told()).toContain('query has a column for each of north, south, and the card would show one of them alone.')
+    expect(card!.points).toMatchObject({ labels: ['north', 'south'] })
+    model.reset(first([one], [one]))
+    expect((await ask('Invoices of the North in percent of the whole')).answer!.card).toMatchObject({ kind: 'number' })
+    expect(model.asked).toHaveLength(2)
+  })
   test('asks back in the language of the person, and is told once when it does not', async () => {
     const back = (question: string, ...options: string[]): Call => ['ask_back', { question, options }] as Call
     const [german, english] = [back('Sollen nur die Kunden gezählt werden, die eine offene Reklamation haben?', 'Ja, nur die', 'Nein, alle'), back('Which customers do you mean, those with an open complaint?', 'Only those', 'All of them')]
@@ -651,6 +938,12 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([german]))
     expect((await ask('Wie hoch ist der Umsatz mit Kunden, die eine offene Reklamation haben?')).answer).toMatchObject({ result: 'which' })
     expect(model.asked).toHaveLength(1)
+    // one that is too short to say its language is in that of the questions before it
+    model.reset(first([withMap()]))
+    const { id } = await ask()
+    model.reset(first([german], [english]))
+    expect((await ask('Who of them?', { follows: id })).answer).toMatchObject({ result: 'which', which: { options: ['Only those', 'All of them'] } })
+    expect(told()).toContain('The person wrote in English, and your question is not.')
   })
   test('what will be, why something is so, and who has counted already is not asked back', async () => {
     for (const [whys, before] of [[['future'], []], [['meaning'], []], [['missing', 'meaning'], []], [['reason', 'missing'], []], [['missing'], [[withMap({ query: 'SELECT nothing FROM invoice' })]]]] as const) {
@@ -668,6 +961,100 @@ describe('a model that gives up before it has tried', () => {
     expect(told()).toContain('running says how things are today already')
     model.reset(first([late], [late]))
     expect((await ask('What is running in 2030, all in all?')).answer!.card).toMatchObject({ value: '0' })
+    // a question that names the day of today is one about now: it asks such a number without a time
+    const today = new Date(w.x.w.clock.now).toISOString().slice(0, 10)
+    const [timed, plain] = [withMap({ query: `SELECT running FROM invoice WHERE during('${today}')`, row: 'last' }), withMap({ query: 'SELECT running FROM invoice', row: 'last' })]
+    model.reset(first([plain]))
+    const all = (await ask(`What runs on ${today}?`)).answer!.card!.value
+    expect([Number(all) > 0, model.asked.length]).toEqual([true, 1])
+    model.reset(first([timed], [plain]))
+    expect((await ask(`And what runs here on ${today}?`)).answer!.card!.value).toBe(all)
+    expect(told()).toContain(`"${today}" is today, and running says how things are today already.`)
+    // who stays with it is right, and another number has its time as before
+    model.reset(first([timed], [timed]))
+    expect((await ask(`What began to run on ${today}?`)).answer!.card).toMatchObject({ value: '0' })
+    model.reset(first([withMap({ query: 'SELECT turnover FROM invoice', row: 'last' })], [withMap({ query: `SELECT turnover FROM invoice WHERE during('${today}')`, row: 'last' })]))
+    await ask(`What was the turnover on ${today}?`)
+    expect(told()).toContain('nothing in query chooses these days')
+  })
+  test('0, because each row would have to lie in two times at once: the model hears once what to write', async () => {
+    const both = (query: string) => withMap({ query, no_check: 'One way.', unit: 'customers' })
+    const inMonth = (month: string) => `EXISTS (SELECT 1 FROM invoice i JOIN debtor d ON d.customer_no = i.customer_no WHERE d.customer_no = c.customer_no AND during(i.sent_on, '${month}'))`
+    const never = both("SELECT count(DISTINCT i.customer_no) AS n FROM invoice i WHERE during(i.sent_on, '2026-01') AND during(i.sent_on, '2026-02')")
+    const each = both(`SELECT count(*) AS n FROM customer c WHERE ${inMonth('2026-01')} AND ${inMonth('2026-02')}`)
+    model.reset(first([never], [each]))
+    expect((await ask('How many customers got an invoice in January 2026 and in February 2026?')).answer!.result).toBe('card')
+    expect(told()).toContain("It counts to 0, because each row that counts would have to lie in 2026-01 and in 2026-02 at once.")
+    model.reset(first([never], [never]))
+    expect((await ask('How many customers got one invoice in January 2026 and in February 2026?')).answer!.card).toMatchObject({ value: '0' })
+    expect(model.asked).toHaveLength(2)
+  })
+  test('who was told to leave the time out does not hear next that one is missing', async () => {
+    const [plain, in2030] = ['', " WHERE during('2030')"].map((where) => withMap({ query: `SELECT running FROM invoice${where}`, row: 'last' }))
+    model.reset(first([plain!], [in2030!], [plain!]))
+    expect(Number((await ask(`How many are running in ${new Date(w.x.w.clock.now).getUTCFullYear()}, all in all?`)).answer!.card!.value)).toBeGreaterThan(0)
+    expect(model.asked).toHaveLength(3)
+  })
+  test('a number with conditions of its own decides which lines there are, and the question does not call it so: the model is told once, and the card says it', async () => {
+    await w.write('number/large-bills', { title: 'Large bills', object: 'invoice', formula: 'sum(amount)', where: 'amount > 12', unit: 'EUR', day: 'sent_on' })
+    await w.approve('number/large-bills')
+    const held = withMap({ query: 'SELECT region FROM customer JOIN invoice ON invoice.customer_no = customer.customer_no GROUP BY region HAVING large_bills > max(invoice.amount)', row: 'how_many', unit: 'regions' })
+    const regions = Map.groupBy(INVOICES, ({ customer }) => regionOf(customer))
+    const byHand = [...regions.values()].filter((all) => all.reduce((sum, { cents }) => sum + (cents > 1_200 ? cents : 0), 0) > Math.max(...all.map(({ cents }) => cents))).length
+    const decides = 'What is found here is decided by "Large bills", which counts only the rows with amount > 12.'
+    model.reset(first([held], [held]))
+    const { card } = (await ask('In how many regions do people buy more than what their dearest invoice says?')).answer!
+    expect(card).toMatchObject({ value: String(byHand) })
+    expect(card!.says).toEqual([expect.stringContaining(decides)])
+    expect(byHand).toBeGreaterThan(0)
+    expect(told()).toContain(decides)
+    expect(told()).toContain('The question does not call it so. When it means just these rows, count again as it is.')
+    // who asks for it by its name is understood at once
+    model.reset(first([held]))
+    expect((await ask('In how many regions are the large bills together more than the dearest invoice?')).answer!.card).toMatchObject({ value: String(byHand) })
+    expect(model.asked).toHaveLength(1)
+    // over, so that the tests behind this one have the map that they know
+    await w.change('number/large-bills', { valid: { from: '2026-01-01', until: new Date(w.x.w.clock.now).toISOString().slice(0, 10) } })
+  })
+  test('a number that says something about today decides who is found: the model gets the same question without it, written out, and the program takes it', async () => {
+    await w.write('number/sent-so-far', { title: 'Sent so far', object: 'invoice', formula: 'sum(amount)', where: 'amount > 12 and sent_on < today()', unit: 'EUR' })
+    await w.approve('number/sent-so-far')
+    const other = 'SELECT customer.account_no FROM customer JOIN invoice counted ON counted.customer_no = customer.account_no WHERE counted.amount > 12 GROUP BY customer.account_no HAVING sum(counted.amount) > max(amount)'
+    model.reset(first([withMap({ query: 'SELECT c.account_no FROM customer c JOIN invoice i ON i.customer_no = c.customer_no GROUP BY c.account_no HAVING sent_so_far > max(i.amount)', row: 'how_many', unit: 'customers' })], [withMap({ query: other.replace('max(amount)', 'max(counted.amount)'), row: 'how_many', unit: 'customers', no_check: 'One way.' })]))
+    const { card } = (await ask('How many customers bought more than what their dearest invoice says?')).answer!
+    expect(told()).toContain(`When the question means others too, leave out counted.sent_on < today() and work it out yourself, in one query without sent_so_far: ${other}.`)
+    const bills = Map.groupBy(INVOICES.filter(({ cents }) => cents > 1_200), ({ customer }) => customer)
+    expect(card).toMatchObject({ value: String([...bills.values()].filter((all) => all.length > 1).length) })
+    await w.change('number/sent-so-far', { valid: { from: '2026-01-01', until: new Date(w.x.w.clock.now).toISOString().slice(0, 10) } })
+  })
+  test('no region is above what the question says: the model hears that none is an answer, and the card says 0 and not all of them', async () => {
+    const [chosen, all] = [" HAVING turnover > 90000000", ''].map((having) => `SELECT region, turnover FROM customer JOIN invoice ON invoice.customer_no = customer.customer_no GROUP BY region${having}`)
+    const question = 'For which regions is the turnover above 90,000,000 euros?'
+    const counted = withMap({ query: chosen!, row: 'how_many', unit: 'regions' })
+    model.reset(first([withMap({ query: chosen!, row: 'all' })], [counted], [counted]))
+    expect((await ask(question)).answer!.card).toMatchObject({ kind: 'number', value: '0', unit: 'regions' })
+    expect(told()).toContain('No line passes HAVING, and that can be the answer: there is none.')
+    expect(told()).toContain('send the same query again with row: how_many')
+    // who leaves the condition out is told where it stands, and who gives up after that hears that it is a question about the sources
+    model.reset(first([withMap({ query: chosen!, row: 'all' })], [withMap({ query: all!, row: 'all' })], [cannot('other')], [counted], [counted]))
+    expect((await ask(`${question} Please.`)).answer!.card).toMatchObject({ value: '0' })
+    expect(told()).toContain('The question says "90,000,000", and query never uses it')
+    expect(told()).toContain('Write it into WHERE too, or into HAVING when a number of each line is held against it.')
+    expect(told()).toMatch(/The question names what stands in the sources: \w+ is in the map/)
+    // a query that chooses nothing among its lines, and has none, says what it said before
+    model.reset(first([withMap({ query: "SELECT region, turnover FROM customer JOIN invoice ON invoice.customer_no = customer.customer_no WHERE region = 'Nowhere' GROUP BY region", row: 'all' })], [cannot('missing')]))
+    await ask('What is the turnover of each region that is called Nowhere?')
+    expect(told()).not.toContain('No line passes HAVING')
+  })
+  test('all days choose the regions, and only what is shown has a time: the model is told once, and the card says it', async () => {
+    const of = (having: string) => withMap({ query: `SELECT region, turnover FILTER (WHERE during('2026')) AS bought FROM customer JOIN invoice ON invoice.customer_no = customer.customer_no GROUP BY region HAVING ${having} > 1`, row: 'all' })
+    const all = 'Counted over all days: "Turnover" decides which lines there are by all days, and what is shown has a time.'
+    model.reset(first([of('turnover')], [of('turnover')]))
+    expect((await ask('Which regions had a turnover above 1 euro in 2026?')).answer!.card!.says).toEqual([all])
+    expect(told()).toContain(`${all} A time behind a number in SELECT holds for that one alone. Put it into WHERE of the query itself too`)
+    model.reset(first([of('bought')]))
+    expect((await ask('Which regions had a turnover of more than 1 euro in 2026?')).answer!.card).not.toHaveProperty('says')
+    expect(model.asked).toHaveLength(1)
   })
   test('a single day for a number that counts over many days: the model is told once', async () => {
     await w.write('number/lately', { title: 'Sent lately', description: 'Bills of the 90 days that end with the day on which we count.', object: 'invoice', formula: 'count()', day: 'sent_on' })
@@ -676,6 +1063,9 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([day], [withMap({ query: "SELECT lately FROM invoice WHERE during('last 90 days')", row: 'last' })]))
     expect((await ask('How many bills are sent lately?')).answer).toMatchObject({ result: 'card' })
     expect(told()).toContain('lately counts over 90 days, as its sentence says, and query asks for a single day')
+    // the 90 days stand in the sentence of the number, so what was counted names them
+    model.reset(first([withMap({ query: 'SELECT lately FROM invoice', row: 'last' })], [withMap({ query: 'SELECT lately FROM invoice', row: 'last' })]))
+    expect(JSON.stringify((await ask('How many bills were sent in the 90 days before today?')).answer!.card!.says ?? [])).not.toContain('never names it')
     // a span of days is what it asks for, and a number without such a sentence has any day
     for (const [at, query] of ["SELECT lately FROM invoice WHERE during('2026-10-01 to 2026-12-15')", "SELECT turnover FROM invoice WHERE during('2026-12-15')"].entries()) {
       model.reset(first([withMap({ query, row: 'last' })], [withMap({ query, row: 'last' })]))
@@ -693,6 +1083,18 @@ describe('a model that gives up before it has tried', () => {
     const { card: byHand } = (await ask('What was bought from 17 September to 15 December 2026?')).answer!
     expect([card!.value, Number(card!.value) > 0]).toEqual([byHand!.value, true])
     expect(card!.says!.join(' ')).toContain('"Bought lately" looks back 90 days. It counts 2026-09-17 to 2026-12-15 here.')
+  })
+  test('hears a second time that the time is missing, when it stood there and another mistake took it out again', async () => {
+    const [without, withTime, mistaken] = ['SELECT turnover FROM invoice', "SELECT turnover FROM invoice WHERE during('2026-03')", "SELECT turnover FROM invoice WHERE during('2026-03') AND colour = 'red'"].map((query) => withMap({ query, row: 'last' }))
+    model.reset(first([without!], [mistaken!], [without!], [withTime!]))
+    const { card } = (await ask('What was the turnover of March 2026?')).answer!
+    expect(model.asked).toHaveLength(4)
+    expect(told()).toContain('nothing in query chooses these days')
+    model.reset(first([withTime!]))
+    expect(card!.value).toBe((await ask('What was the turnover in March 2026?')).answer!.card!.value)
+    // who stays without it is taken at its word
+    model.reset(first([without!], [without!]))
+    expect((await ask('What is the turnover, all in all, as of 2026?')).answer).toMatchObject({ result: 'card' })
   })
   test('a row for each name, where nobody said GROUP BY: the model is told once that there is no total', async () => {
     const split = withMap({ query: 'SELECT customer_no, turnover FROM invoice', value_column: 'turnover', row: 'last' })
@@ -740,6 +1142,60 @@ describe('the same question again', () => {
     expect(answer!.card).toMatchObject({ question: 'What is the turnover of customers in North with an open complaint?' })
     const open = new Set(COMPLAINTS.filter(({ state }) => state === 'open').map(({ customer }) => customer))
     expect(answer!.card!.value).toBe(euros(INVOICES.filter(({ customer }) => open.has(customer) && regionOf(customer) === 'North').reduce((sum, { cents }) => sum + cents, 0)))
+  })
+  test('one that goes by the time of the last one hears from the program which days lie beside it', async () => {
+    model.reset(first([withMap({ query: "SELECT turnover FROM invoice WHERE during('2026-11')" })]))
+    const { id } = await ask('Turnover in November 2026')
+    model.reset(first([withMap({ query: "SELECT turnover FROM invoice WHERE during('2026-10')", whole_question: 'Turnover in October 2026' })]))
+    const next = await ask('and the month before', { follows: id })
+    expect(model.asked[0]!.instructions).toContain('Its time was during(\'2026-11\'). "The month before" it is during(\'2026-10\'). "The month after" it is during(\'2026-12\'). "The year before", "a year before" and "a year earlier" mean the same month of the other year, during(\'2025-11\'), and not the whole year.')
+    // the next one goes by this one, and not by the first
+    model.reset(first([withMap({ query: "SELECT turnover FROM invoice WHERE during('2026-09')", whole_question: 'Turnover in September 2026' })]))
+    await ask('and the one before that', { follows: next.id })
+    expect(model.asked[0]!.instructions).toContain('Its time was during(\'2026-10\').')
+    expect(model.asked[0]!.instructions).not.toContain('Its time was during(\'2026-11\').')
+  })
+
+  test('one that names no time keeps the last one: the model hears once that it took another', async () => {
+    const north = (month: string): Call => withMap({ query: `SELECT turnover FROM invoice JOIN customer ON customer.customer_no = invoice.customer_no WHERE during('${month}') AND customer.region = 'North'`, whole_question: 'Turnover in the North' })
+    model.reset(first([withMap({ query: "SELECT turnover FROM invoice WHERE during('2026-11')" })]))
+    const { id } = await ask('Turnover in November 2026')
+    model.reset(first([north('2026-08')], [north('2026-11')]))
+    const { answer } = await ask('And only in the North?', { follows: id })
+    expect(told()).toContain("The question goes on from the one before it, which was about during('2026-11'), and names no time of its own, and query counts another one.")
+    expect(answer!.card!.value).toBe(euros(INVOICES.filter(({ customer, no }) => regionOf(customer) === 'North' && no % 12 === 10).reduce((sum, { cents }) => sum + cents, 0)))
+    // who stays with it is taken at its word, and nothing is said of a time that the question names, or of a question that stands alone
+    model.reset(first([north('2026-09')], [north('2026-09')]))
+    expect((await ask('And only in the North?', { follows: id })).answer).toMatchObject({ result: 'card' })
+    for (const [question, more] of [['And in the North, in September?', { follows: id }], ['And only in the North?', {}]] as const) {
+      model.reset(first([north('2026-09')], [north('2026-09')]))
+      expect((await ask(question, more)).answer).toMatchObject({ result: 'card' })
+      expect([question, told().includes('goes on from the one before it')]).toEqual([question, false])
+    }
+  })
+
+  test('one that is counted with the query of the last one hears once that its answer stands there already', async () => {
+    const in2026 = withMap({ query: "SELECT turnover FROM invoice WHERE during('2026')", whole_question: 'Turnover in 2026' })
+    model.reset(first([in2026]))
+    const { id } = await ask('Turnover in 2026')
+    const north = withMap({ query: "SELECT turnover FROM invoice JOIN customer ON customer.customer_no = invoice.customer_no WHERE during('2026') AND customer.region = 'North'", whole_question: 'Turnover in the North in 2026' })
+    model.reset(first([in2026], [north]))
+    const { answer } = await ask('And the North?', { follows: id })
+    expect(told()).toContain('query is the one of the question before, word for word')
+    expect(answer!.card!.question).toBe('Turnover in the North in 2026')
+    // the same question again is no other one
+    model.reset(first([in2026]))
+    expect((await ask('Turnover in 2026', { follows: id, again: true } as never)).answer).toMatchObject({ result: 'card' })
+  })
+  test('about days that have not come: 0 is no forecast, and the model hears so once', async () => {
+    const year = new Date(w.x.w.clock.now).getUTCFullYear() + 1
+    const query = withMap({ query: `SELECT turnover FROM invoice WHERE during('${year}-Q1')` })
+    model.reset(first([query], [['cannot_answer', { reasons: [{ why: 'future', of: null }], closest: [] }]]))
+    expect((await ask(`What will our turnover be in the first quarter of ${year}?`)).answer).toMatchObject({ result: 'none', reasons: [{ why: 'future' }] })
+    expect(told()).toContain(`It counts to 0, because nothing of during('${year}-Q1') has happened yet: today is `)
+    model.reset(first([query], [query]))
+    expect((await ask(`What is invoiced already for the first quarter of ${year}?`)).answer).toMatchObject({ result: 'card', card: { value: '0' } })
+    expect(model.asked).toHaveLength(2)
   })
 
   test('whose copy is gone is only counted by the next one, with what it had written down', async () => {
@@ -1100,6 +1556,43 @@ test('who counts without a number of the company hears once what these numbers l
     expect(answer!.card).toMatchObject({ statement: expect.stringContaining("during('2026')") })
   } finally { w.x.w.clock.now = now }
 })
+
+/** Numbers of the company for this test alone: others count over the same tables. */
+async function forNow(numbers: Record<string, Record<string, unknown>>): Promise<void> {
+  for (const [id, number] of Object.entries(numbers)) {
+    await w.write(`number/${id}`, { title: id.replaceAll('-', ' '), ...number })
+    await w.approve(`number/${id}`)
+  }
+  onTestFinished(async () => { for (const id of Object.keys(numbers)) await w.map(w.admin, 'POST', `/entries/number/${id}`, { decision: 'stop', revision: (await w.map(w.admin, 'GET', `/entries/number/${id}`)).revision, note: 'Made up' }) })
+}
+test('who puts one of two conditions right and forgets the other hears of that one again', async () => {
+  const north = { object: 'account', formula: 'count()', where: 'region == "North"' }
+  await forNow({ 'accounts-up-there': north, 'names-up-there': { ...north, formula: 'count_different(name)' } })
+  const asked = (ofAccount: string, ofComplaint: string) => withMap({ query: `SELECT count(*) AS n FROM complaint t WHERE EXISTS (SELECT 1 FROM account a WHERE a.account_no = t.account_no${ofAccount})${ofComplaint}`, no_check: 'One way.' })
+  const [none, one, both] = [asked('', ''), asked('', " AND t.state = 'open'"), asked(" AND a.region = 'North'", " AND t.state = 'open'")]
+  model.reset(first([none], [one], [both]))
+  const right = (await ask('How many complaints have accounts, all in all?')).answer!.card!.value
+  expect(told(model.asked[1]!)).toMatch(/rows of complaint with state = 'open'.*rows of account with region = 'North'/s)
+  const again = told(model.asked[2]!).split('\n===\n').at(-1)!
+  expect([again.includes("rows of account with region = 'North'"), again.includes('rows of complaint with'), Number(right) > 0]).toEqual([true, false, true])
+  // who means all of them, or stays with the one, is taken at its word
+  for (const [at, calls] of [[none, none], [none, one, one]].entries()) {
+    model.reset(first(...calls.map((call) => [call])))
+    expect((await ask(`How many complaints have accounts, all in all, version ${at}?`)).answer!.result).toBe('card')
+    expect(model.asked).toHaveLength(calls.length)
+  }
+})
+test('days that begin with something that the number never reads: the model hears once what its sentence says', async () => {
+  await forNow({ 'days-since-the-invoice': { description: 'How old an invoice is today.', object: 'invoice', formula: 'average(days_between(sent_on, today()))', unit: 'days' } })
+  const days = withMap({ query: 'SELECT days_since_the_invoice FROM invoice', unit: 'days' })
+  model.reset(first([days], [days]))
+  expect((await ask('How many days passed from the customer to the invoice?')).answer!.result).toBe('card')
+  expect(told(model.asked[1]!)).toContain('The question counts from the "customer" on, and query never looks at customer: what it counts begins with something else. Hold this against the question: days_since_the_invoice')
+  expect(model.asked).toHaveLength(2)
+  model.reset(first([days]))
+  expect((await ask('How many days have passed since the invoice?')).answer!.result).toBe('card')
+  expect(model.asked).toHaveLength(1)
+})
 test('a time that only says which rows are looked for, and rows that most numbers leave out among them: each is said once, and stands on the card of whoever means it so', async () => {
   const withInvoice = (more: string): Call => withMap({ query: `SELECT turnover FROM invoice i JOIN debtor d ON d.customer_no = i.customer_no WHERE ${more}EXISTS (SELECT 1 FROM invoice j WHERE j.customer_no = d.customer_no AND during(j.sent_on, '2026-Q4'))` })
   const question = 'What is the turnover with customers who bought something in the last quarter of 2026?'
@@ -1131,6 +1624,17 @@ test('nothing before the first row of a source is no 0, and nothing after it is 
     expect(answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: 'The first row of what was counted is of 2026-01-15. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.' } })
     expect(model.asked).toHaveLength(1)
   }
+  // and the sum of a year before the first row is empty: as little is known of it
+  for (const [at, query] of ["SELECT turnover FROM invoice WHERE during('2025')", "SELECT avg(amount) AS n FROM invoice WHERE during(sent_on, '2025')"].entries()) {
+    model.reset(first([withMap({ query, unit: 'EUR', no_check: 'One way.' })]))
+    expect([query, (await ask(`What did an invoice come to on average in 2025, ${at}?`)).answer]).toMatchObject([query, { result: 'no', no: { why: 'no_rows', message: expect.stringContaining('is of 2026-01-15') } }])
+    expect(model.asked).toHaveLength(1)
+  }
+  // between its rows the source is asked and has none, and the model hears just this
+  const mean = (days: string): Call => withMap({ query: `SELECT avg(amount) AS n FROM invoice WHERE during(sent_on, '${days}')`, unit: 'EUR', no_check: 'One way.' })
+  model.reset(first([mean('2026-01-16 to 2026-02-14')], [mean('2026-02')], [mean('2026-02')]))
+  expect((await ask('What did an invoice come to on average from 16 January to 14 February 2026?')).answer!.result).toBe('card')
+  expect(told()).toContain('The database was asked and has no value for this now')
   // the same when the query writes the days out, whichever way
   for (const [at, where] of ['year(sent_on) = 2025', "sent_on BETWEEN '2025-01-01' AND '2025-12-31'", "sent_on >= '2025-01-01' AND sent_on < '2026-01-01'"].entries()) for (const query of [`SELECT invoices FROM invoice WHERE ${where}`, `SELECT count(*) AS n FROM invoice WHERE ${where}`]) {
     model.reset(first([withMap({ query, no_check: 'One way.' })]))
@@ -1144,6 +1648,17 @@ test('nothing before the first row of a source is no 0, and nothing after it is 
   for (const [days, value] of [['2027', '0'], ['2025 to 2026', String(INVOICES.length)], ['2026-01-16 to 2026-02-14', '0']] as const) for (const [at, query] of counts(days).entries()) {
     model.reset(first([withMap({ query, no_check: 'One way.' })]))
     expect([days, (await ask(`How many invoices were there in ${days}, ${at}?`)).answer!.card?.value]).toEqual([days, value])
+  }
+})
+test('0 for the last days says up to when the table goes, in one way and in two, and says it once', async () => {
+  const query = "SELECT count(*) AS n FROM invoice i WHERE during(i.sent_on, 'this week')"
+  // the newest invoice is of 15 December 2026
+  const ends = /^(?:The newest "sent_on" of the rows of "Invoice" is 2026-12-15, so there is none of|No row of "Invoice" has a "sent_on" in the last 12 months, so there is none of) /
+  for (const way of [{ no_check: 'One way.' }, { check_query: "SELECT count(i.no) AS n FROM invoice i WHERE during(i.sent_on, 'this week')" }]) {
+    await w.sql`delete from company_map_asked`
+    model.reset(first([withMap({ query, ...way })]))
+    const { card } = (await ask('How many invoices are there this week?')).answer!
+    expect([card?.value, (card?.says ?? []).filter((one) => ends.test(one)).length]).toEqual(['0', 1])
   }
 })
 describe('two numbers of which one has no day', () => {
@@ -1263,6 +1778,74 @@ test('0, because a text of the query stands in no row: the model looks how it is
   }
 })
 
+test('0, because the source writes the word of an approved number in another way now: it is said beside the 0, and no model is sent around the number', async () => {
+  for (const [id, more] of [['open-cases', { object: 'complaint', formula: 'count()', where: 'state == "open"' }], ['share-open', { object: 'complaint', formula: 'count(state == "open") / count()' }], ['open-of-all', { thing: 'customer', formula: 'open_cases' }], ['more-open', { object: 'complaint', formula: 'count(state == "open") - count(state == "open")' }]] as const) {
+    await w.write(`number/${id}`, { title: `The ${id.replace('-', ' ')}`, description: 'Made up.', ...more })
+    await w.approve(`number/${id}`)
+  }
+  const says = 'No row of "Complaint" has "open" as "state", and so this counts to 0.'
+  const counted = async (number: string) => {
+    model.reset(first([withMap({ query: `SELECT ${number} FROM ${number === 'open_of_all' ? 'customer' : 'complaint'}` })]))
+    const { card } = (await ask(`How many are ${number.replaceAll('_', ' ')} today?`)).answer!
+    return [number, Number(card?.value) === 0, (card?.says ?? []).filter((one) => one.startsWith('No row of')), model.asked.length <= 1]
+  }
+  const all = ['open_cases', 'share_open', 'open_of_all', 'more_open']
+  expect([await counted('open_cases')]).toEqual([['open_cases', false, [], true]])
+  await w.crmShop.admin.query(`update sales.complaints set state = 'offen' where state = 'open'`)
+  try {
+    const now = []
+    for (const number of all) now.push(await counted(number))
+    expect(now).toEqual([['open_cases', true, [says], true], ['share_open', true, [says], true], ['open_of_all', true, [says], true], ['more_open', true, [], true]])
+  } finally { await w.crmShop.admin.query(`update sales.complaints set state = 'open' where state = 'offen'`) }
+})
+
+test('what a query leaves out and no row has is still in the number: the model looks how it is written, and who stays with it gets the reason beside the number', async () => {
+  const of = (where: string, what = 'count(*)') => withMap({ query: `SELECT ${what} AS n FROM complaint t${where && ` WHERE ${where}`}`, no_check: 'One way.' })
+  const says = (text: string) => `No row of "Complaint" has "${text}" as "state", so leaving it out changes nothing.`
+  const [all, open] = [COMPLAINTS.length, COMPLAINTS.filter(({ state }) => state === 'open').length].map(String)
+  const states = [['look_with_map', { title: 'The states', query: 'SELECT state, count(*) AS n FROM complaint GROUP BY state' }]] as const
+  const last = COMPLAINTS.find(({ state }) => state !== 'open')!.state
+  model.reset(first([of("t.state <> 'Done'")], [...states] as never, [of(`t.state <> '${last}'`)]))
+  const { card } = (await ask('How many complaints without the finished ones?')).answer!
+  expect(told(model.asked[1]!)).toContain(`${says('Done')} When the question wants it left out, it is written in another way there, and is still in the number.`)
+  expect([card!.value, card!.says ?? []]).toEqual([String(COMPLAINTS.filter(({ state }) => state !== last).length), []])
+  // who stays with it is not told twice, and everybody reads it
+  for (const [n, [where, what, value]] of ([["t.state <> 'Done'", undefined, all], ["NOT t.state = 'Done'", undefined, all], ["t.state NOT IN ('Done', 'Finished')", undefined, all], ['', "count(*) FILTER (WHERE t.state != 'Done')", all]] as const).entries()) {
+    model.reset(first([of(where, what)], [of(where, what)]))
+    const got = await ask(`How many complaints without the finished ones, part ${n}?`)
+    if (!got.answer) throw new Error(JSON.stringify([got, model.asked.map((one) => told(one))]).slice(0, 3_000))
+    const again = got.answer
+    expect([where, again.card?.value, again.card?.says?.slice(0, 1), model.asked.length]).toEqual([where, value, [says('Done')], 2])
+  }
+  // one of several is enough, and what somebody wants alone is another matter
+  for (const [n, [where, value]] of ([["t.state NOT IN ('open', 'Done')", String(COMPLAINTS.length - Number(open))], ["t.state = 'open'", open]] as const).entries()) {
+    model.reset(first([of(where)], [of(where)]))
+    const one = (await ask(`How many complaints are there of kind ${n}?`)).answer!
+    expect([where, one.card?.value, (one.card?.says ?? []).filter((line) => line.startsWith('No row of'))]).toEqual([where, value, []])
+  }
+})
+
+test('a day of a list without a row is named beside the others: between two lines, and where the time that was asked for begins and ends', async () => {
+  // in 2024 somebody wrote a bill on two days of a week
+  await w.erpShop.admin.query(`insert into sales.invoices (no, customer_no, amount, sent_on) values (7001, '${debtorNo(3)}', 10, '2024-11-28'), (7002, '${debtorNo(3)}', 20, '2024-11-30'), (7003, '${debtorNo(3)}', 5, '2024-08-01')`)
+  const DAYS = '2024-11-27 to 2024-12-01'
+  let part = 0
+  const says = async (query: string, value: string) => {
+    const count = withMap({ query, row: 'all', label_column: 'day', value_column: value, no_check: 'One way.' })
+    model.reset(first([count], [count]))
+    const card = (await ask(`How many bills were there on each day of that week, part ${++part}?`)).answer?.card
+    if (!card) throw new Error(JSON.stringify(model.asked.map((one) => told(one))).slice(0, 2_000))
+    return [card.points?.labels, (card.says ?? []).filter((one) => one.startsWith('Nothing was found for'))]
+  }
+  const gone = ['Nothing was found for "2024-11-27", "2024-11-29", "2024-12-01".']
+  expect(await says(`SELECT date_trunc('day', i.sent_on) AS day, count(*) AS n FROM invoice i WHERE during(i.sent_on, '${DAYS}') GROUP BY 1`, 'n')).toEqual([['2024-11-28', '2024-11-30'], gone])
+  // a number of the company over two sources
+  expect(await says(`SELECT date_trunc('day') AS day, turnover FROM customer WHERE during('${DAYS}') GROUP BY 1`, 'turnover')).toEqual([['2024-11-28', '2024-11-30'], gone])
+  // whoever takes days out of the middle does not hear of them
+  expect(await says(`SELECT date_trunc('day', i.sent_on) AS day, count(*) AS n FROM invoice i WHERE during(i.sent_on, '${DAYS}') AND weekday(i.sent_on) <> 5 GROUP BY 1`, 'n')).toEqual([['2024-11-28', '2024-11-30'], []])
+  await w.erpShop.admin.query('delete from sales.invoices where no between 7001 and 7003')
+})
+
 test('of several names that a question lists, the one without a line is named beside the others', async () => {
   let part = 0
   const says = async (query: string, more: object = {}) => {
@@ -1283,6 +1866,17 @@ test('of several names that a question lists, the one without a line is named be
   expect(await says("SELECT count(*) AS n FROM complaint WHERE state IN ('open', 'lost')", { row: 'only', value_column: 'n' })).toEqual([String(COMPLAINTS.filter(({ state }) => state === 'open').length), []])
   expect(await says(states("state IN ('closed', 'lost', 'open')", ' ORDER BY n DESC LIMIT 1'), of)).toEqual([1, []])
   expect(await says(states("state NOT IN ('closed', 'lost')"), of)).toEqual([1, []])
+})
+
+test('how many there are, and of what amount: the currency of the one is not the unit of the other', async () => {
+  const query = 'SELECT count(*) AS bills, count(DISTINCT customer_no) AS payers, sum(amount) AS total, max(no) AS highest FROM invoice'
+  for (const [value_column, unit, shown] of [['bills', 'EUR', null], ['bills', '€', null], ['payers', 'Euro', null], ['bills', 'pieces', 'pieces'], ['total', 'EUR', 'EUR'], ['highest', 'EUR', 'EUR']] as const) {
+    const both = withMap({ query, no_check: 'One way.', value_column, unit })
+    model.reset(first([both], [both]))
+    // a question that was asked before is counted in the way of then
+    const got = await ask(`How many invoices are there, and of what amount, as ${value_column} in ${unit}?`)
+    expect([value_column, unit, got.answer!.card!.unit]).toEqual([value_column, unit, shown])
+  }
 })
 
 test('amounts of one currency: the model hears once what has all of them, and the card says what is left out', async () => {
@@ -1309,16 +1903,91 @@ test('a code that nobody explained: the model hears once which column has it and
   const { card } = (await ask('How many customers do we have?')).answer!
   expect(told(model.asked[1])).toContain(`${says} Such a column can say that a row was deleted`)
   expect(told(model.asked[2]).split('===').at(-1)).toContain('X')
-  expect([model.asked.length, card!.value, card!.says ?? []]).toEqual([3, String(CUSTOMERS - 7), []])
+  expect([model.asked.length, card!.value, card!.says ?? []]).toEqual([3, String(CUSTOMERS - 7), ['Not counted here: rows of "Account" that have "Deleted flag".']])
   // it says nothing certain: the same query counts again, and the card says what was not looked at
   model.reset(first([all], [all]))
   const unsure = (await ask('How many accounts are there?')).answer!.card!
   expect([model.asked.length, unsure.value, unsure.says]).toEqual([2, String(CUSTOMERS), [says]])
-  // somebody has written down what it means
+  // somebody has written down what it means: now it is said what the map says, and how many rows that is about
   await w.change('object/account', { fields: { ...fields, gone: { ...gone, description: 'X: the account was deleted.' } } })
-  model.reset(first([all]))
+  const past = 'The map says of "Deleted flag" of "Account": "X: the account was deleted." Nothing here looks at that, and every row counts: "X" 7.'
+  model.reset(first([all], [real]))
   const explained = (await ask('How many accounts do we have in all?')).answer!.card!
-  expect([model.asked.length, explained.value, explained.says ?? []]).toEqual([1, String(CUSTOMERS), []])
+  expect(told(model.asked[1])).toContain(`${past} What the map says holds`)
+  expect([model.asked.length, explained.value, explained.says ?? []]).toEqual([2, String(CUSTOMERS - 7), ['Not counted here: rows of "Account" that have "Deleted flag".']])
+  // whoever means all of them counts them again, and reads how many of them are gone
+  model.reset(first([all], [all]))
+  const every = (await ask('How many accounts are there, with the deleted ones?')).answer!.card!
+  expect([model.asked.length, every.value, every.says]).toEqual([2, String(CUSTOMERS), [past]])
+  // a number that somebody approved before counts them as well, until its own text says that all are meant
+  await w.write('number/all-accounts', { title: 'Accounts on file', object: 'account', formula: 'count()', unit: 'accounts' })
+  await w.approve('number/all-accounts')
+  const byNumber = withMap({ query: 'SELECT all_accounts FROM account', no_check: 'One way.' })
+  model.reset(first([byNumber], [byNumber]))
+  const approved = (await ask('How many accounts on file are there?')).answer!.card!
+  expect([model.asked.length, approved.value, approved.says]).toEqual([2, String(CUSTOMERS), [past]])
+  await w.change('number/all-accounts', { title: 'Accounts on file', description: 'Every account, with the deleted flag or without it.', object: 'account', formula: 'count()', unit: 'accounts' })
+  model.reset(first([byNumber]))
+  const decided = (await ask('How many accounts on file are there by now?')).answer!.card!
+  expect([model.asked.length, decided.value, decided.says ?? []]).toEqual([1, String(CUSTOMERS), []])
+  // the accounts that are only looked for are not asked how many they are, and the sentence stays as it is
+  const looked = withMap({ query: 'SELECT count(*) AS n FROM complaint t WHERE EXISTS (SELECT 1 FROM account a WHERE a.account_no = t.account_no)', no_check: 'no other table has it', unit: 'complaints' })
+  model.reset(first([looked], [looked]))
+  const some = (await ask('How many complaints have an account?')).answer!.card!
+  expect([model.asked.length, some.says]).toEqual([2, [past.replace(': "X" 7.', '.')]])
+  // and where none of the counted rows has anything there, nobody hears of it
+  const north = withMap({ query: `SELECT count(*) AS customers FROM account WHERE account_no = '${accountNo(20)}'`, no_check: 'no other table has it' })
+  model.reset(first([north]))
+  const alone = (await ask('How many accounts have the number of customer 20?')).answer!.card!
+  expect([model.asked.length, alone.says ?? []]).toEqual([1, []])
+})
+
+test('a code of which the question forgets a value: the model hears once what the map says of it, and whoever stays with the number says it on the card', async () => {
+  await w.crmShop.admin.query("insert into sales.complaints select 900000 + n, 'C-000020', 'draft' from generate_series(1, 3) n")
+  const state = (ENTRIES['object/complaint'] as { fields: Record<string, object> }).fields.state!
+  await w.change('object/complaint', { fields: { ...(ENTRIES['object/complaint'] as { fields: object }).fields, state: { ...state, description: 'open: nobody has answered yet. closed: cancelled by the customer, it does not count. lost: entered by mistake. draft: not sent yet.' } } })
+  const count = (where: string) => withMap({ query: `SELECT count(*) AS complaints FROM complaint WHERE ${where}`, no_check: 'no other table has it' })
+  const closed = COMPLAINTS.filter((one) => one.state === 'closed').length
+  // nobody is "lost": only what is there is said
+  const says = `The map says of "state" of "Complaint": "closed: cancelled by the customer, it does not count. lost: entered by mistake." Such rows count here too: "closed" ${closed}.`
+  model.reset(first([count("state <> 'draft'")], [count("state = 'open'")]))
+  const right = (await ask('How many complaints count with us?')).answer!.card!
+  expect(told(model.asked[1])).toContain(`${says} What the map says holds`)
+  expect([model.asked.length, right.value, right.says ?? []]).toEqual([2, String(COMPLAINTS.length - closed), []])
+  model.reset(first([count("state <> 'draft'")], [count("state <> 'draft'")]))
+  const all = (await ask('How many complaints count with us in all?')).answer!.card!
+  expect([model.asked.length, all.value, all.says]).toEqual([2, String(COMPLAINTS.length), [says]])
+  // what the question leaves out by name is no longer forgotten
+  model.reset(first([count("state NOT IN ('closed', 'lost', 'draft')")]))
+  expect((await ask('How many complaints count with us without the closed ones?')).answer!.card!.says ?? []).toEqual([])
+  expect(model.asked).toHaveLength(1)
+  await w.crmShop.admin.query('delete from sales.complaints where id > 900000')
+  // credit notes that a sum leaves out instead of taking them off
+  await w.erpShop.admin.query("update sales.invoices set kind = 'G' where no <= 3")
+  const { fields } = (await w.map(w.admin, 'GET', '/entries/object/invoice')).content
+  await w.change('object/invoice', { fields: { ...(ENTRIES['object/invoice'] as { fields: object }).fields, kind: { type: 'string', title: 'Kind', description: 'R: an invoice. G: a credit note, its amount is taken off.', agents_may: ['show', 'group'] } } })
+  const sum = withMap({ query: "SELECT sum(amount) AS total FROM invoice WHERE kind = 'R'", no_check: 'One way.', unit: 'EUR' })
+  model.reset(first([sum], [sum]))
+  const high = (await ask('What did we invoice, all in all and for every customer?')).answer!.card!
+  const off = 'The map says of "Kind" of "Invoice": "G: a credit note, its amount is taken off." Such rows are left out here, and nothing is taken off for them: "G" 3.'
+  expect(told(model.asked[1])).toContain(`${off} What the map says holds`)
+  expect([model.asked.length, high.value, high.says]).toEqual([2, euros(INVOICES.filter(({ no }) => no > 3).reduce((all, { cents }) => all + cents, 0)), ['The company has a number of its own for this: turnover (Turnover).', off]])
+  await w.erpShop.admin.query("update sales.invoices set kind = 'R'")
+  await w.change('object/invoice', { fields })
+  await w.change('object/complaint', { fields: (ENTRIES['object/complaint'] as { fields: object }).fields })
+})
+
+test('the map says on which day somebody left, and the query counts them too: the model hears it once, and whoever stays with everybody says it on the card', async () => {
+  const { fields } = ENTRIES['object/account'] as { fields: object }
+  await w.change('object/account', { fields: { ...fields, left_on: { type: 'string', format: 'date', title: 'Left us on', description: 'The day on which the customer left.', agents_may: ['show', 'group'] } } })
+  const [all, real] = [withMap({ query: 'SELECT count(*) AS customers FROM account', no_check: 'no other table has it' }), withMap({ query: 'SELECT count(*) AS customers FROM account WHERE left_on IS NULL', no_check: 'no other table has it' })]
+  const says = '"Left us on" of "Account" says which ones are gone or over, and they count here too.'
+  model.reset(first([all], [real]))
+  const still = (await ask('How many customers have we got?')).answer!.card!
+  expect([told().includes(`${says} Such a column can say that a row was deleted`), model.asked.length, still.says ?? []]).toEqual([true, 2, ['Not counted here: rows of "Account" that have "Left us on".']])
+  model.reset(first([all], [all]))
+  const everybody = (await ask('How many customers have we had, in all?')).answer!.card!
+  expect([model.asked.length, everybody.value, everybody.says]).toEqual([2, String(CUSTOMERS), [says]])
 })
 test('the names of the ERP, where the CRM has others for the same regions: the model hears once which column has them, and the card says whose names stand there', async () => {
   const { fields } = ENTRIES['object/account'] as { fields: { region: object } }
@@ -1363,4 +2032,60 @@ test('a number of those who are still there, below a question for a time that is
   model.reset(first([withMap({ query: 'SELECT patrons FROM invoice' })]))
   expect((await ask('How many customers do we have?')).answer!.card!.says ?? []).toEqual([])
   expect(model.asked).toHaveLength(1)
+})
+
+test('whom the question names by a number of the company, and the query leaves out: the model hears once how to say them in WHERE', async () => {
+  // a number looks back over the rows of a thing, and a question can name that only by a key that it may join by
+  const { content } = await w.map(w.admin, 'GET', '/entries/object/invoice')
+  await w.change('object/invoice', { fields: { ...content.fields, no: { ...content.fields.no, agents_may: ['show', 'group', 'join'] } } })
+  if (await w.map(w.admin, 'GET', '/entries/thing/bill').then(() => false, () => true)) { await w.write('thing/bill', { title: 'Bill', in: { erp: { object: 'invoice', key: 'no' } } }); await w.approve('thing/bill') }
+  await w.write('number/steady-customers', { title: 'Steady customers', description: 'Who got a bill in the last 300 days.', thing: 'bill', formula: 'count_different(customer.account_no)', day: 'invoice.sent_on', looks_back: '300 days', unit: 'customers' })
+  await w.approve('number/steady-customers')
+  const everybody = withMap({ query: 'SELECT count(DISTINCT t.account_no) AS n FROM complaint t', no_check: 'One way.', unit: 'customers' })
+  model.reset(first([everybody], [everybody]))
+  expect((await ask('How many of our steady customers sent a complaint?')).answer).toMatchObject({ result: 'card' })
+  expect(told()).toMatch(/The question says "Steady customers", and query counts others too\..*EXISTS \(SELECT 1 FROM (?:bill|invoice) counted WHERE /)
+  model.reset(first([everybody], [everybody]))
+  expect((await ask('How many of all customers sent a complaint?')).answer).toMatchObject({ result: 'card' })
+  expect(told()).not.toContain('query counts others too')
+})
+
+test('a list that keeps a row for each address: the model hears once how a row of today is chosen, and the card says that every time counts', async () => {
+  const day = { type: 'string', format: 'date', agents_may: ['show', 'group'] }
+  await w.write('object/address', {
+    title: 'Addresses', table: 'sales.addresses', key: ['customer_no', 'valid_from'], questions: { connection: 'erp', rows: [{ who: 'role:staff', all: true }] },
+    fields: { customer_no: { type: 'string', agents_may: ['show', 'join'] }, valid_from: { ...day, title: 'Valid from' }, valid_until: { ...day, title: 'Valid until', nullable: true }, town: { type: 'string', agents_may: ['show', 'group'] } },
+  })
+  await w.approve('object/address')
+  const byTown = (where = '') => withMap({ query: `SELECT town, count(DISTINCT customer_no) AS n FROM address ${where}GROUP BY town ORDER BY town`, row: 'all', no_check: 'no other table has it' })
+  const today = 'address.valid_from <= today() AND (address.valid_until IS NULL OR address.valid_until >= today())'
+  const says = `Every row of "Addresses" counts here, also of a time that is over: each of them says what held from "Valid from" until "Valid until". How it is today: ${today}.`
+  model.reset(first([byTown()], [byTown(`WHERE ${today} `)]))
+  const now = (await ask('How many customers are there in each town?')).answer!.card!
+  expect(told()).toContain(`${says} When the question is about now, or names a day, choose the rows of that day`)
+  expect([model.asked.length, now.points!.labels, now.points!.series[0]!.values, now.says ?? []]).toEqual([2, ['Bonn', 'Ulm'], ['2', '1'], []])
+  model.reset(first([byTown()], [byTown()]))
+  const ever = (await ask('How many customers were ever in each town?')).answer!.card!
+  expect([model.asked.length, ever.points!.series[0]!.values, ever.says]).toEqual([2, ['2', '2'], [says]])
+})
+
+test('a region that one system has typed in, where the company takes it from another one: said once to the model, and on the card of whoever means the typed one', async () => {
+  await w.erpShop.admin.query("update sales.debtors set region = 'Typed in'")
+  const { content } = await w.map(w.admin, 'GET', '/entries/object/debtor')
+  await w.change('object/debtor', { fields: { ...content.fields, region: { type: 'string', nullable: true, title: 'Region', description: 'As the ERP has it.', agents_may: ['show', 'group', 'join'] } } })
+  await w.write('number/papers-sent', { title: 'Papers sent', object: 'invoice', formula: 'count()' })
+  await w.approve('number/papers-sent')
+  // as long as nobody has decided which of the two counts, none of them is wrong
+  const by = (table: 'debtor' | 'customer') => withMap({ query: `SELECT x.region, papers_sent FROM invoice i JOIN ${table} x ON x.customer_no = i.customer_no GROUP BY x.region`, row: 'all', label_column: 'region', value_column: 'papers_sent' })
+  model.reset(first([by('debtor')]))
+  const open = (await ask('How many papers were sent to each region?')).answer!.card!
+  expect([open.points!.labels, open.says ?? []]).toEqual([['Typed in'], []])
+  await w.change('thing/customer', { leads: { region: 'crm' } })
+  model.reset(first([by('debtor')], [by('customer')]))
+  const right = (await ask('Wie viele Papiere gingen in jede Region?')).answer!.card!
+  expect([model.asked.length, right.points!.labels.toSorted(), right.says]).toEqual([2, ['North', "South's"], undefined])
+  expect(told()).toContain('query takes region from debtor, and that is what one system has typed in. The company has decided that the Region of Account is the one that counts, and customer.region has it. Take customer in place of debtor')
+  model.reset(first([by('debtor')], [by('debtor')]))
+  const typed = (await ask('How many papers were sent by the region that stands in the ERP?')).answer!.card!
+  expect([model.asked.length, typed.points!.labels, typed.says]).toEqual([2, ['Typed in'], ['"Region" is taken from "Debtor" here, and the company takes it from "Account".']])
 })

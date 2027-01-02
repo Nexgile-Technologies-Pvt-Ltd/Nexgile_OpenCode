@@ -13,7 +13,7 @@ The switch is the one of the searches, `cloud.weakness_search` with `cloud.findi
 
 ## For the person who uses it
 
-Open **Searches** in Cowork, choose a repository, and one of the five searches. Each has its own last result, its own expected cost, its own limit and its own schedule. You see
+Open **Cowork**, **Overviews**, **Searches**, choose a repository, and one of the five searches. Each has its own last result, its own expected cost, its own limit and its own schedule. You see
 what it will do before you press **Start**. A search only reads.
 
 ### In the list

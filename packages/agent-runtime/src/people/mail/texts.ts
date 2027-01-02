@@ -17,6 +17,8 @@ export interface Line {
   /** When it is over, or when the stand-in is asked. Null: it does not end by itself. */
   until: Date | null
   link: string
+  /** Of `nobody`: enough people can answer it, and no email reaches them. */
+  isUnreached?: boolean
   /** The words of the package. */
   own?: { subject: string; text: string }
   /** The entries whose source has changed. */
@@ -59,8 +61,9 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
   remind: thing => `${upper(thing)} still waits for you. Half of the time is over.`,
   stand_in: thing => `${upper(thing)} waits for you as a stand-in.`,
   answered: () => 'Your question was answered. The approval still waits for you.',
-  nobody: thing => `${upper(thing)} waits, and too few people can answer it. Give somebody the role, or it ends without an answer.`,
+  nobody: thing => `${upper(thing)} waits, and too few people who can answer it are here. Give somebody the role, or it ends without an answer.`,
   still_stopped: () => 'A stop still holds after one day. Let it go on, or leave it as it is.',
+  cases_end: () => 'Cases wait at a stop, and the time of the first one is over within a day. Then it ends, and nobody does its work. Look at them: give them more time, let them go on, or say that somebody has done them by hand.',
   not_done: () => 'What you approved was not done. Its page says why.',
   nobody_else: thing => `${upper(thing)} was not answered in time, and no other person stands in. Give somebody the role, or it ends without an answer.`,
   changed: () => CHANGED,
@@ -72,6 +75,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
 /** What the subject says about one thing that does not wait for an answer. */
 const SUBJECTS: Partial<Record<NoticeKind, (thing: string) => string>> = {
   still_stopped: thing => `${thing} still holds`,
+  cases_end: () => 'the time of cases at a stop is over soon',
   not_done: thing => `${thing} led to nothing`,
   changed: thing => (thing === THING.page ? 'approved documents need you' : thing === THING.base ? 'a knowledge base needs you' : 'entries of the business map need you'),
   no_look: () => 'nobody can look at a source of the business map',
@@ -111,19 +115,23 @@ function answersOf(answers: NonNullable<Line['answers']>): string[] {
   return ['', ...lines, ...(answers.length > MOST_LINES ? ['', 'And more.'] : []), '']
 }
 
-const BY_PROGRAM = 'This email was sent by a program. Answers to it are not read.'
+/** Some people answer with "Approved", and wait. */
+const byProgram = (to: string | null = null): string => `This email was sent by a program. ${to === null ? 'Nobody reads a reply to it' : `A reply to it goes to ${to}, and decides nothing`}: what you decide, you decide on the page.`
 
 export interface InMail {
   /** `isForTests`: the area is there for tests, and the email says so first. */
   area: { name: string; timeZone: string; isForTests?: boolean }
+  /** Who reads an answer by email. Nobody without it. */
+  replyTo?: string | null
   lines: ReadonlyArray<Line>
   hasMore: boolean
   inbox: string
 }
 
 export function mailText(input: InMail): { subject: string; text: string } {
-  const { subject, first, shown } = partsOf(input)
-  return { subject, text: `${[...first, ...shown].join('\n\n')}\n\nEverything that waits for you: ${input.inbox}\n\n${BY_PROGRAM}\n` }
+  const { subject, first, name, shown } = partsOf(input)
+  // whoever works in several areas reads here which one it is, also below words of a package that do not say it
+  return { subject, text: `${[...first, ...shown].join('\n\n')}\n\nEverything that waits for you in ${name}: ${input.inbox}\n\n${byProgram(input.replyTo)}\n` }
 }
 
 /** The same words for a design of the organisation (STP-3). It has one button: to the one thing that waits, or to all of them, and then each has its own address below its words. */
@@ -133,13 +141,14 @@ export function wordsOfMail(input: InMail): DesignedWords {
   const link = only?.link ?? input.inbox
   return {
     language: 'en', title: subject, paragraphs: [...first, ...(only ? said[0]!.split(/\n{2,}/).filter((part) => part.trim() !== '') : shown)], facts: [], button: { words: only ? 'Open it' : 'Open my inbox', link }, no: null,
-    who: [`From ${name}`, BY_PROGRAM], address: { words: 'The button does not work? Open this address:', link },
+    who: [`From ${name}`, byProgram(input.replyTo)], address: { words: 'The button does not work? Open this address:', link },
   }
 }
 
 function partsOf({ area, lines, hasMore }: InMail): { subject: string; /** What kind of area it comes from, where that is not for real work. */ first: string[]; name: string; said: string[]; /** With the address of each. */ shown: string[] } {
   const when = new Intl.DateTimeFormat('en-GB', { timeZone: area.timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
   const sentence = (line: Line) => {
+    if (line.isUnreached) return `${upper(THING[line.about])} waits, and no email reaches enough of the people who can answer it. The page Problems says who they are. Have their address put right, or give somebody else the role. Otherwise it ends without an answer.`
     const dated = line.about === 'map' && line.kind === 'changed' ? (line.entries ?? []).filter(({ kind }) => kind === 'dates').length : 0
     if (dated === 0) return WORDS[line.kind](THING[line.about])
     return dated === line.entries!.length ? LAST_DAY : `${CHANGED} Of others, the last day is near or over: those need a new version of the package that names a later day.`

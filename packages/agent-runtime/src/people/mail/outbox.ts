@@ -8,21 +8,22 @@
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import { isForTests } from '../../for-tests/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, takeNotices,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getBase, getBaseOfMessage, getCaseSet, getMeasurementOfMessage, getSourceOfMessage, getPersonInArea, getQuestion, getRound, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listNotRight, listInChat, listSourceLooks, MAIL_NOT_SENT, noteMailGoes, noteNotReached, noteReached, sendToNewAddresses, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
 import { dayOf } from '../../ledger/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
-import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
+import { askedOf, askedOfQuestion, isTooFewReached, notReached, votesOf } from '../change.ts'
 import { isLostValue } from '../../record/private-part.ts'
-import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
+import { OPERATOR_ROLE, type PeopleDeps, timesIn } from '../deps.ts'
 import { allowsInMail } from '../outside/invite.ts'
 import { withoutForeignLinks } from '../outside/words.ts'
 import { stepDue } from '../times.ts'
 import { mayDecide, namesOf } from '../who.ts'
 import { inDesign } from './in-design.ts'
 import { MailDelayed, MailRefused, type Mailer } from './mailer.ts'
+import { replyFor, replyToOf } from './reply.ts'
 import { mailText, MOST_LINES, type Line, wordsOfMail } from './texts.ts'
 
 const MINUTE = 60_000
@@ -80,6 +81,7 @@ export type SendResult = 'sent' | 'dropped' | 'failed' | 'nothing'
 export async function sendNext(deps: PeopleDeps, areaId: string, options: OutboxOptions): Promise<SendResult> {
   const now = deps.clock.now()
   const taken = await deps.store.inArea(areaId, async (tx): Promise<Taken | 'nothing' | 'dropped'> => {
+    await sendToNewAddresses(tx, now)
     const next = await takeNotices(tx, now, new Date(now.getTime() - COLLECT_MS), new Date(now.getTime() + LEASE_MS), new Date(now.getTime() - COLLECT_HARM_MS))
     if (next === null) return 'nothing'
     const person = (await getPersonInArea(tx, next.person))!
@@ -117,6 +119,8 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
     if (needed.length === 0) return 'dropped'
     if (person.email === null) {
       await endNotices(tx, ids, 'no_address', now)
+      await noteNotReached(tx, person.id, { because: 'no_address', code: null }, now)
+      await tellOfWhatWaits(deps, tx, needed, now)
       deps.log.warn('people.no_address', { person: person.id })
       return 'dropped'
     }
@@ -127,32 +131,53 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   const ids = taken.notices.map(({ id }) => id)
   const { lines, design } = await withOwnWords(deps, areaId, taken.lines)
   const { name, timeZone } = taken.area
-  const inMail = { area: { name, timeZone, isForTests: isForTests(taken.area) }, lines, hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) }
+  const inMail = { area: { name, timeZone, isForTests: isForTests(taken.area) }, replyTo: replyToOf(taken.area), lines, hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) }
   const { subject, text } = mailText(inMail)
   try {
-    await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text, ...inDesign(design, wordsOfMail(inMail), text, ids[0]!) })
+    await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text, reply: replyFor(inMail.replyTo), ...inDesign(design, wordsOfMail(inMail), text, ids[0]!) })
   } catch (error) {
     const isRefused = error instanceof MailRefused
     const tries = Math.max(...taken.notices.map(notice => notice.tries))
     deps.log.warn('people.mail_failed', { person: taken.person.id, tries, ends: isRefused ? 'refused' : tries >= MOST_TRIES ? 'given_up' : null, ...failureOf(error) })
     const at = deps.clock.now()
     await deps.store.inArea(areaId, async tx => {
-      if (isRefused) return await endNotices(tx, ids, 'refused', at)
-      if (tries === TELL_AT || tries >= MOST_TRIES) await tellOperators(tx, codeOf(error), tries, at)
+      if (isRefused) {
+        await endNotices(tx, ids, 'refused', at)
+        await noteNotReached(tx, taken.person.id, { because: 'refused', code: codeOf(error) }, at)
+        return await tellOfWhatWaits(deps, tx, taken.notices, at)
+      }
+      // a mailbox that is full or closed is no trouble of the mail server, and the emails to everybody else arrive
+      const isAboutMailbox = ABOUT_MAILBOX.test(codeOf(error))
+      if (!isAboutMailbox && (tries === TELL_AT || tries >= MOST_TRIES)) await tellOperators(tx, codeOf(error), tries, at)
+      if (isAboutMailbox && tries >= MOST_TRIES) await noteNotReached(tx, taken.person.id, { because: 'given_up', code: codeOf(error) }, at)
       // Each has its own tries: what came just now is not given up with what has waited for hours
       for (const [tried, notices] of Map.groupBy(taken.notices, notice => notice.tries)) {
         const these = notices.map(({ id }) => id)
         if (tried >= MOST_TRIES) await endNotices(tx, these, 'given_up', at)
         else await delayNotices(tx, these, new Date(at.getTime() + FIRST_WAIT_MS * 2 ** (tried - 1)))
       }
+      if (isAboutMailbox) await tellOfWhatWaits(deps, tx, taken.notices.filter(notice => notice.tries >= MOST_TRIES), at)
     }, 'notices.delay')
     return 'failed'
   }
-  await deps.store.inArea(areaId, tx => endNotices(tx, ids, 'sent', deps.clock.now()), 'notices.sent')
+  await deps.store.inArea(areaId, async tx => {
+    await endNotices(tx, ids, 'sent', deps.clock.now())
+    await noteReached(tx, taken.person.id)
+    if (taken.notices.some(({ tries }) => tries > 1)) await noteMailGoes(tx)
+  }, 'notices.sent')
   return 'sent'
 }
 
 const WAITS: ReadonlySet<NoticeKind> = new Set(['asked', 'remind', 'stand_in'])
+/** Somebody with thousands of approvals is named on the page Problems, and their first ones are enough for an email to the operators. */
+const MOST_TOLD = 100
+/** `552_5_2_2`: what the mail server says of one mailbox, such as that it is full (RFC 3463). */
+const ABOUT_MAILBOX = /^\d{3}_[45]_2_/
+
+/** Whoever was asked does not know it. The operators hear of each approval and question for which too few others were reached. */
+async function tellOfWhatWaits(deps: PeopleDeps, tx: AreaTx, notices: readonly NoticeRow[], now: Date): Promise<void> {
+  for (const { about, aboutId, kind } of notices.slice(0, MOST_TOLD)) if (WAITS.has(kind) && (about === 'approval' || about === 'question')) await notReached(deps, tx, { about, id: aboutId }, now)
+}
 
 /**
  * The words of a package stand in an email only when the area allows every kind of value that they hold (docs/agents/outside-answers.md). `design`: the one that
@@ -186,7 +211,7 @@ async function withOwnWords(deps: PeopleDeps, areaId: string, lines: readonly Li
 export async function tellOperators(tx: AreaTx, code: string, tries: number, at: Date): Promise<void> {
   const what = tries >= MOST_TRIES ? `An email was given up after ${MOST_TRIES} tries` : 'An email does not go out, and is tried again for about ten hours'
   const message = `${what}: the mail server says "${code}", or that is why nobody could ask it. Until this is repaired, people find only in the inbox what waits for them. The emails go out when the program starts with a mail server that takes them.`
-  await addTrouble(tx, { code: 'mail.not_sent', about: { code }, message, at })
+  await addTrouble(tx, { code: MAIL_NOT_SENT, about: { code }, message, at })
 }
 
 /** Sends at once what the mail server did not take before: whoever calls this has asked it, and it takes emails. */
@@ -194,7 +219,9 @@ export async function sendAgain(deps: Pick<PeopleDeps, 'store' | 'clock'>, areaI
   const now = deps.clock.now()
   return deps.store.inArea(areaId, async tx => {
     const later = new Date(now.getTime() + LEASE_MS)
-    return (await hurryNotices(tx, now, later)) + (await hurryOutsideMails(tx, now, later))
+    const count = (await hurryNotices(tx, now, later)) + (await hurryOutsideMails(tx, now, later))
+    if (count === 0) await noteMailGoes(tx)
+    return count
   }, 'notices.again')
 }
 
@@ -215,7 +242,7 @@ async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
-async function stillWaits({ classes }: Pick<PeopleDeps, 'classes'>, tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'entries' | 'answers' | 'look' | 'pages' | 'request' | 'caseId' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
+async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | 'workTimes'>, tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'isUnreached' | 'entries' | 'answers' | 'look' | 'pages' | 'request' | 'caseId' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
   if (!person.active) return null
   // it has happened, and whoever was told once goes to it, whatever has become of the run
   if (notice.about === 'harm') return person.roles.length > 0 ? { until: null } : null
@@ -271,10 +298,11 @@ async function stillWaits({ classes }: Pick<PeopleDeps, 'classes'>, tx: AreaTx, 
   // its class can have gone up since they were asked
   if (!isForOperators && classes && !(await classes.whoSees(tx, [row.caseId]))(row.caseId, person.roles)) return null
   // the clockwork has not been there yet, such as after a night in which nothing ran: whose time is over, nobody can answer any more, and whose stand-in is due now has longer
-  const due = stepDue<ApprovalRow | QuestionRow>(row, now)
+  const due = stepDue<ApprovalRow | QuestionRow>(row, now, timesIn({ ...(workTimes && { workTimes }) }, tx.area))
   if (due?.nextAt === null) return null
   const { standInAskedAt, endsAt, deadlineAt } = due?.row ?? row
-  return { caseId: row.caseId, until: isForOperators || standInAskedAt !== null ? endsAt : deadlineAt, request: row.request }
+  const isUnreached = notice.kind === 'nobody' && (await isTooFewReached({ classes }, tx, row, now))
+  return { caseId: row.caseId, ...(isUnreached && { isUnreached }), until: isForOperators || standInAskedAt !== null ? endsAt : deadlineAt, request: row.request }
 }
 
 async function canStillDecide(tx: AreaTx, row: ApprovalRow, person: PersonInArea): Promise<boolean> {

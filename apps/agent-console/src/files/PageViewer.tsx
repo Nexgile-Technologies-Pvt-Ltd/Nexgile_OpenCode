@@ -16,6 +16,7 @@ import { visible } from '../ui/outside.ts'
 import { KnownPart } from '../ui/Page.tsx'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said, useHeard } from '../ui/Voice.tsx'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import { Paper, PartOfPaper } from './Paper.tsx'
 import type { FoundPartProps, ReadingView } from './FoundPart.tsx'
 import { askAgainIn } from './found.ts'
@@ -63,7 +64,7 @@ export function PageViewer({ area, file, page, goTo, ...rest }: PageViewerProps)
   const reading = pages.data?.reading ?? null
   const known = read.find((one) => one.page === page)
   const others = read.filter((one) => one.page !== page && (one.unsure > 0 || one.state === 'failed' || one.state === 'unclear'))
-  useHeard(() => (!pages.data ? null : paper ? t('paper.inside.shown', { name: visible(paper.name), page: page - paper.first + 1, count: paper.count }) : t('paper.page.shown', { page })), { when: page })
+  useHeard(() => (!pages.data ? null : paper ? t('paper.inside.shown', { name: nameOf(paper, t), page: page - paper.first + 1, count: paper.count }) : t('paper.page.shown', { page })), { when: page })
   return (
     <KnownPart known={pages} isSecond>
       <div className="space-y-4">
@@ -98,17 +99,19 @@ export function PageViewer({ area, file, page, goTo, ...rest }: PageViewerProps)
 
 type PaperOfArchive = Answer<'files.pages'>['papers'][number]
 
-/** The photos, scans and PDFs in an archive or on an email: whoever chooses one sees its first page. */
+const nameOf = ({ name }: PaperOfArchive, t: ReturnType<typeof useTexts>['t']): string => (name === '' ? t('paper.inside.self') : visible(name))
+
+/** The photos, scans and PDFs in an archive, or on an email or a PDF: whoever chooses one sees its first page. */
 function PaperChooser({ papers, chosen, goTo }: { papers: readonly PaperOfArchive[]; chosen: PaperOfArchive | undefined; goTo(page: number): void }) {
   const { t } = useTexts()
   return (
     <label className="block text-label">
-      <span className="mb-1 block text-secondary">{t('paper.inside.choose', { count: papers.length })}</span>
+      <span className="mb-1 block text-secondary">{papers[0]!.name === '' ? t('paper.inside.choose.attached', { count: papers.length - 1 }) : t('paper.inside.choose', { count: papers.length })}</span>
       <select value={chosen?.first ?? ''} onChange={(event) => goTo(Number(event.target.value))} className={`${FIELD} max-w-full`}>
         {chosen === undefined && <option value="">{t('paper.inside.none')}</option>}
-        {papers.map(({ name, first, count }) => (
-          <option key={first} value={first}>
-            {count === 1 ? visible(name) : t('paper.inside.paper', { name: visible(name), count })}
+        {papers.map((paper) => (
+          <option key={paper.first} value={paper.first}>
+            {paper.count === 1 ? nameOf(paper, t) : t('paper.inside.paper', { name: nameOf(paper, t), count: paper.count })}
           </option>
         ))}
       </select>
@@ -134,8 +137,8 @@ export function Pager({ page, count, goTo }: { page: number; count: number | nul
           className="flex items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            const to = Number(written)
-            if (Number.isInteger(to) && to >= 1 && to <= count) goTo(to)
+            const to = wholeNumberOf(written) ?? 0
+            if (to >= 1 && to <= count) goTo(to)
             setWritten('')
           }}
         >

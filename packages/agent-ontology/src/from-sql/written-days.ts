@@ -54,7 +54,7 @@ export function dayQuestions(engine: DatabaseReader['engine'], table: TableDescr
     const isCalled = isCalledLikeDay(column.name)
     const couldBe = isCalled || wordsOf(column.name).some((word) => DONE.has(word))
     // the number of each row, counted up, is no day
-    if (column.choices !== undefined || column.counted === true || (isOnlyKey(column) && !isCalled)) return []
+    if (column.notAsked || column.choices !== undefined || column.counted === true || (isOnlyKey(column) && !isCalled)) return []
     const one = (written: WrittenDay) => ({ column, written, isCalled })
     switch (column.kind) {
       case 'integer': return /^(?:small|tiny)int\b/i.test(column.type) ? [] : [one('yyyymmdd')]

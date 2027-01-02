@@ -2,6 +2,7 @@
 import { useId, useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpensLater } from '../../ui/opens-later.ts'
 import { Asking, type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Switch } from '../../ui/Switch.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
@@ -111,10 +112,11 @@ export function TurnOn({ area, me, part, all, at, refresh, goesTo }: TurnProps) 
 export function TurnOff({ label, ...props }: TurnProps & { label: string }) {
   const texts = useTexts()
   const [isOpen, setOpen] = useState(false)
+  const opens = useOpensLater<void>(() => setOpen(true))
   return (
     <>
       <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-label pointer-coarse:min-h-11">
-        <Switch isOn onTurn={() => setOpen(true)} aria-label={texts.t('newParts.switch', { state: label, part: titleOf(texts, props.part.name) })} aria-haspopup="dialog" />
+        <Switch isOn onTurn={() => opens.press()} aria-label={texts.t('newParts.switch', { state: label, part: titleOf(texts, props.part.name) })} aria-haspopup="dialog" />
         <span>{label}</span>
       </label>
       {isOpen && <BeforeOff {...props} close={() => setOpen(false)} />}

@@ -12,7 +12,7 @@ import { mergeDrafts, withStanding, type Find, type MergeReport } from '../entry
 import { textDigest } from '../entry/canonical.ts'
 import { isMasked, placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
 import { isShortCode, looksPersonal, mayGiveExamples, saysWho } from './personal.ts'
-import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, sameNumberGuesses, textTableGuesses, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
+import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, isDifferentInEach, secondNumberQuestions, sameNumberGuesses, textTableGuesses, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
 import { NOTHING_THROWN, PROMPT_VERSION, QUESTIONS_PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type NumberGuess, type ThrownAway } from './model.ts'
 import { numberFind } from './numbers.ts'
 import { Names } from './names.ts'
@@ -153,7 +153,11 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
   }
   for (const table of unread) { const key = declaredKey(table); keys.set(tableKey(table), key ? { columns: key, by: 'key' } : null) }
   // A key that was found by counting can be the other end of a link, like one that is declared
-  const described = readable.map((table) => { const key = keys.get(tableKey(table)); return key?.by === 'match' ? { ...table, primaryKey: key.columns } : table })
+  const keyed = readable.map((table) => { const key = keys.get(tableKey(table)); return key?.by === 'match' ? { ...table, primaryKey: key.columns } : table })
+  const seconds = secondNumberQuestions(keyed, names).map((question) => ({ question, name: JSON.stringify([tableKey(question), question.columns]) }))
+  await eachOnce(seconds.filter((one) => !(one.name in progress.keys)), atOnce, async (one) => { progress.keys[one.name] = await reader.isKey(one.question) }, async () => { await save() })
+  const unique = Map.groupBy(seconds.filter(({ name }) => isDifferentInEach(progress.keys[name] ?? null)), ({ question }) => tableKey(question))
+  const described = keyed.map((table) => { const more = unique.get(tableKey(table)); return more ? { ...table, uniqueKeys: [...table.uniqueKeys, ...more.map(({ question }) => question.columns)] } : table })
   // from here on a day is a day, whatever the type of its column is: it leads to nothing, as the number that it stands in would
   const tables = described.map(asDays)
 

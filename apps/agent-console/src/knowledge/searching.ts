@@ -2,6 +2,7 @@
 import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import { ageOf, type WrittenAge, type WrongAge, writtenAge, wrongAge } from './age.ts'
 import { areValues, isFieldName, listOf, valuesIn } from './fields.ts'
 
@@ -39,8 +40,6 @@ export const writtenOf = ({ limit, draftUsd, length, shared, where, age, ...rest
   where: where.map(({ values, ...one }) => ({ ...one, values: listOf(values) })),
 })
 
-/** A whole number, else null. */
-const whole = (text: string): number | null => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : null)
 /** `1,5` is one and a half too, as it is written in German. Null: it is no amount, or one that can be read in two ways, such as `1.500`. */
 export const money = (text: string): number | null => (!isUnclear(text.trim()) && /^\d{1,5}([.,]\d{1,4})?$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : null)
 
@@ -67,7 +66,7 @@ function wrongWhere(where: readonly WrittenCondition[]): WrongSettings['where'] 
 }
 
 export function wrongSettings({ limit, draft, draftUsd, length, shared, where, age }: WrittenSettings): WrongSettings {
-  const [parts, usd, letters, again] = [whole(limit), money(draftUsd), whole(length), whole(shared)]
+  const [parts, usd, letters, again] = [wholeNumberOf(limit), money(draftUsd), wholeNumberOf(length), wholeNumberOf(shared)]
   const [wrong, wrongInAge] = [wrongWhere(where), wrongAge(age)]
   return {
     ...((parts === null || parts < 1 || parts > 50) && { limit: 'bases.how.wrong.limit' }),
@@ -81,7 +80,7 @@ export function wrongSettings({ limit, draft, draftUsd, length, shared, where, a
 }
 
 const settingsOf = ({ limit, draftUsd, length, shared, where, age, ...rest }: WrittenSettings, { draftUsd: before }: Pick<Settings, 'draftUsd'>): Settings => ({
-  ...rest, age: ageOf(age), limit: whole(limit)!, draftUsd: rest.draft ? money(draftUsd)! : before, length: whole(length)!, shared: whole(shared)!,
+  ...rest, age: ageOf(age), limit: wholeNumberOf(limit)!, draftUsd: rest.draft ? money(draftUsd)! : before, length: wholeNumberOf(length)!, shared: wholeNumberOf(shared)!,
   where: where.map(({ field, is, values, today, orEmpty }) => {
     const isToday = today && mayBeToday(is)
     return { field: field.trim(), is, values: isBare(is) || isToday ? [] : valuesIn(values), today: isToday, orEmpty: orEmpty && !isBare(is) }

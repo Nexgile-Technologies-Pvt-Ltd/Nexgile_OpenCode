@@ -11,6 +11,7 @@ import { areaInWords, isForTests } from '../for-tests/index.ts'
 import type { Mailer } from '../people/mail/mailer.ts'
 import { MailRefused } from '../people/mail/mailer.ts'
 import { codeOf } from '../people/mail/outbox.ts'
+import { replyFor, replyToOf } from '../people/mail/reply.ts'
 import { type Answered, sendOutside, sendSigned, type SendDeps } from '../programs/send.ts'
 import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
 import { openSecret } from '../secrets/stored.ts'
@@ -440,17 +441,19 @@ export class AlertDesk {
     if (message.by === 'email') {
       const person = message.personId === null ? null : await this.options.store.inArea(areaId, (tx) => getPersonInArea(tx, message.personId!), 'alerts.person')
       const to = message.personId === null ? message.target : person?.active && person.roles.length > 0 ? person.email : null
-      return to === null ? failed('no_address') : await this.mail(message.id, to, said, link)
+      return to === null ? failed('no_address') : await this.mail(areaId, message.id, to, said, link)
     }
     const secrets = await this.secretsOf(areaId, message.alert, message.way)
     if (typeof secrets === 'string') return failed(secrets)
     return await this.call(message, secrets, { id: message.id, said, link, more: { id: message.timeId }, at: message.createdAt }, signal)
   }
 
-  private async mail(id: string, to: string, said: Said, link: string): Promise<Pick<Answered, 'status' | 'code' | 'isTaken' | 'waitMs'>> {
-    if (this.options.mailer === null) return failed('no_mail')
+  private async mail(areaId: string, id: string, to: string, said: Said, link: string): Promise<Pick<Answered, 'status' | 'code' | 'isTaken' | 'waitMs'>> {
+    const { mailer, store } = this.options
+    if (mailer === null) return failed('no_mail')
+    const replyTo = replyToOf((await store.inArea(areaId, getArea, 'alerts.area'))!)
     try {
-      await this.options.mailer.send({ id, to, ...emailOf(said, link) })
+      await mailer.send({ id, to, ...emailOf(said, link, replyTo), reply: replyFor(replyTo) })
       return { status: null, code: null, isTaken: true, waitMs: null }
     } catch (error) {
       return failed(error instanceof MailRefused ? 'refused' : codeOf(error))
@@ -520,7 +523,7 @@ export class AlertDesk {
     const tested = await Promise.all(tell.map(async (way): Promise<TestedWay> => {
       const [key, id] = [wayKey(way), Bun.randomUUIDv7()]
       let answered: Pick<Answered, 'status' | 'code' | 'isTaken'>
-      if (way.by === 'email') answered = by.email === null ? failed('no_address') : await this.mail(id, by.email, said, link)
+      if (way.by === 'email') answered = by.email === null ? failed('no_address') : await this.mail(areaId, id, by.email, said, link)
       else {
         const its = Object.hasOwn(secrets, key) ? [secrets[key]!] : await this.secretsOf(areaId, alert, key)
         answered = typeof its === 'string' ? failed(its) : await this.call({ by: way.by, target: way.by === 'webhook' ? way.address : way.name }, its, { id, said, link, more: {}, at: clock.now() })

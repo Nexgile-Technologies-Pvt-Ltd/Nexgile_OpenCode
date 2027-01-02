@@ -47,9 +47,11 @@ function callsOf(files: string[], options: ts.CompilerOptions, host?: ts.Compile
   const program = ts.createProgram(files, options, host)
   const checker = program.getTypeChecker()
   const found: string[] = []
+  // the compiler writes `/` between the folders on every system
+  const asked = new Set(files.map(posixPath))
   for (const source of program.getSourceFiles()) {
     const path = posixPath(relative(ROOT, source.fileName))
-    if (!files.includes(source.fileName) || isTest(path) || path.startsWith(`${RUNTIME}/testing/`)) continue
+    if (!asked.has(source.fileName) || isTest(path) || path.startsWith(`${RUNTIME}/testing/`)) continue
     const visit = (node: ts.Node): void => {
       const name = ts.isPropertyAccessExpression(node) ? node.name : ts.isElementAccessExpression(node) ? node.argumentExpression : ts.isBindingElement(node) ? (node.propertyName ?? node.name) : null
       if (name && (ts.isElementAccessExpression(node) && ts.isIdentifier(name) || mayLead(name))) {
@@ -130,7 +132,7 @@ describe('no way around the gateway', () => {
     `
     const host = ts.createCompilerHost({})
     const known = host.getSourceFile.bind(host)
-    host.getSourceFile = (name, version) => (name === file ? ts.createSourceFile(name, text, version, true) : known(name, version))
+    host.getSourceFile = (name, version) => (name === posixPath(file) ? ts.createSourceFile(name, text, version, true) : known(name, version))
     const calls = callsOf([file], { strict: true, target: ts.ScriptTarget.ES2022, types: [] }, host)
     const line = (n: number, method: string) => `${RUNTIME}/agent-step/made-up.ts:${n} ToolConnector.${method}`
     expect(calls).toEqual([line(4, 'write'), line(5, 'read'), line(5, 'write'), line(6, 'write'), line(7, 'write')])

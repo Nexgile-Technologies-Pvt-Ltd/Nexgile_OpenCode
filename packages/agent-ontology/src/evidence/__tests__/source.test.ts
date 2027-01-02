@@ -194,6 +194,22 @@ describe('a system that is no database', () => {
   const entry = { table: 'Account', key: ['number'], source: { kind: 'database', ref: 'erp' }, fields }
   const account = (columns: Record<string, string>): SourceTable => ({ ...table('.Account', columns), schema: '' })
 
+  test('a type of the company that was kept by its name alone is the same one when we know what it holds, and another one is another one', () => {
+    const own = { table: 'shop.orders', key: ['no'], source: { kind: 'database', ref: 'erp' }, fields: { no: { type: 'integer' }, net: { ...text, format: 'decimal' }, state: text } }
+    const orders = (net: [string, string?], state: [string, string?]): SourceTable => ({
+      schema: 'shop', name: 'orders', kind: 'table', columns: [{ name: 'no', type: 'integer' }, ...([['net', net], ['state', state]] as const).map(([name, [type, named]]) => ({ name, type, ...(named !== undefined && { named }) }))],
+    })
+    const [EUROS, STATE, before] = [['numeric(12,2)', 'shop.euros'], [`enum('new', 'paid')`, 'shop.state'], orders(['shop.euros'], ['shop.state'])] as [[string, string], [string, string], SourceTable]
+    const told = (was: SourceTable, is: SourceTable) => look([is], { before: [was], entry: own, engine: 'postgresql' }).map(({ effect, code, column, was: from, is: to }) => [effect, code, column, from, to])
+    expect(told(before, orders(EUROS, STATE))).toEqual([])
+    // one more word is no other answer
+    expect(told(orders(EUROS, STATE), orders(EUROS, [`enum('new', 'paid', 'lost')`, 'shop.state']))).toEqual([])
+    expect(told(orders(EUROS, STATE), orders(EUROS, ['text']))).toEqual([])
+    // the state is a number now, and what it was before was known by its name alone
+    expect(told(before, orders(EUROS, ['integer']))).toEqual([['maybe', 'other_sort', 'state', 'shop.state', 'integer']])
+    expect(told(orders(EUROS, STATE), orders(['text', 'shop.euros'], ['integer']))).toEqual([['broken', 'other_sort', 'net', 'numeric(12,2)', 'text'], ['broken', 'other_sort', 'state', `enum('new', 'paid')`, 'integer']])
+  })
+
   test.each(Object.entries(FIELDS))('%s: more room is no change, and each other sort, a name that is gone and a new one are said', (engine, { columns, wider, others }) => {
     const at = { entry, engine: engine as SourceNow['engine'], before: [account(columns)] }
     for (const [name, type] of Object.entries(wider)) expect([name, type, said([account({ ...columns, [name]: type })], at)]).toEqual([name, type, []])
@@ -201,5 +217,21 @@ describe('a system that is no database', () => {
     for (const [name, type] of Object.entries(others)) expect([name, look([account({ ...columns, [name]: type })], at).map(({ effect, code, column, was, is }) => [effect, code, column, was, is])]).toEqual([name, [['broken', 'other_sort', name, columns[name]!, type]]])
     expect(look([account(changed(columns, { Amount: { Revenue: columns.Amount! } }))], at)).toMatchObject([{ code: 'gone', column: 'Amount', isLikely: true, fits: [{ column: 'Revenue' }] }])
     expect(look([{ ...account(columns), name: 'Customer' }], at)).toMatchObject([{ code: 'gone', column: null, isWhole: true, fits: [{ table: { name: 'Customer' } }] }])
+  })
+})
+
+describe('a column that can hold only some words', () => {
+  const orders = (type: string): SourceTable[] => [table('shop.orders', { no: 'integer', state: type })]
+  const entry = { table: 'shop.orders', key: ['no'], source: { kind: 'database', ref: 'erp' }, fields: { no: { type: 'integer' }, state: { type: 'string', enum: ['new', 'paid'] } } }
+  const from = (before: string, now: string, engine: SourceNow['engine'] = 'postgresql') => look(orders(now), { before: orders(before), entry, engine })
+
+  test.each([
+    ['one more of them', `enum('new', 'paid', 'sent')`], ['another order', `enum('paid', 'new')`], ['any text from now on', 'text'], ['a list that is too long to be kept', `enum('new', …)`],
+  ])('%s makes no answer wrong', (_, now) => { expect(from(`enum('new', 'paid')`, now)).toEqual([]) })
+  test('a text that can hold only some from now on', () => { expect(from('text', `enum('new', 'paid')`)).toEqual([]) })
+  test.each(['postgresql', 'mysql'] as const)('one that has another name now is asked about, because whoever asks for the old one gets 0 (%s)', (engine) => {
+    expect(from(`enum('new', 'paid')`, `enum('new', 'settled', 'it''s sent')`, engine)).toEqual([expect.objectContaining({
+      effect: 'maybe', code: 'type', column: 'state', was: `enum('new', 'paid')`, is: `enum('new', 'settled', 'it''s sent')`, fits: [], text: 'The column "state" of the table "shop.orders" cannot hold "paid" any more.',
+    })])
   })
 })

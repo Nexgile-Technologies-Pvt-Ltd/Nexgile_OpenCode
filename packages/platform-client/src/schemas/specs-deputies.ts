@@ -91,8 +91,11 @@ export const SetSpecDeputyBody = z
 export type SetSpecDeputyBody = z.input<typeof SetSpecDeputyBody>
 
 export const ChangeSpecDeputyBody = z
-  .strictObject({ deputyUserId: Id.optional(), from: Day.optional(), until: Day.optional(), timeZone: TimeZone.optional(), projectIds: Projects.optional() })
-  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'must change something' })
+  .strictObject({ deputyUserId: Id.optional(), from: Day.optional(), until: Day.optional(), timeZone: TimeZone.optional(), projectIds: Projects.optional(),
+    /** What the person saw: when somebody else changed the same since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+    was: z.strictObject({ deputyUserId: Id.optional(), from: Day.optional(), until: Day.optional(), timeZone: z.string().max(200).optional(), projectIds: z.array(Id).max(L.projects).nullable().optional() }).optional(),
+  })
+  .refine(({ was: _, ...b }) => Object.values(b).some((v) => v !== undefined), { message: 'must change something' })
 export type ChangeSpecDeputyBody = z.input<typeof ChangeSpecDeputyBody>
 
 const BASE = '/api/v1/orgs/:orgId/spec-deputies'

@@ -30,9 +30,9 @@ import { type FoundName, type KnownTable, readLooks, type Watched, watchedOf, ty
 const DAY = 86_400_000
 export const shortDigest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 22)
 /** What is the same change for several entries. One whose source is as it was again is another one. */
-const idOf = ({ code, table, column, is, place, partners }: SourceChange, state: WatchState, key: CompanyMapKey): string =>
+const idOf = ({ code, table, column, was, is, place, partners }: SourceChange, state: WatchState, key: CompanyMapKey): string =>
   // how many keys find a partner depends on the rule of an entry, so two entries never share such a change
-  shortDigest([code, table.schema, table.name, column, is, state === 'back', ...(partners ? [nameOf(key), place] : [])])
+  shortDigest([code, table.schema, table.name, column, is, state === 'back', ...(partners ? [nameOf(key), place] : []), ...(code === 'word' ? [was] : [])])
 
 /** What could be the new one. `because`: the agent found it, and why. */
 type FoundFit = Fit & { because?: FoundName['because'] }
@@ -87,7 +87,7 @@ function withFound(change: SourceChange, found: readonly FoundName[]): ChangeGro
 }
 /** F2 before F10, as people count. */
 const inOrder = new Intl.Collator('en', { numeric: true })
-const placeOfChange = ({ table, column }: SourceChange): string => `${placeKey(table)}\0${column ?? ''}`
+const placeOfChange = ({ code, table, column, was }: SourceChange): string => `${placeKey(table)}\0${column ?? ''}${code === 'word' ? `\0${was}` : ''}`
 
 /** A read with a query that a person wrote. No press of a button writes another name into it. */
 const isByHand = ({ call }: EntryContent): boolean => isGroup(call) && typeof call.query === 'string'

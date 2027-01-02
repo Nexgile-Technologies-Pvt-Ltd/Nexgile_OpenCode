@@ -226,6 +226,7 @@ describe('what an agent wants to do', () => {
     http.fails('gone', 0)
     opa.fails({ status: 500 }, 0)
     await ask('POST', `/approvals/${await waitsFor(runId)}/decide`, { answer: 'yes' }, lea)
+    await until('the operators have nothing more to read', async () => (await about()).length === 0)
     await until('it is done', async () => (await look(runId)).state === 'done')
     expect((await events(runId, 'action.done')).length).toBe(1)
     expect(JSON.stringify([t.lines, await about()])).not.toContain(COMPANY_SECRET)

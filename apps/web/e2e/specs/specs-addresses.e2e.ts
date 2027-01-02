@@ -25,7 +25,9 @@ const chosen = (page: Page, { field, buttons }: List): Promise<string> =>
 const control = (page: Page, { field, buttons, isFolded }: List): Locator => page.locator(isFolded ? '[data-filters-open]' : (field ?? `[${buttons}][aria-pressed="true"]`))
 
 async function choose(page: Page, { field, buttons, value, isFolded }: List): Promise<void> {
-  if (isFolded) await page.locator('[data-filters-open]').click()
+  // opened in this tab before, they still are: the page is found as it was left (#2508)
+  const fold = page.locator('[data-filters-open]')
+  if (isFolded && (await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
   if (!field) return page.locator(`[${buttons}="${value}"]`).click()
   const at = page.locator(field)
   if ((await at.evaluate((one) => one.tagName)) === 'SELECT') return void (await at.selectOption(value))

@@ -479,7 +479,7 @@ export interface WorkspaceView extends Omit<WorkspaceRow, 'kind'> {
   /** The spec project of an agent's workspace; null when it is gone. */
   project: { id: string; key: string; name: string } | null
   /** MCH-9: the machine of the organisation on which it lies; null: our cloud. */
-  machine: { id: string; name: string; isLinked: boolean; seenAt: Date | null; removedAt: Date | null } | null
+  machine: { id: string; name: string; isLinked: boolean; seenAt: Date | null; removedAt: Date | null; emptiesAt: Date | null } | null
   /** MCH-10: the pool of its machine, or, while it has none, the one that it waits for a machine of. */
   pool: { name: string; isGone: boolean } | null
 }
@@ -499,7 +499,7 @@ type RawView = Omit<RawWorkspace, 'kind'> & {
   repositories: Array<{ id: string; full_name: string; removed: boolean }> | null
   my_role: WorkspaceRole | null
   project: { id: string; key: string; name: string } | null
-  machine: { id: string; name: string; linked: boolean; seen: string | null; removed: string | null } | null
+  machine: { id: string; name: string; linked: boolean; seen: string | null; removed: string | null; empties: string | null } | null
   machine_pool: { name: string; gone: boolean } | null
   us: string
 }
@@ -519,13 +519,15 @@ function viewOf(r: RawView, who: Standing): WorkspaceView {
     project: r.project,
     machine: r.machine && {
       id: r.machine.id, name: r.machine.name, isLinked: r.machine.linked, seenAt: r.machine.seen === null ? null : new Date(r.machine.seen), removedAt: r.machine.removed === null ? null : new Date(r.machine.removed),
+      emptiesAt: r.machine.empties === null ? null : new Date(r.machine.empties),
     },
     pool: r.machine_pool && { name: r.machine_pool.name, isGone: r.machine_pool.gone },
   }
 }
 
 /** MCH-9: the machine of the organisation on which a workspace lies. */
-const machineOf = (tx: OrgTx) => tx.fragment`(select json_build_object('id', m.id, 'name', m.name, 'linked', m.line_id is not null, 'seen', coalesce(m.last_seen_at, m.paired_at), 'removed', m.removed_at)
+const machineOf = (tx: OrgTx) => tx.fragment`(select json_build_object('id', m.id, 'name', m.name, 'linked', m.line_id is not null, 'seen', coalesce(m.last_seen_at, m.paired_at), 'removed', m.removed_at,
+          'empties', case when m.paused_at is not null and m.emptied_at is null then m.empties_at end)
         from own_machines m where m.org_id = w.org_id and m.id = w.own_machine_id)`
 const poolOf = (tx: OrgTx) => tx.fragment`(select json_build_object('name', p.name, 'gone', p.removed_at is not null) from own_machine_pools p
         where p.org_id = w.org_id and p.id = case when w.own_machine_id is null then w.own_machine_pool_id else (select m.pool_id from own_machines m where m.org_id = w.org_id and m.id = w.own_machine_id) end)`

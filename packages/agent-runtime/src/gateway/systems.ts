@@ -69,6 +69,8 @@ export interface Asking {
   onlyForTests: boolean
   /** A person tries this action by itself and looks at what comes back: what its system says is enough (`tries/draft.ts`). */
   isAlone?: boolean
+  /** `ToolCall.isNeeded`: whether something has happened that has left already. */
+  isNeeded?: true
   /** `RunFacts.passOn` */
   passOn?: ToolCall['passOn'] | null
   /** For the checks of what the system gives back. */
@@ -127,7 +129,7 @@ export interface AcrossWork {
 }
 
 /** What the call of an action needs beside what the package says. */
-type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory' | 'agreed'>
+type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory' | 'agreed' | 'aiWords'>
 /** `ToolConnector.shows` */
 interface ShownNow {
   kind: 'done'
@@ -673,7 +675,7 @@ export class Systems {
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
   private async wayTo(asking: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages' | 'rowsInto'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall; /** The files whose bytes it gets. */ leaves: SentFile[] } | NotSent> {
-    const { scope, requestKey, agentId, passOn, back, mayWait, retries } = asking
+    const { scope, requestKey, agentId, passOn, back, mayWait, retries, isAlone, isNeeded } = asking
     const { name, kind } = tool.connection
     // the last moment before the call
     const found = await this.connectorFor(asking, tool)
@@ -699,7 +701,7 @@ export class Systems {
     const { cameAlong, aroundCalls } = this.parts
     // what stands around the calls keeps the answers, and those are whole
     const take: TakeFile | undefined = aroundCalls || !cameAlong?.take ? undefined : own.taking((...file) => cameAlong.take!(scope.areaId, name, ...file))
-    return { connector, leaves: files === null ? [] : opened.map((id) => files.get(id)!), call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), ...(take && { takeFile: take }), ...(cameAlong?.mostIn && { mostOfAFile: cameAlong.mostIn(scope.areaId) }), ...((files || take) && { heldMs: own.heldMs }), outputSchema: tool.output as JsonObject | null, input, ...(person && { person }) } }
+    return { connector, leaves: files === null ? [] : opened.map((id) => files.get(id)!), call: { ...given, ...((isNeeded || isAlone) && { isNeeded: true as const }), areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), ...(take && { takeFile: take }), ...(cameAlong?.mostIn && { mostOfAFile: cameAlong.mostIn(scope.areaId) }), ...((files || take) && { heldMs: own.heldMs }), outputSchema: tool.output as JsonObject | null, input, ...(person && { person }) } }
   }
 
   /** An address for each file that the system fetches by itself, made right before the call. Null: this area gives none. */

@@ -1,6 +1,7 @@
 /** From the columns of a table to the fields of a business object. */
-import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema, type WrittenDay } from '@nexgile/agent-spec/schema'
+import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema, type Tax, type WrittenDay } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
+import { inLatin } from '@nexgile/agent-spec/writing'
 import type { ColumnDescription, TableDescription } from './describe.ts'
 import { speaksToModel } from '../orders.ts'
 import type { ProposedRight } from './meanings.ts'
@@ -8,7 +9,7 @@ import { looksPersonal } from './personal.ts'
 
 /** A field of an object as a draft has it: the shape, with where it lies. */
 export type FieldDraft = DataSchema & {
-  column?: string; written?: WrittenDay; personal?: boolean; ignore_changes?: boolean
+  column?: string; written?: WrittenDay; tax?: Tax; personal?: boolean; ignore_changes?: boolean
   // for questions in plain language (meanings.ts)
   agents_may?: ProposedRight; also?: string[]; examples?: (string | number)[]; value_words?: { word: string; values: (string | number)[] }[]
 }
@@ -65,7 +66,7 @@ export function fieldNameOf(column: string, taken: ReadonlySet<string>): string 
   let name = column
   if (fieldNameProblem(name) !== null) {
     const letters: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue' }
-    name = column
+    name = inLatin(column)
       .normalize('NFC')
       .replace(/[äöüßÄÖÜ]/g, (letter) => letters[letter]!)
       .normalize('NFKD')
@@ -80,6 +81,13 @@ export function fieldNameOf(column: string, taken: ReadonlySet<string>): string 
   let free = name
   for (let number = 2; taken.has(free); number++) free = `${name.slice(0, PACKAGE_LIMITS.fieldName - 5)}_${number}`
   return free
+}
+
+/** `受注日` becomes `field_3`, and `заказ` becomes `zakaz`: a name has Latin letters alone, so what the column is called is its title until somebody finds a better one. */
+const OTHER_LETTERS = /(?=\p{L})\P{Script=Latin}/u
+function titleOf(column: string): { title?: string } {
+  const title = [...withoutStrange(column)].slice(0, PACKAGE_LIMITS.title).join('').trim()
+  return OTHER_LETTERS.test(title) && textProblem(title, 'one') === null && !speaksToModel(title) ? { title } : {}
 }
 
 /** A comment that speaks to a model and not to people. No model gets to see it, and the draft of the table says so. */
@@ -135,6 +143,7 @@ export function fieldsOf(table: TableDescription, first: ReadonlySet<string>, li
     names.set(column.name, name)
     fields[name] = {
       ...shape,
+      ...(name === own ? {} : titleOf(own)),
       ...descriptionFrom(column.comment),
       ...(name === column.name ? {} : { column: column.name }),
       ...(looksPersonal(table, column) ? { personal: true } : {}),

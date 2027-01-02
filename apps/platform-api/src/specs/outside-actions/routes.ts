@@ -88,7 +88,7 @@ export function outsideActionsHandlers(deps: AppDeps): Handlers<typeof SPECS_OUT
       rateLimit: WRITES,
       handle: (ctx, { params, body }) =>
         inOrg(ctx, params.orgId, 'set_kinds', async (tx, userId) => {
-          await allowKinds(tx, env, { ...actorOf(ctx), userId }, body.kinds)
+          await allowKinds(tx, env, { ...actorOf(ctx), userId }, body.kinds, body.was)
           return kindsJson(tx, true)
         }),
     },

@@ -11,6 +11,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { saveFileSync } from '../utils/files.ts';
 import { join } from 'path';
 import type { WorkspaceStatusConfig, StatusConfig, StatusCategory } from './types.ts';
 import { readJsonFileSync } from '../utils/files.ts';
@@ -185,7 +186,7 @@ export function saveStatusConfig(
 
   // Write config to disk
   try {
-    writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8');
+    saveFileSync(configPath, JSON.stringify(config, null, 2));
   } catch (error) {
     console.error('[saveStatusConfig] Failed to save config:', error);
     throw error;

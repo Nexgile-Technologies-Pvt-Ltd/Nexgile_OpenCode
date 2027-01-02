@@ -1,4 +1,4 @@
-import { beginsAtWork, type AreaOfMe } from '../pages/index.ts'
+import { beginsAtWork, isInNavigation, PAGES, type AreaOfMe } from '../pages/index.ts'
 import { areaPath, workPath } from '../state/address.ts'
 
 /** With more areas than this, people look for one by its name, and no longer go through a list. */
@@ -8,6 +8,13 @@ const LAST_AREAS = 5
 
 /** Where somebody begins in an area. */
 export const homeOf = (area: AreaOfMe): string => (beginsAtWork(area) ? workPath(area.id) : areaPath(area.id))
+
+/** The same page in another area. Where the person has none there, because a part is off or their role is another one, it is where they begin: whoever goes to an area wants to be in it. */
+export function pageIn(area: AreaOfMe, path: string): string {
+  const open = PAGES.find((page) => page.path === path)
+  const page = typeof open?.isByLink === 'string' ? PAGES.find((one) => one.path === open.isByLink) : open
+  return page && isInNavigation(page, area) ? areaPath(area.id, page.path) : homeOf(area)
+}
 
 type Named = Pick<AreaOfMe, 'id' | 'name' | 'isCheck'>
 

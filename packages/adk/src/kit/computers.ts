@@ -1,7 +1,7 @@
 /** An agent that works on a computer of its own, in code: a browser for named sites, a folder and small programs (docs/agents/computer.md). */
 import { outputOfComputer } from '@nexgile/agent-spec/computers'
 import type { AgentEntry, CalculateSpec } from './agent.ts'
-import { objectOf, type Duration, type Shape } from './data.ts'
+import { objectOf, type AnswerClock, type Duration, type Shape } from './data.ts'
 import { DescriptionError, inWords, isGroup, needs, only, said, type Role } from './entry.ts'
 import { isExpr, passedOn, templateText, type ListExpr, type NamedExpr, type ObjectExpr, type TextExpr } from './expr.ts'
 import { budgetOf, type StepBudgetSpec, type Written } from './scores.ts'
@@ -26,7 +26,7 @@ export interface ComputerWork {
   /** It writes small programs in Python for the files of its folder. They have no network. */
   commands?: CalculateSpec
   /** Who sees the page and says yes before something is sent, bought, deleted or accepted. Without it, the agent only reads. */
-  ask?: { to: Role; deadline: Duration; standIn?: Role; giveUp?: Duration }
+  ask?: { to: Role; deadline: Duration; standIn?: Role; giveUp?: Duration; clock?: AnswerClock }
   budget: StepBudgetSpec
   /** The longest time of the work. The time in which it waits for people does not count. */
   timeout: Duration
@@ -71,8 +71,8 @@ function commandsOf(id: string, commands: unknown): object {
 
 function asksOf(id: string, ask: unknown): object {
   if (!isGroup(ask)) throw new DescriptionError(`"ask" of the step "${id}" says who sees the page and says yes: { to: role('purchasing'), deadline: '4h' }. This is ${inWords(ask)}.`)
-  only(ask, `"ask" of the step "${id}"`, ['to', 'deadline', 'standIn', 'giveUp'])
+  only(ask, `"ask" of the step "${id}"`, ['to', 'deadline', 'standIn', 'giveUp', 'clock'])
   needs(ask, 'to', 'deadline')
-  const { to, deadline, standIn, giveUp } = ask
-  return said({ to, deadline, stand_in: standIn, give_up: giveUp })
+  const { to, deadline, standIn, giveUp, clock } = ask
+  return said({ to, deadline, stand_in: standIn, give_up: giveUp, clock })
 }

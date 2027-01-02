@@ -11,6 +11,7 @@ import { createBuildMachine } from '../../runners/build-machine.ts'
 import { createWorkspace } from '../../runners/create.ts'
 import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
 import { getWorkspace } from '../../runners/store.ts'
+import { emptyDue } from '../watch.ts'
 import { PoolAdmin, troubleOf } from '../pool-admin.ts'
 import { insertPool, placedWorkspaces, removePool, rulesOf } from '../pools.ts'
 import { machinesWorld, SELF, until, type Copy, type MachinesWorld, type TestProgram } from './machines-world.ts'
@@ -385,6 +386,26 @@ describe('a pool without room', () => {
     await without(p)
   })
 
+  test('a disk with too little room: what wants a workspace waits for it, says so, and starts by itself when there is room', async () => {
+    const { editor } = members()
+    let free = 14
+    const narrow = await m.program({ name: 'narrow', runners: there, report: () => ({ load: { processors: 1, memory: 1, disk: 80, diskFreeGiB: free } }) })
+    const p = await pool({ name: 'Narrow' }, [narrow])
+    const place = async (size: string) => (await call(editor, 'GET', at(`/workspace-places?size=${size}`))).body.items.find((i: { pool?: { id: string } }) => i.pool?.id === p.id)
+    expect([(await place('small')).problem, (await place('medium')).problem]).toEqual([null, 'disk'])
+    const waits = await made(editor, { poolId: p.id, resourceClass: 'medium' })
+    expect([waits.state, waits.runsOn.state, waits.line.place]).toEqual(['stopped', 'waits', 1])
+    await moveOn()
+    expect((await row(waits.id)).desired_state).toBe('stopped')
+    free = 25
+    await until(async () => (await place('medium')).problem === null, 15_000, 'the room on the disk')
+    await moveOn()
+    expect(await row(waits.id)).toMatchObject({ desired_state: 'running', own_machine_id: narrow.identity.machineId })
+    await without(p)
+    expect((await patiently(() => call(members().admin, 'DELETE', at(`/machines/${narrow.identity.machineId}`), { confirmName: 'narrow' }))).status).toBe(204)
+    await narrow.stop()
+  })
+
   test('two copies of the service, and many at once: as many start as there are places, each once', async () => {
     const p = await pool({}, [one, two])
     const other = await m.copy()
@@ -550,6 +571,96 @@ describe('a machine is emptied', () => {
     expect((await call(editor, 'POST', at(`/workspaces/${a.id}/start`))).status).toBe(200)
     expect(await settle(a.id)).toBe('running')
     await without(p)
+  })
+})
+
+/** MCH-11 (#2336): whoever works there is warned, can push, and then it ends. */
+describe('a machine is emptied in some minutes', () => {
+  const MINUTE = 60_000
+  const empty = (inMinutes?: unknown) => call(members().admin, 'POST', at(`/machines/${one.identity.machineId}/empty`), inMinutes === undefined ? {} : { inMinutes })
+  const due = () => emptyDue({ service: first.machines.service, logger: first.log.logger, now: () => m.w.clock.now }, m.w.t.db)
+  const toldOf = async (workspaceId: string) =>
+    [...(await m.w.t.admin`select user_id::text as "userId", payload->>'endsAt' as "endsAt" from notifications where type = 'workspace.machine_ending' and payload->>'workspaceId' = ${workspaceId} and archived_at is null order by created_at, user_id`)] as Array<{ userId: string; endsAt: string }>
+  const runsOn = async (who: Person, id: string) => (await call(who, 'GET', at(`/workspaces/${id}`))).body.workspace.runsOn
+  beforeEach(nothingLeft)
+
+  test('who works there is told when, it goes on until then and takes nothing new, and then it stops once', async () => {
+    const { editor, admin } = members()
+    const p = await pool({}, [one])
+    const before = (await audited('machine.emptied', one.identity.machineId)).length
+    const a = await made(editor, { poolId: p.id })
+    expect(await settle(a.id)).toBe('running')
+    const endsAt = new Date(m.w.clock.now + 10 * MINUTE).toISOString()
+    const res = await empty(10)
+    expect([res.status, res.body.stopped, res.body.machine.state, res.body.machine.emptiedAt, res.body.machine.emptiesAt]).toEqual([200, 0, 'paused', null, endsAt])
+    expect(await audited('machine.empty_planned', one.identity.machineId)).toEqual([{ workspaces: 1, minutes: 10 }])
+    // its owner, and nobody who cannot push there
+    expect(await toldOf(a.id)).toEqual([{ userId: editor.userId, endsAt }])
+    expect(await runsOn(editor, a.id)).toMatchObject({ state: 'works', endsAt })
+    const waits = await made(editor, { poolId: p.id })
+    await moveOn()
+    expect([(await row(a.id)).desired_state, (await row(waits.id)).desired_state]).toEqual(['running', 'stopped'])
+    // not a moment too early
+    m.w.clock.now = Date.parse(endsAt) - 1
+    expect(await due()).toEqual({ machines: 0, stopped: 0 })
+    m.w.clock.now = Date.parse(endsAt)
+    await heard()
+    // two copies at the same moment are one
+    const both = await Promise.all([due(), due()])
+    expect([both.reduce((n, d) => n + d.machines, 0), both.reduce((n, d) => n + d.stopped, 0)]).toEqual([1, 1])
+    expect([await settle(a.id), (await row(a.id)).volume_ref !== null]).toEqual(['stopped', true])
+    expect((await audited('machine.emptied', one.identity.machineId)).slice(before)).toEqual([{ workspaces: 1 }])
+    const [by] = await m.w.t.admin`select actor_type, actor_id from audit_events where action = 'machine.emptied' and target_id = ${one.identity.machineId} order by occurred_at desc, id desc limit 1`
+    expect(by).toEqual({ actor_type: 'system', actor_id: 'machines.empty_due' })
+    const after = (await call(admin, 'GET', at(`/machines/${one.identity.machineId}`))).body.machine
+    expect([after.emptiesAt, after.emptiedAt !== null]).toEqual([null, true])
+    expect((await runsOn(editor, a.id)).endsAt).toBeUndefined()
+    expect(await due()).toEqual({ machines: 0, stopped: 0 })
+    await patch(one, { paused: false })
+    await without(p)
+  })
+
+  test('Resume calls it off, also for a pause that follows; another time takes the place of the first; and now is now', async () => {
+    const { editor } = members()
+    const p = await pool({}, [one])
+    const a = await made(editor, { poolId: p.id })
+    expect(await settle(a.id)).toBe('running')
+    await empty(10)
+    const called = await patch(one, { paused: false })
+    expect([called.body.machine.emptiesAt, called.body.machine.state]).toEqual([null, 'works'])
+    await patch(one, { paused: true })
+    m.w.clock.now += 11 * MINUTE
+    await heard()
+    expect(await due()).toEqual({ machines: 0, stopped: 0 })
+    // what a release that does not know the time leaves behind counts for nothing either
+    await m.w.t.admin`update own_machines set paused_at = null, paused_by = null, empties_at = ${new Date(m.w.clock.now - 1)} where id = ${one.identity.machineId}`
+    expect(await due()).toEqual({ machines: 0, stopped: 0 })
+    expect((await patch(one, { paused: true })).body.machine.emptiesAt).toBeNull()
+    expect(await due()).toEqual({ machines: 0, stopped: 0 })
+
+    await empty(60)
+    const sooner = new Date(m.w.clock.now + 5 * MINUTE).toISOString()
+    // a change of the name in between keeps the time
+    expect((await empty(5)).body.machine.emptiesAt).toBe(sooner)
+    expect((await patch(one, { trustedOnly: false })).body.machine.emptiesAt).toBe(sooner)
+    expect((await toldOf(a.id)).at(-1)).toEqual({ userId: editor.userId, endsAt: sooner })
+    expect((await toldOf(a.id)).filter((t) => t.endsAt !== sooner).length).toBeLessThanOrEqual(1)
+    const now = await empty(0)
+    expect([now.body.stopped, now.body.machine.emptiesAt, now.body.machine.emptiedAt !== null]).toEqual([1, null, true])
+    expect(await settle(a.id)).toBe('stopped')
+    await patch(one, { paused: false })
+    await without(p)
+  })
+
+  test('with nothing running nobody is waited for, what is no time is refused, and only owners and admins do it', async () => {
+    const planned = (await audited('machine.empty_planned', one.identity.machineId)).length
+    const res = await empty(30)
+    expect([res.status, res.body.machine.emptiesAt, res.body.machine.emptiedAt !== null]).toEqual([200, null, true])
+    await patch(one, { paused: false })
+    for (const wrong of [-1, 1.5, 24 * 60 + 1, '10', null]) expect([(await empty(wrong)).status, wrong]).toEqual([400, wrong])
+    const { editor, viewer } = members()
+    for (const who of [editor, viewer]) expect((await call(who, 'POST', at(`/machines/${one.identity.machineId}/empty`), { inMinutes: 10 })).status).toBe(403)
+    expect(await audited('machine.empty_planned', one.identity.machineId)).toHaveLength(planned)
   })
 })
 

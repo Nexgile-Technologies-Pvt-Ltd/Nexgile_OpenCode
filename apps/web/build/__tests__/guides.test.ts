@@ -74,8 +74,8 @@ describe("the guides' plugin", () => {
     plugged.start()
     const pages = plugged.load()
     expect(Object.keys(pages)).toEqual(GUIDES)
-    // the shortest one, Allowed addresses, has 19
-    for (const id of GUIDES) expect(pages[id]!.blocks.length, id).toBeGreaterThan(18)
+    // the shortest one, Go on without our cloud service, has 18
+    for (const id of GUIDES) expect(pages[id]!.blocks.length, id).toBeGreaterThan(17)
     expect(watched).toEqual(GUIDES.map((id) => join(root, GUIDE_FILES[id])))
     // every picture is one of the repository's files, never inside the page's code, and has its size
     const pictures = Object.values(pages).flatMap((page) => page.blocks.filter((block) => block.type === 'image'))

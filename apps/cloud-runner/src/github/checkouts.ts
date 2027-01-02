@@ -35,7 +35,8 @@
  * Each clone or fetch is one `github.checkout` line (repository, action, result, code, seconds).
  */
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { CodePage } from '@nexgile/platform-client'
@@ -45,6 +46,7 @@ import type { CloudRepositoryErrorCode, CloudRepositoryStatus, CloudWorkspaceSta
 import { isInside } from '../config.ts'
 import { putPointersBack } from '@nexgile/server-core/services/coding-repos/large-files'
 import { logEvent, redact } from '../log.ts'
+import type { CommitIdentity } from './commit-identity.ts'
 import { repositoryOfPath, type GitHubHost } from './host.ts'
 import { NOT_CONNECTED_MESSAGE } from './credential-socket.ts'
 import { credentialHelperValue } from './gitconfig.ts'
@@ -120,7 +122,7 @@ export interface CheckoutsOptions {
    */
   egressRefusal?: (cloneUrl: string) => Promise<string | null>
   /** RUN-19: the commit identity of the checkout of a repository that is not GitHub's (its connection's bot), or null. */
-  identityFor?: (repo: RunnerRepository) => Promise<{ name: string; email: string } | null>
+  identityFor?: (repo: RunnerRepository) => Promise<CommitIdentity | null>
   cloneTimeoutMs?: number
   concurrency?: number
   /** The environment of the runner's Git commands (default `process.env`). */
@@ -867,13 +869,14 @@ export class Checkouts {
    */
   private async applyIdentity(entry: Pick<Entry, 'repo'>, path: string): Promise<void> {
     if (providerOf(entry.repo) === 'github' || !this.opts.identityFor) return
-    let identity: { name: string; email: string } | null = null
+    let identity: CommitIdentity | null = null
     try {
       identity = await this.opts.identityFor(entry.repo)
     } catch {
       identity = null
     }
     if (!identity) return
+    if (identity.isGuess && (await this.git(['-C', path, 'config', '--local', '--get', 'user.email'])).code === 0) return
     const set = async (key: string, value: string) => {
       const run = await this.git(['-C', path, 'config', '--local', key, value])
       if (run.code !== 0) logEvent('github.checkout', { repository: entry.repo.fullName, action: 'identity', result: 'error', reason: lastLine(run.stderr) }, 'warn')
@@ -1050,7 +1053,7 @@ export class Checkouts {
   private saveRemembered(): void {
     try {
       mkdirSync(dirname(this.opts.stateFile), { recursive: true, mode: 0o700 })
-      writeFileSync(this.opts.stateFile, `${JSON.stringify({ repositories: [...this.remembered.values()] }, null, 2)}\n`, { mode: 0o600 })
+      saveFileSync(this.opts.stateFile, `${JSON.stringify({ repositories: [...this.remembered.values()] }, null, 2)}\n`, 0o600)
     } catch (error) {
       logEvent('github.workspace', { result: 'error', step: 'save_state', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
     }

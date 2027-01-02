@@ -6,11 +6,13 @@ import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import type { FileBytes } from '@nexgile/file-readers/bytes'
 import { isContainer } from '@nexgile/file-readers/inside'
 import { OFFICE_XML_MAX_BYTES, openPackage, partText } from '@nexgile/file-readers/office-package'
-import { PdfFile } from './open-pdf.ts'
+import { PdfFile } from '@nexgile/file-readers/pdf-file'
 import { insideOf } from './whole/open-inside.ts'
 
 /** Heads and feet are short. Of a file with more of them, the first ones say it. */
 const MOST_LETTERS = 200_000
+/** So long the pages of a PDF are looked at for attached files. What the PDF says of itself is not lost when it has a thousand drawings. */
+const MOST_MS_OF_PAGES = 3_000
 const PARTS = /^(?:word\/(?:header|footer)\d*\.xml|docProps\/(?:app|core|custom)\.xml|ppt\/slide(?:Master|Layout)s\/[^/]+\.xml|xl\/worksheets\/[^/]+\.xml|styles\.xml|meta\.xml)$/
 const SIGNS: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 
@@ -31,12 +33,12 @@ function headOf(bytes: FileBytes, type: string): string[] {
   return new TextDecoder('utf-16le').decode(bytes.subarray(0, bytes.length - (bytes.length % 2))).match(/X-Protective-Marking:[^\0]{0,600}/i)?.[0].replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/).slice(0, 1) ?? []
 }
 
-/** `type`: what a look into the bytes has found. Nothing: this kind of file has no such places. Those of the files in an archive and on an email are among them. */
+/** `type`: what a look into the bytes has found. Nothing: this kind of file has no such places. Those of the files in an archive, and on an email or a PDF, are among them. */
 export async function readEdges(bytes: FileBytes, type: string): Promise<string[]> {
   const lines = await edgesOf(bytes, type)
   if (isContainer(type)) {
     // what cannot be opened has no edges, and the readers of its text say why
-    await insideOf(bytes, type).list(async ({ type: kind }, content) => void lines.push(...(await edgesOf(content, kind).catch(() => [])))).catch(() => {})
+    await insideOf(bytes, type, MOST_MS_OF_PAGES).list(async ({ type: kind }, content) => void lines.push(...(await edgesOf(content, kind).catch(() => [])))).catch(() => {})
   }
   let letters = 0
   return [...new Set(lines.filter((line) => line !== ''))].filter((line) => (letters += line.length) <= MOST_LETTERS)

@@ -15,8 +15,11 @@ The names and types of the tables of a [source](company-map-sources.md) are read
 | It holds something else now: a number is a text, a day is a text | the entry is outdated at once |
 | A moment has a time zone now and had none before, or the other way round | the entry is outdated at once, because each day begins at another hour |
 | A whole table is gone | the source is read again half an hour later, because a new release can take a table away for some minutes. Is it still gone, its entries are outdated |
+| A column that can hold only some words, such as the state of an order, can hold one more | nothing is outdated. Questions know the new word at once, and the page of the entry says that the entry does not name it yet |
+| One of these words is gone, or has another name | somebody is asked, because whoever asks for the old word gets 0. The entries stay in use for 7 days, and then they are outdated |
 | A type that the company made itself, which nobody can judge | somebody is asked. The entries stay in use for 7 days, and then they are outdated |
 | Fewer keys than before find their partner in another source | with 5 to 20 percentage points less somebody is asked, and the entry stays in use for 7 days. With more it is outdated at once ([below](#when-keys-find-no-partner-any-more)) |
+| No row has a word any more by which a number chooses its rows, such as `open`, and other words came | somebody is asked, because the number is 0 and looks right. The entries stay in use for 7 days, and then they are outdated ([below](#when-a-source-writes-its-words-in-another-way)) |
 | The source is away, asleep or slow | nothing: that is no change |
 | The account lost the right to a table | it looks like a table that is gone, and the sentence says that it can be this. For a single column the sentence says that the account may not read it |
 
@@ -64,6 +67,44 @@ Each share is held against the best one since the entry was right last, so a fal
 
 Two things are not counted: a source that only a Runtime reaches, whose keys do not leave that network, and a link between two objects that names no thing. Of a table with more keys than a connection gives rows in one answer, a part is counted, the same one each night.
 
+## When a source writes its words in another way
+
+"Open complaints" counts where the state is `open`. The CRM gets a new release, or another CRM takes its place, and from then on it writes `offen`. No column is gone and no type is another one, and the number is 0. A number that leaves out `cancelled` is worse: it is too high, and nothing looks odd. So each night it is counted how many rows have each of these words, and how many other values their column has.
+
+| What the night finds | What the map says |
+| --- | --- |
+| No row has the word any more, and the column has more other values than when the entry was right | *No row has open in sales.complaints.state any more*. Somebody is asked |
+| No row has the word any more, and the object lies in another table or column than before | the same, however many values there are |
+| No row has the word any more, and nothing else came: the last complaint was closed | nothing |
+| The word is still there, and new ones beside it | nothing. It is said on the day on which the last row with the old word is gone |
+| The table is empty | nothing |
+
+It is asked of each number that compares a column with one text or one whole number (`==` and `!=`), in its conditions and in its formula, also of a number over several sources and of the numbers of which another one is made. A word inside of a function, such as `lower(state) == "open"`, is not looked at, and no amount that somebody may add up is: that nothing costs 0 any more says nothing. A column with more than 50 other values holds names or numbers and no states, so nothing is said of it.
+
+- **Write the new word into the number.** Nobody is told which one it is, because it is a value of a row and none of those is kept. The form of the number shows it, and so does a question such as "how many complaints are there for each state?". As soon as it is approved, the question is over within a minute or two, the new word is counted, and each number that is made of this one is right with it.
+- **It is right as it is** is the end of it, until rows have the word again and lose it again.
+- **Use it again** is there when rows have the word again after the entry was outdated.
+
+Who asks for such a number before the night is over hears it beside the 0: *No row of "Complaint" has "open" as "state", and so this counts to 0.*
+
+One question is asked for all words of an object, in the same way and by the same rules as the keys above: in the name of whoever is responsible for the object, or else of who approved it, and gets every row. It stands in the record of questions with the title *The map counts the words by which numbers choose their rows*. It goes through the whole table, so one with more than 5 million rows is counted once a week.
+
+## When a company replaces one of its systems
+
+**The same database on another server.** Enter the new address at the connection, under **Settings**, **Databases**. Nothing has to be done in the map: every number, page and automation goes on with the next question. Until Cowork has looked at the new server, a question says that the source gave no answer, and why.
+
+**Another system in the place of the old one,** such as another CRM. Enter its address at the connection of the old one too, and do not make a new one: the name of the source stays, and with it every entry that names it. Then the map asks for what it cannot know, in this order:
+
+1. **Under Settings, Databases,** choose what may be asked of the new system. Its tables have other names, and nothing of it is open by itself.
+2. **The tables.** They are gone, and half an hour later, after a second look, the entries give no answer. **Ask the agent for a repair** names the new tables, and **They are all the same** takes them.
+3. **The columns,** in the same two presses. The fields of the map keep their names, so each number and each question that somebody has kept stays as it is.
+4. **The words.** In the minutes after that the map says which words of its numbers the new system does not use. Write the new ones into the numbers.
+5. **The numbers of customers and orders.** When the new system gave them new ones, nobody finds a partner in the other sources. A question over both is refused with the count, and never answered with less. Change the rule of the thing (**How the key is written there**), or keep the old number in a column of the new system and choose that one.
+
+Until a step is done, a question that needs it says which table, column or key is missing. Nothing is counted half in the old system and half in the new one.
+
+**Both beside each other for some months.** Make a second connection, and draft the tables of the new system. Where a table of the map is to come out of the new system from a day on, its entry names the other source (the form has no field for it, so through the API or in [the files of the map](company-map-as-code.md)), and the thing has to say it too. Until it does, a question about the thing says *It says that its part "crm" is in the source "crm", and the table of "Account" is in "new-crm"*.
+
 ## What a person does
 
 On the page **Sources** of the company map, a source that changed says so beside its state, and a box below the list says what: the column or the table, the entries that need it with everything that uses them, and what it means until somebody answers. The same box is on the page of that one source. It comes by itself while the page is open.
@@ -97,7 +138,7 @@ Who does not look after the databases does not hear the name of a table that Cow
 | --- | --- | --- | --- |
 | `GET /api/v1/orgs/{orgId}/company-map/source-changes` | what changed in each source, and what it hits | see | `company_map:read` |
 | `POST /api/v1/orgs/{orgId}/company-map/source-changes/{source}` | answers one or several changes | approve | no |
-| `POST /api/v1/orgs/{orgId}/company-map/source-changes/{source}/look` | has the source read again, and its keys counted | write | no |
+| `POST /api/v1/orgs/{orgId}/company-map/source-changes/{source}/look` | has the source read again, and its keys and words counted | write | no |
 | `POST /api/v1/orgs/{orgId}/company-map/source-changes/{source}/repair` | asks the agent for the new names of what is gone. It can take a minute | write | no |
 
 An answer names the `mark` of the list that the person saw. When something else changed meanwhile, the route says 409 with `details.reason` `changed`, and nothing is decided. Where the agent cannot be asked, `details.reason` is `no_model`, `credentials`, `balance` or `budget` (409), or `busy` or `model` (503, try again).
@@ -112,10 +153,11 @@ Everything is in `apps/platform-api/src/company-map/watch/`.
 - **Statements.** `readsOf` in `data-connections/statement/reads.ts` takes the tables and columns out of a statement, with the names as that kind of database takes them, and knows nothing of the source. `query.ts` holds them against the list: a column that stands alone beside several tables belongs to the one that had it.
 - **The agent.** `new-names.ts` has the question and what of the answer counts, without a database; `repair.ts` collects what the person may see, asks between two transactions (`wiki/model.ts`, with the budgets and the rules for messages) and keeps what was found in `company_map_watched.answers` (`found`), until the column is there again, the name is gone too, or somebody has answered. In the local stack `infra/dev/made-up-namer.ts` answers.
 - **Keys.** `partners.ts` has the lines between no change, a question and a stop, without a database. `company_map.watch_due` orders what is due, and `company_map.count_keys` counts one entry (`count.ts`) with the check that the page shows beside it (`checkMap`), between one and five at night where the organisation is, each entry at a minute of its own. What came out and the look at the source are one transaction. `company_map_key_counts` holds the last numbers, and `company_map_watched.partners` the shares that later ones are held against. No key is kept, and none stands in the record of questions.
+- **Words.** `evidence/words.ts` takes the words out of the conditions of a number, and `watch/words.ts` has the rule, without a database. `count-words.ts` asks one question for each object, with the same statement as a number (`askRow` of `numbers/value.ts`). How many rows have each word stands in `company_map_key_counts.words`, and what later nights are held against in `company_map_watched.partners`. The word itself is in the number, which is in the map; the other values are counted and never read.
 - **A question that failed.** `whyGone` in `data-connections/ask.ts`, the one way to a database, with the sentences of `data-connections/gone.ts`. The answer has `why: "changed"`.
 - **Who is told.** `tell.ts`, with the messages `company_map.source_changed` and `company_map.source_repaired` ([all messages](notifications.md)).
 - **Which way.** A source with several ways is always looked at over the same one, as long as it is there: two accounts of one database can see different tables, and that is no change.
 - **The page.** `apps/web/src/company-map/sources/ChangesCard.tsx`, and its words in `changes.ts`. It asks again each 20 seconds, and each 3 seconds while a source is read.
 - **A list that was cut** because a source has more tables than are kept says nothing about a table that is missing in it.
 
-What is tried: 30 changes of ten kinds and 12 harmless ones on PostgreSQL, SQL Server, MySQL, MariaDB, Oracle and the made-up warehouses (`source-changes-tests.ts` of the Runtime), 30 such changes at once through the whole product in each kind of database that chats can ask (`planted.ts`), the rules by the clock (`watch/__tests__/judge.test.ts`), the looks (`watch.integration.ts`), the answers of people with the rights of each of them (`answers.integration.ts`), the question to the agent with a model that is wrong, slow, obeys a text or is not there (`repair.integration.ts`), who is told and who is not (`tell.integration.ts`), keys that find no partner any more in two databases that answer (`partners.integration.ts`), what a change meets in the rest of the map, such as a version that is brought back or a decision of two people (`corners.integration.ts`), the service killed in the middle (`watch-killed.integration.ts`), and a database that answers, whose columns get other names while people ask (`real-source.integration.ts`).
+What is tried: 30 changes of ten kinds and 12 harmless ones on PostgreSQL, SQL Server, MySQL, MariaDB, Oracle and the made-up warehouses (`source-changes-tests.ts` of the Runtime), 30 such changes at once through the whole product in each kind of database that chats can ask (`planted.ts`), the rules by the clock (`watch/__tests__/judge.test.ts`), the looks (`watch.integration.ts`), the answers of people with the rights of each of them (`answers.integration.ts`), the question to the agent with a model that is wrong, slow, obeys a text or is not there (`repair.integration.ts`), who is told and who is not (`tell.integration.ts`), keys that find no partner any more in two databases that answer (`partners.integration.ts`), words that no row has any more (`words.integration.ts`), a CRM that is replaced by another one, at its place and beside it, to the last step (`across/__tests__/system-replaced.integration.ts`), what a change meets in the rest of the map, such as a version that is brought back or a decision of two people (`corners.integration.ts`), the service killed in the middle (`watch-killed.integration.ts`), and a database that answers, whose columns get other names while people ask (`real-source.integration.ts`).

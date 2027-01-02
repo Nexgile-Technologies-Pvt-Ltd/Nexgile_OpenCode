@@ -6,6 +6,7 @@
  * asked. Personal data is "never" from the beginning.
  */
 import type { ColumnRight, ColumnType } from '@nexgile/agent-spec/schema'
+import { namesMoney } from '@nexgile/agent-spec/names'
 import { isMasked, type ColumnDescription, type TableDescription } from './describe.ts'
 import { wordsOf } from './names.ts'
 import { FREE_TEXT, looksPersonal } from './personal.ts'
@@ -23,6 +24,8 @@ const GROUPED = new Set([
 ])
 /** Whole numbers that name something. Nobody adds them up. */
 const NAMED = new Set(['id', 'no', 'nr', 'number', 'nummer', 'num', 'code', 'key', 'schluessel', 'schlussel', 'zip', 'plz', 'postcode', 'postleitzahl', 'line', 'zeile', 'position', 'pos', 'account', 'konto', 'day', 'tag', 'ref', 'reference'])
+/** A cost centre and a price list have a number, and it is no amount. */
+const PLACES = new Set(['center', 'centre', 'stelle', 'unit', 'list', 'liste', 'element', 'object', 'objekt', 'order', 'auftrag', 'plan', 'book', 'buch'])
 /** A text that is no longer than this is a code: `DE`, `EUR`, `A-1`. */
 const CODE_LENGTH = 3
 
@@ -42,7 +45,8 @@ export function proposedRight(table: Pick<TableDescription, 'name'>, column: Col
       return column.choices !== undefined || has(GROUPED) || (column.maxLength !== undefined && column.maxLength <= CODE_LENGTH) ? ['show', 'group'] : ['show']
     case 'integer':
       if (column.choices !== undefined || has(GROUPED)) return ['show', 'group']
-      return has(COUNTED) && !has(NOT_ADDED) ? ['show', 'add_up'] : ['show']
+      // many systems keep an amount as whole cents, and its name says that it is one
+      return (has(COUNTED) || (namesMoney(column.name) && !has(NAMED) && !has(PLACES))) && !has(NOT_ADDED) ? ['show', 'add_up'] : ['show']
     case 'decimal': return has(NOT_ADDED) ? ['show'] : ['show', 'add_up']
     case 'boolean':
     case 'date':

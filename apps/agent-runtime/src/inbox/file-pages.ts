@@ -38,9 +38,9 @@ const Word = z.object({
   corrected: z.object({ was: z.string(), by: z.string().nullable(), at: Time }).nullable(),
 })
 export const FilePageSummary = z.object({ page: z.int(), state: PageState, words: z.int(), unsure: z.int(), /** Everything else that was looked for on it. */ found: FoundSummary })
-/** A photo, a scan or a PDF in an archive or on an email. */
+/** A photo, a scan or a PDF in an archive, or on an email or another PDF. */
 export const PaperInFile = z.object({
-  /** Its way in the file, such as `photos/1.jpg`. */
+  /** Its way in the file, such as `photos/1.jpg`. Empty: the PDF itself, to which the others are attached. */
   name: z.string(),
   /** The number of its first page among the pages of the file. */
   first: z.int(),
@@ -101,10 +101,10 @@ async function drawnFrom(runtime: Runtime, area: string, found: Found, signal: A
 }
 const isThere = ({ kind, file }: Found): boolean => kind === 'answer' || file.state === 'ready'
 
-/** Those in an archive or on an email. None for a file that is a paper itself. */
+/** Those in an archive or on an email, and a PDF with those that are attached to it. None for every other file that is a paper itself. */
 export async function papersOf(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<Array<z.input<typeof PaperInFile>>> {
-  const papers = isThere(found) && formOfFile(found.file) === null && !isPrinted(runtime.files, found.file) ? await papersIn(runtime, area, found, signal) : []
-  return papers.map(({ name, first, count }) => ({ name, first, count }))
+  const papers = isThere(found) && formOfFile(found.file) !== 'picture' && !isPrinted(runtime.files, found.file) ? await papersIn(runtime, area, found, signal) : []
+  return papers.length === 1 && papers[0]!.name === '' ? [] : papers.map(({ name, first, count }) => ({ name, first, count }))
 }
 
 /** What a file holds never changes, so it is opened once for this question. */

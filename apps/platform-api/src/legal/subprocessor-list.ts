@@ -432,7 +432,7 @@ export interface ListEmailOptions {
 }
 
 /** Renders an email of the list with PLT-12's layout (no settings link: the address has no account). */
-export function renderListEmail(body: EmailBody, publicUrl: string, unsubscribeUrl: string | null): RenderedEmail {
+export function renderListEmail(body: EmailBody, { publicUrl, replyTo }: { publicUrl: string; replyTo: string | null }, unsubscribeUrl: string | null): RenderedEmail {
   return renderBody(body, {
     t: emailTranslator(),
     publicUrl,
@@ -440,6 +440,7 @@ export function renderListEmail(body: EmailBody, publicUrl: string, unsubscribeU
     orgSlug: '',
     personal: false,
     detail: 'full',
+    replyTo,
     preferencesPath: null,
     unsubscribeUrl,
     unsubscribeAllUrl: null,
@@ -490,10 +491,10 @@ export async function sendListEmail(o: ListEmailOptions, payload: Record<string,
   let headers: Record<string, string> = { 'X-Nexgile-Notification': kind === 'notice' ? 'legal.subprocessor_notice' : 'legal.subprocessor_confirm' }
   if (loaded.notice) {
     const t = signListToken(o.unsubscribeKey, { entryId, purpose: 'unsubscribe' }, now)
-    email = renderListEmail(noticeBody(loaded.notice), o.publicUrl, `${UNSUBSCRIBE_PAGE}#t=${t}`)
+    email = renderListEmail(noticeBody(loaded.notice), o, `${UNSUBSCRIBE_PAGE}#t=${t}`)
     if (base.startsWith('https://')) headers = { ...headers, 'List-Unsubscribe': `<${base}${ONE_CLICK_PATH}?t=${encodeURIComponent(t)}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
   } else {
-    email = renderListEmail(confirmationBody(signListToken(o.unsubscribeKey, { entryId, purpose: 'confirm' }, now)), o.publicUrl, null)
+    email = renderListEmail(confirmationBody(signListToken(o.unsubscribeKey, { entryId, purpose: 'confirm' }, now)), o, null)
   }
 
   const timeout = AbortSignal.timeout(EMAIL_SEND_TIMEOUT_MS)

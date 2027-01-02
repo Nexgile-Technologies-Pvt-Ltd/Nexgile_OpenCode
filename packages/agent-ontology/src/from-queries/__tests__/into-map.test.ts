@@ -37,6 +37,9 @@ test('over one table it is a number of its object, with the names that the field
   expect(found.ok && found.objects.map(({ id, fields }) => [id, fields.ordered_on!.agents_may])).toEqual([['order-record', ['show', 'group']]])
   expect(told('select avg(shipped_on - ordered_on) x from orders')).toMatchObject({ said: { formula: 'average(days_between(ordered_on, shipped_on))', unit: 'days' } })
   expect(told('select sum(amount) x from orders')).toMatchObject({ said: { object: 'order-record', formula: 'sum(net)' }, objects: [{ id: 'order-record', fields: { net: { agents_may: ['show', 'add_up'] } } }] })
+  // whoever takes the average of a price adds no prices up, so nobody else may either
+  const price = told('select avg(cost) x from products')
+  expect([price.ok && price.said.formula, price.ok && price.objects.map(({ id }) => id)]).toEqual(['average(cost)', []])
 })
 
 test('with a table of rates it is a number of the thing, and the objects say what is changed and how', () => {

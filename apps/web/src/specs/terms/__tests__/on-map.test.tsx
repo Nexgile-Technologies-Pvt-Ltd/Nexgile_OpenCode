@@ -5,7 +5,7 @@ import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures
 import { entryPath } from '../../../company-map/paths'
 import { mapEntryPath } from '../../paths'
 import { type ProjectMapWords, withMapWords, wordOfTerm } from '../map-words'
-import { amountWords, askNumber, lastFullMonth, reached, valueProblem } from '../number-today'
+import { amountWords, askNumber, daysWords, lastFull, reached, valueProblem } from '../number-today'
 import { agreedTerms, forgetProjectTerms, projectMapWords } from '../project-terms'
 import { type BesideMap, TermBesideMap } from '../TermBesideMap'
 import { termProblem } from '../terms-model'
@@ -82,10 +82,20 @@ describe('a term beside the map', () => {
 describe('the value of a number', () => {
   const value = (amount: string | null, unit: string | null): CompanyMapNumberValue => ({ number: { id: 'returns-on-time', title: 'Returns paid on time', unit }, from: null, to: null, by: [], value: amount, lines: null, sources: [], cameFrom: [], missing: [], notCounted: [], notes: [], version: null, askedAt: '2027-01-01T00:00:00.000Z' })
   test('of the last month that is over, also in January and after the 29th', () => {
-    const at = (day: string) => lastFullMonth(new Date(`${day}T12:00:00`).getTime())
-    expect(at('2027-01-01')).toEqual({ month: '2026-12', from: '2026-12-01', to: '2026-12-31' })
-    expect(at('2027-03-31')).toEqual({ month: '2027-02', from: '2027-02-01', to: '2027-02-28' })
+    const at = (day: string) => lastFull('month', new Date(`${day}T12:00:00`).getTime())
+    expect(at('2027-01-01')).toEqual({ per: 'month', from: '2026-12-01', to: '2026-12-31' })
+    expect(at('2027-03-31')).toEqual({ per: 'month', from: '2027-02-01', to: '2027-02-28' })
     expect(at('2028-03-01').to).toBe('2028-02-29')
+  })
+  test('of the last day, week, quarter or year that is over, in the words of the language', () => {
+    const at = (per: Parameters<typeof lastFull>[0], day: string) => { const { from, to } = lastFull(per, new Date(`${day}T12:00:00`).getTime()); return `${from} ${to}` }
+    expect([at('day', '2027-01-01'), at('year', '2027-01-01'), at('year', '2027-12-31')]).toEqual(['2026-12-31 2026-12-31', '2026-01-01 2026-12-31', '2026-01-01 2026-12-31'])
+    expect(['2027-01-01', '2027-03-31', '2027-04-01', '2027-12-31'].map((day) => at('quarter', day))).toEqual(['2026-10-01 2026-12-31', '2026-10-01 2026-12-31', '2027-01-01 2027-03-31', '2027-07-01 2027-09-30'])
+    // a Friday, a Sunday, a Monday
+    expect(['2027-01-01', '2027-01-03', '2027-01-04'].map((day) => at('week', day))).toEqual(['2026-12-21 2026-12-27', '2026-12-21 2026-12-27', '2026-12-28 2027-01-03'])
+    const words = (per: Parameters<typeof lastFull>[0], locale: string) => daysWords(lastFull(per, new Date('2027-01-01T12:00:00').getTime()), locale).replace(/\s/gu, ' ')
+    expect([words('year', 'en'), words('quarter', 'en'), words('month', 'en'), words('day', 'en'), words('quarter', 'de')]).toEqual(['2026', 'October – December 2026', 'December 2026', 'Dec 31, 2026', 'Oktober–Dezember 2026'])
+    expect(words('week', 'en')).toMatch(/^Dec 21 . 27, 2026$/)
   })
   test('with all the digits that the answer has, in the language of the page', () => {
     expect(amountWords(value('91.4', '%'), 'en')).toBe('91.4\u00a0%')
@@ -96,14 +106,18 @@ describe('the value of a number', () => {
   })
   test('beside the target of a sentence', () => {
     const target = { is: 'above', value: 95, unit: '%', text: 'above 95 %' } as const
-    expect([reached(target, value('91.4', '%')), reached(target, value('95.1', '%')), reached(target, value('95.1', 'EUR')), reached(target, value(null, '%'))]).toEqual([false, true, null, null])
+    const now = (amount: string | null, unit: string, per?: 'month' | 'year') => ({ answer: value(amount, unit), days: per ? { per, from: '2026-01-01', to: '2026-12-31' } : null })
+    expect([reached(target, now('91.4', '%')), reached(target, now('95.1', '%', 'month')), reached(target, now('95.1', 'EUR')), reached(target, now(null, '%'))]).toEqual([false, true, null, null])
+    // what is wanted of a year says nothing of a number that has no days, nor of one month
+    const ofYear = { is: 'above', value: 1_000_000, unit: 'EUR', text: 'above 1,000,000 EUR a year' } as const
+    expect([reached(ofYear, now('1200000', 'EUR', 'year')), reached(ofYear, now('1200000', 'EUR', 'month')), reached(ofYear, now('1200000', 'EUR'))]).toEqual([true, null, null])
   })
   test('is asked with the days of the last full month, and without days when the number has none', async () => {
     const calls: unknown[] = []
     const api = (noDays: string | null) => ({ call: async (id: string, input: unknown) => { calls.push([id, input]); return id === 'companyMapNumbers.list' ? { numbers: [{ id: 'returns', noDays: null }, { id: 'returns-on-time', noDays }], next: null, total: 2 } : value('91.4', '%') } }) as never
     const now = new Date('2027-01-01T12:00:00').getTime()
-    expect((await askNumber(api(null), ORG_ID, 'returns-on-time', now)).month).toBe('2026-12')
-    expect((await askNumber(api('It has none.'), ORG_ID, 'returns-on-time', now)).month).toBeNull()
+    expect((await askNumber(api(null), ORG_ID, 'returns-on-time', now)).days).toEqual({ per: 'month', from: '2026-12-01', to: '2026-12-31' })
+    expect((await askNumber(api('It has none.'), ORG_ID, 'returns-on-time', now)).days).toBeNull()
     expect(calls.filter((call) => (call as [string])[0] === 'companyMapNumbers.value')).toEqual([
       ['companyMapNumbers.value', { params: { orgId: ORG_ID, numberId: 'returns-on-time' }, query: { from: '2026-12-01', to: '2026-12-31' } }], ['companyMapNumbers.value', { params: { orgId: ORG_ID, numberId: 'returns-on-time' }, query: {} }],
     ])

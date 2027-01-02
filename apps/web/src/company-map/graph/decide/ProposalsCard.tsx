@@ -143,7 +143,7 @@ function Line({ entry, byKey, names, isOpen, read, isSending, isBusy, refused, h
           {why !== null && <p className="text-secondary" data-line-why={isYours ? 'you_wrote' : (keeps ?? blocks[0])}>{why}</p>}
         </div>
         {why === null && (
-          <button type="button" className={`${ICON_BUTTON} text-success`} onClick={() => (read === 'failed' ? onLook(entry) : read && onApprove(entry, read))} disabled={isBusy || read === undefined} aria-busy={isSending || undefined} aria-label={t('companyMap.graph.decide.approve', { title: name })} title={t('studio.map.decide.approve')} data-line-approve=""><Check aria-hidden="true" className="size-4" /></button>
+          <button type="button" className={`${ICON_BUTTON} text-success`} onClick={() => (read === 'failed' ? onLook(entry) : read && onApprove(entry, read))} disabled={isBusy || read === undefined} aria-busy={isSending || undefined} aria-label={t('companyMap.graph.decide.approve', { title: name })} title={t('studio.map.decide.approve')} data-line-approve={read === undefined ? 'reads' : ''}><Check aria-hidden="true" className="size-4" /></button>
         )}
         <button type="button" className={ICON_BUTTON} onClick={() => onReject(entry)} disabled={isBusy} aria-label={t('companyMap.graph.decide.reject', { title: name })} title={t('studio.map.decide.reject')} data-line-reject=""><X aria-hidden="true" className="size-4" /></button>
       </div>

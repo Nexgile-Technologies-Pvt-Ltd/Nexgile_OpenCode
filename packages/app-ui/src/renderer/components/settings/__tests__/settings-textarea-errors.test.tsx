@@ -17,7 +17,9 @@ const { renderToStaticMarkup } = requireHere(
 
 test('each error keeps its own line', () => {
   const markup = renderToStaticMarkup(<SettingsTextarea label="Block-list" value="" onChange={() => {}} error={'http://: no host\nexa mple: a space'} />)
-  expect(markup).toMatch(/<p class="[^"]*whitespace-pre-line[^"]*text-destructive[^"]*">http:\/\/: no host\nexa mple: a space<\/p>/)
+  expect(markup).toMatch(/<p[^>]* class="[^"]*whitespace-pre-line[^"]*text-destructive[^"]*">http:\/\/: no host\nexa mple: a space<\/p>/)
+  // the field names them, for who does not see them
+  expect(/<textarea[^>]* aria-describedby="([^"]+)"/.exec(markup)?.[1]).toBe(/<p id="([^"]+)"/.exec(markup)?.[1])
 })
 
 test('a field whose label is the title of its section has that title as its name', () => {

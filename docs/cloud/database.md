@@ -2887,10 +2887,20 @@ The base tables:
 - `0852_review_lists_in_all_scripts.sql` (END-5, [what a form takes is kept](platform-api.md#what-a-form-takes-is-kept-and-read-again)) makes the checks of the lists in
   `review_repositories` and `review_approval_rules` wider: branches, authors, paths and names of checks fit in every script, as many and as long as the forms take them.
   Expand only: wider checks, added as not valid and validated after it.
-- `0853_large_company.sql` (END-5, [a large company](#writing-queries)) writes nine functions about rights again in PL/pgSQL, with the same answers: `own_roles_of`, `own_rights`, `own_right_held`,
+- `0854_audit_names_of_specs.sql` (#2522, [what an entry of the audit log is about](audit-log.md#what-an-entry-is-about)) adds `spec_project_id` to `audit_names` with the policies `area_limit` and
+  `private_area`, and the triggers `audit_name_keep_deleted` and `audit_name_keep_renamed` on the tables of Specs whose rows have a name: what something was called that is deleted or has another
+  name since. A new table of that kind gets them too. Expand only: a nullable column and triggers that write for the version before as well.
+- `0855_audit_names_project_index.sql` (#2522, `-- migrate: no-transaction`) builds `audit_names_spec_project_idx`, so that the names of a project go with it without a look through the table.
+- `0856_audit_names_of_the_app_store.sql` (#2522) gives the trigger function of `0848_audit_names.sql` another look at the app store: the title of an entry is kept when it is deleted only if a version of it was
+  approved. It deletes the names that were kept of entries that nobody had approved.
+- `0858_large_company.sql` (END-5, [a large company](#writing-queries)) writes nine functions about rights again in PL/pgSQL, with the same answers: `own_roles_of`, `own_rights`, `own_right_held`,
   `org_unit_rights`, `studio_project_rights`, `studio_project_grant`, `studio_projects_shut`, `studio_projects_open` and `org_units_shut`. It adds `own_rights_by_person(org)`, the rights that own roles
-  give, of everybody at once, and three indexes: `studio_chats_person`, `workspaces_with_machine` on the workspaces that have a machine or are about to get one, and
-  `workspaces_code_index` on the machines that read code for the search. Expand only.
+  give, of everybody at once. Expand only.
+- `0859_large_company_indexes.sql` (END-5, `-- migrate: no-transaction`) builds three indexes for the same: `studio_chats_person`, `workspaces_with_machine` on the workspaces that have a machine or are
+  about to get one, and `workspaces_code_index` on the machines that read code for the search. Expand only.
+- `0860_company_map_words.sql` (CMP-8, [when a source changes](company-map-changes.md#when-a-source-writes-its-words-in-another-way)) lets `company_map_key_counts` have a row for an object too, and adds
+  `words`: how many of its rows have each word by which a number chooses them, and how many other values the column has. Expand only: a column that may be null, and a wider check.
+- `0861_name_order.sql` (#2528, [writing queries](#writing-queries)) adds the collation `name_order`, in which "Step 2" stands before "Step 10". Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2970,7 +2980,7 @@ await db.withOrg(orgId, async (tx) => {
   For who may do what there are `standingOfEveryRow` and `memberMay` (`authz/own-roles.ts`), `peopleToTell` (`specs/authz.ts`, whom a message about a project goes to) and `rulesOf(tx, about)`
   (`modules/own-machines/pools.ts`). A message to those who may decide asked for the rights of each person: 8.5 seconds with 10,000 people. So did a list of people, with `own_rights` in its columns.
 - A function of the language SQL that PostgreSQL cannot write into the question itself is planned anew in every statement that calls it, and so are those that it calls. One in PL/pgSQL keeps its plans for
-  as long as the connection lives. This counts for what a policy calls, which every statement pays for: `studio_projects_shut` took 9 ms of each before `0853`.
+  as long as the connection lives. This counts for what a policy calls, which every statement pays for: `studio_projects_shut` took 9 ms of each before `0858`.
 - A subquery of a statement over all organisations names the organisation too (`i.org_id = w.org_id and i.workspace_id = w.id`), or the index that begins with `org_id` is not used: the look for machines that
   nobody knows read 71 million rows for 6,300 workspaces.
 - The same holds for what a join is looked up by. Under a policy `w.id = coalesce(t.thread_of, t.id)`, `f.id = value::uuid` and `f.id = (e ->> 'fileId')::uuid` read every row of the organisation: `coalesce` and
@@ -3010,6 +3020,12 @@ await db.withOrg(orgId, async (tx) => {
   row by another table holds the row by a statement of its own first (`select … for update`) and looks and writes in the next one, as
   `dropLimits` in `studio/improve/limits-store.ts` does; and whoever changes the other table holds the same row before. `oneAfterTheOther` in
   `test/helpers/at-once.ts` is for the test of such a pair.
+- A list that people read by name has one order, the one in which somebody looks for a name: "Step 2" before "Step 10", whatever is written in capitals, and "Ärger" beside "Arbeit".
+  In a query that is ``order by ${nameOrder(tx, tx.fragment`f.name`)}, f.id``, and for the next page the same on the left side of `>`; a list that code sorts takes `compareNames` (both of
+  `text-search/name-order.ts`), and one that the browser sorts the `compareNames` of `apps/web/src/specs/by-name.ts`. The cursor of a page holds the name as it is, in full. The order is the collation
+  `name_order` of `0861`, which is as fast as `lower(name)`; it needs a PostgreSQL with ICU, as the official packages, images and managed services have it. No index and no unique rule uses it, so that
+  a newer ICU breaks nothing: PostgreSQL may say once in each connection that the collation was made with another version, until `alter collation name_order refresh version`.
+  `scripts/__tests__/name-order.test.ts` finds a list of Specs or of the documents that has an order of its own. Names for a program, such as paths and the short names in an address, keep theirs.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.

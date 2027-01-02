@@ -1,16 +1,17 @@
 /** The switches that stop runs, agents and tools. docs/agents/stops.md says what each of them does. */
-import type { NewStop, NoStop, OpenStop as HeldStop, StoppedBy } from '@nexgile/agent-runtime/stops'
-import { listRuns } from '@nexgile/agent-runtime/store'
+import { type NewPlan, type NewStop, type NoPlan, type NoStop, type OpenStop as HeldStop, type PlannedPause as Plan, type StoppedBy, toStop, WEEKS_OF_MONTH } from '@nexgile/agent-runtime/stops'
+import { getRelease, listRuns } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
+import { hasFeature } from '../features.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
-import { Id, reason } from '../http/fields.ts'
+import { GivenTime, Id, reason } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { runsOf, seesAllRuns } from '../runs/may-see.ts'
 import { coveredNow } from '../stop-names.ts'
 
-const COVERS = ['run', 'agent', 'workflow', 'release', 'tool', 'connection', 'model', 'area'] as const
+export const COVERS = ['run', 'agent', 'workflow', 'release', 'tool', 'connection', 'model', 'area'] as const
 const FORMS = ['pause', 'end'] as const
 
 const Stop = z.object({
@@ -26,9 +27,31 @@ const Stop = z.object({
   /** The id of a person, `key:<id>` of an access key, or `server:<name>`. */
   by: z.string(),
   at: z.iso.datetime(),
+  /** When it ends by itself. Null: somebody takes it away. */
+  until: z.iso.datetime().nullable(),
+  /** The id of the planned pause that it comes from, which can be deleted by now. Null: it was set at that moment. */
+  plan: z.string().nullable(),
 })
 
+/** Of a stop of a release: which one it is, because nobody reads its id. Null: of anything else, or the release was deleted. */
+export const StoppedRelease = z.object({ package: z.string(), version: z.string() }).nullable()
+/** Those of these stops. */
+export async function releasesOfStops({ store }: Runtime, area: string, stops: ReadonlyArray<{ covers: string; id: string | null }>): Promise<(stop: { covers: string; id: string | null }) => z.output<typeof StoppedRelease>> {
+  const ids = [...new Set(stops.flatMap(({ covers, id }) => (covers === 'release' && id !== null ? [id] : [])))]
+  const known = new Map<string, { package: string; version: string }>()
+  if (ids.length > 0) {
+    await store.inArea(area, async (tx) => {
+      for (const id of ids) {
+        const found = await getRelease(tx, id)
+        if (found) known.set(id, { package: found.package, version: found.version })
+      }
+    }, 'stops.releases')
+  }
+  return ({ covers, id }) => (covers === 'release' ? known.get(id ?? '') ?? null : null)
+}
+
 const OpenStop = Stop.extend({
+  release: StoppedRelease,
   /** Null: this person is not here any more. */
   byName: z.string().nullable(),
   /** Open runs that it covers. Null for an agent, a tool, a connection and a model: nobody knows before which runs come to them. Null also for a caller who sees only their own runs. */
@@ -55,6 +78,62 @@ const REFUSED: Record<NoStop['code'], { code: HttpErrorCode; field: string }> = 
   run_is_over: { code: 'conflict', field: 'id' },
   only_runs_end: { code: 'bad_request', field: 'form' },
   no_reserve: { code: 'bad_request', field: 'allowsReserve' },
+  bad_until: { code: 'bad_request', field: 'until' },
+}
+function refusedAs({ code: why, message }: NoStop): HttpError {
+  const { code, field } = REFUSED[why]
+  return new HttpError(code, message, code === 'bad_request' ? { fields: [{ field, message }] } : {})
+}
+/** What the switches say of themselves, where an older form of a stop leaves it out. */
+const shown = <S extends { until?: string | null; plan?: string | null }>(stop: S) => ({ ...stop, until: stop.until ?? null, plan: stop.plan ?? null })
+
+const PLANNED = ['connection', 'tool', 'model', 'workflow', 'agent', 'area'] as const
+const Clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'is not a time of a day such as 02:30')
+/** Once, from one moment to another. */
+const Once = z.strictObject({ from: GivenTime, to: GivenTime })
+/** On these days of each week, on the clock of the area. */
+const EachWeek = z.strictObject({
+  /** The days on which it begins: 1 is Monday, 7 is Sunday. */
+  days: z.array(z.int().min(1).max(7)).min(1, 'names no day').max(7).transform((days) => [...new Set(days)].sort((a, b) => a - b)),
+  from: Clock,
+  /** Not later than `from`: on the next day. */
+  to: Clock,
+  /** Only these of a month: with `days` [2] and ["second"], the second Tuesday. Null or left out: each week. */
+  weeks: z.array(z.enum(WEEKS_OF_MONTH)).min(1, 'names no week').max(5).transform((weeks) => WEEKS_OF_MONTH.filter((week) => weeks.includes(week))).nullish().transform((weeks) => weeks ?? null),
+})
+const PlannedPause = z.object({
+  planId: Id,
+  covers: z.enum(PLANNED),
+  /** Null for the area. */
+  id: z.string().nullable(),
+  allowsReserve: z.boolean(),
+  reason: z.string(),
+  /** One of the two is null. */
+  once: z.object({ from: z.iso.datetime(), to: z.iso.datetime() }).nullable(),
+  eachWeek: z.object({ days: z.array(z.int()), from: z.string(), to: z.string(), weeks: z.array(z.enum(WEEKS_OF_MONTH)).nullable() }).nullable(),
+  /** On whose clock the times of each week are: that of the area. */
+  timeZone: z.string(),
+  /** As `by` and `byName` of a stop. */
+  by: z.string(),
+  byName: z.string().nullable(),
+  at: z.iso.datetime(),
+  /** The next times, three at most. The first one can have begun. */
+  next: z.array(z.object({ from: z.iso.datetime(), to: z.iso.datetime() })),
+  /** The stop that holds because of it now. Null while the first of `next` has begun: see `endedEarly`. */
+  stopId: z.string().nullable(),
+  /** When that stop ends, which somebody can have changed. Null: nothing holds, or it holds until somebody takes it away. */
+  stopUntil: z.iso.datetime().nullable(),
+  /** The first of `next` has begun, and somebody has ended it before its planned end. False with no stop: it begins within moments. */
+  endedEarly: z.boolean(),
+})
+const period = ({ from, to }: { from: Date; to: Date }) => ({ from: from.toISOString(), to: to.toISOString() })
+const shownPlan = ({ times, next, ...plan }: Plan): z.input<typeof PlannedPause> => ({
+  ...plan, next: next.map(period), once: 'once' in times ? period(times.once) : null, eachWeek: 'once' in times ? null : { ...times.eachWeek, days: [...times.eachWeek.days], weeks: times.eachWeek.weeks && [...times.eachWeek.weeks] },
+})
+const NO_PLAN: Record<NoPlan['code'], { code: HttpErrorCode; field: (body: { once?: unknown }) => string }> = {
+  bad_times: { code: 'bad_request', field: ({ once }) => (once ? 'once' : 'eachWeek') },
+  no_reserve: { code: 'bad_request', field: () => 'allowsReserve' },
+  too_many: { code: 'conflict', field: () => '' },
 }
 
 /** Why a run of theirs does not go on, without a word about the runs of others. */
@@ -68,7 +147,21 @@ async function holdingOwnRuns({ store }: Runtime, area: string, caller: Caller, 
     return { runs, workflows }
   }, 'stops.own')
   const isTheirs = ({ covers, id }: HeldStop): boolean => covers === 'area' || covers === 'runtime' || (id !== null && (covers === 'run' ? runs.has(id) : covers === 'workflow' && workflows.has(id)))
-  return stops.filter(isTheirs).map((stop) => ({ ...stop, openRuns: null, waitingRuns: null, actions: null }))
+  return stops.filter(isTheirs).map((stop) => ({ ...shown(stop), release: null, openRuns: null, waitingRuns: null, actions: null }))
+}
+
+function notThere(why: 'over' | 'of_the_runtime' | 'not_found'): HttpError {
+  if (why === 'over') return new HttpError('conflict', 'This stop is over already.', { reason: 'over' })
+  if (why === 'of_the_runtime') return new HttpError('conflict', 'This stop is for the whole Runtime. It was set on the server, and is taken away there.', { reason: 'of_the_runtime' })
+  return new HttpError('not_found', 'There is no such stop in this area.')
+}
+
+/** Each of these cases is repeated in the name of whoever says it, with the part that repeats runs. */
+/** With what waits only in conversations nothing is repeated, so the part `flows` is not needed for it. */
+async function noteToday({ settings, heldCases }: Runtime, area: string, stop: string, caller: Caller): Promise<void> {
+  const no = (message: string): HttpError => new HttpError('bad_request', message, { fields: [{ field: 'waiting', message }] })
+  if (caller.kind !== 'person') throw no('can only be "today" when a person says it: cases begin again in their name.')
+  if (!hasFeature(settings, area, 'flows') && ((await heldCases.counts(area, stop))?.counts.old ?? 0) > 0) throw no('can only be "same" in this area: the part "flows" is off, which repeats cases.')
 }
 
 export const stopRoutes = [
@@ -78,10 +171,17 @@ export const stopRoutes = [
     path: '/api/v1/areas/:area/stops',
     who: { kind: 'any_role' },
     summary: 'The stops that hold in the area now, the oldest first, those of the whole Runtime too, how many runs wait at each, and what became of the actions that were at work. Whoever has only a role that a package names gets those that hold their own runs.',
-    answer: z.object({ stops: z.array(OpenStop) }),
+    answer: z.object({
+      stops: z.array(OpenStop),
+      /** Stops that somebody has taken away for the release of today, at which cases still wait. `stuck`: so many of them go on only when a person says something else (`stops.cases`). None for a caller who sees only their own runs. */
+      over: z.array(z.object({ stopId: Id, covers: z.enum(COVERS), id: z.string().nullable(), release: StoppedRelease, endedAt: z.iso.datetime(), waiting: z.int(), stuck: z.int() })),
+    }),
     handle: async ({ runtime, area, caller }) => {
       const stops = await runtime.switches.list(area)
-      return { stops: seesAllRuns(caller, area) ? stops : await holdingOwnRuns(runtime, area, caller, stops) }
+      if (!seesAllRuns(caller, area)) return { stops: await holdingOwnRuns(runtime, area, caller, stops), over: [] }
+      const over = (await runtime.heldCases.leftOver(area)).map(({ stop, waiting, stuck }) => ({ stopId: stop.id, covers: stop.covers as (typeof COVERS)[number], id: toStop(stop).id, endedAt: stop.endedAt!.toISOString(), waiting, stuck }))
+      const releaseOf = await releasesOfStops(runtime, area, [...stops, ...over])
+      return { stops: stops.map((stop) => ({ ...shown(stop), release: releaseOf(stop) })), over: over.map((stop) => ({ ...stop, release: releaseOf(stop) })) }
     },
   }),
   route({
@@ -97,6 +197,8 @@ export const stopRoutes = [
         form: z.enum(FORMS),
         allowsReserve: z.boolean().optional(),
         reason: reason('say why you stop it'),
+        /** Of a pause: when it ends by itself, a year ahead at most. Null or left out: somebody takes it away. */
+        until: GivenTime.nullish(),
       })
       .superRefine(({ covers, id }, context) => {
         if (covers === 'area' && id != null) context.addIssue({ code: 'custom', path: ['id'], message: 'is not for the area: the path names it' })
@@ -114,15 +216,30 @@ export const stopRoutes = [
       didYouMean: z.object({ covers: z.enum(COVERS), id: z.string() }).nullable(),
     }),
     handle: async ({ runtime, area, caller, body }) => {
-      const { covers, id = null, form, allowsReserve = false } = body
-      const stop: NewStop = { covers, id, form, allowsReserve, reason: body.reason }
+      const { covers, id = null, form, allowsReserve = false, until = null } = body
+      const stop: NewStop = { covers, id, form, allowsReserve, reason: body.reason, until }
       const result = await runtime.switches.set(area, stop, whoOf(caller))
-      if (result.kind === 'refused') {
-        const { code, field } = REFUSED[result.code]
-        throw new HttpError(code, result.message, code === 'bad_request' ? { fields: [{ field, message: result.message }] } : {})
-      }
+      if (result.kind === 'refused') throw refusedAs(result)
       runtime.log.info('stop_set', { stop: result.stop.stopId, covers, id, form, by: result.stop.by })
-      return { stop: result.stop, ...(await coveredNow(runtime, area, stop)) }
+      return { stop: shown(result.stop), ...(await coveredNow(runtime, area, stop)) }
+    },
+  }),
+  route({
+    id: 'stops.until',
+    method: 'PUT',
+    path: '/api/v1/areas/:area/stops/:stop/until',
+    who: { kind: 'roles', roles: ['operator'] },
+    summary: 'A pause ends by itself at another time than it said: later or earlier, or with null not any more, so that somebody takes it away.',
+    params: z.object({ area: z.string(), stop: Id }),
+    body: z.strictObject({ until: GivenTime.nullable(), reason: reason('say why it ends at another time') }),
+    errors: ['conflict'],
+    answer: z.object({ stop: Stop }),
+    handle: async ({ runtime, area, caller, params, body }) => {
+      const result = await runtime.switches.changeUntil(area, params.stop, body.until, body.reason, whoOf(caller))
+      if (result === 'over' || result === 'of_the_runtime' || result === 'not_found') throw notThere(result)
+      if (result.kind === 'refused') throw refusedAs(result)
+      runtime.log.info('stop_until_changed', { stop: params.stop, until: result.stop.until ?? null })
+      return { stop: shown(result.stop) }
     },
   }),
   route({
@@ -130,22 +247,81 @@ export const stopRoutes = [
     method: 'DELETE',
     path: '/api/v1/areas/:area/stops/:stop',
     who: { kind: 'roles', roles: ['operator'] },
-    summary: 'Takes a stop away. What waited goes on by itself, unless another stop covers it.',
+    summary: 'Takes a stop away. What waited goes on by itself, unless another stop covers it: with the release that it began with, or with "waiting": "today" each case as a new run with the release that new runs take, at the step at which it waits.',
     params: z.object({ area: z.string(), stop: Id }),
-    body: z.strictObject({ reason: reason('say why it may go on') }),
+    body: z.strictObject({
+      reason: reason('say why it may go on'),
+      /** With which release the cases go on that began before. After the repair of an agent, `same` lets the old one do what waited. Only a person says `today`. */
+      waiting: z.enum(['same', 'today']).optional(),
+    }),
     errors: ['conflict'],
     answer: null,
     handle: async ({ runtime, area, caller, params, body }) => {
-      switch (await runtime.switches.lift(area, params.stop, body.reason, whoOf(caller))) {
-        case 'lifted':
-          return runtime.log.info('stop_lifted', { stop: params.stop })
-        case 'over':
-          throw new HttpError('conflict', 'This stop is over already.', { reason: 'over' })
-        case 'of_the_runtime':
-          throw new HttpError('conflict', 'This stop is for the whole Runtime. It was set on the server, and is taken away there.', { reason: 'of_the_runtime' })
-        case 'not_found':
-          throw new HttpError('not_found', 'There is no such stop in this area.')
+      if (body.waiting === 'today') await noteToday(runtime, area, params.stop, caller)
+      const result = await runtime.switches.lift(area, params.stop, body.reason, whoOf(caller), body.waiting)
+      if (result !== 'lifted') throw notThere(result)
+      runtime.log.info('stop_lifted', { stop: params.stop })
+    },
+  }),
+  route({
+    id: 'planned_pauses.list',
+    method: 'GET',
+    path: '/api/v1/areas/:area/planned-pauses',
+    who: { kind: 'any_role' },
+    summary: 'The pauses that are planned in the area, the next one first: the hours in which a system is down as somebody knows before. Whoever has only a role that a package names gets those of the whole area.',
+    answer: z.object({ /** Of the area: on its clock somebody plans them. */ timeZone: z.string(), plans: z.array(PlannedPause) }),
+    handle: async ({ runtime, area, caller }) => {
+      const { timeZone, plans } = await runtime.pausePlans.list(area)
+      return { timeZone, plans: (seesAllRuns(caller, area) ? plans : plans.filter(({ covers }) => covers === 'area')).map(shownPlan) }
+    },
+  }),
+  route({
+    id: 'planned_pauses.add',
+    method: 'POST',
+    path: '/api/v1/areas/:area/planned-pauses',
+    who: { kind: 'roles', roles: ['operator'] },
+    summary: 'Plans a pause of a connection, a tool, a model, a workflow, an agent or the area, once or for each week. It begins and ends by itself: what comes to it in the meantime waits, and goes on afterwards.',
+    body: z
+      .strictObject({
+        covers: z.enum(PLANNED, { error: `is not one of ${PLANNED.join(', ')}` }),
+        id: Id.nullish(),
+        allowsReserve: z.boolean().optional(),
+        reason: reason('say what is done in this time'),
+        once: Once.nullish(),
+        eachWeek: EachWeek.nullish(),
+      })
+      .superRefine(({ covers, id, once, eachWeek }, context) => {
+        if (covers === 'area' && id != null) context.addIssue({ code: 'custom', path: ['id'], message: 'is not for the area: the path names it' })
+        if (covers !== 'area' && id == null) context.addIssue({ code: 'custom', path: ['id'], message: `is missing: say which ${covers}` })
+        if ((once == null) === (eachWeek == null)) context.addIssue({ code: 'custom', path: ['once'], message: 'is missing: say when, with either "once" or "eachWeek"' })
+      }),
+    status: 201,
+    errors: ['conflict'],
+    answer: z.object({ plan: PlannedPause, /** As the answer of `stops.set` says it. */ covered: z.boolean().nullable(), message: z.string().nullable(), didYouMean: z.object({ covers: z.enum(COVERS), id: z.string() }).nullable() }),
+    handle: async ({ runtime, area, caller, body }) => {
+      const { covers, id = null, allowsReserve = false, once, eachWeek } = body
+      const plan: NewPlan = { covers, id, allowsReserve, reason: body.reason, times: once ? { once } : { eachWeek: eachWeek! } }
+      const result = await runtime.pausePlans.add(area, plan, whoOf(caller))
+      if (result.kind === 'refused') {
+        const { code, field } = NO_PLAN[result.code]
+        throw new HttpError(code, result.message, code === 'bad_request' ? { fields: [{ field: field(body), message: result.message }] } : { reason: result.code })
       }
+      runtime.log.info('pause_planned', { plan: result.plan.planId, covers, id, by: result.plan.by })
+      return { plan: shownPlan(result.plan), ...(await coveredNow(runtime, area, plan)) }
+    },
+  }),
+  route({
+    id: 'planned_pauses.delete',
+    method: 'DELETE',
+    path: '/api/v1/areas/:area/planned-pauses/:plan',
+    who: { kind: 'roles', roles: ['operator'] },
+    summary: 'A planned pause comes no more. When it holds now, that is over too.',
+    params: z.object({ area: z.string(), plan: Id }),
+    body: z.strictObject({ reason: reason('say why it is not planned any more') }),
+    answer: null,
+    handle: async ({ runtime, area, caller, params, body }) => {
+      if (!(await runtime.pausePlans.delete(area, params.plan, body.reason, whoOf(caller)))) throw new HttpError('not_found', 'There is no such planned pause in this area.')
+      runtime.log.info('pause_plan_deleted', { plan: params.plan })
     },
   }),
 ]

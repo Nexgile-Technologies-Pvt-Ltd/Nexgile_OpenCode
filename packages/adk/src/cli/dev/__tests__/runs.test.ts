@@ -78,8 +78,14 @@ test('what a run waits for is said once when it is no person, also of a run from
   one.events.push({ type: 'step.started', step: 'money/2', kind: 'wait' })
   one.waitsFor = [wait('event', 'money/2', { name: 'invoice-paid', key: 'INV-1' }), wait('time', 'rest', {})]
   while (lines.length < 6) await Bun.sleep(5)
+  // a colleague has the file open: the next try is at another time, and is not told again
+  for (const until of ['2027-01-02T09:00:10.000Z', '2027-01-02T09:00:30.000Z']) {
+    one.events.push({ type: 'step.started', step: 'save', kind: 'action' })
+    one.waitsFor = [wait('time', 'save', { key: 'in_use', until })]
+    while (lines.length < 7) await Bun.sleep(5)
+  }
   one.events.push({ type: 'run.finished', result: 'done', output: null, costUsd: '0', error: null })
-  while (lines.length < 7) await Bun.sleep(5)
+  while (lines.length < 8) await Bun.sleep(5)
   stop.abort()
   await following
   expect(lines.slice(1)).toEqual([
@@ -88,6 +94,7 @@ test('what a run waits for is said once when it is no person, also of a run from
     'INV-1 rest: goes on by itself at 2027-01-08T09:00:00Z',
     'INV-1: waits for a worker of the connection shop that can do get-order',
     'INV-1 money/2: waits for the event invoice-paid with the key INV-1, at the latest until 2027-01-08T09:00:00Z',
+    'INV-1 save: waits, and is tried again by itself: in_use',
     // it began before this command, which does not know how long it took
     'INV-1: done',
   ])

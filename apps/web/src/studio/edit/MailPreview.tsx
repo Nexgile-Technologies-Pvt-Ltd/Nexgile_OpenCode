@@ -60,6 +60,7 @@ export function MailPreview({ model, file, path }: MailPreviewProps) {
                 <>
                   <p><span className="inline-block rounded-lg bg-accent-solid px-3.5 py-1.5 font-medium text-on-accent">{mail.outside.open}</span></p>
                   {mail.outside.no !== null && <p><span className="text-accent underline" data-mail-no="">{mail.outside.no}</span></p>}
+                  <p>{mail.outside.reply}</p>
                   <p className="text-label-sm text-secondary">{mail.outside.only}</p>
                   <p className="text-label-sm text-secondary whitespace-pre-line">{[model.manifest?.title, mail.outside.program].filter(Boolean).join('\n')}</p>
                 </>
@@ -71,6 +72,7 @@ export function MailPreview({ model, file, path }: MailPreviewProps) {
             {mail.needs.length === 0 && <p>{t('studio.mail.free')}</p>}
             {kindsOf(true) && <p data-mail-needs="">{t('studio.mail.needs', { kinds: kindsOf(true) })}</p>}
             {kindsOf(false) && <p className="text-destructive" data-mail-not-named="">{t('studio.mail.notNamed', { kinds: kindsOf(false), field: t('studio.form.label.allow') })}</p>}
+            {mail.outside && <p>{t('studio.mail.replies')}</p>}
           </div>
         </>
       )}

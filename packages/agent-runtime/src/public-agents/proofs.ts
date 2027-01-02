@@ -17,6 +17,7 @@ import { dayOf } from '../ledger/window.ts'
 import type { MailDesigns } from '../mail-designs/index.ts'
 import type { Mailer } from '../people/mail/mailer.ts'
 import { codeOf } from '../people/mail/outbox.ts'
+import { replyToOf } from '../people/mail/reply.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import {
   addPublicProof, type AreaTx, changePublicProof, countPublic, getArea, getPublicAgent, getPublicProof, getPublicVisitor, hasProven, listChatAgents, listOpenProofs, notePublicQuestion, type PublicProofRow, readPublicCount, type Store, visitorOfRun,
@@ -193,7 +194,7 @@ export class VisitorProofs implements VisitorDesk {
       if ((await countPublic(tx, { ...about, who: `visitor ${visitorId}`, most: MOST_CODES.visitor })) === null) return null
       await countPublic(tx, about)
       await changePublicProof(tx, row.id, { ...row, code: this.codeDigest(row.id, code), sentAt: now })
-      return { address: openAddress(keys, areaId, row), agent, language: visitor.language, digest: active.releaseDigest, isTest: isForTests(area) }
+      return { address: openAddress(keys, areaId, row), agent, language: visitor.language, digest: active.releaseDigest, isTest: isForTests(area), replyTo: replyToOf(area) }
     }, 'public.code')
     if (!ready) return
     if (mailer === null) return void this.deps.log.warn('public_code_failed', { problem: 'no_mail_server' })
@@ -201,7 +202,7 @@ export class VisitorProofs implements VisitorDesk {
     if (!open || !isForVisitors(open)) return
     const language = languageFor(open.chat.public, [ready.language])
     const id = Bun.randomUUIDv7()
-    const mail = codeForVisitor({ language, code, minutes: CODE_MS / MINUTE, name: open.chat.public.texts[language]!.name, id, isForTests: ready.isTest }, (await designs?.of(areaId, null)) ?? null)
+    const mail = codeForVisitor({ language, code, minutes: CODE_MS / MINUTE, name: open.chat.public.texts[language]!.name, id, isForTests: ready.isTest, replyTo: ready.replyTo }, (await designs?.of(areaId, null)) ?? null)
     await mailer.send({ ...mail, to: ready.address })
   }
 }

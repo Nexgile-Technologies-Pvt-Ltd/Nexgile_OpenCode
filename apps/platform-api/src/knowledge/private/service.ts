@@ -80,7 +80,7 @@ async function privateFile(tx: OrgTx, fileId: string, lock: boolean): Promise<{ 
   const file = await requireFile(tx, fileId, { lock })
   const projectId = file.projectId === null ? null : await projectOfArea(tx, file.projectId)
   if (projectId === null) throw notPrivate()
-  if (file.attachedTo) throw refuse('attached', 'This was attached to an email. Publish the email, and it goes with it.')
+  if (file.attachedTo) throw refuse('attached', 'This was attached to another file. Publish that one, and it goes with it.')
   return { file, projectId }
 }
 
@@ -127,7 +127,7 @@ async function place(tx: OrgTx, fileId: string, to: { projectId: string; folderI
   await forgetCopies(tx, fileId)
 }
 
-/** The files that were attached to an email here, and to an email among those. */
+/** The files that were attached to an email or a PDF here, and to one among those. */
 async function attachedTo(tx: OrgTx, fileId: string): Promise<string[]> {
   const rows = await tx.named('knowledge.private.attached')<{ id: string }>`
     with recursive along as (
@@ -380,7 +380,7 @@ export async function keepPrivate(env: PrivateEnv, actor: KnowledgeActor, orgId:
     }
     const file = await requireFile(tx, fileId, { lock })
     if (file.privateIn !== null) throw refuse('already_private', 'Only you see this already.')
-    if (file.attachedTo) throw refuse('attached', 'This was attached to an email. Keep the email private, and it goes with it.')
+    if (file.attachedTo) throw refuse('attached', 'This was attached to another file. Keep that one private, and it goes with it.')
     if (file.projectId === null || file.onlyOpenedBy !== actor.userId) throw refuse('opened', 'Others could read this already, so it cannot become private. Make a private copy.')
     await mayHave(tx, file.projectId)
     if (await isInUse(tx, file)) throw refuse('in_use', 'Something in the project uses this already, so it cannot become private. Make a private copy.')

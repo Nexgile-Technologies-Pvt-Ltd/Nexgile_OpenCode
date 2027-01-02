@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/lib/host-toast'
+import { amountFault } from '../../../budgets/model'
 import { formatDate, formatDollars, formatNumber } from '../../../format'
 import { codeOf } from '../../../shell/errors'
 import { sessionStore } from '../../../shell/session'
@@ -266,10 +267,10 @@ interface FieldProps {
 }
 
 /** A field with its name above it, and what is wrong with it, or what it means, below. */
-function Field({ name, label, hint, problem, children }: { name: CheckField | 'notSure' | 'failed'; label: string; hint?: ReactNode; problem?: string | undefined; children(ids: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true }): ReactNode }) {
+function Field({ name, label, hint, problem, values, children }: { name: CheckField | 'notSure' | 'failed'; label: string; hint?: ReactNode; problem?: string | undefined; values?: Record<string, string> | undefined; children(ids: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true }): ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
-  const says = problem ? t(problem, { example: EXAMPLE_FILE }) : hint
+  const says = problem ? t(problem, { example: EXAMPLE_FILE, ...values }) : hint
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-check-field={name}>
       <label htmlFor={id} className="text-label font-medium text-foreground">{label}</label>
@@ -345,6 +346,7 @@ const SMALLEST = '-'
 
 function More({ models, form, problems, onChange }: { models: readonly string[] | null; form: CheckForm; problems: CheckProblems; onChange(to: Partial<CheckForm>): void }) {
   const { t } = useTranslation()
+  const month = problems.month === undefined ? null : amountFault(form.month, problems.month)
   const choice = <T extends string>(name: 'notSure' | 'failed', label: string, value: T, options: ReadonlyArray<{ value: T; label: string }>, set: (value: T) => void) => (
     <Field name={name} label={label}>
       {(ids) => <Choice {...ids} value={value} options={options} onChange={set} />}
@@ -369,7 +371,7 @@ function More({ models, form, problems, onChange }: { models: readonly string[] 
                 />
               )}
             </Field>
-            <Field name="month" label={t('cloud.taskStarts.check.month.label')} hint={t('cloud.taskStarts.check.month.hint')} problem={problems.month}>
+            <Field name="month" label={t('cloud.taskStarts.check.month.label')} hint={t('cloud.taskStarts.check.month.hint')} problem={month?.key} values={month?.values}>
               {(ids) => <Input {...ids} inputMode="decimal" autoComplete="off" maxLength={20} value={form.month} onChange={(event) => onChange({ month: event.target.value })} data-keeps-itself="" />}
             </Field>
           </div>

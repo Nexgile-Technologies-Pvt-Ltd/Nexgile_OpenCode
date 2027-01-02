@@ -21,6 +21,7 @@ import { formatShortDateTime } from '../../settings/format'
 import { useFlag } from '../../shell/flags'
 import { useShellPath } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useOpened } from '../../shell/opened'
 import { knowledgeFileHref } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { OriginalLink } from './FileSource'
@@ -156,6 +157,7 @@ export function AskForSource({ orgId, projectId, ask, canAsk, client, locale, on
   const id = useId()
   const [writing, setWriting] = useState(false)
   const [note, setNote] = useState('')
+  const opened = useOpened({ note: ask?.note ?? null })
   const [missing, setMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -194,7 +196,7 @@ export function AskForSource({ orgId, projectId, ask, canAsk, client, locale, on
     setMissing(words === '')
     if (words === '') return field.current?.focus()
     const sent = await run(async () => {
-      onAsk((await client.call('specs.knowledgeShared.ask', { params, body: { note: words } })).ask)
+      onAsk((await opened.send((was) => client.call('specs.knowledgeShared.ask', { params, body: { note: words, was } }))).ask)
       setAnnouncement(t('specs.knowledge.shared.ask.sent'))
     })
     if (sent) setWriting(false)
@@ -234,6 +236,7 @@ export function AskForSource({ orgId, projectId, ask, canAsk, client, locale, on
             onClick={() => {
               if (busy) return
               setNote(ask?.note ?? '')
+              opened.saw({ note: ask?.note ?? null })
               setMissing(false)
               setProblem(null)
               setWriting(true)

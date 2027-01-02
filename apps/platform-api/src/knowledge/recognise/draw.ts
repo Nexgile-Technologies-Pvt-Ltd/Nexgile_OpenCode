@@ -7,7 +7,7 @@ import { isKnowledgeImageType } from '../limits.ts'
 import { imageInfo } from '@nexgile/file-readers/image-info'
 import { encodePng } from '@nexgile/file-readers/png'
 import type { PageImage } from './engine.ts'
-import { exifOrientation } from './exif.ts'
+import { turnOf } from '@nexgile/shared/utils/photo'
 
 export const DOTS_PER_INCH = 300
 export const PAGE_MAX_PIXELS = 25_000_000
@@ -74,7 +74,7 @@ function openImage(bytes: Uint8Array): PageSource {
     draw(number) {
       if (number !== 1) return Promise.reject(new Error('an image has one page'))
       if ((info.width ?? 0) * (info.height ?? 0) > PAGE_MAX_PIXELS) return Promise.reject(new Error('the image is too large'))
-      return Promise.resolve({ file: bytes, exif: exifOrientation(bytes) })
+      return Promise.resolve({ file: bytes, exif: turnOf(bytes) })
     },
   }
 }

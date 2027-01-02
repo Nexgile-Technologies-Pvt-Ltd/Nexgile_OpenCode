@@ -8,6 +8,7 @@ import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Segments } from '../../ui/Segments.tsx'
 import { dayIn } from '../../ui/time.ts'
+import { wholeNumberOf } from '../../ui/whole-number.ts'
 import { type Field, type Filter, type HAS, isNot, MOST_VALUES, type Negatable, valuesOf, withFields, withTime, withValues } from '../filter.ts'
 import { type Choices, partName, valueWords } from '../find-words.ts'
 
@@ -75,7 +76,7 @@ const decimal = (written: string): number | null => (POINT.test(written) ? Numbe
 const WHOLE: Unit = {
   shown: (value) => value, example: 4000,
   // 4,000 and 4.000 and 4 000 are the same number, written in three countries
-  read: (written) => (/^\d{1,12}$|^\d{1,3}(?:[.,\s'’]\d{3}){1,3}$/.test(written) ? String(Number(written.replace(/\D/g, ''))) : null),
+  read: (written) => { const number = wholeNumberOf(written); return number === null || number >= 1e12 ? null : String(number) },
 }
 const SECONDS: Unit = {
   shown: (value) => clearOf(String(Number(value) / 1000)), example: 2.5, asksAgain: true,

@@ -280,7 +280,7 @@ export const outsideRoutes = [
     who: STRANGER,
     summary: 'A file that this person may open, or has given themselves.',
     params: FilePath,
-    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },
+    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name', type: 'application/octet-stream' },
     errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict'],
     async handle(ctx) {
       const { runtime, params: { place, file } } = ctx

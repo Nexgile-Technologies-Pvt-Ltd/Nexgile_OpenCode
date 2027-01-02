@@ -175,6 +175,8 @@ export interface RunOptions {
   tries?: number
   /** Before it begins again: how long it leaves the tables alone at most, while those who were in its way (a copy, a long report) are still at it. Default ASIDE_MS. */
   asideMs?: number
+  /** Settings of PostgreSQL for the connection that runs the files, beside our own. */
+  settings?: Record<string, string>
   /** Structured output, one call per line (default: prints `msg` through `print`). The CLI's JSON mode uses it. */
   report?(event: MigrationEvent): void
 }
@@ -293,7 +295,7 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
     }
   }
 
-  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10, connection: OWN_SETTINGS })
+  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10, connection: { ...OWN_SETTINGS, ...options.settings } })
   let conn: Awaited<ReturnType<SQL['reserve']>> | null = null
   try {
     conn = await sql.reserve()
@@ -528,7 +530,7 @@ export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs', 'objects', 'notifica
 export const INSERT_ONLY_TABLES = ['audit_events', 'spec_activity', 'email_outbox', 'usage_events', 'approval_signatures']
 /**
  * Tables that the app only reads (SEE-6): what is counted from the audit log, and what a check of its seal found. A task of the platform writes them, so nobody who
- * is served by the app can make a broken log look whole. Triggers write `audit_names`, what a thing was called that an entry names (END-5). Of `audit_proofs` the app may insert the columns that ask for a check, and not the ones that say how it ended.
+ * is served by the app can make a broken log look whole. Triggers write `audit_names`, what a thing was called that an entry names (END-5, #2522). Of `audit_proofs` the app may insert the columns that ask for a check, and not the ones that say how it ended.
  */
 export const READ_ONLY_TABLES = ['audit_counted', 'audit_day_actors', 'audit_day_counts', 'audit_month_actors', 'audit_names', 'audit_person_countries', 'audit_person_quarters', 'audit_proofs']
 const APP_ROLE = 'nexgile_app'

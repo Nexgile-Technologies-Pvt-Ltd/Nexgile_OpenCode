@@ -591,9 +591,25 @@ describe('the mail server', () => {
 
   test('has its address with the login as a secret, and must encrypt unless the settings say no', () => {
     const { text, env } = smtp('smtps://agents:made-up%23@mail.example.com')
-    expect(read(text, env).mail).toEqual({ kind: 'smtp', url: 'smtps://agents:made-up%23@mail.example.com', from: 'Agents <agents@example.com>', requireTls: true })
+    expect(read(text, env).mail).toEqual({ kind: 'smtp', url: 'smtps://agents:made-up%23@mail.example.com', from: 'Agents <agents@example.com>', requireTls: true, replyTo: null })
     const plain = smtp('smtp://127.0.0.1:25', (t) => t.replace("'Agents <agents@example.com>'", 'agents@localhost, requireTls: false'))
-    expect(read(plain.text, plain.env).mail).toEqual({ kind: 'smtp', url: 'smtp://127.0.0.1:25', from: 'agents@localhost', requireTls: false })
+    expect(read(plain.text, plain.env).mail).toEqual({ kind: 'smtp', url: 'smtp://127.0.0.1:25', from: 'agents@localhost', requireTls: false, replyTo: null })
+  })
+
+  test('who reads an answer by email: an address of an area, otherwise the one for all of them, and nobody without both', () => {
+    const text = (mail: string, area = '') => but('  folder: ./mail', `  folder: ./mail${mail && `\n  replyTo: ${mail}`}`).replace(/^areas:\n {2}[a-z-]+:\n/m, (head) => `${head}${area && `    replyTo: ${area}\n`}`)
+    const readers = (mail: string, area?: string) => {
+      const { mail: server, areas } = read(text(mail, area))
+      return [server!.replyTo, areas[0]!.replyTo]
+    }
+    expect(readers('')).toEqual([null, null])
+    expect(readers('service@example.com')).toEqual(['service@example.com', 'service@example.com'])
+    expect(readers('service@example.com', 'claims@example.com')).toEqual(['service@example.com', 'claims@example.com'])
+    expect(readers('', 'claims@example.com')).toEqual([null, 'claims@example.com'])
+    for (const wrong of ['"Service <service@example.com>"', '"a@example.com, b@example.com"', 'service', '"a@example.com\\r\\nBcc: b@example.com"']) {
+      expect([wrong, problems(text(wrong))]).toMatchObject([wrong, [{ field: 'mail.replyTo' }]])
+      expect([wrong, problems(text('', wrong))]).toMatchObject([wrong, [{ field: expect.stringMatching(/^areas\.[a-z-]+\.replyTo$/) }]])
+    }
   })
 
   test('a mailbox of Microsoft 365, which takes no password: who the program is there, and the addresses of the usual cloud', () => {
@@ -602,7 +618,7 @@ describe('the mail server', () => {
     // the secret is read when the program signs in, as at a key service: one that was changed needs no start
     expect(of(`, ${access}`)).toEqual({
       kind: 'microsoft365', mailbox: 'agents@example.com', from: 'agents@example.com', server: 'smtp.office365.com:587',
-      access: { tenant: 'example.onmicrosoft.com', clientId: '7c1f', secret: { env: 'MAIL_SECRET' } }, signInAddress: 'https://login.microsoftonline.com', audience: 'https://outlook.office365.com',
+      access: { tenant: 'example.onmicrosoft.com', clientId: '7c1f', secret: { env: 'MAIL_SECRET' } }, signInAddress: 'https://login.microsoftonline.com', audience: 'https://outlook.office365.com', replyTo: null,
     })
     expect(of(", from: 'Agents <agents@example.com>', access: machine, server: smtp.office365.us, signInAddress: https://login.microsoftonline.us, audience: https://outlook.office365.us")).toMatchObject({
       from: 'Agents <agents@example.com>', access: 'machine', server: 'smtp.office365.us:587', signInAddress: 'https://login.microsoftonline.us', audience: 'https://outlook.office365.us',

@@ -63,6 +63,10 @@ describe('too many for a number', () => {
     expect(why(counted(5, 5))).toStartWith('None of 5 rows of "Orders" in the connection "warehouse" has a ')
     expect(why(counted(5, 4))).toStartWith('Only 1 of 5 rows of "Orders" in the connection "warehouse" has a ')
   })
+  test('say whose of the two is meant where both systems call them the same', () => {
+    expect(why(counted(1_200, 300, { of: { connection: 'crm', object: 'account', title: 'Customer' }, partner: { connection: 'support', object: 'client', title: 'Customer' } })))
+      .toContain('What has an answer is the same about "Customer" in the connection "crm" alone, without anything of "Customer" in the connection "support", or a list of the rows of "Customer" in the connection "crm" that have no "Customer" in the connection "support".')
+  })
   test('are said with as many digits as show that it is more', () => {
     const share = (rows: number, without: number): string => /"\. (.*?) would/.exec(why(counted(rows, without))!)![1]!
     expect([share(1_200, 241), share(10_000, 2_001), share(100_000, 20_001), share(1_000, 999)]).toEqual(['20.1 %', '20.01 %', '20.001 %', '> 99 %'])

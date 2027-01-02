@@ -16,6 +16,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { EGRESS_MAX_HOSTS } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -103,7 +104,7 @@ export function AlwaysReached({ isOwnInstallation, slug }: { isOwnInstallation: 
     <>
       <p className="text-label-sm text-secondary">{t('web.settings.network.builtInDescription')}</p>
       <details className="rounded-md border border-border bg-sunken px-4 py-3" data-network-built-in="">
-        <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: BUILT_IN_HOSTS.length })}</summary>
+        <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: formatNumber(BUILT_IN_HOSTS.length) })}</summary>
         <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-border pt-3 font-mono text-label-sm text-secondary sm:grid-cols-2 xl:grid-cols-3">
           {BUILT_IN_HOSTS.map(host => <li key={host} className="break-all">{host}</li>)}
         </ul>
@@ -204,7 +205,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <label htmlFor={`${id}-hosts`} className="text-label-sm font-medium">{t('web.settings.network.hostsLabel')}</label>
-          <span className="text-label-sm tabular-nums text-secondary" aria-live="polite">{t('web.settings.network.count', { n: entries.length, max: EGRESS_MAX_HOSTS })}</span>
+          <span className="text-label-sm tabular-nums text-secondary" aria-live="polite">{t('web.settings.network.count', { n: formatNumber(entries.length), max: EGRESS_MAX_HOSTS })}</span>
         </div>
         <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('web.settings.network.hostsHint')}</p>
         <div className="@container">

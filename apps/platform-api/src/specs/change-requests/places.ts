@@ -7,6 +7,7 @@ import type { OrgTx } from '@nexgile/db'
 import { CHANGE_REQUEST_LIMITS, type ChangePlaceList, type OpenPointDocument } from '@nexgile/platform-client'
 import { placeWords, searchRequirements } from '../demands/links.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 const MAX = CHANGE_REQUEST_LIMITS.foundPlaces
 
@@ -24,7 +25,8 @@ export async function searchPlaces(tx: OrgTx, projectId: string, { q = '', docum
   const found = documentId ? { items: [], isMore: false } : await searchRequirements(tx, projectId, q)
   return {
     requirements: found.items.slice(0, MAX),
-    documents: documents.slice(0, MAX).map(({ suggestions, ...document }) => ({ document, suggestions })),
+    // those that changed last, where not all fit; they stand by name, the documents of one spec together
+    documents: documents.slice(0, MAX).sort((a, b) => compareNames(a.specTitle ?? a.title, b.specTitle ?? b.title) || (a.specSlug ?? '').localeCompare(b.specSlug ?? '')).map(({ suggestions, ...document }) => ({ document, suggestions })),
     isMore: found.isMore || found.items.length > MAX || documents.length > MAX,
   }
 }

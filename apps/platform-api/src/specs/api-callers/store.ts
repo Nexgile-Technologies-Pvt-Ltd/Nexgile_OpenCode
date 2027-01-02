@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { ApiCallWay, ApiLogColumns, ApiLookMissing } from '@nexgile/platform-client'
 import { API_CALLER_LIMITS } from '@nexgile/platform-client'
 import type { LoggedCaller } from './log-rows.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** The kill switch. Here, where nothing else is loaded with it: the approvals ask for it too. */
 export const API_CALLERS_FLAG = 'specs.api_callers'
@@ -118,7 +119,7 @@ export async function looksOf(tx: OrgTx, apiId: string): Promise<{ done: LookRow
 export async function repositoriesOf(tx: OrgTx, lookId: string): Promise<LookRepository[]> {
   return tx.named('specs.api_callers.look_repositories')<LookRepository>`
     select git_repository_id as "gitRepositoryId", full_name as "fullName", commit_sha as commit, read_at as "readAt", files, is_cut as "isCut", calls, readers, more, asked
-    from spec_api_look_repositories where org_id = ${tx.orgId} and look_id = ${lookId} order by full_name, git_repository_id`
+    from spec_api_look_repositories where org_id = ${tx.orgId} and look_id = ${lookId} order by ${nameOrder(tx, tx.fragment`full_name`)}, git_repository_id`
 }
 
 export async function insertLook(tx: OrgTx, l: { id: string; apiId: string; askedBy: string; at: Date; wake: boolean }): Promise<void> {
@@ -255,7 +256,7 @@ export interface HandCaller {
 export async function handCallers(tx: OrgTx, apiId: string): Promise<HandCaller[]> {
   return tx.named('specs.api_callers.by_hand')<HandCaller>`
     select c.id, c.name, c.contact, c.note, c.routes, c.updated_at as "updatedAt", (select left(u.display_name, 200) from users u where u.id = c.updated_by) as "updatedByName"
-    from spec_api_callers c where c.org_id = ${tx.orgId} and c.api_id = ${apiId} order by lower(c.name), c.id limit ${L.byHand}`
+    from spec_api_callers c where c.org_id = ${tx.orgId} and c.api_id = ${apiId} order by ${nameOrder(tx, tx.fragment`c.name`)}, c.id limit ${L.byHand}`
 }
 
 type Written = Pick<HandCaller, 'id' | 'name' | 'contact' | 'note' | 'routes'> & { by: string; at: Date }

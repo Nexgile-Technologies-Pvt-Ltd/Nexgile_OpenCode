@@ -10,6 +10,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { ReleaseState } from '@nexgile/platform-client'
 import { codeReleaseName, isCodeReleaseRef, type CodeReleaseRef, type CodeReleaseRefType } from '@nexgile/shared/protocol'
 import { readAt } from './frozen-commits.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const CODE_RELEASES_FLAG = 'specs.code_releases'
 
@@ -45,7 +46,7 @@ export async function releasesWithCode(tx: OrgTx, projectId: string, only?: Read
     join spec_project_repositories p on p.org_id = r.org_id and p.id = c.repository_id and p.project_id = r.project_id
     join repositories g on g.org_id = r.org_id and g.id = p.git_repository_id and g.removed_at is null
     where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.deleted_at is null
-    order by r.frozen_at desc nulls first, r.created_at desc, r.id desc, lower(g.full_name)`
+    order by r.frozen_at desc nulls first, r.created_at desc, r.id desc, ${nameOrder(tx, tx.fragment`g.full_name`)}`
   const releases = new Map<string, CodeRelease>()
   for (const r of rows) {
     const ref = { type: r.refType, name: r.ref }

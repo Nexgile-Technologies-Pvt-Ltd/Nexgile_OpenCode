@@ -5,7 +5,7 @@
 import { NEO4J } from '@nexgile/agent-runtime/connectors/fact-graph'
 import { addressOfPart } from '@nexgile/agent-runtime/knowledge-bases'
 import { type AroundThing, BY_HAND, type FactAnswer, FACT_LIMITS, FactMapSchema, type FactRefusal, FactsRefused, type FactsView, KindSchema, LinkKindSchema, PATH_LIMITS, type ReadStep } from '@nexgile/agent-runtime/knowledge-facts'
-import type { FactReadingRow, FactRow, ThingRow } from '@nexgile/agent-runtime/store'
+import { type FactReadingRow, type FactRow, type ThingRow, unsaveableIn } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
@@ -36,11 +36,13 @@ export const cursor = <T>(schema: z.ZodType<T>) =>
   z.string().max(2_000).transform((text, ctx): T => {
     try {
       const read = schema.safeParse(JSON.parse(Buffer.from(text, 'base64url').toString('utf8')))
-      if (read.success) return read.data
+      if (read.success && !unsaveableIn(read.data)) return read.data
     } catch {}
     ctx.addIssue({ code: 'custom', message: 'is not the "next" of a page before' })
     return z.NEVER
   })
+/** A whole number as the database has it in such a place. */
+const Place = z.int().min(0).max(2_147_483_647)
 export const nextOf = (at: object | null): string | null => at && Buffer.from(JSON.stringify(at)).toString('base64url')
 
 export const Number = z.string().regex(/^[1-9]\d{0,17}$/, 'is not the number of something in this list')
@@ -263,7 +265,7 @@ export const knowledgeFactRoutes = [
     feature,
     summary: 'The documents of which facts wait for a person, the ones with the most first.',
     params: BasePath,
-    query: z.object({ /** `next` of the page before. */ after: cursor(z.strictObject({ count: z.int(), document: z.uuid() })).optional(), limit: limit(50, 200) }),
+    query: z.object({ /** `next` of the page before. */ after: cursor(z.strictObject({ count: Place, document: z.uuid() })).optional(), limit: limit(50, 200) }),
     answer: z.object({ documents: z.array(z.object({ document: z.string(), name: z.string(), title: z.string(), /** The source that has brought it. */ source: z.string().nullable(), count: z.int() })), next: z.string().nullable() }),
     errors: ['conflict'],
     async handle(ctx) {
@@ -279,7 +281,7 @@ export const knowledgeFactRoutes = [
     feature,
     summary: 'The facts of one document in the order in which they stand there: those that wait for a person, or others.',
     params: BasePath.extend({ /** As `knowledge_facts.waiting` names it. */ document: z.uuid() }),
-    query: z.object({ state: State.default('draft'), after: cursor(z.strictObject({ part: z.int(), id: Number })).optional(), limit: limit(50, 200) }),
+    query: z.object({ state: State.default('draft'), after: cursor(z.strictObject({ part: Place, id: Number })).optional(), limit: limit(50, 200) }),
     answer: z.object({ facts: z.array(Fact), next: z.string().nullable() }),
     errors: ['conflict'],
     async handle(ctx) {

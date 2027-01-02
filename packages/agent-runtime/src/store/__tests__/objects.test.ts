@@ -9,10 +9,11 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import { createHash } from 'node:crypto'
 import { signedForAws } from '../../http/aws.ts'
 import { AccessProblem, AzureObjects, FolderObjects, S3Objects, sha256, StoreError, type ObjectStore } from '../index.ts'
+import { foldersWithNames } from '../objects.ts'
 import { fitsJsonb, keepValue, loadValue } from '../values.ts'
 
 const folder = await mkdtemp(join(tmpdir(), 'nexgile-agents-objects-'))
@@ -214,6 +215,17 @@ test('a value outlives a loss of power: its name and those of the folders that w
   synced.push('before')
   await objects.put('finance/runs/r1/b', bytes('x'))
   expect(synced).toEqual(['before', run])
+})
+
+test('the folders above a value come to an end, in whatever form the system says which one it has made', () => {
+  expect(foldersWithNames('/objects/a/b', undefined, posix)).toEqual(['/objects/a/b'])
+  expect(foldersWithNames('/objects/a/b', '/objects/a', posix)).toEqual(['/objects/a/b', '/objects/a', '/objects'])
+  const [value, a, objects] = ['D:\\objects\\a\\b', 'D:\\objects\\a', 'D:\\objects']
+  // a Runtime on Windows did not start: it went up from D:\ to D:\ for ever, because the long form is never the same text
+  for (const made of ['D:\\objects\\a', '\\\\?\\D:\\objects\\a', 'D:/objects/a']) expect(foldersWithNames(value, made, win32)).toEqual([value, a, objects])
+  expect(foldersWithNames('\\\\files\\share\\a', '\\\\?\\UNC\\files\\share\\a', win32)).toEqual(['\\\\files\\share\\a', '\\\\files\\share\\'])
+  // one that is nowhere above it
+  expect(foldersWithNames(value, 'E:\\other', win32)).toEqual([value, a, objects, 'D:\\'])
 })
 
 test('a folder that cannot be written says so', async () => {

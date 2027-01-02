@@ -9,6 +9,7 @@ import { mayChooseModel } from '../model-words/model-words'
 import { nameFault } from '../old-system/model'
 import { amountOf } from './model'
 import type { WorkModelChoice } from './WorkModel'
+import { compareNames } from '../by-name'
 
 /** `product`: the pages of the project. `old`: the rules of a system that is replaced, which has a page of its own (OLD-1). */
 export type StartPurpose = 'product' | 'old'
@@ -76,7 +77,7 @@ export function missingFor({ repositories, hasSource, agent, hasMachines }: Pick
 
 /** The old systems of the project that have a page already, each once. */
 export const oldSystemsOf = ({ repositories }: Pick<RecoveryStart, 'repositories'>): Array<{ id: string; name: string }> =>
-  [...new Map(repositories.flatMap((r) => (r.oldSystem ? [[r.oldSystem.id, r.oldSystem] as const] : []))).values()].toSorted((a, b) => a.name.localeCompare(b.name))
+  [...new Map(repositories.flatMap((r) => (r.oldSystem ? [[r.oldSystem.id, r.oldSystem] as const] : []))).values()].toSorted((a, b) => compareNames(a.name, b.name))
 
 /** The repositories that count for what the person chose: one belongs to one old system at most. */
 export const codeFor = ({ repositories }: Pick<RecoveryStart, 'repositories'>, purpose: StartPurpose): RecoveryStart['repositories'] => (purpose === 'old' ? repositories.filter((r) => r.oldSystem === null) : repositories)

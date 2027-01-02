@@ -4,8 +4,9 @@
  */
 import { written } from '@nexgile/agent-spec/signs'
 import type { CompanyMapNumberOffer } from '@nexgile/platform-client'
+import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { isGone, useAnswer } from '../cloud/use-answer'
-import { formatList, formatNumber } from '../format'
+import { activeLanguage, formatList, formatNumber } from '../format'
 import { SecondaryButton } from '../pages/page-parts'
 import { useMapText } from '../studio/ontology/map-text'
 import { type NumbersClient, offerOf } from './number-ahead'
@@ -25,8 +26,6 @@ export function groupsOf(splits: CompanyMapNumberOffer['splits']): { groups: Arr
 export function SplitBy({ id, revision, orgId, client }: { id: string; revision: number; orgId: string; client: NumbersClient }) {
   const t = useMapText()
   const read = useAnswer(`${orgId} ${id} ${revision}`, async () => ({ offer: await offerOf(client, orgId, id, revision) }))
-  // whoever may not ask it reads the rest of the page as before
-  const offer = read.isOther ? null : read.value?.offer
   if (read.error !== null && !isGone(read.error)) {
     return (
       <div className="flex min-w-0 flex-col items-start gap-2 text-label-sm" data-number-splits="failed">
@@ -35,13 +34,17 @@ export function SplitBy({ id, revision, orgId, client }: { id: string; revision:
       </div>
     )
   }
+  // what stands below it is not seen before it, so nothing moves away from under a press
+  if (read.error === null && (read.value === null || read.isOther)) return <div data-answer-waits="" />
+  const offer = read.value?.offer
+  // whoever may not ask it reads the rest of the page as before
   if (!offer) return null
   const { groups, single } = groupsOf(offer.splits)
   return (
     <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-number-splits={offer.splits.length}>
       <h3 className="font-medium">{t('companyMap.card.splitBy')}</h3>
       <ul role="list" className="flex min-w-0 list-disc flex-col gap-0.5 ps-5">
-        <li dir="auto" className="wrap-anywhere" data-split-time={offer.noDays === null}>{offer.noDays ?? t('companyMap.card.splitTime')}</li>
+        <li dir="auto" className="wrap-anywhere" data-split-time={offer.noDays === null}>{offer.noDays === null ? t('companyMap.card.splitTime') : noteInWords(offer.noDays, activeLanguage(), (key, values) => t(key, values))}</li>
         {groups.map(({ table, way, fields }) => (
           <li key={table} dir="auto" className="wrap-anywhere" data-split-of={table}>
             {t(way.length > 0 ? 'companyMap.card.splitOver' : 'companyMap.card.splitOf', { table: written(table), way: formatList(way.map((one) => written(one))), fields: formatList(fields.map((one) => written(one))) })}

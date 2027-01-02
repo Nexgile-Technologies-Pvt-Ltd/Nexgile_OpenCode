@@ -71,12 +71,12 @@ test('the number and the list, the project’s switch, a source from the warning
 
   await test.step('nobody asks for sources: the home and the list have the number, the document says nothing', async () => {
     await openShown(page, team, project, home(page))
-    await expect(home(page)).toContainText('1 of 3 requirements have a source.')
+    await expect(home(page)).toContainText('1 of 3 requirements of the changes have a source.')
     await expect(home(page).locator('[data-home-sources-link]')).toHaveText('See the 2 without a source')
     await expectNoSeriousViolations(page)
     await home(page).locator('[data-home-sources-link]').click()
     await expect(page).toHaveURL(new RegExp(`${list}$`))
-    await expect(page.locator('[data-without-counts]')).toHaveText('1 of 3 requirements have a source.')
+    await expect(page.locator('[data-without-counts]')).toHaveText('1 of 3 requirements of the changes have a source.')
     await expect(missing(page)).toHaveText([/Requirement 1\s*Ask for a refund/, /Requirement 3\s*Rückzahlung prüfen/])
     await expect(page.locator('[data-without-optional]')).toContainText(en('specs.sources.without.optional'))
     expect(await inApi()).toBe('1/3 1,3')
@@ -170,7 +170,7 @@ test('the number and the list, the project’s switch, a source from the warning
     await openShown(reader, team, project, home(reader))
     await expect(home(reader)).toHaveAttribute('data-home-sources', '2/3')
     await openShown(reader, team, `${list}?document=${documentId}`, missing(reader).first())
-    await expect(reader.locator('[data-without-counts]')).toHaveText('2 of 3 requirements have a source.')
+    await expect(reader.locator('[data-without-counts]')).toHaveText('2 of 3 requirements of the changes have a source.')
     await expect(reader.locator('[data-without-one]')).toBeVisible()
   })
 

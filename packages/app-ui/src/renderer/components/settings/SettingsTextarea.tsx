@@ -102,6 +102,7 @@ export function SettingsTextarea({
           readOnly={isReadOnly}
           aria-label={label ? undefined : ariaLabel}
           aria-invalid={error || isOverLimit ? true : undefined}
+          aria-describedby={[error && `${id}-error`, isOverLimit && `${id}-too-long`].filter(Boolean).join(' ') || undefined}
           className={cn(
             'resize-y min-h-[120px]',
             maxLength && 'pb-6'
@@ -109,6 +110,7 @@ export function SettingsTextarea({
         />
         {maxLength !== undefined && (
           <div
+            id={`${id}-too-long`}
             className={cn(
               'pointer-events-none absolute bottom-2 right-3 text-label-sm tabular-nums',
               isOverLimit ? 'text-destructive' : 'text-tertiary'
@@ -119,7 +121,7 @@ export function SettingsTextarea({
         )}
       </div>
       {/* Several errors come one a line (the wrong lines of a site list) */}
-      {error && <p className="whitespace-pre-line text-label-sm text-destructive">{error}</p>}
+      {error && <p id={`${id}-error`} className="whitespace-pre-line text-label-sm text-destructive">{error}</p>}
     </div>
   )
 }

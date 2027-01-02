@@ -49,6 +49,7 @@ import { listInstallations, upsertRepositories, type InstallationRow } from '../
 import { personRepositoryAccess } from '../modules/repository-rights/person-access.ts'
 import { createPageUrl, templateHost, TemplateHostError, type TemplateHost } from '../modules/git/template-host.ts'
 import { credentialsOf, type CredentialRow } from '../modules/git/token-store.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { mayManageGit } from './authz.ts'
 import { enqueueLinkCheck } from './design-docs/jobs.ts'
@@ -62,6 +63,7 @@ import { connectRepository, type SpecsChangeActor, type SpecsContext } from './s
 import { workItemsContext } from './work-items/routes.ts'
 import { keyOf } from './work-items/records.ts'
 import { createWorkItem } from './work-items/service.ts'
+import { compareNames, nameOrder } from '../text-search/name-order.ts'
 
 export const REPOSITORY_TEMPLATES_FLAG = 'specs.repository_templates'
 
@@ -136,12 +138,12 @@ export async function repositoryNameRule(tx: OrgTx): Promise<string | null> {
 export async function listTemplates(tx: OrgTx, githubWebUrl: string, who: Who, enabled: boolean): Promise<RepositoryTemplateList> {
   const c = await connectionsOf(tx, githubWebUrl)
   const rows = await tx.named('specs.repository_templates.list')<TemplateRow>`
-    select ${COLUMNS(tx)} from repository_templates where org_id = ${tx.orgId} order by lower(full_name), id`
+    select ${COLUMNS(tx)} from repository_templates where org_id = ${tx.orgId} order by ${nameOrder(tx, tx.fragment`full_name`)}, id`
   const owners: RepositoryOwnerChoice[] = [...c.byId.values()]
     // the token of a single project reaches no other one
     .filter((i) => i.provider === 'github' || i.accountType === 'group')
     .map((i) => ({ installationId: i.id, provider: providerOf(i), host: new URL(webUrlOf(c, i)).host, owner: i.accountLogin }))
-    .sort((a, b) => a.owner.localeCompare(b.owner, 'en'))
+    .sort((a, b) => compareNames(a.owner, b.owner))
   return {
     enabled,
     items: rows.filter((r) => c.byId.has(r.installationId)).map((r) => templateJson(r, c, who)),
@@ -237,9 +239,11 @@ export async function deleteTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   await audited(tx, ctx, actor, 'deleted', row, providerOf(c.byId.get(row.installationId)!))
 }
 
-export async function saveNameRule(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, rule: string | null): Promise<string | null> {
+export async function saveNameRule(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, rule: string | null, was?: { nameRule: string | null }): Promise<string | null> {
+  await tx.named('specs.repository_templates.lock_rule')`select pg_advisory_xact_lock(hashtextextended(${`repository_name_rule:${tx.orgId}`}, 0))`
   const before = await repositoryNameRule(tx)
   if (before === rule) return rule
+  refuseOverwriting({ nameRule: before }, { nameRule: rule }, was)
   await tx.named('specs.repository_templates.save_rule')`
     insert into org_git_settings (org_id, repository_name_rule, updated_by, updated_at) values (${tx.orgId}, ${rule}, ${actor.userId}, ${new Date(ctx.now())})
     on conflict (org_id) do update set repository_name_rule = excluded.repository_name_rule, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
@@ -600,7 +604,7 @@ export function repositoryTemplateHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
-        return { nameRule: await saveNameRule(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), body.nameRule) }
+        return { nameRule: await saveNameRule(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), body.nameRule, body.was) }
       },
     },
 
@@ -659,7 +663,7 @@ export function repositoryTemplateHandlers(deps: AppDeps): Handlers<R> {
     'specs.repositoryCreations.cancel': {
       authz: ofProject,
       rateLimit: WRITES,
-      audit: { none: OWN_AUDIT },
+      audit: { none: 'gives up what specs.repository.creation_started recorded, and changes nothing at the Git host; a repository that is connected is recorded as specs.repository.created_from_template' },
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
         await lockOpen(tx, params.projectId, params.creationId)

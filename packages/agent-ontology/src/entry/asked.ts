@@ -40,7 +40,7 @@ function withSaid(now: Group, before: Group): Group {
   }
   const found = withSaidDays(now, before)
   if (before.type !== found.type || before.format !== found.format) return now
-  return { ...found, ...given({ agents_may: before.agents_may, also: now.also ?? before.also, value_words: now.value_words ?? before.value_words }) }
+  return { ...found, ...given({ agents_may: before.agents_may, tax: before.tax ?? now.tax, also: now.also ?? before.also, value_words: now.value_words ?? before.value_words }) }
 }
 
 /** Somebody has said that digits are days, and whoever reads the database again found only digits, as in a table with a few rows. */

@@ -164,11 +164,11 @@ test('whom a run waits for: the role, the stand-in once it was asked, or persons
 })
 
 test('what a run waits for when it is no person: events with their key, the time that comes first, and a worker that is not there', async () => {
-  for (const id of ['outside', 'over', 'old']) await run(id, id)
-  const step = async (runId: string, key: string, until?: Date) =>
+  for (const id of ['outside', 'over', 'old', 'again']) await run(id, id)
+  const step = async (runId: string, key: string, until?: Date, because?: string) =>
     t.store.inArea('finance', async (tx) => {
       await startStep(tx, { runId, key, step: key.split('/')[0]!, kind: 'wait', at: minute(1) })
-      await moveStep(tx, { runId, key, to: 'waiting', ...(until && { until }) })
+      await moveStep(tx, { runId, key, to: 'waiting', ...(until && { until }), ...(because !== undefined && { because }) })
     })
   const event = (runId: string, name: string, key: string, since: Date) => t.store.inArea('finance', (tx) => putEventWait(tx, { runId, step: name, event: 'invoice-paid', key, takes: null, until: minute(90), at: since }))
   /** `sleeps`: the run waits in the engine for its end. */
@@ -194,6 +194,9 @@ test('what a run waits for when it is no person: events with their key, the time
   await event('over', 'money', 'INV-1', at)
   await owner`update runs set state = 'canceled', ended_at = now() where id = 'over'`
   await step('old', 'sleep')
+  // a call that is made again, since somebody has the file open there, and another one that goes on later
+  await step('again', 'save', minute(40), 'in_use')
+  await step('again', 'post', minute(50), 'too_many_calls')
 
   const of = (id: string) => t.store.inArea('finance', (tx) => listWaitsFor(tx, [id]))
   const found = await of('outside')
@@ -202,6 +205,14 @@ test('what a run waits for when it is no person: events with their key, the time
   expect(found.slice(1, 11).map(({ id, name, key, until }) => [id, name, key, until])).toEqual(Array.from({ length: 10 }, (_, n) => [`money/0${n}`, 'invoice-paid', n === 1 || n === 2 ? null : `INV-${n}`, minute(90)]))
   expect(found.slice(11)).toEqual(['code', 'wanted'].map((id) => ({ ...nobody, about: 'worker' as const, id, name: 'shop', key: 'get-order', since: minute(4), until: null })))
   expect([await of('over'), await of('old')]).toEqual([[], []])
+  const tried = { ...nobody, runId: 'again', about: 'time', name: null, since: minute(1) }
+  expect(await of('again')).toEqual([{ ...tried, id: 'save', key: 'in_use', until: minute(40) }] as never)
+  // it works again, and waits once more for a time that the package names
+  const move = (more: Parameters<typeof moveStep>[1]) => t.store.inArea('finance', (tx) => moveStep(tx, more))
+  await move({ runId: 'again', key: 'save', to: 'running' })
+  expect(await of('again')).toEqual([{ ...tried, id: 'post', key: 'too_many_calls', until: minute(50) }] as never)
+  await move({ runId: 'again', key: 'save', to: 'waiting', until: minute(45) })
+  expect(await of('again')).toEqual([{ ...tried, id: 'save', key: null, until: minute(45) }] as never)
 
   // agents of other platforms: one that works, one whose end is known already, and one for which nobody waits
   const talk = (id: string, state: 'at_work' | 'over', isWaited: boolean) => t.store.inArea('finance', async (tx) => {
@@ -233,6 +244,27 @@ test('what a run waits for when it is no person: events with their key, the time
   // the step goes on
   await t.store.inArea('finance', (tx) => endStep(tx, { runId: 'outside', key: 'sleep/7', state: 'done', at: minute(30) }))
   expect((await of('outside'))[0]).toMatchObject({ about: 'time', id: 'sleep/0', until: minute(60) })
+})
+
+test('a run that comes back for its turn at a model says so once for each run, since it waited the first time for this answer', async () => {
+  for (const id of ['in line', 'answered', 'in line, and over']) await run(id, id)
+  const wait = (runId: string, name: string | null, opened: number, ended: number | null = null) =>
+    owner`insert into agent_engine.waits ${owner({ run_id: runId, wait_key: `${name}#${opened}`, signal_name: name, until: minute(90), opened_at: minute(opened), ...(ended !== null && { outcome: 'deadline', decided_at: minute(ended) }) })}`
+  // the answer of before is there, and for the next one it comes back the third time
+  await wait('in line', 'line:draft/model-1', 1, 2)
+  for (const [opened, ended] of [[3, 4], [4, 5], [5, null]] as const) await wait('in line', 'line:draft/model-2', opened, ended)
+  // another step, and waits that are no line: a sleep, and an answer of somebody
+  await wait('in line', 'line:check/model-1', 6)
+  await wait('in line', null, 2)
+  await wait('in line', 'outline:draft', 2)
+  await wait('answered', 'line:draft/model-1', 1, 2)
+  await wait('in line, and over', 'line:draft/model-1', 1)
+  await owner`update runs set state = 'canceled', ended_at = now() where id = 'in line, and over'`
+  expect(await t.store.inArea('finance', (tx) => listWaitsFor(tx, ['in line', 'answered', 'in line, and over']))).toEqual([
+    { runId: 'in line', about: 'model', id: 'draft/model-2', role: null, standIn: null, people: [], name: null, key: null, pages: null, since: minute(3), until: null },
+  ])
+  // nobody of another area hears of it
+  expect(await t.store.inArea('support', (tx) => listWaitsFor(tx, ['in line']))).toEqual([])
 })
 
 test('what is known of a run before its events: its release, how many there are, what was deleted, and its own runs', async () => {
@@ -272,6 +304,9 @@ test('names of people and of access keys, and nothing for those that are gone', 
   await t.store.inArea('finance', (tx) => addAccessKey(tx, { id: 'key-1', name: 'Mailbox', hash: 'h', start: 'nxr_', role: 'operator', by: 'p1', at, endsAt: minute(1) }))
   expect(await t.store.inArea('finance', (tx) => namesOfIds(tx, { people: ['p1', 'gone'], keys: ['key-1', 'gone'] }))).toEqual({ people: { p1: 'Name of p1' }, keys: { 'key-1': 'Mailbox' } })
   expect(await t.store.inArea('finance', (tx) => namesOfIds(tx, {}))).toEqual({ people: {}, keys: {} })
+  // an address can ask for anybody, and no object has a name of its own for these
+  const { people } = await t.store.inArea('finance', (tx) => namesOfIds(tx, { people: ['p1', 'constructor', '__proto__'] }))
+  expect(['p1', 'constructor', '__proto__'].map((id) => people[id] ?? null)).toEqual([expect.any(String), null, null])
 })
 
 test('among 100,000 runs, a page of the list and each search come from an index, in under 100 milliseconds', async () => {

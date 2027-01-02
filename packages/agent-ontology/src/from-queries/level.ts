@@ -3,6 +3,7 @@
  * is a value of a row, a group, or a number over many rows, and only the last one can become a number of the map.
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
+import { isCurrency } from '@nexgile/agent-spec/names'
 import type { WrittenDay } from '@nexgile/agent-spec/schema'
 import { functionsIn, isSum } from '../from-models/formula.ts'
 import { Notes, type Columns, type Found, type Names } from '../from-models/scope.ts'
@@ -77,11 +78,6 @@ const yes = all()
 const keyOf = ({ table, field }: ColumnName): string => JSON.stringify([table, field])
 const isNumberKind = (kind: ColumnKind | undefined): boolean => kind === 'decimal' || kind === 'integer' || kind === undefined
 
-/** `waerk`, `FCURR`, `currency_code` and `CurrencyIsoCode`. */
-export function isCurrency(name: string): boolean {
-  const words = name.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase().split(/[^\p{L}]+/u)
-  return words.some((word) => /^(?:[ft]?curr(?:ency|encies)?|cur|ccy|cury|waer[ks]?|waehrung|währung|whg|devise|moneda|valuta)$/.test(word))
-}
 function partsAnd(sql: Sql | null): Sql[] { return sql === null ? [] : sql.is === 'logic' && sql.op === 'and' ? [...partsAnd(sql.left), ...partsAnd(sql.right)] : [sql] }
 
 /** The same text for two expressions that mean the same columns in the same way. */

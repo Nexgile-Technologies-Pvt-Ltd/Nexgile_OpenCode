@@ -34,7 +34,8 @@
  *
  * Logs (`[cloud-account]`) name the address, steps and HTTP statuses, never a token.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { dirname, join } from 'node:path'
 import type { StoredCredential } from '@nexgile/shared/credentials'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
@@ -288,7 +289,7 @@ export class NexgileCloudAccount {
       return
     }
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, JSON.stringify(next, null, 2), { mode: 0o600 })
+    saveFileSync(path, JSON.stringify(next, null, 2), 0o600)
   }
 
   status(): CloudAccountStatus {

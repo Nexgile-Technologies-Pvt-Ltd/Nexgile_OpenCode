@@ -1,4 +1,4 @@
-/** What is in an archive, or attached to an email, and the text of each file in it (FIL-3). This runs only in the process of `child.ts`. */
+/** What is in an archive, or attached to an email or a PDF, and the text of each file in it (FIL-3). This runs only in the process of `child.ts`. */
 import type { Cutting } from '@nexgile/agent-spec/documents'
 import { ArchiveRefused, type ArchiveRefusal } from '@nexgile/file-readers/archive'
 import type { FileBytes } from '@nexgile/file-readers/bytes'
@@ -23,17 +23,19 @@ export interface Listed extends Pick<FileInside, 'name' | 'at'> {
   pages: number
   why: WhyNotOpened | 'too_many' | null
 }
-/** `refused`: nothing of it is read. */
-export type FilesInside = { refused: ArchiveRefusal | 'damaged' } | { files: Listed[] }
+/** `refused`: nothing of it is read. `pages`: of a PDF with files. */
+export type FilesInside = { refused: ArchiveRefusal | 'damaged' } | { files: Listed[]; pages?: number }
 
-export async function listInside(bytes: FileBytes, type: string): Promise<FilesInside> {
+/** `mostMs`: so long the pages of a PDF are looked at for files. */
+export async function listInside(bytes: FileBytes, type: string, mostMs?: number): Promise<FilesInside> {
   const papers = new Map<string, { form: Paper['form']; pages: number }>()
   try {
-    const files = await insideOf(bytes, type).list(async ({ at, type: kind }, content) => {
+    const files = await insideOf(bytes, type, mostMs).list(async ({ at, type: kind }, content) => {
       const form = kind === TYPES.pdf ? 'pdf' : PICTURE_TYPES.includes(plainType(kind)) ? 'picture' : null
       if (form !== null) papers.set(at.join('.'), { form, pages: form === 'pdf' ? await pagesOfPdf(content) : pagesOfPicture(content) })
     })
     return {
+      ...(type === TYPES.pdf && { pages: await pagesOfPdf(bytes) }),
       files: files.map(({ name, at, type: kind, why }, index): Listed => {
         const paper = papers.get(at.join('.'))
         const reader = why === null ? readerTypeOf({ type: kind, name }) : null

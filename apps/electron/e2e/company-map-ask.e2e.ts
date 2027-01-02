@@ -191,7 +191,7 @@ test('what an answer over two sources rests on: a few missing rows below the num
   test.setTimeout(300_000)
   const at = '2027-01-01T08:00:00.000Z'
   const sides = { kind: 'lost', of: 'Invoice', in: 'ERP', partner: 'Customer', partnerIn: 'Support', keys: 1 } as const
-  const over = (more: Parameters<typeof aNumber>[0]) => aNumber({ value: '62454', checkedNumber: null, points: null, check: { state: 'none', statement: null, value: null, how: null, because: null }, from: [{ source: 'Support', about: 'Account', rows: 400, at }, { source: 'ERP', about: 'Invoice', rows: 401, at, isAddedUp: true }], ...more })
+  const over = (more: Parameters<typeof aNumber>[0]) => aNumber({ value: '62454', checkedNumber: undefined, points: null, check: { state: 'none', statement: null, value: null, how: null, because: null }, from: [{ source: 'Support', about: 'Account', rows: 400, at }, { source: 'ERP', about: 'Invoice', rows: 401, at, isAddedUp: true }], ...more })
   cloud.cloud.replies.push(
     { when: /a few/, reply: { answer: over({ missing: [{ ...sides, rows: 1_201, without: 1, level: 'below' }] }) } },
     { when: /many/, reply: { answer: over({ missing: [{ ...sides, rows: 1_260, without: 60, level: 'beside' }] }) } },

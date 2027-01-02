@@ -19,7 +19,7 @@ import { tableToCsv, tableXlsxBytes, type ExportColumn } from '../markdown/table
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
 import { DataAnswerEntryContext } from './actions'
 import { AnswerChart, type AnswerMark } from './AnswerChart'
-import { changeOf, checkOf, countedOnce, isSafe, numberInWords, olderInWords, otherOf, priceInWords, sizeInWords, unitBeside } from './answer-format'
+import { changeOf, checkOf, countedOnce, isSafe, notTakenInWords, numberInWords, olderInWords, otherOf, priceInWords, sizeInWords, unitBeside, withNames } from './answer-format'
 import { Missing, WhereFrom } from './WhereFrom'
 
 /** The look of the buttons of the card. The first thing to do is `strong`. */
@@ -47,9 +47,10 @@ const CHECKS = { same: 'bg-success-tint text-success', differs: 'bg-info-tint te
 /** Longer ones are closed at first. */
 const OPEN_LINES = 12
 
-export function DataAnswerCard({ card, actions, said, marks, beside: below, hasTitle = false, isStatementClosed = false, className }: DataAnswerCardProps) {
+export function DataAnswerCard({ card: asKept, actions, said, marks, beside: below, hasTitle = false, isStatementClosed = false, className }: DataAnswerCardProps) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? i18n.language
+  const card = React.useMemo(() => withNames(asKept, language), [asKept, language])
   const { kind, value, unit, check, points, why } = card
   const isReadable = React.useContext(DataAnswerEntryContext) !== null
   // what an entry says stands behind its name, where somebody can press on it
@@ -57,7 +58,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
   const row = card.look?.row ?? 'all'
   const change = changeOf(card, language)
   const [checked, other] = [checkOf(check, language), otherOf(card, language)]
-  const beside = unitBeside(unit)
+  const beside = unitBeside(unit, language)
   // rows without a name are numbers of nobody knows what: an approved one is called what the company calls it
   const approved = card.counted?.find((one) => one.kind === 'number' && one.id === card.checkedNumber)?.title
   const ofRows = approved === undefined ? beside : beside === null || approved.toLowerCase().includes(beside.toLowerCase()) ? approved : `${approved} (${beside})`
@@ -104,7 +105,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
         <WhereFrom card={card} />
         {card.statement !== null && <Statement statement={card.statement} check={check} isClosed={isStatementClosed || card.counted !== undefined} isOfMap={card.across !== undefined} />}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden" data-print-hide="">
             {actions}
             {kind !== 'nothing' && <AsFile card={card} />}
           </div>
@@ -123,11 +124,11 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
 const inWords = (titles: readonly string[], language: string): string => new Intl.ListFormat(language, { type: 'conjunction' }).format(titles)
 
 /** The company has approved numbers for this question, and the agent took none of them. */
-function NotTaken({ notTaken: { numbers, why } }: { notTaken: NonNullable<AnswerCard['notTaken']> }) {
+function NotTaken({ notTaken }: { notTaken: NonNullable<AnswerCard['notTaken']> }) {
   const { t, i18n } = useTranslation()
   return (
-    <div className="rounded-md bg-info-tint px-3 py-2 text-label wrap-anywhere" data-answer-not-taken={numbers.map(({ id }) => id).join(' ')}>
-      {t('dataAnswer.notTaken', { count: numbers.length, titles: inWords(numbers.map(({ title }) => title), i18n.resolvedLanguage ?? i18n.language) })}{why !== null && ` ${t('dataAnswer.notTakenWhy', { why })}`}
+    <div className="rounded-md bg-info-tint px-3 py-2 text-label wrap-anywhere" data-answer-not-taken={notTaken.numbers.map(({ id }) => id).join(' ')}>
+      {notTakenInWords(notTaken, i18n.resolvedLanguage ?? i18n.language, (key, values) => t(key, values))}
     </div>
   )
 }
@@ -171,7 +172,7 @@ function Statement({ statement, check, isClosed, isOfMap }: { statement: string;
   const { t } = useTranslation()
   const [isOpen, setOpen] = React.useState(!isClosed && statement.split('\n').length <= OPEN_LINES)
   return (
-    <details open={isOpen} onToggle={({ currentTarget }) => setOpen(currentTarget.open)} className="group/statement min-w-0" data-answer-statement="">
+    <details open={isOpen} onToggle={({ currentTarget }) => setOpen(currentTarget.open)} className="group/statement min-w-0" data-answer-statement="" data-print-hide={isOpen ? undefined : ''}>
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-label font-medium focus-visible:outline-2 focus-visible:outline-focus-ring [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden className="size-3.5 transition-transform group-open/statement:rotate-90 motion-reduce:transition-none" />{t(isOfMap ? 'dataAnswer.question' : 'dataAnswer.statement')}
       </summary>

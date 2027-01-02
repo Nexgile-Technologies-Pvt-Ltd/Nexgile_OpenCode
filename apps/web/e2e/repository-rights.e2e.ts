@@ -387,7 +387,8 @@ test('somebody alone in their own space is not asked which repositories they may
   const chooses = (by: 'list' | 'person') => mia.call('git.settings.update', { params: { orgId: space.id }, body: { repositories: { by } } })
   await setFlag(FLAG, '--allow-org', space.slug)
   try {
-    await chooses('list')
+    // the platform reads its switches every few seconds
+    await expect(() => chooses('list')).toPass({ timeout: 40_000 })
     await page.goto(`/o/${space.slug}/settings/git`)
     await expect(page.locator('[data-person-access-switch]')).toBeVisible()
     await expect(card(page)).toHaveCount(0)

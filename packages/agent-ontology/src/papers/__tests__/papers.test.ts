@@ -137,6 +137,18 @@ describe('where a sentence belongs', () => {
     const { groups } = groupsOf(all, ENTRIES, new Map([[0, 'number/turnover'], [1, 'number/turnover'], [2, 'thing/customer']]))
     expect(groups.map(({ entry: to, of }) => [to, of])).toEqual([['number/active-customers', [0]], ['number/turnover', [1]], ['thing/customer', [2]]])
   })
+  test('the sentence about a sort of customers does not stand at the table of all customers, in any writing', () => {
+    for (const [table, sort, sentence] of [['Customer', 'Sleeping customer', 'A sleeping customer has no order for 90 days.'], ['고객', '휴면 고객', '휴면 고객은 90일 이상 주문이 없는 고객입니다.'], ['顧客', '休眠顧客', '休眠顧客とは、90日以上注文のない顧客のことです。']] as const) {
+      const objects = [entry('object/customer', table, { tables: ['KNA1'] })]
+      const placed = (meaning: Meaning) => groupsOf([{ paper: 0, meaning }], objects, new Map([[0, 'object/customer']])).groups.map(({ entry: to, word }) => [to, word])
+      expect(placed(says(sort, sentence))).toEqual([[null, sort]])
+      // what says something about the table, and its own name, stay there
+      expect(placed(says(table, sentence))).toEqual([['object/customer', table]])
+      expect(placed(says(sort, sentence, { about: 'table', tables: ['KNA1'] }))).toEqual([['object/customer', sort]])
+      // a model that means the table by another name is believed
+      expect(placed(says('KNA1', 'KNA1 has everybody who ever bought something.', { tables: ['KNA1'] }))).toEqual([['object/customer', 'KNA1']])
+    }
+  })
   test('with a thousand entries only those that could be meant are shown', () => {
     const many = [...ENTRIES, ...Array.from({ length: 1_000 }, (_, index) => entry(`object/table-${index}`, `Table number ${index}`))]
     const more = [...many, ...Array.from({ length: 400 }, (_, index) => entry(`number/count-${index}`, `Count of sort ${index}`))]

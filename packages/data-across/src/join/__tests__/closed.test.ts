@@ -151,6 +151,38 @@ describe('rows that come as a source gives them', () => {
     await expect(shared.ask({ tables: [{ ...column('number'), rows: hangs }], statements: [{ sql: 'select 1', limit: 1 }] }, { signal: AbortSignal.timeout(300) })).rejects.toThrow()
     expect(performance.now() - from).toBeLessThan(3_000)
   })
+  // as the parts of a question over sources that know no SQL: a process of the same kind works them out
+  test('many questions at once whose rows come from questions of the same kind: none waits for another for ever', async () => {
+    for (const atOnce of [2, 3, undefined]) {
+      const one = closed({ ...(atOnce && { atOnce }) })
+      async function* workedOut(from: number): AsyncGenerator<Row[]> {
+        yield rowsOf(await ask([column('number', String(from), '1')], 'select sum(x) from t', one))
+      }
+      const asked = Array.from({ length: 12 }, (_, at) => one.ask({ tables: [{ ...column('number'), rows: workedOut(at) }, { ...column('number'), name: 'u', rows: workedOut(100 + at) }], statements: [{ sql: 'select (select sum(x) from t) + (select sum(x) from u)', limit: 1 }] }, { signal: AbortSignal.timeout(20_000) }))
+      await Bun.sleep(0)
+      expect(one.now().waiting).toBeGreaterThan(0)
+      expect((await Promise.all(asked)).flatMap(rowsOf).flat()).toEqual(Array.from({ length: 12 }, (_, at) => String(102 + 2 * at)))
+      expect(one.now()).toMatchObject({ atWork: 0, waiting: 0 })
+    }
+  }, 70_000)
+  test('whoever stops waiting for the source of another gives no place away', async () => {
+    const one = closed({ atOnce: 3 })
+    const { promise: come, resolve } = Promise.withResolvers<void>()
+    async function* late(): AsyncGenerator<Row[]> {
+      await come
+      yield [['1']]
+    }
+    const waits = (signal?: AbortSignal) => one.ask({ tables: [{ ...column('number'), rows: late() }], statements: [{ sql: 'select sum(x) from t', limit: 1 }] }, signal && { signal })
+    const first = waits()
+    await expect(waits(AbortSignal.timeout(50))).rejects.toThrow()
+    const third = waits()
+    expect(one.now()).toMatchObject({ atWork: 1, waiting: 1 })
+    // the places that are left are for rows that are here
+    expect((await Promise.all([1, 2, 3].map((value) => ask([column('number', String(value))], 'select sum(x) from t', one)))).flatMap(rowsOf).flat()).toEqual(['1', '2', '3'])
+    resolve()
+    expect((await Promise.all([first, third])).flatMap(rowsOf).flat()).toEqual(['1', '1'])
+    expect(one.now()).toMatchObject({ atWork: 0, waiting: 0 })
+  })
   test('more rows than it may, counted as they come', async () => {
     let given = 0
     async function* many(): AsyncGenerator<Row[]> {

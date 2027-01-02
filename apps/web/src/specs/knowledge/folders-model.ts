@@ -8,6 +8,7 @@
  * page only offers what can work.
  */
 import { KNOWLEDGE_FOLDER_MAX_DEPTH, knowledgeFolderNameProblem, type KnowledgeFolder } from '@nexgile/platform-client'
+import { compareNames } from '../by-name'
 
 /** One row of the tree as it shows: the folder, its level (1 at the top) and its place among its siblings. */
 export interface FolderRow {
@@ -19,7 +20,7 @@ export interface FolderRow {
   expanded: boolean
 }
 
-const byName = (a: KnowledgeFolder, b: KnowledgeFolder) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+const byName = (a: KnowledgeFolder, b: KnowledgeFolder) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /** The folders right under `parentId` (null: the top), by name. A folder whose parent is not in the list counts as a top one. */
 export function childrenOf(folders: readonly KnowledgeFolder[], parentId: string | null): KnowledgeFolder[] {

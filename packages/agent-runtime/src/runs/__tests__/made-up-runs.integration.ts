@@ -57,10 +57,10 @@ async function play(seeds: readonly number[], meanwhile: () => Promise<void> = a
   const names = new Map<string, { name: string; outside: ReturnType<typeof outsideOf> }>()
   const of = (runId: string) => names.get(runId)!
   w.outside.gateway = { act: (call, signal) => of(call.scope.runId).outside.gateway.act(call, signal) }
-  w.outside.models = { highestCost: (request) => of(request.runId!).outside.models.highestCost(request), call: (request, ...args) => of(request.runId!).outside.models.call(request, ...args) }
+  w.outside.models = { highestCost: (request) => of(request.runId!).outside.models.highestCost(request), call: (request, signal, watch) => of(request.runId!).outside.models.call(request, signal, watch) }
   w.outside.functions = (call, signal) => of(call.scope.runId).outside.functions(call, signal)
   const modelsOf = ({ runId }: ModelRequest) => of(runId!).outside.models
-  w.outside.models = { highestCost: (request) => modelsOf(request).highestCost(request), call: (request, ...rest) => modelsOf(request).call(request, ...rest) }
+  w.outside.models = { highestCost: (request) => modelsOf(request).highestCost(request), call: (request, signal, watch) => modelsOf(request).call(request, signal, watch) }
   // a box knows of no run, and these scripts get its id in their input
   await w.services.code!.turn('finance', true, 'For the tests.', { kind: 'person', id: 'hugo' })
   w.outside.bases = basesOfRuns(runId => of(runId).outside.bases)

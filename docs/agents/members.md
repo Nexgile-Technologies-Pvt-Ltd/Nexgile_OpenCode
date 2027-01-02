@@ -58,6 +58,8 @@ While it is off:
 - "What each person used this month" under **Usage and plan** ([budgets](../cloud/budgets.md#what-a-person-used)) lists nobody. What stands beside a budget of one person stays, because the budget counts it.
 - **Nothing more is written down**, and the days that were are deleted at once. When you switch it on again, they begin on that day: the first ones stand in the list within ten minutes.
 
+[What the program shows of single people](single-people.md) has the same for everything else in Studio and in the Runtime, for a talk with a works council.
+
 There is no time of day, no click, no address and no device in any of it, and nothing about what somebody does in another organisation. Who [asks for their data](../privacy/data-inventory.md) gets their own days with it.
 
 ## For programs

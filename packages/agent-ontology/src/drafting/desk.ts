@@ -436,7 +436,9 @@ Rules:
     // the keys of a thing are those of its leading part, and each link to it goes there
     const thing = pool.thingWith(to.ref)
     if (thing?.parts.some((part) => pool.refIn(part) === from.ref && part.table.primaryKey?.join() === columns.join())) return no(`${placeOf(from.table)} and ${placeOf(to.table)} are the same things already, and the thing says how their numbers meet.`)
-    const goal = thing ? { ...thing.parts[0]!, source: pool.sources.get(pool.connectionOf(thing.parts[0]!.source))! } : { source: right, table: to.table, key }
+    // a table that only one system has gets one key for all others too, and one way of writing it: that of the first link to it
+    const first = pool.linksAcross.find((link) => pool.refIn(link.to) === to.ref && link.to.columns.join() === key.join())
+    const goal = thing ? { ...thing.parts[0]!, source: pool.sources.get(pool.connectionOf(thing.parts[0]!.source))! } : { source: right, table: to.table, key, ...(first && { rule: first.to.rule }) }
     if (goal.source === left) return no(`${placeOf(to.table)} belongs to the same things as ${placeOf(goal.table)} in the source of your column. Try the link to that table.`)
     if (pool.linksAcross.some((link) => pool.refIn(link.from) === from.ref && link.from.columns.join() === columns.join())) return no('This column has its link already.')
     const link = await linkAcross({ source: left, table: from.table }, columns, goal)

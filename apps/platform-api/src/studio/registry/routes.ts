@@ -8,6 +8,7 @@ import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { slugForFile } from '../../modules/orgs/file-name.ts'
 import { runExportFileName } from '../../testing/run-csv.ts'
 import { actorOf } from '../projects/routes.ts'
 import { requireInProjects } from '../rights.ts'
@@ -55,14 +56,14 @@ export function studioRegistryHandlers(deps: AppDeps): Handlers<typeof STUDIO_RE
       authz: { ...VIEW, transaction: 'authz-only' }, rateLimit: FILES, audit: { none: 'studio.registry.exported is recorded with the number of agents in the file' },
       async handle(ctx, { params, query: { separator, ...query } }) {
         const by = actorOf(ctx)
-        const { rows, fields, isWhole } = await deps.db.withOrg(params.orgId, async (tx) => {
+        const { rows, fields, isWhole, slug } = await deps.db.withOrg(params.orgId, async (tx) => {
           const chosen = await allThatFit(tx, query, deps.now())
           await record(env, tx, by, 'studio.registry.exported', registryOf(tx), { agents: chosen.rows.length })
-          return chosen
+          return { ...chosen, slug: await slugForFile(tx) }
         }, { userId: by.userId, name: 'studio.registry.csv' })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: registryCsv(rows, fields, { separator, timeZone: query.timeZone }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`agents ${new Date(deps.now()).toISOString().slice(0, 10)}${isWhole ? '' : ' not all'}`) }
+        return { body: registryCsv(rows, fields, { separator, timeZone: query.timeZone }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`${slug} agents ${new Date(deps.now()).toISOString().slice(0, 10)}${isWhole ? '' : ' not all'}`) }
       },
     },
     'studio.registry.agent': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => agentPage(orgScope(ctx).tx, params.projectId, params.agent, deps.now()) },

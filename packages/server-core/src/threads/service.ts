@@ -1327,9 +1327,9 @@ export class ThreadsService {
   }
 
   /** The places that a thread which goes on by itself shares with the others of its project; null: the chat is no thread's. */
-  placesOf(workspaceId: string, sessionId: string): { of: string; isFree(): boolean } | null {
+  placesOf(workspaceId: string, sessionId: string): { of: string; id: string; look(): (id: string) => boolean } | null {
     const chat = this.threadOfSession(workspaceId, sessionId)
-    return chat ? { of: `${workspaceId}/${chat.slug}`, isFree: () => this.runner.hasPlaceFor(workspaceId, chat.slug, chat.thread.id) } : null
+    return chat ? { of: `${workspaceId}/${chat.slug}`, id: chat.thread.id, look: () => this.runner.placesIn(workspaceId, chat.slug) } : null
   }
 
   /**

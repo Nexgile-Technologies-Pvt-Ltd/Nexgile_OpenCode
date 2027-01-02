@@ -1,6 +1,7 @@
 /** How the numbers of an answer are written, and a value beside the limit that it is held against (USE-6). */
 import { describe, expect, test } from 'bun:test'
-import { checkOf, exactInWords, heldInWords, numberInWords, otherOf, countedOnce, lineName } from '../answer-words.ts'
+import type { AnswerCard } from '../answer.ts'
+import { checkOf, exactInWords, heldInWords, numberInWords, otherOf, countedOnce, lineName, namesOfLine, unitBeside, withNames } from '../answer-words.ts'
 
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -36,6 +37,25 @@ describe('a value beside its limit', () => {
 test('a line whose value is empty in the source has a name', () => {
   expect(['East', '', ' '].map((label) => lineName(label, (key) => key))).toEqual(['East', 'dataAnswer.emptyLine', 'dataAnswer.emptyLine'])
 })
+test('days of the week and months are called what people call them, in the language of whoever reads, and the card that is kept has the number', () => {
+  const card = (of: 'weekday' | 'month_of_year' | 'quarter_of_year' | undefined, labels: string[], more: object = {}) => ({ period: null, change: null, points: { ...(of && { of }), labels, series: [{ name: '', values: labels.map(() => '1') }], isCut: false }, ...more })
+  const names = (...given: Parameters<typeof card>) => withNames(card(...given), 'en').points.labels
+  expect(names('weekday', ['1', '6', '7', '0', '8', '', 'x'])).toEqual(['Monday', 'Saturday', 'Sunday', '0', '8', '', 'x'])
+  expect(names('month_of_year', ['1', '2', '12', '13'])).toEqual(['January', 'February', 'December', '13'])
+  expect(names('quarter_of_year', ['1', '4', '5'])).toEqual(['Q1', 'Q4', '5'])
+  expect(names(undefined, ['1', '2'])).toEqual(['1', '2'])
+  expect([withNames(card('weekday', ['1']), 'de').points.labels, withNames(card('month_of_year', ['3']), 'ja').points.labels]).toEqual([['Montag'], ['3月']])
+  const kept = card('weekday', ['5', '1'], { period: '1', change: { percent: 5, value: '9', label: '5' } })
+  const before = structuredClone(kept)
+  const shown = withNames(kept, 'en')
+  expect(shown).toMatchObject({ period: 'Monday', change: { label: 'Friday', value: '9' } })
+  expect([kept, shown.points.of, withNames(shown, 'de')]).toEqual([before, undefined, shown])
+  const both: Pick<AnswerCard, 'points'> = { points: { seriesOf: 'weekday', labels: ['1'], series: [{ name: '2', values: ['1'] }], isCut: false } }
+  expect(withNames(both, 'en').points).toEqual({ labels: ['1'], series: [{ name: 'Tuesday', values: ['1'] }], isCut: false })
+  expect(withNames({ points: null }, 'en')).toEqual({ points: null })
+  expect(namesOfLine('1', 'weekday')).toEqual(expect.arrayContaining(['1', 'Monday', 'Mon', 'Montag', 'lundi']))
+  expect(namesOfLine('1', undefined)).toEqual(['1'])
+})
 test('a word that is called like the number or the thing beside it is named once, unless it is new', () => {
   const [number, thing, word, other] = [{ kind: 'number', title: 'Turnover' }, { kind: 'thing', title: 'Customer' }, { kind: 'word', title: ' turnover' }, { kind: 'word', title: 'Region' }]
   expect(countedOnce([number, thing, word, other])).toEqual([number, thing, other])
@@ -43,6 +63,14 @@ test('a word that is called like the number or the thing beside it is named once
   expect(countedOnce([word, other])).toHaveLength(2)
 })
 
+test('days, hours and minutes, which a program writes in English, are in the language of whoever reads', () => {
+  const beside = (language: string) => ['days', 'hours', 'minutes', 'Days', '円', 'EUR', '%', null].map((unit) => unitBeside(unit, language))
+  // what a person wrote stays as it is, and a currency and a percent stand at the number itself
+  expect(beside('en')).toEqual(['days', 'hours', 'minutes', 'Days', '円', null, null, null])
+  expect(beside('de')).toEqual(['Tage', 'Stunden', 'Minuten', 'Days', '円', null, null, null])
+  expect(beside('ja').slice(0, 3)).toEqual(['日', '時間', '分'])
+  expect(beside('pt-BR').slice(0, 3)).toEqual(['dias', 'horas', 'minutos'])
+})
 describe('the second way of counting', () => {
   const check = (state: 'same' | 'differs' | 'none', value: string | null, sources?: string[]) => ({ state, statement: null, value, how: null, because: null, ...(sources && { sources }) })
   test('says in which other system the same was counted', () => {

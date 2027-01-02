@@ -162,6 +162,8 @@ In an area with a [list of models](models.md#models-in-their-order) for a role, 
 
 A model can pass as the first one of a role and step in later, when somebody changes the order. Then its part counts, and nothing has to run again. The other way round it does not: what passed as a stand-in for one role says nothing about the whole package.
 
+Each part names the model of the settings and the version that its maker said (`version`). So a report that was made with a short name counts for the exact name of that version too: when an area takes the [name that stays](models.md#which-names-move-on), nothing has to run again. When another version answers behind the short name now, the report says nothing about it, and the page “Models” asks for the tests again. What is active goes on working.
+
 ## Easy requests at a cheaper model
 
 When a role has [levels](models.md#easy-requests-go-to-a-cheaper-model), the tests run once more with them, also while they are switched off. The report keeps these runs under `levels`: the models and their values, `sure_from`, how many steps each model did, and the same cases with their results, cost and time. They say nothing about the release itself: it is judged by the runs with its own models alone, so a smaller model that is wrong holds up no release.

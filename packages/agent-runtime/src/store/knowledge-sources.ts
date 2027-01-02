@@ -136,10 +136,15 @@ export async function setNextReading(tx: AreaTx, id: string, { nextAt, timeZone 
   await sqlOf(tx)`update knowledge_sources set next_at = case when kind = ${WEBSITE} then ${nextAt}::timestamptz end, there_next_at = case when kind <> ${WEBSITE} then ${nextAt}::timestamptz end, time_zone = ${timeZone} where area_id = ${tx.area} and id = ${id}::uuid`
 }
 
-/** The sources whose time has come, each of them held until the transaction ends. One that another program begins now is not among them. */
+/**
+ * The sources whose time has come, each of them held until the transaction ends. One that another program begins now is not among them, and neither is one whose
+ * base somebody changes now: who changes a base holds it before its sources, and PostgreSQL asks for the base when a source is written a second time.
+ */
 export async function takeDueSources(tx: AreaTx, now: Date, limit = 20): Promise<SourceRow[]> {
+  const isDue = partOf(tx)`s.area_id = ${tx.area} and (s.next_at <= ${now} or s.there_next_at <= ${now})`
   return all(await sqlOf(tx)<RawSource>`
-    select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and (s.next_at <= ${now} or s.there_next_at <= ${now}) order by coalesce(s.next_at, s.there_next_at) limit ${limit} for no key update skip locked`).map(toSource)
+    with free as materialized (select b.id from knowledge_bases b where b.area_id = ${tx.area} and b.id in (select s.base_id from knowledge_sources s where ${isDue}) order by b.id for key share skip locked)
+    select ${sourceColumns(tx)} from knowledge_sources s where ${isDue} and s.base_id in (select id from free) order by coalesce(s.next_at, s.there_next_at) limit ${limit} for no key update of s skip locked`).map(toSource)
 }
 
 /** Those that repeat, with the time zone in which their next time was reckoned. */

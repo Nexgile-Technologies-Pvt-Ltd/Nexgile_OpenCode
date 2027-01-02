@@ -652,6 +652,7 @@ export interface DockerRunnerProviderOptions {
 
 export class DockerRunnerProvider implements RunnerProvider {
   readonly name = 'docker'
+  readonly sharesMachine = true
   readonly runnerPlatformUrl: string
   /** Its runners (the stub, RUN-02's image) register with PLT-15's control channel. */
   readonly registers = true

@@ -59,6 +59,8 @@ export const MACHINE_LIMITS = {
   poolPeople: 500,
   /** Workspaces that a refusal names; it says how many there are in all. */
   affectedNamed: 100,
+  /** So long an administrator may let people push before a machine is emptied. */
+  emptyMinutes: 24 * 60,
 } as const
 
 export const MACHINE_CONSENTS = ['screen', 'control'] as const
@@ -157,6 +159,8 @@ export const Machine = z.strictObject({
   pausedAt: Timestamp.nullable(),
   /** An administrator stopped everything on it. Nothing starts there until the pause ends. */
   emptiedAt: Timestamp.nullable(),
+  /** When an administrator lets everything on it stop. Whoever works there was told, and it takes no new workspace meanwhile; null: nobody planned it. */
+  emptiesAt: Timestamp.nullable(),
   poolId: Id.nullable(),
 })
 export type Machine = z.infer<typeof Machine>
@@ -212,7 +216,7 @@ export type MachineList = z.infer<typeof MachineList>
 
 export const MachineWorkspace = z.strictObject({ id: Id, name: z.string().max(80), state: z.string().max(32), owner: Person })
 export const MachineAnswer = z.strictObject({ machine: Machine })
-/** `stopped`: how many workspaces were told to stop. */
+/** `stopped`: how many workspaces were told to stop; 0 where that is still to come (`machine.emptiesAt`). */
 export const MachineEmptied = z.strictObject({ machine: Machine, stopped: z.number().int().min(0) })
 export const MachineDetails = z.strictObject({
   machine: Machine,
@@ -236,7 +240,7 @@ const Accepted = z.boolean().default(false)
 export const UpdateMachineBody = z
   .strictObject({
     name: MachineName.optional(),
-    /** `false` also ends that a machine was emptied. */
+    /** `false` also ends that a machine was emptied, and calls off that it will be. */
     paused: z.boolean().optional(),
     trustedOnly: z.boolean().optional(),
     /** The pool that it belongs to; null: none. */
@@ -244,6 +248,10 @@ export const UpdateMachineBody = z
     accepted: Accepted,
   })
   .refine(({ accepted: _, ...b }) => Object.values(b).some((v) => v !== undefined), { message: 'give name, paused, trustedOnly or poolId' })
+export const EmptyMachineBody = z.strictObject({
+  /** Everything stops in so many minutes, and whoever works there is told now so that they can push. 0: at once. */
+  inMinutes: z.number().int().min(0).max(MACHINE_LIMITS.emptyMinutes).default(0),
+})
 export const RemoveMachineBody = z.strictObject({
   /** The machine's name, typed again (400 `confirm_mismatch` otherwise). */
   confirmName: z.string().min(1).max(400),
@@ -302,10 +310,11 @@ export const AffectedWorkspaces = z.object({
 export type AffectedWorkspaces = z.infer<typeof AffectedWorkspaces>
 
 /**
- * Why a place takes no new workspace now. `too_small`: no machine there is large enough, also when it is empty. `no_card`: the size needs a graphics card, and no machine
+ * Why a place takes no new workspace now. `full`: the workspaces that run there leave it no memory. `disk`: that would do, but less of the disk is free than the size
+ * may take. `too_small`: no machine there is large enough, also when it is empty. `no_card`: the size needs a graphics card, and no machine
  * there has one that is ready. `other_system`: the workspace is for another system than every machine there has (MCH-11).
  */
-export const PLACE_PROBLEMS = ['none', 'other_system', 'away', 'paused', 'full', 'too_small', 'no_card', 'not_trusted', 'clock', 'outdated', 'not_ready'] as const
+export const PLACE_PROBLEMS = ['none', 'other_system', 'away', 'paused', 'full', 'disk', 'too_small', 'no_card', 'not_trusted', 'clock', 'outdated', 'not_ready'] as const
 export type PlaceProblem = (typeof PLACE_PROBLEMS)[number]
 /** What a pool that lets workspaces wait waits for. A workspace that no machine of it can ever take is refused at once. */
 export const isWaitedFor = (problem: PlaceProblem): boolean => problem !== 'too_small' && problem !== 'no_card' && problem !== 'not_trusted' && problem !== 'other_system'
@@ -502,6 +511,7 @@ export const OWN_MACHINE_ROUTES = {
     method: 'POST',
     path: '/api/v1/orgs/:orgId/machines/:machineId/empty',
     params: MachineParams,
+    body: EmptyMachineBody.optional(),
     response: MachineEmptied,
     auth: 'session_or_token',
     scopes: WRITE,

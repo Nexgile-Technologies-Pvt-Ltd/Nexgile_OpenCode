@@ -158,7 +158,7 @@ export interface InPlaceOf {
   /** The place in `partners`. */
   of: number
   partners: Partners
-  /** The questions that its `counts` name, about its `extra` parts alone. */
+  /** The questions that its `counts` name, about its `extra` parts alone. None, where whoever asks sees only some rows there. */
   also: readonly CheckedQuestion[]
 }
 export interface PartnerSide {

@@ -190,7 +190,7 @@ async function wroteFiles({ areaId, runId, caseId }: RunScope): Promise<void> {
 }
 
 /** What a judge wrote about a call in a run, and in a round. */
-const ABOUT = { call: 'It asked for Hal Lamont', round: 'It never greets Ida Lamont' }
+const ABOUT = { call: 'It asked for Hal Lamont', round: 'It never greets Ida Lamont', recheck: 'Called Jo Lamont once more' }
 /** A judge and a person have written about a run that is over. */
 async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: string): Promise<void> {
   const { store } = w.t
@@ -211,6 +211,12 @@ async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: 
   await w.sql`insert into quality_round_judges (area_id, round_id, judge, place, asked, title, least, most, good_from) values (${areaId}, ${round}, 'judge:refunds/polite', 0, '{}', 'Polite', 1, 5, 4)`
   await w.sql`insert into quality_round_works (area_id, round_id, run_id, agent, package, version, kind, place, state, score, is_low, ended_at) values (${areaId}, ${round}, ${runId}, 'reader', 'refunds', '1.0.0', 'run', 1, 'judged', 2, true, ${at})`
   await w.sql`insert into quality_round_scores (area_id, round_id, run_id, agent, judge, title, result, least, most, good_from, reason, at) values (${areaId}, ${round}, ${runId}, 'reader', 'judge:refunds/polite', 'Polite', 2, 1, 5, 4, ${inRound}, ${at})`
+  // it waited at a stop, and somebody said how it goes on (#2215)
+  await w.sql`insert into held_runs (area_id, stop_id, run_id, release, passes, by_id, reason, asked_at, done_at) values (${areaId}, ${crypto.randomUUID()}, ${runId}, 'same', true, 'sam', 'Her letter cannot wait.', ${at}, ${at})`
+  // somebody has looked at it again and wrote what they did (#2215)
+  const recheck = crypto.randomUUID()
+  await w.sql`insert into rechecks (area_id, id, name, why, made_by, made_at, chosen, runs) values (${areaId}, ${recheck}, 'Letters of December', 'The answers named a wrong day.', 'sam', ${at}, '{}', 1)`
+  await w.sql`insert into recheck_runs (area_id, recheck_id, run_id, place, outcome, note, decided_by, decided_at) values (${areaId}, ${recheck}, ${runId}, 1, 'repaired', ${await closeWords(store.objects, { areaId, runId }, { recheck }, await readKey(), ABOUT.recheck)}, 'sam', ${at})`
   expect(await markRun({ store, keys: w.keys, clock: w.clock, releases: { load: () => Promise.resolve(null) } }, areaId, { runId, personId: 'sam', mark: { isGood: false, why } })).toBe(true)
 }
 
@@ -428,6 +434,8 @@ const TABLES: Record<string, string> = {
   quality_round_works: 'x.run_id = $run',
   quality_round_scores: 'x.run_id = $run',
   run_marks: 'x.run_id = $run',
+  held_runs: 'x.run_id = $run',
+  recheck_runs: 'x.run_id = $run',
   answers_not_right: 'x.run_id = $run',
   rule_finds: 'x.run_id = $run',
   case_tests: 'x.run_id = $run',
@@ -507,6 +515,13 @@ const NOT_PERSONAL: Record<string, string> = {
   'case_tests.made_by': 'who did something',
   'case_tests.asked_by': 'who did something',
   'case_tests.returned_by': 'who did something',
+  'held_runs.release': 'a word of ours',
+  'held_runs.by_id': 'who did something',
+  'held_runs.problem': 'a word of ours',
+  'held_runs.problem_step': 'the name of a step in the package',
+  'recheck_runs.outcome': 'a word of ours',
+  'recheck_runs.decided_by': 'who did something',
+  'recheck_runs.held_by': 'who did something',
   'case_set_runs.state': 'a word of ours',
   'case_set_runs.reason': 'a word of ours',
   'case_set_runs.says': 'a word of ours',
@@ -557,6 +572,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'run_steps.step': 'as the key',
   'run_steps.kind': 'a word of ours',
   'run_steps.state': 'a word of ours',
+  'run_steps.waits_because': 'a word of ours, such as `in_use`',
   'runs.event_digest': 'of an event, which holds encrypted bytes',
   'run_events.type': 'a word of ours',
   'run_events.actor_kind': 'a word of ours',
@@ -597,8 +613,10 @@ const NOT_PERSONAL: Record<string, string> = {
   'approvals.role': 'of the installation',
   'approvals.stand_in_role': 'of the installation',
   'approvals.state': 'a word of ours',
+  'approvals.clock': 'a word of ours',
   'approvals.rule': 'of the package',
   'approvals.effect': 'a word of ours',
+  'approvals.far_above': 'how many were asked for before, and the highest and the middle one of them: numbers alone, of other cases',
   'approvals.amount': 'how much was decided, for the record of the decision',
   'approvals.currency': 'as the amount',
   'approvals.not_by': 'employees who may not decide',
@@ -611,6 +629,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'questions.role': 'of the installation',
   'questions.stand_in_role': 'of the installation',
   'questions.same_as': 'a digest of the versions of two documents and the names of fields, and of nothing that the case says',
+  'questions.clock': 'a word of ours',
   'questions.state': 'a word of ours',
   'questions.asked_by': 'who did something',
   'questions.to_people': 'employees who were asked',
@@ -661,8 +680,9 @@ const NOT_PERSONAL: Record<string, string> = {
   'run_webhooks.*': 'the address of the program that wants to hear of the run',
   'webhook_calls.*': 'which event a program was told of, and what its server answered: a number or a word of ours',
 }
-/** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests. */
-const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'class_marks.mark', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
+/** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests.
+ * The note of a recheck is encrypted, and no plain word is read there: "is found where somebody said it" looks for a real one. */
+const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'class_marks.mark', 'recheck_runs.note', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
 /** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
 const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 
@@ -826,9 +846,10 @@ describe('the personal data of a case', () => {
     await look('Ed Lamont')
     await look('Hal Lamont')
     await look('Ida Lamont')
+    await look('Jo Lamont')
     // the first case has the same words about its call and in its round
     const its = found.filter(({ caseId }) => caseId === run.caseId)
-    expect(its.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'mark', name: 'sam' }]], [run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]]])
+    expect(its.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'mark', name: 'sam' }]], [run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'recheck', name: 'sam' }]]])
     lines.length = 0
     await exportCase(options, run, (line) => void lines.push(line))
     expect(lines.map((line) => JSON.parse(line) as { kind: string }).filter(({ kind }) => kind === 'opinion')).toEqual([
@@ -836,6 +857,7 @@ describe('the personal data of a case', () => {
       { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'judge', agent: 'reader', judge: 'judge:polite', title: 'Polite', result: 2, most: 5, about: 'call', text: ABOUT.call, at: w.clock.now().toISOString() },
       { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'judge', agent: 'reader', judge: 'judge:refunds/polite', title: 'Polite', result: 2, most: 5, round: expect.any(String), text: ABOUT.round, at: w.clock.now().toISOString() },
       { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'person', personId: 'sam', isGood: false, text: 'Ed Lamont called again', at: w.clock.now().toISOString() },
+      { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'recheck', personId: 'sam', recheck: expect.any(String), outcome: 'repaired', text: ABOUT.recheck, at: expect.any(String) },
     ] as never)
 
     // and what somebody has taken out of it for a test: a name can stand there alone, because a person typed it
@@ -1068,7 +1090,7 @@ describe('the time that records stay', () => {
     const rows = await rowsOf(old)
     // of an event, only that it came: its message and its id are gone, and the line itself goes after 30 days (cleaning.ts)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_classes', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_classes', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'recheck_runs', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
     const { agent_memory_entries: remembered, agent_memory_proposals: waiting, ...others } = rows
     expect([remembered, waiting]).toEqual([[expect.any(String)], [expect.any(String)]])

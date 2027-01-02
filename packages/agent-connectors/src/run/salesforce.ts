@@ -21,7 +21,7 @@ import { type FieldType, noKind, type RecordField, type RecordKind, writtenField
 import { base64Of, fits, MOST_OF_A_FILE, wholeOf } from './files.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
-import { ANY, asked, changed, changes, deleted, formsOf, idOf, isSeen, KINDS, type Kind, like, made, moment, NAME, news, objectOf, question, quoted, read, rowsOf, seenOf, since } from './salesforce/records.ts'
+import { ANY, asked, changed, changes, deleted, formsOf, idOf, isSeen, KINDS, type Kind, leftOf, like, made, merges, moment, NAME, news, objectOf, question, quoted, read, rowsOf, seenOf, since } from './salesforce/records.ts'
 import * as campaigns from './salesforce/campaigns.ts'
 import * as emails from './salesforce/emails.ts'
 import * as leads from './salesforce/leads.ts'
@@ -209,7 +209,7 @@ export const RUN: Readonly<Record<string, AppFunction>> = {
   ...reports.RUN, ...campaigns.RUN, ...emails.RUN, ...offers.RUN, ...leads.RUN, ...owners.RUN, ...ask.RUN, ...search.RUN, ...work.RUN,
   ...each('read-', read), ...each('changed-', changed), ...each('deleted-', ({ object, one }) => deleted(object, one)), 'deleted-task': deleted('Task', 'task'),
   'read-case-messages': readMessages, 'answer-case': answerCase, answered, noted: commented(false), 'commented-publicly': commented(true),
-  'read-file': readFile, 'add-file': addFile, 'list-forms': forms, 'list-objects': objects,
+  'read-file': readFile, 'add-file': addFile, 'list-forms': forms, 'list-objects': objects, 'merged-into': leftOf, 'records-merged': merges,
 }
 
 export const SHOW: Readonly<Record<string, Show>> = { ...emails.SHOW, ...leads.SHOW, ...owners.SHOW }

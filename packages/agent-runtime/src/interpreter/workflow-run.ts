@@ -10,6 +10,7 @@
  * goes back and does a step once more, that is a step of its own: `book/back-1`. So is one that was done because of a failure, when a person
  * lets the failed step go again and it fails once more.
  */
+import { type AiWords, aiWordsIn, holdsAiText } from '@nexgile/agent-spec/ai-words'
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, type RunPerson, writeInto } from '@nexgile/agent-spec/expr'
 import { type AskStep, type DataSchema, type RememberStep, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
@@ -23,6 +24,7 @@ import { keptInAnswer } from '../files/in-answer.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import type { KeptPlace } from '../kept-values/index.ts'
 import { type AskedWords, askedWords } from '../people/asked-words.ts'
+import { timesOfAnswer } from '../work-time/index.ts'
 import { isDown } from '../store/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type CheckedWorkflow, hasStop, type Part } from './checked.ts'
@@ -864,17 +866,18 @@ export class WorkflowRun {
   }
 
   /** The email and the people outside of a question, as they are when it is asked. `page`: the question itself, for whoever has no words of their own. */
-  asking(step: AskStep, frame: Frame, page: string): Read<(deadline: Date) => AskedWords> {
+  asking(step: AskStep, frame: Frame, page: string): Read<(askedAt: Date) => AskedWords> {
     if (!step.mail) return { value: () => ({}), rests: [] }
     const { pkg, workflow } = this.checked
-    const filled = (deadline: Date) =>
-      askedWords({ asks: step, at: (path) => this.checked.partOf('template', step, path)!.checked, values: this.values(frame), deadline, timeZone: workflow.time_zone, page, from: pkg.manifest.title })
+    const times = timesOfAnswer(this.services.questions, this.scope.areaId, step.clock)
+    const filled = (askedAt: Date) =>
+      askedWords({ asks: step, at: (path) => this.checked.partOf('template', step, path)!.checked, values: this.values(frame), askedAt, times, timeZone: workflow.time_zone, page, from: pkg.manifest.title })
     // what is wrong with a value is wrong at every hour
     const now = filled(this.services.clock.now())
     if (!now.ok) return { problem: notReadable([now.path], now.problem) }
     return {
-      value: (deadline) => {
-        const later = filled(deadline)
+      value: (askedAt) => {
+        const later = filled(askedAt)
         if (!later.ok) throw notReadable([later.path], later.problem)
         return later.words
       },
@@ -888,6 +891,22 @@ export class WorkflowRun {
     const result = evaluateValue(part.checked, this.values(frame))
     if (!result.ok) return { problem: notReadable([field, ...result.problem.path], result.problem) }
     return { value: (into ? writeInto(result.value, into) : result.value) as JsonObject, rests: this.restsOf(part, frame) }
+  }
+
+  /**
+   * Whether words of a model stand in this value of the step, so that what goes out with it says so (docs/agents/written-by-ai.md). `field`: one of a
+   * `with` alone. A text that nobody can read yet is none: the step fails at it anyway.
+   */
+  holdsAiText(step: Step, frame: Frame, form: 'value' | 'expression', field: string, name?: string): boolean {
+    const part = this.checked.partOf(form, step, field)
+    if (!part) return false
+    this.aiWords ??= aiWordsIn(this.checked.workflow, this.checked.pkg.workflows, (input) => (input === undefined ? this.wordsAbove.length > 0 : this.wordsAbove.includes(input)))
+    const checked = name === undefined || !('kind' in part.checked) || part.checked.kind !== 'object' ? part.checked : part.checked.fields.find(([one]) => one === name)?.[1]
+    return checked !== undefined && holdsAiText(checked, this.values(frame), (text) => this.aiWords!.expression(step, text))
+  }
+  private aiWords: AiWords | null = null
+  private get wordsAbove(): readonly string[] {
+    return this.start.rests?.words ?? []
   }
 
   /** One value of a step that is no `with`, such as the new value of what is kept. Null: nothing is there. */

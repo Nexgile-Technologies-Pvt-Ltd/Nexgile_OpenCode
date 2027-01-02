@@ -11,12 +11,12 @@ import { OpenPage, PageGuard } from './shell/OpenPage.tsx'
 import { PART_OFF } from './shell/part-off.ts'
 import { areaPath, pathAtWork } from './state/address.ts'
 import { useAnswer, useConnection, useConsole, usePlace, useTexts } from './state/console.tsx'
-import { leaveWithOthers } from './state/sign-out.ts'
+import { leaveWithOthers, onlyFor } from './state/sign-out.ts'
 import { ButtonLink } from './ui/Button.tsx'
 import { ErrorNotice } from './ui/ErrorNotice.tsx'
 import { PagesForTests } from './ui/ForTests.tsx'
 import { Link } from './ui/Link.tsx'
-import { Page, Waiting } from './ui/Page.tsx'
+import { Page, Waiting, WhosePages } from './ui/Page.tsx'
 import { MAKER, PRODUCT } from './ui/product.ts'
 import { VoiceBox } from './ui/Voice.tsx'
 
@@ -33,7 +33,7 @@ const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import(
 const OTHER_ROLE = { path: 'other-role', load: async () => (await withLateTexts(import('./shell/OtherRole.tsx'), 'otherRole')).OtherRole }
 const SIGNED_IN_AGAIN = { path: 'signed-in-again', load: async () => (await withLateTexts(import('./shell/SignedInAgain.tsx'), 'shell.signedInAgain')).SignedInAgain }
 const NO_ROLE = { path: 'no-role', load: async () => (await withLateTexts(import('./memory/pages/NoRole.tsx'), 'memories')).NoRole }
-const CHOOSE_AREA = { path: 'choose-area', load: async () => (await withLateTexts(import('./shell/ChooseArea.tsx'), 'shell.areas')).ChooseArea }
+const CHOOSE_AREA = { path: 'choose-area', load: async () => (await withLateTexts(import('./shell/ChooseArea.tsx'), 'elsewhere', 'shell.areas')).ChooseArea }
 
 export function ConsoleApp() {
   return (
@@ -63,7 +63,11 @@ function ForWhomever() {
   const first = useRef<string>()
   /** The areas whose pages for employees this window has shown. */
   const shown = useRef(new Set<string>()).current
-  first.current ??= me.data?.id
+  if (first.current === undefined && me.data) {
+    first.current = me.data.id
+    onlyFor(me.data.id)
+    address.isFor(me.data.id)
+  }
   // Another person signed in in another tab: nothing that the first one saw or wrote stays in this one
   const isOther = me.data !== undefined && me.data.id !== first.current
   useEffect(() => {
@@ -188,7 +192,9 @@ function ForPerson({ me }: { me: Me }) {
   else content = other && area ? <OpenPage key={`${area.id} ${other.path} other`} page={OTHER_ROLE} area={area} me={me} wanted={other} /> : <NoSuchPage />
   return (
     <Frame me={me} area={area} page={page?.path ?? ''}>
-      <PagesForTests value={area?.isForTests === true}><PageGuard>{content}</PageGuard></PagesForTests>
+      <WhosePages value={area && areas.length > 1 ? `${area.name} · ${PRODUCT}` : PRODUCT}>
+        <PagesForTests value={area?.isForTests === true}><PageGuard>{content}</PageGuard></PagesForTests>
+      </WhosePages>
     </Frame>
   )
 }

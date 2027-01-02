@@ -352,7 +352,7 @@ function WhichTables({ store, snapshot, busy, connectHref }: { store: ModelStore
   )
 }
 
-function Standing({ standing: { to, days, wrong, setTo, setDay }, client, orgId, roles, busy }: { standing: ReturnType<typeof useStanding>; client: StudioClient; orgId: string; roles: readonly string[]; busy: boolean }) {
+function Standing({ standing: { to, days, dayFields, wrong, setTo, setDay }, client, orgId, roles, busy }: { standing: ReturnType<typeof useStanding>; client: StudioClient; orgId: string; roles: readonly string[]; busy: boolean }) {
   const t = useMapText()
   const id = useId()
   return (
@@ -361,7 +361,7 @@ function Standing({ standing: { to, days, wrong, setTo, setDay }, client, orgId,
       <p className="text-label-sm text-secondary">{t('companyMap.model.standing')}</p>
       <div className="grid min-w-0 gap-x-8 gap-y-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-2"><OwnerChoice legend={t('studio.map.drafts.standing.who')} value={to} onChange={setTo} problem={wrong.owner} client={client} orgId={orgId} roles={roles} busy={busy} everyone /></div>
-        <div className="grid min-w-0 content-start gap-4 sm:grid-cols-2">
+        <div ref={dayFields} className="grid min-w-0 content-start gap-4 sm:grid-cols-2">
           {(['from', 'until'] as const).map((name) => (
             <div key={name} className="flex min-w-0 flex-col gap-1">
               <label htmlFor={`${id}-${name}`} className={LABEL}>{t(`studio.map.change.${name}`)}</label>

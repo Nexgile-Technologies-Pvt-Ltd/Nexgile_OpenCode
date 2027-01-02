@@ -549,6 +549,11 @@ export const CODES = codes({
     says: 'One word means two tables, two columns of a table, two numbers, two things, or a number and something else.',
     why: 'Whoever asks for "sales" gets one of the two, and the answer does not look wrong.',
   },
+  TWO_BUSINESS_YEARS: {
+    group: 'questions', severity: 'warning',
+    says: 'Two words of the map say different things about when the business year of the company begins, or after which year people call it.',
+    why: 'A company has one business year. With two of them no agent can say which days "this business year" are, so every question about it is refused.',
+  },
   NUMBER_WITHOUT_ANSWER: {
     group: 'questions', severity: 'warning',
     says: 'A number has no known answer.',
@@ -606,7 +611,7 @@ export const CODES = codes({
   },
   FIELD_TWO_KINDS: {
     group: 'things', severity: 'warning',
-    says: 'Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day.',
+    says: 'Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day, or one has the tax in it and the other one does not.',
     why: 'They hardly mean the same. An answer would hold two things against each other that have nothing to do with each other.',
   },
   FIELD_UNDECIDED: {
@@ -1034,6 +1039,11 @@ export const CODES = codes({
     says: 'Nothing uses a template.',
     why: 'Whoever approves the package reads every file of it, and this one for nothing.',
   },
+  GOES_ALONG: {
+    group: 'written', severity: 'warning',
+    says: 'Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, or a field of a mail merge.',
+    why: 'The program hardly shows it to whoever makes the template. Whoever gets the file sees it, or can show it with two clicks.',
+  },
   TAKEN_OUT_OF_PAGE: {
     group: 'written', severity: 'warning',
     says: 'Something in a template of HTML will not be in the file: a script, a frame, a form, or something from outside.',
@@ -1077,6 +1087,7 @@ export const EXPRESSION_CODES = {
   wrong_type: 'A value has another type than the one that receives it, or the result is not true or false.',
   wrong_value: 'A fixed value is not possible here.',
   wrong_currency: 'Amounts in two currencies are compared or added.',
+  wrong_tax: 'An amount with the tax in it and one without it are put together.',
   never_equal: 'A field is compared with a value that it never has.',
   not_allowed: 'A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it.',
   unknown_function: 'There is no function with this name.',

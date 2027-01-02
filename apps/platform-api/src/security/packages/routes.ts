@@ -10,6 +10,7 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { slugForFile } from '../../modules/orgs/file-name.ts'
 import { batchesEnv, startsOutside } from '../batches/env.ts'
 import { shownBatches } from '../batches/store.ts'
 import { mayOpenRepository, type OpenRepositories, openOf } from '../findings/access.ts'
@@ -145,14 +146,14 @@ export function packageAnswerHandlers(deps: AppDeps): Handlers<typeof PACKAGE_AN
       authz: READ, rateLimit: FILES, audit: FILE_ROWS,
       async handle(ctx, { params: { orgId }, query }) {
         const open = await openHere(ctx)
-        const ids = await inOrg(ctx, 'security.packages_exported', async (tx) => {
+        const { ids, slug } = await inOrg(ctx, 'security.packages_exported', async (tx) => {
           const places = await placesToSend(tx, open, query.marked === 'true')
           if (places.length === 0) throw new ApiError('conflict', 'No repository was read yet.', { details: { reason: 'not_read' } })
           await exported(ctx, tx, places.length)
-          return places.map(({ id }) => id)
+          return { ids: places.map(({ id }) => id), slug: await slugForFile(tx) }
         })
         asFile(ctx)
-        return { body: placesFile(deps.db, orgId, ids, new Date(deps.now())), contentType: 'application/zip', fileName: `packages-${new Date(deps.now()).toISOString().slice(0, 10)}.zip` }
+        return { body: placesFile(deps.db, orgId, ids, new Date(deps.now())), contentType: 'application/zip', fileName: `${slug}-packages-${new Date(deps.now()).toISOString().slice(0, 10)}.zip` }
       },
     },
   }

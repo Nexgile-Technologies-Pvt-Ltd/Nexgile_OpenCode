@@ -91,7 +91,8 @@ function moveFor(one: Element, bar: HTMLElement): Move | null {
   return moves.sort((a, b) => Math.abs(a.left + a.top) - Math.abs(b.left + b.top))[0] ?? null
 }
 
-function bringClear(one: Element): void {
+/** Moves the box that scrolls by as much as it takes, so that no bar that stays lies over `one`. */
+export function bringClear(one: Element): void {
   for (let bars = 0; bars < MOST_BARS; bars++) {
     const bar = barOver(one)
     const move = bar && moveFor(one, bar)

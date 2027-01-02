@@ -43,7 +43,7 @@ export const showDots = async (dots: Dots, options: ShowOptions): Promise<Shown>
 
 /** The same in its colours and no larger than so many dots on its longer side, for a program that looks at it. */
 export async function dotsOfPicture(file: Uint8Array, page: number, mostSide: number): Promise<Dots> {
-  if (isHeic(file)) return smaller(new Bun.Image(pngOfDots(await photoOfHeic(file, PICTURE_MAX_PIXELS)), { maxPixels: PICTURE_MAX_PIXELS }), mostSide)
+  if (isHeic(file)) return photoOfHeic(file, PICTURE_MAX_PIXELS, (width, height) => mostSide / Math.max(width, height))
   if (!isTiff(file)) return smaller(new Bun.Image(file, { maxPixels: PICTURE_MAX_PIXELS }), mostSide)
   const { png, higher } = await pngOfTiff(file, page)
   const open = () => new Bun.Image(png, { maxPixels: PICTURE_MAX_PIXELS })

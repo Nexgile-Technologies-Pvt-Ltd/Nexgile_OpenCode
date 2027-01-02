@@ -38,9 +38,11 @@ import { verify } from 'node:crypto'
 import type { AuditSink } from '../../audit/sink.ts'
 import { peopleWho } from '../../authz/own-roles.ts'
 import { ApiError } from '../../http/errors.ts'
+import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { hashOfCode, newPairingCode } from '../../signed-link/pairing.ts'
 import { isPublicKey, publicKeyOf } from '../../signed-link/signatures.ts'
+import { workspacePeopleWho } from '../runners/access.ts'
 import { lockOrgLimits, lockWorkspace, setDesiredState } from '../runners/store.ts'
 import { PoolAdmin } from './pool-admin.ts'
 import { poolsOf } from './pools.ts'
@@ -77,10 +79,14 @@ export const RENEWALS_A_DAY = 20
 /** The same refusal of the same machine within this time is one row of the audit log. */
 export const REFUSED_AGAIN_MS = 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
+/** The job that empties a machine when the time that its administrator gave is over (watch.ts). */
+export const MACHINES_EMPTY_JOB = 'machines.empty_due'
 
 export interface OwnMachinesDeps {
   db: Db
   auditSink: AuditSink
+  /** Whoever works on a machine is told before it is emptied. */
+  notifier: Pick<Notifier, 'notify'>
   logger: Logger
   now(): number
   /** The switch `cloud.own_machines`. */
@@ -141,6 +147,7 @@ export function machineJson(m: MachineRow, use: MachineUse, now: number): Machin
     pairedAt: m.pairedAt.toISOString(),
     pausedAt: iso(m.pausedAt),
     emptiedAt: iso(m.emptiedAt),
+    emptiesAt: iso(m.emptiesAt),
     poolId: m.poolId,
   }
 }
@@ -265,7 +272,7 @@ export class OwnMachines {
         await tx.named('machines.update')`
           update own_machines set name = ${change.name ?? m.name}, trusted_only = ${change.trustedOnly ?? m.trustedOnly}, pool_id = ${poolId},
             paused_at = case when ${paused} then coalesce(paused_at, ${at}) end, paused_by = case when ${paused} then coalesce(paused_by, ${who.userId}::uuid) end,
-            emptied_at = case when ${paused} then emptied_at end, updated_at = ${at}
+            emptied_at = case when ${paused} then emptied_at end, empties_at = case when ${paused} and paused_at is not null then empties_at end, updated_at = ${at}
           where org_id = ${tx.orgId} and id = ${machineId}`
       }
       await (fields.includes('pool') ? this.pools.concerning(tx, who, change.accepted ?? false, write) : write())
@@ -286,28 +293,84 @@ export class OwnMachines {
   /**
    * Everything that runs on it stops, and nothing starts there until the pause ends: for an update of the computer, or before it is removed. What is written stays
    * on its disk. A second time is the same as once, and also stops what an administrator let start since.
+   *
+   * `inMinutes`: not before so long, so that whoever works there can push. They are told when it ends, and the machine takes no new workspace meanwhile; the job
+   * `machines.empty_due` does it then. Ending the pause calls it off, another time takes its place, and with nothing running there is nobody to wait for.
    */
-  async empty(tx: OrgTx, who: Asker, machineId: string): Promise<{ machine: Machine; stopped: number }> {
-    const runningHere = () => tx.named('machines.empty_workspaces')<{ id: string; state: WorkspaceState }>`
-      select id, state from workspaces where org_id = ${tx.orgId} and own_machine_id = ${machineId} and desired_state = 'running' and state <> 'deleted' order by id`
+  async empty(tx: OrgTx, who: Asker, machineId: string, inMinutes = 0): Promise<{ machine: Machine; stopped: number }> {
     // Before the limits, in the order of every start: one that starts at this moment would else wait for this, and this for it
-    for (const { id } of await runningHere()) await lockWorkspace(tx, id)
+    if (inMinutes === 0) await this.lockRunning(tx, machineId)
     await lockOrgLimits(tx)
     const m = await machineOf(tx, machineId)
     if (!m) throw new ApiError('not_found')
+    if (inMinutes > 0 && m.emptiedAt === null) {
+      const running = await this.runningOn(tx, machineId)
+      if (running.length > 0) {
+        await this.emptyLater(tx, who, m, running, inMinutes)
+        return { machine: await this.one(tx, machineId), stopped: 0 }
+      }
+    }
+    const stopped = await this.stopAll(tx, m, who)
+    return { machine: await this.one(tx, machineId), stopped }
+  }
+
+  /** The time that an administrator gave is over. Called off meanwhile, or done by another copy of this service: nothing. */
+  async emptyDue(tx: OrgTx, machineId: string): Promise<number | null> {
+    await this.lockRunning(tx, machineId)
+    await lockOrgLimits(tx)
+    const m = await machineOf(tx, machineId)
+    if (!m?.emptiesAt || m.emptiesAt.getTime() > this.deps.now()) return null
+    return this.stopAll(tx, m, null)
+  }
+
+  private runningOn(tx: OrgTx, machineId: string) {
+    return tx.named('machines.empty_workspaces')<{ id: string; name: string; kind: MachineKind; state: WorkspaceState }>`
+      select id, name, kind, state from workspaces where org_id = ${tx.orgId} and own_machine_id = ${machineId} and desired_state = 'running' and state <> 'deleted' order by id`
+  }
+
+  private async lockRunning(tx: OrgTx, machineId: string): Promise<void> {
+    for (const { id } of await this.runningOn(tx, machineId)) await lockWorkspace(tx, id)
+  }
+
+  /** `by`: null for what was planned. */
+  private async stopAll(tx: OrgTx, m: MachineRow, by: Asker | null): Promise<number> {
     const at = new Date(this.deps.now())
     await tx.named('machines.empty')`
-      update own_machines set paused_at = coalesce(paused_at, ${at}), paused_by = coalesce(paused_by, ${who.userId}::uuid), emptied_at = coalesce(emptied_at, ${at}), updated_at = ${at}
-      where org_id = ${tx.orgId} and id = ${machineId}`
-    const running = await runningHere()
+      update own_machines set paused_at = coalesce(paused_at, ${at}), paused_by = coalesce(paused_by, ${by?.userId ?? null}::uuid), emptied_at = coalesce(emptied_at, ${at}), empties_at = null, updated_at = ${at}
+      where org_id = ${tx.orgId} and id = ${m.id}`
+    const actor = by ? actorOf(by) : { orgId: tx.orgId, actor: { type: 'system', id: MACHINES_EMPTY_JOB } as const }
+    const running = await this.runningOn(tx, m.id)
     for (const ws of running) {
       await lockWorkspace(tx, ws.id)
       await setDesiredState(tx, ws.id, 'stopped', 'machine_emptied')
-      await this.deps.auditSink.record({ ...actorOf(who), action: 'workspace.stopped', target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { reason: 'machine_emptied', from_state: ws.state } }, tx)
+      await this.deps.auditSink.record({ ...actor, action: 'workspace.stopped', target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { reason: 'machine_emptied', from_state: ws.state } }, tx)
       await this.deps.reconcile(tx, ws.id)
     }
-    if (m.emptiedAt === null || running.length > 0) await this.deps.auditSink.record({ ...actorOf(who), action: 'machine.emptied', target: { type: 'machine', id: machineId }, outcome: 'success', details: { workspaces: running.length } }, tx)
-    return { machine: await this.one(tx, machineId), stopped: running.length }
+    if (m.emptiedAt === null || running.length > 0) await this.deps.auditSink.record({ ...actor, action: 'machine.emptied', target: { type: 'machine', id: m.id }, outcome: 'success', details: { workspaces: running.length } }, tx)
+    return running.length
+  }
+
+  private async emptyLater(tx: OrgTx, who: Asker, m: MachineRow, running: ReadonlyArray<{ id: string; name: string; kind: MachineKind }>, minutes: number): Promise<void> {
+    const at = this.deps.now()
+    const endsAt = new Date(at + minutes * 60_000)
+    await tx.named('machines.empty_later')`
+      update own_machines set paused_at = coalesce(paused_at, ${new Date(at)}), paused_by = coalesce(paused_by, ${who.userId}::uuid), empties_at = ${endsAt}, updated_at = ${new Date(at)}
+      where org_id = ${tx.orgId} and id = ${m.id}`
+    await this.deps.auditSink.record({ ...actorOf(who), action: 'machine.empty_planned', target: { type: 'machine', id: m.id }, outcome: 'success', details: { workspaces: running.length, minutes } }, tx)
+    for (const ws of running) {
+      // that of an agent holds only copies of what is in Git: nobody has to push
+      if (isAgentWorkspace(ws.kind)) continue
+      await this.deps.notifier.notify(tx, {
+        type: 'workspace.machine_ending',
+        orgId: tx.orgId,
+        recipients: await workspacePeopleWho(tx, ws.id, 'cowork.files.change'),
+        payload: { workspaceId: ws.id, workspaceName: ws.name.slice(0, 200), endsAt: endsAt.toISOString() },
+        actorId: who.userId,
+        dedupeKey: `workspace.machine_ending:${ws.id}:${endsAt.toISOString()}`,
+        // another time takes the place of the one before
+        outdates: { types: ['workspace.machine_ending'], field: 'workspaceId', value: ws.id },
+      })
+    }
   }
 
   /**

@@ -31,6 +31,7 @@ import { ChecksStopped, ChecksUnavailable } from '../checks/runner.ts'
 import { contractWork } from '../contracts/runner.ts'
 import { shaOf } from '../contracts/texts.ts'
 import { commentChunk, contractChunks, documentChunks, feedbackChunk, openPointChunk, testCaseChunk, workItemChunk, type SearchChunk } from './chunking.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export type SearchObjectType = 'document' | 'comment' | 'work_item' | 'test_case' | 'open_point' | 'feedback'
 
@@ -337,7 +338,7 @@ export async function indexWorkItem(tx: OrgTx, itemId: string): Promise<IndexWri
   }>`
     select w.project_id as "projectId", w.spec_id as "specId", p.key || '-' || w.number as key, w.title, w.purpose, w.acceptance,
            w.out_of_scope as "outOfScope",
-           coalesce((select array_agg(l.name order by lower(l.name)) from work_item_label_links ll
+           coalesce((select array_agg(l.name order by ${nameOrder(tx, tx.fragment`l.name`)}) from work_item_label_links ll
                      join work_item_labels l on l.org_id = ll.org_id and l.id = ll.label_id
                      where ll.org_id = w.org_id and ll.item_id = w.id), '{}') as labels
     from work_items w
@@ -401,5 +402,13 @@ export async function indexSpec(tx: OrgTx, specId: string, contracts?: Contracts
   let out = await indexEach(docs.map((d) => d.id), (id) => indexDocument(tx, id, contracts))
   for (const t of threads) out = addWrites(out, await indexThread(tx, t.id))
   for (const i of items) out = addWrites(out, await indexWorkItem(tx, i.id))
+  return out
+}
+
+/** A document that was brought back, with the discussions in it: the trigger `spec_search_forget` took them out of the index when it was deleted. */
+export async function indexRestoredDocument(tx: OrgTx, documentId: string, contracts?: ContractsRead): Promise<IndexWrite> {
+  const threads = await tx.named('specs.search.document_threads')<{ id: string }>`select id from spec_comment_threads where org_id = ${tx.orgId} and document_id = ${documentId} order by id`
+  let out = await indexDocument(tx, documentId, contracts)
+  for (const t of threads) out = addWrites(out, await indexThread(tx, t.id))
   return out
 }

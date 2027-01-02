@@ -7,7 +7,7 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
-import { backFrom, daysOfPart, linesBack, MOST_LINES_BACK, WHOLE, type AcrossNumber, type DaySplit, type FieldAt, type NumberPart, type WantedOf } from '@nexgile/agent-spec/meanings'
+import { backFrom, daysOfPart, isCycle, linesBack, MOST_LINES_BACK, WHOLE, type AcrossNumber, type DaySplit, type FieldAt, type NumberPart, type WantedOf } from '@nexgile/agent-spec/meanings'
 import { by, exactOf, minus, plus, times, type Exact } from '../questions/exact.ts'
 import { callsFor, NoNumber, ofOwnRows, questionFor, type Ask, type PartCall, type PartLine, type PartQuestion } from './ask.ts'
 import { noRateFor, Rates, type Unchanged } from './rates.ts'
@@ -116,7 +116,8 @@ async function beginnings(numbers: readonly AcrossNumber[], wanted: readonly Wan
     for (const line of lines) {
       const word = split === null ? null : line.keys[splits.length]
       if (split !== null && (word === null || word === undefined)) continue
-      const end = split === null ? null : lastOf(word!, split)
+      // all Mondays together have no last day of their own
+      const end = split === null || isCycle(split) ? null : lastOf(word!, split)
       const isBefore = ({ first, spans }: (typeof rows)[number]): boolean => [end, spans?.map(({ to }) => to).sort().at(-1) ?? null].some((last) => last !== null && last < first)
       if (rows.some(isBefore)) line.values[index] = { value: null, why: 'not_begun' }
     }

@@ -523,6 +523,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       }
       if (event.type === 'action.refused') return say('bad', sentence(read ? 'runs.story.readRefused' : 'runs.story.actionRefused', values), ...more)
       if (event.type === 'action.unknown') return say('bad', sentence(read ? 'runs.story.readUnknown' : 'runs.story.actionUnknown', values), ...more)
+      // a colleague has it open over there. The system changed nothing, and the run tries it again by itself
+      if (event.problem.code === 'in_use') return say('waiting', sentence(read ? 'runs.story.readInUse' : 'runs.story.actionInUse', values), ...more)
       // the system has answered, and what the run waits for is not over there: nothing has failed, and it asks again
       if (read && event.problem.code === 'still_at_work') return say('waiting', sentence('runs.story.readStillAtWork', values), ...more)
       if (!read && actor.kind === 'person' && isSeen(event.requestKey)) return say('bad', sentence('runs.story.actionFailedSeen', { who: words.person(actor.id), tool: values.tool }), ...more, fact('runs.fact.seen', event.saw))
@@ -614,9 +616,14 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const isNone = event.decision === 'approved' && event.class === null
       return say(event.decision === 'rejected' ? 'bad' : 'plain', sentence(`runs.story.${event.file === null ? 'case' : 'file'}ClassDecided.${isNone ? 'approvedNone' : event.decision}`, values), fact('runs.fact.reason', event.note))
     }
-    case 'run.stopped':
-      return say(event.form === 'pause' ? 'waiting' : 'bad', sentence(event.form === 'pause' ? 'runs.story.runPaused' : 'runs.story.runEnded', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
+    case 'run.stopped': {
+      const values = { who: words.person(event.person), until: event.v === 1 ? '' : words.times.moment(event.until) }
+      const paused = event.v === 1 ? 'runs.story.runPaused' : event.planned ? 'runs.story.runPausedAsPlanned' : 'runs.story.runPausedUntil'
+      return say(event.form === 'pause' ? 'waiting' : 'bad', sentence(event.form === 'pause' ? paused : 'runs.story.runEnded', values), fact('runs.fact.reason', event.reason))
+    }
     case 'run.continued':
+      // its time was over, or the agent goes on without what is paused
+      if (event.person === 'system') return say('plain', sentence('runs.story.runContinuedByItself'))
       return say('plain', sentence('runs.story.runContinued', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
     case 'run.finished': {
       const output = fact('runs.fact.output', event.output)

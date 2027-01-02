@@ -61,7 +61,7 @@ refusals:
     disallowed_name: not_possible
     malformed_path: not_possible
     team_folder: not_possible
-    locked: not_possible
+    locked: in_use
     restricted_content: not_possible
     email_unverified: not_possible
     insufficient_plan: not_possible

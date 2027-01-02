@@ -47,7 +47,7 @@ describe('the card with the sets', () => {
   test('each set has its switch, how many rules it has and how many wait for an answer', () => {
     const shown = card(on({}, 'gdpr'))
     expect(plain(row(shown, 'gdpr'))).toEndWith('GDPR 9 rules, 3 need your answer')
-    expect(plain(row(shown, 'eu-ai-act'))).toMatch(/EU AI Act 12 rules, \d need your answer$/)
+    expect(plain(row(shown, 'eu-ai-act'))).toMatch(/EU AI Act 14 rules, \d need your answer$/)
     expect(plain(row(shown, 'hipaa'))).toEndWith('HIPAA 11 rules, 3 need your answer')
     expect(plain(row(shown, 'fair'))).toContain('Fair treatment Compares groups of people in tests')
     expect(shown.match(/role="switch"/g)).toHaveLength(LAW_SET_IDS.length)

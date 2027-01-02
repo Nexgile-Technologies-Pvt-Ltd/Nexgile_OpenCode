@@ -59,7 +59,7 @@ const IN_OWN_WORDS = 'health.ready'
 const WITHOUT_IT = ['a2a.agents', 'a2a.keys', 'api.describe', 'events.take_of_connection', 'file_links.open', 'grpc.file', 'health.live', 'my_connections.complete', 'my_connections.page', 'notices.drive', 'notices.sharepoint', 'oauth_client.document', 'other_agents.called', 'sign_in.begin', 'sign_in.complete', 'visitors.window']
 
 /** These only give something out, and write first who got it, take a code that holds once, or make the file: without that nobody gets it. */
-const WRITES_FIRST = ['kept.get', 'knowledge_facts.whole_file', 'memory.get', 'memory_entries.find', 'memory_entries.get', 'memory_entries.list', 'my_channel_links.page', 'person_requests.copy', 'quality_rounds.file', 'recovery.get']
+const WRITES_FIRST = ['kept.get', 'knowledge_facts.whole_file', 'memory.get', 'memory_entries.find', 'memory_entries.get', 'memory_entries.list', 'my_channel_links.page', 'person_requests.copy', 'quality_rounds.file', 'rechecks.file', 'recovery.get']
 
 const request = async (id: string) => {
   const { caller, roles } = await callerOf(id)
@@ -126,7 +126,8 @@ describe.each(Array.from({ length: PARTS }, (_, part) => [part + 1, part] as con
       // what the others of these routes have done meanwhile can be in the way of this one
       const first = await ask(route, requests[at]!)
       const after = first.status === status ? first : await ask(route, await request(id))
-      const says = /cannot reach its database now/.test(JSON.stringify(away.body))
+      // the second one: it waited for a connection behind others that waited for the database
+      const says = /cannot reach its database now|or its database does not answer/.test(JSON.stringify(away.body))
       found[id] = { away: away.status, again: away.headers.get('retry-after'), says, after: after.status }
       right[id] = WITHOUT_IT.includes(id) ? { away: status, again: null, says: false, after: status } : id === IN_OWN_WORDS ? { away: 503, again: null, says: false, after: status } : { away: 503, again: '5', says: true, after: status }
     }
@@ -153,10 +154,11 @@ describe.each(Array.from({ length: PARTS }, (_, part) => [part + 1, part] as con
       const after = first.status === status ? first : await ask(some[at]!, await request(id))
       const refused = { status: 503, reason: 'no_changes', again: '5' }
       const said = answer === null ? ((await brokeOff(from, id)) && refused) : answer!.status === 503 ? { status: 503, reason: answer!.body.error.reason ?? answer!.body.error.data?.reason, again: answer!.headers.get('retry-after') } : { status: answer!.status }
-      found[id] = { said, after: after.status }
+      // why it did not work afterwards, for whoever reads the failure
+      found[id] = { id, said, after: after.status, ...(after.status !== status && { why: after.body }) }
       // what reads answers as always. Of the others some have nothing to change here, or find a mistake before that
       const canAnswer = WRITES_FIRST.includes(id) ? false : method === 'GET' || answer?.status === status
-      right[id] = { said: canAnswer ? { status } : refused, after: status }
+      right[id] = { id, said: canAnswer ? { status } : refused, after: status }
     }
     expect(found).toEqual(right)
   }, 120_000)

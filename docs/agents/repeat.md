@@ -12,6 +12,7 @@ It is there when the settings name `flows` in [`features`](runtime.md#new-parts-
 | The step that failed, once more, in the same run | [Let it go again](engine.md#for-the-operator). The run goes on from there |
 | The run again from a step, also one that went well, or with other values, or with the release of today | Repeat it. The old run stays as it is, and both name each other |
 | That a run which failed is tried again by itself, after a pause | [Say it for its start](tries.md) |
+| Many runs of a time in which the agent was wrong | [Look at them again](rechecks.md), several people together, and repeat those that need it |
 | All of it, as if it had come in new | Start a new run with the same input ([starts](starts.md)). It is other work, with other bookings |
 
 ## In the Console
@@ -33,6 +34,9 @@ Every step that ended in the old run and does not come after the chosen one, als
 [observations](observations.md) and the time at which the first run began, and does none of them again. The record of the new run begins with who
 repeated it, from where and why (`run.repeated`), and names the steps that it took over (`steps.taken`). The record of the old one gets
 `run.repeated` too.
+
+A program that named [an address](programs.md#an-address-in-the-start-of-a-run) when it started the old run is called for the new one too, and `firstRun` says which
+run it had started. So it hears that a case which had failed went well after all.
 
 - **In a loop**, the chosen round is done again and the rounds before it are taken over. Items of a list that ran beside it and ended are
   taken over too.

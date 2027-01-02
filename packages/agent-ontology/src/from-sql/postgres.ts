@@ -78,6 +78,9 @@ const HIDING_ROWS = (wanted: string): string => `
   where (t.relforcerowsecurity or not pg_has_role(r.role, t.relowner, 'USAGE'))
     and (not exists (select ${POLICY} and p.polpermissive and pg_get_expr(p.polqual, p.polrelid) = 'true') or exists (select ${POLICY} and not p.polpermissive and pg_get_expr(p.polqual, p.polrelid) <> 'true'))`
 
+const WANTED = `from jsonb_to_recordset($1::text::jsonb) as w(schema text, name text) join pg_namespace n on n.nspname = w.schema join pg_class c on c.relnamespace = n.oid and c.relname = w.name and c.relkind in ('r', 'p', 'v', 'm', 'f')`
+const chosenIn = (wanted: readonly TableName[]): string[] => [JSON.stringify(wanted.map(({ schema, name }) => ({ schema, name })))]
+
 export function postgresReader(connection: SqlConnection, name: string): DatabaseReader {
   /** Rows that the database believes a table has, to know from which ones a sample is needed. */
   const believed = new Map<string, { rows: number | null; view: boolean }>()
@@ -159,9 +162,15 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
       return names.map((_, at) => found.get(at) ?? null)
     },
 
+    // it has no masks of its own
+    async hides(wanted) {
+      const rows = await connection.query(`select n.nspname::text as schema, c.relname::text as name from (${HIDING_ROWS(WANTED)}) h join pg_class c on c.oid::text = h.id join pg_namespace n on n.oid = c.relnamespace`, chosenIn(wanted))
+      const ruled = new Set(rows.map((row) => tableKey({ schema: String(row.schema), name: String(row.name) })))
+      return wanted.map((one) => ({ someRows: ruled.has(tableKey(one)), masked: [] }))
+    },
+
     async describe(wanted) {
-      const chosen = [JSON.stringify(wanted.map(({ schema, name: one }) => ({ schema, name: one })))]
-      const WANTED = `from jsonb_to_recordset($1::text::jsonb) as w(schema text, name text) join pg_namespace n on n.nspname = w.schema join pg_class c on c.relnamespace = n.oid and c.relname = w.name and c.relkind in ('r', 'p', 'v', 'm', 'f')`
+      const chosen = chosenIn(wanted)
       const heads = await connection.query(`select c.oid::text as id, n.nspname::text as schema, c.relname::text as name, c.relkind::text as kind, ${ROWS_BELIEVED} as rows, ${READABLE} as readable, obj_description(c.oid, 'pg_class') as comment ${WANTED}`, chosen)
       const ruled = new Set((await connection.query(HIDING_ROWS(WANTED), chosen)).map((row) => String(row.id)))
       // A type can be a domain, which is another type with a check. Two steps down are enough for every one that people make.

@@ -70,7 +70,7 @@ export function RepositoryLine({ repositories }: { repositories: readonly Platfo
 /** A job that reads or compares, or one that failed. `failed`: what to say then. */
 export function AtWork({ state, atWork, failed }: { state: PlatformState; atWork: string; failed: string }) {
   return (
-    <div role="status" className="empty:hidden" data-platform-state={state}>
+    <div role="status" data-press-result="" className="empty:hidden" data-platform-state={state}>
       {isAtWork(state) && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm">{atWork}</p>}
       {state === 'failed' && <Notice tone="error">{failed}</Notice>}
     </div>

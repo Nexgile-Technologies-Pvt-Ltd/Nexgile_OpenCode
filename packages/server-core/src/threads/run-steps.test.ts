@@ -527,16 +527,20 @@ describe('time, money and what the platform hears', () => {
     await agent.read()
     await agent.report('plan')
     await agent.edit('src/basket.ts', 'a\n')
-    const early = told.length
-    await Bun.sleep(2_100)
-    expect(told.length).toBeGreaterThan(early)
-    expect(told.length).toBeLessThanOrEqual(3)
-    expect(told.at(-1)).toMatchObject({ plan: '1. Keep it for a week' })
-    expect(told.at(-1)!.steps.map(s => s.state)).toEqual(['done', 'running', 'waits', 'waits'])
+    // on a slow computer one more message can come between two steps, so each is looked for and none is expected at a place
+    const withPlan = () => told.filter(one => 'plan' in one)
+    const until = async (is: () => boolean) => { for (let tries = 0; tries < 80 && !is(); tries++) await Bun.sleep(50) }
+    const from = told.length
+    const began = performance.now()
+    await until(() => withPlan().length > 0)
+    expect(withPlan()).toHaveLength(1)
+    expect(withPlan()[0]).toMatchObject({ plan: '1. Keep it for a week' })
+    expect(withPlan()[0]!.steps.map(s => s.state)).toEqual(['done', 'running', 'waits', 'waits'])
     await agent.report('build')
-    await Bun.sleep(2_100)
+    await until(() => told.at(-1)!.steps[1]!.state === 'done')
     expect(told.at(-1)!.steps.map(s => s.state)).toEqual(['done', 'done', 'running', 'waits'])
-    expect(told.at(-1)).not.toHaveProperty('plan')
+    expect(withPlan()).toHaveLength(1)
+    expect(told.length - from).toBeLessThanOrEqual(1 + Math.ceil((performance.now() - began) / 2_000))
   })
 
   it('a repository that has a link where the documents go is not written through, and the run starts without them', async () => {

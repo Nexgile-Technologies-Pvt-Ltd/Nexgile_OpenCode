@@ -91,6 +91,8 @@ export const AgreeOverlapBody = z.strictObject({
   /** How it was settled: who gives way, in which order, or why both can stand. */
   how: z.string().trim().min(1).max(OVERLAP_LIMITS.howChars),
   key: z.string().regex(/^[0-9a-f]{64}$/),
+  /** What the person saw as agreed, null for nothing: 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`, when somebody else said something else since. */
+  was: z.strictObject({ how: z.string().max(10_000).nullable() }).optional(),
 })
 
 export type OverlapSpec = z.infer<typeof OverlapSpec>

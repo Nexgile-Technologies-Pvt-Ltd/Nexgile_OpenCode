@@ -50,14 +50,16 @@ describe('a message with files', () => {
     const more = await t.handIn('It came on Monday.', { name: 'note.txt' })
     const second = await t.send(first.conversation, 'And when?', { files: [more.id] })
     await t.answer(second)
-    const [before, now] = readBy()
-    expect(before).toStartWith('What is this about?\n\n[With this came: "letter.txt", "bill.pdf".]')
-    expect(before).not.toContain('The parcel was wet.')
-    // the newest first: when there is no room for all, the oldest are left out
-    expect(now).toMatch(/^And when\?\n\n[^]*"note\.txt" with this message[^]*It came on Monday\.[^]*"letter\.txt" with an earlier message[^]*The parcel was wet\.[^]*"bill\.pdf" with an earlier message[^]*INV-7/)
+    const [asked, again] = model.requests.slice(-2)
+    // the vendor has kept what it read the first time. Word for word the same, it does not cost the full price again
+    expect(again!.messages[0]).toEqual(asked!.messages[0]!)
+    expect(again!.instructions).toBe(asked!.instructions)
+    expect(readBy()[1]).toMatch(/^And when\?\n\n[^]*"note\.txt" with this message[^]*It came on Monday\./)
+    expect(readBy()[1]).not.toContain('letter.txt')
     const third = await t.send(first.conversation, 'Thanks')
     await t.answer(third)
-    expect(readBy()[2]).toMatch(/^Thanks\n\n[^]*"note\.txt" with an earlier message[^]*"letter\.txt" with an earlier message/)
+    expect(model.requests.at(-1)!.messages.slice(0, 3)).toEqual(again!.messages)
+    expect(readBy()[2]).toMatch(/^Thanks\n\n\[Sent on/)
   })
 
   test('the record names each of them, and what they say stands in no run and in no event', async () => {
@@ -80,7 +82,7 @@ describe('a message with files', () => {
     expect((await t.talks.get('finance', MIA.id, first.conversation))!.title).toBe('Complaint of May.txt')
     expect(why(await start('', { files: [] }))).toEqual(['empty'])
     await t.answer(await t.send(first.conversation, 'So?'))
-    expect(readBy()[0]).toStartWith('[With this came: "Complaint of May.txt".]')
+    expect(readBy()[0]).toMatch(/^\[The person has sent this without a word\.\]\n\n[^]*"Complaint of May\.txt" with this message[^]*Hello/)
   })
 
   test('that holds no text is named to the agent, and so is one behind the tenth', async () => {

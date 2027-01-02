@@ -96,7 +96,7 @@ export function billingHandlers(deps: AppDeps): {
     'billing.webhook': {
       // Anyone may call it: the provider's signature is checked on the raw bytes before anything is parsed.
       authz: async () => 'allow',
-      rateLimit: { key: 'global', limit: 100, windowSeconds: 1 },
+      rateLimit: { key: 'global', limit: 100, windowSeconds: 1, eachAddress: 10 },
       audit: { none: 'the billing.apply job audits what it changes; refusals write billing.webhook_rejected' },
       async handle(ctx, { params, bodyStream }) {
         // 413 past 1 MiB comes from the capped stream (PLT-01); nothing is stored then.

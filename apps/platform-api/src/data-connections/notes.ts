@@ -3,6 +3,7 @@
  * which of them fit a question. A note is what somebody of the organisation says that a table or a word means. It never changes what may be asked.
  */
 import { isSameWord, wordsOf } from '@nexgile/agent-ontology/sayings'
+import { isDense } from '@nexgile/agent-spec/writing'
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { DataNoteAbout, DataNoteState, DataTableName, OnCompanyMap } from '@nexgile/platform-client'
 import { textArray } from '../modules/directory/store.ts'
@@ -165,7 +166,7 @@ export function fits({ schema, table, term, also = [] }: DataNoteParts, { words,
   }
   if (tables.some((one) => one.schema === schema && one.name === table)) return true
   const parts = wordsOf(table!)
-  return parts.some((part) => (part.length >= 4 || parts.length === 1) && holds(words, part))
+  return parts.some((part) => (part.length >= 4 || parts.length === 1 || (isDense(part) && part.length > 1)) && holds(words, part))
 }
 
 /** More words of the whole company than these are given only to a question that has them. */

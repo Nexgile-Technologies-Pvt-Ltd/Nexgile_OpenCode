@@ -35,7 +35,7 @@ export async function enqueueAccountDeletedEmail(db: Db, request: DeletionReques
 
 const day = (at: Date, language: AppLanguageCode) => `${new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language, { dateStyle: 'long', timeZone: 'UTC' }).format(at)} (UTC)`
 
-export function renderAccountDeleted(times: { requestedAt: Date; hardDeleteAfter: Date }, publicUrl: string, language: AppLanguageCode = 'en'): RenderedEmail {
+export function renderAccountDeleted(times: { requestedAt: Date; hardDeleteAfter: Date }, { publicUrl, replyTo }: Pick<AccountEmailOptions, 'publicUrl' | 'replyTo'>, language: AppLanguageCode = 'en'): RenderedEmail {
   const params = { date: day(times.requestedAt, language), until: day(times.hardDeleteAfter, language) }
   return renderBody(
     {
@@ -48,7 +48,7 @@ export function renderAccountDeleted(times: { requestedAt: Date; hardDeleteAfter
       action: null,
       reason: { key: 'web.privacy.deletedEmail.reason' },
     },
-    { ...inLanguage(language), publicUrl, orgName: '', orgSlug: '', personal: false, detail: 'full', preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null },
+    { ...inLanguage(language), publicUrl, orgName: '', orgSlug: '', personal: false, detail: 'full', replyTo, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null },
   )
 }
 
@@ -88,7 +88,7 @@ export async function sendAccountDeletedEmail(o: AccountEmailOptions, payload: R
   )
   if ('skip' in loaded) return log('skipped', { reason: loaded.skip })
 
-  const email = renderAccountDeleted(loaded, o.publicUrl, loaded.language)
+  const email = renderAccountDeleted(loaded, o, loaded.language)
   const timeout = AbortSignal.timeout(EMAIL_SEND_TIMEOUT_MS)
   try {
     await o.provider.send(

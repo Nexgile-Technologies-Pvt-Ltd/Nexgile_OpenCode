@@ -17,7 +17,9 @@ const FIRST = Date.UTC(1900, 0, 1)
 function dayWord(day: string, as: DaySplit): string {
   const [year, month] = [Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1]
   const days = (Date.parse(`${day.slice(0, 10)}T00:00:00Z`) - FIRST) / DAY
-  return partRead(as, { year, quarter: year * 4 + Math.floor(month / 3), month: year * 12 + month, week: Math.floor(days / 7), day: days }[as])
+  const date = new Date(`${day.slice(0, 10)}T00:00:00Z`)
+  const ofAllYears = { quarter_of_year: Math.floor(month / 3) + 1, month_of_year: month + 1, weekday: date.getUTCDay() || 7, day_of_month: date.getUTCDate() }
+  return partRead(as, { year, quarter: year * 4 + Math.floor(month / 3), month: year * 12 + month, week: Math.floor(days / 7), day: days, ...ofAllYears }[as])
 }
 
 export class Memory implements Ask {

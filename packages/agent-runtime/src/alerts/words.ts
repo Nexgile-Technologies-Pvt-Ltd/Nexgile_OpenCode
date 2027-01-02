@@ -8,6 +8,7 @@ import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import type { JsonObject } from '../contracts/index.ts'
 import { dayOf, momentOf, timeOf } from '../ledger/index.ts'
 import { type SeriesWhy, WHY_NO_TRY, wordsOfTry } from '../series/index.ts'
+import { lastWords } from '../people/mail/reply.ts'
 import type { AlertMessageKind, AlertTimeRow } from '../store/index.ts'
 import { FOUND_WITHIN_MS, isOfDay } from './causes.ts'
 import { type AlertWhen, ONCE_KINDS } from './rule.ts'
@@ -96,6 +97,7 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
     case 'rule_found': return `${ruleIn(about, text('name'))} (${text('severity')}) found something ${inRunsAndTexts(number('runs'), number('notLetIn'), whose(about))}`
     case 'connection_away': return `The connection "${about.connection}" ${found.refused === true ? 'does not take our sign-in' : 'does not answer'}`
     case 'model_away': return `The model "${about.model}" of the connection "${about.connection}" ${MODEL_SAYS[text('reason')] ?? MODEL_SAYS.away}`
+    case 'model_changed': return `Another model answers behind the name "${about.model}" of the connection "${about.connection}": "${about.version}", and "${text('before')}" before`
     case 'approval_waits': return `${many(number('waiting'), 'approval')} for "${about.role}" ${number('waiting') === 1 ? 'waits' : 'wait'}, the first one for ${lasting(at.getTime() - Date.parse(text('oldest')))}`
     case 'schedule_late': return `The schedule "${found.title ?? about.schedule}" did not start its run`
     case 'queue_long': return `${many(number('runs'), 'run')} wait for their turn`
@@ -194,14 +196,15 @@ const titled = ({ kind, isWorse, title }: Said): string => `${isWorse ? '' : BEF
 /** The line above everything, such as the subject of an email. */
 export const headOf = (said: Said): string => `[${said.area.name}] ${titled(said)}`
 
-export function emailOf(said: Said, link: string): { subject: string; text: string } {
+/** `replyTo`: who reads an answer. Null: nobody. */
+export function emailOf(said: Said, link: string, replyTo: string | null): { subject: string; text: string } {
   const { lines, facts, area, alert, kind } = said
   return {
     // one line, however the names in it are written
     subject: cut(headOf(said).replaceAll(/\s+/g, ' '), 200),
     text: [
       `${titled(said)}.`, '', ...lines, '', ...[...facts, ['Area', area.name] as const, ['Alert', alert] as const].map(([name, value]) => `${name}: ${value}`), '',
-      `${kind === 'open' || kind === 'again' ? 'Look at it, and take it' : 'Look at it'}: ${link}`, '', NO_CASE,
+      `${kind === 'open' || kind === 'again' ? 'Look at it, and take it' : 'Look at it'}: ${link}`, '', NO_CASE, '', lastWords(replyTo),
     ].join('\n'),
   }
 }

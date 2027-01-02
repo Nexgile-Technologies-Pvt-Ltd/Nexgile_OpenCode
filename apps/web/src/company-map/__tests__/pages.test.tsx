@@ -1,11 +1,12 @@
 /** The tab Entries without a browser (CMP-4): what each state of an entry shows, and to whom. In the browser: apps/web/e2e/company-map.e2e.ts. */
-import { describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { COMPANY_MAP_DECISIONS, COMPANY_MAP_KINDS, type CompanyMapEntry, type CompanyMapKind } from '@nexgile/platform-client'
+import { COMPANY_MAP_DECISIONS, COMPANY_MAP_KINDS, COMPANY_MAP_OWNER_GONE, type CompanyMapEntry, type CompanyMapKind } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
+import { changeWords } from '../../studio/ontology/change-words'
 import { Decisions } from '../../studio/ontology/Decisions'
 import type { MapItem } from '../../studio/ontology/map-entry'
 import { MapFiltersBar, mayGoTogether } from '../../studio/ontology/MapList'
@@ -15,6 +16,8 @@ import { MapWords } from '../../studio/ontology/map-text'
 import { Problem } from '../../studio/ontology/parts'
 import { AreaFact } from '../AreaFact'
 import { AsFile } from '../AsFile'
+import { FileText } from '../FileText'
+import { ruleCode } from '../rule-code'
 import { Row } from '../Chips'
 import { EntryCard, wroteLast } from '../EntryCard'
 import { FiltersBar } from '../FiltersBar'
@@ -28,6 +31,8 @@ import { ChooseKind } from '../write/NewEntry'
 import { ADAM, EDDIE, madeUpMap, NOW, OLIVIA, ORG, VICTOR, type CompanyServer, type Person } from './server'
 
 setupI18n()
+// the page shows an entry when these are there (entry-code.ts)
+beforeAll(() => Promise.all([changeWords.ask(), ruleCode.ask()]))
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapWords.Provider value={COMPANY_WORDS}>{node}</MapWords.Provider></I18nextProvider>)
 const textOf = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
 /** A key instead of its words, or a value that is none. */
@@ -45,7 +50,7 @@ function page(server: CompanyServer, who: Person, entry: CompanyMapEntry) {
       calls={calls} entry={entry} was={null} refused={null} busy={false} mayDecide={who.approve || who.write} hrefOf={({ kind, id }) => `/map/${kind}/${id}`} uses={<p>Nobody</p>} keptIn={<AsFile entry={entry} />} onDecide={() => {}} onSeen={() => {}}
       card={(ref) => <EntryCard entry={entry} calls={calls} heading={ref} hrefOf={({ kind, id }) => `/map/${kind}/${id}`} area={<AreaFact area={entry.area} areas={[]} busy={false} onSay={who.write ? () => {} : null} />} />}
     >
-      {(who.write || who.approve) && <Decisions entry={entry} sending={null} calls={calls} client={platform} orgId={ORG} roles={[]} may={{ write: who.write, approve: who.approve }} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />}
+      {(who.write || who.approve) && <Decisions entry={entry} sending={null} calls={calls} client={platform} orgId={ORG} roles={[]} formOf={null} may={{ write: who.write, approve: who.approve }} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />}
     </EntryView>,
   )
 }
@@ -59,8 +64,8 @@ describe('an entry of the company map', () => {
       const text = textOf(markup)
       const name = `${kind}/${content.id}`
       expect([name, text.includes(String(content.title))]).toEqual([name, true])
-      // a word that stands for nothing else says what it means, and not the same once more as a sentence
-      const isOnlyAWord = kind === 'word' && content.stands_for === undefined
+      // a word that stands for nothing else, and is not the business year, says what it means, and not the same once more as a sentence
+      const isOnlyAWord = kind === 'word' && content.stands_for === undefined && content.business_year === undefined
       expect([name, markup.includes('data-entry-plain'), markup.includes('data-entry-description')]).toEqual([name, !isOnlyAWord, content.description !== undefined])
       expect([name, RAW.exec(text)?.[0] ?? null]).toEqual([name, null])
       // who is responsible by the words of the role, also in the list of its fields
@@ -68,6 +73,15 @@ describe('an entry of the company map', () => {
       // what somebody wrote is theirs
       const ours = textsIn(content).sort((a, b) => b.length - a.length).reduce((left, said) => left.replaceAll(said, ''), text)
       expect([name, OF_A_PROJECT.exec(ours)?.[0] ?? null]).toEqual([name, null])
+    }
+  })
+
+  test('every example can be read as a file, and it is written only when somebody opens it', async () => {
+    const server = madeUpMap()
+    for (const { kind, content } of server.rows.values()) {
+      const entry = await entryOf(server, OLIVIA, kind, content.id)
+      expect(page(server, OLIVIA, entry)).toMatch(/<details[^>]*data-entry-file=""[^>]*><summary[^>]*>[^<]+<\/summary><\/details>/)
+      expect(textOf(html(<FileText entry={entry} />))).toContain(`id: ${content.id}`)
     }
   })
 
@@ -322,6 +336,20 @@ describe('the forms', () => {
 test('whoever writes one entry more than the map can have reads that it is full, and what to do', () => {
   const full = { status: 409, code: 'limit_reached', message: '', details: { limit: 'company_map_entries', max: 20_000 } }
   expect(textOf(html(<Problem error={full} />))).toContain('The map is full. First take out some entries that nobody needs.')
+})
+
+test('the filter calls people by their name, and nobody who is here "no longer here"; from an old link nobody reads an id', async () => {
+  const list = new MapStore<CompanyFilters>(callsOf(madeUpMap(), ADAM), 0, ALL)
+  await list.read(ALL)
+  const { about, ...rest } = list.getSnapshot()
+  const [anna, ben] = ['person:01990000-0000-7000-8000-00000000000a', 'person:01990000-0000-7000-8000-00000000000b'] as const
+  const owners = [{ value: anna, count: 3, name: 'Anna Example' }, { value: COMPANY_MAP_OWNER_GONE, count: 2 }, { value: null, count: 1 }]
+  const filter = (owner: string | null) => textOf(html(<FiltersBar snapshot={{ ...rest, filters: { ...ALL, owner }, about: { ...about!, facets: { ...about!.facets, owners } } }} onFilters={() => {}} />))
+  const gone = (text: string) => text.split('Somebody who is no longer here').length - 1
+  expect(filter(null)).toContain('Anna Example (3)')
+  expect(filter(null)).toContain('Somebody who is no longer here (2)')
+  expect([gone(filter(null)), gone(filter(anna)), gone(filter(ben))]).toEqual([1, 1, 2])
+  expect(filter(ben)).not.toContain(ben)
 })
 
 test('"Everything" counts what its list shows: what somebody took out has a line of its own', async () => {

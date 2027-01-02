@@ -2325,6 +2325,28 @@ describe('project keys', () => {
     expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${other.projectId}`, { key: renamed.body.key, name: 'Still here' })).status).toBe(200)
   })
 
+  test('#2523: two people change the name, the description or the key from the same moment: the second one is told, and nothing is overwritten', async () => {
+    const s = await scene()
+    const change = (who: Parameters<typeof api>[0], body: object) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}`, body)
+    const now = async () => (await api(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}`)).body
+    const was = { name: 'Specs demo', description: 'The test project', key: s.key }
+    const [key, other] = [nextKey(), nextKey()]
+    expect((await change(P.owner, { description: 'What Olivia wrote', was: { description: was.description } })).status).toBe(200)
+    const late = await change(P.admin, { name: 'Shop', description: 'What Adam wrote', was })
+    expect([late.status, late.body.error.code, late.body.error.details]).toEqual([409, 'conflict', { reason: 'changed_meanwhile', now: { description: 'What Olivia wrote' } }])
+    expect(await now()).toMatchObject({ name: 'Specs demo', description: 'What Olivia wrote' })
+    // what nobody else changed goes through, and so does a request that comes twice
+    for (let i = 0; i < 2; i++) expect((await change(P.admin, { name: 'Shop', key, was: { name: was.name, key: was.key } })).status).toBe(200)
+    const both = await change(P.owner, { name: 'Till', key: other, was: { name: was.name, key: was.key } })
+    expect([both.status, both.body.error.details.now]).toEqual([409, { name: 'Shop', key }])
+    // emptied meanwhile is another description too
+    expect((await change(P.admin, { description: null, was: { description: 'What Olivia wrote' } })).status).toBe(200)
+    expect((await change(P.owner, { description: 'Once more', was: { description: 'What Olivia wrote' } })).body.error.details.now).toEqual({ description: null })
+    // who does not say what they saw goes on as before
+    expect((await change(P.owner, { description: 'Once more' })).status).toBe(200)
+    expect(await now()).toMatchObject({ name: 'Shop', key, description: 'Once more' })
+  })
+
   test('QAL (#1865): the key of before leads to the project, for the same people, until another project has it', async () => {
     const s = await scene()
     const byKey = (who: Parameters<typeof api>[0], key: string) => api(who, 'GET', `${org()}/spec-projects/by-key/${key}`)

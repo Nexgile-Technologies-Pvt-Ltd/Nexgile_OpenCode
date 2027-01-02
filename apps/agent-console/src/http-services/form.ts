@@ -7,6 +7,7 @@
 import { parseJson } from '@nexgile/agent-spec/json-text'
 import { partsOfKind, wayOfDatabase, wayOfDocuments } from '@nexgile/agent-connectors/secrets'
 import type { Answer } from '../api/client.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 
 type Forms = Answer<'connections.forms'>
 export type Kind = Forms['forms'][number]['kind']
@@ -132,7 +133,7 @@ function valueOf(field: FormField, place: string, draft: Draft): unknown {
   }
   if (field.type === 'choice') return chosenOf(field, text) || undefined
   if (text === undefined || text.trim() === '') return undefined
-  if (field.type === 'number') return /^\s*\d{1,9}\s*$/.test(text) ? Number(text) : text
+  if (field.type === 'number') return wholeNumberOf(text) ?? text
   return field.type === 'long_text' ? text : text.trim()
 }
 /** Those that somebody has begun to fill in. */

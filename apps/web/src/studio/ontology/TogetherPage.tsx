@@ -18,6 +18,7 @@ import { useMapText } from './map-text'
 import { conflictOf, mapProblem } from './map-words'
 import { LINK, Marks, Problem } from './parts'
 import { keyText } from './place'
+import { usePointWords } from './point-code'
 
 /** So many are read at the same time. */
 const AT_ONCE = 6
@@ -53,6 +54,7 @@ export interface TogetherPageProps<Item extends TogetherItem = MapItem> {
 
 export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls, hrefOf, called, said, sayProblem, isLead, onTakeOut, onApproved, isInDialog = false, allOfIt, onBusy }: TogetherPageProps<Item>) {
   const t = useMapText()
+  const inWords = usePointWords()
   const barRef = useKeptBar()
   const [read, setRead] = useState<ReadonlyMap<string, MapEntry>>(new Map())
   /** Why nothing was approved, and why an entry could not be read. */
@@ -167,7 +169,7 @@ export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls
                 <SecondaryButton onClick={() => takeOut([item])} disabled={busy} aria-label={t('studio.map.together.takeOutNamed', { name })} className="shrink-0" data-together-out="">{t('studio.map.together.takeOut')}</SecondaryButton>
               </div>
               {why && <p className="text-destructive wrap-anywhere" data-together-why={why}>{t(`studio.map.refused.${why}`, { name: entry?.ownerPerson?.name ?? ownerWords(t, entry?.owner ?? null) })}</p>}
-              {why === 'alone' && entry && <ul role="list" className="flex min-w-0 flex-col gap-1 empty:hidden" data-together-against="">{entry.open.filter(({ kind }) => kind === 'warning').map(({ text }, at) => <li key={at} dir="auto" className="text-secondary wrap-anywhere">{text}</li>)}</ul>}
+              {why === 'alone' && entry && <ul role="list" className="flex min-w-0 flex-col gap-1 empty:hidden" data-together-against="">{entry.open.filter(({ kind }) => kind === 'warning').map(({ text }, at) => <li key={at} dir="auto" className="text-secondary wrap-anywhere">{inWords(text)}</li>)}</ul>}
               {why === 'not_complete' && sayProblem && entry && <ul className="flex min-w-0 list-disc flex-col gap-1 ps-5" data-together-problems={entry.problems.length}>{entry.problems.map((problem, at) => <li key={at} className="wrap-anywhere">{sayProblem(entry, problem)}</li>)}</ul>}
               {entry ? (
                 <>

@@ -9,6 +9,7 @@ import { SPEC_MAP_WORD_LIMITS, type SpecMapTargets } from '@nexgile/platform-cli
 import { mapTermId, termsOfMap } from '@nexgile/spec-model/map-words'
 import { type MapRead, type ReadTarget, readMapIn } from '@nexgile/spec-model/map-reads'
 import type { Term } from '@nexgile/spec-model/terms'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { EVERYTHING, type Viewer } from '../../company-map/access.ts'
 import { keyOfName, nameOf } from '../../company-map/needs.ts'
 import { standingOfTerms } from '../../company-map/notes/store.ts'
@@ -17,9 +18,10 @@ import { endUse, reportUse } from '../../company-map/versions/uses.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { agreedTerms, asTerm, type TermsEnv } from '../terms.ts'
 import { type CountingWord, countingWords, PROGRAM } from './words.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** Goes up when the program finds other places than before, so that every document is read once more. */
-const READER = 1
+const READER = 2
 /** So many documents in one transaction, and so many in one run of the job. The rest is read a minute later. */
 const AT_ONCE = 25
 export const READ_AT_MOST = 500
@@ -29,7 +31,7 @@ const NOT_READ = ['skill', 'knowledge']
 interface DocumentToRead { id: string; projectId: string; kind: string; revision: string; markdown: string; stamp: string }
 
 /** The organisations that have a map in which something counts, or once did. */
-export const organisationsWithMap = async (tx: Tx): Promise<string[]> => (await tx.named('spec_map_reads.orgs')<{ id: string }>`select org_id as id from company_maps where version > 0 order by org_id`).map(({ id }) => id)
+export const organisationsWithMap = async (tx: Tx): Promise<string[]> => (await tx.named('spec_map_reads.orgs')<{ id: string }>`select m.org_id as id from company_maps m where m.version > 0 and ${isOpenOrg(tx, tx.fragment`m.org_id`)} order by m.org_id`).map(({ id }) => id)
 
 /** By what the documents of each project are read now. */
 const stampsNow = (tx: OrgTx, version: number) => tx.fragment`(
@@ -142,7 +144,7 @@ export async function targetsFor(tx: OrgTx, viewer: Viewer, projectId: string, n
   const rows = await tx.named('spec_map_reads.targets')<TargetRow>`
     select d.id, d.kind, d.title, s.title as "specTitle", s.slug as "specSlug", d.name, r.targets from spec_map_reads r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null
       left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and s.deleted_at is null and r.targets <> '[]'::jsonb order by coalesce(s.title, d.title), d.id`
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and s.deleted_at is null and r.targets <> '[]'::jsonb order by ${nameOrder(tx, tx.fragment`coalesce(s.title, d.title)`)}, d.id`
   const numbers = [...new Set(rows.flatMap(({ targets }) => targets.map(({ number }) => number)))]
   if (numbers.length === 0) return { items: [], omitted: 0 }
   const titles = new Map((await countingWords(tx, viewer, now, numbers.map((id) => ({ kind: 'number' as const, id })))).map(({ key, title }) => [key.id, title]))

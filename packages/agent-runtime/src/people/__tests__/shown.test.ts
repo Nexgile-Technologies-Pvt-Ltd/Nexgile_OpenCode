@@ -18,6 +18,21 @@ const request: ApprovalRequest = {
   people: { role: 'finance-lead', standInRole: null, deadline: '2027-01-06T09:00:00.000Z', end: '2027-01-06T09:00:00.000Z' },
 }
 
+test('whoever decided read that it is far above the ones before, so the record has it too', () => {
+  const since = '2026-10-04T10:00:00Z'
+  const text = shownText(request, [], [], [], [
+    { what: 'amount', before: 212, highest: '90.00', half: '48.00', since }, { what: 'currency', before: 212, highest: 'CHF, USD', half: null, since }, { what: 'people', before: 20, highest: '12', half: '3', since }, { what: 'records', before: 20, highest: '2', half: '1', since },
+  ])
+  expect(text.split('\n').slice(1, 7)).toEqual([
+    'Amount: 800.00 EUR',
+    `The amount is far above the 212 before it that got a yes since ${since}: the highest was 90.00, and half were not above 48.00`,
+    `Another currency than the 212 before it that got a yes since ${since}: CHF, USD`,
+    `Goes to far more people than the 20 before it that got a yes since ${since}: the highest was 12, and half were not above 3`,
+    `Changes far more records than the 20 before it that got a yes since ${since}: the highest was 2, and half were not above 1`,
+    'Cannot be undone.',
+  ])
+})
+
 test('the text that is kept with a decision', () => {
   expect(shownText(request)).toBe(
     [

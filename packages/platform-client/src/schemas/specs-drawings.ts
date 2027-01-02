@@ -205,7 +205,8 @@ export const SPECS_DRAWING_ROUTES = {
     method: 'PATCH',
     path: ONE,
     params: DrawingParams,
-    body: z.strictObject({ title: Line(DRAWINGS_LIMITS.titleChars) }),
+    /** `was`: what the person saw. When somebody else gave another title since, nothing changes: 409 `conflict`, reason `changed_meanwhile`, with what stands there `now`. */
+    body: z.strictObject({ title: Line(DRAWINGS_LIMITS.titleChars), was: z.strictObject({ title: z.string().max(1000) }).optional() }),
     response: DrawingDetail,
     ...PERSON,
   }),

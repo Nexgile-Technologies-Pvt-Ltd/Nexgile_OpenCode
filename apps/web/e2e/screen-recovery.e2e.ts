@@ -52,6 +52,7 @@ test('a connection that is away for a minute, a screen that breaks, a runner tha
   // Away for a minute while a person drives: nothing is sent, and what they typed meanwhile never arrives
   const where = { text: await placeOf(page, folder, 'text'), button: await placeOf(page, folder, 'button') }
   await button(page, 'cloud.screen.takeOver').click()
+  await expect(picture(page)).toHaveAttribute('data-interactive', '')
   await click(page, where.text)
   await page.keyboard.type('Tea')
   await click(page, where.button)

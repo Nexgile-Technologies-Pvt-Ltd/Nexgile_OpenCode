@@ -28,6 +28,7 @@ import { Submitter } from '../submission'
 import { AI_FEATURES_FLAG } from '../tests/ai/test-sets'
 import { NotRead, useChoices } from './choices'
 import { SkeletonRows, SpecsProblemNotice } from './parts'
+import { compareNames } from '../by-name'
 
 export interface NewSpecDialogProps {
   orgId: string
@@ -196,7 +197,7 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
   // DOC-1: the project's features, for the Features choice (none: the choice is not shown)
   const features = useChoices<PickableFeature>('features', useCallback(async () => {
     const list = await client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } })
-    return [...list.items].sort((a, b) => a.title.localeCompare(b.title))
+    return [...list.items].sort((a, b) => compareNames(a.title, b.title))
   }, [client, orgId, projectId]))
   const open = useRef(true)
   const submitter = useMemo(
@@ -258,7 +259,7 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
       const list = await client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } })
       const live = new Set(list.items.map(f => f.id))
       if (!open.current || values.features.every(id => live.has(id))) return false
-      features.set([...list.items].sort((a, b) => a.title.localeCompare(b.title)))
+      features.set([...list.items].sort((a, b) => compareNames(a.title, b.title)))
       setValues(now => ({ ...now, features: now.features.filter(id => live.has(id)) }))
       return true
     } catch {

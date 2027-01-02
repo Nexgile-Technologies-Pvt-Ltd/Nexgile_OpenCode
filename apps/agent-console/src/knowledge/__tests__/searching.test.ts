@@ -14,6 +14,7 @@ test('there is a word for each way and each comparison of the Runtime', () => {
 test('what stands there is no change until somebody changes it, and then only that is sent', () => {
   expect(changedIn(USUAL, written())).toEqual({})
   expect(changedIn(USUAL, written({ limit: ' 8 ', least: 0.4 }))).toEqual({ limit: 8, least: 0.4 })
+  expect([wrongSettings(written({ length: '2,000', shared: '1.000' })), changedIn(USUAL, written({ length: '2,000', shared: '1.000' }))]).toEqual([{}, { length: 2000, shared: 1000 }])
   expect(changedIn(USUAL, written({ draft: true, draftUsd: '1,5' }))).toEqual({ draft: true, draftUsd: 1.5 })
   // money for drafts that nobody makes is no change, and nothing that could be wrong
   expect([changedIn(USUAL, written({ draftUsd: 'x' })), wrongSettings(written({ draftUsd: 'x' }))]).toEqual([{}, {}])

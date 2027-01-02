@@ -124,13 +124,21 @@ test('without virtualisation it is told to calculate the processor', async () =>
   expect(calls().find(one => one.startsWith('emulator'))).toContain('-accel off')
 })
 
-test('the emulator calls itself without the sandbox\'s proxy, by every name that it uses', async () => {
-  made({ emulator: `echo "near $no_proxy $NO_PROXY" >> $HERE/calls; ${STAYS}` })
-  await programs.start('phone-1', 0, 'android-15')
-  await until(() => calls().some(one => one.startsWith('near')))
-  const [, ...near] = calls().find(one => one.startsWith('near'))!.split(' ')
-  expect(near).toHaveLength(2)
-  for (const names of near) expect(names.split(',')).toEqual(expect.arrayContaining(['localhost', '127.0.0.1', '::1', '::']))
+test('the emulator hears nothing of the sandbox\'s proxy: it would take it for the phone\'s own way to the workspace', async () => {
+  const names = ['http_proxy', 'HTTP_PROXY', 'https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY']
+  const before = names.map(name => process.env[name])
+  for (const name of names) process.env[name] = 'http://127.0.0.1:3128'
+  try {
+    made({ emulator: `echo "knows $(env | grep -icE '^(https?|all)_proxy=')" >> $HERE/calls; ${STAYS}`, bridge: `echo "bridge $(env | grep -icE '^(https?|all)_proxy=')" >> $HERE/calls; ${STAYS}` })
+    await programs.start('phone-1', 0, 'android-15')
+    await until(() => calls().filter(one => /^(knows|bridge)/.test(one)).length === 2)
+    expect(calls().filter(one => /^(knows|bridge)/.test(one)).sort()).toEqual(['bridge 6', 'knows 0'])
+  } finally {
+    for (const [i, name] of names.entries()) {
+      if (before[i] === undefined) delete process.env[name]
+      else process.env[name] = before[i]
+    }
+  }
 })
 
 test('a bridge that does not stay up ends the phone with its words', async () => {

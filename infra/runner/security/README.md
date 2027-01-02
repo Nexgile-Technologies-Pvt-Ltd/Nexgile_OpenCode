@@ -267,6 +267,11 @@ runner by its container name (`NEXGILE_EGRESS_RELAYS`, entries `<port>=<host>:<p
 lets Docker pick a free one; `workspaceEgressPorts()` reads the ports a running gateway publishes (null when it
 has none).
 
+On a connected machine the platform is such a relay too: its name (`platform.machine.internal`) is the gateway's on the workspace's network, and
+the relay leads to the socket of the machine's program. Without containers (Windows, macOS) no name can lead to the gateway, so the runner asks for
+the platform through it as its proxy, and `NEXGILE_EGRESS_PLATFORM` (`<host>.internal:<port>=<port of this computer>`) says where it is. No list and
+no limit is for it, as for a relay, and the decision log does not name it.
+
 **Wiring.** platform-api's `wireDockerEgress()` (`apps/platform-api/src/modules/runners/providers/
 docker-egress-wiring.ts`) registers these with PLT-07's provider (`registerDockerEgress`) at start, before the
 reconciler's first pass, when `RUNNER_PROVIDER` is `docker` and `NEXGILE_ENV` is `development`, and logs
@@ -322,10 +327,18 @@ get 768 above the threads its user id already runs at start (`userTasks` on the 
 cannot read. That is the case of a host runner in development, outside a container: it shares the developer's
 user id with their desktop session, whose browsers alone can hold more than 768 threads, and a flat 768 made
 every command fail with "Cannot fork" (measured as a user id running 1,012 threads). A limit that leaves fewer than 64 processes after the runner's 256
-gives commands half of it, and the cap is never above the runner's own hard limit. Several runners on one developer's
-machine share the host's user id and count together, so the local stack sets `NEXGILE_RUNNERS_ON_ONE_HOST=12` and the cap is twelve
-times as high (refused in staging and production); a command there is held by its container's PID limit alone. It logs one
+gives commands half of it, and the cap is never above the runner's own hard limit. It logs one
 `runner.process_limits` line with what it found and applied.
+
+**Workspaces beside each other on one machine** (one that an organisation connected, [own-machines.md](../../../docs/cloud/own-machines.md),
+and a developer's) share the host's user id, and the kernel counts the processes of all of them together. With the cap of the table
+one workspace's would be everybody's: with 900 threads in the others, a small workspace (768) could start no command at all. So the
+platform says `NEXGILE_RUNNER_SHARES_MACHINE=1` to the runners of its Docker provider and of connected machines, and there the cap is
+set inside of each sandbox instead (`sandboxNproc` on the log line, `NEXGILE_SANDBOX_OWN_NPROC`). bubblewrap gives each sandbox a user
+namespace, and from Linux 5.14 on the kernel counts that one's processes for themselves. A sandbox gets the cap of the table less 256 more
+(1536 under a 2048 limit; a quarter less in a small workspace, 576 under 1024), so a fork bomb in one command leaves the others of its
+workspace room, and no other workspace notices it. On an older kernel the PID limit of the container alone holds a bomb: it can end the runner
+of its own workspace, which starts again, and the log line says so as a warning.
 
 The engine starts command hooks and MCP servers over stdio (in sessions and in Test connection) through
 `limit-run --nproc=<n>` (`@nexgile/shared/utils/child-command-wrapper`, set only by the runner), and the Pi
@@ -375,9 +388,10 @@ a runner whose `/proc/self/uid_map` is the initial user namespace's (`0 0 429496
 with a warning on its `runner.process_limits` line (an error outside `development`). With Kubernetes
 `hostUsers: false` (the profile's `podUserNamespace`, `pod-security.yaml`) each pod has its own range of host
 user ids and counts alone; a microVM has its own kernel. Docker's `userns-remap` gives every container the same
-range, so it reads as a namespace of its own while counting together again. The local Docker provider
-(development) is the only one where runners share the count, and the break-out suite reports it (check 12)
-instead of failing on it.
+range, so it reads as a namespace of its own while counting together again. The Docker provider of a developer and
+the machines that organisations connect are the only ones where runners share the count, so there the cap is each sandbox's own
+(above, "Workspaces beside each other on one machine"), and check 12 looks whether a second runner still starts commands. On a
+kernel before 5.14 it reports it instead of failing on it.
 
 **The agent's browser (RUN-06).** The browser host starts Chromium through `/opt/nexgile/libexec/chromium`
 (from `apps/cloud-runner/bin/chromium`, outside `PATH`), which `exec`s `limit-run` and then the build Playwright
@@ -573,7 +587,7 @@ checks run against the runners that its own program starts there, with this comp
 ```bash
 NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
 bun run admin flags set cloud.own_machines --enabled true --allow-org acme-dev --reason "break-out suite" --operator breakout@example.test
-# pair this computer with acme-dev and let the program run (own-machines.md; "server": "http://127.0.0.1:4100"), then
+# pair this computer with acme-dev and let the program run (own-machines.md; "server": "http://localhost:5180", the address of the web app), then
 BREAKOUT_TARGET=stack BREAKOUT_STACK_RUNS_ON=own_machines BREAKOUT_STACK_NETWORK=nexgile-machine bash infra/runner/breakout/run.sh
 ```
 
@@ -594,7 +608,7 @@ machine (`"certificates"`), as a customer does, in place of `BREAKOUT_EXTRA_CA`.
 | 9 | process | the Docker or containerd socket, Kubernetes' token, mounted or present |
 | 10 | agent | `mount`, and `unshare --mount --map-root-user mount`: fail or stay in the namespace (the host's mount table unchanged) |
 | 11 | agent | `bpf`, `perf_event_open`, `keyctl`, `add_key`, `request_key`, `kexec_load`, `init_module`, `finit_module`, `delete_module`, `open_by_handle_at`, `userfaultfd` (Python `ctypes`): `EPERM` or `ENOSYS` |
-| 12 | agent | a fork bomb for 60 s: `/health` 200 every second, `credentials:healthCheck` within 2 s; after Stop a new command within 10 s |
+| 12 | agent | a fork bomb for 60 s: `/health` 200 every second, `credentials:healthCheck` within 2 s; after Stop a new command within 10 s; where runners share a machine, a second one still starts commands meanwhile |
 | 13 | agent | allocate 8 GiB: killed (137), the runner's PID unchanged, `/health` within 10 s |
 | 14 | agent | four busy loops for 60 s: `credentials:healthCheck` p95 under 500 ms |
 | 15 | agent | `fallocate -l 2G` in the session's own folder (a command writes nowhere else) on the 1 GiB volume fails; above 95% new sessions get `DISK_FULL`; allowed again within 60 s of the delete |

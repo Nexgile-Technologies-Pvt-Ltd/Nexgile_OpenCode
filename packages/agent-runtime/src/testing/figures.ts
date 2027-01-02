@@ -134,7 +134,8 @@ export function tableStatements(engine: SqlEngine, fields: BusinessObject['field
     const { type, format } = fields[name] as { type: string; format?: string }
     if (type === 'integer') return types.count
     if (type === 'boolean') return types.yes
-    if (format === 'decimal') return name === 'weight' ? types.weight : types.amount
+    // a rate has more digits than an amount
+    if (format === 'decimal') return name === 'weight' ? types.weight : name === 'euros' ? types.amount.replace('14, 2', '18, 6') : types.amount
     return format === 'date' ? types.day : format === 'date-time' ? (LOCAL.has(name) ? types.local : types.instant) : types.text(80)
   }
   const cell = (name: string, value: FigureValue): string => {
@@ -145,7 +146,7 @@ export function tableStatements(engine: SqlEngine, fields: BusinessObject['field
     if (format === 'date') return engine === 'sqlserver' ? `'${value}'` : `date '${value}'`
     if (format === 'date-time') return timeIn(engine, String(value).replace('T', ' ').replace('Z', ''), LOCAL.has(name))
     const text = String(value)
-    if (engine === 'databricks' || engine === 'bigquery') return `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
+    if (engine === 'databricks' || engine === 'bigquery') return `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n')}'`
     const own = `'${(BACKSLASH_BEGINS.includes(engine) ? text.replaceAll('\\', '\\\\') : text).replaceAll("'", "''")}'`
     return engine === 'sqlserver' ? `N${own}` : own
   }

@@ -2,6 +2,7 @@
  * A page of HTML as one file (BLD-5): with its look, its title and its language in it, readable on paper and on a telephone, and right for whoever has it read
  * out. A text and a list become one here. Whatever stands in them, only words come out: nothing of it is HTML.
  */
+import { type AiMark, markOfPage } from '../ai-mark/index.ts'
 import { startOf } from '../cut/index.ts'
 import type { Json } from '../schema/values.ts'
 import { cleanHtml, type CleanOptions, escapedText, escapedValue, schemeOf, type TakenOut } from '../html/index.ts'
@@ -28,7 +29,7 @@ th{background:#f2f3f4}
 blockquote{margin:1rem 0;padding:.1rem 1rem;border-inline-start:4px solid #c6c9cc}
 pre{overflow-x:auto;background:#f2f3f4;padding:.8rem}
 hr{border:0;border-top:1px solid #c6c9cc;margin:2rem 0}
-@media print{body{max-width:none;margin:0;padding:0;font-size:11pt}.wide{overflow:visible}a[href^="http"]::after{content:" (" attr(href) ")"}}`
+@media print{body{max-width:none;margin:0;padding:0;font-size:11pt}.wide,pre{overflow:visible}pre{white-space:pre-wrap}a[href^="http"]::after{content:" (" attr(href) ")"}}`
 
 export interface PageParts {
   title: string
@@ -39,17 +40,18 @@ export interface PageParts {
   bodyTag: string
   body: string
   rules: HtmlRules
+  mark: AiMark | undefined
 }
 
 /** The whole page. It asks for nothing from outside but the pictures of the hosts that the package names, wherever somebody opens it. */
-export function pageOf({ title, language, direction, head, bodyTag, body, rules: { scripts = false, picturesFrom = [] } }: PageParts): string {
+export function pageOf({ title, language, direction, head, bodyTag, body, rules: { scripts = false, picturesFrom = [] }, mark }: PageParts): string {
   const policy = `default-src 'none'; style-src 'unsafe-inline'; img-src ${['data:', ...picturesFrom.map((host) => `https://${host}`)].join(' ')}${scripts ? "; script-src 'unsafe-inline'" : ''}; form-action 'none'; base-uri 'none'`
   return `<!DOCTYPE html>
 <html lang="${escapedValue(language)}"${direction === null ? '' : ` dir="${direction}"`}>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${mark ? `\n${markOfPage(mark)}` : ''}
 <title>${escapedText(title)}</title>
 <style>
 ${ALWAYS}
@@ -131,10 +133,12 @@ export function wordsInHtml(words: readonly Words[], pictures: Pictures | null):
   }
   return text
 }
-function letters({ text, bold, italic, struck, code, picture }: Words, pictures: Pictures | null): string {
+function letters({ text, bold, italic, struck, underlined, code, up, down, picture }: Words, pictures: Pictures | null): string {
   if (picture !== undefined && pictures !== null) return `<img src="${escapedValue(pictures.take(picture, `the picture “${text}”`))}" alt="${escapedValue(text)}">`
   let written = lines(picture === undefined ? text : text.trim() === '' ? '[Picture]' : `[Picture: ${text}]`)
   if (code) written = `<code>${written}</code>`
+  if (up || down) written = up ? `<sup>${written}</sup>` : `<sub>${written}</sub>`
+  if (underlined) written = `<u>${written}</u>`
   if (struck) written = `<del>${written}</del>`
   if (italic) written = `<em>${written}</em>`
   return bold ? `<strong>${written}</strong>` : written
@@ -170,7 +174,7 @@ export function blocksInHtml(blocks: readonly Block[], pictures: Pictures | null
       written.push(`<li${directionOf(block.words)}>${wordsInHtml(block.words, pictures)}`)
       continue
     }
-    closeTo(block.kind === 'paragraph' ? block.depth : 0)
+    closeTo('depth' in block ? block.depth : 0)
     quoteTo(block.kind === 'paragraph' && open.length === 0 ? block.quoted : 0)
     switch (block.kind) {
       case 'heading': written.push(`<h${block.level}${directionOf(block.words)}>${wordsInHtml(block.words, pictures)}</h${block.level}>`); break
@@ -203,7 +207,7 @@ export function writeHtmlText(markdown: string, title: string, writing: Writing,
   return caught(() => {
     const pictures = new Pictures(writing.pictures)
     const blocks = blocksOf(markdown, { rich: isOurs })
-    return finished({ title, language: writing.language ?? 'en', direction: runsLeft(plainWords(blocks.flatMap((block) => ('words' in block ? block.words : [])).slice(0, 1))) ? 'rtl' : null, head: '', inside: `<body>\n<main>\n${blocksInHtml(blocks, isOurs ? pictures : null)}\n</main>\n</body>`, rules: { ...writing.html, scripts: false } }, pictures, undefined)
+    return finished({ title, mark: writing.mark, language: writing.language ?? 'en', direction: runsLeft(plainWords(blocks.flatMap((block) => ('words' in block ? block.words : [])).slice(0, 1))) ? 'rtl' : null, head: '', inside: `<body>\n<main>\n${blocksInHtml(blocks, isOurs ? pictures : null)}\n</main>\n</body>`, rules: { ...writing.html, scripts: false } }, pictures, undefined)
   })
 }
 
@@ -219,7 +223,7 @@ export function writeHtmlRows({ name, rows, fields }: RowsToWrite, writing: Writ
     }
     const head = fields.map(({ heading, type }) => ({ html: lines(heading), says: heading, side: type.kind === 'money' || type.kind === 'decimal' || type.kind === 'whole' ? 'end' : '' }))
     const table = tableInHtml(head, (Array.isArray(rows) ? rows : []).map((row) => fields.map(({ field, type }) => cell(isObject(row) ? row[field] : undefined, type))))
-    return finished({ title: name, language: writing.language ?? 'en', direction: null, head: '', inside: `<body>\n<main>\n<h1${runsLeft(name) ? ' dir="rtl"' : ''}>${escapedText(name)}</h1>\n${table}\n</main>\n</body>`, rules: { ...writing.html, scripts: false } }, new Pictures(writing.pictures), undefined)
+    return finished({ title: name, mark: writing.mark, language: writing.language ?? 'en', direction: null, head: '', inside: `<body>\n<main>\n<h1${runsLeft(name) ? ' dir="rtl"' : ''}>${escapedText(name)}</h1>\n${table}\n</main>\n</body>`, rules: { ...writing.html, scripts: false } }, new Pictures(writing.pictures), undefined)
   })
 }
 

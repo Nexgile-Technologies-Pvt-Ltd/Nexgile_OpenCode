@@ -690,7 +690,7 @@ function InstallationSection({ inst, name, canManage, relaysOn, reviews, command
           )}
           {inst.connection && inst.provider !== 'github' && <ConnectionFunctions provider={inst.provider} connection={inst.connection} hasReview={reviews !== null} hasCommands={commands !== null} />}
           {inst.connection?.limitReached && <p className="text-label-sm text-foreground/70" data-connection-full="">{t('web.settings.git.full', { number: formatNumber(GIT_CONNECTION_REPOSITORIES_MAX) })}</p>}
-          {changed && <p role="status" className="text-label-sm text-foreground/70" data-repositories-changed="">{t(changed.key, { count: changed.count, number: formatNumber(changed.count), name: changed.name })}{changed.readOnly && <> {t('web.settings.git.server.cannotPush')}</>}</p>}
+          {changed && <p role="status" data-press-result="" className="text-label-sm text-foreground/70" data-repositories-changed="">{t(changed.key, { count: changed.count, number: formatNumber(changed.count), name: changed.name })}{changed.readOnly && <> {t('web.settings.git.server.cannotPush')}</>}</p>}
           <SettingsTable
             className="[&_thead]:bg-sunken [&_td]:py-3 [&_tbody_tr:hover]:bg-fill-hover"
             filter={{

@@ -132,6 +132,7 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt, o
     WITH_THE_NEWEST(target),
     `- To open one: commit, push with \`git push -u origin ${branch}\`, then run \`gh pr create --base ${target} --head ${branch} --title "${prefix ?? ''}<what it changes>" --body-file -\` with the body on stdin. Run the push as a command of its own, not chained to others with \`&&\` or \`;\`. Push each later commit the same way, naming the remote and the branch (\`git push origin ${branch}\`). End the body, and every comment you post on GitHub, with the line "${THREAD_PR_SIGNATURE}" Give the PR's number and address in your report.`,
     `- ${FILL_THE_TEMPLATE}`,
+    '- Whoever reviews the pull request reads its title and body first, so they say all that it changes. When a later commit changes something that they do not say, write them again before your report: read what stands there (`gh pr view <number> --json title,body`), then `gh pr edit <number> --title "<what it changes>" --body-file -` with the whole body on stdin. Leave what other people and the app wrote in it.',
     `- Never merge a pull request on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the pull request is ready, say so and stop.`,
     '- When the person\'s message tells you to merge it (their Merge it button), merge that pull request with `gh pr merge <number>` and the one of `--merge`, `--squash` and `--rebase` that the repository allows: gh refuses the command without one. If it cannot be merged, say why; do not force it.',
     ...(prefix ? [`- The title of every pull request you open starts with "${prefix}", as your task says.`] : []),
@@ -155,7 +156,7 @@ export function landingForReviewer({ branch, base, landing, landingPrompt, opens
     case 'custom':
       return `in the user's words, for the thread's own branch \`${branch}\`: ${(landingPrompt ?? '').replace(/\s+/g, ' ').trim()}${opensPullRequest ? `; but the user started this run so that it pushes that branch and opens a pull request from it into \`${prBaseBranch(base)}\`` : ''}`
     default:
-      return `a thread pushes its own branch \`${branch}\` and opens a pull request from it into \`${prBaseBranch(base)}\``
+      return `a thread pushes its own branch \`${branch}\` and opens a pull request from it into \`${prBaseBranch(base)}\`, whose title and body it keeps up to date`
   }
 }
 
@@ -185,7 +186,7 @@ function hostRequestRules({ branch, base, landing, landingPrompt, opensPullReque
             : `  Do as it says, within the other rules here: whatever it says, ${NEVER(target)}. Where it asks for a ${request}, push your branch: the person opens it with Create PR on your card.`,
         ].join('\n')
       default:
-        return `- When your work is ready for review, commit it and push with ${push}, as a command of its own: when your turn ends with your branch pushed, the ${request} is opened from it, titled after your task, with your report as its description. Push each later commit the same way (\`git push origin ${branch}\`): it updates the same ${request}.`
+        return `- When your work is ready for review, commit it and push with ${push}, as a command of its own: when your turn ends with your branch pushed, the ${request} is opened from it, titled after your task, with your report as its description. Push each later commit the same way (\`git push origin ${branch}\`): it updates the same ${request}, and the summary of your later report is added to its description.`
     }
   })()
   return [
@@ -369,6 +370,18 @@ export function threadPrBody(thread: Pick<ThreadRecord, 'title' | 'lastReport'> 
 
 /** The last line of a description that the app wrote. */
 export const openedBy = (title: string): string => `Opened by Nexgile OpenCode from the thread "${title}".`
+
+/**
+ * A description that the app wrote, with a paragraph more about what a thread did since (`now`), after what it said before. It stays as it is where people wrote it
+ * anew, where it says so already, and where a Git server has no room for more.
+ */
+export function withLaterWork(body: string, { before, now, title }: { before: string; now: string; title: string }, room = Number.POSITIVE_INFINITY): string {
+  const said = before ? body.lastIndexOf(before) : -1
+  const at = said >= 0 ? said + before.length : body.lastIndexOf(openedBy(title))
+  if (!now || at < 0 || body.includes(now)) return body
+  const text = [body.slice(0, at).trimEnd(), now, body.slice(at).trimStart()].filter(Boolean).join('\n\n')
+  return text.length <= room ? text : body
+}
 
 /** RPO-4: whether a request's address is a Bitbucket pull request's, at bitbucket.org or on a server of its own. */
 export function isBitbucketPullRequestUrl(url: string): boolean {

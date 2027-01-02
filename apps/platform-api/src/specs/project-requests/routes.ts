@@ -17,6 +17,7 @@ import type { WorkItemsContext } from '../work-items/service.ts'
 import { acceptRequest, createRequest, moveRequest, refuseRequest, requestWrites, updateRequest, updateRequestSettings, withdrawRequest } from './service.ts'
 import { countOpen, dayOf, lateRequest, projectActionsOf, readRequest, readRequestSettings, requestJson, requestsOf, settingsJson, summaryJson, takesRequests, visibleProjectKeys } from './store.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export function projectRequestHandlers(deps: AppDeps): Handlers<typeof SPECS_PROJECT_REQUEST_ROUTES> {
   const writes = (ctx: RequestContext): WorkItemsContext => ({
@@ -91,7 +92,7 @@ export function projectRequestHandlers(deps: AppDeps): Handlers<typeof SPECS_PRO
           select p.id, p.name from spec_projects p
           where p.org_id = ${tx.orgId} and p.id <> ${params.projectId} and p.archived_at is null and p.kind not in ('org_knowledge', 'private') and ${takesRequests(tx)}
             and ${holdsWords(tx, tx.fragment`p.name`, query.q)}
-          order by lower(p.name), p.id limit ${max + 1}`
+          order by ${nameOrder(tx, tx.fragment`p.name`)}, p.id limit ${max + 1}`
         const items = rows.slice(0, max)
         const keys = await visibleProjectKeys(tx, actorOf(ctx).userId, items.map((p) => p.id))
         return { items: items.map((p) => ({ ...p, ...(keys.has(p.id) ? { key: keys.get(p.id)! } : {}) })), more: rows.length > max }

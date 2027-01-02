@@ -1,7 +1,7 @@
 /** What the program deletes by itself, once a day. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
-import { addEventArrival, addEventMessage, addHeardEvents, addStudioCounts, addTrouble, closeArea, getObservations, getRun, listTroubles, listUntoldDays, noteTrouble, putArea, putEventSecret, putTrigger, rolesInAreas, setGroupRoles, timesOfModels } from '@nexgile/agent-runtime/store'
+import { addEventArrival, addEventMessage, addHeardEvents, addStudioCounts, addTrouble, closeArea, getObservations, getRun, listAreas, listTroubles, listUntoldDays, noteTrouble, putArea, putEventSecret, putTrigger, rolesInAreas, setGroupRoles, timesOfModels } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { cleaning } from '../cleaning.ts'
@@ -50,7 +50,7 @@ test('sessions 30 days after their end, roles of groups after 90 days without th
   await store.inArea('finance', (tx) => addStudioCounts(tx, [370, 0].map((days) => ({ at: new Date(at.getTime() - days * DAY), package: 'refunds', started: 1, ended: null, costUsd: '0' }))))
   const studioDays = () => store.asAdministrator(async (tx) => (await listUntoldDays(tx, 10)).map(({ day }) => day))
   const sessions = async () => (await t.owner`select person_id from sign_ins order by 1`).map((row: { person_id: string }) => row.person_id)
-  const roles = (id: string) => store.asAdministrator(async (tx) => (await rolesInAreas(tx, id)).map(({ role }) => role).sort())
+  const roles = (id: string) => store.asAdministrator(async (tx) => (await rolesInAreas(tx, id, at)).map(({ role }) => role).sort())
   const troubles = () => store.inArea('finance', async (tx) => (await listTroubles(tx, { withNoted: true })).map(({ id }) => id).sort())
 
   await pass(30)
@@ -148,6 +148,26 @@ test('a database that is away for a moment: it tries again after an hour', async
   const before = cleaned().length
   await clock.jump(new Date(clock.now().getTime() + HOUR))
   await until('it has cleaned', () => cleaned().length > before)
+})
+
+test('the end of the program waits for the area that is being cleaned, and not for all of them', async () => {
+  const { store, settings } = program.runtime
+  await store.asAdministrator((tx) => putArea(tx, { id: 'one-more', name: 'One more', timeZone: 'UTC', settings: {}, at: clock.now() }))
+  const [begun, mayEnd] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const areas: string[] = []
+  const slow = async (area: string) => {
+    areas.push(area)
+    begun.resolve()
+    await mayEnd.promise
+  }
+  const part = cleaning({ settings, store, workbenches: { cleanUp: async () => 0 }, cleans: { slow }, clock, log: { info() {}, warn() {}, error() {} } })
+  await part.start()
+  await begun.promise
+  const end = part.stop(clock.now())
+  mayEnd.resolve()
+  await end
+  expect(areas).toHaveLength(1)
+  expect((await store.asAdministrator((tx) => listAreas(tx))).length).toBeGreaterThan(1)
 })
 
 test('the message of an event goes after 14 days or after those of its address, its line after 30, and a secret when it holds no longer', async () => {

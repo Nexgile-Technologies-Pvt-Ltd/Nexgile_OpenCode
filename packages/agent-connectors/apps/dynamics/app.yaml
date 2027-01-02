@@ -78,6 +78,16 @@ fields_of:
   docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/query-schema-definitions
   right: user_impersonation
 
+# the one that was given up stays there, turned off, and names the one that is left
+merged:
+  docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/merge-entity-using-web-api
+  code: merged-into
+  # without a word about the kind, a record is a case
+  kinds: [incidents, contacts, accounts, leads]
+  fields: { case: incidents, contact: contacts, company: accounts, customer: contacts, record: "{object}" }
+  seen_at: [_masterid_value]
+  stays: true
+
 actions:
   find-cases:
     version: "1"
@@ -1622,3 +1632,26 @@ starts:
     fields: *news_of_record
     circle: { of: [{ record: record }] }
     ask: { every: 5m, prepare: record-changed, open_end: true, id: "{record}/{changedAt}", time: changedAt, request: { method: GET, path: "/{object}", query: *news }, answer: { list: value, next: { link: ["@odata.nextLink"] } } }
+
+  records-merged:
+    version: "1"
+    title: { en: "Two records were made one", de: "Zwei Datensätze wurden zu einem" }
+    about:
+      en: "Somebody has put two records of the same customer together. The number of one of them is gone, and what you keep under it somewhere else belongs to the one that is left."
+      de: "Jemand hat zwei Datensätze desselben Kunden zusammengeführt. Die Nummer des einen gibt es nicht mehr, und was du anderswo unter ihr aufbewahrst, gehört zu dem, der geblieben ist."
+    words:
+      en: [duplicates merged, two contacts merged, customer was there twice, accounts put together]
+      de: [Dubletten zusammengeführt, doppelter Kunde bereinigt, zwei Kontakte zusammengelegt, Konten vereint]
+    docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/merge-entity-using-web-api
+    right: user_impersonation
+    input: { type: object, properties: { object: { type: string, title: "Kind of record", enum: [accounts, contacts, leads, incidents] } }, required: [object] }
+    output:
+      type: object
+      properties:
+        object: { type: string, title: "Kind of record" }
+        gone: { type: string, title: "Number of the record that is gone" }
+        record: { type: string, title: "Number of the record that is left" }
+        name: { type: string, title: "Name of the record that is left", nullable: true }
+        mergedAt: { type: string, format: date-time, title: "Put together at" }
+      required: [object, gone, record, mergedAt]
+    ask: { every: 5m, id: "{gone}/{record}", time: mergedAt, code: records-merged, answer: { list: merges } }

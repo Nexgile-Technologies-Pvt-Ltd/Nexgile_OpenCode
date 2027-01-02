@@ -101,7 +101,7 @@ export function upgradesProblem(error: unknown): UpgradesProblem {
   if (reason === 'not_compared') return { key: 'specs.upgrades.errors.notCompared', stale: true }
   if (reason === 'inventory_changed') return { key: 'specs.upgrades.errors.inventoryChanged', stale: true }
   const code = codeOf(error)
-  if (code === 'version_conflict') return CHANGED_MEANWHILE
+  if (code === 'version_conflict' || reason === 'changed_meanwhile') return CHANGED_MEANWHILE
   if (code === 'feature_disabled') return { key: 'specs.upgrades.errors.off', stale: true }
   if (code === 'limit_reached') return limitWords(error) ?? { key: 'specs.upgrades.errors.tooMany', values: { max: formatNumber(PLATFORM_LIMITS.upgrades) } }
   if (code === 'not_found') return { key: 'specs.upgrades.errors.gone', stale: true, gone: true }

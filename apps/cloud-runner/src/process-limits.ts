@@ -26,10 +26,15 @@
  * other workspaces' commands from forking too (break-out check 12 measured it). The cap stays anyway: without
  * it a fork bomb fills the container's PID limit and the runner itself aborts (measured too). The runner logs
  * `sharedUids` (`sharesHostUids()`), a warning in development and an error elsewhere; a runner in a user
- * namespace of its own (`pod-security.yaml`'s `hostUsers: false`) counts alone. On a developer's machine that is the
- * everyday case: with nine workspaces of the browser tests, whose Chromiums have about 130 threads each, the next Chromium
- * could not start a thread and ended by itself, so the local stack says how many runners count together
- * (`NEXGILE_RUNNERS_ON_ONE_HOST`, refused in staging and production).
+ * namespace of its own (`pod-security.yaml`'s `hostUsers: false`) counts alone.
+ *
+ * Where workspaces stand beside each other on one machine with one user id, a customer's own (MCH-9) or a developer's, that is the
+ * everyday case, and the cap of one would be the cap of all: with nine workspaces, whose browsers have about 130 threads each, the
+ * next browser could not start a thread, and with 900 threads in the others a small workspace could start no command at all. There
+ * (`NEXGILE_RUNNER_SHARES_MACHINE`) nothing is capped outside of a sandbox, and each sandbox gets a cap of its own inside (`sandboxNproc`):
+ * bubblewrap gives it a user namespace, and from Linux 5.14 on the kernel counts that one's processes for themselves. So a fork bomb is
+ * held in its sandbox, and neither the runner nor another workspace notices it. On an older kernel the container's PID limit alone
+ * holds it, for that workspace.
  *
  * The agent's own subprocess (Pi) runs under a higher cap, `agentNproc` (half of the runner's 256 more, so
  * 1920 under a 2048 limit), and puts the commands' cap back in front of the bubblewrap of each Bash command
@@ -40,6 +45,7 @@
  * sandbox also ended the bomb's command with its parent (break-out check 12, RUN-16).
  */
 import { accessSync, constants, readdirSync, readFileSync } from 'node:fs'
+import { release } from 'node:os'
 
 export const RUNNER_RESERVED_PIDS = 256
 /** What the agent's subprocess may use above its commands' cap, at most half of what is left above it */
@@ -75,11 +81,18 @@ export const NPROC_ENV = 'NEXGILE_COMMAND_NPROC'
  * (`SANDBOX_NPROC_ENV` in `@nexgile/shared/sandbox`, which the runner imports only once its config is set)
  */
 export const SANDBOX_NPROC_ENV = 'NEXGILE_SANDBOX_NPROC'
+/** The same for the cap inside of each sandbox (`SANDBOX_OWN_NPROC_ENV` there) */
+export const SANDBOX_OWN_NPROC_ENV = 'NEXGILE_SANDBOX_OWN_NPROC'
+/** As many as Linux ever has (`PID_MAX_LIMIT`): a cap that holds nobody */
+const ALL_PROCESSES = 4_194_304
 /** The initial user namespace's map: every id is the host's own */
 const HOST_UID_MAP = '0 0 4294967295'
 /** What the start log says when the runner shares the host's user ids */
 export const SHARED_UIDS_WARNING =
   'the runner shares the host\'s user ids (no user namespace): the process cap counts every container of the same user id on this host together, so a fork bomb in one runner stops commands in the others; give each runner a user namespace of its own (Kubernetes hostUsers: false) or a VM'
+/** What it says on a machine of the customer's with an older Linux */
+export const OLD_KERNEL_WARNING =
+  'this Linux is older than 5.14 and counts the processes of all workspaces of this machine together only, so nothing but the container\'s own limit holds a command that starts processes without end: it can end the runner of its workspace'
 
 export type PidsMax = number | 'max' | null
 
@@ -134,6 +147,12 @@ export function sharesHostUids(read: Read = readText): boolean | null {
   return rows.length === 1 && rows[0] === HOST_UID_MAP
 }
 
+/** Whether this Linux counts the processes of a user namespace for themselves (`ucounts`, from 5.14 on), not only all of the user id on the machine. */
+export function countsInNamespaces(kernel = release()): boolean {
+  const [, major = '0', minor = '0'] = /^(\d+)\.(\d+)/.exec(kernel) ?? []
+  return Number(major) > 5 || (major === '5' && Number(minor) >= 14)
+}
+
 /** The hard `Max processes` limit of a process from /proc/<pid>/limits: a number, `unlimited`, or null. */
 export function readNprocHardLimit(read: Read = readText, pid: number | 'self' = 'self'): number | 'unlimited' | null {
   try {
@@ -150,6 +169,8 @@ export interface CommandLimits {
   nproc: number
   /** The cap of the agent's own subprocess (Pi), above `nproc` so its commands cannot take its threads */
   agentNproc: number
+  /** The cap inside of each sandbox, where the runner shares its machine; `nproc` holds nobody then */
+  sandboxNproc?: number
   nice: number
   oomScoreAdj: number
   /** Why the cap is not pids.max - 256, for the start log (an error when set) */
@@ -197,10 +218,15 @@ export function readUserTasks(
  * (a process may lower its hard limit, never raise it, so the cap is never above the runner's). Without a
  * PID limit, commands get `NPROC_WITHOUT_PID_LIMIT` above `userTasks`, the threads the user id runs at start.
  * The agent's subprocess gets `AGENT_EXTRA_PIDS` more, or half of what the PID limit leaves above `nproc`.
- * `onOneHost` runners of one user id on one machine, which the kernel counts together, get a cap that holds for all of them
- * (`NEXGILE_RUNNERS_ON_ONE_HOST`, development only); what one of them may start is then held by its container's PID limit alone.
+ * A runner that shares its machine with others caps each sandbox by itself, where the kernel `counts` there. A bomb in one of them leaves
+ * the others up to 256 besides what the runner keeps.
  */
-export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited' | null = 'unlimited', userTasks = 0, onOneHost = 1): CommandLimits {
+export function commandLimits(
+  pidsMax: PidsMax,
+  runnerHard: number | 'unlimited' | null = 'unlimited',
+  userTasks = 0,
+  shared: { counts: boolean } | null = null,
+): CommandLimits {
   let nproc: number
   let problem: string | undefined
   const above = userTasks > 0 ? ` above the ${userTasks} this user id already runs` : ''
@@ -217,13 +243,16 @@ export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited'
     problem = `the container's PID limit ${pidsMax} leaves less than ${MIN_COMMAND_NPROC} processes after the runner's ${RUNNER_RESERVED_PIDS}: commands get ${nproc}`
   }
   let agentNproc = nproc + (typeof pidsMax === 'number' ? Math.min(AGENT_EXTRA_PIDS, Math.max(0, Math.floor((pidsMax - nproc) / 2))) : AGENT_EXTRA_PIDS)
-  nproc *= onOneHost
-  agentNproc *= onOneHost
+  let sandboxNproc: number | undefined
+  if (shared && typeof pidsMax === 'number') {
+    if (shared.counts) sandboxNproc = nproc - Math.min(RUNNER_RESERVED_PIDS, Math.floor(nproc / 4))
+    nproc = agentNproc = ALL_PROCESSES
+  }
   if (typeof runnerHard === 'number') {
     nproc = Math.min(nproc, runnerHard)
     agentNproc = Math.min(agentNproc, runnerHard)
   }
-  return { nproc, agentNproc, nice: COMMAND_NICE, oomScoreAdj: COMMAND_OOM_SCORE_ADJ, ...(problem ? { problem } : {}) }
+  return { nproc, agentNproc, ...(sandboxNproc ? { sandboxNproc } : {}), nice: COMMAND_NICE, oomScoreAdj: COMMAND_OOM_SCORE_ADJ, ...(problem ? { problem } : {}) }
 }
 
 /** The shell step after `nice`: raise the OOM score, then become the command (fails closed). */

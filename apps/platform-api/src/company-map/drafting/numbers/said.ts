@@ -1,17 +1,18 @@
 /**
  * DRF-2 (#2447): the numbers that a model reads out of the papers and the tables of a company, beside those that views and answers count (docs/cloud/company-map-drafts.md).
  *
- * It is asked once for all tables, looks at its own numbers a second time, may repair once what could not be taken, and is asked once what it forgot. Each answer is kept until all of them are there, so that a stop costs nothing
- * twice. After that only what was taken is kept, and it is read anew each time the run goes on: against the map as it is then, and with the sentences that this person may still open. A number whose
- * sentence is closed by now is not there any more.
+ * It is asked once for all tables, and once more when it names none. It looks at its own numbers a second time, may repair once what could not be taken, and is asked once what it forgot. Each answer is
+ * kept until all of them are there, so that a stop costs nothing twice. After that only what was taken is kept, and it is read anew each time the run goes on: against the map as it is then, and with the
+ * sentences that this person may still open. A number whose sentence is closed by now is not there any more.
  *
  * The model gets what the agent gets: names, words and sentences, and no row. Without a model, or when its money is spent, the numbers of views and answers are there all the same.
  */
 import {
-  againAbout, checkQuestion, type Measure, type ModelNumber, moreBeside, type NumberGroup, type NumbersGiven, type NumbersQuestion, numbersQuestions, readCheck, readNumbers, readRows, type RowsGiven, rowsBeside, rowsQuestion, sayPlace, shownSaid, withRows, type WithRows, withThings,
+  againAbout, canHaveAnotherName, checkQuestion, type Measure, type ModelNumber, moreBeside, noneYet, type NumberGroup, type NumbersGiven, type NumbersQuestion, numbersQuestions, type ReadingWith, type ReadNumbers, readCheck, readNumbers, readRows, type RowsGiven, rowsBeside, rowsQuestion, sayPlace, shownSaid, type StateAsked, stateAmong, stateByWays, type StateSeen, waysQuestion, withRows, type WithRows, withThings,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { type DraftModelRequest, listOf } from '@nexgile/agent-ontology/from-sql'
 import { refOf } from '@nexgile/agent-ontology/drafting'
+import { nameKey } from '@nexgile/agent-ontology/papers'
 import type { SaidNumber } from '@nexgile/agent-ontology/from-queries'
 import type { MapForNumbers } from '@nexgile/agent-spec/meanings'
 import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
@@ -32,6 +33,7 @@ const ABOUT = 3
 const KEPT = 'numbers said'
 const KEPT_ROWS = 'numbers rows'
 const ANSWER = 'numbers answer '
+const KEPT_STATES = 'numbers states'
 /** Tables of which it may say in one answer that several rows are one. */
 const MOST_TABLES = 20
 
@@ -62,12 +64,14 @@ export interface ToRead {
   currencies: ReadonlyMap<string, string>
   /** A thing of which nobody has spoken yet, for a number that no thing of the map can hold. */
   ownThing(object: BusinessObject): MapThing | null
+  /** The different values of a column with few of them. Null: nobody can tell, or it has many. */
+  valuesOf(object: string, field: string): Promise<readonly string[] | null>
 }
 /** `things`: those of `ownThing` that these numbers need. */
 export interface ReadByModel { said: SaidByModel[]; things: MapThing[] }
 
 /** What one question is about. `groups`: the places where somebody counts already, as `n1` and so on, and `lines` the sentences, as `s1`. */
-interface Asked { given: NumbersGiven; lines: readonly PaperLine[]; groups: readonly NumberGroup[]; found: ReadonlyMap<string, { said: SaidNumber; measure: Measure }> }
+interface Asked { given: NumbersGiven; lines: readonly PaperLine[]; groups: readonly NumberGroup[]; found: ReadonlyMap<string, { said: SaidNumber; measure: Measure }>; valuesOf: ToRead['valuesOf'] }
 interface Taken { number: ModelNumber; rates: unknown }
 type Ask = (one: DraftModelRequest) => Promise<Record<string, unknown> | null>
 
@@ -106,7 +110,7 @@ export class SaidNumbers {
     return withRows(map, readRows({ moved: withIds(kept.moved), first: withIds(kept.first) }, given, question.data), called)
   }
 
-  async read({ map, groups, measures, currencies, ownThing }: ToRead): Promise<ReadByModel> {
+  async read({ map, groups, measures, currencies, ownThing, valuesOf }: ToRead): Promise<ReadByModel> {
     const { work, ready } = this
     if (!ready || Object.keys(map.objects).length === 0) return { said: [], things: [] }
     const { given: own, lines } = await this.givenOf(map, ready)
@@ -119,10 +123,11 @@ export class SaidNumbers {
       ...own, currencies, ownThing, language: work.run.about.language,
       found: all.map(({ title, also, said, place }, at) => ({ id: `n${at + 1}`, title, also, place, ...shownSaid(map, said) })),
     }
-    const of: Asked = { given, lines, groups: counted, found: new Map(all.map(({ said, measure }, at) => [`n${at + 1}`, { said, measure }])) }
+    const of: Asked = { given, lines, groups: counted, found: new Map(all.map(({ said, measure }, at) => [`n${at + 1}`, { said, measure }])), valuesOf }
+    this.states = (await work.read('numbers_states', (tx) => store.workOf<Record<string, StateSeen>>(tx, work.run.id, KEPT_STATES))) ?? this.states
     let kept = (await work.read('numbers_said', (tx) => store.workOf<Kept>(tx, work.run.id, KEPT))) ?? { about: '', rounds: 0, numbers: [] }
     if (kept.about !== about && kept.rounds < MOST_ROUNDS && !(await this.isNothingNew(kept))) {
-      const now: Kept = { about, rounds: kept.rounds + 1, numbers: [...kept.numbers, ...await this.ask(of, ready, this.again(kept, of).said.map(({ number }) => number))] }
+      const now: Kept = { about, rounds: kept.rounds + 1, numbers: [...kept.numbers, ...await this.ask(of, ready, (await this.again(kept, of)).said.map(({ number }) => number))] }
       await work.save('numbers_said', async (tx) => { await store.putWork(tx, work.run.id, KEPT, now); await store.dropWork(tx, work.run.id, ANSWER); await this.saysWhy(tx) })
       kept = now
     }
@@ -181,14 +186,16 @@ export class SaidNumbers {
     }))
   }
 
-  private async askOne({ request, data }: NumbersQuestion, { given, found }: Asked, { taken, before, ask }: { taken: Taken[]; before: readonly ModelNumber[]; ask: Ask }): Promise<void> {
+  private async askOne({ request, data }: NumbersQuestion, { given, found, valuesOf }: Asked, { taken, before, ask }: { taken: Taken[]; before: readonly ModelNumber[]; ask: Ask }): Promise<void> {
     const takes = async (json: Record<string, unknown>, rates: unknown): Promise<{ one: ReturnType<typeof readNumbers>; wrong: ReturnType<typeof readCheck> }> => {
-      const one = readNumbers({ ...json, rates }, { given, data, found, before: [...before, ...taken.map(({ number }) => number)] })
+      const one = await this.reads({ ...json, rates }, { given, data, found, before: [...before, ...taken.map(({ number }) => number)] }, valuesOf)
       const wrong = await this.look(one.numbers, data, ask)
       taken.push(...one.numbers.filter(({ id }) => !wrong.has(id)).map((number) => ({ number, rates })))
       return { one, wrong }
     }
-    const first = await ask(request)
+    const said = await ask(request)
+    // nothing to count in the tables of a company: that is a slip more often than it is true
+    const first = said && listOf(said.numbers).length === 0 ? await ask({ ...request, text: `${request.text}\n\n${noneYet}` }) : said
     if (!first) return
     const { one, wrong } = await takes(first, first.rates)
     const problems = [...one.problems, ...wrong.values()]
@@ -202,6 +209,44 @@ export class SaidNumbers {
     const said = numbers.length === 0 ? null : await ask(checkQuestion(numbers, data))
     return said ? readCheck(said, numbers) : new Map()
   }
+
+  /**
+   * "Storniert" of a handbook can be "Storno", "cancelled" or "ملغى" in the source, and then nothing would be left out. So the source is asked which values such a column has, and of them only the one of
+   * which the sentences speak is kept. Where none does, the model is asked what programs write for that state. It sees none of the values: what it wrote is refused, when it is, in its own words.
+   */
+  private async reads(json: Record<string, unknown>, given: ReadingWith, valuesOf: ToRead['valuesOf']): Promise<ReadNumbers> {
+    for (;;) {
+      const open = new Map<string, StateAsked>()
+      const stateOf = (asked: StateAsked): StateSeen | undefined => {
+        const key = Bun.hash(JSON.stringify(asked)).toString(36)
+        if (key in this.states) return this.states[key]
+        open.set(key, asked)
+        return undefined
+      }
+      const read = readNumbers(json, { ...given, given: { ...given.given, stateOf } })
+      if (open.size === 0) return read
+      const nowhere = new Map<string, { asked: StateAsked; values: readonly string[]; keys: string[] }>()
+      for (const [key, asked] of open) {
+        const values = await valuesOf(asked.object, asked.field)
+        const seen = values && stateAmong(values, asked)
+        this.states[key] = seen
+        if (seen?.length !== 0 || !canHaveAnotherName(asked, values!)) continue
+        // one question for all numbers that speak of this state
+        const state = `${asked.object} ${asked.field} ${asked.value}`
+        if (state in this.states) this.states[key] = this.states[state]!
+        else if (nowhere.has(state)) nowhere.get(state)!.keys.push(key)
+        else nowhere.set(state, { asked, values: values!, keys: [state, key] })
+      }
+      if (nowhere.size > 0) {
+        const all = [...nowhere.values()]
+        const { objects } = given.given.map
+        const named = await this.orNothing(async () => this.answer(waysQuestion(all.map(({ asked }) => ({ ...asked, column: objects[asked.object]!.fields[asked.field]!.title ?? asked.field }))), this.ready!, await wordsOf(this.work)))
+        if (named) for (const [at, { values, keys }] of all.entries()) for (const key of keys) this.states[key] = stateByWays(named, at, values)
+      }
+      await this.work.save('numbers_states', (tx) => store.putWork(tx, this.work.run.id, KEPT_STATES, this.states))
+    }
+  }
+  private states: Record<string, StateSeen> = {}
 
   /** An answer that could not be read is asked for once more. */
   private async answer(request: DraftModelRequest, ready: Ready, words: Words): Promise<Record<string, unknown> | null> {
@@ -221,31 +266,36 @@ export class SaidNumbers {
   // ── what holds now ─────────────────────────────────────────────────────────
 
   /** A number that needs a thing of its own table changes how the others over that table are counted, so then all are read once more: as they will be when that thing stands in the map. */
-  private again(kept: Kept, of: Asked): ReadByModel {
+  private async again(kept: Kept, of: Asked): Promise<ReadByModel> {
     const things: MapThing[] = []
     for (;;) {
-      const said = this.readAll(kept, { ...of, given: withThings(of.given, things) })
+      const said = await this.readAll(kept, { ...of, given: withThings(of.given, things) })
       const news = said.flatMap(({ number: { thing } }) => thing ?? [])
       if (news.length === 0) return { said, things }
       things.push(...new Map(news.map((one) => [one.id, one])).values())
     }
   }
-  private readAll({ numbers }: Kept, { given, lines, groups, found }: Asked): SaidByModel[] {
+  private async readAll({ numbers }: Kept, { given, lines, groups, found, valuesOf }: Asked): Promise<SaidByModel[]> {
     const data = [...numbersQuestions(given).map((one) => one.data), ...numbers.flatMap(({ raw }) => Object.values(raw).filter((one) => typeof one === 'string'))].join('\n')
     const ids = new Map(lines.map(({ key }, at) => [key, `s${at + 1}`]))
     const taken: ModelNumber[] = []
     for (const { raw, rates } of numbers) {
       if (raw.sentences.some((key) => !ids.has(key))) continue
       const is = groups.findIndex(({ id }) => id === raw.is)
-      taken.push(...readNumbers({ numbers: [{ ...raw, sentences: raw.sentences.map((key) => ids.get(key)!), is: is < 0 ? '' : `n${is + 1}` }], rates }, { given, data, found, before: taken }).numbers)
+      taken.push(...(await this.reads({ numbers: [{ ...raw, sentences: raw.sentences.map((key) => ids.get(key)!), is: is < 0 ? '' : `n${is + 1}` }], rates }, { given, data, found, before: taken }, valuesOf)).numbers)
     }
     const times = new Map<string, number>()
     for (const { sentences } of taken) for (const id of sentences) times.set(id, (times.get(id) ?? 0) + 1)
+    const isCalled = ({ title, also }: ModelNumber, word: string): boolean => [title, ...also].some((one) => nameKey(one) === nameKey(word))
     return taken.map((number): SaidByModel => {
       // the sentence that is about this number, and not one that is a rule for every number
       const own = number.sentences.filter((id) => times.get(id)! <= ABOUT).toSorted((a, b) => times.get(a)! - times.get(b)!).map((id) => lines[Number(id.slice(1)) - 1]!)
       const [first] = own
-      return { number, means: number.is === null ? null : groups[Number(number.is.slice(1)) - 1]?.id ?? null, paper: first ? { file: first.fileId, name: first.paper } : null, meanings: [...new Set(own.map(({ meaning }) => meaning))] }
+      return {
+        number, means: number.is === null ? null : groups[Number(number.is.slice(1)) - 1]?.id ?? null, paper: first ? { file: first.fileId, name: first.paper } : null,
+        // what the handbook says of "turnover" stands at the turnover, and not at the number of orders, which leaves out the same ones
+        meanings: [...new Set(own.filter(({ word }) => isCalled(number, word) || !taken.some((other) => isCalled(other, word))).map(({ meaning }) => meaning))],
+      }
     })
   }
 }

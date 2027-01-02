@@ -402,6 +402,33 @@ describe('retries', () => {
       expect(at[2]! - at[1]!).toBeLessThanOrEqual(20_000)
     })
 
+    test('a file that somebody has open is waited for until they close it, hours later, and the page of the run hears why', async () => {
+      const { at, real, now, make } = busyFor(8 * HOUR, bank(), undefined, () => 'in_use')
+      const workflows = make(BOOK(), 'deadline: 3d')
+      const whys = new Set<string | undefined>()
+      const { stepWaits } = workflows.journal
+      workflows.journal.stepWaits = (scope, name, until, because) => {
+        whys.add(because)
+        return stepWaits.call(workflows.journal, scope, name, until, because)
+      }
+      expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+      expect(real.calls).toHaveLength(1)
+      expect(now() - at[0]!).toBeWithin(8 * HOUR, 8 * HOUR + 5 * 60_000)
+      // within the first hour they hear of it in a minute, afterwards in five
+      for (const [index, time] of at.slice(1).entries()) expect(time - at[index]!).toBeLessThanOrEqual(index < 60 ? 60_001 : 300_001)
+      expect(at.length).toBeLessThan(250)
+      expect([...whys]).toEqual(['in_use'])
+    })
+
+    test('what is open for longer than a day is for a person: the step has failed, and "on_failure" says what comes next', async () => {
+      const { at, now, make } = busyFor(9 * 24 * HOUR, bank(), ({ requestKey }) => requestKey !== 'other', () => 'in_use')
+      const workflows = make(BOOK('40.00', `, on_failure: { steps: [${read('other')}], then: continue }`), 'deadline: 9d')
+      expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+      expect(ends(workflows)).toEqual({ book: 'failed', other: 'done' })
+      expect(problemOf(workflows, 'book')).toMatchObject({ code: 'in_use' })
+      expect(now() - at[0]!).toBeWithin(24 * HOUR, 24.1 * HOUR)
+    })
+
     test('the time of the run is over meanwhile: nothing more begins', async () => {
       const { at, real, now, make } = busyFor(HOUR)
       expect(await make(BOOK(), 'deadline: 25m').run('flow')).toMatchObject({ result: 'overdue' })

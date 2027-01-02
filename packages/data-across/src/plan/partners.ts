@@ -10,7 +10,7 @@
  *
  * "Claims of customers with a service contract": most customers never had a claim, so that the lists of two sources differ in length says nothing. A claim is missing only when its customer is one
  * with a contract and the two did not find each other, so it is missing in both lists. Where many of those that were chosen have no partner, the rows are therefore counted from their own side
- * too (`instead`), and no more can be missing than are without a partner there.
+ * too (`instead`), and no more can be missing than are without a partner there. Whoever may not see all of them hears that nobody counted.
  */
 import { type CheckedChoice, type CheckedColumn, type CheckedQuestion, type CheckedTable, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
@@ -18,7 +18,7 @@ import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { bordersOf } from '@nexgile/agent-spec/schema'
 import { isAlone, sourceTable, type UsedTable } from './expand.ts'
 import type { Group } from './groups.ts'
-import { type Divided, onceOf, pairsIn, Part } from './parts.ts'
+import { type Divided, onceOf, overParts, pairsIn, Part } from './parts.ts'
 import { sizeOf } from './size.ts'
 import { call, everyOf, type OverRows, ref, tableOf, together } from './trees.ts'
 import type { InPlaceOf, Partners, PartnerSide } from './types.ts'
@@ -40,6 +40,8 @@ export interface ToFind {
   /** A row without a partner in one of these is in the answer all the same, because only what was found there is taken out of it. */
   stays?: ReadonlySet<string>
   groups: readonly Group[]
+  /** The conditions that no source looks at: those of the question itself under null, and those of each choice. */
+  left: (choice: number | null) => readonly Expr[]
   divided: Divided
   /** Who is asked for the keys of whom. */
   keys: ReadonlyMap<string, string>
@@ -56,7 +58,7 @@ const NO_TIME: ReadonlySet<string> = new Set()
 type Pairs = ReadonlyArray<readonly [partner: string, many: string]>
 const turned = (pairs: Pairs): Pairs => pairs.map(([own, other]) => [other, own] as const)
 
-export function partnersOf({ named, stays, groups, divided: { last, parts }, keys, rowsOf, canChoose, seesSome, extraParts, parts: known }: ToFind): Found {
+export function partnersOf({ named, stays, groups, left, divided: { last, parts }, keys, rowsOf, canChoose, seesSome, extraParts, parts: known }: ToFind): Found {
   const found: Found = { partners: [], also: [], extra: [], instead: [] }
   const [groupAt, partAt] = [new Map(groups.map((one) => [one.id, one])), new Map(parts.map((one) => [one.group.id, one]))]
   const inLast = new Map(everyTableOf(last).map((table) => [table.as, table]))
@@ -108,7 +110,7 @@ export function partnersOf({ named, stays, groups, divided: { last, parts }, key
     if (!isAll && (sizeOf(many, rowsOf).rows ?? 0) > MOST_ROWS) return not('too_large')
     if (found.extra.length + Number(!isAll) + Number(!isEvery) > extraParts) return not('too_large')
 
-    const which = isAll ? whoCounts(many, partner, groups, last, by === 'without') : { where: [], chosen: [] }
+    const which = isAll ? whoCounts(many, partner, groups, last, by === 'without') : { where: [] as Expr[], chosen: [] }
     if (which === null) return not('not_possible')
 
     const extra: string[] = []
@@ -120,6 +122,8 @@ export function partnersOf({ named, stays, groups, divided: { last, parts }, key
     }
     const [lead, ...others] = many.tables as [UsedTable, ...UsedTable[]]
     const rows = isAll ? partAt.get(many.id)! : add({ ...many, tables: [{ ...lead, on: null, isOptional: false }, ...others] }, isAlone(lead) ? 'rows' : 'sums', () => null)
+    // "customers that have left": where a customer has several rows and one of them counts, that one is known only here, and so is whether it was chosen
+    if (!isAll && thing) which.where.push(...left(many.choice).filter((expr) => { const paths = columnsIn(expr); return paths.length > 0 && paths.every((path) => rows.has(path)) }).map((expr) => overParts(expr, () => rows)))
     let pairs: Pairs = isOwn ? link.on!.pairs : turned(link.on!.pairs)
     if (!isAll || !isEvery) {
       const same = (there: Part): Pairs => (isOwn ? pairsIn(there, own.tables[0]!.as, rows, on) : turned(pairsIn(rows, own.tables[0]!.as, there, thing?.on ?? on)))
@@ -145,7 +149,7 @@ export function partnersOf({ named, stays, groups, divided: { last, parts }, key
     if (one.counts === null) continue
     const also: CheckedQuestion[] = []
     const other = look(own, true, also)
-    if (other?.counts) found.instead.push({ of: at, partners: other, also })
+    if (other?.counts || other?.notCounted === 'rights') found.instead.push({ of: at, partners: other, also })
   }
   return found
 }

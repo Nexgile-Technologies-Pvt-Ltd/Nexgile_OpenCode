@@ -36,7 +36,7 @@ export function signInCodeMessage(input: { to: string; code: string; language?: 
       action: { label: { key: 'web.signIn.codeEmail.action' }, href: signInCodePath(input.code) },
       reason: { key: 'web.signIn.codeEmail.reason' },
     },
-    { ...inLanguage(input.language ?? 'en'), publicUrl: input.publicUrl, orgName: '', orgSlug: '', personal: false, detail: 'full', preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null },
+    { ...inLanguage(input.language ?? 'en'), publicUrl: input.publicUrl, orgName: '', orgSlug: '', personal: false, detail: 'full', replyTo: input.replyTo, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null },
   )
   return {
     to: input.to,

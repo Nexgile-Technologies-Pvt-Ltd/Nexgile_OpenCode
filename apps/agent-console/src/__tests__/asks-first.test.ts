@@ -15,6 +15,7 @@ const ASKS = /<(?:ReasonDialog|Asking|Question|SayOf)\b|\bisAsked\b/
 /** One press is right here. */
 const AT_ONCE: Readonly<Record<string, string>> = {
   'sign_in.end': 'whoever signs out signs in again',
+  'me.end_absence': 'whoever is not back after all says the days again',
   'alerts.give_back': 'whoever gives an alarm back can take it again',
   'quality.unmark': 'the mark can be set again',
   'sources.end_not_right': 'somebody has looked, and the next wrong one is told again',

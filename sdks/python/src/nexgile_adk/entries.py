@@ -13,7 +13,7 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.approval import Approval
 from nexgile_adk.asking import Formula, Questions, Rows, RowsAcross
 from nexgile_adk.call import ActionCall, AnyCall, ReadCall
-from nexgile_adk.data import Fields, Shape, maybe_shape, object_fields, shape_of
+from nexgile_adk.data import Fields, Shape, Tax, maybe_shape, object_fields, shape_of
 from nexgile_adk.decide import Decision
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.limit import Limit, NoLimit
@@ -308,6 +308,7 @@ def number(
     formula: Condition[Formula],
     where: Condition[RowsAcross] | None = None,
     unit: str | None = None,
+    tax: Tax | None = None,
     rates: BusinessObject | tuple[BusinessObject, str] | None = None,
     day: str | None = None,
     looks_back: str | None = None,
@@ -336,6 +337,7 @@ def number(
     ``lambda c: c.sum(c.row_of(order_line).pieces)``. ``rates`` is the table of rates with which its amounts are changed into one currency, alone
     or with the field of the day whose rate counts: ``rates=(rate, "sent_on")``. Without that field it is ``day``.
     ``where`` says which rows count, always. ``day`` is the field that says on which day a row counts, for "in 2025" or "last month".
+    ``tax`` says whether the tax is in this amount. It is only needed where the fields in the formula do not say it, or where the formula adds the tax.
     ``looks_back`` is for a number that counts over the time up to the day somebody asks for, such as ``"90 days"`` or ``"12 months"`` for the
     customers who have ordered in them. The checks of the map work the number out and compare it with the ``known`` answer.
     """
@@ -358,7 +360,7 @@ def number(
             formula=expression_text(formula, words),
             where=maybe_expression(where, rows_across),
         ),
-        **written(unit=unit, rates=None if table is None else written(object=used.id(table), day=day_of_rate)),
+        **written(unit=unit, tax=tax, rates=None if table is None else written(object=used.id(table), day=day_of_rate)),
         **written(day=day, looks_back=looks_back, also=also, known=None if known is None else known.value),
         **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }

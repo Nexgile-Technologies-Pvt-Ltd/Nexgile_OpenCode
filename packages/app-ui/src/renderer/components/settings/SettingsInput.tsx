@@ -129,6 +129,7 @@ export function SettingsInput({
             enterKeyHint={onKeyDown ? 'done' : undefined}
             onKeyDown={onKeyDown}
             aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
             className={cn(isPassword && 'pr-9')}
           />
           {isPassword && (
@@ -137,7 +138,7 @@ export function SettingsInput({
         </div>
         {action}
       </div>
-      {error && <p className="text-label-sm text-destructive">{error}</p>}
+      {error && <p id={`${id}-error`} className="text-label-sm text-destructive">{error}</p>}
     </div>
   )
 }
@@ -204,7 +205,7 @@ export function SettingsInputRow({
         {description && (
           <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{description}</p>
         )}
-        {error && <p className={cn('text-label-sm text-destructive', settingsUI.labelDescriptionGap)}>{error}</p>}
+        {error && <p id={`${id}-error`} className={cn('text-label-sm text-destructive', settingsUI.labelDescriptionGap)}>{error}</p>}
       </div>
       {/* `w-[200px]` is a hook for the @container panel stacking rule in index.css */}
       <div data-layout="settings-control" className="shrink-0">
@@ -217,6 +218,7 @@ export function SettingsInputRow({
           disabled={disabled}
           readOnly={isReadOnly}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           className="w-[200px]"
         />
       </div>
@@ -302,11 +304,12 @@ export function SettingsSecretInput({
           readOnly={isReadOnly}
           onBlur={onBlur}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           className="pr-9"
         />
         <RevealButton revealed={showValue} onToggle={() => setShowValue(!showValue)} />
       </div>
-      {error && <p className="text-label-sm text-destructive">{error}</p>}
+      {error && <p id={`${id}-error`} className="text-label-sm text-destructive">{error}</p>}
     </div>
   )
 }

@@ -21,6 +21,7 @@ import type { SpecsChangeActor } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { areasOf, holdsNow, openFiles, rulesByArea, seesAll, type Choice, type Parts } from './collect.ts'
 import { filesOf, insertPublication, listPublications, LOST_AFTER_MS, lockPublications, namesInFiles, openPublications, readPublication, setNamesInFiles, type PublicationRow } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 const L = OLD_SYSTEM_FILE_LIMITS
 export const MAKE_JOB = 'specs.old_system_files.make'
@@ -153,7 +154,7 @@ export async function publicationsJson(tx: OrgTx, viewer: OldSystemFilesViewer, 
       failedRule: failedRule(p.failureRuleId),
       forms: p.forms,
       rules: p.rules,
-      areas: p.areas && { count: p.areas.length, names: p.areas.flatMap((id) => features.get(id)?.title ?? []).toSorted().slice(0, 3) },
+      areas: p.areas && { count: p.areas.length, names: p.areas.flatMap((id) => features.get(id)?.title ?? []).toSorted(compareNames).slice(0, 3) },
       by: by && { id: by.id, name: by.name ?? '' },
       createdAt: p.createdAt.toISOString(),
       holds: p.holds,

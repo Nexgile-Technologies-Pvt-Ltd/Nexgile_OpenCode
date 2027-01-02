@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight, ExternalLink, WandSparkles } from 'lucide-react'
 import { ENVIRONMENT_PROPOSAL_LIMITS, ENVIRONMENTS_LIMITS, isActiveProposal, plainSizeOf, type EnvironmentProposalTry, type EnvironmentProposalView, type PlainResourceClassName } from '@nexgile/platform-client'
-import { browserTimeZone, formatDollars } from '../../format'
+import { browserTimeZone, formatDollars, formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
@@ -115,7 +115,7 @@ export function EnvironmentProposals({ asked, writeFor, onWrite, onShow, onAdded
               />
             ))}
           </ul>
-          {shown.length < items.length && <div><SecondaryButton className="!text-label-sm" onClick={() => setAll(true)}>{t('web.settings.environments.write.showAll', { number: items.length })}</SecondaryButton></div>}
+          {shown.length < items.length && <div><SecondaryButton className="!text-label-sm" onClick={() => setAll(true)}>{t('web.settings.environments.write.showAll', { number: formatNumber(items.length) })}</SecondaryButton></div>}
         </SettingsCard>
       )}
       {deleting && (

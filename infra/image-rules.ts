@@ -8,7 +8,7 @@
  *   revision (the one CI built, when NEXGILE_IMAGE_REVISION is set), and no larger than its budget.
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { join, posix, resolve } from 'node:path'
+import { join, posix, relative, resolve, sep } from 'node:path'
 import { manifestProblems, parseDockerfile, safetyProblems, workspaceManifests, type Instruction } from './dockerfile-rules.ts'
 import { compareSize, formatBytes, readRecord } from './runner/check-image-size.ts'
 
@@ -182,7 +182,8 @@ export function importsLeftOut(folders: readonly string[], ignore: string, root 
   const [ts, tsx] = [new Bun.Transpiler({ loader: 'ts' }), new Bun.Transpiler({ loader: 'tsx' })]
   const missing = new Set<string>()
   for (const folder of folders) {
-    for (const file of new Bun.Glob(`${folder}/src/**/*.{ts,tsx}`).scanSync({ cwd: root, onlyFiles: true })) {
+    for (const found of new Bun.Glob(`${folder}/src/**/*.{ts,tsx}`).scanSync({ cwd: root, onlyFiles: true })) {
+      const file = found.replaceAll(sep, '/')
       if (isOut(file)) continue
       for (const { path } of (file.endsWith('x') ? tsx : ts).scanImports(readFileSync(join(root, file), 'utf8').replace(/^#!.*/, ''))) {
         if (!path.startsWith('.')) continue
@@ -231,7 +232,7 @@ export function pageSourceProblems(text: string, stage: string, entry: string, r
     if (!/\.tsx?$/.test(file)) continue
     for (const { path } of (file.endsWith('x') ? tsx : ts).scanImports(readFileSync(join(root, file), 'utf8'))) {
       if (!path.startsWith('.') && !path.startsWith('@nexgile/')) continue
-      seen.add(posix.relative(root, Bun.resolveSync(path.replace(/\?.*/, ''), join(root, posix.dirname(file)))))
+      seen.add(relative(root, Bun.resolveSync(path.replace(/\?.*/, ''), join(root, posix.dirname(file)))).replaceAll(sep, '/'))
     }
   }
   return [...seen].filter((file) => !copied.some((folder) => file.startsWith(`${folder}/`))).sort()

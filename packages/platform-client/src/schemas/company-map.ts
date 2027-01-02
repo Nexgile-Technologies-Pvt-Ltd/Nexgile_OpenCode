@@ -101,8 +101,14 @@ const FromProject = z.strictObject({ project: z.strictObject({ id: Id, title: z.
 export const COMPANY_MAP_KEEPS = ['action', 'money', 'risk', 'against', 'asks', 'unsure', 'more', 'yours'] as const
 export type CompanyMapKeeps = (typeof COMPANY_MAP_KEEPS)[number]
 
+/** What the two ends of a link are called. It is called by its word, such as "belongs to", and only its ends say what it is about: "Order belongs to Customer". */
+export const CompanyMapEnds = z.strictObject({ from: z.string(), to: z.string() })
+export type CompanyMapEnds = z.infer<typeof CompanyMapEnds>
+
 export const CompanyMapItem = CompanyMapKey.extend({
   title: z.string(),
+  /** Of a link, where the caller sees both of its ends. */
+  ends: CompanyMapEnds.optional(),
   /** Of somebody who may neither write nor approve it is always `approved` or `outdated`. */
   state: z.enum(COMPANY_MAP_STATES),
   risk: z.enum(STUDIO_MAP_RISKS),
@@ -131,12 +137,15 @@ export type CompanyMapItem = z.infer<typeof CompanyMapItem>
 
 const facet = <T extends z.ZodType>(value: T) => z.array(z.strictObject({ value, count: Count }))
 
+/** Everybody who was responsible and is not in the organisation any more, together: nobody can tell them apart, and somebody has to give all of their entries to somebody else. */
+export const COMPANY_MAP_OWNER_GONE = 'person:gone'
+
 export const CompanyMapQuery = z.strictObject({
   /** `open`: everything that waits for a decision, which is the drafts, the tested ones, the outdated ones, and those that somebody wants out. */
   state: z.enum(['open', ...COMPANY_MAP_STATES, 'all']).default('all'),
   kind: Kind.optional(),
   risk: z.enum(STUDIO_MAP_RISKS).optional(),
-  /** `none`: entries for which nobody is responsible. */
+  /** `none`: entries for which nobody is responsible. `person:gone` (`COMPANY_MAP_OWNER_GONE`): those whose person is not in the organisation any more. */
   owner: z.string().min(1).max(300).optional(),
   source: z.string().min(1).max(1_100).optional(),
   /** `none`: entries without an area. */
@@ -180,7 +189,8 @@ export const CompanyMapList = z.strictObject({
   facets: z.strictObject({
     kinds: facet(Kind),
     risks: facet(z.enum(STUDIO_MAP_RISKS)),
-    owners: facet(z.string().nullable()),
+    /** `name`: how the person is called, or their address when they have not given a name. Of roles and of those who are gone there is none. */
+    owners: z.array(z.strictObject({ value: z.string().nullable(), count: Count, name: z.string().max(200).optional() })),
     sources: facet(z.string()),
     areas: facet(z.string().nullable()),
   }),

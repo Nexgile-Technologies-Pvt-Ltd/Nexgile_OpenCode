@@ -164,6 +164,20 @@ describe('who is who', () => {
     expect((await w.t.store.inArea('finance', (tx) => listWhoIsWho(tx, { kinds: ['chat'] }))).map(({ name, person }) => [name, person?.name ?? null])).toEqual(expect.arrayContaining([['Mia New-Name', 'Ada'], ['ada@acme.test', null]]))
   })
 
+  test('it is undone at the moment in which the same person is signed in there once more: nobody waits for the other one', async () => {
+    await w.link('ada')
+    const { id } = (await w.t.store.inArea('finance', (tx) => listWhoIsWho(tx, { kinds: ['chat'] })))[0]!
+    const { undone } = await w.sql.begin(async (tx) => {
+      // the area first, and then the person there, as a sign-in does it
+      await tx`select 1 from areas where id = 'finance' for no key update`
+      const undone = w.desk.links.undo('finance', id, 'otto')
+      while ((await tx`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+      await tx`select 1 from channel_people where id = ${id} for update`
+      return { undone }
+    })
+    expect(await undone).toBe(true)
+  })
+
   test('undoing a link works at once, also for an answer that was on its way, and a new one needs a new sign-in', async () => {
     await w.link('ada')
     w.talks.answer = null
@@ -455,6 +469,8 @@ describe('when something fails', () => {
     expect([...(await w.sql`select times from troubles where code = 'channel.login'`)]).toMatchObject([{ times: 1 }])
     await w.desk.lookAtBots()
     expect(await state()).toBe('works')
+    // and the operators have nothing more to do there
+    expect([...(await w.sql`select code from troubles where code = 'channel.login'`)]).toEqual([])
     await w.desk.round()
     expect(w.chat.in(MIA).at(-1)).toBe('About "One"')
   })

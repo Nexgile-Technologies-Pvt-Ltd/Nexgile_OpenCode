@@ -99,7 +99,7 @@ function randomAsk(d: ReturnType<typeof dice>, log: readonly Row[]): { filters: 
 }
 
 async function rowsOfTheList(orgId: string, f: AuditFilters): Promise<number> {
-  return t.db.withOrg(orgId, async (tx) => (await listAuditEvents(tx, f, { limit: 5000, cursor: null })).items.length)
+  return t.db.withOrg(orgId, async (tx) => (await listAuditEvents(tx, f, { limit: 5000, cursor: null }, undefined)).items.length)
 }
 
 describe('the numbers are those of the list', () => {

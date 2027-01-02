@@ -186,6 +186,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // Who builds: these stand beside other people's lines, and nobody has any in a personal space
   'studio.builders.people.isOn': 'team',
   'studio.builders.people.off': 'team',
+  'studio.map.people.off': 'team',
+  'studio.map.people.allFast_one': 'team',
+  'studio.map.people.allFast_other': 'team',
   'studio.builders.people.role': 'team',
   'studio.builders.people.switch': 'team',
   'studio.access.about.everyone': 'team',

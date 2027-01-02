@@ -769,7 +769,7 @@ describe('the limits of a task (AUT-5)', () => {
   }
 
   test('which limit, how many starts, and when it goes on', () => {
-    for (const by of TASK_FULL_BY) for (const until of ['2026-12-31T11:00:00Z', null]) {
+    for (const by of TASK_FULL_BY) for (const until of ['2026-12-15T11:00:00Z', null]) {
       const [one, many] = said('task_full', { by, count: 47, until })!
       expect(one).toMatch(/ 1 start was skipped/)
       expect(many).toMatch(/ 2 starts were skipped/)

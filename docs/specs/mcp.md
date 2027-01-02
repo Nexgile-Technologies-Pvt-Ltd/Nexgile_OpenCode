@@ -37,7 +37,13 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
 
 - **Keys.** Items are named by key (`NEX-12`) or id, projects by key (`NEX`) or id, documents by id. A key is looked
   up in every organisation of the person; a key found in more than one answers `ambiguous_item` with their slugs, and
-  the call is repeated with `organisation` (a slug from `whoami`).
+  the call is repeated with `organisation` (a slug from `whoami`). It answers so as well when the second organisation
+  refuses for now (suspended, its single sign-on, its own network addresses, no AI) and has the same key in a project
+  that the person has a role on: a change meant for one customer must not land at another (END-5).
+- **Several organisations in one answer.** `list_projects`, `list_work_items`, `search_specs` and `search_knowledge`
+  look in all of them when neither `organisation` nor `project` is named. The text says with each row whose it is, one
+  that refuses is named under "Left out" and does not take the others' answer away, and a search gives each
+  organisation its part of `limit`, so that the many hits of the first do not hide the next.
 - **Nexgile's own agent stays in one organisation.** A token of an Ask the agent answer, an agent job, a test run or a
   session through a program looks only in the organisation it was made for: `whoami` lists that one, what the person
   has in another answers `not_found`, and the tools of an answer have no `organisation` argument.
@@ -505,7 +511,7 @@ description, then the image itself as MCP `image` content (base64, its own type)
 null), `description`, `picture` (its number and place, or null), `shown` and `notShown`. The image is left out (`shown: false`) and `notShown` says why when the
 file is not an image (`not_image`: read it with `read_knowledge_file`), its upload is not stored and checked yet or
 waits for a decision about its personal data (`not_ready`), the file was refused because something in it looks like a secret or like
-personal data (`refused`, and `description` is null), it is larger than 3.75 MB or 8,000 pixels on a side, which some providers refuse (`too_large`), or the
+personal data (`refused`, and `description` is null), it is larger than 3.75 MB or 8,000 pixels on a side, which some providers refuse, and cannot be made smaller (`too_large`), or the
 organisation's kill switch `specs.knowledge_images` is off (`disabled`). A picture inside a file is shown only while the
 organisation allows it (`orgs.describePictures`, off at first) and `specs.knowledge_drawings` is on, otherwise
 `disabled`; `no_picture` and `no_page` say that the file has none with this number, and `cannot_show` that its format cannot be shown;
@@ -1334,7 +1340,7 @@ Markdown, in pages of at most 50,000 characters: `text`, `total` (characters of 
 with `cursor` = `next` while it is not null). An image (PNG, JPEG, GIF or WebP) answers a line naming it, then the image
 itself as MCP `image` content, as `view_knowledge_image` does; `structuredContent` has `attachmentId`, `name`,
 `contentType`, `sizeBytes`, `width`, `height`, `text`, `total`, `next`, `shown` and `notShown` (`too_large`: larger than
-3.75 MB or 8,000 pixels on a side, so it is described and not shown; also `model_cannot_see`, as in
+3.75 MB or 8,000 pixels on a side and it cannot be made smaller, so it is described and not shown; also `model_cannot_see`, as in
 [`view_knowledge_image`](#view_knowledge_image), and with `page`, which draws a page of a PDF, `no_page` and `cannot_show`), and `readingNotes` for a document whose reading
 left something out (DRD-1, as in `read_knowledge_file`), and `ticketExport` as there (JSY-4). Only a file of the person's own chat that is not
 deleted, that was sent with a question and whose conversion ended well is found; with a token bound to a turn, only a
@@ -3079,7 +3085,7 @@ retries; pass `organisation` when asked. A sign-in with the rights for threads o
 | One tool call | 15 seconds (`timeout`); a question to the company's systems (`data_ask`) 5 minutes, four of one sign-in at a time on each server, and they take no place of its other requests |
 | A document page | 100,000 characters (`read_wireframe`'s pages too); lists are capped as above |
 | Search | `search_specs`: a query of 200 characters, 50 results; 120 searches a minute per sign-in |
-| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits, 20 more sections named a file; `read_knowledge_outline`: 300 entries, 400 numbered headings named in pieces; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown; `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
+| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits, 20 more sections named a file; `read_knowledge_outline`: 300 entries, 400 numbered headings named in pieces; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: an image is shown upright, with at most 3.75 MB and 8,000 pixels a side (a larger one is made smaller); `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
@@ -3146,6 +3152,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2027-01 (#2215):** what a file of Knowledge says about itself (`reading`) has the new code `files_attached` for a PDF with files: each that can be read is a
+  file of its own beside the PDF ([How a PDF file is read](knowledge.md#how-a-pdf-file-is-read)).
 - **2027-01 (#2215):** what a file of Knowledge says about itself (`reading`) has three new codes: `form_answers`, `signatures` and `put_on_top`, for the answers of a
   PDF form, its signatures, and what somebody has put on its pages later ([How a PDF file is read](knowledge.md#how-a-pdf-file-is-read)). The list may have 50 entries, before 30.
 - **2027-01 (#2431):** `get_work_item`'s `brief` has a section **What its words mean** while `cloud.company_map` is on: the project's terms and the entries of the company map that

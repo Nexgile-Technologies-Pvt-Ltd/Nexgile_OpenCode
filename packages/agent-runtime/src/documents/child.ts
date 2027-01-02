@@ -5,7 +5,7 @@
  *
  * - a form such as `pdf`: the readers of before
  * - `whole` and a type: the readers of every kind (FIL-3)
- * - `list` and the type of an archive or an email: the files in it
+ * - `list` and the type of an archive, an email or a PDF: the files in it. For a PDF perhaps how long its pages are looked at, in milliseconds
  * - `inside`, the type and an order: the texts of files in it, one line of JSON for each
  * - `rows`, the type and an order: the rows of a table as data. Which of them are wanted stands in front of the file
  * - `tables`, the type and an order: all tables of the file, with what stands in their columns (DAT-6)
@@ -39,7 +39,7 @@ async function say(value: unknown, end = ''): Promise<void> {
   await Bun.write(Bun.stdout, `${JSON.stringify(value)}${end}`)
 }
 
-if (form === 'list') await say(await (await import('./whole/look-inside.ts')).listInside(bytes, others[0]!))
+if (form === 'list') await say(await (await import('./whole/look-inside.ts')).listInside(bytes, others[0]!, others[1] === undefined ? undefined : Number(others[1])))
 else if (form === 'inside') for await (const read of (await import('./whole/look-inside.ts')).readInside(bytes, others[0]!, JSON.parse(others[1]!) as InsideOrder)) await say(read, '\n')
 else if (form === 'rows') {
   const { readRows } = await import('./whole/rows.ts')

@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { causesOf } from '../../alerts/causes.ts'
-import { listTroubles, noteTrouble } from '../../store/index.ts'
+import { addTrouble, listTroubles, noteTrouble } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { endingModels, type FactsOfArea, modelChoice, modelFacts, type ModelsInUse, tellModelEnds } from '../index.ts'
 
@@ -76,4 +76,17 @@ test('an alert says it too, with the day', async () => {
   const told = await t.store.inArea(area, (tx) => causesOf(tx, { kind: 'ends_soon', days: 14 }, clock.now(), { timeZone: 'Asia/Tokyo', budgets: [], isStopped: () => false } as unknown as Parameters<typeof causesOf>[3]))
   expect(JSON.stringify(told)).toContain('"what":"model"')
   expect(JSON.stringify(told)).toContain('2027-01-22T14:59:59.999Z')
+})
+
+test('that another model answers behind a name is told until no role has the name, also in a list or as a level', async () => {
+  const told = (model: string) => t.store.inArea(area, (tx) => addTrouble(tx, { code: 'model.other_version', about: { connection: 'claude', model }, message: 'Another model answers.', at: clock.now() }))
+  clock.at = '2026-09-01T09:00:00Z'
+  await told('newest')
+  await told('small')
+  await look({ main: choice('newest'), judge: choice('claude-opus-5-6', { next: [{ connection: 'claude', model: 'small' }] }) })
+  expect((await troubles()).map(({ about }) => about.model).sort()).toEqual(['newest', 'small'])
+  await look({ main: choice('newest-2026-08'), judge: choice('claude-opus-5-6', { next: [{ connection: 'claude', model: 'small' }] }) })
+  expect((await troubles(true)).map(({ about }) => about.model)).toEqual(['small'])
+  await look({ main: choice('newest-2026-08') })
+  expect(await troubles(true)).toEqual([])
 })

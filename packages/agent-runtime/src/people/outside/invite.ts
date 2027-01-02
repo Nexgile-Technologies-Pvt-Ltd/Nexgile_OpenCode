@@ -13,7 +13,8 @@ import {
   addOutside, addOutsideMail, addTrouble, endOutside, getOutsideDomain, getOutsideRules, isOfArea, listOutside, listOutsideMails, noteCanSettle, noteOutsideWord, outsidePerson, packageBehind,
   type ApprovalRow, type AreaTx, type InboxKind, type Kept, type OutsideRow, type OutsideState, type QuestionRow,
 } from '../../store/index.ts'
-import { type OutsideParts, type PeopleDeps, scopeOf } from '../deps.ts'
+import { ALL_TIME, type AnswerTimes } from '../../work-time/index.ts'
+import { type OutsideParts, type PeopleDeps, scopeOf, timesIn } from '../deps.ts'
 import { addressOf, type Address } from './address.ts'
 
 /** What waits for an answer: an approval or a question. */
@@ -145,7 +146,7 @@ export async function askOutside(deps: PeopleDeps, tx: AreaTx, row: Waiting, ask
   const { enough } = asked
   const ids = asked.people.map(() => Bun.randomUUIDv7())
   const first = firstWithAddress(known)
-  const times = timesFor(asked, now, until)
+  const times = timesFor(asked, now, until, timesIn(deps, tx.area)(row.clock))
   for (const [place, person] of asked.people.entries()) {
     const [one, id] = [known[place]!, ids[place]!]
     const isTwice = first[place] !== place
@@ -199,12 +200,14 @@ export function outsideNeeded(asked: AskedOutside | undefined, known: readonly K
   return fewestYes(asked.enough, asked.people.filter((_, place) => asked.enough === 'each_group' || first[place] === place).map(({ group }) => ({ group: group ?? null })))
 }
 
-export const middle = (from: Date, to: Date): Date => new Date(from.getTime() + Math.floor((to.getTime() - from.getTime()) / 2))
-/** Until when a link is good that goes out now, and when its reader is reminded. `until`: nobody can answer longer than that. */
-export function timesFor({ remindMs, endMs }: Pick<AskedOutside, 'remindMs' | 'endMs'>, now: Date, until: Date): { endsAt: Date; remindAt: Date } {
-  const endsAt = endMs === undefined ? until : new Date(Math.min(until.getTime(), now.getTime() + endMs))
-  const remindAt = remindMs === undefined ? endsAt : new Date(now.getTime() + remindMs)
-  return { endsAt, remindAt: remindAt < endsAt ? remindAt : middle(now, endsAt) }
+/**
+ * Until when a link is good that goes out now, and when its reader is reminded. `until`: nobody can answer longer than that. `times`: which part of the time
+ * counts, as for the question itself.
+ */
+export function timesFor({ remindMs, endMs }: Pick<AskedOutside, 'remindMs' | 'endMs'>, now: Date, until: Date, times: AnswerTimes = ALL_TIME): { endsAt: Date; remindAt: Date } {
+  const endsAt = endMs === undefined ? until : new Date(Math.min(until.getTime(), times.later(now, endMs).getTime()))
+  const remindAt = remindMs === undefined ? endsAt : times.later(now, remindMs)
+  return { endsAt, remindAt: remindAt < endsAt ? remindAt : times.middle(now, endsAt) }
 }
 
 // --- Several of them (STP-3) -----------------------------------------------------------------------------------------------------------------

@@ -2,13 +2,14 @@
  * "Watch this number" (USE-6): when its value is not good, when it is looked at, and what happens then. The three lines say what is chosen, and open what can be chosen. A try asks the sources
  * once and tells nobody.
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { NUMBER_WATCH_IS, NUMBER_WATCH_LIMITS, type NumberWatch, type NumberWatchTried } from '@nexgile/platform-client'
+import { notesInWords } from '@nexgile/shared/databases/answer-notes'
 import { isPercent, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { DaysChoice } from '../../cloud/data/DaysChoice'
 import { useStep } from '../../cloud/use-step'
-import { formatNumber, timeZones, zoneName } from '../../format'
+import { activeLanguage, formatNumber, timeZones, zoneName } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useMapText } from '../../studio/ontology/map-text'
@@ -17,7 +18,7 @@ import { keepWatch, keptWatch, type KeptWatch } from './kept'
 import { Part, SELECT, Tick, type PartName } from './parts'
 import { Tells } from './Tells'
 import type { WatchPlace } from './WatchRow'
-import { daysWords, overDays, overWords, roomName, thenWords, triedWords, watchProblem, whenWords } from './words'
+import { daysWords, messageWords, overDays, overWords, roomName, thenWords, triedWords, watchProblem, whenWords } from './words'
 
 export interface WatchedNumber { id: string; title: string; unit: string | null; noDays: string | null; hasRows: boolean }
 const PART_OF: Readonly<Record<Wrong, PartName | null>> = { limit: null, limitMany: null, percent: null, least: 'over', weekDays: 'look', time: 'look', nobody: 'then', quiet: 'then' }
@@ -53,13 +54,16 @@ export function WatchForm({ place, number, before, onSaved, onOld, onCancel }: {
   const saved = useRef<NumberWatch | null>(before)
   /** The one that the fields began with. */
   const first = useRef(before)
-  useEffect(() => {
-    if (!before || !first.current || before.version <= first.current.version) return
-    const [was, now] = [first.current, before].map((one) => draftOf(one, { noDays: false }))
-    first.current = before
-    if (before.version > (saved.current?.version ?? 0)) saved.current = before
-    setDraft((last) => { const next = mergedWith(last, was!, now!); keepWatch(orgId, keptAt, { id: before.id, version: before.version, draft: next }); return next })
-  }, [before, orgId, keptAt])
+  /** What others changed in it stands in the fields too, except where somebody typed here. */
+  const take = useCallback((now: NumberWatch) => {
+    if (!first.current) return
+    const [was, is] = [first.current, now].map((one) => draftOf(one, { noDays: false }))
+    first.current = now
+    if (now.version > (saved.current?.version ?? 0)) saved.current = now
+    setDraft((last) => { const next = mergedWith(last, was!, is!); keepWatch(orgId, keptAt, { id: now.id, version: now.version, draft: next }); return next })
+  }, [orgId, keptAt])
+  // a list that was asked for before the last press comes with an older one: that is not taken
+  useEffect(() => { if (before && before.version > (first.current?.version ?? Infinity)) take(before) }, [before, take])
   const [open, setOpen] = useState<PartName | null>(null)
   const [wrong, setWrong] = useState<{ what: Wrong } | null>(null)
   const [tried, setTried] = useState<{ of: string; answer: NumberWatchTried } | null>(null)
@@ -87,6 +91,8 @@ export function WatchForm({ place, number, before, onSaved, onOld, onCancel }: {
         onSaved(watch)
       } catch (error) {
         const { isOld, gone } = watchProblem(error)
+        // the one of now has a lower number when the platform came back from a backup, so it is asked for and not awaited
+        if (isOld && !gone && first.current) await client.call('companyMapWatched.one', { params: { orgId, watchId } }).then(({ watch }) => { saved.current = watch; take(watch) }, () => undefined)
         if (isOld) onOld(gone === true)
         throw error
       }
@@ -137,7 +143,7 @@ export function WatchForm({ place, number, before, onSaved, onOld, onCancel }: {
               type="text" inputMode="decimal" autoComplete="off" dir="ltr" aria-label={t(is === 'changes' ? 'companyMap.watched.percentLabel' : 'companyMap.watched.limitLabel')} value={is === 'changes' ? draft.percent : draft.limit} disabled={busy} maxLength={40}
               onChange={({ target }) => change(is === 'changes' ? { percent: target.value } : { limit: target.value })} className={`${SELECT} w-28`} data-watch-limit="" {...invalid('limit', 'limitMany', 'percent')}
             />
-            <span dir="auto" className="text-label text-secondary">{is === 'changes' || isPercent(number.unit) ? '%' : (unitBeside(number.unit) ?? number.unit)}</span>
+            <span dir="auto" className="text-label text-secondary">{is === 'changes' || isPercent(number.unit) ? '%' : (unitBeside(number.unit, activeLanguage()) ?? number.unit)}</span>
           </span>
         )}
       </div>
@@ -229,9 +235,9 @@ function Tried({ answer, rule }: { answer: NumberWatchTried; rule: NumberWatch['
     <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-sunken px-3 py-2 text-label-sm" data-watch-tried={no ? 'no' : answer.holds === null ? 'unknown' : answer.holds ? 'told' : 'fine'}>
       <p className="wrap-anywhere"><span dir="auto" className={no ? '' : 'text-label font-semibold tabular-nums'} data-watch-value="">{value}</span>{!no && days && <span className="text-secondary"> {t('companyMap.watched.tried.over', { days })}</span>}</p>
       {would && <p className="font-medium wrap-anywhere" data-watch-would="">{would}</p>}
-      {no && <p dir="auto" className="text-secondary wrap-anywhere" data-watch-why="">{no.message}</p>}
+      {no && <p dir="auto" className="text-secondary wrap-anywhere" data-watch-why="">{messageWords(t, no.message)}</p>}
       {(sources.length > 0 || rows !== null) && <p className="text-secondary wrap-anywhere">{[...(sources.length > 0 ? [t('companyMap.watched.tried.sources', { sources: sources.join(', ') })] : []), ...(rows !== null ? [t('companyMap.watched.tried.rows', { count: rows, number: formatNumber(rows) })] : [])].join(' ')}</p>}
-      {notes.map((note) => <p key={note} dir="auto" className="text-secondary wrap-anywhere">{note}</p>)}
+      {notesInWords(notes, activeLanguage(), (key, values) => t(key, values)).map((note) => <p key={note} dir="auto" className="text-secondary wrap-anywhere">{note}</p>)}
       <p className="text-secondary">{t('companyMap.watched.tried.nobody')}</p>
     </div>
   )

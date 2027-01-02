@@ -1,6 +1,7 @@
 /** CMP-3 (#2435): the list of sources, its rights, and two ways to one source. Against a real PostgreSQL. */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { API_TOKEN_SCOPE_NAMES, type CompanySourceSide, type OrgRole } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { addMember } from '../../../../test/helpers/two-orgs.ts'
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
 import { openKeys } from '../store.ts'
@@ -299,6 +300,7 @@ describe('who sees what', () => {
     expect(n).toBe(0)
     // what was connected meanwhile comes in by itself when it is on
     await m.mapFlag(true)
+    await whileShut(m.w.t.admin, m.A, async () => expect(await m.lookWhatIsNew()).toBe(0))
     expect([await m.lookWhatIsNew(), await m.lookWhatIsNew()]).toEqual([1, 0])
     expect((await m.list()).items).toMatchObject([{ key: 'crm', name: 'CRM' }])
   })

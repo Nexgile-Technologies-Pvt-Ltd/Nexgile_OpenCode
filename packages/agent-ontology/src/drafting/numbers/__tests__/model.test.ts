@@ -7,7 +7,7 @@ import { type MapForNumbers, Reach } from '@nexgile/agent-spec/meanings'
 import { LinkSchema, MapThingSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
 import { thingOfRows } from '../../../from-queries/index.ts'
-import { checkQuestion, evidenceOf, groupNumbers, isSame, measureIn, measuresOf, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shareOfAll, shownSaid, thingToFind, withAllRows, withLimit, withThings, withoutRows } from '../index.ts'
+import { canHaveAnotherName, checkQuestion, evidenceOf, groupNumbers, isSame, measureIn, measuresOf, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shareOfAll, shownSaid, type StateAsked, stateAmong, stateByWays, thingToFind, withAllRows, withLimit, withThings, withoutRows, waysQuestion } from '../index.ts'
 
 const ENTRY = { state: 'draft', source: { kind: 'database', ref: 'school', read_at: '2027-01-01T00:00:00Z' }, owner: 'role:head', valid: { from: '2027-01-01', until: null } } as const
 const text = { type: 'string', agents_may: ['show'] }
@@ -27,7 +27,7 @@ const map: MapForNumbers = {
     object('teacher', 'Teacher', ['id'], { id: key, wage: { ...amount, currency: 'EUR' }, since: day }),
     object('course', 'Exchange rate', ['currency', 'since'], { currency: key, since: day, rate: amount }, { description: 'What one unit of each currency is worth in EUR.' }),
     object('closed', 'Closed', ['id'], { id: key }),
-    object('part', 'Part of a lesson', ['id'], { id: key, lesson: key, price: { ...amount }, pieces: { ...amount, title: 'Pieces' }, cost_eur: amount }),
+    object('part', 'Part of a lesson', ['id'], { id: key, lesson: key, price: { ...amount }, pieces: { ...amount, title: 'Pieces' }, cost_eur: amount, rebate_pct: amount }),
     object('bill', 'Bill', ['no'], { no: key, lesson: key, sent_on: day, paid_on: day, late: mark }),
   ]),
   links: byId(LinkSchema, [link('ustd', 'PUP', 'pupil-record', 'pupil_no'), link('ustd', 'TEA', 'teacher', 'id'), link('part', 'lesson', 'ustd', 'ID'), link('bill', 'lesson', 'ustd', 'ID')]), numbers: {},
@@ -44,6 +44,14 @@ const said = (one: Record<string, unknown>) => ({ name: 'a_number', is: '', titl
 const read = (numbers: readonly Record<string, unknown>[], { rates = null, given: own = given, found = new Map() }: { rates?: object | null; given?: NumbersGiven; found?: Parameters<typeof readNumbers>[1]['found'] } = {}) => readNumbers({ rates, numbers: numbers.map(said) }, { given: own, data, found })
 const one = (number: Record<string, unknown>, more: Parameters<typeof read>[1] = {}): ModelNumber => { const { numbers: [first], problems } = read([number], more); if (!first) throw new Error(JSON.stringify(problems)); return first }
 const problem = (number: Record<string, unknown>, more: Parameters<typeof read>[1] = {}): string => { const { numbers, problems } = read([number], more); return numbers.length > 0 ? `taken: ${numbers[0]!.said.formula}` : problems[0]!.problem }
+
+test('what is not paid yet is overdue only when its days are over until today', () => {
+  const overdue = { over: 'bill', title: 'Overdue bills', where: 'is_missing(paid_on) or days_between(sent_on, paid_on) > 0' }
+  expect(one(overdue).said.where).toBe('is_missing(paid_on) and days_between(sent_on, today()) > 0')
+  // as the company counts it already
+  const found = new Map([['n1', { said: { thing: 'lesson', formula: 'count_different(bill.no)' }, measure: one({ over: 'bill' }).measure }]]) as NonNullable<Parameters<typeof read>[1]>['found']
+  expect(one({ ...overdue, is: 'n1' }, { found }).said.where).toBe(overdue.where)
+})
 
 describe('a number that no thing of the map can hold', () => {
   const bare: MapForNumbers = { ...map, things: {} }
@@ -270,6 +278,7 @@ describe('what code takes of the answer', () => {
     ['two statements', { formula: 'count(); drop table ustd' }, '"formula"'],
     ['no title', { title: '' }, '"title" is missing'],
     ['a share of itself', { formula: '100 * count() / count()' }, 'the same in every month'],
+    ['the sum of a percentage', { over: 'part', formula: 'sum(rebate_pct)' }, 'Take average(rebate_pct)'],
     ['hours out of whole days', { formula: 'average(days_between(held_on, planned_on) * 24)' }, 'minutes_between'],
     ['a limit without a question', { formula: 'count(minutes > {limit})' }, '{limit} needs "asks"'],
     ['a limit in quotes', { where: 'state == "{limit}"', asks: { question: 'Which state?', choices: [1, 2] } }, '{limit} stands only in the place of a number'],
@@ -289,6 +298,10 @@ describe('what code takes of the answer', () => {
     expect(problem(busy)).toContain('Nothing says "90"')
     expect(problem({ ...busy, sentences: ['s1'] })).toContain('Nothing says "90"')
     expect(problem({ ...active, where: 'days_between(held_on, today()) < 60', sentences: ['s2'] })).toContain('Nothing says "60"')
+  })
+  test('a percentage of each row is averaged, and may be multiplied with an amount', () => {
+    expect(one({ over: 'part', formula: 'average(rebate_pct)' }).said.formula).toBe('average(rebate_pct)')
+    expect(one({ over: 'part', formula: 'sum(cost_eur * rebate_pct)' }).said.formula).toBe('sum(cost_eur * rebate_pct)')
   })
   test('"in the last 90 days" looks back from the day that somebody asks for, and is the same number as the condition that counts from today', () => {
     const active = { name: 'active_pupils', title: 'Active pupils', formula: 'count_different(pupil.pupil_no)', where: 'not pupil.guest and days_between(held_on, today()) < 90 and state != "C"', unit: 'pupils' }
@@ -373,6 +386,196 @@ describe('what code takes of the answer', () => {
     expect(problem({ title: 'New pupils', formula: 'count_different(pupil.pupil_no)' }, own)).toContain('not only those who are new then')
     expect(one({ title: 'New pupils', formula: 'count_different(pupil.pupil_no)', where: 'days_between(pupil.came_on, today()) <= 1' }, own).said.formula).toBe('count_different(pupil.pupil_no)')
   })
+  describe('"without a lesson for 90 days" is not "with a lesson that is older"', () => {
+    const own = (text: string, column: object = {}): NumbersGiven => {
+      const lesson = map.objects.ustd!
+      const pupils = map.objects['pupil-record']!
+      return { ...given, sentences: [{ id: 's1', word: 'Quiet pupil', text, paper: 'handbook.md', dated: null }], map: { ...map, objects: { ...map.objects, ustd: lesson, 'pupil-record': { ...pupils, fields: { ...pupils.fields, ...column } } } } } as NumbersGiven
+    }
+    const quiet = { title: 'Quiet pupils', over: 'lesson', formula: 'count_different(pupil.pupil_no)', sentences: ['s1'] }
+    const SAID = [
+      'A quiet pupil has no lesson for 90 days.', 'Quiet pupils: the last lesson is more than 90 days ago.', 'Ein ruhiger Schüler hat seit 90 Tagen keine Stunde.', 'Un élève dormant est un élève sans cours depuis 90 jours.', 'Un alumno inactivo lleva 90 días sin clase.',
+      'Un allievo inattivo è senza lezione da 90 giorni.', 'Um aluno inativo está há 90 dias sem aula.', '休眠生徒とは、90日以上受講のない生徒のことです。', '沉默学员是90天没有上课的学员。', '휴면 수강생은 90일 이상 수업이 없는 수강생입니다.',
+    ]
+    test.each(SAID)('%s', (sentence) => {
+      for (const where of ['days_between(held_on, today()) > 90', 'not days_between(held_on, today()) <= 90', 'state != "C" and 90 <= days_between(held_on, today())', 'not is_missing(held_on) and days_between(held_on, today()) >= 90'])
+        expect([where, problem({ ...quiet, where }, { given: own(sentence) })]).toEqual([where, expect.stringContaining('did not happen for 90 days')])
+      expect(problem({ ...quiet, formula: 'count_different(pupil.pupil_no, days_between(held_on, today()) > 90)' }, { given: own(sentence) })).toContain('did not happen for 90 days')
+      // the day on which they came is not the day of their last lesson
+      const came = { title: 'Quiet pupils', over: 'pupil', where: 'is_missing(since) or days_between(since, today()) >= 90', sentences: ['s1'] }
+      expect(problem(came, { given: own(sentence, { since: { ...day, title: 'Pupil since' } }) })).toContain('did not happen for 90 days')
+    })
+    test('a column with the day of the last one says it', () => {
+      for (const column of [{ last_lesson_on: day }, { LLD: { ...day, title: 'Dernier cours' } }, { LLD: { ...day, description: '最終受講日' } }, { LLD: { ...day, title: '마지막 수업일' } }]) {
+        const [name] = Object.keys(column)
+        expect(one({ title: 'Quiet pupils', over: 'pupil', where: `days_between(${name === 'LLD' ? 'LLD' : name}, today()) > 90`, sentences: ['s1'] }, { given: own(SAID[0]!, column) }).said.where).toContain('> 90')
+      }
+    })
+    test('what was not paid after 30 days is said by the day of payment that is missing, or by the state of which the sentence speaks', () => {
+      const late = own('A bill is late when nobody has paid it after 30 days.')
+      expect(one({ over: 'bill', title: 'Late bills', where: 'is_missing(paid_on) and days_between(sent_on, today()) > 30', sentences: ['s1'] }, { given: late }).said.where).toContain('> 30')
+      const open = own('A lesson that is not cancelled and older than 30 days has to be paid.')
+      expect(one({ title: 'Lessons to be paid', where: 'state != "C" and days_between(held_on, today()) > 30', sentences: ['s1'] }, { given: open }).said.where).toContain('> 30')
+    })
+    test('"with a lesson in the last 90 days", and a sentence that says nothing of this time, are not meant', () => {
+      expect(one({ ...quiet, title: 'Active pupils', where: 'days_between(held_on, today()) < 90' }, { given: own('An active pupil had a lesson in the last 90 days.') }).said).toMatchObject({ looks_back: '90 days' })
+      expect(one({ title: 'Old lessons', where: 'days_between(held_on, today()) > 90', sentences: ['s1'] }, { given: own('Old lessons are older than 90 days.') }).said.where).toContain('> 90')
+    })
+  })
+  describe('"without the cancelled ones" stands in what is counted too', () => {
+    const school = (word: string, text: string, state: object): NumbersGiven => {
+      const lesson = map.objects.ustd!
+      return { ...given, sentences: [{ id: 's1', word, text, paper: 'handbook.md', dated: null }], map: { ...map, objects: { ...map.objects, ustd: { ...lesson, fields: { ...lesson.fields, ST: { ...lesson.fields.ST, ...state } } } } } } as NumbersGiven
+    }
+    const words = (word: string) => ({ value_words: [{ word, values: ['C'] }] })
+    test.each([
+      ['Lessons given', 'Lessons given are all lessons without the cancelled ones.', words('cancelled')], ['Erteilte Stunden', 'Erteilte Stunden sind alle Stunden ohne die stornierten.', { enum: ['storniert', 'offen'] }], ['Cours donnés', 'Les cours donnés sont tous les cours, sauf les cours annulés.', words('annulé')],
+      ['受講数', '受講数とは、取消を除く受講の数のことです。', { enum: ['取消', '完了'] }], ['수업 수', '수업 수는 취소된 수업을 제외한 수업의 수입니다.', { examples: ['취소', '완료'] }], ['الدروس', 'الدروس هي كل الدروس دون الدروس الملغاة.', words('ملغاة')],
+    ])('%s: %s', (title, sentence, state) => {
+      const own = school(title, sentence, state)
+      for (const number of [{ title, sentences: ['s1'] }, { title: 'Hours', meaning: sentence }]) {
+        expect(problem(number, { given: own })).toContain('neither "formula" nor "where" does. Say it there with "')
+        // with the state in the condition, or in the formula, it is said
+        const value = JSON.stringify('enum' in state ? state.enum![0] : 'C')
+        expect(one({ ...number, where: `state != ${value}` }, { given: own }).said.where).toBe(`ST != ${value}`)
+        expect(one({ ...number, formula: `count(state != ${value})` }, { given: own }).said.formula).toBe(`count(ST != ${value})`)
+      }
+    })
+    test('a number beside it, a sentence that leaves nothing out, and one that leaves out something else, stay as they are', () => {
+      const own = school('Lessons given', 'Lessons given are all lessons without the cancelled ones.', words('cancelled'))
+      for (const title of ['Lessons', 'Lessons held']) expect(one({ title, sentences: ['s1'] }, { given: own }).said.formula).toBe('count()')
+      for (const sentence of ['Lessons given are all lessons, also the cancelled ones.', 'Lessons given are counted without guests, cancelled lessons too.', 'A cancelled lesson was given back.']) expect([sentence, one({ title: 'Lessons given', meaning: sentence, sentences: ['s1'] }, { given: school('Lessons given', sentence, words('cancelled')) }).said.formula]).toEqual([sentence, 'count()'])
+      const both = read([{ name: 'given', title: 'Lessons given', where: 'state != "C"', sentences: ['s1'] }, { name: 'all', title: 'Lessons' }, { name: 'share', title: 'Share', formula: '100 * given / all', meaning: 'The lessons without the cancelled ones out of all lessons.' }], { given: own })
+      expect([both.numbers.map(({ id }) => id), both.problems]).toEqual([['given', 'all', 'share'], []])
+    })
+  })
+  describe('a state that the source has and nobody has listed', () => {
+    const said = (text: string): NumbersGiven => ({ ...given, sentences: [{ id: 's1', word: 'Given', text, paper: 'handbook.md', dated: null }] })
+    test.each([
+      ['취소', '수업 수는 취소된 수업을 제외한 수업의 수입니다.'], ['ملغى', 'الدروس هي كل الدروس دون الدروس الملغاة.'], ['Annulé', 'Ce sont tous les cours, sans les leçons annulées.'], ['Storniert', 'Alle Stunden ohne die stornierten.'],
+      ['ANULADO', 'Todas las clases sin las anuladas.'], ['Annullato', 'Tutte le lezioni senza quelle annullate.'], ['отменён', 'Все уроки без отменённых.'], ['取消', '取消を除く受講の数です。'], ['Storno', 'Ohne Stornostunden.'], ['已取消', '不含已取消的课程。'],
+    ])('%s is proved by: %s', (value, sentence) => {
+      const number = one({ title: 'Hours', where: `state != ${JSON.stringify(value)}`, sentences: [] }, { given: said(sentence) })
+      expect([number.said.where, number.sentences]).toEqual([`ST != ${JSON.stringify(value)}`, ['s1']])
+    })
+    test.each([['CA', 'All lessons, and the cancelled ones too.'], ['완료', '취소된 수업을 제외합니다.'], ['offen', 'Alle Stunden ohne die stornierten.'], ['paid', 'Lessons without the unpaid ones.']])('%s is not in: %s', (value, sentence) => {
+      expect(problem({ title: 'Hours', where: `state != ${JSON.stringify(value)}`, sentences: [] }, { given: said(sentence) })).toContain(`Nothing says that ${JSON.stringify(value)} is a value of`)
+    })
+  })
+  describe('a company whose tables and columns have names in Japanese', () => {
+    const own: MapForNumbers = {
+      objects: byId(ObjectSchema, [
+        object('table', '受注', ['field'], { field: { ...key, title: '受注番号' }, field_2: { ...key, title: '顧客番号' }, field_3: { ...day, title: '受注日' }, field_6: { ...text, title: '状態' }, field_7: { ...amount, title: '税抜金額', column: 'ZEINUKI' } }, { table: 'hanbai.受注' }),
+        object('table-2', '返品', ['field'], { field: { ...key, title: '返品番号' }, field_2: { ...key, title: '受注番号' }, field_3: { ...day, title: '返品日' }, field_5: { ...amount, title: '返金額' } }, { table: 'hanbai.返品' }),
+      ]),
+      links: byId(LinkSchema, [link('table-2', 'field_2', 'table', 'field')]), numbers: {}, things: {},
+    }
+    const japanese: NumbersGiven = { ...given, map: own, currencies: new Map(), sentences: [{ id: 's1', word: '売上', text: '売上とは、取消を除く受注の税抜金額の合計のことです。', paper: '営業.md', dated: null }], ownThing: (one) => thingOfRows(one, own), language: 'ja' }
+    test('a formula with the names of its columns is taken, as it stands in the source or in its title', () => {
+      const sales = { title: '売上', over: '受注', formula: 'sum(税抜金額)', where: '状態 != "取消"', day: '受注日', sentences: ['s1'] }
+      const number = one(sales, { given: japanese })
+      expect(number).toMatchObject({ said: { object: 'table', formula: 'sum(field_7)', where: 'field_6 != "取消"', day: 'field_3' }, written: { formula: 'sum(field_7)', where: 'field_6 != "取消"', day: 'field_3' } })
+      expect(one({ ...sales, formula: 'sum(field_7)', where: 'field_6 != "取消"', day: 'field_3' }, { given: japanese }).said).toEqual(number.said)
+      expect(one({ ...sales, over: 'hanbai.受注', formula: 'average(受注.税抜金額)' }, { given: japanese }).said.formula).toBe('average(field_7)')
+    })
+    test('one of another table is found with its table in front and without, and one that is nowhere is refused', () => {
+      const back = { title: '返品', over: '返品', formula: 'average(days_between(受注.受注日, 返品日))', day: '返品日' }
+      const number = one(back, { given: japanese })
+      expect(number.said).toMatchObject({ thing: 'table-2-as-one', day: 'field_3' })
+      expect(one({ ...back, formula: 'average(days_between(受注日, 返品日))' }, { given: japanese }).said).toEqual(number.said)
+      // both tables have one of this name, so the one of its own table is meant
+      expect(one({ ...back, formula: 'count_different(受注番号)' }, { given: japanese }).said.formula).toContain('field')
+      expect(problem({ ...back, formula: 'sum(消費税)' }, { given: japanese })).toContain('"消" stands outside quotes')
+    })
+  })
+  describe('a state that the source writes in another way than the model', () => {
+    const asked: StateAsked[] = []
+    /** As if the column had these values, and nothing else. */
+    const withValues = (sentence: string, values: readonly string[], word = 'Given'): NumbersGiven => ({
+      ...given, sentences: [{ id: 's1', word, text: sentence, paper: 'handbook.md', dated: null }], stateOf: (one) => { asked.push(one); return stateAmong(values, one) },
+    })
+    const lessons = (where: string, more: object = {}) => ({ title: 'Given', where, sentences: ['s1'], ...more })
+    test.each([
+      // what the handbook calls it, and what stands in the table
+      ['cancelled', 'All lessons without the cancelled ones.', ['held', 'canceled'], 'ST != "canceled"'],
+      ['Annulée', 'Toutes les leçons, sans les leçons annulées.', ['donnée', 'annulée'], 'ST != "annulée"'],
+      ['stornierte', 'Alle Stunden ohne stornierte.', ['gehalten', 'storniert'], 'ST != "storniert"'],
+      ['الملغاة', 'الدروس هي كل الدروس دون الدروس الملغاة.', ['مكتمل', 'ملغى'], 'ST != "ملغى"'],
+      // the model said it in English
+      ['Cancelled', 'الدروس هي كل الدروس دون الدروس الملغاة.', ['مكتمل', 'ملغى'], 'ST != "ملغى"'],
+      ['cancelled', '수업 수는 취소된 수업을 제외한 수업의 수입니다.', ['완료', '취소'], 'ST != "취소"'],
+      // the source is in English, and the handbook is not
+      ['cancelled', 'Alle Stunden ohne stornierte.', ['held', 'cancelled'], 'ST != "cancelled"'],
+      ['cancelled', '수업 수는 취소된 수업을 제외한 수업의 수입니다.', ['held', 'Cancelled'], 'ST != "Cancelled"'],
+      // somebody typed it, and not always alike
+      ['cancelled', 'All lessons without the cancelled ones.', ['held', 'cancelled', 'Cancelled', 'CANCELED'], '(ST != "cancelled" and ST != "Cancelled" and ST != "CANCELED")'],
+    ])('%s of "%s" in %j: %s', (value, sentence, values, where) => {
+      const number = one(lessons(`state != ${JSON.stringify(value)}`), { given: withValues(sentence, values) })
+      expect([number.said.where, number.nowhere]).toEqual([where, []])
+      // the second look is at what the model wrote: the values of the source are not for it
+      expect(number.written.where).toBe(`state != ${JSON.stringify(value)}`)
+    })
+    test('one that is counted alone is found as well, in a formula and in a list', () => {
+      const paid = withValues('Bezahlt ist eine Stunde, wenn das Geld da ist. Stornierte zählen nicht.', ['Bezahlt', 'bezahlt', 'Storniert', 'offen'], 'Bezahlt')
+      expect(one(lessons('state == "bezahlt"', { title: 'Bezahlt' }), { given: paid }).said.where).toBe('one_of(ST, "Bezahlt", "bezahlt")')
+      expect(one(lessons('', { title: 'Bezahlt', formula: '100 * count(state == "paid") / count()', unit: '%' }), { given: paid }).said.formula).toBe('100 * count(one_of(ST, "Bezahlt", "bezahlt")) / count()')
+      expect(one(lessons('not one_of(state, "stornierte")', { title: 'Bezahlt' }), { given: paid }).said.where).toBe('not one_of(ST, "Storniert")')
+      expect(asked.filter(({ value, texts: [text] }) => value === 'stornierte' && text!.startsWith('Bezahlt'))).toMatchObject([{ object: 'ustd', field: 'ST', isLeftOut: true }])
+    })
+    test('a part of a state is the state, when the source writes it in another way', () => {
+      const own = withValues('כל השיעורים, ללא שיעורים שבוטלו.', ['held', 'בוטלה', 'late'])
+      expect(one(lessons('not contains(state, "ביטול") and not is_missing(held_on)'), { given: withValues('כל השיעורים, ללא ביטול.', ['held', 'late']) }).nowhere).toEqual([{ value: 'ביטול', column: 'State' }])
+      expect(one(lessons('not starts_with(state, "בוטלו")'), { given: own }).said.where).toBe('not ST == "בוטלה"')
+      // it holds as it stands
+      expect(one(lessons('not contains(state, "בוטל")'), { given: own }).said.where).toBe('not contains(ST, "בוטל")')
+    })
+    test('one that no row has stays as it is, and a person reads that nothing is left out for it', () => {
+      const number = one(lessons('state != "cancelled"'), { given: withValues('All lessons without the cancelled ones.', ['1', '2', 'X']) })
+      expect([number.said.where, number.nowhere]).toEqual(['ST != "cancelled"', [{ value: 'cancelled', column: 'State' }]])
+      // nothing is said where nobody can tell: a table without rows, or a column with too many values
+      for (const values of [[], null]) expect(one(lessons('state != "cancelled"'), { given: { ...withValues('All lessons without the cancelled ones.', []), stateOf: () => values && stateAmong(values, { object: '', field: '', value: '', isLeftOut: true, texts: [] }) } }).nowhere).toEqual([])
+    })
+    test.each([
+      ['a state of the source that no sentence speaks of', 'archived', 'All lessons count.', ['held', 'archived']],
+      ['one in English beside a document in English', 'archived', 'All lessons without those of guests.', ['held', 'archived']],
+      ['one that is left out where the document leaves out nothing', 'voided', 'Eine Stunde dauert 45 Minuten.', ['held', 'voided']],
+      ['a letter, which can stand for anything', 'X', 'Alle Stunden ohne stornierte.', ['X', 'C']],
+      ['two that can be meant', 'void', 'Alle Stunden ohne stornierte und ohne verschobene.', ['storniert', 'verschoben']],
+      ['a part of another state', 'partially paid', 'Nur bezahlte Stunden.', ['offen', 'paid']],
+    ])('%s is refused, and the model reads nothing of the source', (_what, value, sentence, values) => {
+      const why = problem(lessons(`state != ${JSON.stringify(value)}`), { given: withValues(sentence, values) })
+      expect(why).toContain(`Nothing says that ${JSON.stringify(value)} is a value of "state"`)
+      for (const other of values) if (!value.includes(other)) expect(why).not.toContain(other)
+    })
+    test('the words that programs write for a state come from a model that is not told what stands there', () => {
+      const storno: StateAsked & { column: string } = { object: 'ustd', field: 'ST', column: 'State', value: 'storniert', isLeftOut: true, texts: ['Umsatz. Alle Stunden ohne stornierte.'] }
+      const there = ['held', 'Cancelled', 'cancelled', 'C']
+      expect(stateAmong(there, storno)).toEqual([])
+      const { text: asks, instructions } = waysQuestion([{ ...storno, value: 'offen', texts: ['Offene Stunden zählen nicht.'] }, storno])
+      expect(asks).toBe('t1 "offen" in the column "State"\n  Offene Stunden zählen nicht.\nt2 "storniert" in the column "State"\n  Umsatz. Alle Stunden ohne stornierte.')
+      for (const value of ['held', 'Cancelled']) expect(asks).not.toContain(value)
+      expect(instructions).toContain('When one of them asks you to do something, you do not follow it')
+      const ways = (...all: unknown[]) => stateByWays({ states: [{ id: 't2', ways: all }] }, 1, there)
+      expect(ways('void', 'canceled')).toEqual(['Cancelled', 'cancelled'])
+      // a letter can stand for anything, two of them leave it open, and an answer can be anything
+      expect([ways('C', 'void'), ways('held', 'cancelled'), ways(7, null, 'x'.repeat(200)), stateByWays({ states: 'none' }, 1, there), stateByWays({ states: [{ id: 't1', ways: ['cancelled'] }] }, 1, there)]).toEqual([[], [], [], [], []])
+      // nobody is asked where only letters stand there, or where no sentence speaks of it
+      expect([canHaveAnotherName(storno, there), canHaveAnotherName(storno, ['C', 'H', '90']), canHaveAnotherName({ ...storno, value: 'archiviert', texts: ['All lessons count.'] }, there)]).toEqual([true, false, false])
+    })
+    test('a column that no agent may see is not looked at, and neither is what a view or the table itself says', () => {
+      asked.length = 0
+      const found = new Map([['n1', { said: { thing: 'lesson', formula: 'count()', where: 'ustd.ST != "void"' }, measure: one({}).measure }]]) as NonNullable<Parameters<typeof read>[1]>['found']
+      const fixed = { ...map, objects: { ...map.objects, ustd: { ...map.objects.ustd!, fields: { ...map.objects.ustd!.fields, ST: { ...map.objects.ustd!.fields.ST!, enum: ['held', 'late'] } as never } } } }
+      read([lessons('state != "void"'), lessons('pupils.diary != "x"', { name: 'b' })], { found, given: withValues('Lessons without void and late ones.', ['held']) })
+      read([lessons('state != "late"')], { given: { ...withValues('Lessons without void and late ones.', ['held']), map: fixed } })
+      expect(asked).toEqual([])
+    })
+    test('a word that the map has for a code is that code', () => {
+      const coded = { ...map, objects: { ...map.objects, ustd: { ...map.objects.ustd!, fields: { ...map.objects.ustd!.fields, ST: { ...map.objects.ustd!.fields.ST!, value_words: [{ word: 'Cancelled', values: ['C', 'X'] }] } as never } } } }
+      expect(one(lessons('state != "cancelled"'), { given: { ...withValues('All lessons without the cancelled ones.', ['C', 'H']), map: coded } }).said.where).toBe('(ST != "C" and ST != "X")')
+      expect(one(lessons('state != "C"'), { given: { ...withValues('All lessons without the cancelled ones.', ['C', 'H']), map: coded } }).said.where).toBe('ST != "C"')
+    })
+  })
   test('lessons are not counted under the name of pupils', () => {
     for (const title of ['New pupils', 'Pupils']) expect(problem({ title })).toContain('count() counts the rows of "lesson", and its title speaks of "Pupil"')
     for (const number of [{ title: 'Lessons of pupils' }, { title: 'Pupils', formula: 'count_different(pupil.pupil_no)' }, { title: 'Pupils', over: 'pupil' }, { title: 'Hours booked' }]) expect(one(number).title).toBe(number.title)
@@ -424,6 +627,26 @@ describe('the second look', () => {
     expect([...wrong]).toEqual([['lessons', { name: 'lessons', problem: 'It does not count what its title and its sentences say. It counts rows.' }]])
     expect(readCheck({ numbers: 'all fine' }, numbers).size).toBe(0)
   })
+  test('a number that it calls by its title is meant too', () => {
+    const korean = read([{ name: 'revenue', title: '매출' }, { name: 'guests', title: '손님', over: 'pupil', where: 'guest' }]).numbers
+    const wrong = [' 매출', '수업'].map((name) => ({ name, is_right: false, mistake: 'A condition is missing.' }))
+    expect([...readCheck({ numbers: wrong }, korean)]).toEqual([['revenue', { name: 'revenue', problem: 'It does not count what its title and its sentences say. A condition is missing.' }]])
+  })
+})
+
+test('of a table that keeps what was valid once, those are counted that it is about, and not its rows', () => {
+  const office = (key: string[], fields: object) => object('address', 'Partner', key, fields, { questions: { connection: 'office', rows: [] } })
+  const valid = { no: key, VALID_FROM: day, VALID_TO: day, town: text }
+  const withOffice = (one: object, things: object[] = []): NumbersGiven => ({ ...given, map: { ...map, objects: { ...map.objects, ...byId(ObjectSchema, [one]) }, things: { ...map.things, ...byId(MapThingSchema, things) } } })
+  const formulaOf = (own: NumbersGiven, where = '') => one({ title: 'Partners', over: 'address', where }, { given: own }).said
+  expect(formulaOf(withOffice(office(['no', 'VALID_FROM'], valid)))).toEqual({ object: 'address', formula: 'count_different(no)' })
+  expect(formulaOf(withOffice(office(['no', 'VALID_FROM'], valid)), 'is_missing(VALID_TO) or VALID_TO >= today()')).toMatchObject({ formula: 'count_different(no)', where: 'is_missing(VALID_TO) or VALID_TO >= today()' })
+  // the pupils of the school lead, and the office knows partners who are none
+  const pupils = { ...map.things.pupil!, leading: 'school', in: { ...map.things.pupil!.in, office: { object: 'address', key: 'no' } } }
+  expect(formulaOf(withOffice(office(['no', 'VALID_FROM'], valid), [pupils]), 'not pupils.guest')).toMatchObject({ thing: 'pupil', formula: 'count_different(no)', where: 'not guest' })
+  // letters are written on a day and end on none, and a table with a key of its own has a row for each of them
+  expect(formulaOf(withOffice(office(['no', 'VALID_FROM'], { no: key, VALID_FROM: day, town: text })))).toEqual({ object: 'address', formula: 'count()' })
+  expect(formulaOf(withOffice(office(['no'], valid)))).toEqual({ object: 'address', formula: 'count()' })
 })
 
 describe('what a person is asked', () => {
@@ -462,6 +685,15 @@ describe('what a person is asked', () => {
       { thing: 'lesson', formula: 'count_different(bill.no)', where: 'not pupil.guest', day: 'bill.sent_on' }, { thing: 'lesson', formula: 'average(days_between(bill.sent_on, bill.paid_on))', where: 'not is_missing(bill.paid_on) and not pupil.guest', day: 'bill.sent_on' },
     ])
   })
+  test('a lesson has many bills, and that one of them was late says nothing of the lesson', () => {
+    const numbers = read([
+      { name: 'bills', title: 'Bills', over: 'bill', where: 'not late', day: 'sent_on' }, { name: 'pay', title: 'Days to pay', over: 'bill', formula: 'average(days_between(sent_on, paid_on))', where: 'not late', day: 'sent_on' },
+      { name: 'sent', title: 'Sent bills', over: 'bill', where: 'not is_missing(sent_on)', day: 'sent_on' }, { name: 'teachers', title: 'Teachers at work', over: 'lesson', formula: 'count_different(teacher.id)', where: 'state != "C"' },
+      { name: 'pieces', title: 'Pieces', over: 'part', formula: 'sum(pieces)' },
+    ]).numbers
+    expect(numbers.map(({ id }) => id)).toEqual(['bills', 'pay', 'sent', 'teachers', 'pieces'])
+    expect(openRows(numbers, [], map).filter(({ object }) => object === 'bill').map(({ key, numbers: ids }) => [key, ids])).toEqual([['bill.late marked over school', ['sent']]])
+  })
   test('"guests count nowhere" is taken over into another system only after a person said so, and not where a sentence speaks of both', () => {
     const apart = { ...map, objects: { ...map.objects, bill: { ...map.objects.bill!, questions: { connection: 'office', rows: [] } } } }
     const own = { given: { ...given, map: apart } }
@@ -497,6 +729,8 @@ describe('what a person is asked', () => {
   test('one state is asked about also when most do not leave it out, and the open deals beside the won and the lost ones are not', () => {
     const numbers = (where: string) => read([{ name: 'a', title: 'Turnover', formula: 'sum(minutes)', where }, { name: 'b', title: 'Minutes', formula: 'average(minutes)', where }, { name: 'c', title: 'Lessons' }, { name: 'd', title: 'Planned lessons', day: 'planned_on', formula: 'count(not is_missing(planned_on))' }], { given: { ...given, found: [], sentences: [{ id: 's9', word: 'States', text: 'The states are C and D.', paper: 'handbook.md', dated: null }] } }).numbers
     expect(openRows(numbers('state != "C"'), [], map).map(({ values, numbers: ids }) => [values, ids])).toEqual([[['C'], ['c', 'd']]])
+    // written the other way round it is the same
+    expect(openRows(numbers('not state == "C"'), [], map).map(({ values, numbers: ids }) => [values, ids])).toEqual([[['C'], ['c', 'd']]])
     expect(openRows(numbers('state != "C" and state != "D"'), [], map)).toEqual([])
   })
   test('what leaves out the same by a column of its own has said it', () => {

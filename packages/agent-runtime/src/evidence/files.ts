@@ -2,13 +2,12 @@
  * What the record of an area holds of a time, as files for an auditor in one archive (GRD-1): tables, a page that says what is in them, and the digest of
  * each. They are made while they go out, so that a year of a large area needs no memory. No text of a case and no secret is in them.
  */
-import { createHash } from 'node:crypto'
 import { AREA_FACT_IDS, type AreaFactId, hasExceptions, PROOF_IDS } from '@nexgile/agent-spec/content-rules'
-import { Zip, ZipDeflate } from 'fflate'
 import { dayAfter, startOfDay } from '../ledger/index.ts'
 import { areaInWords, isForTests } from '../for-tests/index.ts'
 import { type AreaRow, type AreaTx, changedAt, countProofDays, listAccessKeys, listAreaChanges, listExceptions, listProofDays, listRequestsOfTime, listRoleTimes, type RoleTime, type Span, type Store } from '../store/index.ts'
 import { type CsvLanguage, csvRow, type CsvSeparator } from '../usage/csv.ts'
+import { archiveOf } from './archive.ts'
 import { CHANGE_GROUPS, shownChange } from './changes.ts'
 import { WORDS } from './words.ts'
 
@@ -130,42 +129,8 @@ export function wordsAbout(about: unknown): string {
 /** The archive, piece by piece. */
 export async function* evidenceArchive(store: Store, question: EvidenceQuestion): AsyncGenerator<Uint8Array> {
   const { area, from, to, at, by, language, separator, mostLines = MOST_LINES } = question
-  const encoder = new TextEncoder()
-  const digests: Array<[name: string, digest: string]> = []
+  const { add, end } = archiveOf(at)
   const cut: string[] = []
-  let ready: Uint8Array[] = []
-  const zip = new Zip((error, piece) => {
-    if (error) throw error
-    ready.push(piece)
-  })
-  const out = (): Uint8Array[] => {
-    const pieces = ready
-    ready = []
-    return pieces
-  }
-  async function* add(name: string, texts: AsyncIterable<string> | Iterable<string>, isListed = true): AsyncGenerator<Uint8Array> {
-    const file = new ZipDeflate(name, { level: 6 })
-    file.mtime = at
-    zip.add(file)
-    const digest = createHash('sha256')
-    let text = ''
-    const push = (isLast: boolean): void => {
-      const bytes = encoder.encode(text)
-      digest.update(bytes)
-      file.push(bytes, isLast)
-      text = ''
-    }
-    for await (const one of texts) {
-      text += one
-      if (text.length >= 64 * 1024) {
-        push(false)
-        yield* out()
-      }
-    }
-    push(true)
-    yield* out()
-    if (isListed) digests.push([name, digest.digest('hex')])
-  }
   for (const { name, lines } of tables(store, question)) {
     yield* add(name, (async function* () {
       let count = -1
@@ -181,7 +146,5 @@ export async function* evidenceArchive(store: Store, question: EvidenceQuestion)
   }
   const readme = WORDS[language].readme({ area: areaInWords(area.name, isForTests(area), language), id: area.id, from, to, timeZone: area.timeZone, at: at.toISOString(), by, cut, most: mostLines, check: `bun run apps/agent-runtime/src/main.ts record check --area ${area.id}` })
   yield* add('README.txt', [`${readme.join('\r\n')}\r\n`])
-  yield* add('SHA256SUMS', [digests.map(([name, digest]) => `${digest}  ${name}\n`).join('')], false)
-  zip.end()
-  yield* out()
+  yield* end()
 }

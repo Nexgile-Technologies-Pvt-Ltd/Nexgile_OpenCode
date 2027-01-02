@@ -10,6 +10,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useOpened } from '../../shell/opened'
 import { Labelled, TEXT_AREA } from '../urgent/parts'
 import { isAgreed, overlapProblem, type OverlapProblem } from './model'
 import { SharedParts } from './SharedParts'
@@ -17,6 +18,7 @@ import { SharedParts } from './SharedParts'
 export function AgreeDialog({ client, orgId, specId, overlap, onStale, onClose, onDone }: { client: SpecsClient; orgId: string; specId: string; overlap: SpecOverlap; onStale(): Promise<void>; onClose(): void; onDone(): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const opened = useOpened({ how: overlap.agreement?.how ?? null })
   const [how, setHow] = useState(overlap.agreement?.how ?? '')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<OverlapProblem | null>(null)
@@ -59,7 +61,7 @@ export function AgreeDialog({ client, orgId, specId, overlap, onStale, onClose, 
       title={t('specs.overlaps.agree.title')}
       description={<p>{t('specs.overlaps.agree.description', { spec: overlap.other?.title ?? '' })}</p>}
       onClose={onClose}
-      onSubmit={() => words && !tooLong && void send(() => client.call('specs.overlaps.agree', { params, body: { how: words, key: overlap.key } }))}
+      onSubmit={() => words && !tooLong && void send(() => opened.send((was) => client.call('specs.overlaps.agree', { params, body: { how: words, key: overlap.key, was } })))}
       actions={
         <>
           {isAgreed(overlap) && <SecondaryButton onClick={() => void send(() => client.call('specs.overlaps.withdraw', { params }))} disabled={busy} data-overlap-withdraw="">{t('specs.overlaps.agree.withdraw')}</SecondaryButton>}

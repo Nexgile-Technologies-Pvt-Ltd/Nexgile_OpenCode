@@ -45,6 +45,16 @@ describe('ConsoleGuard', () => {
     expect(guard.problems().map(({ text, where }) => [text, where])).toEqual([[NOT_FOUND, at('ws-1')], [NOT_FOUND, at('ws-12')], [BROKEN, at('ws-1')]])
   })
 
+  it('what a page says while the test closes it does not count, and what it said before does', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('console', message('error', 'the page is broken'))
+    guard.rest()
+    p.emit('console', message('error', `Failed to open the session browser: Error: ${CUT_OFF}`))
+    p.emit('pageerror', new Error(CUT_OFF))
+    expect(guard.problems().map(({ text }) => text)).toEqual(['the page is broken'])
+  })
+
   it('what a page had asked a workspace a moment before the test deletes it gets no answer; a connection that ends at another time counts', () => {
     const p = Object.assign(page(), { url: () => 'http://localhost:5180/orgs/o/workspaces/ws-7/shared-chats/270101-calm-river' })
     const guard = new ConsoleGuard().attach(p)
@@ -54,6 +64,17 @@ describe('ConsoleGuard', () => {
     p.emit('pageerror', new Error('x is undefined'))
     expect(guard.problems().map(({ text }) => text)).toEqual([CUT_OFF, 'x is undefined'])
     expect(CUT_OFF).toBe(en['workbench.fileError.connection'])
+  })
+
+  it('a 404 about the organisation of the test itself counts until the test takes it away', () => {
+    const NOT_FOUND = 'Failed to load resource: the server responded with a status of 404 (Not Found)'
+    const at = (orgId: string) => `http://localhost:5180/api/v1/orgs/${orgId}/flags`
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('console', message('error', NOT_FOUND, at('org-7')))
+    noteTakenAway('org-7')
+    for (const id of ['org-7', 'org-71']) p.emit('console', message('error', NOT_FOUND, at(id)))
+    expect(guard.problems().map(({ where }) => where)).toEqual([at('org-7'), at('org-71')])
   })
 
   it('a 404 about an organisation that another test deleted is no mistake of the page; every other 404 is', () => {

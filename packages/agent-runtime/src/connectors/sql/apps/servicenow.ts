@@ -77,6 +77,8 @@ export class ServiceNow implements App {
     const total = headers.get('x-total-count') ?? ''
     if (!Array.isArray(rows) || !rows.every((row) => typeof row === 'object' && row !== null)) throw refused('bad_answer', 'ServiceNow gave an answer in another form than its Table API.')
     if (!/^\d{1,15}$/.test(total)) throw refused('bad_answer', 'ServiceNow does not say how many records there are ("X-Total-Count"), so nobody can tell whether an answer is whole.')
+    if (rows.length > Math.min(limit, Math.max(0, Number(total) - offset))) throw refused('bad_answer', `ServiceNow gave more records of "${table}" than it says there are. Some of them would count twice, so there is no answer.`)
+    if (fields.includes('sys_id') && rows.some((row: Row) => textIn(row.sys_id) === null)) throw withoutId(table)
     return { rows: rows as Row[], total: Number(total) }
   }
 
@@ -88,7 +90,7 @@ export class ServiceNow implements App {
       if (total === 0 && given === 0 && offset === 0 && !isOfTheProgram && (await this.total(table, where, signal)) > 0) throw noRight(table, 'sys_id')
       if (rows.length > 0) {
         const [begin, end] = [textIn(rows[0]!.sys_id), textIn(rows.at(-1)!.sys_id)]
-        if (!begin || !end || /[\^,\s]/.test(end)) throw refused('bad_answer', `ServiceNow gave records of "${table}" without their "sys_id".`)
+        if (!begin || !end || /[\^,\s]/.test(end)) throw withoutId(table)
         // the same page again and again would never end
         if (begin === first) throw refused('bad_answer', `ServiceNow gives the same records of "${table}" again and again.`)
         ;[first, behind] = [begin, end]
@@ -341,6 +343,7 @@ async function* mapped<T, U>(all: AsyncIterable<T>, change: (one: T) => U): Asyn
   for await (const one of all) yield change(one)
 }
 const READ_ONLY = 'snc_read_only'
+const withoutId = (table: string): SqlFailure => refused('bad_answer', `ServiceNow gave records of "${table}" without their "sys_id".`)
 const noRight = (table: string, field: string): SqlFailure => refused('no_access', `The account may not sort "${table}" by "${field}" in ServiceNow (query_range), and without an order its pages do not fit together.`)
 
 // --- what a table is like ---
@@ -407,9 +410,12 @@ function textIn(value: unknown): string | null {
 
 const MOMENT = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)$/
 function cellOf({ name, type, glide }: SnField, value: unknown): Cell {
-  const text = textIn(value)
-  if (text === null) return null
   const strange = (what: string): SqlFailure => refused('bad_answer', `ServiceNow gave something in "${name}" that is no ${what}.`)
+  // a reference can be a thing with its value and its address
+  const own = typeof value === 'object' && value !== null ? toldOf(value as Record<string, unknown>, 'value') : value
+  if (own === undefined || (typeof own === 'object' && own !== null)) throw strange('single value')
+  const text = textIn(own)
+  if (text === null) return null
   const [, day, clock] = MOMENT.exec(text) ?? []
   switch (type) {
     case 'whole': {

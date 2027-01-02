@@ -31,7 +31,7 @@ import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import { useIsApart } from '../units/Belongs'
 import { isGroup, isTyped, keepUnsent, unsentOf } from '../unsent'
-import { problemsOf, realWorkOf, type Draft } from './fields'
+import { problemsOf, problemWords, realWorkOf, type Draft } from './fields'
 import { IntoLibrary } from './IntoLibrary'
 import { JudgeForm } from './JudgeForm'
 import { isJudgeDraft } from './kept-draft'
@@ -171,7 +171,7 @@ export function ProgramPage(props: ProgramPageProps) {
   }
   const problemAt = (path: string): string | undefined => {
     const one = isSent ? [...problems].find(([at]) => at === path || at.startsWith(`${path}.`))?.[1] : undefined
-    return one && ('key' in one ? t(one.key) : one.text)
+    return one && problemWords(t, one)
   }
   const save = () => {
     const one = busy === null ? checkedNow() : null
@@ -240,7 +240,7 @@ export function ProgramPage(props: ProgramPageProps) {
             </div>
           )}
           <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex h-96 min-w-0 flex-col overflow-hidden rounded-md border border-[color:var(--border-control)] focus-within:border-focus">
+            <div className="flex h-96 min-w-0 flex-col overflow-hidden rounded-md border border-[color:var(--border-control)] focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-focus">
               <OneFile key={file} ref={editor} file={file} text={text} isLocked={isLocked} findings={found} hints={hints} onText={(next) => { if (next !== textNow(now())) put(withText(now(), next)) }} />
             </div>
             <FoundInFile findings={found.found} onLine={goTo} />

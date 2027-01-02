@@ -1,5 +1,5 @@
 /** A no of the gateway. The checks throw it, and `act` makes a result of it: nobody outside of this folder sees an exception. */
-import { CannotLookYet, type JsonObject, NotNow, type Problem, REFUSALS, type Refusal } from '../contracts/index.ts'
+import { CannotLookYet, type JsonObject, NotNow, type PauseWithEnd, type Problem, REFUSALS, type Refusal } from '../contracts/index.ts'
 
 export class Refused extends Error {
   override readonly name = 'Refused'
@@ -74,6 +74,17 @@ export class SystemSilent extends Refused {
 export class SystemBusy extends NotNow {}
 
 /** Something that a check needs is away: that passes, and the same request can have an answer then. */
+/** Somebody has paused it, and said until when. */
+export class Paused extends Refused {
+  constructor(
+    message: string,
+    details: JsonObject,
+    readonly pause: PauseWithEnd,
+  ) {
+    super('stopped', message, details)
+  }
+}
+
 export class RefusedForNow extends Refused {
   constructor(message: string, details?: JsonObject) {
     super('unavailable', message, details)

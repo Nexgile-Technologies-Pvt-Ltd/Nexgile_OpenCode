@@ -119,6 +119,7 @@ test('in German', async ({ bench, browser }) => {
 })
 
 test('where nobody has switched the part on, the release of such an agent is not activated, and the page names the part', async ({ bench, browser }) => {
+  await bench.asWritten('lamps-off')
   const { releaseId } = await bench.tell('lamps', { area: 'lamps-off' })
   const context = await open(browser)
   await bench.signInAs(context, 'Otto Meyer', { 'lamps-off': ['operator'] })

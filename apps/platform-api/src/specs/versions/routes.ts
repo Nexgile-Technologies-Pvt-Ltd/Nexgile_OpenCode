@@ -106,7 +106,7 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const version = await renameVersion(env(), actorOf(ctx), params.orgId, params.versionId, body.name)
+        const version = await renameVersion(env(), actorOf(ctx), params.orgId, params.versionId, body.name, body.was)
         traceProject(ctx, version.projectId)
         return version
       },

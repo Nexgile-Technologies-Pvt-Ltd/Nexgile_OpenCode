@@ -10,6 +10,7 @@ import { PACKAGE_LIMITS, type DataSchema, type NeededApproval, type ObjectData, 
 import { byRisk, canonicalText, freeId, idFrom, textDigest, type Find, type OpenPoint, type Risk } from '../entry/index.ts'
 import { speaksToModel } from '../orders.ts'
 import { looksPersonal } from '../from-sql/personal.ts'
+import { taxesIn, withTaxes } from '../columns/tax.ts'
 import type { FileKind } from '../kinds.ts'
 import { field, fieldsOf, listOf, partOf, readApiFile, textOf, type ApiFile, type FileForm, type FileRefusal } from './file.ts'
 import { cleanProse, type TakenOut } from './requests.ts'
@@ -352,8 +353,10 @@ class Drafts {
   private object(record: ApiRecord, id: string, unclear: readonly UnclearField[]): Entry {
     const { title, schema, key, notes, from } = record
     const personal = Object.entries(schema.properties).filter(([name, { description }]) => looksPersonal({ name: title }, { name, ...(description === undefined ? {} : { comment: description }) })).map(([name]) => name)
-    const fields = Object.fromEntries(Object.entries(schema.properties).map(([name, one]) => [name, personal.includes(name) ? { ...one, personal: true } : one]))
+    const { taxes, guess: ofTax } = taxesIn(schema.properties)
+    const fields = withTaxes(Object.fromEntries(Object.entries(schema.properties).map(([name, one]) => [name, personal.includes(name) ? { ...one, personal: true } : one])), taxes)
     const open: OpenPoint[] = []
+    if (ofTax !== null) open.push({ kind: 'guess', code: 'tax', field: 'fields', risk: 'middle', ...ofTax })
     if (key) open.push({ kind: 'guess', code: 'object_key', field: 'key', risk: 'middle', text: `Is ${sayNames(key.fields)} what makes one ${title.toLowerCase()} different from all others?`, value: key.fields, reason: key.reason })
     else open.push({ kind: 'question', code: 'object_key', field: 'key', risk: 'middle', text: `Which fields make one ${title.toLowerCase()} different from all others? The file does not say it.` })
     if (personal.length > 0) open.push({ kind: 'guess', code: 'personal', field: 'fields', risk: 'middle', text: `Which fields say something about a person? The draft marks ${sayNames(personal)}. Mark the others too: they are kept out of records and of the texts for a model where the area wants that.`, value: personal, reason: 'Their names or descriptions say so.' })

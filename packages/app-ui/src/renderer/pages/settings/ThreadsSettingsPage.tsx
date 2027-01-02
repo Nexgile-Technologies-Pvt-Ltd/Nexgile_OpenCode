@@ -125,7 +125,7 @@ export default function ThreadsSettingsPage() {
           </SettingsSection>
 
           <SettingsSection title={t('settings.threads.defaultIsolation')} description={t('settings.threads.defaultIsolationDesc')}>
-            <SettingsRadioGroup<ThreadIsolation> value={settings.defaultIsolation} onValueChange={(defaultIsolation) => { void save({ defaultIsolation }) }}>
+            <SettingsRadioGroup<ThreadIsolation> label={t('settings.threads.defaultIsolation')} value={settings.defaultIsolation} onValueChange={(defaultIsolation) => { void save({ defaultIsolation }) }}>
               <SettingsRadioCard value="worktree" label={t('settings.threads.isolationWorktree')} description={t('settings.threads.isolationWorktreeDesc')} />
               <SettingsRadioCard value="folder" label={t('settings.threads.isolationFolder')} description={t('settings.threads.isolationFolderDesc')} />
             </SettingsRadioGroup>

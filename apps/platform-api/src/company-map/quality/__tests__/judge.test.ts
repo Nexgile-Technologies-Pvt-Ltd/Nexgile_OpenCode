@@ -45,6 +45,12 @@ describe('a number', () => {
 describe('rows', () => {
   const regions = known({ kind: 'rows', rows: [{ label: 'North', is: '10.5' }, { label: 'South', is: '7' }] })
   const best = known({ kind: 'rows', ranked: true, rows: [{ label: 'Lamp L-20', is: '30' }, { label: 'Lamp L-10', is: '20' }] })
+  test('a day of the week is right by its number and by its name, in the language of whoever wrote it down', () => {
+    const came = card({ kind: 'rows', points: { of: 'weekday', labels: ['1', '7'], series: [{ name: 'n', values: ['20', '3'] }], isCut: false } })
+    const days = (monday: string, sunday: string) => known({ kind: 'rows', rows: [{ label: monday, is: '20' }, { label: sunday, is: '3' }] })
+    expect([['1', '7'], ['Monday', 'sunday'], ['Montag', 'So'], ['Sunday', 'Monday'], ['2', '7']].map(([a, b]) => verdict(came, days(a!, b!)))).toEqual(['right', 'right', 'right', 'wrong', 'wrong'])
+    expect(verdict(rows(['1', '7'], ['20', '3']), days('Monday', 'Sunday'))).toBe('wrong')
+  })
   test('in another order, with other spaces, in capitals: the same', () => {
     expect(verdict(rows([' SOUTH ', 'north'], ['7.0', '10.50']), regions)).toBe('right')
   })

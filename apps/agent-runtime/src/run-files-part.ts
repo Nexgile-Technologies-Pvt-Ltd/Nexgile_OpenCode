@@ -12,7 +12,8 @@ import { errorWords } from './log.ts'
 import { type HearsOfParts, workWhereOn } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import { type RowReader, rowsOf, wordsFor } from './routes/run-rows.ts'
-import { type FileForm, fileLines } from './runs/file-lines.ts'
+import { type FileForm, fileLines, withoutPeople } from './runs/file-lines.ts'
+import { isCountedByPerson } from './runs/of-one-person.ts'
 import type { Runtime } from './runtime.ts'
 
 /** What somebody has asked for, as it waits in the database. The times of the filter are moments already, and what they may see is as it was then. */
@@ -22,6 +23,10 @@ export interface AskedFile {
   form: FileForm
   /** What it is called when somebody saves it. */
   name: string
+  /** The filter in the words in which it was asked for. Files from before 2 January 2027 do not have it. */
+  filter?: Record<string, string>
+  /** The area said what one person has used when it was asked for (`usage.byPerson`). */
+  namesPeople?: boolean
 }
 export const askedFile = (json: Json): AskedFile => {
   const asked = json as unknown as AskedFile
@@ -44,6 +49,7 @@ export function createRunFiles({ settings, areaSettings, store, clock, conversat
       const { rows, reader, form } = askedFile(json)
       const words = await wordsFor({ settings, areaSettings, releases, log }, area)
       const { head, line } = fileLines(form)
+      const namesPeople = isCountedByPerson({ areaSettings }, area)
       return {
         rows, head,
         async linesOf(keys) {
@@ -51,7 +57,7 @@ export function createRunFiles({ settings, areaSettings, store, clock, conversat
           const { forPerson } = rows.finder
           const finder = rows.by === 'run' ? { ...(forPerson !== undefined && { forPerson }) } : rows.finder
           const shown = await rowsOf({ store, conversations }, area, { ...rows, finder, keys, reader, words })
-          return { text: shown.map(line).join(''), rows: shown.length }
+          return { text: shown.map((row) => line(namesPeople ? row : withoutPeople(row))).join(''), rows: shown.length }
         },
       }
     },

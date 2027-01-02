@@ -235,6 +235,7 @@ test('when the place for the copies is away, an operator hears it, and the lists
   expect(t.lines.filter((line) => line.event === 'record_not_kept')).toHaveLength(1)
   laterMs = 6 * 60_000
   await until('the check passes', async () => (await command('check', '--area', 'finance')).code === 0)
+  await until('the operators have nothing more to read', async () => !(await troubles()).some((trouble) => trouble.code === 'record.not_kept'))
   await program.stop()
 }, 60_000)
 

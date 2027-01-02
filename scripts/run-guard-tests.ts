@@ -72,6 +72,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/role-names.test.ts', keeps: 'every place asks for a right, never for the name of a role: own roles count there too (docs/cloud/roles.md)' },
   { path: 'scripts/__tests__/private-area-readers.test.ts', keeps: 'the code that sees private areas which are not its reader\'s is listed with its reason' },
   { path: 'scripts/__tests__/company-map-words.test.ts', keeps: 'texts (keys with companyMap) and guides (company-map*.md) of the company map use the words of docs/cloud/company-map-words.md' },
+  { path: 'scripts/__tests__/map-point-words.test.ts', keeps: 'packages/shared/src/databases/point-words.ts: each sentence that a program writes beside a draft of the company map has a text in every language of the app' },
   { path: 'scripts/__tests__/company-map-run.test.ts', keeps: 'docs/cloud/company-map-run.md: each job and switch of the company map that it names is there, and no job is left out' },
   { path: 'scripts/__tests__/skills-guide.test.ts', keeps: 'the table of docs/specs/skills.md says the version of every built-in skill' },
   { path: 'scripts/__tests__/limits-catalogue.test.ts', keeps: 'docs/cloud/limits.md (bun scripts/limits/catalogue.ts)' },
@@ -96,6 +97,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/adr-index.test.ts', keeps: 'docs/adr/README.md lists every record' },
   { path: 'scripts/__tests__/subprocessors.test.ts', keeps: 'the list of companies that process data' },
   { path: 'scripts/__tests__/color-classes.test.ts', keeps: 'every colour class of a role (bg-info-tint, border-destructive/50) is a colour of packages/ui/src/styles/tokens.css' },
+  { path: 'scripts/__tests__/number-fields.test.ts', keeps: 'no form takes a number with the field of the browser (type="number"), which makes 250 of "2,50"' },
   { path: 'scripts/__tests__/text-size-classes.test.ts', keeps: 'every text-… size class is a role of packages/ui/src/styles/tokens.css' },
   { path: 'scripts/__tests__/package-scripts.test.ts', keeps: 'every script of package.json names a file that exists' },
   { path: 'scripts/__tests__/mock-module-hygiene.test.ts', keeps: 'module mocks stay out of files that share a process' },
@@ -127,6 +129,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/cloud-ci-workflow.test.ts', keeps: 'cloud-ci.yml watches every package that the API, the runner and the web app load' },
   { path: 'infra/dev/seed/__tests__/github-fixtures.test.ts', keeps: 'the repositories of the fake GitHub' },
   { path: 'scripts/__tests__/choice-in-sight.test.ts', keeps: 'a list whose choice the arrow keys move keeps that choice in sight' },
+  { path: 'scripts/__tests__/name-order.test.ts', keeps: 'names stand in one order in the service, the database and the web app: "Step 2" before "Step 10"' },
   { path: 'scripts/__tests__/slow-expressions.test.ts', keeps: 'no regular expression of the server takes longer than a moment on a line of 600 equal signs, which anybody can send' },
   { path: 'scripts/__tests__/oss-harness.test.ts', keeps: 'every page, route and channel is in one group of scripts/oss-harness/features.ts' },
 ]

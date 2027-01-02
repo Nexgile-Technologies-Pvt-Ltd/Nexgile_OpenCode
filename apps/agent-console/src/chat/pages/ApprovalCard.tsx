@@ -7,10 +7,13 @@ import { serverNow } from '@nexgile/ui/server-clock'
 import { useId, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { COMES_OF_IT } from '../../inbox/comes-of-it.ts'
+import { FAR_ABOVE } from '../../inbox/far-above.ts'
+import { pace, TOO_FAST } from '../../inbox/pace.ts'
 import { MORE_TO_KNOW } from '../../inbox/more-to-know.ts'
 import { useReadFirst } from '../../inbox/read-first.ts'
 import { SAY_NO } from '../../inbox/say-no.ts'
 import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
+import type { FarAboveProps } from '../../inbox/pages/FarAbove.tsx'
 import { GoesOut } from '../../inbox/pages/GoesOut.tsx'
 import { HowReal } from '../../inbox/pages/HowReal.tsx'
 import type { MoreToKnowProps } from '../../inbox/pages/MoreToKnow.tsx'
@@ -66,6 +69,7 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
   const sending = useSend(known.refresh)
   /** What the Runtime said to the last answer, when nothing was taken. It stays when somebody else was faster. */
   const [said, setSaid] = useState<string | null>(null)
+  const [isFast, setFast] = useState(false)
   const view = known.data
   const first = useReadFirst(view && { ...view, push: null })
   if (known.error) return <ErrorNotice error={known.error} />
@@ -77,15 +81,17 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
         <Values value={view.input} fields={view.inputFields} times={times} behind={<RuledRow name={t('chat.card.undo')}><Undo effect={view.effect} /></RuledRow>} />
       </div>
       {view.shows && <div className="text-label"><OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} onShown={first.onText} /></div>}
+      {view.state === 'open' && view.farAbove.length > 0 && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={first.onFar} />}
       <TrueValues kinds={view.trueValues} />
       {view.takesBack && <p className="text-label">{t('inbox.what.takesBack')}</p>}
       {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}
       {view.state === 'open' && view.goesAt !== null ? (
         <Later place={place} asked={asked} view={view} goesAt={view.goesAt} times={times} />
-      ) : view.state === 'open' && asked.state === 'open' ? first.isRead && <Open place={place} asked={asked} view={view} known={known} sending={sending} say={setSaid} deed={deed} times={times} /> : <Over view={view} times={times} />}
+      ) : view.state === 'open' && asked.state === 'open' ? first.isRead && <Open place={place} asked={asked} view={view} known={known} sending={sending} say={setSaid} tellFast={() => setFast(true)} deed={deed} times={times} /> : <Over view={view} times={times} />}
       <div role="alert" className="empty:hidden">
         {said && <Notice kind="bad">{said}</Notice>}
       </div>
+      {isFast && <OpenPage page={TOO_FAST} area={place.area} isQuiet />}
       <SendingNotice state={sending.state} at={known.at} became={view.decisions.some(({ isMine }) => isMine) ? 'arrived' : view.state === 'open' ? 'nothing' : { late: t('inbox.late') }} />
     </>
   )
@@ -132,16 +138,19 @@ interface OpenProps extends CardProps<'approval'> {
   known: Shown<unknown>
   sending: Send
   say(words: string | null): void
+  /** They said yes to many in a row without the time to read them. */
+  tellFast(): void
   deed: string
 }
 
-function Open({ place, asked, view, known, sending: { state, send }, say, deed, times }: OpenProps) {
+function Open({ place, asked, view, known, sending: { state, send }, say, tellFast, deed, times }: OpenProps) {
   const texts = useTexts()
   const { t } = texts
   const { client, voice } = useConsole()
   const now = useNow()
   const inbox = inboxIn(place)
   const there = useNowOf(inbox, asked.id)
+  const [since] = useState(() => performance.now())
   const [isNo, setNo] = useState(false)
   const [when, setWhen] = useState<When>(AT_ONCE)
   const [wrongTime, setWrongTime] = useState<TextKey | null>(null)
@@ -151,7 +160,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
   /** What of it the person has before their eyes when they press. */
   const changes = there.data?.kind === 'changed' ? JSON.stringify(there.data.changes) : ''
 
-  const tell = (ask: () => Promise<Taken>, done: string): Promise<void> => {
+  const tell = (ask: () => Promise<Taken>, done: string, after: number | null = null): Promise<void> => {
     if (!isOff) say(null)
     return send(ask, async (taken) => {
       if (taken === 'look') {
@@ -159,8 +168,12 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
         return there.refresh()
       }
       const { outcome, problem } = taken
-      if (outcome === 'taken') voice.say(done)
-      else say(outcome === 'late' ? t('inbox.late') : refusedText(texts, problem))
+      if (outcome === 'taken') {
+        voice.say(done)
+        if (after === null) pace.other()
+        else pace.yes(after)
+        if (pace.tells()) tellFast()
+      } else say(outcome === 'late' ? t('inbox.late') : refusedText(texts, problem))
       await known.refresh()
     })
   }
@@ -168,11 +181,12 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
     const read = readWhen(when, view, serverNow(), times.timeZone)
     if ('wrong' in read) return setWrongTime(read.wrong)
     const { goesAt } = read
+    const after = performance.now() - since
     void tell(async () => {
       const today = await client('approvals.now', { params }, { timeoutMs: LOOK_MS }).catch(() => null)
       if (today?.kind === 'changed' && JSON.stringify(today.changes) !== changes) return 'look'
       return client('approvals.decide', { params, body: { answer: 'yes', ...(goesAt !== null && { goesAt }) } })
-    }, view.peopleNeeded - view.decisions.length > 1 ? t('inbox.done.firstYes', { deed }) : goesAt !== null ? t('inbox.done.later', { deed, at: times.moment(goesAt) }) : t('inbox.done.yes', { deed }))
+    }, view.peopleNeeded - view.decisions.length > 1 ? t('inbox.done.firstYes', { deed }) : goesAt !== null ? t('inbox.done.later', { deed, at: times.moment(goesAt) }) : t('inbox.done.yes', { deed }), after)
   }
   const no = (reason: string, wanted: Record<string, unknown> | null): void => void tell(() => client('approvals.decide', { params, body: { answer: 'no', reason, wanted } }), t('inbox.done.no', { deed }))
   const short = view.limits.map((limit) => limitWords(texts, limit)).filter(({ isShort }) => isShort)
@@ -225,7 +239,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
           )}
         </>
       ) : (
-        <p className="text-label break-words">{you.why === 'own' || you.why === 'wanted' ? t(`inbox.problem.${you.why}`) : t('chat.card.others', { who: whomInWords(texts, asked) })}</p>
+        <p className="text-label break-words">{you.why === 'own' || you.why === 'wanted' ? t(`inbox.problem.${you.why}`) : t('chat.card.others', { who: whomInWords(texts, asked) })}{asked.isUnreached && ` ${t('chat.card.unreached')}`}</p>
       )}
       <p className="text-label text-secondary">
         <Until until={asked.until} times={times} now={now} />

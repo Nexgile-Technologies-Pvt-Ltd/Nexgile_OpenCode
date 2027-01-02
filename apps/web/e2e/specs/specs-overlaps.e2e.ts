@@ -99,6 +99,16 @@ test('IMP-6: the line on both specs within 10 seconds; the notice; We have agree
   await editor.keyboard.press('Enter')
   await expect(editor.locator('[data-overlap-agree-confirm]')).toBeDisabled()
   await editor.locator('[data-overlap-how]').fill('Fast refunds goes first.\nSlow refunds follows its number 🤝')
+  // the owner was faster: the editor is told what it says now, keeps what they typed, and the next press puts it in its place (#2523)
+  const [both] = (await owners.call('specs.overlaps.list', { params: { orgId, specId: fast.id } })).items
+  const agreed = async () => (await owners.call('specs.overlaps.list', { params: { orgId, specId: fast.id } })).items[0]?.agreement?.how
+  await owners.call('specs.overlaps.agree', { params: { orgId, specId: fast.id, overlapId: both!.id }, body: { how: 'Slow refunds goes first.', key: both!.key } })
+  team.people[EDITOR]!.consoleGuard.allow('the server responded with a status of 409')
+  await editor.locator('[data-overlap-agree-confirm]').click()
+  await expect(editor.getByText(en('specs.meanwhile.changedTo', { now: 'Slow refunds goes first.' }))).toBeVisible()
+  await expect(editor.locator('[data-overlap-how]')).toHaveValue('Fast refunds goes first.\nSlow refunds follows its number 🤝')
+  expect(await agreed()).toBe('Slow refunds goes first.')
+  await editor.locator('[data-overlap-how]').focus()
   await expectNoSeriousViolations(editor, { include: '[data-settings-dialog="overlap-agree"]' })
   await editor.keyboard.press('Tab')
   await editor.locator('[data-overlap-agree-confirm]').press('Enter')

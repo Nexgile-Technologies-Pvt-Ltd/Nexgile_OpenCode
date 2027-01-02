@@ -1,4 +1,5 @@
-/** Gives a person a role by hand, and takes one back. Both ask for a reason, which stands in the record of the area. */
+/** Gives a person a role by hand, until a day or until somebody takes it, and takes one back. Each asks for a reason, which stands in the record of the area. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useId, useState } from 'react'
 import { type Answer, ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
@@ -10,6 +11,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { dayIn, dayOf } from '../../ui/time.ts'
 import { roleName } from '../words.ts'
 
 export type Person = Pick<Answer<'people.list'>['people'][number], 'id' | 'name' | 'shownName' | 'roles'>
@@ -51,6 +53,7 @@ export function GiveRole({ area, person, at, refresh, onDone }: DialogProps) {
   const id = useId()
   const [role, setRole] = useState('')
   const [isMissing, setMissing] = useState(false)
+  const [untilDay, setUntilDay] = useState('')
   const name = visible(person.shownName)
   const byHand = (one: string): boolean => person.roles.some(({ role: has, source }) => has === one && source === 'hand')
   const free = (data?.roles ?? []).filter((one) => !byHand(one.role) && !one.isOfVisitors)
@@ -67,6 +70,7 @@ export function GiveRole({ area, person, at, refresh, onDone }: DialogProps) {
       isForm
       onOpen={() => {
         setRole('')
+        setUntilDay('')
         setMissing(false)
       }}
       isReady={() => {
@@ -74,14 +78,14 @@ export function GiveRole({ area, person, at, refresh, onDone }: DialogProps) {
         if (role === '') document.getElementById(id)?.querySelector('select')?.focus()
         return role !== ''
       }}
-      send={(reason) => client('people.change_role', { params: { area, person: person.id }, body: { role, do: 'give', reason } })}
+      send={(reason) => client('people.change_role', { params: { area, person: person.id }, body: { role, do: 'give', reason, ...(untilDay !== '' && { untilDay }) } })}
       failed={(failure) => <WhyNot failure={failure} at={at} unsure="access.give.unsure" />}
       refresh={() => void refresh()}
       at={at}
       hasArrived={() => byHand(role)}
       said={() => null}
       onDone={() => {
-        onDone(t('access.give.done', { name, role: roleName(texts, role) }))
+        onDone(untilDay === '' ? t('access.give.done', { name, role: roleName(texts, role) }) : t('access.give.otherDone', { name, role: roleName(texts, role), until: dayIn(texts.language, untilDay) }))
         void refresh()
       }}
     >
@@ -99,6 +103,50 @@ export function GiveRole({ area, person, at, refresh, onDone }: DialogProps) {
           )}
         </Field>
       </div>
+      <UntilField value={untilDay} onChange={setUntilDay} />
+    </ReasonDialog>
+  )
+}
+
+/** With a day the role ends by itself, such as that of somebody who stands in over a holiday. */
+function UntilField({ value, onChange }: { value: string; onChange(day: string): void }) {
+  const { t } = useTexts()
+  return (
+    <Field field="until" label={t('access.give.until')} hint={t('access.give.until.more')} error={null}>
+      {(shared) => <input {...shared} type="date" min={dayOf(serverNow())} value={value} onChange={(event) => onChange(event.target.value)} />}
+    </Field>
+  )
+}
+
+/** Gives a role that the person has by hand another last day, or none. */
+export function RoleEnd({ area, person, role, untilDay, at, refresh, onDone }: DialogProps & { role: string; untilDay: string | null }) {
+  const texts = useTexts()
+  const { t } = texts
+  const { client } = useConsole()
+  const [day, setDay] = useState('')
+  const values = { name: visible(person.shownName), role: roleName(texts, role) }
+  return (
+    <ReasonDialog
+      label={t('access.give.otherDay')}
+      named={t('access.give.other', values)}
+      title={t('access.give.other', values)}
+      confirm={t('away.save')}
+      confirmLook="main"
+      reasonLabel={t('access.give.why')}
+      isForm
+      onOpen={() => setDay(untilDay ?? '')}
+      send={(reason) => client('people.change_role', { params: { area, person: person.id }, body: { role, do: 'give', reason, ...(day !== '' && { untilDay: day }) } })}
+      failed={(failure) => <WhyNot failure={failure} at={at} unsure="access.give.unsure" />}
+      refresh={() => void refresh()}
+      at={at}
+      hasArrived={() => person.roles.some((one) => one.role === role && one.source === 'hand' && (one.untilDay ?? '') === day)}
+      said={() => null}
+      onDone={() => {
+        onDone(day === '' ? t('access.give.otherDoneOpen', values) : t('access.give.otherDone', { ...values, until: dayIn(texts.language, day) }))
+        void refresh()
+      }}
+    >
+      <UntilField value={day} onChange={setDay} />
     </ReasonDialog>
   )
 }

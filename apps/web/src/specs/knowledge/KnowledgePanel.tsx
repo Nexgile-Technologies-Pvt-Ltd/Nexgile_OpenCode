@@ -83,6 +83,7 @@ import { usePeopleNames } from './usePeopleNames'
 import { FolderActions, FolderTree, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
 import { hidePersonalData } from '../personal-data/finder'
 import { foundOf, foundWords } from '../personal-data/model'
+import { writtenMeanwhile } from '../../shell/opened'
 import { SimilarFilesLine, useCopies } from './SimilarFiles'
 import { REMOVED_ANCHOR } from './removal-model'
 import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
@@ -94,6 +95,7 @@ import { AddingList, Elsewhere } from './adding/AddingList'
 import { isUnsent, SHORT_LIST } from './adding/line'
 import { filesOfDrop } from './adding/pick'
 import type { KnowledgeUploadDeps } from './upload'
+import { compareNames } from '../by-name'
 
 type KnowledgeClient = Pick<PlatformClient, 'call'>
 
@@ -132,7 +134,7 @@ type SearchState = { status: 'idle' } | { status: 'searching'; query: string } |
 /** KB-2: how often the organisation's page reads its folders and files again (a project's follows its event stream). */
 export const KNOWLEDGE_REFRESH_MS = 30_000
 
-const byName = (a: KnowledgeFile, b: KnowledgeFile) => (a.name === b.name ? a.id.localeCompare(b.id) : a.name < b.name ? -1 : 1)
+const byName = (a: KnowledgeFile, b: KnowledgeFile) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /** `rows` with `changed` put in (new ones added in name order). */
 function merged(rows: readonly KnowledgeFile[], changed: readonly KnowledgeFile[]): KnowledgeFile[] {
@@ -577,7 +579,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   /** The words of a refused folder request. */
   const refused = (error: unknown): FolderOutcome => {
     const problem = knowledgeProblem(error)
-    return { ok: false, message: t(problem.key, problem.values) }
+    const named = writtenMeanwhile(error)?.name
+    return { ok: false, message: t(problem.key, problem.values), ...(typeof named === 'string' && { now: named }) }
   }
   const folderName = (id: string | null) => (id === null ? t('specs.knowledge.folders.all') : (folders?.find((f) => f.id === id)?.name ?? ''))
 
@@ -623,9 +626,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     }
   }
 
-  async function renameFolder(id: string, name: string): Promise<FolderOutcome> {
+  async function renameFolder(id: string, name: string, was: { name: string }): Promise<FolderOutcome> {
     try {
-      const answer = await client.call('specs.knowledge.folders.update', { params: { orgId, folderId: id }, body: { name } })
+      const answer = await client.call('specs.knowledge.folders.update', { params: { orgId, folderId: id }, body: { name, was } })
       setAnnouncement(t('specs.knowledge.folders.announce.renamed', { name: answer.folder.name }))
       await loadFolders()
       return { ok: true }

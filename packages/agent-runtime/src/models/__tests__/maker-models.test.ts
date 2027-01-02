@@ -137,6 +137,8 @@ describe('what somebody has to repair', () => {
 
   test('what each maker says in words of its own', () => {
     expect(said('groq', 413, 'Request too large on tokens per minute (TPM): Limit 8000')).toMatchObject({ code: 'too_long' })
+    expect(said('openai', 429, 'Request too large for made-up-main in organization org-1 on tokens per min (TPM): Limit 30000, Requested 51000. The input or output tokens must be reduced in order to run successfully.')).toMatchObject({ code: 'too_long' })
+    expect(said('openai', 429, 'Rate limit reached for made-up-main in organization org-1 on tokens per min (TPM): Limit 30000, Used 29000, Requested 5100. Please try again in 8.2s.')).toBeNull()
     expect(said('groq', 498, 'capacity exceeded')).toMatchObject({ code: 'server_error' })
     expect(said('cohere', 498, 'deny-listed token')).toMatchObject({ code: 'filtered' })
     expect(said('hugging-face', 400, '{"code":"model_not_supported"}')).toMatchObject({ code: 'model_gone' })

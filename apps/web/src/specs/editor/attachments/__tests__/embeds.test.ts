@@ -359,6 +359,8 @@ describe('the upload placeholders of embeds', () => {
           if (route === 'specs.attachments.create') {
             n += 1
             const id = `55555555-5555-4555-8555-55555555555${n}`
+            // a photo is looked at first, so another file can be created before it
+            if (names.length > 0) [names[n - 1], types[n - 1]] = [input.body!.name, input.body!.contentType]
             return { attachment: summary({ id, status: 'uploading', name: input.body!.name, contentType: input.body!.contentType, url: url(ORG, id) }), upload: { url: 'https://storage.test/put', method: 'PUT', headers: {}, expiresAt: '2026-12-19T10:15:00.000Z' }, objectId: '66666666-6666-4666-8666-666666666666', url: url(ORG, id) }
           }
           if (route === 'objects.complete') {
@@ -423,9 +425,8 @@ describe('the upload placeholders of embeds', () => {
     expect(placeholders().map((p) => p.attributes.has('data-embed-upload'))).toEqual([false, true, true])
     for (let i = 0; i < 6; i++) await flush()
     const markdown = markdownOf(view.state.doc)
-    expect(markdown).toContain(`The login page.![](${url(ORG, '55555555-5555-4555-8555-555555555551')})`)
-    expect(markdown).toContain(`[checkout.html](${url(ORG, '55555555-5555-4555-8555-555555555552')}){embed}`)
-    expect(markdown).toContain(`[demo.mp4](${url(ORG, '55555555-5555-4555-8555-555555555553')}){embed}`)
+    expect(markdown.replace(/\(\/api[^)]*\)/g, '()')).toBe('# Requirements\n\nThe login page.![]()\n\n[checkout.html](){embed}\n\n[demo.mp4](){embed}\n')
+    expect(new Set(markdown.match(/\(\/api[^)]*\)/g)).size).toBe(3)
   })
 
   test('a prototype over 5 MB keeps its placeholder saying so, with Remove only; nothing was sent', async () => {

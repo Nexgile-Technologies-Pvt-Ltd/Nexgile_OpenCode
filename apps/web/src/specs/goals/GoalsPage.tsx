@@ -12,6 +12,7 @@ import { Target } from 'lucide-react'
 import type { DecideGoalsBody, GoalChange, GoalLinkState, GoalRequirement, GoalWork, GoalWorkItem, GoalRequirements, SpecGoal, SpecGoals, SpecProjectDetail } from '@nexgile/platform-client'
 import { goalId } from '@nexgile/spec-model/goals'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -231,7 +232,7 @@ function Goals({ org, project, client }: { org: CurrentOrg; project: SpecProject
                 <li key={v}>
                   <ShellLink href={goalsPath(org.slug, project.key, v)} aria-current={v === view ? 'page' : undefined} className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-label-sm font-medium no-underline ${v === view ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-goals-view={v} data-goals-view-count={count}>
                     {t(VIEW_KEYS[v])}
-                    <span className="rounded-full bg-foreground/[0.08] px-1.5 tabular-nums">{count}</span>
+                    <span className="rounded-full bg-foreground/[0.08] px-1.5 tabular-nums">{formatNumber(count)}</span>
                   </ShellLink>
                 </li>
               )

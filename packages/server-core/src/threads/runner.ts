@@ -130,6 +130,7 @@ import {
   THREAD_PR_INSTRUCTIONS,
   THREAD_PR_SIGNATURE,
   prRepoOf,
+  withLaterWork,
   threadPrButtons,
   threadPrInstruction,
   type ThreadPrButton,
@@ -2417,20 +2418,24 @@ export class ThreadRunner {
   }
 
   /**
-   * Whether a thread that goes on by itself finds a place among those that may work at once. What is Queued goes first: somebody asked for it a moment ago, and this
-   * one waited already. One whose turn still runs has its place.
+   * Which threads that go on by themselves find a place now among those that may work at once. What is Queued goes first: somebody asked for it a moment ago, and
+   * they waited already. One that works has its place, also while its next turn waits for memory.
    */
-  hasPlaceFor(workspaceId: string, projectIdOrSlug: string, threadId: string): boolean {
+  placesIn(workspaceId: string, projectIdOrSlug: string): (threadId: string) => boolean {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const all = readThreadsIndex(root, config.slug).threads
     const threads = this.here(all)
-    const thread = threads.find(th => th.id === threadId)
-    if (!thread || thread.running || thread.resolvedAt || this.isPaused(project)) return true
-    if (threads.filter(takesPlace).length + this.settingUpIn(config.id) >= projectThreadsAtOnce(config, this.host.settings().maxAtOnce)) return false
-    // at the project's limit for money nothing Queued starts
-    if (this.costLimitSaid.has(config.id)) return true
-    return !threads.some(th => threadState(th) === 'queued' && !th.machine && !th.heldBack && !this.settingUp.has(`${config.id}/${th.id}`) && waitsMet(th, all) && !waitsForStack(th, all))
+    const isPaused = this.isPaused(project)
+    const isOneFree = isPaused
+      || (threads.filter(takesPlace).length + this.settingUpIn(config.id) < projectThreadsAtOnce(config, this.host.settings().maxAtOnce)
+        // at the project's limit for money nothing Queued starts
+        && (this.costLimitSaid.has(config.id)
+          || !threads.some(th => threadState(th) === 'queued' && !th.machine && !th.heldBack && !this.settingUp.has(`${config.id}/${th.id}`) && waitsMet(th, all) && !waitsForStack(th, all))))
+    return (threadId) => {
+      const thread = threads.find(th => th.id === threadId)
+      return isOneFree || !thread || !!thread.running || !!thread.resolvedAt
+    }
   }
 
   // ─── Sets of rules (CTL-6) ────────────────────────────────────────────────
@@ -3747,6 +3752,7 @@ export class ThreadRunner {
     if (own?.preview) await this.linkPreview(project, own)
     // THR-13: the PRs of its other repositories, and the links between them all.
     const thread = own?.repos?.length ? await this.lookUpRepoPrs(workspaceId, project, own, failed) : own
+    if (thread) await this.describeLaterWork(project, thread)
     // not for a report that came while this one looked: that one looks again
     if (thread?.prLookup === undefined || thread.lastReport?.at !== report) return thread
     const saved = this.patch(project, threadId, (th) => {
@@ -4028,6 +4034,38 @@ export class ThreadRunner {
     return ''
   }
 
+  /**
+   * What a thread pushed and reported since the app opened its request goes into the description too: whoever reviews it reads that first. A request that is new here
+   * speaks of what is done by now. On GitHub the agent writes the description itself (`threadPullRequestRules`).
+   */
+  private async describeLaterWork(project: LoadedProject, thread: ThreadRecord): Promise<void> {
+    const report = thread.lastReport?.report
+    const now = report?.summary.trim() ?? ''
+    const places = [
+      { pr: thread.pr, branch: thread.branch, cwd: this.prPlace(project, thread) },
+      ...(thread.repos ?? []).map(r => ({ pr: r.pr, branch: r.branch, cwd: !r.removedAt && existsSync(r.worktree) ? r.worktree : r.folder })),
+    ]
+    for (const { pr, branch, cwd } of places) {
+      const host = pr && requestHostOf(pr.url)
+      if (!host || !branch || !cwd || !openPr(pr)) continue
+      const before = thread.described?.find(one => one.url === pr.url)
+      if (before && (before.said === now || report?.outcome !== 'finished')) continue
+      try {
+        const commit = (await gitText(cwd, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}^{commit}`]).catch(() => '')).trim()
+        if (!commit || commit === before?.commit) continue
+        if (before) {
+          const address = { number: pr.number, url: pr.url, repo: pr.repo || prRepoOf(pr.url) || '' }
+          const body = await this.github.prBody(cwd, address)
+          const next = withLaterWork(body, { before: before.said, now, title: thread.title }, DESCRIPTION_ROOM[host])
+          if (next !== body) await this.github.prEditBody(cwd, address, next)
+        }
+        this.patch(project, thread.id, th => { th.described = [...(th.described ?? []).filter(one => one.url !== pr.url), { url: pr.url, commit, said: now }] })
+      } catch (error) {
+        this.host.log?.warn(`[threads] ${project.config.slug}: ${requestName(pr.url, pr.number)} of thread ${thread.id} does not say what was done since: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }
+
   /** What the app itself has to say about a thread's pull request. False when the thread is not there for it any more. */
   tellFromApp(workspaceId: string, projectId: string, threadId: string, text: string): boolean {
     try {
@@ -4172,6 +4210,7 @@ export class ThreadRunner {
       this.adoptPr(workspaceId, project, threadId, created, 'person', personId)
       // THR-13: one in each other repository whose branch is pushed, each linking the others.
       if (thread.repos?.length) await this.createRepoPrs(workspaceId, project, threadId, personId)
+      await this.describeLaterWork(project, this.threadOf(project, threadId))
       return { pr: created }
     }
     if (!THREAD_PR_INSTRUCTIONS.includes(action) || !pr) return {}

@@ -118,6 +118,25 @@ test('an Owner makes a way, a project goes it, nothing is left out, and a value 
   await expect(values.locator('[data-of-step="Live"]')).toContainText('Reads the letter of the customer')
   await expect(values.locator('[data-differs]')).toHaveCount(1)
   await expectAccessible(page)
+
+  // a number of a step, as people type it: 1.500 is not taken for one and a half without a word
+  await values.locator('[data-add-value]').click()
+  await page.locator('[data-find-setting]').fill('max_model_calls')
+  await page.locator('[data-setting]').first().locator('[data-take-setting]').click()
+  const calls = values.locator('[data-step-value*="max_model_calls"] [data-of-step="Test"]')
+  await expect(calls).toContainText('8')
+  await calls.getByRole('button').click()
+  const number = page.locator('[data-step-single]')
+  for (const typed of ['1.500', '1,500']) {
+    await number.fill(typed)
+    await number.press('Enter')
+    await expect(page.getByRole('dialog')).toContainText(`“${typed}” can be read in two ways.`)
+  }
+  await shot(page, 'value-in-two-ways')
+  await number.fill('12')
+  await number.press('Enter')
+  await expect(number).toHaveCount(0)
+  await expect(calls).toContainText('12')
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expectNoSidewaysScroll(page, `the way and its values in ${width} px`)

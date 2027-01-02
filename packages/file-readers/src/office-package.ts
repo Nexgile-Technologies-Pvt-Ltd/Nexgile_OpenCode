@@ -50,7 +50,8 @@ function spelled(parts: Parts, path: string): string {
 }
 
 /** UTF-8, or UTF-16 when the part begins with that mark. */
-const decoderOf = (bytes: Uint8Array) => new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8')
+/** For the text of a part, by the mark at its start. */
+export const decoderOf = (bytes: Uint8Array) => new TextDecoder(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8')
 
 export function partText(parts: Parts, path: string): string | null {
   const name = spelled(parts, path)

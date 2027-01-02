@@ -22,6 +22,14 @@ describe('what a statement reads', () => {
     expect(said('select sales.orders.amount from sales.orders')).toEqual(['sales.orders', 'sales.orders: amount'])
     expect(said('select a.id from orders a join orders b using (customer)')).toEqual(['orders', 'orders: customer', 'orders: id'])
   })
+  test('what becomes of each column: shown as it is, compared, or made into something else', () => {
+    const useOf = (statement: string) => Object.fromEntries(readsOf('postgresql', statement)!.columns.map(({ name, use }) => [name, [...use].sort()]))
+    expect(useOf('select a, sum(b) as s from t where c > 1 group by a order by d')).toMatchObject({ b: ['made'], c: ['compared'] })
+    expect(useOf('select a from t')).toEqual({ a: ['shown'] })
+    expect(useOf('select distinct a from t').a).toContain('made')
+    expect(useOf('select a + 1 as n from t')).toEqual({ a: ['made'] })
+    expect([readsOf('postgresql', 'select * from t')!.wholeShown, readsOf('postgresql', 'select count(*) from (select * from t) x')!.wholeShown].map((all) => all.length)).toEqual([1, 0])
+  })
   test('capitals count as they do in that database', () => {
     expect(said('select Amount, "Net" from Orders')).toEqual(['orders', 'orders: amount', 'orders: Net'])
     expect(said('select Amount, "Net" from Orders', 'oracle')).toEqual(['ORDERS', 'ORDERS: AMOUNT', 'ORDERS: Net'])

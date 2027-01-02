@@ -2,7 +2,7 @@
 import type { Clock, JsonObject, Stop } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getAccessKey, getRelease, getStop, holdRun, listAreas, listOpenStops, lockStops, namesOfIds, type RunState, type Store,
+  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endCircles, endRuntimeStop, endStop, FINAL_RUN_STATES, keepForOldReleases, letTalksMoveOn, getAccessKey, getRelease, getStop, holdRun, KEEPS_ROUNDS, listAreas, listOpenStops, lockStops, namesOfIds, putStopUntil, type RunState, type Store,
 } from '../store/index.ts'
 import { toStop } from './stored-stops.ts'
 
@@ -27,9 +27,11 @@ export interface NewStop {
   form: Stop['form']
   allowsReserve?: boolean
   reason: string
+  /** When it ends by itself. Null or left out: a person takes it away. */
+  until?: Date | null
 }
 
-export type NoStop = { kind: 'refused'; code: 'no_such_run' | 'no_such_release' | 'run_is_over' | 'only_runs_end' | 'no_reserve'; message: string }
+export type NoStop = { kind: 'refused'; code: 'no_such_run' | 'no_such_release' | 'run_is_over' | 'only_runs_end' | 'no_reserve' | 'bad_until'; message: string }
 const refused = (code: NoStop['code'], message: string): NoStop => ({ kind: 'refused', code, message })
 
 /** A stop that holds, with what it does at the moment. */
@@ -46,14 +48,22 @@ export interface OpenStop extends Stop {
   remindedAt: string | null
 }
 
+/** A pause whose end is further away is a mistake in the year, or has no end that somebody knows. */
+const LONGEST_MS = 366 * 86_400_000
+/** What is wrong with an end, or null. */
+export const untilProblem = (until: Date, now: Date): string | null =>
+  until <= now ? 'The end of a pause lies in the future. To end one now, take it away.' : until.getTime() - now.getTime() > LONGEST_MS ? 'A pause ends within a year. Without an end, it holds until somebody takes it away.' : null
+
 /** A tool, a connection and a model are no runs, so there is nothing to end. */
 const ONLY_PAUSE: ReadonlySet<Stop['covers']> = new Set(['tool', 'connection', 'model'])
 
 /** `StopSwitches.set` for whoever has more to write in the same transaction. The keeper of each program sees it in its next round. */
-export async function setStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, { covers, id, form, allowsReserve = false, reason }: NewStop, who: StoppedBy): Promise<{ kind: 'set'; stop: Stop; isNew: boolean } | NoStop> {
+export async function setStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, { covers, id, form, allowsReserve = false, reason, until = null }: NewStop, who: StoppedBy): Promise<{ kind: 'set'; stop: Stop; isNew: boolean } | NoStop> {
   if ((covers === 'area') !== (id === null)) throw new TypeError('A stop of an area has no id, and every other one has')
   if (form === 'end' && ONLY_PAUSE.has(covers)) return refused('only_runs_end', `A ${covers} cannot be ended, only paused. To end runs, name the run, the workflow, the agent, the release or the whole area.`)
   if (allowsReserve && covers !== 'model' && covers !== 'connection') return refused('no_reserve', 'Only a stop of a model or of a connection can let the reserve model answer.')
+  const wrongEnd = until === null ? null : form === 'end' ? 'Only a pause ends by itself. What is canceled stays canceled.' : untilProblem(until, clock.now())
+  if (wrongEnd !== null) return refused('bad_until', wrongEnd)
   await lockStops(tx)
   if (covers === 'run') {
     // Held until the stop is there: a run that ends in this moment is over before, or ends under the stop
@@ -63,18 +73,24 @@ export async function setStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, { covers,
   }
   if (covers === 'release' && !(await getRelease(tx, id!))) return refused('no_such_release', 'There is no such release in this area.')
   const by = nameOf(who)
-  const same = (await listOpenStops(tx)).map(toStop).find((one) => one.covers === covers && one.id === id && one.form === form && one.allowsReserve === allowsReserve && one.by === by)
+  const same = (await listOpenStops(tx)).map(toStop).find((one) => one.covers === covers && one.id === id && one.form === form && one.allowsReserve === allowsReserve && one.by === by && one.until === (until?.toISOString() ?? null))
   if (same) return { kind: 'set', stop: same, isNew: false }
   const at = clock.now()
   const stopId = Bun.randomUUIDv7()
-  await addStop(tx, { id: stopId, form, allowsReserve, reason, by, at, ...(covers === 'area' ? { covers } : { covers, target: id! }) })
-  const stop: Stop = { stopId, covers, id, form, allowsReserve, reason, by, at: at.toISOString() }
-  await write(tx, clock, 'stop.set', who, detailsOf(stop))
+  await addStop(tx, { id: stopId, form, allowsReserve, reason, by, at, until, ...(covers === 'area' ? { covers } : { covers, target: id! }) })
+  const stop: Stop = { stopId, covers, id, form, allowsReserve, reason, by, at: at.toISOString(), until: until?.toISOString() ?? null, plan: null }
+  await writeStopEvent(tx, clock, 'stop.set', who, detailsOf(stop))
   return { kind: 'set', stop, isNew: true }
 }
 
+/**
+ * How the cases go on that began before a stop was taken away: with the release that each began with, or with the one that new runs take today. A run keeps its release, so
+ * after the repair of an agent only `today` keeps the old one from going on.
+ */
+export type WaitingGoOn = 'same' | 'today'
+
 /** `StopSwitches.lift` for whoever has more to write in the same transaction. */
-export async function liftStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: string, reason: string, who: StoppedBy): Promise<'lifted' | 'over' | 'not_found' | 'of_the_runtime'> {
+export async function liftStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: string, reason: string, who: StoppedBy, waiting: WaitingGoOn = 'same'): Promise<'lifted' | 'over' | 'not_found' | 'of_the_runtime'> {
   const row = await getStop(tx, stopId)
   if (!row) return 'not_found'
   if (row.covers === 'runtime') return row.endedAt === null ? 'of_the_runtime' : 'over'
@@ -85,11 +101,31 @@ export async function liftStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: 
     const now = await getStop(tx, stopId)
     return now?.endedBy === nameOf(who) && now.endReason === reason ? 'lifted' : 'over'
   }
-  await write(tx, clock, 'stop.lifted', who, { ...detailsOf(toStop(row)), why: reason })
+  if (row.setBy === KEEPS_ROUNDS) await endCircles(tx)
+  const old = waiting === 'today' ? await keepForOldReleases(tx, stopId) : []
+  const talks = waiting === 'today' ? await letTalksMoveOn(tx, row) : 0
+  await writeStopEvent(tx, clock, 'stop.lifted', who, { ...detailsOf(toStop(row)), why: reason, ...((old.length > 0 || talks > 0) && { waiting }), ...(talks > 0 && { talks }) })
   return 'lifted'
 }
 
-async function write(tx: AreaTx, clock: Pick<Clock, 'now'>, type: string, who: StoppedBy, details: JsonObject): Promise<void> {
+/** `StopSwitches.changeUntil` for whoever has more to write in the same transaction. */
+export async function changeUntilIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: string, until: Date | null, reason: string, who: StoppedBy): Promise<{ kind: 'changed'; stop: Stop } | 'over' | 'not_found' | 'of_the_runtime' | NoStop> {
+  await lockStops(tx)
+  const row = await getStop(tx, stopId)
+  if (!row) return 'not_found'
+  if (row.endedAt !== null) return 'over'
+  if (row.covers === 'runtime') return 'of_the_runtime'
+  const wrong = until === null ? null : row.form === 'end' ? 'Only a pause ends by itself. What is canceled stays canceled.' : untilProblem(until, clock.now())
+  if (wrong !== null) return refused('bad_until', wrong)
+  const stop = { ...toStop(row), until: until?.toISOString() ?? null }
+  if (row.until?.getTime() === until?.getTime()) return { kind: 'changed', stop }
+  await putStopUntil(tx, stopId, until)
+  await writeStopEvent(tx, clock, 'stop.until_changed', who, { ...detailsOf(stop), until: stop.until, before: row.until?.toISOString() ?? null, why: reason })
+  return { kind: 'changed', stop }
+}
+
+/** An event of the area about a stop, by whoever did it. */
+export async function writeStopEvent(tx: AreaTx, clock: Pick<Clock, 'now'>, type: string, who: StoppedBy, details: JsonObject): Promise<void> {
   await addAreaEvent(tx, clock, { type, v: 1, actor: actorOf(who), details: who.kind === 'server' ? { ...details, by: who.name } : details })
 }
 
@@ -105,18 +141,23 @@ export class StopSwitches {
   }
 
   /** Takes a stop of the area away: what waited goes on, after every check was made again. A stop that covers the same stays. */
-  async lift(areaId: string, stopId: string, reason: string, who: StoppedBy): Promise<'lifted' | 'over' | 'not_found' | 'of_the_runtime'> {
-    const result = await this.options.store.inArea(areaId, (tx) => liftStopIn(tx, this.options.clock, stopId, reason, who), 'stops.lift')
+  async lift(areaId: string, stopId: string, reason: string, who: StoppedBy, waiting?: WaitingGoOn): Promise<'lifted' | 'over' | 'not_found' | 'of_the_runtime'> {
+    const result = await this.options.store.inArea(areaId, (tx) => liftStopIn(tx, this.options.clock, stopId, reason, who, waiting), 'stops.lift')
     if (result === 'lifted') this.options.onChange?.()
     return result
   }
 
+  /** A pause of the area ends at another time than it said: later, because the work over there takes longer, or earlier. Null: it has no end any more, and a person takes it away. */
+  async changeUntil(areaId: string, stopId: string, until: Date | null, reason: string, who: StoppedBy): Promise<{ kind: 'changed'; stop: Stop } | 'over' | 'not_found' | 'of_the_runtime' | NoStop> {
+    return await this.options.store.inArea(areaId, (tx) => changeUntilIn(tx, this.options.clock, stopId, until, reason, who), 'stops.change-until')
+  }
+
   /** Stops every area. Only the command on the server does it: no role of an area reaches so far. */
-  async setForAll({ form, reason }: Pick<NewStop, 'form' | 'reason'>, name: string): Promise<Stop> {
+  async setForAll({ form, reason, until = null }: Pick<NewStop, 'form' | 'reason' | 'until'>, name: string): Promise<Stop> {
     const who: StoppedBy = { kind: 'server', name }
     const at = this.options.clock.now()
-    const stop: Stop = { stopId: Bun.randomUUIDv7(), covers: 'runtime', id: null, form, allowsReserve: false, reason, by: nameOf(who), at: at.toISOString() }
-    await this.options.store.asAdministrator((tx) => addRuntimeStop(tx, { id: stop.stopId, form, reason, by: stop.by, at }), 'stops.set-for-all')
+    const stop: Stop = { stopId: Bun.randomUUIDv7(), covers: 'runtime', id: null, form, allowsReserve: false, reason, by: nameOf(who), at: at.toISOString(), until: until?.toISOString() ?? null, plan: null }
+    await this.options.store.asAdministrator((tx) => addRuntimeStop(tx, { id: stop.stopId, form, reason, by: stop.by, at, until }), 'stops.set-for-all')
     this.options.onChange?.()
     // After it and not with it: nothing may stand in the way of the stop itself
     await this.writeInAll('stop.set', who, detailsOf(stop))
@@ -149,11 +190,12 @@ export class StopSwitches {
 
   private async writeInAll(type: string, who: StoppedBy, details: JsonObject): Promise<void> {
     const areas = await this.options.store.asAdministrator(listAreas, 'stops.areas')
-    for (const { id, closedAt } of areas) if (closedAt === null) await this.options.store.inArea(id, (tx) => write(tx, this.options.clock, type, who, details), 'stops.write')
+    for (const { id, closedAt } of areas) if (closedAt === null) await this.options.store.inArea(id, (tx) => writeStopEvent(tx, this.options.clock, type, who, details), 'stops.write')
   }
 }
 
-async function wordFor(tx: AreaTx, who: StoppedBy): Promise<string | null> {
+/** The name of who set a stop, for people. */
+export async function wordFor(tx: AreaTx, who: StoppedBy): Promise<string | null> {
   switch (who.kind) {
     case 'server':
       return who.name
@@ -164,4 +206,5 @@ async function wordFor(tx: AreaTx, who: StoppedBy): Promise<string | null> {
   }
 }
 
-const detailsOf = ({ stopId, covers, id, form, allowsReserve, reason }: Stop): JsonObject => ({ stopId, covers, id, form, reason, ...(allowsReserve && { allowsReserve }) })
+/** What the record of the area holds of a stop. */
+export const detailsOf = ({ stopId, covers, id, form, allowsReserve, reason, until, plan }: Stop): JsonObject => ({ stopId, covers, id, form, reason, ...(allowsReserve && { allowsReserve }), ...(until != null && { until }), ...(plan != null && { plan }) })

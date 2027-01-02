@@ -319,6 +319,35 @@ describe('describing pictures', () => {
     ])
   })
 
+  test('#2523: two people write what a picture shows, or name its file, from the same moment: the second one is told, and nothing is overwritten', async () => {
+    const project = await newProject()
+    const fileId = await upload(project, 'way.docx', refunds('First version.'))
+    const [one, two] = (await list(P.editor, fileId)).pictures
+    const say = (key: string, text: string, was?: { text: string | null }) => w.call(P.editor, 'PUT', `${pictures(fileId)}/${key}`, { text, was })
+    const words = async () => (await list(P.editor, fileId)).pictures.map((p) => p.description?.text ?? null)
+    for (let i = 0; i < 2; i++) expect((await say(one!.key, kept('A till'), { text: null })).status).toBe(200)
+    const late = await say(one!.key, kept('A counter'), { text: null })
+    expect([late.status, late.body.error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { text: 'A till' } }])
+    expect(await words()).toEqual(['A till', null])
+    expect((await say(one!.key, kept('A counter'), { text: 'A till' })).status).toBe(200)
+    // somebody took the words away meanwhile
+    expect((await w.call(P.editor, 'DELETE', `${pictures(fileId)}/${one!.key}`)).status).toBe(204)
+    expect((await say(one!.key, kept('A green counter'), { text: 'A counter' })).body.error.details.now).toEqual({ text: null })
+    // what the agent proposes is nobody's word yet, and who does not say what they saw goes on as before
+    await described(fileId, [{ picture: 1, text: kept('A box') }])
+    expect((await say(one!.key, kept('A green counter'), { text: null })).status).toBe(200)
+    expect((await say(one!.key, kept('A red counter'))).status).toBe(200)
+    expect((await say(two!.key, kept('A form'), { text: null })).status).toBe(200)
+    expect(await words()).toEqual(['A red counter', 'A form'])
+
+    const change = (body: object) => w.call(P.editor, 'PATCH', file(fileId), body)
+    expect((await change({ name: 'ways.docx', language: 'de', was: { name: 'way.docx', language: null } })).status).toBe(200)
+    const again = await change({ name: 'our-way.docx', language: 'fr', was: { name: 'way.docx', language: null } })
+    expect([again.status, again.body.error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { name: 'ways.docx', language: 'de' } }])
+    expect((await change({ language: 'fr', was: { language: 'de' } })).body.file).toMatchObject({ name: 'ways.docx', language: 'fr' })
+    expect((await change({ was: { name: 'ways.docx' } })).status).toBe(400)
+  })
+
   test('a confirmed description stays with its picture through a new version and another conversion, until it is taken away', async () => {
     const project = await newProject()
     const fileId = await upload(project, 'way.docx', refunds('First version.'))

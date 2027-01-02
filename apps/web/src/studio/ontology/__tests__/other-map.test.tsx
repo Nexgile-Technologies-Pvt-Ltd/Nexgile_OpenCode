@@ -51,7 +51,7 @@ describe('a map that is no project', () => {
     const { calls, rule } = inMemory()
     const draw = (one: StudioMapEntry) => (
       <EntryView calls={calls} entry={one} was={null} refused={null} busy={false} mayDecide uses={<p>Nobody</p>} hrefOf={() => '#'} onDecide={() => {}} onSeen={() => {}}>
-        <Decisions entry={one} sending={null} calls={calls} client={platform} orgId="o" roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />
+        <Decisions formOf={null} entry={one} sending={null} calls={calls} client={platform} orgId="o" roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />
       </EntryView>
     )
     const words = { 'studio.map.does.rule': 'studio.map.kind.rule', 'studio.map.decide.later': 'common.close' }

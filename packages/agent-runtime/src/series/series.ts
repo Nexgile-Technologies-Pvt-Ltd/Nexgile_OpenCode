@@ -15,7 +15,7 @@ import type { Repeats, RepeatRefusal, TryResult } from '../repeats/index.ts'
 import { isCallId } from '../schedules/call.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
 import {
-  addRunWebhook, addTrouble, addTry, type AreaActor, type AreaTx, countDoneOutside, deleteTrouble, endTry, findSeriesOf, findTriggers, getAccessKey, getArea, getRun, getRunFailure, holdSeries, listBelow, listRunWebhooks, listSameWork, listSeries, listSeriesToMove, moveSeries, rolesOf,
+  addTrouble, addTry, type AreaActor, type AreaTx, countDoneOutside, deleteTrouble, endTry, findSeriesOf, findTriggers, getAccessKey, getArea, getRun, getRunFailure, holdSeries, listBelow, listSameWork, listSeries, listSeriesToMove, moveSeries, rolesOf,
   type FailedPlace, type RunRow, type SeriesRow, type SeriesToSee, startOfRun, type Store,
 } from '../store/index.ts'
 import { type SeriesWhy, timesAfter, whatNext, whyNotSafe } from './next.ts'
@@ -251,8 +251,6 @@ export class RunSeries {
         unsafe = outside.open > 0 ? 'unknown' : whyNotSafe({ begins: at === null && setting.begins === 'from_failed_step' ? 'unchanged' : setting.begins }, at, outside)
         if (unsafe) return false
         const number = held.number + 1
-        // whoever asked to be called for the first run is called for each try
-        for (const one of await listRunWebhooks(tx, [series.runId])) await addRunWebhook(tx, { ...one, runId })
         await addTry(tx, id, { number, runId, plannedAt: held.nextAt!, beganAt: now, how: by ? 'now' : 'clock', by: by && nameOf(by) })
         await moveSeries(tx, id, { state: 'runs', at: now, next: { number, runId } })
         if (by) await this.note(tx, 'tries.begun', by, { run: id, as: runId, number })

@@ -5,12 +5,15 @@
  * Each is told once: of an absence once for each, and at most once an hour, for one that comes and goes; of a disk again after it was under 80 %; of a program
  * again after a newer one ran there. What several machines of an organisation have at the same time is one notice. A paused machine is expected to be away, and
  * one that was emptied is being repaired.
+ *
+ * MCH-11 (#2336): `machines.empty_due` stops what runs on a machine once the time is over that its administrator gave people to push.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { peopleWho } from '../../authz/own-roles.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { MACHINES_EMPTY_JOB, type OwnMachines } from './service.ts'
 import { AWAY_MS } from './store.ts'
 import { PROTOCOLS } from './wire/messages.ts'
 
@@ -25,6 +28,8 @@ export const AWAY_AGAIN_MS = 60 * MINUTE
 export const DISK_WARN = 85
 const DISK_CALM = 80
 const ORGANISATIONS = 1_000
+/** People are told a time, so it is looked at more often than the rest. */
+const EMPTY_EVERY_SECONDS = 15
 
 export interface MachinesWatchDeps {
   notifier: Pick<Notifier, 'notify'>
@@ -123,6 +128,43 @@ export function registerMachinesWatch(registry: JobRegistry, deps: MachinesWatch
     async handler(_payload, ctx) {
       const done = await watchMachines(deps, ctx.db)
       if (done.told > 0) ctx.log.info('People were told what is wrong with a machine', { event: 'machines.told', told: done.told })
+    },
+  })
+}
+
+/** Every machine whose time is over, each in a transaction of its own: one that cannot be emptied now keeps no other from it, and the next run tries it again. */
+export async function emptyDue(deps: { service: Pick<OwnMachines, 'emptyDue'>; logger: Logger; now(): number }, db: Db): Promise<{ machines: number; stopped: number }> {
+  const due = await db.system(
+    'own_machines',
+    (tx) => tx.named('machines.empties_due')<{ orgId: string; id: string }>`
+      select m.org_id as "orgId", m.id from own_machines m join organizations o on o.id = m.org_id
+      where m.empties_at <= ${new Date(deps.now())} and m.paused_at is not null and m.emptied_at is null and m.removed_at is null and o.deleted_at is null and o.key_locked_at is null
+      order by m.empties_at limit ${ORGANISATIONS}`,
+    { name: MACHINES_EMPTY_JOB },
+  )
+  const done = { machines: 0, stopped: 0 }
+  for (const { orgId, id } of due) {
+    try {
+      const stopped = await db.withOrg(orgId, (tx) => deps.service.emptyDue(tx, id), { name: 'machines.empty' })
+      if (stopped === null) continue
+      done.machines += 1
+      done.stopped += stopped
+    } catch (err) {
+      deps.logger.warn('A machine could not be emptied at its time', { event: 'machines.empty_failed', org_id: orgId, machine_id: id, err })
+    }
+  }
+  return done
+}
+
+export function registerMachinesEmpty(registry: JobRegistry, deps: Parameters<typeof emptyDue>[0]): void {
+  if (registry.has(MACHINES_EMPTY_JOB)) return
+  registry.register(MACHINES_EMPTY_JOB, {
+    samplePayload: {},
+    schedule: { everySeconds: EMPTY_EVERY_SECONDS },
+    maxAttempts: 1,
+    async handler(_payload, ctx) {
+      const done = await emptyDue(deps, ctx.db)
+      if (done.machines > 0) ctx.log.info('Machines were emptied at the time that their administrators gave', { event: 'machines.emptied', ...done })
     },
   })
 }

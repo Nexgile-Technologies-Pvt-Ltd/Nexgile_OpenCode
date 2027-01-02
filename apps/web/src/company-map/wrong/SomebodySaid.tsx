@@ -103,7 +103,7 @@ function ForKeepers({ client, org, mayWrite, wanted, onAdded }: Props) {
     >
       {wanted !== null && one.error !== null && <p role="status" className="text-label-sm text-secondary" data-wrong-gone="">{t('companyMap.wrong.refused.gone')}</p>}
       {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} />}
-      {list === null && rows.error === null && <p role="status" className="text-label-sm text-secondary">{t('companyMap.loading')}</p>}
+      {list === null && rows.error === null && <p role="status" className="text-label-sm text-secondary" data-answer-waits="">{t('companyMap.loading')}</p>}
       {isNone && <p className="text-label text-secondary" data-nobody-said="">{t(only === 'open' ? 'companyMap.wrong.card.none' : 'companyMap.wrong.card.noneEnded')}</p>}
       {list && list.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col divide-y divide-border">

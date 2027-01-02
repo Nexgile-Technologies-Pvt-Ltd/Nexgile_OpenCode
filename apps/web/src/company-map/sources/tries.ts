@@ -4,7 +4,7 @@
  */
 export const TRIES = [
   { key: 'companyMap.sources.tried.others', rules: ['S1', 'S2', 'S8', 'S9', 'K1', 'K4', 'K5', 'D3', 'D4'], tried: 70 },
-  { key: 'companyMap.sources.tried.rows', rules: ['S3', 'S4', 'S5', 'P3'], tried: 24 },
+  { key: 'companyMap.sources.tried.rows', rules: ['S3', 'S4', 'S5', 'P3'], tried: 32 },
   { key: 'companyMap.sources.tried.counts', rules: ['S6', 'S7', 'S10'], tried: 13 },
   { key: 'companyMap.sources.tried.orders', rules: ['O1', 'O2', 'O3', 'O4'], tried: 58 },
   { key: 'companyMap.sources.tried.keys', rules: ['K2', 'K3', 'C6'], tried: 17 },

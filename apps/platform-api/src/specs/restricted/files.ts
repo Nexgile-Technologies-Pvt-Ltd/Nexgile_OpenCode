@@ -13,6 +13,7 @@ import { forNobody, type OrgTx } from '@nexgile/db'
 import type { RestrictedSources } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { findLiveKnowledgePlace, findLiveProject, projectPeople } from '../authz.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const IDS = /(?<![0-9a-f-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])/gi
 /** Ids that are read from one call, and files that are noted of one answer. */
@@ -60,21 +61,27 @@ export async function peopleOfOrg(tx: OrgTx): Promise<string[]> {
   return (await forNobody(tx, () => tx.named('specs.restricted.members')<{ id: string }>`select user_id as id from memberships where org_id = ${tx.orgId}`)).map((r) => r.id)
 }
 
-/** The strictest of these labels by the organisation's order, and its name; null without any. */
-export async function strictestLabel(tx: OrgTx, labelIds: readonly (string | null)[]): Promise<{ id: string; name: string } | null> {
-  const ids = [...new Set(labelIds)].filter((id): id is string => id !== null)
-  if (ids.length === 0) return null
-  const [row] = await tx.named('specs.restricted.strictest')<{ id: string; name: string }>`
-    select l.id, l.name from knowledge_labels l where l.org_id = ${tx.orgId} and l.id = any(${textArray(ids)}::uuid[]) order by l.position nulls first, lower(l.name), l.id limit 1`
-  return row ?? null
+interface Label {
+  id: string
+  name: string
 }
+/** These labels, the strictest first, by the organisation's order. */
+export async function strictestFirst(tx: OrgTx, labelIds: readonly (string | null)[]): Promise<Label[]> {
+  const ids = [...new Set(labelIds)].filter((id): id is string => id !== null)
+  if (ids.length === 0) return []
+  return tx.named('specs.restricted.strictest')<Label>`
+    select l.id, l.name from knowledge_labels l where l.org_id = ${tx.orgId} and l.id = any(${textArray(ids)}::uuid[]) order by l.position nulls first, ${nameOrder(tx, tx.fragment`l.name`)}, l.id`
+}
+/** The strictest of these labels, and its name; null without any. */
+export const strictestLabel = async (tx: OrgTx, labelIds: readonly (string | null)[]): Promise<Label | null> => (await strictestFirst(tx, labelIds))[0] ?? null
 
-/** What a person is told about these files. */
-export async function saidOf(tx: OrgTx, people: readonly string[], files: readonly RestrictedFile[]): Promise<RestrictedSources> {
+/** What a person is told about these files. `order`: their labels and maybe others, the strictest first; who says it of many asks for it once. */
+export async function saidOf(tx: OrgTx, people: readonly string[], files: readonly RestrictedFile[], order?: readonly Label[]): Promise<RestrictedSources> {
   const closed = files.flatMap((f) => (f.readers === null ? [] : [f.readers]))
+  const labels = new Set(files.map((f) => f.labelId))
   return {
     files: files.length,
-    label: (await strictestLabel(tx, files.map((f) => f.labelId)))?.name ?? null,
+    label: (order ?? (await strictestFirst(tx, [...labels]))).find(({ id }) => labels.has(id))?.name ?? null,
     limited: closed.length > 0,
     readers: closed.length === 0 ? null : people.filter((id) => closed.every((readers) => readers.includes(id))).length,
     people: people.length,

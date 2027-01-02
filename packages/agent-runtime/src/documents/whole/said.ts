@@ -1,8 +1,8 @@
 /** What the readers noticed in a file, in sentences for the agent that reads it (FIL-3): what of the file is not in its text, and what a person would not see at once. */
 import type { ReadingNote } from '@nexgile/file-readers/notes'
 
-/** `unseen`: words that nobody sees who opens the file, such as white ones on white. `charts`: drawn from cells, and not read. */
-/** `files_…`: of an archive or an email, those that nobody has read. */
+/** `unseen`: words that nobody sees who opens the file, such as white ones on white. `charts`: without numbers beside their look, so nobody knows what they show. */
+/** `files_…`: of an archive, an email or a PDF, those that nobody has read. */
 /** `recognised`: pictures of which a program has read the text, and `unsure_words` in them. */
 export const OWN_CODES = ['recognised', 'unsure_words', 'unseen', 'charts', 'files_password', 'files_refused', 'files_damaged', 'files_left_out', 'files_other', 'files_empty'] as const
 export type NoteCode = ReadingNote['code'] | (typeof OWN_CODES)[number]
@@ -46,7 +46,8 @@ const SENTENCES: Readonly<Record<NoteCode, (noticed: Noticed) => string>> = {
   encoding_guessed: () => 'The file does not say how its signs are written. Some of them may be wrong.',
   cells_left_out: (all) => `The file has too many cells to be here as a whole. These are missing${named(all, grouped)}.`,
   formulas_left_out: (all) => `Not every formula of the workbook is listed here${named(all)}. The values are not touched by that.`,
-  attachments_left_out: (all) => `${plural(all.count, 'file')} attached to the message ${all.count === 1 ? 'was' : 'were'} not read${named(all, quoted)}.`,
+  files_attached: (all) => `${plural(all.count, 'file')} ${all.count === 1 ? 'is' : 'are'} attached to it${named(all, quoted)}.`,
+  attachments_left_out: (all) => `${plural(all.count, 'file')} attached to it ${all.count === 1 ? 'was' : 'were'} not read${named(all, quoted)}.`,
   pictures: (all) => `${plural(all.count, 'picture has', 'pictures have')} no text here${named(all)}. What ${all.count === 1 ? 'it shows' : 'they show'} is not known.`,
   form_answers: ({ count }) => `The file is a form in which ${plural(count, 'field is', 'fields are')} filled in: [filled in: …], and ☒ before the words of a box that is ticked. Where nobody has written anything stands [empty], or ☐.`,
   signatures: ({ count }) => `The file has ${plural(count, 'digital signature')}: [signed]. Nobody has checked here whether ${count === 1 ? 'it is' : 'they are'} valid.`,

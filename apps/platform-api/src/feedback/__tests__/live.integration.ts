@@ -512,6 +512,26 @@ describe('when a theme is live', () => {
     expect((await verbs(t.id)).map((v) => v.data.by ?? v.data.how ?? v.data.emails)).toEqual(['person', 1, 'taken_back', 'person', 'taken_back', 'person', 2])
   })
 
+  test('a day that has begun where the person is, hours before it does in UTC: it is the day that the page says, and who writes in those hours says that it is there again', async () => {
+    const { p, t } = await finished({ reports: [{ email: somebody('ada'), agreed: true }] })
+    const midnight = (Math.floor(w.clock.now / DAY) + 1) * DAY
+    const tomorrow = new Date(midnight).toISOString().slice(0, 10)
+    // 15 hours before midnight in UTC the day has begun nowhere
+    w.clock.now = midnight - 15 * 60 * MINUTE
+    const early = await live(t.id, { on: tomorrow })
+    expect([early.status, early.body.error.details[0]]).toMatchObject([400, { path: 'body.on', reason: 'future' }])
+    // in the morning in Sydney
+    w.clock.now = midnight - 3 * 60 * MINUTE
+    const said = (await ok(live(t.id, { on: tomorrow, version: '4.12' }))).body.theme.live
+    expect(said).toMatchObject({ now: { since: `${tomorrow}T00:00:00.000Z`, source: 'person', version: '4.12' }, tell: { emails: 1 } })
+    await after()
+    expect((await shown(t.id)).live.now).toMatchObject({ since: `${tomorrow}T00:00:00.000Z` })
+    w.clock.now += 30 * MINUTE
+    const again = await report(p, t.id, { version: '4.12', title: 'Empty again' })
+    await after()
+    expect(await shown(t.id)).toMatchObject({ live: { now: null, back: { since: `${tomorrow}T00:00:00.000Z`, item: { id: again.id } } } })
+  })
+
   test('the draft says that it is fixed, that it is there, or that it is solved: by the type of the theme, by what the agent said, or by the work', async () => {
     const p = await project()
     const subjectOf = async (t: { id: string }) => {
@@ -1102,7 +1122,8 @@ describe('who may do what', () => {
   test('wrong, empty and too long input: one clear sentence, and nothing is kept or sent', async () => {
     const { t } = await finished({ reports: [{ email: somebody(), agreed: true }] })
     const day = (d: number) => new Date(w.clock.now + d * DAY).toISOString().slice(0, 10)
-    for (const body of [{ on: day(1) }, { on: day(-400) }, { on: 'yesterday' }, { version: 'x'.repeat(61) }, { version: 'soon' }, { version: '4.12\n<b>' }, { since: day(0) }]) {
+    // a day ahead may have begun where the person is
+    for (const body of [{ on: day(2) }, { on: day(-400) }, { on: 'yesterday' }, { version: 'x'.repeat(61) }, { version: 'soon' }, { version: '4.12\n<b>' }, { since: day(0) }]) {
       const res = await live(t.id, body)
       expect([res.status, res.body.error.code], JSON.stringify(body)).toEqual([400, 'validation_failed'])
     }

@@ -53,6 +53,8 @@ const FIELDS: Readonly<Record<string, Words>> = {
   test_path: words('connect.field.test_path', 'connect.field.test_path.hint'),
   at_once: words('connect.field.at_once', 'connect.field.at_once.hint'),
   per_second: words('connect.field.per_second', 'connect.field.per_second.hint'),
+  per_day: words('connect.field.per_day', 'connect.field.per_day.hint'),
+  kept_for_others: words('connect.field.kept_for_others', 'connect.field.kept_for_others.hint'),
   user: words('connect.field.user'),
   tenant: words('connect.field.tenant', 'connect.field.tenant.hint'),
   'entra.client_id': words('connect.field.application'),
@@ -111,6 +113,9 @@ const FIELDS: Readonly<Record<string, Words>> = {
   next_host_key: words('connect.field.next_host_key', 'connect.field.next_host_key.hint'),
   folder: words('connect.field.folder', 'connect.field.folder.hint'),
   may_write: words('connect.field.may_write'),
+  unfinished: words('connect.field.unfinished', 'connect.field.unfinished.hint'),
+  done_sign: words('connect.field.done_sign', 'connect.field.done_sign.hint'),
+  quiet_seconds: words('connect.field.quiet_seconds', 'connect.field.quiet_seconds.hint'),
   files: words('connect.field.files'),
   'files.folder': words('connect.field.folder', 'connect.field.files.folder.hint'),
   'files.may_write': words('connect.field.may_write', 'connect.field.files.may_write.hint'),
@@ -251,6 +256,7 @@ const PLACES_OF_WEB: Readonly<Record<string, Words>> = {
   hide: words('connect.web.hide'),
   at_once: words('connect.field.at_once.search', 'connect.field.at_once.hint'),
   per_second: words('connect.field.per_second.search', 'connect.field.per_second.search.hint'),
+  per_day: words('connect.field.per_day.search', 'connect.field.per_day.search.hint'),
 }
 /** The same for every kind of package. */
 const OF_PACKAGES: Readonly<Record<string, Words>> = {
@@ -263,7 +269,7 @@ const PACKAGE_PLACE = /^packages\.\w+\.(.+)$/
 const BY_MODEL = ['anthropic', 'openai']
 /** Which of its models answers questions. It has a usual one, so nobody has to say it. */
 const HAS_A_MODEL = 'perplexity'
-const OF_SEARCH = ['url', 'tls', 'country', 'language', 'at_once', 'per_second']
+const OF_SEARCH = ['url', 'tls', 'country', 'language', 'at_once', 'per_second', 'per_day']
 /** Of the web. Who searches is asked at once, although pages can be opened without a search. */
 export const OF_WEB: FormWords = {
   ...OF_SERVICE,

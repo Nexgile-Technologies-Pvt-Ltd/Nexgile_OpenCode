@@ -4,6 +4,7 @@ import type { ImpactCounts, ImpactMissingReason, ImpactName, ImpactOld, SpecPhas
 import type { StoredGroup, StoredStart, TouchedFiles } from './join.ts'
 import type { NexgileGroups } from './nexgile.ts'
 import { deciderName } from '../decider-names.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export type StoredGroups = Record<'routes' | 'jobs' | 'code' | 'tests', StoredGroup> & NexgileGroups
 export type Missing = Array<{ reason: ImpactMissingReason; repository: string | null }>
@@ -66,7 +67,7 @@ export async function doneReport(tx: OrgTx, id: string): Promise<DoneReport | nu
 export async function repositoriesOf(tx: OrgTx, reportId: string): Promise<ReportRepository[]> {
   return tx.named('specs.impact.report_repositories')<ReportRepository>`
     select git_repository_id as "gitRepositoryId", full_name as "fullName", commit_sha as commit, built_at as "builtAt", commits, changed_files as "changedFiles", is_rewritten as "isRewritten"
-    from spec_impact_repositories where org_id = ${tx.orgId} and report_id = ${reportId} order by full_name, git_repository_id`
+    from spec_impact_repositories where org_id = ${tx.orgId} and report_id = ${reportId} order by ${nameOrder(tx, tx.fragment`full_name`)}, git_repository_id`
 }
 
 /** The report an approval was given with (`spec_impact_approvals`). */

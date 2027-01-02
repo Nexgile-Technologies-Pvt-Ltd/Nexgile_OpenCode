@@ -24,8 +24,8 @@ import { Tabs } from '../ui/Tabs.tsx'
 import { type ConsolePageProps, isHere } from './index.ts'
 
 /** Loaded when somebody opens them: each of these pages is large, and nobody waits for the code of the others. */
-const ALL = { path: 'connections/all', load: async () => (await withLateTexts(import('../connections/pages/AllConnections.tsx'), 'a2a', 'changes', 'connect', 'connect.check', 'connect.documents', 'connect.field', 'connect.kind', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'content.kind', 'database', 'mcp', 'setting')).AllConnections }
-const ADD = { path: 'connections/new', load: async () => (await withLateTexts(import('../connections/pages/AddConnection.tsx'), 'a2a', 'changes', 'connect', 'connect.check', 'connect.documents', 'connect.field', 'connect.kind', 'connections', 'connections.actions', 'connections.setUp', 'content.kind', 'database', 'mcp', 'setting')).AddConnection }
+const ALL = { path: 'connections/all', load: async () => (await withLateTexts(import('../connections/pages/AllConnections.tsx'), 'a2a', 'agents.stop', 'changes', 'connect', 'connect.check', 'connect.documents', 'connect.field', 'connect.kind', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'content.kind', 'database', 'mcp', 'runs.list', 'setting')).AllConnections }
+const ADD = { path: 'connections/new', load: async () => (await withLateTexts(import('../connections/pages/AddConnection.tsx'), 'a2a', 'agents.stop', 'changes', 'connect', 'connect.check', 'connect.documents', 'connect.field', 'connect.kind', 'connections', 'connections.actions', 'connections.setUp', 'content.kind', 'database', 'mcp', 'runs.list', 'setting')).AddConnection }
 const CATALOGUE = {
   path: 'connections/catalogue',
   load: async () => {
@@ -36,9 +36,9 @@ const CATALOGUE = {
 const SYSTEM = { path: 'connections/system', load: async () => (await import('../systems/pages/SystemPage.tsx')).SystemPage }
 const ASK = { path: 'connections/questions', load: async () => (await withLateTexts(import('../asking/pages/AskPage.tsx'), 'asking')).AskPage }
 const TOGETHER = { path: 'connections/together', load: async () => (await withLateTexts(import('../systems/pages/Together.tsx'), 'changes', 'connect', 'connections', 'connections.actions', 'connections.together')).Together }
-const AGENTS = { path: 'connections/a2a', load: async () => (await withLateTexts(import('../other-agents/pages/OtherAgents.tsx'), 'a2a', 'changes', 'connect', 'connect.check', 'connect.field', 'connect.kind', 'connections', 'connections.actions', 'content.kind', 'mcp', 'setting')).OtherAgents }
+const AGENTS = { path: 'connections/a2a', load: async () => (await withLateTexts(import('../other-agents/pages/OtherAgents.tsx'), 'a2a', 'agents.stop', 'changes', 'connect', 'connect.check', 'connect.field', 'connect.kind', 'connections', 'connections.actions', 'content.kind', 'mcp', 'runs.list', 'setting')).OtherAgents }
 const CHOICES = { path: 'connections/choices', load: async () => (await withLateTexts(import('../choices/pages/ChoicesPage.tsx'), 'alerts', 'changes', 'choices', 'connect.kind', 'connections', 'setting')).ChoicesPage }
-const SERVERS = { path: 'connections/mcp', load: async () => (await withLateTexts(import('../mcp/pages/Servers.tsx'), 'changes', 'connections', 'documents', 'mcp')).Servers }
+const SERVERS = { path: 'connections/mcp', load: async () => (await withLateTexts(import('../mcp/pages/Servers.tsx'), 'changes', 'connections', 'documents', 'mcp', 'runs.list')).Servers }
 
 /** Each of them stands in the address before the name of a connection. `http` and `database` are from before all kinds had one page. */
 const ONE = ['all', 'http', 'database']

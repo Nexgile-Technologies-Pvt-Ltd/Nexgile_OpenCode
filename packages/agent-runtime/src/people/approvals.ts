@@ -11,12 +11,13 @@ import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject, type Problem } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, getApproval, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
-  lockApprovalsLike, lockInboxOfRun, moveApproval, noteNothingDone, outsideIdOf, putApprovalForward, putApprovalOff, outsidePerson, packageBehind, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
+  addApproval, addDecision, addQuestion, farAbove, getApproval, getArea, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
+  lockApprovalsLike, lockInboxOfRun, noteNothingDone, outsideIdOf, putApprovalForward, putApprovalOff, outsidePerson, packageBehind, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
-import { stopIn } from '../stops/index.ts'
-import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, hasYes, needsInside, peopleNamed, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
-import { OPERATOR_ROLE, type PeopleDeps, scopeOf } from './deps.ts'
+import { stopIn, untilWords } from '../stops/index.ts'
+import type { AnswerClock, AnswerTimes } from '../work-time/index.ts'
+import { askedOf, askFirst, finishApproval, finishQuestion, hasYes, needsInside, passOn, peopleNamed, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
+import { askedUntil, OPERATOR_ROLE, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
 import { harmRefused } from './harm.ts'
 import { asksAgain, goesAtOf, latestOf, MISSED, timeProblem } from './later.ts'
 import { addressesOf, answeredOutside, askOutside, closeOutside, countOutside, lookedAt, noteLooked, outsideNeeded, personAt, tellNotAsked } from './outside/invite.ts'
@@ -27,7 +28,7 @@ import { filesShown, shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
 import { STOPPED_WORKER } from './taken-back.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
-import { nextStep, planHandedOver, planOf } from './times.ts'
+import { planOf } from './times.ts'
 import { mayDecide, whoOf, type MayDecide } from './who.ts'
 
 /** How often people can ask back about one approval. */
@@ -52,6 +53,10 @@ export function whyNotGiven({ code, message }: Pick<Problem, 'code' | 'message'>
 
 export class PostgresApprovals implements Approvals {
   constructor(private readonly deps: PeopleDeps) {}
+
+  times(areaId: string, clock: AnswerClock | undefined): AnswerTimes {
+    return timesIn(this.deps, areaId)(clock)
+  }
 
   async ask(given: ApprovalRequest): Promise<Approval> {
     const { areaId, runId } = given.scope
@@ -82,14 +87,19 @@ export class PostgresApprovals implements Approvals {
 
       const id = Bun.randomUUIDv7()
       const standIn = run.isTry || request.people.standInRole === null ? null : whoOf(request.people.standInRole)
-      const plan = planOf(now, { deadline: new Date(request.people.deadline), end: new Date(request.people.end), hasStandIn: standIn !== null })
+      const { clock, ...until } = askedUntil(this.deps, areaId, now, request.people)
+      const plan = planOf(now, { ...until, hasStandIn: standIn !== null }, timesIn(this.deps, areaId)(clock))
+      const sizes = { amount: request.amount, people: request.shows?.people ?? null, records: request.shows?.records ?? null }
+      const asks = { rule: request.askedBy, effect: request.effect, role: run.isTry ? TESTER_ROLE : whoOf(request.people.role) }
+      // what takes an action back is as large as the action, and who tries a draft changes nothing
+      const above = run.isTry || isOver || isUndoKey(request.requestKey) ? [] : await farAbove(tx, { runId, ...asks, ...sizes, at: now })
       await addApproval(
         tx,
         {
-          ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, rule: request.askedBy, title: request.title,
-          effect: request.effect, amount: request.amount, request: kept, role: run.isTry ? TESTER_ROLE : whoOf(request.people.role), standIn,
+          ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, title: request.title,
+          ...asks, ...sizes, farAbove: above, request: kept, standIn,
           peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: run.isTry ? [] : wantedBy, retries: request.retries ?? 0, askedAt: now, lastStep: null,
-          standInAskedAt: null,
+          standInAskedAt: null, clock,
         },
         // A cancel was first: it is there for the record, and nobody sees it
         isOver ? { state: 'withdrawn', reason: 'The run is over.' } : undefined,
@@ -108,10 +118,9 @@ export class PostgresApprovals implements Approvals {
       if (await isOfStoppedWorker(tx, runId, request.requestKey)) return { row: await finishApproval(this.deps, tx, row, 'withdrawn', STOPPED_WORKER, now, true), votes: [] }
       await noteLooked(this.deps, tx, row, note)
       if ((note?.verdict === 'refuse' || note?.verdict === 'ask') && given.outside && !run.isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
-      const isOutside = !run.isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, known, new Date(request.people.deadline), now))
+      const isOutside = !run.isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, known, until.deadline, now))
       // Somebody outside answers alone where one yes is enough. Half of the time later, people of the area hear of it too
-      if (!isOutside || needsInside(row)) await askFirst(this.deps, tx, 'approval', row, now)
-      return { row, votes: [] }
+      return { row: !isOutside || needsInside(row) ? await askFirst(this.deps, tx, 'approval', row, now) : row, votes: [] }
     }, 'approvals.ask')
     if (found.row.state === 'withdrawn' && found.row.signalDue) await tellRun(this.deps, areaId, 'approval', found.row.id)
     return await this.toApproval(areaId, found)
@@ -148,7 +157,8 @@ export class PostgresApprovals implements Approvals {
       if (!may.may || (written && !written.note)) return may.may ? LOOK_AGAIN : refused(may.why, MAY_NOT[may.why])
       // A no changes nothing outside, so a stop does not stand in its way. What takes an action back goes on while its run is stopped
       const stop = answer === 'yes' ? await stopIn(tx, { areaId, toolId: request.actionId, ...(!isUndoKey(row.requestKey) && { runId: row.runId }) }) : null
-      if (stop) return refused('stopped', `This is stopped now, so it cannot be approved. The reason: ${stop.reason}`)
+      // who reads that in the night of a planned maintenance knows when to come back
+      if (stop) return refused('stopped', `This is ${stop.until == null ? 'stopped now, so it cannot be approved' : `paused until ${untilWords(stop.until, (await getArea(tx))?.timeZone ?? 'UTC')}, so it cannot be approved before then`}. The reason: ${stop.reason}`)
       const before = votesOf(await listDecisions(tx, row.id))
       const mine = before.find(d => d.person === input.person)
       // Only a yes can be here: the first of two, or one for a later time. Every other decision ends the approval
@@ -159,7 +169,7 @@ export class PostgresApprovals implements Approvals {
       if (!mine && answer === 'yes' && row.goesAt !== null) return { kind: 'late', row }
       const wrongTime = goesAt === null ? null : timeProblem(goesAt, latestOf(request, row, now), now)
       if (wrongTime) return wrongTime
-      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input))
+      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input), row.farAbove)
       await addDecision(tx, {
         id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw),
         asStandIn: may.role !== row.role, channel: here?.channel, goesAt, turn: mine === undefined ? 0 : mine.turn + 1, at: now,
@@ -254,8 +264,7 @@ export class PostgresApprovals implements Approvals {
       if (moreNeeded === 0) return { kind: 'taken', row: await this.allSaidYes(tx, row, goesAtOf(before, now), now) }
       // One yes from outside counts. What is missing now comes from people of the area
       await closeOutside(this.deps, tx, row, 'not_needed', now)
-      await askFirst(this.deps, tx, 'approval', row, now)
-      return { kind: 'taken', row }
+      return { kind: 'taken', row: await askFirst(this.deps, tx, 'approval', row, now) }
     })
   }
 
@@ -268,10 +277,7 @@ export class PostgresApprovals implements Approvals {
       if (row.state !== 'open' || row.goesAt !== null) return { kind: 'late', row }
       if (row.standIn === null) return refused('no_stand_in', 'The package names nobody who stands in here.')
       if (row.standInAskedAt !== null) return { kind: 'taken', row }
-      const handed: ApprovalRow = { ...row, ...planHandedOver(row, now), lastStep: 'stand_in', standInAskedAt: now, handedOverBy: input.person }
-      await moveApproval(tx, row.id, { ...handed, nextAt: nextStep(handed, 'stand_in')!.at, at: now, handedOverBy: input.person })
-      await askStandIn(this.deps, tx, 'approval', handed, now)
-      return { kind: 'taken', row: handed }
+      return { kind: 'taken', row: await passOn(this.deps, tx, 'approval', row, input.person, now) }
     })
   }
 
@@ -303,10 +309,10 @@ export class PostgresApprovals implements Approvals {
         id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer: 'ask_back', reason: text, wanted: null, role: may.role, ownReason: may.ownReason, saw: '', seenDigest: sha256(''),
         asStandIn: may.role !== row.role, at: now,
       })
-      const plan = planOf(now, { deadline: row.endsAt, end: row.endsAt, hasStandIn: false })
+      const plan = planOf(now, { deadline: row.endsAt, end: row.endsAt, hasStandIn: false }, timesIn(this.deps, tx.area)(row.clock))
       await addQuestion(tx, {
         ...plan, id, runId: row.runId, requestKey: `about:${row.id}:${id}`, title: row.title, request: { inline: { title: row.title, text, form: ASKED_BACK_FORM } }, role: starters.length > 0 ? null : OPERATOR_ROLE,
-        toPeople: starters.length > 0 ? starters : null, standIn: null, about: { approvalId: row.id, askedBy: input.person }, askedAt: now, lastStep: null, standInAskedAt: null,
+        toPeople: starters.length > 0 ? starters : null, standIn: null, about: { approvalId: row.id, askedBy: input.person }, askedAt: now, lastStep: null, standInAskedAt: null, clock: row.clock ?? null,
       })
       await askFirst(this.deps, tx, 'question', (await getQuestion(tx, { id }))!, now)
       await this.noteWritten(tx, row, `asked:${id}`, written.note)
@@ -445,7 +451,7 @@ export class PostgresApprovals implements Approvals {
   }
 
   private async mayDecide(tx: AreaTx, row: ApprovalRow, personId: string): Promise<MayDecide> {
-    const person: PersonInArea | null = await personIn(tx, personId)
+    const person: PersonInArea | null = await personIn(tx, personId, this.deps.clock.now())
     return person === null ? { may: false, why: 'not_here' } : mayDecide(askedOf(row), person)
   }
 

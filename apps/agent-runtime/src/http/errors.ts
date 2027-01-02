@@ -78,10 +78,14 @@ export function httpError(thrown: unknown): HttpError {
   const err = asStoreError(thrown)
   if (err instanceof StoreError) {
     if (err.takesNoChanges) return new HttpError('unavailable', 'The database of the Runtime takes no changes now, so this was not done, or not to its end. Everything can still be read. Look at what holds, and try again in a moment.', { reason: 'no_changes', headers: { 'retry-after': '5' } })
-    if (err.code === 'busy' || err.code === 'unreachable' || err.code === 'too_slow' || err.code === 'closed') return new HttpError('unavailable', `The Runtime cannot reach its ${err.objectStore === undefined ? 'database' : 'object store'} now. Try again in a moment.`, { headers: { 'retry-after': '5' } })
+    const which = err.objectStore === undefined ? 'database' : 'object store'
+    // nobody can tell here which of the two it is: whoever waits for a connection behind others that get no answer hears the same as behind others that work
+    if (err.code === 'busy') return new HttpError('unavailable', `The Runtime has too much to do now, or its ${which} does not answer. Try again in a moment.`, { headers: { 'retry-after': '5' } })
+    if (err.code === 'too_slow') return new HttpError('unavailable', `The ${which} of the Runtime took too long for this. Try again in a moment.`, { headers: { 'retry-after': '5' } })
+    if (err.code === 'unreachable' || err.code === 'closed') return new HttpError('unavailable', `The Runtime cannot reach its ${which} now. Try again in a moment.`, { headers: { 'retry-after': '5' } })
     if (err.code === 'login_refused' || err.code === 'certificate_refused') return new HttpError('unavailable', `The database ${err.code === 'login_refused' ? 'refuses the login of the Runtime, as after its password was changed' : 'shows a certificate that the Runtime does not trust'}. Nothing was done now. Try again when an operator has given it the new one.`, { headers: { 'retry-after': '5' } })
     // more than one thing can be written for a request, so this does not say that nothing was
-    if (err.code === 'full') return new HttpError('unavailable', `The disk of the ${err.objectStore === undefined ? 'database' : 'object store'} of the Runtime is full, so this was not done, or not to its end. An operator makes room there. Then look at what holds, and do it again.`, { reason: 'disk_full' })
+    if (err.code === 'full') return new HttpError('unavailable', `The disk of the ${which} of the Runtime is full, so this was not done, or not to its end. An operator makes room there. Then look at what holds, and do it again.`, { reason: 'disk_full' })
   }
   // only its digest is left, so no second try helps
   if (isLostValue(err)) return new HttpError('internal', 'A part of what the Runtime has kept is not in its object store any more, or was changed there, so this cannot be shown or done. To try it again does not help: whoever runs the Runtime can bring it back from a copy of the object store.', { reason: VALUE_LOST })

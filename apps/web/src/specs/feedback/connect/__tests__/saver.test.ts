@@ -44,7 +44,7 @@ function server(onUnheard?: ConstructorParameters<typeof SendersStore>[2]) {
 const look = (o: Partial<FeedbackSender['look']>) => ({ ...PLAIN_LOOK, ...o })
 /** The server's answer to a change: the sender with it. */
 const saved = (call: Call, o: Partial<FeedbackSender> = {}) => {
-  const { look: changed, ...rest } = call.input.body as Draft
+  const { look: changed, was: _was, ...rest } = call.input.body as Draft & { was?: unknown }
   return call.answer({ sender: sender({ ...rest, ...o, look: { ...look(changed ?? {}), ...o.look } }) })
 }
 
@@ -168,6 +168,78 @@ describe('a change', () => {
   })
 })
 
+describe('two people change the same application', () => {
+  const changedMeanwhile = (name: string) => refused('conflict', { reason: 'changed_meanwhile', now: { name } })
+  const body = (call: Call) => call.input.body as { name?: string; addresses?: string[]; was?: { name?: string; addresses?: string[] } }
+
+  test('a change says what this person saw of the name and the addresses, and of nothing else', async () => {
+    const s = server()
+    await s.read([sender({ name: 'Shop', addresses: ['https://a.test'] })])
+    s.store.change(SENDER_ID, { look: { color: '#0f62fe' } })
+    expect(body(s.updates()[0]!).was).toBeUndefined()
+    await saved(s.updates()[0]!, { name: 'Shop', addresses: ['https://a.test'] })
+    s.store.change(SENDER_ID, { name: 'Shop 2' })
+    expect(body(s.updates()[1]!).was).toEqual({ name: 'Shop' })
+    await saved(s.updates()[1]!, { addresses: ['https://a.test'] })
+    s.store.change(SENDER_ID, { addresses: ['https://a.test', 'https://b.test'] })
+    expect(body(s.updates()[2]!).was).toEqual({ addresses: ['https://a.test'] })
+  })
+  test('what the page reads while a name is typed is not what the person saw', async () => {
+    const s = server()
+    await s.read([sender({ name: 'Shop' })])
+    s.store.change(SENDER_ID, { name: 'My shop' }, false)
+    await s.read([sender({ name: 'Their shop' })])
+    s.store.change(SENDER_ID, { name: 'My shops' }, false)
+    void s.store.save()
+    expect(body(s.updates()[0]!)).toMatchObject({ name: 'My shops', was: { name: 'Shop' } })
+  })
+  test('a name that is sent when its field is left says what stood there when the person began to type', async () => {
+    const s = server()
+    await s.read([sender({ name: 'Their shop' })])
+    s.store.change(SENDER_ID, { name: 'My shop' }, true, 'Shop')
+    expect(body(s.updates()[0]!)).toMatchObject({ name: 'My shop', was: { name: 'Shop' } })
+    await s.updates()[0]!.refuse(changedMeanwhile('Their shop'))
+    // the page has said it: whoever types on and leaves the field knows
+    s.store.change(SENDER_ID, { name: 'My shops' }, true, 'My shop')
+    expect(body(s.updates()[1]!)).toMatchObject({ name: 'My shops', was: { name: 'Their shop' } })
+  })
+  test('the name that somebody else gave it is said, what was typed stays, and sent again it is replaced', async () => {
+    const s = server()
+    await s.read([sender({ name: 'Shop' })])
+    s.store.change(SENDER_ID, { name: 'My shop' })
+    await s.updates()[0]!.refuse(changedMeanwhile('Their shop'))
+    expect(s.state().problem).toMatchObject({ senderId: SENDER_ID, key: 'specs.meanwhile.changedTo', values: { now: 'Their shop' } })
+    expect(s.now().name).toBe('My shop')
+    // the page reads what there is, for whoever takes their own back
+    expect(s.of('specs.feedbackSenders.list')).toHaveLength(2)
+    void s.store.save()
+    expect(body(s.updates()[1]!)).toMatchObject({ name: 'My shop', was: { name: 'Their shop' } })
+  })
+  test('an address that was added during a slow answer goes on from the list that was just sent', async () => {
+    const s = server()
+    await s.read([sender({ addresses: ['https://a.test'] })])
+    s.store.change(SENDER_ID, { addresses: ['https://a.test', 'https://b.test'] })
+    s.store.change(SENDER_ID, { addresses: ['https://a.test', 'https://b.test', 'https://c.test'] })
+    // somebody else has added one too, and the answer has it
+    await saved(s.updates()[0]!, { addresses: ['https://a.test', 'https://theirs.test', 'https://b.test'] })
+    expect(body(s.updates()[1]!).was).toEqual({ addresses: ['https://a.test', 'https://b.test'] })
+    await saved(s.updates()[1]!, { addresses: ['https://a.test', 'https://theirs.test', 'https://b.test', 'https://c.test'] })
+    // and the next one from what the page shows
+    s.store.change(SENDER_ID, { addresses: ['https://a.test'] })
+    expect(body(s.updates()[2]!).was).toEqual({ addresses: ['https://a.test', 'https://theirs.test', 'https://b.test', 'https://c.test'] })
+  })
+  test('taken back and changed once more: it is what the page shows by then', async () => {
+    const s = server()
+    await s.read([sender({ name: 'Shop' })])
+    s.store.change(SENDER_ID, { name: 'My shop' })
+    await s.updates()[0]!.refuse(changedMeanwhile('Their shop'))
+    s.store.forget(SENDER_ID)
+    await s.read([sender({ name: 'Their new shop' })])
+    s.store.change(SENDER_ID, { name: 'My shop' })
+    expect(body(s.updates()[1]!).was).toEqual({ name: 'Their new shop' })
+  })
+})
+
 describe('news', () => {
   test('that were asked for before a change do not put the older state over it', async () => {
     const s = server()
@@ -236,7 +308,7 @@ describe('the first press that needs a key', () => {
     await s.creates()[0]!.refuse(refused('name_taken'))
     await s.of('specs.feedbackSenders.list').at(-1)!.answer({ senders: [sender()] })
     expect(await mine).toMatchObject({ id: SENDER_ID, addresses: ['https://shop.example', 'https://staging.shop.example'] })
-    expect(s.updates()[0]!.input.body).toEqual({ addresses: ['https://shop.example', 'https://staging.shop.example'] })
+    expect(s.updates()[0]!.input.body).toEqual({ addresses: ['https://shop.example', 'https://staging.shop.example'], was: { addresses: ['https://shop.example'] } })
   })
   test('that is refused for another reason says so', async () => {
     const s = server()

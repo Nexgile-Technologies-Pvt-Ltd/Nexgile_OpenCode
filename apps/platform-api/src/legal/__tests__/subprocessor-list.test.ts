@@ -70,7 +70,7 @@ describe('30 days of notice', () => {
 describe('the emails', () => {
   test('the confirmation: one button to the confirm page with the token in the fragment, no settings or unsubscribe link', () => {
     const t = signListToken(KEY, { entryId: ENTRY, purpose: 'confirm' }, NOW)
-    const email = renderListEmail(confirmationBody(t), PUBLIC, null)
+    const email = renderListEmail(confirmationBody(t), { publicUrl: PUBLIC, replyTo: null }, null)
     expect(email.subject).toBe("Confirm your email for changes to Nexgile's subprocessors")
     expect(email.text).toContain('at least 30 days before Nexgile starts using a new subprocessor')
     expect(email.text).toContain('the address is removed after 7 days')
@@ -82,7 +82,7 @@ describe('the emails', () => {
 
   test('a notice: who, what for, from when, how to object, the list, and the unsubscribe link; values are escaped in HTML', () => {
     const t = signListToken(KEY, { entryId: ENTRY, purpose: 'unsubscribe' }, NOW)
-    const email = renderListEmail(noticeBody({ provider: 'Mail <b>Co</b>', purpose: 'sends the service\'s email', startsOn: '2027-01-15' }), PUBLIC, `/legal/subprocessors/unsubscribe#t=${t}`)
+    const email = renderListEmail(noticeBody({ provider: 'Mail <b>Co</b>', purpose: 'sends the service\'s email', startsOn: '2027-01-15' }), { publicUrl: PUBLIC, replyTo: null }, `/legal/subprocessors/unsubscribe#t=${t}`)
     expect(email.subject).toBe('Nexgile will use a new subprocessor: Mail <b>Co</b>')
     expect(email.text).toContain("From 15 January 2027, Mail <b>Co</b> will process customer data for Nexgile Cloud and Specs: sends the service's email.")
     expect(email.text).toContain('If you object, write to privacy@nexgile.com before 15 January 2027.')

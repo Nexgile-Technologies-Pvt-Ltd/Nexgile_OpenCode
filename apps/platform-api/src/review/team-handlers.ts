@@ -14,6 +14,7 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { defaultConnectionFacts, readAiPolicy } from '../modules/ai-settings/service.ts'
 import { textArray } from '../modules/directory/store.ts'
+import { slugForFile } from '../modules/orgs/file-name.ts'
 import { budgetEnded } from '../modules/usage/budget-gate.ts'
 import { askDay } from '../specs/agent-jobs/limits.ts'
 import { decideReadiness } from '../specs/agent-jobs/readiness.ts'
@@ -188,7 +189,7 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
         const { standing } = ctx.org!
         const { ids } = await numberedRepositories(deps, ctx, params.orgId, standing)
         const p = ctx.principal
-        const rows = await deps.db.withOrg(
+        const { rows, slug } = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
             const numbers = await numbersOf(tx, monthRange(query.from, query.to), ids)
@@ -198,7 +199,8 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
               action: 'review.numbers_exported', orgId: tx.orgId, actor: p.kind === 'api_token' ? { type: 'api_token', id: p.tokenId } : { type: 'user', id: personOf(ctx)! }, target: { type: 'organization', id: tx.orgId }, outcome: 'success',
               details: { from: query.from, to: query.to, rows: numbers.length }, ...sourceOf(ctx),
             }, tx)
-            return numbers.map((n) => ({ ...n, name: names.get(n.repositoryId) ?? n.repositoryId })).sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : a.name.localeCompare(b.name, 'en')))
+            const sorted = numbers.map((n) => ({ ...n, name: names.get(n.repositoryId) ?? n.repositoryId })).sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : a.name.localeCompare(b.name, 'en')))
+            return { rows: sorted, slug: await slugForFile(tx) }
           },
           { name: 'review.export' },
         )
@@ -208,7 +210,7 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
         const table = rows.map((r) => [r.month, r.name, r.pullRequests, r.must, r.should, r.note, r.solved, r.closed, money(r.costUsd), r.pullRequests > 0 ? money(r.costUsd / r.pullRequests) : ''].map(String))
         // for a program: commas, and no mark at the beginning; for a spreadsheet: what its region takes
         const text = separator ? CSV_BEGIN + csvLines([columns, ...table], separator) : csvLines([columns, ...table])
-        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="reviews-${query.from}-${query.to}.csv"`)
+        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${slug}-reviews-${query.from}-${query.to}.csv"`)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return { body: new Blob([text]).stream() as ReadableStream<Uint8Array>, contentType: 'text/csv' }

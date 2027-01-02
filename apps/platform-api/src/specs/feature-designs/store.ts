@@ -24,6 +24,7 @@ import { isStarterText, starterTexts } from '../starter-text.ts'
 import { projectTemplateText } from '../templates.ts'
 import { textWrittenAt } from '../version-text-at.ts'
 import { newerPages } from './newer-page.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const DESIGN_UPDATE_KIND = 'design_update'
 
@@ -220,7 +221,7 @@ export async function featureDesigns(tx: OrgTx, projectId: string, featureId?: s
     left join lateral (select i.id, i.org_id, i.name, i.title, i.updated_at, i.size_bytes, i.markdown from spec_documents i where i.org_id = f.org_id and i.design_feature_id = f.id and i.deleted_at is null offset 0) d on true
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.kind = 'feature' and f.deleted_at is null and f.retired_at is null
       and (${featureId ?? null}::uuid is null or f.id = ${featureId ?? null}::uuid)
-    order by lower(f.title), f.id`
+    order by ${nameOrder(tx, tx.fragment`f.title`)}, f.id`
   if (features.length === 0) return []
   const specs = Map.groupBy(await finishedSpecs(tx, { projectId, featureId }), (row) => row.featureId)
   // only a design that is newer than every finished spec would be said to be up to date
@@ -271,7 +272,7 @@ export async function touchedDesigns(tx: OrgTx, specId: string, limit: number): 
     from design t join spec_documents d on d.org_id = t.org_id and d.project_id = t.project_id and d.kind = 'system_design' and d.design_scope in ('service', 'module') and d.deleted_at is null and d.retired_at is null and d.code_release_id is null
     where exists (select 1 from spec_document_links l where l.org_id = t.org_id and l.document_id = t.id and l.target_document_id = d.id)
       or exists (select 1 from spec_design_components c join named n on n.key = c.name_key where c.org_id = d.org_id and c.document_id = d.id)
-    order by lower(d.title), d.id`
+    order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id`
   const out: string[] = []
   for (const row of rows) {
     if (out.length >= limit) break

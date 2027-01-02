@@ -62,7 +62,8 @@ class Plain {
     const this_ = this.approvals.find((one) => one.id === id)!
     const workflowOf = (runId: string) => this.runs.find((run) => run.id === runId)!.workflow
     const alike = this.approvals.filter((one) => one.state === 'open' && one.goesAt === null && one.role === this_.role && one.rule === this_.rule && one.effect === this_.effect && workflowOf(one.runId) === workflowOf(this_.runId))
-    return Plain.order(alike, (one) => one.deadlineAt).map((one) => one.id)
+    // the one itself is there however many there are, and stands first
+    return [...alike.filter((one) => one.id === id), ...Plain.order(alike.filter((one) => one.id !== id), (one) => one.deadlineAt)].map((one) => one.id)
   }
 
   same(id: string): string[] {
@@ -88,7 +89,7 @@ class Plain {
       effect: isApproval(row) ? row.effect : null, amount: isApproval(row) ? row.amount?.value ?? null : null, currency: isApproval(row) ? row.amount?.currency ?? null : null,
       askedAt: row.askedAt, until: untilOf(row), endsAt: row.endsAt, standInAsked: row.standInAskedAt !== null,
       isOwn: isApproval(row) && (row.wantedBy.includes(personId) || (row.ownAllowed === null && row.notBy.includes(personId))),
-      hasSaidYes: isApproval(row) && this.saidYes.some((one) => one.approvalId === row.id && one.person === personId), goesAt: goesAtOf(row),
+      hasSaidYes: isApproval(row) && this.saidYes.some((one) => one.approvalId === row.id && one.person === personId), goesAt: goesAtOf(row), isFarAbove: isApproval(row) && (row.farAbove ?? []).length > 0,
     }))
   }
 }
@@ -127,11 +128,13 @@ class World {
         ...shared, ...asked, id: this.id('a'), digest: random.pick(['one', 'two']), rule: random.pick(['large', 'any']), effect: random.pick(['final', 'compensated'] as const),
         amount: this.maybe({ value: '800.00', currency: random.pick(['EUR', 'USD']) }), request: { inline: { n: random.below(9) } }, role, peopleNeeded: 1 + random.below(2),
         notBy: random.shuffle(PEOPLE).slice(random.below(3)), ownAllowed: this.maybe('They work alone.'), wantedBy: random.shuffle(PEOPLE).slice(1 + random.below(2)), retries: random.below(3),
+        people: this.maybe(random.below(50)), records: this.maybe(random.below(50)),
+        farAbove: this.maybe([{ what: random.pick(['amount', 'people'] as const), before: 10 + random.below(9), highest: '900.00', half: '48.00', since: this.time().toISOString() }]) ?? [],
       }
       // the table holds at most one of them that can be used
       if (!ended && plain.approvals.some((one) => one.runId === row.runId && one.digest === row.digest && (one.state === 'open' || one.state === 'given'))) return
       await addApproval(tx, row, ended ?? undefined)
-      plain.approvals.push({ ...row, ...end, state: ended?.state ?? 'open', handedOverBy: null, usedByKey: null, goesAt: null })
+      plain.approvals.push({ ...row, ...end, state: ended?.state ?? 'open', handedOverBy: null, usedByKey: null, goesAt: null, passedOn: false })
       return
     }
     const about = plain.approvals.filter((one) => one.state === 'open')
@@ -139,7 +142,7 @@ class World {
     const row = { ...shared, ...asked, id: this.id('q'), request: { inline: { n: random.below(9) } }, role: askedBack ? null : role, toPeople: askedBack ? random.shuffle(PEOPLE).slice(random.below(2)) : null, about: askedBack, sameAs: this.maybe(random.pick(['x', 'y'])), requestKey: random.pick([shared.requestKey, this.id('key')]) }
     const isNew = !plain.questions.some((one) => one.runId === row.runId && one.requestKey === row.requestKey)
     expect(await addQuestion(tx, row, ended ?? undefined)).toBe(isNew)
-    if (isNew) plain.questions.push({ ...row, ...end, state: ended?.state ?? 'open', answer: undefined, answeredBy: null, answeredIn: null, isLookedAt: false, askedByName: askedBack ? askedBack.askedBy.toUpperCase() : null })
+    if (isNew) plain.questions.push({ ...row, ...end, state: ended?.state ?? 'open', answer: undefined, answeredBy: null, answeredIn: null, isLookedAt: false, passedOn: false, askedByName: askedBack ? askedBack.askedBy.toUpperCase() : null })
   }
 
   /** Something happens to a row, whether it still can or not. */
@@ -148,12 +151,14 @@ class World {
     const row = random.pick(plain.all())
     const now = this.time()
     const [times, nextAt] = [this.times(), this.time()]
+    // once it was passed on to the stand-in, it stays so
+    const passedOn = random.below(4) === 0
     if (!isApproval(row)) {
       const what = random.below(4)
       if (what === 0) {
         const { deadlineAt: _stays, remindAt: _too, ...moved } = times
-        await moveQuestion(tx, row.id, { ...row, ...times, nextAt, at: now })
-        if (row.state === 'open') Object.assign(row, moved, { nextAt })
+        await moveQuestion(tx, row.id, { ...row, ...times, nextAt, at: now, passedOn })
+        if (row.state === 'open') Object.assign(row, moved, { nextAt, passedOn: row.passedOn || passedOn })
       } else if (what === 1) {
         await endSignal(tx, 'question', row.id)
         row.signalDue = false
@@ -170,8 +175,8 @@ class World {
       case 0: {
         const handedOverBy = this.maybe('ben')
         const { remindAt: _stays, ...moved } = times
-        await moveApproval(tx, row.id, { ...row, ...times, nextAt, at: now, handedOverBy })
-        if (row.state === 'open') Object.assign(row, moved, { nextAt, handedOverBy: handedOverBy ?? row.handedOverBy })
+        await moveApproval(tx, row.id, { ...row, ...times, nextAt, at: now, handedOverBy, passedOn })
+        if (row.state === 'open') Object.assign(row, moved, { nextAt, handedOverBy: handedOverBy ?? row.handedOverBy, passedOn: row.passedOn || passedOn })
         return
       }
       case 1:

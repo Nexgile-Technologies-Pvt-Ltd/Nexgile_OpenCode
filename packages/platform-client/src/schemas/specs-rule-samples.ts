@@ -463,7 +463,12 @@ export type CreateRuleSampleBody = z.input<typeof CreateRuleSampleBody>
 
 /** `personIds`: all who grade from now on; who is taken out keeps their answers. */
 export const UpdateRuleSampleBody = z
-  .strictObject({ personIds: PersonIds.optional(), end: z.literal(true).optional() })
+  .strictObject({
+    personIds: PersonIds.optional(),
+    end: z.literal(true).optional(),
+    /** Who graded when this person opened the list. When somebody else has changed it since, both changes hold. */
+    was: z.strictObject({ personIds: PersonIds.optional() }).optional(),
+  })
   .refine((b) => (b.personIds === undefined) !== (b.end === undefined), { message: 'must change who grades, or end it' })
 export type UpdateRuleSampleBody = z.input<typeof UpdateRuleSampleBody>
 

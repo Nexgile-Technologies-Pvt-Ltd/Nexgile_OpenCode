@@ -9,6 +9,7 @@ import { entryName, kindWord } from '../../studio/ontology/entry-name'
 import type { MapCalls } from '../../studio/ontology/map-calls'
 import { useMapText } from '../../studio/ontology/map-text'
 import { Changes, LINK, Problem } from '../../studio/ontology/parts'
+import { usePointWords } from '../../studio/ontology/point-code'
 import { SUMMARY } from '../../studio/layout'
 import { CHIP } from '../Chips'
 import { PlainWords, useNamed } from '../EntryCard'
@@ -92,6 +93,7 @@ function Inside({ change, from, to, isNow, client, orgId, calls, isFirst, mayAsk
 
 function What({ change: { kind, became, changes }, entry, calls }: { change: CompanyMapVersionChange; entry: CompanyMapEntry; calls: Pick<MapCalls, 'get'> }) {
   const t = useMapText()
+  const inWords = usePointWords()
   const named = useNamed(entry, calls)
   const lines = useMemo(() => {
     if (changes.length === 0) return []
@@ -103,7 +105,7 @@ function What({ change: { kind, became, changes }, entry, calls }: { change: Com
   const says = became === 'outdated' ? entry.outdated?.reason : null
   return (
     <div className={`${BOX} flex flex-col gap-1.5`} data-changed-what={became}>
-      <p>{t(`companyMap.versions.means.${became}`)}{says ? <> <bdi>{says}</bdi></> : null}</p>
+      <p>{t(`companyMap.versions.means.${became}`)}{says ? <> <bdi>{inWords(says)}</bdi></> : null}</p>
       {became !== 'changed' && became !== 'outdated' && <PlainWords entry={entry} calls={calls} />}
     </div>
   )

@@ -5,6 +5,7 @@ import { formatDate, formatNumber } from '../../format'
 import { codeOf, detailNumber, detailString, invalidFields, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import type { ProjectPerson } from '../project-people'
+import { compareNames } from '../by-name'
 
 /** What the list shows (`?show=`): one state, or the open ones past their date. */
 export const URGENT_FIX_FILTERS = [...URGENT_FIX_STATES, 'overdue'] as const
@@ -154,7 +155,7 @@ export function ownerChoices(people: readonly ProjectPerson[], me: string | null
   const others = people
     .filter((m) => m.userId !== me)
     .map((m) => ({ userId: m.userId, name: m.displayName ?? words.unnamed }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => compareNames(a.name, b.name))
   return me === null ? others : [{ userId: me, name: words.me }, ...others]
 }
 

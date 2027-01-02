@@ -1,6 +1,7 @@
 /** Who uses an entry of the company map hears of a change that alters numbers, once (CMP-7, docs/cloud/company-map-versions.md; docs/security/company-map.md: S1, S6). */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { CompanyMapKey } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { from } from '../../__tests__/company-world.ts'
 import { reportUse, type UsingPart } from '../uses.ts'
@@ -234,6 +235,15 @@ describe('who is told goes by what they may see now', () => {
     expect([off, await told()]).toEqual([{ organisations: 0, people: 0 }, {}])
     await tell()
     expect(await told()).toEqual({ owner: ['Turnover changed in Board numbers'] })
+  })
+  test('of an organisation that is suspended, deleted or without its own key nobody hears anything, and afterwards they do', async () => {
+    await uses('answer', 'Numbers of March', m.owner, ['number/turnover'])
+    await m.alter('number/turnover', { formula: 'sum(amount) * 11' })
+    wait()
+    await whileShut(m.w.t.admin, m.c.orgA.id, async () => expect(await tell()).toEqual({ organisations: 0, people: 0 }))
+    expect(await told()).toEqual({})
+    await tell()
+    expect(await told()).toEqual({ owner: ['Turnover changed in Numbers of March'] })
   })
 })
 

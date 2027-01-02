@@ -13,6 +13,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Organisation settings](organisation-settings.md)
 - [Organisation AI settings](organisation-ai.md)
 - [Supported browsers](supported-browsers.md)
+- [Go on without our cloud service](leaving.md): what is in the export of an organisation, and what takes it
 - [On a phone, by voice and in other languages: what an administrator decides](phone-voice-languages.md)
 - [On your phone: the app, and messages while it is closed](on-the-phone.md)
 - [Phone apps in a workspace](phone-apps.md)
@@ -39,6 +40,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Talk with the agent](talk-with-the-agent.md)
 - [Share one chat, to read or to work in](share-a-chat.md)
 - [Move a chat between the computer and the cloud](move-a-chat.md)
+- [Let a chat in the cloud use a folder of your own computer](../desktop/share-a-folder.md)
 - [Look back at a chat](look-back.md)
 - [Tidy the memory](tidy-memory.md)
 - [Dictation](dictation.md)

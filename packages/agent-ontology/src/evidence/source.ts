@@ -7,10 +7,11 @@
  *
  * - what is gone is looked for under another name: at the same place, with the same type;
  * - a limit, a description or the order of the columns is no change, because no answer gets wrong by it;
+ * - of a column that can hold only some words, one that is not among them any more is a change, and a new one is none;
  * - a moment that has a time zone now and had none before is another sort, because each day begins at another hour then.
  */
 import { placeOf, tableKey, type ColumnDescription, type DatabaseEngine, type TableDescription, type TableName } from '../from-sql/describe.ts'
-import { writtenType } from '../from-sql/written.ts'
+import { wordsOfType, writtenType } from '../from-sql/written.ts'
 import { changesFor, sumOf, UNKNOWN, upper, type Change, type Evidence } from './change.ts'
 import { databaseEvidence, tablesNeeded, type DatabaseNow } from './database.ts'
 import type { DatabaseNeed, TableNeed } from './needs.ts'
@@ -20,6 +21,8 @@ export interface SourceColumn {
   name: string
   /** As the database writes it: `numeric(12,2)`. */
   type: string
+  /** How the company calls it, when the type is one of its own: `shop.euros`. Before we knew what such a type holds, this was its `type`. */
+  named?: string
 }
 export interface SourceTable extends TableName {
   kind: 'table' | 'view'
@@ -79,12 +82,32 @@ export const MOST_FITS = 5
 
 /** What an entry needs, and how it was when the entry was right. Without `before` only what is missing now is told: whatever else is odd was so when somebody approved it, and is no change. */
 export function sourceChanges(need: DatabaseNeed, before: SourceBefore | null, now: SourceNow, title: string): SourceChange[] {
-  const then = before && lookedAt(need, before)
+  const then = before && lookedAt(need, knownSince(before, now))
   const today = lookedAt(need, now)
   // a limit that is another one, and words about a table, change no answer
-  const changes = changesFor(then && before.isPast !== true ? evidenceOf(need, then, title).facts : null, evidenceOf(need, today, title)).filter(({ effect, code, isWhole }) => (effect === 'broken' || code === 'other_sort' || code === 'type') && !(isWhole && now.isCut))
+  const changes = changesFor(then && before.isPast !== true ? evidenceOf(need, then, title).facts : null, evidenceOf(need, today, title)).filter(({ effect, code, isWhole }) => (effect === 'broken' || code === 'other_sort' || code === 'type' || code === 'values') && !(isWhole && now.isCut))
   const old = before?.isPast === true ? null : then
-  return changes.map((change) => (change.isWhole ? tableGone(change, need, before, now) : columnChanged(change, then?.tables ?? null, today.tables, now, before?.names ?? []))).filter(({ code, was, is }) => code !== 'other_sort' || (old !== null && was !== null && was !== is))
+  return changes.flatMap((change) => (change.isWhole ? tableGone(change, need, before, now) : columnChanged(change, then?.tables ?? null, today.tables, now, before?.names ?? []) ?? [])).filter(({ code, was, is }) => code !== 'other_sort' || (old !== null && was !== null && was !== is))
+}
+
+/** The columns with a type of the company's own, by table. A source has thousands of tables, and as many entries ask. */
+const ownTypes = new WeakMap<SourceNow['tables'], ReadonlyMap<string, ReadonlyMap<string, SourceColumn>>>()
+function ownTypesIn({ tables }: SourceNow): ReadonlyMap<string, ReadonlyMap<string, SourceColumn>> {
+  let found = ownTypes.get(tables)
+  if (!found) {
+    found = new Map(tables.flatMap((table) => { const own = table.columns.filter(({ named }) => named !== undefined); return own.length === 0 ? [] : [[tableKey(table), new Map(own.map((one) => [one.name, one]))] as const] }))
+    ownTypes.set(tables, found)
+  }
+  return found
+}
+/** Such a type was kept by its name alone once. Where it has the same name today it is the same type, and what we have learnt about it since is no change of the source. */
+function knownSince(before: SourceBefore, now: SourceNow): SourceBefore {
+  const today = ownTypesIn(now)
+  if (today.size === 0) return before
+  return { ...before, tables: before.tables.map((table) => {
+    const own = today.get(tableKey(table))
+    return own === undefined ? table : { ...table, columns: table.columns.map((one) => { const is = own.get(one.name); return is !== undefined && one.named === undefined && is.named === one.type ? is : one }) }
+  }) }
 }
 
 function evidenceOf(need: DatabaseNeed, { database }: Looked, title: string): Evidence {
@@ -138,19 +161,27 @@ const described = ({ schema, name, kind, columns }: SourceTable, engine: Databas
 /** `type` holds only what matters for an answer, so that two of them are different when an answer would be. */
 function columnOf({ name, type }: SourceColumn, engine: DatabaseEngine): ColumnDescription {
   const { kind, items, hasZone } = writtenType(type, engine)
-  return { name, kind, type: kind === 'other' ? UNKNOWN : hasZone === undefined ? kind : hasZone ? 'a time with its time zone' : 'a time without a time zone', nullable: false, ...(items && { items }) }
+  const choices = wordsOfType(type)
+  return { name, kind, ...(choices && { choices }), type: kind === 'other' ? UNKNOWN : hasZone === undefined ? kind : hasZone ? 'a time with its time zone' : 'a time without a time zone', nullable: false, ...(items && { items }) }
 }
 
 const told = (change: Omit<SourceChange, 'fact'>, fact: string, guess = ''): SourceChange => ({ ...change, fact, text: `${fact}${guess}` })
 const whatOf = ({ kind }: Pick<SourceTable, 'kind'>, place: string, column: string): string => `the column "${column}" of the ${kind} "${place}"`
 
-function columnChanged(change: Change, then: ReadonlyMap<string, SourceTable> | null, tables: ReadonlyMap<string, SourceTable>, now: SourceNow, names: readonly Renamed[]): SourceChange {
+/** Null: no answer gets wrong by it. */
+function columnChanged(change: Change, then: ReadonlyMap<string, SourceTable> | null, tables: ReadonlyMap<string, SourceTable>, now: SourceNow, names: readonly Renamed[]): SourceChange | null {
   // the longest one: a name can have a point in it
   const [place, table] = [...tables].filter(([one]) => change.place.startsWith(`${one}.`)).sort(([a], [b]) => b.length - a.length)[0]!
   const column = change.place.slice(place.length + 1)
   const old = then?.get(place) ?? null
   const [was, is] = [typeIn(old, column), typeIn(table, column)]
   const base = { table: nameOf(table), column, was, is, fits: [] as Fit[], isLikely: false }
+  if (change.code === 'values') {
+    // a new state makes nothing wrong. One that has another name now does: whoever asks for the old one gets 0, and it looks like a number
+    const [words, before] = [wordsOfType(is ?? ''), wordsOfType(was ?? '')]
+    const gone = words === undefined ? [] : (before ?? []).filter((word) => !words.includes(word))
+    return gone.length === 0 ? null : told({ ...change, ...base, code: 'type' }, `${upper(whatOf(table, place, column))} cannot hold ${new Intl.ListFormat('en').format(gone.slice(0, MOST_FITS).map((word) => `"${word}"`))} any more.`)
+  }
   if (change.code !== 'gone') {
     // another time zone moves rows from one day into the next, and nobody would see it in the number
     if (change.code === 'type') return told({ ...change, ...base, effect: 'broken' }, `${upper(whatOf(table, place, column))} was ${was} and is ${is} now, so each day begins at another hour.`)

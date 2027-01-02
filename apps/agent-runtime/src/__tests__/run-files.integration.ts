@@ -143,7 +143,7 @@ describe('a file for a person', () => {
 
   test('is called by what is in it and by the time in the area, and comes as something to save', async () => {
     const { file, headers } = await saved(auditor, { filter: {}, rows: 'case', columns: ['name'] })
-    expect(file.name).toMatch(/^cases-\d{4}-\d\d-\d\d-\d{4}\.csv$/)
+    expect(file.name).toMatch(/^cases-finance-\d{4}-\d\d-\d\d-\d{4}\.csv$/)
     expect([headers.get('content-disposition'), headers.get('content-type'), headers.get('cache-control'), headers.get('x-content-type-options')]).toEqual([`attachment; filename="${file.name}"`, 'text/csv; charset=utf-8; header=present', 'no-store', 'nosniff'])
     expect((await saved(auditor, { columns: ['name'], format: 'jsonl' })).headers.get('content-type')).toBe('application/jsonl; charset=utf-8')
   }, 30_000)

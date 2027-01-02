@@ -55,7 +55,7 @@ of this guide holds for both; only the places of the buttons are others, and wha
   `.rtf`, and OpenDocument's `.odt`, `.ods`, `.odp`), [saved emails](#how-a-saved-email-is-read) (`.msg`, `.eml`), the
   [transcript of a meeting](#recorded-meetings) (`.vtt`, `.srt`), a drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each (a PDF and a `.docx`
   file [up to 200 MB](#very-long-files)), or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold
-  a script). A file that cannot be added, because it is empty, too large or of another type, is named with the reason, and the others are
+  a script). [Photos of telephones](attachments.md#photos-of-telephones) may be larger, and may be HEIC. A file that cannot be added, because it is empty, too large or of another type, is named with the reason, and the others are
   added. Files dropped on the page while others are still uploading join them.
 - **A file with the same content** as one that is here is not added again, whatever its name is. The page says so, with a link to the one that is
   here; **Add it anyway** adds it all the same.
@@ -842,7 +842,8 @@ Whoever may not see the file gets the page for an address that does not exist. A
 - Agents read a file's converted text, never the file itself, with one exception: **images**. `view_knowledge_image`
   gives the agent the image itself, after a line with its name, type, pixels, size and description, when the model
   of the chat takes images. A model that does not take images gets that line only and is told the image was not shown.
-  An image larger than 3.75 MB or 8,000 pixels on a side is described, not shown. An operator can turn the images off
+  A photo that lies on its side is shown upright, and an image larger than 3.75 MB or 8,000 pixels on a side is shown
+  smaller; only one that cannot be opened is described, not shown. An operator can turn the images off
   for an organisation (`specs.knowledge_images`): the agent then gets the line only. It can also look at one picture
   inside a file, by the number in the file's text, where the organisation allows that
   ([below](#describe-the-pictures-in-a-file)).
@@ -930,6 +931,12 @@ the project's `Decision log` note.
   ([below](#how-drawings-and-pictures-are-read)).
 - **The numbers Word works out itself**, such as `3.2.1` before a heading or a paragraph of a list, stand in the text as Word
   shows them, so a requirement can be found and quoted by its number.
+- **Forms**: a box that is ticked is `☒`, one that is not is `☐`, and a list shows the entry that somebody chose.
+- **Templates that a program filled**: a field that shows data beside the document reads as Word shows it, with the data, also when
+  nobody has opened the file in Word since.
+- **A web page or another document that a program put into the text** for Word to take in, as report programs do, is read in its
+  place. One that is not read, such as RTF, is named in the note about attached files.
+- **A chart** is its title and a table of its numbers, after the paragraph it hangs on ([below](#how-charts-are-read)).
 - Headings, lists, links, fields and footnotes are read as text. A picture is read as its description, with a mark that
   nobody read the picture itself.
 
@@ -946,8 +953,8 @@ the project's `Decision log` note.
 - **A hidden slide** is read too, marked `(hidden slide)`, and the file names it ([below](#what-a-file-says-about-itself)).
   A box that somebody hid on its slide is left out, and the file says so.
 - **Footers, and words behind every slide** such as "DRAFT", stand once at the top. Slide numbers and dates that PowerPoint
-  fills in are left out. A picture is read as its description, with a mark that nobody read the picture itself. Charts are
-  not read.
+  fills in are left out. A picture is read as its description, with a mark that nobody read the picture itself.
+- **A chart** is its title and a table of its numbers ([below](#how-charts-are-read)).
 - **The arrows between boxes** follow the slide's text as steps ([below](#how-drawings-and-pictures-are-read)).
 
 ## How an Excel file is read
@@ -967,7 +974,8 @@ the project's `Decision log` note.
 - **Values read as Excel shows them**: `5%`, `€1,234.50`, `14:30`. A date is always `2026-07-01`, whatever its format, and
   `2026-07` where the format shows no day. A negative number always has its minus sign, also where Excel shows it in
   brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula shows the result
-  Excel stored in the table, or `(not calculated)` when the file has none.
+  Excel stored in the table, or `(not calculated)` when the file has none. Programs that write such a file without Excel often
+  put a 0 in its place, and that is shown as `(not calculated)` too: open the file in Excel and save it, and the results are there.
 - **Formulas** follow the tables of their sheet under "Formulas on this sheet", with the headings of what they work with:
   `C2:C41 (Fee) = IF(D2>1000,D2*0.02,15), with D (Order value)`. A formula that was filled down a column stands once, as it
   is in the first cell. A formula that points to one cell names the words beside it as well: `Rates!B2 (Refund fee / Value)`.
@@ -983,7 +991,8 @@ the project's `Decision log` note.
   [Reply: Agreed]`. The names of the people who wrote them are left out.
 - **An empty sheet** says "This sheet is empty.". It never stops the rest of the file from being read.
 - **What is drawn on a sheet** follows its tables under "Drawn on this sheet": the words of text boxes, the arrows as steps,
-  and a mark for each picture ([below](#how-drawings-and-pictures-are-read)). Charts are not read.
+  a mark for each picture ([below](#how-drawings-and-pictures-are-read)), and for each chart which cells it shows
+  ([below](#how-charts-are-read)). A sheet that is only a chart has a section of its own.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
   ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
 
@@ -1006,6 +1015,9 @@ order in which the page draws them.
   checked whether it is valid, and the agent is told so.
 - **Comments** stand behind the words they are about, with their replies: `[Comment on "within 2 days": Legal says 5] [Reply: Agreed]`. The names
   of the people who wrote them are left out.
+- **Files that are attached to the PDF** become files beside it, as with [an email](#how-a-saved-email-is-read): `Tender - prices.xlsx` for
+  `prices.xlsx` in `Tender.pdf`. This holds for files of the whole PDF, such as a collection that a program of Adobe has saved as one PDF, and for a paper
+  clip on a page, which reads `[attached file: prices.xlsx]` at its place. Together they may have 100 MB. Files in a PDF with a password stay in it.
 - **Fields and comments that the page does not show** are left out, and the file says how many there are.
 - **A number that a narrow column broke**, `REQ-` and `001` below it, is one again. The bullets of a list are `•`.
 - **Arabic and Hebrew** are read from right to left, also where the file draws them from left to right.
@@ -1039,19 +1051,28 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
   An address in the text reads `…@acme.com`. The file you download has them all.
 - **Attached files become files beside the email**, named after both: `Offer - prices.xlsx`. They are in the email's
   folder, and are read, checked and searched like every other file. An email that is attached to an email is read in the
-  same way, three levels deep.
+  same way, three levels deep. The photo of an iPhone (HEIC) becomes a JPEG, `Offer - IMG_0001.jpg`, which the project
+  shows and of which it reads the words. The photo as it was sent stays in the email.
 - **They lead to each other.** The email's row says **2 attached files**: press it for the list, and a name for that
   file's row. The row of an attached file says **Attached to** with the email's name.
 - **What is not here is named.** A file of a type that Knowledge does not read, one for which there was no room, and any
   after the 50th stay out, and the email [says so](#what-a-file-says-about-itself). Pictures that stand in the text, such
   as a logo in a signature, do not count as attached.
-- **A new version of the email** brings new versions of the files that changed. A file that is no longer attached stays.
+- **A new version of the email** brings new versions of the files that changed. A file that is no longer attached stays: delete it, or say which file
+  counts instead, when it no longer holds.
 - **Deleting the email** leaves the files that were attached to it, without the line that names it. Delete them too when
   they should go.
 - **Personal data.** An email nearly always holds addresses of people. When the organisation's rules ask about email
   addresses, as they do at first, each email waits for a decision; values cannot be hidden in it. An organisation that
   stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
 - An Outlook email that was written in rich text only is read from its plain text, without its tables.
+- **What a mail program packs around an email is opened.** Of an email with a digital signature you get the text and the files, and the
+  signature itself is not counted as a file. `winmail.dat`, which Outlook sends to other programs, gives the files that are in it. Nobody
+  checks here whether a signature is right.
+- **An encrypted email** says that it is encrypted, and nothing else of it can be read. Save it again without the encryption, and add that
+  file.
+- **An invitation** says the day, the time with its time zone, and the place: **Meeting** and **Where** under the date of the email. One that
+  was called off says that too. A whole calendar as a file (`.ics`) is not read.
 - To send an email in without saving it, [forward it](#emails-that-you-forward).
 
 ### Emails that you forward
@@ -1296,8 +1317,29 @@ password**; the file is then read with it and becomes Ready, or the row says tha
   ([below](#what-a-file-says-about-itself)). Icons (shown smaller than 100 pixels) and further copies of the same picture,
   such as a logo on each slide, are left out. The same holds for the pictures on the pages of a PDF, which are looked for
   in at most 10 seconds. People and the agent can say what a picture shows ([below](#describe-the-pictures-in-a-file)).
-- **Not read**: charts, drawings that a PDF holds as lines, older Visio files (`.vsd`), and arrows in a Word file between
+- **Not read**: drawings that a PDF holds as lines, older Visio files (`.vsd`), and arrows in a Word file between
   shapes that hang on different paragraphs.
+
+## How charts are read
+
+A chart that Word, Excel or PowerPoint has drawn keeps its numbers in the file, and they are its text:
+
+```text
+Chart "Fees by region" (bars; EUR thousand):
+
+| Region | 2025 | 2026 |
+| --- | --- | --- |
+| North | 1,200.50 | 1,310.00 |
+| South | 840.00 | 905.50 |
+```
+
+- Behind the title stand its kind and what its axes say. Numbers, percentages and days look as in the chart.
+- Names in two rows, such as the year and its quarters, are one: `2026, Q1`. A chart of points has a table for each series.
+- **On a sheet** the cells have the numbers already, so the chart says which ones it shows: `Chart "Fees" (bars) shows Fee =
+  Fees!$B$2:$B$9 by Fees!$A$2:$A$9`. Where the cells stand in another workbook, the numbers of the chart are its text.
+- **The first 500 points** of a chart are read, and the text says how many there are.
+- **Not read**: a word that somebody wrote onto the chart by hand, the line of a trend, a chart that stands in the file as a
+  picture or belongs to another program, and the charts on the pages of a PDF.
 
 ## Describe the pictures in a file
 
@@ -1355,9 +1397,10 @@ Confluence's storage format. Nothing is loaded for it from the network, and none
 - **A guess can be wrong** in a file with only a few such letters. Code pages of DOS and of mainframes (EBCDIC) are not
   recognized: save such a file as UTF-8 first.
 - **A CSV file** (`.csv`) is a table, like a sheet of [an Excel file](#how-an-excel-file-is-read): with its headings, the
-  number of each row, a new table after an empty row, and at most 100,000 filled cells. Commas, semicolons and tabs are
-  recognized as separators, and Excel's own first line `sep=;`. A value in quotes may hold separators and line breaks;
-  its lines are read as one, with ` / ` between them. A file without a separator is read as plain text.
+  number of each row, a new table after an empty row, and at most 100,000 filled cells. Commas, semicolons, tabs and
+  vertical bars are recognized as separators, and Excel's own first line `sep=;`. A value in quotes may hold separators and line
+  breaks; its lines are read as one, with ` / ` between them. A quote in such a value is doubled (`""`), or has a backslash before it, as
+  databases write it. A file without a separator is read as plain text.
 - **Plain text and Markdown** (`.txt`, `.md`) are read as they are. A file that is no text, such as a picture named
   `.txt`, [fails](#refused-and-failed-files).
 
@@ -1506,7 +1549,11 @@ to a chat with the agent, show the same words.
 | This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
 | This workbook has more formulas than can be read. Some were left out. | It has more than 2,000 different formulas and rules for what can be entered, or more text than a file may have. The note names the sheets where some are missing. Their results are read. | Upload the sheets whose rules matter as a file of their own. |
 | This file has pictures that were not read (2). | A Word, PowerPoint, Excel, Visio or draw.io file or a PDF holds that many pictures; the note says where. | Open the pictures to describe them ([above](#describe-the-pictures-in-a-file)), or write what matters into the file as text. |
-| Files attached to this email are not here (2). | They are of a type that is not read, there was no room for them, or there are more than 50. The note names them. | Save what matters from the email and upload it. |
+| This file is a form with answers (12). | That many fields of a PDF form have an answer or a tick. Each stands in the text behind its question. | Nothing. |
+| This file has digital signatures (1). | A PDF was signed with a program. Nobody has checked here whether a signature is valid. | When that matters, open the file in a program for PDFs. |
+| Somebody has put words, stamps or drawings on the pages of this file later (3). | They are not part of the PDF as it was written; the text marks each. | When a drawing matters, write down what it says and upload the file again. |
+| Files are attached to this PDF (2). | The note names them. What they say is not in the text of the PDF: each is a file of its own beside it. | Nothing. |
+| Files attached to this one are not here (2). | An email or a PDF had them with it. They are of a type that is not read, there was no room for them, or there are more than 50. The note names them. | Save what matters from it and upload that. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 
@@ -1841,7 +1888,7 @@ The kill switch is `specs.knowledge_owners` ([kill-switches.md](../runbooks/kill
 | The stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
 | Old Office, OpenDocument and RTF files and saved emails can't be read here now | The server has no part that reads old Office files, or an operator turned these types off (`specs.knowledge_old_files`). | Save the file as `.docx`, `.xlsx`, `.pptx` or PDF and upload that. |
 | A file is larger than knowledge files may be: 50 MB, and 200 MB for a PDF or a .docx file. | The file is over the size limit. | Split or compress the file. |
-| An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
+| An image is larger than the 20 MB… | The image is over the size limit for images, and the browser could not make it smaller. | Save it as a smaller JPEG or WebP. |
 | The file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
 | Refused: the description, or the text in the image, looks like it holds a secret… | The image's description, or the text in the image, holds something shaped like a key or token. | Edit the description: the image is checked again. If the image shows the secret, cover it and upload the image again. |
 | There are as many knowledge files here as there can be | 1,000 files per project, and 1,000 in the organisation's own list. | Delete a file first. |

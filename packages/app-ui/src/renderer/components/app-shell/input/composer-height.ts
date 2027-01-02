@@ -20,3 +20,12 @@ const COMPOSER_WITH_NOTICE_HEIGHT = 168
 export function composerFitsNotices(maxHeight: number): boolean {
   return maxHeight >= COMPOSER_WITH_NOTICE_HEIGHT
 }
+
+/**
+ * The least that a box on a page of its own may take (the chat without a workspace). In a low window (a phone on its side, a page at
+ * 200 %) the notice above it and the hint below it left some 100 px to the box and its row of buttons, and the line to type in was cut.
+ * Such a page scrolls as a whole, so there is room; the chat pane of a workspace may be low beside other panels and keeps its share.
+ */
+export function composerOnPageMaxHeight(maxHeight: number): number {
+  return Math.max(COMPOSER_WITH_NOTICE_HEIGHT, maxHeight)
+}

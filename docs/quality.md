@@ -308,6 +308,8 @@ manual checks run before each release.
 | No bar that stays in the window lies over what the keyboard is on (2.4.11): the page moves it clear by itself (`packages/ui/src/lib/focus-clear.ts`) | Tab and Shift+Tab through a page, `expectNoBarOver` | `packages/ui/src/lib/__tests__/focus-clear.browser.test.ts`, `apps/web/e2e/studio/members-use.e2e.ts`, `judged-rules.e2e.ts` |
 | Why something was not done is in the window after the press, also where it stands below a long form: the page brings a box with `role="alert"` into sight by itself (`packages/ui/src/lib/answer-in-sight.ts`), and once more when the keyboard goes back to the button, as after a new sign-in | a press on a button at the lower edge of the window, in a page of its own and with every button of the Console that changes something | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts` |
 | What came out of a press is in the window too: of a try, a test or a comparison, whose result can stand below the button. Such a place has `data-press-result`: `<Said isResult>` in the Console, `<SaidHere isResult>` in Studio. It also holds for whoever presses a slow button again. A dialog that the press opens begins at its top, whatever a list in it says by then. Nothing moves for whoever has gone on to write in a field, nor away from the button: a sentence far above a long list leaves the person where they are | what stands in the window before and after the press, with every button of the Console that changes something; in the web app with `NEXGILE_E2E_SEEN_AFTER` and the tests of Studio | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts`, `apps/web/e2e/support/seen-after.ts` |
+| A field that is refused gets the keyboard, also when only the service knows it, such as for a name that is taken: the first one on the page that is marked as wrong after the press (`aria-invalid`), with its words in the window and above a bar that stays (`packages/ui/src/lib/refused-field.ts`). Who pressed Enter in that field hears the words again. Nothing moves for whoever has gone on, or where the page leads somewhere itself. A form needs nothing for it but the mark and the id of the words in `aria-describedby`, which ends in `-error`, `-problem` or `-fault` | a page of its own in the three engines; forms of Specs with keys only, and on a telephone | `packages/ui/src/lib/__tests__/refused-field.browser.test.ts`, `apps/web/e2e/specs/specs-refused-field.e2e.ts` |
+| A day or a time that is typed half, or that does not exist, is never saved as "no date": the browser hands on an empty text for a 31 February, for a day without its year and for a day without its time. A form with one is not sent, and the field says what it needs (`packages/ui/src/lib/half-dates.ts`). The same holds for a year that has not four digits. A field that is emptied on purpose is empty. What is saved without a form asks `saysHalfDate` first, and so does a button that saves beside the one of the form, such as "Save and next". While the sentence stands, what the form says of an empty day does not. A day that narrows a list as soon as it is chosen (`packages/ui/src/components/DayFilter.tsx`) waits until it is whole: no year 2, 20 or 202 on the way, and not everything for a moment | typed part by part with the keys, in the three engines (WebKit with what Safari says of such a field); a release, a phase, the table and the page of a work item; "Freeze now" of a release, "Save and next" of a demand, an older version by hand; the history of a project and the graph of a knowledge base while a day is typed; a test over the sources refuses a new field without a form, and a button beside the form, that does not ask | `packages/ui/src/lib/__tests__/half-dates.browser.test.ts`, `apps/web/e2e/specs/specs-half-dates.e2e.ts`, `packages/ui/src/components/__tests__/day-filter.browser.test.ts`, `apps/agent-console/e2e/whole-graph.e2e.ts`, `scripts/__tests__/half-dates.test.ts` |
 | Every address of Cowork at 360 and 390 px: nothing past the edge of the window, everything that is pressed at least 40 px high and wide; a question answered, a step refused and allowed, a thread stopped, its changes looked at and merged with the thumb (EVR-2) | `support/phone.ts` in a touch browser | `apps/web/e2e/cowork-phone.e2e.ts` (phones only) |
 | Code has a contrast of 4.5:1 or more in an answer, in the preview of a file, in a difference and in a creation, in light and in dark (#2413) | axe in the default theme; every other theme measured on the same parts in Chromium | `apps/web/e2e/code-colors.e2e.ts`, `packages/ui/src/components/code-viewer/__tests__/code-contrast.browser.test.ts` |
 | A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
@@ -504,14 +506,23 @@ request over a budget fails with the table.
 | Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~147 KB (1 Jan) |
 | Shell initial CSS | 300 KB | ~294 KB (1 Jan) |
 | Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,600 KB (1 Jan) |
-| Four pages of the company map, what each brings beside the shell, gzip: Entries, Drafts, Quality, Sources | 125, 210, 225 and 170 KB | 101, 176, 191 and 137 KB (1 Jan) |
+| Four pages of the company map, what each brings beside the shell, gzip: Entries, Drafts, Quality, Sources | 125, 210, 225 and 170 KB | 103, 178, 194 and 141 KB (1 Jan) |
+| An open entry of the company map, without what comes later, gzip | 330 KB | 295 KB (2 Jan) |
+| What a number, a thing and a match need beside it, each with what it shares with the entry, gzip | 240, 210 and 280 KB | 213, 182 and 247 KB (2 Jan) |
 
-The list of the map's entries has 151 KB of its own, and what an open entry needs
-has 1,900 KB more (the whole schema of an agent, each kind's form, the comparison
-of two versions). So the list comes first, and that code follows as soon as the
-browser has nothing else to do, or with the entry for whoever is faster
-(`apps/web/src/company-map/open-entry.ts`, `lateCode` of `shell/late-code.ts`). A
-part for an open entry is exported there. A page that only names an entry takes
+The list of the map's entries comes first. What an open entry needs follows as soon
+as the browser has nothing else to do, or with the entry for whoever is faster
+(`apps/web/src/company-map/entry-code.ts`, `lateCode` of `shell/late-code.ts`):
+what every entry needs (`open-entry.ts`), what only its kind needs, and what only
+some entries need: the words for a change that waits, which know all that a package
+can hold, and those for a problem. An entry is shown when all that it needs is
+there, so nobody decides about a change that the page does not say yet. The form of
+a change (`write/ChangeForm.tsx`) and the entry as a file come when somebody opens
+them. Before January 2027 all of it came with every entry, which was 687 KB. A part
+that every open entry shows is exported from `open-entry.ts`. What only some need
+has a line in `entry-code.ts`. Whoever comes with a link to an entry waits for none of it: what the page asks the server first is asked before its code is
+there (`company-map/entries-ahead.ts`), and `company-map/route-parts.ts`, which the
+build fills, says which schemas that takes. A page that only names an entry takes
 its name, kind, owner and source from `studio/ontology/entry-name.ts`: an import
 of `entry-words.ts` brings all of the rest along, and the budget says so.
 
@@ -558,13 +569,13 @@ hundreds of files of its own is better asked for from a file of its area.
 
 Each part of a page asks for its own answer, and one that comes late would push down what
 stands below it: the button that somebody is about to press would be somewhere else. In
-Studio, in Specs and in the Console, what comes together with a part that waits and stands below it
-is therefore not seen yet, for two seconds at the most and until the person does something
+Studio, in Specs, in the Console and on every page of the company map, what comes together with a part that
+waits and stands below it is therefore not seen yet, for two seconds at the most and until the person does something
 (`packages/ui/src/lib/from-above.ts`). `LoadingRows` and `LoadingStatus` say that they wait.
 A part that shows with a switch has nothing in its place before the switches have come: give
 that place `data-answer-waits` while `useFlagOffByDefault` says `wait`, and the same while nobody knows yet
-whether a line or a card comes there. `studio/jumps.e2e.ts`, `specs/specs-jumps.e2e.ts` and the
-Console's `jumps.e2e.ts` open pages whose answers come in another order, and Chromium measures
+whether a line or a card comes there. `studio/jumps.e2e.ts`, `specs/specs-jumps.e2e.ts`,
+`company-map-jumps.e2e.ts` and the Console's `jumps.e2e.ts` open pages whose answers come in another order, and Chromium measures
 that nothing moves. [What jumps](../apps/web/e2e/README.md#what-jumps) tells it for any other page.
 
 What opens over or beside a page with a press (the connections of a project, a work

@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { ACTIONS } from '../../authz/actions.ts'
 import { GENERATED_PATH, generatedNotificationTypes } from '../../../scripts/notification-types.ts'
 import { NOTIFICATION_TYPE_NAME, NOTIFICATION_TYPES, publicNotificationTypes, ThreadNotificationPayload, titleKey, type NotificationTypeSpec } from '../catalogue.ts'
-import { PERSON_NAME_FIELDS } from '../privacy.ts'
+import { NAMED_BY, PERSON_NAME_FIELDS } from '../privacy.ts'
 import { packEncrypted, unpackEncrypted } from '../email-data.ts'
 
 const EN = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -51,6 +51,16 @@ describe('the catalogue', () => {
     // a new field: write it into PERSON_NAME_FIELDS (privacy.ts) when a person is called by it, else into the list above
     expect([...named].filter((key) => !people.has(key) && !things.has(key))).toEqual([])
     expect([...people, ...things].filter((key) => !named.has(key))).toEqual([])
+  })
+
+  test('`by` is the name of a person, and goes with their account, or one of our own words', () => {
+    // free text: whatever is none of our words is allowed there
+    const takesNames = ENTRIES.filter(([, spec]) => {
+      const by = (spec.payload as unknown as { shape: Record<string, { safeParse: (value: unknown) => { success: boolean } } | undefined> }).shape.by
+      return by?.safeParse('Zacharias Quillfeather').success
+    }).map(([type]) => type)
+    // a new message with a person in `by`: write it into NAMED_BY (privacy.ts), or call the field `byName`
+    expect(takesNames).toEqual([...NAMED_BY])
   })
 
   test('an address recipient only for a mandatory email type; sensitive data only for a type that sends email', () => {

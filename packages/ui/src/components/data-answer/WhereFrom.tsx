@@ -10,7 +10,7 @@ import { type AnswerMissing, behindWords, fromWords, isBeside, keysWords, type M
 import { isBesideNote, noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { cn } from '../../lib/utils'
 import { DataAnswerWorkedOutContext } from './actions'
-import { timeOfDay } from './answer-format'
+import { dayOf, isToday, timeOfDay } from './answer-format'
 
 /** One sentence after the other, in the language of the app. */
 function useSaying(): (...words: ReadonlyArray<MissingWords | null>) => string {
@@ -44,7 +44,7 @@ export function WhereFrom({ card: { from = [], missing = [], notCounted = [], sa
   const few = missing.filter((one) => !isBeside(one))
   const says = notes.filter((note) => !isBesideNote(note))
   const button = across && worked && (
-    <button type="button" aria-expanded={worked.isShown?.(across.id)} onClick={() => worked.show(across.id)} data-worked-out-of={across.id} className="motion-press inline-flex min-h-7 items-center gap-1.5 rounded-md border border-border bg-raised px-2.5 text-label-sm font-medium text-foreground hover:bg-fill-hover pointer-coarse:min-h-11 in-data-compact:min-h-11 [&_svg]:size-3.5">
+    <button type="button" aria-expanded={worked.isShown?.(across.id)} onClick={() => worked.show(across.id)} data-worked-out-of={across.id} data-print-hide="" className="motion-press inline-flex min-h-7 items-center gap-1.5 rounded-md border border-border bg-raised px-2.5 text-label-sm font-medium text-foreground hover:bg-fill-hover pointer-coarse:min-h-11 in-data-compact:min-h-11 [&_svg]:size-3.5">
       <ListOrdered aria-hidden />{t('dataAnswer.workedOut')}
     </button>
   )
@@ -61,7 +61,7 @@ export function WhereFrom({ card: { from = [], missing = [], notCounted = [], sa
         <ul role="list" className="!m-0 grid min-w-0 list-none grid-cols-1 gap-x-6 gap-y-1 p-0 text-label @sm:grid-cols-[fit-content(45%)_minmax(0,1fr)]">
           {[...Map.groupBy(from, (one) => JSON.stringify([one.source, timeOfDay(one.at, language, t)]))].map(([key, all]) => (
             <li key={key} className="grid min-w-0 grid-cols-subgrid !ps-0 @sm:col-span-2" data-source-of-answer={all[0]!.source}>
-              <span className="min-w-0 wrap-anywhere"><bdi>{all[0]!.source}</bdi>, <time dateTime={all[0]!.at}>{timeOfDay(all[0]!.at, language, t)}</time></span>
+              <span className="min-w-0 wrap-anywhere"><bdi>{all[0]!.source}</bdi>, <time dateTime={all[0]!.at} title={isToday(all[0]!.at) ? dayOf(all[0]!.at, language) : undefined}>{timeOfDay(all[0]!.at, language, t)}</time></span>
               <span className="flex min-w-0 flex-col gap-0.5 text-secondary">{all.map((one) => <span key={one.about} className="min-w-0 wrap-anywhere">{say(fromWords(one, language), behindWords(one, language))}</span>)}</span>
             </li>
           ))}

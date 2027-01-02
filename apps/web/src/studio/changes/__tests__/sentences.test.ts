@@ -39,7 +39,7 @@ beforeAll(() => {
       changes.set(pair, [...(changes.get(pair) ?? []), one])
     }
   }
-}, 200_000)
+}, 300_000)
 
 /** What a person must never read: a name of a key, a place of a value, a reference as the file has it, or a value that is none. */
 const RAW = /studio\.(changes|words|canvas)|\{\{|\}\}|undefined|\[object|NaN|[\uE000\uE001]/

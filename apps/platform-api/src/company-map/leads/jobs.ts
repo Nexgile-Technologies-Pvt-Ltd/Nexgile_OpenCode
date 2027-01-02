@@ -1,5 +1,6 @@
 /** ONE-5 (#2445): gives the orders to count where the systems of a thing do not say the same, with the look by the clock of the company map (../watch/jobs.ts), and does it. */
 import type { OrgTx, Tx } from '@nexgile/db'
+import { unlessHalted } from '../../authz/halted.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { WatchEnv } from '../watch/env.ts'
 import { countFields } from './count.ts'
@@ -33,11 +34,11 @@ export function registerFieldJobs(registry: JobRegistry, envOf: () => WatchEnv):
     maxAttempts: 3,
     // each one reads two or more databases of the organisation, and nobody waits for it
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 8)) },
-    async handler({ id }, ctx) {
+    handler: unlessHalted(async ({ id }, ctx) => {
       const env = envOf()
       if (!ctx.orgId || typeof id !== 'string' || !env.isOn(ctx.orgId)) return
       const outcome = await countFields(env, ctx.orgId, id, ctx.signal)
       ctx.log.info('The fields of a thing of the company map were counted', { event: FIELDS_JOB, outcome })
-    },
+    }),
   })
 }

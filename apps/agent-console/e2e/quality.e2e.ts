@@ -247,7 +247,7 @@ test('the page as it is drawn: the score of each agent, the days with the releas
 
   // the warning is a problem of the area too, and leads here
   await page.goto(`${bench.address}/areas/quartet/problems`)
-  await expect(main(page)).toContainText('A release made the work of an agent worse')
+  await expect(main(page)).toContainText('The work of an agent got worse')
   await main(page).getByRole('link', { name: 'To the scores' }).first().click()
   await expect(page).toHaveURL(/quality\/service\/help-desk$/)
   await expect(chart(page, 'Help desk')).toBeVisible()

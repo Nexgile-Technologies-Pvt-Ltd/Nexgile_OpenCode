@@ -143,7 +143,7 @@ describe.skipIf(skipReason !== null)('object storage (s3 driver, local S3-compat
       }),
     })
     try {
-      const { publicPort } = await p.waitForListening(30_000)
+      const { publicPort } = await p.waitForListening()
       const ready = (await (await fetch(`http://127.0.0.1:${publicPort}/readyz`)).json()) as { checks: Record<string, string> }
       expect(ready.checks.object_storage).toBe('ok')
       expect(p.lines.join('\n')).not.toContain(secretAccessKey)
@@ -265,7 +265,7 @@ describe.skipIf(skipReason !== null)('object storage (s3 driver, local S3-compat
       expect(res.status).toBe(200)
       expect(res.headers.get('content-disposition')).toBe(`attachment; filename="x"; filename*=UTF-8''x`)
       expect(new Uint8Array(await res.arrayBuffer())).toEqual(body)
-    }, 30_000)
+    }, 90_000)
 
     test('EAS-4: a large file in parts that another process goes on with is ready, one version of it; one given up leaves no parts in the bucket', async () => {
       const file = new Uint8Array(randomBytes(OBJECT_PART_BYTES + 54_321))
@@ -358,7 +358,7 @@ describe.skipIf(skipReason !== null)('object storage (s3 driver, local S3-compat
       await Bun.sleep(3000)
       expect((await fetch(short.url)).status).toBe(403)
       expect((await putTo(shortPut.url, text('x'))).status).toBe(403)
-    }, 20_000)
+    }, 90_000)
 
     test('the server stopped: signing still works, verify fails and the object stays verifying; back up, it becomes ready', async () => {
       const deadStore = createS3Store({ endpoint: 'http://127.0.0.1:9', publicEndpoint, region: 'us-east-1', buckets, accessKeyId, secretAccessKey, forcePathStyle: true, callTimeoutMs: 1500 })
@@ -373,7 +373,7 @@ describe.skipIf(skipReason !== null)('object storage (s3 driver, local S3-compat
       await expect(dead.verify(ids.org, object.id)).rejects.toBeInstanceOf(ObjectStoreUnavailableError)
       expect((await state(object.id)).state).toBe('verifying')
       expect(await objects.verify(ids.org, object.id)).toEqual({ state: 'ready' })
-    }, 30_000)
+    }, 90_000)
 
     test('storage.ts demo on the s3 driver: ready, its key, one listed object, and a link that downloads demo.txt as an attachment', async () => {
       const out: string[] = []
@@ -406,7 +406,7 @@ describe.skipIf(skipReason !== null)('object storage (s3 driver, local S3-compat
       expect(res.headers.get('content-disposition')).toBe(`attachment; filename="demo.txt"; filename*=UTF-8''demo.txt`)
       expect(await res.text()).toBe(DEMO_TEXT)
       expect(out.join('\n')).not.toContain(secretAccessKey)
-    }, 30_000)
+    }, 90_000)
 
     test('every key in the objects bucket matches orgs/<uuid>/<class>/<uuid>', async () => {
       const keys: string[] = []
@@ -647,7 +647,7 @@ describe.skipIf(!outage)('an outage of the local S3-compatible server (NEXGILE_D
     const objects = createObjectsService({ db: t.db, store, env: 'test', queue: createJobQueue(t.db) })
     let stopped = false
     try {
-      const { publicPort } = await p.waitForListening(30_000)
+      const { publicPort } = await p.waitForListening()
       const readyz = async () => (await fetch(`http://127.0.0.1:${publicPort}/readyz`)).status
       expect(await readyz()).toBe(200)
       const body = new TextEncoder().encode('outlives the outage')

@@ -16,7 +16,7 @@ import { keyNotHere } from '../keys/not-here.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace, valueCleaned } from '../secrets/index.ts'
 import {
-  aboutCall, addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, callOfQuestion, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, getConnection,
+  aboutCall, addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, callOfQuestion, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endWorkerTroubles, endCallSignal, endedCalls, endOfCall, type FunctionName, getConnection,
   giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listOffered, listOpenCalls, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, type OpenCall, putInputOfCall, returnCall, runToTell, secretsOfCall, type Store, takeCallBack,
   takeUnanswered, tellAllWorkers, tellWorkers, touchWorker, type NewCall, type Ticket, type Unanswered, type WaitingCall, withdrawCall, workerKeyHolds, type WorkerRow, WORKERS_CHANNEL,
 } from '../store/index.ts'
@@ -721,7 +721,10 @@ export class WorkerExchange {
     for (const { area, id } of await store.asAdministrator((tx) => listDueSignals(tx), 'workers.signals')) await this.tellRun(area, id)
     for (const area of await store.asAdministrator((tx) => areasWithUnanswered(tx, before(troubleMs)), 'workers.unanswered')) await this.tellOperators(area, before(troubleMs), now)
     if (at - this.cleanedAt < CLEAN_EVERY_MS) return
-    await store.asAdministrator((tx) => deleteOldWorkerRows(tx, { calls: before(keepCallsMs), workers: before(keepWorkersMs) }), 'workers.clean')
+    await store.asAdministrator(async (tx) => {
+      await deleteOldWorkerRows(tx, { calls: before(keepCallsMs), workers: before(keepWorkersMs) })
+      await endWorkerTroubles(tx)
+    }, 'workers.clean')
     this.cleanedAt = at
   }
 

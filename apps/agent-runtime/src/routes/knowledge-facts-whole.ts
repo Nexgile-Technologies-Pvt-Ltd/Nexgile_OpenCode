@@ -198,7 +198,7 @@ export const wholeFactRoutes = [
     summary: 'All these facts and their things as a file for other programs. That somebody has taken it stands in the record of the area.',
     params: BasePath,
     query: z.object({ ...Filter, format: z.enum(SAVED_FORMATS).default('json') }),
-    answer: { own: 'A file. As JSON: `kinds`, `links`, `facts` with the words of the documents, and `things` with every name of each. As GraphML: a node for each thing and an edge for each fact.' },
+    answer: { own: 'A file. As JSON: `kinds`, `links`, `facts` with the words of the documents, and `things` with every name of each. As GraphML: a node for each thing and an edge for each fact.', type: ['application/json', 'application/graphml+xml'] },
     async handle(ctx) {
       const { format, ...filter } = ctx.query
       const saved = await asked(ctx.runtime.facts.whole.save(...at(ctx), filterOf(filter), format))

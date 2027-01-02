@@ -36,11 +36,12 @@ export const pagesOfPicture = (file: Uint8Array): number => (isTiff(file) ? page
 
 /** Bun takes no picture as dots out of its decoder, but it writes a PNG without packing it. A photo that says which way up it was taken comes that way. */
 export async function greyOf(file: Uint8Array, page = 1): Promise<Grey> {
-  if (isHeic(file)) return greyOfHeic(file, PICTURE_MAX_PIXELS)
+  const scaleOf = (width: number, height: number): number => Math.min(1, Math.sqrt(MOST_DOTS / (width * height)))
+  if (isHeic(file)) return greyOfHeic(file, PICTURE_MAX_PIXELS, scaleOf)
   const { png, higher } = isTiff(file) ? await pngOfTiff(file, page) : { png: file, higher: 1 }
   const open = () => new Bun.Image(png, { maxPixels: PICTURE_MAX_PIXELS })
   const { width, height } = await open().metadata()
-  const scale = Math.min(1, Math.sqrt(MOST_DOTS / (width * height * higher)))
+  const scale = scaleOf(width, height * higher)
   const [w, h] = [Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale * higher))]
   const picture = higher !== 1 ? open().resize(w, h, { fit: 'fill' }) : scale < 1 ? open().resize(Math.max(w, h), Math.max(w, h), { fit: 'inside' }) : open()
   return greyOfPng(await picture.png({ compressionLevel: 0 }).bytes())

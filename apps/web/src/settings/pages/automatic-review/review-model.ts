@@ -15,7 +15,7 @@ import {
   type ReviewRepositoryBody,
   type ReviewSettings,
 } from '@nexgile/platform-client'
-import { amountOf } from '../../../budgets/model'
+import { amountFault, amountOf, amountText } from '../../../budgets/model'
 import { collator, formatDollars, formatLanguageName, formatList, formatNumber } from '../../../format'
 import { apart, shortName } from '../../../shell/display'
 import { codeOf, detailString, reasonOf } from '../../../shell/errors'
@@ -113,7 +113,6 @@ export const LABEL_KEYS: Readonly<Record<ReviewField, string>> = {
 
 /** The names of a field, one on each line; what stands there twice counts once. */
 export const linesOf = (text: string): string[] => [...new Set(text.split(/[\r\n\u2028\u2029]+/).map((l) => l.trim()).filter((l) => l !== ''))]
-const amountText = (usd: number | null): string => (usd === null ? '' : String(usd))
 
 export const formOf = (s: ReviewSettings): ReviewForm => ({
   isOn: s.isOn, drafts: s.drafts, forks: s.forks, strictness: s.strictness, language: s.language ?? '', holdsMerge: s.holdsMerge,
@@ -132,7 +131,7 @@ export function formProblems(form: ReviewForm, locale: string): FieldProblems<Re
   for (const field of AMOUNTS) {
     if (form[field].trim() === '') continue
     const usd = amountOf(form[field])
-    if (usd === null) problems[field] = { key: 'web.settings.review.form.amountWrong' }
+    if (usd === null) problems[field] = amountFault(form[field], 'web.settings.review.form.amountWrong')
     else if (usd < REVIEW_LIMIT_MIN_USD || usd > REVIEW_LIMIT_MAX_USD) problems[field] = { key: 'web.settings.review.form.amountRange', values: { min: formatDollars(REVIEW_LIMIT_MIN_USD, { locale }), max: formatDollars(REVIEW_LIMIT_MAX_USD, { locale, short: true }) } }
   }
   return problems

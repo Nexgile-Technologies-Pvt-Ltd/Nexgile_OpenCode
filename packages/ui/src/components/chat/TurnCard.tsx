@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useMemo, useEffect, useRef, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ToolDisplayMeta, AnnotationV1, MessageReaction } from '@nexgile/core'
+import { withLeftOutIn } from '@nexgile/shared/databases/left-out-words'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { motion, AnimatePresence } from 'motion/react'
 import { FileDiff, ListTodo } from 'lucide-react'
@@ -86,6 +87,7 @@ import { slideThere } from '../../motion/reduced'
 import { countFailedActivities, summarizeWorkLog, turnFileChanges } from './turn/work-log-summary'
 import { TurnChangesCard } from './turn/TurnChangesCard'
 import { AnsweredQuestionCard } from './turn/AnsweredQuestionCard'
+import { usePlatform } from '../../context/PlatformContext'
 import { answeredByGuest, answeredQuestions } from './turn/answered-questions'
 
 // Presentational pieces live in ./turn/ (work log, tool rows, footer); re-exported here so the
@@ -699,7 +701,7 @@ function applyTextHighlightRange(
  * stream ends; blocks inserted while streaming fade in once (CSS @starting-style).
  */
 export function ResponseCard({
-  text,
+  text: written,
   isStreaming,
   streamStartTime,
   onOpenFile,
@@ -731,6 +733,8 @@ export function ResponseCard({
   reactions,
 }: ResponseCardProps) {
   const { t } = useTranslation()
+  // a workspace on a server writes this sentence in English: only the page knows who reads it
+  const text = useMemo(() => withLeftOutIn(written, count => t('dataAnswer.leftOut', { count })), [written, t])
   // Blocks fade in only once the card is on screen: a card that mounts mid-stream (session
   // switch, reload) shows its existing blocks at once (session switch is instant, spec §6.3).
   const hasMountedRef = useRef(false)
@@ -746,6 +750,7 @@ export function ResponseCard({
   // Fullscreen state
   const [isFullscreen, setIsFullscreen] = useState(false)
   const planPreviewDock = React.useContext(PlanPreviewDockContext)
+  const { placed = (name: string) => name } = usePlatform()
   const isDockPreviewOpen = variant === 'plan' && !!messageId && planPreviewDock?.messageId === messageId
   const isPreviewOpen = isFullscreen || isDockPreviewOpen
   const previewText = isDockPreviewOpen ? (planPreviewDock?.content ?? text) : text
@@ -1667,7 +1672,7 @@ export function ResponseCard({
           {planPreviewDock && messageId ? (
             <>
               {previewChanged && <p role="status" className="px-4 pb-3 text-label-sm">{planPreviewDock.error ?? t('turnCard.plan.refreshingThePlan')}</p>}
-              <div hidden={previewChanged}><PlanDocumentReview key={messageId} storageKey={`nexgile:plan-review:${sessionId}:${messageId}`}
+              <div hidden={previewChanged}><PlanDocumentReview key={messageId} storageKey={`nexgile:plan-review:${placed(`${sessionId}:${messageId}`)}`}
                 open={planReviewOpen} onClose={() => setPlanReviewOpen(false)}
                 toolbar={<>{planExitFooter}{planDecision && <button type="button" data-plan-exit-choice="refine" aria-expanded={planReviewOpen} onClick={() => setPlanReviewOpen(open => !open)} className="rounded-md bg-fill-hover px-2.5 py-1.5 text-label">{t('plan.exit.review')}</button>}</>}
                 comments={documentComments} externalBusy={planPreviewDock.busy}

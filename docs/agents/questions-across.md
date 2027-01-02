@@ -79,10 +79,10 @@ The [made-up company](../../infra/dev/company/asked.ts) has 100 questions with a
 Whoever plans with `partners: { extraParts }` gets beside the answer how many rows find nobody in another source (`packages/data-across/src/plan/partners.ts`, `src/run/partners.ts`). Cowork and the Runtime both do.
 
 - **Counted are the rows that are in the question whatever the partner says**: of "claims about lamps, by region" the claims about lamps. Mostly the parts have all that it takes. Where they do not, at most a few parts more are asked, for keys and counts alone. They are marked `isExtra`, they are waited for at most 5 seconds after the others, and an answer never fails because of them: then it says that nobody counted.
-- **Where the question chooses by what another source knows** ("turnover of customers with an open complaint"), those that were chosen are looked for in the source of the rows, and not the other way round: that most customers have no complaint is nothing that is missing.
+- **Where the question chooses by what another source knows** ("turnover of customers with an open complaint"), those that were chosen are looked for in the source of the rows, and not the other way round: that most customers have no complaint is nothing that is missing. Only those that were chosen are counted, also where nobody but the program knows which row of a customer counts. More of them than fit into one question to a source are looked for in several.
 - **When many of those that were chosen have no partner either**, such as customers with a contract who never had a claim, the rows are counted from their own side too (`Plan.instead`, parts with `isIfNeeded`). What is missing has no partner on both sides, so it is never more than the fewer of the two.
 - **Each link and each part of a thing can have its own borders** (`missing: { beside, no_number }` in the [map](package-format.md)). Without them it is said below the answer up to 2 %, beside the number above that, and above 20 % there is no number. A list is given in any case, because it shows who is there.
-- **Who may see only some of the partners** hears that nobody counted, and not how many.
+- **Who may see only some of the partners** hears that nobody counted, and not how many. Who gets every row of a table whose rules give others less is no such person. The number stays. Where many of those that were chosen have no partner, they stand beside it, and only when not one of more than 20 has one is there no number.
 - **Who may see only some rows of one table and all of another one** hears what that does to the answer (`packages/data-across/src/plan/rights.ts`): that two numbers in it do not count the same rows, that one number looks for each row of a table which they see whole into one which they see in part, and where a row without a partner can have one that they may not see. Cowork and the Runtime both say it.
 - **Rows that a join inside one source leaves out are not counted.** That source joins them itself, as in each question to it alone.
 
@@ -141,7 +141,7 @@ The tests try 47 ways out with SQL and 17 with a program behind the same walls (
 | Its own time, without waiting for a source | 20 seconds | "… took longer than one question may." |
 | With all waiting | 10 minutes | the same |
 | The answer | 32 MB | "The answer is too large." |
-| At the same time in one service | 8. The others wait in their order | |
+| At the same time in one service | 8. The others wait in their order. Salesforce, SAP, ServiceNow and Dynamics know no SQL, so a process of the same kind works out what one of them is asked. For those there are 2 more, so that a question never waits for a source that waits for it | |
 
 Each sentence ends with what to do: a shorter time, fewer customers or products, or totals. When the machine has no memory left, the service is stopped for an update or the process ends by itself, the sentence says to ask again in a moment. Other questions do not notice any of it.
 

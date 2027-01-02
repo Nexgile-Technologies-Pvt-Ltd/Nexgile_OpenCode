@@ -346,6 +346,7 @@ timeout: 5m
 | `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
+| `workbench.ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files. |
 | `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `html`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md, txt or html, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
@@ -504,6 +505,8 @@ Each of them may have `title`, `description` and `nullable`.
   out of an output.
 - `currency_field: currency` says that the field `currency` beside this one holds the currency. In an object it can also be a field of another
   table, `currency_field: order.currency` for the lines of an order ([Amounts in several currencies](questions.md#amounts-in-several-currencies)).
+- An amount of an object says with `tax: included`, `tax: excluded` or `tax: alone` whether the tax is in it. Amounts with the tax and without it are then
+  never added up or compared as if they were the same ([With the tax, or without it](questions.md#with-the-tax-or-without-it)). A Runtime from before refuses a package with this field, and names it.
 
 ### What the text holds
 
@@ -884,6 +887,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `deadline` | yes | text | After this time the stand-in is asked too. |
 | `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
 | `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
 | `mail.texts.en` |  | fields | In English. |
@@ -1121,6 +1125,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `approval.deadline` | yes | text | After this time the stand-in is asked too. |
 | `approval.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `approval.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `approval.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the plans, all workers and the result may cost together. A part of it is kept for the result: when the rest is used up, nobody else begins, and what is there is put together. |
 | `timeout` |  | text | The longest time of the whole step, without the time it waits for a person. When it is up, nobody else begins, and what is there is put together. |
 
@@ -1145,6 +1150,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `ask.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the work may cost. It ends before the call that would pass it. |
 | `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
@@ -1182,6 +1188,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
+| `workbench.ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the calls of the model may cost. The work ends before the call that would pass it. |
 | `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
@@ -1711,6 +1718,9 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `stands_for` |  | fields | What of the map it stands for. Without it the word only has a meaning. |
 | `stands_for.thing` |  | text | A thing: a file in ontology/things/. |
 | `stands_for.number` |  | text | A number: a file in ontology/numbers/. |
+| `business_year` |  | fields | Only for the word of the company for its business year, such as "Fiscal year" or "Geschäftsjahr". With it a program knows the days of each of these years and of its quarters. An older Runtime does not know this field, and refuses a package that has it. |
+| `business_year.begins_in` | yes | whole number | The month in which it begins, on its first day: 10 is October. |
+| `business_year.called_after` |  | `start`, `end` | Which one people mean by "business year 2026": the one that begins in 2026 (`start`), or the one that ends in it (`end`). Without it the year has to be named with both numbers, "2025/26". |
 | `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
@@ -2094,6 +2104,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `deadline` | yes | text | After this time the stand-in is asked too. |
 | `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
+| `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
 | `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
 | `own.only` |  | `true` | Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by". |
@@ -2417,6 +2428,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount). |
 | `where` |  | text | Which rows count, always: state != "cancelled". Without it, every row counts. |
 | `unit` |  | text | What it is counted in: a currency such as "EUR", "days", "%". |
+| `tax` |  | `included`, `excluded`, `alone` | Whether the tax is in this amount: "included", "excluded", or "alone" for the tax itself. It is only needed where the fields in the formula do not say it, or where the formula adds the tax: sum(net_amount) * 1.19. |
 | `rates` |  | fields | For amounts in several currencies: each of them is changed with the rate of its day before it is added up. Without it, amounts of two currencies are never added up. Only for a number over a thing. |
 | `rates.object` | yes | text | The table of rates: an object with "rates", a file in ontology/objects/. |
 | `rates.day` |  | text | The field with the day whose rate counts, such as the day of the order. Without it, it is the "day" of the number. |

@@ -27,7 +27,7 @@ describe('a number', () => {
     expect([numberInWords('2914', 'customers', 'en'), numberInWords('2914.5', 'EUR', 'en'), numberInWords('12.5', '%', 'en'), numberInWords('2914', null, 'de')]).toEqual(['2,914', '€2,914.50', '12.5%', '2.914'])
     expect(numberInWords('12345678901234567890', null, 'en')).toBe('12,345,678,901,234,567,890')
     expect([numberInWords('0.00123456', null, 'en'), numberInWords('3.14159', null, 'en'), numberInWords('-0.5', '%', 'en'), numberInWords('1e3', null, 'en'), numberInWords('100', 'JPY', 'en')]).toEqual(['0.00123', '3.14', '-0.5%', '1,000', '¥100'])
-    expect(['customers', 'EUR', '%', 'SQL', 'XYZ', null].map(unitBeside)).toEqual(['customers', null, null, 'SQL', 'XYZ', null])
+    expect(['customers', 'EUR', '%', 'SQL', 'XYZ', null].map((unit) => unitBeside(unit, 'en'))).toEqual(['customers', null, null, 'SQL', 'XYZ', null])
     expect([sizeInWords(8e8, 'en'), sizeInWords(999, 'en'), priceInWords(0.004, 'en'), priceInWords(12.5, 'en'), priceInWords(0, 'en')]).toEqual(['800 MB', '999 bytes', '$0.004', '$12.50', '$0.00'])
   })
   it('says how it changed: in percent, in points for a percentage, and in words from zero', () => {
@@ -73,6 +73,11 @@ describe('the chart', () => {
 
 describe('the card', () => {
   const html = (card: AnswerCard, more: object = {}) => renderToStaticMarkup(<DataAnswerCard card={card} {...more} />)
+  it('calls a day of the week by its name', () => {
+    // the chart is drawn only where it has a width; the time of the card stands there at once
+    const card: AnswerCard = { ...made(), period: '1', points: points(['1', '7'], ['3180', '12']) }
+    expect([card, { ...card, points: { ...card.points!, of: 'weekday' as const } }].map((one) => /data-answer-time="">(\w+)/.exec(html(one))![1])).toEqual(['1', 'Monday'])
+  })
   it('marks the day on which a number began to mean something else, in each kind of chart, with the sentence below it and at its number', () => {
     // without a browser nothing is as wide as a chart: the sentence stands there all the same
     const text = 'The number changed on 1 January'

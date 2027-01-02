@@ -74,6 +74,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'thread.turn_finished': thread,
   'thread.coordinator_posted': { ...thread, projectSlug: null },
   'thread.reminder': thread,
+  'workspace.machine_ending': { workspaceId: WORKSPACE, workspaceName: 'payments-service', endsAt: '2026-12-01T14:05:00.000Z' },
   'workspace.transferred': { workspaceId: WORKSPACE, workspaceName: 'payments-service', byName: 'Adam Admin' },
   'workspace.task_full': { workspaceId: WORKSPACE, workspaceName: 'payments-service', taskId: 'k3xw9a', title: 'Sort new alarms', by: 'hour', count: 47, until: '2026-11-30T15:00:00.000Z' },
   'workspace.task_off': { workspaceId: WORKSPACE, workspaceName: 'payments-service', taskId: 'k3xw9a', title: 'Sort new alarms', why: 'skipped', count: 100 },

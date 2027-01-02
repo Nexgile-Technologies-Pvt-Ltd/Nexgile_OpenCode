@@ -358,7 +358,7 @@ import { registerEndingJobs } from './endings/tell.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerMeetingJobs } from './knowledge/meetings/look.ts'
 import { registerRelayJobs } from './relay/jobs.ts'
-import { registerMachinesWatch } from './modules/own-machines/watch.ts'
+import { registerMachinesEmpty, registerMachinesWatch } from './modules/own-machines/watch.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerLabelContentsJob } from './knowledge/labels/contents.ts'
 import { registerLetGoJob } from './knowledge/source-originals.ts'
@@ -490,7 +490,7 @@ import { registerBillingJobs, registerBillingOrgHooks } from './modules/billing/
 import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
-import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { registerCollabJobs, startRestoredCopies } from './specs/collab/jobs.ts'
 import { registerReplacementWordsExportPart } from './specs/parity/own-words-export.ts'
 import { registerCodeWordsExportPart } from './specs/code-words-export.ts'
 import { registerProjectWordsExportPart } from './specs/project-words-export.ts'
@@ -1063,6 +1063,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // activity is indexed by the subscriber's job (both roles enqueue it in the change's transaction)
     const stopSearchIndex = startSearchIndex({ db, logger, lag: metrics.specsSearchIndexLag, now: deps.now })
     deps.lifecycle.onShutdown('specs.search', async () => stopSearchIndex())
+    // what was typed in the last seconds before a document was deleted stands in its Markdown copy when it is brought back (a job)
+    const stopRestoredCopies = startRestoredCopies(db)
+    deps.lifecycle.onShutdown('specs.collab.restored', async () => stopRestoredCopies())
     // KB-3: each new revision of a knowledge note's document queues its indexing for the knowledge search
     const stopKnowledgeNotes = startKnowledgeNotes({ db, logger })
     deps.lifecycle.onShutdown('knowledge.notes', async () => stopKnowledgeNotes())
@@ -1465,6 +1468,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRelayJobs(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.relays.enabled(orgId) })
     // MCH-10: a machine of an organisation that is away, whose disk fills up or whose program is too old
     registerMachinesWatch(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.ownMachines.isOn(orgId) })
+    // MCH-11: one whose people had time to push stops now
+    registerMachinesEmpty(registry, { service: deps.ownMachines.service, logger, now: deps.now })
     // DRD-11: the files attached to a saved email become files beside it
     registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
     // SRC-5: knowledge_sync_late_seconds every minute

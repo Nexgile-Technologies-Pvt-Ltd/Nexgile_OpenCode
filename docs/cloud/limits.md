@@ -6,7 +6,7 @@ Every limit of Nexgile Cloud, read from the code: what is limited, what it is co
 
 ## Every route
 
-The rules each route declares (PLT-13; the binder refuses a route without one). Counted in a sliding window per key; a person signed in through an API token is counted as that person. The WebSocket route is counted by the gateway before the upgrade. In development and test only, `PLATFORM_RATE_LIMIT_FACTOR` multiplies these limits and the next table's (the local stack sets 100 for the end-to-end suites).
+The rules each route declares (PLT-13; the binder refuses a route without one). Counted in a sliding window per key; a person signed in through an API token is counted as that person. What is refused for a rule of one address or person does not count for an organisation or for all callers together. The WebSocket route is counted by the gateway before the upgrade. In development and test only, `PLATFORM_RATE_LIMIT_FACTOR` multiplies these limits and the next table's (the local stack sets 100 for the end-to-end suites).
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
@@ -66,11 +66,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `audit.seal.prove` (POST /api/v1/orgs/:orgId/audit-events/seal/proof) | person | 6 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.things` (GET /api/v1/orgs/:orgId/audit-events/things) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `auth.callback` (GET /api/v1/auth/callback) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
-| `auth.callback` (GET /api/v1/auth/callback) | all callers together | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.callback` (GET /api/v1/auth/callback) | all callers together | 1,200, and 30 of each IP address that do not count | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.email.start` (POST /api/v1/auth/email/start) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
-| `auth.email.start` (POST /api/v1/auth/email/start) | all callers together | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.start` (POST /api/v1/auth/email/start) | all callers together | 600, and 3 of each IP address that do not count | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.email.verify` (POST /api/v1/auth/email/verify) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
-| `auth.email.verify` (POST /api/v1/auth/email/verify) | all callers together | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `auth.email.verify` (POST /api/v1/auth/email/verify) | all callers together | 1,200, and 30 of each IP address that do not count | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.methods` (GET /api/v1/auth/methods) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signIn` (GET /api/v1/auth/sign-in) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signOut` (POST /api/v1/auth/sign-out) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
@@ -85,7 +85,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `billing.get` (GET /api/v1/orgs/:orgId/billing) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.plans.list` (GET /api/v1/orgs/:orgId/billing/plans) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.portal` (POST /api/v1/orgs/:orgId/billing/portal) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
-| `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100, and 10 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `browserSignIns.end` (DELETE /api/v1/orgs/:orgId/browser-sign-ins/:signInId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
 | `browserSignIns.list` (GET /api/v1/orgs/:orgId/browser-sign-ins) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
 | `browserSignIns.offer` (GET /api/v1/orgs/:orgId/browser-sign-ins/offers/:offerId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-9 |
@@ -138,7 +138,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `chatPrograms.claimLink` (POST /api/v1/orgs/:orgId/chat-links/claim) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.connect` (POST /api/v1/orgs/:orgId/chat-programs) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.connectHome` (POST /api/v1/orgs/:orgId/chat-workstreams) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
-| `chatPrograms.hear` (POST /api/v1/webhooks/chat/:programId) | all callers together | 200 | 1 s | 429 `rate_limited` with `Retry-After` | DOR-4 |
+| `chatPrograms.hear` (POST /api/v1/webhooks/chat/:programId) | all callers together | 200, and 20 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.homes` (GET /api/v1/orgs/:orgId/chat-workstreams) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.installed` (GET /api/v1/chat-programs/installed) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
 | `chatPrograms.list` (GET /api/v1/orgs/:orgId/chat-programs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-4 |
@@ -533,6 +533,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.hosted.list` (GET /api/v1/me/hosted) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `me.hosted.look` (GET /api/v1/me/hosted-doors/:doorId/look) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `me.hosted.withdraw` (POST /api/v1/me/hosted/:hostedId/windows/:windowId/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
+| `me.notificationPreferences.emailAgain` (POST /api/v1/me/notification-preferences/email-again) | person | 3 | 1 day | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.get` (GET /api/v1/me/notification-preferences) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.put` (PUT /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.reset` (DELETE /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
@@ -2499,7 +2500,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.writingStandard.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/writing-standard) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `sso.auth.discover` (POST /api/v1/auth/sso/discover) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | all callers together | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | all callers together | 1,200, and 30 of each IP address that do not count | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.samlAcs` (POST /api/v1/auth/sso/saml/acs) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.samlContinue` (POST /api/v1/auth/sso/saml/acs/continue) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.samlMetadata` (GET /api/v1/auth/sso/saml/metadata/:providerId) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -3121,19 +3122,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `webEditor.forget` (DELETE /api/v1/orgs/:orgId/editor-settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-6 |
 | `webEditor.open` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/editor) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-6 |
 | `webEditor.state` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/editor) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-6 |
-| `webhooks.azure_boards` (POST /api/v1/webhooks/azure-boards/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
-| `webhooks.azure_devops` (POST /api/v1/webhooks/azure-devops/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.bitbucket` (POST /api/v1/webhooks/bitbucket/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.figma` (POST /api/v1/webhooks/figma/:hookId) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | DSI-5 |
-| `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.github_issues` (POST /api/v1/webhooks/github-issues/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
-| `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.gitlab_issues` (POST /api/v1/webhooks/gitlab-issues/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
-| `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
-| `webhooks.linear` (POST /api/v1/webhooks/linear/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | DOR-8 |
-| `webhooks.mail` (POST /api/v1/webhooks/mail) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
-| `webhooks.slack` (POST /api/v1/webhooks/slack) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
-| `webhooks.teams` (POST /api/v1/webhooks/teams) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `webhooks.azure_boards` (POST /api/v1/webhooks/azure-boards/:hookId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
+| `webhooks.azure_devops` (POST /api/v1/webhooks/azure-devops/:installationId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.bitbucket` (POST /api/v1/webhooks/bitbucket/:installationId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.figma` (POST /api/v1/webhooks/figma/:hookId) | all callers together | 100, and 10 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | DSI-5 |
+| `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.github_issues` (POST /api/v1/webhooks/github-issues/:hookId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
+| `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.gitlab_issues` (POST /api/v1/webhooks/gitlab-issues/:hookId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
+| `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `webhooks.linear` (POST /api/v1/webhooks/linear/:hookId) | all callers together | 300, and 30 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | DOR-8 |
+| `webhooks.mail` (POST /api/v1/webhooks/mail) | all callers together | 100, and 10 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `webhooks.slack` (POST /api/v1/webhooks/slack) | all callers together | 100, and 10 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `webhooks.teams` (POST /api/v1/webhooks/teams) | all callers together | 100, and 10 of each IP address that do not count | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `wiki.delete` (DELETE /api/v1/orgs/:orgId/repositories/:repositoryId/wiki) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
 | `wiki.get` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/wiki) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
 | `wiki.list` (GET /api/v1/orgs/:orgId/wikis) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-3 |
@@ -3239,7 +3240,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `sso.providers.disable`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.settings.update`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.verify`: DNS checks of one domain | domain | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `oauth.register`: OAuth client registrations of everyone together | all callers together | 5,000 | 1 day | 429 `rate_limited` with `Retry-After`; logged `oauth_registration_flood` (OPS-04 ticket) | HND-06 |
+| `oauth.register`: OAuth client registrations of everyone together, without the first 20 of each address | all callers together | 5,000 | 1 day | 429 `rate_limited` with `Retry-After`; logged `oauth_registration_flood` (OPS-04 ticket) | HND-06 |
 | `oauth.token`: token requests (code exchanges and refreshes) of one OAuth client id | OAuth client | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `specs.feedback.publicSubmit`: public feedback form posts from one address | IP address | 5 | 1 hour | 429 `rate_limited` with `Retry-After`; counted in `feedback_form_rejected_total{reason="rate_limited"}` | SAG-05 |
 | `specs.feedback.publicSubmit`: public feedback form posts to the organisation's forms | organisation | 2,000 | 1 day | 429 `rate_limited` with `Retry-After`; counted in `feedback_form_rejected_total{reason="rate_limited"}` | SAG-05 |
@@ -4351,8 +4352,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Groups of similar knowledge files on a page | request | 100 | — | the page says how many there are; the others follow once these are decided | REG-2 |
 | Similar knowledge files a decision names, and a group shows | request | 50 | — | 400 `validation_failed`; a longer group says how much of it is shown | REG-2 |
 | Text compared of each of two similar files | request | 200,000 characters | — | the text after them is not compared, and the page says so | REG-2 |
-| Files attached to a saved email that become knowledge files | email | 50 | — | the others stay in the email, whose note `attachments_left_out` counts them | DRD-11 |
-| Emails attached to an email, one inside the other | email | 3 | — | what is attached to the last one stays in it, counted in its note | DRD-11 |
+| Files attached to a saved email or a PDF that become knowledge files | file | 50 | — | the others stay in it, and its note `attachments_left_out` counts them | DRD-11 |
+| Files of one PDF that become knowledge files, unpacked | file | 104.9 MB | — | the same; a smaller one after them still becomes a file | #2215 |
+| Emails and PDFs attached to one another, one inside the other | file | 3 | — | what is attached to the last one stays in it, counted in its note | DRD-11 |
 | Pictures of a knowledge file that people and the agent can describe | file | 200 | — | the pictures after them are counted in the file's note, without a mark in its text | DRD-8 |
 | Pictures one Describe the drawings looks at | agent job | 20 | — | the others wait for the next time someone presses the button | DRD-8 |
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |

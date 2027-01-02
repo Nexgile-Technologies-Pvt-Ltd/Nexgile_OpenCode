@@ -8,8 +8,8 @@
  * thing as it is now, so that the page shows what holds.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
-import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, pageOf, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
+import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, ownNamesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
+import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, pageOf, waitingByArea, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -23,7 +23,7 @@ import { QuestionFileView, QuestionView, questionView } from '../inbox/question-
 import { countUnknown, UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
 import { EVENTS_PAGE, Told, toldOf } from '../runs/told.ts'
 import { wordsAbout } from '../runs/words-about.ts'
-import { personOf } from './people.ts'
+import { assertPerson, personOf } from './people.ts'
 
 const PEOPLE = { kind: 'any_role', people: true } as const
 const OPERATORS = { kind: 'roles', roles: ['operator'], people: true } as const
@@ -68,6 +68,8 @@ const Entry = z.object({
   hasSaidYes: z.boolean(),
   /** Of what goes out later: when, and the list is in the order of this time. */
   goesAt: Time.nullable(),
+  /** Something of it is far above the ones before. What, the approval itself says. */
+  isFarAbove: z.boolean(),
   run: Id,
   ...RunNames,
   isTest: z.boolean(),
@@ -177,6 +179,22 @@ export const inboxRoutes = [
   }),
 
   route({
+    id: 'me.waiting',
+    method: 'GET',
+    path: '/api/v1/me/waiting',
+    who: { kind: 'signed_in', people: true },
+    summary: 'In which of your areas something waits for you, and how much (100 at most of each): approvals and questions that are yours to answer, and for an operator the results that nobody knows. An area where nothing waits is not named.',
+    answer: z.object({ areas: z.array(z.object({ id: Id, waiting: z.int() })) }),
+    async handle({ runtime, caller }) {
+      assertPerson(caller)
+      // what the installation asks itself is for nobody
+      const without = runtime.whole?.places.without ?? []
+      const found = await runtime.store.asAdministrator((tx) => waitingByArea(tx, { personId: caller.id, names: ownNamesOf(caller), without, now: runtime.clock.now() }), 'me.waiting')
+      return { areas: found.map(({ area, waiting }) => ({ id: area, waiting })) }
+    },
+  }),
+
+  route({
     id: 'approvals.get',
     method: 'GET',
     path: `${AREA}/approvals/:approval`,
@@ -230,14 +248,14 @@ export const inboxRoutes = [
     summary: 'A picture that stands in this difference, as it was before or as it is now. For whoever sees the values of the approval.',
     params: ApprovalPath,
     query: z.object({ name: z.string().regex(/^[0-9a-f]{40,64}$/) }),
-    answer: { own: 'The picture as `image/png`, `image/jpeg`, `image/gif` or `image/webp`' },
+    answer: { own: 'The picture as `image/png`, `image/jpeg`, `image/gif` or `image/webp`', type: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] },
     async handle(ctx) {
       const { runtime, area, params, query, request } = ctx
       const view = await approvalOf(ctx, params.approval)
       if (view.values !== 'shown') throw new HttpError('forbidden', 'You do not see the values of this approval.')
       const picture = await changePicture(runtime, area, view, query.name, request.signal)
       if (picture === null) throw nothing()
-      return new Response(picture.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': picture.type, 'cache-control': 'private, max-age=86400, immutable', 'content-security-policy': "default-src 'none'; sandbox", 'x-content-type-options': 'nosniff' } })
+      return new Response(picture.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': picture.type, 'content-security-policy': "default-src 'none'; sandbox", 'x-content-type-options': 'nosniff' } })
     },
   }),
   route({
@@ -467,6 +485,6 @@ async function unknownOf(ctx: Context, id: string): Promise<UnknownView> {
   return view
 }
 
-const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, runId }: InboxEntry) => ({
-  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, run: runId,
+const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, runId }: InboxEntry) => ({
+  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, run: runId,
 })

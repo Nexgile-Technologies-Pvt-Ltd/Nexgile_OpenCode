@@ -24,7 +24,8 @@ export function memberJson(m: MemberRow, caller: Who, callerId: string | null, o
   return m.userId === callerId ? { ...base, ...end, ...group } : base
 }
 
-export function invitationJson(i: InvitationRow, nowMs: number) {
+/** `notArrived`: those whose email did not, of a list. */
+export function invitationJson(i: InvitationRow, nowMs: number, notArrived?: ReadonlySet<string>) {
   return {
     id: i.id,
     email: i.email,
@@ -33,6 +34,7 @@ export function invitationJson(i: InvitationRow, nowMs: number) {
     createdAt: iso(i.createdAt),
     expiresAt: iso(i.expiresAt),
     expired: i.expiresAt.getTime() <= nowMs,
+    ...(notArrived?.has(i.id) && { notArrived: true as const }),
   }
 }
 

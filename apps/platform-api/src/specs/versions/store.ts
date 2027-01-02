@@ -27,6 +27,7 @@ import { writeDocumentVersion } from '../collab/versions.ts'
 import { TAKEN_WITH } from '../page-takes/store.ts'
 import { savedDocumentName, type NamedDocument } from '../saved-names.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 
 /** As the schema counts them: an emoji is one. */
 const charsOf = (name: string) => Array.from(name).length
@@ -300,7 +301,7 @@ export async function nameCurrentVersion(env: VersionsEnv, actor: SpecsChangeAct
 }
 
 /** Names or renames a version, or removes its name (`null`); unchanged when the name is the one it has. */
-export async function renameVersion(env: VersionsEnv, actor: SpecsChangeActor, orgId: string, versionId: string, name: string | null): Promise<DocumentVersionSummary> {
+export async function renameVersion(env: VersionsEnv, actor: SpecsChangeActor, orgId: string, versionId: string, name: string | null, was?: { name: string | null }): Promise<DocumentVersionSummary> {
   await checkVersionRate(env, actor.userId, 'name')
   return env.db.withOrg(
     orgId,
@@ -312,6 +313,7 @@ export async function renameVersion(env: VersionsEnv, actor: SpecsChangeActor, o
       const before = doc && (await readVersion(tx, versionId, actor.userId))
       if (!before) throw new ApiError('not_found')
       if (before.name === name) return before
+      refuseOverwriting({ name: before.name }, { name }, was)
       if (name !== null) await checkNameFree(tx, before.documentId, name, versionId)
       await tx.named('specs.versions.rename')`
         update spec_document_versions set name = ${name},

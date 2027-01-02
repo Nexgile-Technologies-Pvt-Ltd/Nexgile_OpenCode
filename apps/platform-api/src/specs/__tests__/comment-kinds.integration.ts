@@ -840,7 +840,13 @@ describe('1,000 documents with 20,000 threads', () => {
       select gen_random_uuid(), ${A}, ${big.id}, d.id, jsonb_build_object('type', 'document', 'pad', repeat('x', 600)), case when n % 4 = 0 then 'resolved' else 'open' end, case when n % 4 = 0 then now() end,
         (array['contradicts', 'missing', 'unclear', 'twice', 'differs', null])[n % 6 + 1]
       from spec_documents d cross join generate_series(1, 20) n where d.project_id = ${big.id} and d.kind = 'feature'`
-    await w.t.admin.unsafe('vacuum analyze spec_comment_threads')
+    // the index alone answers when the pages are known to be seen by everybody. They are not while an older transaction runs, also one of a test beside this one
+    for (const until = Date.now() + 30_000; ;) {
+      await w.t.admin.unsafe('vacuum analyze spec_comment_threads')
+      const [table] = (await w.t.admin.unsafe(`select relallvisible > relpages / 2 as "isSeen" from pg_class where oid = 'spec_comment_threads'::regclass`)) as Array<{ isSeen: boolean }>
+      if (table!.isSeen || Date.now() > until) break
+      await Bun.sleep(200)
+    }
     await w.t.admin.unsafe('analyze spec_documents')
     const read = () => w.t.db.withOrg(A, (tx) => openFindingCounts(tx, big.id), { userId: P.owner.userId })
     const found = await read()

@@ -1,4 +1,4 @@
-import { type Json, recordedProblem, type RunScope } from '../contracts/index.ts'
+import { type Json, type Problem, recordedProblem, type RunScope } from '../contracts/index.ts'
 import type { Journal, RunEnding, RunResult, RunStart, StepEnding, StepName, TakenStep } from '../interpreter/index.ts'
 import { sum } from '../models/decimal.ts'
 import { toldUse } from '../runs/journal.ts'
@@ -47,11 +47,10 @@ export class MemoryJournal implements Journal {
     return run.result!
   }
 
-  async runIsCanceled(_areaId: string, runId: string, reason: string): Promise<boolean> {
+  async runIsCanceled(_areaId: string, runId: string, problem: Problem): Promise<boolean> {
     const run = this.runs.get(runId)
     if (!run || run.result) return false
     const { scope } = run.start
-    const problem = { code: 'canceled', message: reason }
     for (const step of this.steps.values()) {
       if (step.runId === runId && (step.state === 'running' || step.state === 'waiting')) await this.stepEnds(scope, { ...step, result: 'canceled', output: null, problem, observationIds: [] })
     }
@@ -67,14 +66,14 @@ export class MemoryJournal implements Journal {
     await this.record.append({ scope, eventKey: `step.started:${step.key}:${step.retries}`, actor: this.workflow(this.runs.get(scope.runId)!), event: { type: 'step.started', v: 1, step: step.key, kind: step.kind } })
   }
 
-  async stepWaits(scope: RunScope, step: StepName, until?: Date): Promise<void> {
+  async stepWaits(scope: RunScope, step: StepName, until?: Date, because?: string): Promise<void> {
     const row = this.steps.get(rowOf(scope, step))
-    if (row?.state === 'running') Object.assign(row, { state: 'waiting', ...(until && { until }) })
+    if (row?.state === 'running') Object.assign(row, { state: 'waiting', ...(until && { until }), ...(because !== undefined && { because }) })
   }
 
   async stepWorks(scope: RunScope, step: StepName): Promise<void> {
     const row = this.steps.get(rowOf(scope, step))
-    if (row?.state === 'waiting') Object.assign(row, { state: 'running', until: undefined })
+    if (row?.state === 'waiting') Object.assign(row, { state: 'running', until: undefined, because: undefined })
   }
 
   async stepEnds(scope: RunScope, { result, output, problem, observationIds, ...step }: StepEnding): Promise<Pick<StepEnding, 'output' | 'observationIds'>> {

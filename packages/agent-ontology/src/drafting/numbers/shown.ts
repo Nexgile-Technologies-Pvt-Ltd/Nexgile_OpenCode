@@ -53,9 +53,50 @@ export function shownNames({ things, objects }: Pick<MapForNumbers, 'things' | '
   }
 }
 
+/** A name that is not written in the letters of a formula, with the table in front of it: `返品.返品日`, `état`. What stands in quotes stays. */
+const NATIVE = /"(?:[^"\\]|\\.)*"|[\p{L}_][\p{L}\p{M}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{M}\p{N}_]*)*/gu
+const IS_NATIVE = /[^\x00-\x7f]/
+/**
+ * A model reads `field_7: decimal. "税抜金額"` and writes `sum(税抜金額)`, and then a draft in Japanese had no number at all, because a formula knows only the letters of English. So each such name of a
+ * table or a column, by its title or as the source has it, becomes the one of the question.
+ */
+export function inShownNames<Of extends Record<string, unknown>>(said: Of, map: Pick<MapForNumbers, 'things' | 'objects'>, names: ShownNames = shownNames(map)): Of {
+  const all = Object.values(map.objects).filter(({ questions }) => questions !== undefined)
+  const isCalled = (one: { title?: string; table?: string; column?: string }, name: string): boolean => [one.title, one.column, one.table?.split('.').at(-1)].some((own) => own?.normalize('NFC').toLowerCase() === name.normalize('NFC').toLowerCase())
+  const onlyOne = <T>(found: readonly T[]): T | null => (found.length === 1 ? found[0]! : null)
+  const thingCalled = (name: string): MapThing | null => names.thing(name) ?? onlyOne(Object.values(map.things).filter((one) => isCalled(one, name)))
+  const objectCalled = (name: string): BusinessObject | null => names.object(name) ?? onlyOne(all.filter((one) => isCalled(one, name)))
+  const columnIn = ({ id, fields }: BusinessObject, name: string): string | null => { const field = names.field({ id, fields } as BusinessObject, name) ?? onlyOne(Object.entries(fields).filter(([, one]) => isCalled(one as { title?: string; column?: string }, name)))?.[0]; return field === undefined ? null : names.column(id, field) }
+  const tablesOf = (name: string): { shown: string; objects: BusinessObject[] } | null => {
+    const thing = thingCalled(name)
+    if (thing) return { shown: nameOfId(thing.id), objects: Object.values(thing.in).map(({ object }) => map.objects[object]!) }
+    const object = objectCalled(name)
+    return object && { shown: names.table(object.id), objects: [object] }
+  }
+  const over = typeof said.over === 'string' ? tablesOf(said.over.trim()) : null
+  const written = (text: string): string => text.replace(NATIVE, (name) => {
+    if (name.startsWith('"') || !IS_NATIVE.test(name)) return name
+    const [column, table] = name.split('.').reverse() as [string, string?]
+    const own = table === undefined ? over : tablesOf(table)
+    const found = own?.objects.flatMap((one) => columnIn(one, column) ?? [])[0]
+    if (found !== undefined) return table === undefined ? found : `${own!.shown}.${found}`
+    // of another table, and nobody said of which one
+    const other = table === undefined ? onlyOne(all.flatMap((one) => { const at = columnIn(one, column); return at === null ? [] : [`${names.table(one.id)}.${at}`] })) : null
+    return other ?? name
+  })
+  const shown = (key: string): object => (typeof said[key] === 'string' && IS_NATIVE.test(said[key]) ? { [key]: written(said[key]) } : {})
+  return { ...said, ...(over !== null && typeof said.over === 'string' && IS_NATIVE.test(said.over) && { over: over.shown }), ...shown('formula'), ...shown('where'), ...shown('day'), ...shown('rate_day') }
+}
+
 /** `object`: its columns stand without a name in front. Of a number over a thing it is the leading table, or the one that leads to this thing. */
 export interface Home { thing: MapThing | null; object: BusinessObject }
 export interface At { object: string; field: string; schema: ObjectField }
+/** The thing and the table over which a number goes. */
+export function homeIn({ thing: thingId, object: objectId }: SaidNumber, map: MapForNumbers): Home | null {
+  const thing = thingId === undefined ? null : map.things[thingId] ?? null
+  const object = map.objects[thing ? thing.in[leadingPart(thing)]!.object : objectId ?? '']
+  return object ? { thing, object } : null
+}
 export const isPartOf = (thing: MapThing, { id }: BusinessObject): boolean => Object.values(thing.in).some(({ object }) => object === id)
 
 /** The column that a name means, in the words of the map or in those of the question. */

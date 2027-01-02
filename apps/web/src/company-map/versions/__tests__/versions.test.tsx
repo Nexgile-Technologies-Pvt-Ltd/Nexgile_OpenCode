@@ -240,7 +240,7 @@ describe('approving a number', () => {
     Object.assign(number, { state: 'draft', approved: null })
     const entry = (await server.answer(OLIVIA, 'companyMap.get', { params: { orgId: ORG, kind: 'number', entryId: number.content.id } })) as CompanyMapEntry
     const bar = (sure: { says: string; yes: string; no: string } | null) => html(
-      <Decisions entry={entry} sending={null} calls={companyMap(server.clientOf(OLIVIA), ORG)} client={platform} orgId={ORG} roles={[]} may={{ write: true, approve: true }} sure={sure} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />,
+      <Decisions formOf={null} entry={entry} sending={null} calls={companyMap(server.clientOf(OLIVIA), ORG)} client={platform} orgId={ORG} roles={[]} may={{ write: true, approve: true }} sure={sure} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />,
     )
     expect(bar(null)).toBe(bar({ says: 'The source did not answer.', yes: 'Approve anyway', no: 'Not yet' }))
     expect(bar(null)).not.toContain('data-sure')

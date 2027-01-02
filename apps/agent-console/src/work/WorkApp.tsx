@@ -63,7 +63,7 @@ function InArea({ me, areas, area, page, rest, isGoing }: InAreaProps) {
   const look = useMemo(() => data, [JSON.stringify(data)])
   useEffect(() => (look?.colour ? giveColour(look.colour) : undefined), [look?.colour])
   return (
-    <WhosePages value={visible(look?.name ?? area.name)}>
+    <WhosePages value={visible(areas.length > 1 && look?.name && look.name !== area.name ? `${area.name} · ${look.name}` : (look?.name ?? area.name))}>
       <WorkFrame me={me} areas={areas} area={area} page={page?.path ?? ''} look={look}>
         <PagesForTests value={area.isForTests === true}>
           <PageGuard>

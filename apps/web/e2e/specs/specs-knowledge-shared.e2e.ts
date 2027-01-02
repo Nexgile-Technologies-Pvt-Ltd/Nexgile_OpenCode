@@ -228,6 +228,16 @@ test('the Admin of a project asks for documents, and the Owner reads it and shar
   await expectNoSeriousViolations(lead)
   await lead.locator('[data-knowledge-ask-send]').click()
   await expect(lead.locator('[data-knowledge-ask-note]')).toContainText('The leave policies of the group 🌴, please')
+  // somebody else asks for something else while the Admin changes the words: they are told, and the next press puts theirs in its place (#2523)
+  await lead.locator('[data-knowledge-ask-start]').click()
+  await lead.locator('[data-knowledge-ask-field]').fill('The leave policies of the group 🌴, please, and soon')
+  await clientOf(team).call('specs.knowledgeShared.ask', { params: { orgId: team.orgId, projectId: project.id }, body: { note: 'The travel rules' } })
+  team.people[EDITOR]!.consoleGuard.allow('the server responded with a status of 409')
+  await lead.locator('[data-knowledge-ask-send]').click()
+  await expect(sharedPart(lead)).toContainText(en('specs.meanwhile.changedTo', { now: 'The travel rules' }))
+  await expect(lead.locator('[data-knowledge-ask-field]')).toHaveValue('The leave policies of the group 🌴, please, and soon')
+  await lead.locator('[data-knowledge-ask-send]').click()
+  await expect(lead.locator('[data-knowledge-ask-note]')).toContainText('The leave policies of the group 🌴, please, and soon')
 
   // The Owner reads the words, and shares the source from there
   await reloadShown(page, team, page.locator('[data-knowledge-asks="1"]'))

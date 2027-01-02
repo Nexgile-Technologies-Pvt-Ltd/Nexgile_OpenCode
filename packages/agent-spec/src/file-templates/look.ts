@@ -1,8 +1,9 @@
 /** The letter head and the slides of a company (`files.look` of an area), for what is written without a template of a package. */
 import { TEXT } from './blank.ts'
-import { lookForDangers, OfficeFile } from './office-file.ts'
+import { lookForDangers } from './office-file.ts'
 import { Problems } from './pieces.ts'
 import { slidesFrom } from './slides.ts'
+import { openOffice } from './tidy.ts'
 import type { Template } from './index.ts'
 
 export const LOOK_KINDS = ['docx', 'pptx'] as const
@@ -17,7 +18,7 @@ export function lookProblems(kind: LookKind, bytes: Uint8Array, read: (kind: Loo
     const [place, ...more] = places
     return place?.is === 'free' && place.way.join('.') === TEXT && more.length === 0 ? [] : [`A letter head has one place, ${PLACE}, alone in a line where the text begins, and no other one. ${places.length === 0 ? 'This file has none.' : 'This file has others.'}`]
   }
-  const file = OfficeFile.open(bytes)
+  const file = openOffice(bytes)
   if (!file) return ['This is no presentation of PowerPoint (.pptx), or it is locked with a password.']
   const problems = new Problems()
   lookForDangers(file, problems)

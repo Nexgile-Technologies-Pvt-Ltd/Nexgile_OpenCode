@@ -113,8 +113,23 @@ When many cases run at once, a business system says "too many calls" (HTTP 429),
 - **The case stays in hand while it waits.** A person can cancel it, its `deadline` and the one of the step hold, it goes on after a restart, and a yes that a person gave still counts. Each attempt looks at the limits and the data anew.
 - **After an hour it is `failed`** with the code `too_many_calls`. Then `retry` and `on_failure` of the step decide.
 - **When the calls of a whole day are used up**, as Salesforce and HubSpot count them, the code is `day_used_up`. The [description of a ready connection](ready-connections.md#when-a-system-refuses) says how to know it. Nothing else is sent to this system for a while, the cases ask again after 7 to 15 minutes, and they do this for up to 26 hours. The operators have one entry for the connection, `connection.day_used_up`, however many cases wait. It goes by itself with the first call that works again. Some systems count one kind of call for itself, as YouTube does with searches. The description names it (`own_day` below `pace`, with the names of `addresses`): then only calls of this kind rest, everything else goes on, and the operators get no entry, because the connection works.
+- **The calls of a day are there for the whole company.** A connection can say [how many of them are for the Runtime](connections.md#the-calls-of-a-day), and then the cases wait in the same way before the system says no, and before the shop gets nothing.
 - **An agent** waits in the same way and as long. Without what it wanted to read it would decide with less, so the model hears of it only after the hour. In a [conversation](conversations.md) a person sits before the answer: of a read the agent hears after a minute, and at once when the calls of the day are used up. It says so, and the person can ask again.
 - **The second look** at the data behind an action was not possible. So nobody hears that a record is gone. Nothing is done, and the run waits until the look is possible.
+
+### When somebody has it open
+
+A colleague has the price list open in Excel, a file is checked out, an order is open on a screen of SAP, or the nightly import holds the customer. The system then lets nobody else change it (HTTP 423, or words of its own), and nothing was changed. The code is `in_use`:
+
+- **The case waits until they are done.** The step asks again after 10, 20, 40 and 60 seconds, then every minute, and after an hour every 2.5 to 5 minutes, for up to 24 hours. That is no attempt of `retry`, and nothing is written twice. Only this step waits: the connection goes on with everything else.
+- **The page of the run says so**: "Waits since 10:32, because somebody else has open what it wants to change. It is tried again on …". The entry in its story has the words of the system, and there stands who has it open, when the system says it.
+- **After a day it is `failed`** with the code `in_use`. Who has a file checked out for weeks does not give it back by waiting, so let a person know: `on_failure` with a step `ask`, or a message. A `deadline` of the workflow makes the wait shorter.
+- **An agent** in a workflow waits in the same way. In a [conversation](conversations.md) it hears of it after a minute, also of an action, and says who has it open: often it is the person who asks. It does not look for another way, such as a copy beside the file.
+- **Whoever presses a button**, such as **Try it** on the page of a connection, gets the reason at once and can press it again.
+
+Each [ready connection](ready-connections.md#when-a-system-refuses) knows what its system says: Box, Dropbox, DocuSign, LinkedIn, Microsoft 365 with OneDrive, SharePoint, OneNote and Excel, Notion, Salesforce, SAP S/4HANA and Stripe. Every other system reached over [HTTP](http.md#what-is-known-after-a-call) is understood when it answers 423, and a [worker](workers.md#when-it-does-not-work) says it with the code `in_use`.
+
+Some things look like this and are not. A record of Salesforce that is locked while its approval runs opens only when somebody decides, and a file under a rule for keeping stays as it is. There the step fails at once with the words of the system.
 
 ### When a system is away
 
@@ -122,7 +137,7 @@ A system that is started again, or whose proxy answers 502, 503 or 504 in its pl
 
 - **A step `read` or `action`** has `retry: { attempts: 6, wait: 10s, errors: any_error }`, for an action `errors: before_effect`. The pause doubles each time, so that is five minutes. The templates and the example `refund` do so. An action is tried again only when it is proven that nothing has happened, and never after a no of the system.
 - **An agent** asks again for five minutes by itself, with the same pauses as above, when nobody answered its read (`not_reachable`, `connection_lost`, `no_answer`, `system_away`), its action never left, or the second look at the data behind it had no answer (`unavailable`). Then the model hears of it, and in a conversation of a read after a minute. An error that the system itself answered (500) it hears at once, because the same question often has the same answer. So it does when a check failed for any other reason (`unavailable` too).
-- **For longer**, such as maintenance at night, a package writes more: `attempts: 10, wait: 1m` is four hours, and no pause is above one hour. An operator who knows of it before can [pause the connection](stops.md#how-to-stop-something). Then each step waits until the stop is taken away, and no attempt is used.
+- **For longer**, such as maintenance at night, a package writes more: `attempts: 10, wait: 1m` is four hours, and no pause is above one hour. An operator who knows of it before [plans a pause of the connection](stops.md#a-pause-that-is-planned), once or for each week. Then each step waits until this time is over, and so does an agent in a run. No attempt is used, and nobody is called because of it.
 - **What a package says then** has to be true: nobody could read the invoice. That there is none, nobody knows.
 
 ### When our own database is away

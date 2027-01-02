@@ -41,7 +41,7 @@ const TREE: FeatureTreeNode[] = [
   node(5, 'Search', null, 1),
   node(6, 'account', null, 1),
 ]
-const opts = (over: Partial<RowOptions> = {}): RowOptions => ({ view: 'tree', filter: '', collapsed: new Set(), locale: 'en', ...over })
+const opts = (over: Partial<RowOptions> = {}): RowOptions => ({ view: 'tree', filter: '', collapsed: new Set(), ...over })
 const show = (rows: TreeRow[]) => rows.map((r) => `${'  '.repeat(r.level - 1)}${r.kind === 'feature' ? r.feature.title : r.kind === 'spec' ? `spec ${r.spec.title}` : `+${r.count}`} ${r.posinset}/${r.setsize}`)
 const press = (key: string, mods: Partial<KeyInput> = {}): KeyInput => ({ key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods })
 

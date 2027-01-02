@@ -1,7 +1,7 @@
 /** What the page of all files makes of its address, and of what the Runtime says about a file. */
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
-import { addressText, ageIn, caseToHold, isLooking, type ListedFile, lookedIn, namesOf, nameOfFile, queryOf, whatBecame, whoText, whyStays } from '../look.ts'
+import { addressText, ageIn, caseToHold, isLooking, type ListedFile, type Looked, lookedIn, LOOKS_FOR_NOTHING, namesOf, nameOfFile, queryOf, whatBecame, whoText, whyStays } from '../look.ts'
 import { filesToChoose, startsToChoose, withFile } from '../pages/HowLarge.tsx'
 import { daysText, daysToChoose, isLonger } from '../pages/HowLong.tsx'
 import { roomText } from '../pages/Room.tsx'
@@ -9,19 +9,23 @@ import { roomText } from '../pages/Room.tsx'
 const HOUR = 3_600_000
 const [en, de] = [textsOf('en'), textsOf('de')]
 const file = (more: Partial<ListedFile> = {}): ListedFile => ({
-  id: 'file-1', name: 'order.pdf', type: 'application/pdf', size: 1200, addedAt: '2027-01-10T08:00:00.000Z', who: { kind: 'person', name: 'Mia Member' }, isDrawn: false, staysIn: null, case: { id: 'case-1', key: 'order-7', run: 'run-1', isTry: false },
+  id: 'file-1', name: 'order.pdf', type: 'application/pdf', size: 1200, addedAt: '2027-01-10T08:00:00.000Z', who: { kind: 'person', name: 'Mia Member' }, isDrawn: false, aiWords: null, staysIn: null, case: { id: 'case-1', key: 'order-7', run: 'run-1', isTry: false },
   package: 'orders', workflow: null, base: null, kept: { why: 'day', at: '2027-04-10T08:00:00.000Z' }, personal: [], sameElsewhere: 0, mayOpen: true, ...more,
 })
 const plain = (text: string): string => text.replace(/\s/g, ' ')
 
 describe('what somebody looks for', () => {
   test('stands in the address, and what is not known there is left out', () => {
-    const looked = lookedIn(new URLSearchParams('search=%20bank%20&kind=excel&origin=came&age=90&only=bank&before=x'))
-    expect(looked).toEqual({ search: 'bank', kind: 'excel', origin: 'came', age: '90', only: 'bank' })
+    const looked: Looked = lookedIn(new URLSearchParams('search=%20bank%20&kind=excel&origin=came&age=90&only=bank&before=x'))
+    expect(looked).toEqual({ search: 'bank', kind: 'excel', origin: 'came', age: '90', only: 'bank', sha256: '', mark: '' })
     expect(queryOf(looked)).toEqual({ search: 'bank', kind: 'excel', origin: 'came', olderThanDays: 90, only: 'bank' })
     expect(addressText(looked, 'next')).toBe('?search=bank&kind=excel&origin=came&age=90&only=bank&before=next')
     const nothing = lookedIn(new URLSearchParams('kind=toString&origin=sideways&age=-3&only='))
-    expect([nothing, isLooking(nothing), addressText(nothing), queryOf(nothing)]).toEqual([{ search: '', kind: '', origin: '', age: '', only: '' }, false, '', {}])
+    expect([nothing, isLooking(nothing), addressText(nothing), queryOf(nothing)]).toEqual([LOOKS_FOR_NOTHING, false, '', {}])
+    // a file that somebody has in their hand
+    const inHand = { ...LOOKS_FOR_NOTHING, sha256: 'a'.repeat(64) }
+    expect([lookedIn(new URLSearchParams(addressText(inHand))), isLooking(inHand), queryOf(inHand)]).toEqual([inHand, true, { sha256: 'a'.repeat(64) }])
+    expect(lookedIn(new URLSearchParams({ sha256: 'A'.repeat(64), mark: 'a b' }))).toEqual(LOOKS_FOR_NOTHING)
     // the longest text that the Runtime takes, and a number of days that the page does not offer
     expect(lookedIn(new URLSearchParams({ search: 'x'.repeat(500), age: '45' }))).toMatchObject({ search: 'x'.repeat(200), age: '45' })
   })

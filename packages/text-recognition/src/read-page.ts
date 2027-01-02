@@ -9,6 +9,7 @@ import { marksOn } from './marks.ts'
 import type { Grey } from './picture.ts'
 import { angleOf, evenLight, type Frame, sheetAround, turned, waysOf, wholeFrame } from './straighten.ts'
 import { openTesseract, openTurner, pgm, type Tesseract } from './tesseract.ts'
+import { tidy } from './tidy.ts'
 import { agreedWords, type FoundWord, lateWords, type PageWord, settledWords, wordsOfTable } from './words.ts'
 
 export interface PlacedWord {
@@ -122,6 +123,7 @@ function cutsOf({ data, width, height }: Grey, piece: number): number[] {
 function wordsIn({ core, api }: Tesseract, even: Grey, angle: number, frame: Frame, scale: number, mode: number): FoundWord[]
 function wordsIn({ core, api }: Tesseract, even: Grey, angle: number, frame: Frame, scale: number, mode: number, lines: readonly Frame[]): FoundWord[][]
 function wordsIn({ core, api }: Tesseract, even: Grey, angle: number, frame: Frame, scale: number, mode: number, lines?: readonly Frame[]): FoundWord[] | FoundWord[][] {
+  tidy()
   const picture = turned(even, angle, scale, frame)
   core.FS.writeFile('/input', pgm(picture.data, picture.width, picture.height))
   api.SetPageSegMode(mode)
@@ -155,7 +157,9 @@ const nothingOn = ({ width, height }: Grey, isBlank: boolean): PageRead => ({ wi
 
 function readPage(engine: Engine, picture: Grey): PageRead {
   const { width, height } = picture
+  tidy()
   const even = evenLight(picture)
+  tidy()
   const sheet = { grey: even.data, width, height }
   if (isEmpty(sheet)) return nothingOn(picture, true)
   const lookScale = Math.min(MOST_SCALE, LOOK_SIDE / Math.max(width, height))

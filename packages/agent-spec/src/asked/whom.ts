@@ -4,7 +4,8 @@
  * way `overdue > 0` of a customer is an invoice that nobody has paid.
  */
 import { type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable, openColumns } from './askable.ts'
-import { conditionsOf, inAQuestion, NAME, NO_COLUMN } from './usual.ts'
+import { NAME, NO_COLUMN } from './names-in-text.ts'
+import { conditionsOf, inAQuestion } from './usual.ts'
 
 /** What the rows of such a number are called inside of EXISTS. */
 const ROW = 'counted'
@@ -25,8 +26,38 @@ type Side = AskableLink['from']
 interface Way { mine: Side; theirs: Side }
 const isOnly = (fields: readonly string[], field: string): boolean => fields.length === 1 && fields[0] === field
 
+/** What the formula and the conditions of a number say about its rows and about one of them, each as a question writes it. */
+interface Taken extends Omit<Whom, 'condition'> { from: string; joins: string[]; to: string[]; inside: string[]; outside: string[]; adds: string; /** The column that says in which currency each amount is. */ paidIn: string | null }
+
 /** As a condition of a question about them. Null: nobody can say it in one, or the number is none of them, such as the one for how many countries there are. `asked`: the tables of the question. */
-export function whomItCounts({ tables, links }: Askable, number: AskableNumber | AskableAcross, asked: readonly AskableTable[] = []): Whom | null {
+export function whomItCounts(askable: Askable, number: AskableNumber | AskableAcross, asked: readonly AskableTable[] = []): Whom | null {
+  const found = takenApart(askable, number, asked)
+  if (found === null) return null
+  const { whom, isThem, from, joins, to, inside, outside } = found
+  return { whom, isThem, condition: [...outside, `EXISTS (SELECT 1 FROM ${[from, ...joins].join(' ')} WHERE ${[...to, ...inside].join(' AND ')})`].join(' AND ') }
+}
+
+/**
+ * "Who owes us more than their limit?" asked with the number of what is overdue: it leaves out the bills that nobody has paid and that are not due yet. Here is the same sum without what the number says
+ * about today, held against the value of a field: a small model keeps the number as long as nobody writes the other way for it. Null: the number says nothing about today, or nobody can write it.
+ */
+export function sumWithoutToday(askable: Askable, number: AskableNumber | AskableAcross, asked: readonly AskableTable[], field: string): { without: string; query: string } | null {
+  const found = takenApart(askable, number, asked)
+  const key = found?.whom.key.length === 1 ? found.whom.key[0]! : undefined
+  if (found === null || found.isThem || key === undefined) return null
+  const { whom, from, joins, to, inside, outside, adds, paidIn } = found
+  const all = [...outside, ...inside]
+  const today = all.filter((one) => /\btoday\(\)/.test(one))
+  if (today.length === 0) return null
+  // "Overdue" changes dollars into euros. A sum of the rows cannot, and takes only the amounts in euros
+  const rest = [...all.filter((one) => !today.includes(one)), ...(paidIn !== null && /^[A-Z]{3}$/.test(number.unit ?? '') ? [`${paidIn} = '${number.unit}'`] : [])]
+  return {
+    without: today.join(' AND '),
+    query: `SELECT ${whom.name}.${key} FROM ${whom.name} JOIN ${from} ON ${to.join(' AND ')}${joins.map((one) => ` ${one}`).join('')}${rest.length === 0 ? '' : ` WHERE ${rest.join(' AND ')}`} GROUP BY ${whom.name}.${key} HAVING ${adds} > ${field}`,
+  }
+}
+
+function takenApart({ tables, links }: Askable, number: AskableNumber | AskableAcross, asked: readonly AskableTable[]): Taken | null {
   const [, how, of, field] = PLAIN.exec(number.written.formula) ?? []
   const parts = 'number' in number ? (number.number?.parts ?? null) : []
   const open = (wanted: string | null | undefined): AskableTable | undefined => tables.find(({ id, seen }) => id === wanted && seen !== null)
@@ -57,6 +88,7 @@ export function whomItCounts({ tables, links }: Askable, number: AskableNumber |
     joined.set(id, `JOIN ${table.name} ON ${link.mine.fields.map((one, at) => `${table.name}.${link.theirs.fields[at]!} = ${ROW}.${one}`).join(' AND ')}`)
     return true
   }
+  const ofRow = (word: string): string => (!word.includes('.') ? `${ROW}.${word}` : word.startsWith(`${rows.id}.`) ? `${ROW}${word.slice(rows.id.length)}` : word)
   const own = new Set(openColumns(rows))
   const columns = new Set(tables.flatMap((table) => openColumns(table).map((name) => `${table.id}.${name}`)))
   for (const one of all.map(inAQuestion)) {
@@ -66,7 +98,7 @@ export function whomItCounts({ tables, links }: Askable, number: AskableNumber |
     const about = new Set(named.map((word) => (word.includes('.') ? word.slice(0, word.indexOf('.')) : rows.id)))
     if (about.size === 1 && about.has(whom.id)) { outside.push(one.replaceAll(`${whom.id}.`, `${whom.name}.`)); continue }
     if (about.has(whom.id) || ![...about].every((id) => id === rows.id || beside(id))) return null
-    inside.push(one.replace(NAME, (word, at: number) => (!named.includes(word) || one[at + word.length] === '(' ? word : !word.includes('.') ? `${ROW}.${word}` : word.startsWith(`${rows.id}.`) ? `${ROW}${word.slice(rows.id.length)}` : word)))
+    inside.push(one.replace(NAME, (word, at: number) => (!named.includes(word) || one[at + word.length] === '(' ? word : ofRow(word))))
   }
   // an order without an invoice has no amount of one
   if (!isThem && of !== undefined && of !== rows.id && !beside(of)) return null
@@ -76,5 +108,9 @@ export function whomItCounts({ tables, links }: Askable, number: AskableNumber |
     inside.push(`during(${ROW}.${part.day.field}, 'last ${part.looksBack} to date')`)
   }
   const to = way.mine.fields.map((one, at) => `${ROW}.${one} = ${whom.name}.${way.theirs.fields[at]!}`)
-  return { whom, isThem, condition: [...outside, `EXISTS (SELECT 1 FROM ${[`${rows.name} ${ROW}`, ...joined.values()].join(' ')} WHERE ${[...to, ...inside].join(' AND ')})`].join(' AND ') }
+  const named = (name: string): string => ofRow(of === undefined ? name : `${of}.${name}`)
+  const adds = field === undefined ? 'count(*)' : `${how === 'count_different' ? 'count(DISTINCT ' : `${how}(`}${named(field)})`
+  const amount = field === undefined ? undefined : open(of ?? rows.id)?.fields[field]
+  const paidIn = amount && 'currency_field' in amount && amount.currency_field && !amount.currency_field.includes('.') ? named(amount.currency_field) : null
+  return { whom, isThem, from: `${rows.name} ${ROW}`, joins: [...joined.values()], to, inside, outside, adds, paidIn }
 }

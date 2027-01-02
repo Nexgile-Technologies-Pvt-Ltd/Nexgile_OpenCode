@@ -144,6 +144,7 @@ export {
   COLLAB_MESSAGE,
   backoffDelay,
   clearOfflineCopies,
+  clearOfflineCopiesOf,
   createCollabProvider,
   offlineDatabaseName,
   type CollabProvider,

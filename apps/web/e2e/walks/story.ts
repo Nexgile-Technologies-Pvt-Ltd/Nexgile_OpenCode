@@ -3,7 +3,7 @@
  * stack of a developer (outside-to-merge.nightly.e2e.ts) and in an installation for one customer in a closed network (installation/installation.walk.ts). A `Scene` is such a place.
  */
 import { randomBytes } from 'node:crypto'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type { CoworkThread } from '@nexgile/platform-client'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { commentAt } from '../support/previews.ts'
@@ -76,20 +76,27 @@ export const pullOf = async (shop: Scene, cue: string) => (await shop.github.pul
 const text = (shop: Scene, path: string, ref: string) => shop.github.readFile(shop.repository.fullName, path, ref)
 
 /** A person reads the pull request on its page, and merges it there. */
-async function mergeByHand({ page, slug, repository }: Scene, number: number, walk?: Walk): Promise<void> {
+export async function mergeByHand({ page, slug, repository }: Pick<Scene, 'page' | 'slug' | 'repository'>, number: number, walk?: Walk): Promise<void> {
   await expect(async () => {
     await page.goto(`/o/${slug}/agents/pull-requests/${repository.id}/${number}`)
     await expect(page.locator(`[data-one-pull-request="${number}"][data-ready]`)).toBeVisible({ timeout: 10_000 })
   }).toPass({ timeout: 90_000 })
   await walk?.picture('The pull request before a person merges it', page)
-  await page.locator('[data-merge]').click()
-  await page.locator('[data-merge-now]').click()
-  await expect(page.locator('[data-not-open]')).toHaveText(en('web.pullRequests.merge.done'), { timeout: 60_000 })
+  const [isNotOpen, mergeNow, news] = ['[data-not-open]', '[data-merge-now]', '[data-show-news]'].map(one => page.locator(one)) as [Locator, Locator, Locator]
+  await expect(async () => {
+    if (!(await isNotOpen.isVisible())) {
+      // A repair that the agent pushed meanwhile is not merged unseen: the page asks the person to look at it first
+      if (await news.isVisible()) await news.click({ timeout: 5_000 })
+      if (!(await mergeNow.isVisible())) await page.locator('[data-merge]').click({ timeout: 10_000 })
+      await mergeNow.click({ timeout: 10_000 })
+    }
+    await expect(isNotOpen).toHaveText(en('web.pullRequests.merge.done'), { timeout: 30_000 })
+  }).toPass({ timeout: 150_000 })
   await page.goto('about:blank')
 }
 
 /** What may happen before a step of the story: something dies there. */
-export const STOPS = ['the machine is there', 'the pull request', 'the review', 'the preview', 'the repairs', 'the merge'] as const
+export const STOPS = ['the machine is there', 'the pull request', 'the review', 'the preview', 'the comment is there', 'the repairs', 'the merge'] as const
 type Before = (step: (typeof STOPS)[number], cue: string) => Promise<void>
 
 /** One whole story through `door`. `name`: what is different in this round. */
@@ -143,6 +150,13 @@ export async function story(walk: Walk, shop: Scene, door: Door, { name, before 
     const card = await commentAt(colleague, pay, `Say ${ORDER} ${cue} here, please`)
     await walk.picture('A colleague writes what they see', colleague)
     await card.getByRole('button', { name: 'Send to the thread' }).click()
+    await before('the comment is there', cue)
+    // Whoever leaves before it is sent takes the words along: the platform can die in the next moment. When it did, the card says so, and has a button for the same words
+    const [sent, again] = [card.locator('form.sent'), card.getByRole('button', { name: en('web.preview.comment.again') })]
+    await expect(async () => {
+      if (await again.isVisible()) await again.click({ timeout: 5_000 })
+      await expect(sent).toBeVisible({ timeout: 10_000 })
+    }).toPass({ timeout: 200_000 })
     await colleague.goto('about:blank')
   })
 
@@ -190,7 +204,7 @@ export async function endsRight(shop: Scene, cue: string): Promise<void> {
 }
 
 /** What is still open of everything that was asked. */
-export async function left(shop: Scene): Promise<Left> {
+export async function left(shop: Pick<Scene, 'threads' | 'github' | 'repository' | 'refused'>): Promise<Left> {
   return {
     'threads at work': (await shop.threads()).filter(({ state }) => !['finished', 'stopped', 'failed'].includes(state)).map(({ title, state }) => `${title} ${state}`),
     'open pull requests': (await shop.github.pullRequests(shop.repository.fullName)).filter(({ state }) => state === 'open').map(({ title }) => title),

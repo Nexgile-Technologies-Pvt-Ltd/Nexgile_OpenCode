@@ -19,7 +19,6 @@ const IN = 'apps/platform-api/src/'
 const ELSEWHERE: Record<string, string> = {
   [`${IN}text-search/looked-for.ts`]: 'the one place that says how lists are searched',
   [`${IN}specs/search/names.ts`]: 'the search of Specs: it finds by whole words, by their forms and by an index, and shows where they stand',
-  [`${IN}company-map/store.ts`]: 'the company map keeps its words in a column of their own, in which 100,000 entries are found in time (#2424)',
   [`${IN}pull-requests/views.ts`]: 'code: what is looked for in the lines of a difference is what stands there, sign by sign',
   // a program looks for a name or a term in a text
   [`${IN}wiki/plan.ts`]: 'which files fit a page that the agent writes',

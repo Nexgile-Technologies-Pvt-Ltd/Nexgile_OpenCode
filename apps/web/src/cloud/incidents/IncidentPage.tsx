@@ -70,7 +70,7 @@ function WriteToThread({ client, orgId, incident, onChanged }: { client: Inciden
           className={`${FIELD} min-h-10 w-full resize-none px-3 py-2`} data-message="" />
         <button type="submit" disabled={busy || text.trim() === ''} aria-label={t('web.incidents.write.send')} title={t('web.incidents.write.send')} className="grid size-10 shrink-0 place-items-center rounded-md text-accent outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 pointer-coarse:size-11" data-send=""><Send aria-hidden="true" className="size-4" /></button>
       </div>
-      <p role="status" className="px-1 text-label-sm text-secondary" data-message-sent={isSent}>{isSent ? t('web.incidents.write.sent') : ''}</p>
+      <p role="status" data-press-result="" className="px-1 text-label-sm text-secondary" data-message-sent={isSent}>{isSent ? t('web.incidents.write.sent') : ''}</p>
       <Refused error={error} />
     </form>
   )

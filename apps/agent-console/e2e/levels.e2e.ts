@@ -97,7 +97,7 @@ test('what a person changes afterwards: how sure, how much may be lost, hard req
   // two of a hundred are lost, and one is allowed
   await expect(card(page)).toContainText('With the other model, it gave more than 1 percent fewer right answers.')
   await card(page).getByText('Hard requests, how much may be lost, and for which agents').click()
-  const lost = card(page).getByRole('spinbutton', { name: /^So many percent/ })
+  const lost = card(page).getByRole('textbox', { name: /^So many percent/ })
   await lost.fill('2')
   await lost.press('Enter')
   // the tests are there already, so they need not run again

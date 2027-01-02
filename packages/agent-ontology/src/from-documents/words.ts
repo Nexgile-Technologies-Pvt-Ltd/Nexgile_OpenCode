@@ -55,16 +55,20 @@ export const cutOf = (is: 'more' | 'at_least' | 'less' | 'at_most'): 'above' | '
 
 // ---------------------------------------------------------------- days
 
+/** English and German, then French, Spanish, Italian and Portuguese. */
 const MONTHS: readonly (readonly string[])[] = [
-  ['january', 'januar', 'jan', 'jänner'], ['february', 'februar', 'feb'], ['march', 'märz', 'mar', 'mär'], ['april', 'apr'], ['may', 'mai'], ['june', 'juni', 'jun'],
-  ['july', 'juli', 'jul'], ['august', 'aug'], ['september', 'sept', 'sep'], ['october', 'oktober', 'oct', 'okt'], ['november', 'nov'], ['december', 'dezember', 'dec', 'dez'],
+  ['january', 'januar', 'jan', 'jänner', 'janvier', 'enero', 'gennaio', 'janeiro'], ['february', 'februar', 'feb', 'février', 'febrero', 'febbraio', 'fevereiro'], ['march', 'märz', 'mar', 'mär', 'mars', 'marzo', 'março'],
+  ['april', 'apr', 'avril', 'abril', 'aprile'], ['may', 'mai', 'mayo', 'maggio', 'maio'], ['june', 'juni', 'jun', 'juin', 'junio', 'giugno', 'junho'],
+  ['july', 'juli', 'jul', 'juillet', 'julio', 'luglio', 'julho'], ['august', 'aug', 'août', 'agosto'], ['september', 'sept', 'sep', 'septembre', 'septiembre', 'settembre', 'setembro'],
+  ['october', 'oktober', 'oct', 'okt', 'octobre', 'octubre', 'ottobre', 'outubro'], ['november', 'nov', 'novembre', 'noviembre', 'novembro'], ['december', 'dezember', 'dec', 'dez', 'décembre', 'diciembre', 'dicembre', 'dezembro'],
 ]
 const MONTH = MONTHS.flat().sort((a, b) => b.length - a.length).join('|')
 const monthOf = (word: string): number => MONTHS.findIndex((names) => names.includes(word.toLowerCase())) + 1
 const DAYS = [
   { form: /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/gu, read: (m: RegExpExecArray) => [m[1]!, m[2]!, m[3]!] },
   { form: /(?<!\d)(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})(?!\d)/gu, read: (m: RegExpExecArray) => [m[3]!, m[2]!, m[1]!] },
-  { form: new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th|\\.)?\\s+(?:of\\s+)?(${MONTH})\\.?,?\\s+(\\d{4})(?!\\d)`, 'giu'), read: (m: RegExpExecArray) => [m[3]!, String(monthOf(m[2]!)), m[1]!] },
+  { form: /(?<!\d)(\d{4})\s?[年년]\s?(\d{1,2})\s?[月월]\s?(\d{1,2})\s?[日号일]/gu, read: (m: RegExpExecArray) => [m[1]!, m[2]!, m[3]!] },
+  { form: new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th|er|\\.|[º°])?\\s+(?:of\\s+|de\\s+)?(${MONTH})\\.?,?\\s+(?:de\\s+)?(\\d{4})(?!\\d)`, 'giu'), read: (m: RegExpExecArray) => [m[3]!, String(monthOf(m[2]!)), m[1]!] },
   { form: new RegExp(`(?<!\\p{L})(${MONTH})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})(?!\\d)`, 'giu'), read: (m: RegExpExecArray) => [m[3]!, String(monthOf(m[1]!)), m[2]!] },
 ]
 

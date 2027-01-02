@@ -59,7 +59,7 @@ Every task has limits from the beginning, also when nobody sets any. They stand 
 It begins when an alarm comes, reads the code, the logs and the numbers, and says what most likely broke and what to do now. It changes nothing in a running system. Many alarms at once are one incident with one report.
 
 1. Connect your monitoring to a project in Specs first, so that its alarms arrive there.
-2. Open **Alerts and incidents**, and press **Set it up**. Say which alarms, which repositories, which workspace, and where the logs are.
+2. Open **Cowork**, **Overviews**, **Alerts and incidents**, and press **Set it up**. Say which alarms, which repositories, which workspace, and where the logs are.
 3. Choose where it reports: a channel, or only the page.
 4. Leave the repair off in the beginning. When you allow it, the agent opens a pull request, and a person reads and merges it.
 

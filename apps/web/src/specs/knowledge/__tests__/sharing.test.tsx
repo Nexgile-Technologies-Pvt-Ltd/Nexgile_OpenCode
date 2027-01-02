@@ -73,13 +73,13 @@ describe('the projects to tick', () => {
   const archived: ProjectChoice = { id: id(4), key: 'OLD', name: 'Archive', archived: true }
 
   test('by name, with an archived one the source is still shared with, each once', () => {
-    const all = projectChoices(there, [{ ...there[0]!, archived: false }, archived], 'en')
+    const all = projectChoices(there, [{ ...there[0]!, archived: false }, archived])
     expect(all.map((p) => p.key)).toEqual(['OLD', 'BANK', 'ETE', 'SHOP'])
     expect(all.find((p) => p.key === 'OLD')?.archived).toBe(true)
   })
 
   test('are found by name or key, without case or accents', () => {
-    const all = projectChoices(there, [], 'en')
+    const all = projectChoices(there, [])
     expect(foundProjects(all, ' ete ').map((p) => p.key)).toEqual(['ETE'])
     expect(foundProjects(all, 'shop').map((p) => p.key)).toEqual(['SHOP'])
     expect(foundProjects(all, '  ')).toHaveLength(3)

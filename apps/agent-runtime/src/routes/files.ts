@@ -195,7 +195,7 @@ export const fileRoutes = [
     who: { kind: 'any_role', programKey: ['files', 'start'] },
     summary: 'The file itself, to be saved. It is as it was given, and its name says nothing about what is in it. `lookedBy` of files.get says whether somebody has looked for viruses.',
     params: FilePath,
-    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },
+    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name', type: 'application/octet-stream' },
     errors: ['conflict'],
     handle: async (ctx) => await fileAnswer(ctx.runtime, ctx.area, await fileOf(ctx, ctx.params.file)),
   }),

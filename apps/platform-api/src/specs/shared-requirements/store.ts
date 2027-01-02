@@ -17,6 +17,7 @@ import { viewableProjectCondition } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { asksOfShared } from './open.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const SHARED_REQUIREMENTS_FLAG = 'specs.shared_requirements'
 
@@ -251,7 +252,7 @@ export async function usesFor(tx: OrgTx, userId: string, sharedId: string, limit
       left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
       left join specs c on c.org_id = d.org_id and c.id = d.spec_id left join users u on u.id = w.different_by
     where (d.spec_id is null or c.deleted_at is null) and ${viewableProjectCondition(tx, who)}
-    order by ${asksOfShared(tx)} desc, lower(p.name), p.id, c.created_at, w.source_id limit ${limit}`
+    order by ${asksOfShared(tx)} desc, ${nameOrder(tx, tx.fragment`p.name`)}, p.id, c.created_at, w.source_id limit ${limit}`
 }
 
 // ── what a source says ──────────────────────────────────────────────────────
@@ -402,7 +403,7 @@ export async function availableFor(tx: OrgTx, userId: string, input: { projectId
       join spec_projects p on p.org_id = q.org_id and p.id = q.project_id and p.archived_at is null
       left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
     where q.org_id = ${tx.orgId} and q.withdrawn_at is null and q.project_id <> ${input.projectId} and ${viewableProjectCondition(tx, who)} and ${matches}
-    order by exists (select 1 from programme_projects g where g.org_id = q.org_id and g.programme_id = q.project_id and g.project_id = ${input.projectId}) desc, lower(p.name), p.id, q.created_at, q.id limit ${input.limit}`
+    order by exists (select 1 from programme_projects g where g.org_id = q.org_id and g.programme_id = q.project_id and g.project_id = ${input.projectId}) desc, ${nameOrder(tx, tx.fragment`p.name`)}, p.id, q.created_at, q.id limit ${input.limit}`
   return { items: rows.map(({ total: _, ...r }) => r), total: rows[0]?.total ?? 0 }
 }
 

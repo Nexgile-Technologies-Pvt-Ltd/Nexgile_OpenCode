@@ -79,13 +79,15 @@ export class ShortLists {
       return text === message.text ? message : { ...message, text }
     })
     const form = listFormAt(this.lists, 'knowledge')
-    const instructions = form === 'json' ? request.instructions : this.inInstructions(request.instructions, (source, entry) => {
+    const { instructions: given, shared } = request
+    // the entries of the package stand in what is the same for every question
+    const same = form === 'json' ? given.slice(0, shared) : this.inInstructions(given.slice(0, shared), (source, entry) => {
       const other = shortOfThis(entry, form)
       if (other) sent.push({ place: 'knowledge', source, setting: form, ...other.about })
       return other
     })
     this.known = now
-    return { request: { ...request, instructions, messages }, lists: sent }
+    return { request: { ...request, instructions: `${same}${shared === undefined ? '' : given.slice(shared)}`, ...(shared !== undefined && { shared: same.length }), messages }, lists: sent }
   }
 
   /** Each object and rule of the package stands behind a heading of its own. */

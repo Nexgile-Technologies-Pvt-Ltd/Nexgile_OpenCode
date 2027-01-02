@@ -15,13 +15,27 @@ test('each trouble has a title of its own in each language, and one that nobody 
 })
 
 test('each entry that the Runtime writes has a title here, so nobody reads a code', () => {
-  const root = resolve(import.meta.dir, '../../../../../packages/agent-runtime/src')
-  const sources = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('.ts') && !/__tests__|^(testing|telemetry)\W/.test(path)).map((path) => readFileSync(join(root, path), 'utf8')).filter((source) => /rouble/.test(source))
-  const named = new Map(sources.flatMap((source) => [...source.matchAll(/const ([A-Z_]+)(?:: \w+)? = '([a-z_]+\.[a-z_]+)'/g)].map(([, name, code]) => [name!, code!] as const)))
+  const sources = ['packages', 'apps'].map((folder) => resolve(import.meta.dir, `../../../../../${folder}/agent-runtime/src`)).flatMap((root) => readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('.ts') && !/__tests__|^(testing|telemetry)\W/.test(path)).map((path) => readFileSync(join(root, path), 'utf8')).filter((source) => /rouble/.test(source)))
+  const namesIn = (source: string) => [...source.matchAll(/const ([A-Z_]+)(?:: \w+)? = '([a-z_]+\.[a-z_]+)'/g)].map(([, name, code]) => [name!, code!] as const)
+  const named = new Map(sources.flatMap(namesIn))
   // `code: 'a.b'`, `code: NAME`, and one of two: `code: isIt ? NAME : OTHER`
   const written = new Set(sources.flatMap((source) => [...source.matchAll(/\bcode: ?(?:[^,}'?]+\? ?)?((?:(?:'[a-z_]+\.[a-z_]+'|[A-Z_]+\b)(?: : )?)+)/g)].flatMap(([, codes]) => codes!.split(' : ')).flatMap((code) => (code.startsWith("'") ? code.slice(1, -1) : (named.get(code) ?? [])))))
   expect(written.size).toBeGreaterThan(30)
-  expect([...written, 'outside.closed', 'outside.not_delivered'].filter((code) => !(TROUBLES as readonly string[]).includes(code))).toEqual([])
+  // and what stands there as long as it is so: `settleTroubles(tx, 'a.b', …)`, `settleTroubles(tx, NAME, …)`, with the name as this file has it
+  const settled = new Set(sources.flatMap((source) => {
+    const here = new Map([...named, ...namesIn(source)])
+    return [...source.matchAll(/\bsettleTroubles\(tx, (?:'([a-z_]+\.[a-z_]+)'|([A-Z_]+)\b)/g)].flatMap(([, code, name]) => code ?? here.get(name!) ?? [])
+  }))
+  expect(settled.size).toBeGreaterThan(15)
+  expect([...written, ...settled, 'outside.closed', 'outside.not_delivered'].filter((code) => !(TROUBLES as readonly string[]).includes(code))).toEqual([])
+})
+
+test('the guide says of each one when it goes away, or that it stays until somebody has seen it', () => {
+  const guide = readFileSync(resolve(import.meta.dir, '../../../../../docs/agents/problems.md'), 'utf8')
+  const rows = (from: string, to: string) => guide.slice(guide.indexOf(from), guide.indexOf(to)).split('\n').filter((line) => line.startsWith('| `'))
+  const codesIn = (lines: string[]) => lines.flatMap((line) => [...line.split(' | ')[0]!.matchAll(/`([a-z0-9_.]+)`/g)].map(([, code]) => code!))
+  const [goes, stays] = [codesIn(rows('## What goes away by itself', '## What stays')), codesIn(rows('## What stays', '## For developers'))]
+  expect([...goes, ...stays].toSorted()).toEqual([...TROUBLES].toSorted())
 })
 
 test('the page on which it is repaired is one of the Console', () => {
@@ -33,6 +47,8 @@ test('the page on which it is repaired is one of the Console', () => {
   expect([page('tries.asks', { run: 'run-1', trigger: 'a.b.c' }), page('tries.over', { run: 'run-1' })]).toEqual([['runs', 'run-1'], ['runs', 'run-1']])
   expect(page('model.not_allowed')).toEqual(['models'])
   expect([page('record.wrong'), page('mail.not_sent'), page('secret.unreadable')]).toEqual([null, null, null])
+  // whoever gets no email stands there with their address
+  expect(page('mail.not_reached', { person: 'ben' })).toEqual(['access'])
   // whatever is wrong with a connection, its own page is the place, also when only its new secret does not work
   for (const code of ['connection.refused', 'connection.secret_ends', 'connection.certificate_ends', 'connection.account', 'connection.day_used_up', 'worker.missing']) expect(page(code, { connection: 'crm' })).toEqual(['connections', 'all', 'crm'])
   expect(page('secret.new_refused', { secret: 'crm' })).toEqual(['connections', 'all', 'crm'])

@@ -197,6 +197,10 @@ yet, and what the document calls not relevant, with each reason. It keeps nobody
 For requirements it also names the [topics nobody spoke of](missing-topics.md) in the project's documents, once somebody
 checked for them, with the day of that check. That keeps nobody from approving either.
 
+The dialog names the headings of the document that **were never on your screen** since you opened the page, such as "31 of 40 headings have not been on your screen", and a press on one goes there. Whoever
+comes from a notice and presses Approve has often seen only the beginning of a long text. A heading counts once it stood on the screen for half a second. It keeps nobody from approving: you may have read the
+text on paper, or yesterday. Only this tab knows it. It is not stored and not sent, and nobody else is told. Somebody who approved an earlier text sees what changed since instead.
+
 ## History
 
 Every approval, withdrawal, reopen and send back is kept with who did it and when: approvals are never deleted. The name

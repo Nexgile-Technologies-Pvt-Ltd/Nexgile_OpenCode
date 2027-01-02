@@ -204,6 +204,48 @@ test('an agent is stopped and let go again, and Studio is not there', async () =
   await kill(program)
 })
 
+test('Ledgerly is down as it was planned: killed before this time begins and before it is over, the program keeps to both by itself, and a run that came in the meantime goes on', async () => {
+  const first = await start()
+  await activate(first, releases[0]!)
+  const from = new Date(Date.now() + 1_500)
+  const to = new Date(from.getTime() + 25_000)
+  const reason = 'A new version of Ledgerly is installed'
+  const planned = await call(first, operator, 'POST', `${AREA}/planned-pauses`, { covers: 'connection', id: 'ledgerly', reason, once: { from, to } })
+  expect([planned.status, planned.body.error, planned.body.covered]).toEqual([201, undefined, true])
+  await kill(first)
+
+  // it was not there when the time began
+  await Bun.sleep(Math.max(0, from.getTime() - Date.now()))
+  const second = await start()
+  const held = async (program: Running): Promise<any[]> => (await call(program, operator, 'GET', `${AREA}/stops`)).body.stops
+  await until('the pause has begun', async () => (await held(second)).length > 0)
+  expect(await held(second)).toMatchObject([{ covers: 'connection', id: 'ledgerly', form: 'pause', reason, until: to.toISOString(), plan: planned.body.plan.planId, by: operator.id, byName: 'Olga' }])
+  let runId = ''
+  const meanwhile = await reachedBy(async () => {
+    runId = await startRun(second, 'letter-4', 1)
+    // the agent wants to look at the invoices. It waits for the end of this time, so nothing is refused
+    expect((await comesTo(second, runId, 'paused')).waitsFor).toMatchObject([{ about: 'stop', name: 'ledgerly', key: 'connection', until: to.toISOString() }])
+  })
+  expect(meanwhile).toEqual(['model'])
+  await kill(second)
+
+  // and it was not there when the time was over
+  await Bun.sleep(Math.max(0, to.getTime() - Date.now()))
+  const then = await reachedBy(async () => {
+    const third = await start()
+    expect((await comesTo(third, runId, 'waiting')).waitsFor).toMatchObject([{ about: 'approval', role: 'finance-lead' }])
+    expect(await held(third)).toEqual([])
+    const { events } = (await call(third, auditor, 'GET', `${AREA}/runs/${runId}/events`)).body
+    expect(events.filter(({ event }: any) => ['run.stopped', 'run.continued', 'action.refused'].includes(event.type)).map(({ event }: any) => event)).toMatchObject([
+      { type: 'run.stopped', form: 'pause', person: operator.id, reason, until: to.toISOString(), planned: true }, { type: 'run.continued', person: 'system' },
+    ])
+    expect((await call(third, operator, 'GET', `${AREA}/planned-pauses`)).body.plans).toEqual([])
+    await kill(third)
+  })
+  // the question that the model had answered is not asked again, and nobody came to Ledgerly before its time was over
+  expect(then).toEqual(['GET /ledgerly/invoices', 'model', 'GET /ledgerly/invoices/inv-1'])
+})
+
 test('killed at any place while 50 runs work: what people find of them is what their records say, and nothing counts twice or is lost', async () => {
   let program = await start()
   await activate(program, releases[0]!)

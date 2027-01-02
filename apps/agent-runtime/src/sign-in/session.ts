@@ -73,7 +73,7 @@ export async function sessionCaller(runtime: Runtime, request: Request): Promise
       const signIn = await findSignIn(tx, sha256(token), now, since)
       if (!signIn) return null
       const areas = new Map<string, Set<string>>()
-      for (const { area, role } of await rolesInAreas(tx, signIn.personId)) areas.set(area, (areas.get(area) ?? new Set()).add(role))
+      for (const { area, role } of await rolesInAreas(tx, signIn.personId, now)) areas.set(area, (areas.get(area) ?? new Set()).add(role))
       const { id, name, email } = signIn.person
       return { caller: { kind: 'person', id, name, email, groups: signIn.groups, signInId: signIn.id, signedInAt: signIn.startedAt, areas }, checkedAt: signIn.checkedAt, lastSeenAt: signIn.lastSeenAt, canBeAsked: signIn.refreshToken !== null }
     }, 'session')

@@ -303,6 +303,8 @@ export const UpdateRuleChangeBody = z
     reason: Reason.nullable().optional(),
     /** Accept the agent's proposal. */
     status: z.literal('active').optional(),
+    /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    was: z.strictObject({ action: RuleChangeActionSchema.optional(), reason: z.string().max(FEATURE_RULE_LIMITS.reasonChars * 4).nullable().optional() }).optional(),
   })
   .refine((b) => b.action !== undefined || b.reason !== undefined || b.status !== undefined, { message: 'give at least one of action, reason and status' })
 

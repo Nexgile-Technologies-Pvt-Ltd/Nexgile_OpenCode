@@ -58,6 +58,7 @@ import { NewCodeSection } from './NewCodeSection'
 import { NewDesignDocDialog } from './NewDesignDocDialog'
 import { listsIntegrations, loadRegistry, useDesignRegistry, useRegistryProblem } from './registry-store'
 import { UsedBy } from './UsedBy'
+import { compareNames } from '../by-name'
 
 type ListState = { status: 'loading' } | { status: 'ready'; items: DesignDocumentSummary[]; missingHere: MissingHere | null } | { status: 'error'; error: unknown }
 
@@ -77,7 +78,7 @@ export function categoryGroups(items: readonly DesignDocumentSummary[]): Array<{
     group.docs.push(d)
     groups.set(id, group)
   }
-  return [...groups.values()].sort((a, b) => (a.id === null ? 1 : b.id === null ? -1 : (a.name ?? '').localeCompare(b.name ?? '')))
+  return [...groups.values()].sort((a, b) => (a.id === null ? 1 : b.id === null ? -1 : compareNames(a.name, b.name)))
 }
 
 export function DesignLists({ orgSlug, projectKey, orgId, items, client }: { orgSlug: string; projectKey: string; orgId: string; items: DesignDocumentSummary[]; client: Pick<SpecsClient, 'call'> }) {

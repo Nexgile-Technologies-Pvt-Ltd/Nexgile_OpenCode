@@ -67,7 +67,7 @@ describe('a question about tables', () => {
     const of = (region: string) => cents(world.rows.order.filter((row) => row.region === region && row.state !== 'cancelled'))
     expect(view).toMatchObject({
       values: 'shown', question: { query },
-      data: { columns: [{ title: 'Region', kind: 'text' }, { title: 'Turnover', kind: 'number', unit: 'EUR' }], rows: [['AT', of('AT')], ['DE', of('DE')]], facts: ['Region: AT is Austria, DE is Germany.', expect.stringMatching(/^Turnover of all 2 lines together: [\d.]+ EUR\.$/)] },
+      data: { columns: [{ title: 'Region', kind: 'text' }, { title: 'Turnover', kind: 'number', unit: 'EUR' }], rows: [['AT', of('AT')], ['DE', of('DE')]], facts: ['The query chooses no time: "Turnover" counts all days that there are, and not one year, quarter or month.', 'Region: AT is Austria, DE is Germany.', expect.stringMatching(/^Turnover of all 2 lines together: [\d.]+ EUR\.$/)] },
       query: {
         system: 'postgresql', tables: [{ id: 'order', title: 'Orders' }], numbers: [{ id: 'turnover', title: 'Turnover', about: 'What customers pay for their orders, without tax. An order that was cancelled does not count.', formula: 'sum(net_amount)', where: 'state != "cancelled"' }], notes: [], person: { id: lena.who.id, name: 'Lena' }, today: '2027-06-01',
         ms: expect.any(Number), readBytes: expect.any(Number), statedBytes: expect.any(Number), most: { rows: 1000, bytes: 500_000_000 },

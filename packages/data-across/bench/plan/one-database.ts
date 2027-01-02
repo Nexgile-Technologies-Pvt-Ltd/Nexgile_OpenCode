@@ -5,7 +5,7 @@
 import { type AskableTable, type CheckedQuestion, type CheckedTable, type CommonKey, everyTableOf, type MatchOfMap, type PairedBy, saysWhichRow } from '@nexgile/agent-spec/asked'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
 import type { Columns } from '@nexgile/agent-spec/meanings'
-import type { Part, Row, Together } from '../../src/join/index.ts'
+import { type Part, putTogether, type Row, type Together, type TogetherAnswer } from '../../src/join/index.ts'
 
 const at = (table: string, field: string, fields: Columns): number => { const place = Object.keys(fields).indexOf(field); if (place < 0) throw new Error(`${table} has no ${field}.`); return place }
 type Same = (value: string | null, word: string) => boolean
@@ -194,4 +194,13 @@ export function inOneDatabase(questions: readonly CheckedQuestion[], tables: rea
     }
   })
   return { parts, asks, asker: { id: 'u-1', email: 'mia@acme.test' } }
+}
+/** Each question on its own where all of them together have none: null for one with a number of more digits than can be kept exactly. */
+export async function answersOfOne(questions: readonly CheckedQuestion[], ...of: [readonly AskableTable[], Readonly<Record<string, readonly Row[]>>, string, (readonly string[])?, PairsOfMatches?]): Promise<Array<TogetherAnswer | null>> {
+  const right = await putTogether(inOneDatabase(questions, ...of))
+  if (right.ok) return [...right.answers]
+  if (!right.message.includes('more digits than can be kept exactly')) throw new Error(right.message)
+  if (questions.length === 1) return [null]
+  const half = Math.ceil(questions.length / 2)
+  return [...(await answersOfOne(questions.slice(0, half), ...of)), ...(await answersOfOne(questions.slice(half), ...of))]
 }

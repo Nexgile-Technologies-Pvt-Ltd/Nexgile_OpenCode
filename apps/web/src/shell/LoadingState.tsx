@@ -38,3 +38,8 @@ export function LoadingStatus({ children, ...props }: HTMLAttributes<HTMLParagra
 export function WaitsBeside() {
   return <span aria-hidden="true" className="absolute size-0" data-answer-waits="beside" />
 }
+
+/** In the place of a button whose code is on its way. With it the line may get a second row, so what stands below the line waits as well as what stands after it. */
+export function ButtonWaits() {
+  return <><WaitsBeside /><span aria-hidden="true" className="absolute size-0" data-answer-waits="" /></>
+}

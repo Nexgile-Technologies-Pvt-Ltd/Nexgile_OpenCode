@@ -70,6 +70,7 @@ describe('a column is gone', () => {
       // the rules are the same for everybody, with an example of their own
       const { rules: _, ...closed } = (await told({ words: 'What is our turnover by region?' }))!
       expect(JSON.stringify(closed)).not.toMatch(/invoice|turnover|amount|ERP/i)
+      expect([...closed.formulas!]).toEqual([])
       expect(await no(TURNOVER_OF_OPEN)).toStartWith('There is no table "invoice".')
       expect(JSON.stringify(await notes(w.crm.id))).not.toMatch(/turnover|amount|Umsatz/i)
     } finally {
@@ -93,7 +94,11 @@ describe('a column is gone', () => {
     expect(await no('select sum(amount) as n from invoice')).toContain(GONE)
     await w.map(w.admin, 'POST', `/source-changes/${source.source}`, { mark: source.mark, answers: [{ id: source.changes[0].id, is: 'again' }] })
     expect((await w.ask(TURNOVER_OF_OPEN)).answer?.rows).toEqual([[openTurnover()]])
-    expect((await told({ words: 'turnover' }))!.away).toEqual([])
+    const back = (await told({ words: 'turnover' }))!
+    expect(back.away).toEqual([])
+    // for a program that holds an answer against its question, also of a number that nobody was told about
+    expect([...back.formulas!]).toEqual([['turnover', 'sum(amount)']])
+    expect([...(await told({ names: ['complaint'] }))!.formulas!]).toEqual([['turnover', 'sum(amount)']])
     expect((await notes(w.erp.id)).filter(({ stopped }) => stopped !== undefined)).toEqual([])
   }, 60_000)
 })

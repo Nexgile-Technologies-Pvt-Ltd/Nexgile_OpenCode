@@ -132,6 +132,8 @@ export const UpdateContractBody = z
     name: ContractName.optional(),
     /** The API file to compare with; null for none. */
     repository: ContractRepositoryFile.nullable().optional(),
+    /** What the person saw of it. When somebody else wrote something else since, nothing changes: 409 `conflict`, reason `changed_meanwhile`, and what stands there `now`. */
+    was: z.strictObject({ name: z.string().max(400).optional(), repository: z.strictObject({ repositoryId: Id, path: z.string().max(4_000) }).nullable().optional() }).optional(),
   })
   .refine((body) => body.name !== undefined || body.repository !== undefined, { message: 'name or repository is required' })
 export type UpdateContractBody = z.input<typeof UpdateContractBody>

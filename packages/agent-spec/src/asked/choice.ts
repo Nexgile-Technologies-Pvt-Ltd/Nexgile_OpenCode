@@ -6,7 +6,7 @@ import type { Expr, Spot } from '../expr/tree.ts'
 import type { Askable } from './askable.ts'
 import type { CheckedChoice, CheckedTable } from './check.ts'
 import { partsOfAnd, textsIn } from './outside.ts'
-import type { AskedExpr, AskedJoin } from './parse.ts'
+import { AS_THEY_STAND, type AskedExpr, type AskedJoin } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { both, compare, not, type PeriodUsed, Rows } from './rows.ts'
 import { type JoinedBy, partnerOf, refTo, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
@@ -41,6 +41,7 @@ function whenOf(used: UsedTable, { field, equals }: { field: string; equals: str
 /** The choices of one query. Each table in them has a name of its own, behind those of the query outside. */
 export class Choices {
   readonly periods: PeriodUsed[] = []
+  readonly words = new Set<string>()
   private readonly scopes: Scope[] = []
   private readonly by: JoinedBy[] = []
   private readonly outside: Scope
@@ -87,7 +88,13 @@ export class Choices {
         if (left.isInner !== right.isInner) { pairs.push(left.isInner ? [left.column, right.column] : [right.column, left.column]); continue }
       }
       const outside = namesIn(part).find((one) => isAround(one) || (!inner.has(one.table, one.name) && this.outside.has(one.table, one.name)))
-      if (outside) fail('not_allowed', `Inside of EXISTS and IN the two are brought together by "=" along a link of the map, and every other condition is about the tables inside. Put the one with "${outside.table === null ? '' : `${outside.table}.`}${outside.name}" outside.`, outside)
+      // "within 14 days after the parcel had left": no side of it can go outside
+      const inside = outside === undefined ? undefined : namesIn(part).find((one) => !isAround(one) && inner.has(one.table, one.name))
+      if (outside && inside) {
+        const { called, table } = inner.column(inside.table, inside.name, inside).used
+        fail('not_allowed', `This condition is about a row outside and one inside of EXISTS, and there the two are only brought together by "=" along a link of the map. Leave EXISTS out: JOIN ${table.name}${called === table.name ? '' : ` ${called}`} ON this link, and put the condition into WHERE of the query itself. When a row has several of ${table.name}, count(DISTINCT …) counts it once.${alike(part)}`, outside)
+      }
+      if (outside) fail('not_allowed', `Inside of EXISTS and IN the two are brought together by "=" along a link of the map, and every other condition is about the tables inside. Put the one with "${outside.table === null ? '' : `${outside.table}.`}${outside.name}" outside.${alike(part)}`, outside)
       conditions.push(rows.condition(part))
     }
     if (of !== null) {
@@ -100,12 +107,15 @@ export class Choices {
     const by = this.outside.link(own, pairs, spot)
     this.by.push(by)
     this.periods.push(...rows.periods)
+    for (const word of rows.words) this.words.add(word)
     const on = onOf(this.outside.askable, own, by, [], spot)
     const tables = rooted([{ as: inner.used[0]!.as, id: inner.used[0]!.table.id, isOptional: false, on: null }, ...others], own.as, conditions)
     return { isNot, tables: [{ ...tables[0]!, on }, ...tables.slice(1)], where: both(conditions) }
   }
 }
 
+/** `p.code = right(c.code, 4)`: the two are the same one, and somebody makes them alike by hand. */
+const alike = (part: AskedExpr): string => (part.kind === 'compare' && part.op === '=' && [part.left, part.right].some(({ kind }) => kind === 'call') ? ` ${AS_THEY_STAND}` : '')
 type NamedColumn = Extract<AskedExpr, { kind: 'name' }>
 export type Choice = Extract<AskedExpr, { kind: 'rows' }> & { isNot: boolean }
 /** `EXISTS (…)`, `NOT EXISTS (…)`, `a IN (SELECT …)` and `a NOT IN (SELECT …)`. */

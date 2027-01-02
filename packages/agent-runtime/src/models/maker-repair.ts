@@ -4,6 +4,7 @@
  * https://docs.together.ai/docs/error-codes, https://openrouter.ai/docs/api/reference/errors-and-debugging and https://docs.grok.com/developers/debugging
  */
 import { type MakerId, makerOf } from '@nexgile/agent-spec/model-makers'
+import { MORE_THAN_A_MINUTE } from './failures.ts'
 import type { Repair, RepairOf } from './repair.ts'
 
 const NO_MONEY = /payment_required|insufficient[_ ](balance|credits|funds|quota)|(exceeded|depleted) your (monthly|current) (included )?credits|used all available credits|credits are depleted|spend(ing)? (cut-?off|limit)/i
@@ -26,11 +27,11 @@ export function makerRepair(name: string, maker: MakerId, model: string): Repair
     }
     const [, most] = MOST_OUTPUT.exec(said) ?? []
     if (status === 400 && most !== undefined) return { code: 'bad_request', message: `${place[0]!.toUpperCase()}${place.slice(1)} writes ${most} tokens at most, and it is asked for more: write "maxOutputTokens: ${most}" beside it.` }
+    // no wait helps: the request alone is more than a minute has
+    if ((status === 413 && /tokens per minute|\bTPM\b/i.test(said)) || (status === 429 && MORE_THAN_A_MINUTE.test(said))) return { code: 'too_long', message: `The text is longer than what the account at ${its} may send to ${place} in one minute: a higher limit there helps, or a shorter text.` }
     switch (maker) {
       case 'groq':
         if (status === 498) return { code: 'server_error', message: `${its} has no room for ${place} now.` }
-        // no wait helps: the request alone is more than a minute has
-        if (status === 413 && /tokens per minute|\bTPM\b/i.test(said)) return { code: 'too_long', message: `The text is longer than what the account at ${its} may send to ${place} in one minute: a higher limit there helps, or a shorter text.` }
         return null
       case 'cohere':
         return status === 498 ? { code: 'filtered', message: `${its} does not take a word that stands in the text for ${place}.` } : null

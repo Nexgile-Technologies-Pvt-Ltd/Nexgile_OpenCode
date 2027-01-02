@@ -8,10 +8,11 @@ import type { StudioAsked, StudioMapPoint, StudioMapSource } from '@nexgile/plat
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDate, formatDateTime, formatPercent } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useLate } from '../../shell/late-code'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useKeptOpen } from '../kept-place'
-import { changeLines, withSide } from './entry-changes'
+import { changeWords, hasChanges, variantCode } from './change-words'
 import { entryName, ownerWords, sourceWords } from './entry-name'
 import { approveWords, checkWords, fieldLabel, placeInText, rowsOf, valueWords, withOwnerName, type EntryRow } from './entry-words'
 import { EntryHistory, type EntryHistoryProps } from './EntryHistory'
@@ -20,9 +21,9 @@ import { SourceNames, useMapText } from './map-text'
 import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
 import { canApprove, waits } from './map-store'
 import { keyText } from './place'
+import { usePointWords } from './point-code'
 import { NumberCard, TableCards } from './questions/AskedCards'
 import { isAsked } from './questions/asked-words'
-import { VariantTable } from './VariantTable'
 import './rule-pair.css'
 
 /** More lines than this in one field are folded in, so that an object with 60 fields does not hide what comes behind them. */
@@ -108,14 +109,15 @@ export function Origin({ source, papers }: { source: StudioMapSource; papers?: P
 /** What nobody knows yet stands out, because the agent does not guess it. `onAnswer`: where the person can write the answer, at the field that it is about. */
 export function Points({ points, entry, onAnswer }: { points: readonly StudioMapPoint[]; entry: Pick<MapEntry, 'kind'>; onAnswer?: (field: string | null) => void }) {
   const t = useMapText()
+  const inWords = usePointWords()
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-2">
       {points.map(({ kind, field, text, value, reason, risk }, index) => (
         <li key={index} className="rule-point" data-risk={risk} data-entry-point={kind}>
           <p className={LABEL}>{[t(`studio.map.point.${kind}`), field && fieldLabel(t, entry.kind, field.split('.')[0]!)].filter(Boolean).join(', ')}</p>
-          <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(text)}</p>
+          <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(inWords(text))}</p>
           {value !== undefined && <p dir="auto" className="wrap-anywhere">{t('studio.map.point.value', { value: valueWords(t, value) })}</p>}
-          {reason && <p dir="auto" className="whitespace-pre-line text-secondary wrap-anywhere">{t('studio.map.point.reason', { reason: written(reason) })}</p>}
+          {reason && <p dir="auto" className="whitespace-pre-line text-secondary wrap-anywhere">{t('studio.map.point.reason', { reason: written(inWords(reason)) })}</p>}
           {onAnswer && kind === 'guess' && <p data-guess-right="">{t('studio.map.point.guessRight')}</p>}
           {onAnswer && kind !== 'warning' && <SecondaryButton onClick={() => onAnswer(field ?? null)} className="mt-2" data-answer-point={field ?? ''}>{t(kind === 'question' ? 'studio.map.point.answer' : 'studio.map.point.correct')}</SecondaryButton>}
         </li>
@@ -127,7 +129,8 @@ export function Points({ points, entry, onAnswer }: { points: readonly StudioMap
 /** What somebody else did with it while this person had it open, and why their own decision did not go through. */
 export function News({ entry, was, refused, onSeen }: { entry: MapEntry; was: MapEntry | null; refused: unknown; onSeen(): void }) {
   const t = useMapText()
-  const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content, entry.rule) : null), [t, was, entry])
+  const words = useLate(changeWords, was !== null)
+  const sinceSeen = useMemo(() => (was && words ? words.changeLines(t, entry.kind, was.content, entry.content, entry.rule) : null), [t, was, entry, words])
   if (!was && refused === null) return null
   return (
     <div className="flex min-w-0 flex-col gap-3" data-entry-news={was ? 'changed' : 'refused'}>
@@ -229,9 +232,12 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
 /** The reference is its heading, which gets the focus when the entry opens. */
 export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, card, from, givenFrom, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, isWriting = false, sayProblem, children }, heading) {
   const t = useMapText()
+  const inWords = usePointWords()
   const id = useId()
-  const sinceApproval = useMemo(() => (entry.approved && entry.approved.changes.length > 0 ? changeLines(t, entry.kind, withSide(entry.content, entry.approved.changes, 'before'), entry.content, entry.rule) : null), [t, entry])
-  const proposals = useMemo(() => entry.proposals.map((one) => ({ ...one, lines: changeLines(t, entry.kind, entry.content, withSide(entry.content, one.changes, 'after'), entry.rule) })), [t, entry])
+  const words = useLate(changeWords, hasChanges(entry))
+  const variant = useLate(variantCode, entry.kind === 'variant')
+  const sinceApproval = useMemo(() => (words && entry.approved && entry.approved.changes.length > 0 ? words.changeLines(t, entry.kind, words.withSide(entry.content, entry.approved.changes, 'before'), entry.content, entry.rule) : null), [t, entry, words])
+  const proposals = useMemo(() => entry.proposals.map((one) => ({ ...one, lines: words?.changeLines(t, entry.kind, entry.content, words.withSide(entry.content, one.changes, 'after'), entry.rule) ?? [] })), [t, entry, words])
   const isOnlyUnsaid = (entry.state === 'draft' || entry.state === 'tested') && entry.approved?.changes.length === 0
   const name = entryName(entry)
   const checks = (
@@ -286,7 +292,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
           <div>
             {entry.open.length > 0 && <div data-entry-part="open"><Points points={entry.open} entry={entry} {...(onAnswer && { onAnswer })} /></div>}
             <Says entry={entry} />
-            {entry.kind === 'variant' && <VariantTable entry={entry} />}
+            {entry.kind === 'variant' && variant && <variant.VariantTable entry={entry} />}
             {tableHref && <p><ShellLink href={tableHref} className={LINK} data-entry-table="">{t('studio.map.openTable')}</ShellLink></p>}
           </div>
         </section>
@@ -357,7 +363,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
 
         <News entry={entry} was={was} refused={refused} onSeen={onSeen} />
 
-        {entry.outdated && <Notice tone="info">{entry.outdated.reason === '' ? t('studio.map.outdatedSince', { time: formatDate(entry.outdated.at) }) : t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: entry.outdated.reason })}</Notice>}
+        {entry.outdated && <Notice tone="info">{entry.outdated.reason === '' ? t('studio.map.outdatedSince', { time: formatDate(entry.outdated.at) }) : t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: inWords(entry.outdated.reason) })}</Notice>}
         {entry.approvalNotKnown && <Notice tone="info">{t('studio.map.approvalNotKnown')}</Notice>}
         {isOnlyUnsaid && <Notice tone="info">{t('studio.map.approvalNotInFile')}</Notice>}
         {entry.approvals.needed > 1 && entry.approvals.given.length > 0 && entry.state !== 'approved' && (

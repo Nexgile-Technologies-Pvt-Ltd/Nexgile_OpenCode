@@ -50,6 +50,17 @@ export function bothSides(chosen: PartnersFound, { partners: { counts, extra, by
   return [{ ...chosen, level: 'below' }, ...(missing === 0 ? [] : [{ ...one, rows, without: missing, keys, share: (100 * missing) / rows, level }])]
 }
 
+/** That none of so few has a partner says nothing. */
+const FEW = 20
+/**
+ * The same, where whoever asks may not see all that would have to be counted from the other side. Nobody can say then what is missing, as of any other rows that lead to such a source, and the number
+ * stays: that a third of their customers never wrote to Support is no mistake. Where not one of many has a partner, the two do not find each other, and there is no number.
+ */
+export function unseen(chosen: PartnersFound, { partners: { counts: _counts, extra: _extra, by: _by, notCounted: _, ...one } }: Pick<InPlaceOf, 'partners'>): PartnersFound[] {
+  if (chosen.notCounted !== undefined || (chosen.without === chosen.rows && chosen.rows > FEW)) return [chosen]
+  return [{ ...chosen, level: 'beside' }, { ...one, notCounted: 'rights' }]
+}
+
 /** `also`: the answers of `plan.also`. `isGone`: whether a part that was asked for this alone has given nothing. `seesAll`: whether whoever asks sees all rows behind a part. */
 export function partnersFound({ partners = [], last }: Plan, also: ReadonlyArray<TogetherAnswer | null>, { isGone, seesAll }: { isGone(part: string): boolean; seesAll(part: string): boolean }): PartnersFound[] {
   return partners.map(({ counts, extra, by, notCounted, ...one }): PartnersFound => {

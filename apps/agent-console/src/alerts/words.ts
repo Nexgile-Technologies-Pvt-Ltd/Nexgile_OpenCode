@@ -64,7 +64,7 @@ export const ruleOf = ({ rule }: { rule: Record<string, unknown> }): Rule => rul
 /** Here the time says it all, so there is always one. */
 export const TIMED: ReadonlySet<Kind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
 /** Here there is none: it is told at once, or at the hour of the day. */
-export const UNTIMED: ReadonlySet<Kind> = new Set(['ends_soon', 'finding', 'rule_found'])
+export const UNTIMED: ReadonlySet<Kind> = new Set(['ends_soon', 'finding', 'rule_found', 'model_changed'])
 
 const UNITS = [['day', 86_400], ['hour', 3600], ['minute', 60], ['second', 1]] as const
 /** `10 minutes`, `1 day 2 hours`: the two largest parts, and of two days no minutes. */
@@ -126,6 +126,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'rule_found': return when.rule === undefined ? t(`alerts.when.rule_found.${when.from!}`) : t('alerts.when.rule_found.one', { rule: quoted(texts, nameOfAny(texts, when.rule)) })
     case 'connection_away': return when.connection === undefined ? t('alerts.when.connection_away') : t('alerts.when.connection_away.one', { connection: visible(when.connection) })
     case 'model_away': return t('alerts.when.model_away')
+    case 'model_changed': return t('alerts.when.model_changed')
     case 'approval_waits': return when.role === undefined ? t('alerts.when.approval_waits') : t('alerts.when.approval_waits.one', { role: roleTitle(texts, when.role) })
     case 'schedule_late': return t('alerts.when.schedule_late')
     case 'queue_long': return t('alerts.when.queue_long', { count: when.runs! })
@@ -229,6 +230,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       return of === null ? said : t('alerts.found.finding.of', { whose: of, said })
     }
     case 'model_away': return t(`alerts.found.model.${MODEL_SAYS.find((one) => one === found.reason) ?? 'away'}`, { model: text('model') })
+    case 'model_changed': return t('alerts.found.model_changed', { model: text('model'), version: text('version') })
     case 'connection_away': return t(found.refused === true ? 'alerts.found.connection_refused' : 'alerts.when.connection_away.one', { connection: text('connection') })
     case 'approval_waits': return t('alerts.found.approval_waits', { count: number('waiting'), role: roleTitle(texts, about.role ?? '') })
     case 'schedule_late': return t('alerts.found.schedule_late', { schedule: typeof found.title === 'string' ? visible(found.title) : text('schedule') })
@@ -286,6 +288,7 @@ export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<To
       ]
     }
     case 'rule_found': return [{ name: 'alerts.fact.followed', text: t(FOLLOWED[(Object.keys(FOLLOWED) as Array<keyof typeof FOLLOWED>).find((one) => one === found.follows) ?? 'note']) }, { name: 'alerts.fact.last', text: moment('last') }]
+    case 'model_changed': return [{ name: 'alerts.fact.before', text: visible(String(found.before)) }]
     case 'approval_waits': return [{ name: 'alerts.fact.oldest', text: moment('oldest') }]
     case 'schedule_late': return [{ name: 'alerts.fact.due', text: moment('due') }]
     case 'tries_over': return [
@@ -372,6 +375,7 @@ export function placeOf({ about, asked, found }: Pick<Told, 'about' | 'asked' | 
     case 'schedule_late': return { parts: ['starts', 'clock'], text: 'alerts.to.starts' }
     case 'calls_wrong': return { parts: ['starts', 'clock'], ...(known && about.schedule && { query: new URLSearchParams({ open: about.schedule }).toString() }), text: 'alerts.to.starts' }
     case 'tries_over': return known && about.run ? { parts: ['runs', about.run], text: 'alerts.to.run' } : { parts: ['runs'], query: 'state=failed', text: 'alerts.to.runs.failed' }
+    case 'model_changed': return { parts: ['models'], text: 'alerts.to.models' }
     // it stands there with what the vendor has said, and with the way to the page "Models"
     case 'model_away':
     case 'ends_soon': return { parts: ['problems'], text: 'alerts.to.problems' }

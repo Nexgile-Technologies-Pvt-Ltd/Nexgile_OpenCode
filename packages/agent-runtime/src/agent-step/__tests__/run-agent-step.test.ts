@@ -74,6 +74,7 @@ describe('a step that works', () => {
         agentId: 'refund-agent',
         forPerson: 'person-7',
         observationIds: ['seen-before'],
+        waitsForPause: null,
       },
       {
         scope: stepRequest().scope,
@@ -84,6 +85,7 @@ describe('a step that works', () => {
         forPerson: 'person-7',
         observationIds: ['seen-before', 'seen-R-1'],
         waitsUntil: null,
+        waitsForPause: null,
       },
     ])
   })
@@ -1167,6 +1169,18 @@ describe('a system that takes no more calls for now, or does not answer', () => 
     expect(told).toMatchObject({ isError: true, text: expect.stringMatching(/^Failed \(day_used_up\)\. Nothing happened\./) })
   })
 
+  test('what somebody has open over there is waited for until they close it, and after a day the model hears it', async () => {
+    const { took, asked, sleeps, ...rest } = await heard('book-refund', 100, undefined, 'in_use')
+    expect(rest).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2, toolCalls: 1 } }, told: { isError: false } })
+    expect(asked).toBe(101)
+    // each minute in the first hour, and then a few times an hour: each try is a saved step
+    expect(Math.max(...sleeps.slice(0, 60))).toBeWithin(30_000, 60_001)
+    for (const pause of sleeps.slice(60)) expect(pause).toBeWithin(150_000, 300_001)
+    const { took: all, told } = await heard('book-refund', Infinity, undefined, 'in_use')
+    expect(all).toBeWithin(24 * 3_600_000, 24.1 * 3_600_000)
+    expect(told).toMatchObject({ isError: true, text: expect.stringMatching(/^Failed \(in_use\)\. Nothing happened\..*Do not change it in another way or in another place\./s) })
+  })
+
   test.each(['system_away', 'not_reachable', 'connection_lost', 'no_answer'])('%s: a system that is started again is back in a few minutes. After five the model hears it', async (code) => {
     expect(await heard('get-invoice', 5, undefined, code)).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2 } }, asked: 6, told: { isError: false } })
     const { took, told } = await heard('get-invoice', Infinity, undefined, code)
@@ -1181,6 +1195,10 @@ describe('a system that takes no more calls for now, or does not answer', () => 
       expect([code, result.kind, told?.text.startsWith(`Failed (${code}). Nothing happened.`)]).toEqual([code, 'done', true])
       expect(took).toBeWithin(least, most + 1)
     }
+    // whoever asks can have it open themselves, or knows who has
+    const open = await heard('book-refund', Infinity, undefined, 'in_use', person())
+    expect(open).toMatchObject({ result: { kind: 'done' }, told: { isError: true, text: expect.stringContaining('Say who has it open') } })
+    expect(open.took).toBeWithin(60_000, 120_001)
     // what passes in this time it does not hear of
     expect(await heard('get-invoice', 2, undefined, 'too_many_calls', person())).toMatchObject({ asked: 3, told: { isError: false } })
     expect(await heard('book-refund', 7, undefined, 'too_many_calls', person())).toMatchObject({ asked: 8, told: { isError: false } })
@@ -1232,6 +1250,63 @@ describe('a stop and a cancel', () => {
     expect((await runAgentStep(stepRequest(), parts)).kind).toBe('done')
     expect(parts.ctx.waits).toEqual([])
     expect(model.requests[1]!.messages.at(-1)).toMatchObject({ role: 'tool', isError: true, text: expect.stringContaining('A person stopped this.') })
+  })
+
+  describe('a pause of the connection that ends by itself', () => {
+    const HOURS = 3_600_000
+    const begin = new TestContext(nothingKept()).now().getTime()
+    const ends = (hours: number) => new Date(begin + hours * HOURS).toISOString()
+    const pause = (hours: number | null, covers: 'connection' | 'tool' = 'connection') => ({ ...stop, covers, id: covers === 'tool' ? 'get-invoice' : 'finance-db', until: hours === null ? null : ends(hours) })
+    const paused = (hours: number, covers?: 'tool') => () => ({ kind: 'refused' as const, code: 'stopped' as const, message: 'This is paused, as it was planned, until tomorrow.', pause: { covers: covers ?? ('connection' as const), id: covers ? 'get-invoice' : 'finance-db', until: ends(hours) } })
+    const done = () => ({ kind: 'done' as const, output: { open: '90.00' }, receipt: 'seen-A' })
+    const play = async (answers: Array<ReturnType<typeof paused> | typeof done | typeof refused>, held: ConstructorParameters<typeof PlayedStops>[0], more: Partial<AgentStepRequest> = {}) => {
+      const [model, stops, gateway] = [oneCall(), new PlayedStops(held), new PlayedGateway({ 'get-invoice': () => answers.shift()!() })]
+      const parts = services(model, gateway, { stops })
+      const result = await runAgentStep({ ...stepRequest(), ...more }, parts)
+      return { result, model, stops, gateway, waits: parts.ctx.waits, told: String((model.requests[1]!.messages.at(-1) as { text?: string }).text) }
+    }
+
+    test.each(['connection', 'tool'] as const)('of a %s, in a run: the call waits for its end, and the model hears nothing of it', async (covers) => {
+      const { result, model, stops, gateway, waits, told } = await play([paused(4, covers === 'tool' ? covers : undefined), done], [null, pause(4, covers), pause(4, covers), null])
+      expect(result).toMatchObject({ kind: 'done', use: { toolCalls: 1 } })
+      expect(waits).toEqual(Array(2).fill('continue:s-1:check/tool-1'))
+      // where it waits, so that the page of the run says so, and the same question when it comes back
+      const about = covers === 'tool' ? { toolId: 'get-invoice' } : { connection: 'finance-db' }
+      expect(stops.asked.slice(1, 4)).toEqual([false, true, true].map((again) => ({ question: { areaId: 'finance', runId: expect.any(String), workflowId: expect.any(String), agentId: 'refund-agent', ...about }, step: 'check/tool-1', again })))
+      expect(gateway.requests).toHaveLength(2)
+      expect(told).toContain('90.00')
+      expect(JSON.stringify(model.requests)).not.toContain('paused')
+    })
+
+    test('a person sits before the answer: the model hears until when, and nobody waits', async () => {
+      const reader = { begins: async () => {}, show: async () => {}, tell: async () => {}, enough: new AbortController().signal }
+      const { waits, told } = await play([paused(4)], [null, null], { reader })
+      expect([waits, told]).toEqual([[], expect.stringContaining('until tomorrow.\nNothing happened. Go on without it, and say in your answer what you could not look up')])
+    })
+
+    test.each([
+      ['it ends after the run has to be over', 4, 3, []],
+      ['it ends in the same moment', 4, 4, []],
+      ['it ends before', 4, 5, Array(1).fill('continue:s-1:check/tool-1')],
+    ])('%s', async (_, hours, until, waits) => {
+      const played = await play([paused(hours), done], waits.length > 0 ? [null, pause(hours), null] : [null, null], { until: new Date(begin + until * HOURS) })
+      expect(played.waits).toEqual(waits)
+      expect(played.told).toContain(waits.length > 0 ? '90.00' : 'until tomorrow')
+    })
+
+    test.each([
+      ['somebody takes its end away', pause(null), refused, 'A person stopped this.', {}],
+      ['it ends later than the run now', pause(9), paused(9), 'until tomorrow', { until: new Date(begin + 8 * HOURS) }],
+    ])('while it waits, %s: then the model hears of it', async (_, now, answer, words, more) => {
+      const { waits, told, gateway } = await play([paused(4), answer], [null, pause(4), now, null], more)
+      expect(waits).toEqual(['continue:s-1:check/tool-1'])
+      expect([gateway.requests.length, told]).toEqual([2, expect.stringContaining(words)])
+    })
+
+    test('the run is stopped while it waits: it stays where it is until that is over too', async () => {
+      const { waits, told } = await play([paused(4), done], [null, pause(4), { ...stop, covers: 'run', stopId: 's-2' }, null])
+      expect([waits, told]).toEqual([['continue:s-1:check/tool-1', 'continue:s-2:check/tool-1'], expect.stringContaining('90.00')])
+    })
   })
 
   test('a person stops the agent while the process is down, in the middle of a call: the lost call still counts when it goes on', async () => {

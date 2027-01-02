@@ -30,7 +30,8 @@ describe('a new knowledge base', () => {
     expect(['Travel', '-x', 'x-', 'a--b', '1a', 'x'.repeat(64)].map((id) => wrongIn(written, id).id)).toEqual(Array(6).fill('id'))
     expect(['HR', 'hr team', '1hr', 'x'.repeat(65)].map((owner) => wrongIn({ ...written, owner }).owner)).toEqual(Array(4).fill('role'))
     expect(['', '-1', '1.5', '3651', 'a year', '1e3'].map((keepDays) => wrongIn({ ...written, keepDays }).keepDays)).toEqual(Array(6).fill('days'))
-    expect(['1', ' 30 ', '3650'].map((keepDays) => wrongIn({ ...written, keepDays }).keepDays)).toEqual([undefined, undefined, undefined])
+    expect(['1', ' 30 ', '3650', '3,650', '3.650'].map((keepDays) => wrongIn({ ...written, keepDays }).keepDays)).toEqual(Array(5).fill(undefined))
+    expect(settingsOf({ ...written, keepDays: '1,500' }).keepDays).toBe(1500)
   })
 })
 

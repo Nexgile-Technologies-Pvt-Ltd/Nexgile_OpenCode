@@ -278,7 +278,8 @@ export class PostgresLedger implements Ledger {
       this.change(areaId, attemptId, 'ledger.saw', async (tx, a, now): Promise<RowResult> => {
         if (a.state === 'claimed') throw new LedgerRefused(attemptId, a.state, 'done', 'it was not sent')
         // the row of one that is over, or that has an answer already, does not change, and somebody may stand before just this number over there
-        const head = did && (a.answeredAt !== null || (a.state !== 'sent' && a.state !== 'unknown')) ? headOf(did.output) : outside
+        // (without another trip to the database for the very answer that the row has)
+        const head = did && (a.answeredAt !== null || (a.state !== 'sent' && a.state !== 'unknown')) ? (hasAlready(a.output, output!.output, did.output) ? undefined : headOf(did.output)) : outside
         if (head !== undefined) await addNumbersOf(tx, attemptId, head)
         if (output !== null && a.answeredAt === null && (a.state === 'sent' || a.state === 'unknown')) await this.noteThings(tx, a, now, 'things' in evidence ? evidence.things : undefined)
         if (evidence.saw === 'said_done' && a.state === 'sent') return { kind: 'same', attempt: (await markAttemptAnswered(tx, a, { at: now, ...output! }))! }
@@ -527,6 +528,9 @@ export class PostgresLedger implements Ledger {
     return attempt
   }
 }
+
+/** Whether this answer, kept as `now`, is the one in the row. Its numbers were picked when it came there. */
+const hasAlready = (row: Kept | undefined, now: Kept, answer: Json): boolean => row !== undefined && ('inline' in row ? row.inline !== null && Bun.deepEquals(row.inline, answer) : 'digest' in now && now.digest === row.digest)
 
 function assertWhole({ person, where, words }: CouldNotTell): void {
   const missing = person.trim() === '' ? 'the person' : where.trim() === '' ? 'the place where the person looked' : words.trim() === '' ? 'what the person saw' : null

@@ -5,10 +5,12 @@
 import type pg from 'pg'
 import { type OpenedDatabase, openDatabase } from '../../../packages/adk/src/map/database.ts'
 import { postgresReader, type TableDescription } from '../../../packages/agent-ontology/src/from-sql/index.ts'
+import type { AcrossQuestion } from '../../../packages/agent-ontology/src/numbers/index.ts'
 import { type KeyEngine, QUESTION_SQL, type QuestionTable, writeQuestion, type WrittenQuestion } from '../../../packages/agent-ontology/src/questions/index.ts'
 import { type Askable, askableOf, type CheckedQuestion, checkQuestion, everyTableOf } from '../../../packages/agent-spec/src/asked/index.ts'
 import { type PackageModel, readPackage } from '../../../packages/agent-spec/src/files/index.ts'
 import type { Row } from '../../../packages/data-across/src/join/index.ts'
+import { answerNumbers, isAcross } from '../../../packages/data-across/src/numbers/index.ts'
 import { type Plan, planQuestion } from '../../../packages/data-across/src/plan/index.ts'
 import { ANY_CAPITALS, runPlan, type Source } from '../../../packages/data-across/src/run/index.ts'
 import { SUPPORT_DATABASE } from './containers.ts'
@@ -27,6 +29,8 @@ export function rightAskable(isAsMapped = false): Askable {
   const map = structuredClone(read.package.model) as PackageModel
   // these queries write down the rate of each month themselves. Of amounts that name their currency the language does not take that from anybody: for them there are the numbers of the map
   if (!isAsMapped) for (const { fields } of Object.values(map.objects)) for (const field of Object.values(fields)) if (field.type === 'string') delete field.currency_field
+  // and a count that is the one of a number of the map becomes that number, which has no plan of its own (numbers-asked.integration.ts holds those)
+  if (!isAsMapped) map.numbers = {}
   // nobody compares two lists here, and the one database in which the same questions are answered knows no pairs
   map.matches = {}
   return askableOf(map, Object.keys(map.objects), () => true, ['staff'], { things: Object.keys(map.things), connections: Object.keys(SCHEMAS) })
@@ -39,8 +43,11 @@ const placeOf = (system: SystemName, place: string): { schema: string; name: str
 
 export interface Way {
   askable: Askable
-  /** Null: it cannot be planned, or not be asked, with the reason. */
-  planned(text: string): { question: CheckedQuestion; plan: Plan } | { problem: string }
+  /**
+   * A problem: it cannot be planned, or not be asked, with the reason. `across`: the product takes a number of the company in the place of its count, which more than one source is asked for. Its plan is
+   * then the one of the count as it is written, and both have to give the same.
+   */
+  planned(text: string): { question: CheckedQuestion; plan: Plan; across?: AcrossQuestion } | { problem: string }
   /** Plans it and asks the systems. It fails with the sentence for whoever asked. */
   run(question: CheckedQuestion, tables?: Askable['tables']): Promise<{ rows: readonly Row[]; more: boolean }>
   /** For `runPlan`. Keeps each statement that went to a system. */
@@ -106,26 +113,38 @@ export async function openWay(client: pg.ClientBase, own: OwnKinds = {}): Promis
     },
   }
 
+  const run: Way['run'] = async (question, tables = askable.tables) => {
+    if (isAcross(question)) return answerNumbers(question, { ...askable, tables }, run)
+    const made = planQuestion({ question, tables, rowsOf: (id) => counts.get(id) ?? null })
+    if (!made.ok) throw new Error(made.message)
+    if (made.plan.last !== null) {
+      const found = await runPlan(made.plan, source, { asker: ASKER })
+      if (!found.ok) throw new Error(found.message)
+      return found.answer
+    }
+    const rows: Row[] = []
+    for await (const more of source.ask(made.plan.parts[0]!, null, new AbortController().signal)) rows.push(...more)
+    return { rows: rows.slice(0, question.limit), more: rows.length > question.limit }
+  }
+
   return {
     askable, statements,
     planned(text) {
-      const checked = checkQuestion(text, askable, { today: LAST_DAY, limit: 20_000 })
-      if (!checked.ok) return { problem: checked.problems.map(({ message }) => message).join(' ') }
-      const made = planQuestion({ question: checked.question, tables: askable.tables, rowsOf: (id) => counts.get(id) ?? null })
-      return made.ok ? { question: checked.question, plan: made.plan } : { problem: made.message }
-    },
-    async run(question, tables = askable.tables) {
-      const made = planQuestion({ question, tables, rowsOf: (id) => counts.get(id) ?? null })
-      if (!made.ok) throw new Error(made.message)
-      if (made.plan.last !== null) {
-        const found = await runPlan(made.plan, source, { asker: ASKER })
-        if (!found.ok) throw new Error(found.message)
-        return found.answer
+      const counted = (map: Askable): { question: CheckedQuestion; plan: Plan } | { problem: string } | { across: AcrossQuestion } => {
+        const checked = checkQuestion(text, map, { today: LAST_DAY, limit: 20_000 })
+        if (!checked.ok) return { problem: checked.problems.map(({ message }) => message).join(' ') }
+        if (isAcross(checked.question)) return { across: checked.question }
+        const made = planQuestion({ question: checked.question, tables: map.tables, rowsOf: (id) => counts.get(id) ?? null })
+        return made.ok ? { question: checked.question, plan: made.plan } : { problem: made.message }
       }
-      const rows: Row[] = []
-      for await (const more of source.ask(made.plan.parts[0]!, null, new AbortController().signal)) rows.push(...more)
-      return { rows: rows.slice(0, question.limit), more: rows.length > question.limit }
+      const first = counted(askable)
+      if (!('across' in first)) return first
+      // the same rows, counted without the number of the company
+      const { overThings: _, ...withoutNumbers } = askable
+      const own = counted(withoutNumbers)
+      return 'across' in own ? { problem: 'It asks for a number of the company, and no count of its own says the same.' } : 'problem' in own ? own : { ...own, across: first.across }
     },
+    run,
     source,
     async close() { for (const { close } of opened.values()) await close() },
     async rows() {

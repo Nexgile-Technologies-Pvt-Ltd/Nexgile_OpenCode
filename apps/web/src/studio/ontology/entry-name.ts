@@ -6,8 +6,11 @@ import { speakerOf, sources, who } from '../changes/phrase'
 import type { MapKind } from './map-entry'
 
 export const kindWord = (t: TFunction, kind: MapKind): string => t(`studio.map.kind.${kind}`)
-/** What people call it, or else its id. */
-export const entryName = ({ title, id }: { title: string | null; id: string }): string => written(title?.trim() || id)
+/** What people call it, or else its id. A link is called by its word, and its two ends say what it is about: "Order belongs to Customer". */
+export const entryName = ({ title, id, ends }: { title: string | null; id: string; ends?: { from: string; to: string } | undefined }): string => {
+  const name = title?.trim() || id
+  return written(ends ? `${ends.from} ${name} ${ends.to}` : name)
+}
 export const KIND_ICON: Readonly<Record<MapKind, LucideIcon>> = { action: Zap, rule: Gavel, variant: Split, link: Link2, read: Eye, object: Box, number: Calculator, example: MessageCircleQuestionMark, thing: Blocks, word: WholeWord, match: GitCompareArrows }
 
 /** `role:finance-lead` as "the role finance-lead", and a person by their address. Null is nobody. */

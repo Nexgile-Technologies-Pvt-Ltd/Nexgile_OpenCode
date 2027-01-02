@@ -2215,10 +2215,16 @@ export const AUDIT_ACTIONS = {
     description: 'MCH-9: a person may have no new workspaces any more on a machine that is for trusted people only.',
     sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81' },
   },
+  'machine.empty_planned': {
+    targetType: 'machine',
+    details: z.strictObject({ workspaces: Count, minutes: Count }),
+    description: 'MCH-11: somebody lets everything on a machine stop in so many `minutes`, and whoever works there was told. `workspaces`: how many run now. Then follows `machine.emptied`, or `machine.updated` by whoever called it off.',
+    sample: { workspaces: 3, minutes: 10 },
+  },
   'machine.emptied': {
     targetType: 'machine',
     details: z.strictObject({ workspaces: Count }),
-    description: 'MCH-10: somebody stopped everything on a machine. Nothing starts there until its pause ends. `workspaces`: how many ran, each with a row `workspace.stopped` of its own.',
+    description: 'MCH-10: somebody stopped everything on a machine, or the time that they gave was over (then by the system). Nothing starts there until its pause ends. `workspaces`: how many ran, each with a row `workspace.stopped` of its own.',
     sample: { workspaces: 3 },
   },
   'machine_pool.created': {
@@ -3617,6 +3623,12 @@ export const AUDIT_ACTIONS = {
     description: 'The person read a sentence that an agent made of their answer: it is right, and becomes a proposed rule, or it is not.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', answer: 'right' },
   },
+  'specs.expert_interview.left': {
+    targetType: 'expert_interview',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'Somebody left a sentence that the person had confirmed as it is: it becomes no rule.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
   'specs.expert_interview.done': {
     targetType: 'expert_interview',
     details: z.strictObject({ project_id: Uuid }),
@@ -4812,6 +4824,12 @@ export const AUDIT_ACTIONS = {
     description: 'A set of questions was closed: by a person (`early`), or because its last day was over. How many answers were missing.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', early: false, missing: 3 },
   },
+  'specs.question_set.reminded': {
+    targetType: 'question_set',
+    details: z.strictObject({ project_id: Uuid, outside: z.boolean() }),
+    description: 'Somebody reminded a person of the questions that wait for them; `outside`: the person is not of the organisation, and got an email. The reminders that go out by themselves are not recorded.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', outside: true },
+  },
   'specs.question_set.until_changed': {
     targetType: 'question_set',
     details: z.strictObject({ project_id: Uuid, due_on: z.iso.date(), reopened: z.boolean() }),
@@ -5651,7 +5669,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.standards.rule_changed': {
     targetType: 'design_standard',
-    details: z.strictObject({ standardId: Uuid, ruleId: Uuid, level: z.enum(['must', 'should']).optional(), kinds: z.number().int().optional(), ownerId: Uuid.nullable().optional() }),
+    details: z.strictObject({ standardId: Uuid, fileId: Uuid.optional(), ruleId: Uuid, level: z.enum(['must', 'should']).optional(), kinds: z.number().int().optional(), ownerId: Uuid.nullable().optional() }),
     description: "An Owner or Admin changed one rule: must or should, how many kinds of project it is for (0: every project), or its owner (null: the file's). A rule's words change with its file only.",
     sample: { standardId: '01a2273d-97a2-7000-9e62-918f72541d10', ruleId: '01a2273d-97a2-7000-9e62-918f72541d12', level: 'should' },
   },

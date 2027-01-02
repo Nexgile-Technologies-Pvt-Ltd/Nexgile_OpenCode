@@ -345,7 +345,7 @@ describe('the numbers', () => {
       await review(alpha, 1, inMonth(old))
       const plain = await call(people().admin, 'GET', `numbers.csv?from=${old}&to=${now}`)
       expect(plain.headers.get('content-type')).toContain('text/csv')
-      expect(plain.headers.get('content-disposition')).toBe(`attachment; filename="reviews-${old}-${now}.csv"`)
+      expect(plain.headers.get('content-disposition')).toMatch(new RegExp(`^attachment; filename="[a-z0-9-]+-reviews-${old}-${now}\\.csv"$`))
       const lines = plain.text.trim().split(/\r?\n/)
       expect(lines[0]).toBe('month,repository,pull_requests,must_be_fixed,should_be_fixed,notes,repaired,closed_as_no_problem,cost_usd,cost_usd_for_each_pull_request')
       expect(lines[1]).toBe(`${old},${REPO},1,0,0,0,0,0,0.000000,0.000000`)

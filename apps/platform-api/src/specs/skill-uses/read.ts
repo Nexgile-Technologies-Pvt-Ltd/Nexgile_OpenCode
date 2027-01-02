@@ -10,6 +10,7 @@ import { SKILL_REASON_MAX_CHARS, SKILL_USE_MONTHS, SKILL_USE_ROWS, type SkillUse
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { firstLine } from '../home-waits/words.ts'
 import { suggestedSkill } from './suggestion.ts'
+import { compareNames, nameOrder } from '../../text-search/name-order.ts'
 
 const monthOf = (at: Date) => at.toISOString().slice(0, 7)
 
@@ -71,7 +72,7 @@ export async function projectSkillUses(tx: OrgTx, projectId: string, now: Date):
     row.down += r.down
   }
   const items = [...rows.values()]
-    .sort((a, b) => Number(a.skill.deleted) - Number(b.skill.deleted) || (a.skill.title ?? '').localeCompare(b.skill.title ?? '', 'en') || (a.skill.id < b.skill.id ? -1 : 1))
+    .sort((a, b) => Number(a.skill.deleted) - Number(b.skill.deleted) || compareNames(a.skill.title, b.skill.title) || (a.skill.id < b.skill.id ? -1 : 1))
     .slice(0, SKILL_USE_ROWS)
   const unused = skills.filter((s) => !s.deleted && s.source !== null && rowOf(s.id).uses.every((n) => n === 0))
   return { months, items, suggestion: await suggestedSkill(tx, projectId, new Map(unused.map((s) => [s.source!, s.id]))) }
@@ -91,7 +92,7 @@ export async function skillUses(tx: OrgTx, projectId: string, skill: { id: strin
   const automations = await tx.named('specs.skill_uses.automations')<{ id: string; name: string; uses: number }>`
     with ${usesNow(tx, projectId, from)}
     select a.id, a.name, count(*)::int as uses from uses u join automations a on a.org_id = ${tx.orgId} and a.id = u.automation_id
-    where u.id = ${skill.id} group by a.id, a.name order by uses desc, a.name, a.id limit ${AUTOMATIONS}`
+    where u.id = ${skill.id} group by a.id, a.name order by uses desc, ${nameOrder(tx, tx.fragment`a.name`)}, a.id limit ${AUTOMATIONS}`
   const same = await tx.named('specs.skill_uses.same_skill')<{ id: string }>`
     select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'skill'
       and (id = ${skill.id} or (deleted_at is not null and skill_source = ${skill.source}))`

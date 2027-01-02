@@ -37,6 +37,7 @@ import { createCapturingLogger } from '../../../observability/logger.ts'
 import { approvalsEnv } from '../../approvals.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createCategory } from '../../design-docs/categories.ts'
+import { startDesignDocs } from '../../design-docs/index.ts'
 import { registryBlocksOfMarkdown } from '../../design-docs/registry.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../../project-docs.ts'
 import { createRequest, requestWrites } from '../../project-requests/service.ts'
@@ -867,6 +868,51 @@ describe('project documents wherever their files are', () => {
     expect(planned((await preview(m)).files)).toEqual([])
     host.push('main', { 'docs/architecture/payments.md': `${DESIGN_OF('Payments, the other half')}\nMore.\n` })
     expect(planned((await preview(m)).files)).toEqual([['docs/architecture/payments.md', 'fast_forward', null, 'system_design']])
+  })
+
+  test('files that link to each other lead to each other at once, whichever of them came first (#2531)', async () => {
+    const all = ['../features/basket.md', '../features/checkout.md', '../steering/problem.md', '../steering/tone.md', '../steering/design-orders.md', '../skills/count-twice/SKILL.md', '../specs/empty-it/requirements.md', '../specs/fill-it/design.md']
+    const links = `${all.map((href) => `- [there](${href})`).join('\n')}\n`
+    const files = {
+      '.nexgile/features/basket.md': `# Basket\n\n${links}`,
+      '.nexgile/features/checkout.md': `# Checkout\n\n${links}`,
+      '.nexgile/steering/problem.md': `# Problem\n\n${links}`,
+      '.nexgile/steering/tone.md': `# Tone\n\n${links}`,
+      '.nexgile/steering/design-orders.md': `${DESIGN_OF('Orders')}\n${links}`,
+      '.nexgile/skills/count-twice/SKILL.md': `---\nname: count-twice\ndescription: Use when something is counted.\n---\n\n${links.replaceAll('../', '../../')}`,
+      '.nexgile/specs/empty-it/requirements.md': `# Requirements Document\n\n${links.replaceAll('../', '../../')}`,
+      '.nexgile/specs/fill-it/requirements.md': '# Requirements Document\n',
+      '.nexgile/specs/fill-it/design.md': `# Design Document\n\n${links.replaceAll('../', '../../')}`,
+    }
+    host.push('main', files)
+    const m = await newProject()
+    const first = await preview(m)
+    const stop = startDesignDocs({ db: w.t.db, logger: w.deps.logger, now: () => w.clock.now })
+    // a page that names itself has no link there
+    const unfound = async () => (await w.t.admin`
+      select d.kind || ' ' || coalesce(d.name, s.slug) as "from", l.target_path as "to"
+      from spec_document_links l join spec_documents d on d.id = l.document_id left join specs s on s.id = d.spec_id
+      where d.project_id = ${m.projectId} and l.target_path like '.nexgile/%' and (l.kind <> 'document' or l.status <> 'ok') order by 1, 2`) as Array<{ from: string; to: string }>
+    const themselves = [
+      { from: 'design fill-it', to: '.nexgile/specs/fill-it/design.md' },
+      { from: 'feature basket', to: '.nexgile/features/basket.md' },
+      { from: 'feature checkout', to: '.nexgile/features/checkout.md' },
+      { from: 'product problem', to: '.nexgile/steering/problem.md' },
+      { from: 'requirements empty-it', to: '.nexgile/specs/empty-it/requirements.md' },
+      { from: 'skill count-twice', to: '.nexgile/skills/count-twice/SKILL.md' },
+      { from: 'steering tone', to: '.nexgile/steering/tone.md' },
+      { from: 'system_design orders', to: '.nexgile/steering/design-orders.md' },
+    ]
+    try {
+      expect((await apply(first.id)).status).toBe('applied')
+      // the room of the last page may still be storing its links
+      for (let n = 0; n < 100 && (await unfound()).length !== themselves.length; n++) await Bun.sleep(50)
+    } finally {
+      stop()
+    }
+    expect(await unfound()).toEqual(themselves)
+    const [found] = (await w.t.admin`select count(*)::int as n from spec_document_links where project_id = ${m.projectId} and kind = 'document'`) as Array<{ n: number }>
+    expect(found!.n).toBe(all.length * (all.length - 1))
   })
 
   test('the file of a document that was deleted here, and one that is too long, are left out with their reason; everything else is imported', async () => {

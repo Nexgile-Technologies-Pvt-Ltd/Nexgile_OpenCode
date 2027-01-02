@@ -23,7 +23,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ListTodo } from 'lucide-react'
-import { ViewLayout, type MoveWorkItemBody, type SavedView, type SpecProjectDetail, type WorkItemDetail, type WorkItemListItem, type WorkItemPhase } from '@nexgile/platform-client'
+import { ViewLayout, type MoveWorkItemBody, type SavedView, type SpecProjectDetail, type UpdateSavedViewBody, type WorkItemDetail, type WorkItemListItem, type WorkItemPhase } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -31,6 +31,8 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag, useFlagOffByDefault } from '../../shell/flags'
+import { writtenMeanwhile } from '../../shell/opened'
+import { dropSecondClick } from '../../settings/components/second-click'
 import { takeAhead } from '../../shell/read-ahead'
 import { currentPath, navigateShell, onEveryMove } from '../../shell/router'
 import { FoundSaid } from '../components/FoundSaid'
@@ -91,6 +93,7 @@ import { useWorkList } from './use-work-list'
 import { WorkBar } from './WorkBar'
 import { pickerKinds } from '../items/context-model'
 import { isStatusId, statusChange, statusChoices } from '../items/statuses'
+import { compareNames } from '../by-name'
 
 /** How often "My work" reads its rows again (and on focus). */
 export const MY_WORK_REFRESH_MS = 60_000
@@ -251,7 +254,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   // SAG-08: Check against code, under the heading of a project's list
   const [askedCheck, setAskedCheck] = useState(() => (myWork ? null : checkOf(props.search ?? currentSearch())))
   const [checking, setChecking] = useState(askedCheck !== null)
-  const checkSpecs = useMemo(() => [...allNames.specs].map(([specId, s]) => ({ id: specId, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)), [allNames.specs])
+  const checkSpecs = useMemo(() => [...allNames.specs].map(([specId, s]) => ({ id: specId, name: s.name })).sort((a, b) => compareNames(a.name, b.name)), [allNames.specs])
   const closeCheck = () => {
     setChecking(false)
     setAskedCheck(null)
@@ -394,7 +397,10 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     void loadViews()
   }, [loadViews])
 
+  /** The view as this person opened it, saved it last, or was told that it is now: what they replace when they save their changes. */
+  const seenView = useRef<SavedView | null>(null)
   const openView = useCallback((view: SavedView) => {
+    seenView.current = view
     if (!myWork && project && view.kind !== kind) {
       navigateShell(`${workItemsPath(org.slug, project.key, view.kind)}?view=${encodeURIComponent(view.id)}`)
       return
@@ -437,6 +443,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   }, [views, pending, isLayoutMissing, base, openView, columnsOf, kind, state.view, state.look, state.group])
 
   const open = views?.find((v) => v.id === state.view) ?? null
+  if (open && seenView.current?.id !== open.id) seenView.current = open
   const changed = open ? viewChanged(open, state, columns, fallbackColumns) : false
 
   const viewCall = async (run: () => Promise<unknown>): Promise<boolean> => {
@@ -446,7 +453,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       await run()
       return true
     } catch (error) {
-      setViewProblem(specsProblem(error))
+      setViewProblem(writtenMeanwhile(error) ? { key: 'specs.views.savedMeanwhile' } : specsProblem(error))
       return false
     } finally {
       setViewBusy(false)
@@ -464,20 +471,25 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       setStateRaw((s) => ({ ...s, view: made.id }))
       setOutdatedId(null)
     })
-  const onSaveChanges = () =>
-    open &&
-    void viewCall(async () => {
-      await client.call('specs.views.update', { params: { orgId: org.orgId, viewId: open.id }, body: { query: savedQueryOf(state), layout: layout() } })
-      setOutdatedId(null)
-      await loadViews()
-    })
-  const onFix = () =>
-    open &&
-    void viewCall(async () => {
-      await client.call('specs.views.update', { params: { orgId: org.orgId, viewId: open.id }, body: { query: savedQueryOf(state) } })
-      setOutdatedId(null)
-      await loadViews()
-    })
+  const saveView = async (view: SavedView, body: Pick<UpdateSavedViewBody, 'query' | 'layout'>) => {
+    const { query, layout } = seenView.current ?? view
+    try {
+      seenView.current = await client.call('specs.views.update', { params: { orgId: org.orgId, viewId: view.id }, body: { ...body, was: { query, layout } } })
+    } catch (error) {
+      const now = writtenMeanwhile(error)
+      if (now) {
+        dropSecondClick(window)
+        seenView.current = { ...view, query, layout, ...now }
+        // to open the view again shows what somebody else saved
+        await loadViews()
+      }
+      throw error
+    }
+    setOutdatedId(null)
+    await loadViews()
+  }
+  const onSaveChanges = () => open && void viewCall(() => saveView(open, { query: savedQueryOf(state), layout: layout() }))
+  const onFix = () => open && void viewCall(() => saveView(open, { query: savedQueryOf(state) }))
   const onDelete = () =>
     open
       ? viewCall(async () => {

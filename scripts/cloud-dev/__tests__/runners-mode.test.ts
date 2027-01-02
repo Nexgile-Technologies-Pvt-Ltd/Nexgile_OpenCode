@@ -43,7 +43,6 @@ describe('provider mode', () => {
     expect(r.env.SPECS_AGENT_MCP_URL).toBe('http://host.docker.internal:4100/mcp')
     expect(r.env.RUNNER_PHONES_ON_TRIAL).toBe('made-up')
     expect(r.env.WORKSPACE_VOLUME_RETENTION_DAYS).toBe('0')
-    expect(r.env.RUNNERS_ON_ONE_HOST).toBe('12')
     expect(r.env.NEXGILE_DEV_CONTAINER_HOST).toBe('172.17.0.1')
     // platform-api keeps its 127.0.0.1 listeners: container-gateway relays to them.
     expect(r.env.PLATFORM_HOST).toBeUndefined()

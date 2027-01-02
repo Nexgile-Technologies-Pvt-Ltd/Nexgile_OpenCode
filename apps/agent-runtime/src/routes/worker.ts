@@ -191,7 +191,7 @@ export const workerRoutes = [
     who: { kind: 'worker' },
     summary: 'The bytes of a file whose number stands in the input of the call, for the worker that has begun with it. What the rules of the area hide or ask about does not go out in a file.',
     params: TicketPath.extend({ file: z.string().min(1).max(200) }),
-    answer: { own: 'The bytes of the file, with its type, its name in `Content-Disposition` and its SHA-256 in `Repr-Digest`' },
+    answer: { own: 'The bytes of the file, with its type, its name in `Content-Disposition` and its SHA-256 in `Repr-Digest`', type: '*/*' },
     errors: ['conflict', 'not_found'],
     async handle({ runtime, request, caller, params }) {
       const given = await runtime.workerFiles.give(keyOf(caller), params.ticket, params.file, request.signal)

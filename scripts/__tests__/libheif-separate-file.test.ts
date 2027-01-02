@@ -6,7 +6,8 @@
  *
  * The bundle cases run esbuild for real with each build's own aliases and externals, read from where the build
  * reads them, so dropping the alias from any of them fails here; then the bundle decodes a real HEIC through the
- * copied file, and a replaced file is the one that loads.
+ * copied file, and a replaced file is the one that loads. The web app keeps to the same condition (#2215): its build copies the
+ * library as it is, and a worker loads it from its own address.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
@@ -14,6 +15,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { join, relative, resolve } from 'node:path'
 import * as esbuild from 'esbuild'
 import { copyLibheif, installedLibheifBundle, LIBHEIF_IMPORT, LIBHEIF_RESOURCE, LIBHEIF_SHIM, libheifInputs } from '../build/libheif'
+import { CLOUD_ENTRIES } from '../licenses/collect'
 
 const REPO = resolve(import.meta.dir, '../..')
 const ELECTRON = join(REPO, 'apps', 'electron')
@@ -99,6 +101,17 @@ function run(dist: string) {
   const result = spawnSync('node', [join(dist, 'main.cjs'), heic], { encoding: 'utf8', timeout: 60_000 })
   return { status: result.status, stdout: result.stdout.trim(), stderr: result.stderr.trim() }
 }
+
+describe('the web app serves libheif-js as a file of its own', () => {
+  test('its code asks for the address of that file and never for its code, and the list of licences says so', async () => {
+    const named: string[] = []
+    for (const folder of ['apps/web/src', 'packages/ui/src', 'packages/app-ui/src'])
+      for await (const file of new Bun.Glob('**/*.{ts,tsx,js,mjs}').scan({ cwd: join(REPO, folder) }))
+        for (const [, name] of readFileSync(join(REPO, folder, file), 'utf8').matchAll(/['"]((?:libheif-js|heic-decode|heic-convert|heic2any)(?:\/[^'"]*)?)['"]/g)) named.push(`${folder}/${file.replaceAll('\\', '/')}: ${name}`)
+    expect(named).toEqual(['apps/web/src/host/files/photo-maker.ts: libheif-js/libheif-wasm/libheif-bundle.mjs?url'])
+    expect(CLOUD_ENTRIES['apps/web']!.ownFiles).toEqual(['libheif-js'])
+  })
+})
 
 describe('libheif-js stays out of main.cjs', () => {
   test('every build of main.cjs aliases libheif-js/wasm-bundle to the shim', () => {

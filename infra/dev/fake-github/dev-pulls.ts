@@ -10,7 +10,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/ready`              | draft off                       | `pull_request` `ready_for_review`    |
  * | `POST /_dev/pulls/:owner/:repo/:number/draft`              | draft on (PRQ-1)                | `pull_request` `converted_to_draft`  |
  * | `POST /_dev/pulls/:owner/:repo/:number/labels` `{ labels }` | its labels, by name (IMP-5)     | `pull_request` `labeled` (`unlabeled` when one went) |
- * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
+ * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure', title?, summary? }` | the check run `ci` on the head, with what it says | `check_suite` `completed` (`requested` for pending) |
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED' \| 'COMMENTED', body?, login? }` | a review (of the first fixture user by default) | `pull_request_review` `submitted` |
  * | `POST /_dev/pulls/:owner/:repo/:number/ask` `{ reviewers: string[] }` | who is asked for a review, by login or `team/<slug>` (PRQ-4) | `pull_request` `review_requested` |
  * | `POST /_dev/pulls/:owner/:repo/:number/needs` `{ approvals }` | how many approvals the base branch asks for (PRQ-5) | nothing |
@@ -258,8 +258,11 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
         run.conclusion = null
         run.completedAt = null
       } else s.createCheckRun(repo.fullName, { name: DEV_CHECK_NAME, head_sha: head, status: 'in_progress' })
-    } else if (run) s.updateCheckRun(run, { conclusion })
-    else s.createCheckRun(repo.fullName, { name: DEV_CHECK_NAME, head_sha: head, conclusion })
+    } else {
+      const output = typeof body.title === 'string' && typeof body.summary === 'string' ? { output: { title: body.title, summary: body.summary } } : {}
+      if (run) s.updateCheckRun(run, { conclusion, ...output })
+      else s.createCheckRun(repo.fullName, { name: DEV_CHECK_NAME, head_sha: head, conclusion, ...output })
+    }
     p.updatedAt = s.iso()
     const action = conclusion === 'pending' ? 'requested' : 'completed'
     return send(ctx, 'check_suite', checkSuitePayload(s, p, action, conclusion === 'pending' ? null : conclusion, b, ctx.author), p.number)

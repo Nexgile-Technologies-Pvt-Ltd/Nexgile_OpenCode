@@ -7,7 +7,7 @@ import { ownUseOfHost, useDictationHost, useMapSearch, useRoleAllows } from '@/h
 import type { HostDictation } from '@/dictation/source'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
-import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, type AttachmentSizeInput, type AttachmentSizeProblem } from '@nexgile/shared/protocol'
+import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, MAX_SENT_IMAGE_BYTES, maxAttachmentBytes, type AttachmentSizeInput, type AttachmentSizeProblem } from '@nexgile/shared/protocol'
 import {
   Paperclip,
   ChevronUp,
@@ -75,7 +75,7 @@ import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-te
 import { useInputAvailableHeight } from '@/hooks/useInputAvailableHeight'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 import { createAttachmentSync } from './attachment-sync'
-import { composerFitsNotices, getComposerMaxHeight } from './composer-height'
+import { composerFitsNotices, composerOnPageMaxHeight, getComposerMaxHeight } from './composer-height'
 import { getContextDisplay, getContextDisplayLabels, type ContextStatus } from './context-display'
 import { createPendingPlanDispatcher } from './pending-plan-dispatch'
 import { scrollFocusedCaretIntoView } from '@/lib/scroll-focused-caret'
@@ -144,6 +144,7 @@ import { ChatPromptHint } from './ChatPromptHint'
 import { OwnAsks } from '@/components/look-back/OwnAsks'
 import { withoutEmptyFormLines, type PromptHintLineProps } from './PromptHintLine'
 import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
+import { photoThatFits, typeOfPicked } from '@nexgile/ui/smaller-photo'
 
 
 /** Default rotating placeholders are now generated inside FreeFormInput via useMemo + t() */
@@ -631,7 +632,8 @@ export function FreeFormInput({
   const containerRef = React.useRef<HTMLDivElement>(null)
   const contentScrollRef = React.useRef<HTMLDivElement>(null)
   const availableHeight = useInputAvailableHeight(containerRef, maxHeight === undefined)
-  const composerMaxHeight = maxHeight ?? getComposerMaxHeight(availableHeight, 'freeform')
+  const shareOfPane = getComposerMaxHeight(availableHeight, 'freeform')
+  const composerMaxHeight = maxHeight ?? (hostComposer ? composerOnPageMaxHeight(shareOfPane) : shareOfPane)
   const showsFolderNotices = composerFitsNotices(composerMaxHeight)
   const sourceButtonRef = React.useRef<HTMLButtonElement>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -1183,7 +1185,9 @@ export function FreeFormInput({
       setLoadingCount(prev => prev - 1)
       return
     }
-    await takeFile(file, overrideName || file.name, {
+    // The photo of a telephone that is too large for one message is made smaller instead of refused
+    const photo = await photoThatFits(file, maxAttachmentBytes(maxMessageBytesRef.current), { bytes: MAX_SENT_IMAGE_BYTES, side: 8000 })
+    await takeFile(photo, overrideName || photo.name, {
       refuse: refuseUnsendableAttachment,
       read: readFileAsAttachment,
       add: attachment => setAttachments(prev => [...prev, attachment]),
@@ -1264,12 +1268,12 @@ export function FreeFormInput({
 
         let type: FileAttachment['type'] = 'unknown'
         const fileName = overrideName || file.name
-        if (file.type.startsWith('image/')) type = 'image'
+        if (typeOfPicked(file).startsWith('image/')) type = 'image'
         else if (file.type === 'application/pdf') type = 'pdf'
         else if (file.type.includes('text') || fileName.match(/\.(txt|md|json|js|ts|tsx|py|css|html)$/i)) type = 'text'
         else if (file.type.includes('officedocument') || fileName.match(/\.(docx?|xlsx?|pptx?)$/i)) type = 'office'
 
-        const mimeType = file.type || 'application/octet-stream'
+        const mimeType = typeOfPicked(file) || 'application/octet-stream'
 
         // For text files, decode the ArrayBuffer as UTF-8 text
         let text: string | undefined

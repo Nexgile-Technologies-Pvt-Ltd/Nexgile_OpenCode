@@ -17,6 +17,9 @@ export type Place =
  */
 const ID_AND_MORE = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:[\s.,;:!'"“”„‘’«»()[\]{}>*_|\\]*|[?&#<].*)$/is
 const idIn = (part: string): string => ID_AND_MORE.exec(part)?.[1]!.toLowerCase() ?? part
+/** The same for the name of an area or of a page: no such name has other signs than these. */
+const NAME_AND_MORE = /^([a-z][a-z0-9-]*)(?:[\s.,;:!'"“”„‘’«»()[\]{}>*_|\\]*|[?&#<].*)$/is
+const nameIn = (part: string): string => NAME_AND_MORE.exec(part)?.[1]!.toLowerCase() ?? part
 
 /** `path` as the browser has it, `base` the path of the Runtime with a slash at its end, `fragment` with its "#". */
 export function placeOf(path: string, base: string, fragment = ''): Place {
@@ -29,11 +32,13 @@ export function placeOf(path: string, base: string, fragment = ''): Place {
   } catch {
     return { kind: 'unknown' }
   }
-  const [first, area, page = '', ...rest] = parts
+  const [first, whose, which = '', ...rest] = parts
   if (first === undefined) return { kind: 'start' }
+  const [area, page] = [whose && nameIn(whose), nameIn(which)]
   if (first === 'areas' && area !== undefined) return { kind: 'area', area, page, rest: rest.map(idIn) }
   if (first === 'work') return { kind: 'work', area: area ?? '', page, rest: rest.map(idIn) }
-  if (parts.length === 2 && first === 'answer') return { kind: 'outside', area: area!, link: fragment.slice(1) }
+  // a program that writes the address anew can write the "#" as `%23`, and then the link comes with the path
+  if (parts.length === 2 && first === 'answer') return { kind: 'outside', area: area!, link: fragment.slice(1) || /^[^#]*#(.*)$/s.exec(whose!)?.[1] || '' }
   if (parts.length === 1 && first === 'signed-in') return { kind: 'signed_in' }
   return { kind: 'unknown' }
 }
@@ -69,6 +74,8 @@ interface Going {
   /** Which one of the links of the page that lead there was pressed, from 0. */
   nth?: number
 }
+/** Whose words an entry of the browser's history keeps. */
+const WHO = 'who'
 const withoutQuestion = (path: string): string => path.replace(/\?.*$/s, '')
 
 export interface AddressOptions {
@@ -97,6 +104,7 @@ export class Address {
   /** What `keepSoon` has still to write. */
   private readonly soon = new Map<string, unknown>()
   private timer: ReturnType<typeof setTimeout> | undefined
+  private person: string | null = null
   private readonly moved = (): void => {
     this.hasMoved = true
     this.visits++
@@ -172,10 +180,19 @@ export class Address {
 
   /** What somebody has opened on the page of this address, such as how many lines of a list: it is there again after "back", "forward" and a reload, and not for a new visit. */
   kept(name: string): unknown {
-    return (this.window.history.state as Record<string, unknown> | null)?.[name]
+    return this.ofEntry()?.[name]
   }
   keep(name: string, value: unknown): void {
-    this.window.history.replaceState({ ...(this.window.history.state as object | null), [name]: value }, '')
+    this.window.history.replaceState({ ...this.ofEntry(), ...(this.person !== null && { [WHO]: this.person }), [name]: value }, '')
+  }
+  /** Who is here. "Back" also leads to the pages of whoever had this tab before, and what they looked for there is not for the next one. */
+  isFor(person: string): void {
+    this.person = person
+  }
+  private ofEntry(): Record<string, unknown> | null {
+    const state = this.window.history.state as Record<string, unknown> | null
+    const who = state?.[WHO]
+    return who === undefined || this.person === null || who === this.person ? state : null
   }
   /** The same for words while somebody types them: a browser takes only so many changes of its history in a while, and then the next page does not open either. */
   keepSoon(name: string, value: unknown): void {

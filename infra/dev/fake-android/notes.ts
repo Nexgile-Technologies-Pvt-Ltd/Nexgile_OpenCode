@@ -14,6 +14,8 @@ export interface MadeUpApp {
   abis?: string[]
   /** It ends as soon as it is opened, with this error. */
   crash?: string
+  /** It does not turn with the phone: quarter turns to the left from upright, 0 for one that stays upright and 1 for a game that lies on its side. */
+  stays?: 0 | 1
   /** It asks for the camera when it is opened. */
   asksForCamera?: boolean
   /** The words on its button for signing in. */

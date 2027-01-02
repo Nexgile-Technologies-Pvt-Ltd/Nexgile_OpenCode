@@ -12,9 +12,12 @@ import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ROLE_KEYS, SpecsProblemNotice } from '../components/parts'
 import { PersonInput, type PeopleLoad } from '../components/PersonPicker'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
+import { useOpened, writtenMeanwhile } from '../../shell/opened'
 import { folded, holdsWords } from '../../shell/find-words'
-import { changeBodyOf, deputyProblem, draftOf, faultsOf, FILTER_FROM, setBodyOf, type DeputyDraft, type DeputyFaults, type DeputyPerson, type DeputyProblem, type DeputyScope } from './model'
+import { changeBodyOf, dayWords, deputyProblem, draftOf, faultsOf, FILTER_FROM, seenOf, setBodyOf, type DeputyDraft, type DeputyFaults, type DeputyPerson, type DeputyProblem, type DeputyScope, type DeputySeen } from './model'
+import { compareNames } from '../by-name'
 
 const FIELD = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -36,6 +39,9 @@ export function DeputyDialog({ client, orgId, me, scope, entry, people, onClose,
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<DeputyProblem | null>(null)
+  const opened = useOpened<DeputySeen>(() => (entry ? seenOf(entry) : {}))
+  /** What somebody else has made of it since. */
+  const [theirs, setTheirs] = useState<DeputySeen | null>(null)
   const running = useRef(false)
   const faults = faultsOf(draft, serverNow())
 
@@ -47,12 +53,15 @@ export function DeputyDialog({ client, orgId, me, scope, entry, people, onClose,
     running.current = true
     setBusy(true)
     setProblem(null)
+    setTheirs(null)
     try {
       onDone(entry
-        ? await client.call('specs.deputies.change', { params: { orgId, deputyId: entry.id }, body: change! })
+        ? await opened.send((was) => client.call('specs.deputies.change', { params: { orgId, deputyId: entry.id }, body: { ...change!, was } }))
         : await client.call('specs.deputies.set', { params: { orgId }, body: setBodyOf(draft, me.userId) }))
     } catch (error) {
-      setProblem(deputyProblem(error))
+      const now = writtenMeanwhile(error)
+      setTheirs(now)
+      setProblem(now ? CHANGED_MEANWHILE : deputyProblem(error))
     } finally {
       running.current = false
       setBusy(false)
@@ -92,8 +101,29 @@ export function DeputyDialog({ client, orgId, me, scope, entry, people, onClose,
         }}
       />
       {problem && !problem.at && <SpecsProblemNotice problem={problem} />}
+      {theirs && <ChangedDeputy client={client} orgId={orgId} people={people} now={theirs} />}
       {problem?.missing && problem.missing.length > 0 && <MissingRoles missing={problem.missing} />}
     </SettingsDialog>
+  )
+}
+
+/** What of the entry somebody else has changed since the form was opened, as it is now. */
+function ChangedDeputy({ client, orgId, people, now }: { client: SpecsClient; orgId: string; people: PeopleLoad; now: DeputySeen }) {
+  const { t, i18n } = useTranslation()
+  const { snapshot } = useSpecsProjects(orgId, client)
+  const day = (value: string) => dayWords(value, i18n.language || 'en')
+  const member = people.status === 'ready' ? people.value.people.find((m) => m.userId === now.deputyUserId) : undefined
+  const projects = now.projectIds?.flatMap((id) => snapshot.items.find((p) => p.id === id)?.name ?? []).join(', ')
+  return (
+    <BothChanged
+      fields={[
+        now.deputyUserId !== undefined && [t('specs.deputies.form.deputy'), member?.displayName ?? t('specs.approvals.someone')],
+        now.from !== undefined && [t('specs.deputies.form.from'), day(now.from)],
+        now.until !== undefined && [t('specs.deputies.form.until'), day(now.until)],
+        now.timeZone !== undefined && [t('specs.deputies.form.timeZone'), zoneName(now.timeZone)],
+        now.projectIds !== undefined && [t('specs.deputies.form.projects'), now.projectIds === null ? t('specs.deputies.form.all') : projects || t('specs.deputies.row.hidden', { count: now.projectIds.length })],
+      ]}
+    />
   )
 }
 
@@ -165,7 +195,7 @@ function ProjectChoice({ client, orgId, draft, busy, error, onChange }: { client
   const { snapshot } = useSpecsProjects(orgId, client)
   const [filter, setFilter] = useState('')
   const needle = folded(filter.trim())
-  const all = [...snapshot.items].sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
+  const all = [...snapshot.items].sort((a, b) => compareNames(a.name, b.name) || a.key.localeCompare(b.key))
   const shown = all.filter((p) => holdsWords(needle, p.name, p.key))
   const toggle = (projectId: string, on: boolean) => onChange({ projects: on ? [...draft.projects, projectId] : draft.projects.filter((p) => p !== projectId) })
   return (

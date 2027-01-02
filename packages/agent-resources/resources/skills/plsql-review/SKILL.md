@@ -1,6 +1,6 @@
 ---
 name: plsql-review
-description: "Load this before you review, explain, debug or change Oracle PL/SQL or SQL (packages, procedures, triggers, .pks/.pkb/.sql/.pls files). It checks dynamic SQL and missing bind variables (SQL injection), exception handlers that swallow errors, commits inside loops and row-by-row processing, and suggests set-based rewrites."
+description: "Load this before you review, explain, debug or change PL/SQL, or SQL for an Oracle database (packages, procedures, triggers, .pks/.pkb/.sql/.pls files). Leave it for PostgreSQL, MySQL, SQLite or SQL Server. It checks dynamic SQL and missing bind variables (SQL injection), exception handlers that swallow errors, commits inside loops and row-by-row processing, and suggests set-based rewrites."
 paths:
   - "**/*.{pks,pkb,sql,pls}"
 ---

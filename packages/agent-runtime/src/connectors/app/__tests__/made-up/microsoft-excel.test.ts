@@ -150,7 +150,7 @@ describe('adding rows', () => {
   test('while somebody has the workbook open alone', async () => {
     await book({ Payments: [HEAD, ['4711']] })
     await w.tell('open', { in: 'mia', path: 'List.xlsx' })
-    expect(await w.ask('add-rows', { file: 'List.xlsx', rows: [row('x')] })).toMatchObject({ kind: 'not_sent', message: expect.stringContaining('Somebody can have the workbook open alone') })
+    expect(await w.ask('add-rows', { file: 'List.xlsx', rows: [row('x')] })).toMatchObject({ kind: 'not_sent', code: 'in_use', message: expect.stringContaining('Somebody has this workbook open alone') })
     expect((await raw()).length).toBe(2)
   })
 })

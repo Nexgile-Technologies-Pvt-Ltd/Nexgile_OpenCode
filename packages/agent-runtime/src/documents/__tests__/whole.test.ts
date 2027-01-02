@@ -6,6 +6,7 @@ import { OFFICE_ENDINGS, PICTURE_ENDINGS, READABLE_ENDINGS } from '@nexgile/agen
 import { isOldOfficeType, READABLE_CONTENT_TYPES, type ReadableContentType } from '@nexgile/file-readers/file-types'
 import { READING_NOTES } from '@nexgile/file-readers/notes'
 import { excelFile, formula } from '@nexgile/file-readers/testing/excel-file'
+import { chart, numbers, series, slideWithCharts } from '@nexgile/file-readers/testing/chart-file'
 import { digestOf, fixture, markdownOf, READ_FIXTURES, textsOfFixtures, typeOfFixture } from '@nexgile/file-readers/testing/fixtures'
 import { emlFile, type MadeMessage, msgFile } from '@nexgile/file-readers/testing/message-file'
 import { OLD_FILES, oldFileWithMacro } from '@nexgile/file-readers/testing/old-office-files'
@@ -115,6 +116,13 @@ describe('what is not in the text', () => {
     const pictures = await read('pictures.pdf')
     expect(pictures).toMatchObject({ about: { holds: { pages: 3 }, noticed: [{ code: 'pictures', count: 2 }] }, notes: ['2 pictures have no text here: page 1, page 2. What they show is not known.'] })
   })
+
+  test('a chart is its numbers, and is only named where the file has none', async () => {
+    const [read, bare] = [chart({ barChart: series('2026', { val: numbers([12]) }) }, { text: 'Fees' }), chart({ barChart: series('2026', {}) })]
+    const slide = await readWhole(slideWithCharts(read, bare), typeOfFixture('x.pptx')!)
+    expect(slide.kind === 'text' && slide.parts.map(({ text }) => text).join('\n')).toContain('Chart "Fees" (bars):')
+    expect(slide).toMatchObject({ about: { noticed: [{ code: 'charts', count: 1 }] }, notes: ['1 chart has no text here. What it shows is not known.'] })
+  }, 60_000)
 
   test('every code of the readers has a sentence, for one and for several', () => {
     const codes: NoteCode[] = [...READING_NOTES, ...OWN_CODES]

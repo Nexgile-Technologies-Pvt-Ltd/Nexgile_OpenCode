@@ -12,10 +12,13 @@ export const whoOf = (named: string): string => (named.startsWith('role:') ? nam
 /** The id or the address when somebody is asked by name, and null for a role. */
 export const personIn = (named: string | null): string | null => (named?.startsWith('person:') ? named.slice('person:'.length) : null)
 
+/** The names of a person beside their roles, the same in every area. */
+export const ownNamesOf = ({ id, email }: Pick<PersonNow, 'id' | 'email'>): string[] => [`person:${id}`.toLowerCase(), ...(email === null ? [] : [`person:${email}`.toLowerCase()])]
+
 /** Every name under which a person can be asked in this area. Without any role here a person is nobody here, also when a package names them. */
 export function namesOf(person: PersonNow): string[] {
   if (person.roles.length === 0) return []
-  return [...person.roles, `person:${person.id}`.toLowerCase(), ...(person.email === null ? [] : [`person:${person.email}`.toLowerCase()])]
+  return [...person.roles, ...ownNamesOf(person)]
 }
 
 export interface Asked {

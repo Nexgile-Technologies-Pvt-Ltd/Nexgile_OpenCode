@@ -9,7 +9,8 @@
  * Labels are visual by color only (colored circles in the UI).
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync } from 'fs';
+import { saveFileSync } from '../utils/files.ts';
 import { join } from 'path';
 import type { WorkspaceLabelConfig, LabelConfig } from './types.ts';
 import { flattenLabels, findLabelById } from './tree.ts';
@@ -187,7 +188,7 @@ export function saveLabelConfig(
   }
 
   try {
-    writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8');
+    saveFileSync(configPath, JSON.stringify(config, null, 2));
   } catch (error) {
     debug('[saveLabelConfig] Failed to save config:', error);
     throw error;

@@ -7,7 +7,7 @@
  * Nothing shown carries a header value, a secret or a webhook's path.
  */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_CHAT_ERROR_CODES, AGENT_JOB_ERRORS, AUTOMATION_RUN_ERROR_CODES, AUTOMATION_SKIP_REASONS, AUTOMATION_TRIGGER_TYPES, triggersOf, badBodyPlaceholders, bodyTemplateIsJson, CLOUD_RUN_ERRORS, PlatformApiError, type Automation, type AutomationEffectivePermissions, type AutomationRun } from '@nexgile/platform-client'
+import { AGENT_CHAT_ERROR_CODES, AGENT_JOB_ERRORS, DEFAULT_AUTOMATION_RESTRICTIONS, AUTOMATION_RUN_ERROR_CODES, AUTOMATION_SKIP_REASONS, AUTOMATION_TRIGGER_TYPES, triggersOf, badBodyPlaceholders, bodyTemplateIsJson, CLOUD_RUN_ERRORS, PlatformApiError, type Automation, type AutomationEffectivePermissions, type AutomationRun } from '@nexgile/platform-client'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../../items/model'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
@@ -41,6 +41,7 @@ import {
   runIsGoing,
   runReasonWords,
   stateWords,
+  stillWrong,
   triggerWords,
   usdWords,
   webhookHost,
@@ -526,6 +527,30 @@ describe('the draft and the body it sends', () => {
     expect(bodyOf({ ...base, triggerType: 'once', runAt: '2026-12-24T18:00' }).ok).toBe(true)
   })
 
+  test('numbers with a comma are what they say, and what cannot be read is never taken for an empty field, which means no limit (#2524)', () => {
+    const base = { ...draftOf(null, ANN, 'UTC'), name: 'x', triggerType: 'work_item_labeled' as const, labels: 'build it', actionType: 'cloud_task' as const, prompt: 'Build it.', useTriggerWorkItem: true }
+    const sent = (over: Partial<AutomationDraft>) => {
+      const r = bodyOf({ ...base, ...over })
+      return r.ok ? r.body.restrictions : r.fields
+    }
+    expect(sent({ maxCostUsdPerRun: '2,50', maxCostUsdPerDay: '12,5', maxCostUsdPerMonth: '1 000', maxAtOnce: ' 2 ', maxRunsPerDay: '１５' })).toMatchObject({ maxCostUsdPerRun: 2.5, maxCostUsdPerDay: 12.5, maxCostUsdPerMonth: 1000, maxAtOnce: 2, maxRunsPerDay: 15 })
+    expect(sent({ maxCostUsdPerRun: '0,50' })).toMatchObject({ maxCostUsdPerRun: 0.5 })
+    for (const typed of ['1e', '5-', '200 USD', '1,500', '1.500', '-1', '0']) {
+      for (const field of ['maxCostUsdPerRun', 'maxCostUsdPerDay', 'maxCostUsdPerMonth'] as const) expect(`${typed} ${field}: ${JSON.stringify(sent({ [field]: typed }))}`).toBe(`${typed} ${field}: ["${field}"]`)
+    }
+    for (const typed of ['1,5', '1.5', '2 items', '0', '-2']) {
+      for (const field of ['maxRunsPerDay', 'maxAtOnce'] as const) expect(`${typed} ${field}: ${JSON.stringify(sent({ [field]: typed }))}`).toBe(`${typed} ${field}: ["${field}"]`)
+    }
+    // empty is no limit, where that is offered
+    const none = sent({ maxCostUsdPerDay: '', maxCostUsdPerMonth: ' ', maxAtOnce: '' })
+    expect([Array.isArray(none), 'maxCostUsdPerDay' in none, 'maxCostUsdPerMonth' in none, 'maxAtOnce' in none]).toEqual([false, false, false, false])
+    expect(sent({ maxCostUsdPerRun: '', maxRunsPerDay: '' })).toEqual(['maxCostUsdPerRun', 'maxRunsPerDay'])
+    // what was saved with three places after the point is read again as the same amount
+    const opened = draftOf(automation({ restrictions: { ...DEFAULT_AUTOMATION_RESTRICTIONS, maxCostUsdPerRun: 1.125 } }), ANN, 'UTC')
+    expect(opened.maxCostUsdPerRun).toBe('1.1250')
+    expect(sent({ maxCostUsdPerRun: opened.maxCostUsdPerRun })).toMatchObject({ maxCostUsdPerRun: 1.125 })
+  })
+
   test("a server's 400 path names the field", () => {
     expect(fieldOfPath(['body', 'trigger', 'cron'])).toBe('cron')
     expect(fieldOfPath(['trigger', 'to'])).toBe('statusTo')
@@ -537,6 +562,19 @@ describe('the draft and the body it sends', () => {
 
 describe('the sentence of a failed call', () => {
   const err = (status: number, code: string, details?: unknown) => new PlatformApiError({ status, code: code as PlatformApiError['code'], message: 'x', ...(details === undefined ? {} : { details }) })
+  test('the limit that the server holds is the one that is said, and the mark goes with an amount below it', () => {
+    const refused = (details: Record<string, unknown>) => automationProblem(err(400, 'validation_failed', [{ path: 'body.restrictions.maxCostUsdPerRun', message: 'must be at most 50', ...details }] as never))
+    expect(refused({ max: 50, of: 'cloud_run' })).toEqual({ key: 'specs.automations.editor.fix', draftField: 'maxCostUsdPerRun', most: { usd: 50, of: 'cloud_run' } })
+    // an older server says no number
+    expect(refused({})).toEqual({ key: 'specs.automations.editor.fix', draftField: 'maxCostUsdPerRun' })
+    const draft = { ...draftOf(null, ANN, 'UTC'), ...OWN_JOB, name: 'x', maxCostUsdPerRun: '250' }
+    const most = { usd: 50, of: 'cloud_run' } as const
+    expect(stillWrong(['maxCostUsdPerRun'], draft, { ...draft, maxCostUsdPerRun: '51' }, most)).toEqual(['maxCostUsdPerRun'])
+    expect(stillWrong(['maxCostUsdPerRun'], draft, { ...draft, maxCostUsdPerRun: '2,50' }, most)).toEqual([])
+    // the next save asks the server again
+    expect(bodyOf(draft).ok).toBe(true)
+  })
+
   test('the cases the editor meets, each under its field when it has one', () => {
     expect(automationProblem(err(403, 'forbidden', { reason: 'risky_setting' }))).toEqual({ key: 'specs.automations.errors.riskySetting' })
     expect(automationProblem(err(403, 'forbidden', { reason: 'admins_only' }))).toEqual({ key: 'specs.automations.errors.adminsOnlyLearning' })
@@ -984,6 +1022,10 @@ describe('the editor form', () => {
     // a number out of its range: the range is said
     for (const [field, range] of [['maxRunsPerDay', 'from 1 to 288'], ['quietMinutes', 'from 5 to 240'], ['maxCostUsdPerRun', 'at most 1,000']] as const) expect(textOf(form({ draft: { ...blank, triggerType: 'document_edited', [field]: '99999' }, fields: [field] }))).toContain(range)
     const task = { ...blank, triggerType: 'document_edited' as const, actionType: 'cloud_task' as const, maxCostUsdPerRun: '2', maxCostUsdPerMonth: '1' }
+    expect(textOf(form({ draft: { ...task, maxCostUsdPerRun: '2,50' }, fields: ['maxCostUsdPerMonth'] }))).toContain('from 2.5, which one run may cost, up to 100,000')
+    // the amount of a run cannot be read itself: it is no limit to name
+    expect(textOf(form({ draft: { ...task, maxCostUsdPerRun: 'two' }, fields: ['maxCostUsdPerMonth'] }))).toContain('Write an amount above 0, at most 100,000.')
+    expect(textOf(form({ draft: { ...task, maxCostUsdPerRun: ' 1,500 ' }, fields: ['maxCostUsdPerRun'] }))).toContain('“1,500” can be read in two ways. Write 1500 or 1,5.')
     expect(textOf(form({ draft: task, fields: ['maxCostUsdPerMonth'] }))).toContain('from 2, which one run may cost, up to 100,000')
     expect(form({ draft: webhook })).not.toContain('data-automation-field="maxCostUsdPerMonth"')
     // something is written there: it is named

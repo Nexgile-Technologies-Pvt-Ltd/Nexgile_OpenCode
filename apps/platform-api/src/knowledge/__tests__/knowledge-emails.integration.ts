@@ -6,6 +6,7 @@
  * - The job again adds nothing; a new version of the email changes the file that changed; a name another file has gets a
  *   number; an email in an email is read three levels down; what does not fit is named in the email's report, also after
  *   a newer converter read it again. Deleting the email leaves its files.
+ * - A PDF with attached files is read like an email with some; it says which ones it has, also when it was read before anybody knew of them.
  * - The kill switch and a missing LibreOffice: 415 `cannot_read_here`, the files that are here still searched, and the
  *   job adds nothing.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
@@ -14,19 +15,21 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { KnowledgeFileDetail } from '@nexgile/platform-client'
+import { KnowledgeFileDetail, KnowledgeFileRef } from '@nexgile/platform-client'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
 import { unbreakTags } from '../chunker.ts'
 import { createAttachmentsHandler, type AttachmentsDeps, type AttachmentsRun } from '../attachments.ts'
 import { createSourceRemovalHandler } from '../connections/removal.ts'
-import { processExtractor } from '../extractor.ts'
+import { ExtractError, processExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
 import { ATTACHMENTS_JOB, INGEST_JOB } from '../queue.ts'
 import { NOT_READ_YET, readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
 import { createReconvertHandler } from '../reconvert.ts'
+import { type FileToAttach, filledPdf, pinned } from '@nexgile/file-readers/testing/filled-pdf'
 import { emlFile, msgFile, type MadeMessage } from '@nexgile/file-readers/testing/message-file'
+import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { OLD_OFFICE } from '@nexgile/file-readers/testing/old-office-files'
 
 setDefaultTimeout(60_000)
@@ -34,6 +37,7 @@ setDefaultTimeout(60_000)
 const MSG = 'application/vnd.ms-outlook'
 const EML = 'message/rfc822'
 const DOC = 'application/msword'
+const PDF = 'application/pdf'
 const pdf = new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', 'rate-limits.pdf')))
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
@@ -203,6 +207,26 @@ describe('an email with attached files', () => {
   })
 })
 
+describe('an email with photos of an iPhone (HEIC)', () => {
+  test('each becomes a JPEG that the project shows; one that cannot be opened is named, and the job again adds nothing', async () => {
+    const heic = await madeUpPicture('photo.heic').bytes()
+    const receipts: MadeMessage = {
+      subject: 'Receipts',
+      text: 'The photos of the receipts.',
+      attachments: [{ name: 'IMG_0001.HEIC', type: 'image/heic', bytes: heic }, { name: 'broken.heic', type: 'image/heic', bytes: heic.subarray(0, 900) }],
+    }
+    const email = await upload('Receipts.eml', emlFile(receipts), EML)
+    expect(await work()).toEqual([{ ...run0, added: 1, leftOut: 1 }])
+    const { file, attachments } = await detail(email)
+    expect(file.readingReport).toContainEqual({ code: 'attachments_left_out', count: 1, places: ['broken.heic'] })
+    expect(attachments.map((a) => a.name)).toEqual(['Receipts - IMG_0001.jpg'])
+    const photo = await detail(attachments[0]!.id)
+    expect(photo.file).toMatchObject({ contentType: 'image/jpeg', attachedTo: { id: email } })
+    await w.t.admin`insert into jobs (id, org_id, kind, payload) values (${Bun.randomUUIDv7()}, ${A}, ${ATTACHMENTS_JOB}, ${{ fileId: email, version: 1 }})`
+    expect(await work()).toEqual([{ ...run0, same: 1, leftOut: 1 }])
+  }, 60_000)
+})
+
 describe('what does not fit', () => {
   test('a name that another file has gets a number; a file of that name is not touched', async () => {
     const own = await upload('Plan - notes.txt', new TextEncoder().encode('My own notes.'), 'text/plain')
@@ -249,6 +273,63 @@ describe('what does not fit', () => {
     const again = createReconvertHandler(() => ({ objects: w.deps.objects, extractor, config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 }, enabled: () => true, auditSink: w.deps.auditSink }), places)
     expect(await again({}, jobCtx())).toMatchObject({ converted: 1 })
     expect((await detail(email)).file.readingReport).toEqual(left as never)
+  })
+})
+
+describe('a PDF with attached files', () => {
+  const tender = (...more: FileToAttach[]) =>
+    filledPdf([{ words: [[72, 760, 'Tender for a footbridge over the river at the old mill']], things: [pinned({ name: 'prices.csv', content: 'Item;Price\nCrimson paint;400\n' }, [300, 755, 314, 773])] }], [{ name: 'terms.txt', content: 'Nobody works on a turquoise Sunday.' }, ...more])
+  const again = createReconvertHandler(() => ({ objects: w.deps.objects, extractor, config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 }, enabled: () => true, auditSink: w.deps.auditSink }), places)
+  const reading = async (id: string) => (await detail(id)).file.readingReport
+  let id = ''
+
+  test('becomes a file for each, also of a PDF in it, and says which ones it has', async () => {
+    const offer = filledPdf([{ words: [[72, 760, 'The offer for the railing, with all that belongs to it']] }], [{ name: 'deep.txt', content: 'The magenta railing.' }])
+    id = await upload('Tender.pdf', tender({ name: 'plan.dwg', content: 'AC1032' }, { name: 'offer.pdf', content: offer }, { name: 'empty.csv', content: '' }), PDF)
+    expect(await work()).toEqual([{ ...run0, added: 3, leftOut: 1 }, { ...run0, added: 1 }])
+    const { file: of, attachments } = await detail(id)
+    expect([of.status, of.attachedFiles, of.attachedTo]).toEqual(['ready', 3, null])
+    expect(attachments.map(({ name }) => name).toSorted()).toEqual(['Tender - offer.pdf', 'Tender - prices.csv', 'Tender - terms.txt'])
+    expect(of.readingReport).toEqual([
+      { code: 'files_attached', count: 4, places: ['terms.txt', 'offer.pdf', 'empty.csv', 'prices.csv'] }, { code: 'attachments_left_out', count: 2, places: ['plan.dwg', 'empty.csv'] },
+    ])
+    expect([await found('turquoise Sunday'), await found('Crimson paint'), await found('magenta railing')]).toEqual([['Tender - terms.txt'], ['Tender - prices.csv'], ['Tender - offer - deep.txt']])
+    expect(KnowledgeFileRef.parse((await detail(attachments[0]!.id)).file.attachedTo)).toEqual({ id, name: 'Tender.pdf' })
+  })
+
+  test('a new version changes the file that changed, and the job again adds nothing', async () => {
+    await upload('Tender.pdf', tender({ name: 'terms of use.txt', content: 'A new one.' }), PDF)
+    expect(await work()).toEqual([{ ...run0, same: 2, added: 1 }])
+    expect(await attach()({ fileId: id, version: 2 }, jobCtx())).toEqual({ ...run0, same: 3 })
+  })
+
+  test('most PDFs have none, and no job asks for them', async () => {
+    const plain = await upload('Plain.pdf', pdf, PDF)
+    expect(await work()).toEqual([])
+    expect(await reading(plain)).toEqual([])
+  })
+
+  test('when they cannot be taken out, they are named as missing', async () => {
+    const other = await upload('Broken.pdf', tender(), PDF)
+    const broken = { ...extractor, attachments: async () => Promise.reject(new ExtractError('too_large')) }
+    expect(await work({ extractor: broken })).toEqual(['skipped'])
+    expect(await reading(other)).toEqual([{ code: 'files_attached', count: 2, places: ['terms.txt', 'prices.csv'] }, { code: 'attachments_left_out', count: 2, places: ['terms.txt', 'prices.csv'] }])
+  })
+
+  test('one that was read before anybody knew of them gets them with its next reading, and a deleted one does not come back', async () => {
+    const old = await upload('Old.pdf', tender(), PDF)
+    await run(INGEST_JOB, ingest)
+    await w.t.admin`update jobs set status = 'done' where kind = ${ATTACHMENTS_JOB} and status = 'queued'`
+    const before = async (report: string) => void (await w.t.admin`update knowledge_versions set converter_version = 25, reading_report = ${report}::text::jsonb where file_id = ${old}`)
+    await before('[]')
+    expect(await again({}, jobCtx())).toMatchObject({ converted: 1 })
+    expect(await work()).toEqual([{ ...run0, added: 2 }])
+    const [first] = (await detail(old)).attachments
+    expect((await w.call(P.editor, 'DELETE', file(first!.id))).status).toBe(204)
+    await before(JSON.stringify(await reading(old)))
+    expect(await again({}, jobCtx())).toMatchObject({ converted: 1 })
+    expect(await work()).toEqual([])
+    expect((await detail(old)).attachments).toHaveLength(1)
   })
 })
 

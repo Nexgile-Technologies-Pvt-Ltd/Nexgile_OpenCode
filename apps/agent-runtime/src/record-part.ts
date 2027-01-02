@@ -7,7 +7,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Conversations } from '@nexgile/agent-runtime/conversations'
 import { cleanUp, currentSigner, type ForgettingEngine, keepRecords, letLeave, type RecordProblem, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { addTrouble, listAreas, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { addTrouble, deleteTrouble, listAreas, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -24,6 +24,8 @@ export function recordPart(base: { settings: Settings; store: Store; engine: For
   let working: Promise<void> = Promise.resolve()
   /** What is wrong stays wrong. It is said once after each start, and not every hour. */
   const told = new Set<string>()
+  /** The areas whose record was kept the last time. */
+  const well = new Set<string>()
 
   const trouble = (areaId: string, code: string, about: Record<string, string>, message: string) => store.inArea(areaId, (tx) => addTrouble(tx, { code, about, message, at: clock.now() }), 'record.trouble')
 
@@ -68,8 +70,12 @@ export function recordPart(base: { settings: Settings; store: Store; engine: For
       if (over.signal.aborted) break
       try {
         await work(id)
+        if (work !== keep) continue
+        if (!well.has(id)) await store.inArea(id, (tx) => deleteTrouble(tx, { code: 'record.not_kept', about: {} }), 'record.over')
+        well.add(id)
       } catch (err) {
         isDone = false
+        well.delete(id)
         log.error('record_not_kept', { area: id, ...errorWords(err) })
         // when the database itself is away, the log is all there is
         await trouble(id, 'record.not_kept', {}, 'The record of this area could not be signed, copied or cleaned up. The log of the program says more. It is tried again every five minutes.').catch(() => {})

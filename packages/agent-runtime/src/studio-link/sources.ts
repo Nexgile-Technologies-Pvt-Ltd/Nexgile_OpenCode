@@ -129,7 +129,7 @@ async function send(client: Client, area: string, connection: string, { tables, 
 
 /** As much of it as a message may hold: a table whose name is longer than that is left out, because a cut name names something else. */
 export function tablesToTell({ tables, isCut, hasKeys }: {
-  tables: ReadonlyArray<{ schema: string; name: string; kind: 'table' | 'view'; about: string | null; rows: number | null; columns: ReadonlyArray<{ name: string; type: string; about: string | null }>; primaryKey: readonly string[]; references: ReadonlyArray<{ columns: readonly string[]; to: { schema: string; name: string }; toColumns: readonly string[] }> }>
+  tables: ReadonlyArray<{ schema: string; name: string; kind: 'table' | 'view'; about: string | null; rows: number | null; columns: ReadonlyArray<{ name: string; type: string; named?: string; about: string | null }>; primaryKey: readonly string[]; references: ReadonlyArray<{ columns: readonly string[]; to: { schema: string; name: string }; toColumns: readonly string[] }> }>
   isCut: boolean
   hasKeys: boolean
 }): SourceTables {
@@ -141,7 +141,7 @@ export function tablesToTell({ tables, isCut, hasKeys }: {
     isCut: isCut || named.length > L.tables,
     tables: named.slice(0, L.tables).map(({ schema, name, kind, about, rows, columns, primaryKey, references }) => ({
       schema, name, kind, about: words(about), rows: rows === null || !Number.isSafeInteger(Math.round(rows)) || rows < 0 ? null : Math.round(rows),
-      columns: columns.filter((column) => fits(column.name)).slice(0, L.columns).map((column) => ({ name: column.name, type: upTo(column.type.replaceAll('\0', ''), L.nameChars), about: words(column.about) })),
+      columns: columns.filter((column) => fits(column.name)).slice(0, L.columns).map((column) => ({ name: column.name, type: upTo(column.type.replaceAll('\0', ''), L.nameChars), ...(column.named !== undefined && { named: upTo(column.named, L.nameChars) }), about: words(column.about) })),
       primaryKey: hasKeys && primaryKey.length <= L.key && primaryKey.every(fits) ? [...primaryKey] : null,
       references: hasKeys
         ? references.filter((one) => one.columns.length > 0 && one.columns.length <= L.key && one.toColumns.length <= L.key && [...one.columns, ...one.toColumns, one.to.schema, one.to.name].every(fits)).slice(0, L.references)

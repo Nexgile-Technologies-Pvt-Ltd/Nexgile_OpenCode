@@ -207,8 +207,10 @@ describe('a person\'s shells', () => {
       writeFileSync(state, '{"others":1,"typedAt":0}')
       await visits(shells, { ...EDDIE, signIn: signIn(1) })
       await visits(shells, { ...MIA, signIn: signIn(2) })
-      await until(() => known.asked.length > 2, 'the third question')
-      expect([known.asked[0], shells.count().people]).toEqual([[signIn(1), signIn(2)], 2])
+      // on a busy machine the first questions come before the second person is there
+      const ofBoth = () => known.asked.filter((signIns) => signIns.length === 2)
+      await until(() => ofBoth().length > 2, 'the third question about both')
+      expect([ofBoth()[0], shells.count().people]).toEqual([[signIn(1), signIn(2)], 2])
       known.holds = [signIn(2)]
       await until(() => shells.count().people === 1, 'the end of what one of them left running')
       expect(shells.personOf(sandboxOf(EDDIE.holder))).toBe(EDDIE.person)

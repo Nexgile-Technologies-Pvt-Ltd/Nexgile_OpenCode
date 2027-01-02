@@ -8,10 +8,11 @@ import { isObjectPlace, isWay, nameOfId, objectPlace, placeId, Reach, thingPlace
 import { keyFields, leadingPart, type BusinessObject, type MapThing, type ObjectField } from '@nexgile/agent-spec/schema'
 import { commentForModel, type DraftModelRequest } from '../../from-sql/model.ts'
 import { isClosed, shownNames } from './shown.ts'
+import type { StateAsked, StateSeen } from './states.ts'
 import { nameOfLanguage } from '../language.ts'
 
 /** Goes into the source of each number of a model. A change of the instructions below gets a new number. */
-export const NUMBERS_PROMPT_VERSION = 'numbers/3'
+export const NUMBERS_PROMPT_VERSION = 'numbers/4'
 
 /** A number that somebody counts already, or that the map has. */
 export interface NumberLine {
@@ -42,6 +43,8 @@ export interface NumbersGiven {
   isOpen?(object: BusinessObject): boolean
   /** A thing of which nobody has spoken yet, for a number that no thing of the map can hold. Null: this table can be none. */
   ownThing?(object: BusinessObject): MapThing | null
+  /** How the source of a column writes a state. Undefined: nobody has looked yet. */
+  stateOf?(asked: StateAsked): StateSeen | undefined
   /** The code of the language in which titles and sentences are written. */
   language: string
 }
@@ -65,7 +68,7 @@ For each number:
 - "formula": made of sum(amount), average(amount), min(value), max(value), count(), count(condition), count_different(column) and count_different(column, condition), with + - * / between them. Examples, of a music school with other names than yours: sum(fee) - sum(lesson.hours * teacher.wage), average(days_between(asked_on, answered_on)). A share is one formula: 100 * count(ended_on <= planned_on) / count(). Outside of a function stand only numbers and the names of other numbers of your list: 1000 * complaints / lessons.
 - "where": which rows always count: mark != "C" and not pupil.is_guest. It compares with == != < <= > >= and joins with and, or, not. There are also is_missing(column), one_of(column, "a", "b"), starts_with(column, "a"), contains(column, "a"), today(), days_between(start, end), the whole days from the first to the second, and minutes_between(start, end) for two columns with a time, and nothing else. Hours are minutes_between(start, end) / 60. Texts stand in quotes, a column that is true or false stands alone, and an empty column is is_missing(column). Empty when every row counts.
 - "day": the column with the day to which a row belongs, for "in May" or "last month": the day of what is counted. When a sentence says to which day something belongs, that is the day of every number about it: of how many lessons there were, and of how long they took. Otherwise what left the house on time belongs to the day on which it left, what was paid late to the day on which it was paid, and how long something took to the day on which it began. Empty when there is none, or when the number is about what is there today, such as a stock or what is open now.
-- "unit": a currency such as "EUR", "%", "days", or what is counted, such as "orders".
+- "unit": a currency such as "EUR", or "%". Otherwise what is counted, such as "days" or "orders", as a word of the language of the titles.
 - "rate_day": only for amounts in several currencies: the column with the day whose rate counts, when a sentence says which day that is, also where it is the day of another table: lesson.held_on for the amount of an invoice. Otherwise "".
 - "sentences": the ids of all sentences that say how it is counted, also those that take something out of every number. Empty when no sentence does.
 - "asks": null, or what nobody has written down (see below).
@@ -187,6 +190,12 @@ export function numbersQuestions(given: NumbersGiven): NumbersQuestion[] {
     return { request: { instructions: ASK(given.language), text: data, answer: ANSWER, maxOutputTokens: 16_000 }, data }
   })
 }
+
+/** The same question once more, for a model that gave none at all: of eleven tables of a company, asked twelve times, a good one said twice that there is nothing to count (#2519). */
+export const noneYet = `You said:
+{"numbers":[]}
+
+These tables are in use, so people count what is in them. Give "numbers" once more. Go through the tables one by one: how many there are of what stands in it, what they are worth together where it has an amount, how many of them are still open where it says so, and how long something takes where it has two days. Leave out what is counted already. Give an empty list only when none of these tables can give one.`
 
 /** The same question once more, for what it forgot: a model gives the numbers that stand in its sentences, and few of those that a table can give beside them. */
 export const moreBeside = (taken: readonly { id: string; title: string }[]): string =>

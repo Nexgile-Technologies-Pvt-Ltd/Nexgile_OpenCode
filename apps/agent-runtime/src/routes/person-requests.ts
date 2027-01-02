@@ -391,7 +391,7 @@ export const personRequestRoutes = [
     summary: 'Everything that was found of the person, one JSON object on each line, without what somebody has called the data of another person. Read it before it goes out: a case can hold something of others, too.',
     params,
     errors: ['conflict'],
-    answer: { own: 'A file with one JSON object on each line' },
+    answer: { own: 'A file with one JSON object on each line', type: 'application/jsonl' },
     async handle({ runtime, area, caller, params: { request: number } }) {
       const [asker, actor] = [askerOf(caller, area), personOf(caller)]
       // what is refused is refused before the file begins

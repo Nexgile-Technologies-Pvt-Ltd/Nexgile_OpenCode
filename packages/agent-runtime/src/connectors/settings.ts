@@ -94,6 +94,13 @@ const HAS_A_FORM = /^(traceparent|tracestate|baggage|b3|x-b3-.*|x-amzn-trace-id|
  * The header in which the system hears the number by which our record knows a call: of an action the number of the attempt, of a read that of the run. Whoever looks
  * at a request in the log of the system finds the run with it. Left out: nothing of ours goes along.
  */
+/** How many calls of a day the Runtime takes, of those that a system has for the whole company. */
+export const PerDaySchema = z.int().min(1).max(1_000_000_000)
+/** Of a hundred calls that a system has for the whole company in a day, so many stay for the other programs. Only where the system says how many are used. */
+export const KeptForOthersSchema = z.int().min(0).max(90)
+/** So many, unless the settings say something else. */
+export const KEPT_FOR_OTHERS = 10
+
 export const NumberHeaderSchema = z
   .string()
   .superRefine((name, ctx) => {

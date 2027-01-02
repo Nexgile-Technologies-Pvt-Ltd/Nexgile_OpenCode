@@ -19,6 +19,7 @@ import type { DesignBlockDetails } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { designBlockNameKey, type DesignBlockKind } from '@nexgile/spec-model/design-blocks'
 import { backlinksOf } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export interface Dependant {
   documentId: string
@@ -53,7 +54,7 @@ const order = (a: DocRow, b: DocRow): number =>
   Number(a.specSlug !== null) - Number(b.specSlug !== null) ||
   (a.specSlug ?? '').localeCompare(b.specSlug ?? '') ||
   a.kind.localeCompare(b.kind) ||
-  (a.name ?? '').localeCompare(b.name ?? '') ||
+  compareNames(a.name, b.name) ||
   a.documentId.localeCompare(b.documentId)
 
 /**

@@ -1,6 +1,6 @@
 /** CSV files as tables (DRD-10). */
 import { describe, expect, test } from 'bun:test'
-import { convertCsv } from '../csv.ts'
+import { convertCsv, csvRows, csvTable } from '../csv.ts'
 
 const read = (text: string, limits: { maxChars?: number; maxCells?: number } = {}) => convertCsv(text, { maxChars: 1_000_000, ...limits })
 const table = (...rows: string[][]) => [rows[0]!, rows[0]!.map(() => '---'), ...rows.slice(1)].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
@@ -37,6 +37,25 @@ describe('a CSV file as a table', () => {
 
   test('a quote that nothing closes swallows no other row', () => {
     expect(read('id,text\n1,"open\n2,next\n3,last').markdown).toBe(table(['Row', 'id', 'text'], ['2', '1', '"open'], ['3', '2', 'next'], ['4', '3', 'last']))
+  })
+
+  test('a file whose sign between the cells is a vertical bar', () => {
+    expect(read('Item|Price, net|Day\nSteel|1,5|2027-01-14\n"Wood | oak"|30|2027-01-15\n').markdown).toBe(
+      table(['Row', 'Item', 'Price, net', 'Day'], ['2', 'Steel', '1,5', '2027-01-14'], ['3', 'Wood \\| oak', '30', '2027-01-15']),
+    )
+    expect(read('sep=|\na|b\n1|2\n').markdown).toBe(table(['Row', 'a', 'b'], ['2', '1', '2']))
+  })
+
+  test('a quote with a backslash before it, as databases write one, ends no cell', () => {
+    const rows = table(['Row', 'id', 'text'], ['2', '1', 'a "good" one, too'], ['3', '2', 'C:\\bills'], ['4', '3', 'two "signs" here'])
+    const text = 'id,text\n1,"a \\"good\\" one, too"\n2,"C:\\\\bills"\n3,"two ""signs"" here"\n'
+    expect(read(text).markdown).toBe(rows)
+    // in pieces, cut at each place
+    for (let at = 1; at < text.length; at++) expect([...csvTable([text.slice(0, at), text.slice(at)])!.rows]).toEqual([...csvTable(text)!.rows])
+    // the end of a folder's way is the end of the cell
+    const ways = 'id,way\n1,"C:\\bills\\"\n2,"D:\\old\\"\n'
+    expect([...csvRows(ways)!]).toEqual([['id', 'way'], ['1', 'C:\\bills\\'], ['2', 'D:\\old\\']])
+    expect([...csvRows('way,id\n"C:\\bills\\",1\n"D:\\old\\",2\n')!]).toEqual([['way', 'id'], ['C:\\bills\\', '1'], ['D:\\old\\', '2']])
   })
 
   test('a cell with a vertical bar stays one cell', () => {

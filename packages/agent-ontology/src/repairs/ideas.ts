@@ -5,7 +5,8 @@
  * Each idea is one small mistake that people make: letters counted in place of claims, a condition that the other numbers of the table have and this one lacks, the gross amount, cents, another day,
  * the wrong column of a link, the word of another value.
  */
-import { fold, queryName } from '@nexgile/agent-spec/asked'
+import { fold, queryName, wordsOf } from '@nexgile/agent-spec/asked'
+import { isDense } from '@nexgile/agent-spec/writing'
 import { type Expr, parseExpression } from '@nexgile/agent-spec/expr'
 import { commonNames, type MapThing, type ObjectField } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../entry/index.ts'
@@ -67,8 +68,8 @@ function withoutScale(formula: string, tree: Expr, text: string): string | null 
   const left = isBy(tree.right) ? tree.left : tree.op === '*' && isBy(tree.left) ? tree.right : null
   return left && formula.slice(left.from, left.to)
 }
-/** Words of three letters and more, and every number. */
-const wordsIn = (text: string): string[] => fold(text).match(/[\p{L}\p{N}]{3,}|\p{N}+/gu) ?? []
+/** Words of three letters and more, those of Chinese, Japanese and Korean that say as much with fewer, and every number. */
+const wordsIn = (text: string): string[] => wordsOf(text).filter((word) => word.length > 2 || /^\p{N}+$/u.test(word) || isDense(word))
 const quoted = (value: string | number | boolean): string => (typeof value === 'string' ? JSON.stringify(value) : String(value))
 
 class Ideas {
@@ -291,7 +292,7 @@ class Ideas {
 
   /** The question says a word that stands at another number than the one that it means. */
   private otherNumber(id: string, number: NumberText): void {
-    const said = (word: string): boolean => { const parts = fold(word).match(/[\p{L}\p{N}]+/gu) ?? []; return parts.length > 0 && parts.every((part) => this.words.has(part)) }
+    const said = (word: string): boolean => { const parts = wordsOf(word); return parts.length > 0 && parts.every((part) => this.words.has(part)) }
     const word = (number.also ?? []).find(said)
     const pointed = this.map.find(({ kind, content }) => kind === 'word' && (content.stands_for as { number?: string } | undefined)?.number === id && [content.title as string, ...((content.also as string[] | undefined) ?? [])].some(said))
     if (word === undefined && !pointed) return

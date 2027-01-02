@@ -187,6 +187,16 @@ describe('an email with files (FIL-3)', () => {
   })
 })
 
+test.each(['files_attached', 'attachments_left_out'])('a PDF with files says that they are not there (%s), also in an archive', async (code) => {
+  const notes = [{ code, count: 2 }, { code: 'comments', count: 1 }]
+  const { store, settled } = begin(async (name) => ({ ...wasRead(name), ...(name === 'tender.pdf' && { notes }) }), WITH_ARCHIVES)
+  store.add([file('tender.pdf'), new File([zipFile([{ name: 'tender.pdf', bytes: '%PDF-1.7' }]) as Uint8Array<ArrayBuffer>], 'all.zip'), file('plain.pdf')])
+  await settled()
+  expect(store.getSnapshot().map(({ name, read, problem }) => [name, read?.notes?.map((note) => note.code) ?? problem?.key ?? null])).toEqual([
+    ['tender.pdf', ['comments']], ['tender.pdf', 'studio.documents.errors.attached'], ['all.zip/tender.pdf', ['comments']], ['all.zip/tender.pdf', 'studio.documents.errors.attached'], ['plain.pdf', null],
+  ])
+})
+
 test('the reader of Outlook finds in a browser what it asks of a package for Node', () => {
   expect([decode(new Uint8Array([0x47, 0xfc, 0x6e]), 'windows-1252'), decode(new Uint8Array([0x83, 0x65]), 'shift_jis')]).toEqual(['Gün', 'テ'])
 })

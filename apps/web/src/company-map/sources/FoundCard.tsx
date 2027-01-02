@@ -93,7 +93,7 @@ export function FoundCard({ waiting, isShown, onChanged }: { waiting: number; is
       )}
       <Refused error={error} describe={sourceProblem} />
       {read.error !== null && <NotRead error={read.error} reading={read.reading} onRetry={again} describe={sourceProblem} />}
-      {!read.value && waiting > 0 && read.error === null && <p role="status" className="text-label-sm text-secondary">{t('companyMap.sources.loading')}</p>}
+      {!read.value && waiting > 0 && read.error === null && <p role="status" className="text-label-sm text-secondary" data-answer-waits="">{t('companyMap.sources.loading')}</p>}
       {waiting > 0 && fitting.length > 0 && (
         <Group title={t('companyMap.sources.found.one')} items={fitting}>
           {(one) => {

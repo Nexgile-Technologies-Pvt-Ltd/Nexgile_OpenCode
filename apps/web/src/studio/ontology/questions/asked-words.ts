@@ -23,6 +23,8 @@ export const isAsked = ({ kind, content }: Pick<Entry, 'kind' | 'content'>): boo
 
 export const COLUMN_RIGHTS = ['show', 'group', 'add_up', 'join'] as const
 export type ColumnRight = (typeof COLUMN_RIGHTS)[number]
+/** Whether the tax is in an amount, as the format writes it. */
+export const TAXES = ['included', 'excluded', 'alone'] as const
 
 export interface ColumnRow {
   /** Its name in the file. */

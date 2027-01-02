@@ -37,6 +37,13 @@ function fits({ word, also, tables, sentences }: Meaning, { entry, names }: Know
   return Math.max(byName, byTable) + byWords
 }
 
+/** "Sleeping customer" is not what the table of customers holds, but a word of its own: with its sentence there, nobody would find it again. What says something about the table itself has its name. */
+function isSortOf({ word, about }: Meaning, { entry, names }: Known): boolean {
+  if (entry.kind !== 'object' || about === 'table') return false
+  const own = stemsOf(word)
+  return names.some((name) => name.length > 0 && name.length < own.length && name.every((stem) => own.includes(stem))) && !names.some((name) => own.every((stem) => name.includes(stem)))
+}
+
 /** The one entry with the same name. A number before a thing for something that is counted, and both before a word. */
 export function sameNamed({ word, also, about, tables }: Meaning, entries: readonly PlaceEntry[]): string | null {
   const known = knownOf(entries)
@@ -100,7 +107,8 @@ export function groupsOf(all: readonly FromPaper[], entries: readonly PlaceEntry
   all.forEach(({ meaning }, index) => {
     const model = placed.get(index)
     const chosen = typeof model === 'string' ? known.get(model) : undefined
-    const said = model === undefined || (chosen && fits(meaning, chosen) === 0) ? (sameNamed(meaning, entries) ?? model ?? null) : model
+    const isOther = chosen !== undefined && (fits(meaning, chosen) === 0 || isSortOf(meaning, chosen))
+    const said = model === undefined || isOther ? (sameNamed(meaning, entries) ?? (chosen && isSortOf(meaning, chosen) ? null : model) ?? null) : model
     const entry = said === null ? null : (standsFor.get(said) ?? said)
     if (entry === null) open.push(index); else add(entry, entry, index)
   })

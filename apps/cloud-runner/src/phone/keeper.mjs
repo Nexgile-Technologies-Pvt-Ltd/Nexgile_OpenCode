@@ -46,12 +46,16 @@ function serveBridge() {
   server.on('close', (code, signal) => again(signal ?? `exit ${code}`))
 }
 
-/** The emulator calls itself at `[::]`: without that name its calls go to the sandbox's proxy, which refuses them, every second, and its log holds nothing else. */
-const NEAR = `${process.env.no_proxy ?? 'localhost,127.0.0.1,::1'},::`
+/**
+ * The emulator hears nothing of the sandbox's proxy. The program that makes the Wi-Fi of Android 15 would send all that its phone opens through it, also what goes to
+ * the computer (10.0.2.2) and to the proxy itself, whatever `no_proxy` says, and the proxy refuses this machine. So would the emulator with its calls to itself. The
+ * phone is told of the proxy by its own settings (`android.ts`).
+ */
+const WITHOUT_PROXY = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(https?|all|ftp)_proxy$/i.test(name)))
 
 function start({ id, command }) {
   const [program, ...args] = command
-  const phone = spawn(program, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, no_proxy: NEAR, NO_PROXY: NEAR } })
+  const phone = spawn(program, args, { stdio: ['ignore', 'pipe', 'pipe'], env: WITHOUT_PROXY })
   phones.set(id, phone)
   let said = ''
   const listen = (chunk) => { said = (said + chunk).slice(-SAID_CHARS) }

@@ -97,6 +97,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'packages/shared/src/slash-commands/command-names.ts': { count: 1, why: 'a reserved name of a command' },
   'packages/ui/src/components/artifacts/renderers/slides-and-data.tsx': { count: 1, why: 'where slides are shown' },
   'apps/web/src/host/shared-app-host.ts': { count: 1, why: PLACE },
+  'apps/web/src/host/reads-again.ts': { count: 1, why: 'what somebody who just looks may call does nothing, so it may be asked twice; no right' },
   'apps/web/src/host/role-refusal.ts': { count: 1, why: PLACE },
   'apps/web/src/host/connectors/platform.ts': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/WorkspacePage.tsx': { count: 1, why: PLACE },
@@ -131,6 +132,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/studio/agents/register/RegistryPage.tsx': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/filter-words.ts': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/registry-words.ts': { count: 1, why: OWNER_OF },
+  'apps/platform-api/src/company-map/store.ts': { count: 1, why: 'the filter by who is responsible for an entry, no role' },
   'apps/web/src/company-map/graph/words.ts': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/ontology/entry-changes.ts': { count: 1, why: OWNER_OF },
 }

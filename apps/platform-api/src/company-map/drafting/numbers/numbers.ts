@@ -11,8 +11,8 @@
  * It begins anew after each answer of a person. What a source was asked is kept until the end of the run, so nothing is asked twice.
  */
 import {
-  calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, type Measure, measureIn, measuresOf, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
-  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, thingToFind, whereToday, withAllRows, withLimit, withNeeds, withoutRows, type WithRows, withThings,
+  calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, lengthsIn, LONGEST_LENGTH, type Measure, measureIn, measuresOf, namesMoney, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
+  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, thingToFind, whereToday, withAllRows, withEnd, withLimit, withNeeds, withoutRows, type WithRows, withThings,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { objectsIn, refOf } from '@nexgile/agent-ontology/drafting'
 import { entryKey, type EntryContent, originOf } from '@nexgile/agent-ontology/entry'
@@ -29,7 +29,7 @@ import * as store from '../store.ts'
 import { draftedMap, type NewNumber } from './map.ts'
 import { answersOf, questionsOf, readProcedures, readQuery, readViews, type SourceOfNumbers, type TableInMap } from './places.ts'
 import type { SaidByModel, SaidNumbers } from './said.ts'
-import { askNumberOf, askPlace, howManyIn, isTheSame, percentMore, shorter, type Told } from './tries.ts'
+import { askNumberOf, askPlace, howManyIn, isTheSame, percentMore, shorter, type Told, valuesIn } from './tries.ts'
 
 /** Asked so often, a number is one that people need. */
 const OFTEN = 3
@@ -41,6 +41,8 @@ const MOST_CHOICES = L.options - 1
 const MOST_LIMITS = 6
 /** And about so many kinds of rows, such as cancelled orders: each answer holds for all numbers over the same table of which it is open, and for a mark for all of one system. */
 const MOST_ROWS = 6
+/** A column with more different values holds names or texts, and no states. */
+const MOST_VALUES = 60
 const KEPT = 'numbers'
 /** The answers about rows of which nobody has written down whether they count. */
 const LEFT_OUT = 'out'
@@ -62,6 +64,8 @@ interface Kept {
   own: Record<string, Told>
   /** How many currencies a column has, by `connection table column`. */
   currencies: Record<string, number | null>
+  /** Whether a length that a number adds up goes on without an end in some of its rows. */
+  endless?: Record<string, boolean>
   /** Sources whose procedures count nothing that is open here. Of every other source their text is asked for once more when the run goes on, because nothing of it is kept. */
   noProcedures?: string[]
   /** The entry of the map that this run wrote for it, and how it was counted then. */
@@ -216,7 +220,7 @@ export class DraftNumbers {
   private async ofModel(all: readonly OfSource[], looked: Looked, known: ReadonlyMap<string, InMapAlready>, groups: readonly NumberGroup[]): Promise<OfModel[]> {
     const own = new Set(Object.values(this.kept.made).map(({ id }) => id))
     const without = { ...looked.map, numbers: Object.fromEntries(Object.entries(looked.map.numbers).filter(([id]) => !own.has(id))) }
-    const { said, things } = await this.said.read({ ownThing: this.ownThing, map: without, groups, measures: new Map([...known].flatMap(([id, { measure }]) => (measure && !own.has(id) ? [[id, measure] as const] : []))), currencies: await this.currenciesOf(all) })
+    const { said, things } = await this.said.read({ ownThing: this.ownThing, map: without, groups, measures: new Map([...known].flatMap(([id, { measure }]) => (measure && !own.has(id) ? [[id, measure] as const] : []))), currencies: await this.currenciesOf(all), valuesOf: (object, field) => this.valuesOf(all, object, field) })
     looked.own.push(...things)
     looked.map = withThings(looked, things).map
     const before = said.length === 0 ? [] : [...this.work.questions, ...(await this.work.read('numbers_limits', (tx) => store.numbersChosen(tx, this.work.run.id)))].filter(({ asks }) => asks === 'limit')
@@ -226,6 +230,7 @@ export class DraftNumbers {
       const number = limit === null || limit.answer === MAP_DRAFT_UNKNOWN ? one.number : withLimit(one.number, limit.answer, withObjects(one.number.objects))
       return number ? [{ ...one, number, limit, answers: limit && number !== one.number ? [limit] : [], unsaid: [], rows: [] }] : []
     })
+    for (const one of now) await this.untilItsEnd(one, looked, withObjects(one.number.objects))
     // one that a view counts in the same way is settled by that view
     const isOpen = ({ number }: OfModel): boolean => !groups.some(({ places }) => places.some(({ measure }) => isSame(measure, number.measure)))
     // what one of them needs of a table is there for all
@@ -240,6 +245,24 @@ export class DraftNumbers {
       looked.numbers.push(placeOfModel(number, { connection: first.connection, table: first.place, paper, means, tables: number.tables.flatMap((id) => { const at = placeIn.get(id); return at?.connection === first.connection ? [at.place] : [] }) }))
       return true
     })
+  }
+
+  /** 31 December 9999 is no end of anything, so a length up to that day is left out of a sum and of an average. What is asked of the source is only how long the longest one is. */
+  private async untilItsEnd(one: OfModel, { changed, things, own }: Looked, map: MapForNumbers): Promise<void> {
+    const kept = (this.kept.endless ??= {})
+    for (const { longest, end } of lengthsIn(one.number.said)) {
+      const key = Bun.hash(JSON.stringify(longest)).toString(36)
+      if (!(key in kept)) {
+        const objects = new Map([...changed, ...one.number.objects.map(({ id }) => id)].flatMap((id) => (map.objects[id] ? [[id, map.objects[id]] as const] : [])))
+        const told = await askNumberOf(this.work, { title: one.number.title, said: longest, objects, things: onlyThings(things, own), beside: [] }, null)
+        kept[key] = !('why' in told) && Number(told.value) > LONGEST_LENGTH
+        await this.keep()
+      }
+      if (!kept[key]) continue
+      const said = withEnd(one.number.said, end)
+      const measure = measureIn(said, map)
+      if (measure) one.number = { ...one.number, said, measure }
+    }
   }
 
   /** What one number leaves out and others do not say: as a person decided it, or as a question. */
@@ -464,12 +487,35 @@ export class DraftNumbers {
         if (!content) continue
         if (of.source.counts.ownTables.has(placeOf(table))) this.ownObjects.add(content.id)
         const column = table.columns.find(({ name, kind }) => kind === 'text' && isCurrency(name))
-        const field = column && table.columns.some(({ kind }) => kind === 'decimal') ? fieldForColumn(content, column.name) : null
+        // whole cents are amounts too, where their name says so
+        const field = column && table.columns.some(({ name, kind }) => kind === 'decimal' || (kind === 'integer' && namesMoney(name))) ? fieldForColumn(content, column.name) : null
         if (field !== null && (await this.currenciesIn([placeOf(table)], of)) > 1) found.set(content.id, field)
       }
     }
     await this.keep()
     return found
+  }
+  /**
+   * The different values of a column, to find out how the source writes a state (said.ts). Nothing of them is kept here. Whoever sees only some rows of a table cannot say what stands nowhere in it, and
+   * of a column with more values none is a state.
+   */
+  private async valuesOf(all: readonly OfSource[], object: string, field: string): Promise<readonly string[] | null> {
+    const key = `${object} ${field}`
+    if (!this.seenIn.has(key)) this.seenIn.set(key, await this.lookedUp(all, object, field))
+    return this.seenIn.get(key)!
+  }
+  private readonly seenIn = new Map<string, readonly string[] | null>()
+  private async lookedUp(all: readonly OfSource[], id: string, field: string): Promise<readonly string[] | null> {
+    for (const { objects, source: { tables, counts } } of all) for (const table of tables) {
+      const content = objects.get(placeOf(table))
+      const column = content?.id === id ? table.columns.find(({ name, kind }) => kind === 'text' && fieldForColumn(content, name) === field) : undefined
+      if (!column || counts.ownTables.has(placeOf(table))) continue
+      try {
+        const rows = await counts.query(valuesIn(counts, [table.schema, table.name].filter(Boolean), column.name, MOST_VALUES + 1))
+        return rows.length > MOST_VALUES ? null : rows.flatMap(({ v }) => (v === null || v === undefined ? [] : [String(v)]))
+      } catch (error) { if (!(error instanceof SqlFailed)) throw error; return null }
+    }
+    return null
   }
   /** In how many currencies the amounts of these tables are. 0: nothing says it. */
   private async currenciesIn(tables: readonly string[], { source: { tables: all, connection, counts } }: OfSource): Promise<number> {
@@ -570,12 +616,12 @@ export class DraftNumbers {
       const [first] = group.places
       const own = new Set(idsIn(group, row))
       const said = { ...first!.said, formula: this.withEntries(first!.said.formula, made), ...(row.unit !== null && { unit: row.unit }) }
-      const { description, leftOut, sentences } = group.places.find(({ model }) => model !== undefined)?.model ?? { description: null, leftOut: [], sentences: [] }
+      const { description, leftOut, nowhere, sentences } = group.places.find(({ model }) => model !== undefined)?.model ?? { description: null, leftOut: [], nowhere: [], sentences: [] }
       // what a document says stands at the number as its own sentence, for those who may open it
       const words = sentences.length === 0 ? description : null
       return numberToFind({
         title: row.title, ...(words !== null && { description: words }), also: group.also, said, instead: first!.instead, notes: first!.notes, places: group.places, tried: triedInWords(row), waitsFor: objects.flatMap(({ content, waits }) => (waits !== null && own.has(content.id) ? [waits] : [])), at: at.toISOString(),
-        ...(ofModel && { by: { model: this.said.model, prompt: NUMBERS_PROMPT_VERSION, leftOut, answers: ofModel.answers, unsaid: ofModel.unsaid } }),
+        ...(ofModel && { by: { model: this.said.model, prompt: NUMBERS_PROMPT_VERSION, leftOut, nowhere, answers: ofModel.answers, unsaid: ofModel.unsaid } }),
       }) as CompanyFind
     }
     const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }

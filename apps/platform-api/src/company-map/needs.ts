@@ -61,11 +61,12 @@ interface Word {
 const idOf = (name: string): string => name.toLowerCase().replaceAll('_', '-')
 /** The tables of a query by their ids, also those behind EXISTS, and every other name in it, which is a column of them or a number. A query that nobody can read names nothing. */
 function wordsOfQuery({ query }: EntryContent): { tables: string[]; words: Word[] } {
-  const read = parseQuery(typeof query === 'string' ? query : '', { mayChoose: true })
+  const read = parseQuery(typeof query === 'string' ? query : '', { mayChoose: true, mayWorkOn: true })
   if (!read.ok) return { tables: [], words: [] }
   const tables = new Map<string, string>()
   const found = new Map<string, Word>()
   const add = (name: string, table: string | null) => { found.set(`${table ?? ''}.${name.toLowerCase()}`, { name: name.toLowerCase(), table }) }
+  let own: ReadonlySet<string> = new Set()
   const walk = (value: unknown, given: ReadonlySet<string>): void => {
     if (Array.isArray(value)) for (const one of value) walk(one, given)
     else if (isGroup(value)) {
@@ -77,15 +78,17 @@ function wordsOfQuery({ query }: EntryContent): { tables: string[]; words: Word[
         // a number can be written as `turnover()`
         const number = value.kind === 'call' ? calledIn(value as unknown as AskedExpr) : null
         if (number !== null) add(number, null)
-        for (const [key, one] of Object.entries(value)) if (key !== 'query') walk(one, given)
+        // what OVER makes something of can be a name that the query gives itself
+        for (const [key, one] of Object.entries(value)) if (key !== 'query') walk(one, value.kind === 'over' ? own : given)
       }
     }
   }
   const inQuery = ({ from, joins, items, where, groupBy, having, orderBy }: AskedQuery): void => {
     for (const table of [from, ...joins]) if (table) tables.set((table.as ?? table.name).toLowerCase(), idOf(table.name))
+    own = new Set(items.flatMap(({ as }) => as?.toLowerCase() ?? []))
     walk([items, where, joins.map(({ on }) => on)], new Set())
     // behind these words a name can be one that the query gives itself
-    walk([groupBy, having, orderBy], new Set(items.flatMap(({ as }) => as?.toLowerCase() ?? [])))
+    walk([groupBy, having, orderBy], own)
   }
   inQuery(read.query)
   return { tables: [...new Set(tables.values())], words: [...found.values()] }

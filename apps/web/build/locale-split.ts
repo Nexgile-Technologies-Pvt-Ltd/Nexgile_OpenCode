@@ -93,6 +93,9 @@ export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/securi
 /** The company map (#2424): its page, and what other pages open of it, with everything they open (`withMapStrings`). Its texts begin with `companyMap.`. */
 export const MAP_BOUNDARIES: readonly string[] = [
   '/apps/web/src/company-map/MapPage.tsx',
+  // asked for with the page of the map, and not after it
+  '/apps/web/src/company-map/EntriesPage.tsx',
+  '/apps/web/src/company-map/open-entry.ts',
   '/apps/web/src/dev/MapPage.tsx',
   '/apps/web/src/company-map/ask/AskedInChat.tsx',
   '/apps/web/src/company-map/chat/FromTheMap.tsx',

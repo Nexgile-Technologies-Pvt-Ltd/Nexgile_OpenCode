@@ -77,6 +77,14 @@ export function numbersAsked(hand: ByHand): Record<string, NumbersAsked> {
       query: "SELECT region FROM customer WHERE during('2026') GROUP BY region HAVING turnover > 1000000 AND orders > 100", keys: 1,
       hand: () => made([within(turnover, ['customer.region'], ...THIS), within(orders, ['customer.region'], ...THIS)], (a, b) => [euros(a), count(b)]).flatMap(([keys, [a, b]]) => (a! > 1_000_000 && b! > 100 ? [[keys, []] as Line] : [])),
     },
+    'customers who owe more than their limit, each with both': {
+      query: 'SELECT name, overdue, max(credit_limit) AS at_most FROM customer GROUP BY name HAVING overdue > max(credit_limit)', keys: 1,
+      hand: () => { const limits = hand.highestLimit(['customer.name']); return made([hand.overdue(['customer.name'])], (owed) => [euros(owed)]).flatMap(([keys, [owed]]) => { const most = limits.get(named(...keys)); return most !== undefined && owed! > euros(most) ? [[keys, [owed!, euros(most)]] as Line] : [] }) },
+    },
+    'the regions with the largest limit of a customer there, and what is overdue for each euro of it': {
+      query: 'SELECT region, overdue / max(credit_limit), max(credit_limit) FROM customer GROUP BY region', keys: 1,
+      hand: () => made([hand.overdue(['customer.region']), hand.highestLimit(['customer.region'])], (owed, most) => [share(euros(owed), euros(most)), euros(most)]),
+    },
     'one number, for two spans of time together': {
       query: "SELECT turnover, orders FROM order WHERE during('2026-Q1', '2025-Q1')", keys: 0,
       hand: () => { const both = (one: Count) => [...within(one, [], '2026-01-01', '2026-03-31').values(), ...within(one, [], '2025-01-01', '2025-03-31').values()].reduce((a, b) => a + b, 0n); return [[[], [euros(both(turnover)), count(both(orders))]]] },

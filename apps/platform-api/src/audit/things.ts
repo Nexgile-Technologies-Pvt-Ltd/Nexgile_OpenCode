@@ -5,7 +5,8 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AuditThing } from '@nexgile/platform-client'
 import { beginsWith, holdsWords } from '../text-search/looked-for.ts'
-import { calledNow, idsIn, namesIn, UUID, type NamedRow } from './named.ts'
+import { calledBefore, calledNow, idsIn, namesIn, UUID, type NamedRow } from './named.ts'
+import type { OfAToken } from './named-in-specs.ts'
 import { planWithValues } from './search.ts'
 
 /** How many things an answer has, and how many of those with such a name are looked at for what happened to them: what the log says nothing of any more is left out. */
@@ -17,7 +18,7 @@ const LATELY = 300
 const STILL = '9999-12-31T00:00:00Z'
 
 /** What the log is about, by name (`audit.things`): what is or was called so, and what happened to it last. Without words, what something happened to last. */
-export async function thingsCalled(tx: OrgTx, words: string): Promise<AuditThing[]> {
+export async function thingsCalled(tx: OrgTx, words: string, token: OfAToken): Promise<AuditThing[]> {
   interface Row extends NamedRow { type: string; at: Date }
   const q = words.trim()
   await planWithValues(tx)
@@ -32,9 +33,9 @@ export async function thingsCalled(tx: OrgTx, words: string): Promise<AuditThing
     const isIt = (column: 'n.name' | 'name') => (ids ? tx.fragment`true` : holdsWords(tx, column === 'name' ? tx.fragment`name` : tx.fragment`n.name`, q))
     rows = [...await tx.named('audit.things')<Row>`
       with called as (
-        select n.id, n.name, ${STILL}::timestamptz as until, true as is_now from (${calledNow(tx, ids)}) n where n.name is not null and ${isIt('n.name')}
+        select n.id, n.name, ${STILL}::timestamptz as until, true as is_now from (${calledNow(tx, ids, token)}) n where n.name is not null and ${isIt('n.name')}
         union all
-        select id, name, until, false from audit_names where org_id = ${tx.orgId} and ${ids ? tx.fragment`id = ${ids[0]!}::uuid` : isIt('name')}
+        select id, name, until, false from audit_names where ${calledBefore(tx, token)} and ${ids ? tx.fragment`id = ${ids[0]!}::uuid` : isIt('name')}
       ), each as (
         select distinct on (id) id, name, until from called order by id, is_now desc, until desc
       ), first as materialized (
@@ -47,7 +48,7 @@ export async function thingsCalled(tx: OrgTx, words: string): Promise<AuditThing
       ) e
       order by ${beginsWith(tx, tx.fragment`f.name`, q)} desc, e.occurred_at desc`]
   }
-  const nameOf = await namesIn(tx, rows, ({ target_id }) => idsIn({ target_id, details: null }))
+  const nameOf = await namesIn(tx, rows, token, ({ target_id }) => idsIn({ target_id, details: null }))
   return rows.flatMap((row) => {
     const named = nameOf(row)[row.target_id!]
     return named ? [{ id: row.target_id!, type: row.type, named, lastAt: row.at.toISOString() }] : []

@@ -10,6 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { stillSays, valueChanges } from '@nexgile/spec-model/still-says'
 import { uuidArray } from './work-items/rules.ts'
+import { nameOrder } from '../text-search/name-order.ts'
 
 /** Rules that are looked for, and characters of a design that are read. */
 const RULES_MAX = 50
@@ -79,13 +80,14 @@ export async function valuesElsewhere(tx: OrgTx, projectId: string, documentIds:
       from feature_rules r join requirement_sources s on ${ofCode} join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id
       where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(changed.map((r) => r.id))}::uuid[]) and x.repository_id is not null
     )
+    select * from (
     select distinct o.id as of, r.id, r.document_id as "documentId", d.title, d.name as page, r.ref, r.text
     from own o
     join requirement_source_code x on x.org_id = ${tx.orgId} and x.repository_id = o.repository_id and x.path = o.path and x.line_from <= o.line_to + ${BESIDE} and x.line_to >= o.line_from - ${BESIDE}
     join requirement_sources s on s.org_id = x.org_id and s.id = x.source_id and s.document_id <> o.document_id
     join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null
     join feature_rules r on r.gone_at is null and ${ofCode}
-    order by d.title, r.document_id, r.ref limit 500`
+    ) x order by ${nameOrder(tx, tx.fragment`x.title`)}, x."documentId", x.ref limit 500`
 
   return changed.flatMap((r) => {
     const others: Array<PlaceThatSays & { text: string }> = [

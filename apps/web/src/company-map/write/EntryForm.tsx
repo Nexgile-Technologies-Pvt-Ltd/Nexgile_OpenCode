@@ -10,7 +10,9 @@ import type { GroupsOn, NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import type { Json, StepPath } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { CompanyMapKind, StudioAsked } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { formatList } from '../../format'
+import { useLate } from '../../shell/late-code'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FieldForm } from '../../studio/form/FieldForm'
 import { SECTION_TITLE } from '../../studio/layout'
@@ -26,6 +28,7 @@ import { cleaned, fieldsOf, INPUT, Labelled, TEXT_BUTTON, textOf, withField, typ
 import { NumberFields } from '../../studio/ontology/questions/NumberFields'
 import { Sentences } from '../EntryCard'
 import { fieldsOfOthers, namedIn, plainOf } from '../plain'
+import { ruleCode } from '../rule-code'
 import type { CompanyFilters } from '../place'
 import { problemWords, valueAt } from '../problem-words'
 import { fieldsIn, useRead } from '../read'
@@ -51,7 +54,7 @@ const AROUND: ReadonlySet<string> = new Set(['id', 'title', 'description', 'vali
 /** The fields that came to the format with the questions and with this map. Nobody has to turn them on for a map. */
 const ITS_GROUPS: GroupsOn = new Set<NewPartsGroup>(['dat', 'map'])
 const DRAWN: Readonly<Partial<Record<CompanyMapKind, ReadonlySet<string>>>> = {
-  number: new Set(['object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known']), link: new Set(['from', 'to', 'many', 'when', 'missing']), thing: new Set(['in', 'leading', 'leads']), word: new Set(['also', 'avoid', 'language', 'stands_for']),
+  number: new Set(['object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known']), link: new Set(['from', 'to', 'many', 'when', 'missing']), thing: new Set(['in', 'leading', 'leads']), word: new Set(['also', 'avoid', 'language', 'stands_for', 'business_year']),
   match: new Set(['from', 'to', 'compare', 'sure', 'look']),
 }
 const OF_TABLE: ReadonlySet<string> = new Set(['table', 'key', 'fields', 'questions'])
@@ -134,7 +137,8 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   const objects = useRead(calls, [...(itsObject === '' ? fieldsOfOthers(kind, content, names) : [`object/${itsObject}`]), ...(itsCheck === '' ? [] : [`read/${itsCheck}`])].filter((key) => !notThere.has(key)))
   const nameOf = useSourceName()
   const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects, nameOf), [names, picked, objects, nameOf])
-  const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])
+  const cases = useLate(ruleCode, kind === 'rule')
+  const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text, cases]) // eslint-disable-line react-hooks/exhaustive-deps -- `plainOf` says more of a rule once its words are there
   const draft = useMemo(() => draftOf(kind, id, content, objects), [kind, id, content, objects])
   // a kind without files in a package is a form as soon as this page draws its fields
   const hasForm = draft !== null || DRAWN[kind] !== undefined
@@ -251,7 +255,8 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   })
 
   const save = (approve: boolean) => {
-    if (busy) return
+    // "Save and approve" does not send the form, which would ask by itself
+    if (busy || saysHalfDate(form.current)) return
     const next = read()
     if (next === null) return
     if (textOf(next.title).trim() === '') {

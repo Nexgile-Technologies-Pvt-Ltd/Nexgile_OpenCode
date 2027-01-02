@@ -1,6 +1,6 @@
 /** What can be asked of a number: two cards of one page ask once, and nobody gets what was before a change. */
 import { describe, expect, test } from 'bun:test'
-import { type NumbersClient, offerOf, readNumberAhead, watchesOf } from '../number-ahead'
+import { forgetNumberAhead, type NumbersClient, offerOf, readNumberAhead, watchesOf } from '../number-ahead'
 import type { WatchClient } from '../watched/tasks'
 
 function platform() {
@@ -54,6 +54,24 @@ describe('what can be asked of a number', () => {
     readNumberAhead(client, undefined, 'org', 'sales', 1_000)
     void offerOf(client, 'org', 'sales', 1, 12_000)
     expect(calls).toHaveLength(4)
+  })
+  test('is asked ahead once, also when the address and then the page ask for it, and again after a while', () => {
+    const { client, calls } = platform()
+    readNumberAhead(client, undefined, 'org', 'returns', 1_000)
+    readNumberAhead(client, undefined, 'org', 'returns', 10_999)
+    expect(calls).toHaveLength(1)
+    readNumberAhead(client, undefined, 'org', 'returns', 11_000)
+    expect(calls).toHaveLength(2)
+  })
+  test('that was asked ahead is forgotten when something changes, and what a card has already stays with it', () => {
+    const { client, calls } = platform()
+    readNumberAhead(client, undefined, 'org', 'returns', 1_000)
+    void offerOf(client, 'org', 'sales', 4, 1_000)
+    forgetNumberAhead(client, client as unknown as WatchClient)
+    void offerOf(client, 'org', 'sales', 4, 1_000)
+    expect(calls).toHaveLength(2)
+    void offerOf(client, 'org', 'returns', 1, 1_000)
+    expect(calls).toHaveLength(3)
   })
   test('one that could not be asked ahead fails where it is wanted, and nowhere else', async () => {
     const { client, calls, answers } = platform()

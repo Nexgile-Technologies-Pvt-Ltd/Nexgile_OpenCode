@@ -1,4 +1,5 @@
 /** The data of a template: what its places mean, whether they fit, and how a value is written there. */
+import type { AiMark } from '../ai-mark/index.ts'
 import { inLanguage } from '../expr/languages.ts'
 import { readPattern, writeWith } from '../expr/date-patterns.ts'
 import { type ExprField, type ExprType, parseDay, parseMoment, sayType } from '../expr/index.ts'
@@ -160,6 +161,10 @@ export interface Writing {
   /** The pictures of the case that can stand in a page, by their numbers, each as a `data:` address. Left out: nobody has asked which ones the page needs. */
   pictures?: Readonly<Record<string, string>>
   html?: HtmlRules
+  /** A free text in it was put together here out of other ones, so it is Markdown by its rules, and nobody has to ask what is meant by it. */
+  isByRules?: true
+  /** Words of a model stand in the data: the file says so, where its kind has a place for it. */
+  mark?: AiMark
 }
 
 /** What a page of HTML may have beside its words, because the package says so. */

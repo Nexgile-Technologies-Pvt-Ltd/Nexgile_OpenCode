@@ -120,7 +120,7 @@ describe('who is offered', () => {
       ],
       people: [person(uid(3), 'Zoe'), person(ANNA.id, ANNA.name), person(uid(4), null), person(BEN.id, BEN.name, 4)],
     }
-    expect(peopleToOffer(areas).map((p) => [p.name, p.knows])).toEqual([['Ben Broker', 17], ['Anna Actuary', 5], [null, 0], ['Zoe', 0]])
+    expect(peopleToOffer(areas).map((p) => [p.name, p.knows])).toEqual([['Ben Broker', 17], ['Anna Actuary', 5], ['Zoe', 0], [null, 0]])
   })
 })
 

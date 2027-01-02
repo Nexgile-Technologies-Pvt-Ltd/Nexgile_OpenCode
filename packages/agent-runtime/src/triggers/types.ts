@@ -13,6 +13,7 @@ import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { TryAgainSetting } from '../series/index.ts'
+import type { StoppedForNow } from '../stops/for-new.ts'
 import type { AreaTx, FileGiver, ReadyTrigger, Store, TriggerKind, WholeRoom } from '../store/index.ts'
 import type { FieldCode } from './field-code.ts'
 import type { HeadersOfStart } from './passed-on.ts'
@@ -84,6 +85,8 @@ export interface StartForm {
   workflowTitle: string
   description: string | null
   input: ObjectData
+  /** What holds its work, at once or at the step of an agent. Null: nothing does. */
+  stopped: StoppedForNow | null
   /** What the workflow cannot do unless it is started in the name of a person. Null: it works as the agents themselves. */
   needsPerson: PersonNeed | null
   /** What this start works with, where the area has several connections under one name (docs/agents/connection-choices.md). Empty: there is nothing to choose. */

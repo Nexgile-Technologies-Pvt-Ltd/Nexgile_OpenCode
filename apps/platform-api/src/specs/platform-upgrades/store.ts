@@ -15,6 +15,7 @@ import { withHashJoins } from '../hash-joins.ts'
 import { readKey, type TextRead } from '../repo-sync/files-once.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 type Json = Record<string, unknown>
 const cut = (text: string, max: number) => (text.length <= max ? text : text.slice(0, max).replace(/[\uD800-\uDBFF]$/, ''))
@@ -526,7 +527,7 @@ async function objectsPage(tx: OrgTx, of: ObjectsOf, risks: ReadonlyMap<string, 
            case when f.object_key is not null then jsonb_build_object('repositoryId', f.repository_id, 'key', f.object_key, 'verdict', f.verdict, 'found', f.found, 'names', f.names, 'said', f.said, 'reason', f.reason,
              'saidBy', f.said_by, 'agent', f.said_by_agent, 'saidAt', f.said_at, 'saidAbout', f.said_about, 'saidFile', f.said_file, 'saidPassage', f.said_passage, 'outdated', f.outdated, 'isThere', f.is_there) end as finding
     ${from}
-      and (${after?.id ?? null}::uuid is null or (r.rank, lower(o.name) collate "C", o.id) > (${after?.rank ?? 0}::int, ${after?.name ?? ''}::text collate "C", ${after?.id ?? null}::uuid))
-    order by r.rank, lower(o.name) collate "C", o.id limit ${page.limit}`
+      and (${after?.id ?? null}::uuid is null or (r.rank, ${nameOrder(tx, tx.fragment`o.name`)}, o.id) > (${after?.rank ?? 0}::int, ${after?.name ?? ''}::text, ${after?.id ?? null}::uuid))
+    order by r.rank, ${nameOrder(tx, tx.fragment`o.name`)}, o.id limit ${page.limit}`
   return { rows: rows.map((r) => ({ ...r, finding: r.finding && { ...r.finding, saidAt: r.finding.saidAt === null ? null : new Date(r.finding.saidAt) } })), total: total[0]!.n }
 }

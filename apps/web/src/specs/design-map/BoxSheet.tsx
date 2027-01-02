@@ -51,6 +51,8 @@ export interface BoxSheetProps {
   tab: BoxTab
   /** What this person may see of a box. */
   tabs: readonly BoxTab[]
+  /** More of them come with an answer that is on its way. */
+  tabsWait?: boolean
   /** Null for somebody who may not change the map. */
   onChangeWords: ((box: DesignMapBox) => void) | null
   onNewArrow: ((box: DesignMapBox) => void) | null
@@ -72,13 +74,13 @@ export interface BoxFeatures {
   onLook(feature: string): void
 }
 
-export function BoxSheet({ org, project, client, system, sheet, box: id, tab: asked, tabs, onChangeWords, onNewArrow, onConfirmed, onStale, withCalled, isReading, mayDecide, features = null }: BoxSheetProps) {
+export function BoxSheet({ org, project, client, system, sheet, box: id, tab: asked, tabs, tabsWait = false, onChangeWords, onNewArrow, onConfirmed, onStale, withCalled, isReading, mayDecide, features = null }: BoxSheetProps) {
   const { t } = useTranslation()
   const box = system.boxes.find((b) => b.id === id) ?? null
   const tab = tabs.includes(asked) ? asked : 'text'
   const at = { orgSlug: org.slug, projectKey: project.key }
   const [document] = box?.documents ?? []
-  if (!box) return <SideSheet sheet={sheet} title="" is={isReading ? 'loading' : 'missing'} />
+  if (!box) return <SideSheet sheet={sheet} makesRoom title="" is={isReading ? 'loading' : 'missing'} />
   // those of its pieces are its own too
   const own = new Set([box.id, ...system.boxes.flatMap((b) => (b.parent === box.id ? [b.id] : []))])
   const differences = system.differences.filter((d) => d.boxes.some((one) => own.has(one)))
@@ -116,6 +118,7 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
           )}
         </header>
         <MarksBlock at={at} marks={marksOfLevel(system, box.id)} mayDecide={mayDecide} />
+        {tabsWait && <div className="absolute size-0" data-answer-waits="" />}
         <div className="map-switch box-tabs" role="group" aria-label={t('specs.designMap.box.tabs')}>
           {tabs.map((one) => <button key={one} type="button" aria-pressed={tab === one} onClick={() => openSheet(boxSheet(box.id, one))} data-box-show={one}>{t(TAB_KEYS[one])}</button>)}
         </div>

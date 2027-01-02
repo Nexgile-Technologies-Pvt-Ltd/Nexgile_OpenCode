@@ -11,6 +11,7 @@ import { LoaderCircle } from 'lucide-react'
 import type { PlatformClient, ReviewWalkStep, SpecCommentThread } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
+import { formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { LoadingStatus } from '../../../shell/LoadingState'
 import { JobTrouble } from '../../agent/JobTrouble'
@@ -114,7 +115,7 @@ function Progress({ n, walk, userId }: { n: number; walk: NonNullable<WalkState[
   const share = Math.round(((of - left) / of) * 100)
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label-sm" data-walk-progress="">
-      <span className="shrink-0 font-semibold">{n > 0 ? t('specs.comments.walk.progress', { n, of }) : t('specs.comments.walk.progressAll', { of })}</span>
+      <span className="shrink-0 font-semibold">{n > 0 ? t('specs.comments.walk.progress', { n: formatNumber(n), of }) : t('specs.comments.walk.progressAll', { of })}</span>
       <span aria-hidden="true" className="h-1.5 min-w-10 flex-1 overflow-hidden rounded-full border border-transparent bg-foreground/10">
         <span className="block h-full rounded-full bg-accent-solid motion-safe:transition-[width]" style={{ width: `${n > 0 ? Math.max(share, Math.round((n / of) * 100)) : 100}%` }} />
       </span>

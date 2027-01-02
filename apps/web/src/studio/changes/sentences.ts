@@ -82,6 +82,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('data.max_bytes form_field.max_bytes', { as: v.bytes }),
   ...all('data.reading form_field.reading', { as: v.word('reading') }),
+  ...all('approval.clock step.clock step.approval.clock step.ask.clock workbench.ask.clock', { as: v.word('answerClock') }),
   ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up step.approval.deadline step.approval.give_up step.ask.deadline step.ask.give_up step.worker.timeout call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('document.class workflow.case.class', { as: v.informationClass }),
@@ -134,6 +135,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('map_match.look map_match.sure', { as: v.share }),
   ['map_word', { facts: { meaning: inside('description', v.plain) } }],
   ['map_word.stands_for', { as: v.standsFor }],
+  ['map_word.business_year', { as: v.businessYear }],
   ['thing_part', { as: v.thingPart }],
   ['thing_part.key', { as: v.keyOfFields }],
   // emails in the words of the package, and people outside who answer
@@ -283,6 +285,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['object.questions.rows', { as: v.rowsOfRole }],
   ['object_field.agents_may', { as: v.rights }],
   ...all('object_field.written', { as: v.word('writtenDay') }),
+  ...all('number.tax object_field.tax', { as: v.word('tax') }),
   ['object_field.value_words', { as: v.wordOfValues }],
   ['object_field', { as: v.dataType }],
   ['read', { facts: { connection: inside('connection', v.plain) } }],

@@ -6,6 +6,7 @@ import type { z } from 'zod'
 import { type Dialect, parsed, table, tablesOf, SHOP } from '../../../from-queries/__tests__/shop.ts'
 import { thingOfRows } from '../../../from-queries/index.ts'
 import { calledIn, type CountingPlace, currencyOf, daysOf, groupNumbers, isQuantity, isSame, measuresOf, numberToFind, readPlaces, withNeeds } from '../index.ts'
+import { saysNothingAddedUp } from '../names.ts'
 import { Reach } from '@nexgile/agent-spec/meanings'
 
 const ENTRY = { state: 'draft', source: { kind: 'database', ref: 'shop', read_at: '2027-01-01T00:00:00Z' }, owner: 'role:finance-head', valid: { from: '2027-01-01', until: null } } as const
@@ -39,6 +40,9 @@ describe('what a place says', () => {
     expect([left, [...changed]]).toEqual([[], ['order']])
     // the objects say now what the numbers need of them, and keep what they said
     expect([after.objects.order!.fields.net!.agents_may, after.objects.order!.fields.ordered_on!.agents_may, map.objects.order!.fields.net!.agents_may]).toEqual([['show', 'add_up'], ['show', 'group'], ['show']])
+    // an average needs to see each value, and says nothing of a sum
+    const mean = read([place('sales.v_mean', "select avg(amount) mean_eur from orders where currency = 'EUR'")])
+    expect([mean.numbers.map(({ said }) => said.formula), mean.map.objects.order!.fields.net!.agents_may]).toEqual([['average(net)'], ['show']])
   })
   test.each<[Dialect, string]>([
     ['postgresql', `select to_char(ordered_on, 'YYYY-MM') m, sum(amount) umsatz_eur from orders where state <> 'cancelled' and currency = 'EUR' group by 1`],
@@ -127,6 +131,11 @@ describe('the words', () => {
     expect([currencyOf(['a_eur', 'b_eur', 'c']), currencyOf(['a_eur', 'b_usd']), currencyOf(['c'])]).toEqual(['EUR', null, null])
     expect(['pieces', 'qty', 'net', 'amount'].map(isQuantity)).toEqual([true, true, false, false])
   })
+  test('percentages, ratios and averages of a row are not added up, and amounts with such a word are', () => {
+    expect(['ratio', 'discount_percent', 'RabattProzent', 'MarginPct', 'tax_rate', 'Steuersatz', '%', 'avg_price', '達成比率', 'rang'].filter((column) => !saysNothingAddedUp(column))).toEqual([])
+    // a rate can be what a room costs for a night, a quote an offer, and a record is a "Datensatz"
+    expect(['rate', 'quote', 'discount_percent_amount', 'percent_fee', 'Umsatz', 'Datensatz', 'shares', 'credit_limit', 'score', 'net', 'operations'].filter(saysNothingAddedUp)).toEqual([])
+  })
   test('the time of a line is one that a calendar knows', () => {
     const days = (shown: Parameters<typeof daysOf>[0], unit: Parameters<typeof daysOf>[1], value: string | null) => { const found = daysOf(shown, unit, () => value); return found && `${found.from} ${found.to}` }
     expect([
@@ -148,6 +157,8 @@ describe('the draft', () => {
     const { content, open } = put()
     expect(content).toMatchObject({ id: 'umsatz', title: 'Umsatz', formula: 'sum(net)', unit: 'EUR', source: { kind: 'database', ref: 'shop', place: 'sales.v_sales_month.umsatz_eur', read_at: '2027-01-01T00:00:00Z' } })
     expect(open!.map(({ code, risk }) => [code, risk])).toEqual([['guessed_number', 'high'], ['known_answer', 'low']])
+    // a title of Chinese signs has no letters for an id, and the column has
+    expect(put({ title: '売上' }).content).toMatchObject({ id: 'umsatz-eur', title: '売上' })
   })
   test('with a title in letters that no id has, its id comes from the name that it has there', () => {
     expect(['売上高', 'Umsatz 売上', 'Καθαρά έσοδα', 'Größe', '2026'].map((title) => put({ title }).content.id)).toEqual(['umsatz-eur', 'umsatz-eur', 'umsatz-eur', 'groesse', '2026'])

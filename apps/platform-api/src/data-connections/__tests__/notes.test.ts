@@ -24,6 +24,13 @@ describe('a note fits', () => {
     ['MRR', 'what is our mrr'],
     ['売上', '先週の売上はいくらですか'],
     ['café', 'Which cafe sold most?'],
+    ['休眠顧客', '休眠顧客は何人いますか'],
+    ['未払', '未払の請求書を教えて'],
+    ['매출', '지난주 매출은 얼마입니까?'],
+    ['활성 고객', '활성 고객이 몇 명 있습니까?'],
+    ['客户', '上个月有多少新客户？'],
+    ['المبيعات', 'ما هي مبيعات الشهر الماضي؟'],
+    ['client actif', 'Combien de clients actifs avons-nous ?'],
   ])('the word "%s" to "%s"', (word, question) => {
     expect(fits(term(word), asked(question))).toBe(true)
   })
@@ -34,6 +41,9 @@ describe('a note fits', () => {
     ['order', 'What is on the border?'],
     ['MRR', 'How many Mr. Rossi are there?'],
     ['?!', 'What?!'],
+    ['休眠顧客', '顧客は何人いますか'],
+    ['매출', '매입은 얼마입니까?'],
+    ['दिन', 'दान कितना है?'],
   ])('the word "%s" not to "%s"', (word, question) => {
     expect(fits(term(word), asked(question))).toBe(false)
   })
@@ -46,6 +56,8 @@ describe('a note fits', () => {
     // a short word that many names have is no sign
     expect(fits(table('dim_day'), asked('sales of the day'))).toBe(false)
     expect(fits(table('day'), asked('sales of the day'))).toBe(true)
+    // two signs say enough in these writings
+    for (const [name, question] of [['売上_明細', '先週の売上はいくらですか'], ['고객', '고객이 몇 명 있습니까?'], ['客户表', '上个月有多少新客户？']] as const) expect([name, fits(table(name), asked(question))]).toEqual([name, true])
   })
 })
 

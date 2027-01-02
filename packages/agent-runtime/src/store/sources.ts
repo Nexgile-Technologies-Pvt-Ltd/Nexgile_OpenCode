@@ -213,6 +213,18 @@ export async function untellFindings(tx: AreaTx, told: readonly Told[]): Promise
     where f.area_id = ${tx.area} and f.told_at is not null and f.owner = w.owner and f.message_id is not distinct from w."messageId"`
 }
 
+/** What the operators read of the business map and what is over: entries that are in use again, sources that answer again or that no entry rests on any more, owners who are here. */
+export async function endMapTroubles(tx: AreaTx): Promise<void> {
+  await sqlOf(tx)`
+    delete from troubles t where t.area_id = ${tx.area} and case t.code
+      when 'map.stopped' then not exists (select 1 from entry_findings f where f.area_id = t.area_id and f.state = 'stopped' and f.kind = t.about ->> 'kind' and f.source = coalesce(t.about ->> 'source', f.source))
+      when 'map.no_look' then not exists (select 1 from source_looks l where l.area_id = t.area_id and l.message_id is not null and l.kind = t.about ->> 'kind' and l.source = t.about ->> 'source')
+      when 'map.unclear' then not exists (select 1 from source_looks l where l.area_id = t.area_id and l.unclear is not null and l.kind = t.about ->> 'kind' and l.source = t.about ->> 'source')
+      when 'map.nobody' then not exists (select 1 from entry_findings f where f.area_id = t.area_id and f.state in ('asked', 'stopped') and f.told_at is not null and f.message_id is null and f.owner = t.about ->> 'owner')
+        and not exists (select 1 from answers_not_right n where n.area_id = t.area_id and n.seen_at is null and n.owner = t.about ->> 'owner' group by n.package, n.entry having max(n.message_id) is null)
+      else false end`
+}
+
 /** The email with this id says these findings. Null: nobody could be told. */
 export async function tellFindings(tx: AreaTx, findings: ReadonlyArray<Pick<FindingRow, 'package' | 'entry' | 'kind' | 'source'>>, messageId: string | null, at: Date): Promise<void> {
   if (findings.length === 0) return

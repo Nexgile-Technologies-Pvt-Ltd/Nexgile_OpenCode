@@ -8,7 +8,7 @@
  * what has it in the next try is ours when we have made it.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
+import { BadInput, ChangedThere, InUse, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFile, AppFunction, AskedAnswer, AskHow, FileThere, FunctionParts } from '../index.ts'
 import { type Asks, got, isAddress, refusalIn, sent, timeIn } from '../asking.ts'
@@ -339,19 +339,19 @@ async function keptBy(parts: Asks, input: JsonObject, { id, name }: Named): Prom
 type Named = Pick<DriveItem, 'id' | 'name'>
 type Asker = Asks & Pick<FunctionParts, 'isProgram' | 'me'>
 /** Why nobody can change it now: somebody has it checked out, the library asks for a check-out, the company keeps it as it is, or somebody has it open. Graph says 423 to all of them. */
-export async function whyLocked(parts: Asker, input: JsonObject, item: Named, answer?: Json): Promise<BadInput> {
+export async function whyLocked(parts: Asker, input: JsonObject, item: Named, answer?: Json): Promise<BadInput | InUse> {
   const { id, name } = item
   const its = await itemAt(parts, byNumber(input, id), 'id,name,publication')
   if (its?.publication?.level === 'checkout') {
     const by = its.publication.checkedOutBy
     if (await isOurs(parts, by)) return new BadInput(`This account has "${name}" checked out. Check it in first with "check-in-file".`)
-    return new BadInput(`"${name}" is checked out by ${nameOfWho(by) ?? 'somebody'}, and nobody else can change it as long. Ask them to check it in.`)
+    return new InUse(`"${name}" is checked out by ${nameOfWho(by) ?? 'somebody'}, and nobody else can change it before they check it in.`)
   }
   const kept = await keptBy(parts, input, item)
   if (kept) return kept
   // no field says it, only these words of SharePoint: https://support.microsoft.com/en-us/office/set-up-a-library-to-require-check-out-of-files-0c73792b-f727-4e19-a1f9-3173899e695b
   if (/not checked out|first check out/i.test(wordsOf(answer))) return new BadInput(`This library asks that "${name}" is checked out before somebody changes it. Do that with "check-out-file", then the change, then "check-in-file".`)
-  return new BadInput(`Somebody has "${name}" open, and nobody else can change it as long. Try it again later.`)
+  return new InUse(`Somebody has "${name}" open, and nobody else can change it as long.`)
 }
 export const wordsOf = (answer: Json | undefined): string => String((answer as { error?: { message?: Json } } | null | undefined)?.error?.message ?? '')
 /** A change of a file, which says in words why it is refused when something holds the file. */

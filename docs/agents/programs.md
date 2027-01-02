@@ -19,7 +19,7 @@ Everything here was tried with made-up programs on one machine, among them one w
 | Speak gRPC, with a certificate on both sides | [The gRPC interface](grpc.md): the same calls, rights and record |
 | Follow a task that your agent has given to one of ours over A2A | [The ways of that protocol](asked-by-others.md#waiting-for-the-end) |
 
-There is a [library for Python, TypeScript, Java and C#](program-libraries.md) that does all of this. The page **For programs** shows it with the names of your area, to copy. The same library [tells agents what your program knows](program-libraries.md#what-agents-remember), such as that a customer has 30 days to pay. All of these ways say the same with the same words. Your program shows an [access key](runtime.md#access-keys) of the area as `Authorization: Bearer nxr_…`.
+There is a [library for Python, TypeScript, Java and C#](program-libraries.md) that does all of this. For another language, [a generator makes a client](programs-from-the-api.md) from the description of the API. The page **For programs** shows it with the names of your area, to copy. The same library [tells agents what your program knows](program-libraries.md#what-agents-remember), such as that a customer has 30 days to pay. All of these ways say the same with the same words. Your program shows an [access key](runtime.md#access-keys) of the area as `Authorization: Bearer nxr_…`.
 
 ## Follow one run
 
@@ -56,12 +56,32 @@ Without the header `Accept: text/event-stream` the route answers as it always di
 | --- | --- | --- |
 | `run.done` | The run is over, and everything went well | `result` |
 | `run.failed` | It has failed, was canceled or was too late | `result`: `failed`, `canceled` or `overdue`, and `code` |
+| `run.goes_on` | Only in [the events of an area](#follow-all-your-runs): it is over, and [its work goes on as a new run](#when-the-work-goes-on-as-a-new-run) | |
 | `run.waits` | It waits for a person | `for`: `approval` or `question`, `id`, `role`, `until`. `role` is null when a person was asked by name |
 | `approval.decided` | Somebody said yes or no | `id`, `result` |
 | `step.started`, `step.done`, `step.failed`, `step.skipped`, `step.canceled` | A step begins or ends | `step` |
 | Every other one | It is the type of the event in the record, such as `action.done` | |
 
-A run is over with exactly one of the first two. New names can come with a new version: leave out what you do not know.
+A run is over with exactly one of the first two, or its work goes on as a new run. New names can come with a new version: leave out what you do not know.
+
+Of a run that goes on with the work of another one, or [repeats](repeat.md) it, or is its [next try](tries.md), each event has `firstRun` too: the run with which this work began.
+
+### When the work goes on as a new run
+
+An agent makes a mistake, somebody stops it, and after the repair the cases that waited go on [with the repaired version](stops.md#cases-that-wait). For each of them the run that your program began ends, and a new run takes over its work. Your program has only the number of the first one, and **this number stays good**:
+
+| What your program does | What it hears |
+| --- | --- |
+| It follows the run, as a stream or page by page | The events go on with those of the new run, and `run` in them is the new one. Their numbers go on too, so `Last-Event-ID` and `after` mean the same as before. The end of the first run is left out: the line ends with the end of the work |
+| It asks for the run, `GET …/runs/<run>` | The run that does the work now: `id` is that one, and `repeats.run` the one before |
+| It waits with [a library](program-libraries.md#wait-but-not-for-ever) | The result of the new run |
+| It has named [an address in the start](#an-address-in-the-start-of-a-run), or listens [for the whole area](#a-call-when-something-happens) | One call, when the new run is over. `run` is the new one, and `firstRun` the one that your program knows |
+| It follows [the area](#follow-all-your-runs) | `run.goes_on` of the first run, and everything of the new one with `firstRun` |
+| It starts the same case again | The run that is there, as always. Nothing begins a second time |
+
+Between the two, such as when the budget of the day is used up, the run is `paused`. That can take hours, and an operator sees the case [at the stop](stops.md#cases-that-wait). Once somebody says that they have done it by hand, your program hears `run.failed` with `canceled`.
+
+Only whoever asks with an access key is led on. A person sees in the Console both runs as they were, and the list of the runs and the [record](record.md) have each for itself: there the first one is `canceled`, with the code `goes_on_as_new`.
 
 ## Follow all your runs
 
@@ -165,6 +185,7 @@ curl -X POST "$RUNTIME/api/v1/areas/finance/workflows/refund/runs" \
 - **Without `events`** it is called for all four.
 - **`callsWebhook` in the answer** says whether this run calls the address. It is false when the case had its run already, and another start began it. Then follow that run by its events.
 - An answer 410 ends the calls for this run, and not those to the host.
+- **It is called for the same work again** when the run [is tried again](tries.md), when an operator [repeats](repeat.md) it after it has failed, and when its work [goes on as a new run](#when-the-work-goes-on-as-a-new-run). `firstRun` is the run that your program has started. So a `run.failed` can be followed by a `run.done` an hour later: take the last one.
 
 ## Who may do what
 

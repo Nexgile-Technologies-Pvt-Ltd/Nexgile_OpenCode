@@ -806,7 +806,7 @@ describe('the settings that the Runtime gets', () => {
     expect(settings.database.url).toBe('postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime')
     expect(settings.database.ownerUrl).toBe('postgres://nexgile@127.0.0.1:5443/agent_runtime')
     expect(settings.objects).toEqual({ kind: 'folder', folder: join(folder, 'agents-objects') })
-    expect(settings.mail).toEqual({ kind: 'folder', folder: join(folder, 'agents-mail') })
+    expect(settings.mail).toEqual({ kind: 'folder', folder: join(folder, 'agents-mail'), replyTo: null })
     // The sign-in service is the one that the command starts
     expect(settings.signIn.issuer).toBe('http://127.0.0.1:4153')
     expect(settings.signIn.clientId).toBe('a-client')

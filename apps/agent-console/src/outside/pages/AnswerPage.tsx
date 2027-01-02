@@ -46,7 +46,7 @@ function Behind({ area, link, onNone }: { area: string; link: AnswerLink; onNone
   const { invitation, wants, ...body } = link
   const params = { place: area, invitation }
   const door = useAnswer('outside_page.look', { params, body }, { every: EVERY_MS })
-  // each question with a wrong link counts as a try, so nobody asks a second time
+  // a link that is none stays one, so nobody asks a second time
   const isNone = door.error !== null && ['not_found', 'bad_request'].includes(door.error.code)
   useEffect(() => {
     if (isNone) onNone()

@@ -27,6 +27,7 @@ import { codeOf, detailNumber } from '../../shell/errors'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { fileText } from '../file-text'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useOpened } from '../../shell/opened'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { checkNewSkill, isLibraryCopy, nameMayBeInside, libraryCopyProblem, newSkillBody, planUpload, publishProblem, SKILL_CATEGORY_KEYS, skillProblem, TITLE_MAX, uploadBody, withTitle, type NewSkillField, type NewSkillValues, type UploadPlan } from './skills-model'
@@ -392,6 +393,7 @@ export function RenameSkillDialog({ orgId, client, skill, onClose, onRenamed }: 
   const id = useId()
   // what the person changed is told from what stood here when the dialog opened: what somebody else changed meanwhile stays
   const [opened] = useState(skill)
+  const { send } = useOpened({ title: skill.title, name: skill.name })
   const [title, setTitle] = useState(skill.title)
   const [name, setName] = useState(skill.name)
   const [touched, setTouched] = useState(false)
@@ -420,7 +422,7 @@ export function RenameSkillDialog({ orgId, client, skill, onClose, onRenamed }: 
     setBusy(true)
     setProblem(null)
     try {
-      const doc = await client.call('specs.projectDocs.update', { params: { orgId, documentId: skill.id }, body: body as UpdateProjectDocBody })
+      const doc = await send((from) => client.call('specs.projectDocs.update', { params: { orgId, documentId: skill.id }, body: { ...body, from } as UpdateProjectDocBody }))
       if (open.current) onRenamed(doc)
     } catch (error) {
       if (!open.current) return
@@ -619,7 +621,7 @@ export function AddBuiltinSkillDialog({ orgId, projectId, client, onClose, onAdd
           ))}
         </ul>
       )}
-      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-builtin-added="">{t('specs.skills.page.addBuiltinAdded', { title: added })}</p>}
+      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-press-result="" data-builtin-added="">{t('specs.skills.page.addBuiltinAdded', { title: added })}</p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -855,7 +857,7 @@ export function AddLibrarySkillDialog({ orgId, projectId, client, libraryHref, o
           ))}
         </ul>
       )}
-      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-library-added="">{t('specs.skills.page.addLibraryAdded', { name: added })}</p>}
+      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-press-result="" data-library-added="">{t('specs.skills.page.addLibraryAdded', { name: added })}</p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

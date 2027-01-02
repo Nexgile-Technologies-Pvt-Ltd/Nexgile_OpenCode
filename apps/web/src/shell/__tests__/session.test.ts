@@ -38,6 +38,7 @@ function harness(pagePath?: () => string) {
   const saidSignedIn: unknown[] = []
   /** Whose unsent words were kept and given back, with the state of the tab at that moment. */
   const unsent: string[] = []
+  const keptFor: string[] = []
   const assigned: string[] = []
   const remembered: string[] = []
   const timers: Array<{ fn: () => void; ms: number }> = []
@@ -76,6 +77,8 @@ function harness(pagePath?: () => string) {
     rememberReauth: page => void remembered.push(page),
     hidden: () => hidden,
     unsent: { keep: who => void unsent.push(`keep ${who} ${store.snapshot().state}`), giveBack: who => void unsent.push(`back ${who}`) },
+    keepOnlyFor: who => void keptFor.push(`${who} ${store.snapshot().state}`),
+    forgetChats: async who => void events.push(`chats of ${who} go`),
     clearBrowserData: (signsOut) => {
       clearings++
       signedOut.push(signsOut)
@@ -97,6 +100,7 @@ function harness(pagePath?: () => string) {
     posted,
     saidSignedIn,
     unsent,
+    keptFor,
     assigned,
     remembered,
     timers,
@@ -697,6 +701,30 @@ describe('signOut (step 11)', () => {
     k.answer({ endSessionUrl: 'https://accounts.example/logout' })
     await k.store.signOut({ next: '/api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account' })
     expect(k.assigned).toEqual(['/api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account'])
+  })
+
+  test('whose browser it is now is settled before the pages have a session, and once (#2215)', async () => {
+    const h = harness()
+    h.answer(me())
+    h.answer(me())
+    await h.store.ensureLoaded()
+    await h.store.refresh()
+    expect(h.keptFor).toEqual([`${me().user.id} loading`])
+  })
+
+  test('the chats that are in this browser only stay, and go before the page does when the person says so (#2215)', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.answer({ endSessionUrl: null })
+    await h.store.signOut()
+    expect(h.events.filter(event => event.startsWith('chats'))).toEqual([])
+    const k = harness()
+    k.answer(me())
+    await k.store.ensureLoaded()
+    k.answer({ endSessionUrl: null })
+    await k.store.signOut({ forgetsChats: true })
+    expect(k.events.slice(-3)).toEqual(['clear done', `chats of ${me().user.id} go`, 'assign /sign-in'])
   })
 
   test('pressed twice it happens once, and the tab goes to the provider: the second call would answer 401 and lead to /sign-in', async () => {

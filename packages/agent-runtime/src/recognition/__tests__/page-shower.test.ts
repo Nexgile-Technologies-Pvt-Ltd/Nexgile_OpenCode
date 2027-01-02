@@ -26,6 +26,11 @@ describe('a page is drawn', () => {
     }
   }, 60_000)
 
+  test('from a photo of 48 million dots, as newer phones take them, in the memory that the process has', async () => {
+    const shown = await shower.show(await madeUpPicture('photo-48.heic').bytes(), { form: 'picture', page: 1, mostSide: 4000 })
+    expect(shown.ok && [shown.width, shown.height]).toEqual([4000, 3000])
+  }, 60_000)
+
   test('from a paper in an archive, and in an archive on an email (FIL-3)', async () => {
     const photo = await madeUpPicture('photo.heic').bytes()
     const archive = zipFile([{ name: 'note.txt', bytes: 'x' }, { name: 'photo.heic', bytes: photo }])

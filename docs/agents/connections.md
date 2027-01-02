@@ -124,6 +124,25 @@ An account that can change something must never be used for reads, so nothing of
 - Another limit, another name for the default schema or `test: true` asks the database nothing.
 - A connection of the settings file is not held back. [Its test](#the-test) says what is wrong with it, and each read with an account that has too many rights is refused.
 
+## The calls of a day
+
+Many systems take so many calls in a day, and count those of the whole company together: 100,000 in 24 hours and 1,000 more for each licence in an Enterprise Edition of [Salesforce](https://developer.salesforce.com/docs/platform/salesforce-app-limits-cheatsheet/guide/salesforce-app-limits-platform-api.html), 250,000 to 1,000,000 in an account of [HubSpot](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines). When agents take them all at night, the shop, the accounting and the phone of the sales team get nothing in the morning. So a connection has a limit of its own, and the Runtime stops before the company does.
+
+| Setting | For | What it does |
+| --- | --- | --- |
+| `per_day` | `a2a`, `app`, `git`, `http`, `servicenow`, `sharepoint`, `web`, and the [business systems that are asked like a database](app-sources.md) | So many calls of the Runtime in a day at most, over all of its programs, all runs and the documents of knowledge bases. Without it, there is no limit. Two connections to the same system are counted each for itself |
+| `kept_for_others` | Salesforce and HubSpot, which say with their answers how many calls of the day the whole company has used | So many of a hundred calls stay for the other programs: 10 when nobody says anything else, 0 to 90. When only these are left, the Runtime asks nothing more |
+
+- **The day** is the one of the area's time zone, and begins at midnight. What the system itself counts can begin at another time: Salesforce looks at the last 24 hours, and HubSpot at the day of its account. So the Runtime goes by what the system said last, and asks it once in ten minutes whether there is room again.
+- **What comes after that waits.** Nothing leaves. A run waits and goes on by itself, as when [the system itself takes no more](gateway.md#when-a-system-takes-no-more-calls), and when somebody allows more, it goes on within a quarter of an hour. A person in a chat hears at once that the calls of today are used up.
+- **Some calls always go, and are counted:** the look whether something happened that had begun already, and what a person tries with a button. So a limit never leaves a run without knowing what it did.
+- **The operators hear it** when 80 % of `per_day` are used (`connection.share_nearly_used_up`), and when nothing is left for the Runtime (`connection.share_used_up`). Both go away by themselves, the next day or when somebody allows more.
+- **The page of the connection** has a card **Calls in a day**: the calls of today, the limit, which workflows made them, what the system said about the whole company, and the last two weeks. `GET /api/v1/areas/<area>/connections/<connection>/calls` says the same. Calls without a run, such as those for the documents of a knowledge base and for a test, have a line of their own. Only numbers are kept, for 35 days.
+- **A sign-in is no call** here: most systems do not count it.
+- HubSpot says nothing about its day to an app to which a person gave the access (OAuth). There, only `per_day` helps.
+
+With `per_day`, each call asks the database of the Runtime first, so that several programs together never make one more than allowed. Without it, each program counts for itself and writes its numbers every ten seconds and at its end. A program that is killed in between loses those of its last seconds.
+
 ## Runs wait until it is repaired
 
 With `features: [connections]` in the area, a run does not fail because a key ran out. When a system refuses the sign-in of a call, the Runtime tests the connection once. When the test says the same, the connection counts as refused, and every step that needs it waits. The run says for which connection, the list of connections says how many wait, and the operators of the area have one entry (`connection.refused`).
@@ -135,7 +154,7 @@ With `features: [connections]` in the area, a run does not fail because a key ra
 - **A call had left already** when the key ran out, and its answer was lost: the run waits, too. After the repair the Runtime looks what became of the call, as [after every lost answer](gateway.md#the-same-work-is-done-once), and does nothing twice.
 - **A connection that is not there,** because somebody took it away or the settings have it as another kind, is waited for in the same way.
 - **How long.** Until the `deadline` of the step or the workflow, as with [a worker that is not there](workers.md). A run that waits needs no place in the Runtime, goes on after a restart, and an operator can cancel it.
-- **While a person holds the connection back** ([a stop](stops.md)), nothing is tested.
+- **While a person holds the connection back** ([a stop](stops.md)), nothing is tested. That is so in a [planned pause](stops.md#a-pause-that-is-planned) too, so maintenance at night wakes nobody.
 
 Some do not wait and hear at once that the sign-in was refused, because a person is there who can do something, or because the answer is worth nothing later: a chat, a try of a draft, an agent of another kit that asks for itself, whoever takes an action back, and whoever looks again at what an approval rests on. The account of one person is a matter of that person, who is [asked to connect it again](person-access.md).
 

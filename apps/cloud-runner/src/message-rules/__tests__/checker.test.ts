@@ -90,7 +90,12 @@ describe('the thread', () => {
 
   test('does not hang while it waits for somebody, and whoever gave no answer once is not waited for again in the same check', async () => {
     let asked = 0
-    const it = checker({ mostMs: 1_000, mostAskedMs: 1_300, asks: { subjects: async () => null, service: () => { asked++; return new Promise(() => {}) } } })
+    const limits: CheckerOptions = { secret: 'x'.repeat(43), mostMs: 30_000, mostAskedMs: 1_300, asks: { subjects: async () => null, service: () => { asked++; return new Promise(() => {}) } } }
+    const it = new MessageChecker(limits)
+    open.push(() => it.close())
+    // on GitHub's Windows the start of the thread alone took the second that it has here
+    await it.check(list(EMAILS), given('hello'))
+    limits.mostMs = 1_000
     const from = performance.now()
     const all = await it.check(list(ours('stop'), EMAILS), given('one', 'two', 'three'))
     expect(performance.now() - from).toBeLessThan(2_600)

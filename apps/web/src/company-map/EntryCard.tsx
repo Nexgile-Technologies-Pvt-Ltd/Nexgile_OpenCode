@@ -7,6 +7,7 @@ import { KNOWN_ANSWER } from '@nexgile/agent-ontology/entry'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDate, formatList } from '../format'
 import { Notice } from '../pages/page-parts'
+import { useLate } from '../shell/late-code'
 import { ShellLink } from '../shell/ShellLink'
 import { CARD } from '../studio/layout'
 import { rowsOf } from '../studio/ontology/entry-words'
@@ -20,10 +21,11 @@ import { Columns } from '../studio/ontology/questions/AskedCards'
 import { numberWords } from '../studio/ontology/questions/asked-words'
 import { CHIP, StateChip } from './Chips'
 import { GivenFrom } from './GivenFrom'
-import { ownerWord } from './graph/words'
+import { ownerWord, unitWord } from './graph/words'
 import { KeyTable } from './KeyTable'
-import { fieldsOfOthers, namedIn, plainOf, type Named } from './plain'
+import { fieldsOfOthers, isOnlyMeaning, namedIn, plainOf, type Named } from './plain'
 import { useRead } from './read'
+import { ruleCode } from './rule-code'
 import { useSourceName } from './sources'
 
 interface Fact { name: string; label: string; value: ReactNode }
@@ -71,7 +73,8 @@ export const useNamed = (entry: MapEntry, calls: Pick<MapCalls, 'get'>): Named =
 function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>, isShort = false) {
   const t = useMapText()
   const { read, named } = useOthers(entry, calls)
-  return { named, read, sentences: useMemo(() => plainOf(t, entry, named, isShort), [t, entry, named, isShort]) }
+  const cases = useLate(ruleCode, entry.kind === 'rule')
+  return { named, read, sentences: useMemo(() => plainOf(t, entry, named, isShort), [t, entry, named, isShort, cases]) } // eslint-disable-line react-hooks/exhaustive-deps -- `plainOf` says more of a rule once its words are there
 }
 /** Of a thing each place is a line of its own, and of a rule each case, because somebody compares them. */
 const IN_LINES: ReadonlySet<MapKind> = new Set(['thing', 'rule'])
@@ -124,7 +127,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
   const waitsFor = entry.state === 'approved' ? entry.names.filter(({ counts }) => counts === false) : []
   const valid = (content.valid ?? {}) as { from?: unknown; until?: unknown }
   const facts: Fact[] = [
-    ...(words?.unit ? [{ name: 'unit', label: t('companyMap.card.countedIn'), value: words.unit }] : []),
+    ...(words?.unit ? [{ name: 'unit', label: t('companyMap.card.countedIn'), value: unitWord(words.unit) }] : []),
     ...(entry.sources.length > 0 ? [{ name: 'sources', label: t('companyMap.card.sources', { count: entry.sources.length }), value: formatList([...new Set(entry.sources.map(nameOf))]) }] : []),
     ...(entry.from ? [{ name: 'given', label: t('companyMap.card.given'), value: <GivenFrom {...entry.from} /> }] : []),
     { name: 'owner', label: t('studio.map.field.owner'), value: entry.ownerPerson?.name ?? (entry.owner?.startsWith('person:') ? t('companyMap.card.ownerGone') : ownerWord(t, entry.owner ?? undefined)) },
@@ -157,7 +160,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
       {waitsFor.length > 0 && <Notice tone="info"><span data-entry-waits-for="">{t('companyMap.card.waitsFor', { count: waitsFor.length, names: formatList(waitsFor.map((one) => entryName(one))) })}</span></Notice>}
       {description !== null && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere" data-entry-description="">{written(description)}</p>}
       {/* where each part lies, and its rule, stands in the table below. A word that stands for nothing else means what its description says, which is above */}
-      <Sentences kind={kind} of={kind === 'thing' ? sentences.slice(0, 1) : kind === 'word' && description !== null && content.stands_for === undefined ? [] : sentences} />
+      <Sentences kind={kind} of={kind === 'thing' ? sentences.slice(0, 1) : description !== null && isOnlyMeaning(kind, content) ? [] : sentences} />
       {formula !== null && (
         <pre dir="ltr" className="min-w-0 rounded-md border border-border bg-sunken px-3 py-2.5 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere" data-entry-formula="">{[written(formula), textOf(content.where) !== null && `where ${written(textOf(content.where)!)}`].filter(Boolean).join('\n')}</pre>
       )}

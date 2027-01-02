@@ -157,7 +157,7 @@ function FileLabelForm({ name, given, busy, load, onSet, onClose }: FileLabelFor
           {isLocked && <p id={`${id}-locked`} className="text-foreground/70" data-knowledge-file-label-locked="">{t('specs.knowledge.labels.locked')}</p>}
         </div>
       )}
-      {problem && <p role="alert" className="text-destructive" data-knowledge-file-label-error="">{problem}</p>}
+      {problem && <p role="alert" className="wrap-anywhere text-destructive" data-knowledge-file-label-error="">{problem}</p>}
       {takes !== null && <TakesContents files={takes} />}
       <div className="flex flex-wrap justify-end gap-2">
         <SecondaryButton ref={cancel} onClick={onClose} disabled={busy}>{t('specs.knowledge.cancel')}</SecondaryButton>

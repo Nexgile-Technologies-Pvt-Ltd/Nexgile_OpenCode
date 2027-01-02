@@ -24,6 +24,7 @@ import { ListStore } from '../list-store'
 import { openPointsPath, projectPath, projectRequestsPath, releasePath, testsPath, workItemsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { holdsWords } from '../../shell/find-words'
+import { compareNames } from '../by-name'
 
 export const PROGRAMMES_FLAG = 'specs.programmes' satisfies FlagKey
 /** Past this many projects the dialog that adds some has a filter. */
@@ -61,7 +62,7 @@ export function programmesStore(orgId: string, client: SpecsClient = platform): 
 /** The projects somebody can still take in: those they can open that are not in the programme. */
 export function projectsToAdd(all: readonly SpecProjectListItem[], inside: readonly Pick<ProgrammeProject, 'id'>[], filter: string): SpecProjectListItem[] {
   const taken = new Set(inside.map(p => p.id))
-  return all.filter(p => !taken.has(p.id) && holdsWords(filter, p.key, p.name)).sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
+  return all.filter(p => !taken.has(p.id) && holdsWords(filter, p.key, p.name)).sort((a, b) => compareNames(a.name, b.name) || a.key.localeCompare(b.key))
 }
 
 // ---- a release of a programme (SGN-4.2) ----

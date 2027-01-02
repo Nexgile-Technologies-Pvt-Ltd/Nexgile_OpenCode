@@ -7,7 +7,7 @@
  * (`pairs.ts`), and what comes out of it are keys.
  */
 import { type AcrossQuestion, NoNumber } from '@nexgile/agent-ontology/numbers'
-import { type Askable, type AskableTable, type CheckedQuestion, matchesAmong, objectsOf } from '@nexgile/agent-spec/asked'
+import { type Askable, type AskableTable, type CheckedQuestion, matchesAmong, objectsOf, TooManyLines } from '@nexgile/agent-spec/asked'
 import type { Match } from '@nexgile/agent-spec/schema'
 import { closedProcess } from '@nexgile/data-across/join'
 import { answerNumbers } from '@nexgile/data-across/numbers'
@@ -293,15 +293,17 @@ class Round {
     const why = noNumberOf(partners, this.counted)
     if (why !== null) return this.no({ kind: 'refused', code: 'no_partner', message: [why, ...sayNoPairs(this.noPairs)].join(' ') })
     try {
+      const said = questionAnswer(question, lines, more)
       return {
         outcome: {
-          kind: 'done', at: this.at.toISOString(), version: null, more, output: fitted(outputSchemaOf(this.all.outputSchema), questionAnswer(question, lines, more), 'the sources'),
+          kind: 'done', at: this.at.toISOString(), version: null, more: said.more, output: fitted(outputSchemaOf(this.all.outputSchema), said.output, 'the sources'),
           notes: [...new Set([...notesOf(partners), ...this.notes, ...notes])], used: { statedBytes: sumOf(this.uses, 'statedBytes'), readBytes: sumOf(this.uses, 'readBytes'), ms: this.ms() },
         },
-        failed: null, told: this.told({ rows: lines.length, together: { ms: Math.round(this.together.ms), memoryBytes: this.together.memoryBytes }, code: null }, partners),
+        failed: null, told: this.told({ rows: said.rows, together: { ms: Math.round(this.together.ms), memoryBytes: this.together.memoryBytes }, code: null }, partners),
       }
     } catch (error) {
       if (error instanceof CallFailure) return this.no(outcomeOf(error, 'read') as NotDone)
+      if (error instanceof TooManyLines) return this.no({ kind: 'refused', code: 'too_many_rows', message: error.message })
       throw error
     }
   }

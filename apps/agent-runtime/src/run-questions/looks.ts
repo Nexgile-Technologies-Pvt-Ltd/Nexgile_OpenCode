@@ -457,7 +457,7 @@ class Looks {
       const waits = await listWaitsFor(tx, [run.id])
       const lines = [
         `${all.length > 1 ? 'There are several. The newest one: ' : ''}${this.runLine(run, more?.workedMs ?? null, filter)}.`,
-        ...waits.slice(0, 5).map(({ about, since }) => `It waits for ${WAITS[about]} since ${this.when(since, own)}.`),
+        ...waits.slice(0, 5).map(({ about, since, until }) => `It waits for ${WAITS[about]} since ${this.when(since, own)}${about === 'stop' && until !== null ? `. It ends by itself on ${this.when(until, own)}` : ''}.`),
         ...(more && more.uses.length > 0 ? [`What it used: ${more.uses.slice(0, 10).map((use) => `${this.nameOfUse({ ...use, package: run.package })} ${facts.mark({ kind: 'calls', value: use.times, filter: own })} times, ${facts.mark({ kind: 'ms', value: Math.round(use.tookMs), filter: own })} together${use.errors > 0 ? `, ${facts.mark({ kind: 'calls', value: use.errors, filter: own })} failed` : ''}`).join('; ')}.`] : []),
         ...(steps.length > 0 ? [`Its steps${every > steps.length ? `, those of ${every} that took the longest` : ''}, in their order: ${steps.map(({ step, kind, ms, result, problem }) => `${step}${kind ? ` (${kind})` : ''}${ms === null ? ' goes on' : ` ${facts.mark({ kind: 'ms', value: ms, filter: own })}`}${result === 'failed' ? `, failed${problem ? ` with ${problem}` : ''}` : result === 'skipped' ? ', skipped' : ''}`).join('; ')}. The time of a step has in it what the step waited for.`] : []),
       ]
@@ -506,7 +506,7 @@ class Looks {
 }
 
 const STARTED: Record<string, string> = { person: 'a person', api: 'another program', schedule: 'a schedule', event: 'an event of another system', workflow: 'another run' }
-const WAITS = { approval: 'the decision of a person', question: 'the answer of a person', event: 'an event of another system', time: 'a time', worker: 'an action worker', agent: 'an agent of another platform', connection: 'a connection that is not set up', file: 'the pages of a file that are read' } as const
+const WAITS = { approval: 'the decision of a person', question: 'the answer of a person', event: 'an event of another system', time: 'a time', worker: 'an action worker', agent: 'an agent of another platform', connection: 'a connection that is not set up', stop: 'the end of a stop that somebody has set', file: 'the pages of a file that are read', model: 'its turn at a model whose account takes only so many questions in a minute' } as const
 /** `{f4}=38` → `f4` */
 const idOf = (mark: string): string => mark.slice(1, mark.indexOf('}'))
 /** An amount without a long tail of digits. */

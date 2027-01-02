@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RECOVERY_LIMITS, type AutomationOfferId, type ModelWord, type ProjectModelWords, type RecoveryArea, type RecoveryRun, type RecoveryRunList, type UpdateRecoveryAreaBody } from '@nexgile/platform-client'
+import { amountText } from '../typed-numbers'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -228,7 +229,7 @@ export function BudgetDialog({ client, params, run, goesOn, onClose, onStale, on
   const { busy, problem, send } = useSend(onStale)
   // as it was when the dialog opened: the run may go on while the answer is on its way
   const [least] = useState(moneyOfPause(run) === 'lacks' ? run.leastBudgetUsd! : null)
-  const [typed, setTyped] = useState(() => (least !== null ? String(raiseOffered(run)) : run.budgetUsd === null ? '' : String(run.budgetUsd)))
+  const [typed, setTyped] = useState(() => (least !== null ? amountText(raiseOffered(run)) : run.budgetUsd === null ? '' : amountText(run.budgetUsd)))
   const [touched, setTouched] = useState(false)
   const amountFault = useAmountFault()(typed, run.spentUsd)
   // #2231: the one amount that is enough stands there at once, not first "from $1.00" and "at least what is spent", which are not enough either
@@ -561,7 +562,7 @@ function Limit({ client, params, area, onClose, onStale, onSaved, versionOf }: A
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
-  const [typed, setTyped] = useState(area.branch?.maxCostUsd ? String(area.branch.maxCostUsd) : '')
+  const [typed, setTyped] = useState(area.branch?.maxCostUsd ? amountText(area.branch.maxCostUsd) : '')
   const [touched, setTouched] = useState(false)
   const amount = typed.trim() === '' ? null : amountOf(typed)
   const isWrong = typed.trim() !== '' && (amount === null || amount < RECOVERY_LIMITS.branchMinUsd || amount > RECOVERY_LIMITS.budgetMaxUsd)

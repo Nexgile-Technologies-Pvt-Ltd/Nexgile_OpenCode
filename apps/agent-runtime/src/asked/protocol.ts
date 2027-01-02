@@ -263,6 +263,8 @@ export class AskedError extends Error {
 
 /** The type of a body over HTTP (14.1). */
 export const MEDIA_TYPE = 'application/a2a+json'
+/** What an answer is: one text, or for some methods also a line that stays open. */
+export const ANSWER_TYPES: { one: string; line: readonly string[]; rpc: readonly string[] } = { one: MEDIA_TYPE, line: [MEDIA_TYPE, 'text/event-stream'], rpc: ['application/json', 'text/event-stream'] }
 
 /** Refused, with each field that does not fit. */
 export const invalid = (violations: readonly Violation[], words?: string): AskedError =>

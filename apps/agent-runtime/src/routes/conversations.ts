@@ -27,6 +27,7 @@ import { assertPerson, personOf } from './people.ts'
 import { HeldPart } from './sentences.ts'
 import { WholeSheet } from './sheet-views.ts'
 import { Connections, idempotencyKey } from './starts.ts'
+import { StoppedNow } from './stopped-now.ts'
 
 const CODES: Record<TalkRefusal, HttpErrorCode> = {
   no_such_agent: 'not_found',
@@ -138,6 +139,8 @@ const ASKED = {
   to: z.array(z.string()),
   /** The role that stands in, once it is asked too. */
   standIn: z.string().nullable(),
+  /** The emails about it have reached nobody: it stands in their inbox alone. */
+  isUnreached: z.boolean(),
   at: Time,
   /** Until then somebody has to answer, or the stand-in is asked, or it is over. */
   until: Time,
@@ -344,7 +347,7 @@ const TalkEvent = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('state'), turn: z.int(), state: z.enum(['in_line', 'works', 'waits', 'held']),
     /** What it waits for. It comes once more when somebody has said something about one of them: read the message again then. */
-    asks: z.array(z.object({ kind: z.enum(['approval', 'question']), id: z.string(), role: z.string().nullable(), said: z.int(), isStandInAsked: z.boolean() })),
+    asks: z.array(z.object({ kind: z.enum(['approval', 'question']), id: z.string(), role: z.string().nullable(), said: z.int(), isStandInAsked: z.boolean(), isUnreached: z.boolean() })),
   }),
   /** What came before this number is not here any more: read the messages again. */
   z.object({ type: z.literal('again'), number: z.int() }),
@@ -463,11 +466,13 @@ export const conversationRoutes = [
       keepMs: z.int().nullable(),
       /** What a new conversation has to choose, as `starts.form` has it. Left out: nothing. */
       connections: z.array(FormChoices).optional(),
+      /** Something holds this agent now: itself, its release or the area. Null: nothing does. */
+      stopped: StoppedNow,
     })),
       /** How a message takes files along (`files` of a message, handed in with `files.begin`). `most`: the largest one, in bytes. `ofArea`: the largest one that this area takes in a field that asks for it. `together`: so many bytes all files of one message may have, or null when nobody counts them. `lookedBy`: the program that looks for viruses in them, or null when nobody does. Null: the area takes none. */
       files: HowTaken.nullable(),
     }),
-    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000 }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null, links: [] } } },
+    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000, stopped: null }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null, links: [] } } },
     async handle({ runtime, area, caller }) {
       await runtime.areaSettings.look()
       return {
@@ -701,7 +706,7 @@ export const conversationRoutes = [
       as: z.enum(['stream', 'list']).default('stream'),
     }),
     answer: {
-      own: 'As "stream", a text/event-stream that stays open for some minutes: each event has the "type" as its name, the "number" as its id, and as its data the JSON of one of the "events" below. An event "alive" comes at once and every 15 seconds. As "list", the JSON below.',
+      own: 'As "stream", a text/event-stream that stays open for some minutes: each event has the "type" as its name, the "number" as its id, and as its data the JSON of one of the "events" below. An event "alive" comes at once and every 15 seconds. As "list", the JSON below.', type: 'text/event-stream',
       json: { 200: z.object({ events: z.array(TalkEvent), /** For `after` of the next request. */ last: z.int() }) },
     },
     example: { answer: { events: [{ type: 'turn.began', number: 1, turn: 1 }, { type: 'text', number: 2, turn: 1, from: 0, text: 'It was sent on 2 January' }, { type: 'text', number: 3, turn: 1, from: 24, text: ' and arrives tomorrow.' }, { type: 'turn.ended', number: 4, turn: 1, state: 'answered' }], last: 4 } },
@@ -763,7 +768,7 @@ export const conversationRoutes = [
     summary: 'The whole conversation as a file, to take along: as JSON for programs, or as Markdown to read.',
     params: ConversationPath,
     query: z.object({ format: z.enum(['json', 'markdown']).default('json'), /** Of the words around the text in Markdown. */ language: z.enum(EXPORT_LANGUAGES).default('en') }),
-    answer: { own: 'A file: JSON as below, or in Markdown a text with a heading for each message and its sources below it.', json: { 200: TalkFile } },
+    answer: { own: 'A file: JSON as below, or in Markdown a text with a heading for each message and its sources below it.', type: 'text/markdown', json: { 200: TalkFile } },
     example: { answer: { format: 'nexgile.conversation/v1', conversation: EXAMPLE_CONVERSATION, messages: EXAMPLE_MESSAGES.messages } },
     async handle({ runtime, requestId, area, caller, params, query }) {
       const found = await runtime.conversations.whole(area, personOf(caller).id, params.conversation)

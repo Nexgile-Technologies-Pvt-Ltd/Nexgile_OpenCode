@@ -1,5 +1,5 @@
 /** What an event of the record says to a program that follows a run or is called (OPN-2): a name to look at, and the few values that matter then. Never what stands in the case. */
-import type { JsonObject, NewerEvent, RunEvent } from '../contracts/index.ts'
+import { GOES_ON_AS_NEW, type JsonObject, type NewerEvent, type RunEvent } from '../contracts/index.ts'
 import { personIn } from '../people/who.ts'
 
 /** For which an address can be called. A run is over with exactly one of the first two. */
@@ -9,7 +9,7 @@ export type CalledFor = (typeof CALLED_FOR)[number]
 export const CALLING_TYPES = ['run.finished', 'approval.asked', 'question.asked', 'approval.decided'] as const
 
 export interface Said {
-  /** One of `CALLED_FOR`, `step.done`, `step.failed`, `step.skipped`, `step.canceled`, or the type of the event. */
+  /** One of `CALLED_FOR`, `run.goes_on`, `step.done`, `step.failed`, `step.skipped`, `step.canceled`, or the type of the event. */
   name: string
   says: JsonObject
 }
@@ -17,10 +17,18 @@ export interface Said {
 /** Whoever is asked by name is a person, and that is nothing for another program. */
 const roleOf = (role: string): string | null => (personIn(role) === null ? role.replace(/^role:/, '') : null)
 
-export function saidBy(event: RunEvent | NewerEvent): Said {
+/** The end of a run that is over only for a new one to go on with its work. */
+export const GOES_ON = 'run.goes_on'
+
+/** `goesOn`: a new run goes on with the work of this one (`goesOn` of `listRunNews`). */
+export function saidBy(event: RunEvent | NewerEvent, { goesOn = false }: { goesOn?: boolean } = {}): Said {
   switch (event.type) {
     case 'run.finished':
-      return event.result === 'done' ? { name: 'run.done', says: { result: event.result } } : { name: 'run.failed', says: { result: event.result, code: event.problem?.code ?? null } }
+      if (event.result === 'done') return { name: 'run.done', says: { result: event.result } }
+      // its work is not over, so this is no end for whoever waits for it
+      if (goesOn) return { name: GOES_ON, says: {} }
+      // no new run came after all
+      return { name: 'run.failed', says: { result: event.result, code: event.problem?.code === GOES_ON_AS_NEW ? 'canceled' : (event.problem?.code ?? null) } }
     case 'approval.asked':
       return { name: 'run.waits', says: { for: 'approval', id: event.approvalId, role: roleOf(event.role), until: event.deadline } }
     case 'question.asked':

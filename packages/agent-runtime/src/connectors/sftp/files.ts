@@ -5,10 +5,11 @@ import { posix } from 'node:path'
 import type { SentFile } from '../../contracts/index.ts'
 import type { ComingBytes } from '../coming-files.ts'
 import { CallFailure } from '../failure.ts'
-import { areBytesOf, beforehand, type Keeper, type NameRules, NameTaken, nameThere, type Place, type There, wholeOf } from '../file-places/index.ts'
+import { areBytesOf, beforehand, type Keeper, type NameRules, NameTaken, nameThere, type Place, stillWritten, type There, wholeOf } from '../file-places/index.ts'
 import { readFile } from '../http/file-body.ts'
 import { type Entry, Refusal, type Session } from './session.ts'
 import type { SftpSettings } from './settings.ts'
+import { changedSince, stillEmpty, Wholeness } from './whole.ts'
 
 const MOST_FILES = 5_000
 /** Of a name, nearly every file system keeps so many bytes. */
@@ -28,6 +29,9 @@ export interface OnServer {
   signal: AbortSignal
   /** From now on nobody knows whether something was changed until the answer is there. */
   leaves(): void
+  now(): Date
+  /** The time between two looks at a file that was changed a moment ago. */
+  betweenLooks(): Promise<void>
 }
 
 export class RemoteFiles implements Keeper {
@@ -35,6 +39,7 @@ export class RemoteFiles implements Keeper {
   readonly names = RULES
   readonly system: string
   readonly draft = `.nexgile-${randomBytes(8).toString('hex')}.part`
+  private readonly whole: Wholeness
 
   private constructor(
     private readonly at: OnServer,
@@ -43,6 +48,7 @@ export class RemoteFiles implements Keeper {
     private readonly base: string,
   ) {
     this.system = at.system
+    this.whole = new Wholeness(at.settings, at.now)
   }
 
   /** Rejects when the folder of the settings is not there. */
@@ -68,7 +74,13 @@ export class RemoteFiles implements Keeper {
     if (path === null) return []
     const found = await this.no(this.session.list(path, MOST_FILES))
     if (!found) throw refused('too_many_files', `${this.say(place)} has more than ${MOST_FILES.toLocaleString('en-US')} files. Name a smaller folder.`)
-    return found.filter((entry) => entry.is === 'file' && !isOurs(entry.name)).map((entry) => thereOf(entry, folder))
+    const own = new Map(found.filter((entry) => entry.is === 'file' && !isOurs(entry.name)).map((entry) => [entry.name, entry]))
+    return [...own.values()].filter(({ name }) => !this.whole.isSign(name)).map((entry) => this.asWhole(thereOf(entry, folder), own.get(this.whole.signOf(entry.name) ?? '') ?? null))
+  }
+
+  private asWhole(file: There, sign: Entry | null): There {
+    const why = this.whole.why(file, sign)
+    return why === null ? file : { ...file, unfinished: why }
   }
 
   async called(place: Place, name: string): Promise<There[]> {
@@ -87,7 +99,29 @@ export class RemoteFiles implements Keeper {
     const [name, folder] = [parts.at(-1)!, parts.slice(0, -1)]
     const path = await this.trueFolder(folder)
     const entry = path === null ? null : await this.no(this.session.entry(posix.join(path, name), name))
-    return entry?.is === 'file' ? thereOf(entry, folder) : null
+    if (entry?.is !== 'file') return null
+    const there = thereOf(entry, folder)
+    return this.asWhole(there, await this.signOf(there))
+  }
+
+  private async signOf(file: There): Promise<Entry | null> {
+    const name = this.whole.signOf(file.name)
+    const found = name === null ? null : await this.no(this.session.entry(this.beside(file, name), name))
+    return found?.is === 'file' ? found : null
+  }
+  private readonly beside = ({ id }: There, name: string): string => posix.join(this.base, posix.dirname(id), name)
+
+  async lookAgain(files: readonly There[]): Promise<There[]> {
+    const fresh = files.filter((file) => file.unfinished === undefined && this.whole.needsSecondLook(file))
+    if (fresh.length === 0) return [...files]
+    await this.at.betweenLooks()
+    const second = new Map(await Promise.all(fresh.map(async (file) => [file.id, await this.no(this.session.entry(posix.join(this.base, file.id), file.name))] as const)))
+    return files.map((file) => {
+      const now = second.get(file.id)
+      if (now === undefined) return file
+      const why = changedSince(file, now) ?? (file.size === 0 ? stillEmpty(file) : null)
+      return why === null ? file : { ...file, unfinished: why }
+    })
   }
 
   open<T>(file: There, take: (coming: ComingBytes) => Promise<T>): Promise<T> {
@@ -101,6 +135,9 @@ export class RemoteFiles implements Keeper {
     } catch (error) {
       throw error instanceof Refusal ? saidNo(error, this.system) : error
     }
+    // as many bytes as it had before the first of them came are no whole file when more have come since
+    const why = changedSince(file, await this.no(this.session.entry(posix.join(this.base, file.id), file.name)))
+    if (why !== null) throw stillWritten(why)
   }
 
   async hasBytesOf(there: There, file: SentFile): Promise<boolean> {
@@ -188,13 +225,44 @@ export class RemoteFiles implements Keeper {
     return { folder: (await this.folder(folder))!, isNew: true }
   }
 
-  async remove(file: There): Promise<void> {
+  async remove(file: There): Promise<string[]> {
+    const sign = await beforehand(async () => ((await this.isNeededByOthers(file)) ? null : this.signOf(file)))
     this.at.leaves()
+    // the sign goes first: one that stays alone would say of the next file with this name that it is whole from its first byte on
+    if (sign) await this.takeAway(this.beside(file, sign.name))
+    await this.takeAway(posix.join(this.base, file.id))
+    return sign ? [`"${sign.name}", which said that the file is whole, was taken away with it.`] : []
+  }
+
+  /** Whether the sign of this file is the one of another file too. */
+  private async isNeededByOthers(file: There): Promise<boolean> {
+    if (!this.whole.isShared) return false
+    const all = await this.list({ folder: posix.dirname(file.id).split('/').filter((part) => part !== '.') })
+    return all.some(({ id, name }) => id !== file.id && this.whole.signOf(name) === this.whole.signOf(file.name))
+  }
+
+  private async takeAway(path: string): Promise<void> {
     try {
-      await this.session.remove(posix.join(this.base, file.id))
+      await this.session.remove(path)
     } catch (error) {
       if (error instanceof Refusal && error.isMissing) return
       throw error instanceof Refusal ? saidNo(error, this.system) : error
+    }
+  }
+
+  /** Others wait for it, and so does a list of this connection. */
+  get sign(): Keeper['sign'] {
+    if (!this.whole.hasSigns) return undefined
+    return {
+      isThere: async (file) => this.whole.whyUnsigned(file, await this.signOf(file)) === null,
+      put: async (file) => {
+        const before = await this.signOf(file)
+        const name = this.whole.signOf(file.name)
+        if (name === null || this.whole.whyUnsigned(file, before) === null) return
+        this.at.leaves()
+        if (before) await this.takeAway(this.beside(file, name))
+        await this.no(this.session.write(this.beside(file, name), nothing()))
+      },
     }
   }
 
@@ -245,6 +313,8 @@ export class RemoteFiles implements Keeper {
     }
   }
 }
+
+async function* nothing(): AsyncGenerator<Uint8Array> {}
 
 const thereOf = ({ name, size, changedAt }: Entry, folder: readonly string[]): There => ({
   id: [...folder, name].join('/'), name, mediaType: null, size, folder: folder.join('/') || '/', address: null, changedAt, version: null,

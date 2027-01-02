@@ -2,6 +2,7 @@
  * Since when there are rows of what was counted. Of the time before nobody knows anything: a 0 there would be a wrong number (PRV-2, #2477), and a page keeps what it had counted before the source forgot
  * it (USE-3, #2467). The sources are asked by the question of a person like any other.
  */
+import { saidOfReach } from '@nexgile/agent-ontology/questions'
 import type { DaysAsked } from '@nexgile/shared/databases/answer-words'
 import { memberNow } from '../../authz/own-roles.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -14,7 +15,8 @@ export const daysOfFacts = (facts: string): DaysAsked => [...facts.matchAll(/" i
 
 /** What ends the days of a query that are written out: `< '2023-01-01'`, `between '2022-01-01' and '2022-12-31'`, `year(ordered_on) = 2022`. */
 const ENDS_AT = /(<=?|(?<![<>!])=|\bbetween\s+(?:(?:date|timestamp)\s*)?'[^']*'\s+and)\s*(?:(?:date|timestamp)\s*)?'((?:19|20)\d\d-\d\d-\d\d)|\b(?:year\s*\([^()]*\)|extract\s*\(\s*year\s+from\s[^()]*\)(?:::\w+)?)\s*(?:(?:<=?|=)\s*|between\s+\d{4}\s+and\s+|in\s*\([\d\s,]*?)((?:19|20)\d\d)(?!\d)(?!\s*,)/gi
-const dayBefore = (day: string): string => { const at = Date.parse(`${day}T00:00:00Z`); return Number.isNaN(at) ? day : new Date(at - 86_400_000).toISOString().slice(0, 10) }
+const dayAfter = (day: string, by = 1): string => { const at = Date.parse(`${day}T00:00:00Z`); return Number.isNaN(at) ? day : new Date(at + by * 86_400_000).toISOString().slice(0, 10) }
+const dayBefore = (day: string): string => dayAfter(day, -1)
 /** The last day that a question counts, as far as it names one. Null: none, or it goes on until today. */
 export function lastDayOf({ question, days }: Pick<Counted, 'question' | 'days'>): string | null {
   // "before the first of January" ends with the day before it
@@ -26,19 +28,39 @@ export function lastDayOf({ question, days }: Pick<Counted, 'question' | 'days'>
 const BY_DAY = /\b(?:during|year|extract)\s*\(\s*(?:year\s+from\s+)?([\w".]+)\s*[,)]|\bdate_trunc\s*\(\s*'[^']*'\s*,\s*([\w".]+)\s*\)|([\w".]+)\s*(?:[<>]=?|=|\bbetween\b)\s*(?:(?:date|timestamp)\s*)?'(?:19|20)\d\d-\d\d-\d\d/gi
 export const dayColumnsOf = (question: string): string[] => [...new Set([...question.matchAll(BY_DAY)].map((found) => (found[1] ?? found[2] ?? found[3])!))]
 
+/** What begins the days of a query that are written out: `>= '2026-12-30'`, `= '2026-12-30'`, `between '2026-12-01' and …`. */
+const BEGINS_AT = /(>=?|(?<![<>!])=|\bbetween)\s*(?:(?:date|timestamp)\s*)?'((?:19|20)\d\d-\d\d-\d\d)/gi
+
+export interface DaysOfRows {
+  /** The last day that it asks for. Null: it goes on until today. */
+  last: string | null
+  /** Gives the first day of the rows that it counts, and the last one. */
+  asks: string
+  /** What is said when its rows end before the days that it asks for. Null: they do not, or nobody can read which days it asks for. */
+  saysEnd: (end: string, today: string, isPartly: boolean) => string | null
+}
 /**
- * The same for a statement in the SQL of one source: what gives the first day of the rows that it counts, and the last day that it asks for. Null: it names no such day, or more than one SELECT
+ * The same for a statement in the SQL of one source: what gives the first and the last day of the rows that it counts, and the last day that it asks for. Null: it names no day, or more than one SELECT
  * stands in it, and then nobody can read out of its words which rows are counted.
  */
-export function beginOf(statement: string): { last: string; first: string } | null {
+export function daysOfRows(statement: string): DaysOfRows | null {
   const [last, [day, ...others]] = [lastDayOf({ question: statement, days: '' }), dayColumnsOf(statement)]
   const from = fromIn(statement)
-  return last === null || day === undefined || others.length > 0 || from === null || (statement.match(/\bselect\b/gi) ?? []).length !== 1 ? null : { last, first: firstDayIn(day, from) }
+  if (day === undefined || others.length > 0 || from === null || (statement.match(/\bselect\b/gi) ?? []).length !== 1) return null
+  const first = [...statement.matchAll(BEGINS_AT)].map(([, how, on]) => (how === '>' ? dayAfter(on!) : on!)).sort().at(-1)
+  const plain = (name: string): string => name.replaceAll('"', '')
+  const column = plain(day)
+  return {
+    last, asks: `SELECT min(${day}) AS first_day, max(${day}) AS last_day FROM ${from}`,
+    saysEnd: (end, today, isPartly) => {
+      const until = last === null || last > today ? today : last
+      if (first === undefined || first > until || end >= first) return null
+      return saidOfReach({ id: plain(/^[\w".]+/.exec(from)?.[0] ?? from), field: column.slice(column.lastIndexOf('.') + 1) }, { newest: end, minutes: 0, isAll: { first, last: until } }, { isPartly })
+    },
+  }
 }
 const firstDayIn = (day: string, from: string): string => `SELECT min(${day}) AS first_day FROM ${from}`
 const fromIn = (question: string): string | null => /\bfrom\b(?!\s+[\w".]+\s*\))([\s\S]+?)(?=\bwhere\b|\bgroup\s+by\b|\border\s+by\b|\bhaving\b|\blimit\b|;|$)/i.exec(question)?.[1]?.trim() || null
-/** What is said in the place of a 0. */
-export const notKnownBefore = (first: string): string => `The first row of what was counted is of ${first}. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.`
 /** The day at the beginning of what a source gives. Null: it gives none. */
 export const dayIn = (value: unknown): string | null => (typeof value === 'string' && /^\d{4}-\d\d-\d\d/.test(value) ? value.slice(0, 10) : null)
 

@@ -106,6 +106,7 @@ export async function createBudgets({ settings, areaSettings, store, releases, o
     while (!stopped.signal.aborted) {
       // whoever has a budget is looked at each time: it can be used up
       for (const area of await where.among(settings.areas.map(({ id }) => id).filter(isOn), (one) => Object.keys(budgetsOf(one)).length > 0)) {
+        if (stopped.signal.aborted) break
         // what goes wrong in one area does not stop the others
         try {
           for (const { budget, mark, limit, used } of await budgets.round(area)) log.info('budget_reached', { area, budget, mark, limit, used })

@@ -9,6 +9,7 @@ import { type Draft, ENTRA, type Form, type FormField, inOrder, waysOf } from '.
 import { fieldWords, type FormWords, NO_WORDS, OF_SERVICE, type Words } from '../http-services/words.ts'
 import { visible } from '../ui/outside.ts'
 import type { PillTone } from '../ui/Pill.tsx'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import type { IndexNow, Store, Use } from './index-names.ts'
 
 export type IndexTest = Answer<'knowledge_bases.test_index'>
@@ -98,7 +99,7 @@ export function withAbout(draft: Draft, next: Partial<AboutIndex>): Draft {
       ...(fields.rights !== undefined && everybody !== '' && { everybody }),
       ...(fields.rights === undefined && !asPerson && openReason !== null && { open_to_all: { reason: openReason } }),
       ...(asPerson && { ask_as_person: true }),
-      ...(model && { model: { ...its, ...(dimensions !== '' && { dimensions: /^\d+$/.test(dimensions) ? Number(dimensions) : dimensions }) } }),
+      ...(model && { model: { ...its, ...(dimensions !== '' && { dimensions: wholeNumberOf(dimensions) ?? dimensions }) } }),
     },
   }
 }

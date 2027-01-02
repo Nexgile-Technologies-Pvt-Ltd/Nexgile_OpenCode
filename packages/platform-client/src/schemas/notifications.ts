@@ -10,6 +10,7 @@
  * GET  /api/v1/me/notification-preferences       me.notificationPreferences.get
  * PUT  /api/v1/me/notification-preferences       me.notificationPreferences.put  { items }; email of a mandatory type cannot be turned off, and `push` (push.ts) is there for the types with a kind of it
  * DELETE /api/v1/me/notification-preferences?orgId  me.notificationPreferences.reset  the organisation's rows go: it follows the person's setting for every organisation again (WEB-15)
+ * POST /api/v1/me/notification-preferences/email-again  me.notificationPreferences.emailAgain  emails go to the person's address again, after one came back
  * GET  /api/v1/me/notifications/stream           me.notifications.stream         Server-Sent Events: notification, unread, resync
  *
  * One-click unsubscribe (step 10, RFC 8058), public: the signed token `t` says who and what.
@@ -78,8 +79,14 @@ export const NotificationPreferences = z.strictObject({
   fixed: z.array(z.strictObject({ orgId: Id, type: NotificationTypeName, channel: NotificationChannelSchema })).max(1000).optional(),
   /** Set where no email goes out at all, whatever a switch says: an installation without a mail server, or one in which an administrator switched email off (CTL-10). */
   emailIsOff: z.literal(true).optional(),
+  /** The address to which no email of the person goes any more, whatever a switch says: one came back from there, or was called spam. Not there while emails go out. */
+  heldBackAddress: z.string().max(320).optional(),
 })
 export type NotificationPreferences = z.infer<typeof NotificationPreferences>
+
+/** `emailIsHeldBack`, with the first page: emails to the person do not go out any more (`heldBackAddress` of their preferences), so what stands here comes nowhere else. */
+export const NotificationList = Page(NotificationItem).extend({ emailIsHeldBack: z.literal(true).optional() })
+export type NotificationList = z.infer<typeof NotificationList>
 
 /** A token of an unsubscribe link (opaque to clients). */
 export const UnsubscribeToken = z.string().min(1).max(600)
@@ -113,7 +120,7 @@ export const NOTIFICATION_ROUTES = {
     method: 'GET',
     path: '/api/v1/me/notifications',
     query: NotificationListQuery,
-    response: Page(NotificationItem),
+    response: NotificationList,
     auth: 'session',
     scope: 'user',
   }),
@@ -198,6 +205,15 @@ export const NOTIFICATION_ROUTES = {
     method: 'DELETE',
     path: '/api/v1/me/notification-preferences',
     query: z.strictObject({ orgId: Id }),
+    response: NotificationPreferences,
+    auth: 'session',
+    scope: 'user',
+  }),
+  /** Emails go to the person's address again, until one comes back once more. */
+  'me.notificationPreferences.emailAgain': defineRoute({
+    id: 'me.notificationPreferences.emailAgain',
+    method: 'POST',
+    path: '/api/v1/me/notification-preferences/email-again',
     response: NotificationPreferences,
     auth: 'session',
     scope: 'user',

@@ -1,6 +1,7 @@
 /** A found rule as a draft for the map: its sentence, what can be computed out of it, where it stands, and what is still open. */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { PACKAGE_LIMITS, type Source, type Validity } from '@nexgile/agent-spec/schema'
+import { taxesIn, withTaxes } from '../columns/tax.ts'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
 import { byRisk, type OpenPoint } from '../entry/open.ts'
@@ -105,10 +106,11 @@ export function draftThing(things: readonly FoundThing[], origin: Origin): Find 
   const names = new Set<string>()
   const fields = things.flatMap((thing) => thing.fields).filter(({ name }) => { const own = name.toLowerCase(); return !names.has(own) && (names.add(own), true) })
   const { properties } = inputOf(fields.map((field) => ({ ...field, name: fieldName(field.name) })))
+  const { taxes, guess: ofTax } = taxesIn(properties)
   return {
     kind: 'object',
-    content: { id: idFrom(first!.title, 'object'), title: first!.title, description: startOf([...new Set(things.map(({ statement }) => told(statement)))].join('\n'), PACKAGE_LIMITS.description), fields: properties, source: listed(things.map(({ statement }) => sourceOf(statement, first!.model, origin))) },
-    open: [{ kind: 'question', code: 'key', field: 'key', risk: 'middle', text: `What makes one “${first!.title}” different from all others, such as a number, and in which system does it lie? The text does not say it. If the map has this object from a database already, take this one out.` }],
+    content: { id: idFrom(first!.title, 'object'), title: first!.title, description: startOf([...new Set(things.map(({ statement }) => told(statement)))].join('\n'), PACKAGE_LIMITS.description), fields: withTaxes(properties, taxes), source: listed(things.map(({ statement }) => sourceOf(statement, first!.model, origin))) },
+    open: [...(ofTax === null ? [] : [{ kind: 'guess' as const, code: 'tax', field: 'fields', risk: 'middle' as const, ...ofTax }]), { kind: 'question', code: 'key', field: 'key', risk: 'middle', text: `What makes one “${first!.title}” different from all others, such as a number, and in which system does it lie? The text does not say it. If the map has this object from a database already, take this one out.` }],
   }
 }
 

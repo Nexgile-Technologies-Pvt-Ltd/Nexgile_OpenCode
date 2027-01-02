@@ -3664,6 +3664,20 @@ exports[`every event has a sentence in every language en 1`] = `
     Reason: Ada Example has called."
 ,
   
+"run.stopped: Olivia Owner paused the run until 4 Dec 2026, 23:00.
+    (waiting)
+    Reason: Ada Example has called."
+,
+  
+"run.stopped: The run waits until 4 Dec 2026, 23:00, because a pause was planned for this time.
+    (waiting)
+    Reason: The ledger is repaired."
+,
+  
+"run.continued: The run goes on by itself: it no longer waits for the end of the pause.
+    (plain)"
+,
+  
 "run.continued: Olivia Owner let the run go on.
     (plain)
     Reason: Ada Example has called."
@@ -3737,6 +3751,18 @@ exports[`every event has a sentence in every language en 1`] = `
     (waiting)
     With: customer Ada Example · amount 300.00
     Details: Run 7 of Ada Example is not over yet."
+,
+  
+"action.failed: “Invoice” waits, because somebody else has it open over there. It is tried again by itself.
+    (waiting)
+    With: customer Ada Example · amount 300.00
+    Details: Ada Example has this file open."
+,
+  
+"action.failed: “Refund to the customer” waits, because somebody else has it open over there. Nothing was changed, and it is tried again by itself.
+    (waiting)
+    With: customer Ada Example · amount 300.00
+    Details: Ada Example has this file open."
 ,
   
 "step.finished: “Read the letter” failed. (made_up)
@@ -7566,6 +7592,20 @@ exports[`every event has a sentence in every language de 1`] = `
     Begründung: Ada Example has called."
 ,
   
+"run.stopped: Olivia Owner hat den Lauf bis 4. Dez. 2026, 23:00 angehalten.
+    (waiting)
+    Begründung: Ada Example has called."
+,
+  
+"run.stopped: Der Lauf wartet bis 4. Dez. 2026, 23:00, weil für diese Zeit eine Pause geplant war.
+    (waiting)
+    Begründung: The ledger is repaired."
+,
+  
+"run.continued: Der Lauf geht von selbst weiter: Er wartet nicht länger auf das Ende der Pause.
+    (plain)"
+,
+  
 "run.continued: Olivia Owner hat den Lauf weiterlaufen lassen.
     (plain)
     Begründung: Ada Example has called."
@@ -7639,6 +7679,18 @@ exports[`every event has a sentence in every language de 1`] = `
     (waiting)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: Run 7 of Ada Example is not over yet."
+,
+  
+"action.failed: „Invoice“ wartet, weil jemand anderes es dort offen hat. Es wird von selbst wieder versucht.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Ada Example has this file open."
+,
+  
+"action.failed: „Refund to the customer“ wartet, weil jemand anderes es dort offen hat. Es wurde nichts geändert, und es wird von selbst wieder versucht.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Ada Example has this file open."
 ,
   
 "step.finished: „Read the letter“ ist fehlgeschlagen. (made_up)

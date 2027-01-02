@@ -15,8 +15,8 @@ import { createInstallation, settingsError, type TestInstallation } from './test
 
 /** What a part or the daily cleaning deletes when its time is over, by the table. */
 const HAS_AN_END = [
-  'a2a_refusals', 'agent_memory_calls', 'agent_memory_deletions', 'agent_memory_proposals', 'agent_memory_sent', 'alert_secrets', 'budget_days', 'budget_extras', 'budget_marks', 'budget_rests', 'budget_turns',
-  'channel_offers', 'event_arrivals', 'event_messages', 'event_secrets', 'guard_calls', 'guard_day_finds', 'guard_days', 'guard_maps', 'kept_entries', 'kept_values', 'model_calls', 'model_levels', 'model_tests', 'notices',
+  'a2a_refusals', 'absences', 'agent_memory_calls', 'agent_memory_deletions', 'agent_memory_proposals', 'agent_memory_sent', 'alert_secrets', 'budget_days', 'budget_extras', 'budget_marks', 'budget_rests', 'budget_turns',
+  'channel_offers', 'event_arrivals', 'event_messages', 'event_secrets', 'guard_calls', 'guard_day_finds', 'guard_days', 'guard_maps', 'kept_entries', 'kept_values', 'model_calls', 'model_levels', 'model_tests', 'model_versions', 'notices',
   'outside_computer_acts', 'outside_computers', 'outside_sessions', 'person_access', 'person_requests', 'proof_days', 'public_counts', 'public_visitors', 'rule_finds', 'rule_measures', 'run_files', 'run_question_costs',
   'run_questions', 'run_series', 'schedule_calls', 'schedule_starts', 'start_rounds', 'studio_agent_days', 'studio_days', 'things_done', 'trigger_events', 'troubles', 'usage_days', 'usage_runs', 'use_report_sends', 'webhook_calls', 'webhook_secrets', 'worker_calls',
 ]
@@ -63,7 +63,10 @@ describe('an area that the settings do not name any more', () => {
   afterAll(() => t.drop())
 
   test('what goes after its days goes there too, and so it does where only the part was switched off', async () => {
-    await (await t.start()).stop()
+    const first = await t.start()
+    // each area has begun to count its use: without that there would be nothing to clean
+    for (let i = 0; i < 100 && (await sql`select 1 from usage_areas`).length < AREAS.length; i++) await Bun.sleep(100)
+    await first.stop()
     const columns = await columnsOf(sql)
     await sql.begin(async (tx) => {
       await letRowsStandAlone(tx)

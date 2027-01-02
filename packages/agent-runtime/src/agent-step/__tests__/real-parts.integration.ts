@@ -99,9 +99,15 @@ test(`the same output, messages and record, whether or not the process is killed
     for (let ended = false; !ended; ) {
       const settings: RealWorkerSettings = { url: t.ownerUrl, folder: t.folder, model: `http://127.0.0.1:${model.port}/v1`, workerId: `worker-${++processes}`, began }
       const worker = Bun.spawn([process.execPath, join(import.meta.dir, 'real-worker.ts'), JSON.stringify(settings)], { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
-      const late = setTimeout(() => worker.kill('SIGTERM'), 30_000)
+      // a busy machine is slow, and that is no mistake: only what stands still is
+      const still = { done: -1, since: Date.now() }
+      const late = setInterval(async () => {
+        const [{ done }] = await sql`select coalesce(sum(times), 0)::int as done from trial_steps`.catch(() => [still])
+        if (done !== still.done) Object.assign(still, { done, since: Date.now() })
+        else if (Date.now() - still.since > 30_000) worker.kill('SIGTERM')
+      }, 1_000)
       const [out, err] = await Promise.all([new Response(worker.stdout).text(), new Response(worker.stderr).text(), worker.exited])
-      clearTimeout(late)
+      clearInterval(late)
       ended = out.includes(ALL_RUNS_ENDED)
       if (!ended && worker.signalCode !== 'SIGKILL') throw new Error(`The worker ended by itself, or nothing went on for 30 seconds:\n${out}\n${err}\n${JSON.stringify(await open(), null, 1)}`)
     }

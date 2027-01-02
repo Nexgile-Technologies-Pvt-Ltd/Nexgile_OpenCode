@@ -40,6 +40,7 @@ export function whatHappened(change: CompanyMapSourceChange): Sentence {
   const what = column === null ? 'table' : 'column'
   const name = placeText(table, column)
   if (code === 'partners') return { ...partnersOf(change), names: { name } }
+  if (code === 'word') return { key: `companyMap.changes.word.${state === 'back' ? 'back' : 'gone'}`, names: { name, was: written(was ?? '') } }
   if (state === 'back') return { key: `companyMap.changes.${what}.back`, names: { name } }
   if (code !== 'gone') {
     const types = was !== null && is !== null ? { was: written(was), is: written(is) } : null
@@ -58,8 +59,10 @@ function partnersOf({ state, partners }: CompanyMapSourceChange): Omit<Sentence,
   return { key: partners.is === 0 ? 'companyMap.changes.partners.none' : 'companyMap.changes.partners.only', values }
 }
 
-/** What speaks for the new name, where one is named. Of a table "the same place" means that it has the same columns. What the agent found says so, also beside others that fit. */
-export function whyFits({ isLikely, fits: [fit], column }: Pick<CompanyMapSourceChange, 'isLikely' | 'fits' | 'column'>): string | null {
+/** What speaks for the new name, where one is named, and of a word what it can mean. Of a table "the same place" means that it has the same columns. What the agent found says so, also beside others that fit. */
+export function whyFits({ code, isLikely, fits: [fit], column }: Pick<CompanyMapSourceChange, 'code' | 'isLikely' | 'fits' | 'column'>): string | null {
+  // no program knows the new word: it is a value of a row, and none of them is kept
+  if (code === 'word') return 'companyMap.changes.word.help'
   if (fit?.because) return `companyMap.changes.because.${fit.because}`
   if (!isLikely || !fit) return null
   if (column === null) return fit.isAtSamePlace ? 'companyMap.changes.fits.table' : null

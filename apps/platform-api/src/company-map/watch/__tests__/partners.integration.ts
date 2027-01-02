@@ -2,7 +2,7 @@
  * CMP-8 (#2440): which keys find their partner in another source is counted again each night, in two databases that answer. An ERP that begins to write its numbers in another way loses no column, and
  * still the map says so the next morning.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { CompanyMapSourceChanges } from '@nexgile/platform-client'
 import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
@@ -14,6 +14,8 @@ import { DAY, inCrm, inErp, NUMBERS, partnersWorld, type PartnersWorld } from '.
 let w: PartnersWorld
 beforeAll(async () => { w = await partnersWorld() }, 120_000)
 afterAll(() => w?.close(), 60_000)
+// from noon on, whenever this runs: the next night is far away, and a test that lets some minutes or hours pass does not reach it
+beforeEach(() => w.pass(DAY - ((w.w.clock.now + DAY / 2) % DAY)))
 
 /** Of the 989 customers in the ERP, so many have a number there that the CRM does not know. */
 const erpWith = (strange: number): string[] => NUMBERS.slice(11).map((n, at) => (at < strange ? `K${n}X` : inErp(n)))

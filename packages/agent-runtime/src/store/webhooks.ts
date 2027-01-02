@@ -98,6 +98,12 @@ export async function changeWebhook(tx: AreaTx, id: string, to: Pick<WebhookRow,
 export async function switchWebhook(tx: AreaTx, id: string, off: { at: Date; why: WebhookOff } | null): Promise<void> {
   await sqlOf(tx)`
     update webhooks set off_at = ${off?.at ?? null}, off_why = ${off?.why ?? null}, version = version + 1, fails = 0, failing_since = null, rest_until = null where area_id = ${tx.area} and id = ${id}`
+  if (off === null) await endWebhookTrouble(tx, id)
+}
+
+/** It is called again, or it is gone: that it was switched off is over. */
+async function endWebhookTrouble(tx: AreaTx, id: string): Promise<void> {
+  await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and code = 'webhook.off' and about ->> 'webhook' = ${id}`
 }
 
 /** What waits for it is not sent any more. */
@@ -106,6 +112,7 @@ export async function removeWebhook(tx: AreaTx, id: string, at: Date): Promise<v
   await sql`update webhooks set removed_at = ${at} where area_id = ${tx.area} and id = ${id}`
   await sql`update webhook_calls set state = 'not_needed', next_at = null, taken_until = null, ended_at = ${at} where area_id = ${tx.area} and webhook_id = ${id} and state = 'waits'`
   await sql`delete from webhook_secrets where area_id = ${tx.area} and webhook_id = ${id}`
+  await endWebhookTrouble(tx, id)
 }
 
 // ── secrets ───────────────────────────────────────────────────────────────

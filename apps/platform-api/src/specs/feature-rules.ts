@@ -42,6 +42,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { Principal } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import type { FlagKey } from '../flags/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import { allowedTestsActions } from '../testing/authz.ts'
@@ -68,6 +69,7 @@ import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } fr
 import { movedTo, movedWords } from './word-changes/moved.ts'
 import { uuidArray } from './work-items/rules.ts'
 import { ofToday } from './past-work/today.ts'
+import { nameOrder } from '../text-search/name-order.ts'
 
 export const FEATURE_RULES_FLAG = 'specs.rule_states'
 export const FEATURE_RULES_HANDLER = 'features.rules'
@@ -839,6 +841,7 @@ export async function updateRuleChange(tx: OrgTx, ctx: SpecsContext, actor: Spec
   if (!row) throw noChange()
   const action = body.action ?? row.action
   const reason = body.reason === undefined ? row.reason : body.reason
+  refuseOverwriting({ action: row.action, reason: row.reason }, { action, reason }, body.was)
   if (action === 'remove' && !reason) throw invalid('body.reason', 'is needed when a rule is removed')
   const accept = body.status === 'active' && row.status === 'proposed'
   const fields = [...(action !== row.action ? ['action' as const] : []), ...(reason !== row.reason ? ['reason' as const] : []), ...(accept ? ['status' as const] : [])]
@@ -891,7 +894,7 @@ export async function rulesForDrafting(tx: OrgTx, specId: string, at: Date, max:
   const documents = await tx.named('specs.rule_changes.features')<{ id: string; title: string }>`
     select d.id, d.title from spec_feature_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
-    where l.org_id = ${tx.orgId} and l.spec_id = ${specId} order by lower(d.title), d.id`
+    where l.org_id = ${tx.orgId} and l.spec_id = ${specId} order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id`
   const out: PromptRule[] = []
   await syncRulesOf(tx, documents.map((d) => d.id), at)
   for (const d of documents) {

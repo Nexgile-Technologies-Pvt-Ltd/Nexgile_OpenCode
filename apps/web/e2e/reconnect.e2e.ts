@@ -49,7 +49,7 @@ import { isDevelopmentVersion } from './support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { CONNECTION_LOST, CUT_OFF_CHAT_READ, en } from './support/session-checks.ts'
 import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
-import { holds } from './support/waits.ts'
+import { holds, steady } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall, sentByHand, THREADS_ON_OWN_MACHINES } from './support/workspace.ts'
 
 const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
@@ -59,7 +59,7 @@ const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
  * closes before it opens (what a refused upgrade looks like to a page). `attempts` counts them all.
  */
 async function routeRunnerSockets(page: Page) {
-  const state = { refuse: null as number | null, forwardServerCloses: true, swallow: null as string | null, swallowed: 0, attempts: 0, open: [] as WebSocketRoute[] }
+  const state = { refuse: null as number | null, forwardServerCloses: true, swallow: null as string | null, swallowed: 0, cutAt: null as string | null, attempts: 0, open: [] as WebSocketRoute[] }
   await page.routeWebSocket(RPC, (ws) => {
     state.attempts++
     if (state.refuse !== null) {
@@ -71,7 +71,12 @@ async function routeRunnerSockets(page: Page) {
       if (state.forwardServerCloses) void ws.close({ code, reason })
     })
     ws.onMessage((message) => {
-      if (state.swallow !== null && String(message).includes(state.swallow)) state.swallowed++
+      const text = String(message)
+      if (state.cutAt !== null && text.includes(`"channel":"${state.cutAt}"`)) {
+        state.cutAt = null
+        void ws.close({ code: 4108, reason: 'gateway_restarting' })
+        void server.close()
+      } else if (state.swallow !== null && text.includes(state.swallow)) state.swallowed++
       else server.send(message)
     })
     state.open.push(ws)
@@ -93,6 +98,14 @@ async function routeRunnerSockets(page: Page) {
     },
     get swallowed() {
       return state.swallowed
+    },
+    /** The connection breaks when the page asks this the next time, and the question is lost with it. */
+    cutAt(channel: string) {
+      state.cutAt = channel
+    },
+    /** Whether it still waits for that question. */
+    get waitsToCut() {
+      return state.cutAt !== null
     },
     /** Whether a close from the gateway reaches the page (false: the test closes the page side itself). */
     forwardServerCloses(forward: boolean) {
@@ -388,7 +401,9 @@ test.describe('offline and other tabs', () => {
     await other.goto('/account')
     const signedOutAt = Date.now()
     await platformClient(other.request).call('auth.signOut', {})
-    await page.waitForURL(url => url.pathname === '/sign-in', { timeout: 5_000 })
+    // The closed socket and the next request can both lead there, and the second ends the first on its way: `waitForURL`
+    // takes that for a failure at once, and so does `toHaveURL` with a function. So the address itself is asked
+    await expect.poll(() => new URL(page.url()).pathname, { timeout: 5_000 }).toBe('/sign-in')
     expect(Date.now() - signedOutAt).toBeLessThan(5_000)
   })
 
@@ -805,6 +820,73 @@ test.describe('coming back', () => {
     await expect(sent).toHaveCount(3, { timeout: 60_000 })
   })
 
+  test('the connection breaks while the page opens, at each thing that it asks first: the chats, the model and what was typed are there once it is back', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
+    test.setTimeout(300_000)
+    // What a read says that is asked again. A call that nobody catches ("uncaught") is not in it
+    consoleGuard.allow(new RegExp(`^\\[[\\w-]+\\] .*${CONNECTION_LOST}`, 's'))
+    consoleGuard.allow('[App] Treating session load failure as transport fallback')
+    // Chromium, of what the page sends between the break and the moment when it hears of it
+    consoleGuard.allow('WebSocket is already in CLOSING or CLOSED state.')
+    const sockets = await routeRunnerSockets(page)
+    await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    await expect(page).toHaveURL(/session/, { timeout: 30_000 })
+    const composer = page.locator('[contenteditable="true"]').first()
+    const chats = page.locator('[data-workspace-app]').getByText('New chat')
+    await composer.click()
+    await page.keyboard.type('When do we open on Sunday?')
+    // kept by the workspace, so that the next page finds it there
+    await expect.poll(() => page.evaluate(async () => JSON.stringify(await (window as unknown as { electronAPI: { getAllDrafts(): Promise<unknown> } }).electronAPI.getAllDrafts()))).toContain('When do we open on Sunday?')
+    const address = page.url()
+    const model = page.locator('[data-composer-actions]').getByText(fakeModel.model)
+    await expect(model).toBeVisible()
+    await expect(chats.first()).toBeVisible()
+    for (const question of ['workspaces:get', 'window:switchWorkspace', 'sessions:get', 'LLM_Connection:listWithStatus', 'drafts:getAll', 'workspaceSettings:get']) {
+      await page.goto('about:blank')
+      sockets.cutAt(question)
+      await page.goto(address)
+      await expect.poll(() => sockets.waitsToCut, { timeout: 30_000, message: `the page asks ${question}` }).toBe(false)
+      await expect(composer, question).toContainText('When do we open on Sunday?', { timeout: 30_000 })
+      await expect(model, question).toBeVisible({ timeout: 15_000 })
+      await expect(chats.first(), question).toBeVisible({ timeout: 15_000 })
+    }
+  })
+
+  test('the connection breaks while another page of the workspace opens: a creation, the hooks and the settings look as they did without the break', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
+    test.setTimeout(300_000)
+    consoleGuard.allow('WebSocket is already in CLOSING or CLOSED state.')
+    const sockets = await routeRunnerSockets(page)
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    const creation = await page.evaluate(async () => {
+      const api = (window as unknown as { electronAPI: { getWindowWorkspace(): Promise<string>; createArtifact(workspace: string, input: object): Promise<{ id: string }> } }).electronAPI
+      return (await api.createArtifact(await api.getWindowWorkspace(), { name: 'Opening hours', content: '<h1>Opening hours</h1>', type: 'html', description: 'When we open', icon: 'chart' })).id
+    })
+    const app = page.locator('[data-workspace-app]')
+    const open = async (route: string) => {
+      await page.goto('about:blank')
+      await page.goto(`/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent(route)}`)
+    }
+    for (const [route, there, questions] of [
+      [`artifacts/${creation}`, () => app.locator('iframe'), ['artifacts:get', 'artifacts:getVersion']],
+      ['hooks', () => app.getByText(en('hooks.emptyTitle')), ['hooks:list']],
+      // a window over the page, which is not in the app's own element
+      ['settings/permissions', () => page.getByRole('dialog').getByRole('heading', { name: en('settings.permissions.title'), exact: true, level: 2 }), ['permissions:getDefaults', 'workspace:getPermissions']],
+    ] as const) {
+      await open(route)
+      await expect(there()).toBeVisible({ timeout: 30_000 })
+      const whole = async () => (await (route.startsWith('settings') ? page.getByRole('dialog') : app).ariaSnapshot()).replace(/\b\d+ ?(?:s|m|min|sec|seconds?|minutes?)\b(?: ago)?|just now/gi, '#')
+      const before = await steady(whole, 1_500, { timeout: 30_000, what: route })
+      for (const question of questions) {
+        sockets.cutAt(question)
+        await open(route)
+        await expect.poll(() => sockets.waitsToCut, { timeout: 30_000, message: `the page asks ${question}` }).toBe(false)
+        await expect(there(), question).toBeVisible({ timeout: 20_000 })
+        await expect.poll(whole, { timeout: 20_000, message: `as before, with a break at ${question}` }).toBe(before)
+      }
+    }
+  })
+
   test('a reload while the coordinator answers: still working after it, the project claimed again, and the answer once', async ({ page, org, fakeGithub, scriptedModel }) => {
     test.setTimeout(240_000)
     const question = 'Reload check: what is in this repository?'
@@ -984,6 +1066,8 @@ test.describe('several tabs and several people', () => {
     // found. Chromium's text goes on with the error's stack, one line per frame, so the first line is matched whole
     // and the rest left out
     consoleGuard.allow(new RegExp(`^(${CONNECTION_LOST}|\\[ProjectInfoPage\\] Failed to load project: Error(: ${CONNECTION_LOST})?)(\\n|$)`))
+    // The same for the read of a chat that was made just before
+    consoleGuard.allow(CUT_OFF_CHAT_READ)
     test.setTimeout(300_000)
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     // An editor of the organisation and a viewer of the workspace (an organisation viewer could not be made a

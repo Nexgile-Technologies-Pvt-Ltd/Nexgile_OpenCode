@@ -232,10 +232,11 @@ export class Runs {
       const end = until === null ? '' : `, at the latest until ${time(until)}`
       const words =
         about === 'event' ? `waits for the event ${name}${key === null ? '' : ` with the key ${key}`}${end}`
-        : about === 'time' ? `goes on by itself at ${time(until!)}`
+        : about === 'time' ? (key === null ? `goes on by itself at ${time(until!)}` : `waits, and is tried again by itself: ${key}`)
         : about === 'worker' ? `waits for a worker of the connection ${name} that can do ${key}${end}`
         : null
-      const known = `${about} ${id} ${until}`
+      // a call that is made again every minute is told once
+      const known = `${about} ${id} ${about === 'time' && key !== null ? key : until}`
       if (words === null || run.waits.has(known)) continue
       run.waits.add(known)
       this.tell(`${about === 'worker' ? run.name : `${run.name} ${id}`}: ${words}`)

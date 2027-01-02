@@ -636,7 +636,7 @@ recent sign-in for the writes (401), the counts below (429).
 | Verify of one domain | domain | 10 an hour | 429 |
 | Domains of one organisation | organisation | 20 | 409 `conflict`, `domain_limit` |
 | Identity providers of one organisation | organisation | 5 | 409 `conflict`, `provider_limit` |
-| Sign-in starts (`sso.auth.start`), `discover`, callbacks | IP address | 300 a minute each (callbacks also 1,200 a minute in all) | 429 |
+| Sign-in starts (`sso.auth.start`), `discover`, callbacks | IP address | 300 a minute each (callbacks also 1,200 a minute in all, and 30 a minute of each address beside these) | 429 |
 | The SAML ACS, `…/acs/continue` | IP address | 300 a minute each | 429 |
 | This service's SAML metadata | IP address | 60 a minute | 429 |
 | Forged or unknown callbacks and SAML responses | IP address | 30 in 10 minutes, shared with the default callback | 429 |

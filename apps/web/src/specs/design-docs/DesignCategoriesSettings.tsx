@@ -29,6 +29,7 @@ import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { projectAllows } from '../permissions'
 import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
+import { compareNames } from '../by-name'
 
 const INPUT = 'min-h-11 min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const TEXTAREA = 'min-h-28 min-w-0 rounded-lg border border-border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -176,7 +177,7 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
     if (outcome.kind === 'done') {
       setAdding(a => ({ busy: false, problem: null, round: a.round + 1 }))
       setAnnouncement(t('specs.designCategories.added', { name: outcome.value.name }))
-      setState(s => (s.status === 'ready' ? { status: 'ready', items: [...s.items, outcome.value].sort((a, b) => a.name.localeCompare(b.name)) } : s))
+      setState(s => (s.status === 'ready' ? { status: 'ready', items: [...s.items, outcome.value].sort((a, b) => compareNames(a.name, b.name)) } : s))
       void load()
     } else setAdding(a => ({ ...a, busy: false, problem: refused(outcome.error) }))
   }
@@ -217,7 +218,7 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
   const full = state.items.length >= DESIGN_REGISTRY_LIMITS.categoriesPerProject
   // somebody deleted the one that is open here: what was written about it stays until its person closes it
   const isDeleted = editing !== null && !state.items.some(c => c.id === editing.opened.id)
-  const items = isDeleted ? [...state.items, editing.opened].sort((a, b) => a.name.localeCompare(b.name)) : state.items
+  const items = isDeleted ? [...state.items, editing.opened].sort((a, b) => compareNames(a.name, b.name)) : state.items
   return (
     <div className="flex flex-col gap-6" data-design-categories="">
       <ProjectSettingsHeading title={t('specs.designCategories.title')} description={t('specs.designCategories.intro')} />

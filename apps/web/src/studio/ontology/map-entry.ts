@@ -11,7 +11,7 @@ export type MapKind = StudioMapKind | CompanyMapKind
 export interface MapKey { kind: MapKind; id: string }
 
 type OfProject = Pick<StudioMapItem, 'inPackage'>
-type OfCompany = Pick<CompanyMapItem, 'area' | 'counts' | 'leaving' | 'keeps' | 'proposed'>
+type OfCompany = Pick<CompanyMapItem, 'ends' | 'area' | 'counts' | 'leaving' | 'keeps' | 'proposed'>
 export interface MapItem extends Omit<StudioMapItem, 'kind' | 'id' | keyof OfProject>, MapKey, Partial<OfProject>, Partial<OfCompany> {}
 
 /** `counts`: an approved text of it is in use. Only the company map says it. */
@@ -34,7 +34,7 @@ export interface MapEntry extends MapItem, Same, Partial<OfProjectEntry>, Partia
 type Facets = StudioMapList['facets']
 export interface MapEntries extends Omit<StudioMapList, 'version' | 'entries' | 'facets' | 'settings' | 'mayDecide' | 'approvedByYou'> {
   entries: MapItem[]
-  facets: Omit<Facets, 'kinds'> & { kinds: { value: MapKind; count: number }[]; areas?: CompanyMapList['facets']['areas'] }
+  facets: Omit<Facets, 'kinds' | 'owners'> & { kinds: { value: MapKind; count: number }[]; owners: CompanyMapList['facets']['owners']; areas?: CompanyMapList['facets']['areas'] }
   settings: StudioMapList['settings'] & { alone?: boolean }
   mayDecide?: boolean
   may?: CompanyMapList['may']

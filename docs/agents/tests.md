@@ -513,6 +513,7 @@ expect:
 - **SharePoint and a server for files need no made-up system.** Their files lie in the memory of the test, and the rules for names, for a file that is there already and after a lost answer are the real ones. A connection to SharePoint that has documents too says both: `{ documents: […], files: […] }`.
 - **The text is the file, byte for byte.** So one that says it is a PDF has to begin like one, as every file that comes from outside: `%PDF-1.7`.
 - **A folder** is there when a file stands in it. `changed_at` says when a file was last changed.
+- **A file that somebody still writes** has `whole_from`, the time from which on it is whole. Until then a server for files has it with a part of its bytes, and [a step that fetches it waits](file-places.md#a-file-that-is-still-being-written). The time of the test goes on by itself while it waits, so nothing takes longer. SharePoint does not show such a file before.
 - **What went wrong** can be ordered for a connection or for one of its calls: `slow`, `error_500`, `limit_429`, `wrong_shape`, and `lost_answer` for an action, which has put the file there and does not hear so.
 
 ## Your own functions

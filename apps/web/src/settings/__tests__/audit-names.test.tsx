@@ -25,6 +25,20 @@ describe('what an event is about', () => {
     expect(line(event({ target: { type: 'organization', id: ID } }))).toBe('Organisation')
     expect(line(event({ target: null }))).toBe('—')
   })
+  test('where it is: what has a name is in its project, and what has none, as a comment, in its document; who did it is no place', () => {
+    const [DOC, SHOP] = ['01a2d2cb-0000-7000-8000-000000000001', '01a2d2cb-0000-7000-8000-000000000002']
+    const names = { [DOC]: { name: 'Pay by card: Design' }, [SHOP]: { name: 'Shop' }, [MIA]: { name: 'Mia Member' } }
+    const details = { author_id: MIA, to_user_id: MIA, project_id: SHOP, document_id: DOC }
+    expect(line(event({ target: { type: 'comment_thread', id: ID }, names, details }))).toBe('Comment thread in “Pay by card: Design”')
+    expect(line(event({ target: { type: 'comment_thread', id: ID }, names, details: { project_id: SHOP, testerId: MIA } }))).toBe('Comment thread in “Shop”')
+    expect(line(event({ target: { type: 'comment_thread', id: ID }, names, details: { userId: MIA } }))).toBe(`Comment thread ${ID}`)
+    expect(line(event({ target: { type: 'test_case', id: ID }, names: { ...names, [ID]: { name: 'TC-3 Pay by card', isGone: true } }, details }))).toBe('TC-3 Pay by card Test case, deleted, in “Shop”')
+    // the project itself is in none, and it had another name then
+    expect(line(event({ target: { type: 'spec_project', id: SHOP }, names, details: { project_id: SHOP } }))).toBe('Shop Specs project')
+    expect(line(event({ target: { type: 'spec', id: ID }, names: { [ID]: { name: 'Pay by card' }, [SHOP]: { name: 'Shop', was: 'Kiosk' } }, details: { project_id: SHOP } }))).toBe('Pay by card Spec, in “Kiosk”')
+    // there is one organisation: what was changed in it
+    expect(line(event({ target: { type: 'organization', id: MIA }, names: { [DOC]: { name: 'Two people' } }, details: { template_id: DOC } }))).toBe('Organisation Two people')
+  })
   test('the details keep the number beside the name, and "everything that happened to it" is there for one thing only', () => {
     expect(textOf(render(<AuditTargetInFull event={event({ names: { [ID]: { name: 'Refund letters' } } })} />))).toContain(`studio_text:${ID}`)
     expect([isAboutOneThing(event()), isAboutOneThing(event({ target: { type: 'organization', id: ID } })), isAboutOneThing(event({ target: null }))]).toEqual([true, false, false])

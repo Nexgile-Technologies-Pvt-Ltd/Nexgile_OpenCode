@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 import type { ComponentEntry, ComponentVariant, PropDefinition } from './registry'
+import { readTypedNumber } from '@nexgile/ui/typed-number'
 
 interface VariantsSidebarProps {
   component: ComponentEntry | null
@@ -151,12 +152,12 @@ function PropControl({ definition, value, onChange }: PropControlProps) {
 
       {control.type === 'number' && (
         <input
-          type="number"
-          value={Number(value ?? 0)}
-          onChange={e => onChange(Number(e.target.value))}
-          min={control.min}
-          max={control.max}
-          step={control.step}
+          inputMode="decimal"
+          defaultValue={String(value ?? 0)}
+          onChange={e => {
+            const read = readTypedNumber(e.target.value)
+            if (read.is === 'number') onChange(Math.min(control.max ?? Infinity, Math.max(control.min ?? -Infinity, read.value)))
+          }}
           className="w-24 px-3 py-1.5 rounded-md bg-foreground/5 border border-border text-sm focus:outline-none focus:ring-1 focus:ring-ring"
         />
       )}

@@ -1,7 +1,7 @@
 /** The page "Secrets" (TOL-1, #2150): secrets with a name, an owner and a day, which several places share and which are renewed once for all of them. */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { byHand } from './support/by-hand.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
@@ -423,7 +423,7 @@ test('a builder and an operator see names and uses, an auditor also places and t
   await expect(region(auditor.page, 'History of “Shown to some”')).toContainText('made')
   await expect(main(auditor.page).getByRole('button', { name: /New secret|Change|Delete|Test/ })).toHaveCount(0)
   await auditor.close()
-  for (const [roles, name, says] of [[['employee'], 'Mia', 'Your role does not show this page'], [[], 'Grace', 'There is no such area']] as const) {
+  for (const [roles, name, says] of [[['employee'], 'Mia', ALL_ON ? 'There is no such page' : 'Your role does not show this page'], [[], 'Grace', 'There is no such area']] as const) {
     const { page, close } = await as([...roles], name)
     await expect(main(page)).not.toContainText('Shown to some')
     await expect(main(page).getByRole('heading', { level: 1 })).toContainText(says)

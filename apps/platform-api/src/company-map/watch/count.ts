@@ -92,6 +92,12 @@ const tableIn = ({ table, source }: EntryContent): string | null => {
   return places[0] ?? null
 }
 
+/** Who is responsible for an entry, and then whoever approved it. */
+export async function responsibleFor(tx: OrgTx, { content: { owner }, approvers }: TextRow): Promise<string[]> {
+  const responsible = typeof owner === 'string' && owner.startsWith('person:') ? ((await memberNamed(tx, owner))?.id ?? null) : null
+  return [...new Set([...(responsible ? [responsible] : []), ...approvers])]
+}
+
 /** In whose name it is counted: the first of these who reaches most of its sources, and gets every row there. */
 export async function whoCounts(env: WatchEnv, tx: OrgTx, text: TextRow): Promise<ToAsk | { why: WhyNotCounted }> {
   const names = await namedBy(tx, text)
@@ -108,13 +114,11 @@ export async function whoCounts(env: WatchEnv, tx: OrgTx, text: TextRow): Promis
   for (const [id, object] of objects) if (!ofParts.has(id)) for (const source of databasesOf(object)) add(source, object)
   if (places.size === 0) return { why: 'nothing' }
 
-  const { owner } = text.content
-  const responsible = typeof owner === 'string' && owner.startsWith('person:') ? ((await memberNamed(tx, owner))?.id ?? null) : null
   /** Without these there is nothing to hold a key against: where the thing leads, and where the key of a link is. */
   const needed = new Set(text.kind === 'thing' ? partsIn(text.content).flatMap(({ name, source }) => (name === text.content.leading ? [source] : [])) : [...objects].flatMap(([id, object]) => (ofParts.has(id) ? [] : databasesOf(object))))
   let best: ToAsk | null = null
   const why = new Set<WhyNotCounted>()
-  for (const userId of new Set([...(responsible ? [responsible] : []), ...text.approvers])) {
+  for (const userId of await responsibleFor(tx, text)) {
     const reader = await readerNow(tx, userId)
     if (!reader) continue
     const ways = new Map<string, string>()
@@ -200,7 +204,7 @@ async function countedByMatch(tx: OrgTx, { content }: TextRow): Promise<Counted>
 
 // ── what came out ────────────────────────────────────────────────────────────
 
-async function nextTime(tx: OrgTx, { kind, id }: CompanyMapKey, at: Date): Promise<Date> {
+export async function nextTime(tx: OrgTx, { kind, id }: CompanyMapKey, at: Date): Promise<Date> {
   const night = await nextNight(tx, nameOf({ kind, id }), at)
   const match = kind === 'match' ? (await keepOf(tx, id))?.nextAt : null
   return match ? new Date(Math.max(match.getTime(), at.getTime()) + AFTER_MATCH_MS) : night
@@ -215,6 +219,17 @@ export async function areChecked(tx: OrgTx, connections: readonly string[], sinc
   return false
 }
 
+/** There is no number this time: the ones of before stay, and it is tried again when that can help. */
+export async function keepWhy(tx: OrgTx, before: KeyCount, why: WhyNotCounted, at: Date, isTooEarly: () => Promise<boolean>): Promise<CountOutcome> {
+  if (why === 'away' && (await isTooEarly())) {
+    await keepCount(tx, { ...before, nextAt: new Date(at.getTime() + WHILE_CHECKED_MS) }, at)
+    return 'too_early'
+  }
+  const isAgain = why === 'away' && before.tries < MOST_TRIES
+  await keepCount(tx, { ...before, why, tries: isAgain ? before.tries + 1 : 0, nextAt: isAgain ? new Date(at.getTime() + HOUR) : await nextTime(tx, before.key, at) }, at)
+  return why
+}
+
 /** Writes the numbers down, and looks at once at the sources of which they say something. Both or nothing: a program that is stopped here has counted nothing. */
 async function keep(env: WatchEnv, tx: OrgTx, { kind, content: { id }, digest }: TextRow, found: Counted, isTooEarly: () => Promise<boolean>): Promise<CountOutcome> {
   const key: CompanyMapKey = { kind, id }
@@ -223,18 +238,10 @@ async function keep(env: WatchEnv, tx: OrgTx, { kind, content: { id }, digest }:
   const before = (await countsOf(tx, [key])).get(nameOf(key))
   // somebody approved another text meanwhile, which is counted for itself
   if (!before || before.digest !== digest) return 'gone'
-  if ('why' in found) {
-    if (found.why === 'away' && (await isTooEarly())) {
-      await keepCount(tx, { ...before, nextAt: new Date(at.getTime() + WHILE_CHECKED_MS) }, at)
-      return 'too_early'
-    }
-    const isAgain = found.why === 'away' && before.tries < MOST_TRIES
-    await keepCount(tx, { ...before, why: found.why, tries: isAgain ? before.tries + 1 : 0, nextAt: isAgain ? new Date(at.getTime() + HOUR) : await nextTime(tx, key, at) }, at)
-    return found.why
-  }
+  if ('why' in found) return keepWhy(tx, before, found.why, at, isTooEarly)
   // a part that nobody could look at this time has the numbers of before
   const places = new Set(found.pairs.map(({ place }) => place))
-  const count: KeyCount = { key, digest, pairs: [...found.pairs, ...(before.pairs ?? []).filter(({ place }) => !places.has(place))], countedAt: at, why: null, tries: 0, nextAt: await nextTime(tx, key, at) }
+  const count: KeyCount = { key, digest, pairs: [...found.pairs, ...(before.pairs ?? []).filter(({ place }) => !places.has(place))], words: null, countedAt: at, why: null, tries: 0, nextAt: await nextTime(tx, key, at) }
   await keepCount(tx, count, at)
   const known = new Map((await watchedOf(tx, [...new Set(found.pairs.map(({ source }) => source))])).filter((row) => nameOf(row.key) === nameOf(key)).map((row) => [row.source, row]))
   const sources = new Set<string>()

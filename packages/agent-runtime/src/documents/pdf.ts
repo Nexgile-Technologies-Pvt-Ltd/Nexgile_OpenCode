@@ -4,11 +4,13 @@
  */
 import type { PDFiumLibrary, PDFiumPage as Page } from '@hyzyla/pdfium'
 import { Blocks, type Converted, pagesOf, plainWords, unreadable } from '@nexgile/agent-spec/documents'
+import { AttachedNames } from '@nexgile/file-readers/attached-names'
 import type { FileBytes } from '@nexgile/file-readers/bytes'
+import { attachedTo } from '@nexgile/file-readers/pdf-attached'
+import { PdfFile, PdfNotOpened } from '@nexgile/file-readers/pdf-file'
 import type { PdfiumOnTop } from '@nexgile/file-readers/pdf-on-top'
 import { mended } from './broken-words.ts'
 import { OnPages } from './on-top.ts'
-import { PdfFile, PdfNotOpened } from './open-pdf.ts'
 import { type Noticed, sentenceOf } from './whole/said.ts'
 import { type OwnDays, ownDays, timeInPdf } from './whole/own-days.ts'
 import { hasRightToLeft, type LettersOfPage, readRightToLeft } from './right-to-left.ts'
@@ -42,25 +44,37 @@ export interface PdfReading {
   mostMs?: number
 }
 
-export async function convertPdf(bytes: FileBytes, options?: PdfReading): Promise<Converted> {
-  const { read, noticed } = await countPdf(bytes, options)
-  return read.kind === 'text' ? { ...read, notes: [...noticed.map(sentenceOf), ...read.notes] } : read
+export interface PdfRead {
+  read: Converted
+  pages: number
+  pictures: number[]
+  noticed: Noticed[]
+  files: string[]
+  days?: OwnDays
 }
 
-/** The same with how many pages it has, the page of each picture that stands beside a text, and what stands on top of the pages (`on-top.ts`). */
-export async function countPdf(bytes: FileBytes, { now = () => performance.now(), mostMs = MOST_MS }: PdfReading = {}): Promise<{ read: Converted; pages: number; pictures: number[]; noticed: Noticed[]; days?: OwnDays }> {
+export async function convertPdf(bytes: FileBytes, options?: PdfReading): Promise<Converted> {
+  const { read, noticed, files } = await countPdf(bytes, options)
+  const all: Noticed[] = files.length > 0 ? [...noticed, { code: 'attachments_left_out', count: files.length, places: files }] : noticed
+  return read.kind === 'text' ? { ...read, notes: [...all.map(sentenceOf), ...read.notes] } : read
+}
+
+/** The same with how many pages it has, the page of each picture that stands beside a text, what stands on top of the pages (`on-top.ts`), and the names of the attached files. */
+export async function countPdf(bytes: FileBytes, { now = () => performance.now(), mostMs = MOST_MS }: PdfReading = {}): Promise<PdfRead> {
   let document: PdfFile
   try {
     document = await PdfFile.open(bytes)
   } catch (error) {
-    if (error instanceof PdfNotOpened) return { read: unreadable(error.why), pages: 0, pictures: [], noticed: [] }
+    if (error instanceof PdfNotOpened) return { read: unreadable(error.why), pages: 0, pictures: [], noticed: [], files: [] }
     throw error
   }
   const pdfium = insideOf(document.library)
   const blocks = new Blocks()
   const pictures: number[] = []
   const broken: number[] = []
-  const onTop = new OnPages()
+  const names = new AttachedNames()
+  const files = attachedTo(document, names)
+  const onTop = new OnPages(names)
   /** Those that stand on pages with a text, each once: a logo on every page is one. */
   const seen = new Map<string, number>()
   const count = document.pages
@@ -85,7 +99,7 @@ export async function countPdf(bytes: FileBytes, { now = () => performance.now()
   document.close()
   // the words of all pages say how a word is written that a line has broken
   for (const [at, text] of mended(blocks.all.map((block) => block.text)).entries()) blocks.all[at]!.text = text
-  const all = (read: Converted) => ({ read, pages: count, pictures: [...seen.values()], noticed: onTop.noticed, days })
+  const all = (read: Converted) => ({ read, pages: count, pictures: [...seen.values()], noticed: onTop.noticed, files: [...files, ...onTop.files], days })
   const scans = pictures.length > 0 ? { pages: pictures, of: count } : undefined
   if (blocks.all.length === 0 && scans) return all({ ...unreadable('scan'), scans })
   if (blocks.all.length === 0 && broken.length > 0) return all(unreadable('damaged'))

@@ -5,6 +5,7 @@ import { answerOf, isObjectLink, isObjectNumber, objectsAsked, pathFields, sourc
 import { partId } from '@nexgile/agent-spec/tables'
 import { elementsIn, fieldOfName, readTemplate, referenceOf, type TemplateElement } from '@nexgile/agent-spec/xml'
 import { routeOf } from '../from-openapi/operations.ts'
+import { type ChosenWord, wordsIn } from './words.ts'
 
 export const ENTRY_PARTS = ['objects', 'links', 'numbers', 'rules', 'reads', 'actions'] as const
 export type EntryPart = (typeof ENTRY_PARTS)[number]
@@ -31,6 +32,8 @@ export interface TableNeed {
   key?: string[]
   /** The columns of another table that these ones mean. */
   link?: { columns: string[]; to: string; toColumns: string[] }
+  /** The words by which a number chooses its rows in it. */
+  words?: ChosenWord[]
 }
 /** What an entry sends at one place, as deep as it says it: a group by its fields, or a list. Null: a single value, or one of which only a run knows what is in it. */
 export type Sent = { fields: Record<string, Sent> } | { items: Sent } | null
@@ -149,8 +152,11 @@ class Needs {
   /** The columns that the formula and its conditions name, so that whoever answers for a number hears when one of them goes. */
   ofNumber(number: AgentPackage['numbers'][string]): void {
     if (!isObjectNumber(number)) { this.ofNumberAcross(number); return }
-    const object = this.pkg.objects[number.object]
-    if (object) this.columns(number.object, object, checkNumber(number, object).columns)
+    const { object: id } = number
+    const object = this.pkg.objects[id]
+    if (!object) return
+    const { columns, formula, where } = checkNumber(number, object)
+    this.columns(id, object, columns, wordsIn([formula, where].filter((expr) => expr !== null), this.pkg.objects, ([name]) => [id, name!]))
   }
 
   /** Over a thing: the columns of each table that it adds up in, with those of the numbers in its formula and of the rates. */
@@ -158,7 +164,8 @@ class Needs {
     const { number: checked } = checkAcross(number.id, this.pkg, this.reach())
     const named = new Map<string, Set<string>>()
     const add = (object: string, field: string) => named.set(object, (named.get(object) ?? new Set<string>()).add(field))
-    const inExpr = (expr: Expr) => { for (const one of partsOf(expr)) if (one.kind === 'reference' && one.reference.root === 'row') add(one.reference.path[0]!, one.reference.path[1]!) }
+    const conditions: Expr[] = []
+    const inExpr = (expr: Expr) => { conditions.push(expr); for (const one of partsOf(expr)) if (one.kind === 'reference' && one.reference.root === 'row') add(one.reference.path[0]!, one.reference.path[1]!) }
     for (const { object, calls, where, day, changed, with: rates } of checked?.parts ?? []) {
       if (!named.has(object)) named.set(object, new Set())
       for (const expr of [...calls, ...(where ? [where] : [])]) inExpr(expr)
@@ -167,10 +174,11 @@ class Needs {
       for (const field of [rates.rates.currency, rates.rates.since, rates.rates.rate]) add(rates.object, field)
       if (rates.where) inExpr(rates.where)
     }
-    for (const [id, fields] of named) this.columns(id, this.pkg.objects[id]!, [...fields])
+    const words = Map.groupBy(wordsIn(conditions, this.pkg.objects, ([object, field]) => [object!, field!]), ({ object }) => object)
+    for (const [id, fields] of named) this.columns(id, this.pkg.objects[id]!, [...fields], words.get(id))
   }
 
-  private columns(id: string, object: AgentPackage['objects'][string], fields: readonly string[]): void {
+  private columns(id: string, object: AgentPackage['objects'][string], fields: readonly string[], words: readonly ChosenWord[] = []): void {
     const columns = fields.flatMap((name): ColumnNeed[] => {
       const field = object.fields[name]
       if (!field) return []
@@ -179,7 +187,7 @@ class Needs {
     })
     for (const { ref, place } of this.databasesOf(id, object)) {
       const table = object.table ?? place
-      if (table !== undefined) this.table(ref, { table, columns })
+      if (table !== undefined) this.table(ref, { table, columns, ...(words.length > 0 && { words: [...words] }) })
     }
   }
 

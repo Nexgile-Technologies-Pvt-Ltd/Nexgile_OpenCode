@@ -40,7 +40,7 @@ export function WatchCard({ place, id, hasRows, revision }: { place: WatchPlace;
   const [fresh, setFresh] = useState<{ id: string; turn: number } | null>(null)
   usePeriodicRefresh(() => { if (!reading) again() }, value?.watches.some(({ last, paused }) => paused === null && last?.state === 'waiting') ? MOVING_MS : QUIET_MS)
   // whoever may not ask for it reads the rest of the page as before
-  if (!value) return read.error === null ? null : <section aria-labelledby={headId} className={CARD} data-watch-card="failed"><h2 id={headId} className={SECTION_TITLE}>{t('companyMap.watched.title')}</h2><NotRead error={read.error} reading={reading} onRetry={again} describe={watchProblem} /></section>
+  if (!value) return read.error === null ? <div data-answer-waits="" /> : <section aria-labelledby={headId} className={CARD} data-watch-card="failed"><h2 id={headId} className={SECTION_TITLE}>{t('companyMap.watched.title')}</h2><NotRead error={read.error} reading={reading} onRetry={again} describe={watchProblem} /></section>
   const { watches, offer } = value
   if (offer === null && watches.length === 0) return null
   const change = (next: NumberWatch) => { setLost(false); put({ ...value, watches: watches.some((one) => one.id === next.id) ? watches.map((one) => (one.id === next.id ? next : one)) : [next, ...watches] }); setFresh((last) => ({ id: next.id, turn: (last?.turn ?? 0) + 1 })) }

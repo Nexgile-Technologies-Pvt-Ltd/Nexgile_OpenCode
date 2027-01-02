@@ -611,6 +611,8 @@ export const threadRecordSchema = z.object({
   prLookup: z.number().int().min(0).optional(),
   /** SCN-7: the commits about which it was told that their new lines are like public code, so that no pull request was opened (the newest last). */
   codeTold: z.array(z.string()).optional(),
+  /** Its requests on a host where the app opens them: the commit and the report that the description of each speaks of, for what later work adds to it. */
+  described: z.array(z.object({ url: nonEmpty, commit: z.string(), said: z.string() })).optional(),
   /** Threads of this project it waits for. */
   waitsFor: z.array(nonEmpty),
   /** How its result is checked, one line each. */

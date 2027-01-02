@@ -12,11 +12,13 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FoundSaid } from '../components/FoundSaid'
 import { ListSearch, SEARCH_IN_WINDOW } from '../components/ListSearch'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { SPECS_AREA, SPECS_FIELD, SPECS_LABEL } from '../components/specs-styles'
 import { checkedMove, contentsKey, folderChoices, pathNames } from './model'
 import type { ContentsActions } from './useContents'
 import { useSending } from './useSending'
 import { holdsWords } from '../../shell/find-words'
+import { useOpened } from '../../shell/opened'
 
 export interface FolderDialogProps {
   folders: readonly SpecFolder[]
@@ -34,7 +36,7 @@ export function FolderDialog({ folders, actions, folder, parentId = null, entrie
   const { t } = useTranslation()
   const id = useId()
   // what the person changed is told from what stood here when the dialog opened: what somebody else changed meanwhile stays
-  const [opened] = useState(folder)
+  const { opened, theirs, heard } = useOpened({ name: folder?.name ?? '', description: folder?.description ?? null })
   const [name, setName] = useState(folder?.name ?? '')
   const [description, setDescription] = useState(folder?.description ?? '')
   const [touched, setTouched] = useState(false)
@@ -53,8 +55,15 @@ export function FolderDialog({ folders, actions, folder, parentId = null, entrie
     let made = folder?.id ?? ''
     void run(async () => {
       if (folder) {
-        const body = { ...(trimmed !== (opened?.name ?? '') ? { name: trimmed } : {}), ...(text !== (opened?.description ?? '') ? { description: text || null } : {}) }
-        if (Object.keys(body).length > 0) await actions.changeFolder(folder.id, body)
+        const body = { ...(trimmed !== opened.name ? { name: trimmed } : {}), ...(text !== (opened.description ?? '') ? { description: text || null } : {}) }
+        if (Object.keys(body).length > 0) {
+          try {
+            await actions.changeFolder(folder.id, { ...body, was: opened })
+          } catch (error) {
+            if (heard(error)) return CHANGED_MEANWHILE
+            throw error
+          }
+        }
       } else made = await actions.addFolder({ name: trimmed, ...(text ? { description: text } : {}), parentId, ...(entries.length > 0 ? { entries: [...entries] } : {}) })
     }, () => onDone(made))
   }
@@ -110,6 +119,7 @@ export function FolderDialog({ folders, actions, folder, parentId = null, entrie
         <p id={`${id}-description-hint`} className="text-label-sm text-foreground/70">{t('specs.contents.folder.descriptionHint')}</p>
       </div>
       <SpecsProblemNotice problem={problem && problem.field !== 'name' ? problem : null} />
+      {theirs && <BothChanged fields={[theirs.name !== undefined && [t('specs.contents.folder.name'), theirs.name], theirs.description !== undefined && [t('specs.contents.folder.description'), theirs.description ?? '']]} />}
     </SettingsDialog>
   )
 }

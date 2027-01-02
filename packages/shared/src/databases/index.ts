@@ -8,6 +8,7 @@
  * tags. Browser-safe: no Node imports.
  */
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
+import { LINE_CYCLES } from './answer.ts';
 
 export * from './answer.ts';
 export * from './missing.ts';
@@ -261,7 +262,7 @@ export function answerText(connection: string, answer: AgentDatabaseAnswer, file
   ].join('\n\n');
 }
 
-const NUMBERS = new Set(['integer', 'decimal', 'money', 'float', 'digit']);
+const NUMBERS = new Set<string>(['integer', 'decimal', 'money', 'float', 'digit', ...LINE_CYCLES]);
 /** As the databases write yes and no. */
 const YES = new Set(['true', 't', '1']);
 const NO = new Set(['false', 'f', '0']);

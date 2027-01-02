@@ -93,6 +93,7 @@ export const TestStoredFileSchema = z.strictObject({
   folder: text({ max: PACKAGE_LIMITS.value, lines: 'one' }).describe('The folder below the one of the settings, such as "Claims/2026". Without this field it lies in that one itself.').optional(),
   text: text({ max: PACKAGE_LIMITS.documentText }).describe('What stands in it. These signs are its bytes, whatever its name says.'),
   changed_at: MomentSchema.describe('When it was changed last. When the test begins, if nothing is written.').optional(),
+  whole_from: MomentSchema.describe('From when on it is whole. Until then somebody still writes it: a server for files shows it and has only a part of it, and SharePoint does not show it. Without this field it is whole from the beginning.').optional(),
 })
 export type TestStoredFile = z.infer<typeof TestStoredFileSchema>
 const StoredFilesSchema = z.array(TestStoredFileSchema).max(PACKAGE_LIMITS.expectations)

@@ -100,8 +100,8 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
   const openId = sheet?.kind === DETAILS ? sheet.id : null
   const shown = useMemo(() => {
     if (openId === null) return []
-    return visibleRows(inTree, { view: query.view, filter: words, hits, order, collapsed: new Set(), locale }).flatMap((row) => (row.kind === 'feature' && (hits === null || hits.has(row.feature.id)) ? [row.feature.id] : []))
-  }, [openId, inTree, query.view, words, hits, order, locale])
+    return visibleRows(inTree, { view: query.view, filter: words, hits, order, collapsed: new Set() }).flatMap((row) => (row.kind === 'feature' && (hits === null || hits.has(row.feature.id)) ? [row.feature.id] : []))
+  }, [openId, inTree, query.view, words, hits, order])
   const at = openId === null ? -1 : shown.indexOf(openId)
   const beside = (step: 1 | -1): SheetRef | null => (at < 0 || shown[at + step] === undefined ? null : detailsOf(shown[at + step]!))
   const below = useMemo(() => (openId !== null && nodes ? countsBelow(nodes) : new Map<string, number>()), [openId, nodes])
@@ -224,7 +224,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
       }
       band={isStarted && (
         <div className="flex min-w-0 flex-wrap items-center gap-2" data-feature-tree-controls="">
-          <Sentence features={nodes.length} total={counts && total && { complete: counts.complete, flags: total.flags }} only={query.only} isFiltered={isFiltered} onAll={() => setQuery((q) => ({ ...q, filter: '', only: [] }))} onFilter={(id) => setOnly(query.only.length === 1 && query.only[0] === id ? [] : [id])} />
+          <Sentence features={nodes.length} isCounting={numbers.status === 'loading'} total={counts && total && { complete: counts.complete, flags: total.flags }} only={query.only} isFiltered={isFiltered} onAll={() => setQuery((q) => ({ ...q, filter: '', only: [] }))} onFilter={(id) => setOnly(query.only.length === 1 && query.only[0] === id ? [] : [id])} />
           {/* the sentence grows, and how many are open comes before the two menus */}
           {numbers.status === 'loading' && <WaitsBeside />}
           <fieldset>
@@ -286,6 +286,9 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
 /** What tells one path from another stands at its end; all of it is in the title and under Details. */
 const endOf = (path: string): string => (path.split('/').length > 2 ? `…/${path.split('/').slice(-2).join('/')}` : path)
 
+/** As much room as these words take, for what comes with the numbers: on a phone it makes one more line, which would push the list down. */
+const Room = ({ words }: { words: string }) => <span aria-hidden="true" className="invisible before:content-[attr(data-room)]" data-room={words} />
+
 /** Holds the place of a number that is on its way. */
 const Waits = () => <span className="inline-block h-3 w-14 animate-pulse rounded bg-foreground/10 motion-reduce:animate-none" />
 
@@ -295,7 +298,7 @@ const wordsOf = (f: FeatureFacts, t: TFunction) => ({ counts: countsWords(f.dept
 const PART_WORDS = { all: 'specs.features.depth.sentence.features', complete: 'specs.features.depth.sentence.complete', flags: 'specs.features.depth.sentence.flags' } as const
 
 /** "26 features, 23 complete, 7 flags to decide": each part shows what it counts. */
-function Sentence({ features, total, only, isFiltered, onAll, onFilter }: { features: number; total: { complete: number; flags: number } | null; only: readonly FeatureFilter[]; isFiltered: boolean; onAll(): void; onFilter(id: FeatureFilter): void }) {
+function Sentence({ features, isCounting, total, only, isFiltered, onAll, onFilter }: { features: number; isCounting: boolean; total: { complete: number; flags: number } | null; only: readonly FeatureFilter[]; isFiltered: boolean; onAll(): void; onFilter(id: FeatureFilter): void }) {
   const { t } = useTranslation()
   return (
     <p className="me-2 min-w-0 text-label tabular-nums" data-features-sentence="">
@@ -310,6 +313,7 @@ function Sentence({ features, total, only, isFiltered, onAll, onFilter }: { feat
           </span>
         )
       })}
+      {isCounting && !total && <Room words={(['complete', 'flags'] as const).map((id) => `, ${t(PART_WORDS[id], { count: 0, number: formatNumber(0) })}`).join('')} />}
     </p>
   )
 }

@@ -371,6 +371,9 @@ describe('names, places and ids', () => {
   test('an id comes from every kind of title', () => {
     const ids = ['Kunden-Rechnung (EU)', 'Größe', 'invoiceLine', 'KUNNR', '客户', '🧾', 'con', 'constructor', 'Prénom', '  --  ', 'x'.repeat(300)].map((title) => idFrom(title, 'object'))
     expect(ids).toEqual(['kunden-rechnung-eu', 'groesse', 'invoice-line', 'kunnr', 'object', 'object', 'con-object', 'constructor-object', 'prenom', 'object', 'x'.repeat(59)])
+    expect(['고객', 'Заказ клиента', 'Τιμολόγιο', 'キャンペーン'].map((title) => idFrom(title, 'object'))).toEqual(['gogaek', 'zakaz-klienta', 'timologio', 'kyanpen'])
+    // another name says more than the sounds, and is taken for a title in other letters alone
+    expect([['売上', 'net_sales'], ['매출', 'net_sales'], ['Umsatz', 'net_sales'], ['客户', '顧客']].map(([title, instead]) => idFrom(title!, 'number', instead))).toEqual(['net-sales', 'net-sales', 'umsatz', 'number'])
     expect(freeId('a', new Set(['a', 'a-2']))).toBe('a-3')
     expect(freeId('x'.repeat(64), new Set(['x'.repeat(64)]))).toBe(`${'x'.repeat(59)}-2`)
   })

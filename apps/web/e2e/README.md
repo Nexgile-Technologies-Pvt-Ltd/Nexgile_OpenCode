@@ -207,7 +207,23 @@ Somebody saves in a window, sees that they forgot something, and opens it again 
 saved shows them the values of before, and sends these when they press "Save" (`@nexgile/ui/opens-again`). With this switch each page of the web app
 and of the Console presses the button of a window once more as soon as the window is gone after a change, while the next answers are on their way,
 and a line of the file says which `field` `shows` what stood there before, and what was `saved`. Then the second window is closed. A page is right when it takes
-what it shows from the answer to the change, or opens the window when the next answer is there. Tests may be red with it, because answers come later.
+what it shows from the answer to the change, or opens the window when the next answer is there: the web app does the second one for every window
+(`src/opens-later.ts`), and the Console with `useOpensLater`. A window for something new begins with its defaults again, which is right, and stands in the
+file all the same. Tests may be red with it, because answers come later.
+
+### Whoever opens the links first
+
+```bash
+NEXGILE_E2E_OPENED_FIRST=/tmp/opened-first.jsonl bun run test:e2e:web -- invitations.e2e.ts --project=chromium
+```
+
+The mail system of a company opens every link of an email before its person does: it asks for the address with `HEAD` and `GET`, and then opens the page in a
+browser of its own, where the scripts of the page run and send what they send. Nobody is signed in there, and no button is pressed. With this switch each email
+that a test reads has gone through such a program first (`@nexgile/ui/opened-first`), in the Console too, where it is every link that the bench gives. So the test
+says by itself whether the person still gets there. A line of the file is one link: what the page `sent` by itself, where the browser was in the end and what it
+`shows`, and the `further` links that stand on the page. Right is a page that sends nothing but a question, such as who an invitation is from: what a page does by
+itself has happened without the person, and a link that works once is used up. The links take a few seconds each, so give the tests more time
+(`--timeout 240000`).
 
 ### What is seen after a press
 

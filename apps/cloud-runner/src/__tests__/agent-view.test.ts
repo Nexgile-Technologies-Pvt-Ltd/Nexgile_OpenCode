@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, posix } from 'node:path'
 import { getSandboxBackend, OTHER_COMMANDS, sessionGitName } from '@nexgile/shared/sandbox'
 import { agentSearch, agentViewKey, searchesThroughAgentView, setAgentView, throughAgentView } from '@nexgile/shared/sandbox/agent-view'
 import { stripDeniedCommandEnv } from '@nexgile/shared/sandbox/command-env'
@@ -59,7 +59,7 @@ describe('what an agent\'s own program sees of the runner', () => {
   it('is everything that its commands see, and of the rest what it has to do with', () => {
     const { hidden, fixed } = agentView(paths)
     const left = runnerHiddenPaths(paths).filter(path => !hidden.includes(path))
-    expect(left.sort()).toEqual(['/opt/nexgile/git-sandbox', '/run/nexgile', join(paths.homeDir, '.claude'), join(paths.homeDir, '.nexgile')].sort())
+    expect(left.sort()).toEqual(['/opt/nexgile/git-sandbox', '/run/nexgile', posix.join(paths.homeDir, '.claude'), posix.join(paths.homeDir, '.nexgile')].sort())
     expect(fixed).toEqual(['/run/nexgile', at('systems')])
   })
 
@@ -118,10 +118,13 @@ describe.skipIf(!!skip)('a program that starts through agent-view', () => {
     expect((await new Response(child.stdout).text()).trim().split('\n')).toEqual([String(child.pid), work, '0', '0', 'stays', 'a variable'])
   })
 
-  it('reads nothing of the variables of a process beside it', () => {
+  it('reads nothing of the variables of a process beside it', async () => {
     const beside = Bun.spawn(['sleep', '30'], { env: env({ SECRET: 'of-somebody' }) })
     try {
-      expect(readFileSync(`/proc/${beside.pid}/environ`, 'utf8')).toContain('of-somebody')
+      // it has none yet in the moment in which it starts
+      const isThere = () => readFileSync(`/proc/${beside.pid}/environ`, 'utf8').includes('of-somebody')
+      for (let n = 0; n < 200 && !isThere(); n++) await Bun.sleep(10)
+      expect(isThere()).toBe(true)
       const { out, code } = shell(`cat /proc/${beside.pid}/environ`)
       expect(code).not.toBe(0)
       expect(out).not.toContain('of-somebody')

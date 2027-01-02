@@ -11,12 +11,14 @@ const PACKAGES = resolve(SRC, '../../../packages')
 
 /** What each file does with the open connections (`DataSessions`). Rows of a customer come out of `read` alone. */
 const USES: Readonly<Record<string, readonly string[]>> = {
-  'data-connections/ask.ts': ['estimate', 'forget', 'read'],
+  'data-connections/ask.ts': ['estimate', 'forget', 'hides', 'read'],
   // what there is in a database, and whether its account can only read: no row
   'data-connections/check.ts': ['forget', 'readContents', 'test'],
   // how many are open now, for whoever runs the platform: two numbers for each kind of system
   'data-connections/env.ts': ['close', 'nowBySystem'],
   'data-connections/handlers.ts': ['forget'],
+  // in which tables the database keeps rows or values from the account: what its catalogue says, and no row
+  'data-connections/hides.ts': ['hides'],
   'data-connections/own-sign-in.ts': ['forgetPerson', 'tryOut', 'wayTo'],
   'data-connections/rows-handlers.ts': ['forgetPerson'],
 }

@@ -100,10 +100,10 @@ function NumberPicker({ draft, at, labelId, said, find, onChoose }: Pick<Props, 
   return (
     <Popover open={isOpen} onOpenChange={open => { setIsOpen(open); if (open) { setTyped(''); setFound(null) } }}>
       <PopoverTrigger
-        type="button" aria-labelledby={labelId} {...(said ? { 'aria-invalid': true, 'aria-describedby': said.id } : {})} data-testid={`goal-form-${at}number`}
+        type="button" aria-labelledby={`${labelId} ${labelId}-chosen`} {...(said ? { 'aria-invalid': true, 'aria-describedby': said.id } : {})} data-testid={`goal-form-${at}number`}
         className="field-surface flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-label"
       >
-        <span className={cn('min-w-0 truncate', draft.number ? 'text-foreground' : 'text-tertiary')}>{draft.number ? draft.numberTitle : t('projectGoal.form.chooseNumber')}</span>
+        <span id={`${labelId}-chosen`} className={cn('min-w-0 truncate', draft.number ? 'text-foreground' : 'text-tertiary')}>{draft.number ? draft.numberTitle : t('projectGoal.form.chooseNumber')}</span>
         <ChevronDown className="size-3 shrink-0 text-tertiary" aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent align="start" aria-labelledby={labelId} className="z-floating-menu w-(--radix-popover-trigger-width) overflow-hidden p-0 text-foreground">

@@ -206,7 +206,7 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
     'chatPrograms.hear': {
       // anyone may call it: the proof of the chat program is checked before anything is done
       authz: async () => 'allow' as const,
-      rateLimit: { key: 'global', limit: 200, windowSeconds: 1 },
+      rateLimit: { key: 'global', limit: 200, windowSeconds: 1, eachAddress: 20 },
       audit: { none: 'what comes of an event is written down where it happens: cowork_thread.requested, cowork_thread.message_sent, cowork_chat.*' },
       async handle(ctx, { params, bodyStream }) {
         const { programId } = params

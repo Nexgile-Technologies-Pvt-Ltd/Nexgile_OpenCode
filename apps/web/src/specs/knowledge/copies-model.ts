@@ -1,5 +1,6 @@
 /** REG-2: what the page asks and offers about files whose texts say nearly the same, without React. */
 import type { KnowledgeCopies, KnowledgeCopy, KnowledgeCopyGroup, KnowledgeFile } from '@nexgile/platform-client'
+import { compareNames } from '../by-name'
 
 /** While files wait to be compared, the groups are read again this often. */
 export const COPIES_POLL_MS = 5_000
@@ -43,7 +44,7 @@ export function mayKeepBoth(group: Group, file: KnowledgeCopy): boolean {
 
 /** Two files as they are compared: what the newer one took away and what it added. Files of one upload are as old as each other: their names say it ("2024", "2025"). */
 export function olderFirst(one: KnowledgeCopy, other: KnowledgeCopy): [KnowledgeCopy, KnowledgeCopy] {
-  const later = Date.parse(one.changedAt) - Date.parse(other.changedAt) || one.name.localeCompare(other.name, undefined, { numeric: true })
+  const later = Date.parse(one.changedAt) - Date.parse(other.changedAt) || compareNames(one.name, other.name)
   return later > 0 ? [other, one] : [one, other]
 }
 

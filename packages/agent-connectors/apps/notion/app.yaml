@@ -57,7 +57,7 @@ refusals:
     restricted_resource: not_allowed
     object_not_found: not_found
     # "Conflict occurred while saving. Please try again.": nothing was saved, and the same change is right a moment later
-    conflict_error: too_many_calls
+    conflict_error: in_use
     rate_limited: too_many_calls
   unless:
     # Notion has closed the way for this connection, and says itself that asking again does not help: https://developers.notion.com/reference/request-limits

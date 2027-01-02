@@ -431,8 +431,10 @@ export default function MembersPage() {
     },
   ]
 
+  // one that is over needs a new link anyway
+  const lostEmail = (i: InvitationSummary) => i.notArrived && !i.expired && <span className="block break-words text-label-sm font-normal text-destructive" data-invitation-not-arrived="">{t('web.settings.invitations.notArrived')}</span>
   const invitationColumns: Column<InvitationSummary>[] = [
-    { key: 'email', header: t('web.settings.members.columnEmail'), className: 'break-all font-medium', cell: i => <span data-invitation-email="">{i.email}</span> },
+    { key: 'email', header: t('web.settings.members.columnEmail'), className: 'break-all font-medium', cell: i => <><span data-invitation-email="">{i.email}</span>{lostEmail(i)}</> },
     { key: 'role', header: t('web.settings.members.columnRole'), cell: i => roleBadge(i.role) },
     { key: 'invitedBy', header: t('web.settings.invitations.columnInvitedBy'), wideOnly: 'lg', className: '[overflow-wrap:anywhere]', cell: i => inviterName(i.invitedBy, inviters.people) ?? (inviters.complete ? t('web.settings.invitations.formerMember') : '') },
     {
@@ -498,9 +500,12 @@ export default function MembersPage() {
     }
   }
   const aboutLine = ({ member: m, invitation: i }: PersonLine) => (m ? <>{m.userId === userId && itsYou}{aboutMember(m)}</> : i && (
-    <span className={`block text-label-sm ${i.expired ? 'text-destructive' : 'text-secondary'}`} {...(i.expired && { 'data-invitation-expired': '' })}>
-      {t(i.expired ? 'web.settings.people.invitation.expired' : 'web.settings.people.invitation.until', { date: formatDate(i.expiresAt, locale) })}
-    </span>
+    <>
+      <span className={`block text-label-sm ${i.expired ? 'text-destructive' : 'text-secondary'}`} {...(i.expired && { 'data-invitation-expired': '' })}>
+        {t(i.expired ? 'web.settings.people.invitation.expired' : 'web.settings.people.invitation.until', { date: formatDate(i.expiresAt, locale) })}
+      </span>
+      {lostEmail(i)}
+    </>
   ))
 
   if (inviter && atInvite) return <InvitePeople documentId={shownFirst()} onDone={closeInvite} onInvited={() => void invitationList.refresh()} />

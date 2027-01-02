@@ -4,6 +4,8 @@ import { Blocks, Box, Calculator, Eye, Gavel, Link2, MessageCircleQuestionMark, 
 import type { Graph, GraphBox, GraphEntry, GraphKind, GraphLine, GroupBy } from '@nexgile/agent-ontology/graph'
 import type { IconName } from '@nexgile/agent-picture/map'
 import { written } from '@nexgile/agent-spec/signs'
+import { COMPANY_MAP_OWNER_GONE as GONE } from '@nexgile/platform-client'
+import { unitInWords } from '@nexgile/shared/databases/answer-words'
 import { activeLanguage, formatList, numberFormat, startSentence } from '../../format'
 import type { GraphState } from './address'
 
@@ -16,6 +18,8 @@ export const kindWord = (t: TFunction, kind: GraphKind): string => t(`companyMap
 export const stateWord = (t: TFunction, state: GraphState, of?: Pick<GraphEntry, 'leaving' | 'proposed'>): string => t(`companyMap.state.${state === 'approved' ? (of?.leaving ? 'leaving' : of?.proposed ? 'proposed' : state) : state}`)
 /** What people call it. A sign that nobody sees is written out, so that two names that look the same are not. */
 export const nameOf = ({ title, id }: Pick<GraphEntry, 'title' | 'id'>): string => written(title.trim() || id)
+/** What a number is counted in. */
+export const unitWord = (unit: string): string => written(unitInWords(unit, activeLanguage()))
 const FROM_RIGHT = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u
 /** A name in a line of several. One that is written from right to left would take the number behind it to its other side ("متجر, 2 links"), so it stands by itself. */
 export const among = (name: string): string => (FROM_RIGHT.test(name) ? `\u2068${name}\u2069` : name)
@@ -23,13 +27,15 @@ export const among = (name: string): string => (FROM_RIGHT.test(name) ? `\u2068$
 /** What an entry names by an id: who is responsible (`person:<id>`), and where it stands (`source:crm`). */
 export type Names = Readonly<Record<string, string>>
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+/** Those who are gone are one, because they all have the same words: an account that was deleted has no name. */
+export const ownerOf = (owner: string, names: Names): string => (!names[owner] && UUID.test(owner.replace(/^person:/, '')) ? GONE : owner)
 /** `finance-head` is "Finance head": a role has no other name in an entry. */
 export const roleWord = (name: string): string => written(startSentence(name.replace(/[-_]+/g, ' ').trim()))
 export function ownerWord(t: TFunction, owner: string | undefined, names: Names = {}): string {
   if (!owner) return t('companyMap.graph.filter.noOwner')
   const [, kind, name] = /^(role|person):(.+)$/s.exec(owner) ?? []
   if (!name) return written(owner)
-  if (kind === 'person') return names[owner] ? written(names[owner]) : UUID.test(name) ? t('companyMap.card.ownerGone') : written(name)
+  if (kind === 'person') return names[owner] ? written(names[owner]) : owner === GONE || UUID.test(name) ? t('companyMap.card.ownerGone') : written(name)
   return roleWord(name)
 }
 /** What people call a source. A document is called as the entry calls it. */

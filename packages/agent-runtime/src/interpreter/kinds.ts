@@ -19,6 +19,7 @@ import { inputDigest, spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
 import type { AskedWords } from '../people/asked-words.ts'
 import { formProblem } from '../people/form.ts'
+import { type AnswerLengths, answerUntil } from '../work-time/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { agentRequest, askedByRules, type AskedByRules, earlier, later, mayGoAgain, mustFit, pinnedReads, untilOf } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
@@ -129,7 +130,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
-        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null }),
+        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }) }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -159,7 +160,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
         case 'failed':
           // That a system takes no more calls for now says nothing about this case. It waits, and that is no failed attempt
           if (isBusy(result.code) && busyMs < longestBusyMs(result.code)) {
-            await journal.stepWaits(run.scope, name, earlier(frame.deadline, later(run.services.clock.now(), pauseAfter(result.code))))
+            await journal.stepWaits(run.scope, name, earlier(frame.deadline, later(run.services.clock.now(), pauseAfter(result.code))), result.code)
             return { busy: result.code }
           }
           throw new StepProblem(result.code, result.message, true)
@@ -349,7 +350,7 @@ async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<D
     const type = from === 'rows' ? run.checked.partOf('expression', step, 'rows')!.checked.type : run.checked.partOf('value', step, from)?.type
     const by = { scope, by: { kind: 'workflow', id: start.workflow }, step: key } as const
     const own = await writtenFiles.write(by, {
-      name: title, as: as === 'pdf' ? printedFrom(step) : as, template: step.template ?? null, ...withMark(value),
+      name: title, as: as === 'pdf' ? printedFrom(step) : as, template: step.template ?? null, ...withMark(value), ...(run.holdsAiText(step, frame, from === 'rows' ? 'expression' : 'value', from) && { words: 'part' }),
       order: { source: sourceOf(step, pkg, title, start.trial !== undefined), data: known, type: type ?? { kind: 'object', fields: {} }, ...(step.language !== undefined && { language: step.language }), timeZone },
     }, signal)
     let file = await written(own, signal)
@@ -520,7 +521,8 @@ async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Don
     const parent = { ...start, budgets }
     // Its failure has an answer here, which must not come hours later
     if (run.checked.answersFailureOf(step)) delete parent.waitsForModels
-    const asked = { key: name.key, workflow: step.workflow, ...(step.connections && { connections: step.connections }), rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) } }
+    const words = Object.keys(step.with ?? {}).filter((field) => run.holdsAiText(step, frame, 'value', 'with', field))
+    const asked = { key: name.key, workflow: step.workflow, ...(step.connections && { connections: step.connections }), rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)), ...(words.length > 0 && { words }) } }
     let runId: string
     if (isOther(step)) {
       const { pkg, ...other } = await otherFor(run, { ...step, kind: 'workflow', id: step.workflow })
@@ -571,7 +573,7 @@ function ask(run: WorkflowRun, work: Work<AskStep>): Promise<Done> {
   const words = 'problem' in question ? null : run.asking(step, frame, question.value)
   const text = 'problem' in question || words === null ? question : 'problem' in words ? words : { value: question.value, rests: together(question.rests, words.rests) }
   return askPerson(run, work, {
-    text, words: words !== null && 'value' in words ? words.value : undefined, ...(step.outside?.enough !== undefined && { counted: { yes: step.outside.yes } }), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up),
+    text, words: words !== null && 'value' in words ? words.value : undefined, ...(step.outside?.enough !== undefined && { counted: { yes: step.outside.yes } }), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up), ...(step.clock !== undefined && { clock: step.clock }),
   })
 }
 
@@ -596,7 +598,7 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
       await mustFit(run, input, checked.rule.input, `the rule "${step.rule}"`)
     }
     const decided = (output: Json, person: string | null) => ruleDecided(run, work, personDecided({ step: work.name.key, rule: step.rule }, person, (input as { value: JsonObject }).value, output as JsonObject))
-    return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS }, { mayAsk, decided })
+    return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS, ours: true }, { mayAsk, decided })
   }
   const done = await run.first(work, input, async () => {
     await mayDecide()
@@ -696,7 +698,7 @@ async function ruleDecided(run: WorkflowRun, { name }: Work<RuleStep>, event: Ex
 async function askPerson(
   run: WorkflowRun,
   work: Work,
-  asks: { text: Read<string>; words?: (deadline: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; /** So many people outside have to say yes, and the output says whether they have. */ counted?: { yes?: { field: string; is: string } }; to: string; standIn: string | null; deadlineMs: number; endMs: number },
+  asks: { text: Read<string>; words?: (askedAt: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; /** So many people outside have to say yes, and the output says whether they have. */ counted?: { yes?: { field: string; is: string } }; to: string; standIn: string | null; /** The package names no time. */ ours?: true } & AnswerLengths,
   { mayAsk, decided }: { mayAsk?: () => Promise<void>; decided?: (output: Json, person: string | null) => Promise<void> } = {},
 ): Promise<Done> {
   const { name, frame, step } = work
@@ -707,10 +709,10 @@ async function askPerson(
       // canceled in the meantime: nobody is asked for a run that is over
       signal.throwIfAborted()
     }
-    const deadline = later(services.clock.now(), asks.deadlineMs)
+    const now = services.clock.now()
     const { questionId } = await services.questions.ask({
       scope, requestKey, title: step.title, text: (asks.text as { value: string }).value, form: asks.form as unknown as JsonObject, ...(asks.details && { details: asks.details }),
-      people: { role: asks.to, standInRole: asks.standIn, deadline: deadline.toISOString(), end: later(deadline, asks.endMs - asks.deadlineMs).toISOString() }, ...asks.words?.(deadline),
+      people: { role: asks.to, standInRole: asks.standIn, ...answerUntil(services.questions, scope.areaId, now, asks), ...(asks.ours && { ours: true }) }, ...asks.words?.(now),
     })
     await services.journal.stepWaits(scope, name)
     return { questionId, retries: ctx.retries }

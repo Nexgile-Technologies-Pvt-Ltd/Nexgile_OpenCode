@@ -290,8 +290,8 @@ describe('whenThereIsRoom', () => {
     const second = () => Math.max(0, ...began.map(([, at]) => at), clock)
     let clock = 0
     // two places; somebody else has both of them for the first minute
-    const places = { of: 'project', isFree: () => { asked++; clock += 0.5; return clock > 60 && working() < 2 } }
-    for (const name of names(6)) goes(name, () => {}, name === 'chat 0' ? undefined : places)
+    const look = () => { asked++; clock += 0.5; const isFree = clock > 60 && working() < 2; return () => isFree }
+    for (const name of names(6)) goes(name, () => {}, name === 'chat 0' ? undefined : { of: 'project', id: name, look })
     await all()
     expect(began[0]).toEqual(['chat 0', 0])
     const [first, ...others] = began.slice(1)
@@ -302,9 +302,16 @@ describe('whenThereIsRoom', () => {
     expect(asked).toBeLessThan(600)
   })
 
+  it('one that has its place already goes on, also behind those that wait for one', async () => {
+    const { began, goes, all } = line(4, () => 2_000)
+    for (const name of names(4)) goes(name, () => {}, { of: 'project', id: name, look: () => id => id === 'chat 1' || id === 'chat 2' })
+    await all()
+    expect(began).toEqual([['chat 2', 0.5], ['chat 1', 0.5], ['chat 3', 120.5], ['chat 0', 240.5]])
+  })
+
   it('where no place comes free for two minutes, the next one begins all the same', async () => {
     const { began, goes, all } = line(2, () => 2_000)
-    for (const name of names(2)) goes(name, () => {}, { of: 'project', isFree: () => false })
+    for (const name of names(2)) goes(name, () => {}, { of: 'project', id: name, look: () => () => false })
     await all()
     expect(began).toEqual([['chat 1', 120], ['chat 0', 240]])
   })

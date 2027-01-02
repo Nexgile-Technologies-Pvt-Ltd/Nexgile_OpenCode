@@ -4,11 +4,13 @@
  * engine.
  *
  * A stop of the run, of its agent or of all of them holds the call back until the stop is over: the model hears nothing of it. A stop
- * of the tool or of its connection is a refusal that the model reads, because it can go on with other tools.
+ * of the tool or of its connection is a refusal that the model reads, because it can go on with other tools. When that stop is a pause
+ * that ends by itself before the run does, and no person sits before the answer, the call waits for its end: a system that is down for
+ * the night is there again in the morning.
  */
 
 import type { Lists } from '@nexgile/agent-spec/schema'
-import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, isBusy, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, questionSignal, type SourceDocument, type Stops, workerSignal,  } from '../contracts/index.ts'
+import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, IN_USE, isBusy, isWaitedFor, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, questionSignal, type SourceDocument, type Stop, type StopQuestion, type Stops, workerSignal } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import type { AnswerFile } from './calculate-step.ts'
 import { markAsData, MAX_TOOL_TEXT, shorten } from './data-text.ts'
@@ -33,6 +35,8 @@ function longestWaitMs(result: ActionResult): number {
 }
 /** The same for a read of a conversation. Of a day whose calls are used up they hear at once: it is not over in a minute. */
 const longestInTalkMs = (result: ActionResult): number => (result.kind === 'failed' && result.code === DAY_USED_UP ? 0 : Math.min(longestWaitMs(result), LONGEST_IN_A_TALK_MS))
+/** And for what somebody has open over there, also a change: the person in the conversation can have it open themselves, or can ask who has. */
+const isHeardInTalk = (result: ActionResult, kind: ActionRequest['tool']['kind']): boolean => kind === 'read' || (result.kind === 'failed' && result.code === IN_USE)
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
@@ -45,11 +49,15 @@ type SavedAct =
   | { kind: 'waiting'; approvalId: string; ms: number }
   | { kind: 'needs_access'; questionId: string; ms: number }
   | { kind: 'needs_worker'; waitId: string; isAtWork?: true; broken?: string; attemptId?: string; ms: number }
-  | { kind: 'stopped'; stopId: string; ms: number }
+  /** `at`: the tool or the connection, when only that is paused, and not the run or its agent. */
+  | { kind: 'stopped'; stopId: string; at?: Held; ms: number }
   /** What the gateway needs for its checks is away. The model hears nothing of it: without what it wanted to read, it would decide with less. */
   | { kind: 'away'; ms: number }
   /** The same for a system that takes no more calls for now, or that does not answer. */
   | { kind: 'later'; ms: number; code?: string }
+
+/** What a pause covers besides the run and the agent. */
+type Held = Pick<StopQuestion, 'toolId' | 'connection'>
 
 /** Something waits until a person has approved it or has answered a question, or no longer. The same again is told once. */
 export type HearsWaits = (kind: 'approval' | 'question', id: string, state: 'open' | 'over') => Promise<void>
@@ -86,7 +94,8 @@ const LOOK_FOR_END_MS = 60_000
 
 export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
   const { ctx, until = null, onWait } = input
-  const request: ActionRequest = input.request.tool.kind === 'action' ? { ...input.request, waitsUntil: until?.toISOString() ?? null } : input.request
+  const limit = until?.toISOString() ?? null
+  const request: ActionRequest = { ...input.request, ...(input.request.tool.kind === 'action' && { waitsUntil: limit }), ...(!input.enough && { waitsForPause: limit }) }
   const key = request.requestKey
   let asked = request
   let ms = 0
@@ -95,7 +104,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
   let hasBegun = false
   for (let round = 0, times = 0; times <= MOST_APPROVALS; round++) {
     const roundKey = round === 0 ? key : `${key}/approval-${round}`
-    let saved = await act(input, asked, roundKey, false, 0, hasBegun)
+    let saved = await act(input, asked, roundKey, null, 0, hasBegun)
     ms += saved.ms
     for (let wait = 1, away = 0, awayMs = 0, later = 0, laterMs = 0; saved.kind === 'stopped' || saved.kind === 'away' || saved.kind === 'later'; wait++) {
       const isStopped = saved.kind === 'stopped'
@@ -108,7 +117,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
         await ctx.sleepUntil(until !== null && until < next ? until : next)
       }
       if (until !== null && ctx.now() >= until) return { kind: 'told', text: `The time of the run was over while ${isStopped ? 'a person had stopped it' : saved.kind === 'later' ? 'the system could not be asked' : 'a check could not be made'}. Nothing happened.`, isError: true, receipt: null, ms }
-      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : 'away'}-${wait}`, isStopped, laterMs, hasBegun)
+      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : 'away'}-${wait}`, saved.kind === 'stopped' ? (saved.at ?? {}) : null, laterMs, hasBegun)
       ms += saved.ms
     }
     if (saved.kind === 'needs_worker') {
@@ -142,35 +151,45 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
   return { kind: 'told', text, isError: true, receipt: null, ms }
 }
 
-/** `again`: the call was held back here, and the stop may be over. `waitedMs`: for its system. `hasBegun`: the other system is at it already. */
-async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile, tells, lists, enough, isEnded }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0, hasBegun = false): Promise<SavedAct> {
+/** `again`: the call was held back here, by a stop of the run or of this, and the stop may be over. Null: it was not. `waitedMs`: for its system. `hasBegun`: the other system is at it already. */
+async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile, tells, lists, enough, isEnded }: ToolStepInput, request: ActionRequest, key: string, again: Held | null, waitedMs = 0, hasBegun = false): Promise<SavedAct> {
   const { scope, requestKey, agentId } = request
   // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of an agent that asked holds its helper too
   const agents = agentId === null ? [] : [agentId, ...callersOf(request)].map((id) => ({ agentId: id }))
-  const holding = async () => {
+  const holding = async (at: Held = {}) => {
     for (const about of agents.length === 0 ? [{}] : agents) {
-      const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...about }, { scope, step: requestKey, again })
+      const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...about, ...at }, { scope, step: requestKey, again: again !== null })
       if (stop) return stop
     }
     return null
   }
+  /** The tool or its connection, when its pause is worth the wait: nobody sits before the answer, and it is over before the run is. */
+  const pausedAt = ({ covers, id, until: ends }: Pick<Stop, 'covers' | 'id' | 'until'>): Held | null => {
+    if (ends == null || id === null || !isWaitedFor({ covers, id, until: ends }, request.waitsForPause)) return null
+    return covers === 'tool' ? { toolId: id } : { connection: id }
+  }
+  // somebody can have taken its end away, or moved it behind that of the run. Then the model hears of it like of any other
+  const holds = (stop: Stop): boolean => (stop.covers !== 'tool' && stop.covers !== 'connection') || pausedAt(stop) !== null
   const saved = await ctx.step(
     key,
     async (attempt, signal, interrupted): Promise<Json> => {
       // An earlier try may have sent it. Then only the ledger knows what became of it
       const isFirst = request.tool.kind !== 'action' || (attempt === 1 && interrupted === 0)
       if (isFirst && !hasBegun && (await isEnded?.())) return { kind: 'told', text: 'A person has ended this work. Nothing happened.', isError: true, receipt: null, ms: 0 }
-      const before = again ? await holding() : null
-      if (before) return { kind: 'stopped', stopId: before.stopId, ms: 0 }
+      const before = again ? await holding(again) : null
+      if (before && holds(before)) return { kind: 'stopped', stopId: before.stopId, ...(again && { at: { ...again } }), ms: 0 }
       const started = performance.now()
       const result = await gateway.act(request, signal, enough)
       const ms = Math.round(performance.now() - started)
       // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)
       if (result.kind === 'refused' && result.isAway) return { kind: 'away', ms: 0 }
-      if (waitedMs < (enough && request.tool.kind === 'read' ? longestInTalkMs(result) : longestWaitMs(result))) return { kind: 'later', ms, ...(result.kind === 'failed' && isBusy(result.code) && { code: result.code }) }
-      const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
-      if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
+      if (waitedMs < (enough && isHeardInTalk(result, request.tool.kind) ? longestInTalkMs(result) : longestWaitMs(result))) return { kind: 'later', ms, ...(result.kind === 'failed' && isBusy(result.code) && { code: result.code }) }
+      if (result.kind === 'refused' && result.code === 'stopped') {
+        const at = result.pause ? pausedAt(result.pause) : null
+        const stop = await holding(at ?? {})
+        if (stop) return { kind: 'stopped', stopId: stop.stopId, ...(at && { at: { ...at } }), ms }
+      }
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }
       const receipt = result.kind === 'done' ? result.receipt : null
       const documents = !keepsDocuments ? {} : result.kind === 'done' ? { documents: result.documents ?? [] } : result.code === 'not_for_case' ? { notForCase: result.message } : {}

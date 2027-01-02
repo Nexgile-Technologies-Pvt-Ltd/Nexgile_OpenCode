@@ -43,10 +43,14 @@ const FILTER = {
   olderThanDays: z.coerce.number().int().min(1).max(36_500).optional(),
   /** `held`: its case has to stay for a legal case. `personal`: an agent has read it, and the checks of the content found personal data. `bank`: the same with numbers of accounts and cards. */
   only: z.enum(['held', 'personal', 'bank']).optional(),
+  /** The SHA-256 of a file that somebody has in their hand, in small letters: every file here with exactly these bytes. */
+  sha256: z.string().regex(/^[0-9a-f]{64}$/, 'is no SHA-256 in small letters').optional(),
+  /** What a file says about itself, such as `nexgile-file:…`: every version of the one that an agent or a workflow wrote here, also when this copy was changed since (docs/agents/written-by-ai.md). */
+  mark: z.string().min(1).max(200).transform((text) => text.replace(/^nexgile-file:/, '')).optional(),
 }
 const Filter = z.object(FILTER)
-const filterOf = ({ ids, olderThanDays, search, kind, origin, only }: z.output<typeof Filter>, now: Date): AreaFilesFilter => ({
-  ...(ids && { ids }), ...(search !== undefined && { search }), ...(kind && { kind }), ...(origin && { origin }), ...(only && { only }), ...(olderThanDays !== undefined && { before: new Date(now.getTime() - olderThanDays * DAY_MS) }),
+const filterOf = ({ ids, olderThanDays, search, kind, origin, only, sha256, mark }: z.output<typeof Filter>, now: Date): AreaFilesFilter => ({
+  ...(ids && { ids }), ...(search !== undefined && { search }), ...(kind && { kind }), ...(origin && { origin }), ...(only && { only }), ...(sha256 && { digest: sha256 }), ...(mark && { mark }), ...(olderThanDays !== undefined && { before: new Date(now.getTime() - olderThanDays * DAY_MS) }),
 })
 
 const Kept = z.object({
@@ -72,6 +76,8 @@ const Listed = z.object({
   }),
   /** A model made this picture for an agent. */
   isDrawn: z.boolean(),
+  /** It says itself that words of a model stand in it (docs/agents/written-by-ai.md): all of them, or a part. Null: none do, or a file of this kind cannot say it. */
+  aiWords: z.enum(['all', 'part']).nullable(),
   /** It was handed in as a link, and its bytes are not here: how people call the system in which it lies. It counts for no room, and `files.content` does not give it. */
   staysIn: z.string().nullable(),
   case: z.object({
@@ -138,9 +144,9 @@ const namesFor = (runtime: Runtime, area: string, files: readonly ListedFile[]) 
 }
 
 function shown(file: ListedFile, who: z.input<typeof Listed>['who'], titles: Titles, mayOpen: boolean): z.input<typeof Listed> {
-  const { id, name, type, size, addedAt, caseId, caseKey, runId, isTry, package: pkg, workflow, baseId, baseTitle, kept, personal, sameElsewhere, isDrawn, staysIn } = file
+  const { id, name, type, size, addedAt, caseId, caseKey, runId, isTry, package: pkg, workflow, baseId, baseTitle, kept, personal, sameElsewhere, isDrawn, aiWords, staysIn } = file
   return {
-    id, name, type, size, addedAt, who, isDrawn, staysIn, package: pkg, personal, sameElsewhere, mayOpen,
+    id, name, type, size, addedAt, who, isDrawn, aiWords, staysIn, package: pkg, personal, sameElsewhere, mayOpen,
     case: caseId === null ? null : { id: caseId, key: caseKey, run: runId, isTry },
     workflow: workflow === null ? null : { id: workflow, title: titles.workflow(pkg!, workflow) },
     base: baseId === null ? null : { id: baseId, title: baseTitle },
@@ -198,7 +204,7 @@ export const areaFileRoutes = [
       separator: z.enum(CSV_SEPARATORS).optional(),
     }),
     answer: {
-      own: `The page. With \`format=csv\` a file with one line for each file that fits, and these columns: ${FILE_COLUMNS.join(', ')}`,
+      own: `The page. With \`format=csv\` a file with one line for each file that fits, and these columns: ${FILE_COLUMNS.join(', ')}`, type: 'text/csv',
       json: { 200: Page },
     },
     async handle({ runtime, area, caller, query: { before, limit, format, language, separator, ...query }, requestId }) {

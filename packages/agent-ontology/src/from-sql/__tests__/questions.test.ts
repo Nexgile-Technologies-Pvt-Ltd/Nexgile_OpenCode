@@ -185,6 +185,9 @@ describe('what agents may do with a column, by its name and kind', () => {
   const CASES: [table: string, column: string, kind: string, expected: unknown][] = [
     ['orders', 'net_amount', 'decimal', ['show', 'add_up']], ['orders', 'einzelpreis', 'decimal', ['show', 'add_up']], ['orders', 'price', 'decimal', ['show']], ['orders', 'exchange_rate', 'decimal', ['show']], ['orders', 'tax_percent', 'decimal', ['show']],
     ['order_lines', 'quantity', 'integer', ['show', 'add_up']], ['orders', 'year', 'integer', ['show', 'group']], ['orders', 'order_no', 'integer', ['show']],
+    // an amount in whole cents, and numbers of things whose name only has such a word in it
+    ['RECH_P', 'BETRAG_CT', 'integer', ['show', 'add_up']], ['orders', 'netAmountCents', 'integer', ['show', 'add_up']], ['orders', 'price_cents', 'integer', ['show']], ['orders', 'cost_center', 'integer', ['show']], ['orders', 'KOSTEN_STELLE', 'integer', ['show']],
+    ['orders', 'amount_code', 'integer', ['show']], ['orders', 'attempts', 'integer', ['show']], ['orders', 'value_type', 'integer', ['show', 'group']], ['orders', 'sales_order', 'integer', ['show']],
     ['orders', 'currency', 'text', ['show', 'group']], ['orders', 'plant', 'text(3)', ['show', 'group']], ['orders', 'tracking_code', 'text(40)', ['show']],
     ['orders', 'is_paid', 'boolean', ['show', 'group']], ['orders', 'shipped_on', 'date', ['show', 'group']], ['orders', 'cut_off', 'time', ['show']],
     ['orders', 'comment', 'text', null], ['orders', 'data', 'json', null],

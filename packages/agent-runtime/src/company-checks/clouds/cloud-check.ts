@@ -37,6 +37,7 @@ const WORDS_MOST = 500
 export interface CloudCheckParts extends AskParts, AccessParts {
   checksOf(areaId: string): AreaChecks
   onAway(areaId: string, server: CloudServer, why: NoAnswer): void
+  onAnswer?(areaId: string, server: CloudServer): void
   times: Times
 }
 
@@ -107,8 +108,10 @@ export function problemOf({ headers, text }: { headers: Headers; text: string })
 }
 
 export function cloudCheck(server: CloudServer, parts: CloudCheckParts): OutsideCheck {
-  const { checksOf, onAway, clock, times } = parts
+  const { checksOf, onAway, onAnswer, clock, times } = parts
   const { longest, byRules, lookAt } = lookWith(server, parts)
+  /** How often it has answered. What is known of a text from before says nothing about today. */
+  let answers = 0
   const known = new Map<string, { until: number; finds: CloudFinds }>()
   const of = (areaId: string) => {
     const checks = checksOf(areaId)
@@ -123,6 +126,7 @@ export function cloudCheck(server: CloudServer, parts: CloudCheckParts): Outside
     if (before && at < before.until) return before.finds
     const begun = performance.now()
     const finds = await lookAt(text, look)
+    answers++
     times.add(server.id, performance.now() - begun)
     known.delete(key)
     if (!finds.isPartial) known.set(key, { until: at + KNOWN_MS, finds })
@@ -154,7 +158,9 @@ export function cloudCheck(server: CloudServer, parts: CloudCheckParts): Outside
         if (texts.reduce((sum, { length }) => sum + length, 0) > MOST_CHARACTERS) throw new NoAnswer('too_large')
         const all = partsOf(texts, longest)
         if (all.length === 0) return {}
+        const before = answers
         const said = await lookAtAll(all, { areaId, place, signal: over })
+        if (answers > before) onAnswer?.(areaId, server)
         const finds = byRules ? withRules(all, said, request) : said
         const answer = answerOf(all, finds, place, found)
         if (!answer.isPartial) return answer

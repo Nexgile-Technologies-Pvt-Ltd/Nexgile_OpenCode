@@ -145,7 +145,7 @@ export function PageView({ pageSlug }: PageViewProps) {
       .createPageLease(activeWorkspaceId, pageSlug)
       .then(result => {
         if (stale) {
-          void window.electronAPI.releasePageLease(activeWorkspaceId, result.lease.leaseId)
+          void window.electronAPI.releasePageLease(activeWorkspaceId, result.lease.leaseId).catch(() => { /* it runs out by itself */ })
           return
         }
         heldLeaseId = result.lease.leaseId
@@ -157,7 +157,7 @@ export function PageView({ pageSlug }: PageViewProps) {
 
     return () => {
       stale = true
-      if (heldLeaseId) void window.electronAPI.releasePageLease(activeWorkspaceId, heldLeaseId)
+      if (heldLeaseId) void window.electronAPI.releasePageLease(activeWorkspaceId, heldLeaseId).catch(() => { /* it runs out by itself */ })
     }
   }, [activeWorkspaceId, pageSlug, contentDigest, hasContent, pageLoaded, leaseRetry])
 

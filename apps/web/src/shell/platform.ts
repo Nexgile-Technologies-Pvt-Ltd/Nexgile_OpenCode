@@ -32,6 +32,7 @@
 import { createClient, type PlatformClient, type Routes } from '@nexgile/platform-client'
 import { waitingClient } from './before-call'
 import { rememberRequestId } from './last-request-id'
+import { rememberingClient } from './catching-up'
 import { noteAnswer, noteDone, noteRefused } from './refused-request'
 import { safeReturnTo } from './return-to'
 import { SHELL_API_ROUTES } from './api-routes'
@@ -145,7 +146,7 @@ const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/
 const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'companySources.': sourceRoutes, 'data.': dataRoutes, 'me.notification': notificationRoutes, 'skills.library.': skillRoutes }
 
 /**
- * An area says where its routes are as its code comes (`specs/route-parts.ts`, `studio/route-parts.ts`); until then a call of one loads the
+ * An area says where its routes are as its code comes (`specs/route-parts.ts`, `studio/route-parts.ts`, `company-map/route-parts.ts`); until then a call of one loads the
  * whole table. They stand before what is there: the client takes the first beginning that fits, and `studio.` fits every route of Studio.
  */
 export function addRouteParts(parts: Readonly<Record<string, () => Promise<Partial<Routes>>>>): void {
@@ -250,7 +251,7 @@ export function setSamePersonHandler(handler: (me: unknown) => boolean): void {
 /** Whether that answer of `GET /api/v1/me` is still that of the person whose page this is, for a client of the tab's own. */
 export const isSamePerson = (me: unknown): boolean => samePersonHandler(me)
 
-const tabClient = waitingClient(askingClient(noticingClient(createWebPlatformClient({
+const tabClient = rememberingClient(waitingClient(askingClient(noticingClient(createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
@@ -258,7 +259,7 @@ const tabClient = waitingClient(askingClient(noticingClient(createWebPlatformCli
   onAddressRefused: (details, url) => addressRefusedHandler(details, url),
   onOwnKeyRefused: (details, url) => ownKeyRefusedHandler(details, url),
   isSamePerson,
-}))))
+})))))
 let tabToken: string | null = null
 
 /** The tab's client. It asks the person before a text that rests on restricted sources goes on (TRC-9), and before a setting that is kept in code is changed by hand (CLI-10), wherever that is. */

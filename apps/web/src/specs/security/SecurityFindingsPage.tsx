@@ -14,6 +14,7 @@ import type { TFunction } from 'i18next'
 import { ShieldAlert, Users } from 'lucide-react'
 import { SECURITY_FINDING_STATES, type SecurityFindingState, type SecurityFindingSummary, type SecurityFindingsPage as FindingsAnswer, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDateTime } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
@@ -97,7 +98,7 @@ export function FindingsView({ orgSlug, projectKey, list, contact, state, now, o
                 <td className={cell}><SeverityBadge severity={finding.severity} /></td>
                 <td className={cell}><StateBadge state={finding.state} /></td>
                 <td className={cell}>{finding.workItem && <ShellLink href={workItemPath(orgSlug, projectKey, finding.workItem.key)} className="font-mono underline-offset-2 hover:underline">{finding.workItem.key}</ShellLink>}</td>
-                <td className={`${cell} whitespace-nowrap`}><time dateTime={finding.createdAt} title={finding.createdAt}>{relativeTime(finding.createdAt, now, i18n.language) ?? ''}</time></td>
+                <td className={`${cell} whitespace-nowrap`}><time dateTime={finding.createdAt} title={formatDateTime(finding.createdAt)}>{relativeTime(finding.createdAt, now, i18n.language) ?? ''}</time></td>
               </tr>
             ))}
           </tbody>

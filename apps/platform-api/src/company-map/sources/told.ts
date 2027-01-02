@@ -62,7 +62,7 @@ export interface ToldTable {
   kind: 'table' | 'view'
   about: string | null
   rows: number | null
-  columns: Array<{ name: string; type: string; about: string | null }>
+  columns: Array<{ name: string; type: string; named?: string; about: string | null }>
   primaryKey: string[] | null
   references: CompanySourceReference[] | null
 }

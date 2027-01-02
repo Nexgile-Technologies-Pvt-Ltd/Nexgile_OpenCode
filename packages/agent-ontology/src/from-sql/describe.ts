@@ -67,6 +67,8 @@ export interface ColumnDescription {
   /** The database counts it up by itself, so its values say nothing: 1, 2, 3 are in every such column. */
   counted?: boolean
   comment?: string
+  /** Every question with its name in it is refused, whoever asks. So it stays out of those about several columns, or the others would get no answer either. */
+  notAsked?: true
   /** The only values that the database allows: an enum or a check. They are a part of the description, not values of rows. For `list`: of one item. */
   choices?: string[]
   /** For `list`: what one item is. */
@@ -207,6 +209,12 @@ export interface NotRead {
  */
 export type Found = (TableName & { readable: boolean }) | 'elsewhere'
 
+/** What a rule of the database hides from the account in a table. `isText` is only said of a column whose mask is sure. */
+export interface HiddenIn {
+  someRows: boolean
+  masked: { name: string; isText: boolean; masked: NonNullable<ColumnDescription['masked']> }[]
+}
+
 export interface DatabaseReader {
   readonly engine: DatabaseEngine
   /** The name of the connection or the database, for the source of each draft. Never an address, because that can hold a password. */
@@ -222,6 +230,11 @@ export interface DatabaseReader {
   find(names: ReadonlyArray<readonly string[]>): Promise<(Found | null)[]>
   /** Of tables in `list`, and of those that `find` gave. */
   describe(tables: readonly TableName[]): Promise<{ tables: TableDescription[]; notRead: NotRead[] }>
+  /**
+   * What its catalogue says about rules for rows and masks in these tables, in their order. It reads no row and runs no view, so it can be asked before each question; `describe` says more about views.
+   * Not there: the system has neither, or says it in another way.
+   */
+  hides?(tables: readonly TableName[]): Promise<HiddenIn[]>
   /** Null when the database could not say it in time, or when the account may not read one of the two. */
   matches(question: LinkQuestion): Promise<Matches | null>
   search(question: SearchQuestion): Promise<SearchAnswer | null>

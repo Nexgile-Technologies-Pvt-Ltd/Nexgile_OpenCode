@@ -14,7 +14,7 @@ Nexgile turns these parts on for one organisation after the other. When you do n
 | Several agents that build at the same time | A machine for each thread | The settings of a workstream, **Threads** |
 | To see a program that is no web page | The screen of the workspace | The panel **Screen** beside a chat |
 | To try an app for phones | A phone in the workspace | **Settings**, **Workspaces**, **Phones for the apps you build** |
-| Code that never leaves your network, a graphics card, Windows or a Mac | Machines of your own | **Settings**, **Your own machines** |
+| Code that never leaves your network, a graphics card, Windows or a Mac | Machines of your own | **Settings**, **Machines** |
 
 Begin with the environment. It saves the most time, costs little, and everything else on this page works without it too.
 
@@ -73,7 +73,8 @@ An app for Android is started on a phone that runs in the workspace. You see it 
 Workspaces can run on machines in your network. Their code and their disks stay there. The machine calls out to Nexgile; nothing is opened in your firewall.
 
 1. Take a machine with Linux, Docker 24 or later and a disk that nothing else uses. 64 GB of memory hold fifteen medium workspaces.
-2. Open **Settings**, **Your own machines** and press **Pair a machine**. It shows three commands with a key that works once, for an hour.
+2. Open **Settings**, **Machines** and press **Pair a machine**. It shows the commands with a key that works once, for an hour: three where this installation has
+   the program to download, else the last one of them, and the page says that you bring the program to the machine yourself.
 3. Run them on the machine. The page says so as soon as it is there.
 4. Choose the machine under **New workspace**, or make a **pool**: a group of machines with a rule, such as "these two repositories run only here".
 
@@ -104,5 +105,5 @@ Every change of a setting stands in the audit log, with who did it and when.
 ## Turn it off
 
 - **Docker:** containers in running workspaces end within a minute. Images and volumes stay until somebody deletes them.
-- **A machine:** **Empty the machine** stops what runs there and keeps the disks. **Remove** ends its connection for good.
+- **A machine:** **Empty the machine** stops what runs there and keeps the disks, at once or after the minutes that you give the people there to push. **Remove** ends its connection for good.
 - **An environment:** when you delete it, workspaces that began with it stay as they are. New ones start empty.

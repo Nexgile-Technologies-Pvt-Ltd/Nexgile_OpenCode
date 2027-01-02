@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ArrowRight, Box, Component, FilePlus2, Plus, X, type LucideIcon } from 'lucide-react'
 import { MOST_MS } from '@nexgile/ui/from-above'
-import type { DesignMapBox, DesignMapChanged, DesignMapFact, MapFeaturePlaces, SpecProjectDetail } from '@nexgile/platform-client'
+import type { DesignMap, DesignMapBox, DesignMapChanged, DesignMapFact, MapFeaturePlaces, SpecProjectDetail } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import { useFlagOffByDefault } from '../../shell/flags'
@@ -82,9 +82,10 @@ import './map.css'
 
 /** The page of a box and its text draw a document, which needs the whole editor: fetched a moment after the map, or when one is opened (#2286). */
 const boxCode = partCode(() => import('./BoxSheet'))
-function BoxSheet(props: ComponentProps<typeof BoxSheetPart>) {
+function BoxSheet({ system, ...props }: Omit<ComponentProps<typeof BoxSheetPart>, 'system'> & { system: DesignMap | null }) {
   const part = useOnDemand(boxCode)
-  if (part.code) return <part.code.BoxSheet {...props} />
+  // its place is taken at once: the page beside it would get narrower only when the map is there
+  if (part.code && system) return <part.code.BoxSheet system={system} {...props} />
   return <SideSheet sheet={props.sheet} makesRoom title="" is={part.problem ? 'ready' : 'loading'}><div className="p-4"><OnItsWay part={part} /></div></SideSheet>
 }
 function BoxText(props: ComponentProps<typeof BoxTextPart>) {
@@ -467,7 +468,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
           {shown && system.map && !system.isOther && <Meanings map={shown} release={system.map.release} />}
         </div>
       )}
-      {boxOfSheet && sheet && system.map && (
+      {boxOfSheet && sheet && (system.map || !system.problem) && (
         <BoxSheet
           org={org}
           project={project}
@@ -477,10 +478,11 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
           box={boxOfSheet.box}
           tab={boxOfSheet.tab}
           tabs={tabs}
+          tabsWait={isFull && index === null && features.problem === null}
           isReading={system.isReading}
           mayDecide={projectAllows(project, 'document.edit') && !isPartly}
           onChangeWords={mayChange ? (box) => setForm({ what: 'words', box }) : null}
-          onNewArrow={mayChange && system.map.boxes.length > 1 ? (box) => setForm({ what: 'arrow', from: box.id }) : null}
+          onNewArrow={mayChange && (system.map?.boxes.length ?? 0) > 1 ? (box) => setForm({ what: 'arrow', from: box.id }) : null}
           onConfirmed={mayChange ? onDone : null}
           onStale={reload}
           withCalled={isFull}

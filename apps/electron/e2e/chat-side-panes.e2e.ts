@@ -110,11 +110,12 @@ test('Session header cards overlap the live browser without moving its page or a
           const box = (await card.boundingBox())!
           return Math.abs(box.x + box.width - anchor.x - anchor.width)
         }).toBeLessThan(3)
-        const box = (await card.boundingBox())!
-        const dockBox = (await area.boundingBox())!
-        expect(box.y + box.height).toBeGreaterThan(dockBox.y)
-        expect(box.x + box.width).toBeGreaterThan(dockBox.x)
-        expect(box.x).toBeLessThan(dockBox.x + dockBox.width)
+        // It lies over the browser once all of it is there (on a Mac of GitHub its first lines alone ended 7 pixels above)
+        await expect.poll(async () => {
+          const box = (await card.boundingBox())!
+          const dockBox = (await area.boundingBox())!
+          return { down: box.y + box.height > dockBox.y, right: box.x + box.width > dockBox.x, left: box.x < dockBox.x + dockBox.width }
+        }).toEqual({ down: true, right: true, left: true })
         expect(await nativeViews()).toEqual(original)
         if (name === 'Session info') {
           const title = card.getByRole('textbox').first()

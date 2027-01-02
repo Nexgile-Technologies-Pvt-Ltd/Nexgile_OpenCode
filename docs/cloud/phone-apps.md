@@ -123,6 +123,8 @@ taken over for itself.
   tools that speak with a phone through `adb`, which a repository may bring, were not tried here.
 - **A server in the workspace.** An app finds a dev server that listens in the workspace at `10.0.2.2:<port>`, as with an
   emulator on a computer, and at `localhost:<port>` after `adb reverse tcp:<port> tcp:<port>`.
+- **Its network.** Android 15 has no mobile network here, and does not join its Wi-Fi (`AndroidWifi`) by itself after each start. The runner tells it to with each
+  start, after another language and when flight mode goes off. After a command that turned the Wi-Fi off: `adb shell cmd wifi connect-network AndroidWifi open`.
 - Everything else the phone reaches goes through the workspace's [network rules](organisation-settings.md#network-access), as everything in the workspace does.
 
 ## iPhones

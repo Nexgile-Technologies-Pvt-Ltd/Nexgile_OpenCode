@@ -13,7 +13,7 @@
  *   again every few seconds while the agent runs.
  */
 import { productionEnvironment, TEST_AGENT_BROWSER_ENVIRONMENT_PATTERN, TEST_AGENT_LIMITS, type StartTestAgentRunBody, type TestAgentRun, type TestAgentRunAnswer, type TestEnvironment, type TestRunAnswer } from '@nexgile/platform-client'
-import { formatDollars } from '../../format'
+import { formatDollars, formatNumber } from '../../format'
 import { codeOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { testsProblem, type TestsProblem } from './errors'
@@ -225,7 +225,7 @@ export function agentRunSentence(a: TestAgentRun, keyOf: (executionId: string) =
     if (!a.currentExecutionId) return { key: 'specs.tests.agent.status.between', values: { done, total } }
     const key = keyOf(a.currentExecutionId)
     const n = Math.min(done + 1, total)
-    return key ? { key: 'specs.tests.agent.status.running', values: { key, n, total } } : { key: 'specs.tests.agent.status.runningCase', values: { n, total } }
+    return key ? { key: 'specs.tests.agent.status.running', values: { key, n: formatNumber(n), total } } : { key: 'specs.tests.agent.status.runningCase', values: { n: formatNumber(n), total } }
   }
   if (a.status === 'finished') return { key: 'specs.tests.agent.status.finished', values: { count: total } }
   if (a.errorCode === 'stopped' || a.errorCode === null) {

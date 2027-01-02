@@ -6,6 +6,7 @@ import { type Who } from '../../authz/own-roles.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { slugForFile } from '../../modules/orgs/file-name.ts'
 import { XLSX_CONTENT_TYPE } from '../../specs/old-system-files/excel.ts'
 import { partOfAll, runExportFileName } from '../../testing/run-csv.ts'
 import { actorOf } from '../projects/routes.ts'
@@ -48,11 +49,11 @@ export function studioAllRuntimesHandlers(deps: AppDeps): Handlers<typeof STUDIO
           await deps.auditSink.record({
             orgId: tx.orgId, actor: by.audit, action: 'studio.all_runtimes.exported', target: { type: 'studio_all_runtimes', id: tx.orgId }, outcome: 'success', ...by.meta, details: { days: query.days, lines: read.lines.length },
           }, tx)
-          return read
+          return { ...read, slug: await slugForFile(tx) }
         }, { userId: by.userId, name: 'studio.all_runtimes.csv' })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: allRuntimesCsv(page, query), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`runtimes ${page.from} ${page.to}${partOfAll(page.lines.length, page.lines.length + page.moreLines)}`) }
+        return { body: allRuntimesCsv(page, query), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`${page.slug} runtimes ${page.from} ${page.to}${partOfAll(page.lines.length, page.lines.length + page.moreLines)}`) }
       },
     },
   }
@@ -85,13 +86,13 @@ export function studioUseHandlers(deps: AppDeps): Handlers<typeof STUDIO_USE_ROU
             orgId: tx.orgId, actor: by.audit, action: 'studio.use.exported', target: { type: 'studio_all_runtimes', id: tx.orgId }, outcome: 'success', ...by.meta,
             details: { from: read.days.from, to: read.days.to, by: read.by, then: read.then, as, lines },
           }, tx)
-          return read
+          return { ...read, slug: await slugForFile(tx) }
         }, { userId: by.userId, name: 'studio.all_runtimes.use_file' })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         // a workbook is read by people; a file with commas and no sign for a spreadsheet by a program
         const table = useTable(report, as === 'xlsx' || separator ? chosen : null)
-        const name = `use ${report.days.from} ${report.days.to}`
+        const name = `${report.slug} use ${report.days.from} ${report.days.to}`
         return as === 'xlsx'
           ? { body: useExcel(table, now), contentType: XLSX_CONTENT_TYPE, fileName: runExportFileName(name).replace(/\.csv$/, '.xlsx') }
           : { body: useCsv(table, separator), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(name) }

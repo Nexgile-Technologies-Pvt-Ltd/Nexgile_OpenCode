@@ -124,7 +124,7 @@ describe('names', () => {
   })
 
   test('a number of the company inside of a sum or a condition is named as one, so that the next query has it alone', () => {
-    const words = (name: string) => `not_allowed: "${name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${name} FROM order, and never inside of sum() or another function. A condition over it stands in HAVING.`
+    const words = (name: string) => `not_allowed: "${name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${name} FROM order, and never inside of sum() or another function. It is worked out for each line of GROUP BY, as in GROUP BY name HAVING ${name} > 1000. A condition over it stands in HAVING.`
     expect(said('select avg(turnover) from order')).toEqual([words('turnover')])
     expect(said('select region from order where turnover > 100')).toEqual([words('turnover')])
     expect(said('select region, turnover from order group by region having turnover > 100')).toEqual([])
@@ -154,6 +154,31 @@ describe('what agents may do with a column', () => {
     for (const query of ['select bank_account from order', 'select "Bank account" b from order', 'select count(*) from order where bank_account is null', 'select region from order order by bank_account', 'select count(distinct bank_account) from order', 'select contact from customer', "select region from order where lower(sales_person) = 'x'", 'select o.region from order o join customer c on o.sales_person = c.contact']) expect([query, said(query)[0]?.slice(0, 32)]).toEqual([query, 'not_allowed: No question may tou'])
   })
 
+  test('a price has an average, and no sum', () => {
+    const [product, line] = [FIGURES.objects.product!, FIGURES.objects['order-line'] ?? FIGURES.objects.order_line!]
+    const rated = (agents_may: unknown, more: object = {}) => askableOf({ ...FIGURES, objects: { ...FIGURES.objects, product: { ...product, fields: { ...product.fields, rating: { type: 'integer', title: 'Rating', column: 'rating', agents_may, ...more } } } } } as typeof FIGURES, TABLES, TODAY)
+    const ofRating = (how: string, may: unknown) => said(`select product.group, ${how}(rating) from product group by product.group`, rated(may))
+    for (const may of [['show'], ['add_up'], ['show', 'add_up'], ['show', 'group']]) expect([may, ofRating('avg', may)]).toEqual([may, []])
+    // whoever may not see the single values does not see their average, and no sentence offers it
+    expect(ofRating('avg', ['group'])).toEqual(['not_allowed: "rating" may not be added up: a sum of it means nothing. It may only group the rows.'])
+    expect(ofRating('sum', ['group'])).toEqual(['not_allowed: "rating" may not be added up: a sum of it means nothing. It may only group the rows.'])
+    expect(ofRating('sum', ['show', 'group'])).toEqual(['not_allowed: "rating" may not be added up: a sum of it means nothing. It may only be shown and group the rows. It has an average: avg(rating).'])
+    expect(ofRating('avg', 'never')[0]).toStartWith('not_allowed:')
+    expect(ofRating('avg', undefined)[0]).toStartWith('not_allowed:')
+    // the number of a line, or one that leads to another table, is no amount
+    const numbered = askableOf({ ...FIGURES, objects: { ...FIGURES.objects, [line.id]: { ...line, fields: { ...line.fields, line_no: { ...line.fields.line_no!, type: 'integer', agents_may: ['show'] } } } } } as typeof FIGURES, TABLES, TODAY)
+    expect(said('select avg(line_no) from order_line', numbered)).toEqual(['not_allowed: There is no average of "line_no": it only says which row that is.'])
+    const order = FIGURES.objects.order!
+    const leading = (...agents_may: string[]) => askableOf({ ...FIGURES, objects: { ...FIGURES.objects, order: { ...order, fields: { ...order.fields, customer: { type: 'integer', column: 'cust', agents_may } } } } } as unknown as typeof FIGURES, TABLES, TODAY)
+    expect(said('select avg(customer) from order', leading('show', 'join'))).toEqual(['not_allowed: There is no average of "customer": it only says which row that is.'])
+    expect(said('select sum(customer) from order', leading('show', 'join'))[0]).toEndWith('It may only be shown and join two tables.')
+    expect(said('select avg(customer) from order', leading('show', 'join', 'add_up'))).toEqual([])
+    // an average in two currencies is none, and neither is that of a price that stands there once for each of its lines
+    expect(said('select avg(list_price) from product')).toEqual([])
+    expect(said('select avg(rating) from product', rated(['show'], { type: 'string', format: 'decimal', currency_field: 'group' }))[0]).toStartWith('wrong_currency:')
+    expect(said('select avg(product.list_price) from order_line join product on order_line.product = product.product_no')[0]).toStartWith('counted_twice:')
+  })
+
   test('it is shown, grouped, added up and joined only when its table says so', () => {
     expect(said('select product_no, count(*) from product group by product_no')).toEqual(['not_allowed: Nothing may be grouped by "product_no". It may only be shown and join two tables. Group by another column of it: product.name, product.group.'])
     expect(said('select o.customer, turnover from order o group by o.customer')).toEqual([
@@ -161,10 +186,9 @@ describe('what agents may do with a column', () => {
     ])
     // what the message says can be written
     expect(said('select customer.name, turnover from order o join customer on o.customer = customer.customer_no group by customer.name')).toEqual([])
-    expect(said('select sum(list_price) from product')).toEqual(['not_allowed: "list_price" may not be added up: a sum of it means nothing. It may only be shown.'])
+    expect(said('select sum(list_price) from product')).toEqual(['not_allowed: "list_price" may not be added up: a sum of it means nothing. It may only be shown. It has an average: avg(list_price).'])
     // a limit or a price beside what is added up: the same in all rows of a group
     expect(said('select list_price, count(*) from product group by list_price')[0]).toBe('not_allowed: Nothing may be grouped by "list_price". It may only be shown. Leave it out of GROUP BY. When all rows of a group have the same one, write max(product.list_price), also in HAVING.')
-    expect(said('select avg(list_price) from product')[0]).toStartWith('not_allowed: "list_price" may not be added up')
     expect(said('select min(list_price), max(list_price), count(distinct product_no) from product')).toEqual([])
     const quiet = { ...FIGURES, objects: { ...FIGURES.objects, customer: { ...FIGURES.objects.customer!, fields: { ...FIGURES.objects.customer!.fields, customer_no: { type: 'string' as const, column: 'cust_id', agents_may: ['show' as const] }, city: { type: 'string' as const, column: 'ort01' } } } } }
     const own = askableOf(quiet, TABLES, TODAY)
@@ -261,6 +285,36 @@ describe('conditions', () => {
 })
 
 describe('numbers', () => {
+  test('with the name of a column are a question back, wherever the name stands, and never the end of the check', () => {
+    const map = { ...FIGURES, numbers: { ...FIGURES.numbers, net_amount: { ...FIGURES.numbers.turnover!, id: 'net_amount', title: 'Net' } } } as typeof FIGURES
+    const own = askableOf(map, TABLES, TODAY)
+    const SAYS = '"net_amount" is a column and a number of the company. Write net_amount() for the number, or the table in front of the column.'
+    for (const query of ['select net_amount from order', 'select distinct net_amount from order', 'select net_amount + 1 from order', 'select region from order order by net_amount']) {
+      const checked = checkQuestion(query, own, { today: TODAY, limit: 5 })
+      expect([query, checked.ok ? [] : checked.problems.map(({ message }) => message)]).toEqual([query, [SAYS]])
+    }
+    for (const query of ['select net_amount() from order', 'select order.net_amount from order', 'select sum(net_amount) from order', 'select count(*) from order where net_amount > 5']) expect([query, checkQuestion(query, own, { today: TODAY, limit: 5 }).ok]).toEqual([query, true])
+  })
+  test('with the name of a column are the number where the column cannot stand, and the column where the number cannot', () => {
+    const map = { ...FIGURES, numbers: { ...FIGURES.numbers, net_amount: { ...FIGURES.numbers.turnover!, id: 'net_amount', title: 'Net' }, region: { ...FIGURES.numbers.turnover!, id: 'region', title: 'By region' } } } as typeof FIGURES
+    const own = askableOf(map, TABLES, TODAY)
+    const plain = (query: string): unknown => { const checked = checkQuestion(query, own, { today: TODAY, limit: 5 }); return checked.ok ? JSON.parse(JSON.stringify(checked.question, (key, value: unknown) => (key === 'from' || key === 'to' || key === 'question' ? undefined : value))) : checked.problems }
+    for (const [query, same] of [
+      // in no group: a column would have another value in each row of it
+      ['select region, net_amount from order group by region', 'select region, net_amount() from order group by region'],
+      ['select region, count(*) from order group by region order by net_amount', 'select region, count(*) from order group by region order by net_amount()'],
+      ['select region, count(*) from order group by region having net_amount > 5', 'select region, count(*) from order group by region having net_amount() > 5'],
+      ['select region, net_amount / count(*) as each from order group by region', 'select region, net_amount() / count(*) as each from order group by region'],
+      // in a group, and in a function over rows
+      ['select region, count(*) from order group by region', 'select order.region, count(*) from order group by order.region'],
+      ['select region, count(*) from order group by 1 order by region', 'select order.region, count(*) from order group by 1 order by order.region'],
+      ["select region, avg(net_amount) from order where during(order_day, '2026') group by region", "select region, avg(order.net_amount) from order where during(order_day, '2026') group by region"],
+      // behind AS stands something else, and ORDER BY means this
+      ['select region, count(*) as net_amount from order group by region order by net_amount', 'select region, count(*) as net_amount from order group by region order by 2'],
+    ] as const) { expect([query, plain(query)]).toEqual([query, plain(same)]); expect([query, Array.isArray(plain(query))]).toEqual([query, false]) }
+    expect((plain('select region, net_amount from order group by region') as { used: { numbers: string[] } }).used.numbers).toEqual(['net_amount'])
+    expect((plain('select region, count(*) from order group by region') as { used: { numbers: string[] } }).used.numbers).toEqual([])
+  })
   test('of the company bring their formula and their condition with them', () => {
     const question = asked("select region, turnover from order where region <> 'DE' group by region")
     // it holds for the whole query, so it stands beside the condition of the rows
@@ -463,6 +517,12 @@ describe('tables together', () => {
   })
 })
 
+test('a column that is held against itself says nothing about any row, and is refused with what to write', () => {
+  const ask = (where: string): string[] => said(`select count(*) from order where ${where}`)
+  for (const wrong of ['order_day = order_day', 'net_amount >= order.net_amount', 'days_between(order_day, order_day) <= 14']) expect([wrong, ask(wrong)]).toEqual([wrong, [expect.stringContaining('is held against itself, which says nothing about any row. Write the other column that is meant.')]])
+  for (const right of ['days_between(order_day, today()) <= 14', 'net_amount > 5', "order_day = '2026-12-31'"]) expect([right, ask(right)]).toEqual([right, []])
+})
+
 describe('groups and order', () => {
   test('every column without a function is grouped by, by its name, its place or itself', () => {
     const question = asked("select date_trunc('month', order_day) as month, region, turnover from order group by month, 2 order by 3 desc, month limit 5")
@@ -478,9 +538,19 @@ describe('groups and order', () => {
     expect([asked('select region from order', ASKABLE, TODAY, 100).limit, asked('select region from order limit 7', ASKABLE, TODAY, 100).limit, asked('select region from order limit 5000', ASKABLE, TODAY, 100).limit]).toEqual([100, 7, 100])
   })
 
+  test('a day of the week is a number from Monday on, whatever the database of somebody begins with', () => {
+    const where = (text: string) => { const found = checkQuestion(`select count(*) from order where ${text}`, ASKABLE, { today: TODAY, limit: 100 }); return found.ok ? 'asked' : found.problems.map(({ message }) => message).join('\n') }
+    for (const text of ['weekday(order_day) = 1', 'weekday(order_day) >= 6', 'weekday(order_day) in (6, 7)', 'extract(isodow from order_day) = 7', 'month(order_day) = 12', 'day(order_day) = 31', 'quarter(order_day) between 1 and 4', 'year(order_day) = 2026']) expect([text, where(text)]).toEqual([text, 'asked'])
+    for (const text of ['weekday(order_day) = 0', 'weekday(order_day) in (0, 6)', 'weekday(order_day) < 0', 'weekday(order_day) between 0 and 4', "weekday(order_day) = 'Monday'"]) expect([text, where(text)]).toEqual([text, 'weekday(…) counts from Monday, which is 1, to Sunday, which is 7. Write one of these numbers beside it.'])
+    for (const text of ['month(order_day) = 0', 'month(order_day) = 13']) expect([text, where(text)]).toEqual([text, 'This counts from 1 to 12. Write one of these numbers beside it.'])
+    // in PostgreSQL 0 is Sunday, in MySQL 1 is, and in Snowflake it is a setting
+    for (const text of ['extract(dow from order_day) = 1', 'dayofweek(order_day) in (1, 7)']) expect([text, where(text)]).toEqual([text, expect.stringContaining('begins with another day in each database. weekday(…) counts from Monday, which is 1, to Sunday, which is 7: write weekday(order_day)')])
+    expect(where("dayname(order_day) = 'Monday'")).toBe('Write a number in place of the name. weekday(…) counts from Monday, which is 1, to Sunday, which is 7.')
+  })
   test('parts of a day', () => {
     const keys = (text: string) => asked(`select ${text}, count(*) from order group by 1`).keys
-    for (const [text, part] of [["to_char(order_day, 'YYYY-MM')", 'month'], ["date_format(order_day, '%Y-%m')", 'month'], ['year(order_day)', 'year'], ['extract(month from order_day)', 'month_of_year'], ['weekday(order_day)', 'weekday'], ['date(order_day)', 'day'], ["date_trunc('week', order_day)", 'week'], ['order_day', 'day'], ['quarter(order_day)', 'quarter_of_year']] as const) expect([text, keys(text)]).toEqual([text, [{ kind: 'part', part, field: 't0.order_day' }]])
+    for (const [text, part] of [["to_char(order_day, 'YYYY-MM')", 'month'], ["date_format(order_day, '%Y-%m')", 'month'], ['year(order_day)', 'year'], ['extract(month from order_day)', 'month_of_year'], ['weekday(order_day)', 'weekday'], ['date(order_day)', 'day'], ["date_trunc('week', order_day)", 'week'], ['order_day', 'day'], ['quarter(order_day)', 'quarter_of_year'],
+      ["to_char(order_day, 'FMDay')", 'weekday'], ['dayname(order_day)', 'weekday'], ['extract(dow from order_day)', 'weekday'], ["date_format(order_day, '%a')", 'weekday'], ['monthname(order_day)', 'month_of_year'], ["to_char(order_day, 'Month')", 'month_of_year'], ["to_char(order_day, 'MM')", 'month_of_year']] as const) expect([text, keys(text)]).toEqual([text, [{ kind: 'part', part, field: 't0.order_day' }]])
   })
 })
 

@@ -586,7 +586,8 @@ describe('scripts/billing.ts', () => {
       expect([args.join(' '), r.code]).toEqual([args.join(' '), 2])
       expect(r.err).toContain('Usage (from apps/platform-api)')
     }
-  })
+  // the script starts six times, one after the other
+  }, 180_000)
 
   test('run-grace with PLATFORM_BILLING_GRACE_DAYS=0 moves a past-due organisation to default (its workspaces stay); show prints its billing; paused, run-grace is refused', async () => {
     const s = await setup()

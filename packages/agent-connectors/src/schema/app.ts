@@ -34,6 +34,15 @@ const SettingSchema = z.strictObject({
   optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand in "event" of a start, in "own_server", in "own_tokens" and the address of such an interface, and beside a key or a program when there is another way to sign in: then whoever signs in like that needs it.').optional(),
 }).describe('Something that an administrator fills in, such as the name of the site.')
 
+const DayHeaderSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,99}$/, 'Write the name of a header: "Sforce-Limit-Info".')
+/** Where a system says how many calls of the day the whole company has used. */
+const SaysDaySchema = z
+  .union([
+    z.strictObject({ header: DayHeaderSchema, name: z.string().regex(/^[\w-]{1,60}$/).describe('What stands before "=" in it: "api-usage" in "api-usage=10018/100000".') }),
+    z.strictObject({ all: DayHeaderSchema.describe('How many calls there are in a day.'), left: DayHeaderSchema.describe('How many of them are left.') }),
+  ])
+  .describe('The headers of each answer in which the system says how many calls the whole company has used of those that it takes in a day. The Runtime stops before the last ones and leaves them for the other programs of the company.')
+
 /** What a system counts by the address on the internet from which it is asked. */
 const TogetherSchema = z
   .strictObject({
@@ -173,9 +182,9 @@ const RightWithSchema = z.record(FieldNameSchema, NeededSchema).describe('Fields
 /**
  * What a code of a system can mean. `day_used_up`: it takes no more calls until its next day begins. `still_running`: the same call came before with
  * the same key, and is not done yet, so nobody knows how it ends. `not_possible`: this cannot be done there, and no other right would help, such as when
- * its store is full.
+ * its store is full. `in_use`: somebody has open what the call wants to change, or another program works on it, and it goes as soon as they are done.
  */
-export const MEANINGS = ['not_allowed', 'not_possible', 'not_found', 'sign_in_needed', 'too_many_calls', 'day_used_up', 'version_changed', 'still_running'] as const
+export const MEANINGS = ['not_allowed', 'not_possible', 'not_found', 'sign_in_needed', 'too_many_calls', 'day_used_up', 'version_changed', 'still_running', 'in_use'] as const
 export type Meaning = (typeof MEANINGS)[number]
 const MeaningsSchema = z.record(line(200), z.enum(MEANINGS)).describe('What its codes mean here.')
 
@@ -603,7 +612,7 @@ export const AppDescriptionSchema = z
       })
       .describe('For the few calls that a system has only in SOAP 1.1, with "as: soap". The rest of it speaks JSON.')
       .optional(),
-    pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional(), own_day: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves, each with a limit of its own for the day. When that is used up, only they rest, and the others go on. Two names can have one address.').optional(), own_limit: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves in a shorter time, such as in a minute. When it asks for a pause with one of them, only its calls rest, and the others go on.').optional(), together: z.array(TogetherSchema).min(1).max(5).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
+    pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional(), own_day: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves, each with a limit of its own for the day. When that is used up, only they rest, and the others go on. Two names can have one address.').optional(), own_limit: z.array(IdSchema).min(1).max(10).describe('The names in "addresses" whose calls the system counts for themselves in a shorter time, such as in a minute. When it asks for a pause with one of them, only its calls rest, and the others go on.').optional(), together: z.array(TogetherSchema).min(1).max(5).optional(), says_day: SaysDaySchema.optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
     sign_in: z.strictObject({ none: z.literal(true).describe('Nobody signs in: the system tells everybody the same and knows no account. Then there is no other way beside it, nothing has a right, nothing changes anything, and "account" is only a question.').optional(), key: KeySignInSchema.optional(), channel: z.literal(true).describe('The bot with which people talk in a channel of the area signs in with such a key too, so one account can serve both. The channel has the id of this system.').optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account", or "none" when nobody does.' }),
     rights: z.record(line(500), RightSchema),
     acts_for: ActsForSchema.optional(),
@@ -646,6 +655,17 @@ export const AppDescriptionSchema = z
         }),
       )
       .describe('What a company has set up over there and what the input of an action names: its projects, its states. Whoever builds an agent chooses among them in place of typing a word. Never people, and never records. The functions are in src/run/<app>.ts.')
+      .optional(),
+    merged: z
+      .strictObject({
+        docs: link.describe('Where the vendor says what becomes of the numbers when somebody makes two records into one.'),
+        code: IdSchema.describe('The function in src/run/<app>.ts that gets "kind" and "record", a number, and gives { into } with the number of the record that is left, or { into: null } when this one was not merged into another. It only reads.'),
+        kinds: z.array(line(100)).min(1).max(20).describe('Of which kinds of records two can be made one, as the system or "record" of an action calls them: [accounts, contacts]. Leave it out when a number says itself of what kind it is, and the function looks at it.').optional(),
+        fields: z.record(FieldNameSchema, line(100)).refine((value) => Object.keys(value).length > 0, { error: 'Name a field.' }).describe('The fields of the input of any action that hold the number of such a record, and its kind: { company: accounts }. "{object}" when the field "object" says it, and the first of "kinds" when nothing stands there. "any" without "kinds".'),
+        stays: z.literal(true).describe('The record that was given up stays there, or the system takes its number without a word: a change would go to a record that nobody looks at any more, or to another one than a person has seen. So it is asked before each change.').optional(),
+        seen_at: z.array(FieldNameSchema).min(1).max(5).describe('Where the answer to a read says it itself: the place of the number of the record that is left. When another number stands there than the one that was asked for, the record was merged.').optional(),
+      })
+      .describe('People make two records of the same customer into one over there, and the numbers of the others are gone then. A read by such a number gives the record that is left and says so, and a change is refused with its number.')
       .optional(),
     leaves_record: z
       .strictObject({
@@ -797,6 +817,16 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   for (const [index, name] of (app.tried?.without ?? []).entries()) if (!Object.hasOwn(app.actions, name) && !Object.hasOwn(app.starts ?? {}, name)) say(['tried', 'without', index], `There is no action and no start "${name}".`)
   const each = [...Object.entries(app.actions).map(([id, one]) => ({ path: ['actions', id], one })), ...Object.entries(app.older ?? {}).flatMap(([id, olds]) => olds.map((one, index) => ({ path: ['older', id, index], one })))]
   for (const id of Object.keys(app.not_here ?? {})) if (Object.hasOwn(app.actions, id)) say(['not_here', id], `There is an action "${id}".`)
+  if (app.merged) {
+    const { kinds, fields } = app.merged
+    for (const [name, kind] of Object.entries(fields)) {
+      const by = /^\{(.+)\}$/.exec(kind)?.[1]
+      const holders = each.filter(({ one }) => Object.hasOwn(one.input.properties, name))
+      if (holders.length === 0) say(['merged', 'fields', name], `No action has a field "${name}".`)
+      if (by !== undefined && !holders.some(({ one }) => Object.hasOwn(one.input.properties, by))) say(['merged', 'fields', name], `No action with "${name}" has a field "${by}".`)
+      if (by === undefined && !(kinds ?? ['any']).includes(kind)) say(['merged', 'fields', name], kinds ? `"kinds" has no "${kind}".` : 'Without "kinds" it is "any": the number says it itself.')
+    }
+  }
   if (!app.leaves_record) for (const { path, one } of each) if (one.leaves_record) say([...path, 'leaves_record'], 'Say it for the system first, with the page of the vendor and a sentence for people.')
   for (const { path, names, outputs } of [
     { path: ['leaves_record'], names: app.leaves_record?.stays, outputs: each.filter(({ one }) => !one.changes).map(({ one }) => one.output) },

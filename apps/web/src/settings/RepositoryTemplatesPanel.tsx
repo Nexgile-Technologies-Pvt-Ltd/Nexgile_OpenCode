@@ -15,6 +15,7 @@ import { Notice, PrimaryButton, SecondaryButton, TextField } from '../pages/page
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { exampleName } from '../specs/new-repository/model'
+import { useOpened } from '../shell/opened'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsCard } from './components/SettingsCard'
@@ -259,6 +260,7 @@ function NameRule({ rule, canChange, onSaved }: { rule: string | null; canChange
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
+  const opened = useOpened({ nameRule: rule })
   const [value, setValue] = useState(rule ?? '')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -281,7 +283,8 @@ function NameRule({ rule, canChange, onSaved }: { rule: string | null; canChange
     setBusy(true)
     setProblem(null)
     try {
-      const answer = await platform.call('specs.repositoryTemplates.rule', { params: { orgId: org.orgId }, body: { nameRule: typed === '' ? null : typed } })
+      const answer = await opened.send((was) => platform.call('specs.repositoryTemplates.rule', { params: { orgId: org.orgId }, body: { nameRule: typed === '' ? null : typed, was } }))
+      opened.saw({ nameRule: answer.nameRule })
       setSaved(true)
       onSaved(answer.nameRule)
     } catch (error) {

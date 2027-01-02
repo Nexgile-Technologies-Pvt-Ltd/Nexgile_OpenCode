@@ -18,6 +18,7 @@ import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { isBlocked, useSend } from '../use-send.ts'
 import { deedOf } from '../own-title.ts'
+import { pace } from '../pace.ts'
 import { AT_ONCE, isSaid, readWhen, type When } from '../when.ts'
 import { type Approval, refusedText } from '../words.ts'
 import { ChangeText, textsOf } from './ChangeText.tsx'
@@ -63,6 +64,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
   const { t } = texts
   const { client } = useConsole()
   const { state, send } = useSend(refresh)
+  const [since] = useState(() => performance.now())
   const [panel, setPanel] = useState<Panel | null>(null)
   /** What the Runtime said to the last answer, when nothing was taken. */
   const [said, setSaid] = useState<string | null>(null)
@@ -113,18 +115,20 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
     const read = readWhen(when, view, serverNow(), times.timeZone)
     if ('wrong' in read) return setWrongTime(read.wrong)
     const { goesAt } = read
+    const after = performance.now() - since
     void tell(
       'answer',
       () => client('approvals.decide', { params, body: { answer: 'yes', ...((isMove || goesAt !== null) && { goesAt }) } }),
       ({ approval }) => {
+        if (!isMove) pace.yes(after)
         if (approval.goesAt !== null) return place.goOn(t('inbox.done.later', { deed, at: times.moment(approval.goesAt) }), [view.id])
         return place.goOn(t(approval.state === 'open' ? 'inbox.done.firstYes' : 'inbox.done.yes', { deed }), [view.id])
       },
       { answer: 'yes', goesAt },
     )
   }
-  const no = (reason: string, wanted: Record<string, unknown> | null): void => void tell('answer', () => client('approvals.decide', { params, body: { answer: 'no', reason, wanted } }), () => place.goOn(t('inbox.done.no', { deed }), [view.id]))
-  const otherText = (reason: string, wanted: Record<string, unknown>): void => void tell('answer', () => client('approvals.decide', { params, body: { answer: 'no', reason, wanted } }), () => place.goOn(t('inbox.agent.done', { deed }), [view.id]))
+  const no = (reason: string, wanted: Record<string, unknown> | null): void => void tell('answer', () => client('approvals.decide', { params, body: { answer: 'no', reason, wanted } }), () => (pace.other(), place.goOn(t('inbox.done.no', { deed }), [view.id])))
+  const otherText = (reason: string, wanted: Record<string, unknown>): void => void tell('answer', () => client('approvals.decide', { params, body: { answer: 'no', reason, wanted } }), () => (pace.other(), place.goOn(t('inbox.agent.done', { deed }), [view.id])))
   const askBack = (question: string): void => void tell('question', () => client('approvals.ask_back', { params, body: { question } }), () => setAsked(true))
   const handedOver = t('inbox.done.hand', { deed, role: roleName(texts, view.standIn ?? '') })
   const handOver = (): void => void tell('hand', () => client('approvals.hand_over', { params }), () => place.goOn(handedOver, [view.id]))
@@ -227,6 +231,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
       </div>
       {you.why !== null && you.why !== 'closed' && <Notice>{t(`inbox.problem.${you.why}`)}</Notice>}
       {you.asStandIn && you.may && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
+      {view.passedOn && view.state === 'open' && view.standIn !== null && <p className="text-label break-words">{t('inbox.decide.passedOn', { role: roleName(texts, view.standIn) })}</p>}
       {view.peopleNeeded > 1 && <p className="text-label">{t('inbox.decide.people', { needed: view.peopleNeeded, have: yeses })}</p>}
       {you.may && view.ownAllowed && view.run.startedBy.id === place.me.id && <p className="text-label break-words">{t('inbox.decide.own', { reason: visible(view.ownAllowed) })}</p>}
       {you.may && whenField(false)}

@@ -3,6 +3,7 @@
  * above all others began, with the rights, the limits and the rules of its own package. What goes in is looked at with its rules, what comes
  * back with ours, and nothing but the fields that the caller expects comes back.
  */
+import { holdsText } from '@nexgile/agent-spec/ai-words'
 import { ASKED_STEP, askedWorkflowId, misfitOf } from '@nexgile/agent-spec/others'
 import { type AgentPackage, type DataSchema, fitData, NOTHING_EXPECTED, type ObjectData, withFilesAs, type WorkflowStep } from '@nexgile/agent-spec/schema'
 import type { AsksOther } from '../agent-step/index.ts'
@@ -82,7 +83,9 @@ export const asksOther = (run: WorkflowRun, work: Work): AsksOther => async ({ h
   const { ctx, services, scope, start, checked } = run
   const { frame } = work
   const who = `"${name}/${agent}"`
-  const rests = { input: [...observationIds], because: [...frame.because], ...run.seen(together(observationIds, frame.because)) }
+  // the model that asks has written all of it
+  const words = Object.keys(input).filter((field) => holdsText(input[field]!))
+  const rests = { input: [...observationIds], because: [...frame.because], ...run.seen(together(observationIds, frame.because)), ...(words.length > 0 && { words }) }
   const nothing = { runId: null, observationIds: [] }
   const begun = await whenThereIsRoom<{ runId: string } | { overdue: true } | Refused>(run, work, (again, asks) => run.durable(again ?? `${key}@begun`, async signal => {
     if (run.isOver(frame)) return { overdue: true }

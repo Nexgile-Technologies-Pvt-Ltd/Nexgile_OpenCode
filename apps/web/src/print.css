@@ -97,6 +97,11 @@
       -webkit-line-clamp: none !important;
     }
 
+    /* "1:48 AM today" and "2 hours ago" say nothing on a sheet that somebody reads next week: the day stands behind them */
+    & #main :is([data-company-map], [data-answer-from]) time[title]::after {
+      content: " (" attr(title) ")";
+    }
+
     /* without its lines counted, such a box would lay out the words with a style of their own as boxes, and leave out the spaces between them */
     & #main [class*="line-clamp-"] {
       display: block !important;

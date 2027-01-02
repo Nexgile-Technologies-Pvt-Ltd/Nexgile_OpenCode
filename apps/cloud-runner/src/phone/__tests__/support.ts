@@ -89,6 +89,7 @@ export async function world({ hasClock = false, isFetched = true, fetch, bootMs 
       if (before) phone.restore(before)
       else kept.set(`${id}-${system}`, '[]')
       phone.isRestarting = isRestarting
+      phone.connectMs = 50
       running.set(index, phone)
       const from = Date.now()
       const one = await serveEmulator(phone, { service: 0, bridge: 0 }, { isBooted: () => Date.now() - from >= bootMs })

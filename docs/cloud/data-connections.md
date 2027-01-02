@@ -43,6 +43,8 @@ something? For the last one the platform looks at the rights of the account, and
 change one table is refused, and the check says which table it is. The check is done again every day, and before the first question on each new connection to
 the database the rights are looked at again.
 
+The check also says [what the database itself hides from the account](data-rows.md#what-the-database-itself-hides-from-the-connection): tables of which it gets only some rows, and columns with a mask.
+
 After a check that was not right it is done again by itself, after 1, 4 and 16 minutes and then every hour. A database that did not answer is asked again
 [within half a minute](#the-budget-of-a-source) after it is back, without a check. An account that the database refuses is asked by nobody until a check got through: each attempt with a wrong password
 counts there, and the pauses are so long that the account is not locked by the platform. **Check now** does it at once.
@@ -82,6 +84,24 @@ A database that only your own network reaches is called by your relay, a small p
   record of the connection.
 - An account that signs in at another address, such as an OAuth server, is called by the platform itself. That address has to be open for the platform.
 
+### A copy of the database
+
+Many administrators give a program that only reads the address of a copy, so that it takes nothing from the main server: a standby of PostgreSQL, or a read-only
+copy of MySQL or SQL Server. Enter its address as you would enter the one of the main server. Nothing else has to be set.
+
+- Make the account on the main server. The copy gets it from there, as it gets the tables. An account that could change something on the main server is refused here too, although nobody can
+  write on the copy: the rights count.
+- An answer says when the copy is behind, and how far: "up to 3 minutes". PostgreSQL says this itself. Other databases do not say it to an account that can only read, and then the answer says that the
+  copy can be a little behind. It stands on the card, in the line below an answer of [`nexgile data`](../terminal/data.md), and in the text that goes along into Cowork. After the copy lost
+  its main server it goes on with what it has, and the time grows until somebody repairs it.
+- A copy has to write what changed on the main server, and ends a question that is in the way: when a table gets another column at this moment, or old versions of its rows are cleared
+  away. The question is then asked again by itself, up to three times within the [time of one question](#the-limits-of-a-question). Who asked sees only that it took longer.
+- When that happens often, let questions finish first. In PostgreSQL set `max_standby_streaming_delay` on the copy above the time of your longest question, such as `60s`, or
+  `hot_standby_feedback = on`. The first one lets the copy fall behind by that much while a question runs, and the second one keeps old rows longer on the main server.
+
+This was tried with a main server of PostgreSQL 16 and its standby: questions, questions over two databases, drafts of the company map and the counts of each night, also with the copy
+standing still, cut off from its main server, and started again in the middle of a question.
+
 ## What may be seen
 
 Choose whole schemas or single tables. A schema shows its tables of tomorrow too. A table that is not chosen is not there for a chat: its name is not
@@ -97,6 +117,9 @@ A column can be hidden, in one table or in every table that has a column with th
 | What stands behind the @ | `acme.example` |
 
 A hidden column is hidden everywhere in a statement: a question cannot sort, compare, group or join by it either, because that would tell what is in it.
+Of a column that is shown in part, a statement has that part and nothing else: what it compares or counts are the last four letters. The answer says which columns these are. A question to the
+[company map](questions-over-several-sources.md) goes further: it shows the part of a text in a list, and where it would need the whole value, to compare, group, sort, count or bring rows
+together, or for a number or a day, it gives no answer and says which column it is. Two customers with the same four letters at the end would be one otherwise.
 
 Two things need a look of yours, and are closed until then. They are listed under **To look at**:
 
@@ -236,6 +259,7 @@ March in UTC. **Time zone** under **More settings** of the connection says it on
 | At this hour only people may ask this source | It was the question of a program. It can ask from the time that it says. |
 | This source has given no answer since a time | One question tries it every half a minute. Ask once more in a minute. |
 | The question would read more than the limit | Ask for fewer days or fewer columns, or raise the limit of the connection. |
+| Something else needed the same table, so the database ended the question | It was asked again already. Ask once more in a moment. When it happens often with [a copy of a database](#a-copy-of-the-database), let questions finish there first. |
 | A table or a column is gone | The database was read again at once, and the question says what the name probably is now. Did the account lose a right, give it back. What the [company map](company-map-changes.md) says with the old name gives no answer until somebody puts it right there. |
 | The account of this connection is refused there | Its password has changed, it has run out, or somebody has locked it. Enter the new password under **Change**. Was it put right in the database, press **Check now** or wait for the next check. |
 | Nobody has shown yet that the account can only read | The last check failed. Open the connection to see its step. |

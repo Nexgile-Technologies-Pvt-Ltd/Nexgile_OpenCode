@@ -38,7 +38,7 @@ describe('the lines of a file', () => {
   })
 
   test('of slides, of a workbook, of a table that is a text, and of a PDF', async () => {
-    expect(await lines(TYPES.pptx, written('pptx', '# One\n\nText\n\n# Two'))).toMatchObject({ lines: ['Slide 1: One', '• Text', 'Slide 2: Two'] })
+    expect(await lines(TYPES.pptx, written('pptx', '# One\n\nText\n\n# Two'))).toMatchObject({ lines: ['Slide 1: One', 'Text', 'Slide 2: Two'] })
     expect(await lines(TYPES.xlsx, workbook())).toMatchObject({ lines: ['part | count | price', 'Pump | 12 | 1000.50', '=HYPERLINK("x") | 3 | 2.00'] })
     expect(await lines(TYPES.csv, '\ufeffpart;count\r\n"Pump; big";12\r\n\r\n"two\nlines";3\r\n')).toMatchObject({ lines: ['part | count', 'Pump; big | 12', 'two lines | 3'] })
     expect(await lines(TYPES.pdf, pdfFile([{ lines: ['Dear all'] }, { lines: ['Page two'] }]))).toMatchObject({ lines: ['Dear all', 'Page two'] })

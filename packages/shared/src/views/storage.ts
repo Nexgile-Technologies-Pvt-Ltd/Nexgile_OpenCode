@@ -8,7 +8,8 @@
  * They are never persisted on sessions — purely runtime-evaluated.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
+import { saveFileSync } from '../utils/files.ts';
 import { join } from 'path';
 import type { ViewConfig } from './types.ts';
 import { getDefaultViews } from './defaults.ts';
@@ -70,7 +71,7 @@ export function saveViewsConfig(
   const configPath = join(workspaceRootPath, VIEWS_FILE);
 
   try {
-    writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf-8');
+    saveFileSync(configPath, JSON.stringify(config, null, 2));
   } catch (error) {
     debug('[saveViewsConfig] Failed to save config:', error);
     throw error;
@@ -123,7 +124,7 @@ function migrateFromSmartLabels(workspaceRootPath: string): ViewsConfig | null {
 
     // Remove smartLabels from labels config to avoid confusion
     delete labelsConfig.smartLabels;
-    writeFileSync(labelsConfigPath, JSON.stringify(labelsConfig, null, 2), 'utf-8');
+    saveFileSync(labelsConfigPath, JSON.stringify(labelsConfig, null, 2));
 
     return config;
   } catch {

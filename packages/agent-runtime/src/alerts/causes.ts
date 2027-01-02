@@ -9,12 +9,13 @@ import type { BudgetToSee } from '../budgets/index.ts'
 import type { ConnectionTest, JsonObject } from '../contracts/index.ts'
 import { dayAfter, dayOf, hourOfDay } from '../ledger/index.ts'
 import { ASKED_WITHIN_MS } from '../models/states.ts'
+import { changesOfVersions } from '../models/versions.ts'
 import { nameOfFind } from '../people/rules.ts'
 import { type DayOfAgent, finishedDays, isUnder } from '../quality/numbers.ts'
 import { CALL_PACKAGE, USUAL_FAILED } from '../schedules/index.ts'
 import { RENEW_TROUBLE } from '../secrets/index.ts'
 import {
-  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
+  type AreaTx, countFailedRuns, countQueuedRuns, type FoundByJudge, getUnknownActions, type KeptTest, type KindDayRow, lastDayTold, listCallsWrong, listConnections, listConnectionTests, listEndingThings, listFoundByJudges, listFoundByRules, listKindDays, listLateSchedules, listModelTroubles, listModelVersions, listQualityDays, listSlowRuns, listTriesToTell, listWaitingApprovals, sumCostSince,
   type TriesToTell,
 } from '../store/index.ts'
 import type { AlertWhen } from './rule.ts'
@@ -60,6 +61,8 @@ const FINE_BELOW = 0.8
 const SLOW_WITHIN_MS = 60 * MINUTE
 /** Tries that are over stay on the page of the alerts for a day: whoever comes in the morning sees the night. */
 const TRIES_WITHIN_MS = DAY
+/** So does a model that another one has replaced behind its name. */
+const CHANGED_WITHIN_MS = DAY
 /** Calls that go wrong are counted so far back: longer than an alert can wait before it tells somebody. */
 const CALLS_WITHIN_MS = 31 * DAY
 /** A test of a connection says nothing about now when it is older. */
@@ -170,6 +173,14 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { alert, 
     }
     case 'model_away':
       return known((await listModelTroubles(tx, ago(ASKED_WITHIN_MS))).map(({ connection, model, reason, since, triedAt }) => ({ about: { connection, model }, found: { reason }, since, seenUntil: triedAt })))
+    case 'model_changed': {
+      const of = Map.groupBy(await listModelVersions(tx), ({ connection, model }) => JSON.stringify([connection, model]))
+      // the version belongs to what it is about: two changes on one day are two alerts
+      return known([...of].flatMap(([key, rows]) => {
+        const [connection, model] = JSON.parse(key) as [string, string]
+        return changesOfVersions(rows).filter(({ at }) => at >= ago(CHANGED_WITHIN_MS)).map(({ at, version, before }): Cause => ({ about: { connection, model, version }, found: { before }, since: at }))
+      }))
+    }
     case 'approval_waits':
       return known((await listWaitingApprovals(tx)).filter(({ role }) => when.role === undefined || role === when.role).map(({ role, waiting, since }) => ({ about: { role }, found: { waiting, oldest: since.toISOString() }, since })))
     case 'schedule_late':

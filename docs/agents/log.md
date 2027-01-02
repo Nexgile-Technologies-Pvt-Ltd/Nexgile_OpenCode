@@ -22,6 +22,8 @@ One JSON object a line, on the standard output:
 | `at` | The place in our code. Send it along when you ask us for help |
 | `why`, `says`, `hint` | A sentence of ours: what is wrong, or what to do |
 
+**When you ask somebody for help,** give them [the report of `report`](report.md) together with the log: it says how your installation is, in numbers and without a name of yours.
+
 **No line has the text of a request, an answer, a document or a foreign error in it**, because such a text can hold a secret or the data of a person. So you can give the log to somebody who helps you. It has names of areas, connections, agents and documents, ids, and the numbers of people and accounts.
 
 **"Nothing" in the last column** means: the Runtime does it again by itself, usually within a minute, and nothing is lost in between. A single line of that kind needs no look. When it comes again and again for ten minutes, look at its `code`.
@@ -189,8 +191,10 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `releases_folder_not_read` | warn | The folder of releases cannot be read: `code` | Look at the folder and its rights |
 | `package_rules_not_read`, `package_rules_not_looked_at` | warn | The rules of the active packages could not be read | Nothing |
 | `stop_name_not_looked_at` | warn | The page for a stop shows an id in the place of a name | Nothing |
-| `stops.round_failed`, `stops.area_failed` | warn | A round that carries out what was stopped did not work | Nothing. Nothing new begins in the meantime |
+| `stops.round_failed`, `stops.area_failed`, `stops.pauses_failed` | warn | A round that carries out what was stopped, or that begins and ends [planned pauses](stops.md#a-pause-that-is-planned), did not work | Nothing. Nothing new begins in the meantime |
 | `stops.run_not_ended`, `stops.run_not_told` | warn | A run could not be ended, or could not be told of a stop | Nothing. It is tried again after two seconds ([stops.md](stops.md)) |
+| `stop_cases_go_on`, `stop_cases_by_hand` | info | Somebody has decided about [cases that wait at a stop](stops.md#cases-that-wait), or has done them by hand: `cases` says how many | Nothing |
+| `stops.case_not_moved` | warn | Something went wrong while a case went on as a new run: `error` is its kind | Nothing. It is tried again after some seconds, later every ten minutes, and the page of the stop says when |
 | `run_question_failed` | warn | A question about runs was not answered because of a mistake | Ask again. Tell us if it stays |
 | `run_questions_wait` | warn | Questions about runs could not go on | Nothing |
 | `run_file_failed` | warn | A file with many runs was not made | Ask for it again. Tell us if it stays |
@@ -218,6 +222,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `place_of_file_not_written` | warn | A file was put into a system, and the record does not know where | Nothing. The file is there |
 | `page_versions_not_noted` | warn | Which version of a page an agent has read was not noted | Nothing. The next read does it |
 | `connection_use_not_noted` | warn | When a connection was last used was not noted | Nothing |
+| `connection_calls_not_noted` | warn | Some calls of a connection were not added to the numbers of their day | Nothing. Its page shows fewer calls for that day |
 | `system_changed` | warn | A field that always came stays empty, or no run gets an answer that fits. `what` says which of the two | Compare the system with the package ([changed-systems.md](changed-systems.md)) |
 | `answers_not_counted` | warn | What the answers of the last half minute had in them was not written down | Nothing |
 | `connection_refused` | warn | A system refuses the login of a connection. Runs that need it wait | Give it a new login ([change-secrets.md](change-secrets.md)) |
@@ -246,6 +251,8 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | --- | --- | --- | --- |
 | `model_not_tested`, `models_not_tested` | warn | The test of a model could not be done | Press **Test** again. The daily one comes by itself |
 | `model_states_failed` | warn | Which models are away could not be read or written. This program remembers for itself | Nothing |
+| `model_other_version` | info | Another model answers [behind the same name](models.md#another-model-behind-the-same-name): `connection`, `model`, `version`, `before` | Run the tests of its releases again, on the page Models |
+| `model_versions_failed` | warn | Which version of a model has answered could not be written down | Nothing. The next answer writes it |
 | `model_ends_not_looked_at`, `names_not_looked_at` | warn | The look at models that their vendor ends, or at names that nobody has any more, did not work | Nothing. It comes again in an hour |
 | `budgets_models_failed` | error | After a change of the models, the prices for the budgets were not worked out. Those of before hold | Change the setting again, or start the program again |
 | `budgets_not_looked_at`, `budget_wait_not_told`, `budgets.call_not_ended` | warn | The budgets were not counted, or a run that waits for room was not told | Nothing |
@@ -269,8 +276,9 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `mail_server_does_not_take_emails` | warn | The mail server does not answer or refuses the login. `why`: what to repair, where the Runtime knows it | Go by the `code` ([approvals.md](approvals.md#when-an-email-does-not-go-out)) |
 | `people.mail_failed`, `people.outside_mail_failed` | warn | An email did not go out. `ends`: nobody tries it again | The same |
 | `people.outside_code_failed`, `public_code_failed` | warn | The email with a code for somebody outside did not go out | The person asks for another one. Look at the mail server |
-| `people.no_address` | warn | A person has no email address, so nobody can write to them | Enter it in your sign-in service |
+| `people.no_address` | warn | A person has no email address, so nobody can write to them. The page Problems names them (`mail.not_reached`) | Enter it in your sign-in service |
 | `people.mails_failed`, `people.round_failed`, `people.area_failed`, `people.step_failed` | warn | The round over approvals, questions, reminders and emails did not work | Nothing |
+| `people.roles_failed` | warn | A role that somebody had for a time, and that has ended, could not be taken out of the list yet | Nothing. The next round does it |
 | `people.signal_failed` | warn | An answer of a person is written down, and the run could not be told yet | Nothing. It is told when the database is back |
 | `mail_design_not_used` | warn | The design for emails of your organization cannot be used: `why`. Emails go out in the plain one | [mail-designs.md](mail-designs.md) |
 | `person_requests_failed`, `person_request_failed`, `person_request_place_failed`, `person_request_find_failed` | warn | The search for the data of a person, or their deletion, did not go on at one place | Nothing. The page of the request says what is still open ([requests-of-people.md](requests-of-people.md)) |
@@ -305,7 +313,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `stream_sessions_not_asked` | warn | Whether the people who follow are still signed in could not be asked | Nothing |
 | `request_failed` | error | A request was answered with 500 or 503: `route` and `code` | With a `code` from [above](#what-code-says) go by it. Else tell us, with `at` |
 | `answer_broke_off` | error | An answer, such as a download, ended in its middle | Whoever wanted it tries again. Go by the `code` |
-| `answer_not_described` | warn | A mistake of ours: an answer has a status that the interface does not describe | Nothing to repair for you. Tell us |
+| `answer_not_described` | warn | A mistake of ours: an answer has a status, or is of a `type`, that the interface does not describe | Nothing to repair for you. Tell us |
 | `answer_has_newer_words` | warn | An answer has words of a newer version in it | Nothing during an update ([install.md](install.md#updates)) |
 | `unused_files_left` | warn | A request was refused, and the files that came with it are still there | Nothing. They go when their time is over |
 | `grpc_failed` | error | A gRPC call was answered with a mistake | As `request_failed` |
@@ -401,6 +409,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `studio_clock_wrong` | warn | The clock of this server is far from that of Studio | Set it right |
 | `studio_failed` | error | The work with Studio ended with a mistake of ours | Nothing. Goes it on, then tell us |
 | `studio_numbers_left_out` | warn | Studio does not keep the numbers of so many agents. They are whole here | Nothing |
+| `studio_hears_of_some_areas` | warn | There are more areas than Studio takes of one Runtime (`most`). `says` names the first one that it does not hear of | [connect-studio.md](connect-studio.md#when-something-is-wrong) |
 | `studio_case_waits`, `studio_case_set_waits` | warn | A case for a test did not get to Studio | Nothing |
 | `studio_content_rules_not_taken`, `studio_mail_design_not_taken` | warn | A newer version of the content rules or of the design for emails does not hold here: `why` | The one of before holds. [content-rules.md](content-rules.md), [mail-designs.md](mail-designs.md) |
 | `studio_rule_unknown`, `studio_limit_unknown_zone` | warn | A unit asks for a rule or a time zone that this version does not know | Bring the Runtime up to date |

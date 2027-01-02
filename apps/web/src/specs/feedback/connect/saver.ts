@@ -11,6 +11,7 @@
 import { createIdempotencyKey, FEEDBACK_SENDER_LIMITS, type FeedbackSender, type FeedbackTest } from '@nexgile/platform-client'
 import { codeOf } from '../../../shell/errors'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
+import { writtenMeanwhile } from '../../../shell/opened'
 import { feedbackProblem, type FeedbackProblem } from '../model'
 import { draftAfter, isNothing, senderProblem, senderWith, toSend, withDraft, type Draft } from './model'
 
@@ -35,6 +36,8 @@ export class SendersStore {
   private listeners = new Set<() => void>()
   private read: readonly FeedbackSender[] | null = null
   private drafts = new Map<string, Draft>()
+  /** The name and the addresses that the person saw when they began to change them (#2523). */
+  private seen = new Map<string, { name?: string; addresses?: string[] }>()
   private state: SendersState = { senders: null, tests: [], loadProblem: null, isOld: false, saving: null, problem: null, takenName: null }
   private isReading = false
   /** Counts what was changed here: an answer that was asked for before is older than what stands here. */
@@ -93,10 +96,18 @@ export class SendersStore {
     }
   }
 
-  /** Shows a change; with `save` it goes to the server. Words that are typed go when their field is left, or after a pause. */
-  change(senderId: string, change: Draft, save = true): void {
-    const draft = withDraft(this.drafts.get(senderId) ?? {}, change)
+  /**
+   * Shows a change; with `save` it goes to the server. Words that are typed go when their field is left, or after a pause. A name comes here only when its
+   * field is left: news of a colleague may have come since the person began to type, so the field says which name they saw.
+   */
+  change(senderId: string, change: Draft, save = true, from?: string): void {
+    const before = this.drafts.get(senderId) ?? {}
+    const draft = withDraft(before, change)
     const saved = this.read?.find(({ id }) => id === senderId)
+    if (saved) {
+      if (change.name !== undefined && before.name === undefined) this.saw(senderId, { name: from ?? saved.name })
+      if (change.addresses && !before.addresses) this.saw(senderId, { addresses: saved.addresses })
+    }
     // what is as it was saved is no change; while a request is under way, nobody knows yet what will be saved
     this.keep(senderId, saved && !this.running ? draftAfter(draft, saved) : draft)
     this.set(change.name !== undefined ? { takenName: null } : {})
@@ -127,8 +138,10 @@ export class SendersStore {
   private async send(senderId: string, sent: Draft): Promise<boolean> {
     this.set({ saving: 'saving', problem: null })
     try {
-      const { sender } = await this.client.call('specs.feedbackSenders.update', { params: { orgId: this.params.orgId, senderId }, body: sent })
+      const { sender } = await this.client.call('specs.feedbackSenders.update', { params: { orgId: this.params.orgId, senderId }, body: { ...sent, ...this.was(senderId, sent) } })
       this.settle(senderId, sent)
+      // what was changed again meanwhile goes on from what was just sent
+      this.saw(senderId, { ...(sent.name !== undefined && { name: sent.name }), ...(sent.addresses && { addresses: sent.addresses }) })
       this.put(sender)
       this.set({ saving: 'saved' })
       return true
@@ -141,6 +154,12 @@ export class SendersStore {
       }
       const problem = senderProblem(error)
       this.set({ saving: null, problem: { ...problem, senderId } })
+      const now = writtenMeanwhile(error)
+      if (typeof now?.name === 'string') {
+        // the page says what somebody else has called it: sent again, it is replaced by somebody who knows
+        this.saw(senderId, { name: now.name })
+        void this.refresh()
+      }
       this.unheard(senderId, problem)
       if (problem.gone) {
         this.drafts.delete(senderId)
@@ -148,6 +167,17 @@ export class SendersStore {
       }
       return false
     }
+  }
+
+  private saw(senderId: string, now: { name?: string; addresses?: string[] }): void {
+    this.seen.set(senderId, { ...this.seen.get(senderId), ...now })
+  }
+
+  /** What the change says with it, so that nothing of somebody else goes without a word. */
+  private was(senderId: string, sent: Draft): { was?: { name?: string; addresses?: string[] } } {
+    const { name, addresses } = this.seen.get(senderId) ?? {}
+    const was = { ...(sent.name !== undefined && name !== undefined && { name }), ...(sent.addresses && addresses && { addresses }) }
+    return Object.keys(was).length > 0 ? { was } : {}
   }
 
   private unheard(senderId: string, problem: FeedbackProblem): void {

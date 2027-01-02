@@ -337,7 +337,7 @@ export const SPECS_AI_TEST_ROUTES = {
     method: 'PATCH',
     path: `${PATH}/:setId`,
     params: SetParams,
-    body: z.strictObject({ name: AiTestSetName.refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }) }),
+    body: z.strictObject({ name: AiTestSetName.refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }), /** What the person saw: 409 `conflict`, reason `changed_meanwhile`, when somebody else gave another name since. */ was: z.strictObject({ name: z.string().max(1000) }).optional() }),
     response: AiTestSetSummary,
     ...writes,
   }),

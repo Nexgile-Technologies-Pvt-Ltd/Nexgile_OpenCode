@@ -3,7 +3,7 @@
  * not exist for the model, and `check.ts` says no to it.
  */
 import type { Expr } from '../expr/tree.ts'
-import { type AcrossNumber, checkAcross, checkNumber, checkRows, isNever, isObjectPlace, type Columns, type MapForNumbers, placeId, Reach, type Step } from '../meanings/index.ts'
+import { type AcrossNumber, type TaxSaid, checkAcross, checkNumber, checkRows, isNever, isObjectPlace, type Columns, type MapForNumbers, placeId, Reach, type Step } from '../meanings/index.ts'
 import { whyNotInUse } from '../schema/entry.ts'
 import type { PackageExample } from '../schema/examples.ts'
 import { isObjectLink, type Link } from '../schema/links.ts'
@@ -12,7 +12,9 @@ import { isObjectNumber, type PackageNumber } from '../schema/numbers.ts'
 import type { BusinessObject } from '../schema/objects.ts'
 import type { Match } from '../schema/matches.ts'
 import type { MapThing } from '../schema/things.ts'
+import type { MapWord } from '../schema/words.ts'
 import { withMatches } from '../meanings/across/matched.ts'
+import { type SaidYear, yearsSaid } from './business-year.ts'
 import { type AskableThing, type CommonKey, partLinks, thingLinks, thingTable } from './things.ts'
 
 export interface AskableTable {
@@ -48,10 +50,12 @@ export interface AskableNumber {
   table: string
   formula: Expr
   where: Expr | null
-  /** As a person reads the formula and its condition. */
-  written: { formula: string; where: string | null }
+  /** As a person reads the formula, its condition, and the day by which its rows count, when it has one. */
+  written: { formula: string; where: string | null; day?: string }
   unit: string | null
   currency: string | null
+  /** Whether the tax is in it. Null: nobody has said it, or it is no amount. */
+  tax: TaxSaid | null
   day: string | null
 }
 /**
@@ -97,6 +101,8 @@ export interface Askable {
   isAcross?: true
   /** With `isAcross`: the numbers that are made of several sources. */
   overThings?: OverThings
+  /** The words that say when the business year of the company begins. None: nobody has said it. More than one can say the same. */
+  businessYears?: readonly SaidYear[]
 }
 
 export interface MapEntries {
@@ -108,10 +114,12 @@ export interface MapEntries {
   things?: Readonly<Record<string, MapThing>>
   /** They say which rows of two parts of a thing are one. Without them only those are found that have a number of the others. */
   matches?: Readonly<Record<string, Match>>
+  /** Only those count that say when the business year begins. */
+  words?: Readonly<Record<string, Pick<MapWord, 'title' | 'business_year' | 'state' | 'valid'>>>
 }
 
 /** Whether an entry can be used now, by the part and the id: `objects/order`. */
-export type InUse = (part: 'objects' | 'links' | 'numbers' | 'examples' | 'things' | 'matches', id: string) => boolean
+export type InUse = (part: 'objects' | 'links' | 'numbers' | 'examples' | 'things' | 'matches' | 'words', id: string) => boolean
 /** What a question over several sources can be about beside objects. */
 export interface AcrossSources {
   /** The ids of the things. */
@@ -160,16 +168,18 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
   const numbers = Object.entries(entries.numbers).flatMap(([id, number]): AskableNumber[] => {
     // one over a thing takes more than one source, and is no number of a single database: `overThings`
     if (!isObjectNumber(number) || !has.has(number.object) || !isInUse('numbers', id)) return []
-    const { formula, where, currency } = checkNumber(number, entries.objects[number.object]!)
+    const { formula, where, currency, tax } = checkNumber(number, entries.objects[number.object]!)
     if (!formula || (number.where !== undefined && !where)) return []
     return [{
       id, name: queryName(id), title: number.title, description: number.description ?? null, also: number.also ?? [], table: number.object, formula, where,
-      written: { formula: number.formula, where: number.where ?? null }, unit: number.unit ?? currency, currency, day: number.day ?? null,
+      written: { formula: number.formula, where: number.where ?? null, ...(number.day !== undefined && { day: number.day }) }, unit: number.unit ?? currency, currency, tax, day: number.day ?? null,
     }]
   })
   const examples = Object.entries(entries.examples).flatMap(([id, { title, question, also, query }]): AskableExample[] => (isInUse('examples', id) ? [{ id, title, question, also: also ?? [], query }] : []))
-  if (across === undefined) return { tables, links, numbers, examples }
-  return { tables, links, numbers, examples, isAcross: true, overThings: overThings(entries, [...ids, ...Object.values(ofMap).flatMap((thing) => Object.values(thing.in).map(({ object }) => object))], ofMap, across, isInUse, tableOf) }
+  const businessYears = yearsSaid(entries.words ?? {}, (id) => isInUse('words', id))
+  const said = businessYears.length > 0 ? { businessYears } : {}
+  if (across === undefined) return { tables, links, numbers, examples, ...said }
+  return { tables, links, numbers, examples, ...said, isAcross: true, overThings: overThings(entries, [...ids, ...Object.values(ofMap).flatMap((thing) => Object.values(thing.in).map(({ object }) => object))], ofMap, across, isInUse, tableOf, (thing) => has.has(thing)) }
 }
 
 /**
@@ -181,7 +191,7 @@ function thingsOf({ things = {}, matches = {}, objects }: MapEntries, isInUse: I
 }
 
 /** `ids`: the objects that a question can be about, and those that are parts of its things. No number goes over another one. */
-function overThings(entries: MapEntries, ids: readonly string[], things: MapForNumbers['things'], { connections }: AcrossSources, isInUse: InUse, tableOf: (id: string) => AskableTable | null): OverThings {
+function overThings(entries: MapEntries, ids: readonly string[], things: MapForNumbers['things'], { connections }: AcrossSources, isInUse: InUse, tableOf: (id: string) => AskableTable | null, isTable: (thing: string) => boolean): OverThings {
   const inUse = <T>(part: 'links' | 'numbers', all: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => isInUse(part, id)))
   const tables = new Map([...new Set(ids)].flatMap((id) => { const table = tableOf(id); return table && connections.includes(table.connection) ? [[id, table] as const] : [] }))
   const map: MapForNumbers = { objects: Object.fromEntries([...tables.keys()].map((id) => [id, entries.objects[id]!])), things, links: inUse('links', entries.links), numbers: inUse('numbers', entries.numbers) }
@@ -192,8 +202,8 @@ function overThings(entries: MapEntries, ids: readonly string[], things: MapForN
     const { number } = checkAcross(id, map, reach)
     if (number === null) return []
     return [{
-      id, name: queryName(id), title: one.title, description: one.description ?? null, also: one.also ?? [], table: one.thing !== undefined && Object.hasOwn(things, one.thing) ? one.thing : null,
-      written: { formula: one.formula, where: one.where ?? null }, unit: number.unit, number: objectsOfNumber(number).some((object) => tables.get(object)!.seen === null) ? null : number,
+      id, name: queryName(id), title: one.title, description: one.description ?? null, also: one.also ?? [], table: one.thing !== undefined && isTable(one.thing) ? one.thing : null,
+      written: { formula: one.formula, where: one.where ?? null, ...(one.day !== undefined && { day: one.day }) }, unit: number.unit, number: objectsOfNumber(number).some((object) => tables.get(object)!.seen === null) ? null : number,
     }]
   })
   return { numbers, map, reach }

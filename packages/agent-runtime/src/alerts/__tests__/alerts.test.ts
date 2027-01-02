@@ -109,6 +109,7 @@ describe('the words', () => {
       [{ kind: 'rule_found', from: 'high', atLeast: 1, withinMinutes: 60 }, { about: { ...REFUNDS, what: 'text', rule: 'no-advice' }, found: { name: 'No advice on law', severity: 'high', runs: 2, notLetIn: 1 } }, 'The rule "No advice on law" (high) found something in 2 runs of the agent "clerk" of "refunds", and in a text that was not let in'],
       [{ kind: 'connection_away' }, { about: { connection: 'orders' }, found: { refused: false } }, 'The connection "orders" does not answer'],
       [{ kind: 'connection_away' }, { about: { connection: 'orders' }, found: { refused: true } }, 'The connection "orders" does not take our sign-in'],
+      [{ kind: 'model_changed' }, { about: { connection: 'main', model: 'large', version: 'large-2026-11-20' }, found: { before: 'large-2026-08-01' } }, 'Another model answers behind the name "large" of the connection "main": "large-2026-11-20", and "large-2026-08-01" before'],
       [{ kind: 'approval_waits' }, { about: { role: 'finance-lead' }, found: { waiting: 3, oldest: '2026-11-29T09:00:00Z' } }, '3 approvals for "finance-lead" wait, the first one for 2 days 3 hours'],
       [{ kind: 'schedule_late' }, { about: { schedule: 'nightly' }, found: { due: NOW.toISOString() } }, 'The schedule "nightly" did not start its run'],
       [{ kind: 'queue_long', runs: 100 }, { about: {}, found: { runs: 140 } }, '140 runs wait for their turn'],
@@ -174,11 +175,11 @@ describe('the words', () => {
   })
 
   test('of an email hold the area, the number and the address, and nothing breaks out of its subject', () => {
-    const { subject, text } = emailOf(said({ kind: 'connection_away' }, { about: { connection: 'a\r\nBcc: all@acme.test' }, found: { refused: false } }), 'https://agents.acme.test/areas/finance/alerts/one')
+    const { subject, text } = emailOf(said({ kind: 'connection_away' }, { about: { connection: 'a\r\nBcc: all@acme.test' }, found: { refused: false } }), 'https://agents.acme.test/areas/finance/alerts/one', null)
     expect(subject).toBe('[Finance] The connection "a Bcc: all@acme.test" does not answer')
     expect(text).toBe([
       'The connection "a\r\nBcc: all@acme.test" does not answer.', '', 'You hear of it again after 4 hours, unless somebody takes it.', '', 'Since: 2026-12-01 at 10:30 (Europe/Berlin)', 'Area: Finance', 'Alert: x', '',
-      'Look at it, and take it: https://agents.acme.test/areas/finance/alerts/one', '', 'This message holds no text of a case.',
+      'Look at it, and take it: https://agents.acme.test/areas/finance/alerts/one', '', 'This message holds no text of a case.', '', 'This email was sent by a program. Nobody reads a reply to it.',
     ].join('\n'))
   })
 
@@ -210,7 +211,7 @@ describe('the words', () => {
     const one = sayingOf('open', { kind: 'connection_away' }, timeOf({ about: { several: 'yes' }, found: { count: 90, first: { connection: long }, among: Array(5).fill(long) } }), { at: NOW, timeZone: 'Europe/Berlin', area: { id: 'finance', name: long }, alert: 'x'.repeat(64), againMinutes: 240 })
     expect(Buffer.byteLength(JSON.stringify(teamsBodyOf(one, 'https://agents.acme.test/')))).toBeLessThan(28_000)
     for (const { text, elements = [] } of (slackBodyOf(one, 'https://agents.acme.test/') as { blocks: Array<{ text?: { text: string }; elements?: Array<{ text: string }> }> }).blocks) for (const part of [...(text ? [text] : []), ...elements]) expect(part.text.length).toBeLessThanOrEqual(3000)
-    const { subject } = emailOf(one, 'https://agents.acme.test/')
+    const { subject } = emailOf(one, 'https://agents.acme.test/', null)
     expect([subject.length <= 200, subject.isWellFormed(), subject.endsWith('🚨…')]).toEqual([true, true, true])
   })
 

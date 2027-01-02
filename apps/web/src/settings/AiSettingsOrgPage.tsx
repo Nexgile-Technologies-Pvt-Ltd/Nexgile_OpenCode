@@ -35,6 +35,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Cable, FileCheck, Globe, Images, ListTodo, Plus, ShieldCheck, Unplug } from 'lucide-react'
+import { formatNumber } from '../format'
 import { KnowledgeGuide } from '../cloud/KnowledgeGuide'
 import { SettingsCard } from './components/SettingsCard'
 import { ListCount, ListEmpty } from './components/SettingsList'
@@ -209,7 +210,7 @@ function AiSettings() {
 
         cell: c => (c.models.length === 0
           ? <span className="text-tertiary">{t('web.settings.ai.providerModels')}</span>
-          : <span className="[overflow-wrap:anywhere] font-mono text-caption">{c.models.slice(0, 3).join(', ')}{c.models.length > 3 ? ` ${t('web.settings.ai.moreModels', { n: c.models.length - 3 })}` : ''}</span>),
+          : <span className="[overflow-wrap:anywhere] font-mono text-caption">{c.models.slice(0, 3).join(', ')}{c.models.length > 3 ? ` ${t('web.settings.ai.moreModels', { n: formatNumber(c.models.length - 3) })}` : ''}</span>),
       },
       {
         key: 'workspaces',

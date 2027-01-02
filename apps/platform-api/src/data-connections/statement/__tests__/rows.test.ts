@@ -163,8 +163,8 @@ describe('the conditions of a statement that stand in the list once more', () =>
 })
 
 test('which columns can say whose a row is', () => {
-  expect(['text', 'character varying(30)', 'nvarchar(50)', 'NUMBER(38,0)', 'uuid', 'uniqueidentifier', 'INT64', 'citext', 'boolean'].filter((type) => !canSayWhose(type))).toEqual([])
-  expect(['json', 'jsonb', 'text[]', 'ARRAY<STRING>', 'STRUCT<a INT64>', 'VARIANT', 'super', 'bytea', 'varbinary(20)', 'geography', 'map<string,int>', 'xml'].filter(canSayWhose)).toEqual([])
+  expect(['text', `enum('record', 'map (row)')`, 'character varying(30)', 'nvarchar(50)', 'NUMBER(38,0)', 'uuid', 'uniqueidentifier', 'INT64', 'citext', 'boolean'].filter((type) => !canSayWhose(type))).toEqual([])
+  expect(['json', `enum('a', 'b')[]`, 'jsonb', 'text[]', 'ARRAY<STRING>', 'STRUCT<a INT64>', 'VARIANT', 'super', 'bytea', 'varbinary(20)', 'geography', 'map<string,int>', 'xml'].filter(canSayWhose)).toEqual([])
   expect([familyOf('postgresql', 'character varying(30)'), familyOf('sqlserver', 'text'), familyOf('bigquery', 'BIGNUMERIC(40, 2)'), familyOf('postgresql', 'timestamp(3) with time zone'), familyOf('postgresql', 'region_kind')]).toEqual(['text', 'other', 'number', 'time', 'other'])
 })
 

@@ -23,6 +23,7 @@ import { eventActor, recordSpecsEvent } from '../../specs/activity.ts'
 import { allowedTestsActions } from '../authz.ts'
 import { deleteTestRun } from '../runs.ts'
 import type { TestsActor, TestsEnv } from '../service.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { AiFileRefused, changesOf, csvOfCases, groupsOf, type AiCasesFile, type AiRunFile } from './file.ts'
 import { deprecateCases, judged, record } from './record.ts'
 import { casesOf, groupsByPosition, insertVersion, listSets, readResult, readSet, resultCount, resultJson, resultsOf, setCount, targetsOf, versionsOf, type AiResultRow, type AiSetRow, type SpecTargets } from './store.ts'
@@ -93,9 +94,10 @@ export async function importTestSet(tx: OrgTx, env: TestsEnv, actor: TestsActor,
   }
 }
 
-export async function renameTestSet(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, setId: string, name: string): Promise<AiTestSetSummary> {
+export async function renameTestSet(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, setId: string, name: string, was?: { name: string }): Promise<AiTestSetSummary> {
   await lockList(tx, projectId)
   const set = await readSet(tx, projectId, setId, { forUpdate: true })
+  refuseOverwriting({ name: set.name }, { name }, was)
   if (name !== set.name) {
     const taken = await withName(tx, projectId, name)
     if (taken && taken !== set.id) throw nameTaken(taken)

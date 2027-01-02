@@ -72,7 +72,7 @@ export const channelRoutes = [
     params: z.object({ channel: z.string(), place: z.string() }),
     anyText: 'an address that cannot be saved is one that nobody has, and a stranger hears the same about it as about every other',
     file: { type: ['application/json', 'application/x-www-form-urlencoded'], max: MAX_BODY },
-    answer: { own: 'Nothing: the event is written down. Or what the chat program wants to hear at once, such as when its address is set up' },
+    answer: { own: 'Nothing: the event is written down. Or what the chat program wants to hear at once, such as when its address is set up', type: '*/*' },
     errors: ['not_signed_in', 'unavailable'],
     async handle({ runtime, request: { headers }, params: { channel, place }, file: body }) {
       // what a chat program asks an address before it knows it. Every area answers it alike, also one that has no such channel
@@ -218,7 +218,7 @@ export const channelRoutes = [
     who: { kind: 'any_role', people: true },
     summary: 'You say that the person whom the bot gave this link is you. The answer is a page with a number that you write to the bot: until then nothing is linked. It is the target of a form, not of a script.',
     query: z.object({ link: Offer }),
-    answer: { own: 'A page with the number', or: { 303: 'The way to a new sign-in: yours is older than the link', 400: 'A page: the link is over', 403: 'A page: you have no role in the area any more' } },
+    answer: { own: 'A page with the number', type: 'text/html', or: { 303: 'The way to a new sign-in: yours is older than the link', 400: 'A page: the link is over', 403: 'A page: you have no role in the area any more' } },
     async handle(ctx) {
       const { runtime, area, query: { link }, caller } = ctx
       await channelsIn(runtime, area)
@@ -254,7 +254,7 @@ export const channelRoutes = [
     who: { kind: 'anyone', why: 'it sends everybody to the sign-in first, and shows whose link it is only to somebody who has a role in the area' },
     summary: 'The page behind the link of a bot: it asks for a new sign-in, and shows whose account would be linked with whom before anything is linked.',
     query: z.object({ area: z.string().max(200), link: Offer }),
-    answer: { own: 'A page with a button', or: { 302: 'The way to the sign-in', 400: 'A page: the link is over', 403: 'A page: this account has no role in the area' } },
+    answer: { own: 'A page with a button', type: 'text/html', or: { 302: 'The way to the sign-in', 400: 'A page: the link is over', 403: 'A page: this account has no role in the area' } },
     async handle(ctx) {
       const { runtime, request, query } = ctx
       const { channels, settings } = runtime

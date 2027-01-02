@@ -793,7 +793,7 @@ export interface PreToolUseInput {
    * Pi applies them in its shell tool instead and leaves this unset.
    */
   hookEnvDir?: string;
-  /** CTL-6, Claude: secrets that a set of rules took away since its process started. Bash and Monitor commands begin without them; Pi leaves them out itself. */
+  /** Claude: secrets that a set of rules took away since its process started (CTL-6), and what the program sets for itself (MCH-11). Bash and Monitor commands begin without them; Pi leaves them out itself. */
   variablesTakenAway?: readonly string[];
   /** Claude: its file tools write every file as UTF-8, so they do not write one in another character set (charset-guard.ts) */
   fileToolsWriteUtf8?: boolean;
@@ -1508,7 +1508,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     const base = workingDirectory ?? workspaceRootPath;
     const absolute = (path: string, cwd = base) => resolve(cwd, expandPath(path, cwd));
     const named = typeof input.command === 'string' ? shellPathArguments(input.command, base).map(({ path, cwd, program }) => ({ path: absolute(path, cwd), program })) : [];
-    const folderRefusal = threadFolderRefusal(toolName, input, folderAccess, (path) => absolute(path), named);
+    const folderRefusal = threadFolderRefusal(toolName, expandToolPaths(toolName, input).input, folderAccess, (path) => absolute(path), named);
     if (folderRefusal) {
       onDebug?.(`Thread: blocking ${toolName} — ${folderRefusal}`);
       return { type: 'block', reason: folderRefusal };
@@ -1764,7 +1764,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       wasModified = true;
     }
   }
-  // 5g5. The same for secrets that a set of rules took away (CTL-6)
+  // 5g5. The same for what a command must not inherit: secrets that a set of rules took away (CTL-6), and a variable of the program itself (MCH-11)
   if (ctx.variablesTakenAway?.length && (toolName === 'Bash' || toolName === 'Monitor') && typeof currentInput.command === 'string') {
     currentInput = { ...currentInput, command: withoutVariables(currentInput.command, ctx.variablesTakenAway) };
     wasModified = true;

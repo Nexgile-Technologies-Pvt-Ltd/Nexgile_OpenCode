@@ -1,7 +1,7 @@
 /** MCH-11: a workspace on a company's own Windows or Mac, without a container. */
 import { describe, expect, it } from 'bun:test'
 import { shellArgv } from '../command-launcher.ts'
-import { ownSystem } from '../own-system.ts'
+import { ownSystem, setByTheClaudeProgram } from '../own-system.ts'
 import { forcedSandboxSettings } from '../settings.ts'
 
 describe('ownSystem', () => {
@@ -12,6 +12,12 @@ describe('ownSystem', () => {
     expect(ownSystem({ NEXGILE_OWN_SYSTEM: 'macos' }, 'win32')).toBeNull()
     expect(ownSystem({}, 'win32')).toBeNull()
   })
+})
+
+it('a command of the Claude program finds a script of its folder by name on a company\'s Windows, and keeps what the program sets everywhere else', () => {
+  expect(setByTheClaudeProgram({ NEXGILE_OWN_SYSTEM: 'windows' }, 'win32')).toEqual(['NoDefaultCurrentDirectoryInExePath'])
+  // a person's own computer, a Mac of a company, a container
+  expect([setByTheClaudeProgram({}, 'win32'), setByTheClaudeProgram({ NEXGILE_OWN_SYSTEM: 'macos' }, 'darwin'), setByTheClaudeProgram({ NEXGILE_OWN_SYSTEM: 'windows' }, 'linux')]).toEqual([[], [], []])
 })
 
 describe('the sandbox that the cloud forces', () => {

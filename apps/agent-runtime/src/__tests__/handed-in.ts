@@ -30,10 +30,10 @@ export async function handIn(program: Program, name: string, bytes: Uint8Array, 
   return files.whenLookedAt(areaId, received.file, 5_000)
 }
 
-/** The release that they begin with, installed once: whoever asks while it is being installed waits for the same one. */
+/** The release that they begin with, installed once: whoever asks while it is being installed waits for the same one. Its name is no other package's: `letters` keeps values. */
 const active = new WeakMap<Program, Promise<void>>()
 async function activateLetters(program: Program): Promise<void> {
-  const releaseId = await installedRelease(program, { files: packageOf(workflow({ id: 'letters', more: '    letter: { type: string, format: file }\n' }), 'letters') })
+  const releaseId = await installedRelease(program, { files: packageOf(workflow({ id: 'letters', more: '    letter: { type: string, format: file }\n' }), 'handed-in-letters') })
   const result = await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
   if (result.kind === 'refused') throw new Error(result.message)
 }
@@ -75,6 +75,8 @@ export interface Writing {
   pdf?: boolean
   /** In another way than out of `content`. */
   source?: FileToWrite['order']['source']
+  /** Words of a model stand in it. */
+  words?: FileToWrite['words']
 }
 
 /** For an installation without the service for Office programs: no test needs such a program on its machine. */
@@ -92,12 +94,12 @@ export async function draftIn(program: Program, run: string, writing: Writing & 
   if (!('misfits' in written)) throw new Error('It fits.')
   return written
 }
-async function writeOrNot(program: Program, run: string, content: string, { area = 'finance', name = 'Letter', as = 'docx', agent, data = {}, template, pdf = false, source }: Writing) {
+async function writeOrNot(program: Program, run: string, content: string, { area = 'finance', name = 'Letter', as = 'docx', agent, data = {}, template, pdf = false, source, words }: Writing) {
   const { store, files, clock, settings } = program.runtime
   const caseId = (await store.inArea(area, (tx) => getRun(tx, run), 'test'))!.caseId
   const writer = new StoredWrittenFiles({ store, keys: settings.encryptionKeys, clock, files, isOn: () => true, office: null, printer: settings.office ? files.printer : PRINTS, countPages: (bytes) => files.shower.count(bytes, 'pdf'), given: new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: new StoredCaseFiles({ store, keys: settings.encryptionKeys }), rulesFor: async () => 'nothing' }) })
   const by = { scope: { areaId: area, runId: run, caseId, releaseDigest: 'none' }, by: agent === undefined ? { kind: 'workflow' as const, id: 'letters' } : { kind: 'agent' as const, id: agent }, step: 'write' }
-  const written = await writer.write(by, { name, as, template: template ?? null, order: { source: source ?? (as === 'xlsx' || as === 'csv' ? { way: 'rows', as, name: content } : { way: 'content', as, text: content, name } as FileToWrite['order']['source']), data, type: { kind: 'unknown' }, timeZone: 'Europe/Berlin' } })
+  const written = await writer.write(by, { name, as, template: template ?? null, ...(words && { words }), order: { source: source ?? (as === 'xlsx' || as === 'csv' ? { way: 'rows', as, name: content } : { way: 'content', as, text: content, name } as FileToWrite['order']['source']), data, type: { kind: 'unknown' }, timeZone: 'Europe/Berlin' } })
   if (written.kind === 'refused') {
     if (written.unfit) return written.unfit
     throw new Error(written.message)

@@ -16,6 +16,7 @@ import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { projectPeople } from '../approvals.ts'
 import { createSet } from '../question-sets/sets.ts'
 import { keepsSpeakerNames } from '../speaker-names.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { startCases } from './cases.ts'
 import type { MeetingsEnv } from './env.ts'
 import { pagesByIds } from './places.ts'
@@ -67,6 +68,7 @@ export async function answerQuestion(env: MeetingsEnv, asked: Asked, questionId:
       const chosen = body.answer === 'chosen' ? question.answers[body.choice] : undefined
       if (body.answer === 'chosen' && !chosen) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.choice', message: 'must be one of its answers' }] })
       const words = chosen ? chosen.answer : body.answer === 'other' ? await enforceText(tx, body.words, MEETING_LIMITS.answerChars) : null
+      refuseOverwriting({ answer: question.words }, { answer: words }, body.was)
       await deletePoints(tx, answers.map((c) => c.id))
       const state = words !== null ? 'answered' : body.answer === 'skip' ? 'skipped' : 'open'
       await updateQuestion(tx, question, { state, words, answeredBy: state === 'open' ? null : actor.userId, answeredAt: state === 'open' ? null : new Date(env.now()), setId: null })

@@ -150,5 +150,99 @@ const A_TIME = new RegExp(any(
   word(`(?:पिछल[ेीा]|बीते|इस) ${N}(?:दिन|दिनों|सप्ताह|हफ़्ते|हफ्ते|महीने|महीनों|तिमाही|साल|वर्ष|सालों)`),
   word('(?:العام|السنة|الشهر|الأسبوع|الربع) (?:الماضي|الماضية|السابق|السابقة|الحالي|الحالية)'), word(`آخر ${N}(?:يوم|يومًا|أيام|أسابيع|أشهر|شهر|شهرًا|سنوات)`), word('هذا (?:الأسبوع|الربع)'), word('أمس'),
 ), 'iu');
-/** The time that somebody names in a question: a year, "last quarter". Null: none that can be told from other words. */
-export const timeIn = (question: string): string | null => A_TIME.exec(plainDigits(question).replace(/\s+/g, ' '))?.[0] ?? null;
+/** The times that somebody names in a question, one after the other: years, "last quarter". */
+export const timesIn = (question: string): string[] => plainDigits(question).replace(/\s+/g, ' ').match(new RegExp(A_TIME, 'giu')) ?? [];
+/** "1 October to …", "October until …": the day behind it ends a span. "Au 31 décembre 2026" alone is that day. */
+function endsSpan(before: string): boolean {
+  const found = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])([\p{L}\p{M}\p{N}]+)\.?\s*(?:${UNTIL.source.slice(1)})$`, 'iu').exec(before);
+  return found !== null && (/^\d+(?:st|nd|rd|th|er)?$/iu.test(found[1]!) || MONTH_OF.has(found[1]!.toLowerCase()));
+}
+/** "31.12.2026" and "12/31/2026", when it is this day: with digits alone nobody knows which one is the month of any other. */
+function inDigits(text: string, today: string): { day: Day; rest: string } | null {
+  const [y, m, d] = today.split('-').map(Number) as [number, number, number];
+  const found = new RegExp(String.raw`^(?:0?${d}([./-])0?${m}\1|0?${m}/0?${d}/)${y}(?!\d)`, 'u').exec(text);
+  return found && { day: { y, m: m - 1, d, languages: null }, rest: text.slice(found[0].length) };
+}
+/** "How much is overdue on 31 December 2026?", asked on this day, is about now: the day as it was said. Null: the question names another time too, or none that is the day of today (`2026-12-31`). */
+export function saidAsToday(question: string, today: string): string | null {
+  const plain = plainDigits(question).replace(/\s+/g, ' ');
+  for (const { index } of plain.matchAll(/(?<![\p{L}\p{M}\p{N}.-])[\p{L}\p{N}]/gu)) {
+    const text = plain.slice(index);
+    const found = dayAt(text) ?? inDigits(text, today);
+    if (found === null || found.day.d === null || new Date(Date.UTC(found.day.y, found.day.m, found.day.d)).toISOString().slice(0, 10) !== today) continue;
+    const before = plain.slice(0, index);
+    return endsSpan(before) || timesIn(`${before} ${found.rest}`).length > 0 ? null : text.slice(0, text.length - found.rest.length);
+  }
+  return null;
+}
+/** The first one. Null: none that can be told from other words. */
+export const timeIn = (question: string): string | null => timesIn(question)[0] ?? null;
+
+// ── months by their names ───────────────────────────────────────────────────
+
+/** How people shorten them. What is a word of its own as well is left out: "may", "mag", "ago" and "set". */
+const SHORT: ReadonlyArray<readonly string[]> = [
+  ['jan', 'janv', 'ene', 'gen', 'jänner'], ['feb', 'febr', 'févr', 'fév', 'fev'], ['mar', 'mär', 'mrz', 'mrt'], ['apr', 'avr', 'abr'], [], ['jun', 'giu'], ['jul', 'juil', 'lug'], ['aug'], ['sep', 'sept'], ['oct', 'okt', 'ott'], ['nov'], ['dec', 'dez', 'déc', 'dic'],
+];
+/** Names that are words too: a month only behind "in" or before a year. */
+const ALSO_WORDS = new Set(['may', 'march', 'mars', 'marzo', 'mai', 'mei', 'mar', 'sept', 'gen', 'jan', 'set']);
+const BEFORE_MONTH = /(?:^|[\s(,])(?:in|of|since|until|till|by|from|to|and|during|for|through|im|seit|bis|ab|von|vom|und|en|de|du|depuis|et|au|desde|hasta|y|a|di|da|a|à|e|em|até|van|tot|sinds|this|last|next)\s+$/iu;
+/** "After February" and "before March" begin and end beside the month, and not in it. */
+const BESIDE_MONTH = /(?:^|[\s(,])(?:after|before|nach|vor|après|avant|después de|antes de|dopo|prima di|depois de|na|voor|nach dem|vor dem)\s+(?:the (?:end|beginning) of\s+)?$/iu;
+const YEAR_BEHIND = /^\.?,?\s*(?:de\s+|of\s+|['’]\d\d(?!\d)|(?:19|20)\d\d(?!\d))/iu;
+/** "3月" and "3월" are months, and "3か月" and "3개월" are how many. */
+const BY_NUMBER = /(?<!\d)(1[0-2]|0?[1-9])\s?[月월](?!\p{N})/gu;
+/** The months that somebody asks about, also shortened: 1 is January. */
+export function monthsIn(question: string): Array<{ said: string; month: number }> {
+  const text = plainDigits(question).replace(/\s+/g, ' ');
+  const named = [...text.matchAll(/(?<![\p{L}\p{M}\p{N}])[\p{L}\p{M}]{3,}(?![\p{L}\p{M}])/gu)].flatMap(({ 0: said, index }) => {
+    const word = said.toLowerCase();
+    const short = SHORT.findIndex((all) => all.includes(word));
+    const at = MONTH_OF.get(word)?.at ?? (short < 0 ? undefined : short);
+    const isOne = at !== undefined && !BESIDE_MONTH.test(text.slice(0, index)) && (!ALSO_WORDS.has(word) || BEFORE_MONTH.test(text.slice(0, index)) || YEAR_BEHIND.test(text.slice(index + said.length)));
+    return isOne ? [{ said, month: at + 1 }] : [];
+  });
+  return [...named, ...[...text.matchAll(BY_NUMBER)].map(([said, month]) => ({ said, month: Number(month) }))];
+}
+
+const ORDINALS: ReadonlyArray<readonly string[]> = [
+  ['first', 'erste[nsr]?', 'premier', 'primer', 'primo', 'primeiro', 'eerste'], ['second', 'zweite[nsr]?', 'deuxième', 'second', 'segundo', 'secondo', 'tweede'],
+  ['third', 'dritte[nsr]?', 'troisième', 'tercer', 'terzo', 'terceiro', 'derde'], ['fourth', 'vierte[nsr]?', 'quatrième', 'cuarto', 'quarto', 'vierde'],
+];
+const QUARTER = '(?:quarter|quartals?|trimestre|kwartaal)';
+const IN_WORDS = ORDINALS.map((words) => new RegExp(word(`(?:${words.join('|')}) ${QUARTER}`), 'iu'));
+const IN_FIGURES = /(?<![\p{L}\p{M}\p{N}])(?:q([1-4])(?![\p{L}\p{N}])|([1-4])(?:\.|st|nd|rd|th|er|e|ème|º|°)? ?(?:quarter|quartals?|trimestre|kwartaal)(?![\p{L}\p{M}])|第?([1-4一二三四])(?:四半期|季度)|([1-4])분기)/iu;
+/** The quarter that somebody asks about, such as "4. Quartal": 1 begins in January. Null: none, or more than one of them. */
+export function quarterIn(question: string): { said: string; quarter: number } | null {
+  const text = plainDigits(question).replace(/\s+/g, ' ');
+  const figures = IN_FIGURES.exec(text);
+  const all = [
+    ...(figures ? [{ said: figures[0], quarter: Number((figures[1] ?? figures[2] ?? figures[3] ?? figures[4])!.replace(/[一二三四]/, (sign) => String('一二三四'.indexOf(sign) + 1))) }] : []),
+    ...IN_WORDS.flatMap((words, at) => { const found = words.exec(text); return found ? [{ said: found[0], quarter: at + 1 }] : []; }),
+  ];
+  const isMore = figures !== null && IN_FIGURES.test(text.slice(figures.index + figures[0].length));
+  return all.length === 1 && !isMore ? all[0]! : null;
+}
+
+const anyOf = (...all: string[]): string => word(`(?:${all.join('|')})`);
+/**
+ * Words by which somebody judges, in the languages of the product and two more: whoever asks for the best customers, the large ones or the important ones has a picture of them, and no column says it. Not the
+ * largest: the number behind it says that. Not "how large is our share", "best sellers", the "bon de commande" and "grands comptes", the French name for key accounts.
+ */
+const JUDGED = new RegExp([
+  String.raw`(?<!\bhow\s)${anyOf('large', 'big', 'small')}`,
+  anyOf(String.raw`(?:best|worst)(?![ -]sell)`, 'good', 'bad', 'important', 'loyal', 'valuable'),
+  String.raw`(?<!\b(?:wie|am)\s)${anyOf('beste[nrs]?', 'gute[nrs]?', 'schlechte(?:ste)?[nrs]?', 'gro(?:ß|ss)e[nrs]?', 'kleine[nrs]?', 'wichtige[nrs]?', 'treue[nr]?')}`,
+  String.raw`(?<!\b(?:plus|moins|m[áa]s|menos|pi[ùu]|meno|mais)\s)${anyOf(String.raw`grande?s(?!\s+(?:comptes|cuentas|contas))`, 'gros(?:ses)?', 'petite?s', 'importante?s', 'mauvais(?:es)?', 'fid[èe]les', 'peque[ñn][oa]s', 'leales', 'fieles', 'grandi', 'piccol[ie]', 'importanti', 'fedeli', 'pequen[oa]s', 'fi[ée]is')}`,
+  anyOf(String.raw`meilleure?s?(?!\s+ventes?)`, 'mejor(?:es)?', 'buen[oa]s', 'miglior[ei]?', 'melhor(?:es)?', 'boas'),
+  '大口|小口|優良|良い|重要な|大きな|大客户|最好的?|优质|重要|최고의|우수한?|좋은|중요한',
+  String.raw`(?<!सबसे\s)${anyOf('बड़े', 'बड़ी', 'छोटे')}`,
+  anyOf(String.raw`(?:सबसे\s+)?अच्छे`, 'बेहतरीन', 'महत्वपूर्ण', '(?:ال)?كبار', 'الكبيرة', 'أفضل', 'المهم(?:ين|ة)', 'الجيد(?:ين|ة)', 'الصغار'),
+].map((one) => `(?:${one})`).join('|'), 'iu');
+/** "Our best customers by turnover": by what, the question says itself. */
+const BY_WHAT = new RegExp(`^.{0,40}?${anyOf('by', 'nach', 'par', 'por', 'per', 'selon', 'seg[úu]n', 'secondo', 'segundo', 'gemessen', 'measured')}`, 'iu');
+/** The word by which a question judges somebody or something, as it was said, such as "best" or "gros". Null: there is none, or the question says by what. */
+export function judgedIn(question: string): string | null {
+  const found = JUDGED.exec(question.normalize('NFC'));
+  return found === null || BY_WHAT.test(question.normalize('NFC').slice(found.index + found[0].length)) ? null : found[0];
+}

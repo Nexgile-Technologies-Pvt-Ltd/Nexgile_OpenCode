@@ -104,7 +104,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
 
   const hostWebhook = (host: WebhookHost) => ({
     authz: async () => 'allow' as const,
-    rateLimit: { key: 'global', limit: 300, windowSeconds: 1 } as const,
+    rateLimit: { key: 'global', limit: 300, windowSeconds: 1, eachAddress: 30 } as const,
     audit: { none: `the ${host.job} job publishes what it accepts; refusals are audited git.webhook.rejected by the handler` },
     async handle(ctx: RequestContext, { params, bodyStream }: Pick<RouteInput<Routes['webhooks.azure_devops']>, 'params' | 'bodyStream'>) {
       return webhookAnswer(
@@ -251,7 +251,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
     'webhooks.gitlab': {
       // Anyone may call it: the handler checks the signing token's signature or the secret token before reading the body.
       authz: async () => 'allow',
-      rateLimit: { key: 'global', limit: 300, windowSeconds: 1 },
+      rateLimit: { key: 'global', limit: 300, windowSeconds: 1, eachAddress: 30 },
       audit: { none: 'the gitlab.webhook job publishes what it accepts; refusals are audited git.webhook.rejected by the handler' },
       async handle(ctx, { params, bodyStream }) {
         // the route's limit cuts the stream off with 413 past 1 MiB, before anything is stored

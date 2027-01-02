@@ -128,7 +128,7 @@ export class GradingStore {
     } catch (error) {
       if (isOffline(error)) {
         // also when the page is gone: the next one sends it
-        const isStored = writeKept(userId, params.sampleId, answer, storage)
+        const isStored = writeKept(userId, params.sampleId, { ...answer, orgId: params.orgId }, storage)
         this.set({ kept: answer, isStored, status: 'kept' })
         return
       }

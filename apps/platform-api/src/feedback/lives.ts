@@ -49,6 +49,15 @@ export async function livesOf(tx: OrgTx, themeId: string, limit = 1): Promise<Li
     order by l.made_at desc, l.id desc limit ${limit}`
 }
 
+/**
+ * From when a report says that it is there again. A person names a day, and where they are it may have begun hours before it does in UTC: what is
+ * written in those hours counts as well.
+ */
+export function countsFrom(life: Pick<LifeRow, 'liveAt' | 'madeAt' | 'source'>): number {
+  const at = new Date(life.liveAt).getTime()
+  return life.source === 'person' ? Math.min(at, new Date(life.madeAt).getTime()) : at
+}
+
 /** The theme's life that counts now; null when it is not live. */
 export async function currentLife(tx: OrgTx, themeId: string): Promise<LifeRow | null> {
   const [newest] = await livesOf(tx, themeId)
@@ -59,7 +68,7 @@ export async function currentLife(tx: OrgTx, themeId: string): Promise<LifeRow |
 export async function liveMark(tx: OrgTx, themeId: string): Promise<VerdictLiveMark | null> {
   const [newest] = await livesOf(tx, themeId)
   if (!newest || newest.source !== 'person' || (newest.ended !== null && newest.ended !== 'came_back')) return null
-  return { at: new Date(newest.liveAt).getTime(), version: newest.version, saidAt: new Date(newest.madeAt).getTime() }
+  return { at: countsFrom(newest), version: newest.version, saidAt: new Date(newest.madeAt).getTime() }
 }
 
 /** Of the themes of a list, since when each one is live, or that it came back; without an entry it is neither. */

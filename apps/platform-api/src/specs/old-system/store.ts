@@ -6,6 +6,7 @@ import type { OrgTx, Tx } from '@nexgile/db'
 import type { OldSystemAutoError, OldSystemNumbers, RecoveryRunKind } from '@nexgile/platform-client'
 import { HOLDS } from '../rule-certainty.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface SystemRow {
   id: string
@@ -40,7 +41,7 @@ const SYSTEM = (tx: OrgTx) => tx.fragment`
 /** By name. */
 export async function listSystems(tx: OrgTx, projectId: string): Promise<SystemRow[]> {
   return tx.named('specs.old_system.list')<SystemRow>`
-    select ${SYSTEM(tx)} from old_systems where org_id = ${tx.orgId} and project_id = ${projectId} order by lower(name), created_at, id`
+    select ${SYSTEM(tx)} from old_systems where org_id = ${tx.orgId} and project_id = ${projectId} order by ${nameOrder(tx, tx.fragment`name`)}, created_at, id`
 }
 
 /** A system by its id; `projectId` absent: of any project (a job). */
@@ -104,7 +105,7 @@ export interface SystemRepository {
 export async function repositoriesOf(tx: OrgTx, systemId: string): Promise<SystemRepository[]> {
   return tx.named('specs.old_system.repositories')<SystemRepository>`
     select c.id, r.full_name as "fullName" from old_system_repositories x join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-    where x.org_id = ${tx.orgId} and x.system_id = ${systemId} order by lower(r.full_name), c.id`
+    where x.org_id = ${tx.orgId} and x.system_id = ${systemId} order by ${nameOrder(tx, tx.fragment`r.full_name`)}, c.id`
 }
 
 /** Connected repositories in no system, without the project's forks: those are described by the documents of what they were made from (RPO-15). */
@@ -114,7 +115,7 @@ export async function freeRepositories(tx: OrgTx, projectId: string): Promise<Sy
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null
       and not exists (select 1 from old_system_repositories x where x.org_id = c.org_id and x.repository_id = c.id)
       and not exists (select 1 from project_forks f where f.org_id = c.org_id and f.repository_id = c.id)
-    order by lower(r.full_name), c.id`
+    order by ${nameOrder(tx, tx.fragment`r.full_name`)}, c.id`
 }
 
 /** WHL-6: the old system that a connected repository of the project is one of. */

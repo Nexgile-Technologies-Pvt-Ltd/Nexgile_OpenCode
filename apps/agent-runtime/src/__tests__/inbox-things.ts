@@ -69,9 +69,9 @@ export const ADDRESS_FORM: JsonObject = {
   required: ['address'],
 }
 
-export async function askQuestion(program: Program, { run, area = 'finance', role = 'approver', standIn = null, hours = 48, ...more }: { run?: string; area?: string; role?: string; standIn?: string | null; hours?: number } & Partial<Omit<QuestionRequest, 'scope' | 'people'>> = {}): Promise<string> {
+export async function askQuestion(program: Program, { run, area = 'finance', role = 'approver', standIn = null, hours = 48, ours, ...more }: { run?: string; area?: string; role?: string; standIn?: string | null; hours?: number; ours?: true } & Partial<Omit<QuestionRequest, 'scope' | 'people'>> = {}): Promise<string> {
   const scope = await scopeOf(program, run ?? (await openRun(program, { area })), area)
-  const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR) }
+  const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR), ...(ours && { ours }) }
   return (await program.runtime.questions.ask({ scope, requestKey: 'ask', title: 'Which address is right?', text: 'The letter of the customer has another address than the master data.', form: ADDRESS_FORM, people, ...more })).questionId
 }
 

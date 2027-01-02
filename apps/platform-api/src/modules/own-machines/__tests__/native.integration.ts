@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { compile, OUT } from '../../../../../own-machine/scripts/build.ts'
+import { NODE_VERSION } from '../../../../../own-machine/scripts/runner-package.ts'
 import { newReleaseKey, release } from '../../../../../own-machine/scripts/release.ts'
 import { ACCOUNT } from '../../../../../own-machine/src/native/account.ts'
 import { INSTALLED, logOf } from '../../../../../own-machine/src/native/service.ts'
@@ -22,6 +23,8 @@ import { shortFolder, wordsOfRunners } from '../../../../../own-machine/test/fol
 import type { RpcConn } from '../../../../../cloud-runner/src/__tests__/helpers/rpc-client.ts'
 import type { Machine } from '@nexgile/platform-client'
 import { removeFolder } from '@nexgile/shared/utils/remove-folder'
+import { egressHostsOf, registerRunnerEgressHosts } from '../../runners/env.ts'
+import { MACHINE_PLATFORM_URL } from '../wire/messages.ts'
 import { machinesWorld, until, type MachinesWorld } from './machines-world.ts'
 import { pageOf } from './page-of-a-person.ts'
 import { ARCHITECTURE, notThisMachine } from './real-program.ts'
@@ -60,6 +63,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
   let served = ''
   let machineId = ''
   let tick: ReturnType<typeof setInterval> | undefined
+  let forgetHosts: (() => void) | undefined
   const A = () => m.ctx.orgA.id
   const admin = () => m.ctx.members.A.admin
   const { at } = { at: (path: string) => `/api/v1/orgs/${A()}${path}` }
@@ -102,6 +106,8 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     copyFileSync(join(OUT, PROGRAM), program)
     await release({ dir: served, version: VERSION, privateKey, images: {} })
     m = await machinesWorld('native', { hasPages: true, runners: { startTimeoutSeconds: 300, stopGraceSeconds: 10, maxRunning: 100, maxRunningRunners: 100, maxWorkspaces: 100 } })
+    // as main.ts does: a command of a workspace reaches the platform
+    forgetHosts = registerRunnerEgressHosts('interactive', () => egressHostsOf(m.w.config.specsAgent.mcpUrl))
     m.w.clock.now = Date.now()
     tick = setInterval(() => void (m.w.clock.now = Date.now()), 50)
     Object.assign((m.copies[0]!.machines.releases as unknown as { o: { dir: string | null } }).o, { dir: served })
@@ -111,6 +117,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
 
   afterAll(async () => {
     clearInterval(tick)
+    forgetHosts?.()
     if (program && existsSync(FOLDER)) console.log((await nexgile('remove', '--yes')).text)
     rmSync(dirname(SETTINGS), { recursive: true, force: true })
     await m?.close()
@@ -165,7 +172,12 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
       return now.state === state
     })
     async function openPage(): Promise<void> {
-      ;({ page, session } = await pageOf(m, admin(), id, join(disk, 'workspace')))
+      try {
+        ;({ page, session } = await pageOf(m, admin(), id, join(disk, 'workspace')))
+      } catch (err) {
+        console.log(said())
+        throw err
+      }
     }
     /** What a command says in the terminal of a person, run by the Bash that the agent's commands have. */
     async function bash(script: string, ms = 60_000): Promise<string> {
@@ -194,13 +206,25 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     }, 320_000)
 
     test('runs as an account of its own, in the folder of its disk', async () => {
-      const who = await bash('whoami; pwd; echo "$HOME"; git --version; node --version; gh --version | head -1')
+      const who = await bash('whoami; pwd; echo "$HOME"; git --version; node --version; gh --version | head -1; command -v gh')
       console.log(`[native] ${who}`)
       expect(who.split('\n')[0]).toEndWith(ACCOUNT[SYSTEM])
       expect(who).toMatch(/^git version /m)
-      expect(who).toMatch(/^v22\./m)
-      expect(who).toEndWith('exit 0')
+      // the programs of the workspace, where the computer has its own of the same name; `gh` is ours, which signs in
+      expect(who).toMatch(new RegExp(`^v${RegExp.escape(NODE_VERSION)}$`, 'm'))
+      expect(who).toMatch(/\/helpers\/gh\nexit 0$/)
       expect((await ofTheAccount()).length).toBeGreaterThan(0)
+    })
+
+    test.skipIf(isWindows)("the Mac's own programs work in a workspace without a word about what is closed there, also in the shell of the agent's commands", async () => {
+      const tried = await bash('git --version; make --version | head -1; python3 --version; nohup echo goes on')
+      const shells = await Promise.all(['zsh', 'bash'].map((shell) => bash(`/bin/${shell} -lc 'command -v gh node nohup' | tr '\\n' ' '`)))
+      console.log(`[native] programs of the Mac: ${[tried, ...shells].join('\n')}`)
+      // what each way says by itself, for whoever reads this after it came back
+      console.log(`[native] ${await bash('for with in A=1 xcrun_nocache=1 xcrun_log=1; do echo "- $with"; env -u xcrun_nocache "$with" /usr/bin/git --version 2>&1 | head -5; done; echo "- nohup"; /usr/bin/nohup echo goes on; xcode-select -p; cat /etc/paths.d/*')}`)
+      for (const words of shells) expect(words).toMatch(/^\S+\/helpers\/gh \S+\/bin\/node \S+\/helpers\/nohup/)
+      expect(tried).not.toMatch(/xcrun|cache file|not permitted/i)
+      expect(tried).toEndWith('goes on\nexit 0')
     })
 
     test('cannot read the files of the person whose computer it is, what this program keeps, or change the system', async () => {
@@ -209,7 +233,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
       const secret = join(person, 'nexgile-secret.txt')
       writeFileSync(secret, 'the secret of a person')
       try {
-        const kept = [secret, join(FOLDER, 'machine.json'), join(FOLDER, 'tls', 'runners-ca.key'), SETTINGS, ...readdirSync(foldersIn(FOLDER).runners).map((name) => join(foldersIn(FOLDER).runners, name, 'start.json'))]
+        const kept = [secret, join(FOLDER, 'machine.json'), join(FOLDER, 'tls', 'runners-ca.key'), SETTINGS, logOf(SYSTEM, FOLDER), ...readdirSync(foldersIn(FOLDER).runners).map((name) => join(foldersIn(FOLDER).runners, name, 'start.json'))]
         console.log(`[native] the home folder is ${statSync(person).mode.toString(8)}`)
         for (const path of kept.slice(1)) expect([path, existsSync(path)]).toEqual([path, true])
         const tried = await bash(kept.map((path) => `cat ${inShell(path)} && echo "READ ${inShell(path)}"`).join('\n'))
@@ -243,6 +267,11 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
       expect((await fetch('https://api.github.com/')).status).toBeLessThan(500)
     })
 
+    test('reaches the platform by the name that its addresses have, as a container does, and there only what is for a runner', async () => {
+      const ask = (path: string) => `curl -s -o /dev/null -m 15 -w '%{http_code}\\n' ${MACHINE_PLATFORM_URL}${path} || echo "no way ($?)"`
+      expect((await bash([ask('/internal/v1/jwks.json'), ask('/metrics'), ask('/internal/v1/admin/flags')].join('\n'))).split('\n')).toEqual(['200', '404', '404', 'exit 0'])
+    })
+
     test('goes on while the program is killed and comes back, and is reached again', async () => {
       await bash('echo before > kept.txt')
       const keepers = readdirSync(foldersIn(FOLDER).runners).map((name) => (JSON.parse(readFileSync(join(foldersIn(FOLDER).runners, name, 'keeper.json'), 'utf8')) as { pid: number }).pid)
@@ -271,8 +300,9 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     }, 540_000)
 
     test('leaves no program behind when it stops, also none that left its terminal; its files are there when it starts again', async () => {
-      await bash(isWindows ? 'powershell.exe -NoProfile -Command "Start-Process -WindowStyle Hidden ping.exe \'-n 3000 127.0.0.1\'"' : "nohup sh -c 'trap : HUP TERM; while :; do sleep 1; done' > /dev/null 2>&1 &\n(cd / && nohup sleep 3000 > /dev/null 2>&1 &)")
-      expect((await ofTheAccount()).filter((l) => /ping|sleep/.test(l)).length).toBeGreaterThan(0)
+      const began = await bash(isWindows ? 'powershell.exe -NoProfile -Command "Start-Process -WindowStyle Hidden ping.exe \'-n 3000 127.0.0.1\'"' : "nohup sh -c 'trap : HUP TERM; while :; do sleep 1; done' > one.log 2>&1 &\n(cd / && nohup sleep 3000 > /dev/null 2>&1 &)\nsleep 1; cat one.log")
+      const programs = (await ofTheAccount()).filter((l) => /ping|sleep 3000|while :/.test(l))
+      expect([programs.length >= (isWindows ? 1 : 2), began]).toEqual([true, 'exit 0'])
       await page.close().catch(() => {})
       await act('stop')
       await becomes('stopped')

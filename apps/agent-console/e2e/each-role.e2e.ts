@@ -73,7 +73,8 @@ async function withOneRole(bench: Bench, context: BrowserContext, role: Role, as
   const people: Array<{ id: string; roles: Roles }> = []
   const own = ROLES as readonly string[]
   const become = async (isAlone: boolean): Promise<void> => {
-    for (const { id, roles } of people) for (const [area, its] of Object.entries(roles)) if (its.length > 0) await bench.tell('onlyRoles', { area, person: id, roles: isAlone ? [role, ...its.filter((one) => !own.includes(one))] : its })
+    const of = people.flatMap(({ id, roles }) => Object.entries(roles).filter(([, its]) => its.length > 0).map(([area, its]) => ({ area, person: id, roles: isAlone ? [role, ...its.filter((one) => !own.includes(one))] : its })))
+    await bench.tell('onlyRoles', { of })
   }
   const makers = Object.create(bench) as Bench
   makers.signInAs = async (of, name, roles, more) => {

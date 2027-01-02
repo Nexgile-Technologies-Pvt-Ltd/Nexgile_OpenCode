@@ -85,7 +85,7 @@ A picture with the name of one that is there already is its next version, as wit
 
 A picture that cannot be marked, because it is damaged or of a kind that no browser shows, is not kept. The agent hears that there is none.
 
-A mark in a file can be taken out by whoever wants to, for example with a photo of the screen. It helps people who are honest.
+A mark in a file can be taken out by whoever wants to, for example with a photo of the screen. It helps people who are honest. The same mark stands in files and emails with words of an agent, and the page **Files** says of a picture that somebody has whether one of your agents had it made: [A program can see that an agent wrote it](written-by-ai.md).
 
 ## Nobody real
 

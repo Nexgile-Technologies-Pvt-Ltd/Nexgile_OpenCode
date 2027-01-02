@@ -1,7 +1,8 @@
 /**
  * What one Runtime costs that has many areas (docs/agents/sizing.md): the real program with one area and with many of them, each with every new part on and a
  * signed release of its own, one installation after the other. How long a start takes, what the program and its database do in a quiet time, how quick an
- * administrator of all areas gets a page, and how long a case takes alone, and when every area begins one at the same moment.
+ * administrator of all areas gets a page, how long a case takes alone, and when every area begins one at the same moment, and after how long a second copy
+ * of the program says a changed setting of the last area, and new rules of the organisation.
  *
  *     AGENTS_LOAD_DATABASE_URL=postgres://<administrator>@127.0.0.1:5432/postgres bun infra/load/agents/many-areas.ts [--areas=1,30,300] [--minutes=10] [--rest=2] [--parts=all|none] [--out=<file>.json]
  *
@@ -41,26 +42,74 @@ const withAreas = (count: number) => (settings: string): string => {
     .concat(own, ...more.map((id) => own.replace(`  ${AREA}:\n    name: Finance\n`, `  ${id}:\n    name: Department ${id.slice(5)}\n`)))
 }
 
-/** Each area with one of these keys begins one case at the same moment. Seconds from the start of each to its end, in the order of the areas. */
-async function caseInEach(installation: Installation, { address }: { address: string }, keys: ReadonlyMap<string, string>, name: string): Promise<number[]> {
+/**
+ * Each area with one of these keys begins one case at the same moment. Whoever is sent away comes again as it was told, with the same key of the request, as
+ * our own libraries do. Seconds from the first request of each to the end of its case, in the order of the areas, and how many were sent away.
+ */
+async function caseInEach(installation: Installation, { address }: { address: string }, keys: ReadonlyMap<string, string>, name: string): Promise<{ seconds: number[]; sentAway: number }> {
+  const from = Date.now()
+  const sentAway = new Set<string>()
   const runs = await Promise.all([...keys].map(async ([area, key], at) => {
     // none of them is so dear that a person has to say yes
     const invoiceId = `inv-${name}${at}1`
-    const answer = await fetch(`${address}/api/v1/areas/${area}/workflows/refund/runs`, {
-      method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ input: { invoiceId, letter: letterOf(invoiceId) } }),
-    })
-    if (answer.status !== 201) throw new Error(`A case in ${area} was answered with ${answer.status}: ${await answer.text()}`)
-    return ((await answer.json()) as { runId: string }).runId
+    for (const until = from + 10 * 60_000; ; ) {
+      const answer = await fetch(`${address}/api/v1/areas/${area}/workflows/refund/runs`, {
+        method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'idempotency-key': invoiceId }, body: JSON.stringify({ input: { invoiceId, letter: letterOf(invoiceId) } }),
+      })
+      if (answer.status === 201 || answer.status === 200) return ((await answer.json()) as { runId: string }).runId
+      const again = Number(answer.headers.get('retry-after'))
+      if (answer.status !== 503 || !again || Date.now() > until) throw new Error(`A case in ${area} was answered with ${answer.status}: ${await answer.text()}`)
+      sentAway.add(area)
+      await Bun.sleep(again * 1_000)
+    }
   }))
   for (const until = Date.now() + 10 * 60_000; ; await Bun.sleep(200)) {
     const rows = await installation.owner<Array<{ id: string; seconds: number | null; state: string }>>`
-      select id, extract(epoch from ended_at - created_at)::float8 as seconds, state from runs where id in (select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))`
+      select id, extract(epoch from ended_at)::float8 - ${from / 1_000} as seconds, state from runs where id in (select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))`
     const wrong = rows.find(({ state }) => state === 'failed')
     if (wrong) throw new Error(`The run ${wrong.id} failed`)
     const took = new Map(rows.map(({ id, seconds }) => [id, seconds]))
-    if (runs.every((id) => typeof took.get(id) === 'number')) return runs.map((id) => took.get(id)!)
+    if (runs.every((id) => typeof took.get(id) === 'number')) return { seconds: runs.map((id) => took.get(id)!), sentAway: sentAway.size }
     if (Date.now() > until) throw new Error(`${runs.filter((id) => typeof took.get(id) !== 'number').length} of ${runs.length} cases have not ended after 10 minutes`)
   }
+}
+
+/**
+ * Somebody changes a setting of the last area, and after that the rules of the whole organisation, at one copy of the program. Seconds until the other copy
+ * says so, which hears of it from the database alone. What works in the background there looks for itself every two seconds.
+ */
+async function changes(installation: Installation, last: string): Promise<{ setting: number[]; rules: number[] }> {
+  const second = await installation.addProgram()
+  const first = installation.programs[0]!
+  const headers = installation.headersOf('operator')
+  const send = async (method: string, path: string, body: unknown): Promise<void> => {
+    const isFile = body instanceof Uint8Array
+    const answer = await fetch(`${first.address}/api/v1/areas/${last}${path}`, {
+      method, headers: { ...headers, 'content-type': isFile ? 'application/vnd.nexgile.organization-rules+json' : 'application/json' }, body: isFile ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body),
+    })
+    if (!answer.ok) throw new Error(`${path} was answered with ${answer.status}: ${await answer.text()}`)
+  }
+  interface Content { own: unknown[]; organization: { number: number } | null }
+  const secondsUntil = async (change: () => Promise<void>, holds: (content: Content) => boolean): Promise<number> => {
+    const from = performance.now()
+    await change()
+    for (; ; await Bun.sleep(10)) {
+      const { content } = (await (await fetch(`${second.address}/api/v1/areas/${last}`, { headers })).json()) as { content: Content }
+      if (holds(content)) return (performance.now() - from) / 1_000
+      if (performance.now() - from > 60_000) throw new Error('The other program does not know of a change after a minute')
+    }
+  }
+  // each change is stricter than the one before, so nobody else has to say yes
+  const words = (count: number) => Array.from({ length: count }, (_, at) => ({ name: `Project ${at + 1}`, words: [`made-up-${at + 1}`], then: 'refuse' as const }))
+  const [setting, rules]: [number[], number[]] = [[], []]
+  for (let number = 1; number <= 10; number++) {
+    setting.push(await secondsUntil(() => send('PUT', '/settings/content', { value: { own: words(number) }, replaces: number === 1 ? null : number - 1, reason: 'The load test.' }), ({ own }) => own.length === number))
+  }
+  for (let number = 1; number <= 5; number++) {
+    const file = await installation.rules(number, { content: { own: words(number) } })
+    rules.push(await secondsUntil(() => send('POST', '/organization-rules/versions', file), ({ organization }) => organization?.number === number))
+  }
+  return { setting, rules }
 }
 
 /** The memory that is this program's own part, in MiB, and how long a processor worked for it. */
@@ -133,12 +182,16 @@ for (const count of COUNTS) {
     const keys = new Map<string, string>()
     for (const id of ids) keys.set(id, await installation.keyFor(id, 'each'))
     const alone: number[] = []
-    for (let at = 0; at < 5; at++) alone.push(...(await caseInEach(installation, program, new Map([...keys].slice(0, 1)), `alone-${at}-`)))
-    const together = await caseInEach(installation, program, keys, 'together-')
-    const cases = { aloneSeconds: round(middle(alone), 2), together: { middle: round(middle(together), 2), p95: round(p95(together), 2), longest: round(Math.max(...together), 2), lastArea: round(together.at(-1)!, 2) } }
-    log(`${count} areas: a case alone ${cases.aloneSeconds} s; one in each at the same moment: ${cases.together.middle} s in the middle, ${cases.together.longest} s the longest, ${cases.together.lastArea} s in the last area`)
+    for (let at = 0; at < 5; at++) alone.push(...(await caseInEach(installation, program, new Map([...keys].slice(0, 1)), `alone-${at}-`)).seconds)
+    const { seconds: together, sentAway } = await caseInEach(installation, program, keys, 'together-')
+    const cases = { aloneSeconds: round(middle(alone), 2), together: { middle: round(middle(together), 2), p95: round(p95(together), 2), longest: round(Math.max(...together), 2), lastArea: round(together.at(-1)!, 2), sentAway } }
+    log(`${count} areas: a case alone ${cases.aloneSeconds} s; one in each at the same moment: ${cases.together.middle} s in the middle, ${cases.together.longest} s the longest, ${cases.together.lastArea} s in the last area, ${sentAway} of them were sent away and came again`)
 
-    results.push({ areas: count, start: { emptySeconds: round(emptySeconds, 2), fullSeconds: round(fullSeconds, 2) }, quiet, asks, cases })
+    const held = await changes(installation, last)
+    const changed = { setting: { middle: round(middle(held.setting), 2), longest: round(Math.max(...held.setting), 2) }, rules: { middle: round(middle(held.rules), 2), longest: round(Math.max(...held.rules), 2) } }
+    log(`${count} areas: a second program says a changed setting after ${changed.setting.middle} s, ${changed.setting.longest} s at the most; new rules of the organisation after ${changed.rules.middle} s, ${changed.rules.longest} s at the most`)
+
+    results.push({ areas: count, start: { emptySeconds: round(emptySeconds, 2), fullSeconds: round(fullSeconds, 2) }, quiet, asks, cases, changed })
   } finally {
     await installation.close()
   }

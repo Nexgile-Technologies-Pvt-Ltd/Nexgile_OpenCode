@@ -9,14 +9,16 @@
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { aloneBecause, canonicalText, keepsOf, meaningText, reviewRank, riskOf, textDigest, type Approved, type EntryContent, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
 import {
-  COMPANY_MAP_STATES, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapItem, type CompanyMapKey, type CompanyMapKind, type CompanyMapState, type CompanyMapVersionMark, type StudioMapAlone, type StudioMapRisk,
+  COMPANY_MAP_OWNER_GONE as GONE, COMPANY_MAP_STATES, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapItem, type CompanyMapKey, type CompanyMapKind, type CompanyMapState, type CompanyMapVersionMark, type StudioMapAlone, type StudioMapRisk,
 } from '@nexgile/platform-client'
 import { textList } from '../studio/lists.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { person } from '../studio/projects/store.ts'
-import { closedNames, closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
+import { folded, foldedIn, holdsWords } from '../text-search/looked-for.ts'
+import { closedAmong, closedNames, closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, closureOf, isGroup, keyOfName, leansOn, nameOf, namesIn, ownNeeds, partsBehind, sourceNames, tablesBehind, type Node } from './needs.ts'
 import { notePapers } from './papers/store.ts'
+import { memberName } from './people.ts'
 import { newVersion } from './quality/gate-store.ts'
 
 /** An entry as `@nexgile/agent-ontology/entry` has it, with the kinds that go across sources. */
@@ -595,8 +597,9 @@ export async function readText(tx: OrgTx, { kind, id }: CompanyMapKey, open?: Op
  * The same for several, or for all. `today`: only those that count on this day. `version`: what counted in this version of the map, so that what belongs to one number is read, also while
  * somebody approves. `stillCounts`: of an earlier version only what may still give numbers today. A newer version that waits is not in force, and what it stops is stopped all the same: an entry that
  * was outdated since then, and one that somebody took out by itself. `sources`: only those that rest on one of them, by themselves or through an entry that they name. `state`: only these.
+ * `onlyYears`: of the words only those that say when the business year of the company begins: no other word changes a query, and a company has hundreds.
  */
-export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kinds = null, sources = null, today, version, stillCounts = false, state = null }: { keys?: readonly CompanyMapKey[] | null; kinds?: readonly CompanyMapKind[] | null; sources?: readonly string[] | null; today?: string; version?: number; stillCounts?: boolean; state?: TextRow['state'] | null } = {}): Promise<TextRow[]> {
+export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kinds = null, sources = null, today, version, stillCounts = false, state = null, onlyYears = false }: { keys?: readonly CompanyMapKey[] | null; kinds?: readonly CompanyMapKind[] | null; sources?: readonly string[] | null; today?: string; version?: number; stillCounts?: boolean; state?: TextRow['state'] | null; onlyYears?: boolean } = {}): Promise<TextRow[]> {
   if (keys?.length === 0) return []
   const rows = await tx.named('company_map.texts')<TextDbRow>`
     select ${textsWith(tx)} where t.org_id = ${tx.orgId} and ${isVisible(tx, open, 'texts', tx.fragment`t.needs`)}
@@ -604,7 +607,7 @@ export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kin
       and ${stillCounts && version !== undefined ? isNotStopped(tx, version) : tx.fragment`true`}
       and ${keys === null ? tx.fragment`true` : amongKeys(tx, keys, tx.fragment`t`)} and ${kinds === null ? tx.fragment`true` : tx.fragment`t.kind = any(${textList(tx, kinds)})`}
       and ${sources === null ? tx.fragment`true` : tx.fragment`exists (select 1 from unnest(t.needs) condition where string_to_array(condition, '|') && ${textList(tx, sources)})`}
-      and ${state === null ? tx.fragment`true` : tx.fragment`t.state = ${state}`}
+      and ${state === null ? tx.fragment`true` : tx.fragment`t.state = ${state}`} and ${onlyYears ? tx.fragment`(t.kind <> 'word' or t.content->'business_year' is not null)` : tx.fragment`true`}
       and ${today === undefined ? tx.fragment`true` : tx.fragment`t.state = 'approved' and coalesce(t.valid_from <= ${today}::date, true) and coalesce(t.valid_until >= ${today}::date, true)`}
     order by t.kind, t.entry_id`
   return rows.map(fromText)
@@ -738,50 +741,55 @@ interface ItemRow {
   updatedAt: Date
 }
 
-const ofText = (tx: OrgTx) => tx.fragment`t.kind, t.entry_id, t.title, t.state, t.risk, t.rank, t.alone, t.owner, t.sources, t.area, t.state = 'approved' as counts, false as leaving, false as proposed, t.revision, t.digest, t.updated_at, t.words
-  from company_map_texts t where t.org_id = ${tx.orgId} and t.to_version is null`
+/** What a list takes of an entry as it is written now, and of a text that counts. `found`: whether it has what somebody looks for. Its words stay where they are, for they are most of a row. */
+const ofEntry = (tx: OrgTx, found: SqlFragment) => tx.fragment`e.kind, e.entry_id, e.title, e.state, e.risk, e.rank, e.alone, e.owner, e.sources, e.area, e.counts, e.leaving, e.revision, e.digest, e.updated_at, ${found} as found`
+const ofText = (tx: OrgTx, found: SqlFragment) => tx.fragment`e.kind, e.entry_id, e.title, e.state, e.risk, e.rank, e.alone, e.owner, e.sources, e.area, e.state = 'approved' as counts, false as leaving, e.revision, e.digest, e.updated_at, ${found} as found`
+/** The same columns, of what was read before. */
+const asRead = (tx: OrgTx) => tx.fragment`e.kind, e.entry_id, e.title, e.state, e.risk, e.rank, e.alone, e.owner, e.sources, e.area, e.counts, e.leaving, e.revision, e.digest, e.updated_at, e.found`
 
 /**
  * The rows that this person sees: entries as they are written now for whoever writes or approves, and the texts that count for everybody else. Of an entry whose draft rests on a
- * source that somebody may not ask they see the text that counts, as everybody does. `first` stands before the other parts of the statement.
+ * source that somebody may not ask they see the text that counts, as everybody does. `first` stands before the other parts of the statement. A map has up to 20,000 entries, and each table is read
+ * once: what is closed for this person is looked up in the rows that were read.
  */
-function seen(tx: OrgTx, viewer: Viewer, open: OpenSources): { first: SqlFragment; rows: SqlFragment } {
-  const texts = tx.fragment`select ${ofText(tx)}`
-  const entries = tx.fragment`select w.kind, w.entry_id, w.title, w.state, w.risk, w.rank, w.alone, w.owner, w.sources, w.area, w.counts, w.leaving, ${isProposed(tx, open, tx.fragment`w`)} as proposed, w.revision, w.digest, w.updated_at, w.words from company_map_entries w where w.org_id = ${tx.orgId}`
-  if (open.all) return { first: tx.fragment``, rows: seesDrafts(viewer) ? tx.fragment`(${entries})` : tx.fragment`(${texts})` }
-  if (!seesDrafts(viewer)) return { first: tx.fragment`closed as materialized (select ${closedNeeds(tx, open, 'texts')} as texts),`, rows: tx.fragment`(${texts} and not (t.needs && (select closed.texts from closed)))` }
+function seen(tx: OrgTx, viewer: Viewer, open: OpenSources, found: SqlFragment): { first: SqlFragment; rows: SqlFragment } {
+  const proposed = isProposed(tx, open, tx.fragment`e`)
+  const entries = tx.fragment`from company_map_entries e where e.org_id = ${tx.orgId}`
+  const texts = tx.fragment`from company_map_texts e where e.org_id = ${tx.orgId} and e.to_version is null`
+  if (open.all) return { first: tx.fragment``, rows: seesDrafts(viewer) ? tx.fragment`(select ${ofEntry(tx, found)}, ${proposed} as proposed ${entries})` : tx.fragment`(select ${ofText(tx, found)}, false as proposed ${texts})` }
+  const openTexts = tx.fragment`select ${asRead(tx)}, false as proposed from of_texts e where not (e.needs && (select needs from closed_texts))`
+  const readTexts = (only: SqlFragment) => tx.fragment`of_texts as materialized (select ${ofText(tx, found)}, e.needs ${texts} ${only}), closed_texts as materialized (select ${closedAmong(tx, open, tx.fragment`of_texts`)} as needs),`
+  if (!seesDrafts(viewer)) return { first: readTexts(tx.fragment``), rows: tx.fragment`(${openTexts})` }
   return {
-    first: tx.fragment`closed as materialized (select ${closedNeeds(tx, open, 'texts')} as texts, ${closedNeeds(tx, open, 'entries')} as entries),`,
-    rows: tx.fragment`(${entries} and not (w.needs && (select closed.entries from closed))
-      union all ${texts} and not (t.needs && (select closed.texts from closed)) and (t.kind, t.entry_id) in (
-        select w.kind, w.entry_id from company_map_entries w where w.org_id = ${tx.orgId} and w.needs && (select closed.entries from closed)))`,
+    first: tx.fragment`of_entries as materialized (select ${ofEntry(tx, found)}, e.beside, e.needs ${entries}), closed_entries as materialized (select ${closedAmong(tx, open, tx.fragment`of_entries`)} as needs),
+      ${readTexts(tx.fragment`and (e.kind, e.entry_id) in (select w.kind, w.entry_id from of_entries w where w.needs && (select needs from closed_entries))`)}`,
+    rows: tx.fragment`(select ${asRead(tx)}, ${proposed} as proposed from of_entries e where not (e.needs && (select needs from closed_entries)) union all ${openTexts})`,
   }
 }
-
-const patternsOf = (search: string): string[] => [...new Set(plainWords(search).trim().split(' ').filter((word) => word !== ''))].slice(0, 20).map((word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`)
 /** Every word of the search stands somewhere in the words of the entry. Of one with a sentence out of a document that this person may not open only the name is looked at, or a search would tell them the sentence. */
 const searched = (tx: OrgTx, open: OpenSources, search: string): SqlFragment => {
-  const patterns = patternsOf(search)
-  if (patterns.length === 0) return tx.fragment`true`
   const words = open.closed.size === 0 ? tx.fragment`e.words` : tx.fragment`case when e.sources && ${closedNames(tx, open)} then lower(e.title) else e.words end`
-  return tx.fragment`${words} like all(${textList(tx, patterns)})`
+  return holdsWords(tx, words, search)
 }
 /** The place of an entry in the list: the riskiest first. Whoever searches gets what is called so before what only speaks of it. A rank by itself is below 1,000. */
 const listRank = (tx: OrgTx, search: string): SqlFragment => {
-  const patterns = patternsOf(search)
-  return patterns.length === 0 ? tx.fragment`e.rank` : tx.fragment`(e.rank + case when lower(e.title) = ${plainWords(search).trim()} then 0 when lower(e.title) like all(${textList(tx, patterns)}) then 1000 else 2000 end)::smallint`
+  const words = folded(search).trim()
+  return words === '' ? tx.fragment`e.rank` : tx.fragment`(e.rank + case when ${foldedIn(tx, tx.fragment`e.title`)} = ${words} then 0 when ${holdsWords(tx, tx.fragment`e.title`, search)} then 1000 else 2000 end)::smallint`
 }
+
+/** `e.owner` names a person by their id, as everything does that was written in the map. An address in a file names nobody that we know. */
+const isById = (tx: OrgTx): SqlFragment => tx.fragment`e.owner ~ '^person:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'`
 
 /** What waits for a decision is a draft, something that somebody wants out, or something beside which a change waits. */
 const inStates = (tx: OrgTx, { states, waiting }: Pick<ListFilter, 'states' | 'waiting'>): SqlFragment => tx.fragment`(e.state = any(${textList(tx, states)}) or (${waiting === true} and (e.leaving or e.proposed)))`
+const ofKind = (tx: OrgTx, f: Pick<ListFilter, 'kind' | 'risk' | 'area'>): SqlFragment => tx.fragment`(${f.kind}::text is null or e.kind = ${f.kind}) and (${f.risk}::text is null or e.risk = ${f.risk})
+  and (${f.area}::text is null or case when ${f.area}::text = 'none' then e.area is null else e.area = ${f.area} end)`
 /** `is true` at the draft: what it wrote is put together once (drafting/view.ts, `writtenBy`). */
 const filtered = (tx: OrgTx, open: OpenSources, f: ListFilter): SqlFragment => tx.fragment`
-  ${inStates(tx, f)} and (${f.kind}::text is null or e.kind = ${f.kind}) and (${f.risk}::text is null or e.risk = ${f.risk})
-  and (${f.owner}::text is null or case when ${f.owner}::text = 'none' then e.owner is null else e.owner = ${f.owner} end)
-  and (${f.area}::text is null or case when ${f.area}::text = 'none' then e.area is null else e.area = ${f.area} end)
+  e.found and ${inStates(tx, f)} and ${ofKind(tx, f)}
+  and ${f.owner === null ? tx.fragment`true` : f.owner === 'none' ? tx.fragment`e.owner is null` : f.owner === GONE ? tx.fragment`(${isById(tx)} and e.owner not in (select 'person:' || m.user_id::text from memberships m where m.org_id = ${tx.orgId}))` : tx.fragment`e.owner = ${f.owner}`}
   and ${f.source === null ? tx.fragment`true` : isOpenName(open, f.source) ? tx.fragment`${f.source}::text = any(e.sources)` : tx.fragment`false`}
-  and ${f.draft === null ? tx.fragment`true` : tx.fragment`((e.kind, e.entry_id) in (select d.kind, d.entry_id from company_draft_entries d where d.org_id = ${tx.orgId} and d.run_id = ${f.draft.id} and (${f.draft.group}::text is null or d.part = ${f.draft.group}))) is true`}
-  and ${searched(tx, open, f.search)}`
+  and ${f.draft === null ? tx.fragment`true` : tx.fragment`((e.kind, e.entry_id) in (select d.kind, d.entry_id from company_draft_entries d where d.org_id = ${tx.orgId} and d.run_id = ${f.draft.id} and (${f.draft.group}::text is null or d.part = ${f.draft.group}))) is true`}`
 
 export const itemJson = ({ rank: _rank, updatedAt, ownerName, ownerIsHere, sources, waits, ...row }: ItemRow, open: OpenSources, { isCut, isYours }: { isCut: boolean; isYours(writers: readonly string[] | null): boolean }): CompanyMapItem => ({
   ...row, keeps: !waits || row.state === 'removed' ? null : isYours(waits.writers) ? 'yours' : isCut ? 'more' : keepsOf({ ...waits, open: waits.open ?? undefined, state: row.state, risk: row.risk, alone: row.alone }), sources: sources.filter((name) => isOpenName(open, name)), ownerPerson: ownerIsHere && row.owner ? person(row.owner.slice('person:'.length), ownerName) : null, updatedAt: updatedAt.toISOString(),
@@ -796,54 +804,62 @@ export interface Facets {
   proposed: number
   kinds: Array<{ value: CompanyMapKind; count: number }>
   risks: Array<{ value: StudioMapRisk; count: number }>
-  owners: Array<{ value: string | null; count: number }>
+  owners: Array<{ value: string | null; count: number; name?: string }>
   sources: Array<{ value: string; count: number }>
   areas: Array<{ value: string | null; count: number }>
 }
 
 /** The areas of the map that this person sees, those with the most entries first. */
 export async function areasOf(tx: OrgTx, viewer: Viewer, open: OpenSources): Promise<string[]> {
-  const { first, rows } = seen(tx, viewer, open)
+  const { first, rows } = seen(tx, viewer, open, tx.fragment`true`)
   const areas = await tx.named('company_map.areas')<{ area: string }>`with ${first} every as (select e.area from ${rows} e where e.area is not null) select area from every group by area order by count(*) desc, area limit 100`
   return areas.map(({ area }) => area)
 }
 
 /**
  * One page, the riskiest entries first and then by title, and in a search what is called so first, with how many entries the filters leave and how many there are of each: the states over the whole map, everything else in
- * the chosen states. In one statement, so the numbers fit the page, and the rows that this person sees are read once.
+ * the chosen states. In one statement, so the numbers fit the page, and the rows that this person sees are read once. Entries that are alike in all of this are counted once for all the numbers.
  */
 export async function listEntries(tx: OrgTx, viewer: Viewer, open: OpenSources, filter: ListFilter, after: ListPlace | null, limit: number): Promise<{ page: ItemRow[]; facets: Facets }> {
-  const { first, rows: all } = seen(tx, viewer, open)
-  const rows = await tx.named('company_map.list')<{ facet: string; value: string | null; count: number; item: (Omit<ItemRow, 'updatedAt'> & { updatedAt: string }) | null }>`
+  // the words are looked at only where the filters that are quick leave something
+  const found = filter.search === '' ? tx.fragment`true` : tx.fragment`case when ${ofKind(tx, filter)} then ${searched(tx, open, filter.search)} else false end`
+  const { first, rows: all } = seen(tx, viewer, open, found)
+  const rows = await tx.named('company_map.list')<{ facet: string; value: string | null; count: number; name: string | null; item: (Omit<ItemRow, 'updatedAt'> & { updatedAt: string }) | null }>`
     with ${first} every as materialized (select e.* from ${all} e),
     fits as materialized (select e.*, ${listRank(tx, filter.search)} as list_rank from every e where ${filtered(tx, open, filter)}),
-    chosen as (select e.kind, e.risk, e.owner, e.area, e.sources from every e where ${inStates(tx, filter)}),
+    alike as materialized (select state, leaving, proposed, kind, risk, owner, area, sources, count(*) as n from every group by state, leaving, proposed, kind, risk, owner, area, sources),
+    chosen as (select e.kind, e.risk, e.owner, e.area, e.sources, e.n from alike e where ${inStates(tx, filter)}),
     page as (
       select e.*, row_number() over (order by e.list_rank, e.title, e.kind, e.entry_id) as place from fits e
       where ${after === null} or (e.list_rank, e.title, e.kind, e.entry_id) > (${after?.rank ?? 0}::smallint, ${after?.title ?? ''}, ${after?.kind ?? ''}, ${after?.id ?? ''} collate "C")
       order by e.list_rank, e.title, e.kind, e.entry_id limit ${limit})
-    select 'total' as facet, null as value, count(*)::int as count, null::json as item from fits
-    union all select 'state', state, count(*)::int, null from every group by state
-    union all select 'leaving', null, count(*)::int, null from every where leaving and state = 'approved'
-    union all select 'proposed', null, count(*)::int, null from every where proposed and not leaving
-    union all select 'kind', kind, count(*)::int, null from chosen group by kind
-    union all select 'risk', risk, count(*)::int, null from chosen group by risk
-    union all (select 'owner', owner, count(*)::int, null from chosen group by owner order by 3 desc, 2 limit 50)
-    union all (select 'area', area, count(*)::int, null from chosen group by area order by 3 desc, 2 limit 50)
-    union all (select 'source', source, count(*)::int, null from chosen, unnest(sources) source where ${isVisibleName(tx, open, tx.fragment`source`)} group by source order by 3 desc, 2 limit 50)
-    union all select 'item', null, e.place::int, json_build_object(
-      'kind', e.kind, 'id', e.entry_id, 'title', e.title, 'state', e.state, 'risk', e.risk, 'rank', e.list_rank, 'alone', e.alone, 'owner', e.owner, 'ownerName', u.display_name, 'ownerIsHere', m.user_id is not null,
+    select 'total' as facet, null as value, count(*)::int as count, null as name, null::json as item from fits
+    union all select 'state', state, sum(n)::int, null, null from alike group by state
+    union all select 'leaving', null, coalesce(sum(n), 0)::int, null, null from alike where leaving and state = 'approved'
+    union all select 'proposed', null, coalesce(sum(n), 0)::int, null, null from alike where proposed and not leaving
+    union all select 'kind', kind, sum(n)::int, null, null from chosen group by kind
+    union all select 'risk', risk, sum(n)::int, null, null from chosen group by risk
+    union all (select 'owner', case when m.user_id is null and ${isById(tx)} then ${GONE}::text else e.owner end, sum(e.count)::int, left(${memberName(tx)}, 200), null from (
+        select owner, sum(n) as count from chosen group by owner union all select ${filter.owner}::text, 0 where ${filter.owner?.startsWith('person:') === true}) e
+      left join memberships m on m.org_id = ${tx.orgId} and 'person:' || m.user_id::text = e.owner left join users u on u.id = m.user_id group by 2, 4
+      order by bool_or(e.owner = ${filter.owner}) desc nulls last, 3 desc, 2 limit 50)
+    union all (select 'area', area, sum(n)::int, null, null from chosen group by area order by 3 desc, 2 limit 50)
+    union all (select 'source', source, sum(n)::int, null, null from chosen, unnest(sources) source where ${isVisibleName(tx, open, tx.fragment`source`)} group by source order by 3 desc, 2 limit 50)
+    union all select 'item', null, e.place::int, null, json_build_object(
+      'kind', e.kind, 'id', e.entry_id, 'title', e.title, 'state', e.state, 'risk', e.risk, 'rank', e.list_rank, 'alone', e.alone, 'owner', e.owner, 'ownerName', ${memberName(tx)}, 'ownerIsHere', m.user_id is not null,
       'sources', e.sources, 'area', e.area, 'counts', e.counts, 'leaving', e.leaving, 'proposed', e.proposed, 'revision', e.revision, 'digest', e.digest, 'updatedAt', e.updated_at,
       'waits', case when e.state in ('draft', 'tested', 'outdated') and w.digest = e.digest and w.revision = e.revision then json_build_object(
         'open', w.about->'open', 'writers', w.about->'writers', 'source', w.content->'source', 'hasFailed', exists (select 1 from json_array_elements(w.about->'checks'->'results') r where r->>'outcome' = 'failed')) end)
     from page e left join company_map_entries w on w.org_id = ${tx.orgId} and w.kind = e.kind and w.entry_id = e.entry_id left join memberships m on m.org_id = ${tx.orgId} and 'person:' || m.user_id::text = e.owner left join users u on u.id = m.user_id`
   const of = <T extends string | null>(facet: string) => rows.filter((row) => row.facet === facet).map(({ value, count }) => ({ value: value as T, count }))
+  // whoever is looked for is among them, also with no entry in this state: their name stands in the filter
+  const owners = rows.filter(({ facet }) => facet === 'owner').map(({ value, count, name }) => ({ value, count, ...(name !== null && { name }) })).sort((a, b) => b.count - a.count)
   const counted = new Map(of<CompanyMapState>('state').map(({ value, count }) => [value, count]))
   return {
     page: rows.filter(({ item }) => item !== null).sort((a, b) => a.count - b.count).map(({ item }) => ({ ...item!, updatedAt: new Date(item!.updatedAt) })),
     facets: {
       total: of('total')[0]!.count, states: Object.fromEntries(COMPANY_MAP_STATES.map((state) => [state, counted.get(state) ?? 0])) as Record<CompanyMapState, number>, leaving: of('leaving')[0]!.count, proposed: of('proposed')[0]!.count,
-      kinds: of('kind'), risks: of('risk'), owners: of('owner'), sources: of('source'), areas: of('area'),
+      kinds: of('kind'), risks: of('risk'), owners, sources: of('source'), areas: of('area'),
     },
   }
 }
@@ -954,9 +970,12 @@ export function approvalsOf(tx: OrgTx, { kind, id }: CompanyMapKey, digest: stri
 /** The open entries that this person has approved as they are, which wait for somebody else now: the riskiest first, as in the list. */
 export async function approvedBy(tx: OrgTx, open: OpenSources, personId: string, limit: number): Promise<{ total: number; keys: CompanyMapKey[] }> {
   const rows = await tx.named('company_map.approved_by')<CompanyMapKey & { total: number }>`
-    select e.kind, e.entry_id as id, count(*) over ()::int as total from company_map_entries e
-    where e.org_id = ${tx.orgId} and e.state in ('draft', 'tested', 'outdated') and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)} and exists (
-      select 1 from company_map_decisions d where d.org_id = ${tx.orgId} and d.person_id = ${personId} and d.decision = 'approve' and d.kind = e.kind and d.entry_id = e.entry_id and d.digest = e.digest and d.revision >= e.counts_from)
+    with theirs as materialized (
+      select e.kind, e.entry_id, e.rank, e.title, e.needs from company_map_entries e join (
+        select d.kind, d.entry_id, d.digest, max(d.revision) as revision from company_map_decisions d where d.org_id = ${tx.orgId} and d.person_id = ${personId} and d.decision = 'approve' group by 1, 2, 3) d
+        on d.kind = e.kind and d.entry_id = e.entry_id and d.digest = e.digest and d.revision >= e.counts_from
+      where e.org_id = ${tx.orgId} and e.state in ('draft', 'tested', 'outdated'))
+    select e.kind, e.entry_id as id, count(*) over ()::int as total from theirs e where ${open.all ? tx.fragment`true` : tx.fragment`not (e.needs && ${closedAmong(tx, open, tx.fragment`theirs`)})`}
     order by e.rank, e.title, e.kind, e.entry_id limit ${limit}`
   return { total: rows[0]?.total ?? 0, keys: rows.map(({ kind, id }) => ({ kind, id })) }
 }

@@ -79,6 +79,7 @@ import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
 import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
 import { throughAgentView } from '../../sandbox/agent-view.ts'
+import { setByTheClaudeProgram } from '../../sandbox/own-system.ts'
 import { lookAtFailure, withEditorTerminal, withModelsCommand, withOwnValues, withPictureThatFits } from './turn-control.ts'
 
 export async function* chatTurn(
@@ -632,7 +633,7 @@ export async function* chatTurn(
               shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: true } : undefined,
               // Variables hooks keep for the agent's commands (CLAUDE_ENV_FILE)
               hookEnvDir: this.hooksJson.envFileDir(),
-              variablesTakenAway: this.secretsTakenAway(),
+              variablesTakenAway: [...this.secretsTakenAway(), ...setByTheClaudeProgram()],
               fileToolsWriteUtf8: true,
               // Plan asks only where someone can answer (automations and task runs refuse instead)
               canAsk: () => isAttended(this.guardedModeCheck),

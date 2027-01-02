@@ -361,7 +361,7 @@ const REGISTRIES = new Set<JobRegistry>()
  * Jobs are enqueued only inside the change's transaction (every call passes it), so this queue never opens a
  * connection of its own.
  */
-const IN_TX = createJobQueue(
+export const IN_TX = createJobQueue(
   new Proxy({} as Db, {
     get() {
       throw new Error('specs activity jobs are enqueued in the transaction of the change only')

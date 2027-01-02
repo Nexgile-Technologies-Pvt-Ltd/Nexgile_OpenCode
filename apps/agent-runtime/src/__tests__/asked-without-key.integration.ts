@@ -258,6 +258,26 @@ describe('an open line', () => {
     expect((await caller.rpc('SubscribeToTask', { id: task.id })).error.code).toBe(-32004)
   })
 
+  test('over HTTP it is the same, and an answer that is being written can be followed and ended there too', async () => {
+    const caller = new Caller()
+    const openHttp = (path: string, body: object = {}) =>
+      fetch(`${program.url}${caller.at}${path}`, { method: 'POST', headers: { 'content-type': 'application/a2a+json', 'x-forwarded-for': caller.network, ...VERSION }, body: JSON.stringify(body) })
+    world.model.script = () => ({ pieces: ['One. ', () => Bun.sleep(8_000), 'Two.'] })
+    const line = await openHttp('/message:stream', { message: said('Count') })
+    expect([line.status, line.headers.get('content-type')]).toEqual([200, 'text/event-stream; charset=utf-8'])
+    const events = eventsOf(line)
+    const { task } = (await events.next()).value
+    expect(['TASK_STATE_SUBMITTED', 'TASK_STATE_WORKING']).toContain(task.status.state)
+    const beside = await openHttp(`/tasks/${task.id}:subscribe`)
+    expect([beside.status, beside.headers.get('content-type')]).toEqual([200, 'text/event-stream; charset=utf-8'])
+    expect(await caller.http('POST', `/tasks/${task.id}:cancel`, {})).toMatchObject({ status: 200, body: { id: task.id, status: { state: 'TASK_STATE_CANCELED' } } })
+    for (const rest of [events, eventsOf(beside)]) {
+      let last: any
+      for await (const event of rest) last = event
+      expect(last.statusUpdate).toMatchObject({ taskId: task.id, status: { state: 'TASK_STATE_CANCELED' } })
+    }
+  })
+
   test('somebody follows later, and hears the end', async () => {
     const caller = new Caller()
     let go = (): void => {}
@@ -398,6 +418,8 @@ describe('the walls', () => {
     }
     const nothing = Array(5).fill('There is nothing at this address.')
     for (const at of ['/talk/finance/nothing/a2a', '/talk/nowhere/help/a2a', '/talk/sales/help/a2a', '/talk/finance/HELP/a2a', '/talk/finance/%27%20or%201/a2a']) expect({ at, seen: await seen(at) }).toEqual({ at, seen: nothing })
+    // nor is a sign that no database takes, or a percent sign with nothing behind it, a mistake of ours
+    for (const name of ['%00', 'a%00b', '%', '%ZZ']) expect({ name, seen: await seen(`/talk/finance/${name}/a2a`) }).toEqual({ name, seen: Array(5).fill('The path of the request is not valid.') })
     // a page of another website is no program
     const foreign = new Caller()
     for (const { status } of [await foreign.rpc('SendMessage', { message: said('Hello') }, { origin: 'https://evil.example' }), await foreign.http('POST', '/message:send', { message: said('Hello') }, { origin: 'https://evil.example' })]) expect(status).toBe(404)

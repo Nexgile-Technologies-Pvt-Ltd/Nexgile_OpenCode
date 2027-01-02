@@ -11,6 +11,37 @@ This page says how an administrator connects each system for customers and ticke
 - **A choice that does not exist** is refused before anything leaves, with the choices that do.
 - **Nobody overwrites a colleague.** When an action follows a read, it can carry the version that was read. When somebody was faster, nothing is changed and the step says so.
 
+## Two records that became one
+
+Somebody finds that C-17 and C-42 are the same customer and merges them in the system. One number is left. A run that began before, a workflow that waits for an approval, or an order from another program still has the other one. What happens then, in Salesforce, Dynamics 365 and HubSpot:
+
+| The run wants to | What happens |
+| --- | --- |
+| read the old number | It gets the record that is left, with the new number in it. The record of the run says: "The record "17" was merged into "42" in Salesforce. This is the one that is left." The agent reads this sentence too |
+| change the old number | Nothing is changed. The step fails with the code `merged_into`, and its words name the new number: "… Nothing was changed. Read "42", the one that is left, and decide with what stands there." |
+| change it after a person said yes | The yes was for the record that the person saw. It is not one for the other record, so the same holds: nothing is changed. When the action follows a read, the run reads again, gets the record that is left, and asks the person again, with its new number |
+| link something to the old number, or name it in a field | The same as a change: refused, with the new number |
+| find all records of a list | A record that is gone is not in the list, as before |
+
+An agent in a conversation or in a workflow is told what to do next: take the new number, read it, and begin again with what stands there. It does not try the old one a second time.
+
+- **Merged and deleted are two things.** A number that somebody has deleted is `not_found`. Only one that lives on in another record is `merged_into`.
+- **Several times.** When 17 went into 42 and 42 into 99, the run gets 99. After five steps, or when the system sends it round in a circle, the Runtime stops and the first answer of the system counts.
+- **The start "two records were made one"** (`records-merged`) begins a run for each pair, with the number that is gone, the one that is left, its name and when it was. A workflow with it can bring the number in order in your own systems.
+- **What agents remember** stands at the old number until somebody brings it over: [memory](memory.md#when-two-records-of-one-customer-were-made-one).
+
+How each system says it, and where it says nothing:
+
+| System | How the Runtime knows | What it does not know |
+| --- | --- | --- |
+| Salesforce | The record that lost is in the recycle bin for 15 days, and its `MasterRecordId` names the other one. Accounts, contacts, leads and cases can be merged | After 15 days, or when somebody has emptied the bin, the number is `not_found` |
+| Dynamics 365 | The record that lost stays, closed, with the number of the other one in `masterid`. So the Runtime looks there before each change: Dynamics itself would take the change, into a record that nobody opens any more | Nothing. Accounts, contacts, leads and cases can be merged |
+| HubSpot | HubSpot itself answers to the old number with the record that is left. So the Runtime compares the number in the answer with the one that it asked for, and looks before each change | An action for many records at once (`change-many`) has the numbers that became others in its own answer |
+| Zendesk, Freshdesk | It does not. After a merge the old ticket is closed, with a note in words. We have found no field in their documents that names the other one | The old number is read as a closed ticket |
+| Intercom | It does not. Its documents have a list of the merges at the contact that is left, and say nothing about what it answers to the number that is gone | What becomes of the old number: the answer of Intercom counts |
+
+An entry of the catalogue says it with `merged`: which fields of an input hold a number of this kind, where the answer shows another number, and the function that asks the system what became of one. [Ready connections](ready-connections.md) has the format.
+
 ## Zendesk
 
 ```yaml
