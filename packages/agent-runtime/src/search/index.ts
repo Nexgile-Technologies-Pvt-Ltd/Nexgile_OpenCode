@@ -15,6 +15,7 @@ export { MOST_PARTS_ASKED, baseCondition, changedSettings, EARLIER_SETTINGS, fix
 export { type Scale, UNKNOWN_SCALE } from './order.ts'
 export { sortingHere, type SortingModel } from './sorting.ts'
 export { type SearchModelTried, trySorting, tryVectors } from './try.ts'
+export { pricesOfSearch, type SearchPrices } from './prices.ts'
 export { createVectorModels, type VectorModels, type VectorModelsParts } from './models.ts'
 export { DocumentSearch, type DocumentSearchParts, type FoundPart, type ReleaseIndex, type SearchAnswer, type SearchQuestion, type WithoutMeaning } from './search.ts'
 export { type FilesWork, OwnIndexSearch, type OwnIndexPlace, type OwnIndexPlaces, type OwnSearchParts, type OwnWork } from './own-index.ts'

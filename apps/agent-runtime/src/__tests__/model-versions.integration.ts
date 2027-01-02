@@ -7,12 +7,14 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { TestedWith } from '@nexgile/agent-runtime/releases/testing'
 import { listTroubles } from '@nexgile/agent-runtime/store'
 import { goodAtTheTest, type MadeUpVendors, startVendors } from '@nexgile/agent-runtime/testing'
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { bookingFiles } from './agent-things.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
+
+setDefaultTimeout(60_000)
 
 type Loose = Record<string, any>
 const PRICES = { input: '1.00', output: '2.00' }

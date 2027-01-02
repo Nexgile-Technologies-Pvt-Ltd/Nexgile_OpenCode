@@ -854,6 +854,11 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdQuestionMoney: { call: (tx) => store.holdQuestionMoney(tx, ASKED_RUNS.day, '1', '1.5'), answer: true },
   settleQuestionMoney: { call: (tx) => store.settleQuestionMoney(tx, ASKED_RUNS.day, '1', '0'), answer: undefined },
   addCostBesideRuns: { call: (tx) => store.addCostBesideRuns(tx, { what: 'quality', callsWithoutPrice: 0, tokensIn: 10, tokensOut: 1, costUsd: '0.5', at, keepMonths: 24 }), answer: undefined },
+  addCostsByAccount: {
+    call: (tx) => store.addCostsByAccount(tx, [{ day: '2027-01-02', connection: 'made-up', kind: 'anthropic', model: 'made-up-main', calls: 1, callsWithoutPrice: 0, callsEstimated: 0, callsUnsure: 0, tokensIn: 10, tokensCached: 0, tokensKept: 0, tokensOut: 1, searches: 0, pictures: 0, costUsd: '0.5' }], 24),
+    answer: undefined,
+  },
+  costsByAccount: { call: (tx) => store.costsByAccount(tx, { from: '2000-01-01', to: '2000-01-02' }).then(({ lines }) => lines), answer: [] },
   sumCostsBesideRuns: { call: (tx) => store.sumCostsBesideRuns(tx, { from: '2000-01-01', to: '2000-01-02' }).then(({ lines }) => lines), answer: [] },
   questionCostOf: { call: (tx) => store.questionCostOf(tx, ASKED_RUNS.day), answer: { usd: '0', calls: 0 } },
   takeEncryptedQuestions: { call: (tx) => store.takeEncryptedQuestions(tx, { ...OLD_KEY, after: null }), answer: [] },

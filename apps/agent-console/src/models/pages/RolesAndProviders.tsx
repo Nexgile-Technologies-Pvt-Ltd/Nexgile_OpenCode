@@ -10,7 +10,7 @@ import { type Added, broughtProvider } from '../kept.ts'
 import { ProviderCard } from './ProviderCard.tsx'
 import { RoleCard } from './RoleCard.tsx'
 import { areOpen } from '../used-by.ts'
-import { whereOf } from '../words.ts'
+import { whereOf } from '../where.ts'
 import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -37,7 +37,7 @@ const FEW_PROVIDERS = 8
 const FEW_BESIDE = 3
 
 // the page of the roles stays small (`scripts/size-budget.ts`)
-const CARD = { path: 'models/choose-card', load: async () => (await withLateTexts(import('./ChooseCard.tsx'), 'models', 'models.choose', 'models.goesTo')).ChooseCard }
+const CARD = { path: 'models/choose-card', load: async () => (await withLateTexts(import('./ChooseCard.tsx'), 'models', 'models.choose', 'models.goesTo', 'models.kind')).ChooseCard }
 const TIMES = { path: 'models/times', load: async () => (await withLateTexts(import('./ModelTimes.tsx'), 'times')).ModelTimes }
 const ENDING = { path: 'models/ending', load: async () => (await withLateTexts(import('./EndingModels.tsx'), 'models', 'models.choose')).EndingModels }
 

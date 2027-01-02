@@ -4398,12 +4398,80 @@ export interface ApiRoutes {
       countedFrom: string | null
       costUsd: string
       lines: Array<{
-        what: "checks" | "quality" | "signs" | "questions" | "pages" | "knowledge" | "memory" | "guard" | "findings" | "tests"
+        what: "checks" | "quality" | "signs" | "questions" | "pages" | "knowledge" | "memory" | "guard" | "findings" | "tests" | "search"
         calls: number
         callsWithoutPrice: number
         tokensIn: number
         tokensOut: number
         costUsd: string
+      }>
+    }
+  }
+  /** What the models of the area cost in a month by the connection whose account pays for them, to lay it beside the bill of their maker: in the days of that bill, by the kinds of tokens that stand on it, and with everything that the area asked, also beside its runs. As JSON, or as a CSV file with a line for each model and day. */
+  'costs.by_account': {
+    params: {
+      area: string
+    }
+    query: {
+      month?: string
+      format?: "json" | "csv"
+      language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
+    }
+    body: undefined
+    answer: {
+      month: string
+      months: Array<string>
+      countedFrom: string | null
+      currency: "USD"
+      accounts: Array<{
+        connection: string
+        kind: string
+        at: string | null
+        isShared: boolean
+        timeZone: string
+        isOver: boolean
+        total: {
+          calls: number
+          callsWithoutPrice: number
+          callsEstimated: number
+          callsWithoutAnswer: number
+          tokensIn: number
+          tokensFromCache: number
+          tokensIntoCache: number
+          tokensOut: number
+          searches: number
+          pictures: number
+          costUsd: string
+        }
+        models: Array<{
+          calls: number
+          callsWithoutPrice: number
+          callsEstimated: number
+          callsWithoutAnswer: number
+          tokensIn: number
+          tokensFromCache: number
+          tokensIntoCache: number
+          tokensOut: number
+          searches: number
+          pictures: number
+          costUsd: string
+          model: string
+        }>
+        days: Array<{
+          calls: number
+          callsWithoutPrice: number
+          callsEstimated: number
+          callsWithoutAnswer: number
+          tokensIn: number
+          tokensFromCache: number
+          tokensIntoCache: number
+          tokensOut: number
+          searches: number
+          pictures: number
+          costUsd: string
+          day: string
+        }>
       }>
     }
   }
@@ -22167,6 +22235,8 @@ export interface ApiRoutes {
           price: {
             input: string
             output: string
+            searches?: string
+            letters?: string
             from: "settings" | "list"
             changed: {
               at: string
@@ -22179,6 +22249,8 @@ export interface ApiRoutes {
           listed: {
             input: string
             output: string
+            searches?: string
+            letters?: string
           } | null
           limits: {
             reads: number | null
@@ -22267,6 +22339,8 @@ export interface ApiRoutes {
             price: {
               input: string
               output: string
+              searches?: string
+              letters?: string
               from: "settings" | "list"
               changed: {
                 at: string
@@ -22279,6 +22353,8 @@ export interface ApiRoutes {
             listed: {
               input: string
               output: string
+              searches?: string
+              letters?: string
             } | null
             source: {
               day: string
@@ -22341,6 +22417,8 @@ export interface ApiRoutes {
             price: {
               input: string
               output: string
+              searches?: string
+              letters?: string
               from: "settings" | "list"
               changed: {
                 at: string
@@ -22353,6 +22431,8 @@ export interface ApiRoutes {
             listed: {
               input: string
               output: string
+              searches?: string
+              letters?: string
             } | null
             source: {
               day: string
@@ -22415,6 +22495,8 @@ export interface ApiRoutes {
             price: {
               input: string
               output: string
+              searches?: string
+              letters?: string
               from: "settings" | "list"
               changed: {
                 at: string
@@ -22427,6 +22509,8 @@ export interface ApiRoutes {
             listed: {
               input: string
               output: string
+              searches?: string
+              letters?: string
             } | null
             source: {
               day: string
@@ -22623,6 +22707,8 @@ export interface ApiRoutes {
         price: {
           input: string
           output: string
+          searches?: string
+          letters?: string
           from: "settings" | "list"
           changed: {
             at: string
@@ -22674,6 +22760,8 @@ export interface ApiRoutes {
           price: {
             input: string
             output: string
+            searches?: string
+            letters?: string
             from: "settings" | "list"
             changed: {
               at: string
@@ -22767,6 +22855,7 @@ export interface ApiRoutes {
         output: string
         cacheRead?: string
         cacheWrite?: string
+        searches?: string
         above?: Array<{
           inputTokens: number
           input: string
@@ -23058,6 +23147,7 @@ export interface ApiRoutes {
           output: string
           cacheRead?: string
           cacheWrite?: string
+          searches?: string
           above?: Array<{
             inputTokens: number
             input: string
@@ -37526,6 +37616,7 @@ agents.list 1agents boua
 .get 2{package}/{agent} boua
 costs.list 1costs boua
 .beside_runs 2* boua
+.by_account 2* boua
 budgets.list 1budgets boua
 .give +2{budget}/more a
 alerts.list 1alerts

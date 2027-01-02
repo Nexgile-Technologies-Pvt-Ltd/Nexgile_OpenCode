@@ -5,7 +5,7 @@
  */
 import type { Clock, ModelAnswer, ModelFailure } from '../contracts/index.ts'
 import { claimModelTest, deleteOldLevels, deleteOldModelTests, deleteOldModelVersions, leaveModelTest, listModelTests, modelFacts, type ModelTestRow, type ModelTestState, putModelTest, type Store } from '../store/index.ts'
-import { type ModelClientParts, createModelClient } from './client.ts'
+import { createModelClient, IN_LINE_OF_A_TEST_MS, type ModelClientParts } from './client.ts'
 import { listedModel } from './price-list.ts'
 import { type AskModel, callsTheTool, type ModelLines, type ModelTried, tryModel, whyNoTool } from './questions.ts'
 import { type ModelChoice, type ModelSettings, modelsOfLevels, type NextModel } from './settings.ts'
@@ -69,6 +69,7 @@ export function askOne(parts: Omit<ModelClientParts, 'settings' | 'reserveTested
   const asked = new Map<string, ModelChoice>()
   const client = createModelClient({
     ...others,
+    inLineMs: IN_LINE_OF_A_TEST_MS,
     settings: ({ areaId }) => ({ exchangeRates: {}, connections: connectionsOf(areaId), areas: { [areaId]: Object.fromEntries(asked) } }),
     reserveTested: () => Promise.resolve(false),
     // the test finds out by itself whether the model takes pictures. No agent lost one

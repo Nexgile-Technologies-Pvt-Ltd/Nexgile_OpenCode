@@ -44,6 +44,14 @@ const Test = z.object({
   lines: z.array(ModelLine),
 })
 
+const Amounts = z.object({
+  input: z.string(),
+  output: z.string(),
+  /** For a thousand searches: of a model that sorts, and is paid for each. */
+  searches: z.string().optional(),
+  /** For a million letters: of a model for the search by meaning whose vendor counts these in place of tokens. */
+  letters: z.string().optional(),
+})
 const Source = z.object({ day: z.string(), page: z.string() }).nullable()
 
 /**
@@ -61,13 +69,13 @@ const RoleModel = z.object({
   /** Null: the first one, which does the work. */
   when: z.array(z.enum(STEP_IN_REASONS)).nullable(),
   /** In US dollars for one million tokens. `list`: a start price that comes with the program. Null: nobody has said one. */
-  price: z.object({
-    input: z.string(), output: z.string(), from: z.enum(['settings', 'list']),
+  price: Amounts.extend({
+    from: z.enum(['settings', 'list']),
     /** Since when a price that somebody saved on a page counts. Null: it stands in the settings file, or it is that of the list. */
     changed: z.object({ at: Time, by: ChangedBy }).nullable(),
   }).nullable(),
   /** What the list that comes with the program says, also where the settings have another price. */
-  listed: z.object({ input: z.string(), output: z.string() }).nullable(),
+  listed: Amounts.nullable(),
   /** The most tokens that it reads and writes at once. Null: neither the settings nor the list say it. `listed`: what the list that comes with the program says. */
   limits: z.object({ reads: z.number().nullable(), writes: z.number().nullable(), listed: z.object({ reads: z.number().nullable(), writes: z.number().nullable() }).nullable() }),
   /** Who says what the list has, and when somebody read it. Null: the list that comes with the program, or it does not have the model. */

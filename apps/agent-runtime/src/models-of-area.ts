@@ -1,10 +1,11 @@
 /** The models of an area by their roles, with all that says whether and for whom each one can work (MDL-2). `routes/models.ts` gives it out. */
 import type { PartSince } from '@nexgile/agent-runtime/area-settings'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
-import type { ConnectionSettings, LevelModel, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
-import { ASKED_WITHIN_MS, canMove, type CanMove, DRAFT_ROLE, EMBEDDING_ROLE, knownLeftOut, lacksLabels, makesPictures, modelsInOrder, mostTemperature, PICTURE_ROLE, type PriceSource, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn, toolsInList, versionsIn, type VersionsOfModel, writesTexts } from '@nexgile/agent-runtime/models'
+import type { ConnectionSettings, LevelModel, ModelChoice, ModelPrices, ModelSettings } from '@nexgile/agent-runtime/models'
+import { ASKED_WITHIN_MS, canMove, type CanMove, DRAFT_ROLE, EMBEDDING_ROLE, isRoleOfSearch, knownLeftOut, lacksLabels, makesPictures, modelsInOrder, mostTemperature, PICTURE_ROLE, type PriceSource, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn, toolsInList, versionsIn, type VersionsOfModel, writesTexts } from '@nexgile/agent-runtime/models'
 import { type HeldRules, type NotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { agentsWithTools, labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
+import { pricesOfSearch, type SearchPrices } from '@nexgile/agent-runtime/search'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
 import { getArea, type LevelsOfMonth, levelsSince, type KnownModelRow, listModelVersions, type ModelVersionRow, listModelTroubles, listSettingProposals, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { firstDayOf, monthOf } from '@nexgile/agent-runtime/usage'
@@ -32,15 +33,25 @@ export interface NotFor {
   labels: string[]
 }
 
+/** In US dollars for one million tokens. */
+interface Amounts {
+  input: string
+  output: string
+  /** For a thousand searches: of a model that sorts, and is paid for each. */
+  searches?: string
+  /** For a million letters: of a model that makes vectors, and whose vendor counts these in place of tokens. */
+  letters?: string
+}
+
 export interface ModelOfRole {
   connection: string
   model: string
   knownAs: string | null
   when: StepInReason[] | null
   /** `changed`: since when a price that somebody saved on a page counts. Null: it stands in the settings file, or in the list. */
-  price: { input: string; output: string; from: 'settings' | 'list'; changed: Pick<PartSince, 'at' | 'by'> | null } | null
+  price: (Amounts & { from: 'settings' | 'list'; changed: Pick<PartSince, 'at' | 'by'> | null }) | null
   /** What the list that comes with the program says. */
-  listed: { input: string; output: string } | null
+  listed: Amounts | null
   /** The most tokens that it reads and writes at once. Null: neither the settings nor the list say it. `listed`: what the list that comes with the program says. */
   limits: { reads: number | null; writes: number | null; listed: { reads: number | null; writes: number | null } | null }
   /** Who says what the list has, and when somebody read it. Null: it is the list that comes with the program (`PRICE_LIST`), or it does not have the model. */
@@ -252,15 +263,24 @@ interface RoleParts extends Pick<Runtime, 'modelTests' | 'releases'> {
   promised(name: string, connection: ConnectionSettings): ConnectionSettings
 }
 
+const amountsOf = (prices: Pick<ModelPrices, 'input' | 'output'> | SearchPrices): Amounts => ({
+  input: prices.input, output: 'output' in prices ? prices.output : '0',
+  ...('searches' in prices && prices.searches !== null && { searches: prices.searches }), ...('letters' in prices && prices.letters !== undefined && { letters: prices.letters }),
+})
+
 async function modelsOfRole({ area, role, inOrder, next, users, connections, known, states, versions, stops, modelTests, releases, allowed, promised, priceSince }: RoleParts): Promise<ModelOfRole[]> {
   const others = inOrder.slice(1)
   const questions = others.map((one) => ({ role, model: one.model, values: reportValuesOf(one), isInList: true }))
   const tested = questions.length === 0 ? [] : await Promise.all(users.map(async ({ digest, pkg }) => ({ package: pkg.manifest.name, with: await releases.testedWith(area, digest, questions) })))
+  const isOfSearch = isRoleOfSearch(role)
   const facts = await Promise.all(inOrder.map((one) => pricesFor(connections[one.connection]!, one)))
   return inOrder.map((one, index) => {
     const { connection: name, model } = one
     const connection = connections[name]!
-    const { listed, prices } = facts[index]!
+    const { listed, prices: ofWriting } = facts[index]!
+    const ofSearch = isOfSearch ? pricesOfSearch(connection, one) : null
+    const prices = ofSearch ? ofSearch.prices : ofWriting
+    const inList = ofSearch ? ofSearch.listed : listed?.prices
     const state = known.get(modelTests.digestOf(one, connections, testedAs(role, one))!) ?? null
     const test = state?.test ?? null
     const version = versionsIn(versions, one)
@@ -273,14 +293,14 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       connection: name, model,
       knownAs: one.knownAs ?? null,
       when: index === 0 ? null : [...next[index - 1]!.when],
-      price: prices && { input: prices.input, output: prices.output, from: prices.from, changed: prices.from === 'settings' ? priceSince(role, one) : null },
-      listed: listed?.prices ? { input: listed.prices.input, output: listed.prices.output } : null,
+      price: prices && { ...amountsOf(prices), from: prices.from, changed: prices.from === 'settings' ? priceSince(role, one) : null },
+      listed: inList ? amountsOf(inList) : null,
       limits: {
         reads: one.contextTokens ?? listed?.contextTokens ?? null,
         writes: one.maxOutputTokens ?? listed?.maxOutputTokens ?? null,
         listed: listed && { reads: listed.contextTokens, writes: listed.maxOutputTokens },
       },
-      source: listed?.source ?? null,
+      source: (ofSearch ?? listed)?.source ?? null,
       onlyTries: listed?.onlyTries === true,
       sees: one.sees !== undefined ? { pictures: one.sees, from: 'settings' } : listed && { pictures: listed.sees, from: 'list' },
       doesNotTake: connection.kind === 'on-this-machine' ? [] : [...new Set([...knownLeftOut(connection, one, listed), ...((test?.leftOut ?? []) as Array<'temperature' | 'top_p'>)])],
@@ -291,7 +311,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       away: away && { reason: away.reason, since: away.since, nextTryAt: isHeldBack(away.reason) ? away.nextTryAt : null, message: away.message },
       stopped: stop ? { by: stop.byName, reason: stop.reason, allowsReserve: stop.allowsReserve } : null,
       // each agent has a limit for its money, so a first one without a price does the work of nobody
-      staysOut: index === 0 ? (prices || role === EMBEDDING_ROLE || one.pictures ? null : 'no_price') : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
+      staysOut: index === 0 ? (prices || isOfSearch || one.pictures ? null : 'no_price') : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
       notAllowed: notAllowed(allowed, one, promised(name, connection)),
       notFor: [...lacking, ...(index === 0 && ((test && toolsIn(test)) ?? toolsInList(listed))?.calls === false ? users.flatMap(({ pkg }) => agentsWithTools(pkg, role).map((agent) => ({ package: pkg.manifest.name, agent, why: 'tools' as const, labels: [] }))) : []), ...tested.flatMap((release) => (index === 0 || release.with[index - 1] ? [] : [{ package: release.package, agent: null, why: 'tests' as const, labels: [] }]))],
     }
