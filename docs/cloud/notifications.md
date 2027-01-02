@@ -570,7 +570,8 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
   `event: unread` with the count. A comment line comes every 25 seconds.
 - A client that reconnects with `Last-Event-ID` first gets up to 100 newer notifications, oldest first.
 - A page that is online again, or whose computer slept, opens the stream again at once: the old one may be dead without a word.
-  The event stream of a project in Specs does the same, and its pages read again what they show.
+  The event stream of a project in Specs does the same, and its pages read again what they show. Its server does not count the dead one any more,
+  and where no stream comes through its pages ask every half minute what changed.
 - `event: resync` means the server may have missed something: the client fetches the list again. The stream itself
   also catches up.
 - `event: me` (no data) means that the person is no member of an organisation any more, or that somebody deleted it: the web app reads the session

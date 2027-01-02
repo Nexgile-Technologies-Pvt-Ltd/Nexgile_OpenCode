@@ -1,12 +1,13 @@
 /** SPC-02 step 11, the browser side: subscribeProjectEvents on a fake EventSource. */
 import { describe, expect, test } from 'bun:test'
-import { AGENTS_AT_WORK_EVENT, SPECS_EVENTS_READ_MS_MAX } from '@nexgile/platform-client'
+import { AGENTS_AT_WORK_EVENT, SPECS_EVENTS_READ_MS_MAX, SPECS_STREAM_ALIVE_EVENT } from '@nexgile/platform-client'
 import {
   noteOwnRole,
   parseProjectEvent,
   projectEventsUrl,
   READ_BEFORE_MS,
   sharedProjectStreams,
+  STREAM_ALIVE_EVENT,
   subscribeProjectEvents,
   tellProjectEvent,
   type EventSourceLike,
@@ -40,10 +41,15 @@ class FakeEventSource implements EventSourceLike {
   onmessage: ((ev: { data: string }) => void) | null = null
   onerror: ((ev: unknown) => void) | null = null
   closed = false
+  /** The address without the page's own name, which is another one in each run. */
+  readonly url: string
+  readonly window: string | undefined
   constructor(
-    readonly url: string,
+    url: string,
     readonly init: { withCredentials: boolean },
   ) {
+    this.window = /[?&]window=([^&]+)/.exec(url)?.[1]
+    this.url = url.replace(/[?&]window=[^&]+/, '')
     FakeEventSource.made.push(this)
   }
   open() {
@@ -697,6 +703,186 @@ describe('a download from the page (Firefox and Safari end its connections and s
         else delete (globalThis as Record<string, unknown>)[name]
       }
     }
+  })
+})
+
+describe('a stream that is dead, refused or held back (#2563: the page stood still and did not say so)', () => {
+  class Living extends FakeEventSource {
+    private readonly named = new Map<string, (ev?: { data?: string }) => void>()
+    addEventListener(type: string, listener: (ev?: { data?: string }) => void) {
+      this.named.set(type, listener)
+    }
+    alive() {
+      this.named.get(STREAM_ALIVE_EVENT)?.({ data: '1' })
+    }
+    agents() {
+      this.named.get(AGENTS_AT_WORK_EVENT)?.({ data: '{}' })
+    }
+  }
+  const T = 20
+  const page = (over: Partial<SubscribeProjectEventsOptions> = {}) => {
+    FakeEventSource.made = []
+    const clock = { ms: 1_790_000_000_000 }
+    const heard: string[] = []
+    const statuses: ProjectEventsStatus[] = []
+    const eyes = { hidden: false, tell: () => {} }
+    const sub = subscribeProjectEvents(ORG, PROJECT, (e) => heard.push(e.id), {
+      EventSource: Living,
+      now: () => clock.ms,
+      random: () => 0,
+      backoff: { minMs: 60_000, maxMs: 60_000 },
+      lifeTimes: { askEveryMs: T, silentMs: 10_000, againMs: 10_000 },
+      hiddenCloseMs: 0,
+      visibility: { hidden: () => eyes.hidden, onChange: (listener) => ((eyes.tell = listener), () => undefined) },
+      onStatus: (s) => statuses.push(s),
+      onAgentsAtWork: () => heard.push('agents'),
+      ...over,
+    })
+    const made = () => FakeEventSource.made as Living[]
+    /** What the page asked where no stream tells it, without what every address has. */
+    const asked = () => made().filter((es) => es.url.includes('once=true'))
+    return { clock, heard, statuses, eyes, sub, made, asked, show: (isShown: boolean) => ((eyes.hidden = !isShown), eyes.tell()) }
+  }
+  /** Waits for the next time that the page asks. */
+  const nextAsked = async (p: ReturnType<typeof page>) => {
+    const before = p.asked().length
+    for (let i = 0; i < 100 && p.asked().length === before; i++) await tick(2)
+    expect(p.asked()).toHaveLength(before + 1)
+    return p.asked().at(-1)!
+  }
+
+  test('all streams of a page name the same window; one beside the shared stream has a name of its own, and a question has none', async () => {
+    const p = page()
+    const own = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: Living, lastEventId: '5' })
+    const [first, beside] = p.made()
+    expect(first!.window).toMatch(/^[0-9a-f-]{36}$/)
+    expect(beside!.window).toMatch(/^[0-9a-f-]{36}$/)
+    expect(beside!.window).not.toBe(first!.window)
+    own.close()
+    expect((await nextAsked(p)).window).toBeUndefined()
+    p.sub.close()
+    subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: Living }).close()
+    expect(p.made().at(-1)!.window).toBe(first!.window)
+  })
+
+  test('a stream that is refused: the page asks what changed since it knew, and nobody reads again what they know', async () => {
+    const p = page()
+    p.made()[0]!.fail()
+    expect(p.statuses).toEqual(['connecting', 'reconnecting'])
+    p.clock.ms += 5_000
+    const first = await nextAsked(p)
+    expect(first.url).toEndWith(`/events?readMs=${5_000 + READ_BEFORE_MS}&once=true`)
+    first.send(JSON.stringify(event('7')))
+    first.agents()
+    expect(first.closed).toBe(false)
+    first.alive()
+    expect(first.closed).toBe(true)
+    expect(p.heard).toEqual(['7', 'agents'])
+    expect(p.statuses).toEqual(['connecting', 'reconnecting', 'open'])
+
+    p.clock.ms += 3_000
+    const second = await nextAsked(p)
+    expect(second.url).toEndWith(`/events?lastEventId=7&readMs=${3_000 + READ_BEFORE_MS}&once=true`)
+    second.alive()
+    expect(p.statuses).toHaveLength(3)
+
+    // the service is away for a moment: the page says so, and reads once more when it is answered again
+    const third = await nextAsked(p)
+    third.drop()
+    expect(third.closed).toBe(true)
+    expect(p.statuses.slice(3)).toEqual(['reconnecting'])
+    ;(await nextAsked(p)).alive()
+    expect(p.statuses.slice(3)).toEqual(['reconnecting', 'open'])
+    p.sub.close()
+    const all = p.made().length
+    await tick(3 * T)
+    expect(p.made()).toHaveLength(all)
+  })
+
+  test('a question that gets no answer is given up with the next one', async () => {
+    const p = page()
+    const first = await nextAsked(p)
+    const second = await nextAsked(p)
+    expect([first.closed, second.closed]).toEqual([true, false])
+    expect(p.statuses).toEqual(['connecting', 'reconnecting'])
+    p.sub.close()
+    expect(second.closed).toBe(true)
+  })
+
+  test('a stream that is held back: the page asks, and its first sign of life ends that; the pages read once more', async () => {
+    const p = page()
+    const stream = p.made()[0]!
+    ;(await nextAsked(p)).alive()
+    expect(p.statuses).toEqual(['connecting', 'open'])
+    stream.open()
+    stream.alive()
+    expect(p.statuses).toEqual(['connecting', 'open', 'reconnecting', 'open'])
+    const all = p.made().length
+    await tick(3 * T)
+    expect(p.made()).toHaveLength(all)
+    p.sub.close()
+  })
+
+  test('a stream that lives is asked nothing beside', async () => {
+    const p = page()
+    p.made()[0]!.open()
+    p.made()[0]!.alive()
+    await tick(3 * T)
+    expect(p.made()).toHaveLength(1)
+    expect(p.statuses).toEqual(['connecting', 'open'])
+    p.sub.close()
+  })
+
+  test('a stream that gives no sign of life any more is opened again from its last event; each sign gives it time', async () => {
+    const p = page({ lifeTimes: { askEveryMs: 10_000, silentMs: 60, againMs: 10_000 } })
+    const stream = p.made()[0]!
+    stream.open()
+    stream.alive()
+    stream.send(JSON.stringify(event('9')))
+    for (let i = 0; i < 4; i++) {
+      await tick(30)
+      stream.alive()
+    }
+    expect(p.made()).toHaveLength(1)
+    await tick(90)
+    expect(stream.closed).toBe(true)
+    expect(p.made().map((es) => es.url.split('?')[1]).at(-1)).toBe('lastEventId=9')
+    expect(p.made()).toHaveLength(2)
+    p.made()[1]!.open()
+    expect(p.statuses).toEqual(['connecting', 'open', 'reconnecting', 'open'])
+    p.sub.close()
+  })
+
+  test('one that never gave any is tried again after a longer time, and the page that is answered does not hear of it', async () => {
+    const p = page({ lifeTimes: { askEveryMs: T, silentMs: 10_000, againMs: 70 } })
+    ;(await nextAsked(p)).alive()
+    for (let i = 0; i < 100 && p.made().filter((es) => !es.url.includes('once')).length < 2; i++) {
+      await tick(2)
+      p.asked().at(-1)!.alive()
+    }
+    expect(p.made()[0]!.closed).toBe(true)
+    expect(p.statuses).toEqual(['connecting', 'open'])
+    p.sub.close()
+  })
+
+  test('a tab that nobody sees asks nothing; shown again, it opens a stream first', async () => {
+    const p = page()
+    p.made()[0]!.fail()
+    ;(await nextAsked(p)).alive()
+    p.show(false)
+    await tick(T / 2)
+    const all = p.made().length
+    await tick(4 * T)
+    expect(p.made()).toHaveLength(all)
+    p.show(true)
+    expect(p.made()).toHaveLength(all + 1)
+    expect(p.made().at(-1)!.url).not.toContain('once')
+    expect(p.statuses.at(-1)).toBe('reconnecting')
+    p.sub.close()
+  })
+
+  test('the name of the sign is the one that the server uses', () => {
+    expect(STREAM_ALIVE_EVENT).toBe(SPECS_STREAM_ALIVE_EVENT)
   })
 })
 
