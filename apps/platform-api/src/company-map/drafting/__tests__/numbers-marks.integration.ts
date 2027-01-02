@@ -24,6 +24,8 @@ const erp = async ({ admin, reader }: Shop) => {
   await admin.query(`
     create table sales.sales_orders (order_no int primary key, account_no text not null, ordered_on date not null, net numeric(10, 2) not null);
     insert into sales.sales_orders select n, 'C-' || lpad((1 + n % ${ACCOUNTS})::text, 6, '0'), date '${LAST.from}' + n % 28, n from generate_series(1, 900) n;
+    create view sales.net_by_month as select date_trunc('month', ordered_on)::date as month, sum(net) as net_total from sales.sales_orders group by 1;
+    grant select on sales.net_by_month to ${reader};
     grant select on sales.sales_orders to ${reader}; analyze sales.sales_orders;`)
 }
 const all = Array.from({ length: 900 }, (_, at) => 1 + ((at + 1) % ACCOUNTS))
@@ -32,7 +34,7 @@ const [COUNTED, LEFT] = [String(all.length), String(all.filter((account) => !isT
 let w: DraftWorld
 let paper = ''
 beforeAll(async () => {
-  w = await draftWorld({ instead: { crm: { tables: ['accounts'], fill: crm }, erp: { tables: ['sales_orders'], fill: erp } } })
+  w = await draftWorld({ instead: { crm: { tables: ['accounts'], fill: crm }, erp: { tables: ['sales_orders', 'net_by_month'], fill: erp } } })
   paper = await addPaper(w, { name: 'sales.md', text: PAPER })
   const number = (said: object) => ({ is: '', meaning: '', also: [], where: '', day: '', unit: '', rate_day: '', sentences: [], asks: null, ...said })
   const says = honest([{ word: 'Test accounts', quote: NOWHERE }])
@@ -67,4 +69,18 @@ test.each([['in', null, COUNTED, 'chosen_limit'], ['out', 'not ', LEFT, 'chosen_
   expect(after).toMatchObject({ state: 'proposed', where: where === null ? null : expect.stringMatching(new RegExp(`^${where}[\\w.]*is_test$`)), tried: { ...LAST, value } })
   const [{ open }] = (await w.w.t.admin`select about -> 'open' as open from company_map_entries where entry_id = 'orders' and kind = 'number'`) as unknown as [{ open: { code: string }[] }]
   expect(open.map((one) => one.code)).toContain(code)
+}, 110_000)
+
+test('a view of the company counts the test accounts, and its handbook says that they count nowhere: the number stays as the view has it, and says that the two contradict each other', async () => {
+  await w.empty()
+  const { start } = await w.list()
+  const { id } = await w.start({ model: start!.models[0]!.id, papers: [{ kind: 'file', id: paper }] })
+  if ((await w.work(id)) === 'asking') {
+    for (const { id: question, asks } of (await w.get(id)).questions) expect((await w.answer(id, question, asks === 'limit' ? 'out' : 'unknown')).status).toBe(200)
+    await w.work(id)
+  }
+  const total = (await w.get(id)).numbers.find(({ title }) => /net.?total/i.test(title))!
+  expect(total).toMatchObject({ state: 'proposed', where: null })
+  const [{ open }] = (await w.w.t.admin`select about -> 'open' as open from company_map_entries where entry_id = 'net-total' and kind = 'number'`) as unknown as [{ open: { code: string; text: string }[] }]
+  expect(open.filter(({ code }) => code === 'open_rows').map(({ text }) => text)).toEqual([expect.stringMatching(/^"[\w ]+" leaves out what is marked as "[^"]+" in "[^"]+"\. Does it count in "[^"]*"\?$/)])
 }, 110_000)
