@@ -27,7 +27,7 @@ const SAYS_TIME = `${HALF}|uhr|o['’]?clock|uur`
 const SAYS_HOURS = 'hours?|hrs?|h|heures|horas|hs|ore|godz\\.?'
 /** "1500 hrs" */
 const FOUR_DIGITS = /(?<![\d:.,/+−])([01]\d|2[0-3])([0-5]\d)\s?(?:hrs?|hours|h|uhr)(?![\p{L}\d])/giu
-const DIGITS = new RegExp(`(?<![\\d:.,+−]|\\d/)(\\d{1,2})(?:(:|\\.|\\s?h\\s?)([0-5]\\d))?(?::[0-5]\\d)?(?:\\s?(${SAYS_TIME}|${SAYS_HOURS})(?![\\p{L}\\d]))?(?![\\d%]|[:.,/]\\d)`, 'giu')
+const DIGITS = new RegExp(`(?<![\\d:.,+−]|\\d/)(\\d{1,2})(?:(:|\\.|\\s?h\\s?)([0-5]\\d))?(:[0-5]\\d)?(?:\\s?(${SAYS_TIME}|${SAYS_HOURS})(?![\\p{L}\\d]))?(?![\\d%]|[:.,/]\\d)`, 'giu')
 const BETWEEN = '(?:-|–|—|to|until|till|and|or|bis|und|oder|à|et|ou|a|y|o|e|alle|tot|en|of|às|i|do|lub)'
 const BETWEEN_TWO = new RegExp(`^\\s?${BETWEEN}\\s?$`, 'iu')
 /** "3-4 pm", "von 15 bis 16 Uhr": the first one goes by what stands behind the second one. */
@@ -170,7 +170,7 @@ export function clockTimesIn(text: string): ClockTime[] {
   for (const { 0: written, index } of text.matchAll(MIDNIGHT)) take(index, index + written.length, ['00:00'])
   for (const { 0: written, 1: hour, 2: minute, index } of text.matchAll(FOUR_DIGITS)) take(index, index + written.length, [`${hour}:${minute}`])
   let last = -1
-  for (const { 0: written, 1: hour, 2: sign, 3: minute, 4: behind, index } of text.matchAll(DIGITS)) {
+  for (const { 0: written, 1: hour, 2: sign, 3: minute, 4: seconds, 5: behind, index } of text.matchAll(DIGITS)) {
     const end = index + written.length
     const said = behind ?? FIRST_OF_TWO.exec(text.slice(end, end + 24))?.[1]
     if (minute === undefined || sign === '.') {
@@ -181,6 +181,8 @@ export function clockTimesIn(text: string): ClockTime[] {
       if (said === undefined ? !stands || isCounted(text.slice(end, end + 50)) : isHours && !stands && minute === undefined && zonesAt(text.slice(end, end + 70)) === null) continue
     }
     last = end
+    // no person writes seconds, and a program that writes them can mean any clock
+    if (seconds !== undefined && zonesAt(text.slice(end, end + 70), true) === null) continue
     const at = Number(hour)
     const half = said === undefined ? undefined : /^[ap]\.?m/iu.exec(said)?.[0]
     if (half !== undefined && at >= 1 && at <= 12) {
@@ -190,8 +192,14 @@ export function clockTimesIn(text: string): ClockTime[] {
       take(index, end, behind === undefined ? [time(isAfternoon), time(!isAfternoon)] : [time(isAfternoon)])
     } else if (at < 24 || (at === 24 && Number(minute ?? 0) === 0)) take(index, end, at >= 1 && at < 12 && !hour!.startsWith('0') ? inBothHalves(at * 60 + Number(minute ?? 0)) : [`${two(at % 24)}:${minute ?? '00'}`])
   }
+  found.sort((a, b) => a.start - b.start)
+  // "3-4 pm EST": what stands behind the second one holds for both
+  for (let at = found.length - 2; at >= 0; at--) {
+    const [one, next] = [found[at]!, found[at + 1]!]
+    if (one.zones === null && next.zones !== null && next.start - one.end < 10 && BETWEEN_TWO.test(text.slice(one.end, next.start))) one.zones = next.zones
+  }
   const all = found.some(({ zones }) => zones === null) ? [...text.matchAll(ALL_TIMES)].map(({ 0: written, index }) => zonesAt(text.slice(index + written.length, index + written.length + 60))).find((one) => one !== null) : undefined
-  return found.map((one) => (all && one.zones === null ? { ...one, zones: all.zones } : one)).sort((a, b) => a.start - b.start)
+  return all ? found.map((one) => (one.zones === null ? { ...one, zones: all.zones } : one)) : found
 }
 const SECOND_OF_TWO = new RegExp(`^\\s?${BETWEEN}\\s?\\d{1,2}(?:[:.h][0-5]\\d)?(?!\\d)`, 'iu')
 /** Behind "at 3" a day, a sign or the end can stand, and a small word. Of "from 3 to 5 people", what stands behind the 5 counts. */
@@ -201,6 +209,14 @@ function isCounted(behind: string): boolean {
   return SAYS_OF_WHAT.test(second === undefined ? behind : behind.slice(second.length))
 }
 const SAYS_OF_WHAT = /^\s?[€$£¥°%×]|^[,.]\d|^\s?[-–]\s?\d|^\.\s?(?:\d|jan|feb|märz|april|mai|juni|juli|aug|sept|okt|nov|dez)|^\s(?!(?:on|in|this|tomorrow|today|tonight|sharp|and|or|if|please|for|when|at|am|heute|morgen|und|oder|bitte|an|demain|aujourd|et|ou|le|mañana|hoy|el|y|o|domani|oggi|e|amanhã|hoje|jutro|dziś|w|i|lub|op|vandaag|en|of|at night|nachts|de la noche|da noite)(?!\p{L}))\p{L}/iu
+
+/** What a mail program writes above a mail says when that was sent, and nothing about what it asks for. */
+const HEADS = [
+  /^.{0,40}?(?:sent|gesendet|envoyé|enviado|inviato|verzonden|wysłano)(?: am| on| le)?\s?:.*$/gimu,
+  /^[> ]*(?:date|datum|fecha|data)\s?:.*\d:\d{2}:\d{2}.*$/gimu,
+  /^[> ]*(?:on|am|le|el|il|op|em|w dniu) .{5,160}\s(?:wrote|schrieb|a écrit|escribió|ha scritto|schreef|escreveu|napisał)(?:\(a\)|a)?.{0,80}:\s*$/gimu,
+]
+const withoutHeads = (text: string): string => HEADS.reduce((left, head) => left.replace(head, ''), text)
 
 // ── moments ─────────────────────────────────────────────────────────────────
 
@@ -256,7 +272,7 @@ export function takenByAnotherClock(moments: readonly TakenMoment[], texts: read
     return day === undefined || Number.isNaN(at) || known.has(at) ? [] : [{ path, value, at, day, time: time!, ahead: distanceOf(zone!) }]
   })
   if (taken.length === 0) return []
-  const times = texts.flatMap(clockTimesIn)
+  const times = texts.flatMap((text) => clockTimesIn(withoutHeads(text)))
   if (times.length === 0) return []
   const here = taken.map((one) => {
     const shown = momentBy(one.at, timeZone)

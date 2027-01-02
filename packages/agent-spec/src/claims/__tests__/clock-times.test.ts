@@ -9,7 +9,7 @@ const read = (text: string) => clockTimesIn(text).map(({ text: written, at, zone
 describe('a time of day in a text', () => {
   test.each([
     ['Call me at 3 pm.', '3 pm', '15:00'], ['Call me at 3:30 p.m. please', '3:30 p.m.', '15:30'], ['12 am', '12 am', '00:00'], ['12 pm', '12 pm', '12:00'], ['From 8 a.m. on', '8 a.m.', '08:00'],
-    ['The call is at 15:00.', '15:00', '15:00'], ['15:00:30', '15:00:30', '15:00'], ['at 3:15', '3:15', '15:15 03:15'], ['at 03:15', '03:15', '03:15'], ['Call me at 3', '3', '15:00 03:00'],
+    ['The call is at 15:00.', '15:00', '15:00'], ['at 3:15', '3:15', '15:15 03:15'], ['at 03:15', '03:15', '03:15'], ['Call me at 3', '3', '15:00 03:00'],
     ['Call me at 3 on Friday', '3', '15:00 03:00'], ["at 3 o'clock", "3 o'clock", '15:00 03:00'], ['at three', 'at three', '15:00 03:00'], ["three o'clock", "three o'clock", '15:00 03:00'],
     ['half past three', 'half past three', '15:30 03:30'], ['quarter to 3', 'quarter to 3', '14:45 02:45'], ['at noon', 'at noon', '12:00'], ['before midnight', 'midnight', '00:00'],
     ['Um 15 Uhr bitte', '15 Uhr', '15:00'], ['gegen 15.30 Uhr', '15.30 Uhr', '15:30'], ['um drei Uhr', 'drei Uhr', '15:00 03:00'], ['um halb vier', 'halb vier', '15:30 03:30'], ['Viertel nach drei', 'Viertel nach drei', '15:15 03:15'], ['ab 9', '9', '21:00 09:00'],
@@ -33,7 +33,7 @@ describe('a time of day in a text', () => {
   })
 
   test.each([
-    'It costs 3.50 and weighs 12 kg.', 'Order 4711 of 3 May 2027', 'on 03/04/2027', 'at 3 Main Street', 'from 3 pieces on', 'at 3% a year', 'The film is 3 h long.', 'three lamps', 'one of them', 'at one of our shops', 'version 1.15.2', 'The ratio is 25:00', '030 15 30 45', '2027-01-08', 'um drei Lampen', 'Halb so schlimm', 'at 20 euros', 'à 3 personnes', 'between 2 and 3 people', 'von 3 bis 5 Personen', 'um 3. Mai', '9 to 5', 'vor drei Jahren', '1h ago', 'Ref 15:30:00.123Z', '15.30',
+    'It costs 3.50 and weighs 12 kg.', 'Order 4711 of 3 May 2027', 'on 03/04/2027', 'at 3 Main Street', 'from 3 pieces on', 'at 3% a year', 'The film is 3 h long.', 'three lamps', 'one of them', 'at one of our shops', 'version 1.15.2', 'The ratio is 25:00', '030 15 30 45', '2027-01-08', '2027-01-08 14:03:22 ERROR', 'um drei Lampen', 'Halb so schlimm', 'at 20 euros', 'à 3 personnes', 'between 2 and 3 people', 'von 3 bis 5 Personen', 'um 3. Mai', '9 to 5', 'vor drei Jahren', '1h ago', 'Ref 15:30:00.123Z', '15.30',
   ])('none: %s', (text) => {
     expect(read(text)).toEqual([])
   })
@@ -52,6 +52,12 @@ describe('the clock beside it', () => {
   test('stands beside each of two', () => {
     expect(read('Tue 3pm CET/9am EST')).toEqual([['3pm CET', '15:00', BERLIN], ['9am EST', '09:00', NEW_YORK[0]!]])
     expect(read('2027-01-08T15:00:00-05:00')).toEqual([['15:00:00-05:00', '15:00', '-05:00']])
+  })
+
+  test('behind the second one holds for both', () => {
+    expect(read('Friday 3-4 pm EST').map(([, at, zone]) => [at, zone])).toEqual([['15:00 03:00', NEW_YORK[0]], ['16:00', NEW_YORK[0]]])
+    expect(read('Mon-Fri 9:00–17:00 CET').map(([, , zone]) => zone)).toEqual([BERLIN, BERLIN])
+    expect(read('9:00, and 17:00 CET').map(([, , zone]) => zone)).toEqual([undefined!, BERLIN])
   })
 
   test('is said once for all times of a text', () => {
@@ -129,6 +135,13 @@ describe('a moment that was taken by another clock', () => {
   test('"my time", and nobody knows where that is', () => {
     expect(asked('2027-01-08T15:00:00+01:00', 'At 3 pm my time.')).toEqual([['3 pm my time', '2027-01-08T15:00:00+01:00', '2027-01-08T15:00:00+01:00']])
     expect(asked('2027-01-08T21:00:00+01:00', 'At 3 pm my time.')).toEqual([])
+  })
+
+  test('a signature and the head of a mail say nothing about what is asked for', () => {
+    expect(asked('2027-01-08T15:00:00Z', `${AT_THREE}\n\nKim Example\nTel. +49 30 1234567\nMon-Fri 9:00-17:00 CET`)).toEqual(WRONG)
+    for (const head of ['On Thu, 7 Jan 2027 at 16:00, Kim Example wrote:', 'Am 07.01.2027 um 16:00 schrieb Kim Example <kim@example.test>:', 'Date: Thu, 07 Jan 2027 16:00:12 +0100', '-----Original-----\nFrom: Kim Example\nSent: Thursday, 7 January 2027 16:00', 'Gesendet: Donnerstag, 7. Januar 2027 16:00'])
+      expect(asked('2027-01-08T15:00:00Z', `${head}\n\n${AT_THREE}`)).toEqual(WRONG)
+    expect(asked('2027-01-08T15:00:00Z', `Date: Friday, 4 pm\n\n${AT_THREE}`)).toEqual([])
   })
 
   test('nobody is asked when the time comes from somewhere else', () => {
