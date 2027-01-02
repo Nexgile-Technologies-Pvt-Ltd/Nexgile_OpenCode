@@ -18,6 +18,7 @@ In the order in which a person reads it:
 | What | The agent hears it first | More |
 | --- | --- | --- |
 | Somebody was hurt or can be, or data is in the wrong hands | No. A person decides | [Danger in letters](danger-in-a-letter.md) |
+| A letter, or a record of one of your systems, says that somebody has died | No. A person decides | [Somebody has died](somebody-has-died.md) |
 | Money went out before for a number that reads like this one | No. A person decides | [A number that reads like one that was done](gateway.md#a-number-that-reads-like-one-that-was-done) |
 | Somebody has put it right by hand since the last time | Yes, by itself | [Changed by hand](changed-by-hand.md) |
 | It goes to another bank account, address or mailbox than before | No. A person decides | [Another bank account than before](approvals.md#another-bank-account-than-before) |
