@@ -10021,6 +10021,8 @@
   "dataAnswer.says.quartersOf": "No exercício {{year}}, {{first}} é o 1º trimestre, {{second}} o 2º, {{third}} o 3º e {{fourth}} o 4º.",
   "dataAnswer.says.rowOfToday": "“{{of}}” tem uma linha para cada período, como de quando a quando um endereço foi válido. A linha válida hoje é contada aqui.",
   "dataAnswer.says.rowsWith": "De “{{of}}” você pode ver só as linhas com {{rule}}, e esta resposta é só sobre elas.",
+  "dataAnswer.says.sameName.counted": "Vários itens de “{{of}}” têm o mesmo valor em “{{field}}”, e cada nome conta aqui apenas uma vez.",
+  "dataAnswer.says.sameName.lines": "Vários itens de “{{of}}” têm o mesmo valor em “{{field}}”: {{values}}. Cada um desses nomes aparece aqui em uma única linha, com tudo o que é de quem o tem.",
   "dataAnswer.says.sameWeight": "Cada um destes valores conta o mesmo nesta média, embora cada um seja, por sua vez, uma parcela ou uma média. Por isso, o número do conjunto pode ser diferente.",
   "dataAnswer.says.sharedPlace": "Outros têm o mesmo valor que o último mostrado aqui e não estão nesta resposta. Portanto, qual deles aparece aqui é por acaso.",
   "dataAnswer.says.splitByQuarters": "As linhas estão divididas por trimestres do calendário. O exercício começa em {{month}}, portanto estes não são os seus trimestres.",

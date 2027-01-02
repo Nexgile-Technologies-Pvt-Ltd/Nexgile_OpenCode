@@ -9081,6 +9081,8 @@
   "dataAnswer.says.quartersOf": "회계연도 {{year}}에서 {{first}}은(는) 1분기, {{second}}은(는) 2분기, {{third}}은(는) 3분기, {{fourth}}은(는) 4분기입니다.",
   "dataAnswer.says.rowOfToday": "“{{of}}”에는 주소가 유효했던 기간처럼 기간마다 행이 하나씩 있습니다. 여기서는 오늘 유효한 행을 셉니다.",
   "dataAnswer.says.rowsWith": "“{{of}}” 중 {{rule}}인 행만 볼 수 있으며, 이 답변은 그 행만 다룹니다.",
+  "dataAnswer.says.sameName.counted": "“{{of}}”의 여러 항목이 “{{field}}” 값이 같으며, 여기서는 각 이름을 한 번만 셉니다.",
+  "dataAnswer.says.sameName.lines": "“{{of}}”의 여러 항목이 “{{field}}” 값이 같습니다: {{values}}. 이 이름들은 여기서 각각 한 줄로 합쳐져 있으며, 같은 이름을 가진 모두의 값이 들어 있습니다.",
   "dataAnswer.says.sameWeight": "이 평균에서는 각 값이 같은 비중으로 계산됩니다. 각 값 자체가 비율이거나 평균이므로 전체를 합쳐 계산한 수치는 다를 수 있습니다.",
   "dataAnswer.says.sharedPlace": "여기에 표시된 마지막 항목과 값이 같은 항목이 더 있지만 이 답변에는 들어 있지 않습니다. 따라서 그중 어느 것이 여기에 표시되는지는 우연입니다.",
   "dataAnswer.says.splitByQuarters": "행은 달력 분기별로 나뉘어 있습니다. 회계연도는 {{month}}에 시작하므로 이것은 회계연도의 분기가 아닙니다.",

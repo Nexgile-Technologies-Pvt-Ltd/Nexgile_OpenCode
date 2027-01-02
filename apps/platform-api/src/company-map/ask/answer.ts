@@ -15,7 +15,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { type CentsLimit, COUNTS_BACK, LOOKED_IN_MORE, ofOneLine, ofSameWeight, SHARED_PLACE, WITHOUT_NONE } from '@nexgile/agent-spec/asked'
+import { type CentsLimit, COUNTS_BACK, LOOKED_IN_MORE, ofOneLine, ofSameWeight, SHARE_A_NAME, SHARED_PLACE, WITHOUT_NONE } from '@nexgile/agent-spec/asked'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { oneLine, SAY_WHERE_FROM, shortId } from '@nexgile/shared/databases'
@@ -429,6 +429,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfCodes = false
     let isToldOfPast = false
     let isToldOfNothing = false
+    let isToldOfNamesakes = false
     let isToldOfCents = false
     let isToldOfLimit = false
     let isToldOfKinds = false
@@ -951,6 +952,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfNothing && isNothing.length > 0) {
           isToldOfNothing = true
           hints.push(`${isNothing.join(' ')} People and programs write them into a field that has to be filled in, for "not known", "none" or "no end". When they mean that here, treat them like an empty field: leave these rows out in WHERE, or count them among those without, also in check_query, and say so in the title. When the question means them as they stand, count again as it is.`)
+        }
+        const namesakes = isToldOfNamesakes ? undefined : card.says?.find((one) => one.includes(SHARE_A_NAME))
+        if (namesakes !== undefined) {
+          isToldOfNamesakes = true
+          hints.push(`${namesakes} So different ones are added up as if they were one. Group by something more that tells them apart, so that each has a line of its own: by their number (GROUP BY c.customer_no, c.name), or by the town or the postal code where nothing may be grouped by the number. Where it is how many there are, count the number and not the name. When the question means everything with this name together, count again as it is.`)
         }
         if (!isToldOfKinds && (stands.named.length > 0 || stands.open.length > 0)) {
           isToldOfKinds = true

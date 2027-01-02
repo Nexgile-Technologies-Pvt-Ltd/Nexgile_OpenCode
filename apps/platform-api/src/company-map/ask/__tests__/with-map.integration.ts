@@ -539,6 +539,28 @@ describe('a question over two systems', () => {
     expect(told()).toContain('without GROUP BY there is only one, with the number of all rows together')
   })
 
+  test('two customers with one name: the model hears once how many there are, and whoever adds them up all the same says it on the card (#2481)', async () => {
+    const SHARE = 'is the same for several of them'
+    await w.crmShop.admin.query("update sales.accounts set name = 'Kranbau Nord' where account_no in ('C-000003', 'C-000005')")
+    const best = (by: string, more = '', label = 'name') => withMap({ query: `SELECT ${by}, sum(i.amount) AS turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no ${more} GROUP BY ${by} ORDER BY turnover DESC LIMIT 1`, row: 'first', value_column: 'turnover', label_column: label, unit: 'EUR', no_check: 'no other table has it', period: null })
+    const of = (...customers: number[]) => euros(INVOICES.filter(({ customer }) => customers.includes(customer)).reduce((sum, { cents }) => sum + cents, 0))
+    const note = `"name" of "Customer" ${SHARE}, "Kranbau Nord" 2, and each name stands here in one line.`
+    model.reset(first([best('c.name')], [best('c.customer_no, c.name')]))
+    const right = (await ask('Which customer has the largest turnover?')).answer!.card!
+    expect(told(model.asked[1])).toContain(`${note} So different ones are added up as if they were one.`)
+    expect([model.asked.length, right.value, right.says?.filter((one) => one.includes(SHARE)) ?? []]).toEqual([2, of(CUSTOMERS), []])
+    model.reset(first([best('c.name')], [best('c.name')]))
+    const stays = (await ask('Which name of a customer has the largest turnover?')).answer!.card!
+    expect([model.asked.length, stays.value, stays.says?.filter((one) => one.includes(SHARE))]).toEqual([2, of(3, 5), [note]])
+    // a number of the company over both systems, and a name that nobody else has
+    const named = (query: string) => withMap({ query, row: 'first', value_column: 'turnover', label_column: 'name', unit: 'EUR', no_check: 'no other table has it', period: null })
+    model.reset(first([named('SELECT name, turnover FROM customer GROUP BY name ORDER BY turnover DESC LIMIT 1')], [named('SELECT name, turnover FROM customer GROUP BY name ORDER BY turnover DESC LIMIT 1')]))
+    expect((await ask('Who has the largest turnover?')).answer!.card).toMatchObject({ value: of(3, 5), says: expect.arrayContaining([note]) })
+    model.reset(first([best('c.name', "WHERE c.name = 'Customer 7'")]))
+    expect([(await ask('What is the turnover of our customer 7?')).answer!.card!.says?.filter((one) => one.includes(SHARE)) ?? [], model.asked.length]).toEqual([[], 1])
+    await w.crmShop.admin.query("update sales.accounts set name = 'Customer ' || right(account_no, 6)::int where name = 'Kranbau Nord'")
+  })
+
   test('the first place that several share, the fewest without those that have none, and customers counted for their invoices: the model is told each once (#2481)', async () => {
     // each customer has three invoices
     const most = withMap({ query: 'SELECT c.name, count(*) AS n FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.name ORDER BY n DESC LIMIT 1', row: 'first', value_column: 'n', label_column: 'name', no_check: 'No other table has it.', period: null })

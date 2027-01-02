@@ -9589,6 +9589,8 @@
   "dataAnswer.says.quartersOf": "In the business year {{year}}, {{first}} is the 1st quarter, {{second}} the 2nd, {{third}} the 3rd and {{fourth}} the 4th.",
   "dataAnswer.says.rowOfToday": "“{{of}}” has one row for each period, such as from when to when an address was valid. The row that is valid today counts here.",
   "dataAnswer.says.rowsWith": "Of “{{of}}” you may see only the rows with {{rule}}, and this answer is about those alone.",
+  "dataAnswer.says.sameName.counted": "Several of “{{of}}” have the same “{{field}}”, and each name counts here only once.",
+  "dataAnswer.says.sameName.lines": "Several of “{{of}}” have the same “{{field}}”: {{values}}. Each of these names stands here in one line, with everything of all who have it.",
   "dataAnswer.says.sameWeight": "Each of these values counts the same in this average, although each is a share or an average itself. So the number for everything together can be different.",
   "dataAnswer.says.sharedPlace": "Others have the same value as the last one here and are not in this answer. So which of them stands here is by chance.",
   "dataAnswer.says.splitByQuarters": "The rows are split by quarters of the calendar. The business year begins in {{month}}, so these are not its quarters.",

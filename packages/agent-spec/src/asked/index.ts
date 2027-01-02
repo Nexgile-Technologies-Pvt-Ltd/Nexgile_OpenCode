@@ -44,6 +44,7 @@ export { type OtherDay, otherDayIn, type TwoDays, twoDaysIn } from './other-days
 export { AS_IT_STANDS, asItStandsIn, OVER_TOO, explainsCodes, UNEXPLAINED, type AsItStands } from './unexplained.ts'
 export { type CalledMoney, calledMoney, CENTS, IN_CENTS, isKeptInCents } from './cents.ts'
 export { type CentsLimit, centsLimits, speaksOfCents } from './cents-limits.ts'
+export { mayShareAName, type Namesakes, namesItsRow, SHARE_A_NAME } from './namesakes.ts'
 export { FILL_EMPTY, mayStandForNothing, type StandsForNothing } from './nothings.ts'
 export { codesOf, COUNT_TOO, forgottenCodes, NOT_TAKEN_OFF } from './forgotten-codes.ts'
 export { ADDED_ALIKE, type AddedAlike, addedAlike, TAKEN_OFF_TWICE, type TakenOff, takenOff, withAlike, withTakenOff } from './alike.ts'

@@ -9081,6 +9081,8 @@
   "dataAnswer.says.quartersOf": "事業年度{{year}}では、{{first}}が第1四半期、{{second}}が第2四半期、{{third}}が第3四半期、{{fourth}}が第4四半期です。",
   "dataAnswer.says.rowOfToday": "「{{of}}」には、住所が有効だった期間など、期間ごとに 1 行ずつあります。ここでは、今日有効な行を数えます。",
   "dataAnswer.says.rowsWith": "「{{of}}」は {{rule}} の行だけが見え、この回答はその行だけを対象にしています。",
+  "dataAnswer.says.sameName.counted": "「{{of}}」の複数の項目で「{{field}}」が同じで、ここではそれぞれの名前を1回だけ数えています。",
+  "dataAnswer.says.sameName.lines": "「{{of}}」の複数の項目で「{{field}}」が同じです：{{values}}。これらの名前はここではそれぞれ1行にまとめられ、同じ名前のものすべての分が含まれています。",
   "dataAnswer.says.sameWeight": "この平均では、どの値も同じ重みで数えています。それぞれの値自体が割合または平均なので、全体をまとめた数値は異なることがあります。",
   "dataAnswer.says.sharedPlace": "ここに表示されている最後の項目と同じ値のものがほかにもありますが、この回答には含まれていません。そのため、どれがここに表示されるかは偶然です。",
   "dataAnswer.says.splitByQuarters": "行は暦の四半期で分けられています。事業年度は{{month}}に始まるため、これらは事業年度の四半期ではありません。",

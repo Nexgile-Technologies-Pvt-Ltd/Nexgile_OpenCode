@@ -9551,6 +9551,8 @@
   "dataAnswer.says.quartersOf": "Im Geschäftsjahr {{year}} ist {{first}} das 1. Quartal, {{second}} das 2., {{third}} das 3. und {{fourth}} das 4.",
   "dataAnswer.says.rowOfToday": "„{{of}}“ hat eine Zeile pro Zeitraum, etwa von wann bis wann eine Adresse gültig war. Hier zählt die Zeile, die heute gilt.",
   "dataAnswer.says.rowsWith": "Von „{{of}}“ darfst du nur die Zeilen mit {{rule}} sehen, und diese Antwort handelt allein von ihnen.",
+  "dataAnswer.says.sameName.counted": "Mehrere aus „{{of}}“ haben in „{{field}}“ dasselbe, und jeder Name zählt hier nur einmal.",
+  "dataAnswer.says.sameName.lines": "Mehrere aus „{{of}}“ haben in „{{field}}“ dasselbe: {{values}}. Jeder dieser Namen steht hier in einer einzigen Zeile, mit allem zusammen, was zu ihnen gehört.",
   "dataAnswer.says.sameWeight": "Jeder dieser Werte zählt in diesem Durchschnitt gleich viel, obwohl jeder selbst ein Anteil oder ein Durchschnitt ist. Für alles zusammen kann die Zahl deshalb anders sein.",
   "dataAnswer.says.sharedPlace": "Andere haben denselben Wert wie der letzte hier und stehen nicht in dieser Antwort. Welcher von ihnen hier steht, ist also Zufall.",
   "dataAnswer.says.splitByQuarters": "Die Zeilen sind nach Quartalen des Kalenders geteilt. Das Geschäftsjahr beginnt im {{month}}, also sind das nicht seine Quartale.",
