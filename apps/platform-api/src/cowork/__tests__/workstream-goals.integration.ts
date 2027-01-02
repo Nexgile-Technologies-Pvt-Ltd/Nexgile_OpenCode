@@ -50,8 +50,17 @@ test('the same event told twice is one row', async () => {
   expect(await rows(ws)).toHaveLength(1)
 })
 
+test('a word that somebody typed is left out like each field that this release does not know: the act stands there, the word nowhere', async () => {
+  const ws = await s.workspace()
+  const told = await s.tellEvent(ws, EVENT, goal('set', { name: 'Keep the build fast' }), { userId: s.P.editor.userId })
+  expect(told.body).toEqual({ accepted: 1, rejected: [] })
+  const found = await rows(ws)
+  expect(found.map((row) => [row.details.change, row.details.goal_id])).toEqual([['set', 'goal-1']])
+  expect(JSON.stringify(found)).not.toContain('Keep the build')
+})
+
 test.each([
-  ['a word that somebody typed', { name: 'Keep the build fast' }], ['a target that is no number', { target: '600' }], ['money below nothing', { weeklyUsd: -1 }],
+  ['a target that is no number', { target: '600' }], ['money below nothing', { weeklyUsd: -1 }],
   ['an act that is not there', { change: 'merged' }], ['no goal', { goalId: '' }],
 ])('%s: refused, and nothing is written', async (_, more) => {
   const ws = await s.workspace()

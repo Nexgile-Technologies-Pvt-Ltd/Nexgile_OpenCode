@@ -45,8 +45,16 @@ test('somebody of another organisation is not named, and the same event told twi
   expect((await rows(ws)).map((row) => row.actor_id)).toEqual([null])
 })
 
+test('a word of the proposal is left out like each field that this release does not know: the act stands there, the word nowhere', async () => {
+  const ws = await s.workspace()
+  expect((await s.tellEvent(ws, EVENT, { ...taken, text: 'Run the tests first' }, { userId: s.P.editor.userId })).body).toEqual({ accepted: 1, rejected: [] })
+  const found = await rows(ws)
+  expect(found.map(({ details: { change, target } }) => [change, target])).toEqual([['taken', 'workstream']])
+  expect(JSON.stringify(found)).not.toContain('Run the tests')
+})
+
 test.each([
-  ['a word of the proposal', { text: 'Run the tests first' }], ['a place that is not there', { target: 'merge' }], ['an act that is not there', { change: 'merged' }], ['no act', { change: undefined }],
+  ['a place that is not there', { target: 'merge' }], ['an act that is not there', { change: 'merged' }], ['no act', { change: undefined }],
 ])('%s: refused, and nothing is written', async (_, more) => {
   const ws = await s.workspace()
   expect((await s.tellEvent(ws, EVENT, { ...taken, ...more }, { userId: s.P.editor.userId })).body.rejected).toHaveLength(1)

