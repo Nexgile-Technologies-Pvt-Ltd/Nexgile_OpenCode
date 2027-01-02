@@ -17,6 +17,7 @@ import { useSetAtom } from 'jotai'
 import { ChevronDown, ChevronRight, ChevronsDownUp, File, FilePlus2, Folder, FolderOpen, GitBranch, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
 import type { WorkbenchExplorerStatus, WorkbenchGitDecoration } from '@nexgile/shared/protocol'
+import { openFolderAround } from '@nexgile/shared/utils/closed-folders'
 import { cn } from '@/lib/utils'
 import { getPathBasename } from '@/lib/platform'
 import { updateWorkbenchAtom } from '@/atoms/workbench'
@@ -271,13 +272,12 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
   // ── Files of the person's computer (SHW-8, only in the browser) ───────────
   const uploads = useFileUploads()
   const chooser = React.useRef<HTMLInputElement>(null)
-  /** The folder that files go to: the one of the row, or the first folder of the chat. */
+  /** The folder that files go to: the one of the row, or the first folder of the chat. `.git` and `.nexgile` take none: the folder around them does. */
   const folderOf = (path: string | null): string | null => {
     const row = path === null ? undefined : rows.find(one => one.entry.path === path)
     if (!row) return root
-    if (row.entry.kind === 'directory') return row.entry.path
-    const cut = Math.max(path!.lastIndexOf('/'), path!.lastIndexOf('\\'))
-    return cut > 0 ? path!.slice(0, cut) : root
+    const cut = row.entry.kind === 'directory' ? path!.length : Math.max(path!.lastIndexOf('/'), path!.lastIndexOf('\\'))
+    return cut > 0 ? openFolderAround(row.root ?? root ?? '', path!.slice(0, cut)) : root
   }
   const addFolder = folderOf(focusedPath)
   const addTo = (folder: string | null, files: readonly File[]) => {

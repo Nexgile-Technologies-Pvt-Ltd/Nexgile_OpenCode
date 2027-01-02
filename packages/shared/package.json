@@ -388,6 +388,7 @@
     "./utils/written-address": "./src/utils/written-address.ts",
     "./utils/child-command-wrapper": "./src/utils/child-command-wrapper.ts",
     "./utils/append-lines": "./src/utils/append-lines.ts",
+    "./utils/closed-folders": "./src/utils/closed-folders.ts",
     "./utils/file-place": "./src/utils/file-place.ts",
     "./utils/broken-files": "./src/utils/broken-files.ts",
     "./utils/files": "./src/utils/files.ts",

@@ -153,6 +153,17 @@ test.describe('files into a folder of the workspace (SHW-8)', () => {
     expect(inRunner(workspace.id, `cat '${folder}/dropped ☕ 計画.txt'`)).toBe('dropped')
     await expect(page.getByTestId('file-uploads')).toHaveCount(0, { timeout: 30_000 })
     expect(leftovers(workspace.id)).toBe('')
+
+    // The settings that agents follow take no files, and that folder is the first of the tree: what is added there goes into the folder around it
+    const around = folder.split('/').at(-2)!
+    putFiles(workspace.id, '.nexgile/steering', { 'shop.md': Buffer.from('# Shop\n') })
+    await row(page, '.nexgile').focus({ timeout: 60_000 })
+    await expect(explorer(page).getByRole('button', { name: add('filesTo', { folder: around }), exact: true })).toBeVisible()
+    const chooser = page.waitForEvent('filechooser')
+    await explorer(page).getByRole('button', { name: add('filesTo', { folder: around }), exact: true }).click()
+    await (await chooser).setFiles([join(scratch, 'empty.csv')])
+    await expect(row(page, 'empty.csv')).toHaveCount(2, { timeout: 30_000 })
+    expect(inRunner(workspace.id, `ls '${folder}/../empty.csv' && ls -A '${folder}/../.nexgile'`)).toMatch(/empty\.csv\nsteering$/)
   })
 
   test('a large one is paused, loses its line, and goes on after the page was closed; another tab shows it; only what is missing goes again', async ({ page, context, browserName, org, fakeGithub, fakeModel, consoleGuard }, testInfo) => {

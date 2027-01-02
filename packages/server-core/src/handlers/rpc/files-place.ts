@@ -10,6 +10,7 @@
 import { realpath, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, normalize, sep } from 'node:path'
 import { CodedError } from '@nexgile/shared/protocol'
+import { isClosedFolderName, isInClosedFolder } from '@nexgile/shared/utils/closed-folders'
 import { holdFolder } from '../allowed-files'
 import { isSensitivePath, validateFilePath } from '../utils'
 
@@ -17,8 +18,6 @@ import { isSensitivePath, validateFilePath } from '../utils'
 export const FOLDER_NAME_MAX_BYTES = 255
 /** How many names are tried when a name is taken: `a.txt`, `a (2).txt`, … */
 const NAMES_TRIED = 999
-/** Folders that no added file goes into, whatever is below them. */
-const CLOSED_FOLDERS = new Set(['.git', '.nexgile'])
 /** Control characters, separators, and characters that make a name read differently than it is. */
 // eslint-disable-next-line no-control-regex
 const NOT_IN_A_NAME = /[\\/\u0000-\u001f\u007f\u202A-\u202E\u2066-\u2069]/g
@@ -49,7 +48,7 @@ export function folderFileName(raw: string): string {
   const given = basename(raw.replace(/\\/g, '/')).replace(NOT_IN_A_NAME, '').trim()
   // Far too long to be a name: its start and its extension are enough to cut the rest from
   const name = given.length > 1000 ? given.slice(0, 900) + extname(given).slice(0, 32) : given
-  if (!name || name === '.' || name === '..' || CLOSED_FOLDERS.has(name.toLowerCase())) throw new PlaceError('bad_name', 'A file with this name is not added')
+  if (!name || name === '.' || name === '..' || isClosedFolderName(name)) throw new PlaceError('bad_name', 'A file with this name is not added')
   return fitted(name, '')
 }
 
@@ -62,7 +61,7 @@ export async function openFolder(folder: unknown, allowedDirs: string[]): Promis
   // Reading is allowed in a few more places (the home folder, the temporary one); a file is only added to the workspace's own
   const own = await Promise.all(allowedDirs.map(dir => realpath(dir).catch(() => dir)))
   if (!own.some(dir => real === dir || real.startsWith(dir.endsWith(sep) ? dir : dir + sep))) throw new PlaceError('bad_folder', 'A file is added to a folder of the workspace')
-  if (real.split(sep).some(part => CLOSED_FOLDERS.has(part.toLowerCase()))) throw new PlaceError('closed_folder', 'Files are not added to this folder')
+  if (isInClosedFolder(real)) throw new PlaceError('closed_folder', 'Files are not added to this folder')
   return real
 }
 
