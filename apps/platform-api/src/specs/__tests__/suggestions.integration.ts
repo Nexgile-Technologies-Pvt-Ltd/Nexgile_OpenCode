@@ -12,6 +12,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
+import { peopleToTell } from '../authz.ts'
 import { createDb, type Db } from '@nexgile/db'
 import { startTcpProxy, type TcpProxy } from '@nexgile/db/src/testing.ts'
 import { Suggestion, SuggestionList, SUGGESTION_LIMITS } from '@nexgile/platform-client'
@@ -1396,6 +1397,28 @@ describe('notifications', () => {
     w.clock.now += 10 * 60_000
     await createSuggestion(agentEnv(), agentOf('run_notify'), A, doc.id, { kind: 'delete', anchor: { quote: { exact: 'Item 003.' } } })
     expect(await notificationsOf('specs.suggestion.proposed', doc.id)).toHaveLength(rows.length * 2)
+  })
+
+  test('END-5: whom they go to is asked for in one go, and leaves out nobody who may decide, in an open project and in a closed one', async () => {
+    const doc = await newDoc('A text with a word in it.')
+    const members = ((await w.t.admin`select user_id::text as id from memberships where org_id = ${A}`) as Array<{ id: string }>).map((m) => m.id)
+    expect(members.length).toBeGreaterThan(5)
+    const [{ id: projectId, visibility }] = (await w.t.admin`select p.id, p.visibility from spec_projects p join spec_documents d on d.project_id = p.id where d.id = ${doc.id}`) as [{ id: string; visibility: string }]
+    try {
+      for (const now of ['organisation', 'private']) {
+        await w.t.admin`update spec_projects set visibility = ${now} where id = ${projectId}`
+        const { told, may } = await w.t.db.withOrg(A, async (tx) => {
+          const may: string[] = []
+          for (const userId of members) if ((await w.deps.authorizer.check(tx, { kind: 'user', userId, sessionId: '' } as never, 'specs.suggestion.decide', { orgId: A, resource: { type: 'spec_document', id: doc.id, orgId: A } })).allow) may.push(userId)
+          return { told: await peopleToTell(tx, projectId, 'suggestion.decide'), may }
+        })
+        expect(may.length).toBeGreaterThan(2)
+        expect(may.length).toBeLessThan(members.length)
+        expect([now, told.toSorted()]).toEqual([now, may.toSorted()])
+      }
+    } finally {
+      await w.t.admin`update spec_projects set visibility = ${visibility} where id = ${projectId}`
+    }
   })
 
   test('the email about them goes out ten minutes later, and not once every one of them was decided (QAL-1)', async () => {

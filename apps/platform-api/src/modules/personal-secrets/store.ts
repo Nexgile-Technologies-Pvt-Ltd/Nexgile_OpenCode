@@ -5,6 +5,7 @@ import { standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import { uuidArray } from '../../notifications/preferences.ts'
 import { repositoryName } from '../cloud-sign-ins/store.ts'
+import type { InWorkspace } from '../runners/access.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
 
 // ── what the organisation chose ──────────────────────────────────────────────
@@ -129,10 +130,12 @@ export async function putPlaces(tx: OrgTx, secretId: string, workspaceIds: reado
 }
 
 /** The person is not in the workspace any more: nothing of theirs is for it, also when they come back. A place that is only closed (CTL-5) comes back as it was. */
-export async function forgetPlace(tx: OrgTx, workspaceId: string, userId: string): Promise<void> {
+export async function forgetPlaces(tx: OrgTx, places: readonly InWorkspace[]): Promise<void> {
+  if (places.length === 0) return
+  const list = (of: keyof InWorkspace) => `{${places.map((p) => p[of]).join(',')}}`
   await tx.named('personal_secrets.place_forget')`
-    delete from personal_secret_places p using personal_secrets s
-    where p.org_id = ${tx.orgId} and p.workspace_id = ${workspaceId} and s.org_id = p.org_id and s.id = p.secret_id and s.user_id = ${userId}
+    delete from personal_secret_places p using personal_secrets s, unnest(${list('workspaceId')}::uuid[], ${list('userId')}::uuid[]) l(workspace_id, user_id)
+    where p.org_id = ${tx.orgId} and p.workspace_id = l.workspace_id and s.org_id = p.org_id and s.id = p.secret_id and s.user_id = l.user_id
       and not exists (select 1 from workspace_access_held h where h.org_id = p.org_id and h.workspace_id = p.workspace_id and h.user_id = s.user_id)`
 }
 

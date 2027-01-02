@@ -33,7 +33,7 @@ import { BLOCKED_BY, inOrder, isOfPerson, JOIN_MS, nextRound, type BlockedBy, ty
 import { restsNow } from './room.ts'
 import {
   askedAgain, atWork, endOfWorkspace, endRows, FORGOTTEN_MS, hadSince, holdWaiting, insertWaiting, leaveLine, lineNumbers, linesToLookAt, lookAtLine, machines, markBlocked, markStarted, notBegun, openRow,
-  peopleGone, projectsGone, quietAgentWorkspaces, somebodyWaits, stillThere, tookOf, waitingRows, type LineRow, type MachineRow, type Resume,
+  machineCount, peopleGone, projectsGone, quietAgentWorkspaces, somebodyWaits, stillThere, tookOf, waitingRows, type LineRow, type MachineRow, type Resume,
 } from './store.ts'
 
 export type LineActor = { type: AuditActorType; id: string | null }
@@ -370,7 +370,7 @@ export function createLine(deps: LineDeps): Line {
     async hasRoom(tx, opts = {}) {
       if (await somebodyWaits(tx, { forUs: true })) return false
       const max = await deps.quota.runningMax(tx)
-      if (max !== null && (await machines(tx, at())).length >= max) return false
+      if (max !== null && (await machineCount(tx, at())) >= max) return false
       return opts.isElsewhere === true || (await capacityLeft(tx)) > 0
     },
     async holds(orgId, subject, begun) {

@@ -14,7 +14,7 @@ const noDb = { system: async () => { throw new Error('no database in this test')
 const log = createLogger({ env: 'test', version: 't', format: 'json', level: 'error', write: () => {} })
 const deps = () => ({
   db: noDb,
-  audit: { record: async () => {} },
+  audit: { record: async () => {}, recordAll: async () => {} },
   publicUrl: URL_,
   lifetimes: { accessTokenTtlSeconds: 3600, refreshIdleDays: 30, refreshAbsoluteDays: 90 },
   metrics: createOAuthMetrics(new MetricsRegistry()),

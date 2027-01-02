@@ -1,7 +1,6 @@
 /** What ends shared chats without a person (SHW-4): their day, people who left, a workspace that is deleted. */
 import type { JobRegistry } from '../../jobs/registry.ts'
-import { mayThere } from '@nexgile/platform-client'
-import { onAccessChanged, placeFor } from '../../modules/runners/access.ts'
+import { onAccessChanged, thoseWithout } from '../../modules/runners/access.ts'
 import { onWorkspaceDeleted } from '../../modules/runners/store.ts'
 import { endOver, type SharesDeps } from './service.ts'
 import { orgsWithSharedChats } from './store.ts'
@@ -38,8 +37,8 @@ export function registerSharedChatJobs(registry: JobRegistry, deps: () => JobDep
 /** The moments in which somebody loses a workspace, or it goes: what they shared of it ends in the same transaction. The answer takes them away again. */
 export function registerSharedChatHooks(deps: Pick<JobDeps, 'auditSink' | 'now' | 'objects'>): () => void {
   const removers = [
-    onAccessChanged('cowork.shares', async (tx, workspaceId, userId) => {
-      if (!mayThere(await placeFor(tx, workspaceId, userId), 'cowork.threads.start')) await endOver(deps, tx)
+    onAccessChanged('cowork.shares', async (tx, changes) => {
+      if ((await thoseWithout(tx, changes, 'cowork.threads.start')).length > 0) await endOver(deps, tx)
     }),
     onWorkspaceDeleted('cowork.shares', async (tx) => {
       await endOver(deps, tx)

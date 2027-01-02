@@ -899,18 +899,19 @@ export class OrgStore {
 
   /**
    * One page of members by (joinedAt, userId): all of them, or those with `role` and with `text` (a `foldedName`) in their
-   * name, or in their email with `byEmail` (a caller who may not see emails must not find out one by searching for it).
+   * name, or in their email with `byEmail` (a caller who may not see emails must not find out one by searching for it), or
+   * only the one with `userId`.
    */
   async listMembers(
     tx: OrgTx,
-    page: { limit: number; cursor: Cursor | null; text: string; byEmail: boolean; role: OrgRole | null },
+    page: { limit: number; cursor: Cursor | null; text: string; byEmail: boolean; role: OrgRole | null; userId?: string | null },
   ): Promise<{ items: MemberRow[]; nextCursor: string | null }> {
     const after = page.cursor
     const searched = page.byEmail ? tx.fragment`concat_ws(chr(10), u.display_name, u.primary_email)` : tx.fragment`u.display_name`
     const rows = await tx.named('orgs.members_list')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; role_group: string | null; studio_approver: boolean; auditor: boolean; gone: boolean; us: string; display_name: string | null; primary_email: string | null }>`
       select m.user_id, m.role, m.created_at, m.ends_at, m.role_group, m.studio_approver, m.auditor, (extract(epoch from m.created_at) * 1000000)::bigint::text as us, u.display_name, u.primary_email, u.deleted_at is not null as gone
       from memberships m join users u on u.id = m.user_id
-      where m.org_id = ${tx.orgId}
+      where m.org_id = ${tx.orgId} ${page.userId ? tx.fragment`and m.user_id = ${page.userId}` : tx.fragment``}
         and (${page.role}::text is null or m.role = ${page.role}::text)
         and (${page.text}::text = '' or position(${page.text}::text in ${foldedIn(tx, searched)}) > 0)
         and (${after?.us ?? null}::bigint is null

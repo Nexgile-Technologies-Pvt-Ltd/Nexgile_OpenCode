@@ -307,7 +307,7 @@ export async function getRepository(tx: OrgTx, id: string): Promise<RepositoryRo
 export async function repositoriesByIds(tx: OrgTx, ids: readonly string[]): Promise<RepositoryRow[]> {
   if (ids.length === 0) return []
   const rows = await tx.named('git.repositories.by_ids')`
-    select r.* from repositories r join jsonb_array_elements_text((${{ ids }}::jsonb)->'ids') as x(id) on r.id = x.id::uuid`
+    select r.* from repositories r where r.id = any(array(select distinct x.id::uuid from jsonb_array_elements_text((${{ ids }}::jsonb)->'ids') as x(id)))`
   return rows.map(repositoryOf)
 }
 

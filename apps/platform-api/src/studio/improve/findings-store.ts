@@ -69,7 +69,7 @@ export function titleIn(line: string | null): string | null {
 
 /** Whoever looks after a finding `f` of the project `p`: the one to whom it was given, else whoever answers for the agent, else whoever made the project. */
 export const keeperOf = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`coalesce(f.given_to, (
-  select n.owner_id from studio_registry_notes n where n.org_id = f.org_id and n.project_id = coalesce(p.branch_of, p.id) and n.agent = f.agent), p.created_by)`
+  select n.owner_id from studio_registry_notes n where n.org_id = f.org_id and n.project_id = case when p.branch_of is null then p.id else p.branch_of end and n.agent = f.agent), p.created_by)`
 /** Whether a finding `f` is for this person: they look after it, or nobody who is still there does and they look after Studio. */
 export const isFor = (tx: OrgTx, reader: string) => tx.fragment`(${keeperOf(tx)} = ${reader}::uuid
   or (exists (select 1 from memberships me where me.org_id = ${tx.orgId} and me.user_id = ${reader}::uuid and ${runsStudio(tx, tx.fragment`me`)})
@@ -156,10 +156,10 @@ function those(tx: OrgTx, { severity, kind, needs, mine, proposal, late, reader,
     where f.org_id = ${tx.orgId} and f.joined_into is null and (${projectId}::uuid is null or f.project_id = ${projectId}::uuid or p.branch_of = ${projectId}::uuid) and (${runtimeId}::uuid is null or f.runtime_id = ${runtimeId}::uuid)
       and (${agent}::text is null or f.agent = ${agent}) and f.severity = any(${orAll(severity, STUDIO_SEVERITIES)}::text[]) and (${kind === undefined} or f.kind = any(${orAll(kind, [])}::text[])) and (${needs === undefined} or f.needs_encrypted is not null)
       and (${unitId === undefined} or exists (
-        select 1 from studio_projects m join org_units u on u.org_id = m.org_id and u.id = m.unit_id where m.org_id = f.org_id and m.id = coalesce(p.branch_of, p.id) and ${unitId ?? null}::uuid = any(u.path)))
+        select 1 from studio_projects m join org_units u on u.org_id = m.org_id and u.id = m.unit_id where m.org_id = f.org_id and m.id = case when p.branch_of is null then p.id else p.branch_of end and ${unitId ?? null}::uuid = any(u.path)))
       and (${owner === undefined} or ${owner ?? null}::text = coalesce((
         select case when n.owner_id is not null then 'person:' || n.owner_id when n.owner_role is not null then 'role:' || n.owner_role end from studio_registry_notes n
-        where n.org_id = f.org_id and n.project_id = coalesce(p.branch_of, p.id) and n.agent = f.agent), 'nobody'))
+        where n.org_id = f.org_id and n.project_id = case when p.branch_of is null then p.id else p.branch_of end and n.agent = f.agent), 'nobody'))
       and (${mine === undefined} or ${isFor(tx, reader)}) and (${late === undefined} or f.until < ${today}::date)
       and (${proposal === undefined} or (f.project_id, f.runtime_id, f.area, f.group_id) in (select project_id, runtime_id, area, group_id from proposals))`
 }

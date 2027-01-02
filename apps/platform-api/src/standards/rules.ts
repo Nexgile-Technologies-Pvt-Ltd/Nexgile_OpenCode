@@ -30,7 +30,7 @@ export const FROM_RULES = (tx: OrgTx) => tx.fragment`
   join knowledge_files f on f.org_id = s.org_id and f.id = s.file_id and f.project_id is null and f.status <> 'deleted'
   left join memberships rm on rm.org_id = r.org_id and rm.user_id = r.owner_id
   left join memberships sm on sm.org_id = r.org_id and sm.user_id = s.owner_id
-  left join users ow on ow.id = coalesce(rm.user_id, sm.user_id)`
+  left join users ow on ow.id = case when rm.user_id is null then sm.user_id else rm.user_id end`
 
 export const RULE_COLUMNS = (tx: OrgTx) => tx.fragment`
   r.id as "ruleId", f.name as "standard", r.number, r.text, r.level, ow.id as "ownerId", ow.display_name as "ownerName"`

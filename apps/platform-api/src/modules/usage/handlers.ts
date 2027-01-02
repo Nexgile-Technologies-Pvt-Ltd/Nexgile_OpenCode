@@ -243,7 +243,7 @@ export function usageHandlers(deps: AppDeps): {
                 tx.named('usage.export_page')<{ day: string; meter: string; dimension_key: string; quantity: string }>`
                   select day::text as day, meter, dimension_key, sum(quantity)::text as quantity from usage_daily
                   where org_id = ${params.orgId} and day >= ${query.from}::date and day <= ${query.to}::date
-                    and (${cursor?.day ?? null}::date is null or (day, meter, dimension_key) > (${cursor?.day ?? null}::date, ${cursor?.meter ?? ''}, ${cursor?.key ?? ''}))
+                    ${/* the day by itself is what the index can begin at: else each page reads the whole time again */ cursor ? tx.fragment`and day >= ${cursor.day}::date and (day, meter, dimension_key) > (${cursor.day}::date, ${cursor.meter}, ${cursor.key})` : tx.fragment``}
                   group by day, meter, dimension_key
                   order by day, meter, dimension_key
                   limit ${EXPORT_PAGE}`,

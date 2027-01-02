@@ -14,7 +14,7 @@ import { memberAllows, type Standing } from '../authz/policy.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { encodeCursor, type Cursor } from '../modules/orgs/store.ts'
-import { notifyAccess } from '../modules/runners/access.ts'
+import { notifyAccesses } from '../modules/runners/access.ts'
 import { copyAllowances } from '../modules/repository-rights/places.ts'
 import { createWorkspace, type WorkspaceAsker } from '../modules/runners/create.ts'
 import { getWorkspace, lockWorkspace, workspaceView, type WorkspaceView } from '../modules/runners/store.ts'
@@ -139,10 +139,8 @@ export async function startFresh(deps: AppDeps, tx: OrgTx, who: Standing, asker:
     from (select org_id, workspace_id, user_id, role from workspace_access union all select org_id, workspace_id, user_id, role from workspace_access_held) a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
     where a.org_id = ${tx.orgId} and a.workspace_id = ${workspaceId} and a.user_id <> ${asker.userId}
     on conflict do nothing returning user_id as "userId", role`
-  for (const { userId, role } of people) {
-    await deps.auditSink.record({ ...audit, action: 'workspace.access_granted', details: { user_id: userId, role } }, tx)
-    await notifyAccess(tx, id, userId, role)
-  }
+  await deps.auditSink.recordAll(people.map(({ userId, role }) => ({ ...audit, action: 'workspace.access_granted', details: { user_id: userId, role } })), tx)
+  await notifyAccesses(tx, people.map((p) => ({ ...p, workspaceId: id })))
   await copyAllowances(tx, workspaceId, id)
   await deps.rights.settleIn(tx, { workspaceId: id })
   await deps.keys.secrets.copyToWorkspace(tx, { userId: asker.userId, requestId: asker.requestId ?? '', ip: asker.ip ?? '', userAgent: asker.userAgent }, workspaceId, id)

@@ -483,7 +483,7 @@ describe('this one counts', () => {
       return told
     }
     expect(await during((tx) => rereadFile(tx, file))).toEqual(['goes on', '55P03'])
-    expect(await during((tx) => removeFile(tx, { audit: { record: async () => {} } }, { userId: P.admin.userId }, file, { reason: 'legal' }, new Date()))).toEqual(['55P03', '55P03'])
+    expect(await during((tx) => removeFile(tx, { audit: { record: async () => {}, recordAll: async () => {} } }, { userId: P.admin.userId }, file, { reason: 'legal' }, new Date()))).toEqual(['55P03', '55P03'])
     expect(await others()).toEqual(['goes on', 'goes on'])
   })
 })

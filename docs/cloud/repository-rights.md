@@ -47,6 +47,8 @@ repositories stay closed for everybody, and the card names the server.
 - A public repository is open to everybody in the organisation, and nobody is asked.
 - Where the organisation has more than one GitHub account connected and one of them suspended or removed the App, what is there stays closed. What a person may read at the others counts all the same.
 - When somebody unlinks their account, or links another one, everything that the account before could read is closed in the same moment.
+- When the last connection to a server goes, or the application with which people sign in there, the accounts of everybody at that server go with it, and nothing of it can be read any more. The
+  first 500 places in workspaces close or open in the same moment, and the rest within a minute.
 
 This was tried with made-up services that answer as the documents of the hosts say, not yet with accounts at real ones.
 

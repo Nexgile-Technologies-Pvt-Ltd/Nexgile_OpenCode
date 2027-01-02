@@ -518,7 +518,7 @@ export function orgHandlers(
         const { tx } = orgScope(ctx)
         const caller = orgScope(ctx).standing
         const byEmail = memberAllows(caller, 'member.role.update')
-        const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor), text: foldedName(query.q ?? ''), byEmail, role: query.role ?? null })
+        const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor), text: foldedName(query.q ?? ''), byEmail, role: query.role ?? null, userId: query.userId ?? null })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const own = await rolesOfPeople(tx, page.items.map((m) => m.userId))
         return { items: page.items.map((m) => memberJson(m, caller, actorOf(ctx).userId, own.get(m.userId))), nextCursor: page.nextCursor }

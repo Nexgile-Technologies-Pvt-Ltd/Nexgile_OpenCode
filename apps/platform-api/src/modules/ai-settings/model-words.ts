@@ -113,12 +113,18 @@ const SIZES: Record<ModelKind, ReadonlyArray<number | null>> = {
 
 /** The models that fit a kind of work, the best first: by size, then of the connection of `near`, of its family, and the newest. */
 export function fitting(kind: ModelKind, models: readonly OfferedModel[], near: ModelBehindWord | null): OfferedModel[] {
-  const place = (m: OfferedModel) => SIZES[kind].indexOf(modelCapabilityRank(m.model) ?? null)
-  const away = (m: OfferedModel) => (near === null || m.connection === near.connection ? 0 : 1)
-  const strange = (m: OfferedModel) => (near === null || modelFamily(m.model) === modelFamily(near.model) ? 0 : 1)
+  const family = near && modelFamily(near.model)
+  // what the order asks of a model is read from its name once: some providers have hundreds of them, and an organisation has several providers
   return models
     .filter((m) => !OTHER_USE.test(m.model))
-    .sort((a, b) => place(a) - place(b) || away(a) - away(b) || strange(a) - strange(b) || newerModelFirst(a.model, b.model) || a.model.localeCompare(b.model))
+    .map((m) => ({
+      m,
+      place: SIZES[kind].indexOf(modelCapabilityRank(m.model) ?? null),
+      away: near === null || m.connection === near.connection ? 0 : 1,
+      strange: near === null || modelFamily(m.model) === family ? 0 : 1,
+    }))
+    .sort((a, b) => a.place - b.place || a.away - b.away || a.strange - b.strange || newerModelFirst(a.m.model, b.m.model) || a.m.model.localeCompare(b.m.model))
+    .map(({ m }) => m)
 }
 
 /** A start for the three words; null while there is no model. The default model keeps its work where its size fits it. */

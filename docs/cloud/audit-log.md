@@ -31,6 +31,8 @@ await deps.auditSink.record(
   the route's transaction. Refusals (`authz.denied`) and failures are written on their own: nothing changed.
   Whoever is refused at a door outside the app, such as a chat program, a comment or a ticket, is in the log as `cowork_thread.refused`, with
   the door and what is missing; [each rule at each door](../security/doors-and-rules.md) has a test that looks for its entry.
+- **Many at once.** A change that is hundreds of entries, such as a Git server that goes with everybody's accounts, hands them to `auditSink.recordAll(events, tx)`: the same checks, and the rows of
+  a thousand entries in one statement.
 - **Catalogue.** `action` must be an entry of `src/audit/catalogue.ts`; `details` is parsed with the action's
   `z.strictObject` schema and `target.type` checked against the entry. A row with the outcome `denied` or `failure` may lack
   details: many are known only once the change is made. In `development` and `test` a mismatch throws.

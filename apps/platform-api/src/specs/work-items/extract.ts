@@ -86,8 +86,8 @@ export async function chatTitles(tx: OrgTx, projectId: string, chatId: string, s
     select w.title, w.number, p.key as "projectKey"
     from spec_agent_chat_messages m
     cross join lateral jsonb_array_elements(case when jsonb_typeof(m.proposals) = 'array' then m.proposals else '[]' end) card
-    cross join lateral jsonb_array_elements(coalesce(card -> 'applied' -> 'workItems', '[]') || case when card ->> 'kind' = 'work_items' then coalesce(card -> 'takenBack' -> 'stays', '[]') else '[]' end) made
-    join work_items w on w.id = (made ->> 'id')::uuid and w.org_id = m.org_id
+    cross join lateral jsonb_to_recordset(coalesce(card -> 'applied' -> 'workItems', '[]') || case when card ->> 'kind' = 'work_items' then coalesce(card -> 'takenBack' -> 'stays', '[]') else '[]' end) as made (id uuid)
+    join work_items w on w.id = made.id and w.org_id = m.org_id
     join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
     where m.org_id = ${tx.orgId} and m.chat_id = ${chatId} and w.project_id = ${projectId}
       and w.spec_id is not distinct from ${specId}::uuid and w.status <> 'canceled'

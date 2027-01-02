@@ -310,7 +310,7 @@ async function readBeside(tx: OrgTx, env: EvidenceEnv, i: EvidenceRequest, page:
   const tests = await tx.named('specs.connections.evidence_tests')<{ id: string; version: number; isDraft: boolean; last: (Omit<NonNullable<EvidenceTest['last']>, 'at'> & { at: string }) | null }>`
     select c.id, c.version, c.status = 'draft' as "isDraft", (
       select jsonb_build_object('result', e.result, 'at', coalesce(e.finished_at, e.updated_at), 'version', e.case_version, 'run', t.name, 'isByAgent', e.recorded_source = 'agent',
-        'by', (select u.display_name from users u where u.id = coalesce(e.recorded_by, e.tester_id)))
+        'by', (select u.display_name from users u where u.id = case when e.recorded_by is null then e.tester_id else e.recorded_by end))
       from test_executions e join test_runs t on t.org_id = e.org_id and t.id = e.run_id and t.deleted_at is null and ${productRun(tx)}
       where e.org_id = c.org_id and e.case_id = c.id and e.result = any(${`{${TELLING_RESULTS.join(',')}}`}::text[])
       order by e.finished_at desc nulls last, e.id desc limit 1) as last
