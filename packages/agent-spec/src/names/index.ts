@@ -46,3 +46,5 @@ export function isExchangeRate(column: string, beside: readonly string[]): boole
   const others = words.filter((word) => word !== 'rate' && word !== 'factor' && word !== 'faktor' && !CURRENCIES.has(word) && word !== 'to' && word !== 'in' && word !== 'into')
   return says.length > 0 && (others.length === 0 ? says.includes('rate') && beside.some(namesMoney) : others.every((word) => OF_MONEY.has(word)))
 }
+
+export { isUnitColumn, looksLikeUnits, measuredIn, namesAmount, unitColumnOf, unitInName } from './units.ts'

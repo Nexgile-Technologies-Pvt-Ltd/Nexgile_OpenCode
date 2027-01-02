@@ -144,12 +144,14 @@ function linksOf(map: BusinessMap, day: string): MapTypes['links'] {
 }
 
 /** What a field is, in one line for a comment. Empty when its name and its type say it all. */
-export function aboutField(name: string, shape: DataSchema & { column?: string; written?: WrittenDay; tax?: Tax }, links: readonly string[] = []): string {
+export function aboutField(name: string, shape: DataSchema & { column?: string; written?: WrittenDay; tax?: Tax; unit?: string; unit_field?: string }, links: readonly string[] = []): string {
   const parts = [shape.title, shape.description]
   if (shape.type === 'string' && shape.currency) parts.push(`Money in ${shape.currency}.`)
   if (shape.type === 'string' && shape.currency_field) parts.push(`Money in the currency that ${shape.currency_field} names.`)
   if (shape.column !== undefined && shape.column !== name) parts.push(`In the source: ${shape.column}.`)
   if (shape.tax !== undefined) parts.push({ included: 'The tax is in it.', excluded: 'Without the tax.', alone: 'The tax alone.' }[shape.tax])
+  if (shape.unit !== undefined) parts.push(`Counted in ${shape.unit}.`)
+  if (shape.unit_field !== undefined) parts.push(`Counted in the unit that ${shape.unit_field} names.`)
   if (shape.written !== undefined) parts.push(`The source writes this day as ${shape.written === 'yyyymmdd' ? '20261104' : '2026-11-04'}.`)
   for (const link of links) parts.push(`The same as ${link}.`)
   return parts.filter(Boolean).join(' ').replaceAll(/\s+/g, ' ')

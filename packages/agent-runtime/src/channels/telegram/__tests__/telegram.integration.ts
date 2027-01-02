@@ -317,14 +317,14 @@ describe('what the bot says', () => {
   beforeEach(() => w.link('mia', 'ada'))
 
   test('the looks of a text, and no sign that means anything of itself', async () => {
-    w.talks.answer = done('# Invoice\n\nIt is **paid** & *late*, see [the page](https://a.test/x?a=1&b=2) <b>x</b> `a_b`.\n\n1. one\n2. two **three**\n\n```js\nlet a = 1\n\nlet b\n```\n\n| a | b |\n|---|---|\n| 1 | ~~2~~ |\n\nSee [1] and [2].', {
+    w.talks.answer = done('# Invoice\n\nIt is **paid** & *late*, see [the page](https://a.test/x?a=1&b=2) <b>x</b> 1<2 <gate> `a_b`.\n\n1. one\n2. two **three**\n\n```js\nlet a = 1\n\nlet b\n```\n\n| a | b |\n|---|---|\n| 1 | ~~2~~ |\n\nSee [1] and [2].', {
       sources: [{ title: 'Rules 🙂', link: 'https://rules.test/1' }, { title: 'A note', link: null }],
     })
     await say('?')
     const { text } = w.last('mia')
-    expect(text).toBe('Invoice\n\nIt is paid & late, see the page <b>x</b> a_b.\n\n1. one\n2. two three\n\nlet a = 1\n\nlet b\n\na | b\n1 | 2\n\nSee [1] and [2].\n\n1 Rules 🙂\n2 A note\n\nHelp desk')
+    expect(text).toBe('Invoice\n\nIt is paid & late, see the page x 1<2 <gate> a_b.\n\n1. one\n2. two three\n\nlet a = 1\n\nlet b\n\na | b\n1 | 2\n\nSee [1] and [2].\n\n1 Rules 🙂\n2 A note\n\nHelp desk')
     expect(looks()).toEqual([
-      'bold: Invoice', 'bold: paid', 'italic: late', 'text_link: the page -> https://a.test/x?a=1&b=2', 'code: a_b', 'bold: three', 'pre: let a = 1\n\nlet b', 'strikethrough: 2', 'text_link: [1] -> https://rules.test/1', 'text_link: Rules 🙂 -> https://rules.test/1',
+      'bold: Invoice', 'bold: paid', 'italic: late', 'text_link: the page -> https://a.test/x?a=1&b=2', 'bold: x', 'code: a_b', 'bold: three', 'pre: let a = 1\n\nlet b', 'strikethrough: 2', 'text_link: [1] -> https://rules.test/1', 'text_link: Rules 🙂 -> https://rules.test/1',
       'italic: Help desk',
     ])
     expect(calls('sendMessage').at(-1)).toMatchObject({ link_preview_options: { is_disabled: true } })

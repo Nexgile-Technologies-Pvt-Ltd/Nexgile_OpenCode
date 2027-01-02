@@ -22,7 +22,7 @@ import { en } from '../support/session-checks.ts'
 import { openToolLink } from './support/feature-tools.ts'
 import { expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, openShown, reloadShown, type SpecsTeam, specsPaths, test } from './support/specs-fixtures.ts'
-import { caretAtEndOf, documentText, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { caretAtEndOf, caretBehind, documentText, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const LEA = 'admin@acme.test'
@@ -151,9 +151,7 @@ test('SGN-6: one requirement in several projects: shared, inserted, changed, tak
 
   await test.step('12 becomes 14 in the document of the security team: nobody hears of it before it is published', async () => {
     await openDocument(lea, team, rules, 'requirements')
-    await caretAtEndOf(lea, 'WHEN a session is 12 hours old')
-    await lea.keyboard.press('Home')
-    for (let i = 0; i < 'WHEN a session is 1'.length; i++) await lea.keyboard.press('ArrowRight')
+    await caretBehind(lea, 'WHEN a session is 1')
     await lea.keyboard.press('Delete')
     await lea.keyboard.type('4')
     await untilStored(team, rules.documents.requirements!, (text) => text.includes('14 hours old'), '14 hours')

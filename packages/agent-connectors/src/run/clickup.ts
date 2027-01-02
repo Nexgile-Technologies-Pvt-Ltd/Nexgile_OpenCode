@@ -20,7 +20,7 @@ import { type FieldType, type RecordField, type RecordKind, seenFields, writtenF
 import type { AppFunction, AskedAnswer, FieldReader, FunctionParts } from './index.ts'
 import { outsideOfCode, withMentions } from './mentions.ts'
 import { lettersIn, namedIn, readClickup, writeClickup } from './texts/clickup.ts'
-import { markdownOf, treeOf } from './texts/there.ts'
+import { LETTERS_ONLY, markdownOf, meantMarkdown, meantTree } from './texts/there.ts'
 
 type Asks = Pick<FunctionParts, 'ask'>
 /** For whatever belongs to the workspace of the connection. */
@@ -245,10 +245,12 @@ const textFrom = (task: JsonObject): string | null => {
   const text = isText(task.markdown_description) ? task.markdown_description : isText(task.description) ? task.description : null
   return text === null ? null : outsideOfCode(text, READ_NAME, ({ id, name }) => `[@${name ?? ''}](mention:${id})`).trimEnd()
 }
+/** ClickUp reads Markdown itself, but only by the rules. */
+const asMeant = (text: string): string => meantMarkdown(text, LETTERS_ONLY)
 /** The text of a task names nobody in a way that they hear of it. The words stay, and whoever reads the answer is told. */
 function writtenText({ note }: Pick<FunctionParts, 'note'>, text: string): string {
   let names = false
-  const written = withMentions(text, (id, name) => { names = true; return `@${name || id}` })
+  const written = withMentions(asMeant(text), (id, name) => { names = true; return `@${name || id}` })
   if (names) note('ClickUp tells nobody who is only named in the text of a task. Give them the task, or write a comment.')
   return written
 }
@@ -262,7 +264,7 @@ function titleOf(value: Json | undefined): string {
 }
 /** A comment names people, and they hear of it. */
 async function piecesOf(parts: Named, text: string): Promise<JsonObject[]> {
-  const [blocks, people] = [treeOf(text), once(() => peopleOf(parts))]
+  const [blocks, people] = [meantTree(text, LETTERS_ONLY), once(() => peopleOf(parts))]
   const numbers = new Map<string, number>()
   for (const id of namedIn(blocks)) numbers.set(id, await personIn(parts, people, id))
   const pieces = writeClickup(blocks, numbers)
@@ -538,7 +540,7 @@ const makeTask: AppFunction = async (parts) => {
 const madeTask: AppFunction = async (parts) => {
   const { input, known } = parts
   const [title, before] = [titleOf(input.title), new Set(numbersIn(known))]
-  const text = isText(input.text) ? withMentions(input.text, (id, name) => `@${name || id}`) : ''
+  const text = isText(input.text) ? withMentions(asMeant(input.text), (id, name) => `@${name || id}`) : ''
   return { found: (await newestMade(parts, title)).filter((task) => !before.has(idOf(task) ?? '') && isSameTextAs(task, text)).map((task) => ({ task: idOf(task), link: task.url! })) }
 }
 
@@ -583,7 +585,7 @@ const changedTask: AppFunction = async (parts) => {
   const { input, known } = parts
   const there = await taskAt(parts, taskIn(parts), WITH_TEXT)
   const people = await wantedPeople(parts)
-  const said = (field: 'text' | 'addText'): string => lettersOf(withMentions(String(input[field] ?? ''), (id, name) => `@${name || id}`))
+  const said = (field: 'text' | 'addText'): string => lettersOf(withMentions(asMeant(String(input[field] ?? '')), (id, name) => `@${name || id}`))
   const isSameTime = (field: 'due' | 'start'): boolean => { const now = timeIn(there[`${field}_date`]); return input[field] === undefined || (input[field] === null ? now === null : now !== null && Date.parse(now) === msOf(input[field])) }
   const isThere = changedAtOf(there) !== partOf(known, 'changedAt') && (input.title === undefined || there.name === titleOf(input.title)) && (input.text === undefined || lettersOf(textFrom(there)) === said('text')) && (!isText(input.addText) || lettersOf(textFrom(there)).endsWith(said('addText')))
     && (!isText(input.state) || isLike(stateName(there.status), input.state)) && (input.priority === undefined || priorityIn(there) === input.priority) && isSameTime('due') && isSameTime('start') && (typeof input.isArchived !== 'boolean' || (there.archived === true) === input.isArchived) && (!people || isAs(people, peopleOn(there)))

@@ -419,7 +419,7 @@ right
     expect(() => rich(Array.from({ length: 60 }, (_, index) => `**a${index}** b`).join(' '))).toThrow('at most 100 pieces')
     expect(() => rich('[[page "Plan" #1a2b3c4d]]')).toThrow(BadInput)
     const answer: Json = [{ type: 'text', text: { content: 'Two\nlines', link: null }, annotations: { bold: true, color: 'red' }, plain_text: 'Two\nlines', href: null }, { type: 'mention', mention: { type: 'user', user: { id: MIA } }, plain_text: '@Mia Member' }, { type: 'mention', mention: { type: 'date', date: { start: '2027-04-30' } }, plain_text: '2027-04-30' }, { type: 'equation', equation: { expression: 'x^2' }, plain_text: 'x^2' }]
-    expect(markdownOf([{ kind: 'paragraph', inside: inlineFrom(answer) }])).toBe(`**Two**\n**lines**[@Mia Member](mention:${MIA})2027-04-30x^2`)
+    expect(markdownOf([{ kind: 'paragraph', inside: inlineFrom(answer) }])).toBe(`**Two**\n**lines**[@Mia Member](mention:${MIA})2027-04-30x\\^2`)
     for (const nothing of [null, undefined, 'x', {}, [null], [{}]]) expect(plainOf(inlineFrom(nothing as Json))).toBe('')
   })
 })

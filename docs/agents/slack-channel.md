@@ -122,7 +122,7 @@ Without one of them the rest goes on. What needs the missing one is left out, an
 | The page **Home** | Opens with a click on the bot. It shows the agents that you may ask, and the approvals and questions that wait for you, with a link to each. Slack loads it when you open it |
 | A card for an [approval or a question](channels.md#approvals-and-questions) | It comes in the chat of the person with the app, never in a channel. Slack has a message in a channel that only one person sees, but such a message cannot be changed later, so its buttons would stay after somebody else has answered. The app needs no right more for it |
 | An answer that grows | It begins with "I am looking at it …" and the button **Stop**, and then grows every three seconds in one message. Slack has another way to let a text grow, which this bot does not use: such a text can only be added to. Here, a check of the content or a person can take an answer back at any time |
-| Tables, lists and code | Are shown as such. A link that shows another address than the one it opens says where it leads, and Slack shows no preview of any |
+| Tables, lists and code | Are shown as such, and [as they were meant](written-files.md#a-text-that-somebody-writes-freely) when the agent has not kept the rules of Markdown. A link that shows another address than the one it opens says where it leads, and Slack shows no preview of any |
 | A long answer | It comes in several messages |
 
 ### People of another company

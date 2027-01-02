@@ -78,16 +78,26 @@ export async function deleteAreaRows(ownerUrl: string, area: string, { by, at, w
 }
 
 type Inside = <T>(work: (tx: SQL) => Promise<T>, what?: string) => Promise<T>
+/** `run`: the column with the id of the run. */
+type EngineTable = { place: string; name: string; run: string }
 
-/** The steps of its runs. The engine has tables of its own, which know a run and no area. */
+/**
+ * The steps of its runs. The engine has tables of its own, which know a run and no area. So has the library below it, with the input of each run and the result of each step: its first
+ * table is the one of the runs, because whoever still writes there is waited for.
+ */
 async function forgetEngine(inside: Inside, area: string, forgetRuns: (runs: string[]) => Promise<void>): Promise<number> {
-  const tables = ((await inside((tx) => tx`select c.relname as name from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'run_id' where c.relnamespace = 'agent_engine'::regnamespace and c.relkind = 'r' order by 1`)) as { name: string }[]).map(({ name }) => name)
+  const tables = ((await inside((tx) => tx`
+    select n.nspname as place, c.relname as name, a.attname as run from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and not a.attisdropped
+    where c.relkind in ('r', 'p') and (n.nspname, a.attname) in (('agent_engine', 'run_id'), ('agent_engine_dbos', 'workflow_uuid')) order by n.nspname, c.relname <> 'workflow_status', c.relname`)) as EngineTable[])
   let rows = 0
   for (const holds of tables) for (;;) {
-    const runs = ((await inside((tx) => tx`select r.id from runs r where r.area_id = ${area} and exists (select 1 from agent_engine.${tx(holds)} e where e.run_id = r.id) limit 1000`)) as { id: string }[]).map(({ id }) => id)
+    const runs = ((await inside((tx) => tx`
+      select r.id from runs r where r.area_id = ${area} and exists (select 1 from ${tx(holds.place)}.${tx(holds.name)} e where e.${tx(holds.run)} = r.id) limit 1000`)) as { id: string }[]).map(({ id }) => id)
     if (runs.length === 0) break
     await forgetRuns(runs)
-    for (const table of tables) rows += ((await inside((tx) => tx`delete from agent_engine.${tx(table)} where run_id in (select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))`)) as unknown as { count: number }).count
+    for (const { place, name, run } of tables) {
+      rows += ((await inside((tx) => tx`delete from ${tx(place)}.${tx(name)} where ${tx(run)} in (select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))`)) as unknown as { count: number }).count
+    }
   }
   return rows
 }

@@ -309,13 +309,13 @@ const GIT_CONFIG_TIMEOUT_MS = 3_000;
 
 /**
  * `git config` in `dir`: its output, `''` when the key is not set (exit 1), or undefined when git
- * could not answer (no repository, no git, a timeout). Never throws.
+ * could not answer (no repository, no git, a timeout) or its answer was lost: where a key is set it always writes. Never throws.
  */
 function gitConfig(dir: string, args: string[]): string | undefined {
   try {
     const run = spawnSync(programOnPath('git'), ['config', ...args], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
     if (run.error) return undefined;
-    if (run.status === 0) return run.stdout;
+    if (run.status === 0) return run.stdout || undefined;
     return run.status === 1 ? '' : undefined;
   } catch {
     return undefined;

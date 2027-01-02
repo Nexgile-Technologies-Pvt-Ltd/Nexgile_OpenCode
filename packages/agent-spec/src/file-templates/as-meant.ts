@@ -18,6 +18,9 @@ const POINT = /^([ \t]*)([•▪‣◦∙⁃●·–—])(?:[ \t]+|(?=\p{L}|\p{N
 const DASHES = '·–—'
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/
 
+/** A model that hangs writes the same sign until it has no room left. No reader gets through thousands of quotes in each other, and nobody sees more than these. */
+export const TOO_DEEP = /^((?:[ \t]{0,4}(?:>|[-*+](?=[ \t]))){30})(?:[ \t]{0,4}(?:>|[-*+](?=[ \t])))+/m
+
 /** What stands between two fences is left alone. `rewrite` gets each other line, with the lines around it. */
 export function outsideOfCode(lines: readonly string[], rewrite: (line: string, at: number) => string | null): string[] {
   const written: string[] = []
@@ -59,7 +62,7 @@ export function asMeant(text: string): string {
     if (missing && !UNDER_HEAD.test(lines[at + 1]!)) return `${line}\n${missing}`
     // what a word means, under the word
     if (/^: {1,3}\S/.test(line) && lines[at - 1]?.trim()) return line.slice(1).trimStart()
-    return line.replace(/^( {0,3}#{2,6})(?=[^\s#])/, '$1 ')
+    return line.replace(TOO_DEEP, '$1').replace(/^( {0,3}#{2,6})(?=[^\s#])/, '$1 ')
   }).join('\n')
 }
 

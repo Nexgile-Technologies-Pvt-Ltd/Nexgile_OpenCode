@@ -60,7 +60,7 @@ describe('into a channel', () => {
     const text = '# Month **end**\n\nDone, [@Eddie](mention:EDITOR@acme.test) & <b>all</b> 😀\n\n- [x] paid'
     const made = await w.out('post-in-channel', { channel: invoices, subject: ' Größe & <i> ', text })
     expect(made).toEqual({ message: expect.stringMatching(/^\d+$/), channel: invoices, answerTo: null, writtenAt: expect.any(String), link: expect.stringContaining('https://teams.microsoft.com/l/message/') })
-    expect(await html(invoices)).toEqual([['Größe & <i>', expect.stringMatching(/^<h1>Month <strong>end<\/strong><\/h1><p>Done, <at id="0">Eddie Editor<\/at> &amp; &lt;b&gt;all&lt;\/b&gt; 😀<\/p><ul><li>☑ paid<\/li><\/ul>$/)]])
+    expect(await html(invoices)).toEqual([['Größe & <i>', expect.stringMatching(/^<h1>Month <strong>end<\/strong><\/h1><p>Done, <at id="0">Eddie Editor<\/at> &amp; <strong>all<\/strong> 😀<\/p><ul><li>☑ paid<\/li><\/ul>$/)]])
     w.later(2_000)
     // "Copy link" at the channel and at the message
     const answer = await w.out('post-in-channel', { channel: link, text: 'Thanks', answerTo: made.link })

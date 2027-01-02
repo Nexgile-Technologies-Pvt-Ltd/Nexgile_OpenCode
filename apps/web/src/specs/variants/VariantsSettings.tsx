@@ -65,6 +65,8 @@ export function VariantsForm({ form, faults, disabled, onChange, onFocus }: Vari
   const { t } = useTranslation()
   const id = useId()
   const isFull = rowsIn(form) >= SPEC_VARIANT_LIMITS.variants
+  // "New list" alone says which one it is only while there is one
+  const nameless = form.filter((d) => d.name.trim() === '').length
   const put = (key: number, patch: Partial<DimensionForm>) => onChange(form.map((d) => (d.key === key ? { ...d, ...patch } : d)))
   const putRow = (d: DimensionForm, key: number, patch: Partial<VariantRow>) => put(d.key, { variants: d.variants.map((row) => (row.key === key ? { ...row, ...patch } : row)) })
   const said = (field: string) => {
@@ -93,9 +95,9 @@ export function VariantsForm({ form, faults, disabled, onChange, onFocus }: Vari
   }
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {form.map((d) => (
+      {form.map((d, at) => (
         <fieldset key={d.key} disabled={disabled} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`} data-variants-dimension={d.name}>
-          <legend className="sr-only">{d.name.trim() === '' ? t('specs.variants.list.newDimension') : d.name}</legend>
+          <legend className="sr-only">{d.name.trim() === '' ? `${t('specs.variants.list.newDimension')}${nameless > 1 ? ` ${at + 1}` : ''}` : d.name}</legend>
           <div className="flex min-w-0 flex-wrap items-end gap-3">
             <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
               <label htmlFor={`${id}-name-${d.key}`} className="text-label-sm font-medium">{t('specs.variants.list.dimension')}</label>

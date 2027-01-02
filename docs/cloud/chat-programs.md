@@ -113,7 +113,8 @@ The list of the channel is asked at the chat program for each question, before i
   name of whoever wrote it, and counts for everybody who asks that source.
 - **A second question** below an answer goes on from it: "and in November?", "only Berlin".
 - **What is a question and what is a task** the bot sees by the words, without a model: how many, how much, the name of a number of the company map, of a kept answer. A thing, a table or a word of
-  the map makes a question of it together with a time or money: "what did customers with a running contract buy in 2026?". Work on code is a task, also with a number in it. Write `data:` or `task:` before it when it takes one for the other. It never answers a question that does not name it, and none in the conversation of a thread that works.
+  the map makes a question of it together with a time or money: "what did customers with a running contract buy in 2026?". Work on code is a task, also with a number in it. It knows these
+  words in every language of the app, in Hindi and in Arabic. Write `data:` or `task:` before it (`Daten:`, `数据：`, `مهمة:`) when it takes one for the other. It never answers a question that does not name it, and none in the conversation of a thread that works.
 - **Limits:** 200 questions in a channel and 100 of a person in 24 hours, beside the limits and the budget that hold on the page Ask.
 - **Many questions at once:** a chat program takes only so much at a time; Slack, for example, one message a second in a channel. When more people ask in the same moment, the answers come
   one after the other, and "I look it up" stands there until then. An answer that could not be brought for ten minutes ends with a sentence and **Try again**.

@@ -186,6 +186,23 @@ export async function caretAtEndOf(page: Page, text: string): Promise<void> {
 }
 
 /**
+ * The caret goes, by the keys of a person, behind `before`, with which a line begins. Right after the page opened an arrow key can come while the
+ * editor draws the marks beside the criteria, and is lost (seen once: a 1 was replaced instead of the 2 behind it): then
+ * the way is gone again, before anything is typed.
+ */
+export async function caretBehind(page: Page, before: string): Promise<void> {
+  await expect(async () => {
+    await caretAtEndOf(page, before)
+    await page.keyboard.press('Home')
+    for (let i = 0; i < before.length; i++) await page.keyboard.press('ArrowRight')
+    expect(await editorContent(page).evaluate((element) => {
+      const { $head, empty } = (element as unknown as { editor: { state: { selection: { empty: boolean; $head: { parent: { textContent: string }; parentOffset: number } } } } }).editor.state.selection
+      return empty ? $head.parent.textContent.slice(0, $head.parentOffset) : null
+    })).toBe(before)
+  }, `the caret stands behind "${before}"`).toPass({ timeout: 15_000 })
+}
+
+/**
  * Selects the whole text with the keys for it. Just after it got the focus the editor can put its own selection back, as above: then they are pressed
  * again. Playwright's WebKit with a finger is an iPad for Tiptap (its name says Mac, and it has a touch screen), where Ctrl+A goes to the start of the
  * line, and no Mac for ProseMirror, which waits for Ctrl and not for Cmd: no keys are left for it. There the editor's own command stands in for Cmd+A.

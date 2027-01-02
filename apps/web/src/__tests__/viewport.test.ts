@@ -1,7 +1,7 @@
 /** Restored from b238e06a^:apps/webui/src/__tests__/viewport.test.ts (WEB-01), with the input-viewport import moved to packages/app-ui. */
 import { afterEach, describe, expect, it } from 'bun:test'
 import { installViewportRoot } from '../viewport'
-import { measureInputAvailableHeight } from '../../../../packages/app-ui/src/renderer/lib/input-viewport'
+import { boundsScroll, measureInputAvailableHeight } from '../../../../packages/app-ui/src/renderer/lib/input-viewport'
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
 const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
@@ -104,5 +104,18 @@ describe('stable input parent measurement', () => {
     expect(measureInputAvailableHeight(element)).toBe(334)
     badgesHeight = 48
     expect(measureInputAvailableHeight(element)).toBe(314)
+  })
+
+  it('tells bounds that scroll as a whole from bounds that do not', () => {
+    const { host } = fixture()
+    let overflowY = 'visible'
+    Object.assign(host, { getComputedStyle: () => ({ overflowY }) })
+    const inside = { closest: () => ({}) } as unknown as HTMLElement
+    expect(boundsScroll(inside)).toBe(false)
+    overflowY = 'hidden'
+    expect(boundsScroll(inside)).toBe(false)
+    overflowY = 'auto'
+    expect(boundsScroll(inside)).toBe(true)
+    expect(boundsScroll({ closest: () => null } as unknown as HTMLElement)).toBe(false)
   })
 })

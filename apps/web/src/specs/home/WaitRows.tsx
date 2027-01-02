@@ -2,7 +2,7 @@
  * The lines of "Waits for you" (SHL-3): on each a chip that says what it is, its name, why it waits, the face of who waits, one verb
  * that leads to the place where it is done, and **Not today**.
  */
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectWait } from '@nexgile/platform-client'
 import { initialsOf } from '../../initials'
@@ -52,6 +52,7 @@ export interface WaitRowsProps {
 
 export function WaitRows({ waits, place, label, labelledBy, now, locale, isFirstFilled = false, busy, put, onPut, onOpen }: WaitRowsProps) {
   const { t } = useTranslation()
+  const id = useId()
   const walks = put === 'off' ? reviewWalksFrom(waits, place) : null
   return (
     <ul aria-label={label} aria-labelledby={labelledBy} className="flex min-w-0 flex-col divide-y divide-border">
@@ -59,16 +60,18 @@ export function WaitRows({ waits, place, label, labelledBy, now, locale, isFirst
         const title = waitTitle(wait, t)
         const verb = t(ACTION_KEYS[wait.action])
         const isBusy = busy.has(wait.id)
+        // one document can wait for two things
+        const why = `${id}-kind-${wait.id} ${id}-why-${wait.id}`
         const putWords = t(put === 'off' ? 'specs.project.waits.notToday' : 'specs.project.waits.bringBack')
         return (
           <li key={wait.id} className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-1.5 py-3 @xl:grid-cols-[6.75rem_minmax(0,1fr)_auto] @xl:items-center" data-wait={wait.id} data-wait-kind={wait.kind} data-wait-weight={wait.weight}>
-            <Chip wait={wait} />
+            <span id={`${id}-kind-${wait.id}`} className="contents"><Chip wait={wait} /></span>
             <div className="flex min-w-0 flex-col gap-0.5">
               {/* who presses what it is about comes to the same place; the keyboard has the button alone */}
-              <ShellLink href={waitHref(wait, place)} tabIndex={-1} className="min-w-0 text-left text-label font-semibold wrap-anywhere underline-offset-4 hover:underline" onClick={(event) => plainClick(event) && onOpen(wait)} data-wait-title="">
+              <ShellLink href={waitHref(wait, place)} tabIndex={-1} aria-describedby={why} className="min-w-0 text-left text-label font-semibold wrap-anywhere underline-offset-4 hover:underline" onClick={(event) => plainClick(event) && onOpen(wait)} data-wait-title="">
                 <span {...nameProps(title, 300)} />
               </ShellLink>
-              <Details wait={wait} now={now} locale={locale} />
+              <Details id={`${id}-why-${wait.id}`} wait={wait} now={now} locale={locale} />
               {walks?.has(wait.id) && (
                 <ShellLink href={walks.get(wait.id)!} aria-label={t('specs.project.waits.of', { action: t('specs.project.waits.walkFindings'), name: title })} className={`${SPECS_LINK} w-fit text-label-sm text-accent max-sm:inline-flex max-sm:min-h-11 max-sm:items-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`} data-wait-walk="">
                   {t('specs.project.waits.walkFindings')}
@@ -77,13 +80,14 @@ export function WaitRows({ waits, place, label, labelledBy, now, locale, isFirst
             </div>
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
               <Face name={faceOf(wait)} />
-              <button type="button" className={QUIET} onClick={() => onPut(wait)} disabled={isBusy} aria-label={t('specs.project.waits.of', { action: putWords, name: title })} data-wait-put={put}>
+              <button type="button" className={QUIET} onClick={() => onPut(wait)} disabled={isBusy} aria-label={t('specs.project.waits.of', { action: putWords, name: title })} aria-describedby={why} data-wait-put={put}>
                 {isBusy ? t('specs.project.waits.putting') : putWords}
               </button>
               <ShellLink
                 href={waitHref(wait, place)}
                 className={`${isFirstFilled && at === 0 ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} min-h-8 min-w-20 !px-3 !py-1 text-label-sm no-underline max-sm:min-h-11 pointer-coarse:min-h-11`}
                 aria-label={t('specs.project.waits.of', { action: verb, name: title })}
+                aria-describedby={why}
                 onClick={(event) => plainClick(event) && onOpen(wait)}
                 data-wait-go={wait.action}
               >
@@ -97,13 +101,13 @@ export function WaitRows({ waits, place, label, labelledBy, now, locale, isFirst
   )
 }
 
-function Details({ wait, now, locale }: { wait: ProjectWait; now: number; locale: string }) {
+function Details({ id, wait, now, locale }: { id: string; wait: ProjectWait; now: number; locale: string }) {
   const { t } = useTranslation()
   const parts: ReactNode[] = waitDetails(wait, t, now, locale).flatMap(({ text, late }, i) => [
     ...(i > 0 ? [' · '] : []),
     <span key={i} className={late ? 'font-medium text-destructive' : undefined} data-wait-late={late ? '' : undefined}>{text}</span>,
   ])
-  return <span dir="auto" className="min-w-0 text-label-sm text-foreground/70 wrap-anywhere" data-wait-detail="">{parts}</span>
+  return <span id={id} dir="auto" className="min-w-0 text-label-sm text-foreground/70 wrap-anywhere" data-wait-detail="">{parts}</span>
 }
 
 /** The line names the person already, so the letters are only for the eye. */

@@ -5,7 +5,7 @@ import { join, relative } from 'node:path'
 import { packageFilesOf, pythonName, readPackageFile, throughOf, type LockedFile } from '../index.ts'
 
 const HERE = join(import.meta.dir, 'fixtures')
-const filesOf = (folder: string): string[] => readdirSync(join(HERE, folder), { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && one.name !== 'listed.txt').map((one) => relative(join(HERE, folder), join(one.parentPath, one.name)).replace(/\.txt$/, ''))
+const filesOf = (folder: string): string[] => readdirSync(join(HERE, folder), { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && one.name !== 'listed.txt').map((one) => relative(join(HERE, folder), join(one.parentPath, one.name)).replace(/\.txt$/, '').replaceAll('\\', '/'))
 const textOf = (folder: string, path: string) => readFileSync(join(HERE, folder, `${path}.txt`), 'utf8')
 /** As the platform does it: which files count, and each one with those beside it. */
 function readAll(folder: string, without: readonly string[] = []): LockedFile[] {

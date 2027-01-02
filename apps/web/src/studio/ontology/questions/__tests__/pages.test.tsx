@@ -152,6 +152,32 @@ describe('the form', () => {
     const page = form({ ...order, content: { ...order.content, fields: { ...fields, net_amount: { ...fields.net_amount, tax: 'excluded' } } } } as StudioMapEntry)
     expect(choices(page)[0]).toContain('<option value="excluded" selected="">Without the tax</option>')
   })
+  test('asks of each number that is no money in what it is counted: the same in every row, or what a column says in each', () => {
+    const order = shown('object', 'order')
+    const fields = order.content.fields as Record<string, object>
+    const withFields = (more: Record<string, object>) => form({ ...order, content: { ...order.content, fields: { ...fields, uom: { type: 'string', title: 'Unit of the line' }, ...more } } } as StudioMapEntry)
+    const choices = (page: string) => [...page.matchAll(/<select[^>]*data-column-unit="".*?<\/select>/g)].map(([all]) => all)
+    const before = choices(form(order)).length
+    const [boxes] = choices(withFields({ boxes: { type: 'integer', title: 'Boxes' } })).slice(before)
+    expect(textOf(boxes!)).toContain('Nobody has said The same unit in every row Each row has its own, in')
+    const byRow = withFields({ boxes: { type: 'integer', unit_field: 'uom' } })
+    expect(byRow).toContain('<option value="uom" selected="">Each row has its own, in Unit of the line</option>')
+    expect(byRow).not.toContain('data-column-unit-name')
+    // what stands in another table stays as it is, and a weight is asked for no tax
+    const weight = withFields({ weight: { type: 'string', format: 'decimal', unit_field: 'material.unit' } })
+    expect(weight).toContain('<option value="material.unit" selected="">')
+    const inKilos = withFields({ weight: { type: 'string', format: 'decimal', unit: 'kg' } })
+    expect(inKilos).toMatch(/<input[^>]*data-column-unit-name=""[^>]*value="kg"/)
+    expect(inKilos.match(/data-column-tax/g)).toHaveLength(1)
+    // money is counted in its currency
+    expect(choices(withFields({ paid: { type: 'string', format: 'decimal', currency: 'EUR' } }))).toHaveLength(before)
+  })
+  test('the card of a table says in what each of its numbers is counted', () => {
+    const order = shown('object', 'order')
+    const text = textOf(view({ ...order, content: { ...order.content, fields: { ...(order.content.fields as object), uom: { type: 'string', title: 'Unit of the line' }, boxes: { type: 'integer', unit_field: 'uom' }, weight: { type: 'string', format: 'decimal', unit: 'kg' } } } } as StudioMapEntry))
+    expect(text).toContain('Each row has the unit that is in Unit of the line.')
+    expect(text).toContain('In kg.')
+  })
   test('of a number has its formula and its known answer', () => {
     const page = form(shown('number', 'turnover'))
     expect(page).toContain('data-number-fields')

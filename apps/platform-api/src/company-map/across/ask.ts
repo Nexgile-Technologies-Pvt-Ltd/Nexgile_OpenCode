@@ -423,8 +423,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
     const rowsOf = (one: CheckedQuestion | null) => (one === null ? null : askBeside(one, until).catch(() => null))
     const [amounts, explained] = await Promise.all([
-      Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, currency }) => {
-        const which = currency === null ? null : checkQuestion(`SELECT "${currency.column}" AS currency, count(*) AS n FROM "${currency.table}" GROUP BY "${currency.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
+      Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, saidIn }) => {
+        const which = saidIn === null ? null : checkQuestion(`SELECT "${saidIn.column}" AS said, count(*) AS n FROM "${saidIn.table}" GROUP BY "${saidIn.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
         const rows = await rowsOf(which?.ok ? which.question : null)
         return [note, rows !== null && new Set(rows.flatMap(([value]) => value?.trim() || [])).size < 2 ? null : note] as const
       })),

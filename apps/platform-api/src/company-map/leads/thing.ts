@@ -96,11 +96,19 @@ const COUNTED = 2
  * What the numbers of a thing hang on: its systems, its key and its tables, and by which clock a source writes their times, when somebody has said it: the values that are times, and when a row was
  * changed last. Who leads for a field is not in it, because that changes no number of two systems.
  */
-export async function shapeOf(tx: OrgTx, { content }: Pick<TextRow, 'content'>): Promise<string> {
-  const objects = await readTexts(tx, EVERYTHING, { keys: objectsIn(content) })
-  const tables = objects.flatMap(({ content: { table, questions } }) => (typeof table === 'string' && isGroup(questions) && typeof questions.connection === 'string' ? [{ source: questions.connection, table }] : []))
-  const clocks = (await timesWithoutZone(tx, tables)).flatMap(({ source, table, clock }) => (clock === null ? [] : [`${source} ${table} ${clock}`])).toSorted()
-  return textDigest(canonicalText([
-    COUNTED, content.key ?? null, content.leading ?? null, content.in ?? null, objects.map(({ content: { id }, digest }) => `${id} ${digest}`).toSorted(), ...(clocks.length > 0 ? [clocks] : []),
+export const shapeOf = async (tx: OrgTx, thing: Pick<TextRow, 'content'>): Promise<string> => (await shapesOf(tx, [thing])).get(String(thing.content.id))!
+/** By the ids of the things. */
+export async function shapesOf(tx: OrgTx, things: ReadonlyArray<Pick<TextRow, 'content'>>): Promise<Map<string, string>> {
+  const keys = new Map(things.flatMap(({ content }) => objectsIn(content)).map((key) => [key.id, key]))
+  const objects = new Map((await readTexts(tx, EVERYTHING, { keys: [...keys.values()] })).map(({ content: { id, table, questions }, digest }) => [
+    id, { said: `${id} ${digest}`, table: typeof table === 'string' && isGroup(questions) && typeof questions.connection === 'string' ? { source: questions.connection, table } : null },
   ]))
+  const placeIn = ({ source, table }: { source: string; table: string }) => `${source} ${table}`
+  const tables = new Map([...objects.values()].flatMap(({ table }) => (table ? [[placeIn(table), table] as const] : [])))
+  const clocks = Map.groupBy((await timesWithoutZone(tx, [...tables.values()])).filter(({ clock }) => clock !== null), placeIn)
+  return new Map(await Promise.all(things.map(async ({ content }): Promise<[string, string]> => {
+    const own = [...new Set(objectsIn(content).map(({ id }) => id))].flatMap((id) => objects.get(id) ?? [])
+    const said = own.flatMap(({ table }) => (table ? (clocks.get(placeIn(table)) ?? []).map(({ clock }) => `${placeIn(table)} ${clock}`) : [])).toSorted()
+    return [String(content.id), await textDigest(canonicalText([COUNTED, content.key ?? null, content.leading ?? null, content.in ?? null, own.map((one) => one.said).toSorted(), ...(said.length > 0 ? [said] : [])]))]
+  })))
 }

@@ -44,6 +44,7 @@ export function ColumnsForm({ content, disabled, aboutColumn = null, onChange, t
   const columns = useMemo(() => Object.entries(fieldsOf(content.fields)).map(([name, value]) => [name, fieldsOf(value)] as const), [content.fields])
   const found = wanted === '' ? columns : columns.filter(([name, { title, column }]) => lookedFor(`${name}\n${textOf(title)}\n${textOf(column)}`).includes(wanted))
   const drawn = Math.max(rows, wanted === '' && aboutColumn !== null ? found.findIndex(([name]) => name === aboutColumn) + 1 : 0)
+  const unitColumns = useMemo(() => columns.filter(([, { type, format, personal }]) => type === 'string' && format === undefined && personal !== true).map(([name, { title, column }]) => ({ name, called: written(textOf(title) || textOf(column) || name) })), [columns])
   const setColumn = (name: string, next: Fields) => onChange({ ...content, fields: { ...fieldsOf(content.fields), [name]: next } })
   return (
     <section aria-labelledby={`${id}-columns`} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" data-change-group="fields">
@@ -52,7 +53,7 @@ export function ColumnsForm({ content, disabled, aboutColumn = null, onChange, t
         <Labelled label={t('studio.map.questions.form.findColumn')}>{(ids) => <input {...ids} type="search" dir="auto" value={words} onChange={({ target }) => { setWords(target.value); setRows(ROWS) }} className={INPUT} data-find-column="" />}</Labelled>
       )}
       <ul role="list" className="flex min-w-0 flex-col gap-3">
-        {found.slice(0, drawn).map(([name, field]) => <ColumnForm key={name} name={name} field={field} disabled={disabled} onChange={(next) => setColumn(name, next)} takeOut={takeOut} />)}
+        {found.slice(0, drawn).map(([name, field]) => <ColumnForm key={name} name={name} field={field} disabled={disabled} onChange={(next) => setColumn(name, next)} takeOut={takeOut} unitColumns={unitColumns} />)}
       </ul>
       {found.length > drawn && <MoreButton reading={false} onMore={() => setRows(drawn + ROWS)} className="self-start">{t('studio.map.more', { number: formatNumber(found.length - drawn) })}</MoreButton>}
       {children}
@@ -67,7 +68,7 @@ function possible({ type, format }: Fields): ReadonlySet<ColumnRight> {
   return new Set(COLUMN_RIGHTS.filter((right) => (right === 'add_up' ? isAmount : right === 'show' || isSingle)))
 }
 
-function ColumnForm({ name, field, disabled, onChange, takeOut }: { name: string; field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void; takeOut: ColumnsFormProps['takeOut'] }) {
+function ColumnForm({ name, field, disabled, onChange, takeOut, unitColumns }: { unitColumns: readonly UnitColumn[]; name: string; field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void; takeOut: ColumnsFormProps['takeOut'] }) {
   const t = useMapText()
   const { title, description, column, agents_may: may, also, examples, value_words: valueWords, personal, type, format } = field
   const called = written(textOf(title) || textOf(column) || name)
@@ -121,6 +122,7 @@ function ColumnForm({ name, field, disabled, onChange, takeOut }: { name: string
               {hasValues && <WordsField name="examples" label={t('studio.form.label.fields_examples')} hint={t('studio.map.questions.form.examplesHint')} value={itemsOf(examples)} disabled={disabled} onChange={(words) => onChange(withField(field, 'examples', typed(words).length > 0 ? typed(words) : undefined))} />}
               <DaysChoice field={field} disabled={disabled} onChange={onChange} />
               <TaxChoice field={field} disabled={disabled} onChange={onChange} />
+              <UnitChoice field={field} columns={unitColumns} disabled={disabled} onChange={onChange} />
               {hasValues && <ValueWords value={itemsOf(valueWords).map(fieldsOf)} disabled={disabled} typed={typed} onChange={(next) => onChange(withField(field, 'value_words', next.length > 0 ? next : undefined))} />}
             </div>
           </details>
@@ -156,7 +158,7 @@ function DaysChoice({ field, disabled, onChange }: { field: Fields; disabled: bo
 /** What people have paid and the price without the tax are both euros, and a source rarely says which of them a column holds. Nobody has to say it, and then nothing is refused. */
 function TaxChoice({ field, disabled, onChange }: { field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void }) {
   const t = useMapText()
-  if (field.type !== 'string' || field.format !== 'decimal') return null
+  if (field.type !== 'string' || field.format !== 'decimal' || field.unit !== undefined || field.unit_field !== undefined) return null
   return (
     <Labelled label={t('studio.map.questions.form.tax')} hint={t('studio.map.questions.form.taxHint')}>
       {(ids) => (
@@ -166,6 +168,41 @@ function TaxChoice({ field, disabled, onChange }: { field: Fields; disabled: boo
         </select>
       )}
     </Labelled>
+  )
+}
+
+/** A column of the same table that can hold the unit of each row. */
+interface UnitColumn { name: string; called: string }
+const ONE_UNIT = ':one'
+/** In what a number is counted: the same in every row, or what another column says in each. Nobody has to say it, and then nothing is refused. Money is counted in its currency. */
+function UnitChoice({ field, columns, disabled, onChange }: { field: Fields; columns: readonly UnitColumn[]; disabled: boolean; onChange(field: Record<string, unknown>): void }) {
+  const t = useMapText()
+  // an empty text of a unit is none, and the field to write it in has to stay
+  const [isOpen, setOpen] = useState(false)
+  const { unit, unit_field: holder, ...own } = field
+  const { type, format, currency, currency_field: money } = own
+  if (!(type === 'integer' || (type === 'string' && format === 'decimal')) || currency !== undefined || money !== undefined) return null
+  const isOne = unit !== undefined || (isOpen && holder === undefined)
+  // the unit can stand in another table, and the form only keeps that
+  const all = textOf(holder) === '' || columns.some(({ name }) => name === holder) ? columns : [...columns, { name: textOf(holder), called: written(textOf(holder)) }]
+  const choose = (value: string) => { setOpen(value === ONE_UNIT); onChange(value === '' || value === ONE_UNIT ? own : { ...own, unit_field: value }) }
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Labelled label={t('studio.map.questions.form.unit')} hint={t('studio.map.questions.form.unitHint')}>
+        {(ids) => (
+          <select {...ids} value={isOne ? ONE_UNIT : textOf(holder)} disabled={disabled} onChange={({ target }) => choose(target.value)} className={INPUT} data-column-unit="">
+            <option value="">{t('studio.map.questions.form.unitNone')}</option>
+            <option value={ONE_UNIT}>{t('studio.map.questions.form.unitSame')}</option>
+            {all.map(({ name, called }) => <option key={name} value={name}>{t('studio.map.questions.form.unitIn', { column: called })}</option>)}
+          </select>
+        )}
+      </Labelled>
+      {isOne && (
+        <Labelled label={t('studio.map.questions.form.unitWhich')}>
+          {(ids) => <input {...ids} type="text" dir="auto" maxLength={40} value={textOf(unit)} disabled={disabled} onChange={({ target }) => { setOpen(true); onChange(target.value === '' ? own : { ...own, unit: target.value }) }} className={INPUT} data-column-unit-name="" />}
+        </Labelled>
+      )}
+    </div>
   )
 }
 

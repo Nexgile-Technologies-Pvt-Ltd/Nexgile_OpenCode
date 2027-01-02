@@ -1122,6 +1122,15 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       decision: z.enum(['approved', 'rejected', 'withdrawn', 'outdated']), askedBy: name, person: name.nullable(), note: personal(words.nullable()),
     }),
   },
+  'text.translated': {
+    1: z.strictObject({
+      type: z.literal('text.translated'), v: v1, approvalId: name.nullable(), questionId: name.nullable(), person: name, language: name, model: name.nullable(), costUsd: decimal, leftOut: count,
+      texts: personal(z.array(z.strictObject({
+        text: z.string(), from: name, pieces: z.array(z.strictObject({ text: z.string(), said: z.string().nullable() })),
+        differs: z.strictObject({ missing: z.array(z.string()), added: z.array(z.string()), isShort: z.boolean() }),
+      }))),
+    }),
+  },
   'run.stopped': {
     1: z.strictObject({ type: z.literal('run.stopped'), v: v1, stopId: name, form: z.enum(['pause', 'end']), person: name, reason: personal(words) }),
     2: z.strictObject({ type: z.literal('run.stopped'), v: v2, stopId: name, form: z.literal('pause'), person: name, reason: personal(words), until: z.iso.datetime(), planned: z.boolean() }),

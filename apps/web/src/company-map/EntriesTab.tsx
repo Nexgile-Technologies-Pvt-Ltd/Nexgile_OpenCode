@@ -243,7 +243,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
                 >{below}</code.EntryCard>
               )
               const { kind, id, revision, state, counts } = shown.entry!
-              if (kind === 'match' && matches && matchCode.now) return <matchCode.now.MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} />
+              if (kind === 'match' && matches && matchCode.now) return <matchCode.now.MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} hrefOf={hrefOf} mayWrite={may.write} onChanged={() => { void one.read(); void list.read(list.getSnapshot().filters) }} card={card} />
               if (kind === 'thing' && leads && thingCode.now && state !== 'removed') {
                 return <>{card()}<thingCode.now.LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={(content, approve) => change(content, approve, true)} /></>
               }

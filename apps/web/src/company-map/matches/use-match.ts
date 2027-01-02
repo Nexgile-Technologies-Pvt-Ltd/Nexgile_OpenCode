@@ -101,7 +101,14 @@ export function useMatch(client: MatchClient, orgId: string, entryId: string, re
     answer: (body) => client.call('companyMap.match.answer', { params: { orgId, entryId }, body }),
     back: (answerId) => client.call('companyMap.match.back', { params: { orgId, entryId, answerId }, body: {} }),
   }), [client, orgId, entryId])
-  const answered = useCallback((now: MapMatchAnswered) => setMatch((was) => was && withAnswer(was, now)), [])
+  const shown = useRef(match)
+  shown.current = match
+  const answered = useCallback((now: MapMatchAnswered) => {
+    const before = shown.current
+    setMatch((was) => was && withAnswer(was, now))
+    // the program has learned with this answer, so from where on two records are the same is another value now
+    if (before && now.answers?.taughtAt !== before.answers?.taughtAt) void read()
+  }, [read])
   return {
     match, error, isReading, doing, refused, read, looks, answered,
     run: () => press('run', () => client.call('companyMap.match.run', { params: { orgId, entryId }, body: {} })),

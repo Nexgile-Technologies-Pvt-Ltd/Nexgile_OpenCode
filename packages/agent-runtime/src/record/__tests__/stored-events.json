@@ -3785,6 +3785,31 @@
       },
       "private": "AAGw4LhLN3yHc+55vmCO5IgkGxoZBXMVBDjmYRh0kGVGhNADw0QWrmIiuqwrR91e4HNmkhxo3ey6X4D1VziUcyjeUsPLnOLD8E+zWT9QRg==",
       "digest": "3618f5f1defdfe837147a56ebd3ccd3bc8dfd118fab3dfb0cb4ec86c88883332"
+    },
+    {
+      "number": 135,
+      "key": "example-135",
+      "at": "2026-12-04T10:02:15.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "text.translated",
+      "v": 1,
+      "previousDigest": "3618f5f1defdfe837147a56ebd3ccd3bc8dfd118fab3dfb0cb4ec86c88883332",
+      "details": {
+        "type": "text.translated",
+        "v": 1,
+        "approvalId": "approval-1",
+        "questionId": null,
+        "person": "person-4",
+        "language": "en",
+        "model": "house/large",
+        "costUsd": "0.0021",
+        "leftOut": 0
+      },
+      "private": "AAHqOzPh4EZyolarGg39adm30P4SSu6QYK8psPhew3HYh0AubSyyafz3Lr0grNTlIlJzKtOLnsKU3YcgMzz7Iw5qI62+NlyuVUHQHclvC0UQs1z+jakX4yX10j8lGKPWUDooatMTmAvZdrvDa32s+aokSkHTRLCgw2g/0F4Cw607iVW1tRtZfTQuW/StgDEPGnV8NrlmUi8Lxud2Y1IhIHFRH+LUX4qADg1c4fYnIlHjAJVI1g9m7zQ1QT1uIkB9uPiRVUNdiTHDx94JrtrW4NzflW05HzAr1tvwdPnmBi8cgeGPblBR10fw1+q0ZBCPD5tLNcWeBXCUzHR+",
+      "digest": "d20c0897b6b778b830871a9499c121e80533d568ca69a77490a5e90213594179"
     }
   ]
 }

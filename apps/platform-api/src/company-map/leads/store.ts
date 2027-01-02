@@ -38,6 +38,18 @@ export async function askFields(tx: OrgTx, id: string, at: Date): Promise<boolea
     update company_map_key_counts set fields_asked_at = ${at}, fields_next_at = ${at}, fields_tries = 0 where org_id = ${tx.orgId} and kind = 'thing' and entry_id = ${id} and fields_asked_at is null returning 1`
   return rows.length > 0
 }
+/**
+ * These things are about other tables than those that were counted, because one of their objects says something else now: they are counted at once, and not in their night. The thing itself has the
+ * same text as before, so nothing else notices it (../watch/store.ts, `wantCounts`).
+ */
+export async function wantFields(tx: OrgTx, shapes: ReadonlyMap<string, string>, at: Date): Promise<number> {
+  if (shapes.size === 0) return 0
+  const now = JSON.stringify([...shapes].map(([id, shape]) => ({ id, shape })))
+  const rows = await tx.named('company_map.want_fields')`
+    update company_map_key_counts c set fields_next_at = ${at}, fields_tries = 0 from jsonb_to_recordset(${now}::text::jsonb) as r(id text, shape text)
+    where c.org_id = ${tx.orgId} and c.kind = 'thing' and c.entry_id = r.id and c.fields_next_at > ${at} and c.fields ->> 'shape' <> r.shape returning 1`
+  return rows.length
+}
 /** One program at a time has the order. It is due again after `until`, should that program be stopped. */
 export async function takeFields(tx: OrgTx, id: string, at: Date, until: Date): Promise<boolean> {
   const rows = await tx.named('company_map.take_fields')`

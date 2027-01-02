@@ -1,6 +1,6 @@
 /** Markdown to the tree and back: a text keeps its form, and what somebody typed never becomes a sign of Markdown. */
 import { describe, expect, test } from 'bun:test'
-import { type Block, type Inline, inlineOf, type Look, LOOKS, markdownOf, partOf, partText, plainOf, treeOf } from '../index.ts'
+import { type Block, type Inline, inlineOf, type Look, LOOKS, markdownOf, meantTree, partOf, partText, plainOf, treeOf } from '../index.ts'
 import { madeTree, tidy } from '../../testing/index.ts'
 
 /** Letter by letter, each with its look. How a text is cut into pieces says nothing, an address is a link by itself, and room looks like nothing. */
@@ -39,7 +39,10 @@ describe('there and back', () => {
       const tree = madeTree(seed)
       const hard = new Set<string>()
       const wanted = compared(tree, hard)
-      expect({ seed, tree: compared(treeOf(markdownOf(tree)), hard) }).toEqual({ seed, tree: wanted })
+      const markdown = markdownOf(tree)
+      expect({ seed, tree: compared(treeOf(markdown), hard) }).toEqual({ seed, tree: wanted })
+      // and for the reader of what a model means
+      expect({ seed, tree: compared(meantTree(markdown), hard) }).toEqual({ seed, tree: wanted })
     }
   }, 30_000)
   test('what a person would write stays letter for letter', () => {
@@ -88,11 +91,12 @@ describe('a mention and a part', () => {
     expect(treeOf(`Before\n\n${partText(toc)}\n\nand ${partText(toc)} after`)).toEqual([p('Before'), toc, { kind: 'paragraph', inside: [{ kind: 'text', text: 'and ' }, toc, { kind: 'text', text: ' after' }] }])
   })
   test('a part is found again wherever it stands, whatever it is called', () => {
-    for (const name of ['all <prices>', 'http://example.test/a_b.png', '_plan_.png', 'my_plan_2.png', 'kim@kunde.test', 'a|b', '**a**', '&amp;', 'A & B', '&#65;', '`x`', '~~x~~', 'C:\\new\\x', '🙂'.repeat(60), ']] #1', '1. a', '- a', '# a', '', 'www.example.test', '\u0000', '!', '"', "O'Neill"]) {
+    for (const name of ['all <prices>', 'http://example.test/a_b.png', '_plan_.png', 'my_plan_2.png', 'formula x^2', 'formula $a^2$', 'H~2~O and 2*3*4', '• a', '<b>a</b>', 'kim@kunde.test', 'a|b', '**a**', '&amp;', 'A & B', '&#65;', '`x`', '~~x~~', 'C:\\new\\x', '🙂'.repeat(60), ']] #1', '1. a', '- a', '# a', '', 'www.example.test', '\u0000', '!', '"', "O'Neill"]) {
       const part = partOf(name, name)
       const line: Inline[] = [{ kind: 'text', text: 'a ' }, part, { kind: 'text', text: ' b' }]
       const tree: Block[] = [part, { kind: 'heading', level: 2, inside: line }, { kind: 'list', isNumbered: false, from: 1, items: [{ blocks: [{ kind: 'paragraph', inside: line }], done: null }] }, { kind: 'table', sides: [null], head: [line], rows: [[[part]]] }]
       expect(treeOf(markdownOf(tree))).toEqual(tree)
+      expect(meantTree(markdownOf(tree))).toEqual(tree)
     }
   })
 })
@@ -136,4 +140,17 @@ test('no text takes long', () => {
   const before = performance.now()
   for (const text of ['*a ', '**a ', '_a *b ', '~a ', '[', '![', '[a](', '`a``b', '<a ', '> ', '- ', '|a', '\\', 'a\n', 'https://']) treeOf(text.repeat(Math.ceil(12_000 / text.length)))
   expect(performance.now() - before).toBeLessThan(5_000)
+})
+
+test('an entry without words that holds another list stays an entry, and becomes no line', () => {
+  const list = (items: Block[][], isNumbered = false): Block => ({ kind: 'list', isNumbered, from: 1, items: items.map((blocks) => ({ blocks, done: null })) })
+  const words: Block = { kind: 'paragraph', inside: [{ kind: 'text', text: 'after' }] }
+  for (const inner of [[[], [words]], [[], []], [[words], []], [[]]] as Block[][][]) {
+    for (let tree = list(inner), deep = 1; deep < 6; deep++) {
+      tree = list([[tree], [words]])
+      for (const read of [treeOf, meantTree]) expect(read(markdownOf([tree]))).toEqual([tree])
+      const numbered = list([[tree], []], true)
+      for (const read of [treeOf, meantTree]) expect(read(markdownOf([numbered]))).toEqual([numbered])
+    }
+  }
 })

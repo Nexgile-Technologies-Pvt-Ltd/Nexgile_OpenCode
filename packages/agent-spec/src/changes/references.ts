@@ -206,11 +206,11 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
 /** `invoice.net_amount` is a field of the table `invoice`. Null: a field without a table. */
 const tableIn = (name: string): string | null => (name.includes('.') ? idOfName(name.slice(0, name.indexOf('.'))) : null)
 interface TextOfNumber { path: string[]; text: string; names: { name: string; from: number; to: number; isNumber: boolean }[] }
-/** An amount whose currency stands in another table: `order.currency` for the lines of an order. */
-const textsOfObject = (object: Model['objects'][string]): TextOfNumber[] => Object.entries(object.fields ?? {}).flatMap(([name, field]) => {
-  const holder = 'currency_field' in field ? field.currency_field : undefined
-  return typeof holder === 'string' && holder.includes('.') ? [{ path: ['fields', name, 'currency_field'], text: holder, names: [{ name: holder, from: 0, to: holder.length, isNumber: false }] }] : []
-})
+/** An amount whose currency stands in another table, `order.currency` for the lines of an order, and a number whose unit stands there. */
+const textsOfObject = (object: Model['objects'][string]): TextOfNumber[] => Object.entries(object.fields ?? {}).flatMap(([name, field]) => (['currency_field', 'unit_field'] as const).flatMap((part) => {
+  const holder = (field as Partial<Record<typeof part, unknown>>)[part]
+  return typeof holder === 'string' && holder.includes('.') ? [{ path: ['fields', name, part], text: holder, names: [{ name: holder, from: 0, to: holder.length, isNumber: false }] }] : []
+}))
 /** The places of a number over a thing in which other numbers and tables have names of their own: `1000 * claims / orders`, `customer.is_test != true`. */
 function textsOfNumber(number: Model['numbers'][string]): TextOfNumber[] {
   if (number.thing === undefined) return []

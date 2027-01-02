@@ -71,7 +71,7 @@ describe('copies', () => {
     expect([text(one), text(two), asked.sort(), arrived]).toEqual(['one', 'two', ['one', 'two'], 2]);
     const at = copies.copyOf(one)!;
     expect(at).toBe(join(root, one.sha256, 'one'));
-    expect([statSync(join(at, 'commands/go.md')).mode & 0o777, statSync(join(at, 'scripts/run.sh')).mode & 0o777, statSync(at).mode & 0o777]).toEqual([0o444, 0o555, 0o555]);
+    expect([statSync(join(at, 'commands/go.md')).mode & 0o777, statSync(join(at, 'scripts/run.sh')).mode & 0o777, statSync(at).mode & 0o777]).toEqual(process.platform === 'win32' ? [0o444, 0o444, expect.any(Number)] : [0o444, 0o555, 0o555]);
     copies.stop();
     await open().hold([one, two]);
     expect(asked).toHaveLength(2);

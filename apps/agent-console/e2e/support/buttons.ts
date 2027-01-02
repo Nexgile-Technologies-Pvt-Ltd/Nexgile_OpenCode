@@ -201,6 +201,18 @@ async function askingAboutRuns(bench: Bench, context: BrowserContext, { waitMs =
   return { page, box, questions: async (): Promise<Array<{ text: string; state: string }>> => (await get('run-questions')).questions, money: async (): Promise<string> => (await get('run-questions')).money }
 }
 
+/** An approval or a question whose texts a model can put into the language of whoever decides. The record says each time that somebody reads one for the first time. */
+async function toTranslate(bench: Bench, context: BrowserContext, deed: 'ask' | 'question') {
+  const area = 'dragoman'
+  const { id, run } = await bench.tell(deed, { area, title: deed === 'ask' ? 'Send the answer to the customer' : 'Has the box come back?' })
+  const { page, get } = await at(bench, context, area, `inbox/${id}`, ['approver', 'operator'])
+  await main(page).getByLabel('Read it in').selectOption('de')
+  await settled(page)
+  const button = (): Locator => main(page).getByRole('button', { name: 'Translate', exact: true })
+  const count = async (): Promise<number> => (await get(`runs/${run}/events?limit=200`)).events.filter(({ event }: { event: { type: string } }) => event.type === 'text.translated').length
+  return { page, button, shows: () => expect(main(page).locator('[data-translated]').first()).toBeVisible(), count }
+}
+
 /** The rules of the organisation, for an administrator of every area. */
 async function atRules(bench: Bench, context: BrowserContext) {
   await bench.tell('endRules')
@@ -4615,6 +4627,31 @@ export const BUTTONS: Record<string, PressedButton> = {
       const next = `${(Number(await money()) % 80) + 1}.00`
       await dialog(page).getByLabel('US dollars for a day').fill(next)
       return { page, ...form, shows: () => expect(box).toContainText(new RegExp(`of USD\\s${next.replace('.', '\\.')} used today`)), count: async () => ((await money()) === next || Number(await money()) === Number(next) ? 1 : 0) }
+    },
+  },
+  'the translation of an approval': {
+    route: 'approvals.translate',
+    isToldBySecond: true,
+    hears: /Below each text stands what it says in German/,
+    open: (bench, context) => toTranslate(bench, context, 'ask'),
+  },
+  'the translation of a question': {
+    route: 'questions.translate',
+    isToldBySecond: true,
+    hears: /Below each text stands what it says in German/,
+    open: (bench, context) => toTranslate(bench, context, 'question'),
+  },
+  'the model and the money of translations': {
+    route: 'settings.set',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'dragoman', 'models', ['administrator'])
+      const card = main(page).getByRole('region', { name: 'Reading in your own language' })
+      const money = async (): Promise<string> => (await get('settings')).settings.find(({ name }: { name: string }) => name === 'translations').value.money
+      const form = await inDialog(page, card.getByRole('button', { name: 'Model and money' }), 'Reason, for the record', 'Save')
+      const next = `${(Number(await money()) % 80) + 1}.00`
+      await dialog(page).getByLabel('US dollars for a day').fill(next)
+      return { page, ...form, shows: () => expect(card).toContainText(new RegExp(`USD\\s${next.replace('.', '\\.')}`)), count: async () => (Number(await money()) === Number(next) ? 1 : 0) }
     },
   },
   'a tag on a run': {

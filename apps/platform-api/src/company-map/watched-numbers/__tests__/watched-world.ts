@@ -25,6 +25,8 @@ export async function watchedWorld() {
       await crmShop.admin.query(`create table sales.calls (no int generated always as identity primary key, held_on date, agent text); grant select on sales.calls to ${crmShop.reader}`)
     },
     (deps, env) => ({ ...apiTokenHandlers(deps), ...companyMapVersionHandlers(deps), ...companyMapWatchedHandlers(deps, env), ...goalRunnerHandlers(deps, env) }),
+    // the sources are looked at on that day as well, and not today: who looks at one later than the clock of a test says looks at it still
+    { at: START },
   )
   const { x, sql } = m
   const may = (...agents_may: string[]) => ({ agents_may })

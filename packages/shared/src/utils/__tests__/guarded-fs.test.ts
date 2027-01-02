@@ -143,6 +143,17 @@ describe('everything else', () => {
     expect(await guardedPromises.readFile(join(project, 'long.md'), 'utf8')).toBe('new');
     guarded.writeFileSync(join(project, 'new.bin'), Buffer.from([1, 2, 3]), { mode: 0o600 });
     expect([...guarded.readFileSync(join(project, 'new.bin'))]).toEqual([1, 2, 3]);
+    guarded.writeFileSync(join(project, 'log'), 'one,', { flag: 'a' });
+    await guardedPromises.appendFile(join(project, 'log'), 'two,', 'utf8');
+    await guardedPromises.writeFile(join(project, 'log'), 'three', { flag: 'a' });
+    expect(readFileSync(join(project, 'log'), 'utf8')).toBe('one,two,three');
+    expect(gone(() => guarded.writeFileSync(join(project, 'log'), 'four', { flag: 'wx' }))).toBe('EEXIST');
+    expect(await goneLater(guardedPromises.writeFile(join(project, 'log'), 'four', { flag: 'wx' }))).toBe('EEXIST');
+    guarded.copyFileSync(join(project, 'log'), join(project, 'long.md'));
+    guarded.copyFileSync(join(project, 'log'), join(project, 'log'));
+    await guardedPromises.copyFile(join(project, 'log'), join(project, 'other', '..', 'log.2'));
+    expect(['log', 'long.md', 'log.2'].map((name) => readFileSync(join(project, name), 'utf8'))).toEqual(Array(3).fill('one,two,three'));
+    expect(gone(() => guarded.copyFileSync(join(project, 'log'), join(project, 'log.2'), guarded.constants.COPYFILE_EXCL))).toBe('EEXIST');
     expect(guarded.readFileSync(join(config, 'config.json'), 'utf8')).toBe('{"ownerOnly":true}');
     expect(gone(() => guarded.readFileSync(join(project, 'nothing')))).toBe('ENOENT');
     expect(gone(() => guarded.readFileSync(project))).toBe('EISDIR');

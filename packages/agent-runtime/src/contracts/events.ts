@@ -123,6 +123,7 @@ export type RunEvent =
   | CaseClassed
   | CaseClassAsked
   | CaseClassDecided
+  | TextTranslated
   | RunStopped
   | RunPausedUntil
   | RunContinued
@@ -1986,6 +1987,40 @@ interface CaseClassDecided {
   note: string | null
 }
 
+/** A text that a model has put into another language, paragraph by paragraph (`../translations`). */
+export interface TranslatedWords {
+  text: string
+  /** The language in which it is written, as the model says: `pl`. */
+  from: string
+  /** `said` is null where nothing had to be translated. */
+  pieces: Array<{ text: string; said: string | null }>
+  /** Numbers, amounts, days, codes and addresses that stand in one of the two alone. `isShort`: whole sentences are missing. */
+  differs: { missing: string[]; added: string[]; isShort: boolean }
+}
+
+/**
+ * Somebody has read what an approval or a question says in their own language (#2215). What they decide on is the text itself, and its translation stands here word
+ * for word: so it can be seen later what they had before them.
+ */
+interface TextTranslated {
+  type: 'text.translated'
+  v: 1
+  /** One of the two. */
+  approvalId: string | null
+  questionId: string | null
+  person: string
+  /** Into which one: `de`. */
+  language: string
+  /** `house/large`. Null: there was no text in it. */
+  model: string | null
+  /** What it cost for this person. Zero when somebody else had read the same in this language before. */
+  costUsd: Decimal
+  /** Those that were in another language. */
+  texts: TranslatedWords[]
+  /** So many more texts were not translated, because all of them together are longer than a person reads. */
+  leftOut: number
+}
+
 /** A person stopped it. `pause` keeps the run, `end` cancels it. */
 interface RunStopped {
   type: 'run.stopped'
@@ -2128,6 +2163,7 @@ export const RUN_EVENTS = {
   'case.classed': [1],
   'case.class_asked': [1],
   'case.class_decided': [1],
+  'text.translated': [1],
   'run.stopped': [1, 2],
   'run.continued': [1],
   'run.finished': [1, 2],

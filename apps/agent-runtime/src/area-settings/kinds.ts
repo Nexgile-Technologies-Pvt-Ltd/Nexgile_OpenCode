@@ -11,6 +11,7 @@ import { TELLS_USE, type TellsUse } from '@nexgile/agent-spec/studio-link'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { lotsOf, type Quality, QUALITY_ID, type QualityRounds, qualitySchema, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { type PageReading, pageServiceKind, READS_HERE, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
+import { type TranslationsSetting, USUAL_TRANSLATIONS } from '@nexgile/agent-runtime/translations'
 import { type RunQuestionsSetting, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { NOTHING_SAID, type WorkingTime } from '@nexgile/agent-runtime/work-time'
@@ -45,9 +46,9 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'fileSizes' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsSources' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work' | 'workingTime'>
+type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'fileSizes' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsSources' | 'tellsWhoChanged' | 'testsFromCases' | 'translations' | 'usage' | 'work' | 'workingTime'>
 const WITHOUT_AREA: OfArea = {
-  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsSources: false, tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {}, workingTime: NOTHING_SAID,
+  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsSources: false, tellsWhoChanged: false, testsFromCases: false, translations: USUAL_TRANSLATIONS, usage: USUAL_USAGE, work: {}, workingTime: NOTHING_SAID,
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -376,6 +377,18 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       isInFile: isInFile('testsFromCases'),
       read: (_id, value) => readValue(AREA_VALUES.testsFromCases, value),
       write: (value) => value,
+    }),
+    // like `runQuestions`: the model is one that the area has, and gets no text that an agent would not get
+    translations: oneKind<TranslationsSetting>({
+      isThere: (id) => byId.get(id)?.features.includes('translations') ?? false,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('translations'),
+      isInFile: isInFile('translations'),
+      read: (_id, value) => readValue(AREA_VALUES.translations, value),
+      write: (value) => ({ ...value }),
+      needs: (_id, { model }, now) => (model in (now('models') as object) ? [] : [{ path: ['model'], message: `needs a model with this role: "models.${model}"` }]),
     }),
     // a file that says no is meant for good, for example because of the works council: no page names people then
     usage: oneKind<UsageRules>({

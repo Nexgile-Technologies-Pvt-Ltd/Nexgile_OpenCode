@@ -13,7 +13,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { Fetch } from '../http.ts'
 import { addressOf, answerIn, askFor, bytesOf, type Json, listIn, objectIn, readObject, wordIn } from '../calls.ts'
 import { type AtOnce, type Button, type Channel, type ChannelEvent, ChannelProblem, type Message, type OutgoingFile, type Proof, type RawEvent, type Read, type ReceivedFile } from '../channel.ts'
-import { addressIn, flatOf, inPieces, namedIn, piecesOf, type Run, wordsOf } from '../markdown.ts'
+import { addressIn, flatOf, inPieces, meant, namedIn, piecesOf, type Run, wordsOf } from '../markdown.ts'
 
 const HOST = 'api.telegram.org'
 const SECOND = 1000
@@ -132,7 +132,8 @@ export class TelegramChannel implements Channel {
   // ── what goes out ──────────────────────────────────────────────────────────
 
   parts(message: Message): Message[] {
-    return inPieces(message, piecesOf(message.text, { most: LONGEST - FOOT, sizeOf: (part) => wordsOf(flatOf(part, message.sources)).length }))
+    const said = message.agent === undefined ? message : meant(message)
+    return inPieces(said, piecesOf(said.text, { most: LONGEST - FOOT, sizeOf: (part) => wordsOf(flatOf(part, message.sources)).length }))
   }
 
   async answer(place: string, message: Message): Promise<string> {
@@ -247,7 +248,7 @@ export function writtenOf(message: Message): { text: string; entities: Entity[] 
   const entities: Entity[] = []
   for (const [i, line] of [...flatOf(message.text, message.sources), ...footOf(message)].entries()) {
     if (i > 0) text += '\n'
-    for (const { text: words, bold, italic, struck, code, block, link } of line) {
+    for (const { text: words, bold, italic, struck, underlined, code, block, link } of line) {
       const [offset, last] = [text.length, entities.at(-1)]
       text += words
       const add = (type: string, more: Partial<Entity> = {}): void => void (words !== '' && entities.push({ type, offset, length: words.length, ...more }))
@@ -258,6 +259,7 @@ export function writtenOf(message: Message): { text: string; entities: Entity[] 
         if (link !== undefined) add('text_link', { url: link })
         if (bold) add('bold')
         if (italic) add('italic')
+        if (underlined) add('underline')
         if (struck) add('strikethrough')
       }
     }

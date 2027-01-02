@@ -13,7 +13,7 @@ import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show, ShownBefore, ShowParts } from '../shown.ts'
 import { readTeams, type TeamsAttachment } from '../texts/teams-read.ts'
 import { writeTeams } from '../texts/teams.ts'
-import { type Block, treeOf } from '../texts/there.ts'
+import { type Block, meantTree } from '../texts/there.ts'
 import { timeOf } from './common.ts'
 import { type DriveItem, nameIn, placed } from './files.ts'
 import { calledAs, peopleBy, peopleWith, type User } from './people.ts'
@@ -79,7 +79,7 @@ interface Said { html: string; mentions: JsonObject[]; attachments: TeamsAttachm
 /** `files`: those that lie in SharePoint or OneDrive already. */
 async function saidIn(parts: Pick<FunctionParts, 'ask' | 'input'>, goes: Goes, files: readonly TeamsAttachment[]): Promise<Said> {
   const { input } = parts
-  const blocks = treeOf(isText(input.text) ? input.text : '')
+  const blocks = meantTree(isText(input.text) ? input.text : '')
   const people = await peopleIn(parts, blocks)
   const { html, mentions } = writeTeams(blocks, (id) => ({ id: people.get(id)!.id, name: people.get(id)!.displayName || calledAs(people.get(id)!) }))
   const called = await calledIn(parts, input.call, goes)

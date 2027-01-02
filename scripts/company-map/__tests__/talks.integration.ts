@@ -11,7 +11,7 @@ import { type MeasuredWorld, openMeasuredWorld, readOneSource, readOverTheMap } 
 
 let world: MeasuredWorld
 beforeAll(async () => { world = await openMeasuredWorld({ way: 'map', model: null }) }, 300_000)
-afterAll(async () => { await world?.close() })
+afterAll(async () => { await world?.close() }, 60_000)
 
 test('each question of each conversation has an answer that is known', async () => {
   const talks = readTalks()

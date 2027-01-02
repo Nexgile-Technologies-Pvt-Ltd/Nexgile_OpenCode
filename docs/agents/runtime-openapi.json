@@ -882,6 +882,7 @@
                                 "settings",
                                 "signs",
                                 "tours",
+                                "translations",
                                 "usage",
                                 "web",
                                 "workbench"
@@ -5461,6 +5462,7 @@
                           "settings",
                           "signs",
                           "tours",
+                          "translations",
                           "usage",
                           "web",
                           "workbench"
@@ -37526,7 +37528,8 @@
                               "guard",
                               "findings",
                               "tests",
-                              "search"
+                              "search",
+                              "translations"
                             ]
                           },
                           "calls": {
@@ -171845,6 +171848,7 @@
                               "settings",
                               "signs",
                               "tours",
+                              "translations",
                               "usage",
                               "web",
                               "workbench"
@@ -171917,6 +171921,7 @@
                                 "settings",
                                 "signs",
                                 "tours",
+                                "translations",
                                 "usage",
                                 "web",
                                 "workbench"
@@ -172096,6 +172101,7 @@
                           "settings",
                           "signs",
                           "tours",
+                          "translations",
                           "usage",
                           "web",
                           "workbench"
@@ -172286,7 +172292,7 @@
                 "properties": {
                   "parts": {
                     "minItems": 1,
-                    "maxItems": 37,
+                    "maxItems": 38,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -172328,6 +172334,7 @@
                             "settings",
                             "signs",
                             "tours",
+                            "translations",
                             "usage",
                             "web",
                             "workbench"
@@ -172590,6 +172597,7 @@
                 "settings",
                 "signs",
                 "tours",
+                "translations",
                 "usage",
                 "web",
                 "workbench"
@@ -172857,6 +172865,7 @@
                 "settings",
                 "signs",
                 "tours",
+                "translations",
                 "usage",
                 "web",
                 "workbench"
@@ -250130,6 +250139,279 @@
         ]
       }
     },
+    "/api/v1/areas/{area}/approvals/{approval}/translate": {
+      "post": {
+        "tags": [
+          "approvals"
+        ],
+        "operationId": "approvals.translate",
+        "summary": "What an approval says, in the language of whoever reads it: each text that is in another one, paragraph by paragraph, by a model of the area. What is decided on stays the text itself. The record of the run keeps who has read what. For whoever sees the values of the approval.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"translations\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "approval",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "language": {
+                    "type": "string",
+                    "maxLength": 35
+                  }
+                },
+                "required": [
+                  "language"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reading": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "language": {
+                          "type": "string"
+                        },
+                        "texts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "pieces": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "said": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "text",
+                                    "said"
+                                  ]
+                                }
+                              },
+                              "differs": {
+                                "type": "object",
+                                "properties": {
+                                  "missing": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "added": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "isShort": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "missing",
+                                  "added",
+                                  "isShort"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "from",
+                              "pieces",
+                              "differs"
+                            ]
+                          }
+                        },
+                        "leftOut": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "model": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "language",
+                        "texts",
+                        "leftOut",
+                        "model",
+                        "at"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "no_model",
+                        "no_price",
+                        "model_not_allowed",
+                        "no_money",
+                        "area_stopped",
+                        "model_stopped",
+                        "model_away",
+                        "too_slow",
+                        "no_answer",
+                        "held_back",
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "reading",
+                    "reason"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "translations"
+      }
+    },
     "/api/v1/areas/{area}/approvals/{approval}/change": {
       "get": {
         "tags": [
@@ -262026,6 +262308,279 @@
         "x-roles": [
           "*"
         ]
+      }
+    },
+    "/api/v1/areas/{area}/questions/{question}/translate": {
+      "post": {
+        "tags": [
+          "questions"
+        ],
+        "operationId": "questions.translate",
+        "summary": "What a question says and what its form is called, in the language of whoever reads it, as in `approvals.translate`. The answer goes to the run as the person writes it.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"translations\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "question",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "language": {
+                    "type": "string",
+                    "maxLength": 35
+                  }
+                },
+                "required": [
+                  "language"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reading": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "language": {
+                          "type": "string"
+                        },
+                        "texts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "from": {
+                                "type": "string"
+                              },
+                              "pieces": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string"
+                                    },
+                                    "said": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "text",
+                                    "said"
+                                  ]
+                                }
+                              },
+                              "differs": {
+                                "type": "object",
+                                "properties": {
+                                  "missing": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "added": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "isShort": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "missing",
+                                  "added",
+                                  "isShort"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "from",
+                              "pieces",
+                              "differs"
+                            ]
+                          }
+                        },
+                        "leftOut": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "model": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "language",
+                        "texts",
+                        "leftOut",
+                        "model",
+                        "at"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "no_model",
+                        "no_price",
+                        "model_not_allowed",
+                        "no_money",
+                        "area_stopped",
+                        "model_stopped",
+                        "model_away",
+                        "too_slow",
+                        "no_answer",
+                        "held_back",
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "reading",
+                    "reason"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "translations"
       }
     },
     "/api/v1/areas/{area}/questions/{question}/answer": {

@@ -13,7 +13,7 @@ const COPY_FIELDS = ['companyMap', ...ENTRY_FIELDS] as const
 
 /** The names that the kit takes for each thing of the format. A test compares them with the schema, field by field. */
 export const MAP_FIELDS = {
-  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'tax', 'rates', 'questions', ...COPY_FIELDS],
+  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'tax', 'unit', 'unitField', 'rates', 'questions', ...COPY_FIELDS],
   ratesOfObject: ['currency', 'since', 'rate', 'into', 'where'],
   questions: ['connection', 'also', 'columns', 'rows', 'timeZone'],
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
@@ -157,6 +157,10 @@ export interface ObjectSpec<F extends Shape> extends EntryFields, CopyFields {
   written?: { readonly [Name in keyof F]?: WrittenDay }
   /** For an amount, whether the tax is in it: "included" for what somebody pays, "excluded" for the price without it, "alone" for the tax itself. Both kinds are then never added up or compared as if they were the same. */
   tax?: { readonly [Name in keyof F]?: Tax }
+  /** In what a number is counted, when it is the same in every row: { weight: 'kg' }. Numbers in two units are then never added up or compared. */
+  unit?: { readonly [Name in keyof F]?: string }
+  /** The field with the unit of each row, when they have several: { quantity: 'uom' }, or one of another table with its name in front, 'material.unit'. A sum then takes one unit, or has one line for each. */
+  unitField?: { readonly [Name in keyof F]?: string }
   /** This is a table of rates. A number that adds up amounts of several currencies names it, and each amount is changed with the rate of its day. */
   rates?: RatesSpec<F>
   /** Agents may answer questions in plain language out of its table: whose rows, which columns, and what people call them. */
@@ -207,6 +211,8 @@ export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): 
     for (const [name, mark] of marks(spec.ignoreChanges)) known(name, 'ignoreChanges').ignore_changes = mark
     for (const [name, way] of Object.entries(spec.written ?? {})) if (way !== undefined) known(name, 'written').written = way
     for (const [name, tax] of Object.entries(spec.tax ?? {})) if (tax !== undefined) known(name, 'tax').tax = tax
+    for (const [name, unit] of Object.entries(spec.unit ?? {})) if (unit !== undefined) known(name, 'unit').unit = unit
+    for (const [name, holder] of Object.entries(spec.unitField ?? {})) if (holder !== undefined) known(name, 'unitField').unit_field = holder
     const { rates } = spec
     if (rates) { only(rates, '"rates"', MAP_FIELDS.ratesOfObject); needs(rates, 'currency', 'since', 'rate', 'into') }
     const changing = rates && said({ currency: rates.currency, since: rates.since, rate: rates.rate, into: rates.into, where: rates.where === undefined ? undefined : ofRow(rates.where, spec.fields, `the object "${id}"`, 'rates.where') })

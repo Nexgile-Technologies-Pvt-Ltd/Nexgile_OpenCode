@@ -10,7 +10,7 @@ import type { JsonObject } from '../../json.ts'
 import { beforeIn, inAnswer, isText, NOTHING_BEGUN } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { richFrom } from '../texts/notion.ts'
-import { treeOf } from '../texts/there.ts'
+import { LETTERS_ONLY, meantTree } from '../texts/there.ts'
 import {
   type Asks, asTitle, dashed, databaseIn, Everybody, get, idOf, idsOf, inDatabase, lettersIn, linked, maybe, msOf, namedBy, newOnes, one, ourselves, pageAt, pageId, pageIn, pagesOf, pageTitle, partOf, personFrom, post, sinceAttempt, sourceAt, sourceId, sourceOf, textAt, titleIn, titleOf, underPage, UUID,
 } from './shared.ts'
@@ -105,7 +105,7 @@ interface Answer { page: string; at: string; thread: string; rich: JsonObject[] 
 async function answerIn(parts: Pick<FunctionParts, 'input' | 'ask'>): Promise<Answer> {
   const given = isText(parts.input.comment) ? parts.input.comment.trim() : ''
   if (!UUID.test(given)) throw new BadInput('"comment" has to be the number of a comment, as "read-comments" gives it.')
-  const [tree, page] = [treeOf(String(parts.input.text)), pageIn(parts.input)]
+  const [tree, page] = [meantTree(String(parts.input.text), LETTERS_ONLY), pageIn(parts.input)]
   const rich = richFrom(tree, await namedBy(new Everybody(parts), tree))
   if (rich.length === 0) throw new BadInput('"text" has no word in it.')
   const found = one(await get(parts, { path: '/comments/{comment}', values: { comment: dashed(given) } }))

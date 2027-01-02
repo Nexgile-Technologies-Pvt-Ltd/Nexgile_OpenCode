@@ -265,6 +265,8 @@ def field(
     value_words: Mapping[str, Sequence[str] | Sequence[int]] | None = None,
     written: Literal["yyyymmdd", "yyyy-mm-dd"] | None = None,
     tax: Tax | None = None,
+    unit: str | None = None,
+    unit_field: str | None = None,
 ) -> Shape:
     """A field of a business object, with what its source says about it: ``data.field(data.text(), column="KUNNR", personal=True)``.
 
@@ -273,6 +275,8 @@ def field(
     ``"yyyy-mm-dd"`` for a text such as 2026-11-04. What is no day there is empty.
     ``tax``: for an amount, whether the tax is in it: ``"included"`` for what somebody pays, ``"excluded"`` for the price without it, ``"alone"`` for
     the tax itself. Both kinds are then never added up or compared as if they were the same.
+    ``unit``: in what a number is counted, when it is the same in every row: ``"kg"``. ``unit_field``: the field with the unit of each row, when they
+    have several. Two units are then never added up or compared: a sum takes one of them, or has one line for each.
 
     For questions in plain language: ``agents_may`` says what agents may do with it, such as ``["show", "group"]``. ``"never"``, and nothing at
     all, keeps it out of every question. ``also`` has other words that people use for it, ``examples`` a few values that it can have, and
@@ -294,6 +298,8 @@ def field(
                 value_words=words,
                 written=written,
                 tax=tax,
+                unit=unit,
+                unit_field=unit_field,
             ),
         },
         shape.optional,

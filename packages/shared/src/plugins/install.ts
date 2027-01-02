@@ -9,9 +9,10 @@
  * exact content (`acceptScan`). `options.scan` adds an extra scanner.
  */
 
-import { cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, statSync } from 'fs';
+import { existsSync, mkdirSync, realpathSync, renameSync, rmSync, statSync } from 'fs';
 import { basename, join } from 'path';
 import { invalidateSkillsCache } from '../skills/storage.ts';
+import { cpSync } from '../utils/guarded-fs.ts';
 import { mirrorFolder } from '../utils/mirror-folder.ts';
 import { computePluginContentHash, readPluginContent, SKIPPED_PLUGIN_ENTRIES } from './content.ts';
 import { readPluginManifest } from './manifest.ts';

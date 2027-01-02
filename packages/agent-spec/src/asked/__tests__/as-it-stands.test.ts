@@ -39,7 +39,7 @@ describe('an amount of which nobody says the currency, beside a column that does
       'select sum(netto_ct) from bill', 'select sum(netto_ct) / 100 from bill', 'select round(sum(netto_ct) / 100.0, 2) from bill', 'select avg(netto_ct) from bill', 'select sum(netto_ct) filter (where kdnr = \'1\') from bill',
       'select kdnr, sum(netto_ct) from bill group by kdnr', 'select kdnr from bill group by kdnr having sum(netto_ct) > 5', 'select c.name, sum(b.netto_ct) from bill b join customer c on b.kdnr = c.kdnr group by c.name',
     ]) expect([query, said(query)]).toEqual([query, [NET]])
-    expect(asked('select sum(netto_ct) from bill', world()).all[0]!.currency).toEqual({ table: 'bill', column: 'waehr' })
+    expect(asked('select sum(netto_ct) from bill', world()).all[0]!.saidIn).toEqual({ table: 'bill', column: 'waehr' })
     // it stands among what whoever reads the answer is told
     expect(asked('select sum(netto_ct) from bill', world()).question.notes).toContain(NET)
   })
@@ -73,7 +73,7 @@ describe('an amount of which nobody says the currency, beside a column that does
     // an amount is no rate of itself
     expect(said('select sum(fx_amount) from bill', world({ bill: { ...CURRENCY, fx_amount: cents('Amount') } }))).toEqual([note('Amount', 'Bills')])
     // whoever asks may not group by it, so nobody can look which ones there are
-    expect(asked(query, world({ bill: { waehr: text('Currency', { agents_may: ['show'] }) } })).all).toEqual([{ note: NET, currency: null }])
+    expect(asked(query, world({ bill: { waehr: text('Currency', { agents_may: ['show'] }) } })).all).toEqual([{ note: NET, says: 'currency', saidIn: null }])
   })
 })
 
@@ -81,7 +81,7 @@ describe('the lines of an invoice', () => {
   const query = 'select sum(betrag_ct) from rech_p'
   test('have its currency', () => {
     expect(said(query)).toEqual([LINES])
-    expect(asked(query, world()).all[0]!.currency).toEqual({ table: 'bill', column: 'waehr' })
+    expect(asked(query, world()).all[0]!.saidIn).toEqual({ table: 'bill', column: 'waehr' })
     expect(said('select sum(p.betrag_ct) from rech_p p join bill b on p.renr = b.renr')).toEqual([LINES])
     expect(said("select sum(p.betrag_ct) from rech_p p join bill b on p.renr = b.renr where b.waehr = 'EUR'")).toEqual([])
     expect(said('select sum(p.betrag_ct * b.kurs) from rech_p p join bill b on p.renr = b.renr')).toEqual([])

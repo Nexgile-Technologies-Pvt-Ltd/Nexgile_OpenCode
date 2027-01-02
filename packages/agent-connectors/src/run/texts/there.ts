@@ -2,11 +2,13 @@
  * What the texts of all systems share. A text that a system wrote is read into the tree of `@nexgile/agent-spec/text-tree`. What Markdown cannot say,
  * such as a macro or a file between two paragraphs, stands there by its name and its number, and goes back to where it was when the text is written.
  */
-import { type Block, type Box, type Has, type Inline, type ListItem, markdownOf, partOf, partText, type Tone, treeOf } from '@nexgile/agent-spec/text-tree'
+import { type Block, type Box, type Has, type Inline, type ListItem, markdownOf, meantMarkdown, meantTree, partOf, partText, type Tone, treeOf } from '@nexgile/agent-spec/text-tree'
 import { BadInput } from '../../calls/fill.ts'
 
 export type { Block, Box, Has, Inline, ListItem, Tone }
-export { markdownOf, treeOf }
+export { markdownOf, meantMarkdown, meantTree, treeOf }
+/** Most systems have nothing above or below the line. */
+export const LETTERS_ONLY = { littleAsLetters: true } as const satisfies Has
 
 /** `raw`: as the system wrote it. `isLine`: it stands between words, and not between paragraphs. */
 export interface Part<Raw> { raw: Raw; isLine: boolean; what: string }
