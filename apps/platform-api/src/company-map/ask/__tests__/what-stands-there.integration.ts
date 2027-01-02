@@ -638,3 +638,26 @@ test('a number that cannot be chosen by its items is not counted by them, when t
   const some = await ask('What was our turnover of 2026 with second items?', query, theirs, theirs)
   expect([some.told[0]!.includes('by its lines'), some.told[0]!.includes('everything of them counts')]).toEqual([true, false])
 })
+test('who is a customer of today at all is no part of what is counted: nobody is told to look for it at each invoice (#2558)', async () => {
+  await contracts()
+  if (!('contract' in (await w.map(w.editor, 'GET', '/entries/object/invoice')).content.fields)) await ofContracts()
+  const { content: { fields } } = await w.map(w.editor, 'GET', '/entries/object/contract')
+  await w.change('object/contract', { fields: { ...fields, ends_on: { type: 'string', format: 'date', title: 'Ends on', agents_may: ['show', 'group'] } } })
+  await w.write('thing/deal', { title: 'Deal', in: { erp: { object: 'contract', key: 'contract' } } })
+  await w.approve('thing/deal')
+  await w.write('number/loyal-debtors', { title: 'Loyal debtors', description: 'Whose contract ended in the last 900 days.', thing: 'deal', formula: 'count_different(debtor.customer_no)', day: 'contract.ends_on', looks_back: '900 days', unit: 'debtors' })
+  await w.approve('number/loyal-debtors')
+  const theirs = "SELECT sum(i.amount) AS t FROM invoice i JOIN debtor d ON i.customer_no = d.customer_no WHERE EXISTS (SELECT 1 FROM contract k WHERE k.customer_no = d.customer_no AND during(k.ends_on, 'last 900 days to date'))"
+  for (const [question, query] of [['What did our loyal debtors pay on all invoices?', theirs], ['Was haben treue Debitoren auf alle Rechnungen bezahlt?', theirs.replace('FROM contract k', 'FROM deal k')]] as const) {
+    const loyal = await ask(question, query, query)
+    expect([question, loyal.told.some((one) => one.includes('query takes every invoice')), (loyal.card.says ?? []).filter((one) => one.startsWith('Each "Debtor"') || one.startsWith('Every row of'))]).toEqual([question, false, []])
+  }
+  const some = theirs.replace("during(k.ends_on, 'last 900 days to date')", "k.sort = 'lift'")
+  const other = await ask('What did we charge, only with contracts?', some, some, some)
+  expect(other.told[0]).toContain('query takes every invoice of each debtor that has any contract in EXISTS')
+  // a thing of one source beside a table of the same source is found by its key: this ended in an error that said nothing
+  const lifts = (INVOICES.filter(({ no }) => no % 4 === 0).reduce((sum, { cents: one }) => sum + one, 0) / 100).toFixed(2)
+  for (const [at, query] of ["SELECT sum(i.amount) AS t FROM invoice i JOIN deal k ON k.contract = i.contract WHERE k.sort = 'lift'", "SELECT sum(i.amount) AS t FROM invoice i WHERE EXISTS (SELECT 1 FROM deal k WHERE k.contract = i.contract AND k.sort = 'lift')"].entries()) {
+    expect([query, Number((await ask(`What did we charge for lifts, way ${at}?`, query, query)).card.value).toFixed(2)]).toEqual([query, lifts])
+  }
+})

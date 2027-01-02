@@ -12,7 +12,7 @@ import { type AcrossAnswer, hiddenIn } from '../across/ask.ts'
 import { openMap } from '../across/map.ts'
 import { type CountingEntry, countingEntries } from '../counting.ts'
 import { timeLeftOut } from './its-time.ts'
-import { leftOut } from './named-in-map.ts'
+import { leftOut, saysWhoCounts } from './named-in-map.ts'
 import { notWritten, restAsked } from './not-written.ts'
 import { partLeftOut } from './only-some.ts'
 import type { AskingMap } from './with-map.ts'
@@ -147,10 +147,13 @@ const SPLIT_BY = /(?<!\p{L})(?:(?:je|pro|nach)\s+\p{L}+|(?:per|by|par|por)\s+\p{
 const WITH = /^(?:\p{L}{1,2}(?!\p{L}))?[\s,]*(?:with|who|whom|whose|that|which|having|mit|die|der|deren|denen|welche|con|que|cuyos?|quienes|avec|qui|dont|ayant|com|cuj[oa]s?|che|cui)(?!\p{L})/iu
 /** Whether a question chooses some of these by what is theirs. Japanese, Chinese, Korean, Hindi and Arabic have that in front of them, and there it is enough that they are named. */
 const choosesThem = (asking: string, them: RegExp): boolean => [...asking.matchAll(new RegExp(them, 'giu'))].some(({ 0: found, index }) => !/[\p{Script=Latin}]/u.test(found) || WITH.test(asking.slice(index + found.length)))
-/** Whose rows count because something else of theirs is there. Null also where the question speaks of them: then that is what it asks. */
+/** Whose rows count because something else of theirs is there. Null also where the question speaks of them: then that is what it asks, and where what is looked for only says who counts at all. */
 function theirsIn(asked: string, query: string, question: CheckedQuestion, askable: Askable): StandsThere['theirs'] {
   const found = allOfTheirs(query, question, askable)
   if (found === null) return null
+  // the map writes who counts with the thing that the table is a part of
+  const looked = askable.tables.flatMap(({ name, thing }) => (name === found.looked || thing?.parts.some(({ table }) => table.name === found.looked) ? [name] : []))
+  if (saysWhoCounts(linesOfWhom(askable), asked, query, looked)) return null
   const of = askable.tables.find(({ name }) => name === found.of)
   // something stands in its place: in "customers by revenue with lifts" the lifts are not right behind the customers
   const asking = asked.replace(SPLIT_BY, ' · ')

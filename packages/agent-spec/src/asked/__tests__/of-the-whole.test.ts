@@ -80,7 +80,7 @@ describe('of other rows nothing is guessed', () => {
     const [both, inside] = ['SELECT o.channel, sum(l.pieces) / (SELECT sum(i.pieces) FROM order_line i', 'AS x FROM order_line l']
     for (const query of [`${both} LEFT JOIN order k ON i.order_no = k.order_no) ${inside} JOIN order o ON l.order_no = o.order_no GROUP BY o.channel`, `${both} JOIN order k ON i.order_no = k.order_no) ${inside} JOIN order o ON l.order_no = o.channel GROUP BY o.channel`, `${both}) ${inside} JOIN order o ON l.order_no = o.order_no GROUP BY o.channel`]) expect([query, made(query, ALL)]).toEqual([query, OF_OTHER_ROWS])
     // in WHERE and HAVING it chooses rows, and a sentence about shares leads away from that
-    for (const query of ['SELECT branch FROM bill WHERE net > (SELECT avg(net) FROM bill)', 'SELECT branch, sum(net) / (SELECT sum(net) FROM bill) AS x FROM bill GROUP BY branch HAVING sum(net) > (SELECT avg(net) FROM bill)']) expect([query, made(query).startsWith('A query cannot stand in another one. Bring the tables together with JOIN')]).toEqual([query, true])
+    for (const query of ['SELECT branch FROM bill WHERE net > (SELECT avg(net) FROM bill)', 'SELECT branch, sum(net) / (SELECT sum(net) FROM bill) AS x FROM bill GROUP BY branch HAVING sum(net) > (SELECT avg(net) FROM bill)']) expect([query, String(made(query)).startsWith('A query cannot stand in another one. Bring the tables together with JOIN')]).toEqual([query, true])
     // a column alone is no whole
     expect(made('SELECT branch, sum(net) / (SELECT net FROM bill) AS x FROM bill GROUP BY branch')).toBeString()
     // a WITH that nothing takes stays a mistake

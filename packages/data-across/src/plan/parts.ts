@@ -165,7 +165,7 @@ export class Part {
 }
 
 /** As the question to its own source names it. */
-const inSource = ({ as, table, isOptional, on }: UsedTable): CheckedTable => ({ as, id: table.id, isOptional, on: { pairs: [...on!.pairs], only: together(on!.only) } })
+export const inSource = ({ as, table, isOptional, on }: UsedTable): CheckedTable => ({ as, id: table.id, isOptional, on: { pairs: [...on!.pairs], only: together(on!.only) } })
 
 export interface Divided {
   parts: Part[]

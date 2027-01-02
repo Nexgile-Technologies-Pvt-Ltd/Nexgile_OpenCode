@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { WHOM } from '@nexgile/agent-spec/asked'
-import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, countsTheSame, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from '../named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, countsTheSame, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber, saysWhoCounts } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -150,6 +150,19 @@ test('sees that whoever a number of the company counts is left out, though the q
   expect(of('How many of our active customers gave us less than three stars?', STARS, `- active_customers: Active customers. It counts over the 90 days up to the day that you ask for, by itself. ${WHOM} ${condition}.`)?.title).toBe('Active customers')
   // "Open claims" says itself what it counts, and nothing of whom
   expect(of('Open claims of active customers', STARS, TOLD)).toBeNull()
+})
+
+test('sees that what is looked for only says who counts at all, by the name in the question or as the line of the number writes it', () => {
+  const condition = "EXISTS (SELECT 1 FROM order counted WHERE counted.customer = customer.no AND counted.state != 'X' AND during(counted.ordered_on, 'last 90 days to date'))"
+  const text = `- active_customers: Active customers. It counts over the 90 days up to the day that you ask for, by itself. ${WHOM} ${condition}.`
+  const query = (inside: string) => `SELECT c.no FROM customer c JOIN claim ON claim.customer = c.no WHERE EXISTS (SELECT 1 FROM order o WHERE o.customer = c.no AND ${inside}) GROUP BY c.no HAVING avg(stars) < 3`
+  const own = query("during(o.ordered_on, 'last 90 days to date') AND o.state<>'X'")
+  const of = (question: string, query: string, looked = 'order', told = text) => saysWhoCounts(told, question, query, ['sale', looked])
+  for (const [question, asked] of [['How many active customers gave us less than three stars?', query("o.ordered_on >= '2026-10-03'")], ['Wie viele aktive Kunden gaben uns weniger als drei Sterne?', own]] as const) expect([question, of(question, asked)]).toEqual([question, true])
+  // one of its conditions is missing, these are other rows, it says nothing of whom, or nothing but how the two are held together
+  const asking = 'Claims of customers with an order of more than 1,000 euros'
+  expect([of(asking, query("during(o.ordered_on, 'last 90 days to date') AND o.net > 1000")), of(asking, query('o.net > 1000')), of('How many active customers?', own, 'contract'), of('How many active customers?', own, 'order', TOLD)]).toEqual([false, false, false, false])
+  expect(of(asking, query('o.net > 1000'), 'order', text.replace(" AND counted.state != 'X' AND during(counted.ordered_on, 'last 90 days to date')", ''))).toBe(false)
 })
 test('sees that claims are counted where the model says customers', () => {
   expect(countsOthers(TABLES, 'customers', 'claims')).toEqual({ said: 'customers', wanted: 'customer', counted: 'claims' })
