@@ -10,7 +10,7 @@ import { attemptAt, beforeIn, CLOCKS_MS, filled, inAnswer, isNotThere, isText } 
 import { type FieldType, type RecordField, type RecordKind, writtenFields } from '../fields.ts'
 import type { AskedAnswer, AskHow, FieldReader, FunctionParts } from '../index.ts'
 import { fileNameIn, inlineFrom, type NotionThere, plainFrom, readNotion, richFrom, whoIn, withoutSignature, writeNotion } from '../texts/notion.ts'
-import { markdownOf, treeOf } from '../texts/there.ts'
+import { LETTERS_ONLY, markdownOf, meantTree } from '../texts/there.ts'
 
 export type Asks = Pick<FunctionParts, 'ask'>
 
@@ -362,7 +362,7 @@ async function valueFor(everybody: Everybody, { field: { name }, type, value }: 
   // "To clear …, set the value to null", or to an empty list
   if (isNothing(value)) return { [type]: ['rich_text', 'multi_select', 'people', 'relation'].includes(type) ? [] : null }
   switch (type) {
-    case 'rich_text': { const blocks = treeOf(String(value)); return { rich_text: richFrom(blocks, await namedBy(everybody, blocks)) } }
+    case 'rich_text': { const blocks = meantTree(String(value), LETTERS_ONLY); return { rich_text: richFrom(blocks, await namedBy(everybody, blocks)) } }
     case 'select':
     case 'status': return { [type]: { name: value } }
     case 'multi_select': return { multi_select: list<Json>(value).map((each) => ({ name: each })) }
@@ -485,7 +485,7 @@ export const titleIn = (value: Json | undefined): string => {
 export const asTitle = (title: string): JsonObject => ({ title: [{ type: 'text', text: { content: title } }] })
 /** What somebody wrote, as Notion writes it. */
 export async function markdownFor(everybody: Everybody, text: Json | undefined, there: NotionThere | null = null): Promise<{ blocks: Block[]; markdown: string }> {
-  const blocks = treeOf(isText(text) ? text : '')
+  const blocks = meantTree(isText(text) ? text : '', LETTERS_ONLY)
   return { blocks, markdown: writeNotion(blocks, await namedBy(everybody, blocks), there) }
 }
 /** The letters and digits of a text. Notion writes the signs around them in its own way, and a name can be another one than the one that somebody wrote. */
@@ -500,7 +500,7 @@ export async function newOnes(parts: Asks & Pick<FunctionParts, 'run'>, { title,
 }
 export const titleThere = (each: JsonObject): string => (isObject(each.child_page) ? String(each.child_page.title ?? '') : pageTitle(each)).replace(/\s+/g, ' ').trim()
 export async function madeBefore(parts: Asks & Pick<FunctionParts, 'run' | 'known'>, wanted: Made): Promise<JsonObject> {
-  const [before, letters] = [beforeIn(parts.known), lettersOf(treeOf(isText(wanted.text) ? wanted.text : ''))]
+  const [before, letters] = [beforeIn(parts.known), lettersOf(meantTree(isText(wanted.text) ? wanted.text : '', LETTERS_ONLY))]
   const found: JsonObject[] = []
   for (const each of await newOnes(parts, wanted)) {
     const page = before.has(pageId(each)) ? null : await maybe(() => pageAt(parts, pageId(each)))

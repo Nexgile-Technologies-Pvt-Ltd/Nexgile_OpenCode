@@ -2,7 +2,8 @@
  * A text with its form for Telegram: the words as they stand there, and beside them which of them look how. Nothing in the words is a sign for Telegram,
  * so no "*", "<" or "_" of a case can break a message. https://core.telegram.org/bots/api#messageentity
  */
-import { type Block, type Inline, joined, type Look, partText, treeOf } from '@nexgile/agent-spec/text-tree'
+import { type Block, type Inline, joined, type Look, partText, meantTree } from '@nexgile/agent-spec/text-tree'
+import { LETTERS_ONLY } from './there.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Piece, piecesOf } from './cut.ts'
 
@@ -104,7 +105,7 @@ function tableText(rows: readonly string[][], hasHead: boolean): string {
 /** Markdown as Telegram shows it. */
 export function telegramOf(markdown: string): Shown {
   const all = new Writer()
-  all.blocks(treeOf(markdown))
+  all.blocks(meantTree(markdown, LETTERS_ONLY))
   const from = all.text.length - all.text.trimStart().length
   return partOf({ text: all.text, entities: all.entities }, { from, to: Math.max(from, all.text.trimEnd().length) })
 }
