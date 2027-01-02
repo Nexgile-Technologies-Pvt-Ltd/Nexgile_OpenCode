@@ -16,7 +16,7 @@ import { type Now, whatIsNow } from '../look-again.ts'
 import { hiddenSign } from '../true-values.ts'
 import { maySayYesThere, type AnswersThere } from './settings.ts'
 import { type CardWriter, caseOnCard, fitted, LONGEST_VALUE, sawOn } from './values.ts'
-import { askedOnCard, type CardWord, refusedOnCard, roleOnCard } from './words.ts'
+import { type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
 /** The name of the field for the reason, which is also what the event of the chat program has for it. */
 const WHY = 'why'
@@ -116,7 +116,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
   const fromTo = (before: string, after: string): string => say('from_to', { before, now: after })
   return {
     title: titleOf(view, writer),
-    asked: askedOnCard(language, view),
+    asked: writer.asked(view),
     rows: [
       caseOnCard(view.run, writer),
       ...input,
@@ -196,6 +196,6 @@ function over(view: ApprovalView, writer: CardWriter, link: string): AskNow {
   const nothing = view.state === 'given' && view.endedReason !== null
   const text = view.state === 'over' ? say('over_time') : view.state === 'withdrawn' ? say('over_not_needed') : say(isNo ? 'over_no' : nothing ? 'over_yes_nothing' : 'over_yes', who)
   const reason = isNo ? last?.reason : nothing || view.state === 'withdrawn' ? view.endedReason : null
-  const { card } = fitted({ title: titleOf(view, writer), asked: null, text, rows: [caseOnCard(view.run, writer), ...(reason ? [{ name: say('reason'), value: writer.text(reason) }] : [])], notes: [], fields: [] })
+  const { card } = fitted({ title: titleOf(view, writer), asked: writer.where, text, rows: [caseOnCard(view.run, writer), ...(reason ? [{ name: say('reason'), value: writer.text(reason) }] : [])], notes: [], fields: [] })
   return { kind: 'over', card, said: text, isOwn: view.decisions.some(({ isMine }) => isMine), link }
 }

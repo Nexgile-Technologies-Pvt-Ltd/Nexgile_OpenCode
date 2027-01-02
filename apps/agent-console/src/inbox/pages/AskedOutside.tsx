@@ -20,7 +20,8 @@ import { isBlocked, useSend } from '../use-send.ts'
 import type { Approval } from '../words.ts'
 import { AddPerson } from './AddPerson.tsx'
 import { Filled } from './Filled.tsx'
-import { Section, SendingNotice } from './parts.tsx'
+import { Section } from './parts.tsx'
+import { SendingNotice } from './SendingNotice.tsx'
 import { Quote } from './Values.tsx'
 
 export type Outside = Approval['outside'][number]

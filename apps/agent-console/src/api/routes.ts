@@ -31650,6 +31650,18 @@ export interface ApiRoutes {
       unknown: number
     }
   }
+  /** In which of your areas something waits for you, and how much (100 at most of each): approvals and questions that are yours to answer, and for an operator the results that nobody knows. An area where nothing waits is not named. */
+  'me.waiting': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: {
+      areas: Array<{
+        id: string
+        waiting: number
+      }>
+    }
+  }
   /** One approval: what will happen, the limits, the data behind it, what changed since the request before, what people said, and what the person who asks may do. */
   'approvals.get': {
     params: {
@@ -38306,7 +38318,8 @@ actions.find 1actions
 runs.decision_page 1runs/{run}/decision/page
 inbox.list 1inbox
 .count 2*
-approvals.get 1approvals/{approval}
+me.waiting 0/api/v1/me/* -
+approvals.get 0~/approvals/{approval}
 .now 3*
 .translate +3*
 .change 3*

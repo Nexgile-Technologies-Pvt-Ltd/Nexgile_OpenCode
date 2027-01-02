@@ -513,7 +513,7 @@ describe('what came of it', () => {
     await over(id)
     const answer = async (query = '') => {
       const response = await fetch(`${program.url}/api/v1/areas/finance/quality/rounds/${id}/file${query}`, { headers: people.olga.headers })
-      expect([response.status, response.headers.get('content-type'), response.headers.get('content-disposition')]).toEqual([200, 'text/csv; charset=utf-8; header=present', `attachment; filename="round-2027-02-01-${id.slice(-6)}.csv"`])
+      expect([response.status, response.headers.get('content-type'), response.headers.get('content-disposition')]).toEqual([200, 'text/csv; charset=utf-8; header=present', `attachment; filename="round-finance-2027-02-01-${id.slice(-6)}.csv"`])
       return (await response.arrayBuffer().then((bytes) => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes))).split('\r\n')
     }
     const [head, first, second, end] = await answer()

@@ -27,6 +27,7 @@ A decision cannot be taken back. It says so when the action cannot be undone eit
 - **You started the case yourself?** Then somebody else decides, unless the package allows it and says why.
 - **Two people are asked?** The first yes waits for the second. If somebody was faster, the page says so and nothing happens twice.
 - **You do nothing?** The request has a time. After it, nobody answered, and that is a no. Before that, a stand-in is asked, if the package names one.
+- **You work in several areas?** An inbox is of one area. When something waits for you in another one, **2 wait in other areas** stands at the top of every page. Press it, and choose where to go.
 - **You go on holiday?** Press **I am away…** above the inbox and choose the last day. What waits goes to those who are here, or to the stand-in at once, and no message comes to you before you are back. Nobody asks why. Somebody who is ill and cannot say it has an administrator who can.
 - **Many of the same kind?** The Console can take them together, with the sum above the button. What has to be decided alone stays alone.
 - **No line to Studio, no problem.** The Console is your company's own.

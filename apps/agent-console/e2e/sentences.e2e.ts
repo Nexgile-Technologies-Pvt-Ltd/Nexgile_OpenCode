@@ -82,8 +82,10 @@ test('in a conversation each sentence says where it stands, and the one that sta
   await expect(beside).toContainText('The money is on your account within two days.')
   await expect(beside).toContainText('No source says: two days')
   await looksRight(page)
-  await beside.getByRole('button', { name: 'Close' }).click()
-  await expect(beside).toHaveCount(0)
+  // on a phone it lies over the conversation, and in a window that gets wider again it stays there until somebody closes it
+  const over = page.getByRole('dialog', { name: 'No source says this' })
+  await over.getByRole('button', { name: 'Close' }).click()
+  await expect(beside.or(over)).toHaveCount(0)
   await expect(none).toBeFocused()
 
   // the mark at a sentence opens the place in the document

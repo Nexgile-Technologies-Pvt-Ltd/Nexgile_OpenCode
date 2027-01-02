@@ -13,14 +13,14 @@ export interface AreaChoiceProps {
   areas: readonly AreaOfMe[]
   area: AreaOfMe | null
   /** The same page in another area. */
-  pathOf(area: Pick<AreaOfMe, 'id'>): string
+  pathOf(area: AreaOfMe): string
   /** The word "Area" is only heard. */
   isNarrow?: boolean
 }
 
 let loaded: ComponentType<AreaDialogProps> | null = null
 /** Its code comes after the page, and only for somebody with many areas. */
-const load = async (): Promise<void> => void (loaded ??= (await withLateTexts(import('./AreaDialog.tsx'), 'shell.areas')).AreaDialog)
+const load = async (): Promise<void> => void (loaded ??= (await withLateTexts(import('./AreaDialog.tsx'), 'elsewhere', 'shell.areas')).AreaDialog)
 
 export function AreaChoice({ areas, area, pathOf, isNarrow = false }: AreaChoiceProps) {
   const { address } = useConsole()
@@ -49,7 +49,7 @@ export function AreaChoice({ areas, area, pathOf, isNarrow = false }: AreaChoice
           <Icon name="down" className="size-4 shrink-0" />
         </button>
       ) : (
-        <select id={id} value={area?.id ?? ''} onChange={(event) => address.go(pathOf({ id: event.target.value }))} className={look}>
+        <select id={id} value={area?.id ?? ''} onChange={({ target }) => address.go(pathOf(areas.find((one) => one.id === target.value)!))} className={look}>
           {area === null && <option value="">{t('shell.chooseArea')}</option>}
           {byName(areas, language).map((one) => (
             <option key={one.id} value={one.id}>

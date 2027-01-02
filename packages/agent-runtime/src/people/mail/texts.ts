@@ -129,8 +129,9 @@ export interface InMail {
 }
 
 export function mailText(input: InMail): { subject: string; text: string } {
-  const { subject, first, shown } = partsOf(input)
-  return { subject, text: `${[...first, ...shown].join('\n\n')}\n\nEverything that waits for you: ${input.inbox}\n\n${byProgram(input.replyTo)}\n` }
+  const { subject, first, name, shown } = partsOf(input)
+  // whoever works in several areas reads here which one it is, also below words of a package that do not say it
+  return { subject, text: `${[...first, ...shown].join('\n\n')}\n\nEverything that waits for you in ${name}: ${input.inbox}\n\n${byProgram(input.replyTo)}\n` }
 }
 
 /** The same words for a design of the organisation (STP-3). It has one button: to the one thing that waits, or to all of them, and then each has its own address below its words. */

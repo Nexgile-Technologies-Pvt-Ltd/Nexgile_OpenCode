@@ -604,6 +604,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'api.describe': { who: 'anyone', status: 200, cache: 'public, max-age=300', request: at('/api/v1/openapi.json?groups=runs') },
   'grpc.file': { who: 'anyone', status: 200, request: at('/api/v1/runtime.proto') },
   'me.get': { who: 'signed_in', status: 200, request: at('/api/v1/me') },
+  'me.waiting': { who: 'signed_in', keys: false, status: 200, request: at('/api/v1/me/waiting') },
   'me.set_absence': { who: 'signed_in', keys: false, status: 200, request: async (program) => ({ path: '/api/v1/me/absence', body: { lastDay: inDays(program.runtime.clock.now(), 5) } }) },
   'me.end_absence': { who: 'signed_in', keys: false, status: 204, request: at('/api/v1/me/absence') },
   'sign_in.begin': { who: 'anyone', status: 302, request: at('/sign-in') },

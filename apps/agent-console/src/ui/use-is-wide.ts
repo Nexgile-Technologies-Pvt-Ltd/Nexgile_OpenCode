@@ -16,11 +16,12 @@ export function useIsWide(px: number): boolean {
     (listener) => {
       const query = queryOf(px)
       query.addEventListener('change', listener)
-      // of a dialog, which tells it to nobody above it
-      document.addEventListener('close', listener, true)
+      // of a dialog, which tells it to nobody above it. First whoever opened it hears that it is closed: a part that goes beside the page before that would stay open there
+      const closed = (): unknown => setTimeout(listener)
+      document.addEventListener('close', closed, true)
       return () => {
         query.removeEventListener('change', listener)
-        document.removeEventListener('close', listener, true)
+        document.removeEventListener('close', closed, true)
       }
     },
     () => (last.current !== null && document.querySelector('dialog[open]') !== null ? last.current : (last.current = queryOf(px).matches)),

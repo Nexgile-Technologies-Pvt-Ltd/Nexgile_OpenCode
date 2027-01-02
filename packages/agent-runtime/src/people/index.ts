@@ -39,4 +39,4 @@ export { heldFor, type HeldAsked, STOPPED_WORKER, takeBack } from './taken-back.
 export { PLAYED_WITH_NAME, type PlayedPerson, playedPerson, roleOfPlayed, TESTER_ROLE, TESTERS, VISITORS_ROLE } from './testers.ts'
 export { dueNow, nextStep, planAskedLate, planHandedOver, planOf, stepDue, stepsOf, type DueStep, type Plan } from './times.ts'
 export type { ApprovalSubject, SubjectPart } from './types.ts'
-export { mayDecide, namesOf, personIn, whoOf, type Asked, type MayDecide, type MayNot, type PersonNow } from './who.ts'
+export { mayDecide, namesOf, ownNamesOf, personIn, whoOf, type Asked, type MayDecide, type MayNot, type PersonNow } from './who.ts'
