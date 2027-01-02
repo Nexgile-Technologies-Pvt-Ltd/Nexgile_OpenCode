@@ -27,10 +27,10 @@ import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, 
 import { type AnswerFrom, type AnswerInstead, withoutText } from '@nexgile/shared/databases/missing'
 import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
-import { ask, type Asked, givenNow, kept, type LookedAhead, lookAhead, notReady, type RowsPart } from '../../data-connections/ask.ts'
+import { ask, type Asked, givenNow, kept, type LookedAhead, lookAhead, notForThem, notReady, type RowsPart } from '../../data-connections/ask.ts'
 import { type DataEnv, isThere } from '../../data-connections/env.ts'
 import { countAcross } from '../../data-connections/metrics.ts'
-import { type ConnectionRow, connectionFor, mayStillAsk } from '../../data-connections/store.ts'
+import { type ConnectionRow, connectionFor, mayStillAsk, type TableRow } from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Viewer } from '../access.ts'
 import { tableOf } from '../matches/lists.ts'
@@ -731,8 +731,10 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
     const cut = map.isCut ? ' Parts of the company map are about sources that you may not ask, so they are not here.' : ''
     throw new No('refused', 'not_understood', `${checked.problems.map(({ message }) => message).join(' ')}${cut}`)
   }
+  const named = new Set(objectsOf(askable, checked.question).map(({ id }) => id))
   const objects = withNames(asking, checked.question, askable, withPartners(askable, withListsOfThings(askable, checked.question, objectsOf(askable, checked.question))))
-  const { found, email } = await env.db.withOrg(orgId, async (tx) => {
+  const { found, email, closed } = await env.db.withOrg(orgId, async (tx) => {
+    const further = new Map<string, Map<TableRow, string>>()
     const found = new Map<string, { name: string; row: ConnectionRow | null; tables: Map<string, { described: NonNullable<ReturnType<typeof describeTable>>; hidden: ReadonlySet<string>; inPart: ReadonlySet<string>; rows: number | null } | null> }>()
     for (const { id, connection, place } of objects) {
       const known = found.get(connection) ?? { ...(await placeFor(env, tx, connection, who)), tables: new Map() }
@@ -741,9 +743,13 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
       // the description has hidden columns too, so that the question is refused with the name of the column, and not as a mistake of the map
       const described = table && describeTable({ ...table, hidden: {} }, known.row!.system)
       known.tables.set(id, described ? { described, hidden: lowNames(Object.keys(table.hidden)), inPart: lowNames(Object.keys(table.hidden).filter((name) => table.hidden[name] !== 'nothing')), rows: table.state === 'seen' ? table.rows : null } : null)
+      if (table && !named.has(id)) further.set(connection, (further.get(connection) ?? new Map<TableRow, string>()).set(table, id))
     }
+    // tables that the question does not name itself
+    const closed = new Set<string>()
+    for (const [connection, tables] of further) for (const table of await notForThem(tx, found.get(connection)!.row!, [...tables.keys()], { ...asking, manages: who.manages }, new Date(env.now()))) closed.add(tables.get(table)!)
     const [user] = await tx.named('data_across.email')<{ email: string | null }>`select case when email_verified then primary_email::text end as email from users where id = ${userId}`
-    return { found, email: user?.email ?? null }
+    return { found, email: user?.email ?? null, closed }
   }, { name: 'data_across.places' })
 
   // an answer that somebody reads has no more lines than the smallest of its sources gives at once: one less, because one more says whether there are others
@@ -761,6 +767,8 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
     const { plan } = planned
     const needed = neededIn(plan.parts)
     if (needed > DATA_ACROSS_LIMITS.parts) throw tooManyParts(needed, DATA_ACROSS_LIMITS.parts)
+    // a source that refuses it writes into the record and the audit log that this person wanted to see it, and they never asked for it
+    if (isBeside && plan.parts.some(({ tables }) => tables.some(({ id }) => closed.has(id)))) throw new No('refused', 'not_possible', 'A table that it needs is closed.')
     for (const { connection, tables } of plan.parts) {
       const { name, row, tables: known } = found.get(connection)!
       // no other question gets around these two, so they are about the source and not about what was asked
@@ -775,7 +783,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
     }
     // a number that is made of the last four letters of something looks as right as every other one
     const whole = neededWhole(plan).map((one) => ({ ...one, name: one.column.toLowerCase(), table: found.get(one.connection)!.tables.get(one.object)! }))
-    // a source that refuses it writes into the record and the audit log that this person wanted to see a hidden column, and they never asked for it
+    // the same of a hidden column
     if ((isOther || isBeside) && whole.some(({ name, table }) => table.hidden.has(name))) throw new No('refused', 'not_possible', 'A column that it needs is hidden.')
     const cut = whole.filter(({ name, table }) => table.inPart.has(name))
     if (cut.length > 0) {
