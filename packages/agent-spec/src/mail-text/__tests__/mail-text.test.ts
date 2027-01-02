@@ -45,6 +45,11 @@ describe('the old mail stands below', () => {
     for (const text of [`${NOW}\n\n${head}\n\n${OLD}`, `${NOW}\n\n${'_'.repeat(32)}\n${head}\n\n${OLD}`, `${NOW}\n\n-----Original Message-----\n${head}\n\n${OLD}`, `${NOW}\n\n${blockOf(words, '*')}\n\n${OLD}`, `${NOW}\n\n${head.replaceAll('\n', '\n\n')}\n\n${OLD}`]) expect(splitMail(text, 'AW: Order')).toEqual(both(head))
   })
 
+  test('a first line that ends with a colon is what somebody has written, and no line of the head', () => {
+    const head = 'From: Anna <anna@acme.test>\nSent: Sunday, January 3, 2027 10:12 AM\nTo: Ben\nSubject: Order'
+    expect(splitMail(`7, please.\n\n${head}\nLike this one:\n5 pieces`, 'Re: Order').older).toEqual([expect.objectContaining({ head, text: 'Like this one:\n5 pieces' })])
+    expect(splitMail(`7, please.\n\n${head}\nImportance: High\n5 pieces`, 'Re: Order').older).toEqual([expect.objectContaining({ head: `${head}\nImportance: High`, text: '5 pieces' })])
+  })
   test('the lines of this head in another order, and with many people in it', () => {
     const head = 'Gesendet: Sonntag, 3. Januar 2027 um 10:12 Uhr\nVon: "Anna Meier" <anna@acme.test>\nAn: Ben <ben@shop.test>; Carla\n<carla@shop.test>; Dan\n<dan@shop.test>\nCc: Eva\nBetreff: Order\nWichtigkeit: Hoch'
     expect(splitMail(`${NOW}\n\n${head}\n\n${OLD}`)).toEqual(both(head))

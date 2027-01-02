@@ -19,7 +19,13 @@ export interface Seen {
 }
 
 /** `marksOlder`: of the quotes, only the old mail in an answer is marked, as in a mail without a form: with "> " before its lines, or with a line above it. */
-export interface Reads { marksOlder?: boolean }
+export interface Reads {
+  marksOlder?: boolean
+  /** The name of a picture that belongs to this page and can be asked for, such as a screenshot that somebody has pasted into a mail. Null: nobody has it here. */
+  pictureOf?: ((one: PictureSeen) => string | null) | undefined
+}
+/** `src`: as the page writes it. The sizes are those on the page, in pixels. Null: it does not say them. */
+export interface PictureSeen { src: string; width: number | null; height: number | null }
 
 const set = (names: string): ReadonlySet<string> => new Set(names.split(' '))
 /** They begin and end a line, and end a paragraph that is open. */
@@ -74,6 +80,15 @@ interface Open { name: string; own: Own; look: Look; standing?: Standing | undef
 
 const QUOTE = '> '
 const place = (): Place => ({ lines: [], runs: [], steps: [], endsWithRoom: true, quotes: 0 })
+const NAME_OF_FILE = /^[^\n]{1,250}\.(?:png|jpe?g|jfif|gif|webp|bmp|tiff?|heic|heif|svg)$/i
+const PIXELS: Readonly<Record<string, number>> = { px: 1, pt: 4 / 3, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, em: 16, rem: 16 }
+/** `width="300"`, or `style="width: 6.5in"`. A share of the page is no size. */
+function sizeIn(attrs: ReadonlyMap<string, string>, side: 'width' | 'height'): number | null {
+  const [, plain] = /^\s*(\d{1,6})(?:\.\d{1,6})?\s*(?:px)?\s*$/i.exec(attrs.get(side) ?? '') ?? []
+  if (plain !== undefined) return Number(plain)
+  const [, number, unit] = new RegExp(`(?:^|[;\\s])${side}\\s{0,9}:\\s{0,9}(\\d{1,6}(?:\\.\\d{1,6})?)(px|pt|in|cm|mm|r?em)\\b`, 'i').exec(attrs.get('style') ?? '') ?? []
+  return number === undefined ? null : Math.round(Number(number) * PIXELS[unit!.toLowerCase()]!)
+}
 const hasWords = (text: string): boolean => /[\p{L}\p{N}]/u.test(text)
 const isBlank = (line: string): boolean => line.trim() === ''
 
@@ -105,10 +120,12 @@ class Reader {
   private readonly missing = new Set<string>()
 
   private readonly marksOlder: boolean
+  private readonly pictureOf: Reads['pictureOf']
   private isOlder = false
 
-  constructor(html: string, { marksOlder = false }: Reads) {
+  constructor(html: string, { marksOlder = false, pictureOf }: Reads) {
     this.html = html
+    this.pictureOf = pictureOf
     this.marksOlder = marksOlder
     // all of them, before the first word: a rule also holds for what stands above it
     const begins = /<!--|<(style|script|title|textarea|xmp)(?=[\s/>])/gi
@@ -483,10 +500,15 @@ class Reader {
   private picture(attrs: ReadonlyMap<string, string>, look: Look): void {
     const alt = decoded(attrs.get('alt') ?? '').replace(/\s+/g, ' ').trim()
     const isPoint = ['width', 'height'].some((name) => /^[0-3](?:px)?$/.test(attrs.get(name)?.trim() ?? ''))
-    if (alt === '' || isPoint || !isSeen({ ...look, colour: null, points: 12 })) return
+    if (!isSeen({ ...look, colour: null, points: 12 })) return
+    const name = this.pictureOf?.({ src: decoded(attrs.get('src') ?? '').trim(), width: sizeIn(attrs, 'width'), height: sizeIn(attrs, 'height') }) ?? null
+    if (isPoint || (alt === '' && name === null)) return
     // a smiling face that the mail program sends as a picture
     const isSign = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u200d\ufe0f\u20e3#*0-9]|\p{Emoji_Modifier})+$/u.test(alt) && /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(alt)
-    this.say(isSign ? alt : `[image: ${alt.length > MOST_ALT ? `${alt.slice(0, MOST_ALT).toWellFormed()}…` : alt}]`.replaceAll('&', '&amp;').replaceAll('<', '&lt;'), { ...look, colour: null, points: 12 })
+    const words = alt.length > MOST_ALT ? `${alt.slice(0, MOST_ALT).toWellFormed()}…` : alt
+    // programs write the name of a file as its text
+    const said = name === null ? words : words === '' || NAME_OF_FILE.test(words) ? name : `${name}, ${words}`
+    this.say(isSign ? alt : `[image: ${said}]`.replaceAll('&', '&amp;').replaceAll('<', '&lt;'), { ...look, colour: null, points: 12 })
   }
   private field(attrs: ReadonlyMap<string, string>, look: Look): void {
     const kind = (attrs.get('type') ?? 'text').toLowerCase()

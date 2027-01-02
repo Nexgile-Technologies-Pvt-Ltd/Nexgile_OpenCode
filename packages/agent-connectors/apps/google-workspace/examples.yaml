@@ -116,7 +116,72 @@ actions:
         older: []
         passesOn: false
         files: [{name: 4711.pdf, type: application/pdf, size: 16, file: 4711.pdf}]
+        pictures: []
       kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.4 invoice"}}
+    - input: {mail: 191a7ae19af6e5b2}
+      request: {method: GET, path: /users/me/messages/191a7ae19af6e5b2, query: {format: full}}
+      answer:
+        id: 191a7ae19af6e5b2
+        threadId: 191a7ae19af6e5b2
+        labelIds: [UNREAD, INBOX]
+        snippet: "This comes up when I pay: What now?"
+        historyId: "1003"
+        internalDate: "1806404400000"
+        sizeEstimate: 1950
+        payload:
+          partId: ""
+          mimeType: multipart/related
+          filename: ""
+          headers:
+            - {name: Authentication-Results, value: "mx.google.com; dkim=pass header.i=@northwind.test header.s=s1 header.b=Zr2Qm1Xb; spf=pass (google.com: domain of otto@northwind.test designates 192.0.2.25 as permitted sender) smtp.mailfrom=otto@northwind.test; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=northwind.test"}
+            - {name: From, value: '"Otto Outside" <otto@northwind.test>'}
+            - {name: To, value: '"Mia Member" <member@acme.test>'}
+            - {name: Subject, value: I cannot pay}
+            - {name: Message-ID, value: <c5faadd4df29f2bc39b56fd1@northwind.test>}
+          body: {size: 0}
+          parts:
+            - partId: "0"
+              mimeType: multipart/alternative
+              filename: ""
+              headers: [{name: Content-Type, value: multipart/alternative; boundary="000000000000b1"}]
+              body: {size: 0}
+              parts:
+                - {partId: "0.0", mimeType: text/plain, filename: "", headers: [{name: Content-Type, value: text/plain; charset="UTF-8"}], body: {size: 55, data: VGhpcyBjb21lcyB1cCB3aGVuIEkgcGF5OgpbaW1hZ2U6IGltYWdlLnBuZ10KV2hhdCBub3c_Cg==}}
+                - {partId: "0.1", mimeType: text/html, filename: "", headers: [{name: Content-Type, value: text/html; charset="UTF-8"}], body: {size: 150, data: PGRpdiBkaXI9Imx0ciI-VGhpcyBjb21lcyB1cCB3aGVuIEkgcGF5OjxkaXY-PGltZyBzcmM9ImNpZDppaV9tOHhxMnYwazAiIGFsdD0iaW1hZ2UucG5nIiB3aWR0aD0iNTYyIiBoZWlnaHQ9IjMwOSI-PGJyPjwvZGl2PjxkaXY-V2hhdCBub3c_PC9kaXY-PC9kaXY-}}
+            - partId: "1"
+              mimeType: image/png
+              filename: image.png
+              headers:
+                - {name: Content-Type, value: image/png; name="image.png"}
+                - {name: Content-Disposition, value: inline; filename="image.png"}
+                - {name: Content-ID, value: <ii_m8xq2v0k0>}
+              body: {attachmentId: ANGjdJMTkxYTdhZTE5YWY2ZTViMi8x, size: 168}
+      then:
+        - request: {method: GET, path: /users/me/messages/191a7ae19af6e5b2/attachments/ANGjdJMTkxYTdhZTE5YWY2ZTViMi8x}
+          answer: {attachmentId: ANGjdJMTkxYTdhZTE5YWY2ZTViMi8x, size: 168, data: iVBORw0KGgoAAAANSUhEUgAAAlgAAAFKAQAAAADp6xx8AAAAb0lEQVR42u3MMQEAAAwCIPuX1hL7BgFI78TlcrlcLpfL5XK5XC6Xy-VyuVwul8vlcrlcLpfL5XK5XC6Xy-VyuVwul8vlcrlcLpfL5XK5XC6Xy-VyuVwul8vlcrlcLpfL5XK5XC6Xy-VyuVwul-vRNVZQUvPNqi6MAAAAAElFTkSuQmCC}
+      output:
+        mail: 191a7ae19af6e5b2
+        conversation: 191a7ae19af6e5b2
+        from: otto@northwind.test
+        fromName: Otto Outside
+        sender: proven
+        answersTo: []
+        to: [member@acme.test]
+        cc: []
+        subject: I cannot pay
+        at: 2027-03-30T11:00:00Z
+        about: "This comes up when I pay: What now?"
+        isUnread: true
+        labels: [UNREAD, INBOX]
+        text: |-
+          This comes up when I pay:
+          [image: image.png]
+          What now?
+        older: []
+        passesOn: false
+        files: []
+        pictures: [{name: image.png, type: image/png, size: 168, file: image.png}]
+      kept: {image.png: {type: image/png, text: "base64:iVBORw0KGgoAAAANSUhEUgAAAlgAAAFKAQAAAADp6xx8AAAAb0lEQVR42u3MMQEAAAwCIPuX1hL7BgFI78TlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul8vlcrlcLpfL5XK5XC6Xy+VyuVwul+vRNVZQUvPNqi6MAAAAAElFTkSuQmCC"}}
   read-conversation:
     - input: {conversation: 19e3cf780f998098}
       request: {method: GET, path: /users/me/threads/19e3cf780f998098, query: {format: full}}

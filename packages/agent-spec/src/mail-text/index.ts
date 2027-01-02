@@ -150,7 +150,8 @@ function endOfBlock(lines: readonly Line[], at: number): number | null {
     const one = keyOf(lines[next]!.text)
     if (one === null) continue
     if (one.key === 'other') {
-      if (next === end) end = next + 1
+      // "Like this one:" below the subject is how somebody begins to write
+      if (next === end && !(one.value === '' && values.has('subject'))) end = next + 1
       continue
     }
     if (values.has(one.key)) break

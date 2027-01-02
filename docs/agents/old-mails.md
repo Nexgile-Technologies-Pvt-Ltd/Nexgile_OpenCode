@@ -73,11 +73,40 @@ So an agent gets what a person sees who opens the mail. This is so for `text` an
 | A list | `- Bolt`, or `1. Bolt` |
 | A link | Its words with the address behind them: `Pay here (https://shop.test/pay)`. So an agent sees when the words name another address |
 | A picture with a text of its own | `[image: Our new shop]` |
+| A picture that came with the mail, such as a screenshot that somebody has pasted | `[image: image001.png]`. [The picture itself comes along](#a-picture-that-somebody-has-pasted) |
 | Words that nobody sees: hidden, without a size, in the colour of the page, or moved out of it | Nothing. A note says that there were some |
 
 The text alone counts where there is no page, and where the page is only a picture. This goes for Gmail, Microsoft 365, Salesforce, HubSpot, Freshdesk, Zendesk and Instantly. Dynamics 365 and Intercom have only the page.
 
 The note comes with the answer of Gmail and Microsoft 365. The short line that a shop hides before everything else, so that the list of mails shows it, is no reason for a note. It is left out like the others.
+
+## A picture that somebody has pasted
+
+"This comes up when I pay", and below it a screenshot. Without the picture nobody can answer that, and an agent that does not know of it asks the customer for what stands in front of everybody. So the text says where each picture stands, and by which name:
+
+```text
+This comes up when I pay:
+[image: image001.png, A window with a red bar]
+What now?
+```
+
+Behind the name stands what the mail program has written about the picture, when it has written something. Most programs call everything that is pasted `image.png`. Then the second one is `image (2).png` here.
+
+With `read-mail` of Gmail and Microsoft 365, version `"4"`, the pictures come along:
+
+| Field | What it holds |
+| --- | --- |
+| `files` | What is attached to the mail |
+| `pictures` | The pictures that stand in its text, in the order in which the page shows them, each with its `file` |
+
+- **An agent reads a picture like every other file:** the words in it [are recognised](files.md#scans-and-photos), and [a model that can see](files.md#a-model-that-can-see) gets the picture too, when the area has switched that on.
+- **Files come first, then pictures,** 20 together. `withFiles: false` brings neither, and `onlyFiles` those with these names.
+- **A picture in an old mail below is only named.** It came with that mail. Whoever needs it names it in `onlyFiles`.
+- **The logo below a signature stays away,** and so do the signs of networks and every line that only looks nice: a picture is left out when it is lower or narrower than 32 dots, or smaller than 15,000 dots in all, such as 200 by 75. It is in no list, and the text says nothing of it. A large logo looks like every other picture, so it comes.
+- **A photo that a phone puts between two lines** stands there in the text as well. What belongs to the text and stands nowhere in it, such as a PDF from a phone, is in `files`.
+- **A picture from the internet is not loaded,** because its sender would see that somebody has opened the mail.
+
+`read-conversation` and the start `mail-came` say where a picture stands, and give no files. Read the mail with its number to get it. In the older versions of `read-mail` the text says it too. There, Gmail has the pictures among the `files`, and Microsoft 365 does not give them.
 
 ## How it is found
 
@@ -93,7 +122,7 @@ A block counts only when it has a subject or an address in it. "From: Hamburg, T
 
 ## What to know
 
-- **A page can hide words in ways that only a browser finds.** What is hidden by the styles of the mail itself is found. What a picture shows, or lies over, is not: nobody looks at the pictures. So a mail can never be a rule for an agent, whatever it says ([content checks](content-checks.md)).
+- **A page can hide words in ways that only a browser finds.** What is hidden by the styles of the mail itself is found. What a picture shows, or lies over, is not. So a mail can never be a rule for an agent, whatever it says ([content checks](content-checks.md)).
 - **When nothing marks the old mail, all of it is in `text`.** Some old programs and some phones put it there without a sign. Then you have what you had before.
 - **The signature stays in `text`.** It is the sender's own, and it often holds a number that somebody needs.
 - **An answer with nothing new has an empty `text`.** Somebody pressed Send too early, or wrote only into the subject.

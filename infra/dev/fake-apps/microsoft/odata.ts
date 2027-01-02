@@ -191,7 +191,7 @@ export function sorted<T>(items: readonly T[], orders: readonly Order[]): T[] {
 /** The fields that `$select` names. The id always comes, and what stands before the name with an `@`. */
 export function selected(item: Record<string, unknown>, select: string | null): Record<string, unknown> {
   if (select === null) return item
-  const names = new Set(select.split(',').map(name => name.trim().split('/')[0]!.toLowerCase()))
+  const names = new Set(select.split(',').map(name => name.trim().replace(/^microsoft\.graph\.\w+\//, '').split('/')[0]!.toLowerCase()))
   return Object.fromEntries(Object.entries(item).filter(([key]) => key === 'id' || key.startsWith('@') || names.has(key.toLowerCase())))
 }
 
