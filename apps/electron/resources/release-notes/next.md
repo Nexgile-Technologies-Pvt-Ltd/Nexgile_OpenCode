@@ -107,6 +107,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - An agent no longer warns you of an instruction that the app itself had put under a skill ("this skill can switch on checks").
 - A thread to which the coordinator writes after a restart of the app, or after its workspace was stopped and started, keeps what the project allows it. Until now it asked you before it deleted its own files and before each command that Thread approvals allows, the reviewer of Auto did not know what you had asked for, and **Verify threads** checked nothing.
 - A thread in Auto no longer waits for you because a text speaks of a push or an install: the words of a pull request or a commit, a line in a guide, a search for `git push`. Its agent is told to say it another way, and asks you only when it has to be that command. A real push or install asks you as before.
+- A thread that tries something in a folder of its own (`T=$(mktemp -d)`, a repository cloned into it) removes that folder again without waiting for you, also when it worked in a folder below it.
+- In a cloud workspace run with Docker, an agent reads web pages again: the addresses that the organisation allows. For any other address it learns that an owner or admin can allow it in Settings > Network access, instead of a network error.
 
 ## Breaking Changes
 

@@ -8,6 +8,8 @@ import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { isFileClosedToTools, makeProjectFolder, writeProjectFile } from '../../../shared/src/agent/core/project-files.ts';
+import { isOwnContainer } from '../../../shared/src/sandbox/settings.ts';
+import { networkProblemText, onClosedCloudPort, refusedByNetworkRules } from '../../../shared/src/utils/network-refusal.ts';
 
 const schema = Type.Object({
   url: Type.String({ description: 'URL to fetch' }),
@@ -60,6 +62,17 @@ export function isPrivateIp(ip: string): boolean {
   return family === 0 || PRIVATE.check(plain, family === 4 ? 'ipv4' : 'ipv6');
 }
 
+/** Every request of a cloud workspace goes to its gateway, which the runner names as the proxy. */
+const goesThroughTheGateway = (): boolean => isOwnContainer() && Boolean(process.env.HTTPS_PROXY && process.env.HTTP_PROXY);
+
+/** What the agent reads where the gateway of its workspace let nothing through; null for any other failure. */
+function gatewayProblem(said: string, url: string): string | null {
+  if (!goesThroughTheGateway()) return null;
+  if (!refusedByNetworkRules(said) || onClosedCloudPort(url)) return networkProblemText(said, url);
+  return `This workspace may not reach ${new URL(url).hostname}: the organisation does not allow that address. An owner or admin can allow it in Settings > Network access; `
+    + 'the workspace has to be stopped and started after that. A command such as curl does not reach it either, so go on without this page and say so.';
+}
+
 /**
  * Validate URL before fetching — blocks non-HTTP schemes and private/reserved IPs.
  *
@@ -70,6 +83,11 @@ export function isPrivateIp(ip: string): boolean {
  *
  * Note: there is an inherent TOCTOU gap between this DNS check and the subsequent
  * fetch(). This is defense-in-depth, not a complete SSRF mitigation.
+ *
+ * A cloud workspace may stand in a network that knows no name of the internet (an
+ * internal network of Docker): its gateway looks the name up, lets through only what
+ * the organisation allows, and refuses an inner address itself. So a name that is not
+ * known here is left to the gateway there. Until then no page could be read at all.
  */
 async function validateUrl(url: string): Promise<void> {
   const parsed = new URL(url);
@@ -87,6 +105,7 @@ async function validateUrl(url: string): Promise<void> {
       throw new Error('Blocked: resolves to private/reserved IP address');
     }
   } catch (err: any) {
+    if ((err.code === 'ENOTFOUND' || err.code === 'EAI_AGAIN') && goesThroughTheGateway()) return;
     if (err.code === 'ENOTFOUND') {
       throw new Error(`Blocked: hostname "${hostname}" could not be resolved`);
     }
@@ -399,9 +418,13 @@ export function createWebFetchTool(
         const answer = await fetchStepByStep(url, init, refusedAddress());
         if ('elsewhere' in answer) return result(`${url} leads to another site: ${answer.elsewhere}\nNothing of it was read. Fetch that address if you need it.`);
         response = answer;
+        // `http:` has an answer of the gateway's own, `https:` ends before the page
+        const refusal = response.headers.has('x-nexgile-egress-reason') ? gatewayProblem(`Proxy refused to open a tunnel: ${response.status}`, url) : null;
+        if (refusal) return result(`Failed to fetch ${url}: ${refusal}`, true);
       } catch (err) {
+        const said = err instanceof Error ? err.message : String(err);
         return result(
-          `Failed to fetch ${url}: ${err instanceof Error ? err.message : String(err)}`,
+          `Failed to fetch ${url}: ${gatewayProblem(said, url) ?? said}`,
           true,
         );
       }

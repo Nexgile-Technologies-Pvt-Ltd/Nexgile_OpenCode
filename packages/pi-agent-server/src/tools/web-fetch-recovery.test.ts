@@ -1,4 +1,6 @@
-import { afterEach, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { OWN_SYSTEM_ENV } from '../../../shared/src/sandbox/own-system.ts';
+import { SANDBOX_REQUIRED_ENV } from '../../../shared/src/sandbox/settings.ts';
 import { createWebFetchTool, isPrivateIp } from './web-fetch';
 
 const originalFetch = globalThis.fetch;
@@ -62,4 +64,49 @@ it('knows an inner address in each of its forms, and lets public ones be', () =>
     expect(isPrivateIp(address), address).toBe(true);
   for (const address of ['8.8.8.8', '1.1.1.1', '100.63.255.255', '100.128.0.1', '168.63.129.15', '168.63.129.17', '172.15.0.1', '172.32.0.1', '192.0.1.1', '198.20.0.1', '::ffff:8.8.8.8', '2606:4700::1111', '2001:4860:4860::8888'])
     expect(isPrivateIp(address), address).toBe(false);
+});
+
+describe('in a cloud workspace, whose gateway looks names up', () => {
+  const NAMES = [SANDBOX_REQUIRED_ENV, OWN_SYSTEM_ENV, 'HTTPS_PROXY', 'HTTP_PROXY'] as const;
+  const before = Object.fromEntries(NAMES.map(name => [name, process.env[name]]));
+  const set = (values: Record<string, string | undefined>) => { for (const name of NAMES) if (values[name] === undefined) delete process.env[name]; else process.env[name] = values[name]; };
+  // `.invalid` is known to nobody, so looking it up fails on every machine, as every name does in an internal network of Docker
+  const URL_NOBODY_KNOWS = 'https://docs.example.invalid/guide';
+  const ask = (url: string) => createWebFetchTool(() => null).execute('test', { url }, undefined, undefined, undefined as any);
+  const inWorkspace = { [SANDBOX_REQUIRED_ENV]: '1', HTTPS_PROXY: 'http://gateway.test:3128', HTTP_PROXY: 'http://gateway.test:3128' };
+  afterEach(() => set(before));
+
+  it('reads a page whose name only the gateway knows, and on a computer still does not', async () => {
+    let asked = 0;
+    globalThis.fetch = (async () => { asked++; return new Response('the guide', { headers: { 'content-type': 'text/plain' } }); }) as unknown as typeof fetch;
+    set(inWorkspace);
+    expect(JSON.stringify((await ask(URL_NOBODY_KNOWS)).content)).toContain('the guide');
+    expect(asked).toBe(1);
+    // A company's proxy may lead a name that is unknown here into its own network: there it stays refused
+    set({ ...inWorkspace, [SANDBOX_REQUIRED_ENV]: undefined });
+    expect((await ask(URL_NOBODY_KNOWS)).isError).toBe(true);
+    set({ [SANDBOX_REQUIRED_ENV]: '1' });
+    expect((await ask(URL_NOBODY_KNOWS)).isError).toBe(true);
+    // An inner address stays refused before anything is asked
+    set(inWorkspace);
+    for (const url of ['http://127.0.0.1:4100/', 'http://10.0.0.5/', 'http://localhost/', 'http://169.254.169.254/latest/']) expect((await ask(url)).isError, url).toBe(true);
+    expect(asked).toBe(1);
+  });
+
+  it('says who can allow an address that the gateway refuses, and that nobody answered where that is so', async () => {
+    set(inWorkspace);
+    const answers: Array<[() => Promise<Response>, string]> = [
+      [async () => { throw Object.assign(new Error('Proxy refused to open a tunnel: 403 Forbidden'), { code: 'ERR_PROXY_TUNNEL' }); }, 'may not reach docs.example.invalid: the organisation does not allow that address. An owner or admin can allow it in Settings > Network access'],
+      [async () => new Response('Blocked', { status: 403, headers: { 'x-nexgile-egress-reason': 'not_allowed' } }), 'may not reach docs.example.invalid'],
+      [async () => { throw new Error('Proxy refused to open a tunnel: 502 Bad Gateway'); }, 'Nexgile could not reach docs.example.invalid. Check the address'],
+      // a page's own 403 is not the gateway's
+      [async () => new Response('no', { status: 403, statusText: 'Forbidden' }), 'HTTP 403 Forbidden'],
+    ];
+    for (const [answer, words] of answers) {
+      globalThis.fetch = answer as unknown as typeof fetch;
+      const told = await ask(URL_NOBODY_KNOWS);
+      expect(told.isError).toBe(true);
+      expect(JSON.stringify(told.content)).toContain(words);
+    }
+  });
 });
