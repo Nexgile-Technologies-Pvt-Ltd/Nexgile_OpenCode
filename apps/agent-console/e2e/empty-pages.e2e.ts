@@ -22,13 +22,16 @@ interface List {
   place: Record<string, string>
   /** What else stands in its address. Where the charts of runs are on, the page shows them first. */
   show?: string
-  /** The field of the answer that has its entries. */
-  of: string
+  /** The field of the answer that has its entries, or the one of the two that it has. */
+  of: string | readonly string[]
   /** What stands there, when it is not `NOTHING`. */
   says?: string
   /** The way back. */
   back: string
 }
+
+/** The list of before, and the one that comes with the charts. */
+const RUNS = ['runs', 'rows']
 
 /** Lists whose pages stand in the address, by the page on which they are. */
 const LISTS: readonly List[] = [
@@ -38,8 +41,8 @@ const LISTS: readonly List[] = [
   { area: 'finance', path: 'access', place: { before: PLACE }, of: 'keys', back: 'The newest ones' },
   { area: 'finance', path: 'access/roles', place: { after: PLACE }, of: 'times', back: 'To the first' },
   { area: 'finance', path: 'inbox', place: { after: PLACE }, of: 'entries', back: 'To the first' },
-  { area: 'finance', path: 'runs', show: 'list', place: { before: PLACE }, of: 'runs', back: 'To the newest' },
-  { area: 'vista', path: 'runs', place: { before: PLACE }, of: 'runs', back: 'To the newest' },
+  { area: 'finance', path: 'runs', show: 'list', place: { before: PLACE }, of: RUNS, back: 'To the newest' },
+  { area: 'vista', path: 'runs', place: { before: PLACE }, of: RUNS, back: 'To the newest' },
   { area: 'thaler', path: 'alerts/told', place: { after: PLACE }, of: 'entries', back: 'The newest ones' },
   { area: 'silo', path: 'files', place: { before: PLACE }, of: 'files', says: 'There are no older files.', back: 'To the newest' },
   { area: 'lagoon', path: 'channels', place: { after: PLACE }, of: 'links', back: 'To the first' },
@@ -55,7 +58,7 @@ const LISTS: readonly List[] = [
 ]
 
 /** Whoever asks for a page behind the first one gets an answer without entries, as after the work of others. */
-async function emptyBehindTheFirst(page: Page, of: string): Promise<void> {
+async function emptyBehindTheFirst(page: Page, of: string | readonly string[]): Promise<void> {
   await page.route(
     (url) => url.pathname.includes('/api/v1/areas/') && !url.pathname.endsWith('/events') && ['after', 'before', 'from'].some((name) => url.searchParams.has(name)),
     async (route) => {
@@ -63,7 +66,8 @@ async function emptyBehindTheFirst(page: Page, of: string): Promise<void> {
       for (const name of ['after', 'before', 'from']) url.searchParams.delete(name)
       const response = await route.fetch({ url: url.toString() })
       const answer = await response.json()
-      await route.fulfill({ response, json: Array.isArray(answer[of]) ? { ...answer, [of]: [], next: null, ...('more' in answer && { more: false }) } : answer })
+      const field = [of].flat().find((one) => Array.isArray(answer[one]))
+      await route.fulfill({ response, json: field === undefined ? answer : { ...answer, [field]: [], next: null, ...('more' in answer && { more: false }) } })
     },
   )
 }
