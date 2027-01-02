@@ -220,6 +220,21 @@ function speaksForLines({ sentences, more, isTheirs, proof, does, gives, whose }
   ]
 }
 
+const ONLY_SAID: Record<NonNullable<ApprovalRequest['onlyClaimed']>['all'][number]['kind'], string> = {
+  paid: 'that they have paid', paid_twice: 'that they have paid twice', sent_back: 'that they have sent it back', not_arrived: 'that it never arrived', ended: 'that they have cancelled before',
+}
+function onlyClaimedLines({ all, writes }: NonNullable<ApprovalRequest['onlyClaimed']>): string[] {
+  return [
+    ...all.flatMap(({ kind, sentences, more, isTheirs, says }) => [
+      ...sentences.map((one) => `Only they say ${ONLY_SAID[kind]}: “${line(one)}”`),
+      ...(more > 0 ? [`  ${more} more such sentences`] : []),
+      ...(isTheirs ? [`Only they say ${ONLY_SAID[kind]}. It was read with the access of a person, so what was written is not shown`] : []),
+      `  ${says === null ? 'Nothing that was read says whether it is so' : `${says.says === 'underway' ? 'A record says that it is on its way' : 'A record says something else'}${says.field === null ? ', and it was read with the access of a person' : `: ${line(says.field)}: ${says.value === null || says.value === '' ? '(empty)' : line(says.value)}`}`}`,
+    ]),
+    ...writes.map((one) => `The text says that it is so: “${line(one)}”`),
+  ]
+}
+
 function promisedLines({ sentences, more, isTheirs, amounts }: NonNullable<ApprovalRequest['promised']>): string[] {
   const size = ({ value, currency }: (typeof amounts)[number]): string => (currency === null ? line(value) : `${line(value)} ${line(currency)}`)
   return [
@@ -363,6 +378,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
   if (request.promised) lines.push(...promisedLines(request.promised))
   if (request.speaksFor) lines.push(...speaksForLines(request.speaksFor))
+  if (request.onlyClaimed) lines.push(...onlyClaimedLines(request.onlyClaimed))
   if (request.notAttached) lines.push(...notAttachedLines(request.notAttached))
   if (request.otherDay) lines.push(...otherDayLines(request.otherDay))
   if (request.cameIn) lines.push(...cameInLines(request.cameIn))

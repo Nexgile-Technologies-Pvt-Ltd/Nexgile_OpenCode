@@ -245,6 +245,7 @@ export const REFUSALS = {
   of_somebody_else: 'Something in its text belongs to somebody who does not get it',
   for_colleagues: 'Something in its text is for colleagues, and somebody outside gets it',
   wrong_amount: 'An amount in it is without the tax, in cents or in another currency where it was read, and it does not say so',
+  only_claimed: 'It follows from something of which only somebody outside says that it is so',
   only_promised: 'The amount stands only where somebody writes that we have promised it, and nothing that we have said ourselves names it',
   changed_since: 'The same was done here before, and it was changed since then',
   confirms_promise: 'The text of the action tells somebody that we have promised them something, and only they say so',

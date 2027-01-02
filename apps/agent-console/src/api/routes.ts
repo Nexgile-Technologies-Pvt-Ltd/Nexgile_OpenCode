@@ -33928,6 +33928,20 @@ export interface ApiRoutes {
         gives: Array<string>
         whose: string | null
       } | null
+      onlyClaimed: {
+        all: Array<{
+          kind: "paid" | "paid_twice" | "sent_back" | "not_arrived" | "ended"
+          sentences: Array<string>
+          more: number
+          isTheirs: boolean
+          says: {
+            says: "no" | "underway"
+            field: string | null
+            value: string | null
+          } | null
+        }>
+        writes: Array<string>
+      } | null
       nobodyReads: Array<{
         path: Array<string> | null
         address: string
@@ -34935,6 +34949,20 @@ export interface ApiRoutes {
           gives: Array<string>
           whose: string | null
         } | null
+        onlyClaimed: {
+          all: Array<{
+            kind: "paid" | "paid_twice" | "sent_back" | "not_arrived" | "ended"
+            sentences: Array<string>
+            more: number
+            isTheirs: boolean
+            says: {
+              says: "no" | "underway"
+              field: string | null
+              value: string | null
+            } | null
+          }>
+          writes: Array<string>
+        } | null
         nobodyReads: Array<{
           path: Array<string> | null
           address: string
@@ -35806,6 +35834,20 @@ export interface ApiRoutes {
           does: "tells" | "changes" | null
           gives: Array<string>
           whose: string | null
+        } | null
+        onlyClaimed: {
+          all: Array<{
+            kind: "paid" | "paid_twice" | "sent_back" | "not_arrived" | "ended"
+            sentences: Array<string>
+            more: number
+            isTheirs: boolean
+            says: {
+              says: "no" | "underway"
+              field: string | null
+              value: string | null
+            } | null
+          }>
+          writes: Array<string>
         } | null
         nobodyReads: Array<{
           path: Array<string> | null
@@ -36681,6 +36723,20 @@ export interface ApiRoutes {
           gives: Array<string>
           whose: string | null
         } | null
+        onlyClaimed: {
+          all: Array<{
+            kind: "paid" | "paid_twice" | "sent_back" | "not_arrived" | "ended"
+            sentences: Array<string>
+            more: number
+            isTheirs: boolean
+            says: {
+              says: "no" | "underway"
+              field: string | null
+              value: string | null
+            } | null
+          }>
+          writes: Array<string>
+        } | null
         nobodyReads: Array<{
           path: Array<string> | null
           address: string
@@ -37552,6 +37608,20 @@ export interface ApiRoutes {
           does: "tells" | "changes" | null
           gives: Array<string>
           whose: string | null
+        } | null
+        onlyClaimed: {
+          all: Array<{
+            kind: "paid" | "paid_twice" | "sent_back" | "not_arrived" | "ended"
+            sentences: Array<string>
+            more: number
+            isTheirs: boolean
+            says: {
+              says: "no" | "underway"
+              field: string | null
+              value: string | null
+            } | null
+          }>
+          writes: Array<string>
         } | null
         nobodyReads: Array<{
           path: Array<string> | null

@@ -173,6 +173,10 @@ The other way round, an agent wants to write "as my colleague promised you", and
 
 "I am writing for my mother." Whoever decides reads that sentence above the buttons, that nothing that was read says that they may, and each thing out of the records of the customer that the letter would tell them. An agent that wants to tell them all the same, or to change something for the customer, hears it first. When it wants the same again, a person decides, also where the package asks nobody. Who counts as somebody who may, and what stays their own, stands in ["I am writing for my mother"](for-somebody-else.md).
 
+## Only the customer says that it is so
+
+"I have sent the lamp back, please refund me." Whoever decides reads that sentence above the buttons, what a system says of the same, such as `return_status: expected`, and where they can look. An agent that acts on it hears it first: money that goes back, a second parcel, no more reminders, an invoice marked as paid. When it wants the same again, a person decides, also where the package asks nobody, and a step of a workflow waits for a person at once. A letter of the agent that says "we have received your payment", and no system says so, waits in the same way. What counts as such a sentence, and how you say that you take the word of a customer for it, stands in ["I have sent the lamp back, please refund me"](their-word.md).
+
 ## Somebody wants to be reached in another way
 
 "Please do not call me, I am at work." Whoever decides about a call, a text message or an email reads that sentence above the buttons, what this would do, and when they can be called. An agent that calls all the same hears it first. When it wants the same again, a person decides, also where the package asks nobody, and a step of a workflow waits for a person at once. After "only after 5 pm" the yes can wait: the call goes out as soon as somebody has said yes. What counts as such a sentence, and whose number is meant, stands in ["please do not call me, I am at work"](how-to-reach.md).

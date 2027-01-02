@@ -295,6 +295,22 @@ export interface AskedOtherwise {
   /** With `hours`: what the clock showed there when a person was asked. */
   time: string | null
 }
+/** It follows from something of which only somebody outside says that it is so, such as "I have sent the lamp back" (docs/agents/their-word.md). */
+export interface OnlyClaimed {
+  all: Array<{
+    /** They have paid, paid twice, sent something back, never got it, or cancelled before. */
+    kind: 'paid' | 'paid_twice' | 'sent_back' | 'not_arrived' | 'ended'
+    /** The sentences themselves, at most three, and so many more. */
+    sentences: string[]
+    more: number
+    /** One was read with the access of a person, so it stands in `sentences` for nobody. */
+    isTheirs: boolean
+    /** What a record says instead: that it is not so, or that what they have sent back is on its way. `field` is null when it was read with the access of a person. Null: nothing that was read says anything of it. */
+    says: { says: 'no' | 'underway'; field: string | null; value: string | null } | null
+  }>
+  /** The sentences of its text that say that it is so, at most three. Empty: the action itself follows from it, such as money that goes back. */
+  writes: string[]
+}
 /** A letter says that its writer speaks for somebody else, and no record that was read says that they may (docs/agents/for-somebody-else.md). */
 export interface SpeaksFor {
   /** The sentences themselves, at most three, and so many more. */
@@ -488,6 +504,8 @@ export interface ApprovalRequest {
   notAttached?: NotAttached
   /** Whoever wrote speaks for somebody else. `askedBy` is `speaks-for-check` when a person is asked because of it alone. */
   speaksFor?: SpeaksFor
+  /** Only somebody outside says that it is so. `askedBy` is `claim-check` when a person is asked because of it alone. */
+  onlyClaimed?: OnlyClaimed
   /** It reaches somebody in another way than they have asked for. `askedBy` is `reach-check` when a person is asked because of it alone. */
   askedOtherwise?: AskedOtherwise
   /**

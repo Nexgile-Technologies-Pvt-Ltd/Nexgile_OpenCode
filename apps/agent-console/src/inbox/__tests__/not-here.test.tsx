@@ -14,7 +14,7 @@ const AT = '2027-01-05T10:00:00.000Z'
 type Missing = NonNullable<Approval['notAttached']>
 const SAID: Missing = { sentences: ['The receipt is attached.'], more: 0, isTheirs: false, why: 'none' }
 const SEEN: Approval['unfinished'][number] = { path: ['text'], kind: 'not_attached', written: 'Thank you for the receipt.', read: null, is: null }
-const view = { danger: [], died: [], askedOtherwise: null, farAbove: [], keepsOtherwise: [], elsewhere: null, speaksFor: null, appointment: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, cameIn: null, nobodyReads: [], notAttached: null, answered: [], isAnswer: false, state: 'open', agent: 'payer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
+const view = { danger: [], died: [], askedOtherwise: null, farAbove: [], keepsOtherwise: [], elsewhere: null, speaksFor: null, onlyClaimed: null, appointment: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, cameIn: null, nobodyReads: [], notAttached: null, answered: [], isAnswer: false, state: 'open', agent: 'payer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
 
 function markup(language: Language, change: Partial<Missing> | null = {}, more: Partial<typeof view> = {}): string {
   const memory = createMemory()

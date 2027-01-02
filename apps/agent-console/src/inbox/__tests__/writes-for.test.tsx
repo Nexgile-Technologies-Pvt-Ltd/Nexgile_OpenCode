@@ -14,7 +14,7 @@ import type { Approval } from '../words.ts'
 const AT = '2027-01-05T10:00:00.000Z'
 type Speaks = NonNullable<Approval['speaksFor']>
 const SAID: Speaks = { sentences: ['I am writing for my mother.'], more: 0, isTheirs: false, proof: null, does: 'tells', gives: ['INV-7', '84.03 EUR'], whose: 'Rosa Lamont (K-1002)' }
-const view = { danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, speaksFor: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, appointment: null, cameIn: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
+const view = { danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, speaksFor: null, onlyClaimed: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, appointment: null, cameIn: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
 
 function markup(language: Language, change: Partial<Speaks> | null = {}): string {
   const memory = createMemory()
@@ -62,6 +62,6 @@ test('nothing of the letter does anything on the page, and nobody says yes befor
 })
 
 test('the text that tells it can be changed there, and a number in a field of its own is no text', () => {
-  const of = { agent: 'writer', takesBack: false, input: { invoice: 'INV-7', text: 'Hello Ben, your mother owes 84.03 EUR for INV-7.', subject: 'Your letter' }, shows: null, moving: null, unfinished: [], otherDay: null, cameIn: null }
+  const of = { agent: 'writer', takesBack: false, input: { invoice: 'INV-7', text: 'Hello Ben, your mother owes 84.03 EUR for INV-7.', subject: 'Your letter' }, shows: null, moving: null, unfinished: [], otherDay: null, cameIn: null, onlyClaimed: null }
   expect([textsOf({ ...of, speaksFor: SAID }), textsOf({ ...of, speaksFor: { ...SAID, does: 'changes', gives: [] } }), textsOf({ ...of, speaksFor: null })]).toEqual([['text'], [], []])
 })

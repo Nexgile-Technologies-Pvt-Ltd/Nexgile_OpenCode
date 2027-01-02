@@ -15,7 +15,7 @@ import type { Approval } from '../words.ts'
 const AT = '2026-12-02T10:00:00.000Z'
 type One = Approval['nobodyReads'][number]
 const FORM: One = { path: ['to'], address: 'noreply@shop.test', why: 'name', written: null, near: ['anna@hill.test'], isHidden: false }
-const view = { danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, speaksFor: null, appointment: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: { to: 'To' }, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
+const view = { danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, speaksFor: null, onlyClaimed: null, appointment: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: { to: 'To' }, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
 
 function markup(language: Language, all: One[], change: Partial<typeof view> = {}): string {
   const memory = createMemory()

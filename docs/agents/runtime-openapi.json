@@ -263728,6 +263728,94 @@
                         "whose"
                       ]
                     },
+                    "onlyClaimed": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "all": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "paid",
+                                  "paid_twice",
+                                  "sent_back",
+                                  "not_arrived",
+                                  "ended"
+                                ]
+                              },
+                              "sentences": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "more": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "isTheirs": {
+                                "type": "boolean"
+                              },
+                              "says": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "says": {
+                                    "type": "string",
+                                    "enum": [
+                                      "no",
+                                      "underway"
+                                    ]
+                                  },
+                                  "field": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "says",
+                                  "field",
+                                  "value"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "sentences",
+                              "more",
+                              "isTheirs",
+                              "says"
+                            ]
+                          }
+                        },
+                        "writes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "all",
+                        "writes"
+                      ]
+                    },
                     "nobodyReads": {
                       "type": "array",
                       "items": {
@@ -265874,6 +265962,7 @@
                     "promised",
                     "cameIn",
                     "speaksFor",
+                    "onlyClaimed",
                     "nobodyReads",
                     "askedOtherwise",
                     "otherDay",
@@ -270103,6 +270192,94 @@
                             "whose"
                           ]
                         },
+                        "onlyClaimed": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "all": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "paid",
+                                      "paid_twice",
+                                      "sent_back",
+                                      "not_arrived",
+                                      "ended"
+                                    ]
+                                  },
+                                  "sentences": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "more": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "isTheirs": {
+                                    "type": "boolean"
+                                  },
+                                  "says": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "says": {
+                                        "type": "string",
+                                        "enum": [
+                                          "no",
+                                          "underway"
+                                        ]
+                                      },
+                                      "field": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "value": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "says",
+                                      "field",
+                                      "value"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "sentences",
+                                  "more",
+                                  "isTheirs",
+                                  "says"
+                                ]
+                              }
+                            },
+                            "writes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "all",
+                            "writes"
+                          ]
+                        },
                         "nobodyReads": {
                           "type": "array",
                           "items": {
@@ -272249,6 +272426,7 @@
                         "promised",
                         "cameIn",
                         "speaksFor",
+                        "onlyClaimed",
                         "nobodyReads",
                         "askedOtherwise",
                         "otherDay",
@@ -275464,6 +275642,94 @@
                             "whose"
                           ]
                         },
+                        "onlyClaimed": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "all": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "paid",
+                                      "paid_twice",
+                                      "sent_back",
+                                      "not_arrived",
+                                      "ended"
+                                    ]
+                                  },
+                                  "sentences": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "more": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "isTheirs": {
+                                    "type": "boolean"
+                                  },
+                                  "says": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "says": {
+                                        "type": "string",
+                                        "enum": [
+                                          "no",
+                                          "underway"
+                                        ]
+                                      },
+                                      "field": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "value": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "says",
+                                      "field",
+                                      "value"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "sentences",
+                                  "more",
+                                  "isTheirs",
+                                  "says"
+                                ]
+                              }
+                            },
+                            "writes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "all",
+                            "writes"
+                          ]
+                        },
                         "nobodyReads": {
                           "type": "array",
                           "items": {
@@ -277610,6 +277876,7 @@
                         "promised",
                         "cameIn",
                         "speaksFor",
+                        "onlyClaimed",
                         "nobodyReads",
                         "askedOtherwise",
                         "otherDay",
@@ -280824,6 +281091,94 @@
                             "whose"
                           ]
                         },
+                        "onlyClaimed": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "all": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "paid",
+                                      "paid_twice",
+                                      "sent_back",
+                                      "not_arrived",
+                                      "ended"
+                                    ]
+                                  },
+                                  "sentences": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "more": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "isTheirs": {
+                                    "type": "boolean"
+                                  },
+                                  "says": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "says": {
+                                        "type": "string",
+                                        "enum": [
+                                          "no",
+                                          "underway"
+                                        ]
+                                      },
+                                      "field": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "value": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "says",
+                                      "field",
+                                      "value"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "sentences",
+                                  "more",
+                                  "isTheirs",
+                                  "says"
+                                ]
+                              }
+                            },
+                            "writes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "all",
+                            "writes"
+                          ]
+                        },
                         "nobodyReads": {
                           "type": "array",
                           "items": {
@@ -282970,6 +283325,7 @@
                         "promised",
                         "cameIn",
                         "speaksFor",
+                        "onlyClaimed",
                         "nobodyReads",
                         "askedOtherwise",
                         "otherDay",
@@ -286185,6 +286541,94 @@
                             "whose"
                           ]
                         },
+                        "onlyClaimed": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "all": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "paid",
+                                      "paid_twice",
+                                      "sent_back",
+                                      "not_arrived",
+                                      "ended"
+                                    ]
+                                  },
+                                  "sentences": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "more": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "isTheirs": {
+                                    "type": "boolean"
+                                  },
+                                  "says": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "says": {
+                                        "type": "string",
+                                        "enum": [
+                                          "no",
+                                          "underway"
+                                        ]
+                                      },
+                                      "field": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "value": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "says",
+                                      "field",
+                                      "value"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "sentences",
+                                  "more",
+                                  "isTheirs",
+                                  "says"
+                                ]
+                              }
+                            },
+                            "writes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "all",
+                            "writes"
+                          ]
+                        },
                         "nobodyReads": {
                           "type": "array",
                           "items": {
@@ -288331,6 +288775,7 @@
                         "promised",
                         "cameIn",
                         "speaksFor",
+                        "onlyClaimed",
                         "nobodyReads",
                         "askedOtherwise",
                         "otherDay",

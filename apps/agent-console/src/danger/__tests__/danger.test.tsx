@@ -15,7 +15,7 @@ import { askedOf, pathToDanger, pathToDangers, saysIn } from '../danger.ts'
 import { whyUnread } from '../pages/Sentences.tsx'
 
 const AT = '2027-01-05T10:00:00.000Z'
-const view = { danger: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, speaksFor: null, cameAgain: null, wanted: null, putsBack: null, keepsOtherwise: [], amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'clerk', run: { mayOpen: true } } as unknown as Approval
+const view = { danger: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, speaksFor: null, onlyClaimed: null, cameAgain: null, wanted: null, putsBack: null, keepsOtherwise: [], amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'clerk', run: { mayOpen: true } } as unknown as Approval
 const behind = (more: Partial<Approval['danger'][number]> = {}): Approval => ({ ...view, danger: [{ id: 'd-1', says: ['hurt'], came: '2027-01-04', sentences: ["The lamp has burnt my daughter's hand."], file: null, state: 'open', mayOpen: true, ...more }] })
 
 function read(language: Language, of: Approval): string {

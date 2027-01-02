@@ -877,7 +877,8 @@
       "appointment": [94,".Approval.Appointment"],
       "mail_in_copy": [95,"bool"],
       "nobody_reads": [96,"list .Approval.NobodyRead"],
-      "asked_otherwise": [97,".Approval.AskedOtherwise"]
+      "asked_otherwise": [97,".Approval.AskedOtherwise"],
+      "only_claimed": [98,".Approval.OnlyClaimed"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1950,6 +1951,22 @@
       "from_where": [1,"string"],
       "until": [2,"string"],
       "is_not": [3,"bool"]
+    },
+    "Approval.OnlyClaimed": {
+      "all": [1,"list .Approval.OnlyClaimed.All"],
+      "writes": [2,"list string"]
+    },
+    "Approval.OnlyClaimed.All": {
+      "kind": [1,"string"],
+      "sentences": [2,"list string"],
+      "more": [3,"int64"],
+      "is_theirs": [4,"bool"],
+      "says": [5,".Approval.OnlyClaimed.All.Says"]
+    },
+    "Approval.OnlyClaimed.All.Says": {
+      "says": [1,"string"],
+      "field": [2,"string"],
+      "value": [3,"string"]
     }
   },
   "calls": {

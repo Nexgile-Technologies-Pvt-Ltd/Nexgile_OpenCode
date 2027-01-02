@@ -46,6 +46,7 @@ import type { CasePictures } from './pictures.ts'
 import type { LettersInFiles } from '../letter-files/look.ts'
 import type { NotAttachedLetter } from '../not-attached/letters.ts'
 import type { TellsPassedOn } from '../passed-on/index.ts'
+import type { ConfirmsClaim } from '../their-word/told.ts'
 import type { PromisedInWork } from '../promises/told.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
@@ -437,6 +438,12 @@ export interface FindsGrants {
   unallowed(scope: RunScope, texts: readonly WrittenText[], asked: { observationIds: readonly string[]; told: readonly string[]; isVisitor: boolean }): Promise<Unfinished[]>
 }
 
+/** Finds the sentences of an answer that say that somebody has paid, or that something is back, when only they say so (docs/agents/their-word.md). */
+export interface HoldsTheirWord {
+  /** As `unfounded` of `ConfirmedPromises`. `told`: what the company has told the agent. */
+  inTexts(texts: readonly WrittenText[], asked: { scope: RunScope; observationIds: readonly string[]; told: readonly string[] }): Promise<ConfirmsClaim[]>
+}
+
 /** Finds the sentences of an answer that speak of a photo or a receipt as if it were here, when it did not come with the letter that says so (docs/agents/not-attached.md). */
 export interface FindsNotAttached {
   /** The sentences of these letters for which no file has come to the case since. `isTalk`: a file of before can be the one that they mean. */
@@ -478,6 +485,8 @@ export interface AgentStepServices {
   grants?: FindsGrants
   /** How those write who write to this area: whether 03/04/2027 is 3 April, and 1.234 more than a thousand. Left out: nobody has said it. */
   writtenHere?: (areaId: string) => WrittenHere
+  /** Whether its answer says that something is so of which only somebody outside says that. Left out: nobody looks. */
+  theirWord?: HoldsTheirWord
   /** Whether a letter speaks of a file that did not come, and its answer of what is in it. Left out: nobody looks. */
   notAttached?: FindsNotAttached
   /** Says whose letter it is that a colleague has passed on. Left out: nobody does. */

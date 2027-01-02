@@ -25,6 +25,7 @@ An answer with an older letter below it ("Re: My contract") passes nothing on. W
 | **[One sender with very many](starts.md#one-sender-with-very-many)** | Each person whose letter Eddie passes on counts for themselves |
 | **[The limit of messages to one person](messages-to-one.md)** | The first message to Anna is an answer, because she has written |
 | **[How she wants to be reached](how-to-reach.md)** | "Please do not call me" holds for Anna, and not for Eddie |
+| **[What only she says](their-word.md)** | "I have sent the lamp back" stays her word when Eddie passes it on. "The lamp is here" above the letter is his, and it counts |
 | **[One letter to two of your addresses](the-same-letter.md)** | Anna has written to the service and to Eddie, and he passes it on without a word of his own. Then it is the letter that is there, and no second run begins |
 | **[The language](their-language.md)** | The answer to Anna goes by her letter, and not by what Eddie has written above it |
 

@@ -24,5 +24,5 @@ export { type AnswerSource, signOf, type Source, Sources, withoutOpenSigns, with
 export { type ChatSummary, inputInShort, isEmptySummary, type KeptAct, lengthOf, MOST_OF_POINTS, newerThan, NOTHING_KEPT, type OlderMessage, oldestIn, pointsIn, textOfPoints, textOfSummary, withinRoom } from './older-messages.ts'
 export { markAsData, shorten } from './data-text.ts'
 export { inShort } from './summary-step.ts'
-export type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ConfirmedPromises, FindsGrants, FindsNotAttached, ChatAnswer, HeldInAnswer, ChatMessage, MessageWriter, OlderMessages, FoundPapers, PapersOfValues, StepEnds, StepPart, StepTool, StoredSummary } from './types.ts'
+export type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ConfirmedPromises, FindsGrants, FindsNotAttached, HoldsTheirWord, ChatAnswer, HeldInAnswer, ChatMessage, MessageWriter, OlderMessages, FoundPapers, PapersOfValues, StepEnds, StepPart, StepTool, StoredSummary } from './types.ts'
 export { ofInput, type ReadThing } from './read-here.ts'

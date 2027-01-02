@@ -503,6 +503,26 @@ describe('what stands on a card', () => {
     expect(await notes({ says: [], late: ['Too late.'], came: [] }, 'en')).toEqual(['On which day this came in was read with the access of a person, so it is only for this person. “Too late.” says that somebody was too late. Look whether it was in time on the day on which it came in.'])
   })
 
+  test('whoever is asked reads on the card what only the customer says, and what a system says of it', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    type One = { kind: 'paid' | 'paid_twice' | 'sent_back' | 'not_arrived' | 'ended'; sentences: string[]; more: number; isTheirs: boolean; says: { says: 'no' | 'underway'; field: string | null; value: string | null } | null }
+    const first: One = { kind: 'sent_back', sentences: ['I have sent the lamp back.'], more: 0, isTheirs: false, says: null }
+    const note = async (change: Partial<One>, language: 'en' | 'de' = 'en', writes: string[] = []) => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { order: 'L-1001' }, onlyClaimed: { all: [{ ...first, ...change }], writes } })
+      const notes = open(await look(mia, id, { language })).card.notes.filter((one) => /^(?:Only they say|Nur im Brief)/u.test(one))
+      expect(notes).toHaveLength(1)
+      return notes[0]!
+    }
+    expect(await note({})).toBe('Only they say that they have sent it back: “I have sent the lamp back.” Nothing that was read says whether it is so. Say yes only when you know that it is so.')
+    expect(await note({}, 'de')).toBe('Nur im Brief steht, dass die Ware zurückgeschickt wurde: “I have sent the lamp back.” Nichts, was gelesen wurde, sagt, ob das stimmt. Sagen Sie nur Ja, wenn Sie wissen, dass es stimmt.')
+    expect(await note({ kind: 'paid', says: { says: 'no', field: 'payment_status', value: 'open' } })).toContain('A system says something else: “payment_status: open”.')
+    expect(await note({ says: { says: 'no', field: 'returned_at', value: null } })).toContain('“returned_at: empty”')
+    expect(await note({ says: { says: 'underway', field: 'return_status', value: 'in transit' } }, 'de')).toContain('dass die Ware unterwegs und noch nicht da ist: “return_status: in transit”.')
+    expect(await note({ sentences: [], isTheirs: true, says: { says: 'no', field: null, value: null } })).toBe('Only they say that they have sent it back. Their letter was read with the access of a person, so it is only for this person. A system says something else. That was read with the access of a person, so it is only for this person. Say yes only when you know that it is so.')
+    expect(await note({ more: 2, isTheirs: true }, 'en', ['Your return has arrived.'])).toContain('There are 2 more such sentences. Another one was read with the access of a person, so it is only for this person. Nothing that was read says whether it is so. The text says that it is so: “Your return has arrived.” Say yes only')
+  })
+
   test('whoever is asked reads on the card how somebody wants to be reached, and that this is another way', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

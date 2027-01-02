@@ -1359,6 +1359,7 @@ message Approval {
   bool mail_in_copy = 95;
   repeated NobodyRead nobody_reads = 96;
   AskedOtherwise asked_otherwise = 97;
+  OnlyClaimed only_claimed = 98;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1764,6 +1765,27 @@ message Approval {
     optional string does = 5;
     repeated string gives = 6;
     optional string whose = 7;
+  }
+
+  message OnlyClaimed {
+    repeated All all = 1;
+    repeated string writes = 2;
+
+    message All {
+      // One of: paid, paid_twice, sent_back, not_arrived, ended.
+      string kind = 1;
+      repeated string sentences = 2;
+      int64 more = 3;
+      bool is_theirs = 4;
+      Says says = 5;
+
+      message Says {
+        // One of: no, underway.
+        string says = 1;
+        optional string field = 2;
+        optional string value = 3;
+      }
+    }
   }
 
   message NobodyRead {

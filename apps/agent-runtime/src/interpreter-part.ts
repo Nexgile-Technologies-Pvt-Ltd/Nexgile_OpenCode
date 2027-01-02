@@ -97,6 +97,8 @@ export interface InterpreterBase {
   confirmed: NonNullable<InterpreterServices['confirmed']>
   /** Knows whether an answer gives something away that nothing of the company allows. */
   grants: NonNullable<InterpreterServices['grants']>
+  /** Knows whether an answer says that something is so of which only somebody outside says that. */
+  theirWord: NonNullable<InterpreterServices['theirWord']>
   notAttached: NonNullable<InterpreterServices['notAttached']>
   writtenHere: NonNullable<InterpreterServices['writtenHere']>
   passedOn: NonNullable<InterpreterServices['passedOn']>

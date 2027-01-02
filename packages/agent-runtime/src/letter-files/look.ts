@@ -7,6 +7,7 @@ import { type Danger, dangersIn } from '@nexgile/agent-spec/danger'
 import { isOfOther, isToSender, type LetterInFile, writerOf } from '@nexgile/agent-spec/letters'
 import { asksAboutOwnData } from '@nexgile/agent-spec/own-data'
 import { wishesIn } from '@nexgile/agent-spec/how-to-reach'
+import { saysOfThemselves } from '@nexgile/agent-spec/their-word'
 import { deathsIn } from '@nexgile/agent-spec/passed-away'
 import { setDaysIn } from '@nexgile/agent-spec/set-days'
 import type { FileOfCase } from '../agent-step/index.ts'
@@ -14,6 +15,8 @@ import type { Clock, ContentChecks, Json, JsonObject, Observations, RunScope } f
 import { KINDS_FOR_WORK } from '../contracts/index.ts'
 import type { CameIn, LetterDangers } from '../danger/reports.ts'
 import { tellWishes } from '../how-to-reach/told.ts'
+import { claimsInWords } from '../their-word/letters.ts'
+import { tellClaims } from '../their-word/told.ts'
 import { fileOfCase } from '../people/case-files.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
 import { cameInAnswer, cameInInput, type Letter, namedLettersOfAnswer } from '../person-requests/letters.ts'
@@ -23,7 +26,7 @@ import { getRun, getTurnOfRun, type LetterAsk, listObservations, publicIdOf, sta
 import { lettersOfFile } from './letters-of-file.ts'
 
 /** What an agent has to know of the letters in a file that it reads. A type and no interface: a step of a run keeps it. */
-export type HeardInFile = { danger?: Danger[]; ownData?: LetterAsk[]; promised?: PromisedInWork; /** What it hears of how the writer wants to be reached (docs/agents/how-to-reach.md). */ wishes?: string[] }
+export type HeardInFile = { danger?: Danger[]; ownData?: LetterAsk[]; promised?: PromisedInWork; /** What it hears of how the writer wants to be reached (docs/agents/how-to-reach.md). */ wishes?: string[]; /** What it hears of what the writer says of themselves (docs/agents/their-word.md). */ claims?: string[] }
 
 export interface FileLookedAt {
   scope: RunScope
@@ -65,7 +68,7 @@ export class LettersInFiles {
     const letters = lettersOfFile(file)
     const today = this.options.clock.now().toISOString().slice(0, 10)
     const year = Number(today.slice(0, 4))
-    const telling = letters.filter(({ text, day }) => dangersIn(text).length > 0 || asksAboutOwnData(text).length > 0 || deathsIn(text, { year }).length > 0 || setDaysIn(text, day ?? today).length > 0 || wishesIn(text).length > 0)
+    const telling = letters.filter(({ text, day }) => dangersIn(text).length > 0 || asksAboutOwnData(text).length > 0 || deathsIn(text, { year }).length > 0 || setDaysIn(text, day ?? today).length > 0 || wishesIn(text).length > 0 || saysOfThemselves(text).length > 0)
     if (telling.length === 0) return {}
     const origin = await this.originOf(scope, id)
     if (origin === null) return {}
@@ -80,7 +83,8 @@ export class LettersInFiles {
     const asks = ownData.find(areaId, () => toUs, { among, isOfColleague })
     const days = isOfColleague ? [] : wanted.find(areaId, () => toUs)
     const wished = isOfColleague ? null : tellWishes(toUs.flatMap(({ text }) => wishesIn(text)))
-    const wishes = wished !== null && { wishes: [wished] }
+    const claimed = isOfColleague ? null : tellClaims(toUs.flatMap(({ text }) => claimsInWords(text)))
+    const wishes = { ...(wished !== null && { wishes: [wished] }), ...(claimed !== null && { claims: [claimed] }) }
     const texts = [...new Set([...danger.flatMap(({ sentences, letter: { name } }) => [...sentences, name ?? '']), ...asks.flatMap(({ sentence, letter: { name }, died }) => [sentence, name ?? '', ...(died?.marks.map(({ is }) => is) ?? [])]), ...days.map(({ sentence }) => sentence)])].filter((text) => text !== '')
     if (texts.length === 0) return { ...wishes }
     const hidden = await hide(texts)

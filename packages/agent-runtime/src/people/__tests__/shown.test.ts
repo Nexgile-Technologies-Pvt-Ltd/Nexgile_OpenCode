@@ -288,6 +288,20 @@ test('for whom somebody writes stands there, and what of the customer this tells
   expect(shownText({ ...request, speaksFor: null } as never)).toBe(shownText(request))
 })
 
+test('what only they say stands there, and what a record says of it', () => {
+  const one = { kind: 'sent_back', sentences: ['I have sent\nit back.'], more: 0, isTheirs: false, says: null }
+  const lines = (change: object, writes: string[] = []) => shownText({ ...request, onlyClaimed: { all: [{ ...one, ...change }], writes } as never }).split('\n').slice(4).join('\n')
+  expect(lines({})).toStartWith('Only they say that they have sent it back: “I have sent\\nit back.”\n  Nothing that was read says whether it is so')
+  expect(new Set(['paid', 'paid_twice', 'sent_back', 'not_arrived', 'ended'].map((kind) => lines({ kind }))).size).toBe(5)
+  expect(lines({ says: { says: 'no', field: 'payment_status', value: 'open' } })).toContain('\n  A record says something else: payment_status: open')
+  expect(lines({ says: { says: 'no', field: 'returned_at', value: null } })).toContain('returned_at: (empty)')
+  expect(lines({ says: { says: 'underway', field: null, value: null } })).toContain('A record says that it is on its way, and it was read with the access of a person')
+  expect(lines({ more: 2 })).toContain('\n  2 more such sentences')
+  expect(lines({ sentences: [], isTheirs: true })).toStartWith('Only they say that they have sent it back. It was read with the access of a person')
+  expect(lines({}, ['Your return has\narrived.'])).toContain('\nThe text says that it is so: “Your return has\\narrived.”')
+  expect(shownText({ ...request, onlyClaimed: null } as never)).toBe(shownText(request))
+})
+
 test('how somebody wants to be reached stands there with their words, and what this does', () => {
   const wish = { what: 'call', sentence: 'Please do not\ncall me.', isForGood: false, hours: null }
   const lines = (change: object) => shownText({ ...request, askedOtherwise: { wishes: [wish], more: 0, isTheirs: false, time: null, ...change } as never }).split('\n').slice(4).join('\n')

@@ -5,7 +5,7 @@ import { visible } from '../ui/outside.ts'
 import { toolName } from './tool-name.ts'
 import type { PackageNames } from './words.ts'
 
-/** `action:book-refund`, `rule:who-approves`, `computer:fetch`, `workbench:repair`, `content-check`, `calculation-check`, `documents-check`, `reading-check`, `letter-check`, `papers-check`, `day-check`, `received-check`, `time-check`, `no-reply-check`, `passed-on-check`, `language-check`, `danger-check`, `address-check`, `phone-check`, `reach-check`, `one-of-several-check`, `promise-check`, `speaks-for-check`, `answered-check`, `taken-back-check`, `changed-back-check`, `reads-alike-check`, `company-check`, `said-no`, `system-check`: who wanted that a person looks. */
+/** `action:book-refund`, `rule:who-approves`, `computer:fetch`, `workbench:repair`, `content-check`, `calculation-check`, `documents-check`, `reading-check`, `letter-check`, `papers-check`, `day-check`, `received-check`, `time-check`, `no-reply-check`, `passed-on-check`, `language-check`, `danger-check`, `address-check`, `phone-check`, `reach-check`, `one-of-several-check`, `promise-check`, `speaks-for-check`, `claim-check`, `answered-check`, `taken-back-check`, `changed-back-check`, `reads-alike-check`, `company-check`, `said-no`, `system-check`: who wanted that a person looks. */
 export function askerOf({ t }: Texts, askedBy: string, names: Pick<PackageNames, 'tools' | 'rules'>): string {
   if (askedBy === 'content-check') return t('inbox.why.content')
   if (askedBy === 'documents-check') return t('inbox.why.documents')
@@ -27,6 +27,7 @@ export function askerOf({ t }: Texts, askedBy: string, names: Pick<PackageNames,
   if (askedBy === 'promise-check') return t('inbox.why.promised')
   if (askedBy === 'speaks-for-check') return t('inbox.why.speaksFor')
   if (askedBy === 'reach-check') return t('inbox.why.reach')
+  if (askedBy === 'claim-check') return t('inbox.why.claim')
   if (askedBy === 'day-check') return t('inbox.why.terms')
   if (askedBy === 'received-check') return t('inbox.why.came')
   if (askedBy === 'time-check') return t('inbox.why.time')

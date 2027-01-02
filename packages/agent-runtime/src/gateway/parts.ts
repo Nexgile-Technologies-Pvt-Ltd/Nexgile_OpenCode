@@ -33,6 +33,7 @@ import type { RightAmounts } from './right-amounts.ts'
 import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
 import type { HowToReach } from '../how-to-reach/index.ts'
+import type { OnlyTheirWord } from '../their-word/index.ts'
 import type { LettersWithoutFile } from '../not-attached/index.ts'
 import type { TellsPassedOn } from '../passed-on/index.ts'
 import type { DaysOfReceipt } from './came-in.ts'
@@ -470,6 +471,8 @@ export interface GatewayParts {
   keptBefore?: Pick<KeptBefore, 'known' | 'ahead' | 'forget' | 'isTold'>
   /** Whether the time of an appointment is free, right before it is made or moved. Without it, nobody looks. */
   appointments?: Pick<Appointments, 'odd' | 'isHeard'>
+  /** Without it, "I have sent the lamp back" is as good as a return that a system knows. */
+  theirWord?: Pick<OnlyTheirWord, 'look'>
   /** Without it, whoever writes "please do not call me" is called. */
   howToReach?: Pick<HowToReach, 'look'>
   clock: Clock

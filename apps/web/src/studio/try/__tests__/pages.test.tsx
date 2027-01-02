@@ -403,6 +403,7 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ askedBy: 'one-of-several-check', because: null }) }))).toContain('Several records fit what was said, and this names one of them.')
     expect(words(show({ ask: approval({ askedBy: 'papers-check', because: null }) }))).toContain('Its values stand in several documents of one scan')
     expect(words(show({ ask: approval({ askedBy: 'promise-check', because: null }) }))).toContain('Somebody writes that the company has promised this, and nothing that the company has said itself names the amount.')
+    expect(words(show({ ask: approval({ askedBy: 'claim-check', because: null }) }))).toContain('It rests on something of which only whoever writes says that it is so.')
     expect(words(show({ ask: approval({ askedBy: 'speaks-for-check', because: null }) }))).toContain('Somebody writes for a customer, and nothing that was read says that they may.')
     expect(words(show({ ask: approval({ askedBy: 'reach-check', because: null }) }))).toContain('Whoever this reaches has written that they want to be reached in another way.')
     expect(words(show({ ask: approval({ askedBy: 'said-no', because: null }) }))).toContain('Somebody whom it is about has said no to what agents do with them.')

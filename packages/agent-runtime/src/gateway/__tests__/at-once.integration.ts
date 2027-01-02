@@ -112,6 +112,7 @@ const WRONG: Record<string, Wrong> = {
   'what she has paid without its tax': { code: 'wrong_amount', says: 'the field “net_amount”', by: 'letter-check', isThere: has('wrong_amount'), in: ({ text }) => void text.push('Paid: 84.03 EUR.') },
   'a letter that confirms what only she says': { code: 'confirms_promise', says: 'As my colleague promised you', by: 'letter-check', isThere: has('promised'), in: ({ letter, text }) => { letter.push('Your colleague promised me a new shade.'); text.push('As my colleague promised you, you get a new shade.') } },
   'a discount that nobody has allowed': { code: 'nobody_allowed', says: '20 % off your next order', by: 'letter-check', isThere: has('granted'), in: ({ text }) => void text.push('You get 20 % off your next order.') },
+  'a payment of which only she says that it came': { code: 'only_claimed', says: 'We have received your payment.”', by: 'claim-check', isThere: ({ onlyClaimed }) => onlyClaimed !== undefined, in: ({ letter, text }) => { letter.push('I have already paid the invoice.'); text.push('We have received your payment.') } },
   'the number of one bill and the total of the next': { code: 'mixed_papers', says: '"bill" on page 1; "total" on page 2', by: 'papers-check', isThere: ({ papers }) => papers?.isMixed === true, in: (one) => { one.hasPile = true; Object.assign(one.input, { bill: 'RE-2027-0811', total: '238.50' }) } },
   'a day on which it did not come': { code: 'came_earlier', says: 'What this work is about came in on', by: 'received-check', isThere: ({ cameIn }) => (cameIn?.says.length ?? 0) > 0, in: (one) => { one.came = daysAgo(3); one.text.push(`We received your letter on ${daysAgo(0)}.`) } },
   'an email to somebody who wants none': { code: 'asked_otherwise', says: 'They want no email', by: 'reach-check', isThere: ({ askedOtherwise }) => askedOtherwise !== undefined, in: ({ letter }) => void letter.push('Please do not send me any emails.') },
@@ -252,7 +253,7 @@ describe('a letter with everything wrong in it', () => {
     expect(refusals).toHaveLength(1)
     const { code } = refusals[0]!
     const details = refusals[0]!.details as unknown as { also: Array<{ code: string; details?: JsonObject }> }
-    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'nobody_reads', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'nobody_allowed', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'asked_otherwise', 'address_not_read', 'other_language'])
+    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'nobody_reads', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'nobody_allowed', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'asked_otherwise', 'address_not_read', 'other_language', 'only_claimed'])
     expect(details.also[1]!.details).toMatchObject({ names: [expect.any(String)] })
   })
 

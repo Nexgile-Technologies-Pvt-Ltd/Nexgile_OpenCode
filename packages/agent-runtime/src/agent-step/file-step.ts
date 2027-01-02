@@ -108,8 +108,8 @@ export const hiding = (content: ContentChecks, { scope: { areaId, caseId }, forC
   return verdict === 'refuse' ? null : (value as { texts: string[] }).texts
 }
 /** In no word of a letter: so it stands outside of what is marked as data. */
-const toldOfLetters = ({ danger = [], ownData = [], promised, wishes = [] }: HeardInFile): string[] =>
-  [...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(ownData.length > 0 ? [toldToAgent(ownData)] : []), ...(promised ? [promisesForAgent(promised.promised, promised.today)] : []), ...wishes]
+const toldOfLetters = ({ danger = [], ownData = [], promised, wishes = [], claims = [] }: HeardInFile): string[] =>
+  [...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(ownData.length > 0 ? [toldToAgent(ownData)] : []), ...(promised ? [promisesForAgent(promised.promised, promised.today)] : []), ...wishes, ...claims]
 
 export async function openFile({ ctx, files, content, record, scope, actor, key, input, until, forChecks, isChat, before, step, letters }: FileCall): Promise<FileOpened> {
   const { file: id, from = 1, password } = input as { file: string; from?: number; password?: string }
