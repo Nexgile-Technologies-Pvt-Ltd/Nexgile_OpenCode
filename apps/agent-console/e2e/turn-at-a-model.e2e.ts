@@ -20,7 +20,7 @@ test('a run that waits for its turn at a model says so, and goes on by itself', 
   await expect(main.getByText(WAITS)).toBeVisible({ timeout: 20_000 })
   await expectAccessible(page)
   await page.goto(`${bench.address}/areas/headland/runs`)
-  const row = main.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'INV-turn' }) })
+  const row = main.getByRole('listitem').or(main.getByRole('row')).filter({ has: page.getByRole('link', { name: 'INV-turn' }) })
   await expect(row.getByText(WAITS)).toBeVisible()
   await expectAccessible(page)
 
