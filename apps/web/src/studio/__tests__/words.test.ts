@@ -262,5 +262,6 @@ test('an approval', () => {
   ])
   expect(approvalWords(t, { ...needed, own: { reason: 'Their own ticket.', only: true } }).at(-1)).toBe('Whoever it is for says yes alone, and nobody else reads it before the deadline. The reason: Their own ticket.')
   expect(approvalWords(t, { ...needed, when: 'true' })[0]).toBe('finance-lead always has to say yes.')
+  expect(approvalWords(t, { ...needed, never_by: ['${input.employee}', 'mia@acme.test'] }).at(-1)).toMatch(/^Not asked, because it is about them: .*employee.* and mia@acme\.test\.$/)
   expect(approvalWords(t, { when: 'never', reason: 'It only reads.' })).toEqual(['Nobody has to say yes. The reason: It only reads.'])
 })

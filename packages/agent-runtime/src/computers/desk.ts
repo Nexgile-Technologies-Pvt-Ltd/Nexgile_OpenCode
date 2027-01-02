@@ -856,7 +856,7 @@ export class StoredComputers {
     const person = await personIn(tx, personId)
     const asked = questionId !== null ? await getQuestion(tx, { id: questionId }) : approvalId !== null ? await getApproval(tx, approvalId) : null
     const standInAsked = asked != null && asked.standInAskedAt !== null
-    const may = person && mayDecide({ role: whoOf(ask.to), standInRole: ask.stand_in === undefined ? null : whoOf(ask.stand_in), standInAsked, excluded: [], ownAllowed: null, wantedBy: [] }, person)
+    const may = person && mayDecide({ role: whoOf(ask.to), standInRole: ask.stand_in === undefined ? null : whoOf(ask.stand_in), standInAsked, excluded: [], ownAllowed: null, wantedBy: [], neverBy: asked?.neverBy ?? [] }, person)
     return may?.may ? null : no('not_asked', 'Only the people whom this step asks can take over its computer.')
   }
 

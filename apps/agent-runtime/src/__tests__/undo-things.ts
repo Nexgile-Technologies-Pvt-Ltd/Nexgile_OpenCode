@@ -83,8 +83,18 @@ const addedUp = (text: string): string =>
     .replace('    reason: { type: string,', '    customerId: { type: string, minLength: 1, maxLength: 80 }\n    reason: { type: string,')
     .replace('required: [invoiceId, amount, reason]', 'required: [invoiceId, amount, reason, customerId]')
 
-/** It needs the settings of `withLedgerly`. `isFinal`: as the example is, without a way back. `customer`: small refunds of this one are added up. */
-export async function refundsIn(program: Program, { isFinal = false, customer }: { isFinal?: boolean; customer?: string } = {}): Promise<Refunds> {
+/** What the package says when a refund goes to somebody of the company: this person is not asked about it. */
+const keptOut = (text: string): string =>
+  text
+    .replace('stand_in: role:finance-head', 'stand_in: role:finance-head, never_by: ["${input.employee}"]')
+    .replace('    reason: { type: string,', '    employee: { type: string, minLength: 1, maxLength: 254 }\n    reason: { type: string,')
+    .replace('required: [invoiceId, amount, reason]', 'required: [invoiceId, amount, reason, employee]')
+
+/**
+ * It needs the settings of `withLedgerly`. `isFinal`: as the example is, without a way back. `customer`: small refunds of this one are added up. `employee`: the
+ * email address of whom the money goes to, and who is not asked.
+ */
+export async function refundsIn(program: Program, { isFinal = false, customer, employee }: { isFinal?: boolean; customer?: string; employee?: string } = {}): Promise<Refunds> {
   const { runtime } = program
   const files = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(EXAMPLE, file)))]))
   const BOOK = 'ontology/actions/book-refund.yaml'
@@ -92,6 +102,10 @@ export async function refundsIn(program: Program, { isFinal = false, customer }:
   if (customer !== undefined) {
     rewrite(BOOK, addedUp)
     rewrite('workflows/refund.yaml', (text) => text.replace('              reason: ${steps.read-letter.output.reason}', (line) => `${line}\n              customerId: \${input.customerId}`))
+  }
+  if (employee !== undefined) {
+    rewrite(BOOK, keptOut)
+    rewrite('workflows/refund.yaml', (text) => text.replace('              reason: ${steps.read-letter.output.reason}', (line) => `${line}\n              employee: \${input.customerId}`))
   }
   const releaseId = await installedRelease(program, {
     files,
@@ -101,7 +115,7 @@ export async function refundsIn(program: Program, { isFinal = false, customer }:
   await openConnections(runtime.store, 'finance', (await runtime.releases.load('finance', scope.releaseDigest))!)
   const ask: Refunds['ask'] = (invoiceId, amount, approvalId) =>
     runtime.gateway.act({
-      scope, requestKey: `book-${invoiceId}`, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId, amount, reason: 'late', ...(customer !== undefined && { customerId: customer }) }, agentId: null, forPerson: null, observationIds: [],
+      scope, requestKey: `book-${invoiceId}`, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId, amount, reason: 'late', ...(customer !== undefined && { customerId: customer }), ...(employee !== undefined && { employee }) }, agentId: null, forPerson: null, observationIds: [],
       ...(approvalId !== undefined && { approvalId }),
     })
   return {

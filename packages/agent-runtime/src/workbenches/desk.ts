@@ -1471,7 +1471,7 @@ export class StoredWorkbenches {
     if (isOperator && seesValues) return null
     if (ask !== null) {
       const asked = approvalId !== null ? await getApproval(tx, approvalId) : null
-      const may = person && mayDecide({ role: whoOf(ask.to), standInRole: ask.stand_in === undefined ? null : whoOf(ask.stand_in), standInAsked: asked != null && asked.standInAskedAt !== null, excluded: [], ownAllowed: null, wantedBy: [] }, person)
+      const may = person && mayDecide({ role: whoOf(ask.to), standInRole: ask.stand_in === undefined ? null : whoOf(ask.stand_in), standInAsked: asked != null && asked.standInAskedAt !== null, excluded: [], ownAllowed: null, wantedBy: [], neverBy: asked?.neverBy ?? [] }, person)
       if (may?.may) return null
     }
     if (isOperator) return no('not_asked', 'This run has read something with the access of a person, so only the people whom this step asks can take over its workbench.')

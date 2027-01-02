@@ -36795,13 +36795,20 @@
                                           "withinMs",
                                           "same"
                                         ]
+                                      },
+                                      "neverBy": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
                                       }
                                     },
                                     "required": [
                                       "when",
                                       "by",
                                       "people",
-                                      "inParts"
+                                      "inParts",
+                                      "neverBy"
                                     ]
                                   },
                                   "limits": {
@@ -213053,6 +213060,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -213203,6 +213211,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -213963,6 +213972,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -214113,6 +214123,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -217491,6 +217502,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -217641,6 +217653,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -218401,6 +218414,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -218551,6 +218565,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -220946,6 +220961,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -221096,6 +221112,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -221856,6 +221873,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 "own",
                                                 "wanted",
                                                 "said_yes",
@@ -222006,6 +222024,7 @@
                                                 "not_here",
                                                 "not_asked",
                                                 "not_yet",
+                                                "kept_out",
                                                 null
                                               ]
                                             },
@@ -250054,6 +250073,15 @@
                         "null"
                       ]
                     },
+                    "neverBy": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "isAboutYou": {
+                      "type": "boolean"
+                    },
                     "ownAllowed": {
                       "type": [
                         "string",
@@ -250423,6 +250451,9 @@
                                     "null"
                                   ]
                                 },
+                                "isAboutThem": {
+                                  "type": "boolean"
+                                },
                                 "saw": {
                                   "type": "string"
                                 }
@@ -250437,6 +250468,7 @@
                                 "at",
                                 "goesAt",
                                 "channel",
+                                "isAboutThem",
                                 "saw"
                               ]
                             }
@@ -250622,6 +250654,9 @@
                               "null"
                             ]
                           },
+                          "isAboutThem": {
+                            "type": "boolean"
+                          },
                           "saw": {
                             "type": "string"
                           }
@@ -250636,6 +250671,7 @@
                           "at",
                           "goesAt",
                           "channel",
+                          "isAboutThem",
                           "saw"
                         ]
                       }
@@ -251135,6 +251171,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             null
                           ]
                         },
@@ -251422,6 +251459,8 @@
                     "takenBack",
                     "inParts",
                     "because",
+                    "neverBy",
+                    "isAboutYou",
                     "ownAllowed",
                     "together",
                     "peopleNeeded",
@@ -252619,6 +252658,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -254322,6 +254362,15 @@
                             "null"
                           ]
                         },
+                        "neverBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "isAboutYou": {
+                          "type": "boolean"
+                        },
                         "ownAllowed": {
                           "type": [
                             "string",
@@ -254691,6 +254740,9 @@
                                         "null"
                                       ]
                                     },
+                                    "isAboutThem": {
+                                      "type": "boolean"
+                                    },
                                     "saw": {
                                       "type": "string"
                                     }
@@ -254705,6 +254757,7 @@
                                     "at",
                                     "goesAt",
                                     "channel",
+                                    "isAboutThem",
                                     "saw"
                                   ]
                                 }
@@ -254890,6 +254943,9 @@
                                   "null"
                                 ]
                               },
+                              "isAboutThem": {
+                                "type": "boolean"
+                              },
                               "saw": {
                                 "type": "string"
                               }
@@ -254904,6 +254960,7 @@
                               "at",
                               "goesAt",
                               "channel",
+                              "isAboutThem",
                               "saw"
                             ]
                           }
@@ -255403,6 +255460,7 @@
                                 "not_yet",
                                 "own",
                                 "wanted",
+                                "kept_out",
                                 null
                               ]
                             },
@@ -255690,6 +255748,8 @@
                         "takenBack",
                         "inParts",
                         "because",
+                        "neverBy",
+                        "isAboutYou",
                         "ownAllowed",
                         "together",
                         "peopleNeeded",
@@ -255905,6 +255965,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -257608,6 +257669,15 @@
                             "null"
                           ]
                         },
+                        "neverBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "isAboutYou": {
+                          "type": "boolean"
+                        },
                         "ownAllowed": {
                           "type": [
                             "string",
@@ -257977,6 +258047,9 @@
                                         "null"
                                       ]
                                     },
+                                    "isAboutThem": {
+                                      "type": "boolean"
+                                    },
                                     "saw": {
                                       "type": "string"
                                     }
@@ -257991,6 +258064,7 @@
                                     "at",
                                     "goesAt",
                                     "channel",
+                                    "isAboutThem",
                                     "saw"
                                   ]
                                 }
@@ -258176,6 +258250,9 @@
                                   "null"
                                 ]
                               },
+                              "isAboutThem": {
+                                "type": "boolean"
+                              },
                               "saw": {
                                 "type": "string"
                               }
@@ -258190,6 +258267,7 @@
                               "at",
                               "goesAt",
                               "channel",
+                              "isAboutThem",
                               "saw"
                             ]
                           }
@@ -258689,6 +258767,7 @@
                                 "not_yet",
                                 "own",
                                 "wanted",
+                                "kept_out",
                                 null
                               ]
                             },
@@ -258976,6 +259055,8 @@
                         "takenBack",
                         "inParts",
                         "because",
+                        "neverBy",
+                        "isAboutYou",
                         "ownAllowed",
                         "together",
                         "peopleNeeded",
@@ -259172,6 +259253,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -260875,6 +260957,15 @@
                             "null"
                           ]
                         },
+                        "neverBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "isAboutYou": {
+                          "type": "boolean"
+                        },
                         "ownAllowed": {
                           "type": [
                             "string",
@@ -261244,6 +261335,9 @@
                                         "null"
                                       ]
                                     },
+                                    "isAboutThem": {
+                                      "type": "boolean"
+                                    },
                                     "saw": {
                                       "type": "string"
                                     }
@@ -261258,6 +261352,7 @@
                                     "at",
                                     "goesAt",
                                     "channel",
+                                    "isAboutThem",
                                     "saw"
                                   ]
                                 }
@@ -261443,6 +261538,9 @@
                                   "null"
                                 ]
                               },
+                              "isAboutThem": {
+                                "type": "boolean"
+                              },
                               "saw": {
                                 "type": "string"
                               }
@@ -261457,6 +261555,7 @@
                               "at",
                               "goesAt",
                               "channel",
+                              "isAboutThem",
                               "saw"
                             ]
                           }
@@ -261956,6 +262055,7 @@
                                 "not_yet",
                                 "own",
                                 "wanted",
+                                "kept_out",
                                 null
                               ]
                             },
@@ -262243,6 +262343,8 @@
                         "takenBack",
                         "inParts",
                         "because",
+                        "neverBy",
+                        "isAboutYou",
                         "ownAllowed",
                         "together",
                         "peopleNeeded",
@@ -263182,6 +263284,7 @@
                                   "not_yet",
                                   "own",
                                   "wanted",
+                                  "kept_out",
                                   "reason_missing",
                                   "question_missing",
                                   "too_long",
@@ -264049,6 +264152,12 @@
                         "null"
                       ]
                     },
+                    "neverBy": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "sentences": {
                       "type": [
                         "object",
@@ -264458,6 +264567,7 @@
                             "not_here",
                             "not_asked",
                             "not_yet",
+                            "kept_out",
                             null
                           ]
                         },
@@ -264497,6 +264607,7 @@
                     "connects",
                     "computer",
                     "system",
+                    "neverBy",
                     "sentences",
                     "askedAt",
                     "until",
@@ -264938,6 +265049,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -265665,6 +265777,12 @@
                             "null"
                           ]
                         },
+                        "neverBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "sentences": {
                           "type": [
                             "object",
@@ -266074,6 +266192,7 @@
                                 "not_here",
                                 "not_asked",
                                 "not_yet",
+                                "kept_out",
                                 null
                               ]
                             },
@@ -266113,6 +266232,7 @@
                         "connects",
                         "computer",
                         "system",
+                        "neverBy",
                         "sentences",
                         "askedAt",
                         "until",
@@ -266325,6 +266445,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -270070,6 +270191,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -270710,6 +270832,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",
@@ -272537,6 +272660,7 @@
                             "not_yet",
                             "own",
                             "wanted",
+                            "kept_out",
                             "reason_missing",
                             "question_missing",
                             "too_long",

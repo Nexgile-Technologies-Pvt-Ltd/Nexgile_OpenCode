@@ -883,6 +883,7 @@ message Question {
   optional string clock = 30;
   repeated NotReached not_reached = 31;
   bool passed_on = 32;
+  repeated string never_by = 33;
 
   message Detail {
     map<string, string> options = 1;
@@ -916,7 +917,7 @@ message Question {
 
   message You {
     bool may = 1;
-    // One of: closed, not_here, not_asked, not_yet.
+    // One of: closed, not_here, not_asked, not_yet, kept_out.
     optional string why = 2;
     bool as_stand_in = 3;
   }
@@ -1096,7 +1097,7 @@ message Answered {
 }
 
 message InputProblem {
-  // One of: not_found, not_here, not_asked, not_yet, own, wanted, reason_missing, question_missing, too_long,
+  // One of: not_found, not_here, not_asked, not_yet, own, wanted, kept_out, reason_missing, question_missing, too_long,
   // bad_character, wanted_with_yes, wanted_unusable, said_before, too_many_questions, no_stand_in, no_later,
   // time_wrong, time_over, time_too_late, answer_refused, content_refused, unknown_field, unknown_group, file_empty,
   // file_too_large, file_kind, file_name, file_refused, file_not_looked_at, changed, used_before, said_no,
@@ -1213,6 +1214,8 @@ message Approval {
   InParts in_parts = 66;
   repeated Answered answered = 67;
   bool is_answer = 68;
+  repeated string never_by = 69;
+  bool is_about_you = 70;
 
   message Limit {
     string name = 1;
@@ -1474,6 +1477,7 @@ message Approval {
       optional string goes_at = 8;
       optional string channel = 9;
       string saw = 10;
+      bool is_about_them = 11;
     }
   }
 
@@ -1502,7 +1506,7 @@ message Approval {
 
   message You {
     bool may = 1;
-    // One of: closed, said_yes, not_here, not_asked, not_yet, own, wanted.
+    // One of: closed, said_yes, not_here, not_asked, not_yet, own, wanted, kept_out.
     optional string why = 2;
     bool as_stand_in = 3;
     bool may_ask_back = 4;

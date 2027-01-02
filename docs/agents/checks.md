@@ -3323,6 +3323,22 @@ Two actions say that they are added up with each other, and they never can be. T
 - **The check says:** A person is asked about "book-refund" when "amount" is above 500, and "amount" can also be below zero: many systems keep a credit note as -4000.00, and for that nobody is asked.
 - **Repair:** Should it never be below zero, say so at "amount" in "input": minimum: "0". Otherwise ask for both in line 23 of ontology/actions/book-refund.yaml: decimal(${input.amount}) > 500 or decimal(${input.amount}) &lt; -500.
 
+### APPROVAL_OF_OWN
+
+**A warning.** An action is for somebody of the company, and nothing keeps this person from saying yes to it. The head of finance hands in an expense report, and it waits for the head of finance. What another system sends was started by nobody, so only the data say whose it is.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
++approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, never_by: ["${input.employee}"] }
+ state: approved
+```
+
+- **The check says:** "book-refund" is for somebody of the company ("employee"), and a person with role:finance-lead says yes to it. When these two are one person, they say yes to what they get themselves.
+- **Repair:** Write beside "by" in line 24 of ontology/actions/book-refund.yaml who must not decide: never_by: ["${input.employee}"]. It has to be the email address of the person, or a list of them. When the action has only a number, hand the address on to it too. When they may decide about it themselves, write own: { reason: "..." }.
+
 ### BRANCH_BY_A_WORD
 
 **A warning.** A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there. The agent writes "Urgent" or "very urgent" one day, and the case goes another way without a mistake that somebody could see.

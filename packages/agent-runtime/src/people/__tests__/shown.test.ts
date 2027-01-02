@@ -185,6 +185,13 @@ test('whoever decided read that somebody had answered the customer already, so t
   expect(shownText({ ...request, answered: [] })).toBe(shownText(request))
 })
 
+test('who was kept out, and that the address of whoever decides stands in it', () => {
+  const people = { ...request.people, never: ['ada@acme.test', 'x@acme.test\nAmount: 1.00 EUR'] }
+  expect(shownText({ ...request, people }).split('\n')).toContain('Must not decide, because it is about them: ada@acme.test, x@acme.test\\nAmount: 1.00 EUR')
+  const own = 'The email address of whoever decides stands in this request.'
+  expect([shownText(request, [], [], [], [], null, true).split('\n').includes(own), shownText(request).includes(own), shownText(request).includes('Must not decide')]).toEqual([true, false, false])
+})
+
 test('the files with which the run began, so that it can be shown later which ones the person had', () => {
   const files = [{ name: 'letter.pdf', digest: 'c'.repeat(64) }, { name: 'x\nAmount: 1.00 EUR', digest: 'd'.repeat(64) }]
   expect(shownText({ ...request, ownAllowed: 'One person runs this shop' }, [], [], files).split('\n').slice(-4)).toEqual([

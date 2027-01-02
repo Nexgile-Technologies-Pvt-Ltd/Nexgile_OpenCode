@@ -117,6 +117,8 @@ const Tool = Named.extend({
           when: z.string(), by: z.string(), people: z.number(),
           /** Small ones are added up, and somebody is asked when they are more than `over` together. `same`: what belongs together, as the package has it. */
           inParts: z.object({ over: z.string(), currency: z.string().nullable(), withinMs: z.number(), same: z.array(z.string()) }).nullable(),
+          /** Who must not decide, because it is about them: where their email address stands, as the package has it. */
+          neverBy: z.array(z.string()),
         })
         .nullable(),
       limits: z.array(Limit),

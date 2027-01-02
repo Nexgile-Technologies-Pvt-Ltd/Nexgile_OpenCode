@@ -56,7 +56,7 @@ import { approvalsIn, isStillApproved, notesFor, operationFor, pagesOf, sourcesO
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, keyPart, type LedgerAttempt, isWithOther, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { Eyes, Later, questionOf } from '../observations/index.ts'
 import { askableGiven, withGiven } from '../own-tables/index.ts'
-import { approvalDigest, askedWords, type AskedWords, digestOf, OPERATOR_ROLE } from '../people/index.ts'
+import { addressesOfNever, approvalDigest, askedWords, type AskedWords, digestOf, isKeptOut, keyOfAddress, namedIn, OPERATOR_ROLE } from '../people/index.ts'
 import { answerUntil, timesOfAnswer } from '../work-time/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import { isAloneAction } from '../tries/draft.ts'
@@ -1251,6 +1251,7 @@ export class Gateway implements ActionGateway {
       if (!isShownAnew && !isMissed) return { approvalId: given.approvalId, digest, isWaiting: this.waits(given) }
     }
     const asks = tool.approval?.asks
+    const never = this.neverOf(p, tool, input, timeZone)
     const now = this.parts.clock.now()
     const deadlineMs = asks ? durationMs(asks.deadline)! : CONTENT_APPROVAL.deadlineMs
     // the owner of the action can say whether documents that nobody approved are good enough for it. What the content check found is for an operator
@@ -1261,7 +1262,7 @@ export class Gateway implements ActionGateway {
     const isOwn = isAsAsked && !hasOpenDocuments && !chosen?.asks && answered.length === 0
     // what nobody can ever bring back is no one person's to decide, whatever the package says
     const isForGood = asksFirst.includes('for_good')
-    const alone = asks?.own?.only && !isForGood ? await this.alone(p, asks.by, isAsAsked) : null
+    const alone = asks?.own?.only && !isForGood ? await this.alone(p, asks.by, isAsAsked, never.addresses) : null
     const role = (alone === 'stand-in' ? asks!.stand_in : alone) ?? asks?.by ?? (input.raisesApproval || input.checks.length > 0 ? (askedRole(input) ?? OPERATOR_ROLE) : tool.action.owner)
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds, ...shownPerson(tool, input.shown, p.worksFor ?? null),
@@ -1269,9 +1270,9 @@ export class Gateway implements ActionGateway {
       limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.some(({ check, judged }) => !judged && check !== SAID_NO_CHECK) ? 'company-check' : input.checks.some(({ check }) => check === SAID_NO_CHECK) ? 'said-no' : input.checks.length > 0 || input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : chosen?.asks ? 'reading-check' : takenBack ? 'taken-back-check' : 'answered-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isLarge && asks && asks.when !== 'always' ? asks.when : null, ...(inParts && { inParts }),
       together: isLarge && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !chosen?.all.length && answered.length === 0 && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
-      excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
+      ...namedIn(input.value), excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: (isForGood ? null : asks?.own?.reason) ?? null, twoPeople: asks?.people === 2,
-      people: { role, ...(alone !== null && alone !== 'stand-in' && { ofRole: asks!.by }), standInRole: asks ? (alone === 'stand-in' ? null : (asks.stand_in ?? null)) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, ...answerUntil(this.parts.approvals, request.scope.areaId, now, { deadlineMs, endMs: asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs, ...(asks?.clock !== undefined && { clock: asks.clock }) }), ...(!asks && { ours: true }) },
+      people: { role, ...(alone !== null && alone !== 'stand-in' && { ofRole: asks!.by }), standInRole: asks ? (alone === 'stand-in' ? null : (asks.stand_in ?? null)) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, ...answerUntil(this.parts.approvals, request.scope.areaId, now, { deadlineMs, endMs: asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs, ...(asks?.clock !== undefined && { clock: asks.clock }) }), ...(!asks && { ours: true }), ...(never.shown.length > 0 && { never: never.shown }) },
     }
     const approval = await this.parts.approvals.ask({ ...asking, ...(isOwn && this.words(p, tool, input.shown, now, timeZone)) })
     const isOpen = this.waits(approval)
@@ -1314,6 +1315,25 @@ export class Gateway implements ActionGateway {
     return seen.isKnown ? seen.answers.slice(0, seen.answers.length - (request.answered?.length ?? 0)) : null
   }
 
+  /**
+   * Who must not decide about it, as the package says it out of the data. When nobody can tell who that is, nobody is asked: also not for what a check of ours has found. Only
+   * what takes something back is asked for all the same, because without it the thing itself would stay as it is.
+   */
+  private neverOf(p: Passage, { approval }: PreparedAction, { value, shown }: CheckedInput, timeZone: string): { addresses: string[]; shown: string[] } {
+    const nobody = { addresses: [], shown: [] }
+    const templates = approval?.asks.never_by ?? []
+    if (templates.length === 0) return nobody
+    const run = runOf(p.request, p.run, timeZone, p.worksFor)
+    const read = (input: JsonObject) => addressesOfNever(approval!.never.map((checked, index) => {
+      const one = evaluateTemplate(checked, { input, run })
+      return { template: templates[index]!, value: one.ok ? one.value : null }
+    }))
+    const [known, seen] = [read(value), read(shown)]
+    if ('addresses' in known && 'addresses' in seen) return { addresses: known.addresses, shown: seen.addresses }
+    if (p.undoes !== null) return nobody
+    throw new Refused('bad_input', 'says' in known ? known.says : (seen as { says: string }).says)
+  }
+
   /** What would come of it, for whoever says yes. As after a read of its system: what is only away comes back, and a no ends the request. */
   private async shows(p: Passage, tool: PreparedAction, input: JsonObject): Promise<{ output: ShownBefore; shown: ShownBefore } | null | Extract<ActionResult, { kind: 'refused' | 'failed' }>> {
     const { requestKey, forPerson, nth } = p.request
@@ -1347,14 +1367,15 @@ export class Gateway implements ActionGateway {
   /**
    * Who is asked for something that only the person themselves decides (`own.only`): they, as `person:<id>`, when they have the role that the
    * package names. Null: the run works for nobody, or for somebody without this role, so everybody with it is asked. What a check of ours has found
-   * is for somebody else, and not for everybody with a role that all of the company can have.
+   * is for somebody else, and not for everybody with a role that all of the company can have. So is what is about them, when the package says that
+   * nobody decides about that themselves (`never`).
    */
-  private async alone({ request: { scope: { areaId, runId }, forPerson } }: Passage, by: string, isAsAsked: boolean): Promise<`person:${string}` | 'stand-in' | null> {
+  private async alone({ request: { scope: { areaId, runId }, forPerson } }: Passage, by: string, isAsAsked: boolean, never: readonly string[]): Promise<`person:${string}` | 'stand-in' | null> {
     const { facts } = this.parts
     const id = forPerson ?? (await facts.talkers(areaId, [runId])).get(runId) ?? null
     const person = id === null ? null : await facts.person(areaId, id)
     if (!person?.isHere || !person.roles.includes(by.replace(/^role:/, ''))) return null
-    return isAsAsked ? `person:${id}` : 'stand-in'
+    return isAsAsked && !isKeptOut(never.map(keyOfAddress), { id: id!, email: person.email }) ? `person:${id}` : 'stand-in'
   }
 
   /** The email in the words of the package, and whom it asks outside. When a value of them cannot be read, people of the area are asked as always. */

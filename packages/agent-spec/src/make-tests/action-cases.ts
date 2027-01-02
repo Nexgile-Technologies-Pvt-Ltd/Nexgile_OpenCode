@@ -9,7 +9,8 @@ import { type CheckedExpression, type CheckedTemplate, evaluate, evaluateConditi
 import { checkPlace, placesOfAction } from '../places/index.ts'
 import { type Action, type AddedUp, addedUpIn, type CountLimit, limitsOf, needsApproval, type SumLimit } from '../schema/actions.ts'
 import { checkData } from '../schema/data-check.ts'
-import { compareDecimals } from '../schema/data.ts'
+import { isAddressOfPerson } from '../schema/asks.ts'
+import { compareDecimals, type DataSchema } from '../schema/data.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import { personFieldsOf, personIn, withoutPerson } from '../schema/person-fields.ts'
 import type { PackageTest } from '../schema/tests.ts'
@@ -35,6 +36,7 @@ class Decider {
   private readonly limits: { limit: SumLimit; amount: CheckedExpression }[]
   private readonly parts: { said: AddedUp; amount: CheckedExpression; same: CheckedTemplate[] } | null
   private readonly key: CheckedTemplate[]
+  private readonly never: CheckedTemplate[]
   readonly expressions: CheckedExpression[]
 
   readonly action: Action
@@ -52,6 +54,7 @@ class Decider {
     this.when = !needsApproval(approval) ? null : approval.when === 'always' ? 'always' : checked('approval.when', 'expression')
     this.limits = limitsOf(action).flatMap((one, index) => ('sum_of' in one ? [{ limit: one, amount: checked(Array.isArray(limit) ? `limit.${index}.sum_of` : 'limit.sum_of', 'expression') }] : []))
     this.key = action.key.map((_, index) => checked(`key.${index}`, 'template'))
+    this.never = neverIn(approval).map((_, index) => checked(`approval.never_by.${index}`, 'template'))
     const said = addedUpIn(approval)
     this.parts = said && { said, amount: checked('approval.in_parts.sum_of', 'expression'), same: said.same.map((_, index) => checked(`approval.in_parts.same.${index}`, 'template')) }
     // a limit is an edge of the amount as a comparison would be
@@ -79,6 +82,7 @@ class Decider {
       if (compareDecimals(value, limit.max) > 0) over ??= `More than its limit of ${limit.max} ${limit.currency} for each ${limit.per}.`
     }
     const asks = this.asks(values)
+    if (over === null && asks && !this.isKnownWho(values)) return refused('Nobody can tell who must not decide about it.')
     return over === null ? { end: 'done', asks, why: asks ? 'A person has to say yes.' : 'Nobody has to say yes.' } : { end: 'over_limit', asks, why: over }
   }
 
@@ -87,6 +91,15 @@ class Decider {
     if (this.when === null || this.when === 'always') return this.when !== null
     const result = evaluateCondition(this.when, values)
     return !result.ok || result.value || this.addsUp(values)
+  }
+
+  /** Whom the package keeps out has to stand there by their address, or nobody is asked. */
+  private isKnownWho(values: Parameters<typeof evaluateCondition>[1]): boolean {
+    return this.never.every((template) => {
+      const one = evaluateTemplate(template, values)
+      const all = one.ok ? [one.value].flat() : []
+      return all.length > 0 && all.every((address) => typeof address === 'string' && isAddressOfPerson(address.trim()))
+    })
   }
 
   /** Nothing went out before in such a test, so it is this one alone. What nobody can add up is asked about too. */
@@ -100,6 +113,16 @@ class Decider {
       return !one.ok || String(one.value).trim() === ''
     })
   }
+}
+
+const neverIn = (approval: Action['approval']): readonly string[] => (needsApproval(approval) ? (approval.never_by ?? []) : [])
+
+/** The input with an address in each field that says who must not decide, also when its schema takes any text there: in a case with another one nobody is asked. */
+function withAddresses({ input, approval }: Action): Action['input'] {
+  const named = new Set(neverIn(approval).flatMap((template) => /^\$\{input\.([^.}]+)\}$/.exec(template)?.[1] ?? []))
+  const asAddress = (schema: DataSchema): DataSchema =>
+    schema.type === 'array' ? { ...schema, items: asAddress(schema.items) } : schema.type === 'string' && schema.format === undefined && schema.enum === undefined ? { ...schema, format: 'email' } : schema
+  return named.size === 0 ? input : { ...input, properties: Object.fromEntries(Object.entries(input.properties).map(([name, schema]) => [name, named.has(name) ? asAddress(schema) : schema])) }
 }
 
 class Broken extends Error {}
@@ -127,12 +150,13 @@ export function casesOfAction(action: Action, pkg: AgentPackage, { most }: MakeO
   const rests = [action, pkg.objects[action.object], pkg.reads[action.check.read]].filter((entry) => entry !== undefined)
   const days = daysOf(rests)
   if (!days) return { cases: [], notes: ['There is no day on which this action, its object and its check all hold.'] }
-  const fields = fieldsOf(withoutPerson(action.input))
+  const named = { ...action, input: withAddresses(action) }
+  const fields = fieldsOf(withoutPerson(named.input))
   if (fields.length === 0) return { cases: [], notes: ['The action has no input.'] }
   const at = noon(days.usual)
-  const example = exampleFor(action, pkg)
+  const example = exampleFor(named, pkg)
   const found = pointsOf(fields, decider.expressions, at)
-  const points = example ? withExample(action, fields, found, example) : found
+  const points = example ? withExample(named, fields, found, example) : found
 
   const { cases, notes } = chooseCases({
     fields, points, most, others: 7, budget: 20_000, quiet: 'done asks',

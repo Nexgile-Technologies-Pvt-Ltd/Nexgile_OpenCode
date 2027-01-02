@@ -169,6 +169,7 @@ The package names a role or a person (`approval.by`), and somebody who stands in
 | Started the run, or it happens in their name | No, unless the package allows it (`own`) with a reason. The reason is kept with the decision |
 | Has the role, and somebody else wants it for themselves alone (`own.only`) | No, and they do not see it. See below |
 | Said no before and wanted this instead | Never: it is [their own request](#what-a-person-can-say) now |
+| Is the one whom it is about, and the package says so (`never_by`) | Never, and they do not see it. [See below](#when-it-is-about-somebody-of-your-own) |
 | Has no role in the area any more, or a closed account | No |
 
 With `people: 2`, two different persons have to say yes. One no is enough for a no.
@@ -190,6 +191,55 @@ approval:
 - When a check of the Runtime has found something, such as an address in a text that leaves, the stand-in decides and not the person who wrote it.
 - That the agent has looked into a guide before is no such finding: the person still decides alone, and their card says when the words rest on a page that nobody has approved.
 - It does not go together with `people: 2`.
+
+## When it is about somebody of your own
+
+Anna leads the finances. Her expense report comes out of the travel program, an agent reads the receipts, and the payment waits for a yes of `role:finance-lead`. That is Anna. Nobody started the run, because a system did, so `own` keeps nobody out, and Anna says yes to her own 840 euros. The same happens with a pay rise of the head of personnel, with the leave of a manager, and with a voucher for somebody in the support.
+
+Only the data know whom it is about. So the package says where their address stands there, and the Runtime keeps this person out of the decision:
+
+```yaml
+approval:
+  when: always
+  by: role:finance-lead
+  deadline: 48h
+  stand_in: role:finance-head
+  never_by: ["${input.employee}"]
+```
+
+- **They are not asked, and they find nothing of it:** no email, no card, no line in the inbox. Its address answers as one that does not exist, because it can be their own pay rise. Who sees every case of the area, such as an operator, sees this one too, and reads why they cannot decide.
+- **Nothing lifts it.** Not `own` with its reason, not that they stand in, not a stand-in for somebody who is away, not an approver who gives it to them, and not that two people decide. Who takes part in it through a card in a chat program is the same person there.
+- **Whoever is left decides.** When nobody else has the role, the stand-in is asked at once and not after two days. When it is about the stand-in too, the time runs out, and the operators hear that nobody can decide, as with every request that nobody can.
+- **The others read it:** "Not asked, because it is about this person: anna@acme.test." So nobody forwards it to Anna to hurry her up. The record keeps the sentence with the decision.
+- **It is the person who counts, and not how the address is written.** Capital letters make no difference. Who got another address since they were asked is kept out, and so is who signs in for the first time after that. Somebody with two accounts is kept out with both, when the directory of the company [says that they are one person](change-sign-in.md).
+- **When nobody can tell who it is, nothing happens.** The field is empty, or a name stands there in the place of an address: then the action is refused, nobody is asked, and the agent or the operators read which field it was. A yes of anybody would be a guess. Where there can be nobody, say so with a second action without `never_by`, or ask for the address first.
+
+A value is an email address, or a list of them: the travellers of a team, the two people of a swapped shift. `never_by` takes up to 10 such values, also an address as it is, and keeps out at most 1,000 people. It can stand in each needed approval, beside `own`, `only` and [`in_parts`](#a-large-amount-in-small-parts), and in each [question](#questions) of a workflow:
+
+```yaml
+- id: fits
+  title: Ask whether the receipts are all right
+  kind: ask
+  to: role:finance-lead
+  never_by: ["${input.employee}"]
+  question: "Two receipts are above our limit. Are these paid too?"
+  form:
+    - { id: decision, label: Are these paid too?, kind: choice, required: true, options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] }
+  deadline: 48h
+```
+
+In the kit for TypeScript it is `neverBy: ({ input }) => [input.employee]`, and in the one for Python `never_by=lambda c: [c.input.employee]`. Studio has a field for it in the form of an action and of a question.
+
+**Where the package says nothing, people hear it all the same.** When the email address of whoever decides stands in the input of an action, their page and their card say: "This may be about you. Your own email address stands in this request." They can still decide, because an address can also stand there as the one who wrote the order. The decision then keeps that their address stood in it, and everybody who sees it later reads that. The [check of a package](checks.md#approval_of_own) warns where an input has a field for somebody of the company and nothing is said.
+
+What it does not do:
+
+- It knows a person by the address that your sign-in service or your directory says. A private address of Anna in the travel program is somebody else for it. Take the address out of the system that has the right one.
+- Two people who say yes for each other look like any two people. Nobody but you can see that, in the decisions of the record.
+- The plan of an agent, what it does on a computer, and a change that it wants to push are decided without it. The actions that they lead to have their own approval with their own `never_by`.
+- When somebody [takes an action back](gateway.md#taking-an-action-back) and that needs a yes, an address that nobody can read keeps nobody out. Otherwise a mistake would stay.
+
+The database holds no address for this beside the request: only a digest of each, and the numbers of the accounts that had it. They go with the personal data of the case. It needs a Runtime that knows the field. An older one refuses the release and says so.
 
 ## Time
 
@@ -314,7 +364,7 @@ The [record](record.md) keeps each yes with its time (`approval.said`, `goesAt`)
 
 ## Questions
 
-A step of the kind `ask` has a form: choices, numbers, dates, texts, yes or no, files. The first answer that fits the form is the output of the step. An answer that does not fit is refused with a sentence for each field, and the question stays open. Who started the run may answer, because a question is not a permission. An answer is [looked at](content-checks.md) before it is kept: what the area hides stands as a sign in the inbox, in the record and in the output of the step, also for the person who wrote it.
+A step of the kind `ask` has a form: choices, numbers, dates, texts, yes or no, files. The first answer that fits the form is the output of the step. An answer that does not fit is refused with a sentence for each field, and the question stays open. Who started the run may answer, because a question is not a permission. Where the answer is one all the same, such as whether a receipt is all right, [`never_by`](#when-it-is-about-somebody-of-your-own) says who is not asked because it is about them. An answer is [looked at](content-checks.md) before it is kept: what the area hides stands as a sign in the inbox, in the record and in the output of the step, also for the person who wrote it.
 
 | Limit | |
 | --- | --- |

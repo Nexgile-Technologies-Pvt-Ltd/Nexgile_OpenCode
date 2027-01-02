@@ -284,6 +284,7 @@ export const byTool = action('by-tool', {
   approval: {
     when: ({ input }) => input.amount.is('1.00'), by: LEAD, deadline: '1m', standIn: HEAD,
     inParts: { sumOf: 'amount', over: money('10.00', 'USD'), within: '7d', same: ({ run, input }) => [run.caseId, input.amount], name: 'sums' },
+    neverBy: ({ run }) => ['mia@shop.test', `${run.caseId}@shop.test`],
   },
   ...TESTED,
 })
@@ -415,6 +416,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
       standIn: HEAD,
       giveUp: '3h',
       clock: 'working_hours',
+      neverBy: [`${w.run.caseId}@shop.test`],
       onFailure: 'stop',
     })
     const fork = w.choose('fork', {

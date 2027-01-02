@@ -894,6 +894,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
+| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is. |
 | `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
 | `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
 | `mail.texts.en` |  | fields | In English. |
@@ -1309,7 +1310,7 @@ number the text of an amount, a file its number, with which [an agent reads it](
       - { id: back, title: Sent back, kind: end, result: returned }
 ```
 
-When the deadline is over, `stand_in` is asked too. When nobody answers until `give_up`, the step fails.
+When the deadline is over, `stand_in` is asked too. When nobody answers until `give_up`, the step fails. `never_by: ["${input.employee}"]` keeps out the one [whom it is about](approvals.md#when-it-is-about-somebody-of-your-own).
 
 <!-- fields: form -->
 
@@ -2113,6 +2114,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
+| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is. |
 | `in_parts` |  | fields | A person is also asked when several small ones are a large one together. With "when", each action is looked at alone. |
 | `in_parts.over` | yes | `none` | Nothing is added up: several small ones are fine. |
 | `in_parts.reason` | yes | text | Why this was decided. A person reads it at the release. |

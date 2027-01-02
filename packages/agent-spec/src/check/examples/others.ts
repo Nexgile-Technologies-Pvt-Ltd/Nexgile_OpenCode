@@ -1031,6 +1031,19 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     repair: [swap(VOUCHER, ', "${run.caseId}"], name', '], name')],
   },
   {
+    code: 'APPROVAL_OF_OWN', name: 'an-advance-for-the-head-of-finance', base: 'refund', at: { file: BOOK_REFUND, path: 'approval' },
+    changes: [
+      swap(BOOK_REFUND, '    invoiceId: {', '    employee: { type: string, format: email, title: Who gets it }\n    invoiceId: {'),
+      swap(BOOK_REFUND, 'required: [invoiceId, ', 'required: [employee, invoiceId, '),
+      swap(REFUND, '    invoiceId: {', '    employee: { type: string, format: email, title: Who gets it }\n    invoiceId: {'),
+      swap(REFUND, 'required: [invoiceId, ', 'required: [employee, invoiceId, '),
+      swap(REFUND, '            with:\n              invoiceId: ${input.invoiceId}\n              amount:', '            with:\n              employee: ${input.employee}\n              invoiceId: ${input.invoiceId}\n              amount:'),
+      swap('tests/small-refund.yaml', '  invoiceId: INV-1\n', '  employee: mia@acme.test\n  invoiceId: INV-1\n'),
+      swap('tests/large-refund-refused.yaml', '  invoiceId: INV-2\n', '  employee: mia@acme.test\n  invoiceId: INV-2\n'),
+    ],
+    repair: [swap(BOOK_REFUND, HEAD_OF_FINANCE, `${HEAD_OF_FINANCE}, never_by: ["\${input.employee}"]`)],
+  },
+  {
     code: 'BRANCH_BY_A_WORD', name: 'bad-in-other-letters', base: 'credit-check', at: { file: CHECK_CUSTOMER, path: 'steps[1].branches[0].when' },
     changes: [
       swap(CREDIT_EXPERT, 'enum: [good, unsure, bad] }', 'maxLength: 20 }'),

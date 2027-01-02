@@ -572,9 +572,10 @@ function ask(run: WorkflowRun, work: Work<AskStep>): Promise<Done> {
   const deadlineMs = lengthOf(step.deadline)
   const question = run.text(step, frame, 'question')
   const words = 'problem' in question ? null : run.asking(step, frame, question.value)
-  const text = 'problem' in question || words === null ? question : 'problem' in words ? words : { value: question.value, rests: together(question.rests, words.rests) }
+  const never = run.never(step, frame)
+  const text = 'problem' in question || words === null ? question : 'problem' in words ? words : 'problem' in never ? never : { value: question.value, rests: together(question.rests, words.rests, never.rests) }
   return askPerson(run, work, {
-    text, words: words !== null && 'value' in words ? words.value : undefined, ...(step.outside?.enough !== undefined && { counted: { yes: step.outside.yes } }), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up), ...(step.clock !== undefined && { clock: step.clock }),
+    text, words: words !== null && 'value' in words ? words.value : undefined, ...(step.outside?.enough !== undefined && { counted: { yes: step.outside.yes } }), form: formShape(step.form), details: formDetails(step.form), to: step.to, standIn: step.stand_in ?? null, ...('value' in never && never.value.length > 0 && { never: never.value }), deadlineMs, endMs: step.give_up === undefined ? 2 * deadlineMs : lengthOf(step.give_up), ...(step.clock !== undefined && { clock: step.clock }),
   })
 }
 
@@ -699,7 +700,7 @@ async function ruleDecided(run: WorkflowRun, { name }: Work<RuleStep>, event: Ex
 async function askPerson(
   run: WorkflowRun,
   work: Work,
-  asks: { text: Read<string>; words?: (askedAt: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; /** So many people outside have to say yes, and the output says whether they have. */ counted?: { yes?: { field: string; is: string } }; to: string; standIn: string | null; /** The package names no time. */ ours?: true } & AnswerLengths,
+  asks: { text: Read<string>; words?: (askedAt: Date) => AskedWords; form: ObjectData; details?: Record<string, QuestionFieldDetails>; /** So many people outside have to say yes, and the output says whether they have. */ counted?: { yes?: { field: string; is: string } }; to: string; standIn: string | null; /** Who must not answer it (`AskedPeople.never`). */ never?: string[]; /** The package names no time. */ ours?: true } & AnswerLengths,
   { mayAsk, decided }: { mayAsk?: () => Promise<void>; decided?: (output: Json, person: string | null) => Promise<void> } = {},
 ): Promise<Done> {
   const { name, frame, step } = work
@@ -713,7 +714,7 @@ async function askPerson(
     const now = services.clock.now()
     const { questionId } = await services.questions.ask({
       scope, requestKey, title: step.title, text: (asks.text as { value: string }).value, form: asks.form as unknown as JsonObject, ...(asks.details && { details: asks.details }),
-      people: { role: asks.to, standInRole: asks.standIn, ...answerUntil(services.questions, scope.areaId, now, asks), ...(asks.ours && { ours: true }) }, ...asks.words?.(now),
+      people: { role: asks.to, standInRole: asks.standIn, ...answerUntil(services.questions, scope.areaId, now, asks), ...(asks.ours && { ours: true }), ...(asks.never && { never: asks.never }) }, ...asks.words?.(now),
     })
     await services.journal.stepWaits(scope, name)
     return { questionId, retries: ctx.retries }

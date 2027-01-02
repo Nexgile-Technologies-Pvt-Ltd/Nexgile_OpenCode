@@ -571,7 +571,8 @@
       "you": [29,".Question.You"],
       "clock": [30,"string"],
       "not_reached": [31,"list .Question.NotReached"],
-      "passed_on": [32,"bool"]
+      "passed_on": [32,"bool"],
+      "never_by": [33,"list string"]
     },
     "Question.Detail": {
       "options": [1,"map string"],
@@ -827,7 +828,9 @@
       "two_ways": [65,"list .Approval.TwoWay"],
       "in_parts": [66,".Approval.InParts"],
       "answered": [67,"list .Approval.Answered"],
-      "is_answer": [68,"bool"]
+      "is_answer": [68,"bool"],
+      "never_by": [69,"list string"],
+      "is_about_you": [70,"bool"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1003,7 +1006,8 @@
       "at": [7,"string"],
       "goes_at": [8,"string"],
       "channel": [9,"string"],
-      "saw": [10,"string"]
+      "saw": [10,"string"],
+      "is_about_them": [11,"bool"]
     },
     "Approval.Change": {
       "in_which": [1,"string"],

@@ -4,7 +4,7 @@ import type { GitAction, GitRead, KeptIn, Tax, WrittenDay } from '@nexgile/agent
 import { dataOf, list, objectOf, optional, text, type AnswerClock, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type CopyFields, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
 import { missingOf, readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type MissingPartners, type ThingEntry } from './things.ts'
-import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
+import { askingOf, type MailSpec, type NeverBy, type OutsideSpec } from './asks.ts'
 import { conditionText, describing, expressionText, isExpr, numberNamed, ofRows, passedOn, pathOf, root, rowOf, rowOfTable, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
 const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
@@ -44,7 +44,7 @@ export const MAP_FIELDS = {
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
-  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'clock', 'inParts', 'own', 'together', 'mail', 'outside'],
+  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'clock', 'inParts', 'own', 'neverBy', 'together', 'mail', 'outside'],
   inParts: ['sumOf', 'over', 'within', 'same', 'name'],
   notInParts: ['over', 'reason'],
   noApproval: ['when', 'reason'],
@@ -1357,6 +1357,11 @@ export interface NeededApproval<I extends Shape> {
   inParts?: AddedUp<I> | { over: 'none'; reason: string }
   /** A person may approve what they started themselves, for this reason. With `only`, nobody else is asked about it, or reads it, before the deadline. It does not go together with two people. */
   own?: { reason: string; only?: true }
+  /**
+   * Who must not decide, because it is about them: `({ input }) => [input.employee]`. They are known by their email address. They are not asked, cannot say yes, and read nothing
+   * of it. When nobody can tell who it is, nobody is asked, and the action is refused.
+   */
+  neverBy?: NeverBy | ((values: { input: ObjectExpr<I>; run: RunExpr }) => NeverBy)
   /** Several equal ones up to this amount may be decided together. */
   together?: { maxAmount: Money; reason: string }
   /** The email that says it waits, in your own words. Without it, the email says only that something waits, and where. */

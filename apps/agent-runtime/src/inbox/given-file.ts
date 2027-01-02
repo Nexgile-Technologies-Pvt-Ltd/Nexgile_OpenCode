@@ -246,9 +246,9 @@ async function decidesAbout(runtime: Runtime, area: string, personId: string, { 
 async function decidesWith(runtime: Runtime, area: string, personId: string, file: { id: string; runId: string }): Promise<boolean> {
   return await runtime.store.inArea(area, async (tx) => {
     const person = await getPersonInArea(tx, personId)
-    return person !== null && (await listAskedWithFile(tx, file, runtime.clock.now())).some(({ role, standIn, isStandInAsked }) =>
+    return person !== null && (await listAskedWithFile(tx, file, runtime.clock.now())).some(({ role, standIn, isStandInAsked, neverBy }) =>
       // whoever cannot decide because it is their own reads the values as well (`sightOfApproval`)
-      sightOfApproval(mayDecide({ role, standInRole: standIn, standInAsked: isStandInAsked, excluded: [], ownAllowed: null, wantedBy: [] }, person), person, false) === 'shown')
+      sightOfApproval(mayDecide({ role, standInRole: standIn, standInAsked: isStandInAsked, excluded: [], ownAllowed: null, wantedBy: [], neverBy }, person), person, false) === 'shown')
   }, 'inbox.file')
 }
 

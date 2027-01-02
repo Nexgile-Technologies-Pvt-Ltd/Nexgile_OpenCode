@@ -29,6 +29,7 @@ import type { AskedOutsideProps } from './AskedOutside.tsx'
 import type { HereOnComputerProps } from './HereOnComputer.tsx'
 import type { NotReachedProps } from './NotReached.tsx'
 import type { ReadInProps } from './ReadIn.tsx'
+import { WhoNot } from './WhoNot.tsx'
 import { CaseLine, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 
 /** With the texts that only the computer of an agent needs. */
@@ -73,6 +74,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
               )}
             </div>
             {view.notReached.length > 0 && <OpenPage<NotReachedProps> page={NOT_REACHED} isQuiet area={place.area} people={view.notReached} />}
+            <WhoNot view={view} />
             {view.run.isTest && <Notice>{t('runs.head.test')}</Notice>}
             {view.state === 'answered' && view.values === 'shown' && <OpenPage<AnsweredProps> page={ANSWERED} isQuiet view={view} fields={words!.fields} times={times} />}
             {view.state === 'open' && view.you.why !== null && view.you.why !== 'closed' && <Notice>{t(`inbox.problem.${view.you.why}`)}</Notice>}

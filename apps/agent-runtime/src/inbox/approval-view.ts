@@ -5,7 +5,7 @@
 import type { RunConnections } from '@nexgile/agent-runtime/connection-choices'
 import { ASK_REASONS, isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
-import { asPutOff, filesShown, latestOf, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
+import { asPutOff, filesShown, isNamedIn, latestOf, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
 import {
   getApproval, getConnection, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listNotReached, listQuestionsAbout, listRuns, namesOfIds,
   SENDER_DOUBTS,
@@ -59,6 +59,8 @@ const Decision = z.object({
   goesAt: Time.nullable(),
   /** The chat program in which they said it, `teams`. Null: in the Console. */
   channel: z.string().nullable(),
+  /** Their own email address stood in the input. */
+  isAboutThem: z.boolean(),
   /** What the person had before them, word for word. */
   saw: z.string(),
 })
@@ -147,6 +149,10 @@ export const ApprovalView = z.object({
     before: z.object({ sum: z.string(), count: z.int(), since: Time.nullable() }).nullable(), over: z.string(), currency: z.string().nullable(), same: z.array(z.string()),
   }).nullable(),
   because: z.string().nullable(),
+  /** Who must not decide, because it is about them: the email addresses that the package takes out of the data. They are not asked and find nothing of it. */
+  neverBy: z.array(z.string()),
+  /** The email address of whoever reads this stands in the input, and the package does not keep them out. */
+  isAboutYou: z.boolean(),
   ownAllowed: z.string().nullable(),
   /** The package lets equal small ones be decided at once, for this reason. */
   together: z.string().nullable(),
@@ -203,7 +209,7 @@ export const ApprovalView = z.object({
   you: z.object({
     may: z.boolean(),
     /** Why not. `closed`: it is decided or over. `said_yes`: a second person is needed now. */
-    why: z.enum(['closed', 'said_yes', 'not_here', 'not_asked', 'not_yet', 'own', 'wanted']).nullable(),
+    why: z.enum(['closed', 'said_yes', 'not_here', 'not_asked', 'not_yet', 'own', 'wanted', 'kept_out']).nullable(),
     asStandIn: z.boolean(),
     mayAskBack: z.boolean(),
     mayHandOver: z.boolean(),
@@ -293,9 +299,9 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const { changes, hasMore: hasMoreChanges } = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : { changes: [], hasMore: false }
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
-    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, goesAt, channel, saw }) =>
+    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, goesAt, channel, isAboutThem, saw }) =>
       answer === 'yes' || answer === 'no'
-        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, goesAt, channel, saw: shows ? saw : '' }]
+        ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, goesAt, channel, isAboutThem, saw: shows ? saw : '' }]
         : [])
 
   // whoever decides, or has: they read the true values, and nobody who only sees every case
@@ -310,7 +316,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
       judged: judged ? { question: judged.question, severity: judged.severity, sets: judged.sets, sentence: shows ? judged.sentence : null, words: shows ? judged.words : null } : null,
     })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
-    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, because: request?.because ?? null, neverBy: request?.people.never ?? [], isAboutYou: may.may && request !== null && isNamedIn(request, person), ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, twoWays: shows && request ? twoWaysView(request) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,

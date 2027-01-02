@@ -22,7 +22,7 @@ export interface ToolRight extends Named {
     /** The action that takes it back. */
     undo: Named | null
     /** Null: nobody has to say yes. `when`: `always`, or the condition of the package. */
-    approval: { when: string; by: string; people: number; inParts: PartsInUse | null } | null
+    approval: { when: string; by: string; people: number; inParts: PartsInUse | null; neverBy: string[] } | null
     limits: ShownLimit[]
     /** Why it has no limit. */
     noLimit: string | null
@@ -41,7 +41,7 @@ const partsOf = (approval: Approval): PartsInUse | null => {
   const parts = addedUpIn(approval)
   return parts ? { over: parts.over, currency: parts.currency ?? null, withinMs: durationMs(parts.within)!, same: parts.same } : null
 }
-const approvalOf = (approval: Approval) => (needsApproval(approval) ? { when: approval.when, by: approval.by, people: approval.people ?? 1, inParts: partsOf(approval) } : null)
+const approvalOf = (approval: Approval) => (needsApproval(approval) ? { when: approval.when, by: approval.by, people: approval.people ?? 1, inParts: partsOf(approval), neverBy: approval.never_by ?? [] } : null)
 const roleOf = (by: string): string => by.replace(/^role:/, '')
 
 export function rightsOf(one: AgentInUse, limits: UsedLimits, accounts: Readonly<Record<string, string>> | null): ToolRight[] {

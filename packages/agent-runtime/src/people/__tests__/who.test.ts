@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { mayDecide, namesOf, whoOf, type Asked, type PersonNow } from '../index.ts'
-import { personIn } from '../who.ts'
+import { keyOfAddress, personIn } from '../who.ts'
 
-const asked: Asked = { role: 'finance-lead', standInRole: 'finance-head', standInAsked: false, excluded: [], ownAllowed: null, wantedBy: [] }
+const asked: Asked = { role: 'finance-lead', standInRole: 'finance-head', standInAsked: false, excluded: [], ownAllowed: null, wantedBy: [], neverBy: [] }
 const person = (id: string, ...roles: string[]): PersonNow => ({ id, email: `${id}@acme.test`, active: true, roles })
 
 describe('who may decide', () => {
@@ -56,6 +56,28 @@ describe('the own request', () => {
 
   test('somebody without the role does not learn that they started it', () => {
     expect(mayDecide({ ...asked, excluded: ['kim'] }, person('kim'))).toEqual({ may: false, why: 'not_asked' })
+  })
+})
+
+describe('what is about somebody of the company', () => {
+  const aboutKim: Asked = { ...asked, neverBy: [keyOfAddress(' Kim@ACME.test ')] }
+  test('they hear what anybody hears who has nothing to do with it', () => {
+    expect(mayDecide(aboutKim, person('kim', 'finance-lead'))).toEqual({ may: false, why: 'not_asked' })
+    expect(mayDecide(aboutKim, person('ada', 'finance-lead')).may).toBe(true)
+    expect(mayDecide({ ...aboutKim, standInAsked: true }, person('kim', 'finance-head'))).toEqual({ may: false, why: 'not_asked' })
+  })
+
+  test('their account is known by its id too, whatever its address is today, and without one', () => {
+    for (const email of ['kim.lee@acme.test', null]) {
+      expect(mayDecide({ ...asked, neverBy: ['kim'] }, { ...person('kim', 'finance-lead'), email })).toEqual({ may: false, why: 'not_asked' })
+      expect(mayDecide(aboutKim, { ...person('kim', 'finance-lead'), email }).may).toBe(true)
+    }
+  })
+
+  test('who started it and who sees every case know that it is there, so they hear why', () => {
+    expect(mayDecide({ ...aboutKim, excluded: ['kim'], ownAllowed: 'One person runs this shop' }, person('kim', 'finance-lead'))).toEqual({ may: false, why: 'own' })
+    for (const role of ['operator', 'auditor']) expect(mayDecide(aboutKim, person('kim', 'finance-lead', role))).toEqual({ may: false, why: 'kept_out' })
+    expect(mayDecide(aboutKim, person('kim', 'operator'))).toEqual({ may: false, why: 'not_asked' })
   })
 })
 

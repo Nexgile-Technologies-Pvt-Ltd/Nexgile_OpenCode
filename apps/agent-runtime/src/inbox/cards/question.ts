@@ -12,7 +12,7 @@ import { withNamesOfFiles } from '../given-file.ts'
 import { type QuestionView, questionView } from '../question-view.ts'
 import { hiddenSign } from '../true-values.ts'
 import type { AnswersThere } from './settings.ts'
-import { type CardWriter, caseOnCard, fitted, sawOn } from './values.ts'
+import { type CardWriter, caseOnCard, fitted, neverOnCard, sawOn } from './values.ts'
 import { type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
 const MOST_FIELDS = 10
@@ -59,7 +59,7 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
   const { card, fits } = fitted({
     title: writer.titled(written(words.title)), asked: writer.asked(view), text: writer.text(text),
     rows: [...rows, { name: say('until'), value: writer.moment(view.until) }], fields: [],
-    notes: [...(view.system === null ? [] : [say('from_system', { name: written(view.system) })]), ...(view.you.asStandIn && view.role !== null ? [say('stand_in', { role: roleOnCard(writer.language, view.role) })] : []), ...(view.run.isTest ? [say('test')] : [])],
+    notes: [...(view.system === null ? [] : [say('from_system', { name: written(view.system) })]), ...neverOnCard(view.neverBy, writer), ...(view.you.asStandIn && view.role !== null ? [say('stand_in', { role: roleOnCard(writer.language, view.role) })] : []), ...(view.run.isTest ? [say('test')] : [])],
   })
   const hidden = hiddenSign(runtime, areaId, [view.title, text, view.about?.title, view.run.caseKey, view.run.subject, view.form, view.details])
   const why = needsConsole ? say(needsConsole) : hidden !== null ? say('hidden', { sign: hidden }) : fits ? null : say('too_much')

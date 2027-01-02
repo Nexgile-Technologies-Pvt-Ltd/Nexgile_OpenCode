@@ -79,7 +79,7 @@ export type Place = PlaceBase &
     /** `isFile`: only the number of a file fits, and no other text. */
     /** `items`: of a list, what each of its items has to be. */
     | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; items?: ReadonlyArray<ExprType['kind']>; currency?: string; most?: number; mayLack?: true; into?: DataSchema; opens?: true; isFile?: true }
-    | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']>; mayLack?: true }
+    | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']>; items?: ReadonlyArray<ExprType['kind']>; mayLack?: true }
     /** `into`: the shape of the one who receives it. */
     /** `kinds`: what each field can be alone, where no schema says it. */
     /** `leavesOut`: of a whole result, whoever receives it takes the fields of `into`, and leaves the others. */
@@ -115,6 +115,10 @@ const surely = (type: ExprType): ExprField => ({ type })
 const outputOf = (read: Read | undefined): ExprField => (read ? fieldOfData(read.output, !mayFindNothing(read)) : surely(UNKNOWN))
 /** What `${output}` is where a result is looked at. */
 const asOutput = ({ type, optional }: ExprField): Pick<ExprTypes, 'output' | 'optional'> => ({ output: type, ...(optional && { optional: { output: true } }) })
+
+/** Who must not decide: an address, or a list of them. */
+const placesOfNever = ({ never_by: never = [] }: { never_by?: string[] }, path: PlacePath, types: ExprTypes): Place[] =>
+  never.map((text, index) => ({ form: 'template', path: [...path, 'never_by', index], text, types, result: ONE_OR_SEVERAL, items: ['text'] }))
 
 /** The words of an email that says something waits, and who outside gets it: the same at a question and at an approval. */
 function placesOfMail({ mail, outside }: { mail?: AskMail; outside?: Outside }, path: PlacePath, types: ExprTypes): Place[] {
@@ -368,7 +372,7 @@ class WorkflowPlaces {
         return
       }
       case 'ask':
-        this.places.push({ form: 'template', path: [...path, 'question'], text: step.question, types, result: ONE_VALUE }, ...placesOfMail(step, path, types))
+        this.places.push({ form: 'template', path: [...path, 'question'], text: step.question, types, result: ONE_VALUE }, ...placesOfNever(step, path, types), ...placesOfMail(step, path, types))
         this.outputs.set(step.id, surely(typeOfData(askShape(step))))
         return
       case 'choose': {
@@ -712,7 +716,7 @@ export function placesOfAction(action: Action, known: Known): Place[] {
     places.push({ form: 'expression', path: ['approval', 'in_parts', 'sum_of'], text: added.sum_of, types, result: AMOUNT, ...(added.currency && { currency: added.currency }) })
     places.push(...added.same.map((text, index): Place => ({ form: 'template', path: ['approval', 'in_parts', 'same', index], text, types: needed, result: KEY_OF_ACTION })))
   }
-  if (needsApproval(approval)) places.push(...placesOfMail(approval, ['approval'], types))
+  if (needsApproval(approval)) places.push(...placesOfNever(approval, ['approval'], needed), ...placesOfMail(approval, ['approval'], types))
   if (check.with) places.push({ form: 'value', path: ['check', 'with'], value: check.with, types, ...(read && { into: read.input }) })
   const seen: ExprTypes = { input, ...asOutput(outputOf(read)) }
   places.push({ form: 'expression', path: ['check', 'expect'], text: check.expect, types: seen, result: CONDITION })
@@ -996,6 +1000,8 @@ export interface PlaceCheck {
   checked: CheckedPlace | null
 }
 
+const wrongItem = (of: ExprType, items: ReadonlyArray<ExprType['kind']>): string => `An item of this list is ${sayType(of)}, and it has to be ${items.map((kind) => sayType({ kind } as ExprType)).join(' or ')}.`
+
 export function checkPlace(place: Place): PlaceCheck {
   const at = (problems: readonly ExprProblem[]) => problems.map((problem) => ({ ...problem, path: place.path }))
   switch (place.form) {
@@ -1018,7 +1024,7 @@ export function checkPlace(place: Place): PlaceCheck {
       }
       if (place.isFile && type?.kind === 'text' && !type.isFile) errors.push({ code: 'wrong_type', message: 'This has to be a file, and it is a text. Take a field with "format: file" in its schema, or read the text with parse_csv.', from: 0, to: place.text.length })
       if (type?.kind === 'list' && place.items && type.of.kind !== 'unknown' && !place.items.includes(type.of.kind)) {
-        errors.push({ code: 'wrong_type', message: `An item of this list is ${sayType(type.of)}, and it has to be ${place.items.map((kind) => sayType({ kind } as ExprType)).join(' or ')}.`, from: 0, to: place.text.length })
+        errors.push({ code: 'wrong_type', message: wrongItem(type.of, place.items), from: 0, to: place.text.length })
       }
       if (type?.kind === 'list' && type.most !== undefined && place.most !== undefined && type.most > place.most) {
         warnings.push({ code: 'may_be_too_long', message: `This list can have ${type.most} items, and "max" is ${place.most}. A longer one stops the run. Write "maxItems: ${place.most}" in the schema where it comes from, or a larger "max".`, from: 0, to: place.text.length })
@@ -1029,8 +1035,10 @@ export function checkPlace(place: Place): PlaceCheck {
       const { errors, warnings: all, references, template, type, mayBeMissing } = checkTemplate(place.text, place.types)
       const warnings = place.mayLack ? all.filter((warning) => warning !== mayBeMissing) : all
       if (template && type && !place.result.includes(type.kind)) {
-        errors.push({ code: 'wrong_type', message: 'A text or a single value is needed here, not a list or an object. Use one of its fields.', from: 0, to: place.text.length })
+        const needed = place.result.includes('list') ? `A text or a list of texts is needed here, and this is ${sayType(type)}.` : 'A text or a single value is needed here, not a list or an object. Use one of its fields.'
+        errors.push({ code: 'wrong_type', message: needed, from: 0, to: place.text.length })
       }
+      if (type?.kind === 'list' && place.items && type.of.kind !== 'unknown' && !place.items.includes(type.of.kind)) errors.push({ code: 'wrong_type', message: wrongItem(type.of, place.items), from: 0, to: place.text.length })
       return { errors: at(errors), warnings: at(warnings), references, checked: template && errors.length === 0 ? { form: 'template', checked: template } : null }
     }
     case 'value': {

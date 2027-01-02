@@ -26,6 +26,11 @@ export interface AskedPeople {
    * work, they become as many working days.
    */
   ours?: true
+  /**
+   * Who must not decide (`never_by`), by their email addresses, or by the signs of those that the area hides. They are not asked, nothing lifts it, and for everybody else
+   * it stands beside the request.
+   */
+  never?: string[]
 }
 
 /** Which part of the time counts for an answer: the words of a package (docs/agents/approvals.md#only-while-people-work). */
@@ -219,6 +224,8 @@ export interface ApprovalRequest {
    * why somebody is asked.
    */
   inParts?: { before: PartsBefore | null; over: Decimal; currency: string | null; withinMs: number; same: string[] }
+  /** The email addresses in its input, as `keyOfAddress` gives them: whoever decides about something with their own address in it reads that, and the decision keeps it. */
+  named?: string[]
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */
   excluded: string[]
   /** The package lets those of `excluded` approve it all the same, for this reason. The reason is kept with the decision. */

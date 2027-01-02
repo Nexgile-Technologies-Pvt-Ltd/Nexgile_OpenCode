@@ -313,6 +313,7 @@ by_tool = action(
     approval=approval.needed(
         when=lambda c: c.input.amount == Decimal("1.00"), by=LEAD, deadline="1m", stand_in=HEAD,
         in_parts=approval.added_up("amount", money("10.00", "USD"), within="7d", same=lambda c: [c.run.case_id, c.input.amount], name="sums"),
+        never_by=lambda c: ["mia@shop.test", f"{c.run.case_id}@shop.test"],
     ),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
@@ -550,6 +551,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
         stand_in=HEAD,
         give_up="3h",
         clock="working_hours",
+        never_by=[f"{w.run.case_id}@shop.test"],
         on_failure="stop",
     )
     fork = w.choose("fork", description="Then.", after=[ask], when=True, on_failure="stop")

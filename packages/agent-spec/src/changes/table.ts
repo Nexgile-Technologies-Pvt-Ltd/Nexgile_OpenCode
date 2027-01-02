@@ -401,6 +401,9 @@ const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!
 /** The same length takes longer when only a part of the time counts. */
 const answerClock = value(more(rank('all_time', ...ANSWER_CLOCKS)), absent('all_time'))
 
+/** Whoever is named there cannot decide any more. */
+const neverBy: Field = { as: 'set', one: guards(), optional: true, expressions: true }
+
 /** Alone, nobody else looks at the request, and nobody else reads it. So nobody can say which of the two guards more. */
 const ownRequests: RiskRule = (before, after, around) => (before && after && own(before, 'only') !== own(after, 'only') ? 'unclear' : gives('neutral')(before, after, around))
 
@@ -431,6 +434,7 @@ const APPROVAL: Shape = {
           stand_in: value(unclear),
           give_up: giveUp,
           clock: answerClock,
+          never_by: neverBy,
           in_parts: value(addedUp, { ...optional, covers: ['sum_of', 'currency', 'over', 'within', 'same', 'name', 'reason'] }),
           own: value(ownRequests, { ...optional, covers: ['reason', 'only'] }),
           together: value(
@@ -995,6 +999,7 @@ export const STEP: Shape = {
         stand_in: value(guards(), optional),
         give_up: giveUp,
         clock: answerClock,
+        never_by: neverBy,
         mail: mailWith(QUESTION_WORDS),
         outside: outsideWith({ yes: value(unclear, { ...optional, covers: ['field', 'is'] }) }),
         on_failure,

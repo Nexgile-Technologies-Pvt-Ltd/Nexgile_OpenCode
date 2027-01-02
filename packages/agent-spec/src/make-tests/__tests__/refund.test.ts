@@ -68,6 +68,16 @@ describe('the cases of the refund example', () => {
     expect(states('300.01')).toContainEqual(['waiting', null])
     expect(states('499.99')).toContainEqual(['waiting', null])
   })
+  test('whoever must not decide stands there by their address, and without one nobody is asked', async () => {
+    const action = pkg.actions['book-refund']!
+    const input = { ...action.input, properties: { ...action.input.properties, employee: { type: 'string' as const } }, required: [...action.input.required!, 'employee'] }
+    const [found] = await makeTests({ ...pkg, actions: { 'book-refund': { ...action, input, approval: { ...action.approval, never_by: ['${input.employee}'] } as Action['approval'] } } }, { only: ['action:book-refund'] })
+    const states = (value: string) => found!.tests.filter((one) => amount(value)(one) && one.at === '2027-01-15T12:00:00Z' && one.input.employee === 'person@example.test').map(({ expect: { state }, answers }) => [state, answers?.[0]?.answer ?? null])
+    expect(states('500.00')).toEqual([['done', null]])
+    expect(states('500.01')).toEqual([['waiting', null], ['done', 'yes'], ['failed', 'no'], ['failed', 'none']])
+    // where a yes is needed, and no address is there
+    for (const { input: { employee }, expect: { state }, answers } of found!.tests.filter((one) => amount('500.01')(one) && one.input.employee !== 'person@example.test')) expect([employee, state, answers]).toEqual([employee, 'failed', undefined])
+  })
   test('only a case in which the action happens has a start, and it is the one of a test by hand', () => {
     for (const { expect: { state }, start } of ofAction) expect(start).toEqual(state === 'done' ? pkg.tests['small-refund']!.start : undefined)
   })

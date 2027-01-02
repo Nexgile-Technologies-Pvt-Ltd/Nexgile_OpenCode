@@ -14,13 +14,14 @@ import {
   type AreaTx, type ClassSaid, type OutsideRow, type PersonInArea, type QuestionFile, type QuestionRow,
 } from '../store/index.ts'
 import type { AnswerClock, AnswerTimes } from '../work-time/index.ts'
-import { askFirst, finishQuestion, stepQuestion } from './change.ts'
+import { askFirst, finishQuestion, keptOutBy, stepQuestion } from './change.ts'
 import { askedUntil, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
 import { addressesOf, answeredOutside, askOutside, countOutside, lookedAt, noteLooked, personAt, tellNotAsked } from './outside/invite.ts'
 import { askInstead } from './outside/steps.ts'
 import { harmRefused } from './harm.ts'
 import { checkAnswer, detailsOf, FORM_LIMITS, formProblem, isFileField, takesKind, type AnswerProblem } from './form.ts'
 import { type AnsweredHere, MAY_NOT, NOT_FOUND, refused, saveable, sayOf, sentenceProblem, whyNotTaken, type Refused } from './refusals.ts'
+import { trueAddresses } from './never.ts'
 import { mayAnswerNow } from './sight.ts'
 import { askedIn, tellRun, toQuestion } from './signals.ts'
 import { STOPPED_WORKER } from './taken-back.ts'
@@ -31,7 +32,7 @@ import { whoOf } from './who.ts'
 /** Who answers: a person of the area, or somebody outside, on the page that a code has opened. `saw`: what stood there. */
 type Who = { person: string; here?: AnsweredHere } | { outsideId: string; saw: string }
 const nameOf = (who: Who): string => ('person' in who ? who.person : outsidePerson(who.outsideId))
-type May = { may: true; role: string; person: Pick<PersonInArea, 'id' | 'name'>; one?: OutsideRow } | { may: false; why: 'not_here' | 'not_asked' | 'not_yet' | 'late' }
+type May = { may: true; role: string; person: Pick<PersonInArea, 'id' | 'name'>; one?: OutsideRow } | { may: false; why: 'not_here' | 'not_asked' | 'not_yet' | 'kept_out' | 'late' }
 
 type Answered = { kind: 'taken'; question: Question } | { kind: 'late'; question: Question } | Refused
 
@@ -49,6 +50,7 @@ export class PostgresQuestions implements Questions {
     const { areaId, runId } = given.scope
     const { request, note } = await lookedAt(this.deps, given.scope, given)
     const people = request.outside ? await addressesOf(this.deps, request.scope, request.outside.people) : []
+    const never = await trueAddresses(this.deps, request.scope, request.people.never)
     const kept = await this.deps.store.keep(areaId, `runs/${runId}`, { ...request, fields: Object.keys(request.form.properties as JsonObject) } as unknown as Json)
     const id = await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
@@ -64,7 +66,7 @@ export class PostgresQuestions implements Questions {
         tx,
         {
           ...plan, id: newId, runId, requestKey: request.requestKey, title: request.title, request: kept, role: isTry ? TESTER_ROLE : whoOf(role), toPeople: null,
-          standIn, about: null, askedAt: now, lastStep: null, standInAskedAt: null, clock,
+          standIn, about: null, neverBy: isTry ? [] : await keptOutBy(tx, never), askedAt: now, lastStep: null, standInAskedAt: null, clock,
           sameAs: request.same ?? null,
         },
         isOver ? { state: 'withdrawn', reason: 'The run is over.' } : undefined,

@@ -124,7 +124,7 @@ const Source = z.object({
 const Tool = z.object({ kind: z.enum(['read', 'action', 'rule', 'helper', 'skill', 'memory', 'code', 'file', 'write', 'sheet']), id: z.string() })
 /** Which version of what stands beside the chat. */
 export const SheetAt = z.object({ sheet: z.int(), version: z.int() })
-const WHY_NOT = ['closed', 'not_here', 'not_asked', 'not_yet'] as const
+const WHY_NOT = ['closed', 'not_here', 'not_asked', 'not_yet', 'kept_out'] as const
 /** What the inbox shows the caller of it. Null: nothing. */
 const Sees = z.enum(['shown', 'not_yet', 'no_right'])
 /** Whom an answer waits for, or has waited for. */
