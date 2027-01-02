@@ -209,7 +209,7 @@ describe('how threads land their work', () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })
     const first = add(project.slug, 'Fix login')
     await runner.schedule('ws', project.id)
-    expect(getThreadReviewRequest('s1')?.landing).toBe(`a thread pushes its own branch \`${get(project.slug, first.id).branch}\` and opens a pull request from it into \`main\``)
+    expect(getThreadReviewRequest('s1')?.landing).toBe(`a thread pushes its own branch \`${get(project.slug, first.id).branch}\` and opens a pull request from it into \`main\`, whose title and body it keeps up to date`)
 
     // A run without a pull request has no landing, so nothing is said of one.
     const without = add(project.slug, 'Try it')

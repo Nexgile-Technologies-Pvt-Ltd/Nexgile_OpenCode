@@ -330,7 +330,7 @@ describe('auto mode transcript', () => {
     });
 
     it("states how the project's threads land their work, where the caller knows it, and nothing elsewhere", () => {
-      const landing = 'a thread pushes its own branch `nexgile/thread-1/fix` and opens a pull request from it into `main`';
+      const landing = 'a thread pushes its own branch `nexgile/thread-1/fix` and opens a pull request from it into `main`, whose title and body it keeps up to date';
       const input = review({ action: commandAction('git push -u origin nexgile/thread-1/fix'), facts: { ...facts, landing } })!;
 
       expect(input).toContain(`How this project's threads land their work, as the user set it: ${landing}\n`);

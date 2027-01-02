@@ -100,6 +100,15 @@ describe('threadPullRequestRules', () => {
     expect(threadPullRequestRules({ branch: 'nexgile/thread-1/x', base: 'origin/develop', landing: 'pr', requests: 'none' })).not.toContain('git fetch')
   })
 
+  /** After a colleague's wish at the preview the description of the pull request said the half of what it changed (LST-1 with a real model). */
+  it('keeps the title and the body of its pull request true, where it writes them itself', () => {
+    const keeps = (more: object) => threadPullRequestRules({ branch: 'nexgile/thread-1/fix', base: 'origin/main', landing: 'pr', ...more }).includes('gh pr edit <number>')
+    for (const landing of ['pr', 'pr_when_asked', 'push_branch', 'custom'] as const) expect([landing, keeps({ landing })]).toEqual([landing, true])
+    for (const requests of ['gitlab', 'azure_devops', 'bitbucket', 'none'] as const) expect([requests, keeps({ requests })]).toEqual([requests, false])
+    // it is somebody else's there
+    expect(keeps({ onto: 'feature/rounding' })).toBe(false)
+  })
+
   it('words each landing', () => {
     expect(threadPullRequestRules({ ...where, landing: 'pr_when_asked' })).toContain('Open a pull request only when the person asks for one')
     expect(threadPullRequestRules({ ...where, landing: 'push_branch' })).toContain('"Push the branch, no pull request"')
@@ -239,7 +248,7 @@ describe('landingForReviewer', () => {
   const where = { branch: 'nexgile/thread-abcd1234/fix-login', base: 'origin/main' }
 
   it("tells auto mode's reviewer which push and which pull request the person set, and which they did not", () => {
-    expect(landingForReviewer({ ...where, landing: 'pr' })).toBe('a thread pushes its own branch `nexgile/thread-abcd1234/fix-login` and opens a pull request from it into `main`')
+    expect(landingForReviewer({ ...where, landing: 'pr' })).toBe('a thread pushes its own branch `nexgile/thread-abcd1234/fix-login` and opens a pull request from it into `main`, whose title and body it keeps up to date')
     expect(landingForReviewer({ ...where, landing: 'push_branch' })).toBe('a thread pushes its own branch `nexgile/thread-abcd1234/fix-login`, and opens no pull request until the user asks for it')
     expect(landingForReviewer({ ...where, landing: 'pr_when_asked' })).toBe('a thread pushes nothing and opens no pull request until the user asks for it')
     expect(landingForReviewer({ ...where, landing: 'custom', landingPrompt: 'Open draft PRs.\nLabel them wip.' })).toBe("in the user's words, for the thread's own branch `nexgile/thread-abcd1234/fix-login`: Open draft PRs. Label them wip.")

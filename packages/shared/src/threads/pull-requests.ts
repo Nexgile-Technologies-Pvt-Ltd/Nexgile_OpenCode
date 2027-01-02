@@ -132,6 +132,7 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt, o
     WITH_THE_NEWEST(target),
     `- To open one: commit, push with \`git push -u origin ${branch}\`, then run \`gh pr create --base ${target} --head ${branch} --title "${prefix ?? ''}<what it changes>" --body-file -\` with the body on stdin. Run the push as a command of its own, not chained to others with \`&&\` or \`;\`. Push each later commit the same way, naming the remote and the branch (\`git push origin ${branch}\`). End the body, and every comment you post on GitHub, with the line "${THREAD_PR_SIGNATURE}" Give the PR's number and address in your report.`,
     `- ${FILL_THE_TEMPLATE}`,
+    '- Whoever reviews the pull request reads its title and body first, so they say all that it changes. When a later commit changes something that they do not say, write them again before your report: read what stands there (`gh pr view <number> --json title,body`), then `gh pr edit <number> --title "<what it changes>" --body-file -` with the whole body on stdin. Leave what other people and the app wrote in it.',
     `- Never merge a pull request on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the pull request is ready, say so and stop.`,
     '- When the person\'s message tells you to merge it (their Merge it button), merge that pull request with `gh pr merge <number>` and the one of `--merge`, `--squash` and `--rebase` that the repository allows: gh refuses the command without one. If it cannot be merged, say why; do not force it.',
     ...(prefix ? [`- The title of every pull request you open starts with "${prefix}", as your task says.`] : []),
@@ -155,7 +156,7 @@ export function landingForReviewer({ branch, base, landing, landingPrompt, opens
     case 'custom':
       return `in the user's words, for the thread's own branch \`${branch}\`: ${(landingPrompt ?? '').replace(/\s+/g, ' ').trim()}${opensPullRequest ? `; but the user started this run so that it pushes that branch and opens a pull request from it into \`${prBaseBranch(base)}\`` : ''}`
     default:
-      return `a thread pushes its own branch \`${branch}\` and opens a pull request from it into \`${prBaseBranch(base)}\``
+      return `a thread pushes its own branch \`${branch}\` and opens a pull request from it into \`${prBaseBranch(base)}\`, whose title and body it keeps up to date`
   }
 }
 
