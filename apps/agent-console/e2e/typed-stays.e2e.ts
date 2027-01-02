@@ -12,10 +12,10 @@ const OF_ONE_SORT = 8
 /** What an address says of the form that is open. */
 const FORMS = ['kind', 'list', 'new', 'show']
 const ROLES = ['administrator', 'operator', 'builder', 'approver', 'auditor']
-/** The area with every part on, the one with the most forms for connections, and the pages for employees. */
+/** The area with every part on, the one with the most forms for connections, and the pages for employees: in an area that has two agents and the forms in other tests too, because they stay. */
 const WALKS = [
   { area: 'panorama', at: 'areas', first: 'overview', roles: ROLES, least: 20 }, { area: 'keybox', at: 'areas', first: 'overview', roles: ROLES, least: 15 },
-  { area: 'desk-one', at: 'work', first: 'forms', roles: ['employee'], least: 2 },
+  { area: 'desk-three', at: 'work', first: 'forms', roles: ['employee'], least: 2 },
 ]
 const ANSWER = { status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }
 

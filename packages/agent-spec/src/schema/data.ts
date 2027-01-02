@@ -284,11 +284,14 @@ function dataProblems(schema: DataSchema, ctx: Report): void {
   }
 }
 
+/** What only some types of values have: the type of the value does not say it, so each of these can be missing. */
+type OfValues<OfText, OfInteger> = { [Name in keyof OfText | keyof OfInteger]?: (Name extends keyof OfText ? OfText[Name] : never) | (Name extends keyof OfInteger ? OfInteger[Name] : never) }
+
 /** The shape of one value, with more fields beside its own (a field of a business object says its column too). `ofValues`: for a text and for a whole number. */
 export function dataSchemaWith<Extra extends z.ZodRawShape, OfText extends z.ZodRawShape = {}, OfInteger extends z.ZodRawShape = {}>(
   extra: Extra,
   ofValues?: { string: OfText; integer: OfInteger },
-): z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>> & Partial<z.infer<z.ZodObject<OfText>> | z.infer<z.ZodObject<OfInteger>>>> {
+): z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>> & OfValues<z.infer<z.ZodObject<OfText>>, z.infer<z.ZodObject<OfInteger>>>> {
   const kinds = [{ ...textData, ...extra, ...ofValues?.string }, { ...integerData, ...extra, ...ofValues?.integer }, ...[booleanData, listData, objectData].map((shape) => ({ ...shape, ...extra }))].map((shape) => z.strictObject(shape))
   return z
     .discriminatedUnion('type', kinds as unknown as readonly [z.ZodObject<{ type: z.ZodLiteral<DataSchema['type']> }>], {
@@ -298,7 +301,7 @@ export function dataSchemaWith<Extra extends z.ZodRawShape, OfText extends z.Zod
         return wrongType(type)
       },
     })
-    .superRefine((value, ctx) => dataProblems(value as unknown as DataSchema, ctx)) as unknown as z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>> & Partial<z.infer<z.ZodObject<OfText>> | z.infer<z.ZodObject<OfInteger>>>>
+    .superRefine((value, ctx) => dataProblems(value as unknown as DataSchema, ctx)) as unknown as z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>> & OfValues<z.infer<z.ZodObject<OfText>>, z.infer<z.ZodObject<OfInteger>>>>
 }
 
 /** The shape of one value. */

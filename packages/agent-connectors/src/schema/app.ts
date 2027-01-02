@@ -441,6 +441,17 @@ export const StartDescriptionSchema = z
     choices: ChosenSchema.optional(),
     only: z.record(FieldNameSchema, FieldNameSchema).describe('A field of the input, and the field of the output that has to be the same when it is given.').optional(),
     event: EventSchema.describe('The system tells us by itself.').optional(),
+    circle: z
+      .strictObject({
+        of: z
+          .array(z.record(FieldNameSchema, FieldNameSchema).refine((thing) => Object.keys(thing).length > 0, 'Name a field.'))
+          .min(1)
+          .max(4)
+          .describe('What an entry is about, such as the ticket: what the actions call it, and the field of the output that has it. An entry can be about several, such as a message and the one that it answers.'),
+        by: z.array(IdSchema).min(1).describe('Only these actions can bring about such an entry. Without it, each one that changes something and names the thing.').optional(),
+      })
+      .describe('How the Runtime sees that a workflow answers its own work, or another program that answers it, again and again.')
+      .optional(),
     ask: z
       .strictObject({
         every: DurationSchema,
@@ -478,6 +489,9 @@ export const StartDescriptionSchema = z
     const inId = [...start.ask.id.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
     for (const name of [start.ask.time, ...inId, ...Object.values(start.only ?? {})]) if (!Object.hasOwn(names, name)) ctx.addIssue({ code: 'custom', path: ['output'], message: `The output has no field "${name}".` })
     for (const name of new Set([start.ask.time, ...inId])) if (Object.hasOwn(names, name) && !required.includes(name)) ctx.addIssue({ code: 'custom', path: ['output', 'required'], message: `"${name}" says what is new, so it has to be there each time.` })
+    start.circle?.of.forEach((thing, index) => {
+      for (const [name, field] of Object.entries(thing)) if (!Object.hasOwn(names, field)) ctx.addIssue({ code: 'custom', path: ['circle', 'of', index, name], message: `The output has no field "${field}".` })
+    })
     if (inId.length === 0) ctx.addIssue({ code: 'custom', path: ['ask', 'id'], message: 'Without a field, all entries would be the same one.' })
     const time = Object.hasOwn(names, start.ask.time) ? names[start.ask.time]! : null
     if (time && !(time.type === 'string' && time.format === 'date-time')) ctx.addIssue({ code: 'custom', path: ['ask', 'time'], message: `"${start.ask.time}" has to be a text with "format: date-time".` })
@@ -809,6 +823,11 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   }
   const startIsRight = (path: Array<string | number>, start: StartDescription) => {
     rights(path, start.right)
+    for (const [index, id] of (start.circle?.by ?? []).entries()) if (!Object.hasOwn(app.actions, id) || !app.actions[id]!.changes) say([...path, 'circle', 'by', index], `There is no action "${id}" that changes something.`)
+    start.circle?.of.forEach((thing, index) => {
+      const named = Object.entries(app.actions).some(([id, action]) => action.changes && (start.circle!.by?.includes(id) ?? true) && Object.keys(thing).every((name) => Object.hasOwn(action.input.properties, name) || Object.hasOwn(entryOf(action.output), name)))
+      if (!named) say([...path, 'circle', 'of', index], `No action names ${Object.keys(thing).map((name) => `"${name}"`).join(' and ')}, so nobody could ever see a circle with it.`)
+    })
     rightsWith(path, start)
     choicesAreThere(path, start)
     requests(path, [start.ask, start.fields])

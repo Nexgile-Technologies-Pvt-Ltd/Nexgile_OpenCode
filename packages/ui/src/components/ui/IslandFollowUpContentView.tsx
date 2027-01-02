@@ -172,6 +172,7 @@ export function IslandFollowUpContentView({
             value={text}
             readOnly={isViewMode}
             tabIndex={isViewMode ? -1 : 0}
+            enterKeyHint={sendMessageKey === 'enter' ? 'send' : 'enter'}
             onChange={(event) => {
               if (isViewMode) return
               changeText(event.target.value)

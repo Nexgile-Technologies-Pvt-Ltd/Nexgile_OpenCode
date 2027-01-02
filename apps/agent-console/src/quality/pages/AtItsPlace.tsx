@@ -3,7 +3,8 @@ import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
-import { hiddenText, isLowResult, type JudgedRun, type Judgement, problemText, resultText, worstFirst } from '../words.ts'
+import { isLowResult, problemText, resultText, worstFirst } from '../results.ts'
+import { hiddenText, type JudgedRun, type Judgement } from '../words.ts'
 import { ToPlace } from './ToPlace.tsx'
 
 /** `Used what it found: 5 of 5`. Whoever hears the page hears the same words, and what is low has its reason below it. */

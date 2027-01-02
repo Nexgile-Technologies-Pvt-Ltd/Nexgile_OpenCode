@@ -84,7 +84,7 @@ export type MapMatchStep = z.infer<typeof MapMatchStep>
  * database or of its limits. `no_right`: its person may not ask any more. `no_entry`: the text that was to be matched is not there any more. `lost`: it ended its program again and again.
  */
 export const MAP_MATCH_REASONS = [
-  'no_object', 'no_field', 'closed_field', 'no_source', 'some_rows', 'no_table', 'no_column', 'hidden_column', 'no_key', 'too_many', 'too_many_anew', 'no_room', 'portions', 'day', 'moves', 'not_asked', 'away', 'too_long', 'broken',
+  'not_complete', 'no_object', 'no_field', 'closed_field', 'no_source', 'some_rows', 'no_table', 'no_column', 'hidden_column', 'no_key', 'too_many', 'too_many_anew', 'no_room', 'portions', 'day', 'moves', 'not_asked', 'away', 'too_long', 'broken',
   'no_right', 'no_entry', 'stopped', 'lost',
 ] as const
 export type MapMatchReason = (typeof MAP_MATCH_REASONS)[number]
@@ -237,6 +237,8 @@ export type MapMatchAnswered = z.infer<typeof MapMatchAnswered>
 
 /** What stands in a question to the source: a longer one is no key. */
 const KeyIn = z.array(z.string().max(1_000)).min(1).max(10)
+/** Pairs that a page has. */
+const PairsIn = z.array(z.strictObject({ from: KeyIn, to: KeyIn })).max(L.has).default([])
 
 const MATCH = '/api/v1/orgs/:orgId/company-map/matches/:entryId' as const
 const ofMatch = z.strictObject({ orgId: Id, entryId: z.string().min(1).max(64) })
@@ -254,12 +256,15 @@ export const MAP_MATCH_ROUTES = {
   'companyMap.match.look': defineRoute({
     ...people, id: 'companyMap.match.look', method: 'POST', path: `${MATCH}/look`,
     /** `has`: pairs that the page has already. `later`: also those that somebody put off, and these first. */
-    body: z.strictObject({ has: z.array(z.strictObject({ from: KeyIn, to: KeyIn })).max(L.has).default([]), later: z.boolean().default(false) }), response: MapMatchLook,
+    body: z.strictObject({ has: PairsIn, later: z.boolean().default(false) }), response: MapMatchLook,
   }),
   'companyMap.match.answer': defineRoute({
     ...people, id: 'companyMap.match.answer', method: 'POST', path: `${MATCH}/answers`,
-    /** `instead`: the answer that this person has seen beside the pair and replaces. Without it nobody overwrites what somebody else said. */
-    body: z.strictObject({ from: KeyIn, to: KeyIn, answer: z.enum(['same', 'other', 'later']), instead: Id.nullable().default(null) }), response: MapMatchAnswered,
+    /**
+     * `instead`: the answer that this person has seen beside the pair and replaces. Without it nobody overwrites what somebody else said. `waits`: pairs that this person has before them, or
+     * has decided and not sent yet. They can still be decided when the program learns from this answer and would take them for two things.
+     */
+    body: z.strictObject({ from: KeyIn, to: KeyIn, answer: z.enum(['same', 'other', 'later']), instead: Id.nullable().default(null), waits: PairsIn }), response: MapMatchAnswered,
   }),
   'companyMap.match.answers': defineRoute({
     ...people, id: 'companyMap.match.answers', method: 'GET', path: `${MATCH}/answers`,

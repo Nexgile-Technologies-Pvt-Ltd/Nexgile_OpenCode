@@ -6,6 +6,7 @@
 import { PLACE_LIMITS, type FeaturePlaces, type Place, type PlaceFeature, type PlaceOldFeature, type PlaceRefusal, type Places, type PlaceState } from '@nexgile/platform-client'
 import { NOT_YET, usedIn, type PLACE_DAY, type PlaceCell } from '@nexgile/spec-model/places'
 import { codeOf, detailsOf, invalidFields, reasonOf } from '../../shell/errors'
+import { someOf } from '../some-of'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 // ---- words ----
@@ -298,13 +299,13 @@ const REFUSAL_KEYS = {
   places_step_answered: 'specs.places.step.answered',
 } as const satisfies Record<PlaceRefusal, string>
 
-/** `names`: the names of the request, for the one the project has already. */
-export function placesProblem(error: unknown, names: readonly string[] = []): PlaceProblem {
+/** `asked`: the names of the request, for those that the project has already. */
+export function placesProblem(error: unknown, asked?: { names: readonly string[]; t: Translate }): PlaceProblem {
   const reason = reasonOf(error)
   if (reason && Object.hasOwn(REFUSAL_KEYS, reason)) {
     const at = (detailsOf(error) as { at?: unknown } | null)?.at
-    const taken = Array.isArray(at) ? at.flatMap((n) => (typeof n === 'number' && names[n] !== undefined ? [names[n]!] : [])) : []
-    return { key: REFUSAL_KEYS[reason as PlaceRefusal], stale: true, ...(reason === 'place_exists' ? { values: { names: taken.slice(0, 5).join(', ') } } : {}) }
+    const taken = Array.isArray(at) && asked ? at.flatMap((n) => (typeof n === 'number' && asked.names[n] !== undefined ? [asked.names[n]!] : [])) : []
+    return { key: REFUSAL_KEYS[reason as PlaceRefusal], stale: true, ...(reason === 'place_exists' ? { values: { names: asked ? someOf(taken, asked.t) : '' } } : {}) }
   }
   const code = codeOf(error)
   if (code === 'limit_reached') return { key: 'specs.places.add.tooMany', values: { count: 0, formatted: '0' }, stale: true }

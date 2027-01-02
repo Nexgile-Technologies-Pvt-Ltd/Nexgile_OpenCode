@@ -69,7 +69,8 @@ test('one question over three systems: what each of them was asked, and how the 
     await says(page, 'How many orders do we have from customers with an open claim, by region?', 'Most of these orders come from the North')
     await expect(card(page).locator('[data-bar]').or(card(page).locator('tbody tr')).first()).toBeVisible()
     await card(page).locator('[data-how-asked] > summary').click()
-    await expect(sources(page).locator('[data-source]')).toHaveCount(4)
+    // the CRM is asked twice: a match of the map finds the accounts of clients without a number, and an account can have got another number since
+    await expect(sources(page).locator('[data-source]')).toHaveCount(5)
     for (const name of ['CRM', 'ERP', 'Support']) await expect(sources(page)).toContainText(name)
     const here = sources(page).locator('[data-source="here"]')
     await expect(here).toContainText(en('studio.try.table.how.sources.together'))
@@ -101,7 +102,7 @@ test('one question over three systems: what each of them was asked, and how the 
     await page.reload()
     await expect(lastAnswer(page)).toContainText('Most of these orders come from the North')
     await card(page).locator('[data-how-asked] > summary').click()
-    await expect(sources(page).locator('[data-source]')).toHaveCount(4)
+    await expect(sources(page).locator('[data-source]')).toHaveCount(5)
 
     // a number that is made of several systems is worked out from a question to each of them
     await says(page, "Ask exactly: SELECT region, turnover, claims_per_1000_orders FROM customer WHERE during('2026') GROUP BY region", 'This is what the systems say')

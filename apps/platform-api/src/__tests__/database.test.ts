@@ -258,6 +258,8 @@ describe('fakes and startup errors', () => {
   test('a missing migration names the files and the command', () => {
     expect(new MigrationsMissingError(['0002_next.sql']).message).toBe('The database is missing 1 migration of this release (0002_next.sql): run bun run db:migrate')
     expect(new MigrationsMissingError(['0002_a.sql', '0003_b.sql']).message).toBe('The database is missing 2 migrations of this release (0002_a.sql, 0003_b.sql): run bun run db:migrate')
+    const all = Array.from({ length: 851 }, (_, at) => `${String(at + 1).padStart(4, '0')}_x.sql`)
+    expect(new MigrationsMissingError(all).message).toBe('The database is missing 851 migrations of this release (0001_x.sql, 0002_x.sql … 0851_x.sql): run bun run db:migrate')
   })
 })
 

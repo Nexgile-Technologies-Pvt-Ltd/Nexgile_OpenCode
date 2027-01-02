@@ -8,6 +8,7 @@ import type { ColumnSort } from '../from-sql/plain.ts'
 import type { AskedEngine } from '../from-sql/describe.ts'
 import { dayOfOldCalendar, type DayRead } from './clock.ts'
 import { APP_SQL } from './duckdb.ts'
+import { bigqueryDay, databricksDay, type DayOfWritten, mysqlDay, oracleDay, postgresDay, redshiftDay, snowflakeDay, sqlserverDay } from './written-day.ts'
 
 /** By which clock a column writes its times. `instant`: it knows its zone. `local`: it has the time of a wall clock. `day`: it holds days alone. */
 export type TimeSort = 'instant' | 'local' | 'day'
@@ -23,6 +24,11 @@ export interface QuestionSql {
   text(name: string, sort: ColumnSort): string
   /** Whether something stands in a column. A text without a letter is nothing. */
   hasValue(name: string, sort: ColumnSort): string
+  /**
+   * Whether a column of this sort can hold what is not empty and still no value, such as the number `NaN` or the day "0000-00-00". `hasValue` says no to it. It takes a whole sum with it, some functions
+   * end the question, and it stands where an order has the empty ones, or at both ends. Without this, no column of the system holds such a thing.
+   */
+  holdsNone?(sort: ColumnSort): 'beside the empty' | 'at both ends' | null
   /**
    * Whether a column holds this text: what the database takes as equal, as long as the letters are the same ones. With an accent or without, it
    * is another word. Capital letters are left to the database, so that this gives the rows that the reports of the company count.
@@ -63,8 +69,10 @@ export interface QuestionSql {
   timeSort(sort: ColumnSort): TimeSort
   /** `infinity`, days after the year 9999 and days before the year 1 can stand in its columns. They count as the last day and the first one there is, and nobody can subtract or write them. */
   isEndless?: true
-  /** A day of its columns can be "0000-00-00", which is none: `hasValue` says no to it. Only a question over the rows sees it, for it comes before every other day and some functions take it for one. */
-  hasZeroDays?: true
+  /** The day of a column that keeps it in digits, such as 20270331. No value where they are no day of the calendar. */
+  writtenDay: DayOfWritten
+  /** A text in such a column is neither smaller nor larger than another one. */
+  hasNoOrder?(type: string): boolean
   /** `2027-03-31` as a day. */
   fixedDay(day: string): string
   /** `2027-03-31 22:00:00` as a time that is compared with this column. Of an `instant` it is the time in UTC. */
@@ -129,12 +137,22 @@ const beginsWith = (text: string, special = /[!%_]/g): string => `${text.replace
 /** In some languages two letters are one, and then "c%" leaves out what begins with "ch". Behind a digit or a sign it is the same everywhere, and so end the numbers of a company. */
 const endsAlike = (text: string): boolean => isPlain(text, 320) && !/[a-z]$/i.test(text)
 
+/** A number that is one: `NaN` is larger than every other one, or fits no comparison, and both ends are endless. */
+const within = (name: string, low: string, high: string): string => `(${name} > ${low} and ${name} < ${high})`
+
 const postgres: QuestionSql = {
   quoted: (name) => `"${name.replaceAll('"', '""')}"`,
   place: (at) => `$${at}`,
   text: (name, { type }) => (/^(?:text|character varying)/.test(type) ? name : `${name}::text`),
-  hasValue: (name, { kind }) => (kind === 'text' ? `btrim(${name}::text) <> ''` : `${name} is not null`),
-  same: (name, sort, text) => `${postgres.text(name, sort)} = ${text()}`,
+  hasValue: (name, sort) => {
+    if (sort.kind === 'text') return `btrim(${name}::text) <> ''`
+    if (!postgres.holdsNone!(sort)) return `${name} is not null`
+    // a number with a fixed length can be NaN and not endless. Before version 14 no exact number was endless, so the word for it ends a question there, and no number has so many digits
+    return sort.type.startsWith('numeric(') ? `${name} <> 'NaN'` : sort.type.startsWith('numeric') ? within(name, '-1e131071', '1e131071') : within(name, "'-Infinity'", "'Infinity'")
+  },
+  holdsNone: ({ type }) => (type.startsWith('numeric(') ? 'beside the empty' : /^(?:real|double precision|numeric)/.test(type) ? 'at both ends' : null),
+  // whoever gave a column this type said that capitals do not count in it, and each report of the company counts it so
+  same: (name, sort, text) => (CITEXT.test(sort.type) ? `lower(${postgres.text(name, sort)}) = lower(${text()})` : `${postgres.text(name, sort)} = ${text()}`),
   ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : kind === 'uuid' ? uuidIn(text, 'uuid') : /^character\(/.test(type) ? `${place()}::text::bpchar` : CITEXT.test(type) ? `${place()}::text::${type}` : null),
   // a question looks for nothing outside of the schemas that it names, and the equal sign of this type lives in the schema of the type
   isOne: (name, { type }, values) => {
@@ -159,6 +177,7 @@ const postgres: QuestionSql = {
   divided: (left, right) => `(${left})::numeric / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /with time zone|^timestamptz/.test(type) ? 'instant' : 'local'),
+  writtenDay: (name, sort, written) => postgresDay(postgres.text)(name, sort, written),
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (postgres.timeSort(sort) === 'instant' ? `timestamptz '${time}+00'` : `timestamp '${time}'`),
   inUtc: (name) => `(${name} at time zone 'UTC')`,
@@ -193,7 +212,8 @@ const mysql: QuestionSql = {
   place: () => '?',
   text: (name, { kind }) => (kind === 'text' ? name : `cast(${name} as char)`),
   hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : kind === 'date' || kind === 'moment' ? `${name} >= date '0001-01-01'` : `${name} is not null`),
-  hasZeroDays: true,
+  // a day that is none is written "0000-00-00"
+  holdsNone: ({ kind }) => (kind === 'date' || kind === 'moment' ? 'beside the empty' : null),
   // the first part finds it with an index, and the others look at the letters
   same: (name, sort, text) => `(${sort.signs ? '' : `${mysql.text(name, sort)} = ${text()} and `}${sameInMysql(mysql.text(name, sort), text)})`,
   // Only MariaDB has a type for ids. Where a number is shown with zeros in front, MySQL would put the number in the place of the column, and then no text with zeros is the same any more
@@ -220,6 +240,7 @@ const mysql: QuestionSql = {
   divided: (left, right) => `cast(${left} as decimal(65, 20)) / nullif(${right}, 0)`,
   yes: (name) => `${name} <> 0`,
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp/i.test(type) ? 'instant' : 'local'),
+  writtenDay: mysqlDay,
   fixedDay: (day) => `date '${day}'`,
   // the session has the clock of UTC
   fixedTime: (time) => `timestamp '${time}'`,
@@ -268,6 +289,8 @@ const sqlserver: QuestionSql = {
   divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
   yes: (name) => `${name} = 1`,
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^datetimeoffset/i.test(type) ? 'instant' : 'local'),
+  writtenDay: (name, sort, written) => sqlserverDay(sqlserver.text)(name, sort, written),
+  hasNoOrder: isLongText,
   fixedDay: (day) => `cast('${day}' as date)`,
   fixedTime: (time, sort) => (sqlserver.timeSort(sort) === 'instant' ? `cast('${time.replace(' ', 'T')}+00:00' as datetimeoffset(0))` : `cast('${time.replace(' ', 'T')}' as datetime2(0))`),
   inUtc: (name) => `cast(switchoffset(${name}, 0) as datetime2)`,
@@ -291,7 +314,8 @@ const oracle: QuestionSql = {
   place: (at) => `:${at}`,
   // a CHAR is as long as its column says, whatever stands in it
   text: (name, { type }) => (/^N?CHAR\b/i.test(type) ? `rtrim(${name})` : isClob(type) ? `dbms_lob.substr(${name}, 1000, 1)` : /^N?VARCHAR/i.test(type) ? name : `to_char(${name})`),
-  hasValue: (name, sort) => (sort.kind === 'text' ? `trim(${oracle.text(name, sort)}) is not null` : `${name} is not null`),
+  hasValue: (name, sort) => (sort.kind === 'text' ? `trim(${oracle.text(name, sort)}) is not null` : oracle.holdsNone!(sort) ? within(name, '-binary_double_infinity', 'binary_double_infinity') : `${name} is not null`),
+  holdsNone: ({ type }) => (/^BINARY_/i.test(type) ? 'at both ends' : null),
   same: (name, sort, text) => `${oracle.text(name, sort)} = ${text()}`,
   // two of the type CHAR are the same without the blanks at their ends, however long each is
   ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : /^N?CHAR\b/i.test(type) && isPlain(text, 1000) ? `cast(${place()} as ${/^N/i.test(type) ? 'nchar(1000)' : 'char(2000)'})` : null),
@@ -306,6 +330,8 @@ const oracle: QuestionSql = {
   yes: (name, { type }) => (/^BOOLEAN/i.test(type) ? name : `${name} <> 0`),
   // `DATE` has a time there
   timeSort: ({ type }) => (/ZONE/i.test(type) ? 'instant' : 'local'),
+  writtenDay: (name, sort, written) => oracleDay(oracle.text)(name, sort, written),
+  hasNoOrder: isClob,
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (oracle.timeSort(sort) === 'instant' ? `timestamp '${time} +00:00'` : /^DATE/i.test(sort.type) ? `to_date('${time}', 'YYYY-MM-DD HH24:MI:SS')` : `timestamp '${time}'`),
   inUtc: (name) => `sys_extract_utc(${name})`,
@@ -325,7 +351,8 @@ const snowflake: QuestionSql = {
   quoted: (name) => `"${name.replaceAll('"', '""')}"`,
   place: () => '?',
   text: (name, { kind }) => (kind === 'text' ? name : kind === 'json' ? `to_json(${name})` : `to_varchar(${name})`),
-  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
+  hasValue: (name, sort) => (sort.kind === 'text' ? `trim(${name}) <> ''` : snowflake.holdsNone!(sort) ? within(name, "cast('-inf' as float)", "cast('inf' as float)") : `${name} is not null`),
+  holdsNone: ({ type }) => (/^float/i.test(type) ? 'at both ends' : null),
   same: (name, sort, text) => `${snowflake.text(name, sort)} = ${text()}`,
   // a column can have an order of letters of its own, and two different ones cannot be compared
   sameColumns: (left, right) => `collate(${left}, '') = collate(${right}, '')`,
@@ -338,6 +365,7 @@ const snowflake: QuestionSql = {
   divided: (left, right) => `cast(${left} as number(38, 12)) / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp_l?tz/i.test(type) ? 'instant' : 'local'),
+  writtenDay: snowflakeDay,
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (snowflake.timeSort(sort) === 'instant' ? `cast('${time} +00:00' as timestamp_tz)` : `cast('${time}' as timestamp_ntz)`),
   inUtc: (name) => `cast(convert_timezone('UTC', ${name}) as timestamp_ntz)`,
@@ -356,7 +384,8 @@ const databricks: QuestionSql = {
   place: (at) => `:p${at}`,
   // a CHAR is as long as its column says, whatever stands in it
   text: (name, { kind, type }) => (/^char\b/i.test(type) ? `rtrim(${name})` : kind === 'text' ? name : kind === 'json' ? `to_json(${name})` : `cast(${name} as string)`),
-  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
+  hasValue: (name, sort) => (sort.kind === 'text' ? `trim(${name}) <> ''` : databricks.holdsNone!(sort) ? within(name, "cast('-Infinity' as double)", "cast('Infinity' as double)") : `${name} is not null`),
+  holdsNone: ({ type }) => (/^(?:float|double)/i.test(type) ? 'at both ends' : null),
   same: (name, sort, text) => `${databricks.text(name, sort)} = ${text()}`,
   // a column can have an order of letters of its own, and two different ones cannot be compared
   sameColumns: (left, right) => `collate(${left}, 'UTF8_BINARY') = collate(${right}, 'UTF8_BINARY')`,
@@ -370,6 +399,7 @@ const databricks: QuestionSql = {
   divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp(?!_ntz)/i.test(type) ? 'instant' : 'local'),
+  writtenDay: (name, sort, written) => databricksDay(databricks.text)(name, sort, written),
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (databricks.timeSort(sort) === 'instant' ? `cast('${time}Z' as timestamp)` : `cast('${time}' as timestamp_ntz)`),
   inUtc: (name) => `convert_timezone('UTC', ${name})`,
@@ -388,7 +418,8 @@ const bigquery: QuestionSql = {
   quoted: (name) => `\`${name.replace(/[\\`]/g, '\\$&')}\``,
   place: (at) => `@p${at}`,
   text: (name, { kind }) => (kind === 'text' ? name : kind === 'json' ? `to_json_string(${name})` : `cast(${name} as string)`),
-  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
+  hasValue: (name, sort) => (sort.kind === 'text' ? `trim(${name}) <> ''` : bigquery.holdsNone!(sort) ? within(name, "cast('-inf' as float64)", "cast('inf' as float64)") : `${name} is not null`),
+  holdsNone: ({ type }) => (/^FLOAT/i.test(type) ? 'at both ends' : null),
   same: (name, sort, text) => `${bigquery.text(name, sort)} = ${text()}`,
   // a column can have an order of letters of its own, and two different ones cannot be compared
   sameColumns: (left, right) => `collate(${left}, '') = collate(${right}, '')`,
@@ -402,6 +433,7 @@ const bigquery: QuestionSql = {
   divided: (left, right) => `cast(${left} as bignumeric) / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^TIMESTAMP/i.test(type) ? 'instant' : 'local'),
+  writtenDay: bigqueryDay,
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (bigquery.timeSort(sort) === 'instant' ? `timestamp '${time}+00:00'` : `datetime '${time}'`),
   inUtc: (name) => `datetime(${name}, 'UTC')`,
@@ -421,7 +453,8 @@ const redshift: QuestionSql = {
   // it makes no text of a yes or no by itself, and one of a JSON that is not there says "null"
   text: (name, { kind, type }) =>
     /^character(?! varying)/i.test(type) ? `rtrim(${name})` : kind === 'text' ? name : kind === 'json' ? `case when ${name} is not null then json_serialize(${name}) end` : kind === 'boolean' ? `case when ${name} then 'true' when not ${name} then 'false' end` : `cast(${name} as varchar)`,
-  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
+  hasValue: (name, sort) => (sort.kind === 'text' ? `trim(${name}) <> ''` : redshift.holdsNone!(sort) ? within(name, "cast('-Infinity' as double precision)", "cast('Infinity' as double precision)") : `${name} is not null`),
+  holdsNone: ({ type }) => (/^(?:real|double)/i.test(type) ? 'at both ends' : null),
   same: (name, sort, text) => `${redshift.text(name, sort)} = ${text()}`,
   // a column can be one whose capitals do not count, and two different ones cannot be compared
   sameColumns: (left, right) => `collate(${left}, 'cs') = collate(${right}, 'cs')`,
@@ -435,6 +468,7 @@ const redshift: QuestionSql = {
   divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /with time zone|^timestamptz/i.test(type) ? 'instant' : 'local'),
+  writtenDay: (name, sort, written) => redshiftDay(redshift.text)(name, sort, written),
   fixedDay: (day) => `cast('${day}' as date)`,
   fixedTime: (time, sort) => (redshift.timeSort(sort) === 'instant' ? `cast('${time}+00' as timestamptz)` : `cast('${time}' as timestamp)`),
   inUtc: (name) => `(${name} at time zone 'UTC')`,
@@ -449,3 +483,10 @@ const redshift: QuestionSql = {
 }
 
 export const QUESTION_SQL: Readonly<Record<AskedEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift, ...APP_SQL }
+
+const { isOne: _, ...withoutOwnSign } = postgres
+/**
+ * For a program that reads each statement before it sends it, and lets nothing through that can have a function of the company behind it, as an equal sign of a schema can. A value without a type takes
+ * the one of the column beside it, so PostgreSQL finds the sign of such a type by itself where its schema is in the path of the account. Where it is not, both are compared as texts.
+ */
+export const CHECKED_SQL: typeof QUESTION_SQL = { ...QUESTION_SQL, postgresql: { ...withoutOwnSign, ownType: (sort, text, place) => (CITEXT.test(sort.type) ? place() : postgres.ownType!(sort, text, place)) } }

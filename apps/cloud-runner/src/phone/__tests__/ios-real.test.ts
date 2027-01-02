@@ -5,8 +5,10 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { macPhones } from '../ios/index.ts'
+import { NOT_YET } from '../ios/simulators.ts'
 import type { WorkspacePhones } from '../phones.ts'
 import { PhoneTool } from '../tool.ts'
+import { until } from './support.ts'
 
 const ran = (file: string, args: string[]) => spawnSync(file, args, { encoding: 'utf8', timeout: 300_000 })
 const hasXcode = process.platform === 'darwin' && ran('/usr/bin/xcrun', ['--sdk', 'iphonesimulator', '--show-sdk-path']).status === 0
@@ -32,6 +34,8 @@ describe.skipIf(!hasXcode)('with Apple\'s own simulator', () => {
   test('it starts, and an agent installs the app, writes a note and reads it', async () => {
     phones = await macPhones({ folder: join(folder, 'phones'), homeDir: folder })
     phones.setOffer(true, false)
+    // the computer was just started, and its Xcode has never answered anybody
+    await until(() => phones!.state().reason !== NOT_YET, 400_000)
     const state = phones.state()
     console.log(`[iphone] ${JSON.stringify(state)}`)
     // a Mac on which nobody is signed in, or gave the consents, says so
@@ -60,5 +64,5 @@ describe.skipIf(!hasXcode)('with Apple\'s own simulator', () => {
     expect(picture?.data.length).toBeGreaterThan(5_000)
     if (process.env.NEXGILE_TEST_PICTURES) writeFileSync(join(process.env.NEXGILE_TEST_PICTURES, 'iphone.jpg'), Buffer.from(picture!.data, 'base64'))
     await run('stop')
-  }, 900_000)
+  }, 1_300_000)
 })

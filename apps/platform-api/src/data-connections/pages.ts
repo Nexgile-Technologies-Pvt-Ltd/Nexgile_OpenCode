@@ -10,7 +10,8 @@ import { nextCronTime } from '@nexgile/shared/automations/cron-next'
 import { isOpenOrg } from '../authz/halted.ts'
 import { textArray } from '../modules/directory/store.ts'
 import { isUseOpen, type OpenSources } from '../company-map/access.ts'
-import { type Asker, isOpenFor, like } from './store.ts'
+import { type Asker, isOpenFor } from './store.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 const json = (value: unknown): string => JSON.stringify(value)
 
@@ -84,11 +85,10 @@ export async function pageById(tx: OrgTx, id: string, asker: PageAsker, { lock =
 }
 
 export async function pageOfPages(tx: OrgTx, { asker, query, connectionId, isOfDatabase = false, before, limit }: { asker: PageAsker; query?: string; connectionId?: string; isOfDatabase?: boolean; before?: string; limit: number }): Promise<PageEntryRow[]> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('data.pages')<PageEntryRow>`
     select ${entryColumns(tx, asker.userId)} from ${FROM(tx)}
     where p.org_id = ${tx.orgId} and ${isPageOpen(tx, asker)} and (${connectionId ?? null}::uuid is null or p.connection_id = ${connectionId ?? null}::uuid or ${connectionId ?? null}::uuid = any(p.source_ids)) and (${!isOfDatabase} or p.connection_id is not null)
-      and (p.title || ' ' || coalesce(c.name, (select string_agg(o.name, ' ') from data_connections o where o.org_id = p.org_id and o.id = any(p.source_ids)), '')) ilike all (${textArray(words)}::text[])
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', p.title, coalesce(c.name, (select string_agg(o.name, ' ') from data_connections o where o.org_id = p.org_id and o.id = any(p.source_ids))))`, query)}
       and (${before ?? null}::uuid is null or p.id < ${before ?? null}::uuid) order by p.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))
 }

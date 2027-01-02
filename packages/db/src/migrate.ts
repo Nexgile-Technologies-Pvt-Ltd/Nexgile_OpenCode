@@ -21,10 +21,12 @@ import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Db } from './db.ts'
+import { addressProblem } from './addresses.ts'
 import { DEV_APP_PASSWORD, DEV_APP_ROLE } from './connect.ts'
 import { isConnectionError, sqlState } from './errors.ts'
 import { namesOf, untilThrough, watchWaiting } from './in-the-way.ts'
 import { tellToLetGo } from './let-go.ts'
+import { OWN_SETTINGS } from './pool.ts'
 import { databaseName, isPostgresUrl, withCredentials } from './url.ts'
 import { ensureVectorIndexes, readVectorSupport, vectorAdvice, type VectorSupport } from './vector.ts'
 import { checkExpandContract, isNoTransaction, noTransactionProblems, parseProductionReleases, readBaseFiles, splitStatements } from './migration-rules.ts'
@@ -233,6 +235,9 @@ function describe(err: unknown): string {
   return state ? `${message} (SQLSTATE ${state})` : message
 }
 
+/** The same for what ends a run: a wrong address is told with its machine and what to do. */
+const describeAt = async (err: unknown, url: string): Promise<string> => (await addressProblem(err, 'DATABASE_URL', url))?.message ?? describe(err)
+
 /** Create the database of `url` when it does not exist (development and test only). */
 export async function ensureDatabase(url: string): Promise<boolean> {
   const name = databaseName(url)
@@ -283,12 +288,12 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
       const database = databaseName(options.url) ?? ''
       if (await ensureDatabase(options.url)) report({ level: 'info', event: 'database_created', msg: `created database ${database}`, database })
     } catch (err) {
-      fail(describe(err))
+      fail(await describeAt(err, options.url))
       return { code: 1, applied }
     }
   }
 
-  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10 })
+  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10, connection: OWN_SETTINGS })
   let conn: Awaited<ReturnType<SQL['reserve']>> | null = null
   try {
     conn = await sql.reserve()
@@ -350,7 +355,7 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
     else await makeVectorIndexes(conn, report)
     return { code: 0, applied }
   } catch (err) {
-    fail(describe(err))
+    fail(await describeAt(err, options.url))
     return { code: 1, applied }
   } finally {
     if (conn) {
@@ -489,7 +494,7 @@ export async function migrationStatus(options: RunOptions): Promise<StatusResult
     print(`error: ${(err as Error).message}`)
     return { code: 2, applied: [], pending: [] }
   }
-  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10 })
+  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10, connection: OWN_SETTINGS })
   try {
     const exists = (await sql`select to_regclass('public.schema_migrations') as t`)[0]?.t
     const rows = exists ? ((await sql`select id, name, sha256 from schema_migrations order by id`) as AppliedMigration[]) : []
@@ -500,7 +505,7 @@ export async function migrationStatus(options: RunOptions): Promise<StatusResult
     if (rows.length === 0 && plan.pending.length === 0) print('no migrations')
     return { code: plan.changed.length > 0 ? 2 : 0, applied: rows, pending: plan.pending }
   } catch (err) {
-    print(`error: ${describe(err)}`)
+    print(`error: ${await describeAt(err, options.url)}`)
     return { code: 1, applied: [], pending: [] }
   } finally {
     await sql.close().catch(() => {})
@@ -704,7 +709,7 @@ export async function verifyMigrations(options: VerifyOptions): Promise<{ code: 
     // nosemgrep: sql-built-from-strings
     await admin.unsafe(`create database "${scratch}"`)
   } catch (err) {
-    print(`error: ${describe(err)}`)
+    print(`error: ${await describeAt(err, options.url)}`)
     await admin.close().catch(() => {})
     return { code: 1, problems: [describe(err)] }
   }

@@ -37,7 +37,8 @@ const Standing = z.enum(['open', 'answered', 'not_needed', 'taken_back', 'over',
 const WHERE = {
   standing: Standing,
   language: z.enum(MAIL_LANGUAGES),
-  area: z.object({ name: z.string(), timeZone: z.string() }),
+  /** `isForTests`: it is there for tests, and the page says so. */
+  area: z.object({ name: z.string(), timeZone: z.string(), isForTests: z.literal(true).optional() }),
   /** The link is good until then. */
   until: Time.nullable(),
   /** Of the organisation, as in the email (docs/agents/mail-designs.md). Null: the page looks as it always did. */

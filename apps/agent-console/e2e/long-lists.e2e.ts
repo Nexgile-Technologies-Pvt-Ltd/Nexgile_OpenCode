@@ -131,7 +131,7 @@ test('a run that began before 250 others that failed days ago, and is overdue no
   await page.getByRole('button', { name: 'Older runs' }).click()
   await expect(h1(page)).toBeFocused()
   await expect(page).toHaveURL(/state=failed%2Coverdue&ended=168&before=/)
-  const search = page.getByRole('searchbox', { name: 'Case, receipt or number of a run' })
+  const search = page.getByRole('searchbox', { name: 'Case or a number' })
   await search.fill('ORDER-25')
   await page.keyboard.press('Enter')
   await expect(runs).toHaveCount(3)

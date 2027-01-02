@@ -95,6 +95,9 @@ describe('partly read', () => {
     expect(says(partly)).toBe('Not read: 10,000 files that there is no room for and 3 files that are too large.')
     const languages = { ...ready, partly: true, leftOut: { files: 260, groups: [{ reason: 'unknown_type' as const, label: '.pli', files: 214 }, { reason: 'unknown_type' as const, label: '.rexx', files: 1 }, { reason: 'unknown_type' as const, label: '', files: 5 }, { reason: 'generated' as const, label: 'gen', files: 40 }], asText: [] } }
     expect(says(languages)).toBe('Not read: 215 files of types that the agent does not know (.pli and .rexx).')
+    // the first three are named, and the others counted
+    const many = { ...ready, partly: true, leftOut: { files: 6, groups: ['.pli', '.rexx', '.clist', '.sas', '.jcl'].map((label) => ({ reason: 'unknown_type' as const, label, files: 1 })), asText: [] } }
+    expect(says(many)).toBe('Not read: 5 files of types that the agent does not know (.pli, .rexx, .clist, and 2 more).')
     expect(says({ ...languages, leftOut: { files: 9, groups: [{ reason: 'unknown_type', label: null, files: 9 }], asText: [] } })).toBe('Not read: 9 files of types that the agent does not know.')
     expect(says({ ...ready, partly: true, leftOut: null, submodules: [{ path: 'libs/tax', repository: 'acme/tax', host: null, state: 'not_connected' }] })).toBe('Not read: 1 submodule.')
     // what Git LFS keeps is no code, and is only in the list

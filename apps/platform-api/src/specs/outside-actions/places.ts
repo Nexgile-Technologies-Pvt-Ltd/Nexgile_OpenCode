@@ -4,7 +4,7 @@
  *
  * Only places where a person can write with an account of their own, and only what the person who asked may see.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { feedbackKey, trackerName, type OutsideActionKind } from '@nexgile/platform-client'
 import { OUTSIDE_ACTIONS, type OutsideMessage, type OutsidePage, type OutsideProject, type OutsideTicket } from '@nexgile/spec-model/outside-actions'
 import { visibleLine } from '@nexgile/spec-model/outside-text'
@@ -12,15 +12,20 @@ import { mayOnFeedback } from '../../feedback/authz.ts'
 import { wordStems } from '../../feedback/verdict-candidates.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { listConnections, type ConnectionRow } from '../../knowledge/connections/store.ts'
+import { textArray } from '../../text-search/like-words.ts'
 import { ticketAddress } from '../../trackers/client.ts'
+import { ticketKeysIn } from '../../trackers/groups.ts'
 import { typesOf } from '../../trackers/send/make.ts'
 import { trackersOf, type TrackerRow } from '../../trackers/store.ts'
+import { uuidArray } from '../work-items/rules.ts'
 import { isPageKind, takesAccounts } from './accounts.ts'
 import { plainText, readableText, type TargetThere } from './content.ts'
 import { pagePieces } from './material.ts'
 
-/** Tickets, pages and messages that are looked at, the ones that changed last. */
+/** Tickets, pages and messages whose text is looked at, the ones that changed last. */
 const [TICKETS, PAGES, MESSAGES] = [5_000, 400, 300]
+/** Of the others those whose names share most with the material: their text is looked at too. */
+const [OLDER_TICKETS, OLDER_PAGES, OLDER_MESSAGES] = [500, 100, 100]
 /** Signs of a ticket or a page that count for how near it is. */
 const LOOKED_CHARS = 1_500
 
@@ -62,6 +67,22 @@ export function nearest<T>(items: readonly T[], textOf: (item: T) => string, wor
     .map((x) => x.item)
 }
 
+/**
+ * Of a list that is too long for its texts to be read, the rows whose names share most with the material, as `nearest` weighs it: a word that few names have
+ * says more than one that many have. `names`: its `id` and `name`. Words are compared by how they begin, and those of a script without spaces by their pairs.
+ */
+async function namesNear(tx: OrgTx, queryName: string, names: SqlFragment, words: ReadonlySet<string>, limit: number): Promise<string[]> {
+  const [pairs, stems] = [[...words].filter((w) => [...w].length === 2), [...words].filter((w) => [...w].length > 2)]
+  const rows = await tx.named(queryName)<{ id: string }>`
+    select id from (
+      select id, ln(1 + (count(*) over ())::float8 / count(*) over (partition by stem)) as weight from (
+        select n.id, s.stem from (${names}) n cross join lateral (
+          select distinct left(w, 5) as stem from unnest(regexp_split_to_array(lower(n.name), '[[:space:][:punct:]]+')) w where left(w, 5) = any(${textArray(stems)}::text[])
+          union all select p from unnest(${textArray(pairs)}::text[]) p where position(p in lower(n.name)) > 0) s) shared) weighed
+    group by id order by sum(weight) desc, id desc limit ${limit}`
+  return rows.map((r) => r.id)
+}
+
 /** The projects of trackers in which somebody can write from here. */
 export async function openTrackers(tx: OrgTx, projectId: string, connections: readonly ConnectionRow[]): Promise<Array<TrackerRow & { connectionId: string }>> {
   const open = new Set(connections.filter((c) => takesAccounts(c) && c.state !== 'paused').map((c) => c.id))
@@ -80,13 +101,22 @@ interface TicketFound {
   status: string
   statusId: string
   start: string
+  changedOn: string
 }
 
 async function ticketsNear(tx: OrgTx, trackers: ReadonlyMap<string, TrackerRow>, words: ReadonlySet<string>, said: string): Promise<TicketPlace[]> {
   if (trackers.size === 0) return []
-  const all = await tx.named('specs.outside_actions.tickets')<TicketFound>`
-    select tracker_id as "trackerId", external_id::text as "externalId", key, title, type, status, status_id as "statusId", left(body, ${LOOKED_CHARS}) as start from tracker_items
-    where org_id = ${tx.orgId} and tracker_id = any(${`{${[...trackers.keys()].join(',')}}`}::uuid[]) and state = 'here' and left_out is null order by changed_on desc, external_id desc limit ${TICKETS}`
+  const these = tx.fragment`select tracker_id as "trackerId", external_id::text as "externalId", key, title, type, status, status_id as "statusId", left(body, ${LOOKED_CHARS}) as start, changed_on::text as "changedOn"
+    from tracker_items where org_id = ${tx.orgId} and tracker_id = any(${`{${[...trackers.keys()].join(',')}}`}::uuid[]) and state = 'here' and left_out is null`
+  const newest = await tx.named('specs.outside_actions.tickets')<TicketFound>`${these} order by changed_on desc, external_id desc limit ${TICKETS}`
+  const last = newest.length < TICKETS ? undefined : newest.at(-1)
+  const before = last && tx.fragment`(changed_on, external_id) < (${last.changedOn}::timestamptz, ${last.externalId}::bigint)`
+  const like = before ? await namesNear(tx, 'specs.outside_actions.older_ticket_names', tx.fragment`
+    select id, title as name from tracker_items where org_id = ${tx.orgId} and tracker_id = any(${`{${[...trackers.keys()].join(',')}}`}::uuid[]) and state = 'here' and left_out is null and ${before}`, words, OLDER_TICKETS) : []
+  // one that is named by its key is there however long ago it changed
+  const older = before ? await tx.named('specs.outside_actions.older_tickets')<TicketFound>`
+    ${these} and ${before} and (id = any(${uuidArray(like)}::uuid[]) or upper(key) = any(${textArray(ticketKeysIn(said).slice(0, 500))}::text[])) order by changed_on desc, external_id desc` : []
+  const all = [...newest, ...older]
   const upper = said.toUpperCase()
   const isNamed = (t: TicketFound) => new RegExp(`(?<![\\p{L}\\p{N}-])${t.key.toUpperCase().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\p{L}\\p{N}-])`, 'u').test(upper)
   const named = all.filter((t) => upper.includes(t.key.toUpperCase()) && isNamed(t))
@@ -115,14 +145,20 @@ async function ticketsNear(tx: OrgTx, trackers: ReadonlyMap<string, TrackerRow>,
 async function pagesNear(tx: OrgTx, projectId: string, userId: string, connections: readonly ConnectionRow[], words: ReadonlySet<string>): Promise<PagePlace[]> {
   const open = new Map(connections.filter((c) => isPageKind(c.kind) && takesAccounts(c) && c.state !== 'paused').map((c) => [c.id, c]))
   if (open.size === 0) return []
-  const all = await tx.readFilesAs({ userId }, () => tx.named('specs.outside_actions.pages')<{ id: string; name: string; page: string; url: string | null; connectionId: string; source: string; start: string }>`
-    select f.id, f.name, f.external_id as page, f.source_url as url, s.connection_id as "connectionId", s.name as source, coalesce(c.start, '') as start
-    from knowledge_files f join knowledge_sources s on s.org_id = f.org_id and s.id = f.source_id
-    left join lateral (select left(string_agg(k.text, ' ' order by k.ordinal), ${LOOKED_CHARS}) as start from knowledge_chunks k where k.org_id = f.org_id and k.file_id = f.id and k.version = f.current_version and k.ordinal < 6) c on true
-    where f.org_id = ${tx.orgId} and f.status = 'ready' and f.external_id ~ '^[0-9]{1,30}$' and s.connection_id = any(${`{${[...open.keys()].join(',')}}`}::uuid[])
-    order by f.updated_at desc, f.id limit ${PAGES}`)
+  const these = tx.fragment`from knowledge_files f join knowledge_sources s on s.org_id = f.org_id and s.id = f.source_id
+    where f.org_id = ${tx.orgId} and f.status = 'ready' and f.external_id ~ '^[0-9]{1,30}$' and s.connection_id = any(${`{${[...open.keys()].join(',')}}`}::uuid[])`
+  const all = await tx.readFilesAs({ userId }, () => tx.named('specs.outside_actions.page_ids')<{ id: string }>`select f.id ${these} order by f.updated_at desc, f.id`)
+  // first whether the person may open them: what others alone may open takes no place from the pages that are theirs
   const readable = await readableKnowledgeFiles(tx, userId, all.map((f) => f.id), { inProject: projectId })
-  const near = nearest(all.filter((f) => readable.has(f.id)), (f) => `${f.name}\n${f.name}\n${f.start}`, words, OUTSIDE_ACTIONS.pages)
+  const theirs = all.filter((f) => readable.has(f.id)).map((f) => f.id)
+  const before = theirs.slice(PAGES)
+  const like = before.length === 0 ? [] : await tx.readFilesAs({ userId }, () => namesNear(tx, 'specs.outside_actions.older_page_names', tx.fragment`
+    select id, name from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray(before)}::uuid[])`, words, OLDER_PAGES))
+  const texts = await tx.readFilesAs({ userId }, () => tx.named('specs.outside_actions.pages')<{ id: string; name: string; page: string; url: string | null; connectionId: string; source: string; start: string }>`
+    select f.id, f.name, f.external_id as page, f.source_url as url, s.connection_id as "connectionId", s.name as source,
+      coalesce((select left(string_agg(k.text, ' ' order by k.ordinal), ${LOOKED_CHARS}) from knowledge_chunks k where k.org_id = f.org_id and k.file_id = f.id and k.version = f.current_version and k.ordinal < 6), '') as start
+    ${these} and f.id = any(${uuidArray([...theirs.slice(0, PAGES), ...like])}::uuid[]) order by f.updated_at desc, f.id`)
+  const near = nearest(texts, (f) => `${f.name}\n${f.name}\n${f.start}`, words, OUTSIDE_ACTIONS.pages)
   const out: PagePlace[] = []
   for (const f of near) {
     const text = await pagePieces(tx, f.id, words, OUTSIDE_ACTIONS.pageChars)
@@ -136,12 +172,19 @@ async function pagesNear(tx: OrgTx, projectId: string, userId: string, connectio
 /** Messages of members of the organisation that nobody answered from here. */
 async function messagesNear(tx: OrgTx, projectId: string, userId: string, words: ReadonlySet<string>): Promise<MessagePlace[]> {
   if (!(await mayOnFeedback(tx, userId, projectId, 'feedback.triage'))) return []
-  const all = await tx.named('specs.outside_actions.messages')<{ id: string; number: number; title: string; body: string; person: string }>`
-    select i.id, i.number, i.title, i.body, left(u.display_name, 200) as person from feedback_items i
+  const open = tx.fragment`from feedback_items i
     join memberships m on m.org_id = i.org_id and m.user_id = (i.submitter ->> 'userId')::uuid join users u on u.id = m.user_id
     where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.submitter ->> 'kind' = 'member' and i.submitter ->> 'userId' is not null and i.status not in ('duplicate', 'declined')
-      and not exists (select 1 from outside_actions a where a.org_id = i.org_id and a.project_id = i.project_id and a.kind = 'feedback_answer' and a.target ->> 'itemId' = i.id::text and a.state in ('approved', 'doing', 'done'))
-    order by i.number desc limit ${MESSAGES}`
+      and not exists (select 1 from outside_actions a where a.org_id = i.org_id and a.project_id = i.project_id and a.kind = 'feedback_answer' and a.target ->> 'itemId' = i.id::text and a.state in ('approved', 'doing', 'done'))`
+  const these = tx.fragment`select i.id, i.number, i.title, i.body, left(u.display_name, 200) as person ${open}`
+  type Message = { id: string; number: number; title: string; body: string; person: string }
+  const newest = await tx.named('specs.outside_actions.messages')<Message>`${these} order by i.number desc limit ${MESSAGES}`
+  const last = newest.length < MESSAGES ? undefined : newest.at(-1)
+  // of a message the title and how it begins
+  const like = last ? await namesNear(tx, 'specs.outside_actions.older_message_names', tx.fragment`
+    select i.id, i.title || ' ' || left(i.body, 200) as name ${open} and i.number < ${last.number}`, words, OLDER_MESSAGES) : []
+  const older = last ? await tx.named('specs.outside_actions.older_messages')<Message>`${these} and i.id = any(${uuidArray(like)}::uuid[]) order by i.number desc` : []
+  const all = [...newest, ...older]
   return nearest(all, (m) => `${m.title}\n${m.body}`, words, OUTSIDE_ACTIONS.messages).map((m) => ({
     target: { what: 'feedback', key: feedbackKey(m.number), name: visibleLine(m.title).slice(0, 300), place: visibleLine(m.person), type: null, url: null, itemId: m.id },
     shown: { key: feedbackKey(m.number), person: visibleLine(m.person), title: visibleLine(m.title), text: m.body },

@@ -5,7 +5,7 @@
  * What somebody changes in the picture (GRF-2) goes the same way as what they write in the form: `saveTogether` of the store asks for the same rights and writes the same rows.
  */
 import type { OrgTx } from '@nexgile/db'
-import { graphKey, hasWords, shortOf } from '@nexgile/agent-ontology/graph'
+import { GRAPH_KINDS, graphKey, hasWords, shortOf } from '@nexgile/agent-ontology/graph'
 import { COMPANY_MAP_GRAPH_LIMITS, type COMPANY_MAP_GRAPH_ROUTES, type CompanyMapGraph, type CompanyMapGraphFound, type CompanyMapGraphPlaces } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
@@ -14,7 +14,7 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { mayApprove, mayWrite, type Viewer } from '../access.ts'
-import { seenEntries, seenEntry } from '../counting.ts'
+import { type SeenEntry, seenEntries, seenEntry } from '../counting.ts'
 import { keyOfName } from '../needs.ts'
 import { SignedIn } from '../people.ts'
 import { deciderOf } from '../routes.ts'
@@ -43,14 +43,20 @@ const TRIES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 const SAVES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 
 const seenGraph = async (tx: OrgTx, viewer: Viewer): Promise<Pick<CompanyMapGraph, 'entries' | 'sources'>> => withFaces(tx, viewer, await seenEntries(tx, viewer))
+/** What the picture has no box for, so that the page counts the same entries as the list does. */
+function besideGraph(seen: readonly Pick<SeenEntry, 'kind' | 'state' | 'leaving' | 'proposed'>[]): Pick<CompanyMapGraph, 'beside'> {
+  const others = seen.filter(({ kind, state }) => state !== 'removed' && !(GRAPH_KINDS as readonly string[]).includes(kind))
+  return others.length === 0 ? {} : { beside: { entries: others.length, waiting: others.filter(({ state, leaving, proposed }) => state !== 'approved' || leaving || proposed).length } }
+}
 
 export async function graphFor(tx: OrgTx, viewer: Viewer): Promise<CompanyMapGraph> {
-  const { entries, sources } = await seenGraph(tx, viewer)
+  const seen = await seenEntries(tx, viewer)
+  const { entries, sources } = await withFaces(tx, viewer, seen)
   const people = await namesOfOwners(tx, [...new Set(entries.flatMap(({ owner }) => (owner?.startsWith('person:') ? [owner] : [])))])
   const isShort = entries.length > COMPANY_MAP_GRAPH_LIMITS.whole
   return {
     entries: isShort ? entries.map(shortOf) : entries, sources, people, places: placesFor(entries, await readPlaces(tx)),
-    may: { write: viewer.isPerson && mayWrite(viewer), approve: viewer.isPerson && mayApprove(viewer) }, ...(isShort && { short: true }),
+    may: { write: viewer.isPerson && mayWrite(viewer), approve: viewer.isPerson && mayApprove(viewer) }, ...(isShort && { short: true }), ...besideGraph(seen),
   }
 }
 

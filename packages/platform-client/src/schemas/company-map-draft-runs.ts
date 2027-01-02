@@ -97,11 +97,11 @@ export const CompanyMapDraftLeftOut = z.strictObject({
 export type CompanyMapDraftLeftOut = z.infer<typeof CompanyMapDraftLeftOut>
 
 /**
- * What it could not find out. `no_key`: nothing makes the rows of a table different. `two_targets`: a column could lead to two tables. `not_unique`: a column leads to a table in which its
+ * What it could not find out. `clock_unsaid`: tables with times that say no time zone, in a source of which nobody has said by which clock it writes (PRV-8). `no_key`: nothing makes the rows of a table different. `two_targets`: a column could lead to two tables. `not_unique`: a column leads to a table in which its
  * value stands in several rows. `later`: tables that nobody looked at, because there were too many. `no_answer`: questions that the source did not answer in time. `said`: in words of the agent.
  * `no_entry`: sentences of documents about tables that the map does not have.
  */
-export const MAP_DRAFT_POINTS = ['no_key', 'two_targets', 'not_unique', 'later', 'no_answer', 'said', 'no_entry'] as const
+export const MAP_DRAFT_POINTS = ['clock_unsaid', 'no_key', 'two_targets', 'not_unique', 'later', 'no_answer', 'said', 'no_entry'] as const
 export const CompanyMapDraftPoint = z.strictObject({
   why: z.enum(MAP_DRAFT_POINTS), source: z.string().nullable(),
   /** A table or a column: `dbo.VBAK.VKGRP`. */

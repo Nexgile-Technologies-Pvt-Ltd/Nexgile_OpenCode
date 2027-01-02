@@ -31,7 +31,6 @@ export const RESTS_MS = 60_000
 export const WAITS_MS = 10 * 60_000
 /** So often it is looked whether the organisation has another model. Until then the one that was measured goes on answering (`usualModel`). */
 const LOOKS_MS = 60_000
-const IN_A_LOOK = 200
 
 const newestModel = async (tx: OrgTx, userId: string): Promise<string | null> => (await chatConnection(tx, undefined, { userId }))?.model ?? null
 
@@ -55,11 +54,12 @@ export async function asksAgain(tx: OrgTx, measure: store.MeasureRow): Promise<b
 
 // ── by the clock ─────────────────────────────────────────────────────────────
 
-export async function lookAtGates(env: QualityEnv): Promise<number> {
+export async function lookAtGates(env: QualityEnv, most: number): Promise<number> {
   const now = env.now()
-  const due = await env.db.system('company_map.measure_due', (tx) => gates.gatesDue(tx, { restsSince: new Date(now - RESTS_MS), waitsSince: new Date(now - WAITS_MS), lookedBefore: new Date(now - LOOKS_MS), most: IN_A_LOOK }), { name: 'map_gate.clock' })
+  const due = await env.db.system('company_map.measure_due', (tx) => gates.gatesDue(tx, { restsSince: new Date(now - RESTS_MS), waitsSince: new Date(now - WAITS_MS), lookedBefore: new Date(now - LOOKS_MS) }), { name: 'map_gate.clock' })
   let begun = 0
-  for (const orgId of due.filter(env.mapOn)) if (await env.db.withOrg(orgId, (tx) => lookAtGate(env, tx), { name: 'map_gate.look' })) begun += 1
+  // each organisation once, and first who has the map: one without it stays due, and would stand before the others for good
+  for (const orgId of [...new Set(due)].filter(env.mapOn).slice(0, most)) if (await env.db.withOrg(orgId, (tx) => lookAtGate(env, tx), { name: 'map_gate.look' })) begun += 1
   return begun
 }
 

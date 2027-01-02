@@ -13,6 +13,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { OrgTx } from '@nexgile/db'
 import { KnowledgeFile, type KnowledgeHit } from '@nexgile/platform-client'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
@@ -23,6 +24,7 @@ import { chunkMarkdown } from '../../chunker.ts'
 import { replaceChunks } from '../../ingest.ts'
 import { refuseForSecret } from '../../refuse.ts'
 import { createPgKnowledgeRetriever } from '../../retrieve.ts'
+import { readDays } from '../../validity/read.ts'
 import { stateNote } from '../note.ts'
 import { readState, runStates } from '../read.ts'
 import { mapConnectionWords, storeSourceWords } from '../store.ts'
@@ -141,6 +143,33 @@ describe('found in the file', () => {
     expect(await run()).toBeGreaterThanOrEqual(1)
     expect((await stateOf(id)).found).toEqual({ state: 'draft', words: 'Status: Entwurf', place: 'first_page' })
     expect(await run()).toBe(0)
+  })
+
+  test('a file that gets another name while the job reads it says what its new name says', async () => {
+    const at = await project()
+    const id = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: at, name: 'Draft prices.docx', createdBy: P.owner.userId, chunks: [{ path: [], text: 'The price is 40 euros.' }] })
+    const valid = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: at, name: 'Prices valid until 31 December 2027.docx', createdBy: P.owner.userId, chunks: [{ path: [], text: 'The price is 40 euros.' }] })
+    const rename = (fileId: string, name: string) => w.call(P.editor, 'PATCH', `/api/v1/orgs/${A}/knowledge/${fileId}`, { name })
+    /** Just before the statement `name`, `other` begins; it has 300 ms to come first. */
+    const beside = (name: string, other: () => Promise<unknown>) => {
+      let begun: Promise<unknown> | undefined
+      const named = (tx: OrgTx) => (statement: string) => async (words: TemplateStringsArray, ...values: unknown[]) => {
+        if (statement === name && !begun) await Promise.race([(begun = other()), Bun.sleep(300)])
+        return tx.named(statement)(words, ...values)
+      }
+      return {
+        read: (read: (tx: OrgTx) => Promise<void>) => inA((tx) => read(new Proxy(tx, { get: (on, key) => (key === 'named' ? named(on) : Reflect.get(on, key)) }))),
+        over: () => begun!,
+      }
+    }
+    const state = beside('knowledge.states.read', () => rename(id, 'Prices.docx'))
+    await state.read((tx) => readState(tx, id))
+    expect(await state.over()).toMatchObject({ status: 200 })
+    expect(await file(P.viewer, id)).toMatchObject({ name: 'Prices.docx', documentState: { found: null } })
+    const days = beside('knowledge.validity.read', () => rename(valid, 'Prices valid until 30 June 2028.docx'))
+    await days.read((tx) => readDays(tx, valid))
+    expect(await days.over()).toMatchObject({ status: 200 })
+    expect((await w.t.admin`select valid_found_to::text as "to" from knowledge_files where id = ${valid}`)[0]).toEqual({ to: '2028-06-30' })
   })
 })
 

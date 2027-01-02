@@ -124,6 +124,7 @@ export function HomeAsk({ place, prompts, onAsk, onPrompt }: HomeAskProps) {
             value={text}
             onChange={event => setText(event.target.value)}
             onKeyDown={onKeyDown}
+            enterKeyHint="send"
             rows={2}
             placeholder={t('specs.project.ask.placeholder')}
             aria-describedby={hintId}

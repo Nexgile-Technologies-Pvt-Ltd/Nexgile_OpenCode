@@ -9,21 +9,22 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import { idOfName, type MapForNumbers } from '@nexgile/agent-spec/meanings'
 import { keyFields, type BusinessObject, type MapThing, type ObjectField, type Source, type ThingPart } from '@nexgile/agent-spec/schema'
 import { sentenceOf } from '../../across/with-model.ts'
-import { freeId, idFrom } from '../../entry/map.ts'
 import type { Find } from '../../entry/merge.ts'
 import { commentForModel, listOf, type DraftModelRequest } from '../../from-sql/model.ts'
+import { freeThing } from '../../from-queries/own-thing.ts'
 import { stemsOf, standsIn } from '../../papers/stems.ts'
 import type { NumbersGiven, NumbersQuestion } from './question.ts'
 import { isClosed, shownNames } from './shown.ts'
+import { nameOfLanguage } from '../language.ts'
 
 /** Goes into the source of what it found. A change of the instructions below gets a new number. */
-export const ROWS_PROMPT_VERSION = 'rows/2'
+export const ROWS_PROMPT_VERSION = 'rows/3'
 
 /** What holds for the rows of one table. */
 export type RowsOfOne = { object: string } & ({ kind: 'moved'; field: string } | { kind: 'first'; key: string; by: string; title: string })
-export type RowsGiven = Pick<NumbersGiven, 'map' | 'sentences' | 'sourceOf' | 'isOpen'>
+export type RowsGiven = Pick<NumbersGiven, 'map' | 'sentences' | 'sourceOf' | 'isOpen' | 'language'>
 
-const ASK = `You look at the tables of a company and say in which of them several rows are one and the same thing, so that nobody counts it twice. You get the tables with their columns, the columns that lead to another row of their own table, and sentences out of the papers of the company.
+const ASK = (language: string) => `You look at the tables of a company and say in which of them several rows are one and the same thing, so that nobody counts it twice. You get the tables with their columns, the columns that lead to another row of their own table, and sentences out of the papers of the company.
 
 Give "moved": tables in which one of something can have two rows, an old one and the one that counts, because it was entered twice or got another number, and a column of the old row names the one that counts.
 - "table" and "column": by their names. Only a column of the list "Columns that lead to another row of their own table" can be one.
@@ -32,7 +33,7 @@ Give "moved": tables in which one of something can have two rows, an old one and
 
 Give "first": tables in which each row is only a part of what people count, such as one letter of a case, and a column has the number of the whole.
 - "table": its name. "key": the column with the number of the whole, which several rows have. "by": the column with the day or the time by which one row is the first.
-- "title": what one whole is called, one or two words.
+- "title": what one whole is called, one or two words, in ${nameOfLanguage(language)}.
 - "sentences": the ids of the sentences that say that the whole is counted and not its rows, at least one. Without such a sentence it is none.
 - The lines of an order and the payments of an invoice are none when another table has one row for each order or each invoice.
 
@@ -82,7 +83,7 @@ export function rowsQuestion(given: RowsGiven): NumbersQuestion | null {
     ...(own.length > 0 ? own.map(({ object, field }) => { const schema = object.fields[field]!; return `${names.table(object.id)}.${names.column(object.id, field)}, ${field} in the source${schema.description ? `: ${short(schema.description, 200)}` : ''}` }) : ['none']),
     '', 'Sentences:', ...(sentences.length > 0 ? sentences.map(({ id, text: words, word, paper, dated }) => `${id} [${word}] ${JSON.stringify(short(words, 600))} (${paper}${dated ? `, ${dated}` : ''})`) : ['none']),
   ].join('\n')
-  return { request: { instructions: ASK, text: data, answer: ANSWER, maxOutputTokens: 2_000 } satisfies DraftModelRequest, data }
+  return { request: { instructions: ASK(given.language), text: data, answer: ANSWER, maxOutputTokens: 2_000 } satisfies DraftModelRequest, data }
 }
 
 /** The same question once more, for what it did not see. Missing one of them makes every number over its rows wrong, and asking twice costs little. */
@@ -119,7 +120,7 @@ export function readRows(json: Record<string, unknown>, given: RowsGiven, data: 
     const words = new Set([key.replaceAll('_', ' '), object.fields[key]!.title ?? ''].flatMap(stemsOf))
     if (!sentencesOf(one.sentences).some((sentence) => stemsOf(sentence).some((stem) => words.has(stem)))) continue
     const title = sentenceOf(one.title, { max: 60, data: `${data} ${wordOf(one.title).toLowerCase() === object.title.toLowerCase() ? object.title : ''}` })
-    found.set(object.id, { object: object.id, kind: 'first', key, by, title: 'text' in title ? title.text : object.title })
+    found.set(object.id, { object: object.id, kind: 'first', key, by, title: 'text' in title ? title.text[0]!.toUpperCase() + title.text.slice(1) : object.title })
   }
   return [...found.values()]
 }
@@ -152,7 +153,7 @@ export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[], called:
       if (Object.values(result.map.things).some((thing) => Object.values(thing.in).some((part) => part.object === object.id))) continue
       const title = called(object) ?? (one.kind === 'first' ? one.title : object.title)
       const { state, source, owner, valid } = object
-      changed.push({ thing: { id: freeThing(title, result.map), title, in: { [object.questions!.connection]: { object: object.id, key: one.kind === 'first' ? one.key : object.key[0]!, ...reading } }, state, source, owner, valid } as MapThing, isNew: true })
+      changed.push({ thing: { id: freeThing(title, object, result.map), title, in: { [object.questions!.connection]: { object: object.id, key: one.kind === 'first' ? one.key : object.key[0]!, ...reading } }, state, source, owner, valid } as MapThing, isNew: true })
     }
     for (const { thing, isNew } of changed) result.things.set(thing.id, { thing, rows: one, isNew: isNew || result.things.get(thing.id)?.isNew === true })
     result.objects.add(object.id)
@@ -161,8 +162,20 @@ export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[], called:
   }
   return result
 }
-/** A question names tables and things by their ids, so a thing never has that of a table. */
-const freeThing = (title: string, { things, objects }: MapForNumbers): string => { const id = idFrom(title, 'thing'); return [id, idFrom(`${title} as one`, 'thing')].find((one) => !Object.hasOwn(things, one) && !Object.hasOwn(objects, one)) ?? freeId(id, new Set([...Object.keys(things), ...Object.keys(objects)])) }
+
+/** What a person has to look at, for a thing of which nobody had spoken before these numbers needed it. */
+export function thingToFind(thing: MapThing, object: BusinessObject, { numbers, at }: { numbers: readonly string[]; at: string }): Find {
+  const source: Source = { kind: 'database', ref: object.questions!.connection, place: object.table ?? object.id, read_at: at, found_by: { method: 'key' } }
+  const of = [...new Set(numbers)].map((title) => `"${title}"`)
+  const named = of.length < 4 ? of : [...of.slice(0, 3), `${of.length - 3} more`]
+  return {
+    kind: 'thing', content: { id: thing.id, title: thing.title, in: thing.in, source } as Find['content'],
+    open: [{
+      kind: 'guess', code: 'thing_of_rows', field: 'in', risk: 'high', text: `Is each row of "${object.title}" one of what your company calls "${thing.title}"? Give it the name that people use.`,
+      reason: `${named.length < 2 ? named.join('') : `${named.slice(0, -1).join(', ')} and ${named.at(-1)!}`} ${of.length === 1 ? 'needs' : 'need'} more than this table, and so a thing to which the other tables lead.`,
+    }],
+  }
+}
 
 /** What a person has to look at before it counts, for the thing that knows it now. */
 export function rowsToFind({ thing, rows, isNew }: { thing: MapThing; rows: RowsOfOne; isNew: boolean }, content: Record<string, unknown> | null, object: BusinessObject, { model, at }: { model: string; at: string }): Find {

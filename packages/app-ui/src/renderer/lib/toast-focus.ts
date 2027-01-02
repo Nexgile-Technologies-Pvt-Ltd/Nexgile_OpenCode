@@ -23,7 +23,10 @@ export function watchToastFocus(doc: Document = document): () => void {
   const left = ({ target, relatedTarget: next }: FocusEvent) => {
     if (!(target instanceof Element) || !target.closest(LIST)) return
     if (next instanceof HTMLElement) {
-      if (!next.closest(LIST) && doc.activeElement !== next) next.focus({ preventScroll: true })
+      if (next.closest(LIST)) return
+      if (doc.activeElement !== next) next.focus({ preventScroll: true })
+      // the notices stand at the end of the page, so Shift+Tab goes to its last button, which may be far below. The library has taken the scrolling away with the focus
+      if (isTab) next.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     } else if (isTab && doc.activeElement instanceof HTMLElement) doc.activeElement.blur()
   }
   doc.addEventListener('keydown', pressed, true)

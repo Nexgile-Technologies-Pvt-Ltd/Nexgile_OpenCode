@@ -131,7 +131,7 @@ An agent works for whoever wrote to it, often long after they did. It does these
   for GitLab, a push that names the main branch or asks GitLab to merge, a change of the main branch through an API, a tool of a source that does one of these,
   and "Merge when ready", which looks at the moment of the merge at who turned it on. However such a command is written, it is read as the shell reads it. What a script does
   that it starts is held by the access at the Git server and the rules of the branch.
-- **Use sources**: every tool of a connected source.
+- **Use sources**: every tool of a connected source, its resources and its prompts.
 - **Use saved sign-ins of the browser**: opening a page with a sign-in that is saved for a test environment, or typing a saved test account.
 
 Where `cloud.auto_approve` is on, an agent never approves a pull request, whoever wrote to it: only a [rule of the organisation](approval-rules.md) approves one

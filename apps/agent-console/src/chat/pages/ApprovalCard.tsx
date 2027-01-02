@@ -12,6 +12,7 @@ import { useReadFirst } from '../../inbox/read-first.ts'
 import { SAY_NO } from '../../inbox/say-no.ts'
 import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
 import { GoesOut } from '../../inbox/pages/GoesOut.tsx'
+import { HowReal } from '../../inbox/pages/HowReal.tsx'
 import type { MoreToKnowProps } from '../../inbox/pages/MoreToKnow.tsx'
 import { NowOfOne, useNowOf } from '../../inbox/pages/Now.tsx'
 import { SendingNotice, TrueValues, Until } from '../../inbox/pages/parts.tsx'
@@ -23,7 +24,7 @@ import { WhenField } from '../../inbox/pages/WhenField.tsx'
 import { AT_ONCE, readWhen, type When } from '../../inbox/when.ts'
 import { isBlocked, type Send, useSend } from '../../inbox/use-send.ts'
 import { deedOf } from '../../inbox/own-title.ts'
-import { limitWords, refusedText, type Approval } from '../../inbox/words.ts'
+import { type Approval, limitWords, refusedText } from '../../inbox/words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -205,6 +206,7 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
               wrong={wrongTime}
             />
           )}
+          <HowReal system={view.realSystem} />
           <div className="flex flex-wrap items-center gap-3">
             <Button look="main" disabled={isOff} aria-describedby={ids.once} onClick={yes}>
               {t('chat.card.yes')}

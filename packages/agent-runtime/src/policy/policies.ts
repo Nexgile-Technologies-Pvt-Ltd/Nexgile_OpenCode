@@ -19,8 +19,8 @@ export class Policies {
   /** Under this name Cedar keeps them for the whole process, until `forget`. */
   private readonly slot = crypto.randomUUID()
 
-  /** Throws when a file cannot be read. */
-  constructor(private readonly pkg: Pick<AgentPackage, 'policies' | 'actions' | 'reads'>) {
+  /** Throws when a file cannot be read. `bytes`: of the files of the package. */
+  constructor(private readonly pkg: Pick<AgentPackage, 'policies' | 'actions' | 'reads'>, readonly bytes = 0) {
     const texts: Record<string, string> = {}
     const read: PolicyJson[] = []
     for (const [id, text] of Object.entries(pkg.policies)) {

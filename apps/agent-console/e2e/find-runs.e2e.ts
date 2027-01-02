@@ -130,7 +130,7 @@ test('each count and each number is of the runs that the person may see, also be
 
 test('by what stands in the record: Studio leads here from a proof, and an area that cannot find runs so says it', async ({ bench, context }) => {
   await bench.asWritten('finance')
-  await filled(bench, 'vista', 200)
+  await filled(bench, 'vista', 2000)
   const caseKey = `FOUND-${Date.now()}`
   const { id } = await bench.tell('run', { area: 'vista', caseKey, events: [
     { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'schedule', id: 'daily' }, input: {} },
@@ -401,4 +401,26 @@ test('every answer takes longer than the time between two questions, and the pag
   await expect(main(page).getByText('Loading…')).toHaveCount(2)
   await expect(rows(page)).toHaveCount(3, { timeout: 9_000 })
   await expect(main(page).getByRole('img')).toHaveCount(3)
+})
+
+test('a number that another system shows: what was done under it stands above the list, and goes with the search', async ({ bench, context }) => {
+  // a person said that it had not happened, and then the system showed it: whoever stands before it over there has to read that here
+  const known = `RF-${Date.now()}-${test.info().workerIndex}`
+  const { id } = await bench.tell('unknown', { area: 'plain', caseKey: 'LETTER-RF', loud: true, output: { refund: { id: known, amount: '800.00' } } })
+  const page = await open(bench, context, 'plain', ['operator'])
+  const found = main(page).getByRole('region', { name: `Done in other systems under “${known.toLowerCase()}”` })
+  await expect(found).toHaveCount(0)
+  await main(page).getByRole('searchbox', { name: 'Case or a number' }).fill(known.toLowerCase())
+  await page.keyboard.press('Enter')
+  await expect(found.getByRole('listitem')).toHaveCount(1)
+  await expect(found).toContainText(/book-refund · Counted as not done, and it happened after all.*Nobody had to approve it.*Run: LETTER-RF/)
+  await expect(rows(page)).toHaveCount(1)
+  await expect(found.getByRole('link', { name: 'What was sent and answered' })).toHaveAttribute('href', new RegExp(`/actions/${id}$`))
+  await expectAccessible(page)
+  await noSideways(page)
+  // the sum beside it is nothing that one order has: no run has it as its number
+  await main(page).getByRole('searchbox', { name: 'Case or a number' }).fill('800.00')
+  await page.keyboard.press('Enter')
+  await expect(main(page).getByText('No run fits')).toBeVisible()
+  await expect(main(page).getByRole('region', { name: /^Done in other systems/ })).toHaveCount(0)
 })

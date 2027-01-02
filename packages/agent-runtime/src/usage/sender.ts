@@ -7,6 +7,7 @@
  * may see a report is asked when it is due and once more right before it goes out.
  */
 import type { Clock } from '../contracts/index.ts'
+import { isForTests } from '../for-tests/index.ts'
 import { type Mail, type Mailer, MailRefused } from '../people/mail/mailer.ts'
 import { codeOf } from '../people/mail/outbox.ts'
 import { type Answered, sendSigned, type SendDeps } from '../programs/send.ts'
@@ -233,9 +234,9 @@ export class ReportSender {
     const { mailer, store } = this.options
     if (mailer === null) return failed('no_mail')
     if (planned.to.by !== 'email') return failed('changed')
-    const { name: area } = (await store.inArea(areaId, getArea, 'reports.area'))!
+    const area = (await store.inArea(areaId, getArea, 'reports.area'))!
     const isTooLarge = file.bytes.byteLength > MOST_MAIL_BYTES
-    const words = letterOf({ language: planned.to.language, area, title: planned.title ?? null, what: planned.what, each: planned.each, at: planned.at, days, beside, total, file: isTooLarge ? 'too_large' : file.as, link, isTest })
+    const words = letterOf({ language: planned.to.language, area: area.name, isForTests: isForTests(area), title: planned.title ?? null, what: planned.what, each: planned.each, at: planned.at, days, beside, total, file: isTooLarge ? 'too_large' : file.as, link, isTest })
     const mail: Mail = { id, to, ...words, ...(!isTooLarge && { files: [{ name: file.name, type: file.type, bytes: file.bytes }] }) }
     try {
       await mailer.send(mail)

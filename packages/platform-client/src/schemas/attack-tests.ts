@@ -1,7 +1,7 @@
 /**
  * Attack tests on a running app in Cowork (SCN-6, docs/cloud/attack-tests.md): a test that tries a weakness against a
  * running system that the organisation owns, to show whether it can really be used. It never touches a system that is
- * not the customer's: the target is an address in a test environment (`.test`), the organisation proves it owns it,
+ * not the customer's: the target is an address in a test environment (`.test`, or a domain that whoever runs the installation allowed), the organisation proves it owns it,
  * and an owner accepts an agreement with a fresh sign-in before anything runs. The run goes through a gateway of its
  * own that lets only the agreed addresses through and counts the pace, and **Stop now** closes it within a second.
  * What it can show goes into the list of security findings (code-findings.ts), with a report and a test that fails
@@ -82,7 +82,7 @@ export const Weekday = z.number().int().min(0).max(6)
 const Hour = z.number().int().min(0).max(23)
 const Count = z.number().int().min(0)
 
-/** A hostname in a test environment. It must end in `.test`; the service proves ownership and refuses other kinds. */
+/** A hostname in a test environment. The service says which endings it may have, proves ownership and refuses other kinds. */
 export const TargetAddress = z.string().min(1).max(253)
 
 /** When the run may happen: the days, the hours of the day `[from, to)`, and the time zone they are read in. */
@@ -128,7 +128,7 @@ export const AttackTestAgreement = z.strictObject({
   addresses: z.array(TargetAddress).min(1).max(ATTACK_TEST_LIMITS.addresses),
   window: AttackTestWindow,
   ratePerSecond: z.number().int().min(1).max(ATTACK_TEST_LIMITS.maxRatePerSecond),
-  /** The test accounts the run signs in with (emails that end in `.test`). */
+  /** The test accounts the run signs in with. */
   accounts: z.array(z.string().max(320)).min(1).max(10),
   /** Whom to call if something goes wrong. Free text, shown in the report. */
   contact: z.string().max(500),
@@ -140,7 +140,7 @@ export const AttackTestAgreement = z.strictObject({
 })
 export type AttackTestAgreement = z.infer<typeof AttackTestAgreement>
 
-/** The name of a host and nothing else: no `https://`, no port and no path. That it ends in `.test` is looked at with its proof. */
+/** The name of a host and nothing else: no `https://`, no port and no path. Which endings it may have is the service's to say: `validation_failed` with `details.reason` `ending` and `details.field`. */
 const HostName = TargetAddress.regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i, 'must be the name of a host, like shop.example.test')
 const AgreedWindow = z
   .strictObject({ ...AttackTestWindow.shape, timeZone: TimeZone })
@@ -149,8 +149,8 @@ export const AcceptAgreementBody = z.strictObject({
   addresses: z.array(HostName).min(1).max(ATTACK_TEST_LIMITS.addresses),
   window: AgreedWindow,
   ratePerSecond: z.number().int().min(1).max(ATTACK_TEST_LIMITS.maxRatePerSecond),
-  /** An account of a real person is never one of them. */
-  accounts: z.array(z.string().max(320).regex(/^[^\s@]+@(?:[a-z0-9-]+\.)+test$/i, 'must be an address that ends in .test')).min(1).max(10),
+  /** An account of a real person is never one of them: they end as the addresses may. */
+  accounts: z.array(z.string().max(320).regex(/^[^\s@]+@(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*$/i, 'must be an email address')).min(1).max(10),
   contact: z.string().trim().min(1).max(500),
   version: Count,
 })

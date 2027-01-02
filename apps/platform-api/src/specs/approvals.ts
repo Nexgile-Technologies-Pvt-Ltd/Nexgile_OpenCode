@@ -1652,7 +1652,7 @@ async function readSendBacks(tx: OrgTx, specId: string, id: string | null = null
     from spec_phase_reopens r left join users u on u.id = r.reopened_by
       left join lateral (${stayAt(tx, tx.fragment`r.reopened_by`, tx.fragment`r.created_at`)}) g on true
     where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and r.cause = 'sent_back' and (${id}::uuid is null or r.id = ${id}::uuid)
-    order by r.created_at desc, r.id desc limit 200`
+    order by r.created_at desc, r.id desc limit ${APPROVAL_LIMITS.historyListed}`
   return rows.map(({ guestDomain, forUserId, forName, ...r }) => ({ ...r, ...(guestDomain ? { guest: { domain: guestDomain } } : {}), ...(forUserId ? { standingInFor: { userId: forUserId, displayName: forName } } : {}), createdAt: iso(r.createdAt) as string }))
 }
 
@@ -2052,7 +2052,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     : []
   const historyApprovals = await tx.named('specs.approvals.history')<ApprovalRow>`
     select ${APPROVAL_COLUMNS(tx)} from spec_phase_approvals a left join users u on u.id = a.user_id
-    where a.org_id = ${tx.orgId} and a.spec_id = ${specId} order by a.created_at desc, a.id desc limit 200`
+    where a.org_id = ${tx.orgId} and a.spec_id = ${specId} order by a.created_at desc, a.id desc limit ${APPROVAL_LIMITS.historyListed}`
   // the people Request review offers: of the current phase, with steps of its open ones
   const current = cur ? standings.get(cur as SpecPhase) : undefined
   const approvers = peopleOfSteps(cur ? forPhase(people, cur as SpecPhase) : people.filter((p) => !p.guest), current ? askable(current) : [spec.approvalPolicy])
@@ -2080,7 +2080,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
       case when f.id is not null then jsonb_build_object('id', f.id, 'text', f.body) end as "urgentFix"
     from spec_phase_reopens r left join users u on u.id = r.reopened_by
       left join change_requests c on c.org_id = r.org_id and c.id = r.change_request_id left join urgent_fixes f on f.org_id = r.org_id and f.id = r.urgent_fix_id
-    where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and r.cause <> 'sent_back' order by r.created_at desc, r.id desc limit 200`
+    where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and r.cause <> 'sent_back' order by r.created_at desc, r.id desc limit ${APPROVAL_LIMITS.historyListed}`
   return {
     specId,
     gated,

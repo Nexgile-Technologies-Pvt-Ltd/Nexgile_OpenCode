@@ -179,7 +179,7 @@ export interface AppStart {
   areaId: string
   trigger: string
   /** Its name, the same each time that somebody hears of it, and what the catalogue says that it has. */
-  entry: Pick<AppEntry, 'name' | 'output' | 'personal'>
+  entry: Pick<AppEntry, 'name' | 'output' | 'personal' | 'things'> & { at?: Date }
 }
 
 /** The time of a schedule has come. */

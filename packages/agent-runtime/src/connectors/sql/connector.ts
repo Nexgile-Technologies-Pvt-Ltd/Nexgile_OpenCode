@@ -5,7 +5,9 @@
  * and they reach the database beside the text. (docs/agents/databases.md)
  */
 import { createHash } from 'node:crypto'
-import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
+import { ConnectionLost, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
+import { KnownReaches } from '@nexgile/agent-ontology/questions'
+import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
 import { type AskedDatabase, type ConnectionTest, notAsked, type TestAsked, WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
@@ -16,17 +18,17 @@ import { notNamed, whyNoSettings } from '../failure.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
-import { answerOf, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
+import { answerOf, endingIn, hidingIn, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
 import { askOver } from './asking.ts'
 import { CHECK_SAYS } from './check-says.ts'
 import { type Contents, contentsOf, describedContents, isAskedSystem } from './contents.ts'
-import { MAX_PART_MS, MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
+import { MAX_PART_MS, MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
 import { noQueries, onlyFixedReads, SqlFailure } from './failure.ts'
 import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
 import { type AskedOperation, type AskedTable, isAskedOperation } from './operation.ts'
 import { partsOf } from './parts.ts'
 import { SessionPool } from './pool.ts'
-import { behindInWords, operationOf, personOf, questionOf, secondsInWords, type Operation } from './question.ts'
+import { behindInWords, operationOf, personOfAsked, questionOf, secondsInWords, type Operation } from './question.ts'
 import { shapeRows } from './rows.ts'
 import { secretOf, secretsIn, type DatabaseSecret } from './secret.ts'
 import { DEFAULT_AT_ONCE, isOfDocuments, SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
@@ -107,6 +109,10 @@ const TOO_MUCH = new Set(['timeout', 'too_expensive', 'too_much'])
 /** One question of a draft, and what a table is like for a question of a model. */
 const QUESTION_MS = 15_000
 const WAY_MS = 10_000
+/** So long at the most somebody waits for the sentence up to when a table goes. A warehouse needs a second for the smallest question. */
+const SMALL_MS = 2_000
+const SMALL_IN_CLOUD_MS = 10_000
+const SMALL_WAIT_MS = 500
 /** Of one database, in a list that is kept. */
 const MOST_TOLD = { mostTables: 10_000, mostColumns: 1_000 }
 
@@ -125,7 +131,7 @@ class OverError extends Error {
 }
 
 export function createSqlConnector({ connectionOf, addressOf, now = () => new Date(), fetch = (input, init) => globalThis.fetch(input, init), mayCall = () => true }: SqlConnectorOptions): SqlConnector {
-  const pools = new Map<string, { digest: string; pool: SessionPool; tables: KnownTables; signedOut: () => void }>()
+  const pools = new Map<string, { digest: string; pool: SessionPool; tables: KnownTables; reaches: KnownReaches; signedOut: () => void }>()
   const whichFirst = new WhichFirst(now)
   /** Who asks while a test runs gets its answer too: an account with a wrong password is locked after a few tries. */
   const tests = new Map<string, Promise<ConnectionTest>>()
@@ -162,13 +168,13 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   /** `signedOut`: a session that is open was refused, so nothing that is known of the account holds any more. */
-  async function poolOf(areaId: string, name: string, isForCheck = false): Promise<{ pool: SessionPool; tables: KnownTables; settings: SqlSettings; secrets: string[]; hasOld: boolean; signedOut: () => void }> {
+  async function poolOf(areaId: string, name: string, isForCheck = false): Promise<{ pool: SessionPool; tables: KnownTables; reaches: KnownReaches; settings: SqlSettings; secrets: string[]; hasOld: boolean; signedOut: () => void }> {
     const { settings, secret, secrets, old } = await settingsOf(areaId, name)
     // an agent never gets a connection whose rights only the check has overlooked
     const key = JSON.stringify([areaId, name, isForCheck])
     const digest = createHash('sha256').update(JSON.stringify([settings, secret, old?.secret ?? null])).digest('hex')
     const before = pools.get(key)
-    if (before?.digest === digest) return { pool: before.pool, tables: before.tables, settings, secrets, hasOld: old !== null, signedOut: before.signedOut }
+    if (before?.digest === digest) return { pool: before.pool, tables: before.tables, reaches: before.reaches, settings, secrets, hasOld: old !== null, signedOut: before.signedOut }
     // what a system keeps for a while, such as a token, belongs to one of the two secrets
     const [around, aroundOld] = [aroundOf(areaId), aroundOf(areaId)]
     const open = (isOld: boolean, signal: AbortSignal) => {
@@ -187,10 +193,10 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         return open(!isOldFirst, signal)
       }
     })
-    const tables = new KnownTables(now)
-    pools.set(key, { digest, pool, tables, signedOut })
+    const [tables, reaches] = [new KnownTables(now), new KnownReaches(now)]
+    pools.set(key, { digest, pool, tables, reaches, signedOut })
     before?.pool.close()
-    return { pool, tables, settings, secrets, hasOld: old !== null, signedOut }
+    return { pool, tables, reaches, settings, secrets, hasOld: old !== null, signedOut }
   }
 
   /** Reads the catalogue over the connections of the reads. */
@@ -200,9 +206,24 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   /** The query of this database for a question that a model asks. */
-  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, isPlain: boolean, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; notes: string[] }> {
+  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, isPlain: boolean, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; described: ReadonlyMap<string, TableDescription>; notes(said: RawAnswer['hides']): string[] }> {
     const { tables, unseen, isKept } = await untilOver(found.tables.of(asks.tables, () => systemOf(found.settings).reader(asksOver(found, signal), name)), signal)
-    return { ...madeFor(asks, tables, found.settings, isPlain), isKept, notes: unseenIn(asks, unseen) }
+    const made = madeFor(asks, tables, found.settings, isPlain)
+    return { ...made, isKept, described: tables, notes: (said) => [...hidingIn(asks, tables, said), ...unseenIn(asks, unseen), ...made.takesForGranted] }
+  }
+
+  /** A question beside the one that was asked, for a sentence of its answer. It never takes long, and waits for no connection that others need. Rejects when the database does not say it in time. */
+  async function askSmall(
+    question: CheckedQuestion, { part: _, ...asks }: AskedOperation, described: ReadonlyMap<string, TableDescription>, { pool, settings }: Pick<Awaited<ReturnType<typeof poolOf>>, 'pool' | 'settings'>,
+    { person, label, endsAt }: Pick<ReadRequest, 'person' | 'label'> & { endsAt: number }, signal: AbortSignal,
+  ): Promise<Array<Array<string | null>>> {
+    const made = madeFor({ ...asks, asks: question, limit: question.limit }, described, settings)
+    const timeoutMs = Math.floor(Math.min(systemOf(settings).inCloud ? SMALL_IN_CLOUD_MS : SMALL_MS, (endsAt - performance.now()) / 2))
+    if (timeoutMs < 1) throw new SqlFailure('not_sent', 'timeout', 'There is no time left for it.')
+    const { rows } = await pool.use(signal, (session) => made.pipeline
+      ? asking(session).askDocuments({ question: made.pipeline, limit: made.limit, mostBytes: made.allowed.mostBytes, timeoutMs, label }, signal)
+      : session.read({ question: made.question, person, limit: made.limit, ...(made.allowed && { allowed: made.allowed }), timeoutMs, withinMs: timeoutMs, label }, signal), SMALL_WAIT_MS)
+    return made.lines(rows)
   }
 
   async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
@@ -235,7 +256,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       over.signal.throwIfAborted()
       const forPerson = await untilOver(inWordsOfDatabase(call), over.signal)
       const written = operation && questionOf(operation, { input: call.input, forPerson, person: call.person })
-      const person = written ? written.person : personOf(asks!, forPerson)
+      const person = written ? written.person : personOfAsked(asks!, forPerson)
       const found = await untilOver(poolOf(call.areaId, call.connection, call.isForCheck), over.signal)
       secrets = found.secrets
       // before anything is asked: nobody has to wait for a no
@@ -291,8 +312,9 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
             const last = hasGiven ? [] : made.lines([])
             if (last.length > 0) await call.rowsInto!.take(last)
           }
-          const { output, notes } = made ? { output: asks!.part ? null : fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: [...asks!.asks.notes, ...made.notes] } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
-          return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation ?? asks!, answer), ...notes], ...(used && { used }), ...sent }
+          const { output, notes } = made ? { output: asks!.part ? null : fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: [...asks!.asks.notes, ...made.notes(answer.hides)] } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
+          const upTo = made && !call.isForCheck ? await endingIn(asks!, found.reaches, (small) => askSmall(small, asks!, made!.described, found, { person, label, endsAt: end }, over.signal)) : []
+          return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation ?? asks!, answer), ...notes, ...upTo], ...(used && { used }), ...sent }
         } catch (error) {
           if (!(error instanceof SqlFailure)) throw error
           // it was refused before it ran, or never arrived
@@ -473,7 +495,7 @@ function asking(session: Session): Session & Required<Pick<Session, 'askDocument
 }
 
 /** What a reader has to know about where the rows come from. */
-export function notesAbout(operation: Operation | AskedOperation, { behindSeconds, more }: Pick<RawAnswer, 'behindSeconds' | 'more'>): string[] {
+export function notesAbout(operation: Operation | AskedOperation, { behindSeconds, more, hides }: Pick<RawAnswer, 'behindSeconds' | 'more' | 'hides'>): string[] {
   const notes: string[] = []
   // what the database measures now is better than what the package says in general
   if (typeof behindSeconds === 'number') notes.push(behindSeconds > 0 ? `The database is a copy and can be ${secondsInWords(behindSeconds)} behind.` : 'The database is a copy and is not behind.')
@@ -482,6 +504,11 @@ export function notesAbout(operation: Operation | AskedOperation, { behindSecond
     if (operation.behind !== undefined) notes.push(`The database is a copy, and what stands in it can be ${behindInWords(operation.behind)} old.`)
   }
   if (more && 'columns' in operation && !operation.order) notes.push(`There are more rows than the ${operation.limit} that are asked for. The read names no order, so these are any of them.`)
+  // a question of a model says it itself, with the names of the map (`hidingIn`)
+  if (hides && !('asks' in operation)) {
+    if (hides.rows) notes.push('The database has rules for rows, and gives this connection only those that they let through.')
+    if (hides.values) notes.push('The database hides a value from this connection (a mask), and something else stands in its place. It does not say which. Do not take a number or a day of it for the real one.')
+  }
   return notes
 }
 

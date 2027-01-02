@@ -208,7 +208,7 @@ export const runRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs',
     who: { kind: 'any_role' },
-    summary: 'The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone.',
+    summary: 'The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole number that another system shows for an action, or the id of a run, an action or a read. `own=cases` gives the cases of the caller alone.',
     query: z.object({
       ...FINDER,
       /** Only the cases in the name of the caller, also for whoever sees every run: no answers in conversations, and no runs that others have started. */

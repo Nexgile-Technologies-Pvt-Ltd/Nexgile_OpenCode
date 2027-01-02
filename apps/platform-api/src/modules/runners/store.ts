@@ -134,6 +134,12 @@ export async function lockWorkspace(tx: OrgTx, workspaceId: string): Promise<voi
   await tx.named('runners.lock')`select pg_advisory_xact_lock(hashtextextended(${`workspace:${workspaceId}`}, 0))`
 }
 
+/** The same for many: in the order of their ids, as everybody takes more than one. */
+export async function lockWorkspaces(tx: OrgTx, workspaceIds: readonly string[]): Promise<void> {
+  const ids = [...new Set(workspaceIds)].sort()
+  if (ids.length > 0) await tx.named('runners.lock_all')`select pg_advisory_xact_lock(hashtextextended('workspace:' || id, 0)) from unnest(${`{${ids.join(',')}}`}::text[]) id`
+}
+
 /**
  * Locks the rows of the workspace's repositories, before a transaction writes several of them: the order of the list
  * (`setAgentWorkspaceRepositories`) and what the runner says of each one (a page that shows it) are written at the same

@@ -500,6 +500,7 @@ function AddSubtask({
     >
       <textarea
         ref={inputRef}
+        enterKeyHint="done"
         value={draft}
         onChange={e => setDraft(e.target.value)}
         onKeyDown={e => {

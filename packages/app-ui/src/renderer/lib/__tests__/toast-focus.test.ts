@@ -7,6 +7,8 @@ class FakeElement extends EventTarget {
   closest() { return this.inList ? this : null }
   focus() { doc.activeElement = this }
   blur() { doc.activeElement = null }
+  scrolled: unknown[] = []
+  scrollIntoView(how: unknown) { this.scrolled.push(how) }
 }
 
 let doc: EventTarget & { activeElement: unknown }
@@ -47,6 +49,19 @@ describe('watchToastFocus', () => {
   })
 
   const key = (type: string, name: string) => doc.dispatchEvent(Object.assign(new Event(type), { key: name }))
+
+  it('who goes back from a notice with Shift+Tab sees where they are now: it may be far below, and the library has taken the scrolling away', () => {
+    key('keydown', 'Tab')
+    for (const to of [next, before]) {
+      leave(notice, to)
+      expect([doc.activeElement, to.scrolled]).toEqual([to, [{ block: 'nearest', inline: 'nearest' }]])
+    }
+    // a click is beside the place, and the page stays as it is
+    key('keyup', 'Tab')
+    leave(notice, next)
+    leave(notice, new FakeElement(true))
+    expect(next.scrolled).toHaveLength(1)
+  })
 
   it('Tab from the last notice goes on, not back to the place before it', () => {
     key('keydown', 'Tab')

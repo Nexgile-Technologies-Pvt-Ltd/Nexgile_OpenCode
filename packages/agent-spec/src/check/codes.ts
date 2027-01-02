@@ -554,6 +554,11 @@ export const CODES = codes({
     says: 'A number has no known answer.',
     why: 'With one right answer, the checks of the map see before a release that a number is worked out in a wrong way. Without it, somebody has to see it in an answer.',
   },
+  NUMBER_NOT_ASKED: {
+    group: 'questions', severity: 'warning',
+    says: 'A number is worked out over a thing of the map, and no read names this thing.',
+    why: 'No agent is told that the number is there. Whoever asks for it gets a sum that the model made up by itself, with other rows than those that count, and the answer does not look wrong.',
+  },
   EXAMPLE_NOT_USED: {
     group: 'questions', severity: 'warning',
     says: 'The query of an example names something that agents may not ask about, or that is not there any more.',

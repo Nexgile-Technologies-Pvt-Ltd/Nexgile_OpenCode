@@ -989,4 +989,5 @@ starts:
     output: { type: object, properties: { <<: *sale, changedAt: *when }, required: [order, changedAt] }
     codes: *sale_codes
     only: { customer: customer, organization: organization }
+    circle: { of: [{ order: order }] }
     ask: { every: 5m, code: new-sales-orders, id: "{order}/{changedAt}", time: changedAt, answer: { list: orders } }

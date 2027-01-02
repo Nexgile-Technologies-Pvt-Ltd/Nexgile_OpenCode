@@ -71,6 +71,18 @@ describe('a table is read again, after people have said what agents may see of i
     expect([fieldsOf(content).id, fieldsOf(content).note]).toEqual([{ type: 'string', agents_may: ['show', 'join'] }, { type: 'integer', agents_may: 'never' }])
   })
 
+  test('digits that people have called days stay days, when the program found too few to see it', async () => {
+    const day = { type: 'string', format: 'date', nullable: true, written: 'yyyymmdd', agents_may: ['show', 'group'] }
+    const before = await decided((fields) => ({ ...fields, note: { ...day, also: ['billed on'] } }))
+    for (const found of [{ type: 'integer', agents_may: ['show'], examples: [20261104] }, { type: 'string', enum: ['20261104'], agents_may: ['show', 'group'] }, { type: 'string', format: 'decimal', agents_may: ['show', 'add_up'] }]) {
+      expect(fieldsOf(taken(await merge(before, orders({ ...FIELDS, note: { title: 'Note', ...found }, late: LATE }))).content).note).toEqual({ title: 'Note', ...day, also: ['billed on'] })
+    }
+    // a column that the database keeps as something else now holds something else
+    for (const type of ['boolean', 'number']) expect(fieldsOf(taken(await merge(before, orders({ ...FIELDS, note: { type } }))).content).note).toEqual({ type })
+    // and a real day is one
+    expect(fieldsOf(taken(await merge(before, orders({ ...FIELDS, note: { type: 'string', format: 'date' } }))).content).note).toEqual({ type: 'string', format: 'date', agents_may: ['show', 'group'], also: ['billed on'] })
+  })
+
   test('a column that somebody has marked as about a person stays so, without its values', async () => {
     const before = await decided((fields) => ({ ...fields, region: { type: 'string', personal: true, agents_may: ['show'] } }))
     const { content } = taken(await merge(before, orders({ ...FIELDS, region: { ...FIELDS.region!, value_words: [{ word: 'up', values: ['north'] }] }, late: LATE })))

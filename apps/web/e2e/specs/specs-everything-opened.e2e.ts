@@ -28,14 +28,17 @@ const pagesOf = (shop: BigProject): string[] => {
 
 /** The windows and menus that reach past the edge of the screen. What scrolls in a box of its own may be longer. */
 const pastTheEdge = (page: Page): Promise<string[]> =>
-  page.evaluate((windows) =>
-    [...document.querySelectorAll<HTMLElement>(windows)].flatMap((one) => {
+  page.evaluate((windows) => {
+    // the sheet of a menu slides in: it is looked at where it comes to stand
+    for (const moves of document.getAnimations()) if (moves.effect?.getComputedTiming().endTime !== Infinity) moves.finish()
+    return [...document.querySelectorAll<HTMLElement>(windows)].flatMap((one) => {
       let scrolls = one.parentElement
       while (scrolls && !/auto|scroll/.test(getComputedStyle(scrolls).overflowY)) scrolls = scrolls.parentElement
       const { left, right, top, bottom } = one.getBoundingClientRect()
       const isPast = left < -1 || right > innerWidth + 1 || (!scrolls && (top < -1 || bottom > innerHeight + 1)) || (one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).overflowX !== 'hidden')
       return one.checkVisibility() && isPast ? [`"${(one.getAttribute('aria-label') ?? one.innerText).replace(/\s+/g, ' ').slice(0, 50)}" from ${Math.round(left)}, ${Math.round(top)} to ${Math.round(right)}, ${Math.round(bottom)}`] : []
-    }), WINDOWS)
+    })
+  }, WINDOWS)
 
 const LOOKS = {
   'on a computer': { viewport: { width: 1440, height: 900 } },

@@ -49,6 +49,16 @@ export async function orNull<T>(work: () => Promise<T>, why: WhyOf): Promise<T |
   }
 }
 
+/** What makes a description better and that not every version has, or not for every account. Refused, it says nothing. */
+export async function orNothing(work: () => Promise<Record<string, unknown>[]>): Promise<Record<string, unknown>[]> {
+  try {
+    return await work()
+  } catch (error) {
+    if (error instanceof SqlFailed) return []
+    throw error
+  }
+}
+
 /**
  * Takes out the views that the database itself cannot read, such as one that divides by zero: in old databases a view breaks when a table
  * under it changes. `look` reads one row of a view with all its columns.

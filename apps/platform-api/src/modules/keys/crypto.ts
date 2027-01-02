@@ -89,8 +89,12 @@ interface Cached {
   dek: Uint8Array
   openedAt: number
   expiresAt: number
-  own: { keyId: string; packed: Uint8Array } | null
+  own: OwnKey | null
   isAsked?: boolean
+}
+interface OwnKey {
+  keyId: string
+  packed: Uint8Array
 }
 
 export interface OrgKeyringOptions {
@@ -111,6 +115,8 @@ export class OrgKeyring {
   readonly provider: KeyProvider
   readonly customers: CustomersKeys | undefined
   private readonly cache = new Map<string, Cached>()
+  /** Data keys that a customer's key service still owes, after those who asked for them had to go on. */
+  private readonly late = new Map<string, object>()
   private readonly cacheMs: number
   private readonly now: () => number
   private readonly maxEntries: number
@@ -136,13 +142,14 @@ export class OrgKeyring {
   /** Drops the cached keys of one organisation (on `org_key_rotated`). */
   drop(orgId: string): void {
     const prefix = `${orgId}:`
-    for (const key of [...this.cache.keys()]) if (key.startsWith(prefix)) this.cache.delete(key)
+    for (const kept of [this.cache, this.late]) for (const key of [...kept.keys()]) if (key.startsWith(prefix)) kept.delete(key)
     this.customers?.forget(orgId)
   }
 
   clear(): void {
     this.customers?.forgetAll()
     this.cache.clear()
+    this.late.clear()
   }
 
   /** Listens for `org_key_rotated` on `db`; a (re)subscription drops every cached key (a notification may be lost). */
@@ -240,12 +247,32 @@ export class OrgKeyring {
     return this.customers
   }
 
-  /** Opens a row without the cache. `packed`: what the customer's key opens. */
-  async openRow(tx: OrgTx, row: OrgKeyRow): Promise<{ dek: Uint8Array; own: Cached['own'] }> {
+  /** Opens a row without the cache. `packed`: what the customer's key opens. `onAway`: it did not answer, or not in time. */
+  async openRow(tx: OrgTx, row: OrgKeyRow, onAway?: (own: OwnKey) => void): Promise<{ dek: Uint8Array; own: Cached['own'] }> {
     const aad = orgKeyAad(tx.orgId, Number(row.version))
     const opened = await this.provider.unwrap({ kekId: row.kek_id, ciphertext: bytes(row.wrapped), iv: bytes(row.iv), tag: bytes(row.tag) }, aad)
     if (row.customer_key_id === null) return { dek: opened, own: null }
-    return { dek: await this.own().unwrap(tx, row.customer_key_id, opened, aad), own: { keyId: row.customer_key_id, packed: opened } }
+    const own = { keyId: row.customer_key_id, packed: opened }
+    try {
+      return { dek: await this.own().unwrap(tx, own.keyId, opened, aad), own }
+    } catch (err) {
+      if (isKeyUnavailable(err) && err.reason === 'own_key_no_answer') onAway?.(own)
+      throw err
+    }
+  }
+
+  /** Whoever asks with a connection to the database waits for a moment only (`HOLDS_MOST_MS`). What the key service brings after that is there for the next one. */
+  private fetchLate(orgId: string, version: number, own: OwnKey): void {
+    const key = `${orgId}:${version}`
+    if (this.late.has(key)) return
+    const mine = {}
+    this.late.set(key, mine)
+    void this.own()
+      .unwrap(orgId, own.keyId, own.packed, orgKeyAad(orgId, version))
+      // dropped meanwhile: as in `again`
+      .then((dek) => { if (this.late.get(key) === mine) this.keep(key, dek, own) })
+      .catch((err: unknown) => { if (isKeyUnavailable(err) && err.reason === 'own_key_refused') this.drop(orgId) })
+      .finally(() => { if (this.late.get(key) === mine) this.late.delete(key) })
   }
 
   /** Fetches a data key under a customer's key again, without a transaction and without anybody who waits for it. */
@@ -288,7 +315,7 @@ export class OrgKeyring {
     this.unwraps += 1
     let opened: Awaited<ReturnType<OrgKeyring['openRow']>>
     try {
-      opened = await this.openRow(tx, row)
+      opened = await this.openRow(tx, row, (own) => this.fetchLate(orgId, version, own))
     } catch (err) {
       const old = this.cache.get(`${orgId}:${version}`)
       if (isKeyUnavailable(err) && err.reason === 'own_key_refused') this.drop(orgId)
@@ -297,15 +324,18 @@ export class OrgKeyring {
     }
     const { dek, own } = opened
     if (dek.length !== AEAD_KEY_BYTES) throw new KeyUnavailableError('decrypt_failed')
-    if (this.cacheMs > 0) {
-      while (this.cache.size >= this.maxEntries) {
-        const oldest = this.cache.keys().next().value
-        if (oldest === undefined) break
-        this.cache.delete(oldest)
-      }
-      this.cache.set(`${orgId}:${version}`, { dek, openedAt: this.now(), expiresAt: this.now() + this.cacheMs, own })
-    }
+    this.keep(`${orgId}:${version}`, dek, own)
     return dek
+  }
+
+  private keep(key: string, dek: Uint8Array, own: Cached['own']): void {
+    if (this.cacheMs === 0) return
+    while (this.cache.size >= this.maxEntries) {
+      const oldest = this.cache.keys().next().value
+      if (oldest === undefined) break
+      this.cache.delete(oldest)
+    }
+    this.cache.set(key, { dek, openedAt: this.now(), expiresAt: this.now() + this.cacheMs, own })
   }
 }
 

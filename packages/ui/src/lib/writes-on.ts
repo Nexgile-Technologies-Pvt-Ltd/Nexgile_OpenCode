@@ -93,8 +93,10 @@ export function writeOn(mark: string): void {
     if (!other) say('gone', null)
     else if (!has(other)) say('new', other.value.slice(0, 60))
   }
-  const takeBack = ({ field, before }: { field: Field; before: string }): void => {
-    if (field.isConnected && has(field) && !touched.has(field)) put(field, before)
+  /** The letter goes, and nothing else: what the page did to the field meanwhile (a question that was sent leaves its box) stays. */
+  const takeBack = ({ field, before, name }: { field: Field; before: string; name: string }): void => {
+    const there = field.isConnected ? field : [...document.querySelectorAll<Field>(FIELDS)].find((one) => nameOf(one) === name)
+    if (there && has(there) && !touched.has(there)) put(there, there.type === 'number' ? before : there.value.replaceAll(LETTER, ''))
   }
 
   window.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {

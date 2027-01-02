@@ -115,10 +115,10 @@ describe('one draft of the agent', () => {
     const point = { source: 'erp', of: 'dbo.VBAP', count: null, said: null }
     const markup = html(<LeftOver run={{
       leftOut: [{ ...left, why: 'rights' }, { ...left, why: 'same_as', instead: 'dbo.KNA1' }, { ...left, why: 'agent', said: 'A list for one evening.' }],
-      openPoints: [{ ...point, why: 'no_key' }, { ...point, why: 'later', of: null, count: 12 }, { ...point, why: 'said', said: 'Nobody says which month counts.' }],
+      openPoints: [{ ...point, why: 'clock_unsaid', of: null, count: 2 }, { ...point, why: 'no_key' }, { ...point, why: 'later', of: null, count: 12 }, { ...point, why: 'said', said: 'Nobody says which month counts.' }],
     }} />)
     const text = textOf(markup)
-    for (const said of ['What it left out', '3 tables', 'Who may see or do what', 'instead: dbo.KNA1', 'A list for one evening.', '12 tables of erp were not looked at', 'Nobody says which month counts. (erp)', 'Nothing makes the rows of dbo.VBAP in erp different.']) expect(text).toContain(said)
+    for (const said of ['What it left out', '3 tables', 'Who may see or do what', 'instead: dbo.KNA1', 'A list for one evening.', '12 tables of erp were not looked at', '2 tables of erp have times without a time zone', 'Nobody says which month counts. (erp)', 'Nothing makes the rows of dbo.VBAP in erp different.']) expect(text).toContain(said)
     expect(RAW.exec(text)?.[0] ?? null).toBeNull()
     expect(html(<LeftOver run={{ leftOut: [], openPoints: [] }} />)).toBe('')
   })
@@ -283,6 +283,9 @@ describe('the numbers that it proposes (DRF-2)', () => {
     const hidden = { from: '2026-11-01', to: '2026-11-30', value: null, there: null, percent: null }
     const words = (isSame: boolean | null, all = [number('a', { tried: { ...hidden, isSame } })]) => triedWords(t, all[0]!, all)?.text ?? null
     expect([words(true), words(false), words(null)]).toEqual(['the same as there', 'not the same as there', null])
+    // a view that rounds each of its lines is a few cents off
+    const rounded = [number('a', { tried: { ...number('a').tried!, value: '683736.22' } })]
+    expect(triedWords(t, rounded[0]!, rounded)).toEqual({ text: '€683,736.22, and there €683,736.19, because it is rounded', tone: 'good' })
     const two = APART.map((one) => ({ ...one, differs: null, tried: { ...hidden, isSame: true } }))
     expect(triedWords(t, two[0]!, two)?.text).toBe('counted in different ways')
     expect(textOf(page(found(two, { questions: [WHICH_NUMBER] })))).not.toMatch(/1,0[04]0/)

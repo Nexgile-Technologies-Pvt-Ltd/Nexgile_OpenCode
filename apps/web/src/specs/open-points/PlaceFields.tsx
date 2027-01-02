@@ -71,7 +71,7 @@ export function PlaceFields({ client, at, projectId, places, tried, busy, refuse
               </div>
               <div className="flex min-w-0 flex-col gap-1">
                 <label htmlFor={`${id}-${place.id}-at`} className="text-label-sm font-medium">{t('specs.oddities.place.lines')}</label>
-                <input id={`${id}-${place.id}-at`} type="text" inputMode="text" autoComplete="off" dir="ltr" value={place.lines} disabled={busy} aria-invalid={faults.lines ? true : undefined} aria-describedby={said('lines')} onChange={(e) => change(place, { lines: e.target.value })} className={`${FIELD} font-mono`} data-place-field="lines" />
+                <input spellCheck={false} id={`${id}-${place.id}-at`} type="text" inputMode="text" autoComplete="off" dir="ltr" value={place.lines} disabled={busy} aria-invalid={faults.lines ? true : undefined} aria-describedby={said('lines')} onChange={(e) => change(place, { lines: e.target.value })} className={`${FIELD} font-mono`} data-place-field="lines" />
                 {faults.lines && <p id={`${id}-${place.id}-lines`} role="alert" className="text-label-sm text-destructive">{t(faults.lines.key, faults.lines.values)}</p>}
               </div>
             </div>

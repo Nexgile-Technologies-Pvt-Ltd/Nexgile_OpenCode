@@ -39,7 +39,7 @@ const TOO_SOON_MS = 700
 const EXAMPLES = ['slower', 'errors', 'dearest', 'these'] as const
 /** A rule holds the words themselves back. After everything else the same question can have an answer: in a moment, or when somebody has lifted the stop or raised the money. */
 const NEVER_AGAIN = 'held_back'
-const SETTINGS = { path: 'runs/ask/settings', load: async () => (await withLateTexts(import('./AskSettings.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.field', 'inbox.problem', 'runs.ask')).AskSettings }
+const SETTINGS = { path: 'runs/ask/settings', load: async () => (await withLateTexts(import('./AskSettings.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.field', 'runs.ask')).AskSettings }
 
 /** What somebody has written and not sent, until they leave the Console: they open a run, come back, and it is there. */
 const drafts = new Map<string, string>()
@@ -247,7 +247,7 @@ function Talk({ area, filter, choices, isBeside, known, pathOf }: AskRunsProps &
               {t('runs.ask.field')}
             </label>
             <textarea
-              ref={field} id={id} rows={2} maxLength={LONGEST} value={text} placeholder={t('runs.ask.hint')} aria-describedby={`${id}-how`} onChange={(event) => write(event.target.value)} onKeyDown={press}
+              ref={field} id={id} rows={2} enterKeyHint="send" maxLength={LONGEST} value={text} placeholder={t('runs.ask.hint')} aria-describedby={`${id}-how`} onChange={(event) => write(event.target.value)} onKeyDown={press}
               className="block field-sizing-content max-h-40 min-h-14 w-full resize-none bg-transparent px-3 pt-2 text-label-sm outline-none"
             />
             <p id={`${id}-how`} className="sr-only">

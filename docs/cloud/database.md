@@ -2884,7 +2884,10 @@ The base tables:
 - `0851_found_by_function.sql` (END-5, [an index that serves nobody](#writing-queries)) adds seven functions (`security definer`, fixed search path, only rows of `app.org_id`) that answer with ids
   found by an index that the request role cannot use: `comments_of_agent_chat`, `suggestions_of_agent_chat`, `links_of_pull_request`, `pages_titled`, `runtime_use_of_person`, `people_with_address`
   and `coding_agent_worked_on`. The question that calls one reads the rows themselves, under its policies. Expand only: functions.
-- `0852_large_company.sql` (END-5, [a large company](#writing-queries)) writes nine functions about rights again in PL/pgSQL, with the same answers: `own_roles_of`, `own_rights`, `own_right_held`,
+- `0852_review_lists_in_all_scripts.sql` (END-5, [what a form takes is kept](platform-api.md#what-a-form-takes-is-kept-and-read-again)) makes the checks of the lists in
+  `review_repositories` and `review_approval_rules` wider: branches, authors, paths and names of checks fit in every script, as many and as long as the forms take them.
+  Expand only: wider checks, added as not valid and validated after it.
+- `0853_large_company.sql` (END-5, [a large company](#writing-queries)) writes nine functions about rights again in PL/pgSQL, with the same answers: `own_roles_of`, `own_rights`, `own_right_held`,
   `org_unit_rights`, `studio_project_rights`, `studio_project_grant`, `studio_projects_shut`, `studio_projects_open` and `org_units_shut`. It adds `own_rights_by_person(org)`, the rights that own roles
   give, of everybody at once, and three indexes: `studio_chats_person`, `workspaces_with_machine` on the workspaces that have a machine or are about to get one, and
   `workspaces_code_index` on the machines that read code for the search. Expand only.
@@ -2967,7 +2970,7 @@ await db.withOrg(orgId, async (tx) => {
   For who may do what there are `standingOfEveryRow` and `memberMay` (`authz/own-roles.ts`), `peopleToTell` (`specs/authz.ts`, whom a message about a project goes to) and `rulesOf(tx, about)`
   (`modules/own-machines/pools.ts`). A message to those who may decide asked for the rights of each person: 8.5 seconds with 10,000 people. So did a list of people, with `own_rights` in its columns.
 - A function of the language SQL that PostgreSQL cannot write into the question itself is planned anew in every statement that calls it, and so are those that it calls. One in PL/pgSQL keeps its plans for
-  as long as the connection lives. This counts for what a policy calls, which every statement pays for: `studio_projects_shut` took 9 ms of each before `0852`.
+  as long as the connection lives. This counts for what a policy calls, which every statement pays for: `studio_projects_shut` took 9 ms of each before `0853`.
 - A subquery of a statement over all organisations names the organisation too (`i.org_id = w.org_id and i.workspace_id = w.id`), or the index that begins with `org_id` is not used: the look for machines that
   nobody knows read 71 million rows for 6,300 workspaces.
 - The same holds for what a join is looked up by. Under a policy `w.id = coalesce(t.thread_of, t.id)`, `f.id = value::uuid` and `f.id = (e ->> 'fileId')::uuid` read every row of the organisation: `coalesce` and
@@ -2976,6 +2979,11 @@ await db.withOrg(orgId, async (tx) => {
   runs of its area for each step up. `query-lists.test.ts` finds the first form.
 - "This one's own, or one that something else names" in one condition (`i.theme_id = t.id or i.id in (select …)`) reads every row as well. Take the ids of both with `union` and look the rows up by them
   (`reportsOf` in `feedback/evidence.ts`: 3 ms in place of 420 with 150,000 reports).
+- A change that concerns everybody, such as a rule of the organisation or a Git server that goes, changes its rows with one statement, writes their entries with `auditSink.recordAll` and tells of them
+  with one `notifyAccesses`. One after the other, five statements for each of 4,900 places in workspaces took longer than the 30 seconds that a request has. A transaction holds the lock of a workspace for
+  no more than a few hundred of them: all transactions of the database share a few thousand locks. `settlePlaces` (`modules/repository-rights/places.ts`) says where the next ones begin.
+- A function that answers with a list of people, such as `org_unit_reached_by`, is called with what is the same for all rows: `tx.orgId`, and not `m.org_id`. Called with a column of the row it is asked again
+  for each of 10,000 people (5.9 seconds). `query-lists.test.ts` finds it.
 - Of what a company ever made, most sleeps. A question about the workspaces that run now begins with `hasMachine` (`modules/runners/has-machine.ts`), the words of the partial index `workspaces_with_machine`.
 - Hold a row that others name with `for no key update`, as an ordinary `update` does. Whoever stores a row with a foreign key to it asks for its key, and
   `for update` makes them wait: a comment, a link or an activity row of somebody else then stands still until the end of the transaction, and
@@ -3306,6 +3314,14 @@ Channels in use:
 - Each transaction sets `statement_timeout` to `DATABASE_STATEMENT_TIMEOUT_MS` (15 s). A cancelled statement
   (SQLSTATE `57014`) is `DbStatementTimeoutError`. The request answers 503 `unavailable` and logs
   `db_statement_timeout` with the query name.
+- Every connection says when it opens what it depends on: the time zone (UTC), the forms of dates, bytes and numbers, and that a transaction
+  sees what others have finished (`read committed`). So the administrator of the server may give the database the time zone of the company or
+  a stricter order of transactions (`OWN_SETTINGS` in `packages/db/src/pool.ts`). Migrations say the same. A connection that you open yourself,
+  with `psql` or a tool for reports, has the settings of the server.
+- `DATABASE_URL` and `DATABASE_SYSTEM_URL` have the address of the server itself, and not that of a pooler in front of it, such as PgBouncer
+  (often port 6432). The service has a pool of its own, and hears through its connections what other instances do. A pooler refuses the settings
+  above, and the service ends at its start with `database_behind_pooler`. Do not make the pooler ignore them
+  (`ignore_startup_parameters`): then they are lost without a word.
 - Two transactions that each wait for a row that the other holds: PostgreSQL ends one of them (SQLSTATE `40P01`), and that is
   `DbDeadlockError`. It wrote nothing, and the other one goes on. The request answers 503 `unavailable` with `Retry-After: 1` and logs `db_deadlock`
   with the query name and the table; the web app asks again by itself where the request has a key, and a job runs again. The

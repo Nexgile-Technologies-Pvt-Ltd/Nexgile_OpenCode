@@ -37,12 +37,14 @@ const mainOne = (tx: OrgTx, projectId: string) => tx.fragment`(select studio_mai
 
 /**
  * Which rows of `memberships m` have at least this right on the project: everybody where it is for everybody, and in a unit (ORG-3) those who
- * have it there, with Owners and Admins. For lists of people who may approve something.
+ * have it there, with Owners and Admins. For lists of people who may approve something. What is asked of the project names no column of `m`: it is then asked
+ * once, and not again for each of ten thousand people.
  */
 export const reaches = (tx: OrgTx, projectId: string, right: StudioProjectRight) => tx.fragment`(
-  not exists (select 1 from studio_projects sp where sp.org_id = m.org_id and sp.id = ${projectId} and (sp.access = 'people' or sp.unit_id is not null))
-  or exists (select 1 from studio_projects sp where sp.org_id = m.org_id and sp.id = ${projectId} and sp.access = 'everyone' and sp.unit_id is not null
-    and (${runsStudio(tx)} or m.user_id in (select org_unit_reached_by(sp.org_id, sp.unit_id, ${STUDIO_PROJECT_RIGHTS.indexOf(right) + 1}::smallint))))
+  not exists (select 1 from studio_projects sp where sp.org_id = ${tx.orgId} and sp.id = ${projectId} and (sp.access = 'people' or sp.unit_id is not null))
+  or (exists (select 1 from studio_projects sp where sp.org_id = ${tx.orgId} and sp.id = ${projectId} and sp.access = 'everyone' and sp.unit_id is not null)
+    and (${runsStudio(tx)} or m.user_id in (select org_unit_reached_by(${tx.orgId}::uuid,
+      (select sp.unit_id from studio_projects sp where sp.org_id = ${tx.orgId} and sp.id = ${projectId} and sp.access = 'everyone'), ${STUDIO_PROJECT_RIGHTS.indexOf(right) + 1}::smallint))))
   or exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id = ${mainOne(tx, projectId)}
     and e.may = any(${textList(tx, STUDIO_PROJECT_RIGHTS.slice(STUDIO_PROJECT_RIGHTS.indexOf(right)))}) and ${entryOf(tx)}))`
 

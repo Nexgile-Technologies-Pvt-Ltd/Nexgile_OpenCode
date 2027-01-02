@@ -6,6 +6,7 @@ import './AppRoot'
 import { installFocusAfterLock, installFocusWhileTyping } from '@nexgile/ui/focus-soon'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { setMediumWeight } from '@nexgile/ui/medium-weight'
+import { installPressThatMoved } from '@nexgile/ui/press-that-moved'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { installTakeBack } from '@nexgile/ui/take-back'
 import { mountApp } from './mount'
@@ -20,6 +21,8 @@ installInputMethodKeys()
 // The letters of Windows have no weight 500
 setMediumWeight()
 installTakeBack()
+// A button that the words about a wrong field push away while it is held is pressed all the same
+installPressThatMoved()
 // What the window had said, such as an error, is not read out again each time a dialog or a menu closes
 silenceBehind()
 void mountApp(createDesktopHost(), document.getElementById('root')!)

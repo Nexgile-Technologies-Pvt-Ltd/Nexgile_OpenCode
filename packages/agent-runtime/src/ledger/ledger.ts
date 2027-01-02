@@ -14,9 +14,11 @@
  * each other.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { type Actor, type Claim, type ClaimResult, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
+import { type Actor, type Claim, type ClaimResult, type DoneThere, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
 import {
   addAttempt,
+  addDoneThings,
+  addNumbersOf,
   contradictAttempt,
   countReservations,
   endAttempt,
@@ -29,6 +31,7 @@ import {
   findForgottenAttempt,
   findUndoOf,
   getAttempt,
+  headOf,
   holdWorkingTalk,
   countAttemptsForPeople,
   listAttempts,
@@ -58,6 +61,7 @@ import { counterIdOf, usedOf } from './left.ts'
 import { type SameInput, sameInput } from './same-input.ts'
 import { lookAgainIn, nextLookIn, SETTLED_LOOKS_MS, UNSEEN_MS } from './schedule.ts'
 import { LATE_ANSWER_MS, MOST_SENDS, nextLookAt } from './states.ts'
+import { thingNames } from './things.ts'
 import type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
 import { turnOf, type Waiting } from './turns.ts'
 import { windowOf, type Window } from './window.ts'
@@ -118,6 +122,7 @@ export class PostgresLedger implements Ledger {
   private readonly now: () => Date
   private readonly onChange: (tx: AreaTx, change: LedgerChange) => Promise<void>
   private readonly forgotten: (digest: string) => string[]
+  private readonly nameOfThing: (name: string) => string
   readonly inputs: InputDigests
 
   constructor(options: LedgerOptions) {
@@ -126,6 +131,7 @@ export class PostgresLedger implements Ledger {
     this.onChange = options.onChange ?? (async () => {})
     this.forgotten = options.keys ? forgottenKeys(options.keys) : () => []
     this.inputs = inputDigests(sameInput(options.keys))
+    this.nameOfThing = thingNames(options.keys)
   }
 
   async claim(claim: Claim, options: ClaimOptions = {}): Promise<ClaimResult> {
@@ -211,11 +217,12 @@ export class PostgresLedger implements Ledger {
 
   async settle(areaId: string, attemptId: string, settlement: Settlement, by?: { actor: Actor; saw: string }): Promise<LedgerAttempt> {
     const to = settlement.state
-    const end = settlement.state === 'done' ? { state: settlement.state, ...(await this.keepOutput(areaId, attemptId, settlement.output)) } : { state: settlement.state, problem: settlement.problem }
+    const { head, ...end } = settlement.state === 'done' ? { state: settlement.state, ...(await this.keepOutput(areaId, attemptId, settlement.output)) } : { state: settlement.state, problem: settlement.problem, head: undefined }
     return this.change(areaId, attemptId, 'ledger.settle', async (tx, a, now) => {
       if (a.state === to) return a
       const isPossible = (a.state === 'claimed' && to === 'failed') || a.state === 'sent' || (a.state === 'unknown' && by !== undefined)
       if (!isPossible) throw new LedgerRefused(attemptId, a.state, to, a.state === 'unknown' ? 'somebody has to say what they saw, and where' : a.state === 'claimed' ? 'it was not sent' : 'it has another end')
+      if (head !== undefined) await addNumbersOf(tx, attemptId, head)
       const settledBy = to === 'unknown' ? null : by?.actor.kind === 'person' ? 'person' : a.state === 'unknown' ? 'check' : 'answer'
       return this.end(tx, a, now, { ...end, settledBy, ...(by ? { said: by } : {}) })
     }).then((row) => this.whole(areaId, row))
@@ -263,11 +270,17 @@ export class PostgresLedger implements Ledger {
    * not fit to the end of an attempt becomes a loud entry.
    */
   async saw(areaId: string, attemptId: string, evidence: Evidence, from: EvidenceFrom, runId?: string): Promise<EvidenceResult> {
-    const output = evidence.saw === 'happened' || evidence.saw === 'said_done' ? { ...(await this.keepOutput(areaId, attemptId, evidence.output, runId)), notes: evidence.notes ?? [] } : null
+    const did = evidence.saw === 'happened' || evidence.saw === 'said_done' ? evidence : null
+    const { head: outside, ...kept } = did ? await this.keepOutput(areaId, attemptId, did.output, runId) : {}
+    const output = did && { output: { inline: null }, ...kept, notes: did.notes ?? [] }
     return this.wholeResult(
       areaId,
       this.change(areaId, attemptId, 'ledger.saw', async (tx, a, now): Promise<RowResult> => {
         if (a.state === 'claimed') throw new LedgerRefused(attemptId, a.state, 'done', 'it was not sent')
+        // the row of one that is over, or that has an answer already, does not change, and somebody may stand before just this number over there
+        const head = did && (a.answeredAt !== null || (a.state !== 'sent' && a.state !== 'unknown')) ? headOf(did.output) : outside
+        if (head !== undefined) await addNumbersOf(tx, attemptId, head)
+        if (output !== null && a.answeredAt === null && (a.state === 'sent' || a.state === 'unknown')) await this.noteThings(tx, a, now, 'things' in evidence ? evidence.things : undefined)
         if (evidence.saw === 'said_done' && a.state === 'sent') return { kind: 'same', attempt: (await markAttemptAnswered(tx, a, { at: now, ...output! }))! }
         if (evidence.saw === 'happened' || evidence.saw === 'said_done') return this.happened(tx, a, now, from, evidence.saw === 'happened' ? (evidence.times ?? 1) : 1, output!)
         if (evidence.saw === 'at_work') return { kind: 'same', attempt: a.state === 'sent' ? await this.waits(tx, a, now, evidence) : a }
@@ -293,6 +306,12 @@ export class PostgresLedger implements Ledger {
         return { kind: 'settled', attempt: await this.end(tx, a, now, { state: 'unknown', settledBy: null, problem: problemOf(problem), output: a.output, notes: a.notes }) }
       }),
     )
+  }
+
+  /** With this, a start sees that what begins a run is the answer to the work of another one (`../triggers/rounds.ts`). */
+  private async noteThings(tx: AreaTx, a: AttemptRow, now: Date, things: readonly DoneThere[] = []): Promise<void> {
+    if (things.length === 0) return
+    await addDoneThings(tx, { runId: a.runId, things: things.map(({ name, isMade }) => ({ thing: this.nameOfThing(name), isMade })), sentAt: a.sentAt ?? now, doneAt: now })
   }
 
   /** The task cannot go on before this is written, so the one that wakes what waits for it does not miss it. When it has gone on already, a look is due now. */
@@ -425,14 +444,16 @@ export class PostgresLedger implements Ledger {
     return { kind, attempt: await this.whole(areaId, attempt) }
   }
 
-  /** Keeps a large output outside of the transaction. That it happened must not be lost when the output cannot be kept. */
-  private async keepOutput(areaId: string, attemptId: string, output: Json, knownRun?: string): Promise<{ output: Kept; problem?: Problem }> {
+  /** Keeps a large output outside of the transaction. That it happened must not be lost when the output cannot be kept. `head`: of one that does not lie in its row. */
+  private async keepOutput(areaId: string, attemptId: string, output: Json, knownRun?: string): Promise<{ output: Kept; head?: Json; problem?: Problem }> {
     const runId = knownRun ?? (await this.store.inArea(areaId, (tx) => getAttempt(tx, attemptId), 'ledger.get'))?.runId
     if (runId === undefined) throw noSuchAttempt()
     try {
-      return { output: await this.store.keep(areaId, `runs/${runId}`, output) }
+      const kept = await this.store.keep(areaId, `runs/${runId}`, output)
+      return { output: kept, ...(!('inline' in kept) && { head: headOf(output) }) }
     } catch (err) {
-      return { output: { inline: null }, problem: { code: 'output_not_kept', message: `It was done. Its answer could not be kept (${err instanceof Error ? err.name : typeof err}).` } }
+      // what the system called it is most of what somebody needs to look there
+      return { output: { inline: null }, head: headOf(output), problem: { code: 'output_not_kept', message: `It was done. Its answer could not be kept (${err instanceof Error ? err.name : typeof err}).` } }
     }
   }
 

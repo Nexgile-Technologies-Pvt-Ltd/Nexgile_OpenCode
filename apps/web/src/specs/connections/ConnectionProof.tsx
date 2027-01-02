@@ -12,6 +12,7 @@ import { ItemAttachmentsView, useItemAttachments } from '../items/ItemAttachment
 import { recordingPath } from '../knowledge/FileRecording'
 import { knowledgeFilePath, testRunPath } from '../paths'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
+import { pageAt } from '../every-page'
 import { CodeLines } from '../sources/CodeLines'
 import { dayWords, idOfRef, relationsOf, RESULT_KEYS, type WordsAt } from './connections-model'
 import { useRead, WhenRead, type Reading } from './use-read'
@@ -88,10 +89,25 @@ function Recording({ path, second }: { path: string; second: number }) {
 
 const isTelling = (result: TestCaseExecution['result']): result is keyof typeof RESULT_KEYS => result in RESULT_KEYS
 
+const isOf = (run: TestCaseExecution | null, at: string | null): boolean => at !== null && run !== null && run.finishedAt !== null && Date.parse(run.finishedAt) === Date.parse(at)
+
 /** The run that a test's box speaks of: the one with this time, else the newest that says something. */
 export function lastRunOf(runs: readonly TestCaseExecution[], at: string | null): TestCaseExecution | null {
   const telling = runs.filter((run) => isTelling(run.result))
-  return telling.find((run) => at !== null && run.finishedAt !== null && Date.parse(run.finishedAt) === Date.parse(at)) ?? telling[0] ?? null
+  return telling.find((run) => isOf(run, at)) ?? telling[0] ?? null
+}
+
+/** The same of all pages. They come by the day a run was made, so both can stand behind many others. */
+export async function findLastRun(read: (cursor: string | undefined) => Promise<{ items: readonly TestCaseExecution[]; nextCursor: string | null }>, at: string | null): Promise<TestCaseExecution | null> {
+  let newest: TestCaseExecution | null = null
+  for (let cursor: string | undefined; ; ) {
+    const { items, nextCursor } = await read(cursor)
+    const run = lastRunOf(items, at)
+    if (isOf(run, at)) return run
+    newest ??= run
+    if (nextCursor === null || nextCursor === cursor) return newest
+    cursor = nextCursor
+  }
 }
 
 export function LastRun({ at, node, words }: { at: At; node: OpenConnectionNode; words: WordsAt }) {
@@ -99,8 +115,7 @@ export function LastRun({ at, node, words }: { at: At; node: OpenConnectionNode;
   const when = node.fact?.code === 'result' ? node.fact.at : null
   const caseId = idOfRef(node.ref)
   const reading = useRead(when === null ? null : `${caseId} ${when}`, async () => {
-    const { items } = await at.client.call('specs.testCases.executions', { params: { orgId: at.orgId, caseId }, query: { limit: 50 } })
-    const run = lastRunOf(items, when)
+    const run = await findLastRun((cursor) => at.client.call('specs.testCases.executions', { params: { orgId: at.orgId, caseId }, query: pageAt(cursor, 100) }), when)
     return run && (await at.client.call('specs.testExecutions.get', { params: { orgId: at.orgId, executionId: run.id } })).execution
   })
   if (when === null) return null
@@ -133,11 +148,18 @@ function Run({ at, run, words }: { at: At; run: TestExecution; words: WordsAt })
 // ── the lines of code ───────────────────────────────────────────────────────
 
 /** So many places of a text are asked for the lines they rest on. */
-const PLACES_MAX = 5
+export const PLACES_MAX = 5
 
-/** The lines of a file that the places of the answer rest on; empty for a file that a text only links to. */
+/** The places of the answer's texts that rest on a file, each once. */
+export function codePlacesOf(answer: Connections, node: OpenConnectionNode): { documentId: string; anchor: string }[] {
+  if (node.kind !== 'code') return []
+  const all = relationsOf(answer, node.ref).flatMap(({ node: { place }, edge }) => (place.documentId ? (place.anchor ? [place.anchor] : (edge.places ?? [])).map((anchor) => ({ documentId: place.documentId!, anchor })) : []))
+  return [...new Map(all.map((p) => [`${p.documentId}/${p.anchor}`, p])).values()]
+}
+
+/** The lines of a file that the first places of the answer rest on; empty for a file that a text only links to. */
 export function useCodePlaces(at: At, answer: Connections, node: OpenConnectionNode): Reading<RequirementSourceCode[]> {
-  const places = node.kind !== 'code' ? [] : relationsOf(answer, node.ref).flatMap(({ node: { place }, edge }) => (place.documentId ? (place.anchor ? [place.anchor] : (edge.places ?? [])).map((anchor) => ({ documentId: place.documentId!, anchor })) : [])).slice(0, PLACES_MAX)
+  const places = codePlacesOf(answer, node).slice(0, PLACES_MAX)
   return useRead(places.length === 0 ? null : `${node.ref} ${places.map((p) => `${p.documentId}/${p.anchor}`).join(' ')}`, async () => {
     const lists = await Promise.all(places.map(({ documentId, anchor }) => at.client.call('specs.sources.list', { params: { orgId: at.orgId, documentId }, query: { anchor } })))
     const found = lists.flatMap(({ items }) => items.flatMap(({ code }) => (code && code.path === node.place.path ? [code] : [])))
@@ -145,12 +167,15 @@ export function useCodePlaces(at: At, answer: Connections, node: OpenConnectionN
   })
 }
 
-export function CodePlaces({ reading }: { reading: Reading<RequirementSourceCode[]> }) {
+/** `isPart`: more places rest on the file than were read. */
+export function CodePlaces({ reading, isPart }: { reading: Reading<RequirementSourceCode[]>; isPart: boolean }) {
+  const { t } = useTranslation()
   return (
     <WhenRead reading={reading} rows={4}>
       {(places) => (places.length === 0 ? null : (
         <div className="flex min-w-0 flex-col gap-3" data-detail-code={places.length}>
           {places.map((code) => <div key={`${code.lineFrom} ${code.lineTo} ${code.commit}`} className="flex min-w-0 flex-col gap-1.5"><CodeLines code={code} onStillRight={null} busy={false} /></div>)}
+          {isPart && <p className="text-muted-foreground" data-detail-code-part="">{t('specs.connections.detail.firstPlaces', { count: PLACES_MAX })}</p>}
         </div>
       ))}
     </WhenRead>

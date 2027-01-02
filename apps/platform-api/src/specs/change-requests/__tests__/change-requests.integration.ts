@@ -40,6 +40,7 @@ import { createProjectDoc } from '../../project-docs.ts'
 import { archiveProject, createProject, createSpec, DEFAULT_SPECS_LIMITS, deleteSpec, putMember, type SpecsContext } from '../../store.ts'
 import { createSuggestion, suggestionsEnv } from '../../suggestions.ts'
 import { createWorkItem } from '../../work-items/service.ts'
+import { exportRequests } from '../export.ts'
 import { changeRequestsEnv } from '../routes.ts'
 import { decideRequest } from '../service.ts'
 import { tableOf } from '../../../../test/helpers/spreadsheet-tables.ts'
@@ -967,6 +968,26 @@ describe('the whole list', () => {
     expect(german.map((r) => r.map((cell) => cell.replace(/^(\d+),(\d+)$/, '$1.$2')))).toEqual(swiss)
     expect((await w.call(P.viewer, 'GET', `${base(projectId)}/change-requests.csv?separator=;`)).status).toBe(400)
     expect(await row<Record<string, unknown>>(w.t.admin`select data -> 'rows' as rows from spec_activity where project_id = ${projectId} and verb = 'specs.change_request.exported' limit 1`)).toEqual({ rows: 6 })
+  })
+
+  test('where a file does not hold all urgent fixes, all requests are in it, then the newest fixes, and its first row says how many are missing', async () => {
+    const projectId = await aProject()
+    for (let i = 0; i < 2; i++) await create(projectId, { title: `Request ${i}` })
+    await inA(async (tx) => {
+      for (let i = 1; i <= 5; i++) await anUrgentFix(tx, { projectId, ownerId: P.editor.userId, text: `Fix ${i}`, now: w.clock.now + i * 60_000 })
+    })
+    const file = async (maxRows?: number) => {
+      const { csv, rows } = await inA((tx) => exportRequests(tx, projectId, maxRows === undefined ? {} : { maxRows }))
+      return { rows, lines: tableOf(csv, ',').slice(1) }
+    }
+    const titles = (of: Awaited<ReturnType<typeof file>>) => of.lines.map((l) => l[2])
+    const all = ['Request 0', 'Request 1', 'Fix 1', 'Fix 2', 'Fix 3', 'Fix 4', 'Fix 5']
+    for (const max of [undefined, 8, 7]) expect(titles(await file(max))).toEqual(all)
+    const cut = await file(5)
+    expect(titles(cut)).toEqual(['2 older urgent fixes are not in this file. The page “Urgent fixes” has a file for each quarter.', 'Request 0', 'Request 1', 'Fix 3', 'Fix 4', 'Fix 5'])
+    expect([cut.rows, cut.lines[0]![0], cut.lines[0]!.slice(3).every((cell) => cell === ''), cut.lines.every((l) => l.length === cut.lines[0]!.length)]).toEqual([5, 'Urgent fix', true, true])
+    // as many requests as rows: none of the fixes has a place, and the row still says so
+    expect(titles(await file(2))).toEqual(['5 older urgent fixes are not in this file. The page “Urgent fixes” has a file for each quarter.', 'Request 0', 'Request 1'])
   })
 
   test('QAL: by words, in any order, of all that a request says, or by its key; with a state, page by page', async () => {

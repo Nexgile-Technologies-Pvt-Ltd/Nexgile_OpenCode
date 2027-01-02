@@ -16,6 +16,7 @@ import { eventOfMessage, factsOfMessage, linkOf, mayCount } from './chats.ts'
 import type { ChatTriggerType } from './chats-queue.ts'
 import { matchMessage } from './match.ts'
 import { answerOf, exampleTried } from './try.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const L = TASK_TRIGGER_LIMITS
 /** Channels of which a chat program is asked for one list, and how many at the same time. */
@@ -48,15 +49,15 @@ export interface RoomsAsked {
   programs: Programs[]
   rooms: RoomChoice[]
 }
-/** What there is, as the organisation knows it: the first part of the list. `pattern`: for `ilike`. */
-export async function roomsFor(tx: OrgTx, env: TaskStartsEnv, access: Access, { pattern, marks }: { pattern: string | null; marks: boolean }): Promise<RoomsAsked> {
+/** What there is, as the organisation knows it: the first part of the list. `q`: what somebody typed. */
+export async function roomsFor(tx: OrgTx, env: TaskStartsEnv, access: Access, { q, marks }: { q: string | undefined; marks: boolean }): Promise<RoomsAsked> {
   const who = await access.who()
   if (!who) throw new ApiError('forbidden')
   const programs = (await ownPrograms(tx, env, access)).filter(({ program }) => !marks || env.chat.kinds.get(program.kind)!.listens!.hasMarks)
   if (programs.length === 0) return { programs, rooms: [] }
   const rooms = await tx.named('cowork.trigger_chat_rooms')<RoomChoice>`
     select id, program_id as "programId", outside_id as "outsideId", name, is_private as "isPrivate", who, people::text[] as people from cowork_chat_rooms
-    where org_id = ${tx.orgId} and program_id = any(${uuidArray(programs.map((p) => p.program.id))}::uuid[]) and is_there and not is_archived and (${pattern}::text is null or name ilike ${pattern}::text)
+    where org_id = ${tx.orgId} and program_id = any(${uuidArray(programs.map((p) => p.program.id))}::uuid[]) and is_there and not is_archived and ${holdsWords(tx, tx.fragment`name`, q)}
     order by lower(name) nulls last, id limit 1000`
   return { programs, rooms: rooms.filter((room) => isHeardIn(room, access.userId, who)) }
 }

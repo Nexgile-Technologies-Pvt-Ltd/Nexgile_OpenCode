@@ -13,6 +13,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { nameOfRun, workflowOfRun } from '../name.ts'
 import { isOfCall } from '../of-call.ts'
+import { ActionsOfNumber } from './ActionsOfNumber.tsx'
 import { Cost } from './Cost.tsx'
 import { PartOf } from './PartOf.tsx'
 import { StateMark } from './StateMark.tsx'
@@ -87,6 +88,7 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
           </select>
         </ListField>
       </ListForm>
+      {search !== '' && !before && <ActionsOfNumber area={area} number={search} />}
       {asked.has('proof') && <Notice>{t('runs.list.noProof')}</Notice>}
       <KnownPart known={known}>
         {state === FAILED && runs.length > 0 && maySee({ needs: 'runs.retry_steps' }, area.roles) && (

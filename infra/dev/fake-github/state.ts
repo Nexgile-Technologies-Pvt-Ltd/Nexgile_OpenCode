@@ -13,7 +13,7 @@ import { PersonTokens, type UserToken } from './person-tokens.ts'
 import { SecurityAlerts } from './alerts.ts'
 import { Rulesets } from './rulesets.ts'
 import { Signatures } from './signatures.ts'
-import { bareRepoPath, branchSha, buildEmptyRepo, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
+import { bareRepoPath, branchSha, buildEmptyRepo, buildFixtureRepo, commits, git, listBranches, revParse } from './repos.ts'
 
 export const INSTALLATION_TOKEN_MINUTES = 60
 
@@ -560,7 +560,6 @@ export class FakeState {
     if (!head || !base) return 'UNKNOWN'
     return this.ofCommits(`merge ${p.repo} ${base} ${head}`, () => {
       const dir = this.gitDir(p.repo)
-      if (isAncestor(dir, base, head)) return 'MERGEABLE'
       const r = git(['merge-tree', '--write-tree', '--no-messages', base, head], { cwd: dir })
       return r.code === 0 ? 'MERGEABLE' : r.code === 1 ? 'CONFLICTING' : 'UNKNOWN'
     }, found => found !== 'UNKNOWN')

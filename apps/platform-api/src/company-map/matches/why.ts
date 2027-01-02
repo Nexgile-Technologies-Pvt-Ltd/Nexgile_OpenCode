@@ -3,6 +3,8 @@ import type { DataReason } from '@nexgile/platform-client'
 import { bytesInWords } from '@nexgile/shared/databases'
 
 export interface NoMatchDetails {
+  /** The match, or an object that it names, has gaps or words that the format does not know: nobody can approve it, and it cannot be made. `entry`: its name. */
+  not_complete: { entry: string }
   /** An object of the map is not there, or this person may not see it. */
   no_object: { object: string }
   no_field: { list: string; field: string }
@@ -36,6 +38,7 @@ export type NoMatchReason = keyof NoMatchDetails
 
 const many = (rows: number): string => rows.toLocaleString('en-US')
 const SENTENCES: { [R in NoMatchReason]: (details: NoMatchDetails[R]) => string } = {
+  not_complete: ({ entry }) => `Something is missing or wrong in “${entry}”, so the match cannot be made yet. The entry itself says what it is.`,
   no_object: ({ object }) => `The map has no object “${object}” any more, or you may not see it.`,
   no_field: ({ list, field }) => `“${list}” has no field “${field}” any more.`,
   closed_field: ({ list, field }) => `Two lists may not be joined by the field “${field}” of “${list}”, so it cannot be compared. Say in the map that it may, with “join”, or take it out of the match.`,

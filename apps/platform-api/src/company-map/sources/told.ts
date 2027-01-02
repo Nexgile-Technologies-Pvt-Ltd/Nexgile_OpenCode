@@ -5,7 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { CompanySourceReference } from '@nexgile/platform-client'
 import { textArray } from '../../modules/directory/store.ts'
-import { like } from '../../data-connections/store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** A connection of an area of a Runtime. */
 export interface ToldAt {
@@ -71,10 +71,9 @@ const ofWay = (tx: OrgTx, { runtimeId, area, connection }: ToldAt) => tx.fragmen
   where t.org_id = ${tx.orgId} and t.runtime_id = ${runtimeId} and t.area = ${area} and t.connection = ${connection}`
 
 export async function pageOfToldTables(tx: OrgTx, at: ToldAt, { query, schema, after, limit }: { query?: string; schema?: string; after?: { schema: string; name: string }; limit: number }): Promise<Array<Omit<ToldTable, 'columns' | 'primaryKey' | 'references'> & { columns: number }>> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('company_sources.told_tables')<Omit<ToldTable, 'columns' | 'primaryKey' | 'references'> & { columns: number }>`
     select t.schema_name as schema, t.name, t.kind, t.about, t.row_count as rows, jsonb_array_length(t.columns) as columns from ${ofWay(tx, at)}
-      and (${schema ?? null}::text is null or t.schema_name = ${schema ?? null}::text) and (t.schema_name || '.' || t.name || ' ' || coalesce(t.about, '')) ilike all (${textArray(words)}::text[])
+      and (${schema ?? null}::text is null or t.schema_name = ${schema ?? null}::text) and ${holdsWords(tx, tx.fragment`concat_ws(' ', t.schema_name || '.' || t.name, t.about)`, query)}
       and (${after?.schema ?? null}::text is null or (t.schema_name, t.name) > (${after?.schema ?? null}::text, ${after?.name ?? null}::text))
     order by t.schema_name, t.name limit ${limit}`
   return rows.map((row) => ({ ...row }))

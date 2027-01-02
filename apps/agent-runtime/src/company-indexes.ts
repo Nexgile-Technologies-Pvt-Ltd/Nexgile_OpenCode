@@ -94,6 +94,7 @@ export class CompanyIndexes {
       return one?.settings.use === 'write' ? this.placeOf(areaId, one) : null
     },
     all: (areaId) => (this.isOn(areaId) ? new Map(this.base.now.of(areaId).all.flatMap((one) => (one.kind === 'index' && one.settings.use === 'write' ? [[one.settings.base as string, this.placeOf(areaId, one)] as const] : []))) : new Map()),
+    isIn: (areaId) => this.isOn(areaId) && this.base.now.of(areaId).all.some((one) => one.kind === 'index' && one.settings.use === 'write'),
   }
   private placeOf(areaId: string, one: ConnectionSettings): OwnIndexPlace {
     const known = this.knownPlaces.get(one)

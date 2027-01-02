@@ -62,7 +62,7 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
   /** The project, or the person's own area in it, which begins with the first thing that is kept there. */
   const placeId = useCallback(async () => (isPrivate ? store.openArea() : projectId), [isPrivate, store, projectId])
   const placeParams = async () => ({ orgId, placeId: await placeId() })
-  const findPages = useCallback(async (query: string) => (await client.call('specs.knowledge.project.list', { params: { orgId, projectId: await placeId() }, query: { query, kind: 'note', limit: PAGES_FOUND } })).items, [client, orgId, placeId])
+  const findPages = useCallback(async (query: string) => client.call('specs.knowledge.project.list', { params: { orgId, projectId: await placeId() }, query: { query, kind: 'note', limit: PAGES_FOUND } }), [client, orgId, placeId])
   /** Makes something in a folder or below a page, which somebody else may have deleted while its name was typed. */
   const makeIn = async (into: string | undefined, make: () => Promise<void>): Promise<SpecsProblem | void> => {
     try {

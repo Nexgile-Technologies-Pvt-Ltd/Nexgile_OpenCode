@@ -9,6 +9,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
+import { FirstChoices } from '../components/FoundMore'
 import { OFFERED_CONNECTIONS, useConnectAi, type SetupClient } from './connect-ai'
 import type { MissingAi } from './missing-ai'
 import { readinessChanged } from './readiness'
@@ -32,7 +33,7 @@ export default function AgentMissesAi({ org, missing, onDone, client = platform 
     if (isDone && !busy) done.current?.focus()
   }, [isDone, busy])
   if (isDone) return <p ref={done} tabIndex={-1} className="rounded-md border border-border px-3 py-2 text-label-sm outline-none" data-ai-missing="done">{t('specs.agent.missing.done')}</p>
-  const offered = missing === 'none' ? usable.slice(0, OFFERED_CONNECTIONS) : []
+  const offered = missing === 'none' ? usable : []
   return (
     <Notice tone="info">
       <span className="flex min-w-0 flex-col items-start gap-2 wrap-anywhere" data-ai-missing={missing}>
@@ -40,9 +41,9 @@ export default function AgentMissesAi({ org, missing, onDone, client = platform 
         {problem && <span>{t(problem)}</span>}
         {missing === 'none' ? (
           <span className="flex min-w-0 flex-wrap gap-2">
-            {offered.map((one) => (
+            <FirstChoices items={offered} most={OFFERED_CONNECTIONS} disabled={busy}>{(one) => (
               <PrimaryButton key={one.slug} aria-disabled={busy} onClick={() => !busy && onUse(one.slug)} data-ai-use={one.slug}>{t('specs.agent.setup.use', { name: one.name })}</PrimaryButton>
-            ))}
+            )}</FirstChoices>
             {offered.length > 0
               ? <SecondaryButton aria-disabled={busy} onClick={(event) => onSetUp(event.currentTarget)} data-ai-connect="">{t('specs.agent.setup.addAnother')}</SecondaryButton>
               : <PrimaryButton aria-disabled={busy} onClick={(event) => onSetUp(event.currentTarget)} data-ai-connect="">{t(busy ? 'specs.agent.setup.saving' : 'specs.agent.missing.connect')}</PrimaryButton>}

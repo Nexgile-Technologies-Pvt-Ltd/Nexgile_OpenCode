@@ -39,23 +39,23 @@ export interface OfBase {
 
 const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', sources: 'bases.tab.sources', how: 'bases.tab.how', test: 'bases.tab.test', facts: 'bases.tab.facts', map: 'bases.tab.map', who: 'bases.tab.who', versions: 'bases.tab.versions' }
 /** Each part comes when somebody opens it, so none makes the others larger. */
-const DOCUMENTS = { path: 'knowledge-bases/documents', load: async () => (await withLateTexts(import('./Documents.tsx'), 'bases', 'bases.adding', 'inside', 'sending')).Documents }
-const SOURCES = { path: 'knowledge-bases/sources', load: async () => (await withLateTexts(import('./Sources.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).Sources }
-const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'bases.age', 'bases.test', 'inbox.field', 'inside', 'pieces', 'sending')).HowSearched }
-const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.age', 'bases.test', 'documents', 'inbox.field', 'inbox.problem', 'inbox.values', 'inside', 'pieces', 'sending')).TestSearch }
-const QUESTIONS = { path: 'knowledge-bases/questions', load: async () => (await withLateTexts(import('./KnownQuestions.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'sending')).KnownQuestions }
-const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.measured', 'bases.test', 'inbox.field', 'inside', 'pieces', 'sending')).OneMeasurement }
-const FACTS = { path: 'knowledge-bases/facts', load: async () => (await withLateTexts(import('./Facts.tsx'), 'agents.stop', 'bases', 'bases.age', 'bases.facts', 'inbox.field', 'inbox.problem', 'inside', 'sending')).Facts }
+const DOCUMENTS = { path: 'knowledge-bases/documents', load: async () => (await withLateTexts(import('./Documents.tsx'), 'bases', 'bases.adding', 'files', 'inside', 'sending')).Documents }
+const SOURCES = { path: 'knowledge-bases/sources', load: async () => (await withLateTexts(import('./Sources.tsx'), 'bases', 'bases.sources', 'files', 'inside', 'sending')).Sources }
+const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'bases.age', 'bases.test', 'files', 'inbox.field', 'inside', 'pieces', 'sending')).HowSearched }
+const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.age', 'bases.test', 'documents', 'files', 'inbox.field', 'inbox.files', 'inbox.values', 'inside', 'pieces', 'sending')).TestSearch }
+const QUESTIONS = { path: 'knowledge-bases/questions', load: async () => (await withLateTexts(import('./KnownQuestions.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'files', 'inside', 'sending')).KnownQuestions }
+const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.measured', 'bases.test', 'files', 'inbox.field', 'inside', 'pieces', 'sending')).OneMeasurement }
+const FACTS = { path: 'knowledge-bases/facts', load: async () => (await withLateTexts(import('./Facts.tsx'), 'agents.stop', 'bases', 'bases.age', 'bases.facts', 'files', 'inbox.field', 'inside', 'sending')).Facts }
 const FACT_PAGES: Readonly<Record<string, typeof FACTS>> = {
-  waiting: { path: 'knowledge-bases/facts-waiting', load: async () => (await withLateTexts(import('./WaitingFacts.tsx'), 'bases', 'bases.facts', 'inside', 'sending')).WaitingFacts },
-  names: { path: 'knowledge-bases/facts-names', load: async () => (await withLateTexts(import('./SameNames.tsx'), 'bases', 'bases.facts', 'inside', 'sending')).SameNames },
-  kinds: { path: 'knowledge-bases/facts-kinds', load: async () => (await withLateTexts(import('./FactKinds.tsx'), 'bases', 'bases.facts', 'inside', 'sending')).FactKinds },
+  waiting: { path: 'knowledge-bases/facts-waiting', load: async () => (await withLateTexts(import('./WaitingFacts.tsx'), 'bases', 'bases.facts', 'files', 'inside', 'sending')).WaitingFacts },
+  names: { path: 'knowledge-bases/facts-names', load: async () => (await withLateTexts(import('./SameNames.tsx'), 'bases', 'bases.facts', 'files', 'inside', 'sending')).SameNames },
+  kinds: { path: 'knowledge-bases/facts-kinds', load: async () => (await withLateTexts(import('./FactKinds.tsx'), 'bases', 'bases.facts', 'files', 'inside', 'sending')).FactKinds },
   graph: { path: 'knowledge-bases/facts-graph', load: async () => (await withLateTexts(import('./GraphOfFacts.tsx'), 'bases', 'bases.facts', 'bases.graph', 'changes', 'setting')).GraphOfFacts },
   changes: { path: 'knowledge-bases/facts-changes', load: async () => (await withLateTexts(import('./ChangedThere.tsx'), 'bases', 'bases.facts', 'bases.graph')).ChangedThere },
 }
-const MAP = { path: 'knowledge-bases/map', load: async () => (await withLateTexts(import('./FromTheMap.tsx'), 'bases', 'bases.map', 'inside', 'sending')).FromTheMap }
-const WHO = { path: 'knowledge-bases/who', load: async () => (await withLateTexts(import('./WhoMay.tsx'), 'bases', 'bases.form', 'inside', 'sending')).WhoMay }
-const VERSIONS = { path: 'knowledge-bases/versions', load: async () => (await withLateTexts(import('./Versions.tsx'), 'bases', 'bases.age', 'bases.test', 'inbox.field', 'inside', 'pieces', 'sending')).Versions }
+const MAP = { path: 'knowledge-bases/map', load: async () => (await withLateTexts(import('./FromTheMap.tsx'), 'bases', 'bases.map', 'files', 'inside', 'sending')).FromTheMap }
+const WHO = { path: 'knowledge-bases/who', load: async () => (await withLateTexts(import('./WhoMay.tsx'), 'bases', 'bases.form', 'files', 'inside', 'sending')).WhoMay }
+const VERSIONS = { path: 'knowledge-bases/versions', load: async () => (await withLateTexts(import('./Versions.tsx'), 'bases', 'bases.age', 'bases.test', 'files', 'inbox.field', 'inside', 'pieces', 'sending')).Versions }
 const PARTS: Record<Tab, { path: string; load(): Promise<ComponentType<OfBase>> }> = { '': DOCUMENTS, sources: SOURCES, how: HOW, test: TEST, facts: FACTS, map: MAP, who: WHO, versions: VERSIONS }
 
 /** The page of its own that stands behind the name of the tab, for `questions`, the number of a measurement, or what belongs to the facts. */

@@ -56,9 +56,21 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.goneSince', isBeside: true, is: /^"(.+?)" counts only what has no (".+") until today\. What has one by now is left out, also of the time that this question names\.$/,
     read: ([, of, ends], language) => ({ of: of!, ends: quotedList(ends!.replaceAll(' and no ', ' and '), language) }),
   },
+  {
+    key: 'dataAnswer.says.ownNames', isBeside: true, is: /^"(.+?)" comes from "(.+?)"\. "(.+?)" of "(.+?)" has names of its own for the same ones, such as (".+")\.$/,
+    read: ([, field, of, other, where, names], language) => ({ field: field!, of: of!, other: other!, where: where!, names: quotedList(names!, language) }),
+  },
+  {
+    key: 'dataAnswer.says.unexplained', isBeside: true, is: /^Nobody has explained (".+") of "(.+?)", and every row counts here, whatever stands there\.$/,
+    read: ([, columns, of], language) => ({ columns: quotedList(columns!, language), of: of! }),
+  },
   { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: listed(time!, language) }) },
   { key: 'dataAnswer.says.neverThere', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.noLineFor', isBeside: true, is: /^Nothing was found for (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
+  {
+    key: 'dataAnswer.says.noZone', is: /^(?:(.{1,200}?): )?Times without a zone: (".+") of "(.+)"\. The connection does not say which one is meant, so they are taken as UTC\.$/,
+    read: ([, source, fields, of], language) => ({ field: quotedList(fields!, language), of: whereOf(source, of!) }),
+  },
   { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
   { key: 'dataAnswer.says.changed', is: /^Amounts in (.{1,200}) were changed into (\S{1,20}) with the rates of "(.+)"\.$/, read: ([, from, into, rates], language) => ({ from: listed(from!, language), into: into!, rates: rates! }) },
   { key: 'dataAnswer.says.begins', is: /^The first row of "(.+)" is of (\d{4}-\d\d-\d\d)\. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number\.$/, read: ([, of, day], language) => ({ of: of!, day: dayOf(day!, language) }) },

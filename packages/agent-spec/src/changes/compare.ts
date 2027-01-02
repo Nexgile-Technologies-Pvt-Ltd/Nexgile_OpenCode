@@ -79,11 +79,14 @@ function noteValue(out: Sink, at: At, key: string, rule: RiskRule, before: Json 
 /** All fields that a thing of this form has, without those that it shares with other shapes. */
 function fieldsOf(shape: Shape, form: string | undefined): { key: string; name: string; field: Field }[] {
   const own = (of: Shape) => Object.entries(of.fields).map(([name, field]) => ({ key: keyOf(of, name, field), name, field }))
-  return form === undefined ? own(shape) : [...own(shape), ...own(shape.forms!.shapes[form]!)]
+  if (form === undefined) return own(shape)
+  const of = shape.forms!.shapes[form]!
+  // a form can have less of a field than the others, such as the limit of a trigger: its own line counts
+  return [...own(shape).filter(({ name }) => !Object.hasOwn(of.fields, name)), ...own(of)]
 }
 /** The fields that make the form: what a rule says when it becomes a table, and not its title. */
 function formOf(shape: Shape, form: string, value: JsonObject): JsonObject {
-  const names = ['kind', ...Object.keys(shape.forms!.shapes[form]!.fields)]
+  const names = ['kind', ...Object.keys(shape.forms!.shapes[form]!.fields).filter((name) => !Object.hasOwn(shape.fields, name))]
   return Object.fromEntries(names.filter((name) => value[name] !== undefined).map((name) => [name, value[name]!]))
 }
 

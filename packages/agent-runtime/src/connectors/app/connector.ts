@@ -8,7 +8,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
+import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, thingsDone, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded, rightsThereOf } from '@nexgile/agent-connectors/rights'
 import { type AppFile, type AppFunctions, type AppPrepares, type AppShows, type AskedAnswer, type AskHow, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FileThere, type FunctionParts, FUNCTIONS, isNotThere, type KindName, MOST_SHOWN, NotAllowed, NotDone, PLACE_READERS, type PlaceReaders, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
@@ -18,7 +18,7 @@ import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
 import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, durationMs, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
-import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, type ShownBefore, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type DoneThere, type FoundWrite, isBusy, type Json, type JsonObject, type LeavesRecord, type ShownBefore, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { filePlaces } from '../../files/in-input.ts'
 import { USUAL_MOST_OF_AN_AREA } from '../../files/rules.ts'
 import { lengthOf } from '../../interpreter/index.ts'
@@ -521,7 +521,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const wanted = outputSchemaOf(call.outputSchema)
     return withNewFields(call, () => through(kind, call, async (opened) => {
       const work = await prepared(kind, operation, call, opened)
-      const { system, action, input, needs } = work
+      const { system, app, action, input, needs } = work
       const hasKey = action.repeat === 'key' && call.key !== null
       const values = kind === 'read' ? {} : runOf(call)
       return telling(system, { needs }, async () => {
@@ -541,10 +541,14 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1, agreed && { agreed, ...(call.agreed !== undefined && { isAgreed: true }) })
         const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...leavesOf(system, action), ...personalIn(action), ...(files.length > 0 && { files }) } as const
         // the system has said yes, and nothing about what it made
-        if (kind === 'write' && value === undefined && needsAnswer(action.output)) return { ...said, output: null, notes: [...early, ...notes] }
+        const withThings = (answer: Json | undefined) => {
+          const things = kind === 'write' ? thingsDone(app, operation.action, input, answer) : []
+          return things.length > 0 && { things }
+        }
+        if (kind === 'write' && value === undefined && needsAnswer(action.output)) return { ...said, output: null, notes: [...early, ...notes], ...withThings(undefined) }
         const whole = await withOwnFields(system, call, action, input, own, [entryIn(value, action.answer ?? {}, reading, values)])
         const { output, notes: ofNumbers } = outputFrom(shape, whole.entries[0]!, system.name)
-        return { ...said, output, notes: [...early, ...notes, ...whole.notes, ...ofNumbers] }
+        return { ...said, output, notes: [...early, ...notes, ...whole.notes, ...ofNumbers], ...withThings(whole.entries[0]) }
       })
     }, signal))
   }
@@ -880,7 +884,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     async findWrite(call, signal): Promise<FoundWrite | null> {
       const operation = operationOf('write', call.operation)
       const wanted = outputSchemaOf(call.outputSchema)
-      let found: { times: number; goesOn: boolean } | null = null
+      let found: { times: number; goesOn: boolean; things?: readonly DoneThere[] } | null = null
       const outcome = await withNewFields(call, () => through('read', call, async (opened) => {
         const nothing: Extract<ToolOutcome, { kind: 'done' }> = { kind: 'done', output: null, at: now().toISOString(), version: null, more: false, notes: [] }
         const { app, fields } = opened.settings
@@ -898,6 +902,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         if (entries.length === 0) return nothing
         const whole = await withOwnFields(system, call, action, input, own, entries.slice(0, 1))
         const { output, notes: ofNumbers } = outputFrom(shape, whole.entries[0]!, system.name)
+        found.things = thingsDone(app, operation.action, input, whole.entries[0])
         return { ...nothing, output, at: at.toISOString(), notes: [...notes, ...whole.notes, ...ofNumbers] }
       }, signal))
       if (outcome.kind === 'refused' && outcome.code === 'not_found') return { kind: 'not_found' }
@@ -910,9 +915,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const mayBeAPart = (call.memory?.known ?? null) !== null
         return { kind: 'not_known', code, message, ...(!isAboutUs && { cannotTell: true as const, ...(mayBeAPart && { mayBeAPart: true as const }) }) }
       }
-      const { times, goesOn } = (found ?? {}) as { times?: number; goesOn?: boolean }
+      const { times, goesOn, things = [] } = (found ?? {}) as { times?: number; goesOn?: boolean; things?: readonly DoneThere[] }
       if (times === undefined) return null
-      return times === 0 ? { kind: 'not_found', ...(goesOn && { goesOn }) } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }
+      return times === 0 ? { kind: 'not_found', ...(goesOn && { goesOn }) } : { kind: 'found', times, output: outcome.output, notes: outcome.notes, ...(things.length > 0 && { things }) }
     },
 
     async happened({ areaId, connection, since, until, chosen, renew = false, remembered = null, ...named }, signal): Promise<AskedForStart> {
@@ -934,7 +939,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
           const { entries, at, more, remember }: Awaited<ReturnType<typeof listed>> & { remember?: JsonObject } = code === undefined
             ? await listed(system, listing, given, hasUntil ? MOST_HAPPENED : MOST_WITHOUT_UNTIL)
             : await listedByFunction({ system, app, action: { code, answer: listing.answer } }, asker, given, { own: {}, reading: listing }, hasUntil ? MOST_BY_FUNCTION : MOST_WITHOUT_UNTIL, start.ask.remembers ? { remembered } : {})
-          const read = entries.map((entry) => entryFor(start, entry, system.name))
+          const read = entries.map((entry) => entryFor(app, named.start, start, entry, system.name))
           const whole = read.filter((one) => one !== null)
           const wanted = whole.filter(({ output }) => isWanted(system.settings, { start, name: named.start, chosen }, output))
           const toldByItself = await renewed({ system, app, start, given, asker }, named.start, renew)

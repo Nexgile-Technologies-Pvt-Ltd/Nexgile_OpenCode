@@ -17,9 +17,9 @@ import type { Connection } from '../draft.ts'
 import { notAllowedText } from '../not-allowed.ts'
 import { TakeModel } from '../pages/TakeModel.tsx'
 import { problemText, whereOf } from '../words.ts'
-import { ToModels } from './AddMaker.tsx'
 import { MakerModels, type Tried } from './MakerModels.tsx'
 import { asOfCatalogue, lacksOf, type LookedAt, type ModelOfMaker, typedModel, valuesFor } from './makers.ts'
+import { ToModels } from './ToModels.tsx'
 import { foundAt, keepFound, useTries } from './use-tries.ts'
 
 const LOOK_MS = 50_000

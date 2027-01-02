@@ -24,6 +24,7 @@ import {
   putMemoryPairs, putMemorySingles, readEntriesToCompare, restMemoryLook, settleLookMoney, type SingleFinding, takeMemoryLook,
 } from '../store/index.ts'
 import { nextTime } from '../triggers/schedule.ts'
+import { whereWaits } from '../waiting/index.ts'
 import { PAIR_INSTRUCTIONS, pairsAmong, pairsText, readPairs } from './alike.ts'
 import { mayHave } from './kinds.ts'
 import type { AgentMemoryOptions } from './memory.ts'
@@ -104,7 +105,7 @@ export class MemoryHealth {
   /** Goes on until the signal ends it, and gives back what it held. */
   async run(signal: AbortSignal): Promise<void> {
     const { areas, clock, store, log } = this.parts
-    await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas }, (areaId) => (this.parts.openOnly ?? ALL_IS_OPEN)([areaId], () => this.look(areaId, signal)).then(() => {}, (err: unknown) => {
+    await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas, where: whereWaits(this.parts, 'memory.look_where', ['memoryLooks']) }, (areaId) => (this.parts.openOnly ?? ALL_IS_OPEN)([areaId], () => this.look(areaId, signal)).then(() => {}, (err: unknown) => {
       if (!signal.aborted) log.warn('memory_look_failed', { area: areaId, problem: err instanceof Error ? err.name : 'unknown', code: String((err as { code?: unknown } | null)?.code ?? '') })
     }), signal)
     for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoMemoryLook(tx, this.holder), 'memory.look_let_go').catch(() => {})

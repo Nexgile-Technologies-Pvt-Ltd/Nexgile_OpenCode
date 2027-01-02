@@ -6,6 +6,7 @@
  *   bun run map:wrong --model deepseek-flash --key DEEPSEEK_API_KEY     with a real model for what the programs do not find. `--key` is the name of the variable, never the key
  *
  *   --said both|number|words   what somebody says: the right number, what is wrong in their own words, or both (both)
+ *   --language de              somebody asks and says it in German (also fr, hi, ja, ar), over the same English map
  *   --runs 3                   how often. Every run is written down, never the best one alone
  *   --only a,b                 these mistakes of mistakes.yaml
  *   --most 2                   stops before it has cost more than so many US dollars
@@ -23,7 +24,8 @@ import { wrongEnv } from '../../apps/platform-api/src/company-map/wrong/env.ts'
 import { lookForWrong, workOnWrong } from '../../apps/platform-api/src/company-map/wrong/work.ts'
 import { type GotByModel, type ModelSays, ScriptedChat } from '../../apps/platform-api/test/helpers/scripted-chat.ts'
 import type { Row } from '../../infra/dev/company/answers.ts'
-import { answersOf, ASKERS, needsNumbers, type Match, type Question, readQuestions, readUnanswerable } from '../../infra/dev/company/questions.ts'
+import { answersOf, ASKERS, needsNumbers, type Match, OTHER_LANGUAGES, type OtherLanguage, type Question, readQuestions, readUnanswerable, wordsIn } from '../../infra/dev/company/questions.ts'
+import { isInOtherLanguage } from '../../packages/shared/src/databases/asked-in.ts'
 import { scriptedAgent } from './agent.ts'
 import { commitNow } from './commit.ts'
 import { mapEntries, openMeasuredWorld, readOneSource, readOverTheMap, type RealModel } from './world.ts'
@@ -32,7 +34,7 @@ const DOCS = join(import.meta.dir, '../../docs/agents')
 export const WRONG_RUNS = join(DOCS, 'company-map-wrong-measured.json')
 const GUIDE = join(DOCS, 'company-map-measured.md')
 
-export interface Mistake { id: string; entry: string; set: Record<string, unknown>; question: string; said: string }
+export interface Mistake { id: string; entry: string; set: Record<string, unknown>; question: string; said: string; in: Record<OtherLanguage, { said: string; question?: string }> }
 export const readMistakes = (): Mistake[] => parse(readFileSync(join(import.meta.dir, 'mistakes.yaml'), 'utf8')) as Mistake[]
 type Entries = ReturnType<typeof mapEntries>
 
@@ -51,6 +53,16 @@ export function withMistakes(entries: Entries, mistakes: readonly Mistake[]): En
     }
   }
   return changed
+}
+
+/** What somebody asks and says who speaks this language. */
+export function inLanguage(mistakes: readonly Mistake[], language: OtherLanguage): Map<string, { question: string; said: string }> {
+  const words = wordsIn(language)
+  return new Map(mistakes.map(({ id, question, in: { [language]: one } }) => {
+    const asks = one.question ?? words.get(question)
+    if (asks === undefined) throw new Error(`Nobody has written the question “${question}” in ${OTHER_LANGUAGES[language]}`)
+    return [id, { question: asks, said: one.said }]
+  }))
 }
 
 /** As a person writes a number down: two digits after the point, and none when there are none. */
@@ -91,6 +103,8 @@ export interface WrongRun {
   /** `programs`: no model looked. */
   model: string
   said: Said
+  /** Somebody asked and said it in this language. Without it: in English. */
+  language?: OtherLanguage
   run: number
   mistakes: Became[]
   /** Of the questions with known answers, with the mistakes in the map and after the repairs. */
@@ -100,15 +114,15 @@ export interface WrongRun {
   usd: number
 }
 
-interface Order { model: RealModel | null; runs: number; said?: Said; only?: readonly string[]; most?: number; say?: (line: string) => void }
-export async function measureWrong({ model, runs, said = 'both', only, most = Infinity, say = () => undefined }: Order): Promise<WrongRun[]> {
+interface Order { model: RealModel | null; runs: number; said?: Said; language?: OtherLanguage; only?: readonly string[]; most?: number; say?: (line: string) => void }
+export async function measureWrong({ model, runs, said = 'both', language, only, most = Infinity, say = () => undefined }: Order): Promise<WrongRun[]> {
   const mistakes = readMistakes().filter(({ id }) => only === undefined || only.includes(id))
   for (const id of only ?? []) if (!mistakes.some((one) => one.id === id)) throw new Error(`There is no mistake “${id}” in scripts/company-map/mistakes.yaml`)
   const made: WrongRun[] = []
   let paid = 0
   for (let run = 1; run <= runs; run += 1) {
     if (paid > 0 && paid + paid / (run - 1) > most) { say(`The next run could cost more than US$${most}: it is left out`); break }
-    const one = await oneRun({ model, run, said, mistakes, say })
+    const one = await oneRun({ model, run, said, language, mistakes, say })
     paid += one.usd
     made.push(one)
     say(saidOf(one))
@@ -117,7 +131,7 @@ export async function measureWrong({ model, runs, said = 'both', only, most = In
 }
 
 type Answers = ReturnType<typeof answersOf>
-async function oneRun({ model, run, said, mistakes, say }: { model: RealModel | null; run: number; said: Said; mistakes: readonly Mistake[]; say: (line: string) => void }): Promise<WrongRun> {
+async function oneRun({ model, run, said, language, mistakes, say }: { model: RealModel | null; run: number; said: Said; language?: OtherLanguage; mistakes: readonly Mistake[]; say: (line: string) => void }): Promise<WrongRun> {
   const world = await openMeasuredWorld({ way: 'map', model, entries: withMistakes(mapEntries(), mistakes), at: Date.parse('2026-12-31T19:00:00Z'), say })
   const env = wrongEnv(world.inside.app.deps)
   const { company, inMap } = world
@@ -125,14 +139,21 @@ async function oneRun({ model, run, said, mistakes, say }: { model: RealModel | 
   const orgId = world.inside.x.A
   const questions = readQuestions()
   const questionOf = (id: string): Question => questions.find((question) => question.id === id)!
+  const spoken = language && inLanguage(mistakes, language)
+  /** The program that asks the sources knows the questions in English. */
+  const english = new Map<string, `user: ${string}`>(mistakes.flatMap(({ id, question }) => (spoken ? [[`user: ${spoken.get(id)!.question}`, `user: ${questionOf(question).question}`] as const] : [])))
   const agent = scriptedAgent({ questions, unanswerable: readUnanswerable(), oneSource: readOneSource(), overTheMap: readOverTheMap() })
-  /** What the map says of a word is read by whoever reads it: the value of the site stands in the instructions. */
-  const reads = (got: GotByModel): ModelSays => {
+  /** What the map says of a word is read by whoever reads it: the value of the site stands in the instructions, or in the table that is read when no word of the question is in the map. */
+  const SITE = /'Hamburg' stands for '([A-Z]+)'/
+  const reads = (given: GotByModel): ModelSays => {
+    const table = given.talk.find((one) => one.startsWith('tool: ') && SITE.test(one))
+    const got = { ...given, talk: given.talk.filter((one) => one !== table).map((one) => english.get(one) ?? one) }
     const asked = got.talk.find((one) => one.startsWith('user: '))?.slice(6) ?? ''
     if (asked.startsWith('The question was: ')) return { calls: [['finish', { verdict: 'unknown' }]] }
-    const says = agent(got)
-    const site = /'Hamburg' stands for '([A-Z]+)'/.exec(got.instructions)?.[1]
-    return site && asked === questionOf('parcels-from-hamburg-december').question ? (JSON.parse(JSON.stringify(says).replace("'HAM'", `'${site}'`)) as ModelSays) : says
+    if (asked !== questionOf('parcels-from-hamburg-december').question) return agent(got)
+    const site = (SITE.exec(got.instructions) ?? SITE.exec(table ?? ''))?.[1]
+    if (site === undefined && language) return { calls: [['read_map', { names: ['parcel'] }]] }
+    return JSON.parse(JSON.stringify(agent(got)).replace("'HAM'", `'${site ?? 'HAM'}'`)) as ModelSays
   }
   /** The questions are asked by a model that makes no mistake, so that whatever is wrong is a mistake of the map. Only whoever looks why it is wrong can be a real one. */
   async function scripted<T>(does: () => Promise<T>): Promise<T> {
@@ -187,17 +208,18 @@ async function oneRun({ model, run, said, mistakes, say }: { model: RealModel | 
       const asks = questionOf(mistake.question)
       const { is, also } = known(asks) as { is: string; also: string[] }
       const isRight = (value: string | null | undefined): boolean => typeof value === 'string' && [is, ...also].some((right) => Math.abs(Number(value) - Number(right)) < 0.0051)
-      const { answer, out } = await scripted(() => world.ask(ASKERS[0], asks.question))
-      if (!answer?.card || isRight(answer.card.value)) throw new Error(`“${asks.question}” should be wrong with the mistake ${mistake.id}, and it came ${answer?.card?.value ?? JSON.stringify(out).slice(0, 300)}`)
+      const words = spoken?.get(mistake.id) ?? { question: asks.question, said: mistake.said }
+      const { answer, out } = await scripted(() => world.ask(ASKERS[0], words.question))
+      if (!answer?.card || isRight(answer.card.value)) throw new Error(`“${words.question}” should be wrong with the mistake ${mistake.id}, and it came ${answer?.card?.value ?? JSON.stringify(out).slice(0, 300)}`)
       const { wrongId } = await inMap<MapWrongSaid>('asker', 'POST', '/wrong-answers', {
-        id: Bun.randomUUIDv7(), about: { kind: 'asked', id: answer.id }, said: said === 'number' ? '' : mistake.said,
+        id: Bun.randomUUIDv7(), about: { kind: 'asked', id: answer.id }, said: said === 'number' ? '' : words.said,
         right: said === 'words' ? null : { is, row: null },
       })
-      cases.push({ mistake, question: asks.question, isRight, wrongId })
+      cases.push({ mistake, question: words.question, isRight, wrongId })
     }
 
     const became: Became[] = []
-    for (const { mistake: { id, entry }, wrongId } of cases) {
+    for (const { mistake: { id, entry }, question, wrongId } of cases) {
       const began = performance.now()
       const look = async (): Promise<void> => { while ((await caseOf(wrongId)).state === 'looking') { await workOnWrong(env, orgId, wrongId, signal()); clock.now += 60_000 } }
       await (world.scripted ? scripted(look) : look())
@@ -207,7 +229,7 @@ async function oneRun({ model, run, said, mistakes, say }: { model: RealModel | 
       const found = state === 'found' && change ? (calls > 0 ? 'model' : 'program') : null
       became.push({ id, found, at: found !== null && change!.entries.some((one) => `${one.kind}/${one.id}` === entry), right: false, why: reason, told: change?.known?.worse ?? 0, calls, usd: usd ?? 0, seconds })
       const what = change ? change.entries.map((one) => `${one.kind}/${one.id} ${one.changes.map(({ after }) => JSON.stringify(after)).join(', ')}`).join('; ').slice(0, 200) : `${state}, ${reason}`
-      say(`${(found ?? 'nobody').padEnd(8)} ${id} at ${entry}: ${what}${sentence ? ` “${sentence}”` : ''}; known ${change?.known ? `${change.known.before} to ${change.known.after}` : 'none'}, ${calls} calls, ${seconds} s`)
+      say(`${(found ?? 'nobody').padEnd(8)} ${id} at ${entry}: ${what}${sentence ? ` “${sentence}”${isInOtherLanguage(sentence, question) ? ' (in another language than the question)' : ''}` : ''}; known ${change?.known ? `${change.known.before} to ${change.known.after}` : 'none'}, ${calls} calls, ${seconds} s`)
       if (found === null) continue
       try {
         await inMap('keeper', 'POST', `/wrong-answers/${wrongId}/propose`, {})
@@ -239,7 +261,7 @@ async function oneRun({ model, run, said, mistakes, say }: { model: RealModel | 
       if (!became[nth]!.right && became[nth]!.found) say(`         ${id} is still wrong with the change: ${answer?.card?.value ?? JSON.stringify(answer ?? out).slice(0, 300)}; ${answer?.card?.statement?.replace(/\s+/g, ' ') ?? 'not asked'}`)
     }
     return {
-      at: new Date().toISOString().slice(0, 16).replace('T', ' '), commit: commitNow(), model: model?.id ?? 'programs', said, run, mistakes: became,
+      at: new Date().toISOString().slice(0, 16).replace('T', ' '), commit: commitNow(), model: model?.id ?? 'programs', said, ...(language && { language }), run, mistakes: became,
       known: { of: ids.size, before: before.size, after: after.size }, worse: [...before].filter((one) => !after.has(one)).sort(), usd: Number(became.reduce((sum, { usd }) => sum + usd, 0).toFixed(4)),
     }
   } finally {
@@ -254,7 +276,7 @@ const sum = ({ mistakes, worse }: WrongRun) => ({
 })
 export function saidOf(run: WrongRun): string {
   const { all, right, byProgram, silent, calls, most } = sum(run)
-  return `${run.model}, ${run.said}, run ${run.run}: ${right} of ${all} found and repaired (${byProgram} by a program), known answers right ${run.known.before} before and ${run.known.after} after of ${run.known.of}, ${silent} worse in silence; ${calls} calls, US$${run.usd}, the longest ${most} s`
+  return `${run.model}, ${run.said}${run.language ? ` in ${OTHER_LANGUAGES[run.language]}` : ''}, run ${run.run}: ${right} of ${all} found and repaired (${byProgram} by a program), known answers right ${run.known.before} before and ${run.known.after} after of ${run.known.of}, ${silent} worse in silence; ${calls} calls, US$${run.usd}, the longest ${most} s`
 }
 
 export const readWrongRuns = (): WrongRun[] => (existsSync(WRONG_RUNS) ? (JSON.parse(readFileSync(WRONG_RUNS, 'utf8')) as WrongRun[]) : [])
@@ -265,7 +287,7 @@ export function tableOf(runs: readonly WrongRun[]): string {
   return [head, `|${' --- |'.repeat(head.split('|').length - 2)}`, ...runs.toReversed().map((run) => {
     const { all, right, byProgram, silent, calls, most } = sum(run)
     const left = run.mistakes.filter((one) => !one.right).map(({ id, found, why }) => `${id} (${found ? 'another change' : why})`).join(', ')
-    return `| ${[run.at.slice(0, 10), `\`${run.commit}\``, `\`${run.model}\``, SAYS[run.said], run.run, `${right} of ${all}`, byProgram, `${run.known.before} of ${run.known.of}`, run.known.after, silent, calls, run.usd, most, left || 'none'].join(' | ')} |`
+    return `| ${[run.at.slice(0, 10), `\`${run.commit}\``, `\`${run.model}\``, `${SAYS[run.said]}${run.language ? `, in ${OTHER_LANGUAGES[run.language]}` : ''}`, run.run, `${right} of ${all}`, byProgram, `${run.known.before} of ${run.known.of}`, run.known.after, silent, calls, run.usd, most, left || 'none'].join(' | ')} |`
   })].join('\n')
 }
 const PLACE = /(<!-- wrong: written by `bun run map:wrong --write` -->\n)[\s\S]*?(<!-- end of wrong -->)/
@@ -281,13 +303,14 @@ function addWrongRuns(runs: readonly WrongRun[]): void {
 
 if (import.meta.main) {
   const { values } = parseArgs({ options: {
-    model: { type: 'string' }, key: { type: 'string' }, preset: { type: 'string', default: 'deepseek' }, runs: { type: 'string' }, most: { type: 'string', default: '2' }, said: { type: 'string', default: 'both' }, only: { type: 'string' }, write: { type: 'boolean' },
+    model: { type: 'string' }, key: { type: 'string' }, preset: { type: 'string', default: 'deepseek' }, runs: { type: 'string' }, most: { type: 'string', default: '2' }, said: { type: 'string', default: 'both' }, language: { type: 'string' }, only: { type: 'string' }, write: { type: 'boolean' },
   } })
   const wrongUse = (sentence: string): never => { console.error(sentence); process.exit(2) }
   if (values.model && !values.key) wrongUse('--model needs --key with the name of the variable that holds its key')
   const apiKey = values.key ? process.env[values.key] : undefined
   if (values.key && !apiKey) wrongUse(`The variable ${values.key} is empty, so only the programs can be measured: leave --model and --key out`)
   if (!(SAID as readonly string[]).includes(values.said)) wrongUse(`--said is one of ${SAID.join(', ')}`)
+  if (values.language !== undefined && !(values.language in OTHER_LANGUAGES)) wrongUse(`--language is one of ${Object.keys(OTHER_LANGUAGES).join(', ')}`)
   const runs = values.runs ?? (values.model ? '3' : '1')
   if (!/^[1-9]\d?$/.test(runs)) wrongUse('--runs is a whole number from 1 to 99')
   const most = Number(values.most)
@@ -295,7 +318,7 @@ if (import.meta.main) {
   if (values.write && values.only) wrongUse('A part of the mistakes is not written down: leave --only out')
   // the lines of the service in this process are for its tests, and not for whoever reads a measurement
   const say = (line: string): void => void process.stdout.write(`${line}\n`)
-  const made = await measureWrong({ model: values.model ? { id: values.model, preset: values.preset, apiKey: apiKey! } : null, runs: Number(runs), said: values.said as Said, ...(values.only && { only: values.only.split(',') }), most, say })
+  const made = await measureWrong({ model: values.model ? { id: values.model, preset: values.preset, apiKey: apiKey! } : null, runs: Number(runs), said: values.said as Said, ...(values.language && { language: values.language as OtherLanguage }), ...(values.only && { only: values.only.split(',') }), most, say })
   if (values.write) { addWrongRuns(made); say('Written: docs/agents/company-map-wrong-measured.json and the table of company-map-measured.md') }
   process.exit(0)
 }

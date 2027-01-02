@@ -198,6 +198,8 @@ call:
 
 An agent with this read needs the right to each of these connections, and the check of a package warns about one from which nothing can be asked.
 
+**One source alone.** A number of the map often stands over a thing (`thing: order`), also where the thing lies in one system. An agent has such a number when its read names the thing: `things: [order]`, without `across`. The part `across` is then needed too. Without `things` the agent can read the tables and does not know the number, so it would work it out itself. The check of a package warns about that (`NUMBER_NOT_ASKED`).
+
 **How each source is asked.** As in any other question, over the connection of the area and with its account, or with the one of the person where the connection says `access: person`. So the database sees a login that it knows, the rules of a database about rows hold, and the limits of each connection count for each part. What holds for a read holds for every source of it, before the first one hears of the question: a stop of the area or of one connection, the rights of the agent, the classes of information, the access of the person, and the rows that the roles of this person may see. Is one of them missing, no source is asked.
 
 **What the record says.** Each query that a source got, as for one source ([record](record.md)), with its part of the question, and at the end how many rows and bytes came from each, how long each took, and how long it took to put them together. No row is in it, and of the keys that went from one source to the next only how many there were. The Console and **Try it** show the sources of an answer one by one.

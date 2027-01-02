@@ -29,6 +29,7 @@ import { errorWords } from '../log.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import { choicesForForm, FormChoices } from './connection-choices.ts'
 import { workflowTitles } from '../runs/workflow-titles.ts'
+import { realSystems } from '../real-systems.ts'
 import { giverOf, refusedFile } from './files.ts'
 import { howTaken, HowTaken } from './how-files-are-taken.ts'
 import { classStated, NamedClass, namedClass } from './classes.ts'
@@ -366,6 +367,8 @@ const Form = z.object({
   connections: z.array(FormChoices),
   /** The classes of information that `class` of a start can be, from the lowest to the highest. Empty: the area has no rules for them. */
   classes: z.array(NamedClass),
+  /** Of an area for tests: the connections through which its runs can change something outside, and that the settings do not call ones for tests. Empty: there are none, or the area is one for real work. */
+  realSystems: z.array(z.string()),
 })
 
 /** What a start waits for, in words for people and with the address for its events. */
@@ -424,7 +427,7 @@ export const startRoutes = [
       await runtime.areaSettings.look()
       const found = await runtime.starts.form(area, params.start, openTo ?? undefined, { personId: caller.kind === 'person' ? caller.id : null, accessKey: caller.kind === 'access_key' ? caller.id : null })
       if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
-      return { ...found, input: { ...found.input }, connections: await choicesForForm(runtime, caller, area, found.connections), isInYourName: openTo !== null, classes: runtime.classChanges.choices(area).map(namedClass), examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? howTaken(runtime.files, area) : null }
+      return { ...found, input: { ...found.input }, connections: await choicesForForm(runtime, caller, area, found.connections), isInYourName: openTo !== null, classes: runtime.classChanges.choices(area).map(namedClass), examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? howTaken(runtime.files, area) : null, realSystems: (await realSystems(runtime, area, [found]))[0]! }
     },
   }),
   route({

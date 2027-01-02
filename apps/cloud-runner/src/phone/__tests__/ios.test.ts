@@ -101,6 +101,25 @@ describe('whether there can be an iPhone', () => {
     expect(phones.facts()).toBeNull()
   })
 
+  test('a Mac that was just started: nobody is told that it has no Xcode, the workspace does not wait for it, and the phones come by themselves', async () => {
+    xcode({ silentMs: 5_000 })
+    const began = performance.now()
+    const phones = await phonesOn({}, 1)
+    expect(performance.now() - began).toBeLessThan(4_800)
+    expect(phones.state()).toMatchObject({ status: 'not-here', reason: expect.stringContaining('has not answered yet') })
+    await expect(phones.start('iphone', CALLER)).rejects.toThrow('has not answered yet')
+    await until(() => phones.state().status === 'ready', 10_000)
+  }, 30_000)
+
+  test('an Xcode that does not answer within its time is asked again', async () => {
+    xcode({ silentMs: 60_000 })
+    const phones = await phonesOn()
+    await Bun.sleep(2_500)
+    expect(phones.state()).toMatchObject({ status: 'not-here', reason: expect.stringContaining('has not answered yet') })
+    xcode()
+    await until(() => phones.state().status === 'ready', 10_000)
+  }, 30_000)
+
   test('a Mac without room on its disk is told before anything starts', async () => {
     const phones = await phonesOn({ freeDiskBytes: () => 2 ** 30 })
     await expect(phones.start('iphone', CALLER)).rejects.toThrow('needs 5 GB of free disk for its start, and this Mac has 1.0 GB free')

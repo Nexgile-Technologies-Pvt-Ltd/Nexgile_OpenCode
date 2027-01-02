@@ -97,12 +97,12 @@ async function keepVersion(tx: OrgTx, skill: { id: string; projectId: string }, 
 }
 
 /** What a restore of `versionId` left, when the server went away before it was written down: the version of the text before. */
-async function restoredBefore(tx: OrgTx, versionId: string): Promise<{ beforeVersionId: string | null } | null> {
-  const [row] = await tx.named('specs.skill_proposals.restored')<{ before: string | null }>`
-    select (select b.id from spec_document_versions b where b.org_id = r.org_id and b.document_id = r.document_id and b.kind = 'auto' and b.created_at <= r.created_at and b.id <> r.id
+async function restoredBefore(tx: OrgTx, versionId: string): Promise<{ beforeVersionId: string | null; by: string | null } | null> {
+  const [row] = await tx.named('specs.skill_proposals.restored')<{ before: string | null; by: string | null }>`
+    select r.created_by as by, (select b.id from spec_document_versions b where b.org_id = r.org_id and b.document_id = r.document_id and b.kind = 'auto' and b.created_at <= r.created_at and b.id <> r.id
       order by b.created_at desc, b.id desc limit 1) as before
     from spec_document_versions r where r.org_id = ${tx.orgId} and r.restored_from_version_id = ${versionId} order by r.created_at limit 1`
-  return row ? { beforeVersionId: row.before } : null
+  return row ? { beforeVersionId: row.before, by: row.by } : null
 }
 
 type Prepared =
@@ -111,8 +111,11 @@ type Prepared =
   | { kind: 'found'; p: ProposalRow; beforeVersionId: string | null }
   | { kind: 'restore'; p: ProposalRow; versionId: string; revision: number }
 
-const mark = (tx: OrgTx, id: string, at: Date | null, versionId?: string | null) =>
+const mark = (tx: OrgTx, id: string, at: Date, versionId?: string) =>
   tx.named('specs.skill_proposals.mark')`update skill_proposals set applying_at = ${at}, version_id = ${versionId === undefined ? tx.fragment`version_id` : tx.fragment`${versionId}::uuid`} where org_id = ${tx.orgId} and id = ${id}`
+/** Whoever began at `at` lets it go, unless it took so long that somebody else has begun or decided since. */
+const unmark = (tx: OrgTx, id: string, at: Date, opts: { noVersion?: boolean } = {}) =>
+  tx.named('specs.skill_proposals.unmark')`update skill_proposals set applying_at = null, version_id = ${opts.noVersion ? tx.fragment`null` : tx.fragment`version_id`} where org_id = ${tx.orgId} and id = ${id} and applying_at = ${at}`
 
 async function acceptChange(env: DecidingEnv, a: Asked, revision: number): Promise<void> {
   const at = new Date(env.now())
@@ -141,17 +144,21 @@ async function acceptChange(env: DecidingEnv, a: Asked, revision: number): Promi
     } catch (err) {
       // nothing changed: the version goes again, so that the history holds only what the skill was
       await inOrg(env, a, 'specs.skill_proposals.accept.undo', async (tx) => {
-        await mark(tx, ready.p.id, null, null)
+        await unmark(tx, ready.p.id, at, { noVersion: true })
         await dropVersion(tx, ready.versionId)
       })
       throw err
     }
   }
   await inOrg(env, a, 'specs.skill_proposals.accept.done', async (tx) => {
-    await tx.named('specs.skill_proposals.before_version')`update skill_proposals set before_version_id = ${beforeVersionId} where org_id = ${tx.orgId} and id = ${ready.p.id}`
+    // it took longer than a minute: somebody else found the text in the skill and wrote it down, and maybe took it back since
+    if ((await readProposal(tx, a.projectId, a.id, true)).state !== 'waits') return
+    await keepBefore(tx, ready.p.id, beforeVersionId)
     await accepted(tx, env, a, ready.p)
   })
 }
+
+const keepBefore = (tx: OrgTx, id: string, versionId: string | null) => tx.named('specs.skill_proposals.before_version')`update skill_proposals set before_version_id = ${versionId} where org_id = ${tx.orgId} and id = ${id}`
 
 const dropVersion = (tx: OrgTx, id: string) =>
   tx.named('specs.skill_proposals.version_remove')`delete from spec_document_versions v where v.id = ${id} and v.org_id = ${tx.orgId} and not exists (select 1 from spec_release_documents h where h.version_id = v.id)`
@@ -172,7 +179,7 @@ async function refuseHindered(tx: OrgTx, p: ProposalRow, a: Asked, now: Date): P
   if (hinder) throw HINDERED[hinder]()
 }
 
-async function accepted(tx: OrgTx, env: DecidingEnv, a: Asked, p: ProposalRow, made: { skillId?: string; automationId?: string; versionId?: string } = {}): Promise<void> {
+async function accepted(tx: OrgTx, env: Pick<DecidingEnv, 'audit' | 'now'>, a: Asked, p: ProposalRow, made: { skillId?: string; automationId?: string; versionId?: string } = {}): Promise<void> {
   await tx.named('specs.skill_proposals.accept')`
     update skill_proposals set state = 'accepted', decided_by = ${a.actor.userId}, decided_at = ${new Date(env.now())}, applying_at = null,
       made_skill_id = ${made.skillId ?? null}, made_automation_id = ${made.automationId ?? null}, version_id = coalesce(${made.versionId ?? null}::uuid, version_id)
@@ -234,7 +241,7 @@ export async function takeBack(env: DecidingEnv, a: Asked): Promise<void> {
       case 'change_skill': {
         const skill = (await projectSkill(tx, a.projectId, { id: p.skillId! }))!
         await mark(tx, p.id, now)
-        return { p, versionId: p.beforeVersionId!, revision: skill.revision }
+        return { p, at: now, versionId: p.beforeVersionId!, revision: skill.revision }
       }
       case 'new_skill':
         await deleteProjectDoc(tx, env.specs, a.actor, p.madeSkillId!, { skillOf: a.projectId })
@@ -252,7 +259,7 @@ export async function takeBack(env: DecidingEnv, a: Asked): Promise<void> {
   try {
     await restoreVersion(env.versions, a.actor, a.orgId, ready.versionId, ready.revision)
   } catch (err) {
-    await inOrg(env, a, 'specs.skill_proposals.take_back.undo', (tx) => mark(tx, ready.p.id, null))
+    await inOrg(env, a, 'specs.skill_proposals.take_back.undo', (tx) => unmark(tx, ready.p.id, ready.at))
     throw err
   }
   await inOrg(env, a, 'specs.skill_proposals.take_back.done', (tx) => takenBack(tx, env, a, ready.p))
@@ -260,13 +267,21 @@ export async function takeBack(env: DecidingEnv, a: Asked): Promise<void> {
 
 // ── the rest ──────────────────────────────────────────────────────────────────
 
-/** A person rejects it. The same person rejecting it again changes nothing; once somebody else decided, 409. */
+/**
+ * A person rejects it. The same person rejecting it again changes nothing; once somebody else decided, 409. When its text is in the
+ * skill already, and only the server of whoever accepted it went away before that was written down, it is accepted, and the answer says so.
+ */
 export async function rejectProposal(tx: OrgTx, env: Pick<DecidingEnv, 'audit' | 'now'>, a: Asked, reason: string | null): Promise<void> {
   const p = await readProposal(tx, a.projectId, a.id, true)
   if (p.state === 'rejected' && p.decidedBy === a.actor.userId) return
   if (p.state !== 'waits') throw alreadyDecided(p)
   const now = new Date(env.now())
   if (isApplying(p, now)) throw beingDecided()
+  const made = p.versionId === null ? null : await restoredBefore(tx, p.versionId)
+  if (made?.by) {
+    await keepBefore(tx, p.id, made.beforeVersionId)
+    return accepted(tx, env, { ...a, actor: { userId: made.by, source: 'person' } }, p)
+  }
   await tx.named('specs.skill_proposals.reject')`
     update skill_proposals set state = 'rejected', reason = ${reason}, decided_by = ${a.actor.userId}, decided_at = ${now}, applying_at = null where org_id = ${tx.orgId} and id = ${a.id}`
   await auditProposal(tx, env.audit, a.actor, 'specs.skill_proposal.rejected', p, { with_reason: reason !== null })

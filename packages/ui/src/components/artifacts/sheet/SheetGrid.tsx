@@ -752,6 +752,7 @@ export function SheetGrid({
           {bodyRows}
           {editing?.in === 'cell' && (
             <input
+              spellCheck={false}
               autoFocus
               aria-label={t('sheet.editCell', { cell: focusKey })}
               data-sheet-cell-editor=""

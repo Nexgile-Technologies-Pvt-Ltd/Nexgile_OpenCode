@@ -5,7 +5,7 @@
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { READY_SETS, RULE_DOORS, RULE_SET_LIMITS as L, SetRules, type ReadySet, type RulePlace, type RulePlaceCandidate, type RulePlaceRef, type RuleSet, type RuleSetPlace } from '@nexgile/platform-client'
 import { uuidArray } from '../../notifications/preferences.ts'
-import { like } from '../own-roles/store.ts'
+import { beginsWith, holdsWords } from '../../text-search/looked-for.ts'
 
 const PERSON = (tx: OrgTx, u: SqlFragment) => tx.fragment`coalesce(nullif(trim(${u}.display_name), ''), ${u}.primary_email::text, '')`
 /** A person who made, changed or gave something: null once their account is gone. */
@@ -164,7 +164,7 @@ interface PlaceRow {
 const about = ({ workspaceId, text, people }: Pick<PlaceRow, 'workspaceId' | 'text' | 'people'>) => ({ workspaceId, text: text?.slice(0, 400) ?? null, people })
 
 export async function listPlaces(tx: OrgTx, setId: string, { q, offset }: { q: string; offset: number }): Promise<{ items: RuleSetPlace[]; total: number; nextOffset: number | null }> {
-  const matches = tx.fragment`n.set_id = ${setId} and (n.name ilike ${like(q)} or n.text ilike ${like(q)})`
+  const matches = tx.fragment`n.set_id = ${setId} and ${holdsWords(tx, tx.fragment`concat_ws(' ', n.name, n.text)`, q)}`
   const rows = await tx.named('rule_sets.places')<PlaceRow>`
     select n.place_id::text as "placeId", n.kind, n.id, n.name, n.workspace_id::text as "workspaceId", n.text, n.people, n.given_by::text as by, ${PERSON(tx, tx.fragment`b`)} as "byName", n.given_at as at
     from ${named(tx)} n left join users b on b.id = n.given_by where ${matches}
@@ -177,8 +177,6 @@ export async function listPlaces(tx: OrgTx, setId: string, { q, offset }: { q: s
 
 /** What can have a set, by name, those that begin with the words first. The doors are few and always the same: the page shows all of them, in its own words. */
 export async function findPlaces(tx: OrgTx, setId: string | null, kind: RulePlace, q: string): Promise<{ found: RulePlaceCandidate[]; more: boolean }> {
-  const words = like(q)
-  const begins = words.slice(1)
   const has = (column: SqlFragment, id: SqlFragment) => tx.fragment`exists (select 1 from org_rule_set_places p where p.org_id = ${tx.orgId} and p.set_id = ${setId}::uuid and p.${column} = ${id})`
   const none = tx.fragment`null::uuid as "workspaceId", null::text as text, null::int as people`
   if (kind === 'door') {
@@ -199,7 +197,7 @@ export async function findPlaces(tx: OrgTx, setId: string | null, kind: RulePlac
       from automations a join spec_projects s on s.org_id = a.org_id and s.id = a.project_id where a.org_id = ${tx.orgId}`,
   }
   const rows = await tx.named('rule_sets.find')<{ id: string; name: string; workspaceId: string | null; text: string | null; people: number | null; has: boolean }>`
-    select f.* from (${from[kind]}) f where f.name ilike ${words} or f.text ilike ${words} order by f.has, (f.name ilike ${begins}) desc, lower(f.name), f.id limit ${L.found + 1}`
+    select f.* from (${from[kind]}) f where ${holdsWords(tx, tx.fragment`concat_ws(' ', f.name, f.text)`, q)} order by f.has, ${beginsWith(tx, tx.fragment`f.name`, q)} desc, lower(f.name), f.id limit ${L.found + 1}`
   return { found: rows.slice(0, L.found).map(({ id, name, has: had, ...rest }) => ({ kind, id, name: name.slice(0, 400), about: about(rest), has: had })), more: rows.length > L.found }
 }
 

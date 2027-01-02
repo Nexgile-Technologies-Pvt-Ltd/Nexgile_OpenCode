@@ -50,7 +50,7 @@ test('the list: from a search to a run and back, by hand and by keyboard', async
   await page.goto(`${bench.address}/areas/finance/runs`)
   await expect(page.getByRole('heading', { level: 1, name: 'Runs' })).toBeVisible()
   await expectAccessible(page)
-  await page.getByRole('searchbox', { name: 'Case, receipt or number of a run' }).fill(key.toLowerCase())
+  await page.getByRole('searchbox', { name: 'Case or a number' }).fill(key.toLowerCase())
   await page.keyboard.press('Enter')
   const rows = page.locator('main ul > li').filter({ has: page.getByRole('link') })
   await expect(rows).toHaveCount(2)

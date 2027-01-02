@@ -161,10 +161,12 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   }, [isShown])
   useNameInTitle(isShown ? entryName(shown.entry!) : openKey === null || shown.error !== null ? null : undefined)
 
-  const used = useUses(versions ?? null, org.orgId, isShown && openText && shown.entry!.state !== 'removed' ? [openText] : [])
+  // asked beside the entry and not after it: whoever comes with a link waits once. Nothing more is asked of one that turns out to be taken out
+  const asksAbout = openText !== null && !(isShown && shown.entry!.state === 'removed') && shown.error === null ? openText : null
+  const used = useUses(versions ?? null, org.orgId, asksAbout === null ? [] : [asksAbout])
   const usedAgain = useRef(used.again)
   usedAgain.current = used.again
-  const noted = useNotesOf(notes ?? null, org.orgId, isShown && shown.entry!.state !== 'removed' ? openText : null)
+  const noted = useNotesOf(notes ?? null, org.orgId, asksAbout)
   const notesAgain = useRef(noted.again)
   notesAgain.current = noted.again
   /** What is known of both values of the number that is open, while a change of it waits. */

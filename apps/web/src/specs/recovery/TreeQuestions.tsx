@@ -230,6 +230,7 @@ function Question({ question: q, isAsked, begun, onBegin, onTake, onPass, onRead
           ref={field}
           dir="auto"
           rows={1}
+          enterKeyHint="send"
           aria-label={t('specs.recovery.tree.question.own')}
           placeholder={t('specs.recovery.tree.question.own')}
           className={`${SPECS_FIELD} field-sizing-content max-h-48 min-h-11 py-2.5 ${pick === 'own' ? 'border-accent' : ''}`}

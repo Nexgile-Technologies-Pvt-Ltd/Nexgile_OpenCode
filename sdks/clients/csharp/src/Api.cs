@@ -345,6 +345,7 @@ internal static class Api
         runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
         runs.times GET /api/v1/areas/{area}/runs/{run}/times
         models.times GET /api/v1/areas/{area}/models/times
+        actions.find GET /api/v1/areas/{area}/actions
         runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
         runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
         outside_rules.get GET /api/v1/areas/{area}/outside
@@ -400,6 +401,7 @@ public sealed record MeAreas
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
     [JsonPropertyName("classes")] public IReadOnlyList<MeAreasClasses>? Classes { get; init; }
     [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
+    [JsonPropertyName("isForTests")] public JsonElement? IsForTests { get; init; }
 }
 
 /// <summary>Of <c>me.get</c>.</summary>
@@ -903,6 +905,7 @@ public sealed record StartForm
     [JsonPropertyName("examples")] public IReadOnlyList<StartFormExamples> Examples { get; init; } = null!;
     [JsonPropertyName("connections")] public IReadOnlyList<StartFormConnections> Connections { get; init; } = null!;
     [JsonPropertyName("classes")] public IReadOnlyList<StartFormClasses> Classes { get; init; } = null!;
+    [JsonPropertyName("realSystems")] public IReadOnlyList<string> RealSystems { get; init; } = null!;
 }
 
 /// <summary>Of <c>runs.start</c>.</summary>

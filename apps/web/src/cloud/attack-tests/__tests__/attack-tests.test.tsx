@@ -224,6 +224,10 @@ test('why a press was refused has its own words', () => {
   const refused = (status: number, code: string, details: object = {}) => attackRefusal({ status, code, details }).key
   for (const key of [refused(409, 'conflict', { reason: 'run_open' }), refused(409, 'conflict', { reason: 'address_taken' }), refused(412, 'precondition_failed'), refused(409, 'version_conflict')]) expect(i18n.exists(key)).toBe(true)
   expect(new Set([refused(409, 'conflict', { reason: 'run_open' }), refused(409, 'conflict', { reason: 'address_taken' }), refused(409, 'version_conflict')]).size).toBe(3)
+  // a name or an account with an ending that is not allowed here: each says which of the two it is
+  const ending = (field: string) => refused(400, 'validation_failed', { reason: 'ending', field })
+  expect([ending('address'), ending('accounts')]).toEqual(['web.attackTests.addr.wrong', 'web.attackTests.agreement.accountWrong'])
+  expect(refused(400, 'validation_failed', [{ path: 'body.address', message: 'x' }] as object)).not.toBe(ending('address'))
 })
 
 describe('every request as a file', () => {

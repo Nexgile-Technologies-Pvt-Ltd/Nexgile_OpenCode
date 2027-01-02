@@ -8,6 +8,7 @@ import type { PermissionMode } from '../../mode-types.ts';
 import { getAlwaysAskMatch, protectedPathReason } from '../always-ask.ts';
 import { applyGuardedModeCheck } from '../guarded-mode.ts';
 import { addTrustedFolder } from '../../../config/trusted-folders.ts';
+import { setCommandLauncher } from '../../../sandbox/command-launcher.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 
 // Issue #12: permanent deletion (CW-40) and writes to protected paths (KR-131) ask in every mode.
@@ -207,6 +208,49 @@ describe('getAlwaysAskMatch: protected paths', () => {
     for (const [path, reason] of cases) expect({ path, reason: protectedPathReason(path, ctx()) }).toEqual({ path, reason });
     for (const path of [join(project, '.gitignore'), join(project, 'src', 'git.ts'), join(project, '.nexgile', 'specs', 'a.md'), join(workspaceRootPath, 'sessions', 's1', 'plans', 'p.md'), join(workspaceRootPath, 'labels', 'config.json'), join(workspaceRootPath, 'sources', 'github', 'config.json'), join(project, 'config.json')]) {
       expect({ path, reason: protectedPathReason(path, ctx()) }).toEqual({ path, reason: null });
+    }
+  });
+
+  it('protects what a person allowed a page, and the scripts that the app starts by itself', () => {
+    const at = (...parts: string[]) => join(workspaceRootPath, ...parts);
+    for (const folder of [at('artifacts', 'costs'), at('pages', 'old'), at('scripts'), at('checks'), join(project, 'src', 'pages', 'about')]) mkdirSync(folder, { recursive: true });
+    const before = [at('scripts', 'costs.ts'), at('checks', 'mail.py'), at('root.ts')].map(path => protectedPathReason(path, ctx()));
+    expect(before).toEqual([null, null, null]);
+    writeFileSync(at('artifacts', 'costs', 'page.json'), JSON.stringify({ refresh: { cron: '0 7 * * *', script: 'scripts/costs.ts' }, actions: [{ id: 'send', script: './artifacts/costs/send.sh' }] }));
+    writeFileSync(at('automations.json'), JSON.stringify({ version: 2, automations: { SchedulerTick: [{ when: { check: { script: 'checks/mail.py' } }, actions: [{ type: 'script', script: 'root.ts' }, { type: 'prompt', prompt: 'x' }] }] } }));
+    const script = 'a script that the app starts by itself';
+    const record = 'the record of a page (page.json)';
+    const cases: Array<[string, string | null]> = [
+      [at('artifacts', 'costs', 'page.json'), record], [at('pages', 'old', 'page.json'), record], [at('artifacts', 'new', 'page.json'), record], [at('artifacts', 'costs', 'Page.JSON'), record],
+      [at('scripts', 'costs.ts'), script], [at('checks', 'mail.py'), script], [at('root.ts'), script], [at('artifacts', 'costs', 'send.sh'), script],
+      [at('Scripts', 'Costs.ts'), script],
+      // what the script may take in, and what its program reads first
+      [at('scripts', 'lib', 'money.ts'), script], [at('checks', 'words.py'), script], [at('beside-root.ts'), script],
+      [at('bunfig.toml'), script], [at('pyproject.toml'), script], [at('.env'), script], [at('node_modules', 'zod', 'index.js'), script], [at('.venv', 'pyvenv.cfg'), script], [at('scripts', 'node_modules', 'a', 'b.js'), script],
+      // what only lies near it, and what a project calls so
+      [at('scripts', 'notes.md'), null], [at('scripts', 'prices.json'), null], [at('artifacts', 'costs', 'data', 'rows.json'), null], [at('lib', 'other.ts'), null], [at('sources', 'tickets', 'guide.md'), null], [at('artifacts', 'costs', 'index.html'), null], [at('artifacts', 'page.json'), null],
+      [at('skills', 'x', 'package.json'), null], [join(project, 'src', 'pages', 'about', 'page.json'), null], [join(project, 'scripts', 'costs.ts'), null], [join(project, 'package.json'), null],
+    ];
+    for (const [path, reason] of cases) expect({ path, reason: protectedPathReason(path, ctx()) }).toEqual({ path, reason });
+    expect(getAlwaysAskMatch('Write', { file_path: at('artifacts', 'costs', 'page.json'), content: '{}' }, ctx())?.kind).toBe('protected_path');
+    expect(getAlwaysAskMatch('Bash', { command: `echo x > "${at('scripts', 'costs.ts')}"` }, ctx())?.kind).toBe('protected_path');
+    expect(getAlwaysAskMatch('Read', { file_path: at('artifacts', 'costs', 'page.json') }, ctx())).toBeNull();
+    // in a sandbox such a script may do no more than a command of the agent: what people allowed a page stays theirs
+    setCommandLauncher(Object.assign(async () => ({ file: '/bin/true', args: [], env: {} })));
+    try {
+      expect(protectedPathReason(at('scripts', 'costs.ts'), ctx())).toBeNull();
+      expect(protectedPathReason(at('artifacts', 'costs', 'page.json'), ctx())).toBe(record);
+    } finally {
+      setCommandLauncher(null);
+    }
+  });
+
+  it('takes a broken or a strange record of a page for one that starts nothing', () => {
+    const page = join(workspaceRootPath, 'artifacts', 'odd');
+    mkdirSync(page, { recursive: true });
+    for (const text of ['{ not json', '[]', 'null', '{"refresh":{"script":7}}', '{"refresh":{"script":"   "}}', '{"refresh":{"script":"../../../outside/run.ts"}}', '{"refresh":{"script":"/"}}']) {
+      writeFileSync(join(page, 'page.json'), text);
+      expect([text, protectedPathReason(join(workspaceRootPath, 'scripts', 'a.ts'), ctx())]).toEqual([text, null]);
     }
   });
 

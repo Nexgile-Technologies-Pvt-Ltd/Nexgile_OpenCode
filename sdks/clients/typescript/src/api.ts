@@ -336,6 +336,7 @@ runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
 runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
 runs.times GET /api/v1/areas/{area}/runs/{run}/times
 models.times GET /api/v1/areas/{area}/models/times
+actions.find GET /api/v1/areas/{area}/actions
 runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
 runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
 outside_rules.get GET /api/v1/areas/{area}/outside
@@ -385,6 +386,7 @@ export interface MeAreas {
   features?: Array<'a2a' | 'across' | 'alerts' | 'answer_sources' | 'app_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
   classes?: Array<MeAreasClasses>
   isCheck?: unknown
+  isForTests?: unknown
 }
 
 /** Of `me.get`. */
@@ -816,6 +818,7 @@ export interface StartForm {
   examples: Array<StartFormExamples>
   connections: Array<StartFormConnections>
   classes: Array<StartFormClasses>
+  realSystems: Array<string>
 }
 
 /** Of `runs.start`. */

@@ -176,33 +176,48 @@ export function bookTurn(this: SessionManager, { isJob = false, settleMs }: Book
   return true
 }
 
-interface InLine { managed: ManagedSession; begins: () => void }
+/** Where only so many may work at once, such as the threads of a project. `of`: those with the same name share their places. */
+export interface Places {
+  of: string
+  isFree(): boolean
+}
+
+interface InLine { managed: ManagedSession; begins: () => void; places?: Places }
 const lines = new WeakMap<SessionManager, InLine[]>()
 
 /**
  * What goes on by itself in a chat, in many of them at the same moment: each begins when its turn finds its memory beside those that work, and
  * leaves the room of a person's message free. The chat where something happened last is the first one: whoever waits sits there. At once where
  * there is room, or no limit is known. Where there is none for two minutes, the next one begins all the same.
+ *
+ * `places`: it also waits for one of these. Forty threads of a project that went on after a sign-in, three of them at least at any time, left no place for what
+ * somebody wrote meanwhile: a message in Teams waited five minutes until all of them were through.
  */
-export function whenThereIsRoom(this: SessionManager, managed: ManagedSession, begins: () => void, { freeMb = cgroupFreeMb, now = Date.now, sleep = pause }: MakeRoomOptions = {}): void {
+export function whenThereIsRoom(this: SessionManager, managed: ManagedSession, begins: () => void, { freeMb = cgroupFreeMb, now = Date.now, sleep = pause, places }: MakeRoomOptions & { places?: Places } = {}): void {
   const isRoom = () => bookTurn.call(this, { isJob: true, settleMs: AGENT_SETTLE_WHEN_SHORT_MS }, freeMb, now())
   const before = lines.get(this)
   if (before) {
-    if (!before.some(one => one.managed === managed)) before.push({ managed, begins })
+    if (!before.some(one => one.managed === managed)) before.push({ managed, begins, ...(places && { places }) })
     return
   }
-  if (isRoom()) return begins()
-  const line: InLine[] = [{ managed, begins }]
+  if ((places?.isFree() ?? true) && isRoom()) return begins()
+  const line: InLine[] = [{ managed, begins, ...(places && { places }) }]
   lines.set(this, line)
-  sessionLog.info(`Session ${managed.id} goes on when there is memory for it`)
+  sessionLog.info(`Session ${managed.id} goes on when there is room for it`)
   void (async () => {
     for (let last = now(); line.length > 0 && !this.quitting;) {
-      if (!isRoom() && now() - last < WAIT_FOR_ROOM_MS) {
+      const free = new Map<string, boolean>()
+      const hasPlace = ({ places }: InLine): boolean => {
+        if (places && !free.has(places.of)) free.set(places.of, places.isFree())
+        return !places || free.get(places.of)!
+      }
+      const ready = line.filter(hasPlace)
+      if ((ready.length === 0 || !isRoom()) && now() - last < WAIT_FOR_ROOM_MS) {
         await sleep(500)
         continue
       }
       last = now()
-      const next = line.reduce((first, one) => (lastUsedAt(one.managed) > lastUsedAt(first.managed) ? one : first))
+      const next = (ready.length > 0 ? ready : line).reduce((first, one) => (lastUsedAt(one.managed) > lastUsedAt(first.managed) ? one : first))
       line.splice(line.indexOf(next), 1)
       try {
         next.begins()

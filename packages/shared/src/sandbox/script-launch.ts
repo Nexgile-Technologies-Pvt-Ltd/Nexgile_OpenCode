@@ -7,7 +7,7 @@
 import { mkdirSync } from 'node:fs';
 import { canIsolateAgentScripts, type ScriptLaunch, type ScriptLaunchRequest } from '@nexgile/session-tools-core';
 import { withoutDeniedEnv } from './command-env.ts';
-import { getCommandLauncher } from './command-launcher.ts';
+import { getCommandLauncher, hostHasSandbox } from './command-launcher.ts';
 import { SandboxUnavailableError } from './session-sandbox.ts';
 import { isSandboxForced } from './settings.ts';
 
@@ -45,9 +45,9 @@ export const SCRIPT_NO_LAUNCHER = 'Scripts run only in the sandbox in the cloud,
 
 /**
  * Whether the script of a `transform_data` runs apart from everything else here. Nobody is asked about one that does. Where it does not (Windows, a Linux
- * without bubblewrap) it is a command like any other, and judged as one.
+ * without bubblewrap, a company's own Windows) it is a command like any other, and judged as one.
  */
-export const agentScriptsRunApart = (): boolean => getCommandLauncher() !== null || isSandboxForced() || canIsolateAgentScripts();
+export const agentScriptsRunApart = (): boolean => (getCommandLauncher() !== null ? hostHasSandbox() : isSandboxForced() || canIsolateAgentScripts());
 
 export const isTransformDataToolName = (toolName: string): boolean => /(?:^|__)transform_data$/.test(toolName.trim());
 

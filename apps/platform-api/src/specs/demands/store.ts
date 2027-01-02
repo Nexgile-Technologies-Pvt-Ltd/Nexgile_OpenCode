@@ -8,6 +8,7 @@ import { CONTROL_LIMITS, DEMAND_LIMITS, DEMAND_WORKBOOK_MEDIA_TYPE, type ClauseD
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { deliveriesOf, NOT_STARTED, type Delivery } from './delivery.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export const uuids = (ids: Iterable<string>) => `{${[...new Set(ids)].join(',')}}`
 
@@ -462,8 +463,6 @@ export function readCursor(cursor: string): { position: number; id: string } {
   return { position: Number(position), id }
 }
 
-export const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`
-
 /** The conditions of a query on `d` (a demand) and `a` (its answer). */
 function conditions(tx: OrgTx, projectId: string, query: Omit<DemandQuery, 'limit' | 'cursor' | 'delivery'>): SqlFragment {
   const { view, state, kind, change, sectionId, demandId, ownerUserId, requirement, deliverable, q } = query
@@ -488,11 +487,7 @@ function conditions(tx: OrgTx, projectId: string, query: Omit<DemandQuery, 'limi
 }
 
 /** Each word somewhere in the demand, its title, its answer or what it delivers: "sign-on single" finds "single sign-on". */
-function allOf(tx: OrgTx, q: string): SqlFragment {
-  const words = [...new Set(q.split(/\s+/).filter(Boolean))].slice(0, 20).map((w) => like(w))
-  if (words.length === 0) return tx.fragment``
-  return tx.fragment`and concat_ws(' ', d.number, d.title, d.body, a.answer, d.deliverable) ilike all (array(select jsonb_array_elements_text((${{ words }}::jsonb) -> 'words')))`
-}
+const allOf = (tx: OrgTx, q: string): SqlFragment => tx.fragment`and ${holdsWords(tx, tx.fragment`concat_ws(' ', d.number, d.title, d.body, a.answer, d.deliverable)`, q)}`
 
 /** The clauses `where` finds that are as far as `wanted`; that is worked out, so it is no condition of a query. */
 async function clausesAt(tx: OrgTx, listId: string, wanted: ClauseDelivery, where: SqlFragment): Promise<string[]> {

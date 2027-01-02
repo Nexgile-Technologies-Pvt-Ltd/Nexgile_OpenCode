@@ -112,6 +112,35 @@ export function askedReadTests(system: SqlEngine, openShop: () => Promise<AskedS
       }
     }, 60_000)
 
+    test('over the account of a person it has the rows that the map gives their roles, and no word about the person is missing in the call', async () => {
+      const over = (operation: AskedOperation) =>
+        shop.connector.read({ ...callOf(operation as unknown as JsonObject, { query: 'not looked at here' }, { outputSchema: null, forPerson: 'mia@acme.test' }), connection: 'warehouse' })
+      for (const roles of [['finance-lead'], ['sales-person']]) {
+        const operation = operationOf('select region, count(*), sum(net_amount) from order group by region', roles)
+        const outcome = await over(operation)
+        expect(outcome).toMatchObject({ kind: 'done' })
+        expect([roles, sorted(linesOf(outcome as Extract<ToolOutcome, { kind: 'done' }>))]).toEqual([roles, sorted(byHand(operation.asks, roles))])
+        // whoever says that the database has rules of its own hears that it has none for this account
+        expect(await over({ ...operation, person: 'row_rules' })).toMatchObject({ kind: 'refused', code: 'no_row_rules' })
+      }
+    }, 60_000)
+
+    test('says that a time without a zone was taken as UTC, as long as the connection does not say which one is meant', async () => {
+      const { settings, password } = shop.connections.warehouse!
+      for (const time_zone of ['UTC', 'America/New_York']) shop.connections[time_zone] = { settings: { ...settings, time_zone }, password }
+      const query = "select date_trunc('day', closed), count(*) from complaint where closed is not null group by 1 order by 1"
+      const { time_zone: _, ...without } = settings
+      shop.connections.silent = { settings: without, password }
+      const [silent, utc, other] = [await done(operationOf(query), 'silent'), await done(operationOf(query), 'UTC'), await done(operationOf(query), 'America/New_York')]
+      const NOTE = /^Times without a zone: ".+" of "complaint"\. The connection does not say which one is meant, so they are taken as UTC\.$/
+      expect([silent.notes, utc.notes, other.notes]).toEqual([[expect.stringMatching(NOTE)], [], []])
+      expect(linesOf(silent)).toEqual(linesOf(utc))
+      // five or six hours later some of them are of the next day
+      expect(linesOf(other)).not.toEqual(linesOf(utc))
+      // one with a zone says for itself which moment it is
+      expect((await done(operationOf("select count(*) from order where order_day >= '2026-01-01'"), 'silent')).notes.filter((note) => NOTE.test(note))).toEqual([])
+    }, 60_000)
+
     test('the connection can allow fewer lines, and then there are more', async () => {
       const { settings, password } = shop.connections.warehouse!
       shop.connections.few = { settings: { ...settings, most_rows: 5 }, password }

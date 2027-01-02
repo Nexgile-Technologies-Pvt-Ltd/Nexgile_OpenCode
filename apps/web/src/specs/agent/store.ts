@@ -21,8 +21,6 @@ import type { PickableSource } from './sources'
 
 export const POLL_MS = 2000
 export const POLL_MAX_MS = 30_000
-/** How many of the document's newest jobs a store of some kinds looks through. */
-export const KINDS_LOOKBACK = 20
 
 /**
  * A job waiting for its box: Refine with agent (no passage), Ask agent (the selected passage), or, since GRN-6.2, Draft
@@ -60,8 +58,7 @@ export interface AgentJobStoreOptions {
   projectId: string
   documentId: string
   /**
-   * SAG-08: only jobs of these kinds (the Analyze tab's store reads the document's newest analysis, among its last 20
-   * jobs); the job is read whole once (`GET`, with its report), since the list leaves the report out.
+   * SAG-08: only jobs of these kinds (the Analyze tab's store reads the document's newest analysis); the job is read whole once (`GET`, with its report), since the list leaves the report out.
    */
   kinds?: readonly AgentJobKindName[]
   pollMs?: number
@@ -160,9 +157,9 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
   const load = async (quiet = false) => {
     const gen = ++generation
     try {
-      const page = await o.client.call('specs.agentJobs.list', { params, query: { documentId: o.documentId, limit: o.kinds ? KINDS_LOOKBACK : 1 } })
+      const page = await o.client.call('specs.agentJobs.list', { params, query: { documentId: o.documentId, ...(o.kinds ? { kind: o.kinds.join(',') } : {}), limit: 1 } })
       if (stopped || gen !== generation) return
-      let job = (o.kinds ? page.jobs.find((j) => (o.kinds as readonly string[]).includes(j.kind)) : page.jobs[0]) ?? null
+      let job = page.jobs[0] ?? null
       if (job && o.kinds && job.result === undefined) {
         job = (await o.client.call('specs.agentJobs.get', { params: { orgId: o.orgId, jobId: job.id } })).job
         if (stopped || gen !== generation) return

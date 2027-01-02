@@ -49,9 +49,13 @@ export interface WrittenType {
   hasZone?: boolean
 }
 
+const OF_EXTENSION = /^(?:"(?:[^"]|"")+"|[a-z_]\w*)\.(?=(?:citext|geometry|geography|vector)\b)/
+const NONE = /^$/
+
 /** `other` for a type that no list knows, such as one that the company made. */
 export function writtenType(type: string, engine: DatabaseEngine): WrittenType {
-  const text = type.trim()
+  // a type of an extension has the name of its schema in front when that is not in the path of the account
+  const text = type.trim().replace(engine === 'postgresql' ? OF_EXTENSION : NONE, '')
   if (engine === 'postgresql' && text.endsWith('[]')) return { kind: 'list', items: writtenType(text.slice(0, -2), engine).kind }
   if (FLAG[engine]?.test(text)) return { kind: 'boolean' }
   const [, before = '', inside, after = ''] = /^([^(<]*)(?:[(<]([\s\S]*?)[)>])?([^)>]*)$/.exec(text) ?? /^(\w+)/.exec(text) ?? []

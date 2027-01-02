@@ -3,8 +3,9 @@ import type { OrgTx } from '@nexgile/db'
 import type { DataPerson } from '@nexgile/platform-client'
 import { memberMay } from '../authz/own-roles.ts'
 import { factsOf } from './rows-of-person.ts'
-import { json, like } from './store.ts'
+import { json } from './store.ts'
 import { textArray } from '../modules/directory/store.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 interface PersonRow extends Pick<DataPerson, 'id' | 'name' | 'email' | 'isConfirmed' | 'mayAsk' | 'fields' | 'version'> {
   /** The list is in this order. */
@@ -20,10 +21,9 @@ const columns = (tx: OrgTx) => tx.fragment`
   coalesce(k.fields, '{}') as fields, coalesce(k.version, 0) as version, lower(coalesce(nullif(u.display_name, ''), u.primary_email::text, '')) as key`
 
 export async function peoplePage(tx: OrgTx, { query, after, limit }: { query?: string; after?: { key: string; id: string }; limit: number }): Promise<{ people: DataPerson[]; next: { key: string; id: string } | null }> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('data.people')<PersonRow>`
     with found as (select ${columns(tx)} from memberships m join users u on u.id = m.user_id left join data_people k on k.org_id = m.org_id and k.user_id = m.user_id where m.org_id = ${tx.orgId})
-    select * from found where (coalesce(name, '') || ' ' || coalesce(email, '')) ilike all (${textArray(words)}::text[]) and (${after?.id ?? null}::uuid is null or (key collate "C", id) > (${after?.key ?? ''}::text collate "C", ${after?.id ?? null}::uuid))
+    select * from found where ${holdsWords(tx, tx.fragment`concat_ws(' ', name, email)`, query)} and (${after?.id ?? null}::uuid is null or (key collate "C", id) > (${after?.key ?? ''}::text collate "C", ${after?.id ?? null}::uuid))
     order by key collate "C", id limit ${limit + 1}`
   const page = rows.slice(0, limit)
   const last = page.at(-1)

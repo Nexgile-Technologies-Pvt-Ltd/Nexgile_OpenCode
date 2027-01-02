@@ -10,6 +10,7 @@ import type { CheckedKey, CheckedQuestion, CheckedTable } from '@nexgile/agent-s
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { daysLeft } from './days-left.ts'
+import { hiddenIn } from './hidden.ts'
 import { bare, functionOf, isNumber, keyRead, lastOf, nameOf, numberRead, readFormula, type FunctionKind, type ReadFormula } from './read.ts'
 import type { QuestionSql } from './sql.ts'
 import { NotWritten, type Portion, RowsWriter, type AskedRows, type Asking } from './write.ts'
@@ -35,6 +36,8 @@ export interface WrittenQuestion {
    * first row has it. Without a row no line comes, and the answer is one with nothing in it.
    */
   early?: { isWhole: boolean; isOne?: true }
+  /** The columns (`t0.placed_at`) with a time without a zone that was put by another clock. When nobody said by which clock the source writes, the answer has to say what was taken (`sayWithoutZone`). */
+  withoutZone: string[]
   /** Where a line stands among the others of a part, for the portion that comes behind it. It holds values of the source. */
   mark(cells: ReadonlyArray<string | null>): Array<string | null>
 }
@@ -42,6 +45,8 @@ export interface WrittenQuestion {
 const MARK = '\u0001'
 
 export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, tables: ReadonlyMap<string, QuestionTable>, asking: Asking, { isPlain = true }: { /** False: in the order of an index, where there can be one. See `early`. */ isPlain?: boolean } = {}): WrittenQuestion {
+  const { refused } = hiddenIn(question, tables)
+  if (refused !== null) throw new NotWritten(refused)
   // where a value stands is only known when the whole query is there
   const marked: QuestionSql = { ...sql, place: (at) => `${MARK}${at - 1}${MARK}` }
   const values: string[] = []
@@ -154,6 +159,7 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
     parts: partsWith([...conditions, ...ofRows.map(({ asked }) => asked)]), values, names: back, read: (cells) => readers.map((read) => read(cells)),
     ...(ofRows.length > 0 && { shown: { parts: partsWith([...conditions, ...ofRows.map(({ shown }) => shown)]).map((one) => (typeof one === 'number' && one >= beforeRows ? one - countOfRows : one)), values: values.toSpliced(beforeRows, countOfRows) } }),
     ...(index && { early: { isWhole: isOne || index.only === null, ...(isOne && { isOne }) } }),
+    withoutZone: [...rows.withoutZone],
     mark: (cells) => keys.map((_, at) => { const own = placed.get(at); if (own === undefined) throw new Error('This key does not come back.'); return cells[own] ?? null }),
   }
 }

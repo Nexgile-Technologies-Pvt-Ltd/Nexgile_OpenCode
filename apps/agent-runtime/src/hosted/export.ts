@@ -95,7 +95,8 @@ objects/     the files, for "objects.folder" or for the bucket of "objects.s3"
 settings.yaml    the settings: areas, roles, models, connections, sign-in, and whose releases may run
 manifest.json    the size and the SHA-256 of each file here
 
-With a Runtime of your own (docs/agents/install.md has the steps, docs/agents/restore.md the order):
+With a Runtime of your own (docs/agents/install.md has the steps, docs/agents/restore.md the order). Take pg_restore in the
+version of your PostgreSQL server ("pg_restore --version" says which it is):
 
   cat database/agents.dump.* > agents.dump
   pg_restore --list agents.dump | grep -v ' POLICY .* found_by_words ' > agents.list

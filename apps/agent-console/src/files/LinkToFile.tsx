@@ -94,6 +94,7 @@ export function LinkToFile({ area, links, of, isOff, isAsked, classOf, onTaken }
           <input
             ref={field}
             type="text"
+            enterKeyHint="go"
             value={path}
             readOnly={isOff || isAsking}
             autoComplete="off"

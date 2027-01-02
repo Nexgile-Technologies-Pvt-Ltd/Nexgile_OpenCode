@@ -74,7 +74,7 @@ export function Composer({ text, onText, files, onFiles, desk, isWithoutFiles, w
         <div className="flex min-w-0 flex-wrap items-end gap-2">
           <label htmlFor={id} className="sr-only">{t('studio.try.chat.write.label')}</label>
           <textarea
-            ref={box} id={id} dir="auto" rows={2} value={text} placeholder={t('studio.try.chat.write.as', { who })}
+            ref={box} id={id} dir="auto" rows={2} enterKeyHint="send" value={text} placeholder={t('studio.try.chat.write.as', { who })}
             // what is on its way is not changed any more
             readOnly={isSending}
             onChange={(event) => onText(event.target.value)}

@@ -130,10 +130,14 @@ const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
       const chosen = [JSON.stringify(tables.map(({ schema, name }) => ({ schema, name })))]
       const WANTED = 'from jsonb_to_recordset($1::text::jsonb) as w(schema text, name text) join pg_namespace n on n.nspname = w.schema join pg_class c on c.relnamespace = n.oid and c.relname = w.name'
       const HEAD = 'n.nspname::text as schema, c.relname::text as "table"'
+      // "shop.euros" is a number: what stands in a column of a type with a check (a domain) is what the type below it holds
+      const BEHIND = `cross join lateral (with recursive behind as (select t.oid, t.typtype, t.typbasetype, case when t.typtype = 'd' then t.typtypmod else a.atttypmod end as mod from pg_type t where t.oid = a.atttypid
+          union all select t.oid, t.typtype, t.typbasetype, case when t.typtype = 'd' then t.typtypmod else behind.mod end from behind join pg_type t on t.oid = behind.typbasetype where behind.typtype = 'd')
+          select oid, mod from behind where typtype <> 'd') b`
       const columns = await connection.query(
-        `select ${HEAD}, a.attname::text as name, format_type(a.atttypid, a.atttypmod) as type, col_description(c.oid, a.attnum) as about, has_column_privilege(c.oid, a.attnum, 'SELECT') as readable,
+        `select ${HEAD}, a.attname::text as name, format_type(b.oid, b.mod) as type, col_description(c.oid, a.attnum) as about, has_column_privilege(c.oid, a.attnum, 'SELECT') as readable,
           a.attgenerated <> '' as is_made, case when a.attgenerated <> '' then pg_get_expr(d.adbin, d.adrelid) end as made_of
-        ${WANTED} join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped left join pg_attrdef d on d.adrelid = c.oid and d.adnum = a.attnum order by 1, 2, a.attnum`,
+        ${WANTED} join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped ${BEHIND} left join pg_attrdef d on d.adrelid = c.oid and d.adnum = a.attnum order by 1, 2, a.attnum`,
         chosen,
       )
       const views = await connection.query(

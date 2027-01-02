@@ -160,7 +160,7 @@ export async function workItemChoices(client: SourcesClient, at: { orgId: string
 const SPEC_PAGES = 10
 
 /** The documents of the specs whose name or address holds every word of `query`: a document's text need not say what its spec is called. */
-async function documentsOfNamedSpecs(client: SourcesClient, at: { orgId: string; projectId: string }, query: string): Promise<Choice[]> {
+async function documentsOfNamedSpecs(client: SourcesClient, at: { orgId: string; projectId: string }, query: string): Promise<{ documents: Choice[]; more: boolean }> {
   const named: Choice[] = []
   let cursor: string | null = null
   for (let page = 0; page < SPEC_PAGES; page++) {
@@ -171,7 +171,7 @@ async function documentsOfNamedSpecs(client: SourcesClient, at: { orgId: string;
     cursor = specs.nextCursor
     if (cursor === null) break
   }
-  return named
+  return { documents: named, more: cursor !== null || named.length > PER_LIST }
 }
 
 /**
@@ -187,7 +187,7 @@ export async function documentChoices(client: SourcesClient, at: { orgId: string
   ])
   if (named.status === 'rejected' && page.status === 'rejected') throw page.reason
   const found = new Map<string, Choice>()
-  if (named.status === 'fulfilled') for (const one of named.value.slice(0, PER_LIST)) found.set(one.id, one)
+  if (named.status === 'fulfilled') for (const one of named.value.documents.slice(0, PER_LIST)) found.set(one.id, one)
   const hits = new Set<string>()
   // a found document says its own title, wherever it stands in the list
   if (page.status === 'fulfilled')
@@ -196,7 +196,7 @@ export async function documentChoices(client: SourcesClient, at: { orgId: string
         hits.add(hit.documentId)
         found.set(hit.documentId, { id: hit.documentId, text: hit.title, note: hit.specSlug ?? hit.documentName ?? '' })
       }
-  return { items: [...found.values()], ...unreadOf([named, page], found.size === 0), more: (page.status === 'fulfilled' && page.value.nextCursor !== null) || (named.status === 'fulfilled' && named.value.length > PER_LIST) }
+  return { items: [...found.values()], ...unreadOf([named, page], found.size === 0), more: (page.status === 'fulfilled' && page.value.nextCursor !== null) || (named.status === 'fulfilled' && named.value.more) }
 }
 
 /** The sentences of a document that hold every word of `query`, read from its text as it is stored. */

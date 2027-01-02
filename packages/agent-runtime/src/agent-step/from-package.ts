@@ -516,7 +516,7 @@ export function knowledgeOfAgents(pkg: AgentPackage, agents: readonly string[]):
 /** What an object is. Where it lies in its source and who answers for it does not help a model. */
 function tellObject({ description, key, fields }: BusinessObject): Json {
   const shape = (field: ObjectField) => {
-    const { column: _, personal: __, ignore_changes: ___, ...rest } = field
+    const { column: _, personal: __, ignore_changes: ___, written: ____, ...rest } = field
     return jsonSchemaOf(rest)
   }
   return withoutGaps({ description, key, fields: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, shape(field)])) })

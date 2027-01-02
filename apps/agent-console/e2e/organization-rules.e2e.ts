@@ -213,7 +213,7 @@ test('a version that waits, one that was refused, and a settings file that decid
   const context = await browser.newContext({ reducedMotion: 'reduce' })
   await bench.signInAs(context, 'Ada', { [AREA]: ['administrator'] })
   const page = await context.newPage()
-  const says = { undecided: 'It holds here as soon as somebody says yes to the rules from Studio.', away: 'The Runtime asks again by itself.', unknown_key: 'An operator adds it under “releases.keys”.', something_new: 'It could not be taken: something_new' }
+  const says = { undecided: 'It holds here as soon as somebody says yes to the rules from Studio.', away: 'The Runtime asks again by itself.', unknown_key: 'Whoever looks after the Runtime adds it under “releases.keys”.', something_new: 'It could not be taken: something_new' }
   for (const [problem, words] of Object.entries(says)) {
     await context.unroute('**/organization-rules')
     await withStudio(context, { takes: problem === 'undecided' ? null : true, offered: { number: 9, problem } })

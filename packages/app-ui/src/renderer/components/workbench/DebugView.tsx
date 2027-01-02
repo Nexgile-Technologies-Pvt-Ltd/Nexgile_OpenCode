@@ -409,6 +409,7 @@ function DebugConsole({ debugKey, canEvaluate }: { debugKey: string; canEvaluate
         }}
       >
         <input
+          spellCheck={false}
           type="text"
           value={expression}
           onChange={(e) => setExpression(e.target.value)}

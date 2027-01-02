@@ -2,7 +2,7 @@
 import { askableOf, checkQuestion, type Askable } from '../asked/index.ts'
 import { startOf } from '../cut/index.ts'
 import { rightsOf } from '../meanings/index.ts'
-import { connectionsOfRead, PACKAGE_PARTS, filePath, isObjectLink, leadingPart, sameWord, sourceOfPart, type BusinessObject, type ObjectField, type PackageNumber, type ProblemPath, type Read } from '../schema/index.ts'
+import { connectionsOfRead, PACKAGE_PARTS, filePath, isObjectLink, leadingPart, objectsAsked, overMapOf, sameWord, sourceOfPart, type BusinessObject, type ObjectField, type PackageNumber, type ProblemPath, type Read } from '../schema/index.ts'
 import { HERE, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -67,6 +67,7 @@ export function checkQuestions(known: Known, add: Add): void {
     }
   }
 
+  checkNumbersOfThings(known, add)
   for (const read of Object.values(pkg.reads)) {
     if ('search' in read.call) checkThingsOfSearch(known, read, add)
     if (!('question' in read.call)) continue
@@ -90,7 +91,7 @@ export function checkQuestions(known: Known, add: Add): void {
           message: `Questions of the read "${read.id}" can be about "${id}", and agents are not asked about this object.`,
           fix: `Add "questions" to ${filePath('objects', id)}: the connection in which its table lies, and which rows each role sees. Or take "${id}" out ${HERE}.`,
         })
-      } else if (read.call.across !== undefined) {
+      } else if (overMapOf(read)) {
         if (!sources.includes(questions.connection)) {
           add({
             code: 'WRONG_CONNECTION', file, path: ['call', 'question', index],
@@ -106,7 +107,7 @@ export function checkQuestions(known: Known, add: Add): void {
         })
       }
     }
-    if (read.call.across !== undefined) checkSources(known, read, sources, add)
+    if (overMapOf(read)) checkSources(known, read, sources, add)
   }
 
   for (const link of Object.values(pkg.links).filter(isObjectLink)) {
@@ -124,6 +125,26 @@ export function checkQuestions(known: Known, add: Add): void {
       })
       break
     }
+  }
+}
+
+/** A number over a thing is there for the questions of a read that names this thing, and for no others. */
+function checkNumbersOfThings({ pkg }: Known, add: Add): void {
+  const asking = Object.values(pkg.reads).flatMap((read) => ('question' in read.call && !read.call.given_tables ? [{ id: read.id, things: read.call.things ?? [], sources: connectionsOfRead(read), objects: new Set(objectsAsked(read, pkg).map((one) => one.id)) }] : []))
+  const named = new Set(asking.flatMap(({ things }) => things))
+  // a name that is written in a wrong way is said where it stands, and may be the one that is missing here
+  if ([...named].some((thing) => !Object.hasOwn(pkg.things, thing))) return
+  for (const { id, thing } of Object.values(pkg.numbers)) {
+    if (thing === undefined || named.has(thing) || !Object.hasOwn(pkg.things, thing)) continue
+    const parts = Object.entries(pkg.things[thing]!.in)
+    // a read that has nothing of its rows, or not all of its sources, is meant for something else
+    const read = asking.find(({ sources, objects }) => parts.every(([part, one]) => sources.includes(sourceOfPart(part, one))) && parts.some(([, { object }]) => objects.has(object)))
+    if (!read) continue
+    add({
+      code: 'NUMBER_NOT_ASKED', file: filePath('numbers', id), path: ['thing'],
+      message: `The number "${id}" is worked out over the thing "${thing}", and no read names this thing. So no agent has the number, also not with the read "${read.id}", which can ask its table.`,
+      fix: `Add "${thing}" to "things" in ${filePath('reads', read.id)}, or delete the number when nobody asks for it.`,
+    })
   }
 }
 
@@ -249,7 +270,7 @@ export function checkExamples({ pkg }: Known, add: Add): void {
   if (examples.length === 0) return
   // the state of an entry is no mistake of the package
   const askable = (ids: readonly string[], across?: { things: readonly string[]; connections: readonly string[] }): Askable => askableOf(pkg, ids, () => true, undefined, across)
-  const reads = Object.values(pkg.reads).flatMap((read) => ('question' in read.call ? [askable(read.call.question, read.call.across && { things: read.call.things ?? [], connections: connectionsOfRead(read) })] : []))
+  const reads = Object.values(pkg.reads).flatMap((read) => ('question' in read.call ? [askable(read.call.question, overMapOf(read))] : []))
   const maps = reads.length > 0 ? reads : [askable(Object.keys(pkg.objects), { things: Object.keys(pkg.things), connections: [...new Set(Object.values(pkg.objects).flatMap(({ questions }) => (questions ? [questions.connection] : [])))] })]
   const seen = new Map<string, string>()
   for (const { id, question, query } of examples) {

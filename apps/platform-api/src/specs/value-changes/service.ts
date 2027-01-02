@@ -289,8 +289,9 @@ export async function changesOfProject(tx: OrgTx, projectId: string, documentId:
   const people = await peopleOf(tx, rows.map((c) => c.decidedBy))
   const meetings = await meetingsOf(tx, projectId, rows)
   const of = Map.groupBy(places, (p) => p.changeId)
+  const more = rows.length < L.listed ? 0 : rows[0]!.waiting - rows.filter((c) => ['open', 'changing', 'going_back'].includes(c.state)).length
   // one without a place is still looked for in the code
-  return { changes: rows.flatMap((c) => (readOnly(c, of.get(c.id) ?? []).length === 0 ? [] : (shownOf(c, of.get(c.id)!, seen, may, people, meetings)?.summary ?? []))) }
+  return { ...(more > 0 ? { more } : {}), changes: rows.flatMap((c) => (readOnly(c, of.get(c.id) ?? []).length === 0 ? [] : (shownOf(c, of.get(c.id)!, seen, may, people, meetings)?.summary ?? []))) }
 }
 
 /** A change for its reader, with the lines of code as they are: `withCode` leaves out those that the reader may not open at the Git host. */

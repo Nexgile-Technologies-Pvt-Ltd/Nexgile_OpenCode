@@ -10,10 +10,12 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import { sameWord, textProblem } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { languageOf } from '../from-documents/document.ts'
+import { codesIn } from './codes.ts'
 import { columnOf, isUnique, placeOf, tableKey, type ColumnDescription, type TableDescription, type TableName } from './describe.ts'
 import { isOrder } from './fields.ts'
 import { comparable, linkName, type LinkGuess, type TableLink } from './links.ts'
 import type { TableMeaning, ValueWord } from './objects.ts'
+import { DAY_AS } from './written-days.ts'
 
 /** Goes into the source of each draft. A change of the instructions below gets a new number. */
 export const PROMPT_VERSION = 'from-sql/2'
@@ -168,6 +170,7 @@ export function tableForModel(table: TableDescription, links: readonly TableLink
     columns: table.columns.map((column) => ({
       name: column.name,
       type: column.type,
+      ...(column.written ? { holds: `a day, written as ${DAY_AS[column.written.as]}` } : {}),
       ...withComment(column.comment),
       ...(column.choices ? { choices: column.choices.slice(0, 20) } : {}),
       ...(column.examples && column.examples.length > 0 ? { examples: column.examples.slice(0, 20) } : {}),
@@ -312,7 +315,7 @@ export function checkAnswer(answer: Record<string, unknown>, part: readonly Tabl
 
   /** What people say for values. Only values that the model has seen count: it knows no other one, whatever it writes. */
   const wordsOfValues = (column: ColumnDescription, value: unknown): ValueWord[] => {
-    const known = new Set([...(column.choices ?? []), ...(column.examples ?? [])])
+    const known = new Set([...(column.choices ?? []), ...(column.examples ?? []), ...codesIn(column).flatMap(({ values }) => values)])
     const seen = new Set<string>()
     return listOf(value).slice(0, MOST_VALUE_WORDS).flatMap((one) => {
       const word = words(one.word, 80, 'one')

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { statSync } from 'node:fs';
+import { chownSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sessionGitName } from '../session-git.ts';
 import { WORK_FOLDERS, workFolder, workFoldersOf } from '../work-folders.ts';
@@ -23,5 +24,21 @@ describe('the folders of the runner for its chats', () => {
     const folder = workFolder('work-folders-test');
     expect(folder.startsWith(`${WORK_FOLDERS}/`)).toBe(true);
     expect(statSync(folder).mode & 0o777).toBe(0o700);
+  });
+
+  // Whoever owns the folder above swaps what lies in it, and an agent's process loads programs from there
+  it.skipIf(process.platform === 'win32')('is not used when somebody else on the machine made its place first, as a folder or as a link', () => {
+    const root = mkdtempSync(join(tmpdir(), 'work-folders-'));
+    try {
+      mkdirSync(join(root, 'of-others'), { mode: 0o777 });
+      symlinkSync(join(root, 'of-others'), join(root, 'link'));
+      expect(() => workFolder('agents', join(root, 'link'))).toThrow('belongs to somebody else');
+      expect(workFolder('agents', join(root, 'own'))).toStartWith(join(root, 'own'));
+      if (process.getuid?.() !== 0) return;
+      chownSync(join(root, 'of-others'), 1234, 1234);
+      expect(() => workFolder('agents', join(root, 'of-others'))).toThrow('belongs to somebody else');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

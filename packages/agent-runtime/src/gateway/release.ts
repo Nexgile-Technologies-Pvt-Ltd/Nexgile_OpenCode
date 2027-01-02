@@ -17,6 +17,7 @@ import { baseAccount, createStandIn, groupAccount, KNOWLEDGE } from '../connecto
 import { createOwnDocuments, OWN_DOCUMENTS, ownDocumentsFor, type OwnIndex } from '../connectors/own-documents/index.ts'
 import { createOwnTables, OWN_TABLES } from '../connectors/own-tables/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
+import { weightOf } from '../kept-releases/index.ts'
 import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
 import { CALL_PACKAGE } from '../schedules/call.ts'
@@ -121,6 +122,8 @@ const own = <T>(all: Readonly<Record<string, T>>, id: string): T | null => (Obje
 const nameOf = (kind: ToolKind, id: string): string => `${kind}:${id}`
 
 export class PreparedRelease {
+  /** Of its files. */
+  readonly bytes: number
   readonly name: string
   readonly title: string
   private readonly tools = new Map<string, PreparedTool>()
@@ -137,6 +140,7 @@ export class PreparedRelease {
 
   /** `searched`: the index over its documents. Without it, their words are compared. `given`: the tables in the files that people add to a case. */
   constructor(private readonly pkg: AgentPackage, searched: OwnIndex | null = null, given: ReadsGivenTables | null = null, classes: Pick<ClassDesk, 'forWork' | 'tookClasses'> | null = null) {
+    this.bytes = weightOf(pkg)
     this.name = pkg.manifest.name
     this.title = pkg.manifest.title
     this.itself = new Map<ConnectionKind, ToolConnector>([[OWN_DOCUMENTS, classes ? ownDocumentsFor(pkg, classes, { searched }) : createOwnDocuments(pkg, { searched })], [OWN_TABLES, createOwnTables(pkg, { given })]])

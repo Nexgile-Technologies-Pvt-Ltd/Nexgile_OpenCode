@@ -10,7 +10,7 @@ The code is in `packages/agent-ontology/src/checks`, and for reads and actions i
 
 | Entry | Check | It fails when |
 | --- | --- | --- |
-| An object | `table` | the table or a column is not there, or a column holds something of another sort than the field |
+| An object | `table` | the table or a column is not there, or a column holds something of another sort than the field. Or the database [hides a value](databases.md#what-the-database-hides-from-the-login) from this login that agents may use: a number, a day, a part of the key, or a text by which they may group |
 | | `key` | two rows have the same key, a part of the key is empty, or there is no key |
 | | `fields` | a field is empty that the entry says always holds something |
 | | `age` | never. It says when the newest row is older than a year |
@@ -37,6 +37,7 @@ The code is in `packages/agent-ontology/src/checks`, and for reads and actions i
 A check that passes can still say something. These are for the person who reads the entry:
 
 - a field that is empty in 90% of the rows or more;
+- rules for the rows of a table, by which the login sees only some of them, a text that the database hides, and a mask of which it does not say whether it hides something from this login;
 - two fields that say the same in every row;
 - the rows of a link that find no partner, when they are 10% or fewer. Then the link is right, and these rows are wrong;
 - the keys of a part that are not in the leading part. The support knows somebody whom the CRM has deleted, and that is no mistake of the map;

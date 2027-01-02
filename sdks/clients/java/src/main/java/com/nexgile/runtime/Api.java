@@ -348,6 +348,7 @@ public final class Api {
         runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
         runs.times GET /api/v1/areas/{area}/runs/{run}/times
         models.times GET /api/v1/areas/{area}/models/times
+        actions.find GET /api/v1/areas/{area}/actions
         runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
         runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
         outside_rules.get GET /api/v1/areas/{area}/outside
@@ -421,11 +422,12 @@ public final class Api {
      * @param features a2a, across, alerts, answer_sources, app_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
      * @param classes can be null
      * @param isCheck can be null
+     * @param isForTests can be null
      */
-    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, List<MeAreasClasses> classes, Object isCheck) {
+    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, List<MeAreasClasses> classes, Object isCheck, Object isForTests) {
         static MeAreas of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)), As.read(it, "classes", As.list(MeAreasClasses::of)), As.read(it, "isCheck", As::any));
+            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)), As.read(it, "classes", As.list(MeAreasClasses::of)), As.read(it, "isCheck", As::any), As.read(it, "isForTests", As::any));
         }
     }
 
@@ -1016,10 +1018,10 @@ public final class Api {
      * @param needsPerson can be null
      * @param files can be null
      */
-    public record StartForm(String id, String kind, String title, String package_, String packageTitle, String workflow, String workflowTitle, String description, Map<String, Object> input, StartFormNeedsPerson needsPerson, Boolean isInYourName, StartFormFiles files, List<StartFormExamples> examples, List<StartFormConnections> connections, List<StartFormClasses> classes) {
+    public record StartForm(String id, String kind, String title, String package_, String packageTitle, String workflow, String workflowTitle, String description, Map<String, Object> input, StartFormNeedsPerson needsPerson, Boolean isInYourName, StartFormFiles files, List<StartFormExamples> examples, List<StartFormConnections> connections, List<StartFormClasses> classes, List<String> realSystems) {
         static StartForm of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartForm(As.read(it, "id", As::text), As.read(it, "kind", As::text), As.read(it, "title", As::text), As.read(it, "package", As::text), As.read(it, "packageTitle", As::text), As.read(it, "workflow", As::text), As.read(it, "workflowTitle", As::text), As.read(it, "description", As::text), As.read(it, "input", As.map(As::any)), As.read(it, "needsPerson", StartFormNeedsPerson::of), As.read(it, "isInYourName", As::flag), As.read(it, "files", StartFormFiles::of), As.read(it, "examples", As.list(StartFormExamples::of)), As.read(it, "connections", As.list(StartFormConnections::of)), As.read(it, "classes", As.list(StartFormClasses::of)));
+            return new StartForm(As.read(it, "id", As::text), As.read(it, "kind", As::text), As.read(it, "title", As::text), As.read(it, "package", As::text), As.read(it, "packageTitle", As::text), As.read(it, "workflow", As::text), As.read(it, "workflowTitle", As::text), As.read(it, "description", As::text), As.read(it, "input", As.map(As::any)), As.read(it, "needsPerson", StartFormNeedsPerson::of), As.read(it, "isInYourName", As::flag), As.read(it, "files", StartFormFiles::of), As.read(it, "examples", As.list(StartFormExamples::of)), As.read(it, "connections", As.list(StartFormConnections::of)), As.read(it, "classes", As.list(StartFormClasses::of)), As.read(it, "realSystems", As.list(As::text)));
         }
     }
 

@@ -1,6 +1,6 @@
 /** How runs begin in the program (RTM-7), and the part that brings each of them to the engine. */
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
-import { pause } from '@nexgile/agent-runtime/clock'
+import { eachOf, pause } from '@nexgile/agent-runtime/clock'
 import type { HarmDesk, HidesInName, HoldsNotKept } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
@@ -22,7 +22,7 @@ import type { Workflows } from './interpreter-part.ts'
 import { errorWords, type Log } from './log.ts'
 import type { PartsInProgram } from './area-settings-part.ts'
 import { AfterParts, onParts } from './new-parts/where-on.ts'
-import type { Part } from './parts.ts'
+import { AREAS_AT_ONCE, type Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 import type { Whole } from './whole-part.ts'
 
@@ -154,7 +154,7 @@ export function createStarts({ settings, areaSettings, newParts, connectionsNow,
     part: {
       name: 'starts',
       start: async () => {
-        for (const { id } of settings.areas) await followSettings(id)
+        await eachOf(settings.areas, AREAS_AT_ONCE, ({ id }) => followSettings(id))
         forget = onParts(areaSettings, (area) => after.do(`starts ${area}`, () => followSettings(area)))
         loops = [keeper.run(stopped.signal), bringBack(stopped.signal), ...(asks ? [appAsker.run(stopped.signal)] : [])]
       },

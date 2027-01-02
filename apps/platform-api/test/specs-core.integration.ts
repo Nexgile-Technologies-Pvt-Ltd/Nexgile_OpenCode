@@ -304,7 +304,8 @@ describe('the service writes', () => {
 
   test('the change, its activity row and its audit row roll back together', async () => {
     const owner = await memberOfA('editor')
-    const failing: AuditSink = { record: async () => Promise.reject(new Error('audit down')) }
+    const fails = async () => Promise.reject(new Error('audit down'))
+    const failing: AuditSink = { record: fails, recordAll: fails }
     const key = 'ROLLB'
     await expect(f.inA((tx) => createProject(tx, { ...f.ctx, audit: failing }, owner, { name: 'Rolled back', key, visibility: 'private' }))).rejects.toThrow('audit down')
     expect(((await t.admin`select id from spec_projects where key = ${key}`) as unknown[]).length).toBe(0)

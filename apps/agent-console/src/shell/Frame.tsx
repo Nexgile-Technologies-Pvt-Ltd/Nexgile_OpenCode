@@ -6,16 +6,17 @@ import { hasWork, isInNavigation, PAGE_GROUPS, type PageGroup, PAGES, type AreaO
 import { areaPath, workPath } from '../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
+import { TestMark } from '../ui/ForTests.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { PRODUCT } from '../ui/product.ts'
 import { AfterRestore } from './AfterRestore.tsx'
+import { AreaChoice } from './AreaChoice.tsx'
 import { Help } from './Help.tsx'
 import { Notices } from './Notices.tsx'
+import { SELECT } from './select.ts'
 import { useSignOut } from './use-sign-out.ts'
-
-export const SELECT = 'min-h-9 pointer-coarse:min-h-11 max-w-full min-w-0 truncate rounded-lg border border-control bg-paper px-3 text-label-sm'
 
 export function LanguageChoice() {
   const { texts, setLanguage } = useConsole()
@@ -27,28 +28,6 @@ export function LanguageChoice() {
         </option>
       ))}
     </select>
-  )
-}
-
-function AreaChoice({ areas, area, page }: { areas: readonly AreaOfMe[]; area: AreaOfMe | null; page: string }) {
-  const { address } = useConsole()
-  const { t } = useTexts()
-  const id = useId()
-  if (areas.length === 1 && area) return <p className="min-w-0 font-medium wrap-anywhere">{area.name}</p>
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <label htmlFor={id} className="text-label text-secondary">
-        {t('shell.area')}
-      </label>
-      <select id={id} value={area?.id ?? ''} onChange={(event) => address.go(areaPath(event.target.value, ...(page ? [page] : [])))} className={SELECT}>
-        {area === null && <option value="">{t('shell.chooseArea')}</option>}
-        {areas.map(({ id: value, name }) => (
-          <option key={value} value={value}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </div>
   )
 }
 
@@ -138,7 +117,8 @@ export function Frame({ me, area, page, children }: FrameProps) {
         <Link to="" className="rounded-md py-0.5 text-label-lg font-semibold hover:text-accent">
           {PRODUCT}
         </Link>
-        {me.areas.length > 0 && <AreaChoice areas={me.areas} area={area} page={page} />}
+        {me.areas.length > 0 && (me.areas.length === 1 && area ? <p className="min-w-0 font-medium wrap-anywhere">{area.name}</p> : <AreaChoice areas={me.areas} area={area} pathOf={({ id }) => areaPath(id, ...(page ? [page] : []))} />)}
+        <TestMark area={area} />
         <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">
           <span title={me.name} className="min-w-0 truncate text-label text-secondary">{me.name}</span>
           {area && <Help key={area.id} area={area} me={me.id} isAtWork={false} />}

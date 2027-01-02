@@ -96,17 +96,20 @@ interface PersonRow {
 
 export async function getGroup(tx: OrgTx, id: string, { q, offset }: { q: string; offset: number }): Promise<StudioGroupDetail> {
   const group = await groupOf(tx, id)
+  // The people of a directory one step after the other, each by its key: joined in one, a directory that has just arrived (the database has no statistics
+  // of it yet) was asked a million times for 1,000 people, and a search took up to 15 seconds
   const of = group.fromDirectory
-    ? tx.fragment`
-      org_directory_members g join org_directory_people dp on dp.org_id = g.org_id and dp.id = g.person_id and dp.active
-      join memberships m on m.org_id = dp.org_id and m.user_id = dp.user_id join users u on u.id = m.user_id`
-    : tx.fragment`org_group_members g join memberships m on m.org_id = g.org_id and m.user_id = g.user_id join users u on u.id = m.user_id left join users b on b.id = g.added_by`
-  const matches = tx.fragment`g.org_id = ${tx.orgId} and g.group_id = ${id} and (u.display_name ~ ${lookedForIn(q)} or u.primary_email::text ~ ${lookedForIn(q)})`
+    ? tx.fragment`memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = any (array(
+        select dp.user_id from org_directory_people dp where dp.org_id = ${tx.orgId} and dp.active and dp.id = any (array(
+          select g.person_id from org_directory_members g where g.org_id = ${tx.orgId} and g.group_id = ${id}))))`
+    : tx.fragment`org_group_members g join memberships m on m.org_id = g.org_id and m.user_id = g.user_id join users u on u.id = m.user_id left join users b on b.id = g.added_by
+        where g.org_id = ${tx.orgId} and g.group_id = ${id}`
+  const found = tx.fragment`(u.display_name ~ ${lookedForIn(q)} or u.primary_email::text ~ ${lookedForIn(q)})`
   const people = await tx.named('studio.groups.people')<PersonRow>`
     select u.id, coalesce(nullif(trim(u.display_name), ''), u.primary_email::text) as name, u.primary_email::text as email, m.role,
       ${group.fromDirectory ? tx.fragment`null::uuid as "addedBy", null::text as "addedByName", null::timestamptz as "addedAt"` : tx.fragment`g.added_by as "addedBy", b.display_name as "addedByName", g.added_at as "addedAt"`}
-    from ${of} where ${matches} order by lower(coalesce(nullif(trim(u.display_name), ''), u.primary_email::text)), u.id limit ${L.page} offset ${offset}`
-  const [counted] = await tx.named('studio.groups.people_count')<{ n: number }>`select count(*)::int as n from ${of} where ${matches}`
+    from ${of} and ${found} order by lower(coalesce(nullif(trim(u.display_name), ''), u.primary_email::text)), u.id limit ${L.page} offset ${offset}`
+  const [counted] = await tx.named('studio.groups.people_count')<{ n: number }>`select count(*)::int as n from ${of} and ${found}`
   return {
     group,
     people: people.map((p): StudioGroupPerson => ({ id: p.id, name: p.name.slice(0, 200), email: p.email, role: p.role, by: person(p.addedBy, p.addedByName), at: p.addedAt?.toISOString() ?? null })),

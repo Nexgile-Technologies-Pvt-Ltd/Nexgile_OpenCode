@@ -10,14 +10,14 @@ const loaded = new Map<string, ComponentType<never>>()
 /** One request may get lost. So its code is asked for once more, after this time, before the page says that it does not come. */
 const AGAIN_MS = 1000
 
-type Opens<Props> = Props & { /** `path`: under which it is remembered that the code is there. */ page: Pick<ConsolePage, 'path'> & { load(): Promise<ComponentType<Props>> }; /** Its code is there, and it stands on the page. */ onShown?(): void }
+type Opens<Props> = Props & { /** `path`: under which it is remembered that the code is there. */ page: Pick<ConsolePage, 'path'> & { load(): Promise<ComponentType<Props>> }; /** Its code is there, and it stands on the page. */ onShown?(): void; /** Nothing stands in its place until its code is there: a part that is often empty, or small in a row that has its height already. */ isQuiet?: boolean }
 
 /** Another page in the same place begins anew: what was loaded for the one before is not its code. */
 export function OpenPage<Props extends object = ConsolePageProps>(props: Opens<Props>) {
   return <Opened<Props> key={props.page.path} {...props} />
 }
 
-function Opened<Props extends object>({ page, onShown, ...rest }: Opens<Props>) {
+function Opened<Props extends object>({ page, onShown, isQuiet = false, ...rest }: Opens<Props>) {
   const props = rest as unknown as Props
   const [Loaded, setLoaded] = useState<ComponentType<Props> | null>(() => (loaded.get(page.path) as ComponentType<Props> | undefined) ?? null)
   const [hasFailed, setFailed] = useState(false)
@@ -57,7 +57,7 @@ function Opened<Props extends object>({ page, onShown, ...rest }: Opens<Props>) 
   useEffect(() => {
     if (Loaded) onShown?.()
   }, [Loaded])
-  if (!Loaded) return hasFailed ? <NotLoaded again={load} /> : <Waiting />
+  if (!Loaded) return hasFailed ? <NotLoaded again={load} /> : isQuiet ? null : <Waiting />
   return (
     <PageGuard>
       <FromHere>

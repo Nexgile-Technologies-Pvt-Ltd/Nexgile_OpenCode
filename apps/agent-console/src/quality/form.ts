@@ -5,7 +5,8 @@ import { notFurther, type Severity, uselessIn } from '@nexgile/agent-spec/severi
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import type { Sample, WorkKind } from './kinds.ts'
-import { HIGHEST, type JudgeOfEntry, keyOf, LOWEST, type OwnValues, type ScaleOfJudge, type UpTo } from './words.ts'
+import { HIGHEST, LOWEST } from './results.ts'
+import { type JudgeOfEntry, keyOf, type OwnValues, type ScaleOfJudge, type UpTo } from './words.ts'
 
 export type { OwnValues }
 

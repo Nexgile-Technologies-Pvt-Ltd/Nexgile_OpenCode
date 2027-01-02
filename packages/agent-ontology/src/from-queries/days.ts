@@ -1,6 +1,7 @@
 /** By which days a query groups: a day cut to its month, a month written as `2026-11`, or a year and a month in two columns. */
 import { unitOf, type Unit } from '../from-models/days.ts'
 import { isDayKind, type Columns } from '../from-models/scope.ts'
+import { digitDay, digitMonth, type DigitsOf } from '../from-models/sql/digit-days.ts'
 import type { ColumnName } from '../from-models/tree.ts'
 import type { Sql } from '../from-models/sql/parse.ts'
 
@@ -33,6 +34,14 @@ function patternOf(text: string): Written | null {
 
 /** What a value says about the day of a row. The names in it are looked up already. */
 export function dayOf(sql: Sql, columns: Columns): DayFound | null {
+  const digitsOf: DigitsOf = ({ found }) => { const written = found?.is === 'column' ? columns.writtenOf?.(found.column) : undefined; return written && found?.is === 'column' ? { column: found.column, written } : null }
+  const digits = digitDay(sql, digitsOf)
+  if (digits) {
+    const { column, unit } = digits
+    return unit === 'year' ? { is: 'part', column, part: 'year' } : { is: 'day', column, unit, written: unit === 'day' ? 'first' : digits.written === 'yyyymmdd' ? 'YYYYMM' : 'YYYY-MM' }
+  }
+  const month = digitMonth(sql, digitsOf)
+  if (month) return { is: 'part', column: month.column, part: 'month' }
   const inside = (one: Sql | undefined): DayFound | null => (one ? dayOf(one, columns) : null)
   const cut = (of: DayFound | null, unit: Unit, written: Written): DayFound | null => (of?.is === 'day' && (of.written === 'first' || of.written === 'last') && isCoarser(unit, of.unit) ? { is: 'day', column: of.column, unit, written } : null)
   switch (sql.is) {

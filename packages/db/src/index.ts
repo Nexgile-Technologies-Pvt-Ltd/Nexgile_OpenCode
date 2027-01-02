@@ -6,7 +6,8 @@
  */
 export { createDb, isSuperuserUrl, DEV_APP_ROLE, type CreateDbOptions, type DbEnv } from './connect.ts'
 export { NEXGILE_MODEL, NOTIFY_CHANNEL, SYSTEM_TASKS, UNKNOWN_MODEL, type Db, type DbObserver, type FileReader, type ListenOptions, type ModelReader, type NotifyChannel, type OrgTx, type OrgTxOptions, type PrivateAreas, type SystemTask, type Tx, type TxOptions } from './db.ts'
-export { DbClosedError, DbDeadlockError, DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, sqlState, takesNoChanges } from './errors.ts'
+export { addressProblem, type AddressSetting, checkAddresses, DatabaseAddressError, databasePlace } from './addresses.ts'
+export { DbClosedError, DbDeadlockError, DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isBehindPooler, isConnectionError, isDbUnavailable, sqlState, takesNoChanges } from './errors.ts'
 export { OUTAGE_MS, patiently, throughOutage, type OutageOptions } from './outage.ts'
 export { asOneRequest } from './waited.ts'
 export { asUpkeep, onlyReads } from './upkeep.ts'

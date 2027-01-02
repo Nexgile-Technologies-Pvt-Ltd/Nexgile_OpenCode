@@ -1,6 +1,6 @@
 /** What the page of a conversation says about an answer, its tools and the people who are asked. */
 import { keyNamed, type Texts } from '../i18n/index.ts'
-import { roleName } from '../inbox/words.ts'
+import { roleName } from '../ui/role-name.ts'
 import type { Tone } from '../runs/sentence.ts'
 import { visible } from '../ui/outside.ts'
 import { type AnswerMessage, type Part, partsOf } from './talk.ts'

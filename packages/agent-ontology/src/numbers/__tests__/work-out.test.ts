@@ -283,6 +283,19 @@ describe('amounts in several currencies', () => {
     const { values, memory } = await of('turnover', { rows: own })
     expect([values, memory.askedRates[0]!.to]).toEqual([{ '': '2.50' }, '2028-02-29'])
   })
+  test('have the rate of their day beside amounts of the first and of the last day that there is', async () => {
+    // what systems write for "no day" and for "without an end"
+    const own = rows()
+    own.order = [order('1', '1', '2026-11-03', 'done', 'web', 'USD', '10'), order('2', '1', '9999-12-31', 'done', 'web', 'USD', '100')]
+    own.rate = [rate('1999-01-01', '0.5'), rate('2026-11-01', '0.25')]
+    const late = await of('turnover', { rows: own })
+    expect([late.values, late.memory.askedRates.map(({ from, to }) => [from, to])]).toEqual([{ '': '27.50' }, [['2025-11-01', '9999-12-31']]])
+    own.order!.push(order('3', '1', '0001-01-01', 'done', 'web', 'USD', '1000'))
+    expect(await fails('turnover', { rows: own })).toContain('no rate from USD on 0001-01 into EUR')
+    own.rate.push(rate('0001-01-01', '0.1'))
+    const both = await of('turnover', { rows: own })
+    expect([both.values, both.memory.askedRates.map(({ from, to }) => [from, to])]).toEqual([{ '': '127.50' }, [[null, '9999-12-31']]])
+  })
   test('are refused when a source answers with no number', async () => {
     const memory = new Memory(company(), rows())
     const broken = { today: memory.today, part: async () => [{ keys: [], values: ['many'] }], rates: memory.rates.bind(memory), firstDay: memory.firstDay.bind(memory) }

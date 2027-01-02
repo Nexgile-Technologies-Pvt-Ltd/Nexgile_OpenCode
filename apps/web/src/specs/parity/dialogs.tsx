@@ -26,6 +26,7 @@ import { useVersionTimes } from '../versions/parts'
 import { entityLabel, nodesInside, parityProblem, refOf, type ParityProblem } from './model'
 import { ALONE, describedBy, Field, useAction } from './parts'
 import { holdsWords } from '../../shell/find-words'
+import { FoundMore } from '../components/FoundMore'
 
 const AREA = `${SPECS_FIELD} min-h-24 py-2`
 
@@ -424,11 +425,11 @@ export function ProofDialog({ orgId, projectId, client, planId, item, onClose, o
     const timer = setTimeout(() => setAsked(q.trim()), 300)
     return () => clearTimeout(timer)
   }, [q])
-  const cases = useOnce<readonly TestCaseSummary[]>(async () => (await client.call('specs.testCases.list', { params: { orgId, projectId }, query: { limit: 50, groupBy: 'none', ...(asked ? { q: asked } : {}) } })).items, `cases:${asked}`)
+  const cases = useOnce<{ items: readonly TestCaseSummary[]; nextCursor: string | null }>(() => client.call('specs.testCases.list', { params: { orgId, projectId }, query: { limit: 50, groupBy: 'none', ...(asked ? { q: asked } : {}) } }), `cases:${asked}`)
   const runs = useOnce<readonly TestCaseExecution[]>(testCase ? () => everyPage((cursor) => client.call('specs.testCases.executions', { params: { orgId, caseId: testCase }, query: pageAt(cursor, 50) })) : null, `runs:${testCase}`)
   const passed = (runs.value ?? []).filter((x) => x.result === 'pass')
   const known = item.proof.testCase
-  const listed = (cases.value ?? []).filter((c) => c.id !== known?.id)
+  const listed = (cases.value?.items ?? []).filter((c) => c.id !== known?.id)
   // RUL-8: a run that says which system it tests is offered on that side; one that does not say, on both
   const of = (which: 'old' | 'new') => passed.filter((x) => x.runSystem === null || (x.runSystem === 'new') === (which === 'new'))
   const side = (which: 'old' | 'new', value: string, set: (id: string) => void) => (
@@ -480,6 +481,7 @@ export function ProofDialog({ orgId, projectId, client, planId, item, onClose, o
           {listed.map((c) => <option key={c.id} value={c.id}>{`${c.key} ${c.title}`}</option>)}
           {testCase !== '' && testCase !== known?.id && !listed.some((c) => c.id === testCase) && <option value={testCase}>{t('specs.parity.proof.chosen')}</option>}
         </select>
+        <FoundMore count={cases.value?.nextCursor ? cases.value.items.length : null} />
       </Field>
       {testCase !== '' && side('old', old, setOld)}
       {testCase !== '' && side('new', now, setNow)}

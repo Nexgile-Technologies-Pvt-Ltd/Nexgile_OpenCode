@@ -394,7 +394,11 @@ test('@speed 1,000 incidents are there within a second, and are searched', async
   await open(page, org)
   await page.locator('[data-more]').click()
   await expect(rows(page)).toHaveCount(100)
+  // each word counts for itself, in the name and in the number: the one that is called so, and the one with this number
   await page.locator('[data-find]').fill('Trouble 777')
+  await expect(rows(page)).toHaveCount(2)
+  await expect(rows(page)).toContainText(['#778', '#777'])
+  await page.locator('[data-find]').fill('#778')
   await expect(rows(page)).toHaveCount(1)
 })
 

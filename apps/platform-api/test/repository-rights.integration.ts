@@ -535,6 +535,43 @@ describe('places in workspaces', () => {
     await Promise.all([x.sweep(), x.sweep(), x.sweep()])
     expect((await audits('workspace.access_given_back', id)).length).toBe(3)
   })
+
+  test('everybody’s places are looked at a part at a time: each closes and opens once, the others hear of it, and it is in the log', async () => {
+    const admin = x.g.w.t.admin
+    const MANY = 1_203
+    await byPerson()
+    await x.rights.settled()
+    await admin`insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider)
+      select gen_random_uuid(), ${x.org.id}, 'Crowd ' || n, ${p.owner.userId}, 'interactive', 'stopped', 'stopped', now(), 'none' from generate_series(1, ${MANY}) n`
+    await admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) select id, org_id, ${at('GitLab').pay}, 0 from workspaces where org_id = ${x.org.id} and name like 'Crowd %'`
+    await admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at)
+      select id, org_id, ${p.max.userId}, case when right(name, 1) = '7' then 'viewer' else 'editor' end, ${p.owner.userId}, '2026-03-04T05:06:07Z' from workspaces where org_id = ${x.org.id} and name like 'Crowd %'`
+    const places = async (table: 'workspace_access' | 'workspace_access_held') =>
+      (await admin.unsafe(`select w.name, a.role, a.added_by, a.created_at from ${table} a join workspaces w on w.id = a.workspace_id where w.org_id = '${x.org.id}' and w.name like 'Crowd %' order by w.name`)) as Array<{ name: string }>
+    const told: Array<string | null> = []
+    const sub = await x.g.w.t.db.listen(WORKSPACE_ACCESS_CHANNEL, (payload) => void told.push((JSON.parse(payload) as { role: string | null }).role))
+    const entries = async (action: string) => (await admin`select count(*)::int as n, count(distinct e.target_id)::int as places from audit_events e join workspaces w on w.id::text = e.target_id and w.name like 'Crowd %' where e.org_id = ${x.org.id} and e.action = ${action} and e.details->>'user_id' = ${p.max.userId}`) as unknown[]
+    try {
+      const before = await places('workspace_access')
+      // in the transaction of somebody who waits for it: the first ones
+      const first = await x.g.w.t.db.withOrg(x.org.id, (tx) => x.rights.settleIn(tx, {}))
+      expect([first.held, first.back, first.next?.opening]).toEqual([500, 0, null])
+      expect([(await places('workspace_access_held')).length, (await places('workspace_access')).length]).toEqual([500, MANY - 500])
+      await x.sweep()
+      expect([await places('workspace_access_held'), await places('workspace_access')]).toEqual([before, []])
+      expect(await entries('workspace.access_held')).toEqual([{ n: MANY, places: MANY }])
+      await x.choose('list')
+      await x.rights.settled()
+      await x.sweep()
+      expect([await places('workspace_access'), await places('workspace_access_held')]).toEqual([before, []])
+      expect(await entries('workspace.access_given_back')).toEqual([{ n: MANY, places: MANY }])
+      for (let i = 0; i < 100 && told.length < 2 * MANY; i++) await Bun.sleep(50)
+      expect([told.length, told.filter((role) => role === null).length, told.filter((role) => role === 'viewer').length]).toEqual([2 * MANY, MANY, before.filter((b) => b.name.endsWith('7')).length])
+    } finally {
+      await sub.unlisten()
+      await admin`delete from workspaces where org_id = ${x.org.id} and name like 'Crowd %'`
+    }
+  })
 })
 
 describe('what no host can say', () => {

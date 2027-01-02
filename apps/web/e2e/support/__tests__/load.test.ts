@@ -304,8 +304,12 @@ describe('loadUntilShown', () => {
     expect(state.reloads).toBe(1)
   })
 
-  it('after a cut load, a reload that the browser\'s own load ends is not the end: the page shows, or loads once more', async () => {
-    const ended = () => { throw new Error('page.reload: net::ERR_ABORTED; maybe frame was detached?') }
+  it.each([
+    'page.reload: net::ERR_ABORTED; maybe frame was detached?',
+    // the page of the browser's own load took the place of the one that should load again
+    'page.reload: Protocol error (Page.reload): Not attached to an active page',
+  ])('after a cut load, a reload that the browser\'s own load ends is not the end: the page shows, or loads once more (%s)', async (message) => {
+    const ended = () => { throw new Error(message) }
     const cut = async () => { throw new Error(`page.goto: ${NETWORK_CHANGED} at http://localhost:5180/w`) }
     const shown = page([(_, s) => { s.shown = true; ended() }])
     await loadUntilShown(shown.page, cut, shown.ready, fast)
@@ -314,7 +318,7 @@ describe('loadUntilShown', () => {
     await loadUntilShown(blank.page, cut, blank.ready, fast)
     expect(blank.state.reloads).toBe(2)
     // the first load has no such excuse
-    await expect(loadUntilShown(page().page, async () => ended(), page().ready, fast)).rejects.toThrow('net::ERR_ABORTED')
+    await expect(loadUntilShown(page().page, async () => ended(), page().ready, fast)).rejects.toThrow(message)
   })
 
   it('gives up after four reloads, naming the page, the check and the last cut', async () => {

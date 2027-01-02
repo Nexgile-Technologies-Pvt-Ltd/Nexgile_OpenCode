@@ -345,7 +345,7 @@ writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample
 
 ### Digests
 
-A batched type (`member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
+A batched type (`company_map.watch_stopped`, `member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
 `specs.suggestion.decided`, `specs.suggestion.proposed`, `specs.work_item.assigned`, `specs.open_point.assigned`, `specs.test_case.assigned`,
 `specs.test_bug.assigned`, `studio.agents.nobody`, `studio.answer.not_right`, `studio.finding.given`, `studio.library.decided`, `studio.note.named`, `studio.promotion.decided`, `studio.proposal.decided`, `studio.release.decided`, `studio.rules.decided`,
 `studio.unit.no_administrator`) waits 10 minutes in the outbox. When the

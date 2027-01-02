@@ -15,6 +15,7 @@ import { useMapText } from '../../studio/ontology/map-text'
 import { entryPath } from '../paths'
 import { keptWatch } from './kept'
 import type { WatchClient } from './tasks'
+import { useFocusAfter } from './use-focus-after'
 import { WatchForm } from './WatchForm'
 import { becameWords, overDays, overWords, ruleWords, stateOf, thenOf, valueWords, watchProblem, whenWords } from './words'
 
@@ -38,13 +39,14 @@ export function WatchRow({ place, watch, isNamed, turn = 0, onChanged, onGone, o
   const { orgId, slug, client } = place
   const id = useId()
   const head = useRef<HTMLParagraphElement>(null)
+  const toHead = useFocusAfter(head)
   const [isChanged, setChanged] = useState(() => keptWatch(place.orgId, watch.id, watch.version) !== null)
   const [isLeaving, setLeaving] = useState(false)
   const [isHistory, setHistory] = useState(false)
   const step = useStep()
   useEffect(() => { if (turn > 0) head.current?.focus() }, [turn])
   const { number, paused, last, nextAt } = watch
-  const closeForm = () => { setChanged(false); requestAnimationFrame(() => head.current?.focus()) }
+  const closeForm = () => { setChanged(false); toHead() }
   const say = (act: () => Promise<{ watch: NumberWatch }>) => step.run(async () => {
     try {
       onChanged((await act()).watch)

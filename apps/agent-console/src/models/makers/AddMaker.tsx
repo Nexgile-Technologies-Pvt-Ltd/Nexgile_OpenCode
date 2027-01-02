@@ -5,7 +5,6 @@ import type { AreaOfMe, ConsolePageProps } from '../../pages/index.ts'
 import { maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
-import { Link } from '../../ui/Link.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import type { ModelsOfArea } from '../draft.ts'
@@ -13,17 +12,7 @@ import { bringProvider } from '../kept.ts'
 import { AddProvider } from '../pages/AddProvider.tsx'
 import { MakerForm, pathOf } from './MakerForm.tsx'
 import { CARDS, isForbidden, type MakerCard, namesOf } from './makers.ts'
-
-export const ToModels = ({ area }: { area: string }) => {
-  const { t } = useTexts()
-  return (
-    <p className="mb-3">
-      <Link to={areaPath(area, 'models')} className="text-label underline underline-offset-2">
-        {t('models.makers.back')}
-      </Link>
-    </p>
-  )
-}
+import { ToModels } from './ToModels.tsx'
 
 export function AddMaker({ area, me }: ConsolePageProps) {
   const { t } = useTexts()

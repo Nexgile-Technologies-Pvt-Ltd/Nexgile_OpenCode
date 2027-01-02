@@ -63,6 +63,7 @@ const proofs = make('div', { className: 'proofs' })
 const choices = make('div', { className: 'choices' })
 const notice = make('div', { className: 'notice', role: 'alert' })
 const talkPart = make('main', { tabIndex: -1, ariaLabel: words('talk') },
+  face.isForTests === true && make('p', { className: 'notice' }, words('test')),
   make('div', { className: 'answer' }, ...drawn(face.greeting)),
   make('p', { className: 'data', id: 'data', dir: 'auto' }, typed(face.data), ' ', privacy()),
   earlier, turns, proofs, notice, choices,
@@ -113,6 +114,11 @@ function keepAtEnd(deed: () => void, always = false): void {
   deed()
   if (goes) talkPart.scrollTop = talkPart.scrollHeight
 }
+
+// the keyboard of a telephone takes half of the room: whoever reads the last lines still has them in front of them then
+let readsEnd = true
+talkPart.addEventListener('scroll', () => { readsEnd = isAtEnd() })
+new ResizeObserver(() => { if (readsEnd) talkPart.scrollTop = talkPart.scrollHeight }).observe(talkPart)
 
 const day = new Intl.DateTimeFormat(face.language, { dateStyle: 'long' })
 function show(message: Message): Turn {
@@ -649,6 +655,7 @@ function grow(): void {
   field.style.height = `${Math.min(field.scrollHeight + 2, innerHeight / 3)}px`
 }
 field.oninput = grow
+addEventListener('resize', grow)
 field.onkeydown = (event) => {
   // the first Enter of an input method takes the word, and sends nothing
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return

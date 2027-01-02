@@ -540,6 +540,7 @@ starts:
       is: { at: type, one_of: [Issue] }
       # it does not name the number of the change, and can come late, so it only says that something is new
       tells_only: true
+    circle: { of: [{ issue: issue }] }
     ask: { every: 5m, id: "{id}", time: madeAt, code: new-issues, answer: { list: issues } }
 
   issue-changed:
@@ -572,6 +573,7 @@ starts:
       required: [issue, team, title, state, change, at, link, changes]
     fields: &change_from { at: { time: at } }
     event: *event
+    circle: { of: [{ issue: issue }] }
     ask: { every: 5m, id: "{change}", time: at, code: changed-issues, answer: { list: changes } }
 
   issue-moved:
@@ -598,6 +600,7 @@ starts:
     fields: *change_from
     only: { state: state, stage: stage }
     event: *event
+    circle: { of: [{ issue: issue }] }
     ask: { every: 5m, id: "{change}", time: at, code: moved-issues, answer: { list: moves } }
 
   comment-written:
@@ -613,4 +616,5 @@ starts:
     output: { type: object, properties: { issue: *key, title: { type: string, title: Title of the issue }, team: *inteam, <<: *comment }, required: [issue, title, team, comment, text, at, changedAt, link] }
     fields: *comment_from
     event: { <<: *event, is: { at: type, one_of: [Comment] } }
+    circle: { of: [{ issue: issue }] }
     ask: { every: 5m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }

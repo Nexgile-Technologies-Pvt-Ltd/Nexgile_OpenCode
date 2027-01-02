@@ -96,10 +96,12 @@ export interface UnknownOptions {
   forPerson?: string
   /** A person said no, and it shows that it did happen. */
   loud?: boolean
+  /** What the system shows then. */
+  output?: JsonObject
 }
 
 /** A refund was sent, and nobody knows whether it happened. */
-export async function unknownResult(program: Program, { area = 'finance', run, action = 'book-refund', input = { invoice_id: 'INV-1', amount: '800.00' }, problem = { code: 'timeout', message: 'No answer for 60 seconds.' }, forPerson, loud = false }: UnknownOptions = {}): Promise<string> {
+export async function unknownResult(program: Program, { area = 'finance', run, action = 'book-refund', input = { invoice_id: 'INV-1', amount: '800.00' }, problem = { code: 'timeout', message: 'No answer for 60 seconds.' }, forPerson, loud = false, output = { refund: 'R-9' } }: UnknownOptions = {}): Promise<string> {
   const { ledger } = program.runtime
   const scope = await scopeOf(program, run ?? (await openRun(program, { area })), area)
   const claimed = await ledger.claim({ scope, requestKey: 'book', actionId: action, key: [crypto.randomUUID()], input, keyIsSent: true, limits: [] }, forPerson === undefined ? {} : { note: { by: { kind: 'system' }, forPerson } })
@@ -109,7 +111,7 @@ export async function unknownResult(program: Program, { area = 'finance', run, a
   await ledger.settle(area, attemptId, { state: 'unknown', problem })
   if (loud) {
     await ledger.answer(area, attemptId, { person: 'person-1', saw: 'not_happened', where: 'the list of refunds', words: 'It is not there.' })
-    await ledger.saw(area, attemptId, { saw: 'happened', output: { refund: 'R-9' } }, 'check')
+    await ledger.saw(area, attemptId, { saw: 'happened', output }, 'check')
   }
   return attemptId
 }

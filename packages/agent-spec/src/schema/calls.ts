@@ -260,7 +260,7 @@ export const QuestionReadCallSchema = z.strictObject({
     .min(1)
     .max(PACKAGE_LIMITS.askedThings)
     .superRefine(eachOnce)
-    .describe('Only beside "across": the things of several sources that a question can be about, such as [customer]. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked.')
+    .describe('The things that a question can be about, such as [customer], with the numbers over them. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked.')
     .optional(),
   given_tables: z
     .literal(true)
@@ -271,7 +271,7 @@ export const QuestionReadCallSchema = z.strictObject({
   behind,
 }).superRefine((value, ctx) => {
   if (value.question.length === 0 && value.given_tables !== true && value.things === undefined) ctx.addIssue({ code: 'custom', message: 'Name at least one business object that a question can be about.', path: ['question'] })
-  if (value.things !== undefined && value.across === undefined) ctx.addIssue({ code: 'custom', message: 'A thing lies in several sources. Name in "across" the connections that a question may ask beside the one of this read.', path: ['things'] })
+  if (value.things !== undefined && value.across === undefined && value.given_tables) ctx.addIssue({ code: 'custom', message: 'The files that somebody adds are no part of a thing. Write a read of its own for them, and take "given_tables" out.', path: ['given_tables'] })
   if (value.across !== undefined && value.given_tables) ctx.addIssue({ code: 'custom', message: 'The files that somebody adds lie in no other source. Write a read of its own for them, and take "given_tables" out.', path: ['given_tables'] })
 })
 

@@ -719,9 +719,16 @@ Every start has `kind` and these fields:
 | `id` | yes | text | The name of this start. |
 | `title` |  | text | A short name for people, in any language. |
 | `case_key` |  | text | The key of the case for this start, when it is another one than in "case". |
-| `limit` |  | fields | Above it, starts wait in line. |
 | `limit.at_once` |  | whole number | The most runs at the same time. |
 | `limit.per_hour` |  | whole number | The most starts in an hour. |
+
+For `api`, `event`, `app`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line, or for a person. |
+| `limit.in_a_row` |  | whole number | The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written. |
+| `about` |  | text | What a start is about, when something begins it again and again: the number of the order, "${input.order}". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself. |
 
 For `event`, `app`, `schedule`:
 
@@ -739,6 +746,7 @@ For `event`, `app`, `schedule`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line. |
 | `open_to` |  | list: text | Who may use this start beside the operators and builders of the area: [role:employee]. These people see their own runs and no others. |
 
 **`kind: api`** has no other fields.
@@ -763,6 +771,7 @@ For `event`, `app`, `schedule`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line. |
 | `cron` | yes | text | Minute, hour, day of the month, month, day of the week: "0 6 * * 1-5". |
 | `time_zone` |  | text | The time zone of the schedule, when it is another one than that of the workflow. |
 | `when_missed` |  | `once`, `never` | When the program was off at that time: do it once, or never late. "once" when nothing is written. |
@@ -1401,7 +1410,8 @@ valid: { from: 2027-01-01, until: null }
 <!-- end -->
 
 A field has a [shape](#shapes-of-data), and may also say `column` (its name in the source), `personal: true` (it says
-something about a person) and `ignore_changes: true` (it changes all the time and decides nothing).
+something about a person) and `ignore_changes: true` (it changes all the time and decides nothing). A day that its source keeps
+as digits says with `written: yyyymmdd` or `written: yyyy-mm-dd` [how it stands there](questions.md#days-that-are-kept-as-digits).
 
 An object with `questions` is a table that agents may be asked about. Then each field says with `agents_may` what a question may do
 with it, and may name other words for itself (`also`) and for its values (`value_words`). What nobody has said is not allowed: a field
@@ -2263,7 +2273,7 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | --- | --- | --- | --- |
 | `question` | yes | list: text | The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables" or "things". |
 | `across` |  | list: text | The other connections that one question may ask beside "connection", by their names in connections.yaml. Each of them gets its own part of the question, and the answers are put together where the agent runs. Without it a question goes to one database. |
-| `things` |  | list: text | Only beside "across": the things of several sources that a question can be about, such as [customer]. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked. |
+| `things` |  | list: text | The things that a question can be about, such as [customer], with the numbers over them. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked. |
 | `given_tables` |  | `true` | The tables of the CSV, Excel and JSON files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables". |
 | `person` |  | `row_rules` | The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person. |
 | `limit` | yes | whole number | The most lines of an answer. |

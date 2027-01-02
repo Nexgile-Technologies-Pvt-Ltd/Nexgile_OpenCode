@@ -34,6 +34,7 @@ import { stepTitles } from '../changes/comparison'
 import { InWords, talkOf } from '../changes/InWords'
 import { FOCUS, LINK, Problem } from '../changes/parts'
 import { useRead, useReadBack } from '../changes/use-read'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { Says } from '../ontology/EntryView'
@@ -331,7 +332,8 @@ export function Look({ client, one, opened, hrefOf, onChanged, change = null, ma
 function ToOthers({ entryId }: { entryId: string }) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
-  if (!useSetFlag('studio.given_projects', orgId)) return null
+  const [hasLibrary, goesToOthers] = [useGap('lib', orgId), useSetFlag('studio.given_projects', orgId)]
+  if (!hasLibrary || !goesToOthers) return null
   return (
     <Part name="to-others" title={t('studio.gift.card.title')}>
       <p className="text-label-sm">{t('studio.gift.fromEntry')}</p>

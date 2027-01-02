@@ -62,7 +62,7 @@ async function thingsOf(tx: OrgTx, what: 'skill' | 'table' | 'judge', ids: reado
 async function approversOf(tx: OrgTx, what: Kept, unitId: string | null, without: readonly string[]): Promise<string[]> {
   const rows = await tx.named('studio.second_person.approvers')<{ id: string }>`
     select m.user_id::text as id from memberships m where m.org_id = ${tx.orgId} and (m.ends_at is null or m.ends_at > now()) and ${approves(tx, APPROVES[what])} and m.user_id <> all(${uuidList(tx, without)})
-      and (${unitId}::uuid is null or ${runsStudio(tx)} or m.user_id in (select org_unit_reached_by(m.org_id, ${unitId}::uuid, ${MAY_RELEASE}::smallint)))
+      and (${unitId}::uuid is null or ${runsStudio(tx)} or m.user_id in (select org_unit_reached_by(${tx.orgId}::uuid, ${unitId}::uuid, ${MAY_RELEASE}::smallint)))
     order by m.user_id`
   return rows.map(({ id }) => id)
 }

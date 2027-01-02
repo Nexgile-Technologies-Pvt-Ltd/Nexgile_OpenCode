@@ -202,9 +202,9 @@ function PolicyFields({ draft, problems, change }: FieldsProps) {
         row={(one, at, set) => (
           <>
             <div className={GRID}>
-              <Line at={`${at}.tool`} label={t('guard.form.tool')} hint={t('guard.form.tool.hint')} value={one.tool} most={200} wrong={wrong} set={(tool) => set({ tool })} />
+              <Line at={`${at}.tool`} label={t('guard.form.tool')} hint={t('guard.form.tool.hint')} value={one.tool} most={200} isExact wrong={wrong} set={(tool) => set({ tool })} />
               <Select at={`${at}.when`} label={t('guard.form.when')} all={CONDITIONS} chosen={one.when} name={(when) => t(`guard.when.${when}`)} set={(when: Condition) => set({ when })} />
-              {one.when !== 'always' && <Line at={`${at}.value`} label={t('guard.form.value')} hint={t(one.when === 'to' || one.when === 'notTo' ? 'guard.form.value.hint.any' : 'guard.form.value.hint')} value={one.value} most={200} wrong={wrong} set={(value) => set({ value })} />}
+              {one.when !== 'always' && <Line at={`${at}.value`} label={t('guard.form.value')} hint={t(one.when === 'to' || one.when === 'notTo' ? 'guard.form.value.hint.any' : 'guard.form.value.hint')} value={one.value} most={200} isExact wrong={wrong} set={(value) => set({ value })} />}
               {one.when !== 'always' && <Than at={`${at}.than`} when={one.when} value={one.than} wrong={wrong} set={(than) => set({ than })} />}
               <Select at={`${at}.then`} label={t('guard.form.then')} all={TOOL_RULES} chosen={one.then} name={(then) => t(`content.rule.${then}`)} set={(then: ToolRule) => set({ then })} />
             </div>
@@ -382,9 +382,10 @@ interface OneProps {
   wrong(field: string): string | null
   set(value: string): void
 }
-const Line = ({ at, label, hint, value, most, isCode = false, wrong, set }: OneProps & { most: number; isCode?: boolean }) => (
+/** `isExact`: it is compared letter by letter, so the keyboard of a telephone corrects nothing in it. */
+const Line = ({ at, label, hint, value, most, isCode = false, isExact = isCode, wrong, set }: OneProps & { most: number; isCode?: boolean; isExact?: boolean }) => (
   <Field field={at} label={label} {...(hint !== undefined && { hint })} error={wrong(at)}>
-    {(shared) => <input {...shared} className={`${shared.className} ${isCode ? 'font-mono' : ''}`} autoComplete="off" maxLength={most} value={value} onChange={(event) => set(event.target.value)} />}
+    {(shared) => <input {...shared} className={`${shared.className} ${isCode ? 'font-mono' : ''}`} autoComplete="off" spellCheck={isExact ? false : undefined} maxLength={most} value={value} onChange={(event) => set(event.target.value)} />}
   </Field>
 )
 const Lines = ({ at, label, hint, value, wrong, set }: OneProps) => (

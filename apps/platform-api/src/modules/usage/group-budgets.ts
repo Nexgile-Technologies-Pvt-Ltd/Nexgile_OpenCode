@@ -6,19 +6,18 @@ import type { OrgTx } from '@nexgile/db'
 import { BUDGET_WORKS, GROUP_BUDGET_LIMITS as L, type BudgetGroup, type GroupBudget, type GroupBudgetList, type GroupsFound, type GroupsLookedAfter, type PersonOfGroups } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
-import { largestEach, raisedBy, stateOf, toUsd, type BudgetRow, type GroupBudgetRow, type Raise } from './budget-rules.ts'
+import { largestEach, raisedBy, stateOf, toUsd, type BudgetRow, type GroupBudgetRow } from './budget-rules.ts'
 import { inWork, onTheWay, rulesChanged, spansAt, sum, usedByEach, type PersonUsed } from './budget-store.ts'
 import { readRaises, spendTimeZone } from './budgets.ts'
 import { placesOfAll, readGroupBudgets, type Place } from './spend-groups.ts'
 import { groupSubject, sumsOf } from './spend.ts'
+import { beginsWith, holdsWords } from '../../text-search/looked-for.ts'
 
 interface Row extends GroupBudgetRow {
   name: string
   fromDirectory: boolean
   ownerName: string | null
 }
-
-const likeOf = (q: string | undefined): string | null => (q?.trim() ? `%${q.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null)
 
 interface After {
   name: string
@@ -38,7 +37,6 @@ function readCursor(cursor: string | undefined): After | null {
 
 /** By the name of the group, then in the order in which they were made. */
 async function rowsOf(tx: OrgTx, which: { id?: string; ownerId?: string; q?: string | undefined; after?: After | null; limit: number }): Promise<Row[]> {
-  const like = likeOf(which.q)
   return tx.named('budgets.groups_page')<Row>`
     select b.id::text as id, coalesce(b.group_id, b.directory_group_id)::text as "groupId", b.share, b.work, b.period, b.amount_microusd::float8 as amount, b.warn_percent as "warnPercent", b.version,
       b.owner_user_id::text as "ownerId", b.created_at as "createdAt", b.updated_at as "updatedAt", coalesce(g.name::text, d.display_name::text) as name, b.group_id is null as "fromDirectory",
@@ -46,7 +44,7 @@ async function rowsOf(tx: OrgTx, which: { id?: string; ownerId?: string; q?: str
     from spend_group_budgets b left join org_groups g on g.org_id = b.org_id and g.id = b.group_id left join org_directory_groups d on d.org_id = b.org_id and d.id = b.directory_group_id
       left join users u on u.id = b.owner_user_id
     where b.org_id = ${tx.orgId} and (${which.id ?? null}::uuid is null or b.id = ${which.id ?? null}::uuid) and (${which.ownerId ?? null}::uuid is null or b.owner_user_id = ${which.ownerId ?? null}::uuid)
-      and (${like}::text is null or lower(coalesce(g.name::text, d.display_name::text)) like ${like})
+      and ${holdsWords(tx, tx.fragment`coalesce(g.name::text, d.display_name::text)`, which.q)}
       and (${which.after?.name ?? null}::text is null or (lower(coalesce(g.name::text, d.display_name::text)) collate "C", b.id) > (${which.after?.name ?? null}::text collate "C", ${which.after?.id ?? null}::uuid))
     order by lower(coalesce(g.name::text, d.display_name::text)) collate "C", b.id limit ${which.limit}`
 }
@@ -142,8 +140,6 @@ export async function lookedAfter(tx: OrgTx, userId: string, now: Date): Promise
 
 /** Groups of both kinds whose name fits, those that begin with the words first. */
 export async function findGroups(tx: OrgTx, q: string | undefined): Promise<GroupsFound> {
-  const like = likeOf(q)
-  const begins = like?.slice(1) ?? null
   const rows = await tx.named('budgets.groups_find')<BudgetGroup & { people: number }>`
     select g.id::text as id, g.name, g."fromDirectory", g.people from (
       select id, name::text as name, false as "fromDirectory", (select count(*)::int from org_group_members m where m.org_id = org_groups.org_id and m.group_id = org_groups.id) as people from org_groups where org_id = ${tx.orgId}
@@ -151,8 +147,8 @@ export async function findGroups(tx: OrgTx, q: string | undefined): Promise<Grou
       select d.id, d.display_name::text, true, (select count(*)::int from org_directory_members m join org_directory_people p on p.org_id = m.org_id and p.id = m.person_id and p.active
         join memberships here on here.org_id = p.org_id and here.user_id = p.user_id where m.org_id = d.org_id and m.group_id = d.id)
       from org_directory_groups d where d.org_id = ${tx.orgId}
-    ) g where ${like}::text is null or lower(g.name) like ${like}
-    order by (${begins}::text is not null and lower(g.name) like ${begins}) desc, lower(g.name), g.id limit ${L.found + 1}`
+    ) g where ${holdsWords(tx, tx.fragment`g.name`, q)}
+    order by ${beginsWith(tx, tx.fragment`g.name`, q)} desc, lower(g.name), g.id limit ${L.found + 1}`
   return { groups: rows.slice(0, L.found), more: rows.length > L.found }
 }
 
@@ -199,7 +195,6 @@ async function inSeveral(tx: OrgTx): Promise<InSeveral[]> {
 
 export async function peopleInSeveral(tx: OrgTx, page: { q?: string | undefined; cursor?: string | undefined; userId?: string }): Promise<{ items: PersonOfGroups[]; nextCursor: string | null }> {
   const after = readCursor(page.cursor)
-  const like = likeOf(page.q)
   const found = (await inSeveral(tx)).filter((p) => page.userId === undefined || p.userId === page.userId)
   if (found.length === 0) return { items: [], nextCursor: null }
   const places = new Map(found.map((p) => [p.userId, p.place]))
@@ -208,7 +203,7 @@ export async function peopleInSeveral(tx: OrgTx, page: { q?: string | undefined;
       (select coalesce(c.group_id, c.directory_group_id)::text from spend_group_choices c where c.org_id = ${tx.orgId} and c.user_id = u.id) as chosen,
       array(select b.work from spend_budgets b where b.org_id = ${tx.orgId} and b.user_id = u.id) as exceptions
     from users u where u.id = any(${`{${[...places.keys()].join(',')}}`}::uuid[])
-      and (${like}::text is null or lower(concat_ws(chr(10), u.display_name, u.primary_email)) like ${like})
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', u.display_name, u.primary_email)`, page.q)}
       and (${after?.name ?? null}::text is null or (lower(coalesce(nullif(u.display_name, ''), u.primary_email, '')) collate "C", u.id) > (${after?.name ?? null}::text collate "C", ${after?.id ?? null}::uuid))
     order by lower(coalesce(nullif(u.display_name, ''), u.primary_email, '')) collate "C", u.id limit ${L.page + 1}`
   const budgets = await readGroupBudgets(tx)

@@ -74,13 +74,19 @@ export function LiveDock(props: BrowserDockProps) {
   const view = views.includes(wanted) ? wanted : 'browser'
   const show = useSetAtom(showDockViewAtom)
   const memberId = useMemberId()
-  // The other panel took the place of the button that was pressed: the choice there has the focus
+  // The other panel took the place of the button that was pressed: the choice there has the focus, before the next key comes
   const placeRef = React.useRef<HTMLDivElement>(null)
+  const isChosen = React.useRef(false)
+  React.useLayoutEffect(() => {
+    if (!isChosen.current) return
+    isChosen.current = false
+    placeRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus()
+  }, [view])
   if (views.length === 1) return <BrowserDock {...props} />
   const choose = (next: DockView) => {
     if (next === view) return
+    isChosen.current = true
     show({ dockId, view: next })
-    requestAnimationFrame(() => placeRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus())
   }
   const phone = phones?.phones.find(one => one.holder?.sub === memberId) ?? phones?.phones[0]
   const notes = {

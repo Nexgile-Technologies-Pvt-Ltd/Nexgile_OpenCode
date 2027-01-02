@@ -77,3 +77,11 @@ test('what a join looks up by its id is not hidden behind coalesce', async () =>
   expect('join a on a.id = case when b.a_id is null then c.id else b.a_id end'.match(LOOKED_UP_BEHIND_COALESCE)).toBeNull()
   expect(await foundIn(FOLDERS, (code) => [...code.matchAll(LOOKED_UP_BEHIND_COALESCE)].map((m) => m.index))).toEqual([])
 }, 60_000)
+
+/** `m.user_id in (select org_unit_reached_by(m.org_id, …))`: a function that answers with a list of people, called with a column of the row that is looked at. */
+const ASKED_FOR_EACH_ROW = /\b(?:org_unit_reached_by|people_with_own_right)\(\s*[a-z_][a-z0-9_]*\./g
+test('who has a right somewhere is asked once, and not for each person', async () => {
+  expect('in (select org_unit_reached_by(sp.org_id, sp.unit_id, 1::smallint))'.match(ASKED_FOR_EACH_ROW)).toHaveLength(1)
+  expect('in (select org_unit_reached_by(${tx.orgId}::uuid, ${unitId}::uuid, 1::smallint))'.match(ASKED_FOR_EACH_ROW)).toBeNull()
+  expect(await foundIn(FOLDERS, (code) => [...code.matchAll(ASKED_FOR_EACH_ROW)].map((m) => m.index))).toEqual([])
+}, 60_000)

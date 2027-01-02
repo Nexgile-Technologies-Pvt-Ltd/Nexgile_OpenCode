@@ -265,6 +265,7 @@ function RightForm({ rule, form, busy, onForm, onCancel, onSend }: { rule: strin
           id={`${id}-right`}
           rows={3}
           dir="auto"
+          enterKeyHint="done"
           value={form.right}
           readOnly={busy}
           aria-invalid={problem ? true : undefined}

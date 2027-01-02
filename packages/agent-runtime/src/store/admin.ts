@@ -122,11 +122,14 @@ export async function countPeopleSince(tx: AdminTx, { issuer, since }: { issuer:
   return row!
 }
 
-/** Whom the sign-in service names in a token: by its own number for them, or by theirs in the directory of Microsoft Entra. Null: nobody who was ever here. */
-export async function findPersonOfToken(tx: AdminTx, { issuer, subject, directoryId }: { issuer: string; subject: string; directoryId: string | null }): Promise<PersonRow | null> {
+/**
+ * Whom the sign-in service names in a token: by its own number for them, or by theirs in the directory of Microsoft Entra. `issuers`: the service of today first, then
+ * those of before with the same numbers. Null: nobody who was ever here.
+ */
+export async function findPersonOfToken(tx: AdminTx, { issuers, subject, directoryId }: { issuers: readonly string[]; subject: string; directoryId: string | null }): Promise<PersonRow | null> {
   const rows = await sqlOf(tx)<PersonRow>`
     select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people
-    where issuer = ${issuer} and (subject = ${subject} or directory_id = ${directoryId}::text) order by subject = ${subject} desc limit 1`
+    where issuer in (select jsonb_array_elements_text(${JSON.stringify(issuers)}::text::jsonb)) and (subject = ${subject} or directory_id = ${directoryId}::text) order by issuer = ${issuers[0]!} desc, subject = ${subject} desc limit 1`
   return rows[0] ?? null
 }
 
@@ -162,7 +165,8 @@ export async function closeAccount(tx: AdminTx, personId: string, at: Date): Pro
   await endSignInsOf(tx, personId, at)
 }
 
-async function endSignInsOf(tx: AdminTx, personId: string, at: Date): Promise<void> {
+/** Signs somebody out everywhere. */
+export async function endSignInsOf(tx: AdminTx, personId: string, at: Date): Promise<void> {
   await sqlOf(tx)`update sign_ins set ended_at = ${at} where person_id = ${personId} and ended_at is null`
 }
 
@@ -243,7 +247,7 @@ export async function appendAreaEventIn(tx: AdminTx, area: string, make: (place:
  * Whether an administrator has said that somebody has left the area (`role.taken` with `hasLeft`), and nobody has given them a role there since, or said that they
  * are here again (`person.back`). `area` and `person`: what stands for them in the query.
  */
-const hasLeftNow = (tx: AdminTx, area: SqlFragment, person: SqlFragment): SqlFragment => {
+export const hasLeftNow = (tx: AdminTx, area: SqlFragment, person: SqlFragment): SqlFragment => {
   const part = partOf(tx)
   return part`coalesce((
     select e.details ->> 'hasLeft' = 'true' and not exists (select from area_events b where b.area_id = e.area_id and b.type = 'person.back' and b.details ->> 'person' = e.details ->> 'person' and b.number > e.number)

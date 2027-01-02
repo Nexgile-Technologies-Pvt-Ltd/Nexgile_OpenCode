@@ -657,9 +657,10 @@ export type ThemeDetail = z.infer<typeof ThemeDetail>
 
 /**
  * The themes list's filters (FB-2 adds all but `status`): `type` and `feature` take `none` (not set), `assignee` takes
- * `none` (unassigned) or `me`, `label` a label's name (any case).
+ * `none` (unassigned) or `me`, `label` a label's name (any case). `key`: the one theme with this key.
  */
 export const ThemesQuery = z.strictObject({
+  key: z.string().max(20).regex(THEME_KEY_PATTERN).optional(),
   status: z.enum(THEME_STATUSES).optional(),
   sort: z.enum(THEME_SORTS).optional(),
   type: z.union([z.enum(THEME_TYPES), z.literal('none')]).optional(),
@@ -669,8 +670,12 @@ export const ThemesQuery = z.strictObject({
   label: LabelName.optional(),
 })
 export type ThemesQuery = z.infer<typeof ThemesQuery>
+/** Themes of one answer. */
+export const THEMES_LISTED_MAX = 1_000
 export const ThemeList = z.strictObject({
-  items: z.array(Theme).max(1000),
+  items: z.array(Theme).max(THEMES_LISTED_MAX),
+  /** So many more match: shipped and archived ones are left out first, then the oldest. */
+  more: z.number().int().min(1).optional(),
   /** FB-2: every label the project's themes have (whatever the filters), by name: the choices of the Label filter. */
   labels: z.array(WorkItemLabel).max(WORK_ITEM_LIMITS.labelsPerProject),
 })

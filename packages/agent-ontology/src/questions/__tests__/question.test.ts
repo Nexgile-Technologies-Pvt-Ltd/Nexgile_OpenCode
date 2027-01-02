@@ -7,7 +7,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { SQL_ENGINES, type SqlEngine, type TableDescription } from '../../from-sql/index.ts'
 import { dayOfOldCalendar } from '../clock.ts'
 import { daysLeft } from '../days-left.ts'
-import { type Among, partRead, QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '../index.ts'
+import { type Among, CHECKED_SQL, partRead, QUESTION_SQL, sayWithoutZone, writeQuestion, type QuestionTable, type WrittenQuestion } from '../index.ts'
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/figures')
 const FIGURES = (() => {
@@ -48,7 +48,7 @@ describe('the query of a question', () => {
   test('holds the rows of the person, the condition of the number, and one more line than the limit', () => {
     const written = write("select region, turnover from order where region <> 'FR' group by region order by 2 desc limit 3", { roles: ['sales-person'] })
     expect(textOf(written)).toBe([
-      'select r."region" as "region", (coalesce(sum(r."net_amount"), 0))::text as "sum_net_amount"', 'from (', '  select case when btrim(t0."ctry_cd"::text) <> \'\' then t0."ctry_cd" end as "region", t0."net_amt"::numeric as "net_amount"', '  from "trade"."orders" t0',
+      'select r."region" as "region", (coalesce(sum(r."net_amount"), 0))::text as "sum_net_amount"', 'from (', '  select case when btrim(t0."ctry_cd"::text) <> \'\' then t0."ctry_cd" end as "region", (case when t0."net_amt" <> \'NaN\' then t0."net_amt"::numeric end) as "net_amount"', '  from "trade"."orders" t0',
       `  where (lower(t0."rep_mail") = lower({0}) or lower('I') <> 'i' and lower(t0."rep_mail" collate "C") = lower({1} collate "C"))`, '    and (t0."ctry_cd" is null or not (t0."ctry_cd" = {2})) and (t0."st" is null or not (t0."st" = {3}))'.replace(/^( {4}and )(.*)$/, '$1($2)'), ') r', 'group by r."region"',
       'order by coalesce(sum(r."net_amount"), 0) desc, case when r."region" is null then 1 else 0 end, r."region"', 'limit 4',
     ].join('\n'))
@@ -80,9 +80,20 @@ describe('the query of a question', () => {
     expect(written('UTC', 'moment')).not.toMatch(moved)
     expect(written('Asia/Tokyo', 'moment')).not.toMatch(moved)
     // the clock of the database that changes twice a year is looked at for each of the two times
-    expect(written('Europe/Berlin', 'moment').match(/else -?\d+ end/g)).toHaveLength(2)
+    expect(written('Europe/Berlin', 'moment').match(/2029-10-28/g)).toHaveLength(2)
     for (const engine of SQL_ENGINES) expect([engine, written('UTC', 'moment', engine).length < 700]).toEqual([engine, true])
     expect(() => written('UTC', 'date')).toThrow('as a day without a time, so nobody knows the minutes. Count the days with days_between(start, end).')
+  })
+
+  test('the times at which a clock changes stand in groups, and a time that is shown brings them once', () => {
+    for (const engine of SQL_ENGINES) {
+      const text = textOf(write('select order_no, order_day from order', { engine, clock: 'America/New_York' }))
+      // as many as stand beside each other in one "case"
+      const beside = (inside: string): number => (inside.match(/ then -?\d/g) ?? []).length
+      expect([engine, Math.max(...text.split('(case ').map(beside)) <= 6]).toEqual([engine, true])
+      // PostgreSQL knows the clock itself
+      expect([engine, (text.match(/2029-11-04/g) ?? []).length]).toEqual([engine, engine === 'postgresql' ? 0 : 1])
+    }
   })
 
   test('the last day there is and the first one are the same by every clock, and nobody looks for them where the condition leaves them out', () => {
@@ -94,6 +105,27 @@ describe('the query of a question', () => {
       expect([engine, far(" where order_day > '9999-12-31'")]).toEqual([engine, expect.stringContaining('1 = 0')])
       expect([engine, far(" where order_day <= '9999-12-31'")]).toEqual([engine, expect.not.stringMatching(/10000|[+]01/)])
     }
+  })
+
+  test('says which columns got another clock than the one that their source may have', () => {
+    const asked = (text: string, type: string, to = 'Europe/Berlin'): string[] => {
+      const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 9 })
+      if (!found.ok) throw new Error(found.problems[0]!.message)
+      const { fields } = ASKABLE.tables.find(({ id }) => id === 'order')!
+      const own = fields.order_day!.column ?? 'order_day'
+      const table = { ...described('order'), columns: described('order').columns.map((one) => (one.name === own ? { ...one, kind: 'moment' as const, type } : one)) }
+      return writeQuestion(QUESTION_SQL.postgresql, found.question, new Map([['t0', { alias: 't0', fields, table, clocks: { from: 'UTC', to }, seen: null }]]), { today: TODAY }).withoutZone
+    }
+    const LOCAL = 'timestamp without time zone'
+    for (const text of ["select date_trunc('month', order_day), count(*) from order group by 1", "select count(*) from order where order_day >= '2026-04-01'", 'select order_no, order_day from order', 'select max(order_day) from order']) {
+      expect([text, asked(text, LOCAL), asked(text, 'timestamp with time zone'), asked(text, LOCAL, 'UTC')]).toEqual([text, ['t0.order_day'], [], []])
+    }
+    expect(asked('select region, count(*) from order group by region', LOCAL)).toEqual([])
+    const tables = new Map([['t0', { title: 'Orders', fields: { order_day: { type: 'string', title: 'Ordered on' }, paid: { type: 'string' } } as never }], ['t1', { title: 'Claims', fields: { opened: { type: 'string' } } as never }]])
+    expect(sayWithoutZone(['t0.order_day', 't1.opened', 't0.paid'], tables)).toEqual([
+      'Times without a zone: "Ordered on" and "paid" of "Orders". The connection does not say which one is meant, so they are taken as UTC.',
+      'Times without a zone: "opened" of "Claims". The connection does not say which one is meant, so they are taken as UTC.',
+    ])
   })
 
   test('Oracle has the old calendar before 15 October 1582', () => {
@@ -145,13 +177,13 @@ describe('the query of a question', () => {
 describe('one row by its number', () => {
   const ID = '00000000-0000-4000-8abc-000000000017'
   /** What stands in a condition for this text, when the column of the table is of another type than the map says. */
-  const condition = (engine: SqlEngine, column: Partial<TableDescription['columns'][number]>, text: string, keys?: string[], asked = 'region') => {
+  const condition = (engine: SqlEngine, column: Partial<TableDescription['columns'][number]>, text: string, keys?: string[], asked = 'region', all = QUESTION_SQL) => {
     const found = checkQuestion(`select order_no from order where ${asked} = '${text}'`, ASKABLE, { today: TODAY, limit: 5 })
     if (!found.ok) throw new Error(found.problems[0]!.message)
     const table = described('order')
     const own = { ...table, columns: table.columns.map((one) => (one.name === 'ctry_cd' ? { ...one, ...column } : one)) }
     const among = keys && { engine, columns: ['t0.region'], rule: null, keys }
-    const written = writeQuestion(QUESTION_SQL[engine], { ...found.question, ...(keys && { isPart: true as const, where: null }) } as CheckedQuestion, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: { id: 'u-7', email: null }, ...(among && { among }) })
+    const written = writeQuestion(all[engine], { ...found.question, ...(keys && { isPart: true as const, where: null }) } as CheckedQuestion, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: { id: 'u-7', email: null }, ...(among && { among }) })
     return { where: /\n {2}where ([\s\S]*?)\n\) r/.exec(textOf(written))![1]!, values: written.values }
   }
 
@@ -162,10 +194,17 @@ describe('one row by its number', () => {
     expect(condition('oracle', { type: 'CHAR(10)' }, 'K-17').where).toBe('(t0."ctry_cd" = cast({0} as char(2000)) and rtrim(t0."ctry_cd") = {1})')
     expect(condition('sqlserver', { type: 'varchar(40)' }, 'K-17').where).toStartWith('(t0.[ctry_cd] = cast({0} as varchar(8000)) and (t0.[ctry_cd] = {1} and ')
     expect(condition('mysql', { type: 'varchar(40)', signs: { set: 'latin1', order: 'latin1_german1_ci' } }, 'Łódź').where).toStartWith('(t0.`ctry_cd` = convert(cast({0} as char) using latin1) collate latin1_german1_ci and (upper(')
-    expect(condition('postgresql', { type: '"My types".citext' }, 'K-17').where).toBe('(t0."ctry_cd" operator("My types".=) any (array[{0}::text::"My types".citext]) and t0."ctry_cd"::text = {1})')
+    expect(condition('postgresql', { type: '"My types".citext' }, 'K-17').where).toBe('(t0."ctry_cd" operator("My types".=) any (array[{0}::text::"My types".citext]) and lower(t0."ctry_cd"::text) = lower({1}))')
     // what an index finds by itself stays as it was
     expect(condition('postgresql', {}, 'AT').where).toBe('t0."ctry_cd" = {0}')
     expect(condition('mysql', { kind: 'integer', type: 'int(8) zerofill' }, '00000017').where).not.toContain('= 17')
+  })
+
+  test('for a program that lets no sign of a schema through, a text without a type takes the one of its column', () => {
+    const column = { type: 'public.citext' }
+    expect(condition('postgresql', column, 'K-17', undefined, 'region', CHECKED_SQL)).toEqual({ where: '(t0."ctry_cd" = {0} and lower(t0."ctry_cd"::text) = lower({1}))', values: ['K-17', 'K-17'] })
+    expect(condition('postgresql', column, 'K-17', ['K-17', 'K-18'], 'region', CHECKED_SQL).where).toStartWith('t0."ctry_cd" in ({0}, {1}) and ')
+    for (const type of ['character(10)', 'text']) expect(condition('postgresql', { type }, 'K-17', undefined, 'region', CHECKED_SQL)).toEqual(condition('postgresql', { type }, 'K-17'))
   })
 
   test('a text that no such column ever holds is no reason to look at the table', () => {
@@ -233,25 +272,51 @@ describe('a column with numbers', () => {
   }
 
   test('stays as it is beside a number, so that its index is used, except where the database would say something else', () => {
-    for (const engine of SQL_ENGINES) expect([engine, about(engine, 'numeric(14,2)', '>= 17.1').where.replace(/["`[\]]/g, '')]).toEqual([engine, 't0.net_amt >= 17.1'])
+    for (const engine of SQL_ENGINES) expect([engine, about(engine, 'numeric(14,2)', '>= 17.1').where.replace(/["`[\]]/g, '')]).toEqual([engine, engine === 'postgresql' ? "(t0.net_amt >= 17.1 and t0.net_amt <> 'NaN')" : 't0.net_amt >= 17.1'])
     for (const [engine, type] of [['postgresql', 'real'], ['mysql', 'float'], ['mariadb', 'float unsigned'], ['sqlserver', 'real']] as const) {
       const { where, shown } = about(engine, type, '= 17.1')
+      // in PostgreSQL such a column can hold what is no number, and that is larger than 1000 there
+      const larger = (than: string) => (engine === 'postgresql' ? `(${than} and (t0."net_amt" > '-Infinity' and t0."net_amt" < 'Infinity'))` : than)
       // a number of four bytes that is no more than near to 17.1 is the one that somebody wrote as 17.1
       expect([engine, where]).toEqual([engine, `${shown} = 17.1`])
-      expect([engine, about(engine, type, '> 1000').where.replace(/["`[\]]/g, '')]).toEqual([engine, 't0.net_amt > 1000'])
+      expect([engine, about(engine, type, '> 1000').where.replace(/["`[\]]/g, '')]).toEqual([engine, larger('t0.net_amt > 1000').replaceAll('"', '')])
       // 2 to the power of 24 and one more: the column has no such number
-      expect([engine, about(engine, type, '> 16777217').where]).toEqual([engine, `${shown} > 16777217`])
+      expect([engine, about(engine, type, '> 16777217').where]).toEqual([engine, larger(`${shown} > 16777217`)])
     }
     expect(about('postgresql', 'money', '> 1000').where).toBe('t0."net_amt"::numeric > 1000')
     for (const engine of ['mysql', 'mariadb'] as const) expect(['= 2026', '= 26', '> 1900', '< 2156', '= 2026.5'].map((condition) => about(engine, 'year', condition).where.startsWith('t0.`net_amt` '))).toEqual([true, false, false, false, false])
   })
 
   test('of four bytes is read as the number that somebody wrote, and not with the digits that come from its bytes', () => {
-    expect(about('postgresql', 'real', '> 1').shown).toBe('t0."net_amt"::text::numeric')
-    expect(about('databricks', 'FLOAT', '> 1').shown).toBe('cast(cast(t0.`net_amt` as string) as decimal(38, 10))')
+    expect(about('postgresql', 'real', '> 1').shown).toContain(' then t0."net_amt"::text::numeric end)')
+    expect(about('databricks', 'FLOAT', '> 1').shown).toContain(' then cast(cast(t0.`net_amt` as string) as decimal(38, 10)) end)')
     for (const [engine, type] of [['mysql', 'float'], ['mariadb', 'float'], ['sqlserver', 'real'], ['oracle', 'BINARY_FLOAT']] as const) expect([engine, /round\(.*log/.test(about(engine, type, '> 1').shown)]).toEqual([engine, true])
     // eight bytes hold fifteen digits
     for (const [engine, type] of [['mysql', 'double'], ['sqlserver', 'float'], ['oracle', 'BINARY_DOUBLE'], ['databricks', 'DOUBLE']] as const) expect([engine, /round|string/.test(about(engine, type, '> 1').shown)]).toEqual([engine, false])
+  })
+})
+
+describe('a number that is none', () => {
+  const about = (engine: SqlEngine, type: string, query: string) => {
+    const found = checkQuestion(query, ASKABLE, { today: TODAY, limit: 5 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const table = described('order')
+    const own = { ...table, columns: table.columns.map((one) => (one.name === 'net_amt' ? { ...one, kind: 'decimal', type } : one)) } as TableDescription
+    return textOf(writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY }))
+  }
+  const FLOATS = [['postgresql', 'double precision'], ['oracle', 'BINARY_DOUBLE'], ['oracle', 'BINARY_FLOAT'], ['snowflake', 'FLOAT'], ['databricks', 'DOUBLE'], ['bigquery', 'FLOAT64'], ['redshift', 'double precision']] as const
+
+  test('is looked for in each type that can hold one, and in no other', () => {
+    for (const [engine, type] of FLOATS) {
+      for (const query of ['select sum(net_amount) from order', 'select net_amount from order', 'select order_no from order where net_amount is null', 'select order_no from order where net_amount > 5', 'select order_no from order where not (net_amount < 5)', 'select count(distinct net_amount) from order']) {
+        expect([engine, query, about(engine, type, query)]).toEqual([engine, query, expect.stringMatching(/inf/i)])
+      }
+      // what stands there is this number, and nobody has to look whether it is one
+      expect([engine, about(engine, type, 'select order_no from order where net_amount = 5')]).toEqual([engine, expect.not.stringMatching(/inf/i)])
+    }
+    for (const [engine, type] of [['mysql', 'double'], ['mariadb', 'double'], ['sqlserver', 'float'], ['oracle', 'NUMBER(12,2)'], ['snowflake', 'NUMBER(12,2)'], ['databricks', 'DECIMAL(12,2)'], ['bigquery', 'NUMERIC'], ['redshift', 'numeric(12,2)'], ['postgresql', 'bigint'], ['postgresql', 'money']] as const) {
+      expect([engine, type, about(engine, type, 'select sum(net_amount) from order where net_amount > 5')]).toEqual([engine, type, expect.not.stringMatching(/inf|nan/i)])
+    }
   })
 })
 
@@ -340,7 +405,7 @@ describe('a part of a question over several sources', () => {
   }
   const where = (written: WrittenQuestion): string => /\n {2}where ([\s\S]*?)\n\) r/.exec(textOf(written))![1]!
   test('gives each text as it is, also where the database takes two of them as one, and no order that nobody asked for', () => {
-    expect(textOf(part('select region, sum(net_amount) from order group by region'))).toBe('select r."region" as "region", (coalesce(sum(r."net_amount"), 0))::text as "sum_net_amount"\nfrom (\n  select t0."ctry_cd" as "region", t0."net_amt"::numeric as "net_amount"\n  from "trade"."orders" t0\n) r\ngroup by r."region"\nlimit 1001')
+    expect(textOf(part('select region, sum(net_amount) from order group by region'))).toBe('select r."region" as "region", (coalesce(sum(r."net_amount"), 0))::text as "sum_net_amount"\nfrom (\n  select t0."ctry_cd" as "region", (case when t0."net_amt" <> \'NaN\' then t0."net_amt"::numeric end) as "net_amount"\n  from "trade"."orders" t0\n) r\ngroup by r."region"\nlimit 1001')
     const apart: Partial<Record<SqlEngine, string>> = {
       mysql: 'utf8mb4_bin', sqlserver: 'Latin1_General_100_BIN2', snowflake: "collate(", databricks: 'UTF8_BINARY', bigquery: 'collate(', redshift: "'cs'",
     }
@@ -396,7 +461,7 @@ describe('a part of a question over several sources', () => {
     }
     const sql = "select o.region, count(*) from order o where o.net_amount > 5 and exists (select 1 from customer c where c.customer_no = o.customer and c.name = 'a''; --') group by 1"
     const written = made(sql, 'postgresql', 'name != "x"')
-    expect(where(written)).toBe('t0."net_amt" > 5\n    and exists (select 1 from "trade"."customers" t1 where t1."cust_id" = t0."cust_id" and (t1."name1" is null or not (t1."name1" = {0})) and t1."name1" = {1})')
+    expect(where(written)).toBe('(t0."net_amt" > 5 and t0."net_amt" <> \'NaN\')\n    and exists (select 1 from "trade"."customers" t1 where t1."cust_id" = t0."cust_id" and (t1."name1" is null or not (t1."name1" = {0})) and t1."name1" = {1})')
     expect(written.values).toEqual(['x', "a'; --"])
     for (const engine of SQL_ENGINES) expect([engine, textOf(made(sql, engine)).split('exists (select 1 from ').length]).toEqual([engine, 2])
     expect(textOf(made(sql.replace('and exists', 'and not exists')))).toContain('and not exists (select 1 from ')

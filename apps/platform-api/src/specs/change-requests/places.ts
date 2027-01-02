@@ -6,6 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { CHANGE_REQUEST_LIMITS, type ChangePlaceList, type OpenPointDocument } from '@nexgile/platform-client'
 import { placeWords, searchRequirements } from '../demands/links.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const MAX = CHANGE_REQUEST_LIMITS.foundPlaces
 
@@ -13,7 +14,7 @@ export async function searchPlaces(tx: OrgTx, projectId: string, { q = '', docum
   const words = placeWords(q)
   let has = tx.fragment``
   if (documentId) has = tx.fragment`and d.id = ${documentId}`
-  for (const word of words) has = tx.fragment`${has} and concat_ws(' ', s.title, d.title, d.kind) ilike ${`%${word.replace(/[\\%_]/g, '\\$&')}%`}`
+  has = tx.fragment`${has} and ${holdsWords(tx, tx.fragment`concat_ws(' ', s.title, d.title, d.kind)`, words.join(' '))}`
   const documents = await tx.named('specs.change_requests.search_documents')<OpenPointDocument & { suggestions: number }>`
     select d.id, d.kind, d.name, left(d.title, 1000) as title, s.slug as "specSlug", left(s.title, 1000) as "specTitle",
       (select count(*)::int from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending') as suggestions

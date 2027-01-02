@@ -307,7 +307,14 @@ const SPEAK: Readonly<Record<Protocol, (call: Call) => AsyncGenerator<Uint8Array
     }
     // The sockets of Bun take headers, which the types of a browser do not know
     const socket = new WebSocket(address, { headers: { Authorization: `Bearer ${options.apiKey}` }, ...throughProxy(address) } as never)
-    socket.onmessage = ({ data }) => tell(eventIn(`data:${String(data)}`) ?? {})
+    socket.onmessage = ({ data }) => {
+      try {
+        tell(eventIn(`data:${String(data)}`) ?? {})
+      } catch (err) {
+        // whoever listens to the events hears of it: thrown here, it would end the whole program
+        tell(err as Error)
+      }
+    }
     socket.onerror = () => tell(new VoiceProblem(null, 'it was not reached'))
     socket.onclose = () => tell(new VoiceProblem(null, 'it closed the line'))
     const stop = (): void => tell(new VoiceProblem(null, 'it was stopped'))

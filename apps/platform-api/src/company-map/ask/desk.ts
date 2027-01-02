@@ -147,7 +147,7 @@ People of the organisation have written down and approved what their words and n
 7. Answer what was asked, in the shape in which it was asked. For one number the query gives one row with this number: a share is 100 * turnover FILTER (WHERE …) / turnover, a change is 100 * (now - before) / before, and how many customers fit is row: how_many. A table of the parts is no answer to that. Never round: the app does it. When you cannot write the query for it, use cannot_answer, and never give another one in its place.
 8. That no number has the name of what is asked is no reason to stop. Count it over the tables and their links, and in check_query once more, over another source where one holds the same. Say in no_check when there is no second way:
 - who ordered for the first time in spring, or has never ordered: SELECT count(*) FROM the customers, with one EXISTS or NOT EXISTS for each time that the question names. Who ordered in each of three years has three of them, and the answer is one number and not three
-- whose open invoices are more than their limit: GROUP BY the name of the customer HAVING sum(…) > max(the limit), and row: how_many
+- whose open invoices are more than their limit: GROUP BY the number of the customer HAVING sum(…) > max(the limit), and row: how_many
 - what the five largest customers complained about: SELECT the name, the number that is asked for FROM the customers GROUP BY the name ORDER BY turnover DESC LIMIT 5. The order is that of what makes them the largest, and value_column says which number is the answer
 - what share of the parcels had a complaint: 100 * parcels FILTER (WHERE EXISTS (…)) / parcels, where parcels is a number of the company
 Use cannot_answer with missing or meaning only when no column of the map holds it.
@@ -268,7 +268,7 @@ export class Desk {
       }
       const rest = tables.filter((table) => !whole.includes(table))
       parts.push([
-        `SOURCE "${oneLine(row.name)}", ${systemOf(row)}: write its own kind of SQL.${row.about ? ` It is about: ${oneLine(row.about)}` : ''}`,
+        `SOURCE "${oneLine(row.name)}", ${systemOf(row)}: write its own kind of SQL.${row.about ? ` It is about: ${oneLine(row.about)}` : ''}${row.settings.time_zone === undefined ? '' : ` Its times that say no time zone are those of a clock in ${oneLine(String(row.settings.time_zone))}.`}`,
         told.length > 0 ? notesText(told, { isBare: true }) : 'Nobody has written a note about it.',
         ...(whole.length > 0 ? [`The columns of ${whole.length === tables.length && !isMore ? 'all its tables' : 'the tables that seem to fit'}:\n${columnsText(database, whole.map(columnsOf), { table: '' }, undefined, true)}`] : []),
         ...(rest.length > 0 || isMore ? [`Other tables, whose columns read_tables shows:\n${tablesText(database, { schemas: [], items: rest.slice(0, MOST_TABLES).map(({ schema, name, kind, about, rows, columns, hidden, state }) => ({ schema, name, kind, about: about?.slice(0, 120) ?? null, rows: rowsOf({ rows, state }), columns: columns.length, hidden: Object.keys(hidden).length })), isMore: isMore || rest.length > MOST_TABLES }, undefined, undefined, true)}`] : []),

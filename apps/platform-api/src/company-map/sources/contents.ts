@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { CompanySourceReference, DataShown } from '@nexgile/platform-client'
 import { isAskedState, type TableState } from '../../data-connections/seen.ts'
 import { allTables, pageOfTables, schemasOf, tableByName, type TableEntryRow, type TableRow } from '../../data-connections/store.ts'
+import { unsaidColumns } from '../unsaid-clocks.ts'
 import type { SourcesEnv } from './env.ts'
 import type { Asker } from './store.ts'
 import { pageOfToldTables, toldSchemas, type ToldTable, toldTables } from './told.ts'
@@ -26,6 +27,7 @@ export interface SourceTable {
   primaryKey: string[] | null
   references: CompanySourceReference[] | null
   state: TableState
+  unsaidClock?: string[]
 }
 export interface TableName {
   schema: string
@@ -74,7 +76,8 @@ export async function tableOf(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, tx: Org
   if (way.kind === 'runtime') return (await toldTables(tx, way, [name])).map(ofRuntime)[0] ?? null
   const row = await tableByName(tx, way.connectionId!, name)
   if (!row || (!asker.manages && !isAskedState(row.state))) return null
-  const table = ofCowork(row, asker)
+  const unsaid = await unsaidColumns(tx, way.connectionId!, row.columns)
+  const table = { ...ofCowork(row, asker), ...(unsaid.length > 0 && { unsaidClock: unsaid }) }
   if (asker.manages || !table.references?.length) return table
   const ends = new Set<string>()
   for (const { to } of table.references) {

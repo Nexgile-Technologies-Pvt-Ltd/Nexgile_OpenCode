@@ -27,7 +27,7 @@ export function Comments({ names }: { names: Record<string, string> }) {
           </div>
           <p className="mt-3">{t('connections.together.comments.when', { time: '09:00' })}</p>
         </Part>
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(18.5rem,100%),1fr))] gap-3">
           <Part title={t('connections.together.comments.out')} from={names['youtube']}>
             {t('connections.together.comments.out.words', { count: 3 })}
           </Part>
@@ -38,7 +38,18 @@ export function Comments({ names }: { names: Record<string, string> }) {
             {t('connections.together.comments.messages.words', { count: 2, weekday: weekdayIn(language, EXAMPLE_DAY), time: '17:40' })}
           </Part>
           <Part title={t('connections.together.comments.campaigns')} from={names['instantly']}>
-            <table className="w-full tabular-nums">
+            {/* three columns with long words need more room than the narrowest phone has */}
+            <ul className="space-y-1 tabular-nums @min-[17rem]:hidden">
+              {CAMPAIGNS.map(([name, sent, answers]) => (
+                <li key={name}>
+                  {t(name)}
+                  <span className="block text-secondary">
+                    {t('connections.together.comments.campaigns.sent')}: {number.format(sent)}, {t('connections.together.comments.campaigns.answers')}: {number.format(answers)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <table className="hidden w-full tabular-nums @min-[17rem]:table">
               <thead>
                 <tr className="text-left text-secondary">
                   <th scope="col" className="py-0.5 pr-2 font-normal">

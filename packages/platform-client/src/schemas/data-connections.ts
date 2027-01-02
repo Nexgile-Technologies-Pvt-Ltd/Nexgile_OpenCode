@@ -110,32 +110,32 @@ const CA = may('ca', 'long')
 const PERSON = may('person_setting')
 export const DATA_PERSON_SETTING = 'nexgile.person'
 const CERTIFICATE = [need('certificate', 'long'), may('certificate_password')]
-/** By whose clock a day begins in a system that is no database, such as `Europe/Berlin`: it keeps moments, and a question asks for days. */
+/** Such as `Europe/Berlin`. By which clock a database writes the times that it keeps without a zone; in a system that is no database, by whose clock a day begins: it keeps moments, and a question asks for days. */
 const ZONE = may('time_zone')
 /** What a page asks for, for each system. The words for each name are in the locale (`web.data.fields.<name>`). A test holds it against the settings that the library takes. */
 export const DATA_FORMS: Readonly<Record<DataSystem, DataForm>> = {
   snowflake: {
-    fields: [need('host'), need('warehouse'), need('database'), may('role'), may('account'), CA],
+    fields: [need('host'), need('warehouse'), need('database'), may('role'), may('account'), ZONE, CA],
     ways: [
       { way: 'key_pair', fields: [need('user')], secret: [need('private_key', 'long'), may('private_key_password')] },
       { way: 'oauth', fields: [need('token_url'), need('client_id'), may('scope')], secret: [need('client_secret')] },
     ],
   },
-  bigquery: { fields: [need('project'), need('location'), may('host'), CA], ways: [{ way: 'key', fields: [], secret: [need('key', 'long')] }] },
-  databricks: { fields: [need('host'), need('warehouse_id'), need('catalog'), CA], ways: [{ way: 'oauth', fields: [need('client_id')], secret: [need('client_secret')] }] },
+  bigquery: { fields: [need('project'), need('location'), may('host'), ZONE, CA], ways: [{ way: 'key', fields: [], secret: [need('key', 'long')] }] },
+  databricks: { fields: [need('host'), need('warehouse_id'), need('catalog'), ZONE, CA], ways: [{ way: 'oauth', fields: [need('client_id')], secret: [need('client_secret')] }] },
   redshift: {
-    fields: [need('host'), PORT, need('database'), CA],
+    fields: [need('host'), PORT, need('database'), ZONE, CA],
     ways: [
       { way: 'password', fields: [need('user')], secret: [need('password')] },
       { way: 'access_key', fields: [may('user'), may('region'), may('cluster'), may('workgroup'), may('role'), may('external_id')], secret: [need('access_key_id'), need('secret_access_key'), may('session_token')] },
     ],
   },
   postgresql: {
-    fields: [need('host'), PORT, need('database'), need('user'), CA, PERSON],
+    fields: [need('host'), PORT, need('database'), need('user'), ZONE, CA, PERSON],
     ways: [{ way: 'password', fields: [], secret: [need('password')] }, { way: 'certificate', fields: [], secret: [...CERTIFICATE, may('password')] }],
   },
   sqlserver: {
-    fields: [need('host'), PORT, need('database'), CA, PERSON],
+    fields: [need('host'), PORT, need('database'), ZONE, CA, PERSON],
     ways: [
       { way: 'password', fields: [need('user')], secret: [need('password')] },
       { way: 'oauth', fields: [need('tenant'), need('client_id'), may('sign_in_url')], secret: [need('client_secret')] },

@@ -39,6 +39,8 @@ export interface Answer {
   rows: Array<Array<string | null>>
   more: boolean
   used: ReadUse
+  /** As in `RawAnswer`. */
+  hides?: RawAnswer['hides']
 }
 
 /** A table as it is really called there, with its columns by their names there. */
@@ -119,19 +121,19 @@ export class WarehouseSession implements Session {
     const sending: Sending = { rows: limit, timeoutMs, withinMs, label, isCounted: true, ...(request.into && { into: request.into }) }
     if (question.kind === 'table') {
       return await this.withTable(question, limit, signal, async (made, described) => {
-        const { rows, more, used } = await this.warehouse.ask(made, sending, signal)
+        const { rows, more, used, hides } = await this.warehouse.ask(made, sending, signal)
         const back = described.map((column) => this.warehouse.back?.(column) ?? null)
         return {
           columns: question.columns.map(([name], index) => ({ name, kind: described[index]!.kind, ...(described[index]!.compared && { compared: described[index]!.compared }) })),
           rows: back.some((one) => one !== null) ? rows.map((row) => row.map((cell, index) => (cell === null ? null : (back[index]?.(cell) ?? cell)))) : rows,
-          more, used, behindSeconds: null,
+          more, used, ...(hides && { hides }), behindSeconds: null,
         }
       })
     }
     if (!question.isRead) checkWords(question.parts, words)
-    const { columns, rows, more, used } = await this.warehouse.ask(queryText(dialect, question), sending, signal)
+    const { columns, rows, more, used, hides } = await this.warehouse.ask(queryText(dialect, question), sending, signal)
     if (!question.isRead) checkNames(columns.map(({ name }) => name))
-    return { columns, rows, more, used, behindSeconds: null }
+    return { columns, rows, more, used, ...(hides && { hides }), behindSeconds: null }
   }
 
   inspect(signal: AbortSignal, isThorough = false): Promise<AccountReport> {

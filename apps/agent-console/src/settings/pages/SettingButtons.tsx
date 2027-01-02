@@ -178,7 +178,7 @@ export function ChangeSetting(props: SettingButtonProps) {
           ) : isNumber ? (
             <input {...given} {...shared} inputMode="numeric" maxLength={9} onChange={(event) => setText(event.target.value)} />
           ) : (
-            <textarea {...given} {...shared} rows={Math.min(14, Math.max(4, text.split('\n').length))} dir="ltr" className={`${given.className} font-mono text-mono-ui`} onChange={(event) => setText(event.target.value)} />
+            <textarea {...given} {...shared} rows={Math.min(14, Math.max(4, text.split('\n').length))} dir="ltr" spellCheck={false} className={`${given.className} font-mono text-mono-ui`} onChange={(event) => setText(event.target.value)} />
           )
         }
       </Field>

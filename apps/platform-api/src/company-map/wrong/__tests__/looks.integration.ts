@@ -12,7 +12,7 @@ import { JobRegistry } from '../../../jobs/registry.ts'
 import { registerQualityJobs } from '../../quality/jobs.ts'
 import { MEASURE_JOB } from '../../quality/order.ts'
 import { lookForMeasures } from '../../quality/work.ts'
-import { settleAll, workOnWrong } from '../work.ts'
+import { lookForWrong, settleAll, workOnWrong } from '../work.ts'
 import { MODEL } from '../../ask/__tests__/ask-world.ts'
 import { calls, ENTRIES, LETTERS, LOOKS, RIGHT, withMap, type WrongWorld, wrongWorld } from './wrong-world.ts'
 
@@ -356,6 +356,24 @@ describe('what becomes of a change', () => {
     const { wrongId } = await w.said((await w.ask(OPEN)).id, { right: RIGHT.open })
     expect(await w.work()).toEqual(['right'])
     expect(await w.wrong(wrongId)).toMatchObject({ reason: 'known', change: null })
+  })
+})
+
+describe('by the clock', () => {
+  test('what waits in an organisation without the map does not stand before the others, and a change of an organisation without it is not looked at', async () => {
+    await planted()
+    const { wrongId: id } = await w.said((await w.ask(OPEN)).id, { said: 'There have to be more.' })
+    const [B, other] = [w.x.c.orgB.id, Bun.randomUUIDv7()]
+    const long = { org_id: B, id: other, connection_id: null, next_try_at: new Date(w.x.w.clock.now - 30 * 86_400_000) }
+    await w.sql`insert into company_wrong_answers select (jsonb_populate_record(null::company_wrong_answers, to_jsonb(a) || ${JSON.stringify(long)}::text::jsonb)).* from company_wrong_answers a where id = ${id}`
+    const ordered = async (isOn: (orgId: string) => boolean) => {
+      await w.sql`delete from jobs where kind like 'company_map.wrong%'`
+      await lookForWrong(w.env({ isOn, mapOn: isOn }), 1)
+      return ((await w.sql`select org_id as id from jobs where kind like 'company_map.wrong%'`) as unknown as Array<{ id: string }>).map((job) => job.id)
+    }
+    expect(await ordered(() => true)).toEqual([B])
+    expect(await ordered((orgId) => orgId !== B)).toEqual([w.x.A])
+    await w.sql`delete from company_wrong_answers where org_id = ${B}`
   })
 })
 

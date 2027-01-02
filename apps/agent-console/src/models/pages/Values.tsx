@@ -172,6 +172,7 @@ export function NumberField({ label, value, least, most, step, digits, className
     <input
       key={value}
       type="number"
+      enterKeyHint="done"
       aria-label={label}
       defaultValue={shown}
       min={least}

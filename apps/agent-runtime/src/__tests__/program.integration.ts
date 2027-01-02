@@ -141,7 +141,7 @@ describe('the start', () => {
       expect(await said()).toEqual({ code: 0, lines: [expect.stringMatching(/^Brought up to date: /)] })
       const fill = async (table: string, from: number) => {
         await fresh.owner.unsafe(`alter table ${table} set (autovacuum_enabled = false)`)
-        await fresh.owner.unsafe(`insert into ${table} (id, issuer, subject, created_at) select 'many-' || i, 'https://id.example.com', 'many-' || i, now() from generate_series(${from}, ${from + 4999}) i`)
+        await fresh.owner.unsafe(`insert into ${table} (id, issuer, subject, created_at) select 'many-' || i, 'https://sign-in.example.com', 'many-' || i, now() from generate_series(${from}, ${from + 4999}) i`)
       }
       await fill('people', 1)
       expect(await said()).toEqual({ code: 0, lines: ['PostgreSQL has looked at 1 table of which it knew nothing, as after a move to a newer version. Now it finds rows there quickly.', 'The tables are up to date.'] })

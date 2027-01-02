@@ -1365,6 +1365,7 @@ starts:
         at: { type: string, title: It happened at, format: date-time }
       required: [card, title, board, list, people, labels, isDone, isArchived, madeAt, changedAt, link, at]
     fields: { <<: *from, at: { time: at } }
+    circle: { of: [{ card: card }] }
     ask: { every: 5m, id: "{card}", time: at, code: new-cards, answer: { list: cards } }
 
   card-changed:
@@ -1400,6 +1401,7 @@ starts:
       required: [card, title, change, field, at, link]
     fields: &change_from { at: { time: at } }
     only: { field: field }
+    circle: { of: [{ card: card }] }
     ask: { every: 5m, id: "{change}", time: at, code: changed-cards, answer: { list: changes } }
 
   card-moved:
@@ -1435,6 +1437,7 @@ starts:
         link: *link
       required: [card, title, list, isNew, change, at, link]
     fields: *change_from
+    circle: { of: [{ card: card }] }
     ask: { every: 5m, id: "{change}", time: at, code: moved-cards, answer: { list: moves } }
 
   comment-written:
@@ -1449,6 +1452,7 @@ starts:
     input: { type: object, properties: { board: *this_board, alsoOwn: *alsoOwn }, required: [board] }
     output: { type: object, properties: { card: *number, title: { type: string, title: Title of the card }, <<: *comment, link: *link }, required: [card, title, comment, text, at, link] }
     fields: *comment_from
+    circle: { of: [{ card: card }] }
     ask: { every: 5m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }
 
   item-done:
@@ -1466,6 +1470,7 @@ starts:
       properties: { card: *number, title: { type: string, title: Title of the card }, item: *item_number, itemTitle: { type: string, title: Title of the item }, checklist: { type: string, title: Title of the checklist, nullable: true }, change: *change_number, by: *who, byName: *whoname, at: *when, link: *link }
       required: [card, title, item, itemTitle, change, at, link]
     fields: *change_from
+    circle: { of: [{ card: card }] }
     ask: { every: 5m, id: "{change}", time: at, code: items-done, answer: { list: items } }
 
   board-made:
@@ -1483,4 +1488,5 @@ starts:
       properties: { board: *board_number, name: { type: string, title: Name }, about: { type: string, title: What it is about, nullable: true }, by: { type: string, title: Number of whoever made it, nullable: true }, at: { type: string, title: Made at, format: date-time }, link: *link }
       required: [board, name, at, link]
     fields: { at: { time: at } }
+    circle: { of: [{ board: board }] }
     ask: { every: 15m, id: "{board}", time: at, code: new-boards, answer: { list: boards } }

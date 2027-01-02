@@ -44,7 +44,7 @@ export interface FakeOidcOptions {
   /** Listen address (default 127.0.0.1) and port (default 0, any free port). */
   host?: string
   port?: number
-  /** The issuer URL clients use (default `http://127.0.0.1:<port>`, or `http://<host>:<port>` for another host). */
+  /** The issuer URL clients use, with a path or without one (default `http://127.0.0.1:<port>`, or `http://<host>:<port>` for another host). */
   issuer?: string
   /** A name of a test beside those of this machine, such as `place.test`: it may send people back to every host below it. */
   returnsBelow?: string
@@ -224,6 +224,9 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
       return json(res, 503, { error: 'temporarily_unavailable', error_description: 'starting' })
     }
     const url = new URL(req.url ?? '/', issuer)
+    // one of several behind one name, as a tenant or a realm: its issuer has a path
+    const below = new URL(issuer).pathname
+    if (below !== '/' && url.pathname.startsWith(`${below}/`)) url.pathname = url.pathname.slice(below.length)
     try {
       if (url.pathname === '/.well-known/openid-configuration') {
         return json(res, 200, {

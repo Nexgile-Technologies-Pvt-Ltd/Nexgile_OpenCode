@@ -31,6 +31,8 @@ await deps.auditSink.record(
   the route's transaction. Refusals (`authz.denied`) and failures are written on their own: nothing changed.
   Whoever is refused at a door outside the app, such as a chat program, a comment or a ticket, is in the log as `cowork_thread.refused`, with
   the door and what is missing; [each rule at each door](../security/doors-and-rules.md) has a test that looks for its entry.
+- **Many at once.** A change that is hundreds of entries, such as a Git server that goes with everybody's accounts, hands them to `auditSink.recordAll(events, tx)`: the same checks, and the rows of
+  a thousand entries in one statement.
 - **Catalogue.** `action` must be an entry of `src/audit/catalogue.ts`; `details` is parsed with the action's
   `z.strictObject` schema and `target.type` checked against the entry. A row with the outcome `denied` or `failure` may lack
   details: many are known only once the change is made. In `development` and `test` a mismatch throws.
@@ -642,6 +644,7 @@ audit rows until the retention, or its deletion for good, removes them.
 | `admin.studio_given_taken_down` | `studio_given_project` | `number` |  | Somebody at Nexgile took down a project that the organisation gave to others. Nobody else sees it any more, and the projects that were made from it stay. `number`: the version that everybody saw. |
 | `admin.studio_given_report_answered` | `studio_given_project` | (none) |  | Somebody at Nexgile answered what a person of this organisation had reported about a project of another one. |
 | `installation.first_owner_link_made` | `first_owner_link` | `email_sha256`, `replaced` |  | Whoever runs an installation for one customer made the link for its first owner (`bun run admin installation first-owner`): the hash of the address, and whether an earlier link stopped working with it. |
+| `installation.addresses_changed` | `organization` | `people`, `total`, `invitations` |  | Whoever runs an installation for one customer gave it a list with new email addresses (`bun run admin installation addresses`): whose accounts have a new one now, a hundred in one entry, how many these are in all, and how many open invitations are for a new address now. |
 | `installation.first_owner_joined` | `organization` | `link_id` |  | The first owner of an installation for one customer used their link, and the organisation was made. |
 | `admin.beta_allowlist_changed` | `beta_allowlist_entry` | `change`, `kind`, `entry_id`, `waitlist_id`, `org_id` |  | An operator added or removed a beta allow-list entry, or invited someone from the waitlist (OPS-16): the kind and ids, never the email or domain. |
 | `admin.suspended` | varies | `target_kind`, `org_id`, `reason`, `runners_stopped`, `sessions_ended` |  | An operator (or the abuse detector, actor system abuse.detect) suspended a person, an organisation or a workspace (OPS-13): what, the reason, and how many runners were stopped and sessions ended. |
@@ -1780,7 +1783,7 @@ audit rows until the retention, or its deletion for good, removes them.
 | `studio.hosted.resized` | `studio_hosted` | `size`, `before` |  | An Owner gave the hosted Runtime another size. It gets another machine with the same data. |
 | `studio.hosted.key_changed` | `studio_hosted` | `encryptedBy`, `provider` |  | An Owner said whose key encrypts the keys of the hosted Runtime: that of Nexgile, or one in the cloud of the organisation. |
 | `studio.hosted.key_renewed` | `studio_hosted` | `count` |  | An Owner renewed the key of the hosted Runtime: what is new is encrypted with it, and the ones of before still open what they encrypted (`count`: how many there are now). |
-| `studio.hosted.sign_in_changed` | `studio_hosted` | `host` |  | A person said with which sign-in service people come into the hosted Runtime. |
+| `studio.hosted.sign_in_changed` | `studio_hosted` | `host`, `people` |  | A person said with which sign-in service people come into the hosted Runtime (`people`: whether those of the service before are found again by their address, or are other people). |
 | `studio.hosted.address_allowed` | `studio_hosted` | `host`, `port` |  | A person allowed the hosted Runtime to reach one more address. Everything else stays closed. |
 | `studio.hosted.address_closed` | `studio_hosted` | `host`, `port` |  | A person closed an address that the hosted Runtime could reach. |
 | `studio.hosted.domain_changed` | `studio_hosted` | `domain`, `before` |  | A person gave the hosted Runtime an own name of the organisation, or took it away. |

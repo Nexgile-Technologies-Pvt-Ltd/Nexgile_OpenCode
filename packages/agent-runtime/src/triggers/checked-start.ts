@@ -18,6 +18,8 @@ export interface CheckedTrigger {
   trigger: Trigger
   /** Gives the key of the case from the input. */
   key: CheckedExpression
+  /** What the start is about, as the package says it. Null: it does not. */
+  about: CheckedExpression | null
   /** The input of a schedule, or what the workflow gets of something that has happened in a ready connection. Null for a start that somebody gives one. */
   input: CheckedValue | null
 }
@@ -75,7 +77,7 @@ function read(pkg: AgentPackage, id: string): CheckedStart {
   }
   const byName = new Map(
     workflow.triggers.map((trigger, index): [string, CheckedTrigger] => [
-      trigger.id, { trigger, key: keys.get(`triggers.${index}.case_key`) ?? keys.get('case.key')!, input: inputs.get(`triggers.${index}.input`) ?? null },
+      trigger.id, { trigger, key: keys.get(`triggers.${index}.case_key`) ?? keys.get('case.key')!, about: keys.get(`triggers.${index}.about`) ?? null, input: inputs.get(`triggers.${index}.input`) ?? null },
     ]),
   )
   return { workflow, deadlineMs, keepMs: lengthOf(workflow.case.keep ?? KEEP), triggers: byName, key: keys.get('case.key')!, class: keys.get('case.class') ?? workflow.case.class ?? null }
@@ -84,10 +86,10 @@ function read(pkg: AgentPackage, id: string): CheckedStart {
 /** The start that belongs to a row. One that the area has made is in no file: it has the case of the workflow, and its input comes from the area. */
 export function triggerOf(start: CheckedStart, row: Pick<TriggerRow, 'id' | 'kind' | 'settings' | 'byArea'>): CheckedTrigger | undefined {
   if (!isOwn(row)) return start.triggers.get(nameInFile(row))
-  if (row.kind === 'event') return { trigger: { id: nameInFile(row), kind: 'event', proof: 'signature', ...(areaPartOf(row)?.title !== undefined && { title: areaPartOf(row)!.title! }) }, key: start.key, input: null }
+  if (row.kind === 'event') return { trigger: { id: nameInFile(row), kind: 'event', proof: 'signature', ...(areaPartOf(row)?.title !== undefined && { title: areaPartOf(row)!.title! }) }, key: start.key, about: null, input: null }
   const { cron, timeZone } = scheduleOf(row)
   const title = areaPartOf(row)?.title
-  return { trigger: { id: nameInFile(row), kind: 'schedule', cron: String(cron), time_zone: timeZone, ...(title !== undefined && { title }) }, key: start.key, input: null }
+  return { trigger: { id: nameInFile(row), kind: 'schedule', cron: String(cron), time_zone: timeZone, ...(title !== undefined && { title }) }, key: start.key, about: null, input: null }
 }
 
 /** The input of a planned start: what the package makes of it, and the fields that the area has given a value. Of a call: what it sends and what it expects. */

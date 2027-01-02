@@ -2762,6 +2762,12 @@ export const AUDIT_ACTIONS = {
     description: 'Whoever runs an installation for one customer made the link for its first owner (`bun run admin installation first-owner`): the hash of the address, and whether an earlier link stopped working with it.',
     sample: { email_sha256: 'a'.repeat(64), replaced: true },
   },
+  'installation.addresses_changed': {
+    targetType: ORG,
+    details: z.strictObject({ people: z.array(Uuid).max(100), total: Count, invitations: Count }),
+    description: 'Whoever runs an installation for one customer gave it a list with new email addresses (`bun run admin installation addresses`): whose accounts have a new one now, a hundred in one entry, how many these are in all, and how many open invitations are for a new address now.',
+    sample: { people: ['01a2273d-97a2-7000-9e62-918f72541c91'], total: 1, invitations: 0 },
+  },
   'installation.first_owner_joined': {
     targetType: ORG,
     details: z.strictObject({ link_id: Uuid }),
@@ -10425,9 +10431,9 @@ export const AUDIT_ACTIONS = {
   },
   'studio.hosted.sign_in_changed': {
     targetType: 'studio_hosted',
-    details: z.strictObject({ host: Host }),
-    description: 'A person said with which sign-in service people come into the hosted Runtime.',
-    sample: { host: 'login.example.com' },
+    details: z.strictObject({ host: Host, people: z.enum(['same', 'others']).optional() }),
+    description: 'A person said with which sign-in service people come into the hosted Runtime (`people`: whether those of the service before are found again by their address, or are other people).',
+    sample: { host: 'login.example.com', people: 'same' },
   },
   'studio.hosted.address_allowed': {
     targetType: 'studio_hosted',

@@ -78,6 +78,8 @@ test('@speed with 1,000 entries somebody chooses, sees what is newer and looks a
   for (const [what, time] of p95) test.info().annotations.push({ type: `p95 in ms: ${what}`, description: String(time) })
   // all of it is found, and a long list stays one that somebody can use
   await page.goto(mapPath(org, project))
+  // the files are checked right after the page stands, and then the map of the project is there
+  await expect(page.locator('[data-map-row]').first()).toBeVisible({ timeout: 30_000 })
   await line(page).locator('[data-map-choose]').click()
   await dialog(page, 'choose-from-map').locator('[data-choose-search]').fill('Word 990')
   await expect(dialog(page, 'choose-from-map').locator('[data-choose-entries="1"]')).toBeVisible()

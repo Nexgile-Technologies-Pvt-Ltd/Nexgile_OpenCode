@@ -14,6 +14,7 @@ import type { OrgTx } from '@nexgile/db'
 import { CONFIG_TABLE_LIMITS, REQUIREMENT_SOURCE_LIMITS, type ConfigTable, type ConfigTableKind, type ConfigTableChange, type ConfigTableImport, type RequirementSourceConfigRow } from '@nexgile/platform-client'
 import { columnAt, rowKeyOf, sameValue, type TableContent, type TableDifference } from './compare.ts'
 import { foldName } from './file.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const L = CONFIG_TABLE_LIMITS
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -172,10 +173,9 @@ export async function importsOf(tx: OrgTx, tableId: string): Promise<ConfigTable
 
 /** One page of the rows that hold `search` in a cell, and how many do. */
 export async function rowsPage(tx: OrgTx, table: Pick<TableRow, 'id' | 'columns' | 'key'>, search: string, offset: number, limit: number): Promise<{ rows: Array<{ cells: string[]; sources: number }>; total: number }> {
-  const like = search === '' ? null : `%${search.replace(/[\\%_]/g, '\\$&')}%`
   const found = await tx.named('specs.config_tables.rows_page')<{ cells: string[]; total: number }>`
     select w.cells, (count(*) over ())::int as total from config_table_rows w
-    where w.org_id = ${tx.orgId} and w.table_id = ${table.id} and (${like}::text is null or exists (select 1 from jsonb_array_elements_text(w.cells) c where c ilike ${like}::text))
+    where w.org_id = ${tx.orgId} and w.table_id = ${table.id} and ${holdsWords(tx, tx.fragment`(select string_agg(c, ' ') from jsonb_array_elements_text(w.cells) c)`, search)}
     order by w.position limit ${limit} offset ${offset}`
   let total = found[0]?.total ?? 0
   if (found.length === 0 && offset > 0) total = (await rowsPage(tx, table, search, 0, 1)).total

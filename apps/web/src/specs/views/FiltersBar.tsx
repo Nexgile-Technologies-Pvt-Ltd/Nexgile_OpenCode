@@ -57,7 +57,7 @@ export const RELATIVE_PHASE_KEYS: Readonly<Record<WorkItemRelativePhase, string>
   upcoming: 'specs.views.filters.phaseUpcoming',
 }
 
-const SELECT = 'h-9 max-w-full rounded-md border border-border bg-background px-2.5 text-label-sm'
+const SELECT = 'h-9 max-w-full min-w-0 rounded-md border border-border bg-background px-2.5 text-label-sm'
 const FILTER_MENU = 'absolute top-full z-30 mt-1 flex min-w-0 max-h-[min(18rem,var(--filter-menu-height,18rem))] flex-col gap-1 overflow-auto rounded-md border border-border bg-background p-2 shadow-modal-small data-[filter-menu-above]:top-auto data-[filter-menu-above]:bottom-full data-[filter-menu-above]:mt-0 data-[filter-menu-above]:mb-1'
 
 interface Choice {
@@ -217,7 +217,7 @@ function TextFilter({ name, label, value, onCommit, type = 'text', quiet = false
 
 function Labelled({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex items-center gap-2 text-label-sm">
+    <label className="flex max-w-full min-w-0 items-center gap-2 text-label-sm">
       <span className="font-medium">{label}</span>
       {children}
     </label>

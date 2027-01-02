@@ -36,9 +36,12 @@ import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
 import { SWITCHED } from './modules/installation/outgoing.ts'
 import { INSTALLATION_VARIABLES, type InstallationConfig, parseInstallation } from './modules/installation/settings.ts'
 import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
-import { parsePreviews, type PreviewsConfig } from './modules/previews/settings.ts'
+import { parsePreviews, previewOrigin, type PreviewsConfig } from './modules/previews/settings.ts'
+import { parseAttackTestDomains } from './security/attack-tests/settings.ts'
 import type { MicrosoftMailSettings, MicrosoftProof } from './notifications/email/microsoft.ts'
 import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
+import { TELEMETRY_VARIABLES, telemetryProblems } from './observability/telemetry-settings.ts'
+import { meantBy, slipIn, withoutLineEnd } from './config-slips.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
 export const DEFAULT_RUNNER_IMAGE = 'nexgile/cloud-runner:dev'
@@ -200,6 +203,8 @@ export interface IdentityConfig {
   sessionMaxDays: number
   /** PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, lower case; empty allows every domain. */
   allowedEmailDomains: readonly string[]
+  /** With PLATFORM_SINGLE_ORG=1 the sign-in is the company's own, and speaks for the addresses of its people (`modules/identity/own-sign-in.ts`). Absent: the account server of the product. */
+  ownSignIn?: { issuer: string; clientId: string }
   /**
    * PLATFORM_STAFF_EMAIL_DOMAINS, lower case: the company's own email domains. OPS-10's launch status counts an
    * organisation whose owners all have an email on one of them as internal, not external, and people with such an
@@ -356,6 +361,8 @@ export interface PlatformConfig {
   trials: TrialsConfig | null
   /** Addresses for the apps that run in workspaces (SHW-1, PLATFORM_PREVIEWS_*). Null: there are none, whatever the switch says. */
   previews: PreviewsConfig | null
+  /** Domains besides `.test` whose names may be the target of an attack test (SCN-6, PLATFORM_ATTACK_TEST_DOMAINS). None: only `.test`, whatever the switch says. */
+  attackTestDomains: readonly string[]
   /** Runtimes for real work that Nexgile runs (RDY-6, STUDIO_HOSTED_*). Null: there are none, and nothing about them is shown. */
   hosted: HostedConfig | null
   /** Email addresses of the people at Nexgile who check projects before other organisations get them (LIB-4, STUDIO_GIVEN_CHECKERS). None: no organisation gives any, whatever the switch says. */
@@ -1402,6 +1409,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_INBOUND_MAIL_DOMAIN',
   'PLATFORM_INBOUND_MAIL_SECRET',
   'PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS',
+  'PLATFORM_ATTACK_TEST_DOMAINS',
   'PLATFORM_PREVIEWS_ADDRESS',
   'PLATFORM_PREVIEWS_DAYS',
   'PLATFORM_MAX_BODY_BYTES',
@@ -1840,6 +1848,7 @@ const EnvSchema = z.object({
   OPEN_GIT_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
+  PLATFORM_ATTACK_TEST_DOMAINS: z.string().max(4096).optional(),
   STUDIO_GIVEN_CHECKERS: z.string().max(4096).optional(),
   PLATFORM_OPERATORS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
@@ -1862,6 +1871,16 @@ const EnvSchema = z.object({
 
 /** Every variable the configuration reads (OPS-13: the limits catalogue checks each limit-like one is listed). */
 export const CONFIG_VARIABLES: readonly string[] = Object.keys(EnvSchema.shape)
+
+const SECRETS: ReadonlySet<string> = new Set(SECRET_VARIABLES)
+/** Not read here but by the telemetry, the error reports and Bun itself. Programs write those of the proxy in both ways. */
+const READ_ELSEWHERE: readonly string[] = [
+  ...TELEMETRY_VARIABLES, 'SENTRY_DSN', 'SENTRY_ENVIRONMENT', 'SENTRY_RELEASE', 'NODE_EXTRA_CA_CERTS', ...['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'].flatMap((name) => [name, name.toLowerCase()]),
+]
+/** Every setting that this service reads, each once: what somebody can have meant with a name that is none. */
+export const KNOWN_VARIABLES: readonly string[] = [
+  ...new Set([...CONFIG_VARIABLES, ...KNOWN_PLATFORM_VARIABLES, ...KNOWN_STORAGE_VARIABLES, ...SECRET_VARIABLES, ...SECRET_VARIABLES.map((name) => `${name}_FILE`), ...READ_ELSEWHERE]),
+]
 
 /**
  * A container image reference (`name[:tag][@sha256:<64 hex>]`, lower-case name parts). Pinned by digest outside
@@ -3036,6 +3055,7 @@ function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): Identi
     sessionMaxDays: e.PLATFORM_SESSION_MAX_DAYS,
     allowedEmailDomains: emailDomains('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS', e.PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, problems),
     staffEmailDomains: emailDomains('PLATFORM_STAFF_EMAIL_DOMAINS', e.PLATFORM_STAFF_EMAIL_DOMAINS, problems),
+    ...(e.PLATFORM_SINGLE_ORG === '1' && clientId && { ownSignIn: { issuer, clientId } }),
   }
 }
 
@@ -3052,13 +3072,15 @@ function emailDomains(name: string, value: string | undefined, problems: string[
 }
 
 /** A postgres:// or postgresql:// URL with a host. */
-function isDatabaseUrl(value: string): boolean {
+function databaseUrlProblem(value: string): string | null {
+  if (!/^postgres(?:ql)?:\/\//i.test(value)) return 'must be a postgres:// URL'
   try {
     const u = new URL(value)
-    return (u.protocol === 'postgres:' || u.protocol === 'postgresql:') && u.hostname !== ''
-  } catch {
-    return false
-  }
+    // what the client reads from it; a % that stands for itself fails only there
+    for (const part of [u.username, u.password, u.pathname]) decodeURIComponent(part)
+    if (u.hostname !== '') return null
+  } catch {}
+  return 'cannot be read as an address; a sign such as / # ? % or @ in the password is written as in every address (%2F %23 %3F %25 %40)'
 }
 
 /** The sslmode values that encrypt the connection; staging and production need one of them. */
@@ -3132,6 +3154,15 @@ function parseOrigin(value: string): string | null {
     return url.origin
   } catch {
     return null
+  }
+}
+
+/** Bun itself says nothing of a file that it cannot use, and each connection to a server of the company then fails. */
+function authorityProblems(path: string): string[] {
+  try {
+    return readFileSync(path, 'utf8').includes('-----BEGIN ') ? [] : ['NODE_EXTRA_CA_CERTS: the file has no certificate in it (PEM, with the line -----BEGIN CERTIFICATE-----)']
+  } catch (error) {
+    return [`NODE_EXTRA_CA_CERTS: cannot read the file (${(error as NodeJS.ErrnoException).code ?? 'unreadable'})`]
   }
 }
 
@@ -3289,24 +3320,69 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const unknown = Object.keys(env)
     .filter((key) => key.startsWith('PLATFORM_') && !KNOWN_PLATFORM_VARIABLES.includes(key))
     .sort()
-  for (const key of unknown) problems.push(`${key} is not a platform-api setting (check the name)`)
+  const inUse = new Set(Object.keys(env))
+  const orWhat = (key: string) => {
+    const meant = meantBy(key, KNOWN_VARIABLES, inUse)
+    return meant ? `; do you mean ${meant}?` : ''
+  }
+  for (const key of unknown) problems.push(`${key} is not a platform-api setting (check the name${orWhat(key)})`)
   for (const key of Object.keys(env).filter((k) => k.startsWith('OBJECT_STORAGE_') && !KNOWN_STORAGE_VARIABLES.includes(k)).sort()) {
-    problems.push(`${key} is not an object storage setting (check the name)`)
+    problems.push(`${key} is not an object storage setting (check the name${orWhat(key)})`)
+  }
+  // the other names are of everybody, so one of those is only told when it is nearly one of ours, and ours is not there
+  for (const key of Object.keys(env).filter((k) => !/^(?:PLATFORM|OBJECT_STORAGE|STUDIO_TRIALS|STUDIO_HOSTED)_/.test(k) && !KNOWN_VARIABLES.includes(k)).sort()) {
+    const meant = meantBy(key, KNOWN_VARIABLES, inUse)
+    if (meant) problems.push(`${key}: platform-api has no setting of this name; do you mean ${meant}?`)
   }
 
+  const isFile = (name: string) => env[`${name}_FILE`] !== undefined
   const resolved = resolveSecretFiles(env, problems)
-  const parsed = EnvSchema.safeParse(resolved)
+  // what nobody can have meant is told at once, and the setting then counts as not set: nothing else is said of it
+  const wrong = new Set<string>()
+  for (const name of KNOWN_VARIABLES) {
+    const value = resolved[name]
+    if (value === undefined) continue
+    // a file has lost its line break already
+    const text = isFile(name) ? value : withoutLineEnd(value, SECRETS.has(name))
+    if (text.trim() === '') {
+      // as an empty one, a secret of nothing but spaces counts as not set; what the others make of it is theirs
+      if (!SECRETS.has(name)) continue
+      if (isFile(name)) problems.push(`${name}_FILE: the file is empty`)
+      delete resolved[name]
+      continue
+    }
+    const slip = slipIn(name, text)
+    if (slip === null) {
+      resolved[name] = text
+      continue
+    }
+    problems.push(isFile(name) ? `${name}_FILE: what the file holds ${slip}` : `${name}: ${slip}`)
+    wrong.add(name)
+    delete resolved[name]
+  }
+  let parsed = EnvSchema.safeParse(resolved)
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       problems.push(`${issue.path.join('.') || 'environment'}: ${issue.message}`)
+      const name = String(issue.path[0] ?? '')
+      wrong.add(name)
+      delete resolved[name]
     }
-    throw new ConfigError(problems)
+    // the rest is looked at too, so that whoever sets this up hears everything at once
+    parsed = EnvSchema.safeParse(resolved)
   }
+  // without these two nobody can say what the others have to be
+  if (!parsed.success || wrong.has('NEXGILE_ENV') || wrong.has('NEXGILE_CLOUD')) throw new ConfigError(problems)
+  const toldBefore = problems.length
+  /** All that is wrong, without what only follows from a setting that has been told already. */
+  const allProblems = () => [...problems.slice(0, toldBefore), ...problems.slice(toldBefore).filter((problem) => ![...wrong].some((name) => new RegExp(`\\b${name}\\b`).test(problem)))]
   // PLT-19: NEXGILE_CLOUD fills the settings that are not set, before any section reads them
   const cloudDefaults = applyCloudDefaults(parsed.data, problems)
   const e = cloudDefaults.env
 
   const roles = parseRoles(e.PLATFORM_ROLE, problems)
+  problems.push(...telemetryProblems(resolved))
+  if (resolved.NODE_EXTRA_CA_CERTS) problems.push(...authorityProblems(resolved.NODE_EXTRA_CA_CERTS))
 
   let publicUrl = e.PLATFORM_PUBLIC_URL
   let publicOrigin = ''
@@ -3422,8 +3498,10 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const databaseUrl = e.DATABASE_URL ?? null
   const systemUrl = e.DATABASE_SYSTEM_URL ?? null
   if (!databaseUrl) problems.push('DATABASE_URL: required (a postgres:// URL; see docs/cloud/database.md)')
-  else if (!isDatabaseUrl(databaseUrl)) problems.push('DATABASE_URL: must be a postgres:// URL')
-  if (systemUrl && !isDatabaseUrl(systemUrl)) problems.push('DATABASE_SYSTEM_URL: must be a postgres:// URL')
+  for (const [name, url] of [['DATABASE_URL', databaseUrl], ['DATABASE_SYSTEM_URL', systemUrl]] as const) {
+    const problem = url && databaseUrlProblem(url)
+    if (problem) problems.push(`${name}: ${problem}`)
+  }
   if (strict && !systemUrl) problems.push(`DATABASE_SYSTEM_URL: required in ${e.NEXGILE_ENV} (the nexgile_system role, for Db.system())`)
   if (strict && databaseUrl && systemUrl && databaseUrl === systemUrl) problems.push('DATABASE_SYSTEM_URL: must not be the same as DATABASE_URL')
   problems.push(...checkDatabaseTls(e.NEXGILE_ENV, { DATABASE_URL: databaseUrl, DATABASE_SYSTEM_URL: systemUrl }))
@@ -3431,6 +3509,11 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   if (strict && rateLimitStore !== 'postgres') problems.push(`PLATFORM_RATE_LIMIT_STORE: must be postgres in ${e.NEXGILE_ENV} (instances share the limits)`)
   if (strict && e.PLATFORM_RATE_LIMIT_FACTOR !== 1) problems.push(`PLATFORM_RATE_LIMIT_FACTOR: must be 1 in ${e.NEXGILE_ENV} (it raises every rate limit, for the local stack's end-to-end tests only)`)
   if (strict && e.PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS !== 0) problems.push(`PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: must not be set in ${e.NEXGILE_ENV} (it moves the deletion and retention clock, for development and tests only)`)
+  // both would open, and the system would give each request to one of the two
+  const isOneHost = e.PLATFORM_HOST === e.PLATFORM_INTERNAL_HOST || ALL_INTERFACES_HOSTS.has(e.PLATFORM_HOST) || ALL_INTERFACES_HOSTS.has(e.PLATFORM_INTERNAL_HOST)
+  if (e.PLATFORM_PORT !== 0 && e.PLATFORM_PORT === e.PLATFORM_INTERNAL_PORT && isOneHost) {
+    problems.push('PLATFORM_INTERNAL_PORT: must not be the same as PLATFORM_PORT (requests from outside would reach the internal listener)')
+  }
   const internalTls = parseInternalTransport(e, problems, process.cwd())
   const identity = parseIdentity(e, problems)
   const keys = parseKeys(e, problems)
@@ -3457,6 +3540,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
   const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
+  const attackTestDomains = parseAttackTestDomains(e.PLATFORM_ATTACK_TEST_DOMAINS, [publicOrigin, previews && previewOrigin(previews, 'x')].flatMap((one) => (one && URL.canParse(one) ? [new URL(one).hostname] : [])), problems)
   const gitHosts = parseGitHosts(e, problems)
   // before the problems are told: one that is found while the answer is put together would be told to nobody
   const installation = parseInstallation(e, rawEnv, SWITCHED, e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test', problems, e.PLATFORM_SINGLE_ORG === '1')
@@ -3486,7 +3570,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     problems.push("BACKUP_REGION: a cluster's VolumeSnapshots stay in its region, so the kubernetes provider makes no cross-region copies (copying workspace volumes to the backup region is the cloud's own snapshot copy, not built yet); leave BACKUP_REGION unset")
   }
 
-  if (problems.length > 0) throw new ConfigError(problems)
+  if (problems.length > 0) throw new ConfigError(allProblems())
 
   return {
     env: e.NEXGILE_ENV,
@@ -3623,6 +3707,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     hostedModel,
     trials,
     previews,
+    attackTestDomains,
     hosted,
     givenCheckers,
     operators,
@@ -3847,6 +3932,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     // SHW-1
     previews_address: config.previews?.address.host ?? null,
     previews_days: config.previews?.days ?? null,
+    // SCN-6
+    attack_test_domains: config.attackTestDomains,
     // RDY-6: never a key of a region, or a login
     hosted_for: config.hosted?.for ?? null,
     hosted_regions: config.hosted?.regions.map(({ code, provider, address }) => `${code} ${provider} ${address.host}`) ?? [],

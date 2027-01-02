@@ -345,7 +345,7 @@ test('later, given to somebody else, turned down, approved with a note, not righ
     await give.getByRole('combobox').selectOption({ label: en('studio.map.give.personOption', { name: 'Eddie Editor', email: EDITOR }) })
     await give.getByRole('textbox').last().fill('Eddie knows the till.')
     await decide(theirs, 'give').click()
-    await expect(done(theirs)).toContainText(en('studio.map.done.give', { title: 'Deposit' }))
+    await expect(done(theirs)).toContainText(en('companyMap.done.give', { title: 'Deposit' }))
 
     await openEntry(theirs, org, 'word/basket')
     await openForm(theirs, 'reject').click()

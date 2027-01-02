@@ -15,6 +15,7 @@ import { toUsd } from '../modules/usage/budget-rules.ts'
 import { spendTimeZone } from '../modules/usage/budgets.ts'
 import { dayText, localDayOf } from '../modules/usage/local-days.ts'
 import { groupNames, peopleNames } from '../modules/usage/spend-report.ts'
+import { wordsStandIn } from '../text-search/looked-for.ts'
 import { NO_REPOSITORY, daysLater, firstOfMonth, mondayOf, monthsLater, partsOf } from './count.ts'
 import { NO_GROUP, shownPlaces, type Shown } from './hidden.ts'
 import { settingsOf } from './settings.ts'
@@ -342,8 +343,7 @@ export async function linesPage(tx: OrgTx, asked: BenefitFilters & { by: Benefit
   const { by, q, cursor, ...filters } = asked
   const a = await askedFor(tx, filters, now)
   const all = await lines(tx, by, a)
-  const words = q?.trim().toLowerCase() ?? ''
-  const found = words === '' ? all.lines : all.lines.filter((l) => `${l.name ?? ''} ${by === 'month' || by === 'work' ? l.key : ''}`.toLowerCase().includes(words))
+  const found = all.lines.filter((l) => wordsStandIn(q, l.name ?? '', by === 'month' || by === 'work' ? l.key : ''))
   const from = offsetOf(cursor)
   return {
     by, from: a.from, to: a.to, countedUntil: a.org.countedUntil, shown: all.shown,

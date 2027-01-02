@@ -242,6 +242,8 @@ test('Microsoft Teams: the address for the bot, what is wrong with a field, and 
   await button.click()
   await expect(part).toHaveCount(0)
   await button.click()
+  // the file of this press first: otherwise its request can be the one that is refused, and the next one works
+  await expect(part.locator('[data-chat-file]')).toBeVisible()
   world.refuse('chat-programs/prepare', 503, 'unavailable')
   consoleGuard.allow(/status of 503/)
   await button.click()

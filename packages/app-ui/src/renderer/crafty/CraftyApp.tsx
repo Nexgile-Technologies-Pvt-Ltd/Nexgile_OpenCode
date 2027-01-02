@@ -974,6 +974,7 @@ export function CraftyApp() {
                 ref={textareaRef}
                 value={input}
                 rows={1}
+                enterKeyHint="send"
                 placeholder={session ? 'Ask a follow-up…' : 'Ask about this…'}
                 className="max-h-28 min-h-control flex-1 resize-none rounded-md border border-[color:var(--border-control)] bg-sunken px-2.5 py-1.5 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent placeholder:text-tertiary"
                 onChange={e => setInput(e.target.value)}

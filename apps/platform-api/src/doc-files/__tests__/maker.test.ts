@@ -63,7 +63,7 @@ describe('the process', () => {
 
   test('takes the first of the shorter files that is one page, and the last where none is', () =>
     inMakerFolder(async (folder) => {
-      const head = { ...job().head, hasContents: false }
+      const head = { ...job().head, hasContents: false as const }
       const write = (file: string, lines: number, word: string) =>
         Bun.write(join(folder, file), JSON.stringify({ text: { markdown: Array.from({ length: lines }, (_, i) => `${word} ${i}`).join('\n\n') }, changes: null, comments: [], pictures: {}, links: {}, videos: [] }))
       await Promise.all([write('d0.json', 200, 'everything'), write('s1.json', 100, 'most'), write('s2.json', 9, 'some'), write('s3.json', 3, 'little')])

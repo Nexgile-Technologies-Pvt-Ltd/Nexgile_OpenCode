@@ -109,8 +109,19 @@ function CommitField({ value, onCommit, multiline, rows, testId, ariaLabel, plac
 }) {
   const isOff = useSettingOff()
   const [draft, setDraft] = React.useState(value)
-  React.useEffect(() => { setDraft(value) }, [value])
-  const commit = () => { if (draft !== value) onCommit(draft) }
+  // What was typed since stays when an earlier save comes back; what was saved stands as it was saved
+  const shown = React.useRef(value)
+  const sent = React.useRef(value)
+  React.useEffect(() => {
+    const settled = [shown.current, sent.current]
+    shown.current = value
+    setDraft(now => (settled.includes(now) ? value : now))
+  }, [value])
+  const commit = () => {
+    if (draft === value) return
+    sent.current = draft
+    onCommit(draft)
+  }
   return multiline ? (
     <Textarea value={draft} rows={rows} readOnly={isOff} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
       onChange={event => setDraft(event.target.value)} onBlur={commit} className="min-h-0 text-label" />
@@ -153,7 +164,11 @@ export default function ModesSettingsPage() {
   const allModes = React.useMemo(() => getAllModes(customModes), [customModes])
   const modes = useListedModes(customModes)
   const current = allModes.find(mode => mode.slug === selected) ?? allModes.find(mode => mode.slug === 'code')!
-  const customMode = listing?.customModes.find(mode => mode.slug === current.slug)
+  const slug = current.slug
+  const savedMode = listing?.customModes.find(mode => mode.slug === slug)
+  // A box that was ticked shows it at once, while it is saved, and the next one is ticked beside it
+  const [ticked, setTicked] = React.useState<{ slug: string; change: Pick<Partial<ModeConfig>, 'groups' | 'allowedMcpServers'> } | null>(null)
+  const customMode = savedMode && ticked?.slug === slug ? { ...savedMode, ...ticked.change } : savedMode
   const isCustom = !!customMode
 
   // Mode selector
@@ -190,8 +205,12 @@ export default function ModesSettingsPage() {
     window.electronAPI.getWorkspaceSettings(workspaceId).then(ws => setModeProfiles(normalizeModeProfiles(ws?.modeProfiles))).catch(console.error)
   }, [workspaceId])
 
+  // Saves go one after the other, and each changes what the one before has left: on a slow line a second one would else be made from a listing without the first
+  const newest = React.useRef(listing)
+  React.useEffect(() => { newest.current = listing }, [listing])
+  const lastSave = React.useRef<Promise<unknown>>(Promise.resolve())
   const changed = React.useCallback(async () => {
-    await refresh()
+    newest.current = await refresh() ?? newest.current
     notifyModesChanged()
   }, [refresh])
 
@@ -206,7 +225,21 @@ export default function ModesSettingsPage() {
     }
   }, [changed, t])
 
-  const saveCustom = (mode: ModeConfig) => run(() => window.electronAPI.saveCustomMode(workspaceId!, workingDirectory, mode.slug, mode))
+  const inTurn = (action: () => Promise<unknown>): Promise<boolean> => {
+    const saved = lastSave.current.then(() => run(action))
+    lastSave.current = saved
+    return saved
+  }
+  const saveCustom = (slug: string, change: Partial<ModeConfig>) => inTurn(async () => {
+    const mode = newest.current?.customModes.find(one => one.slug === slug)
+    if (mode) await window.electronAPI.saveCustomMode(workspaceId!, workingDirectory, slug, { ...mode, ...change })
+  })
+  const tick = async (change: NonNullable<typeof ticked>['change']) => {
+    const next = { slug, change: { ...(ticked?.slug === slug ? ticked.change : {}), ...change } }
+    setTicked(next)
+    await saveCustom(slug, change)
+    setTicked(now => (now === next ? null : now))
+  }
 
   // A text of the selected mode: custom modes are rewritten in their file, built-in ones stored as changes
   const saveField = (field: ModePromptField, value: string) => {
@@ -216,14 +249,13 @@ export default function ModesSettingsPage() {
         return
       }
       setRoleError('')
-      void saveCustom({ ...customMode, [field]: field === 'customInstructions' ? value : (value.trim() || undefined) })
+      void saveCustom(slug, { [field]: field === 'customInstructions' ? value : (value.trim() || undefined) })
     } else {
-      const existing = listing?.modePrompts[current.slug] ?? {}
-      void run(() => window.electronAPI.saveModePrompt(current.slug, { ...existing, [field]: value.trim() || undefined }))
+      void inTurn(() => window.electronAPI.saveModePrompt(slug, { ...newest.current?.modePrompts[slug], [field]: value.trim() || undefined }))
     }
   }
   const resetField = (field: ModePromptField) => {
-    void run(() => window.electronAPI.resetModePromptField(current.slug, field))
+    void inTurn(() => window.electronAPI.resetModePromptField(slug, field))
   }
 
   const startRename = () => {
@@ -243,7 +275,7 @@ export default function ModesSettingsPage() {
     const { name: limit } = modeLengthErrors({ slug: customMode.slug, name })
     if (limit && name !== customMode.name) return setRenameError(t('prompts.modes.tooLong', { max: limit }))
     const isNameOfThen = nameSince()
-    if (await saveCustom({ ...customMode, name }) && isNameOfThen()) setRenaming(false)
+    if (await saveCustom(slug, { name }) && isNameOfThen()) setRenaming(false)
   }
 
   const openCreate = () => {
@@ -392,7 +424,7 @@ export default function ModesSettingsPage() {
     const has = customMode.groups.some(entry => getGroupName(entry) === group)
     if (checked === has) return
     const groups = checked ? [...customMode.groups, group] : customMode.groups.filter(entry => getGroupName(entry) !== group)
-    void saveCustom({ ...customMode, groups })
+    void tick({ groups })
   }
 
   const groupLabel = (group: ToolGroup) => t(`prompts.tools.toolNames.${group}`)
@@ -409,7 +441,6 @@ export default function ModesSettingsPage() {
   const missingMcpServers = (customMode?.allowedMcpServers ?? []).filter(server => !mcpSources.some(source => source.config.slug === server))
 
   const sourceBadge = customMode ? t(customMode.source === 'project' ? 'prompts.modes.badge.folder' : 'prompts.modes.badge.global') : t('prompts.modes.badge.builtIn')
-  const slug = current.slug
   // Where a custom mode is defined (MSH-06): an agent file or another tool's modes file
   const definition = customMode ? listing?.definitions?.[customMode.slug] : undefined
 
@@ -530,7 +561,8 @@ export default function ModesSettingsPage() {
         )}
       </SettingsSection>
 
-      <div className="space-y-5" data-testid="mode-fields" data-mode={slug}>
+      {/* Fields of their own for each mode: what somebody types in one never stands in the next */}
+      <div key={slug} className="space-y-5" data-testid="mode-fields" data-mode={slug}>
         <div>
           <FieldHeader title={t('prompts.apiConfiguration.title')} />
           <p className="m-0 mb-2 text-label-sm text-secondary">{t('prompts.apiConfiguration.select')}</p>
@@ -592,7 +624,7 @@ export default function ModesSettingsPage() {
                 <div className="mt-3 rounded-[8px] border border-border/60 p-3" data-testid="mcp-server-restriction">
                   <label className="flex items-center gap-2 text-label">
                     <input type="checkbox" checked={customMode.allowedMcpServers !== undefined}
-                      onChange={event => void saveCustom({ ...customMode, allowedMcpServers: event.target.checked ? [] : undefined })} />
+                      onChange={event => void tick({ allowedMcpServers: event.target.checked ? [] : undefined })} />
                     {t('prompts.tools.restrictMcpServers')}
                   </label>
                   {customMode.allowedMcpServers !== undefined && (
@@ -603,7 +635,7 @@ export default function ModesSettingsPage() {
                           <input type="checkbox" checked={customMode.allowedMcpServers!.includes(source.config.slug)}
                             onChange={event => {
                               const list = customMode.allowedMcpServers ?? []
-                              void saveCustom({ ...customMode, allowedMcpServers: event.target.checked ? [...list, source.config.slug] : list.filter(s => s !== source.config.slug) })
+                              void tick({ allowedMcpServers: event.target.checked ? [...list, source.config.slug] : list.filter(s => s !== source.config.slug) })
                             }} />
                           {source.config.name}
                         </label>
@@ -648,7 +680,7 @@ export default function ModesSettingsPage() {
 
       <SettingsSection title={t('prompts.globalCustomInstructions.title')} description={t('prompts.globalCustomInstructions.description')}>
         <CommitField multiline rows={4} value={listing?.customInstructions ?? ''} ariaLabel={t('prompts.globalCustomInstructions.title')} testId="global-custom-instructions-textarea"
-          onCommit={value => void run(() => window.electronAPI.setGlobalModeInstructions(value))} />
+          onCommit={value => void inTurn(() => window.electronAPI.setGlobalModeInstructions(value))} />
         <p className="m-0 mt-1.5 text-caption text-tertiary" data-testid="global-rules-hint">
           <Trans
             i18nKey="prompts.globalCustomInstructions.loadFromFile"

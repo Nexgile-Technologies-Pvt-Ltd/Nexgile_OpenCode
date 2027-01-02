@@ -1447,7 +1447,7 @@ describe('bun run db:migrate', () => {
     expect(prod.code).toBe(1)
     const [line] = jsonLines(prod.stdout)
     expect(line).toMatchObject({ level: 'error', event: 'migrate_error', env: 'production' })
-    expect(line!.msg).toContain(`database "${name}" does not exist`)
+    expect(line!.msg).toContain(`there is no database "${name}"`)
     const dev = await migrateCli(['up'], databaseUrl(name), { NEXGILE_ENV: 'development' })
     expect(dev.code).toBe(0)
     expect(dev.stdout).toContain(`created database ${name}`)
@@ -1482,7 +1482,7 @@ describe('bun run db:migrate', () => {
 
     const down = await migrateCli(['up', '--json'], 'postgres://nexgile:nexgile-dev@127.0.0.1:1/nexgile')
     expect(down.code).toBe(1)
-    expect(jsonLines(down.stdout)).toEqual([expect.objectContaining({ level: 'error', event: 'migrate_error', msg: 'error: cannot connect to the database' })])
+    expect(jsonLines(down.stdout)).toEqual([expect.objectContaining({ level: 'error', event: 'migrate_error', msg: 'error: DATABASE_URL: cannot reach the database at 127.0.0.1:1: nobody listens there' })])
     for (const run of [first, broken, down]) expect(run.stdout + run.stderr).not.toContain('nexgile-dev')
   })
 
@@ -1492,7 +1492,7 @@ describe('bun run db:migrate', () => {
     expect(none.stderr).toContain('DATABASE_URL is not set')
     const down = await migrateCli(['up'], 'postgres://nexgile:nexgile-dev@127.0.0.1:1/nexgile')
     expect(down.code).toBe(1)
-    expect(down.stdout).toContain('error: cannot connect to the database')
+    expect(down.stdout).toContain('error: DATABASE_URL: cannot reach the database at 127.0.0.1:1: nobody listens there')
     expect(down.stdout + down.stderr).not.toContain('nexgile-dev')
     const m = migrationsWith({ [`${GAP}_gap.sql`]: 'select 1;' })
     cleanups.push(m.cleanup)

@@ -23,6 +23,7 @@ import { TRACKER_LIMITS, type TrackerConnectionKind } from '@nexgile/platform-cl
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import type { ReadFile, ReadTicket, TicketQuery, TrackerClient, TrackerProjectRef } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { COMMENT_FIELDS, commentsOf, isObject, lineOf, listOf, numberIdOf, shapeOf, TICKET_FIELDS, ticketOf, type Json, type Product } from './fields.ts'
@@ -259,10 +260,9 @@ export function dataCenterClient(session: ConnectionSession): TrackerClient {
     project: jira.project,
     shape: jira.shape,
     async projects(text, start) {
-      const wanted = text.toLowerCase()
       // this list has no pages in Data Center
       const all = listOf(await jira.get('/project')).flatMap((p) => (p.archived === true ? [] : (refOf(p) ?? [])))
-      const found = all.filter((p) => !wanted || p.key.toLowerCase().includes(wanted) || p.name.toLowerCase().includes(wanted)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      const found = all.filter((p) => wordsStandIn(text, p.key, p.name)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
       const end = start + TRACKER_LIMITS.choices
       return { projects: found.slice(start, end), next: end < found.length ? end : null }
     },

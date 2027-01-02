@@ -67,13 +67,16 @@ export class Choices {
     for (const { as, name, ...at } of [query.from!, ...query.joins]) {
       const called = as ?? name
       if (this.outside.used.some((one) => wordOf(one.called) === wordOf(called))) fail('two_meanings', `"${called}" is a table of the query outside already. Give the one inside a name of its own: FROM ${name} AS a.`, at)
+      this.outside.inside.set(wordOf(called), name)
     }
     inner.add(query.from!)
     const others = query.joins.map((join) => joined(join, inner, rows))
     rows.fixed = textsIn(inner, query.where)
 
+    // behind `FROM order a` the name "order" is the table around it, also though "a" is made of the same one
+    const isAround = ({ table }: NamedColumn): boolean => table !== null && !inner.isCalled(table) && this.outside.isCalled(table)
     const columnAt = (side: NamedColumn): { column: UsedColumn; isInner: boolean } => {
-      const isInner = inner.has(side.table, side.name) || !this.outside.has(side.table, side.name)
+      const isInner = !isAround(side) && (inner.has(side.table, side.name) || !this.outside.has(side.table, side.name))
       return { column: (isInner ? inner : this.outside).column(side.table, side.name, side), isInner }
     }
     const pairs: Array<readonly [UsedColumn, UsedColumn]> = []
@@ -83,7 +86,7 @@ export class Choices {
         const [left, right] = [columnAt(part.left), columnAt(part.right)]
         if (left.isInner !== right.isInner) { pairs.push(left.isInner ? [left.column, right.column] : [right.column, left.column]); continue }
       }
-      const outside = namesIn(part).find(({ table, name }) => !inner.has(table, name) && this.outside.has(table, name))
+      const outside = namesIn(part).find((one) => isAround(one) || (!inner.has(one.table, one.name) && this.outside.has(one.table, one.name)))
       if (outside) fail('not_allowed', `Inside of EXISTS and IN the two are brought together by "=" along a link of the map, and every other condition is about the tables inside. Put the one with "${outside.table === null ? '' : `${outside.table}.`}${outside.name}" outside.`, outside)
       conditions.push(rows.condition(part))
     }

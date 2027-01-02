@@ -24,7 +24,7 @@ import { firstSettings, specOf } from './spec.ts'
 import { exportKeyOf } from './buckets.ts'
 import { lastExport } from './copies/store.ts'
 import type { HostedReach } from './steps.ts'
-import { countHosted, edit, findDomain, findHosted, type HostedRow, insertHosted, isOpen, keyOf, listAddresses, lockAndCountHosted, lockOpenHosted, readHosted, seesRuntime } from './store.ts'
+import { countHosted, edit, findDomain, findHosted, type FormerSignIn, type HostedRow, insertHosted, isOpen, keyOf, listAddresses, lockAndCountHosted, lockOpenHosted, readHosted, seesRuntime } from './store.ts'
 
 export const HOSTED_STEP_JOB = 'studio.hosted.step'
 export const HOSTED_DOMAIN_JOB = 'studio.hosted.domain'
@@ -59,7 +59,7 @@ const DONE: Readonly<Record<StudioHostedStep, (row: HostedRow) => Date | null>> 
   ordered: (row) => row.createdAt, machine: (row) => row.machineAt, database: (row) => row.databaseAt, keys: (row) => row.keysAt, sign_in: (row) => row.signInAt, administrator: (row) => row.administratorAt, release: (row) => row.releaseAt,
 }
 
-async function hostedJson({ config, studioAddress }: Pick<HostedServiceEnv, 'config' | 'studioAddress'>, tx: OrgTx, row: HostedRow): Promise<StudioHosted> {
+async function hostedJson({ config, studioAddress, now }: Pick<HostedServiceEnv, 'config' | 'studioAddress' | 'now'>, tx: OrgTx, row: HostedRow): Promise<StudioHosted> {
   const region = regionOf(config, row.region)
   const isGone = row.state === 'ended'
   const [domain, allowed] = isGone ? [null, []] : [await findDomain(tx, row.id), await listAddresses(tx, row.id)]
@@ -70,7 +70,7 @@ async function hostedJson({ config, studioAddress }: Pick<HostedServiceEnv, 'con
     id: row.id, state: row.state, region: { code: row.region, name: region?.name ?? row.region }, size: row.size, steps: STUDIO_HOSTED_STEPS.map((step) => ({ step, doneAt: iso(DONE[step](row)) })), edits: row.edits,
     orderedBy: personOf(row.orderedBy, row.orderedByName), orderedAt: row.createdAt.toISOString(), readyAt: iso(row.readyAt), address, redirectAddress: address && `${address}${SIGN_IN_BACK}`,
     key: { kind: row.keyKind, provider: row.keyProvider, id: row.keyId, renewedAt: row.keyAt.toISOString() },
-    signIn: signIn && { issuer: signIn.issuer, clientId: signIn.clientId, hasSecret: signIn.hasSecret, groupsClaim: signIn.groupsClaim },
+    signIn: signIn && { issuer: signIn.issuer, clientId: signIn.clientId, hasSecret: signIn.hasSecret, groupsClaim: signIn.groupsClaim, trustAddresses: signIn.trustAddresses ?? false, formerly: stillFound(signIn.formerly, new Date(now())) },
     goesOutFrom: [...(region?.goesOutFrom ?? [])],
     addresses: allowed.map((one) => ({ address: one.address, note: one.note, addedBy: personOf(one.addedBy, one.addedByName), addedAt: one.addedAt.toISOString() })),
     ownAddresses: isGone || !region ? [] : ownAddresses({ studioAddress, region, signIn }),
@@ -96,7 +96,7 @@ export async function isHostedOffered(config: HostedConfig | null, tx: OrgTx): P
   return isHostedFor(config, org!.slug)
 }
 
-export async function lookAtHosted(env: Pick<HostedServiceEnv, 'config' | 'studioAddress'>, tx: OrgTx, may: HostedRights, isOffered = true): Promise<StudioHostedLook> {
+export async function lookAtHosted(env: Pick<HostedServiceEnv, 'config' | 'studioAddress' | 'now'>, tx: OrgTx, may: HostedRights, isOffered = true): Promise<StudioHostedLook> {
   const row = await findHosted(tx)
   const regions: StudioHostedLook['offer']['regions'] = []
   for (const { code, name, most, goesOutFrom } of isOffered ? env.config.regions : []) regions.push({ code, name, isFull: (await countHosted(tx, code)) >= most, goesOutFrom: [...goesOutFrom] })
@@ -228,17 +228,38 @@ export async function renewHostedKey(env: HostedServiceEnv, tx: OrgTx, actor: St
 
 // ── how people come in ───────────────────────────────────────────────────────
 
-export async function setHostedSignIn(env: HostedServiceEnv, tx: OrgTx, actor: StudioActor, { was, issuer, clientId, clientSecret, groupsClaim }: StudioHostedSignIn): Promise<void> {
+/** So long the people of a sign-in service of before are found by their address. Whoever was away longer is somebody new, and gets their roles by hand. */
+const FOUND_DAYS = 90
+/** The Runtime, too, knows a service without the slash at the end of its name. */
+const bare = (issuer: string): string => issuer.replace(/\/+$/, '')
+const dayOf = (at: Date): string => at.toISOString().slice(0, 10)
+const stillFound = (formerly: readonly FormerSignIn[] | undefined, at: Date): FormerSignIn[] => (formerly ?? []).filter(({ until }) => until >= dayOf(at))
+
+/** Another service gives everybody another number. As soon as anybody can have come through the one of before, the customer says whether the people of this one are the same. */
+const asksForPeople = ({ signIn, signInAt }: Pick<HostedRow, 'signIn' | 'signInAt'>, issuer: string): boolean => signIn !== null && signInAt !== null && bare(signIn.issuer) !== bare(issuer)
+function formerlyAfter(row: Pick<HostedRow, 'signIn' | 'signInAt'>, issuer: string, people: StudioHostedSignIn['people'], at: Date): FormerSignIn[] | undefined {
+  const { signIn: before } = row
+  if (!before || bare(before.issuer) === bare(issuer)) return before?.formerly
+  const others = before.formerly && stillFound(before.formerly, at).filter((one) => ![before.issuer, issuer].some((known) => bare(known) === bare(one.issuer)))
+  // the one of before never answered, so nobody came through it, and what was said of the ones before it holds on
+  if (!asksForPeople(row, issuer)) return others
+  if (people === undefined) throw wrong('people', 'says whether the people of this service are the same as those of the one before: "same" or "others"')
+  return people === 'others' ? [] : [{ issuer: before.issuer, until: dayOf(new Date(at.getTime() + FOUND_DAYS * 86_400_000)) }, ...(others ?? [])].slice(0, 10)
+}
+
+export async function setHostedSignIn(env: HostedServiceEnv, tx: OrgTx, actor: StudioActor, { was, issuer, clientId, clientSecret, groupsClaim, trustAddresses, people }: StudioHostedSignIn): Promise<void> {
   const row = await hold(tx, was)
   const { signIn: before } = row
+  const at = new Date(env.now())
+  const formerly = formerlyAfter(row, issuer, people, at)
   const secrets = await open(env, tx, row)
   const isSame = before?.issuer === issuer
   // a secret of one service is never shown to another one
   const secret = clientSecret === undefined ? (isSame && before.clientId === clientId ? secrets.signIn : null) : clientSecret
-  const signIn = { issuer, clientId, groupsClaim, hasSecret: secret !== null, hosts: isSame ? before.hosts : null, scopes: isSame ? before.scopes : null, askedAt: isSame ? before.askedAt : null }
-  await edit(tx, row.id, 'set_sign_in', new Date(env.now()), tx.fragment`
+  const signIn = { issuer, clientId, groupsClaim, trustAddresses, hasSecret: secret !== null, hosts: isSame ? before.hosts : null, scopes: isSame ? before.scopes : null, askedAt: isSame ? before.askedAt : null, ...(formerly && { formerly }) }
+  await edit(tx, row.id, 'set_sign_in', at, tx.fragment`
     sign_in = ${JSON.stringify(signIn)}::text::jsonb, sign_in_at = case when ${isSame} then sign_in_at end, secrets_encrypted = ${await sealSecrets(env, tx, row.id, keyOf(row), { ...secrets, signIn: secret })}, refused = '[]', refused_settings = null, told_problem_at = null`, true)
-  await record(env, tx, actor, 'studio.hosted.sign_in_changed', row.id, { host: new URL(issuer).host })
+  await record(env, tx, actor, 'studio.hosted.sign_in_changed', row.id, { host: new URL(issuer).host, ...(asksForPeople(row, issuer) && { people }) })
   await hurry(env, tx, row.id)
 }
 

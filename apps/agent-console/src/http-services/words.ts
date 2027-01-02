@@ -96,6 +96,7 @@ const FIELDS: Readonly<Record<string, Words>> = {
   made_up: words('connect.field.made_up', 'connect.field.made_up.hint'),
   protocol: words('connect.field.protocol', 'connect.field.protocol.hint'),
   pass_on: words('connect.field.pass_on', 'connect.field.pass_on.hint'),
+  number_header: words('connect.field.number_header', 'connect.field.number_header.hint'),
   allow: words('connect.field.allow', 'connect.field.allow.hint'),
   'allow.tools': words('connect.field.allow.tools', 'connect.field.allow.tools.hint'),
   'allow.texts': words('connect.field.allow.texts', 'connect.field.allow.texts.hint'),

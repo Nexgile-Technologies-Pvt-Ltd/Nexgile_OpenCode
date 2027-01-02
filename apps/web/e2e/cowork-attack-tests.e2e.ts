@@ -18,6 +18,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { connectRepositories } from './support/code-findings.ts'
 import { savedAt } from './support/downloads.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { englishLeft, said, setLanguages } from './support/languages.ts'
@@ -27,6 +28,9 @@ import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
 import { shareModel } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('attack-tests') })
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -98,7 +102,9 @@ const findingsOf = async (page: Page, org: TestOrg) =>
   (await platformClient(page.request).call('security.findings.list', { params: { orgId: org.id }, query: { state: 'all' } })).items.map(({ title, state }) => `${state}: ${title}`).sort()
 const shown = MOVES.flatMap((move) => move.shows ?? [])
 
-test('the whole way: prove a target, agree, stop a run in the middle, run to the end, read the report, repair one weakness and try it again', async ({ page, org, scriptedModel }) => {
+test('the whole way: prove a target, agree, stop a run in the middle, run to the end, read the report, repair one weakness and try it again', async ({ page, org, scriptedModel, consoleGuard }) => {
+  // a name and an account with an ending that is not allowed here
+  consoleGuard.allow(/status of 400/)
   test.setTimeout(180_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   const shop = madeUpShop()
@@ -120,8 +126,9 @@ test('the whole way: prove a target, agree, stop a run in the middle, run to the
   await test.step('a target, and the token that proves it', async () => {
     await page.locator('[data-add-target]').click()
     await dialog(page).locator('[data-address]').fill('shop.example.com')
-    await expect(dialog(page)).toContainText(words('addr.wrong'))
-    await expect(dialog(page).locator('[data-add]')).toBeDisabled()
+    // which endings are allowed is the installation's: the answer says them
+    await dialog(page).locator('[data-add]').click()
+    await expect(dialog(page).locator('[data-refused]')).toContainText(words('addr.wrong'))
     await dialog(page).locator('[data-address]').fill(shop.host)
     await expectNoSeriousViolations(page)
     await dialog(page).locator('[data-add]').click()
@@ -147,9 +154,6 @@ test('the whole way: prove a target, agree, stop a run in the middle, run to the
   await test.step('the agreement', async () => {
     await target(page).locator('[data-agreement]').last().click()
     await expect(dialog(page).locator('[data-save]')).toBeDisabled()
-    await dialog(page).locator('[data-accounts]').fill('somebody@example.com')
-    await expect(dialog(page).locator('[data-problem]')).toHaveText(words('agreement.accountWrong'))
-    await dialog(page).locator('[data-accounts]').fill('tester@shop.test')
     await dialog(page).locator('[data-rate]').fill('20')
     const { fromHour, toHour } = allDay()
     await dialog(page).locator('[data-zone]').fill('UTC')
@@ -157,10 +161,14 @@ test('the whole way: prove a target, agree, stop a run in the middle, run to the
     await dialog(page).locator('[data-to]').fill(String(toHour))
     await dialog(page).locator('[data-contact]').fill('The people of the shop, room 3')
     await expectNoSeriousViolations(page)
+    await dialog(page).locator('[data-accounts]').fill('somebody@example.com')
+    await dialog(page).locator('[data-save]').click()
+    await expect(dialog(page).locator('[data-refused]')).toContainText(words('agreement.accountWrong'))
+    await dialog(page).locator('[data-accounts]').fill('tester@shop.test')
     await shot(page, 'attack-3-agreement')
     await dialog(page).locator('[data-save]').click()
     await expect(dialog(page)).toHaveCount(0)
-    await expect(target(page).locator('[data-agreed-by]')).toContainText('Olivia Owner')
+    await expect(target(page).locator('[data-agreed-by]')).toContainText(org.owner.email.split('@')[0]!)
     await expect(target(page).locator('[data-agreement-summary]')).toContainText('tester@shop.test')
   })
 
@@ -297,7 +305,7 @@ test('an Admin runs it, an Editor stops it, a Viewer reads it, and nobody of ano
     await signInAs(page, org.owner.email, pathOf(org), { fresh: true })
     await platformClient(page.request).call('attackTests.agreement.accept', { params: { orgId: org.id, targetId }, body: agreementOf(shop) })
     await signInAs(page, 'admin@acme.test', pathOf(org))
-    await expect(target(page).locator('[data-agreed-by]')).toContainText('Olivia Owner')
+    await expect(target(page).locator('[data-agreed-by]')).toContainText(org.owner.email.split('@')[0]!)
     await startRun(page)
     await expect(run(page).locator('[data-findings="2"]')).toBeVisible({ timeout: 30_000 })
     runId = (await run(page).getAttribute('data-run'))!

@@ -45,6 +45,11 @@ export function evidenceOf(texts: readonly string[]): Evidence {
 export function saysDays(texts: readonly string[]): boolean {
   return texts.some((text) => (text.toLowerCase().match(/\d+(?:[.,]\d+)*|[\p{L}\p{M}]+/gu) ?? []).some((word, at, words) => DAYS.some(([name]) => name.test(word)) || (/^(?:days?|tage?n?)$/.test(word) && at > 0 && (/^\d/.test(words[at - 1]!) || COUNT_WORDS[words[at - 1]!] !== undefined))))
 }
+/** "The day on which we count is the first of these 90 days": that day is one of the 90, whatever "at most 90 days old" says before it. */
+export function countsFirstDay(texts: readonly string[], days: number): boolean {
+  const first = new RegExp(`(?<!\\p{L})(?:first|erste[nmrs]?|premier|primero?|primeiro|primo|eerste)(?!\\p{L})[^.;\\d]{0,30}${days}(?![\\d.,]*\\d)`, 'iu')
+  return texts.some((text) => first.test(text))
+}
 /** A currency is named there, whichever it is. */
 export function saysCurrency(texts: readonly string[]): boolean { const said = evidenceOf(texts); return Object.keys(CURRENCY_WORDS).some((code) => said.hasCurrency(code)) }
 const RATE = /(?<!\p{L})(?:rates?|\p{L}*kurs(?:e|es)?|\p{L}*koers|taux|cambio|tasso)(?!\p{L})/iu

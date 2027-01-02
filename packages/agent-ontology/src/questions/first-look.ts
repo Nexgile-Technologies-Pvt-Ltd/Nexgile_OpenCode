@@ -113,6 +113,11 @@ function sameText(rows: DocumentRows, path: string, text: string): Look[] | null
 
 /** What is beyond the last day there is counts as this day, and what is before the first one as that one, so there the range is open. */
 function dayLook(field: DocumentField, path: string, op: string, day: string): Range | null {
+  if (field.isInDigits) {
+    const digits = new Beside('about', day.replaceAll('-', ''))
+    const ends = op === '==' ? { $gte: digits, $lte: digits } : op === '>=' ? { $gte: digits } : op === '>' ? { $gt: digits } : op === '<' ? { $lt: digits } : { $lte: digits }
+    return { path, ends, types: ['string', 'timestamp', 'date'] }
+  }
   const begin = (one: string): Beside => beginAt(one, field.sort === 'day' ? field.clocks.from : field.clocks.to)
   const from = day !== FAR.first && { $gte: begin(day) }
   const until = day !== FAR.last && { $lt: begin(dayAfter(day)) }

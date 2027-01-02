@@ -11,6 +11,7 @@ import { Untold, type Why } from '../from-models/why.ts'
 import { fieldForColumn } from '../from-sql/objects.ts'
 import type { EntryContent } from '../entry/entry.ts'
 import type { FoundNumber } from './numbers.ts'
+import { isLineOf } from './own-thing.ts'
 
 export interface MapAt {
   map: MapForNumbers
@@ -18,6 +19,8 @@ export interface MapAt {
   objectOf(table: string): string | null
   /** The currency into which a table of rates changes, when the query says it. */
   into: string | null
+  /** A thing of which nobody has spoken yet, for a number that no thing of the map can hold. Null: this table can be none. */
+  ownThing?(object: BusinessObject): MapThing | null
 }
 
 /** The part of a number that a query can say. Its name and its words come from somebody else. */
@@ -32,6 +35,8 @@ export interface InMap {
    * taken. Whether both are the same, only a try says.
    */
   instead: { from: string; to: string } | null
+  /** The one of `ownThing` over which it goes. */
+  thing?: MapThing
 }
 export type Told = InMap | { ok: false; why: Why }
 
@@ -43,7 +48,7 @@ export function intoMap(found: FoundNumber, at: MapAt): Told {
   try { return said(found, at) } catch (error) { if (error instanceof Untold) return { ok: false, why: error.why }; throw error }
 }
 
-function said(given: FoundNumber, { map, objectOf, into }: MapAt): InMap {
+function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InMap {
   const { found, instead } = withAmountOfHead(given, map, objectOf)
   const objects = new Map<string, BusinessObject>()
   const objectAt = (table: string): BusinessObject => {
@@ -102,15 +107,14 @@ function said(given: FoundNumber, { map, objectOf, into }: MapAt): InMap {
   }
   // the thing of the table whose day counts comes first
   const withChanges: MapForNumbers = { ...map, objects: { ...map.objects, ...Object.fromEntries(objects) } }
-  const reach = new Reach(withChanges)
   const ids = [...new Set(found.tables.map((table) => objectAt(table).id))]
   const things = Object.values(map.things).flatMap((thing) => { const at = ids.findIndex((id) => thing.in[leadingPart(thing)]!.object === id); return at < 0 ? [] : [{ thing, at }] }).toSorted((left, right) => left.at - right.at).map(({ thing }) => thing)
   const main = countedIn(found.formula)
   let problem: string | null = null
-  for (const thing of things) {
+  const over = (thing: MapThing, now: MapForNumbers, reach: Reach): SaidNumber | null => {
     // count() over a thing counts the things, and nothing else
-    if (main !== null && objectAt(main).id !== thing.in[leadingPart(thing)]!.object) continue
-    const nameOf = (name: ColumnName): string => { const { object, name: field } = fieldAt(name); return nameOver(withChanges, thing, object.id, field) }
+    if (main !== null && objectAt(main).id !== thing.in[leadingPart(thing)]!.object) return null
+    const nameOf = (name: ColumnName): string => { const { object, name: field } = fieldAt(name); return nameOver(now, thing, object.id, field) }
     // the text of a formula calls a field of another table by both names
     const inText = (expr: Expr): string => write(expr, nameOf)
     const number: SaidNumber = {
@@ -118,11 +122,25 @@ function said(given: FoundNumber, { map, objectOf, into }: MapAt): InMap {
       ...(found.rates ? { rates: { object: objectAt(found.rates.table).id, ...(found.day && same(found.day.column, found.rates.day) ? {} : { day: nameOf(found.rates.day) }) } } : {}),
       ...(found.day ? { day: nameOf(found.day.column) } : {}),
     }
-    const checked = checkAcross(PROBE, { ...withChanges, numbers: { ...map.numbers, [PROBE]: { id: PROBE, title: 'A number', state: 'draft', ...number } as unknown as PackageNumber } }, reach)
-    if (checked.number !== null) return { ok: true, said: number, objects: [...objects.values()], instead }
+    const checked = checkAcross(PROBE, { ...now, numbers: { ...map.numbers, [PROBE]: { id: PROBE, title: 'A number', state: 'draft', ...number } as unknown as PackageNumber } }, reach)
+    if (checked.number !== null) return number
     problem ??= checked.problems.find(({ severity }) => severity === 'error')?.message ?? null
+    return null
   }
-  if (problem !== null) throw new Untold('does_not_fit', problem)
+  const reach = new Reach(withChanges)
+  for (const thing of things) { const number = over(thing, withChanges, reach); if (number) return { ok: true, said: number, objects: [...objects.values()], instead } }
+  const problemBefore = problem
+  // the table whose amounts are added up or whose rows are counted comes first: what stands beside it says more about it. Only the lines of an invoice come after the invoice
+  const added = main === null ? [...columnsOf(found.formula).map(({ table }) => table), ...(found.day ? [found.day.column.table] : []), ...found.tables] : [main]
+  const isLine = (id: string): boolean => isLineOf(withChanges.objects[id]!, ids, map)
+  for (const id of ownThing ? [...new Set(added.map((table) => objectAt(table).id))].toSorted((one, other) => Number(isLine(one)) - Number(isLine(other))) : []) {
+    const thing = ownThing!(withChanges.objects[id]!)
+    if (!thing) continue
+    const now = { ...withChanges, things: { ...map.things, [thing.id]: thing } }
+    const number = over(thing, now, new Reach(now))
+    if (number) return { ok: true, said: number, objects: [...objects.values()], instead, thing }
+  }
+  if (problemBefore !== null) throw new Untold('does_not_fit', problemBefore)
   throw new Untold('no_thing', found.tables.join(', '))
 }
 

@@ -1,13 +1,13 @@
 /** What the ledger knows beyond the contract (`../contracts/ledger.ts`): when to look, what was seen, what does not fit. */
-import type { Attempt, Json, JsonObject } from '../contracts/index.ts'
+import type { Attempt, DoneThere, Json, JsonObject } from '../contracts/index.ts'
 import type { SettledBy } from '../store/index.ts'
 
 /** What somebody saw of the business system. */
 export type Evidence =
-  /** `times` above 1: the system did it more than once. `notes`: what the reader has to know about the output (`ActionResult`). */
-  | { saw: 'happened'; output: Json; times?: number; notes?: string[] }
+  /** `times` above 1: the system did it more than once. `notes`: what the reader has to know about the output (`ActionResult`). `things`: what it has worked on there. */
+  | { saw: 'happened'; output: Json; times?: number; notes?: string[]; things?: readonly DoneThere[] }
   /** The answer to a call, also one that came late: the system says that it did it, and a look has to show it. */
-  | { saw: 'said_done'; output: Json; notes?: string[] }
+  | { saw: 'said_done'; output: Json; notes?: string[]; things?: readonly DoneThere[] }
   /**
    * `details`: what the caller wants to know about it later. It is kept with the attempt. `ofAttempt`: it holds for every call of the attempt, also when a look has found this answer.
    * `notArrived`: this call never came to the system, so it says nothing about the one before it, and the next one may arrive. `goesOn`: nothing is on its way, and the same call goes on

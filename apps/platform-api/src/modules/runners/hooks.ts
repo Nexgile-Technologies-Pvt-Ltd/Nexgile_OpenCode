@@ -21,7 +21,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { registerRepositoriesRemovedHook } from '../git/hooks.ts'
 import { auditActorOf, registerOnMemberRemoved, registerOnOrgDeleted } from '../orgs/hooks.ts'
 import { closedPlacesOf } from '../repository-rights/places.ts'
-import { accessOfUser, deleteAccess, notifyAccess, isOwnersRole } from './access.ts'
+import { accessOfUser, deleteAccessOf, notifyAccesses, isOwnersRole } from './access.ts'
 import type { RunnerServices } from './index.ts'
 import { RECONCILE_JOB } from './reconciler.ts'
 import { getWorkspace, lockWorkspace, setDesiredState, type WorkspaceRow } from './store.ts'
@@ -112,17 +112,11 @@ export function registerRunnerHooks(deps: RunnerHookDeps): () => void {
     await tx.named('runners.member_machines')`delete from own_machine_people where org_id = ${tx.orgId} and user_id = ${event.userId}`
     await tx.named('runners.member_machine_pools')`delete from own_machine_pool_people where org_id = ${tx.orgId} and user_id = ${event.userId}`
     const access = await accessOfUser(tx, event.userId)
-    for (const row of access) {
-      await deleteAccess(tx, row.workspaceId, event.userId)
-      await notifyAccess(tx, row.workspaceId, event.userId, null)
-      if (!isOwnersRole(row.role)) {
-        await event.audit.record({ ...base(row.workspaceId), action: 'workspace.access_revoked', details: { user_id: event.userId, role: row.role, reason: 'left_organization' } }, tx)
-      }
-    }
-    // CTL-5: those that are closed for them now; their rows go with the membership
-    for (const row of await closedPlacesOf(tx, event.userId)) {
-      if (!isOwnersRole(row.role)) await event.audit.record({ ...base(row.workspaceId), action: 'workspace.access_revoked', details: { user_id: event.userId, role: row.role, reason: 'left_organization' } }, tx)
-    }
+    await deleteAccessOf(tx, event.userId)
+    await notifyAccesses(tx, access.map((row) => ({ workspaceId: row.workspaceId, userId: event.userId, role: null })))
+    // CTL-5: and those that are closed for them now; their rows go with the membership
+    const lost = [...access, ...(await closedPlacesOf(tx, event.userId))].flatMap(({ workspaceId, role }) => (isOwnersRole(role) ? [] : [{ workspaceId, role }]))
+    await event.audit.recordAll(lost.map(({ workspaceId, role }) => ({ ...base(workspaceId), action: 'workspace.access_revoked', details: { user_id: event.userId, role, reason: 'left_organization' } })), tx)
     const owned = workspaces.filter((ws) => ws.ownerUserId === event.userId && ws.desiredState !== 'deleted' && ws.state !== 'deleted')
     let stopped = 0
     for (const ws of owned) {

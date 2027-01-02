@@ -123,6 +123,8 @@ export const CompanyMapGraph = z.strictObject({
   may: z.strictObject({ write: z.boolean(), approve: z.boolean() }),
   /** The entries are without `fields`, `place`, `papers` and `also`, because there are many. `parts` has these. */
   short: z.literal(true).optional(),
+  /** Entries that the caller sees and that do not stand in the picture, such as a match of two lists: how many, and how many of them wait for a decision. Left out when there are none. */
+  beside: z.strictObject({ entries: z.number().int().min(1), waiting: z.number().int().min(0) }).optional(),
 })
 export type CompanyMapGraph = z.infer<typeof CompanyMapGraph>
 

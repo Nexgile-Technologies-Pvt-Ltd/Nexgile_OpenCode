@@ -121,7 +121,7 @@ function Over({ id, isNarrow, onClose, children }: { id: string; isNarrow: boole
       aria-labelledby={id}
       data-sheet-over=""
       onClose={onClose}
-      className={`overflow-hidden border border-subtle bg-paper p-0 text-foreground shadow-elev-3 print:static print:h-auto print:max-h-none print:border-0 print:shadow-none ${isNarrow ? 'mt-auto mb-0 h-[calc(100dvh-3rem)] w-full max-w-none rounded-t-xl' : 'm-auto h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-6xl rounded-xl'}`}
+      className={`overflow-hidden border border-subtle bg-paper p-0 text-foreground shadow-elev-3 print:static print:h-auto print:max-h-none print:border-0 print:shadow-none ${isNarrow ? 'mt-auto mb-0 h-[calc(var(--seen,100dvh)-3rem)] w-full max-w-none rounded-t-xl' : 'm-auto h-[calc(var(--seen,100dvh)-2rem)] w-[calc(100%-2rem)] max-w-6xl rounded-xl'}`}
     >
       <div className="flex h-full min-h-0 flex-col print:h-auto">{children(() => dialog.current?.close())}</div>
     </dialog>

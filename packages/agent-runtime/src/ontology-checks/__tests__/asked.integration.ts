@@ -4,7 +4,10 @@ import { SQL } from 'bun'
 import { askedTests } from './asked-tests.ts'
 import { byNumberTests } from './by-number-tests.ts'
 import { farDaysTests } from './far-days-tests.ts'
+import { hiddenTests } from './hidden-tests.ts'
+import { hiddenOnPostgres } from './hiding-places.ts'
 import type { MeaningsServer } from './meanings-tests.ts'
+import { noNumberTests } from './no-number-tests.ts'
 
 const place = async (): Promise<MeaningsServer> => {
   const database = await createTestDatabase({ migrate: false, report: false })
@@ -15,3 +18,5 @@ const place = async (): Promise<MeaningsServer> => {
 askedTests('postgresql', place, { orders: 1_200, madeUp: 500 })
 byNumberTests('postgresql', place)
 farDaysTests('postgresql', place)
+noNumberTests('postgresql', place)
+hiddenTests('postgresql', hiddenOnPostgres, { hasMasks: false })

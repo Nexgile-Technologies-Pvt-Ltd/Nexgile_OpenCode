@@ -25,12 +25,13 @@ import {
   type SuggestionSource,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
-import { likeWords, numberSought } from '../../text-search/like-words.ts'
+import { numberSought } from '../../text-search/like-words.ts'
 import { approvalProgress, stepsOfPhase, turnToApprove, type ApprovalProgress, type ApprovalStepRule, type ApprovalTurn, type GivenApproval } from '@nexgile/spec-model/approval-steps'
 import { policyOf } from '../approval-policy.ts'
 import { approverOf, type Acting } from '../approver-rules.ts'
 import { deciderName } from '../decider-names.ts'
 import { pointDocuments } from '../open-points/store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const L = CHANGE_REQUEST_LIMITS
 
@@ -287,7 +288,7 @@ export async function requestJson(tx: OrgTx, r: ChangeRequestRow, verdicts: read
 /** The requests with all the words of `q` in what they say, or the one with this key or number. */
 function wordsCondition(tx: OrgTx, q: string | undefined) {
   if (!q) return tx.fragment`true`
-  return tx.fragment`(concat_ws(' ', r.title, r.asked_by, r.why, r.what) ilike all(${likeWords(q)}::text[]) or r.number = ${numberSought(q, 'CR')}::int)`
+  return tx.fragment`(${holdsWords(tx, tx.fragment`concat_ws(' ', r.title, r.asked_by, r.why, r.what)`, q)} or r.number = ${numberSought(q, 'CR')}::int)`
 }
 
 export async function listRequests(tx: OrgTx, projectId: string, query: { state: ChangeRequestState | 'all'; q?: string | undefined; limit: number; cursor?: string | undefined }): Promise<{ rows: ChangeRequestRow[]; nextCursor: string | null; counts: ChangeRequestList['counts'] }> {
@@ -342,6 +343,11 @@ export async function urgentFixesBeside(tx: OrgTx, projectId: string, limit: num
     select id, body as text, state, recorded_at as "recordedAt", to_char(due_on, 'YYYY-MM-DD') as "dueOn" from urgent_fixes
     where org_id = ${tx.orgId} and project_id = ${projectId} and (not ${openOnly} or state = 'open') order by urgent_fixes.recorded_at desc, id desc limit ${limit}`
   return rows.map((r) => ({ ...r, recordedAt: iso(r.recordedAt)! }))
+}
+
+export async function countUrgentFixes(tx: OrgTx, projectId: string): Promise<number> {
+  const [row] = await tx.named('specs.change_requests.urgent_fixes_count')<{ fixes: number }>`select count(*)::int as fixes from urgent_fixes where org_id = ${tx.orgId} and project_id = ${projectId}`
+  return row!.fixes
 }
 
 // ---- settings and frozen versions ----

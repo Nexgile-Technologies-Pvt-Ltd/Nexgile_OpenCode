@@ -40,6 +40,8 @@ interface Job extends AskedQuestion {
   tables: Translated['tables']
   error: { reason: string; message: string; code: number } | null
   billed: number
+  /** Tables with rules for rows, and columns with a mask, that this question has read. */
+  hides?: { rows: boolean; values: boolean }
   work: Work | null
   isOver: Promise<void>
   end: () => void
@@ -262,7 +264,7 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
   const jobOf = (job: Job): object => ({
     kind: 'bigquery#job', id: `${project}:${location}.${job.id}`, jobReference: { projectId: project, jobId: job.id, location }, user_email: job.user, configuration: job.config,
     status: { state: isOver(job) ? 'DONE' : job.state === 'waiting' ? 'PENDING' : 'RUNNING', ...(job.error && { errorResult: { reason: job.error.reason, message: job.error.message }, errors: [{ reason: job.error.reason, message: job.error.message }] }) },
-    statistics: { creationTime: String(job.beganAt), startTime: String(job.beganAt), ...(job.endedAt && { endTime: String(job.endedAt) }), totalBytesProcessed: String(job.readBytes), query: { statementType: job.statement, totalBytesProcessed: String(job.readBytes), totalBytesBilled: String(job.billed), cacheHit: false, schema: { fields: job.schema }, referencedTables: job.tables.filter(({ schema }) => schema !== 'wh_bigquery').map(({ schema, name }) => ({ projectId: project, datasetId: schema, tableId: name })) } },
+    statistics: { creationTime: String(job.beganAt), startTime: String(job.beganAt), ...(job.endedAt && { endTime: String(job.endedAt) }), totalBytesProcessed: String(job.readBytes), ...(job.hides?.rows && { rowLevelSecurityStatistics: { rowLevelSecurityApplied: true } }), ...(job.hides?.values && { dataMaskingStatistics: { dataMaskingApplied: true } }), query: { statementType: job.statement, totalBytesProcessed: String(job.readBytes), totalBytesBilled: String(job.billed), cacheHit: false, schema: { fields: job.schema }, referencedTables: job.tables.filter(({ schema }) => schema !== 'wh_bigquery').map(({ schema, name }) => ({ projectId: project, datasetId: schema, tableId: name })) } },
   })
 
   const TYPES: Record<string, string> = { select: 'SELECT', with: 'SELECT', '(': 'SELECT', insert: 'INSERT', update: 'UPDATE', delete: 'DELETE', create: 'CREATE_TABLE', drop: 'DROP_TABLE', alter: 'ALTER_TABLE' }
@@ -289,6 +291,14 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
     let sum = 0
     for (const { schema, name } of tables) sum += sizes.get(`${schema}.${name}`)?.[which] ?? (schema.endsWith('.INFORMATION_SCHEMA') ? 0 : ((await store.tableOf(schema, name))?.bytes ?? 0))
     return sum
+  }
+
+  /** The masks of columns, by data set, table and column. Nothing is masked here: what stands in an answer then is a question for a real one. */
+  const masks = new Map<string, string>()
+  async function hiddenIn({ tables, text }: Translated): Promise<NonNullable<Job['hides']>> {
+    const ruled = await store.query('select schemaname::text as schema, tablename::text as name from pg_policies')
+    const has = (schema: unknown, name: unknown) => tables.some((table) => table.schema === schema && table.name === name)
+    return { rows: ruled.some(({ schema, name }) => has(schema, name)), values: [...masks.keys()].some((key) => { const [schema, name, column] = key.split('.'); return has(schema, name) && text.includes(`"${column}"`) }) }
   }
 
   async function insert(call: Call): Promise<Reply> {
@@ -352,6 +362,7 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
     // it is made on paper only, and nobody finds it again
     if (config.dryRun === true) return { status: 200, body: { ...jobOf({ ...job, state: 'done' }), jobReference: { projectId: project, location } } }
     if (jobs.has(id)) throw refusal(409, 'duplicate', `Already Exists: Job ${project}:${location}.${id}`)
+    job.hides = await hiddenIn(translated)
     jobs.set(id, job)
     void work(job, translated, contextOf(email), query.maximumBytesBilled === undefined ? Infinity : Number(query.maximumBytesBilled), config.jobTimeoutMs === undefined ? null : Number(config.jobTimeoutMs), await sizeOf(translated.tables, 'read'))
     return { status: 200, body: jobOf(job) }
@@ -431,7 +442,7 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
     const others = Map.groupBy(keys.filter(({ type }) => type === 'f'), ({ name }) => name)
     return { status: 200, body: {
       kind: 'bigquery#table', id: `${project}:${dataset}.${table}`, tableReference: { projectId: project, datasetId: dataset, tableId: table }, type: kind, location, numBytes: String(columns[0]?.bytes ?? 0), ...(count!.n !== undefined && { numRows: count!.n }), ...(columns[0]?.about ? { description: columns[0].about } : {}),
-      schema: { fields: columns.map(({ name, said, needed, note }) => ({ ...fieldOf(String(name), String(said), needed ? 'REQUIRED' : 'NULLABLE'), ...(note ? { description: note } : {}) })) },
+      schema: { fields: columns.map(({ name, said, needed, note }) => ({ ...fieldOf(String(name), String(said), needed ? 'REQUIRED' : 'NULLABLE'), ...(note ? { description: note } : {}), ...(masks.has(`${dataset}.${table}.${String(name)}`) && { dataPolicies: [{ name: masks.get(`${dataset}.${table}.${String(name)}`) }] }) })) },
       // https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/tables#ViewDefinition
       ...(made && { view: { query: String(made.text).replace(/^\s*create\s+view\s+\S+\s+as\s+/i, ''), useLegacySql: false } }),
       ...(keys.length > 0 && { tableConstraints: {
@@ -568,6 +579,15 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
     }
     found = new RegExp(`^alter table ${PATH} alter column (\\w+|\`[^\`]+\`) set options \\(description = '([^']*)'\\)$`, 'i').exec(line)
     if (found) return await store.query(`comment on column ${targetOf(found[1]!)}.${quotedName(found[2]!.replaceAll('`', '').toLowerCase())} is ${textLiteral(found[3]!)}`)
+    // https://docs.cloud.google.com/bigquery/docs/managing-row-level-security and …/docs/column-data-masking#data-policies-on-column
+    found = new RegExp(`^create row access policy (\\w+) on ${PATH} grant to \\("allAuthenticatedUsers"\\) filter using \\((.+)\\)$`, 'i').exec(line)
+    if (found) return await store.query(`alter table ${targetOf(found[2]!)} enable row level security; create policy ${quotedName(found[1]!)} on ${targetOf(found[2]!)} using (${found[3]!})`)
+    found = new RegExp(`^alter table ${PATH} alter column (\\w+) set options \\(data_policies = \\["\\{'name':'([^']+)'\\}"\\]\\)$`, 'i').exec(line)
+    if (found) {
+      const { schema, name } = placeOf(found[1]!)
+      masks.set(`${schema}.${name}.${found[2]!.toLowerCase()}`, found[3]!)
+      return []
+    }
     const given = new Map(Object.entries(values).map(([name, value]) => [name, { type: null, value: value === null ? null : String(value) }]))
     const translated = translate(line, sqlFor(null), given)
     const { fields, rows } = await store.begin(translated, contextOf(null)).answer

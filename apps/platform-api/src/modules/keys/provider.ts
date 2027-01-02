@@ -65,7 +65,7 @@ export interface CustomersKeys {
   /** The customer's key for a new data key of the transaction's organisation; null: with the platform's own only. */
   forNew(tx: OrgTx): Promise<string | null>
   wrap(tx: OrgTx, keyId: string, dek: Uint8Array, aad: string): Promise<Uint8Array>
-  /** With the organisation's id alone it works for a key that is in memory. */
+  /** With the organisation's id alone it works for a key that is in memory, and waits until the key service has answered. In a transaction it waits for a moment only. */
   unwrap(tx: OrgTx | string, keyId: string, packed: Uint8Array, aad: string): Promise<Uint8Array>
   forget(orgId: string): void
   forgetAll(): void

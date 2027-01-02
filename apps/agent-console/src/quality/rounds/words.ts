@@ -2,7 +2,7 @@
 import type { Answer } from '../../api/client.ts'
 import type { Texts } from '../../i18n/index.ts'
 import { tagOf } from '../../runs/lengths.ts'
-import { HIGHEST, LOWEST, scoreIn } from '../words.ts'
+import { HIGHEST, LOWEST, scoreIn } from '../results.ts'
 
 export type Look = Answer<'quality_rounds.look'>
 export type JudgeToChoose = Look['judges'][number]

@@ -146,7 +146,7 @@ function jsonOf(cell: Cell, field: BigQueryField): string {
 
 interface ErrorBody { error?: { code?: number; message?: string; errors?: Array<{ reason?: string; message?: string }> } }
 interface Job {
-  statistics?: { totalBytesProcessed?: string; query?: { statementType?: string; totalBytesProcessedAccuracy?: string; schema?: { fields?: BigQueryField[] }; referencedTables?: TableReference[] } }
+  statistics?: { totalBytesProcessed?: string; rowLevelSecurityStatistics?: { rowLevelSecurityApplied?: boolean }; dataMaskingStatistics?: { dataMaskingApplied?: boolean }; query?: { statementType?: string; totalBytesProcessedAccuracy?: string; schema?: { fields?: BigQueryField[] }; referencedTables?: TableReference[] } }
 }
 interface Page {
   jobComplete?: boolean
@@ -356,13 +356,27 @@ export class BigQuery implements Warehouse {
       }, signal, true)
       // it is there already: the answer to the call that brought it was lost
       if (said.status !== 200 && reasonOf(said) !== 'duplicate') throw failureOf(said)
-      return await this.taken(jobId, limit, into, signal)
+      const answer = await this.taken(jobId, limit, into, signal)
+      return mostBilled === null ? answer : { ...answer, hides: await this.hidden(jobId, signal) }
     } catch (error) {
       // one that has ended is over
       if (!(error instanceof SaidNo)) endLater((late) => this.end(jobId, late))
       signal.throwIfAborted()
       if (error instanceof LostAnswer) throw new SqlFailure('not_known', 'connection_lost', `The connection to ${TITLE} ended before the answer came.`)
       throw afterSending(error)
+    }
+  }
+
+  /** Whether rules for rows or masks had a part in an answer. The answer itself does not say so, and its job does, once it has ended. Undefined: nobody knows. The answer is there, and stays good. */
+  private async hidden(jobId: string, signal: AbortSignal): Promise<Answer['hides']> {
+    try {
+      const said = await this.caller.call({ method: 'GET', path: `${this.path}/jobs/${jobId}`, query: { location: this.settings.location, fields: 'statistics(rowLevelSecurityStatistics,dataMaskingStatistics)' } }, signal, true)
+      if (said.status !== 200) return undefined
+      const { rowLevelSecurityStatistics: rows, dataMaskingStatistics: values } = (said.body as Job).statistics ?? {}
+      return { rows: rows?.rowLevelSecurityApplied === true, values: values?.dataMaskingApplied === true }
+    } catch (error) {
+      if (signal.aborted) throw error
+      return undefined
     }
   }
 

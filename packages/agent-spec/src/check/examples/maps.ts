@@ -32,6 +32,10 @@ valid: { from: 2027-01-01, until: null }
 `),
   swap('connections.yaml', '  freight:\n', '  contracts:\n    kind: knowledge\n    title: Our contracts\n    base: contracts\n    access: person\n  freight:\n'),
 ]
+/** A thing that lies in one source alone, and a number over it. */
+const ENTRY = 'state: approved\nsource: { kind: person, ref: The head of sales }\nowner: role:sales-head\nvalid: { from: 2027-01-01, until: null }\n'
+const BILL = `id: bill\ntitle: Bill\nin: { erp: { object: invoice, key: invoice_no } }\n${ENTRY}`
+const BILLS = `id: bills\ntitle: Number of bills\nthing: bill\nformula: count()\nknown: { is: "12" }\n${ENTRY}`
 const of = (code: string, name: string, at: Example['at'], ...changes: Example['changes']): Example => ({ code, name, base: 'one-customer', at, changes })
 
 /** The same in the package with a match (#2511). */
@@ -77,6 +81,7 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('LEADING_PART_NOT_ASKED', 'a-thing-without-the-source-that-leads', { file: ASK, path: 'call.things[0]' }, swap(ASK, 'connection: crm', 'connection: erp'), swap(ASK, 'across: [erp, support]', 'across: [support]')),
   of('SOURCE_NOT_NEEDED', 'a-source-in-which-nothing-is-asked', { file: ASK, path: 'call.across[2]' }, swap(ASK, 'across: [erp, support]', 'across: [erp, support, freight]')),
   of('SOURCE_NOT_LINKED', 'two-sources-with-nothing-between-them', { file: ASK, path: 'call.across[2]' }, swap(ASK, 'question: [invoice]', 'question: [invoice, depot]'), swap(ASK, 'across: [erp, support]', 'across: [erp, support, freight]')),
+  of('NUMBER_NOT_ASKED', 'a-number-over-a-thing-that-no-read-names', { file: 'ontology/numbers/bills.yaml', path: 'thing' }, write('ontology/numbers/bills.yaml', BILLS), write('ontology/things/bill.yaml', BILL), swap('ontology/objects/invoice.yaml', 'column: INVNO, agents_may: [show]', 'column: INVNO, agents_may: [show, join]')),
   of('THING_NOT_IN_DOCUMENTS', 'a-document-about-a-line-of-an-order', { file: CONTRACTS, path: 'call.things[0]' }, ...searchOf('order-line', 'erp')),
   // more of them
   of('LEADING_PART_NOT_ASKED', 'a-search-without-the-source-of-the-customer', { file: CONTRACTS, path: 'call.things[0]' }, ...searchOf('customer', 'erp')),

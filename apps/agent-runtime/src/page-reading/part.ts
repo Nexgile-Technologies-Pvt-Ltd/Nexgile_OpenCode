@@ -2,6 +2,7 @@
 import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
 import { LaterPages, type PagePieces } from '@nexgile/agent-runtime/recognition'
 import type { Store } from '@nexgile/agent-runtime/store'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import type { FileDesk } from '../files-part.ts'
 import { errorWords, type Log } from '../log.ts'
 import { lookingPart, type Part } from '../parts.ts'
@@ -27,7 +28,7 @@ export interface PageReadingBase {
 /** A person has asked for pages of this file, and does not wait for those of all other files. */
 export type RingPages = (areaId: string, fileId: string) => void
 
-export function createPageReading({ settings, store, readers, pieces, files, stops, log }: PageReadingBase, { everyMs = EVERY_MS, waitsEveryMs = WAITS_EVERY_MS }: { everyMs?: number; waitsEveryMs?: number } = {}): { part: Part; ring: RingPages } {
+export function createPageReading({ settings, store, readers, pieces, files, stops, clock, log }: PageReadingBase, { everyMs = EVERY_MS, waitsEveryMs = WAITS_EVERY_MS }: { everyMs?: number; waitsEveryMs?: number } = {}): { part: Part; ring: RingPages } {
   const stopped = new AbortController()
   const later = new LaterPages({
     store, pieces, opened: files.openedOf, pages: files.pages, papers: files.papers,
@@ -47,8 +48,10 @@ export function createPageReading({ settings, store, readers, pieces, files, sto
       if (!stopped.signal.aborted) log.warn('pages_wait', { area, ...errorWords(error) })
     }
   }
+  const areas = settings.areas.map(({ id }) => id)
+  const [wherePages, whereRuns] = [whereWaits({ store, clock }, 'pages.where', ['pages']), whereWaits({ store, clock }, 'page_waits.where', ['pageWaits'])]
   const look = async (): Promise<void> => {
-    for (const { id } of settings.areas) {
+    for (const id of await wherePages.among(areas)) {
       if (stopped.signal.aborted) return
       await lookIn(id)
     }
@@ -61,7 +64,7 @@ export function createPageReading({ settings, store, readers, pieces, files, sto
     while (isMore || hasAsked) {
       isMore = false
       hasAsked = false
-      for (const { id } of settings.areas) {
+      for (const id of await whereRuns.among(areas)) {
         if (stopped.signal.aborted) return
         try {
           if (!files.isOn(id)) await files.waits.letGo(id)

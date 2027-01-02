@@ -2,6 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { DIRECTORY_LISTS, DIRECTORY_STATES, OrgRole } from '@nexgile/platform-client'
 import { isId, type Condition, type DirectoryPerson, type StoredGroup, type StoredPerson } from './scim.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export interface PersonRow extends StoredPerson {
   /** Their account here, once it is known. */
@@ -328,11 +329,10 @@ export async function standings(tx: OrgTx): Promise<Record<DirectoryState, numbe
 
 /** By name, `limit + 1` rows from after `after` on. */
 export async function listStandings(tx: OrgTx, q: { state: DirectoryList | null; search: string | null; after: string | null; limit: number }): Promise<StandingRow[]> {
-  const like = q.search === null ? null : `%${q.search.replace(/[\\%_]/g, '\\$&')}%`
   const rows = await tx.named('directory.standings_page')<{ id: string; user_name: string; email: string | null; display_name: string | null; state: DirectoryList; role: OrgRole | null; active_at: Date }>`
     select id::text as id, user_name::text as user_name, email::text as email, display_name, state, role, active_at from (${q.state === 'unknown' ? unknown(tx) : standing(tx)}) s
     where (${q.state}::text is null or state = ${q.state}::text) and (${q.after}::citext is null or user_name > ${q.after}::citext)
-      and (${like}::text is null or user_name::text ilike ${like}::text or email::text ilike ${like}::text or display_name ilike ${like}::text)
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', display_name, user_name, email)`, q.search)}
     order by user_name limit ${q.limit + 1}`
   return rows.map((r) => ({ id: r.id, userName: r.user_name, email: r.email, displayName: r.display_name, state: r.state, role: r.role, since: new Date(r.active_at) }))
 }

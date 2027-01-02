@@ -64,7 +64,7 @@ function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, ru
 
 const titleOf = ({ title, amount }: ApprovalView, writer: CardWriter): string => {
   const name = written(titleOfApprovalIn(writer.language, title))
-  return amount ? `${name}: ${writer.money(amount)}` : name
+  return writer.titled(amount ? `${name}: ${writer.money(amount)}` : name)
 }
 
 /** Each field has its own row. Where that is more than fits, an entry of a list has one row for all of its fields, so that an invoice with some lines can be answered there. */
@@ -152,6 +152,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
     notes: [
       ...(now?.kind === 'changed' ? [say('changed'), ...(now.isCut ? [say('more_changed')] : [])] : now?.kind === 'cannot_tell' ? [say(`cannot_tell_${now.why ?? 'unavailable'}`)] : []),
       say(view.effect),
+      ...(view.realSystem === undefined ? [] : [say('real_system', { system: written(view.realSystem) })]),
       ...(view.takesBack ? [say('takes_back')] : []),
       ...(view.takenBack ? [say('taken_back', { who: written(view.takenBack.person ?? say('somebody')), at: writer.moment(view.takenBack.at) })] : []),
       ...(view.hasMoreChanges ? [say('more_changed')] : []),

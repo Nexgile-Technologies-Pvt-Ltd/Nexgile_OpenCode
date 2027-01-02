@@ -36,6 +36,27 @@ const run = (name: string, text: string, options: Partial<RunCheckOptions & { ne
   return runCheckScript({ script: name, network: options.network ?? false }, options.event ?? event, { folder, ...options });
 };
 
+/** As on a company's own Windows (MCH-11): a launcher is there, and no sandbox behind it. */
+async function onOwnWindows<T>(work: () => Promise<T>): Promise<T> {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  process.env.NEXGILE_OWN_SYSTEM = 'windows';
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+  try {
+    return await work();
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+    delete process.env.NEXGILE_OWN_SYSTEM;
+  }
+}
+
+it('does not run where no sandbox holds it, also when a launcher is there', async () => {
+  expect(await run('yes.sh', 'exit 0')).toMatchObject({ answer: 'yes' });
+  asked = [];
+  expect(await onOwnWindows(() => run('yes.sh', 'touch ran'))).toEqual({ answer: 'failed', problem: 'not_started' });
+  expect(asked).toEqual([]);
+  expect(existsSync(join(folder, 'ran'))).toBe(false);
+});
+
 describe('what the end of a script means (AUT-4)', () => {
   it('0 yes, 10 no, 20 not sure, and every other code a failure: one that crashed never says no', () => {
     const end = (code: number | null, over = {}) => readCheckEnd({ code, isLate: false, stdout: '', stderr: '', ...over });

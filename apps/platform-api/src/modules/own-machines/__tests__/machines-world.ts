@@ -13,12 +13,14 @@ import { Work } from '../../../../../own-machine/src/work.ts'
 import { ORG_ROLES } from '@nexgile/platform-client'
 import type { CreatedMachineKey, Machine, MachineDetails, MachineList, MachineSelf } from '@nexgile/platform-client'
 import { twoOrgs, orgsWorld, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { dbAuthorizer } from '../../../authz/authorize.ts'
 import type { PlatformConfig } from '../../../config.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { MemoryRateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { createHttpMetrics } from '../../../observability/metrics.ts'
+import { createGateway } from '../../gateway/index.ts'
 import { createRunnerServices, type RunnerServices } from '../../runners/index.ts'
 import { runnerLabels, volumeSpec, type RunnerProvider } from '../../runners/provider.ts'
 import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
@@ -154,6 +156,8 @@ export interface WorldOptions {
   runners?: Partial<PlatformConfig['runners']>
   /** The limits are those of the organisation's plan (`org_plans`), as in the product, and not the settings of the installation. */
   hasPlans?: boolean
+  /** The page of a person reaches its workspace (`pageOf` in ./page-of-a-person.ts). */
+  hasPages?: boolean
 }
 
 export async function machinesWorld(tag: string, world_: WorldOptions = {}): Promise<MachinesWorld> {
@@ -166,10 +170,11 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
   await flags.start()
   const copies: Copy[] = []
   const programs: TestProgram[] = []
+  const ending: Promise<void>[] = []
 
   const copy: MachinesWorld['copy'] = async (options = {}) => {
     const log = createCapturingLogger({ env: 'test', version: 'test' })
-    const config = { publicUrl: network.url, port: 0, internalPort: 0, runners: { ...w.config.runners, ...world_.runners }, ...options.config }
+    const config = { publicUrl: network.url, allowedOrigins: [...w.config.allowedOrigins, network.url], port: 0, internalPort: 0, runners: { ...w.config.runners, ...world_.runners }, ...options.config }
     const metrics = createHttpMetrics()
     const rateLimitStore = new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 })
     const machines = new OwnMachineServices({
@@ -199,9 +204,12 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
       ...(world_.hasPlans && { quota: planRunnerQuota(quotas()) }),
       inProcess: false,
     })
-    const app = w.app({ config, deps: { flags, logger: log.logger, metrics, rateLimitStore, ownMachines: machines, runners, ...options.deps } })
+    const app = w.app({ config, deps: { flags, logger: log.logger, metrics, rateLimitStore, ownMachines: machines, runners, ...(world_.hasPages && { authorizer: dbAuthorizer(w.t.db) }), ...options.deps } })
     const webSockets = new WebSocketRouteRegistry()
     webSockets.register(machines.doors.route)
+    const gateway = world_.hasPages ? createGateway(app.deps) : null
+    if (gateway) webSockets.register(gateway.route)
+    await gateway?.start()
     const internalWebSockets = new WebSocketRouteRegistry()
     internalWebSockets.register(runnerTunnelRoute(app.deps))
     const servers = startServers({ deps: app.deps, publicApp: app.publicApp, internalApp: app.internalApp, webSockets, internalWebSockets })
@@ -213,6 +221,7 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
       log,
       stop() {
         network.targets = network.targets.filter((port) => port !== servers.public.port)
+        if (gateway) ending.push(gateway.shutdown())
         machines.close()
         servers.forceClose()
         copies.splice(copies.indexOf(made), 1)
@@ -348,6 +357,7 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
     async close() {
       for (const program of programs) await program.stop()
       for (const one of [...copies]) one.stop()
+      await Promise.all(ending)
       network.close()
       flags.stop()
       await w.close()

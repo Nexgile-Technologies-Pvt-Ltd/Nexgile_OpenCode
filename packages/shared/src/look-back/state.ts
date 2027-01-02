@@ -6,7 +6,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { SIDE_SERVICE_KINDS } from '@nexgile/protocol/side-services'
 import { z } from 'zod'
-import { readFileOrEmpty } from '../memory/store.ts'
+import { readKeptFile } from '../memory/store.ts'
 import { atomicWriteFileSync } from '../utils/files.ts'
 import { PROPOSAL_KINDS, type Proposal } from './proposal.ts'
 import { LOOK_BACK_LIMITS as L, WORDS_STATES, WORDS_TROUBLES } from './types.ts'
@@ -99,10 +99,10 @@ export type WorkspaceLook = z.infer<typeof workspaceSchema>
 export class LookBackFileError extends Error {}
 
 function read<T extends { version: 1 }>(path: string, schema: z.ZodType<T>, empty: () => T): T {
-  const text = readFileOrEmpty(path)
-  if (!text.trim()) return empty()
   let data: unknown
   try {
+    const text = readKeptFile(path)
+    if (!text.trim()) return empty()
     data = JSON.parse(text)
   } catch {
     throw new LookBackFileError('What was kept of the look back cannot be read.')

@@ -214,11 +214,14 @@ const openNow = (env: QualityEnv, { orgId, userId }: Asker) => env.db.withOrg(or
 // ── by the clock ─────────────────────────────────────────────────────────────
 
 /** Hands on what waits, begins with what is new in the map, and drops what is old. */
-export async function lookForMeasures(env: QualityEnv): Promise<{ again: number; begun: number; dropped: number }> {
-  const begun = await lookAtGates(env)
+export async function lookForMeasures(env: QualityEnv, most = IN_A_LOOK): Promise<{ again: number; begun: number; dropped: number }> {
+  const begun = await lookAtGates(env, most)
   const at = new Date(env.now())
-  const { waiting, dropped } = await env.db.system('company_map.measure_due', async (tx) => ({ waiting: await store.waitingMeasures(tx, at, IN_A_LOOK), dropped: await store.dropOldMeasured(tx, new Date(at.getTime() - KEPT_MS), 5_000) }), { name: 'map_quality.clock' })
-  const on = waiting.filter(({ orgId }) => env.isOn(orgId) && env.mapOn(orgId))
-  for (const { orgId, id } of on) await env.db.withOrg(orgId, (tx) => enqueue(env, tx, id, at), { name: 'map_quality.again' })
-  return { again: on.length, begun, dropped }
+  const { due, dropped } = await env.db.system('company_map.measure_due', async (tx) => {
+    // what waits in an organisation without the map waits on: it must not stand before the others
+    const on = (await store.organisationsWithMeasures(tx)).filter((orgId) => env.isOn(orgId) && env.mapOn(orgId))
+    return { due: on.length === 0 ? [] : await store.waitingMeasures(tx, on, at, most), dropped: await store.dropOldMeasured(tx, new Date(at.getTime() - KEPT_MS), 5_000) }
+  }, { name: 'map_quality.clock' })
+  for (const { orgId, id } of due) await env.db.withOrg(orgId, (tx) => enqueue(env, tx, id, at), { name: 'map_quality.again' })
+  return { again: due.length, begun, dropped }
 }

@@ -1,5 +1,5 @@
 /** The words of an agent, drawn from the parts that `@nexgile/agent-spec/answer-text` finds: nothing in them is a link, a picture or a program. The signs of the sources become marks. */
-import { Fragment, memo, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useRef, type ReactNode } from 'react'
 import type { Texts } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -9,6 +9,7 @@ import { markSentences, withWords } from '../../sentences/marks.ts'
 import { heldOf, isUnsourced, type Opened, type Sentence, sourcesOfSentence } from '../held.ts'
 import { type AnswerMessage, type Part, partsOf, textOf } from '../talk.ts'
 import { sourceTitle } from '../words.ts'
+import type { ShowSource } from './use-source.ts'
 
 type Source = Part<'source'>
 
@@ -22,7 +23,7 @@ export interface AnswerTextProps {
   /** More of it is coming. */
   isWritten?: boolean
   /** Opens a source beside the conversation. */
-  onSource(source: Opened, button: HTMLElement): void
+  onSource: ShowSource
 }
 
 const CURSOR = <span key="cursor" aria-hidden className="ms-0.5 inline-block h-[1em] w-2 translate-y-0.5 bg-accent-solid motion-safe:animate-pulse" />
@@ -34,6 +35,8 @@ export const AnswerText = memo(function AnswerText({ text, sources, held = null,
   const marked = markSentences(text, claims, from)
   /** The one in whose words the drawing is, and how many have begun: the text is drawn from its beginning to its end. */
   let [now, begun]: [Sentence | null, number] = [null, 0]
+  /** A sign stays the same one when the sentences around it are marked, and more parts stand before it. */
+  let signsBefore = 0
   const signs = marked && new RegExp(`([${marked.begin}${marked.end}])`)
   /** The words, with what stands at the end of a sentence. `draw`: how they look. */
   const drawn = (words: string, draw: (words: string) => ReactNode): ReactNode =>
@@ -56,7 +59,7 @@ export const AnswerText = memo(function AnswerText({ text, sources, held = null,
         // within a sentence it opens what says this sentence, and not the whole of what the agent has read there
         const sentence = now
         const own = held && sentence ? () => sourcesOfSentence(texts, held, sentence, sources).map(({ opens }) => opens).find((one) => one?.kind === 'source' && one.number === part.number) : null
-        return <SourceMark key={index} number={part.number} source={sources.find((one) => one.number === part.number)} own={own} onSource={onSource} />
+        return <SourceMark key={`sign ${signsBefore++}`} number={part.number} source={sources.find((one) => one.number === part.number)} own={own} onSource={onSource} />
       }
       const Tag = ({ strong: 'strong', emphasis: 'em', struck: 's' } as const)[part.kind]
       return <Tag key={index}>{inline(part.inside)}</Tag>
@@ -165,6 +168,14 @@ function SentenceMarks({ held, sentence, text, cited, onSource }: Pick<AnswerTex
 /** `own`: what it opens within a sentence, worked out only when somebody presses it. */
 function SourceMark({ number, source, own, onSource }: Pick<AnswerTextProps, 'onSource'> & { number: number; source: Source | undefined; own: (() => Opened | null | undefined) | null }) {
   const texts = useTexts()
+  /** What was opened here while the answer was being written: only when it is through, it is known which words of the source say the sentence. */
+  const early = useRef<Opened | null>(null)
+  useEffect(() => {
+    const better = early.current && own?.()
+    if (!better) return
+    onSource(better, null, early.current!)
+    early.current = null
+  })
   const title = source ? sourceTitle(texts, source) : ''
   const words = (
     <span className={ONE_LINE}>
@@ -178,7 +189,15 @@ function SourceMark({ number, source, own, onSource }: Pick<AnswerTextProps, 'on
   // its number has come, and what it stands for not yet
   if (!source) return <span className={MARK}>{words}</span>
   return (
-    <button type="button" data-source={number} title={title || undefined} onClick={({ currentTarget }) => onSource(own?.() ?? source, currentTarget)} className={`${MARK} hover:underline pointer-coarse:leading-8`}>
+    <button
+      type="button" data-source={number} title={title || undefined}
+      onClick={({ currentTarget }) => {
+        const exact = own?.()
+        early.current = exact ? null : source
+        onSource(exact ?? source, currentTarget)
+      }}
+      className={`${MARK} hover:underline pointer-coarse:leading-8`}
+    >
       {words}
     </button>
   )

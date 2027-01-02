@@ -431,6 +431,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
             >
               <div className="flex gap-2">
                 <Input
+                  spellCheck={false}
                   value={draft.workingDirectory}
                   onChange={(e) => update({ workingDirectory: e.target.value })}
                   placeholder={t('projectInfo.workingDirectoryPlaceholder')}

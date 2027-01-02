@@ -35,6 +35,27 @@ const RIGHTS = words('access', 'permissions?', 'rights?', 'grants?', 'privileges
 /** Tables of a program about itself. The whole name has to say it: a call log of a sales team is a thing of the business. */
 const BY_ITSELF = /^(?:sessions?|user_sessions|jobs?|failed_jobs|job_batches|job_runs|cron_\w+|queues?|outbox|inbox_events|event_store|dead_letters?|cache|caches|cache_locks|locks?|personal_access_tokens|access_tokens|refresh_tokens|password_resets?(?:_tokens)?|oauth_\w+|api_keys?|tokens?|feature_flags?|settings|config|configs|configurations?|parameters?|audit(?:_logs?|_trail|_events|s)?|\w+_audit(?:_logs?)?|(?:error|access|sync|import|export|job|debug|etl|load|request|api|webhook|mail|email|system|change)_?logs?|changelogs?|etl_\w+|stg_\w+|staging_\w+|dbt_\w+|ab_test_\w+|webhooks?|notifications_queue|sequences?|number_ranges?|nriv)$/i
 
+/** People call their own things so too: the repairs of a workshop are its jobs, a school gives sessions, a laboratory has parameters, and a quality manager writes down audits. */
+const OF_PEOPLE_TOO = /^(?:sessions?|jobs?|queues?|locks?|sequences?|tokens?|configurations?|parameters?|audits?)$/i
+const whole = (...all: string[]): RegExp => new RegExp(`^(?:${all.join('|')})$`, 'i')
+/** One such column says that a program works with the rows. */
+const OF_A_PROGRAM = whole('payload', '(?:max_)?attempts?(?:_count)?', '(?:max_)?retries', 'retry_\\w+', 'retries_\\w+', 'reserved_(?:at|by|until)', 'available_at', 'run_at', 'locked_(?:at|by|until)', 'lock_\\w+', 'last_error', 'error_(?:message|text|trace)', 'exception', 'stack_?trace', 'queue', 'queue_(?:name|id)', 'user_agent', 'ip', 'ip_address', 'remote_addr(?:ess)?',
+  'session_(?:id|key|data|token)', 'sid', 'sess', 'csrf(?:_token)?', 'token', 'token_(?:hash|type|value)', '(?:access|refresh)_token', 'last_activity', 'invocation_data', 'job_(?:class|data|args)', 'class_name', '(?:correlation|trace|request|process)_id', 'idempotency_key', 'singleton_key', 'cron', 'cron_\\w+', '(?:next|last)_run(?:_\\w+)?', 'heartbeat(?:_at)?', 'pid',
+  'next_?val(?:ue)?', 'seq_?name', 'sequence_(?:name|owner)', 'increment(?:_by)?', 'last_number', 'cache_size', '(?:old|new)_(?:values?|data|rows?)', 'table_name', 'entity_type', 'auditable_(?:id|type)')
+/** Two of these say it. One alone can be a word of people: an offer of a job expires, and a complaint has somebody who is its handler. */
+const PERHAPS_OF_A_PROGRAM = whole('expires?(?:_at|_on)?', 'expiry', 'expiration', 'ttl', 'handler', 'worker(?:_id)?', 'host(?:name)?', 'failed_at', 'error', 'data', 'context', 'progress', 'timeout', 'schedule', 'scheduled_at', 'command', 'level', 'duration_ms', 'input', 'output', 'args', 'arguments', 'params', 'options', 'tags', 'metadata')
+/** A list of names with a value beside each, and nothing that says whose they are. */
+const [A_NAME, A_VALUE, BESIDE] = [whole('name', 'key', 'code', '(?:param|parameter|config|configuration|setting|sequence)(?:_?(?:name|key|code))?', 'schluessel', 'bezeichnung'), whole('value', 'val', 'wert', '(?:current|last|config|setting|param|parameter)_?value'), whole('id', 'type', 'data_type', 'typ', 'unit', 'description', 'comment', 'notes?', 'beschreibung', 'is_\\w+', '(?:created|updated|changed|modified)_?\\w*')]
+const NEXT_TO_NOTHING = 10
+/** `service.jobs(machine_no, customer_no, cost, done_on)` is a list of repairs, and `jobs(queue, payload, attempts)` the one of a program. Without much in it nobody can say, and little is lost. */
+function isOfAProgram({ name, columns, rows }: TableDescription): boolean {
+  if (!OF_PEOPLE_TOO.test(name)) return true
+  const names = columns.map((column) => apart(column.name).toLowerCase())
+  const rest = names.filter((one) => !BESIDE.test(one))
+  return (rows.count !== null && rows.count < NEXT_TO_NOTHING) || rest.length < 2 || names.some((one) => OF_A_PROGRAM.test(one)) || names.filter((one) => PERHAPS_OF_A_PROGRAM.test(one)).length > 1
+    || (rest.some((one) => A_VALUE.test(one)) && rest.every((one) => A_NAME.test(one) || A_VALUE.test(one)))
+}
+
 /** What people write at a table that nobody should ask any more. `Replaces the deprecated table X` says it of another one. */
 const GIVEN_UP = /^\W*(?:deprecated|obsolete|unused|veraltet|obsolet|obsol[eè]te|obsoleto)\b|\b(?:do not|don't|never) use\b|\bno longer (?:used|maintained|filled|updated|in use)\b|\bnicht mehr (?:verwenden|verwendet|benutzen|benutzt|gepflegt|nutzen|genutzt|gef[uü]llt)\b|\bne plus utiliser\b|\bno usar\b/i
 
@@ -64,7 +85,7 @@ function isListOfRights({ name, comment, columns, primaryKey }: TableDescription
 /** Why a table is no thing of the business, or null. `isNamed`: other tables lead to it. */
 export function whyNotWorth(table: TableDescription, isNamed: boolean): Exclude<NotWorth, 'same_as'> | null {
   if (isNamed) return null
-  if (BY_ITSELF.test(table.name)) return 'by_itself'
+  if (BY_ITSELF.test(table.name) && isOfAProgram(table)) return 'by_itself'
   if (aboutOf(table.name, table.comment).notReal !== null || GIVEN_UP.test(table.comment ?? '')) return 'old'
   if (isReadyMade(table)) return 'ready_made'
   return isListOfRights(table) ? 'rights' : null

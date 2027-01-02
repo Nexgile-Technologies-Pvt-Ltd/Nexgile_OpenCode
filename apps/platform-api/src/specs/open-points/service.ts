@@ -395,11 +395,13 @@ export async function record(tx: OrgTx, env: OpenPointsEnv, actor: SpecsChangeAc
 export async function pointDetail(tx: OrgTx, reader: SourceReader, row: OpenPointRow): Promise<OpenPointDetail> {
   const point = (await pointsFor(tx, reader, row.projectId, [row]))[0]!
   const alike = await alikeOf(tx, point)
+  const { tests, more } = (await mayOnTests(tx, reader.userId, row.projectId, 'tests.read')) ? await testsOfPoint(tx, row.id) : { tests: [], more: 0 }
   return {
     point,
     history: await historyFor(tx, reader, row),
     log: await decisionDocumentOf(tx, row),
-    tests: (await mayOnTests(tx, reader.userId, row.projectId, 'tests.read')) ? await testsOfPoint(tx, row.id) : [],
+    tests,
+    ...(more > 0 ? { moreTests: more } : {}),
     oldDifference: await differenceOfPoint(tx, row),
     ...(alike.length > 0 ? { alike } : {}),
   }

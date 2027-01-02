@@ -72,9 +72,8 @@ describe('the list', () => {
     expect(JSON.stringify(file.body)).not.toContain('Ada-1')
   })
 
-  test('finds a run by its case in any letters and by a receipt', async () => {
-    await program.runtime.store.inArea('finance', (tx) => addAttempt(tx, { id: 'attempt', runId: done, caseId: 'c', releaseDigest: 'x', requestKey: 'book/1', action: 'book-refund', key: 'k', keyFields: [], input: { inline: {} }, inputDigest: 'x', keyIsSent: true, at: new Date() }))
-    await t.owner`update action_attempts set receipt = 'R-1' where id = 'attempt'`
+  test('finds a run by its case in any letters and by the number of a refund', async () => {
+    await program.runtime.store.inArea('finance', (tx) => addAttempt(tx, { id: 'attempt', runId: done, caseId: 'c', releaseDigest: 'x', requestKey: 'book/1', action: 'book-refund', key: 'k', keyFields: ['R-1'], input: { inline: {} }, inputDigest: 'x', keyIsSent: true, at: new Date() }))
     for (const text of ['inv-1', '%20INV-1%20', 'R-1', done]) expect([text, ids(await get(`?search=${text}`))]).toEqual([text, [done]])
     expect(ids(await get('?search=INV-1&state=failed,canceled'))).toEqual([])
     expect(ids(await get('?search=INV-1&state=failed,done&package=refunds&workflow=refund'))).toEqual([done])

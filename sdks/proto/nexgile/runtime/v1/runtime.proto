@@ -1169,6 +1169,7 @@ message Approval {
   Names names = 56;
   Run.Connection account = 57;
   bool is_theirs_alone = 58;
+  optional string real_system = 59;
 
   message Limit {
     string name = 1;

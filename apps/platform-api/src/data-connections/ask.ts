@@ -272,6 +272,13 @@ async function readStatement(row: store.ConnectionRow, tables: readonly store.Ta
   }
 }
 
+/** Which of these tables, as `schema.name`, give whoever asks no row at all, as it is now: each question that reads one of them is refused. */
+export async function shutTables(tx: OrgTx, row: store.ConnectionRow, tables: readonly store.TableRow[], asking: Pick<Asking, 'userId' | 'manages' | 'readers'>): Promise<Set<string>> {
+  if (row.rowRules.by === 'everyone') return new Set()
+  const who = await whoAsks(tx, row, asking)
+  return new Set(tables.filter((table) => accessTo(row.rowRules, table, who).sees === 'none').map(({ schema, name }) => `${schema}.${name}`))
+}
+
 /** What counts for the rows of whoever asks, as it is now. */
 async function whoAsks(tx: OrgTx, row: store.ConnectionRow, { userId, manages, isForOthers, rowsOf, readers }: Pick<Asking, 'userId' | 'manages' | 'isForOthers' | 'rowsOf' | 'readers'>): Promise<Who> {
   if (row.rowRules.by === 'everyone') return { ...NOBODY, own: null }

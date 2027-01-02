@@ -75,9 +75,9 @@ export async function keepModel(tx: OrgTx, { model, personId, at }: { model: str
 }
 
 /** Organisations in which something has rested long enough to be measured, or where nobody looked for another model for a while. */
-export const gatesDue = async (tx: Tx, { restsSince, waitsSince, lookedBefore, most }: { restsSince: Date; waitsSince: Date; lookedBefore: Date; most: number }): Promise<string[]> => (await tx.named('map_gate.due')<{ id: string }>`
-  (select g.org_id as id, g.touched_at as due from company_map_gates g where ${isOpenOrg(tx, tx.fragment`g.org_id`)} and state = 'waits' and measure_id is null and (touched_at <= ${restsSince} or since <= ${waitsSince}) order by touched_at limit ${most})
-  union (select g.org_id, g.looked_at from company_map_gates g where ${isOpenOrg(tx, tx.fragment`g.org_id`)} and looked_at <= ${lookedBefore} order by looked_at limit ${most})
+export const gatesDue = async (tx: Tx, { restsSince, waitsSince, lookedBefore }: { restsSince: Date; waitsSince: Date; lookedBefore: Date }): Promise<string[]> => (await tx.named('map_gate.due')<{ id: string }>`
+  select g.org_id as id, g.touched_at as due from company_map_gates g where ${isOpenOrg(tx, tx.fragment`g.org_id`)} and state = 'waits' and measure_id is null and (touched_at <= ${restsSince} or since <= ${waitsSince})
+  union select g.org_id, g.looked_at from company_map_gates g where ${isOpenOrg(tx, tx.fragment`g.org_id`)} and looked_at <= ${lookedBefore}
   order by due`).map(({ id }) => id)
 
 // ── a question once more ─────────────────────────────────────────────────────

@@ -51,7 +51,7 @@ export interface LinkGuess extends LinkQuestion {
 
 /** Something that only a person can say. */
 export interface OpenQuestion {
-  code: 'two_targets' | 'two_meanings' | 'number_or_order' | 'not_unique' | 'some_rows_only' | 'unreadable' | 'maybe_copy'
+  code: 'two_targets' | 'two_meanings' | 'number_or_order' | 'not_unique' | 'some_rows_only' | 'masked' | 'unreadable' | 'maybe_copy'
   table: TableName
   /** `sales.orders.partner_id` */
   place: string
@@ -94,6 +94,8 @@ const columnsName = (table: TableName, columns: readonly string[]): string => JS
 
 /** A database compares these without turning one into the other. A number in a text column is compared as text. */
 export function comparable(left: ColumnDescription, right: ColumnDescription): boolean {
+  // a day in digits leads to the table that has a row for each day, where it is written in the same way, and to no number
+  if (left.written && right.written) return left.written.as === right.written.as
   const group = (kind: ColumnKind): string | null => (kind === 'integer' || kind === 'decimal' ? 'number' : kind === 'text' || kind === 'uuid' ? kind : null)
   const [a, b] = [group(left.kind), group(right.kind)]
   if (a === null || b === null) return false

@@ -10,6 +10,7 @@ import { existsSync, readFileSync, readdirSync, statSync, openSync, readSync, cl
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import type { SourceConfig } from './types.ts';
+import { isPlainName } from './runtime/path-security.ts';
 
 /** Strip UTF-8 BOM that breaks JSON.parse */
 function stripBom(text: string): string {
@@ -17,9 +18,10 @@ function stripBom(text: string): string {
 }
 
 /**
- * Get the path to a source's directory
+ * Get the path to a source's directory. Throws for a slug that is a path: what lies somewhere else is no source, whatever it says of itself.
  */
 export function getSourcePath(workspaceRootPath: string, sourceSlug: string): string {
+  if (!isPlainName(sourceSlug)) throw new Error(`Invalid source: ${JSON.stringify(String(sourceSlug).slice(0, 80))}`);
   return join(workspaceRootPath, 'sources', sourceSlug);
 }
 
@@ -41,14 +43,14 @@ export function getSourceGuidePath(workspaceRootPath: string, sourceSlug: string
  * Check if a source directory exists
  */
 export function sourceExists(workspaceRootPath: string, sourceSlug: string): boolean {
-  return existsSync(getSourcePath(workspaceRootPath, sourceSlug));
+  return isPlainName(sourceSlug) && existsSync(getSourcePath(workspaceRootPath, sourceSlug));
 }
 
 /**
  * Check if a source config file exists
  */
 export function sourceConfigExists(workspaceRootPath: string, sourceSlug: string): boolean {
-  return existsSync(getSourceConfigPath(workspaceRootPath, sourceSlug));
+  return isPlainName(sourceSlug) && existsSync(getSourceConfigPath(workspaceRootPath, sourceSlug));
 }
 
 /**
@@ -59,11 +61,8 @@ export function loadSourceConfig(
   workspaceRootPath: string,
   sourceSlug: string
 ): SourceConfig | null {
+  if (!sourceConfigExists(workspaceRootPath, sourceSlug)) return null;
   const configPath = getSourceConfigPath(workspaceRootPath, sourceSlug);
-
-  if (!existsSync(configPath)) {
-    return null;
-  }
 
   try {
     const content = readFileSync(configPath, 'utf-8');

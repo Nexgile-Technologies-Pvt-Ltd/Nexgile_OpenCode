@@ -5,6 +5,7 @@ import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { openDatabase } from '../catalogue.ts'
 import { askedReadTests, askedShopOf } from './asked-read-tests.ts'
 import { tryMadeChecks } from './made-checks.ts'
+import { reachTests } from './reach-tests.ts'
 import { changesOn, sourceChangesTests } from './source-changes-tests.ts'
 import { addressOf, codeOf, expectSameTables, idsOf, query, startSystem, systemTests } from './system-tests.ts'
 import { TEXTS } from './told-before.ts'
@@ -16,7 +17,9 @@ const text = { type: 'string' }
 const amount = { type: 'string', format: 'decimal' }
 const FORM = `'YYYY-MM-DD"T"HH24:MI:SS`
 
-askedReadTests('oracle', async () => { const started = await startSystem('oracle')(); return askedShopOf(await started.openShop(), () => started.stop()) })
+const openAsked = async () => { const started = await startSystem('oracle')(); return askedShopOf(await started.openShop(), () => started.stop()) }
+askedReadTests('oracle', openAsked)
+reachTests('oracle', openAsked)
 sourceChangesTests('Oracle', changesOn('oracle'))
 systemTests(
   {

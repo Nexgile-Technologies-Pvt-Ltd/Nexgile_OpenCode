@@ -2114,6 +2114,8 @@ export const NOTIFICATION_TYPES = {
     owner: 'USE-6',
     payload: z.strictObject({ watchId: Id, numberId: z.string().max(64).nullable(), title: Display.nullable(), why: z.enum(['no_right', 'not_there', 'meaning', 'own_rows', 'no_answer']), message: z.string().max(500).nullable() }),
     defaults: { inApp: true, email: true },
+    // one source that is away, or one field that means something else, stops every number that is made with it
+    batch: true,
   },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {

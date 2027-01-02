@@ -16,7 +16,6 @@ import { type TaskStartsEnv, taskStartsEnvOf } from '../../cowork/task-starts/en
 import { actorOf } from '../../cowork/task-starts/routes.ts'
 import { dataEnv } from '../../data-connections/env.ts'
 import { minuteOf, roomsFor, timeOf } from '../../data-connections/pages.ts'
-import { like } from '../../data-connections/store.ts'
 import { actingPerson } from '../../http/acting.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -31,6 +30,7 @@ import { goalsOfNumber } from './goals.ts'
 import { type Hearing, hearingOf, hearingsOf } from './hearing.ts'
 import { holds, quietUntil } from './judge.ts'
 import * as store from './store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
@@ -170,10 +170,9 @@ export function companyMapWatchedHandlers(deps: AppDeps, env: WatchEnv = dataEnv
     'companyMapWatched.people': {
       authz: ASK, rateLimit: READS, audit: null,
       handle: (ctx, { query: { numberId, search } }) => inOrg(ctx, async (tx, userId) => {
-        const words = search.split(/\s+/).filter(Boolean).slice(0, 10).map(like)
         const rows = await tx.named('company_map.watched_find')<{ id: string }>`
           select m.user_id as id from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id <> ${userId} and u.disabled_at is null
-            and (coalesce(u.display_name, '') || ' ' || coalesce(u.primary_email::text, '')) ilike all (${textArray(words)}::text[])
+            and ${holdsWords(tx, tx.fragment`concat_ws(' ', u.display_name, u.primary_email)`, search)}
           order by lower(coalesce(nullif(u.display_name, ''), u.primary_email::text)) collate "C", m.user_id limit ${L.peopleFound + 1}`
         const ids = rows.slice(0, L.peopleFound).map(({ id }) => id)
         return { people: await (await peopleAs(tx, ids, hearingsOf(env, tx, [numberId])))(ids, numberId), isMore: rows.length > L.peopleFound }
