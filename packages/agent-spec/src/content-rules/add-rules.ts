@@ -6,7 +6,7 @@ import { FOLLOWS, joinSeverities, SEVERITIES } from './severity.ts'
 import { joinMessagesRules, messagesRuleOf } from './messages-to-one.ts'
 import { joinSourcesRules, joinWorkRules, sourcesRuleOf, workRuleOf } from './sources.ts'
 import {
-  CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, HARM_LEVELS, HARM_RULES, type HarmLevel, harmLevels, type HarmRule, joinHiddenAs, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS,
+  CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentHarm, type ContentPlace, FILE_EXTRA_RULES, FILE_EXTRAS, HARM_LEVELS, HARM_RULES, type HarmLevel, harmLevels, type HarmRule, joinHiddenAs, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS,
 } from './words.ts'
 
 type Content = NonNullable<OrganizationRules['content']>
@@ -77,7 +77,7 @@ function messagesOf(a: NonNullable<Content['messagesToOne']>, b: NonNullable<Con
  */
 export function addRules(rules: OrganizationRules, more: OrganizationRules): OrganizationRules {
   const [a, b]: [Content, Content] = [rules.content ?? {}, more.content ?? {}]
-  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, harm: ______, sources: _______, notKept: ________, onlyTopics: _________, sense: __________, judged: ___________, severity: ____________, hiddenAs: _____________, whatWasDone: ______________, messagesToOne: _______________, ...others } = a
+  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, filesToOutside: ________________, harm: ______, sources: _______, notKept: ________, onlyTopics: _________, sense: __________, judged: ___________, severity: ____________, hiddenAs: _____________, whatWasDone: ______________, messagesToOne: _______________, ...others } = a
   const content = said({
     places: each(CONTENT_PLACES, (place) => each(CONTENT_SHAPES, (kind) => stricter(CONTENT_RULES, a.places?.[place]?.[kind], b.places?.[place]?.[kind]))),
     marks: each(ORDER_MARKS, (mark) => stricter(MARK_RULES, a.marks?.[mark], b.marks?.[mark])),
@@ -86,6 +86,7 @@ export function addRules(rules: OrganizationRules, more: OrganizationRules): Org
     notKept: a.notKept || b.notKept ? CONTENT_SHAPES.filter((kind) => a.notKept?.includes(kind) || b.notKept?.includes(kind)) : undefined,
     hiddenAs: a.hiddenAs || b.hiddenAs ? hiddenAsOf(a, b) : undefined,
     outsideCheckFails: stricter(OUTSIDE_FAILS, a.outsideCheckFails, b.outsideCheckFails),
+    filesToOutside: each(FILE_EXTRAS, (what) => stricter(FILE_EXTRA_RULES, a.filesToOutside?.[what], b.filesToOutside?.[what])),
     harm: joinHarm(a.harm, b.harm),
     // a version has one list of topics, and two of them would say something else than either
     onlyTopics: a.onlyTopics ?? b.onlyTopics,

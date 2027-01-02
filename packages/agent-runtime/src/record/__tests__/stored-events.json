@@ -4039,6 +4039,50 @@
       },
       "private": "AAE0eeERu7Nyzis5TPd2o24WdWr20PODIOBG953qiOjLi5FV32JJ95RHnMgbdG5KKy7QoqR1lB+bdSrtwlb5/XH278oz/PvUTw==",
       "digest": "e6741f46436b984497a3a6eccb56fb915fe0b2a19936076f8fd098cf570ca9e2"
+    },
+    {
+      "number": 144,
+      "key": "example-144",
+      "at": "2026-12-04T10:02:24.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "content.checked",
+      "v": 3,
+      "previousDigest": "e6741f46436b984497a3a6eccb56fb915fe0b2a19936076f8fd098cf570ca9e2",
+      "details": {
+        "type": "content.checked",
+        "v": 3,
+        "step": null,
+        "requestKey": "send-offer",
+        "place": "to_system",
+        "verdict": "ask",
+        "found": [],
+        "beside": [
+          {
+            "what": "open_changes",
+            "rule": "approval",
+            "count": 3,
+            "paths": [
+              "/offer"
+            ]
+          },
+          {
+            "what": "hidden_sheets",
+            "rule": "note",
+            "count": 1,
+            "paths": [
+              "/prices"
+            ]
+          }
+        ],
+        "marks": [],
+        "gaps": [],
+        "raisesApproval": false
+      },
+      "private": null,
+      "digest": "8bc13edfc466617484f66b784998360c80a57d4cca778abaa201dfd013f266c7"
     }
   ]
 }

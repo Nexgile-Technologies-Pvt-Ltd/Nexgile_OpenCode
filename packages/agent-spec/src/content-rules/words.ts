@@ -118,6 +118,16 @@ export type TopicRule = (typeof TOPIC_RULES)[number]
 export const OUTSIDE_FAILS = ['note', 'approval', 'refuse'] as const
 export type OutsideFails = (typeof OUTSIDE_FAILS)[number]
 
+/**
+ * What can go along in a file and stands on none of its pages (#2215): changes that nobody has accepted, comments, what is `hidden` (a sheet, rows or columns, a slide, words), and the
+ * notes of a speaker. Whoever gets the file sees it with two clicks.
+ */
+export const FILE_EXTRAS = ['open_changes', 'comments', 'hidden', 'speaker_notes'] as const
+export type FileExtra = (typeof FILE_EXTRAS)[number]
+/** What follows before such a file goes to somebody outside, from the mildest to the strictest. `note`: it only stands in the record. `approval`: a person decides. `refuse`: it does not go. */
+export const FILE_EXTRA_RULES = ['note', 'approval', 'refuse'] as const
+export type FileExtraRule = (typeof FILE_EXTRA_RULES)[number]
+
 /** `opened`: what a step has decrypted with a key of the area. No rule finds it, and people read it only where the area says so. */
 export type KindForPeople = ContentShape | 'opened'
 /** What people may see behind a sign. A key or a token never: nobody has to read one to decide. */

@@ -482,7 +482,7 @@ A template of a package has a look of its own, and this setting changes nothing 
 
 A value is a text and nothing else. One with `{{`, with `<w:p>`, with `<script>` or with `=HYPERLINK(` in it stands in the file as somebody typed it. A template with a macro, and one that loads a picture or a table from another place when somebody opens it, is refused.
 
-**The check says what would go out unseen.** With the code [`GOES_ALONG`](checks.md#goes_along) it warns of changes in Word that nobody has accepted or rejected, of hidden words, hidden sheets and hidden slides, of comments with answers in Excel, and of the fields of a mail merge. The files are written all the same. A hidden sheet that holds what a cell offers to choose from is no mistake, and the check says nothing of it.
+**The check says what would go out unseen.** With the code [`GOES_ALONG`](checks.md#goes_along) it warns of changes in Word that nobody has accepted or rejected, of hidden words, hidden sheets and hidden slides, of comments with answers in Excel, of the notes of a speaker (not when a place stands in them: then somebody has written them for just these files), and of the fields of a mail merge. The files are written all the same. A hidden sheet with nothing but what the cells offer to choose from is no mistake, and the check says nothing of it. With a price beside the choices it is one.
 
 A file never has a hole. When a value is missing at a place, no file is written, and the message says at which one. The check of the package finds this before: it asks for `{{#discount}} … {{/discount}}` around a value that can be missing.
 

@@ -10,7 +10,7 @@ import { BY_SEVERITY, isTableInOrder, SEVERITIES } from './severity.ts'
 import { MessagesRuleSchema } from './messages-to-one.ts'
 import { SourcesRuleSchema, WorkRuleSchema } from './sources.ts'
 import {
-  CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_ANSWERS, HARM_LEVELS, HARM_RULES, harmLevels, HIDDEN_DATES, HIDDEN_LINKS, isInOrder, LONGEST_READABLE, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, READABLE_MOST,
+  CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, FILE_EXTRA_RULES, FILE_EXTRAS, HARM_ANSWERS, HARM_LEVELS, HARM_RULES, harmLevels, HIDDEN_DATES, HIDDEN_LINKS, isInOrder, LONGEST_READABLE, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, READABLE_MOST,
   KINDS_FOR_PEOPLE, TOPIC_RULES,
 } from './words.ts'
 
@@ -89,6 +89,8 @@ const contentFields = {
   /** What is left to read of a hidden date and a hidden link (GRD-7). Without it: nothing. */
   hiddenAs: z.strictObject({ date: z.enum(HIDDEN_DATES).optional(), link: z.enum(HIDDEN_LINKS).optional() }).refine((as) => Object.keys(as).length > 0, 'names nothing').optional(),
   outsideCheckFails: z.enum(OUTSIDE_FAILS).optional(),
+  /** What follows before a file goes to somebody outside with something in it that stands on none of its pages (#2215). */
+  filesToOutside: partly(FILE_EXTRAS, z.enum(FILE_EXTRA_RULES)).optional(),
   harm: HarmSchema.nullable().optional(),
   /** Every sentence of an answer rests on a source (SAF-5). An empty one asks for 80 % and a person. */
   sources: SourcesRuleSchema.optional(),

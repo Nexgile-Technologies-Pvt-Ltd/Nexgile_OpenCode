@@ -40,8 +40,8 @@ This is about how many. From when until when agents may make a telephone ring is
 
 ## What is counted
 
-Each action that goes out to somebody: an email, a message to a telephone number in a chat program, a call. The Runtime finds the email addresses and telephone numbers in the fields of the action that say who gets it, such as `to`, `cc`, `recipient`
-or `phone`, and not those that only stand in the text.
+Each action that goes out to somebody: an email, a message to a telephone number in a chat program, a call. The Runtime finds the email addresses and telephone numbers in the fields of the action that say who gets it, such as `to`, `cc` or `recipient`,
+and not those that only stand in the text.
 
 | | |
 | --- | --- |

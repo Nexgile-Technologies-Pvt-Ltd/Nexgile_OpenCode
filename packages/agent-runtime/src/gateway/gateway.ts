@@ -83,6 +83,7 @@ import { momentsIn, type Taken, takenIn } from './taken.ts'
 import { AnsweredByOthers, type Meanwhile } from './answered.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, restsOnOf, saidBy, stepOf } from './events.ts'
 import type { CountedMessages } from '../messages-to-one/index.ts'
+import { recipientsIn } from '../said-no/index.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
 import { type CheckWay, doorsOfCheck } from './of-check.ts'
@@ -90,7 +91,7 @@ import { type DocumentsWay, type NoWay, type OpenWay, wayToRecords } from './of-
 import { gateOfProof, type ProofGate, type ProofWay } from './of-proof.ts'
 import { inputPutBack } from './put-back.ts'
 import { type ActionNames, heldWords } from '../night-rest/index.ts'
-import { checkedFile, contentEvent, foundIn, heldInFiles } from './in-files.ts'
+import { besideRefused, checkedOnItsWay, contentEvent, foundIn, heldInFiles } from './in-files.ts'
 import { AccessMissing, NotAtThisHour, Paused, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
 import { addressesRefused } from './recipients.ts'
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
@@ -1215,17 +1216,31 @@ export class Gateway implements ActionGateway {
     const missing = ids.filter((id) => !files?.has(id))
     if (missing.length > 0) throw new Refused('bad_input', `The input does not fit. ${missing.map(fieldOfFile).join(', ')}: ${filesToSend ? ((await filesToSend.elsewhere?.(scope, missing)) ?? NO_SUCH_FILE) : 'No file can leave here.'}`)
     const rules = await filesToSend!.rulesFor(scope)
-    if (rules === 'nothing') return { answers, inFiles }
+    const toOutside = tool.kind === 'action' && opened.length > 0 && (await this.goesOutside(p, tool, input)) ? ((await filesToSend!.toOutside?.(scope)) ?? null) : null
+    if (rules === 'nothing' && toOutside === null) return { answers, inFiles }
     for (const id of ids) {
       const field = fieldOfFile(id)
       const isOpened = !named.includes(id)
-      const answer = await checkedFile({ content, filesToSend: filesToSend! }, scope, { field, file: files!.get(id)!, isOpened, rules }, aboutOf(p.request, p.run), p.signal)
+      const { answer, beside } = await checkedOnItsWay({ content, filesToSend: filesToSend! }, scope, { field, file: files!.get(id)!, isOpened, rules, toOutside }, aboutOf(p.request, p.run), p.signal)
       await this.noteContent(p, answer)
+      if (answer.verdict === 'refuse' && beside.length > 0) throw new Refused('content', besideRefused(field, beside), { file: id, beside: beside.map(({ what, count }) => ({ what, count })) })
       if (answer.verdict === 'refuse') throw new Refused('content', `The file in "${field}" holds something that must not leave.${rulesBehind(answer)}`, { file: id, found: answer.found.map(({ kind, count }) => ({ kind, count })), by: answer.refusedBy?.name ?? null })
-      if (answer.verdict === 'ask' && isOpened) inFiles.push(foundIn(id, answer))
+      if (answer.verdict === 'ask' && isOpened) inFiles.push(foundIn(id, answer, beside))
       answers.push(answer)
     }
     return { answers, inFiles }
+  }
+
+  /**
+   * Whether somebody outside gets the files of this call: an address in it that is not of the company, a telephone number, of which nobody knows whose it is, somebody who is
+   * answered, or everybody. A system says nothing of who can open what lies in it, so a file that only goes into one stays inside. Whoever takes something back sends nothing.
+   */
+  private async goesOutside(p: Passage, tool: PreparedAction, input: JsonObject): Promise<boolean> {
+    const { recipients } = this.parts
+    if (p.undoes !== null || !recipients) return false
+    const { everybody, ...who } = await this.systems.reaches(this.asking(p), tool, input)
+    const isCalled = recipientsIn(input).some(([form]) => form!.startsWith('phone:'))
+    return everybody || isCalled || recipients.isOutside(p.request.scope, p.request.observationIds, addressesAt(input).map(({ address }) => address), who)
   }
 
   /**

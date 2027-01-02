@@ -3658,7 +3658,7 @@ A list cannot become a table: its entries have no fields, a column names a field
 
 ### GOES_ALONG
 
-**A warning.** Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, or a field of a mail merge. The program hardly shows it to whoever makes the template. Whoever gets the file sees it, or can show it with two clicks.
+**A warning.** Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, the notes of a speaker, or a field of a mail merge. The program hardly shows it to whoever makes the template. Whoever gets the file sees it, or can show it with two clicks.
 
 `templates/claim.docx`, where `-` is wrong and `+` is right:
 

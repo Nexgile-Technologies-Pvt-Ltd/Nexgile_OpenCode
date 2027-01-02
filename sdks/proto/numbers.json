@@ -962,7 +962,8 @@
       "id": [1,"string"],
       "name": [2,"string"],
       "found": [3,"list .Approval.InFile.Found"],
-      "is_unread": [4,"bool"]
+      "is_unread": [4,"bool"],
+      "beside": [5,"list .Approval.InFile.Beside"]
     },
     "Approval.InFile.Found": {
       "kind": [1,"string"],
@@ -1659,6 +1660,12 @@
       "zone": [3,"string"],
       "zones": [4,"int64"],
       "reaches": [5,"string"]
+    },
+    "Approval.InFile.Beside": {
+      "what": [1,"string"],
+      "count": [2,"int64"],
+      "names": [3,"list string"],
+      "inside": [4,"string"]
     }
   },
   "calls": {

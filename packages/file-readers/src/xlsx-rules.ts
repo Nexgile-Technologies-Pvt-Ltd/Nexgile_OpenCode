@@ -73,11 +73,37 @@ export class WorkbookRules {
   #listOf(formula: string, sheet: Sheet): string {
     const written = /^"([^]*)"$/.exec(formula)?.[1]
     if (written !== undefined) return `one of ${listed(written.replaceAll('""', '"').split(',').map((choice) => choice.trim()), MAX_CHOICES)}`
-    const named = this.workbook.names.find((n) => n.name.toLowerCase() === formula.toLowerCase() && (n.sheet === null || n.sheet === sheet.name))
-    const at = this.#oneReference(named?.formula ?? formula)
+    const at = this.#cellsOfList(formula, sheet)
     const [from, area] = at ? [this.#sheetOf(at, sheet), this.#areaOf(at)] : [undefined, null]
     const choices = from && area ? unique(from.rows.filter((row) => area.fromRow <= row.number && row.number <= area.toRow).flatMap((row) => row.cells.filter((cell) => area.fromColumn <= cell.column && cell.column <= area.toColumn).map((cell) => short(cell.text)))) : []
     return `one of ${this.#code(formula)}${choices.length > 0 ? `: ${listed(choices)}` : ''}`
+  }
+
+  /** Where they stand, also by a name. */
+  #cellsOfList(formula: string, sheet: Sheet): FormulaReference | null {
+    const named = this.workbook.names.find((n) => n.name.toLowerCase() === formula.toLowerCase() && (n.sheet === null || n.sheet === sheet.name))
+    return this.#oneReference(named?.formula ?? formula)
+  }
+
+  /**
+   * Of the sheets, those in which every filled cell stands in a column of a list from which a person chooses somewhere else: whoever opens the cell with the list sees
+   * them all. A list that hangs on the choice before it, as `INDIRECT` makes one, can be each of the named ranges.
+   */
+  onlyLists(): Sheet[] {
+    const columns = new Map<Sheet, Array<readonly [from: number, to: number]>>()
+    const add = (at: FormulaReference | null, own: Sheet | null): void => {
+      const sheet = at && this.#sheetOf(at, own)
+      const [from, to] = [at?.from.col ?? null, (at?.to ?? at?.from)?.col ?? null]
+      if (sheet && from !== null && to !== null) columns.set(sheet, [...(columns.get(sheet) ?? []), [from, to]])
+    }
+    for (const sheet of this.workbook.sheets) {
+      for (const { type, formulas: [formula = ''] } of sheet.entryRules) {
+        if (type !== 'list') continue
+        add(this.#cellsOfList(formula, sheet), sheet)
+        if (/\bINDIRECT\(/i.test(formula)) for (const { formula: named } of this.workbook.names) add(this.#oneReference(named), null)
+      }
+    }
+    return [...columns].filter(([sheet, lists]) => sheet.stopped === null && sheet.rows.every(({ cells }) => cells.every(({ column }) => lists.some(([from, to]) => from <= column && column <= to)))).map(([sheet]) => sheet)
   }
 
   #boundsOf(type: string, operator: string, formulas: string[]): string {

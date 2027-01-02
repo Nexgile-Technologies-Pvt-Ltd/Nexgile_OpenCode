@@ -23,6 +23,13 @@ describe('a line comes from the organisation', () => {
     expect(from).toEqual([])
   })
 
+  test('a file for somebody outside: each thing in it by itself, unless the area asks for more or the organisation only notes it', () => {
+    const rules: OrganizationRules = { content: { filesToOutside: { open_changes: 'refuse', comments: 'approval', hidden: 'note' } } }
+    const from = (filesToOutside: object) => lines(rules, { filesToOutside }).from
+    expect(from({ open_changes: 'note', comments: 'note', hidden: 'note' })).toEqual(['filesToOutside.open_changes', 'filesToOutside.comments'])
+    expect(from({ comments: 'refuse' })).toEqual(['filesToOutside.open_changes'])
+  })
+
   test('sources of answers, unless the area asks for more', () => {
     const rules: OrganizationRules = { content: { sources: { least: '0.9', below: 'try_again' } } }
     const from = (sources?: unknown) => lines(rules, { sources }).from

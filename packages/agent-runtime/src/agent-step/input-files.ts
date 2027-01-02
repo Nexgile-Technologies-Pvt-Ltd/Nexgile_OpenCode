@@ -4,7 +4,7 @@
  */
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
-import type { ContentKind, Json, RunEvent, RunScope, OpenedMark } from '../contracts/index.ts'
+import type { BesidePages, ContentKind, Json, RunEvent, RunScope, OpenedMark } from '../contracts/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import { type AboutFile, type Part, type RowsOrder, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
 import { shorten } from './data-text.ts'
@@ -94,6 +94,12 @@ export interface CaseFiles extends Partial<ReadsGivenTables> {
    * - Cancel: rejects with the reason of `signal`.
    */
   rows(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsOfCase | null>
+
+  /**
+   * What goes along in such a file and stands on none of its pages, for whoever sends it to somebody outside (#2215): no agent reads it, and no picture in it is
+   * read. Nobody gave this case such a file, or nobody can open it: nothing is known of it, and the list is empty.
+   */
+  besidePages?(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, signal?: AbortSignal): Promise<BesidePages[]>
 
   /**
    * Hears which kinds of personal data the checks of the content have found in a file that an agent read: kinds, and never a value. The list of all files shows them (FIL-7).

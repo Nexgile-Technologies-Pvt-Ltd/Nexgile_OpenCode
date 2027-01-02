@@ -1431,11 +1431,20 @@ message Approval {
     optional string name = 2;
     repeated Found found = 3;
     bool is_unread = 4;
+    repeated Beside beside = 5;
 
     message Found {
       string kind = 1;
       optional string by = 2;
       int64 count = 3;
+    }
+
+    message Beside {
+      // One of: open_changes, comments, hidden_sheets, hidden_cells, hidden_slides, hidden_text, speaker_notes.
+      string what = 1;
+      int64 count = 2;
+      repeated string names = 3;
+      optional string inside = 4;
     }
   }
 

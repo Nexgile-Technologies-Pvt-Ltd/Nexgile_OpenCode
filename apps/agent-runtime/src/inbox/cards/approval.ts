@@ -197,7 +197,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...view.asksFirst.map((reason) => say(`first_${reason}`)),
       ...(view.isMarked ? [say('marked')] : []),
       ...(view.hasOpenDocuments ? [say('documents')] : []),
-      ...view.inFiles.map(({ name, isUnread }) => say(isUnread ? 'file_unread' : 'file_holds', { name: name === null ? say('some_file') : written(name) })),
+      ...view.inFiles.flatMap((file) => inFileOnCard(file, writer)),
       ...view.checks.flatMap(({ name: by, reason: said, isAway, judged }) => {
         if (judged !== null) return againstRule(by, said, judged, writer)
         const { name, reason } = checkIn(language, by, said)
@@ -244,6 +244,24 @@ function elsewhereOnCard({ kind, to, for: whose, count, since, last, was }: NonN
   const before = { ...say, count: writer.number(String(count)), since: writer.dayOf(since), last: writer.dayOf(last) }
   return [writer.say(count === 1 ? 'elsewhere_one' : 'elsewhere_other', before), ...(was === null ? [] : [writer.say('elsewhere_was', { was: list(was) })]), writer.say('elsewhere_ask')]
 }
+
+/** A file goes out as it is. So the card says what a rule has found in it, and what whoever gets it can open although no page shows it. */
+function inFileOnCard({ name: said, found, beside, isUnread }: ApprovalView['inFiles'][number], writer: CardWriter): string[] {
+  const say = writer.say.bind(writer)
+  const name = said === null ? say('some_file') : written(said)
+  const inWords = ({ what, count, names, inside }: (typeof beside)[number]): string => {
+    const plain = { count: writer.number(String(count)), names: writer.list(names.map((one) => say('beside_name', { name: written(one) }))) }
+    const words = what === 'hidden_cells' || what === 'hidden_text' ? say(`beside_${what}`, plain) : say(`beside_${what}_${count === 1 ? 'one' : 'other'}`, plain)
+    return inside === null ? words : say('beside_inside', { what: words, name: written(inside) })
+  }
+  const all = beside.slice(0, MOST_BESIDE).map(inWords)
+  return [
+    ...(isUnread ? [say('file_unread', { name })] : found.length > 0 || beside.length === 0 ? [say('file_holds', { name })] : []),
+    ...(all.length === 0 ? [] : [say('file_beside', { name, what: writer.list(beside.length > MOST_BESIDE ? [...all, say('beside_more')] : all) })]),
+  ]
+}
+/** Of an archive with many files. The Console says all of it. */
+const MOST_BESIDE = 6
 
 /** The sentence that is against a rule in words, and why a model thinks so: the one who decides has to read the sentence, not only the name of the rule. */
 const againstRule = (name: string, reason: string | null, { question, severity, sentence }: NonNullable<ApprovalView['checks'][number]['judged']>, writer: CardWriter): string[] => [

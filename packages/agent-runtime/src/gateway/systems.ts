@@ -661,6 +661,18 @@ export class Systems {
     return { kind: 'done', output: outcome.output as unknown as ShownBefore, shown: ((await this.shown(asking, outcome.output))?.value as unknown as ShownBefore | undefined) ?? null }
   }
 
+  /**
+   * Of an action that carries a file, what only its system knows: whether everybody can see what it writes, whether it answers somebody whose address stands in no field of the
+   * input, and the addresses in the settings of the connection, which are of the company itself. `input`: as the system gets it.
+   */
+  async reaches(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<{ everybody: boolean; answers: boolean; ours: string[] }> {
+    const found = tool.connection.kind === 'app' ? await this.connectorFor(asking, tool) : null
+    if (found === null || 'code' in found) return { everybody: false, answers: false, ours: [] }
+    const person = await whoIn(asking, tool)
+    const call = { operation: tool.operation, input, ...(person && { person }) }
+    return { everybody: found.connector.asksFirst?.(call).includes('public') === true, answers: found.connector.answered?.isFor(tool.operation) === true, ours: found.connector.seeEachOther?.(call).ours ?? [] }
+  }
+
   /** Whether this action answers a customer, and its system can say who else has. */
   async answers(asking: Asking, tool: PreparedAction): Promise<boolean> {
     if (tool.connection.kind !== 'app') return false

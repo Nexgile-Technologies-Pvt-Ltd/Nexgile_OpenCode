@@ -39,7 +39,7 @@ export const isInPart = ({ notes, noticed }: { notes: readonly string[]; noticed
 
 /** Of a file of which only the text is read: its pages that are pictures are named in the notes. */
 export function withoutPictures(whole: WholeFile): AnyFile {
-  const { scans, about, files: __, papers = [], ...read } = whole
+  const { scans, about, beside: _, files: __, papers = [], ...read } = whole
   if (read.kind !== 'text') return read
   const pictures = papers.flatMap((paper) => paper.scans.map((page) => nameOfPage(paper, page)))
   if (read.parts.length === 0 && pictures.length > 0) return unreadable('scan')

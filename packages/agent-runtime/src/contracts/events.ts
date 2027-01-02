@@ -1,7 +1,7 @@
 import type { InformationClass } from './classes.ts'
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding, Judging } from './content.ts'
+import type { BesideFinding, CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding, Judging } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { WayStep } from './questions.ts'
 import type { TextFits } from './fit.ts'
@@ -1945,7 +1945,14 @@ interface ContentChecked2 extends Omit<ContentChecked1, 'v'> {
   v: 2
 }
 
-type ContentChecked = ContentChecked1 | ContentChecked2
+/** The same of a file for somebody outside that holds something which stands on none of its pages. */
+interface ContentChecked3 extends Omit<ContentChecked1, 'v'> {
+  v: 3
+  /** By kind, and no name of a sheet: it can be called after somebody. */
+  beside: BesideFinding[]
+}
+
+type ContentChecked = ContentChecked1 | ContentChecked2 | ContentChecked3
 
 /** In a long conversation the agent has not heard every message word for word (CHT-5). Without this event it has. */
 interface ConversationHeard {
@@ -2246,7 +2253,7 @@ export const RUN_EVENTS = {
   'outside.opened': [1],
   'outside.answered': [1, 2],
   'outside.ended': [1],
-  'content.checked': [1, 2],
+  'content.checked': [1, 2, 3],
   'database.asked': [1, 2],
   'database.put_together': [1, 2, 3],
   'other_agent.told': [1],

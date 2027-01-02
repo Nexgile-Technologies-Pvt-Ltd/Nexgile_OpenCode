@@ -329,6 +329,11 @@ export const EXAMPLES: readonly RunEvent[] = [
     marks: [], gaps: [], raisesApproval: true,
   },
   {
+    type: 'content.checked', v: 3, step: null, requestKey: 'send-offer', place: 'to_system', verdict: 'ask', found: [],
+    beside: [{ what: 'open_changes', rule: 'approval', count: 3, paths: ['/offer'] }, { what: 'hidden_sheets', rule: 'note', count: 1, paths: ['/prices'] }],
+    marks: [], gaps: [], raisesApproval: false,
+  },
+  {
     type: 'database.asked', v: 1, requestKey: 'ask-sales', connection: 'warehouse', system: 'postgresql', sql: 'select sum(t0."net_amount") from "sales"."orders" as t0 where t0."customer" = $1', values: ['Ada Example'],
     tables: ['order', 'customer'], links: ['order-of'], numbers: ['turnover'], person: 'person-1', today: '2027-01-01', limits: { rows: 1000, bytes: 500_000_000 },
   },

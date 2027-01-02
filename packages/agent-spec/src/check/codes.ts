@@ -1077,7 +1077,7 @@ export const CODES = codes({
   },
   GOES_ALONG: {
     group: 'written', severity: 'warning',
-    says: 'Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, or a field of a mail merge.',
+    says: 'Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, the notes of a speaker, or a field of a mail merge.',
     why: 'The program hardly shows it to whoever makes the template. Whoever gets the file sees it, or can show it with two clicks.',
   },
   TAKEN_OUT_OF_PAGE: {

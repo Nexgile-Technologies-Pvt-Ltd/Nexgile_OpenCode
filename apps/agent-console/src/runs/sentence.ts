@@ -894,6 +894,11 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
   if (event.verdict === 'refuse' && by('refuse').length > 0) parts.push(sentence('runs.story.contentRefuse', { what: counted(by('refuse')) }))
   if (by('ask').length > 0) parts.push(sentence('runs.story.contentAsk', { what: counted(by('ask')) }))
   if (by('hide').length > 0) parts.push(sentence('runs.story.contentHid', { what: counted(by('hide')) }))
+  // what stands on none of the pages of a file that goes to somebody outside. What was only noted is said too where something else stops it
+  const beside = (rule: string): string[] => ('beside' in event ? event.beside : []).filter((one) => one.rule === rule).map(({ what, count }) => words.t(`runs.content.beside.${what}`, { count }))
+  for (const [rule, text] of [['refuse', 'runs.story.contentBesideRefuse'], ['approval', 'runs.story.contentBesideAsk'], ['note', 'runs.story.contentBesideNote']] as const) {
+    if (beside(rule).length > 0) parts.push(sentence(text, { what: words.list(beside(rule)) }))
+  }
   const [noted, warned] = [by('note').filter((one) => one.follows !== 'warn'), by('note').filter((one) => one.follows === 'warn')]
   if (noted.length > 0) parts.push(sentence('runs.story.contentNoted', { what: counted(noted) }))
   if (warned.length > 0) parts.push(sentence('runs.story.contentWarned', { what: counted(warned) }))
@@ -905,7 +910,7 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
   // that a server of the company did not answer is said already
   const gaps = event.gaps.filter(({ by: name }) => !checks.some(({ check, isAway }) => isAway && check === name))
   if (gaps.length > 0) parts.push(sentence('runs.story.contentGaps', { what: words.list([...new Set(gaps.map(({ kind }) => words.t(`runs.content.gap.${kind}`)))]) }))
-  if (event.verdict === 'refuse' && by('refuse').length === 0 && held.length === 0 && !checksThat('refuse', false) && !judged.some((one) => one.says === 'refuse')) parts.push(sentence('runs.story.contentStopped'))
+  if (event.verdict === 'refuse' && by('refuse').length === 0 && held.length === 0 && beside('refuse').length === 0 && !checksThat('refuse', false) && !judged.some((one) => one.says === 'refuse')) parts.push(sentence('runs.story.contentStopped'))
   if (event.raisesApproval) parts.push(sentence('runs.story.contentRaises'))
   // a model has judged a text, and nothing in it is against a rule: the record says that somebody looked
   if (parts.length === 0) parts.push(sentence('runs.story.ruleNothing', { count: event.judging?.asked ?? 0 }))

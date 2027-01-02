@@ -240,6 +240,12 @@ export interface ApiRoutes {
           over: "ask" | "refuse"
           except: Array<string>
         } | null
+        filesToOutside: {
+          open_changes: "note" | "approval" | "refuse"
+          comments: "note" | "approval" | "refuse"
+          hidden: "note" | "approval" | "refuse"
+          speaker_notes: "note" | "approval" | "refuse"
+        }
         onlyTopics: Array<{
           topics: Array<{
             name: string
@@ -32464,6 +32470,12 @@ export interface ApiRoutes {
           by: string | null
           count: number
         }>
+        beside: Array<{
+          what: "open_changes" | "comments" | "hidden_sheets" | "hidden_cells" | "hidden_slides" | "hidden_text" | "speaker_notes"
+          count: number
+          names: Array<string>
+          inside: string | null
+        }>
         isUnread: boolean
       }>
       computer: {
@@ -33247,6 +33259,12 @@ export interface ApiRoutes {
             by: string | null
             count: number
           }>
+          beside: Array<{
+            what: "open_changes" | "comments" | "hidden_sheets" | "hidden_cells" | "hidden_slides" | "hidden_text" | "speaker_notes"
+            count: number
+            names: Array<string>
+            inside: string | null
+          }>
           isUnread: boolean
         }>
         computer: {
@@ -33899,6 +33917,12 @@ export interface ApiRoutes {
             by: string | null
             count: number
           }>
+          beside: Array<{
+            what: "open_changes" | "comments" | "hidden_sheets" | "hidden_cells" | "hidden_slides" | "hidden_text" | "speaker_notes"
+            count: number
+            names: Array<string>
+            inside: string | null
+          }>
           isUnread: boolean
         }>
         computer: {
@@ -34548,6 +34572,12 @@ export interface ApiRoutes {
             kind: string
             by: string | null
             count: number
+          }>
+          beside: Array<{
+            what: "open_changes" | "comments" | "hidden_sheets" | "hidden_cells" | "hidden_slides" | "hidden_text" | "speaker_notes"
+            count: number
+            names: Array<string>
+            inside: string | null
           }>
           isUnread: boolean
         }>

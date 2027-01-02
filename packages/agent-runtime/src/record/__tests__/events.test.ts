@@ -53,7 +53,7 @@ describe('what was stored stays readable', () => {
   })
 
   /** Versions that are written beside the newest one, for an event that has nothing of what is new there: so a version of the Runtime from before goes on with its case. */
-  const ALSO_WRITTEN: Partial<Record<RunEvent['type'], number>> = { 'run.started': 2, 'memory.used': 1, 'code.ended': 1, 'computer.opened': 1, 'database.asked': 1, 'case.given_out': 1 }
+  const ALSO_WRITTEN: Partial<Record<RunEvent['type'], number>> = { 'run.started': 2, 'memory.used': 1, 'code.ended': 1, 'computer.opened': 1, 'database.asked': 1, 'case.given_out': 1, 'content.checked': 2 }
 
   test('the Runtime writes only the newest version of each, or the one before it where nothing is new', async () => {
     const src = join(import.meta.dir, '../..')
@@ -201,7 +201,7 @@ describe('the form of an event', () => {
       // the steps of a query, with a number in the place of each value
       'database.asked v2: brief',
       // the rule as the area has written it
-      'content.checked v2: checks[].judged.rule',
+      'content.checked v3: checks[].judged.rule',
     ])
   })
 

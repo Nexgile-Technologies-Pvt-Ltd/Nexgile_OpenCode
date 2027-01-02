@@ -121,6 +121,8 @@ Some changes wait for a person, also where the package asks for no approval: a p
 
 Whoever does not want that a program decides about them stands in the [list of the area](said-no.md). Each action about them then waits for a yes, also one that the agent otherwise does by itself. The page says so, with the number of the entry.
 
+A [file that says more than its pages show](more-than-its-pages.md), such as one with changes that nobody has accepted or with a hidden sheet, goes to somebody outside only with a yes. The page names each file and what is in it.
+
 Whoever has had [many messages from agents](messages-to-one.md) within 24 hours gets the next one only with a yes, where the rules of the area or of the organization say so. The page says how many they were, and from which packages.
 
 ## What would come of it

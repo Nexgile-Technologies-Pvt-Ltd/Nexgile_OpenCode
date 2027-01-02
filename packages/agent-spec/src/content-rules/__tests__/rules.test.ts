@@ -14,6 +14,7 @@ const WHOLE = {
     readable: ['Acme GmbH'],
     shownToPeople: ['birth_date'],
     outsideCheckFails: 'refuse',
+    filesToOutside: { open_changes: 'approval', comments: 'refuse', hidden: 'note', speaker_notes: 'approval' },
     harm: { places: { to_system: { hate: { medium: 'refuse' } } } },
   },
   checks: { 'azure-content-safety': { places: ['to_system'], away: 'ask', found: 'refuse' }, 'own-rules': {} },

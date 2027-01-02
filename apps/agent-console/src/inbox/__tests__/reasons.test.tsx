@@ -8,8 +8,10 @@ import { createMemory } from '../../state/storage.ts'
 import { WhyAsked } from '../pages/Reasons.tsx'
 import type { Approval } from '../words.ts'
 
+type BesidePages = Approval['inFiles'][number]['beside'][number]
+
 const view = { askedBy: 'content-check', names: { rules: {}, checks: {}, limits: {} }, checks: [], because: null, hasOpenDocuments: false, isMarked: false, isCalculated: false, inFiles: [], asksFirst: [] } as unknown as Approval
-const file = (more: Partial<Approval['inFiles'][number]>): Approval['inFiles'][number] => ({ id: 'file_1', name: 'letter.pdf', found: [], isUnread: false, ...more })
+const file = (more: Partial<Approval['inFiles'][number]>): Approval['inFiles'][number] => ({ id: 'file_1', name: 'letter.pdf', found: [], beside: [], isUnread: false, ...more })
 
 function markup(language: Language, more: Partial<Approval>): string {
   const memory = createMemory()
@@ -33,6 +35,27 @@ test('each file is named with the kinds of what stands in it, in place of the ge
     'Nobody can read the file “locked.zip”, so nobody knows what goes out with it. Open it before you decide.',
   ])
   expect(read('de', { inFiles })[0]).toContain('letter.pdf')
+})
+
+test('a file for somebody outside: each thing that stands on none of its pages has a line, with what a sheet is called', () => {
+  const beside = (what: BesidePages['what'], count: number, names: string[] = [], inside: string | null = null): BesidePages => ({ what, count, names, inside })
+  const offer = file({
+    name: 'offer.docx',
+    beside: [
+      beside('open_changes', 1), beside('comments', 3), beside('hidden_sheets', 1, ['Margins']), beside('hidden_sheets', 12, ['A', 'B']), beside('hidden_cells', 4, ['Prices', 'Costs']), beside('hidden_slides', 2, ['3', '7']), beside('hidden_text', 5),
+      beside('speaker_notes', 4, [], 'talk.pptx'),
+    ],
+  })
+  const lines = (language: Language) => [...markup(language, { inFiles: [offer] }).matchAll(/<li[^>]*>(.*?)<\/li>/gs)].map(([, text]) => text)
+  expect(lines('en')).toEqual([
+    '1 change that nobody has accepted: the old words and the new ones are both there', '3 comments', 'A hidden sheet: “Margins”', '12 hidden sheets: “A”, “B”, and more', 'Hidden rows or columns on “Prices” and “Costs”', '2 hidden slides: 3 and 7', 'Hidden words',
+    'Notes of the speaker on 4 slides, in “talk.pptx”',
+  ])
+  expect(lines('de')[2]).toBe('Ein ausgeblendetes Blatt: „Margins“')
+  // it is no value that a rule has found, so that sentence does not stand there. With both, both do
+  expect(read('en', { inFiles: [offer] })).toEqual(['The file “offer.docx” goes to somebody outside, and more is in it than its pages show:', 'Whoever gets it can open that. If they should not read it, say no and have a file without it sent.'])
+  expect(read('en', { inFiles: [{ ...offer, isUnread: true }] })).toHaveLength(3)
+  expect(read('en', { inFiles: [{ ...offer, found: [{ kind: 'iban', by: null, count: 1 }] }] })[0]).toContain('1 bank account')
 })
 
 test('without files the general sentence stands there, and another rule keeps its own beside the files', () => {

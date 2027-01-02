@@ -26,10 +26,10 @@ describe('of each kind the stricter holds', () => {
     }
   })
   test('marks, what follows without an answer, and whom to tell', () => {
-    const a: OrganizationRules = { content: { marks: { speaks_to_model: 'approval' }, outsideCheckFails: 'refuse', harm: { away: 'go_on', tell: ['operator'], says: { refused: { any: 'We cannot take this text in.' } } } } }
-    const b: OrganizationRules = { content: { marks: { speaks_to_model: 'note', coded_part: 'approval' }, outsideCheckFails: 'note', harm: { away: 'wait', tell: ['lead', 'operator'], says: { refused: { any: 'Another sentence for them.' }, self_harm: { any: 'Please call somebody.' } } } } }
+    const a: OrganizationRules = { content: { marks: { speaks_to_model: 'approval' }, outsideCheckFails: 'refuse', filesToOutside: { comments: 'approval', open_changes: 'approval' }, harm: { away: 'go_on', tell: ['operator'], says: { refused: { any: 'We cannot take this text in.' } } } } }
+    const b: OrganizationRules = { content: { marks: { speaks_to_model: 'note', coded_part: 'approval' }, outsideCheckFails: 'note', filesToOutside: { comments: 'refuse', hidden: 'note' }, harm: { away: 'wait', tell: ['lead', 'operator'], says: { refused: { any: 'Another sentence for them.' }, self_harm: { any: 'Please call somebody.' } } } } }
     expect(addRules(a, b).content).toEqual({
-      marks: { speaks_to_model: 'approval', coded_part: 'approval' }, outsideCheckFails: 'refuse',
+      marks: { speaks_to_model: 'approval', coded_part: 'approval' }, outsideCheckFails: 'refuse', filesToOutside: { open_changes: 'approval', comments: 'refuse', hidden: 'note' },
       harm: { away: 'wait', tell: ['operator', 'lead'], says: { refused: { any: 'We cannot take this text in.' }, self_harm: { any: 'Please call somebody.' } } },
     } as never)
   })

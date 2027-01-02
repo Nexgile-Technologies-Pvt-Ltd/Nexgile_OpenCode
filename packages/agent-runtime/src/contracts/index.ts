@@ -40,6 +40,7 @@ export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stop
 export { type AskedObservation, MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
 export {
   CONTENT_GAPS,
+  BESIDE_PAGES,
   CHECK_SAYS,
   type CheckFinding,
   type JudgedFinding,
@@ -66,6 +67,9 @@ export {
   type ContentAllowed,
   type ContentAnswer,
   type FoundInFile,
+  type BesideFinding,
+  type BesidePage,
+  type BesidePages,
   type ContentChecks,
   type ContentFinding,
   type ContentGap,

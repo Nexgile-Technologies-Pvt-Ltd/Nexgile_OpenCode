@@ -3,10 +3,13 @@
  * what a portal can do to an agent. With the real browser and the made-up portal, as in computers.integration.ts.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { getRun, giveFilesToRun } from '@nexgile/agent-runtime/store'
 import { answerTimes, USUAL_WEEK } from '@nexgile/agent-spec/work-times'
+import { fixture } from '@nexgile/file-readers/testing/fixtures'
 import { ACCOUNT, PORTAL, PRETENDER, PRICES } from '../../../../infra/dev/fake-web/portal.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
+import { handIn } from './handed-in.ts'
 import type { Heard, Says } from './helpdesk.ts'
 import { installedRelease } from './installed-release.ts'
 import { at, buyer, hasBrowser, listOf, PortalDesk, portalFilesWith, portalIn, runsWith, uses, WHERE } from './portal-desk.ts'
@@ -289,6 +292,31 @@ for (const where of WHERE) describe.skipIf(!hasBrowser)(`the rules of a computer
       const kept = (await runs.events(run, 'computer.acted')).find(({ file }) => file !== null)
       expect(output.files).toContain(kept.file)
       expect((await call(program, olga, 'GET', `/api/v1/areas/finance/files/${kept.file}`)).body).toMatchObject({ name: 'price-list.csv' })
+    }, 120_000)
+
+    test('one with changes that nobody has accepted: whoever is asked about the press hears what goes along in it (#2215)', async () => {
+      const uploads = desk.portal.uploads.length
+      const { id } = await handIn(program, 'offer.docx', fixture('word-changes.docx'))
+      const { store } = program.runtime
+      const given = async (): Promise<Says> => {
+        await store.inArea('finance', async (tx) => giveFilesToRun(tx, [{ id, field: 'paper' }], { runId: run, caseId: (await getRun(tx, run))!.caseId }))
+        return uses('attach-file', { on: 'Your file', file: id })
+      }
+      let run = ''
+      const isBegun = Promise.withResolvers<void>()
+      const steps = [open('/files'), given, press('Hand in')]
+      run = await begin([], async (heard) => {
+        await isBegun.promise
+        const next = steps[heard.answers.length] ?? END
+        return typeof next === 'function' ? next() : next
+      })
+      isBegun.resolve()
+      const asked = await runs.approval(run, paul)
+      expect(asked.inFiles).toEqual([{ id, name: 'offer.docx', found: [], beside: [{ what: 'open_changes', count: 2, names: [], inside: null }], isUnread: false }])
+      expect(desk.portal.uploads).toHaveLength(uploads)
+      await runs.decide(asked.id, paul, 'yes')
+      await runs.ended(run)
+      expect(desk.portal.uploads.slice(uploads)).toEqual(['offer.docx'])
     }, 120_000)
 
     test('a step without files throws away what the site gives, and has no tool for a file', async () => {

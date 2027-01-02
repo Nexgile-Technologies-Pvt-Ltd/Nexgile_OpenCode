@@ -4,7 +4,7 @@
  */
 import type { RunConnections } from '@nexgile/agent-runtime/connection-choices'
 import { signsIn } from '@nexgile/agent-runtime/content-checks'
-import { ASK_REASONS, isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
+import { ASK_REASONS, BESIDE_PAGES, isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
 import { asPutOff, filesShown, isNamedIn, latestOf, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
 import {
@@ -134,8 +134,10 @@ export const ApprovalView = z.object({
   /**
    * Files that leave with this as they are, although a rule of the area hides or asks about something in them, or although nobody could read them.
    * `found`: of which kind and how many; `by` is the name of a rule of the area. Neither: something else in it wants that a person looks.
+   * `beside`: it goes to somebody outside, and this stands on none of its pages: `names` of hidden sheets and the numbers of hidden slides, `inside` the name of the
+   * file in an archive or an email.
    */
-  inFiles: z.array(z.object({ id: Id, name: z.string().nullable(), found: z.array(z.object({ kind: z.string(), by: z.string().nullable(), count: z.int() })), isUnread: z.boolean() })),
+  inFiles: z.array(z.object({ id: Id, name: z.string().nullable(), found: z.array(z.object({ kind: z.string(), by: z.string().nullable(), count: z.int() })), beside: z.array(z.object({ what: z.enum(BESIDE_PAGES), count: z.int(), names: z.array(z.string()), inside: z.string().nullable() })), isUnread: z.boolean() })),
   /** An agent works on a computer of its own and wants to press this there: the step of the run that has it, and the page with a mark at what would be pressed. `input` says the rest. */
   computer: z.object({ step: z.string(), picture: ComputerPictureView.nullable() }).nullable(),
   /** An agent wants a package on its workbench that nobody has named: the step of the run that has it. The yes is for this run. `input` holds the same three. */
@@ -347,7 +349,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
       name: check, reason: shows ? reason : null, isAway: isAway === true,
       judged: judged ? { question: judged.question, severity: judged.severity, sets: judged.sets, sentence: shows ? judged.sentence : null, words: shows ? judged.words : null } : null,
     })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
-    inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
+    inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, beside, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), beside: (beside ?? []).map(({ inside, ...one }) => ({ ...one, inside: inside ?? null })), isUnread: isUnread === true })),
     computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, readsAlike: await readsAlikeOf(runtime, area, person, request), elsewhere: request?.elsewhere ? await elsewhereOf(runtime, area, request.elsewhere, isTheirs && !keepsSigns) : null, because: request?.because ?? null, neverBy: request?.people.never ?? [], isAboutYou: may.may && request !== null && isNamedIn(request, person), ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, notNow: shows && request ? await notNowFor(runtime, area, row, request, pack, found.isRunOver) : null, cameAgain: row.state === 'open' ? await cameAgainFor(runtime, area, row.runId, { shows }) : null, twoWays: shows && request ? twoWaysView(request) : [], oneOf: shows && request ? oneOfView(request, readSeen) : [], unfinished: shows && request ? unfinishedView(request) : [], unread: shows && request ? unreadView(request) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,

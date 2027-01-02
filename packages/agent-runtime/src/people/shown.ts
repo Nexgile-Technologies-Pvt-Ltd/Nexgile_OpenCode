@@ -208,7 +208,10 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   lines.push(...(request.shows ? comesOfIt(request.shows, digestOf(request.shows as unknown as Json)) : []))
   if (request.observationIds.length > 0) lines.push(`Rests on: ${request.observationIds.join(', ')}`)
   lines.push(...files.map(({ name, digest, version = null, newer = null }) => `${version === null ? `Began with the file: ${valueLine(name)}` : `Written file: ${valueLine(name)}, version ${version}${newer === null ? '' : ', and there is a newer one'}`}, SHA-256 ${digest}`))
-  for (const { file, found, isUnread } of request.inFiles ?? []) lines.push(isUnread ? `Goes out although nobody could read it: ${line(file)}` : `Goes out as it is, with something in it that a rule hides or asks about${found.length === 0 ? '' : ` (${found.map(({ kind, by, count }) => `${count} × ${by === undefined ? kind : valueLine(by)}`).join(', ')})`}: ${line(file)}`)
+  for (const { file, found, isUnread, beside } of request.inFiles ?? []) {
+    if (isUnread || found.length > 0 || !beside) lines.push(isUnread ? `Goes out although nobody could read it: ${line(file)}` : `Goes out as it is, with something in it that a rule hides or asks about${found.length === 0 ? '' : ` (${found.map(({ kind, by, count }) => `${count} × ${by === undefined ? kind : valueLine(by)}`).join(', ')})`}: ${line(file)}`)
+    if (beside) lines.push(`Goes to somebody outside with more in it than its pages show (${beside.map(({ what, count, names, inside }) => `${count} × ${what}${names.length === 0 ? '' : ` ${names.map(valueLine).join(' ')}`}${inside === undefined ? '' : ` in ${valueLine(inside)}`}`).join(', ')}): ${line(file)}`)
+  }
   if (request.people.never) lines.push(`Must not decide, because it is about them: ${request.people.never.map(line).join(', ')}`)
   if (isAboutThem) lines.push('The email address of whoever decides stands in this request.')
   if (request.ownAllowed) lines.push(`Own requests may be approved: ${line(request.ownAllowed)}`)

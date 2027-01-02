@@ -33,7 +33,7 @@ const withoutArmour = (text: string): string =>
     .trim()
 
 /** The message as Markdown. */
-export async function convertMessage(bytes: FileBytes, contentType: MessageContentType, rules: AttachmentRules): Promise<Required<Omit<Converted, 'pictures'>>> {
+export async function convertMessage(bytes: FileBytes, contentType: MessageContentType, rules: AttachmentRules): Promise<Required<Omit<Converted, 'pictures' | 'seenAnyway'>>> {
   const message = await readMessage(bytes, contentType)
   const page = message.html ? convertHtml(message.html, { mail: true }) : null
   const plain = withoutArmour(message.text?.replace(/\r\n?/g, '\n').trim() ?? '')

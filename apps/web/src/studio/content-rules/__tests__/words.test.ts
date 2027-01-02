@@ -1,7 +1,7 @@
 /** What the page about the content rules says (SAF-1). */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type PlatformErrorCode, STUDIO_CONTENT_RULES_REACH, STUDIO_CONTENT_RULES_REFUSALS, STUDIO_CONTENT_RULES_STATES, STUDIO_FACT_CHANGES, STUDIO_PERIOD_VERDICTS, STUDIO_POINT_LISTS, STUDIO_RULES_PERIOD_FORMATS, type StudioContentRulesRuntime } from '@nexgile/platform-client'
-import { AWAY_RULES, CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, FOUND_RULES, HARM_CHOICES, HARM_LEVELS, HARM_RULES, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content'
+import { AWAY_RULES, CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, FOUND_RULES, HARM_CHOICES, HARM_LEVELS, HARM_RULES, MARK_RULES, ORDER_MARKS, FILE_EXTRA_RULES, FILE_EXTRAS, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content'
 import { answerOfPoint, changesOfWritten, FIT_AWAY, FIT_RULES, findLawSet, LAW_SETS, type OrganizationRules, pointsOfSet, PROOFS, RULES_PARTS, type RulesChange, SET_ANSWERS, SET_RULE_REASONS, SET_RULE_STATES, SEVERAL_TOPICS, SURENESS, switchedOff, switchedOn, wordsAsked, wordsOfPoint, wordsOfRule, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
@@ -19,7 +19,7 @@ test('every word that the page puts together has its text', () => {
   const groups: ReadonlyArray<readonly [string, readonly string[]]> = [
     ['at', ['all', ...CONTENT_PLACES]], ['kinds.choice', [...Object.keys(KIND_CHOICES), 'places']], ['harm', CONTENT_HARMS], ['harm.level', HARM_LEVELS], ['harm.rule', HARM_RULES], ['harm.choice', [...Object.keys(HARM_CHOICES), 'byLevel', 'byPlace']],
     ...CONTENT_HARMS.map((harm) => [`harm.${harm}`, HARM_LEVELS] as const), ['harm.away', ['wait', 'go_on']], ['harm.role', ['operator', 'approver', 'administrator', 'builder', 'auditor']], ['harm.says', ['self_harm', 'refused', 'short', 'long']],
-    ['checks.away', AWAY_RULES], ['checks.found', FOUND_RULES], ['marks', ORDER_MARKS], ['marks.then', MARK_RULES], ['outside', OUTSIDE_FAILS], ['topics.then', TOPIC_RULES], ['fit.sure', SURENESS], ['fit.several', SEVERAL_TOPICS], ['fit.then', FIT_RULES], ['fit.away', FIT_AWAY], ['title', STUDIO_CONTENT_RULES_STATES],
+    ['checks.away', AWAY_RULES], ['checks.found', FOUND_RULES], ['marks', ORDER_MARKS], ['marks.then', MARK_RULES], ['outside', OUTSIDE_FAILS], ['filesOutside', ['title', 'about', ...FILE_EXTRAS]], ['filesOutside.then', FILE_EXTRA_RULES], ['topics.then', TOPIC_RULES], ['fit.sure', SURENESS], ['fit.several', SEVERAL_TOPICS], ['fit.then', FIT_RULES], ['fit.away', FIT_AWAY], ['title', STUDIO_CONTENT_RULES_STATES],
     ['reach', STUDIO_CONTENT_RULES_REACH.filter((reach) => reach !== 'holds' && reach !== 'refused')], ['review.not', ['role', 'other_unit', 'edited_by_you', 'asked_by_you', 'personal_space']],
     ['sets.state', SET_RULE_STATES], ['sets.why', SET_RULE_REASONS], ['sets.says', SET_ANSWERS], ['sets.proof', Object.keys(PROOFS)], ['sets.proofState', ['there', 'list', 'none', 'deleted', 'kept_back', 'not_told']],
     ...['on', 'off', 'newer'].map((mode) => [`sets.turn.${mode}`, ['title', 'about', 'press']] as const),
@@ -44,7 +44,7 @@ const summary = (before: WrittenRules, after: WrittenRules, more = 0) => summary
 const BEFORE: OrganizationRules = {
   content: {
     places: { input: { birth_date: 'note' }, to_model: { birth_date: 'note' } }, marks: { invisible_characters: 'note' }, harm: { places: { input: { hate: { medium: 'refuse' } } } },
-    own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'] }, { name: 'Old', words: ['Magpie'], then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices that are not public.' }], readable: ['Example Corp'], outsideCheckFails: 'note',
+    own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'] }, { name: 'Old', words: ['Magpie'], then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices that are not public.' }], readable: ['Example Corp'], outsideCheckFails: 'note', filesToOutside: { comments: 'approval' },
     classes: { scheme: 'pspf', rules: [{ from: 'protected', models: { connections: ['own-au'], labels: ['australia'] }, systems: [], roles: ['case-officer'] }] },
   },
   checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] }, memory: { services: [] }, outside: { places: [] }, clouds: { services: [] },
@@ -53,7 +53,7 @@ const AFTER: OrganizationRules = {
   content: {
     places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'hide' } }, harm: { places: { input: { hate: { low: 'ask', high: 'refuse' } } }, away: 'go_on', says: { refused: { any: 'We cannot take this text in at all.' } }, tell: ['approver'] },
     own: [{ name: 'Projects', words: ['Bluebird', 'Heron', 'Stork'], pattern: 'P-[0-9]{4}', then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices and discounts.', then: 'note' }, { name: 'Plans', about: 'Plans that are not public.' }],
-    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], notKept: ['card'], hiddenAs: { date: 'moved', link: 'person' }, outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'try_again' }, everyQuestion: { below: 'say_so' }, messagesToOne: { most: 5, over: 'refuse', except: ['example.com'] },
+    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], notKept: ['card'], hiddenAs: { date: 'moved', link: 'person' }, outsideCheckFails: 'refuse', filesToOutside: { comments: 'refuse', hidden: 'approval' }, sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'try_again' }, everyQuestion: { below: 'say_so' }, messagesToOne: { most: 5, over: 'refuse', except: ['example.com'] },
     onlyTopics: { topics: [{ name: 'Computers', about: 'Laptops and screens.' }, { name: 'Network', about: 'WLAN and VPN.', examples: ['VPN asks again'] }], sure: 'strict', several: 'refuse', then: 'refuse', away: 'wait', says: { any: 'I help with computers.' } },
     sense: { least: '0.9', then: 'say', says: { any: 'What did you mean?' } },
     severity: { then: { medium: 'ask', critical: 'refuse' }, asks: 'auditor', of: { iban: 'critical', speaks_to_model: 'critical', 'claims-human': 'critical' } },
@@ -146,6 +146,13 @@ describe('what is different', () => {
     ])
     expect(summary({}, { clouds: { services: ['azure-ai-language'] } })).toBe('which services of clouds may read texts changed')
   })
+  test('a file for somebody outside: each thing in it that stands on none of its pages', () => {
+    expect(lines({ content: { filesToOutside: { comments: 'approval' } } }, { content: { filesToOutside: { comments: 'refuse', hidden: 'note' } } })).toEqual([
+      ['A file for somebody outside: Comments', 'A person decides first', 'The file does not go out'], ['A file for somebody outside: Hidden sheets, rows, slides and words', 'Each area decides', 'Only noted'],
+    ])
+    expect(summary({}, { content: { filesToOutside: { open_changes: 'refuse' } } })).toBe('files for somebody outside changed')
+  })
+
   test('where code and browsers run: nowhere outside, or at which companies', () => {
     expect(lines({}, { outside: { places: [] } })).toEqual([['Where code and browsers run', 'Each area decides', 'Only in the company’s own boxes']])
     expect(lines({ outside: { places: [] } }, { outside: { places: ['e2b', 'house'] } })).toEqual([

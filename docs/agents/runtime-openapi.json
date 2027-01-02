@@ -2807,6 +2807,49 @@
                             "except"
                           ]
                         },
+                        "filesToOutside": {
+                          "type": "object",
+                          "properties": {
+                            "open_changes": {
+                              "type": "string",
+                              "enum": [
+                                "note",
+                                "approval",
+                                "refuse"
+                              ]
+                            },
+                            "comments": {
+                              "type": "string",
+                              "enum": [
+                                "note",
+                                "approval",
+                                "refuse"
+                              ]
+                            },
+                            "hidden": {
+                              "type": "string",
+                              "enum": [
+                                "note",
+                                "approval",
+                                "refuse"
+                              ]
+                            },
+                            "speaker_notes": {
+                              "type": "string",
+                              "enum": [
+                                "note",
+                                "approval",
+                                "refuse"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "open_changes",
+                            "comments",
+                            "hidden",
+                            "speaker_notes"
+                          ]
+                        },
                         "onlyTopics": {
                           "type": "array",
                           "items": {
@@ -5488,6 +5531,7 @@
                         "whatWasDone",
                         "everyQuestion",
                         "messagesToOne",
+                        "filesToOutside",
                         "onlyTopics",
                         "sense",
                         "severity",
@@ -253022,6 +253066,48 @@
                               ]
                             }
                           },
+                          "beside": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "what": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open_changes",
+                                    "comments",
+                                    "hidden_sheets",
+                                    "hidden_cells",
+                                    "hidden_slides",
+                                    "hidden_text",
+                                    "speaker_notes"
+                                  ]
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "names": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "inside": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "what",
+                                "count",
+                                "names",
+                                "inside"
+                              ]
+                            }
+                          },
                           "isUnread": {
                             "type": "boolean"
                           }
@@ -253030,6 +253116,7 @@
                           "id",
                           "name",
                           "found",
+                          "beside",
                           "isUnread"
                         ]
                       }
@@ -257995,6 +258082,48 @@
                                   ]
                                 }
                               },
+                              "beside": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "enum": [
+                                        "open_changes",
+                                        "comments",
+                                        "hidden_sheets",
+                                        "hidden_cells",
+                                        "hidden_slides",
+                                        "hidden_text",
+                                        "speaker_notes"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    },
+                                    "names": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "inside": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "count",
+                                    "names",
+                                    "inside"
+                                  ]
+                                }
+                              },
                               "isUnread": {
                                 "type": "boolean"
                               }
@@ -258003,6 +258132,7 @@
                               "id",
                               "name",
                               "found",
+                              "beside",
                               "isUnread"
                             ]
                           }
@@ -261981,6 +262111,48 @@
                                   ]
                                 }
                               },
+                              "beside": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "enum": [
+                                        "open_changes",
+                                        "comments",
+                                        "hidden_sheets",
+                                        "hidden_cells",
+                                        "hidden_slides",
+                                        "hidden_text",
+                                        "speaker_notes"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    },
+                                    "names": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "inside": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "count",
+                                    "names",
+                                    "inside"
+                                  ]
+                                }
+                              },
                               "isUnread": {
                                 "type": "boolean"
                               }
@@ -261989,6 +262161,7 @@
                               "id",
                               "name",
                               "found",
+                              "beside",
                               "isUnread"
                             ]
                           }
@@ -265948,6 +266121,48 @@
                                   ]
                                 }
                               },
+                              "beside": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "enum": [
+                                        "open_changes",
+                                        "comments",
+                                        "hidden_sheets",
+                                        "hidden_cells",
+                                        "hidden_slides",
+                                        "hidden_text",
+                                        "speaker_notes"
+                                      ]
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "format": "int64"
+                                    },
+                                    "names": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "inside": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "count",
+                                    "names",
+                                    "inside"
+                                  ]
+                                }
+                              },
                               "isUnread": {
                                 "type": "boolean"
                               }
@@ -265956,6 +266171,7 @@
                               "id",
                               "name",
                               "found",
+                              "beside",
                               "isUnread"
                             ]
                           }

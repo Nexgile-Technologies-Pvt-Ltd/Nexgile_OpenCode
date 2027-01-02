@@ -5,9 +5,9 @@
 import type { RunConnections } from '../connection-choices/choose.ts'
 import type { PublicProof } from '@nexgile/agent-spec/public-agents'
 import type { AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, AnsweredBack, Approvals, AskedBack, CameAlong, Clock, ContentChecks, Json, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef, WhyNotTo } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, BesidePages, CameAlong, Clock, ContentChecks, Json, JsonObject, Observations, PolicyDecider, RunRecord, RunScope, SeenPage, SeenThrough, SentFile, Stops, TakeFile, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef, WhyNotTo } from '../contracts/index.ts'
 import type { ClassDesk } from '../classes/index.ts'
-import type { RulesForFiles } from '../content-checks/index.ts'
+import type { ContentPolicy, RulesForFiles } from '../content-checks/index.ts'
 import type { Connectors } from '../connectors/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
@@ -223,6 +223,10 @@ export interface FilesToSend {
   textsOf(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<string[] | null>
   /** What the rules of the area and of the package do to a file that goes to a system. */
   rulesFor(scope: ActionRequest['scope']): Promise<RulesForFiles>
+  /** What follows when one goes to somebody outside with something in it that stands on none of its pages. Left out, or null: nothing, and nobody looks. */
+  toOutside?(scope: ActionRequest['scope']): Promise<ContentPolicy['filesToOutside'] | null>
+  /** What that is in this one. */
+  besidePages?(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<BesidePages[]>
 }
 
 /** Links that open one file for a short time: `FileLinks` of `../people`. */
@@ -381,7 +385,7 @@ export interface GatewayParts {
   /** Without it, an action goes out at any hour, also one that makes a telephone ring. */
   nightRest?: Pick<NightRests, 'look' | 'isLetOut'>
   /** Without it, nobody hears that an agent shows people who do not know each other the addresses of one another. */
-  recipients?: Pick<Recipients, 'strangers'>
+  recipients?: Pick<Recipients, 'strangers' | 'isOutside'>
   /** Without it, nobody hears that a record was taken out of several that fit just as well. */
   several?: Pick<SeveralRecords, 'look'>
   clock: Clock
