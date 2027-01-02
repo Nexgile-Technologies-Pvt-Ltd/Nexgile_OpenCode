@@ -11,7 +11,7 @@ import { action, agent, agentPackage, askTables, boolean, date, decimal, documen
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
 const NOON = '2028-02-29T09:00:00Z'
-const TESTED = { state: 'tested', source: { kind: 'code', ref: 'shop' }, owner: LEAD, valid: { from: '2027-01-01', until: '2027-12-31' } } as const
+const TESTED = { state: 'tested', source: { kind: 'code', ref: 'shop' }, owner: LEAD, valid: { from: '2027-01-01', until: '2099-12-31' } } as const
 const OF_2028 = { state: 'approved', owner: LEAD, valid: { from: '2028-02-29', until: null } } as const
 const BENCH = {
   image: 'java', network: { connection: 'pages', sites: ['files.shop.example.test'], packages: { npm: ['prettier', '@shop/*'], pypi: ['pandas', 'numpy'], maven: ['org.shop:*', 'org.shop.tools:printer'] } },

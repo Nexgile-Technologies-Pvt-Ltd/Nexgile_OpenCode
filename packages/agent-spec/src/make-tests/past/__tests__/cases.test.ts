@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { filesOf } from '../../../../scripts/check-folder.ts'
 import { checkPackage } from '../../../check/index.ts'
 import { bytesOf } from '../../../release/bytes.ts'
-import { fixture, fixtureRoot } from '../../../schema/__tests__/fixtures.ts'
+import { fixture, fixtureRoot, refundUntil } from '../../../schema/__tests__/fixtures.ts'
 import { filesOfTest } from '../../../places/index.ts'
 import { type AgentPackage, type Json, PACKAGE_LIMITS, type PackageTest, readPart, type Rule, TestFileSchema, TestSchema } from '../../../schema/index.ts'
 import { failure } from '../../__tests__/helpers.ts'
@@ -67,12 +67,12 @@ describe('cases of a rule', () => {
 
   test('a case of an older rule is left out, unless a person says that the rule was the same then', async () => {
     const lines = '100,00;bezahlt;ja;31.12.2026\n100,00;bezahlt;nein;01.01.2027\n50,00;bezahlt;ja;31.12.2027\n50,00;offen;nein;01.01.2028\n'
-    const found = await ofRule(lines)
+    const found = await ofRule(lines, {}, refundUntil('2027-12-31'))
     expect([found.cases.map(({ place }) => place), found.questions, short(found).unusable]).toEqual([[3, 4], [], [
       [2, 'older_rule', 'It was decided on 2026-12-31, and "When a refund is allowed" holds since 2027-01-01. An older rule decided it.'],
       [5, 'older_rule', 'It was decided on 2028-01-01, and "When a refund is allowed" held until 2027-12-31.'],
     ]])
-    const since = await ofRule(lines, { same_since: '2026-06-01' })
+    const since = await ofRule(lines, { same_since: '2026-06-01' }, refundUntil('2027-12-31'))
     expect([since.cases.length, since.questions.length, since.unusable.length]).toEqual([1, 1, 1])
   })
 

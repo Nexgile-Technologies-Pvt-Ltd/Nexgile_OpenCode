@@ -34,5 +34,5 @@ depends_on: [open, customer.country]
 state: tested
 source: { kind: code, ref: shop }
 owner: role:shop-lead
-valid: { from: 2027-01-01, until: 2027-12-31 }
+valid: { from: 2027-01-01, until: 2099-12-31 }
 approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: false }

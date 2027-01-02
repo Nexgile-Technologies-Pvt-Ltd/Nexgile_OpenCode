@@ -67,7 +67,9 @@ describe('a rule as a tool', () => {
   ])('is asked on the day of the decision, however long the run has waited: at %s', async (now, why) => {
     // the day on which the run began decides nothing: a day before the rule holds, one on which it holds, and one after
     for (const startedAt of ['2026-12-01T09:00:00Z', '2027-06-01T09:00:00Z', '2028-06-01T09:00:00Z']) {
-      const { told, events } = await oneCall('refund-allowed', { amount: '1.00', status: 'paid' }, request({}, startedAt), { rules: new MemoryRules({ now: () => new Date(now) }) })
+      const pkg = structuredClone(packageWith())
+      pkg.rules['refund-allowed']!.valid = { from: '2027-01-01', until: '2027-12-31' }
+      const { told, events } = await oneCall('refund-allowed', { amount: '1.00', status: 'paid' }, request({}, startedAt, pkg), { rules: new MemoryRules({ now: () => new Date(now) }) })
       if (why === null) expect(told).toMatchObject({ isError: false })
       else expect(told).toMatchObject({ isError: true, text: `The rule "refund-allowed" cannot be used. ${why} Never decide it yourself: say in your answer that this is not decided.` })
       expect(events.map(({ type }) => type)).toEqual(why === null ? ['rule.decided'] : [])

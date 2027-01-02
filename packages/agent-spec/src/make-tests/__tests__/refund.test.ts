@@ -2,11 +2,11 @@
 import { describe, expect, test } from 'bun:test'
 import type { Action, AgentPackage, PackageTest, Rule } from '../../schema/index.ts'
 import { TestSchema } from '../../schema/index.ts'
-import { fixture } from '../../schema/__tests__/fixtures.ts'
+import { refundUntil } from '../../schema/__tests__/fixtures.ts'
 import { isChangedByHand, makeTests, oldTests, remakeTests } from '../index.ts'
 import { failure } from './helpers.ts'
 
-const pkg = fixture('refund')
+const pkg = refundUntil('2027-12-31')
 const made = await makeTests(pkg)
 const testsOf = (entry: string) => made.find((one) => one.entry === entry)!.tests
 const [ofRule, ofAction] = [testsOf('rule:refund-allowed'), testsOf('action:book-refund')]

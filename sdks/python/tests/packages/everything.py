@@ -70,7 +70,7 @@ DIGEST = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde
 LEAD, HEAD, MIA = role("shop-lead"), role("shop-head"), person("mia@acme.test")
 SHOP = source("code", "shop")
 NOON = datetime(2028, 2, 29, 9, tzinfo=UTC)
-FROM, UNTIL = "2027-01-01", date(2027, 12, 31)
+FROM, UNTIL = "2027-01-01", date(2099, 12, 31)
 OF_2028 = date(2028, 2, 29)
 
 finance = connection("finance", "http", title="Finance", description="Invoices and refunds.", access="itself")

@@ -14,3 +14,10 @@ export function fixture(name: string): AgentPackage {
   if (!result.ok) throw new Error(result.problems.map(({ file, line, message }) => `${file}:${line} ${message}`).join('\n'))
   return result.package.model
 }
+
+/** The example "refund" with a rule that ends: in the files it holds until somebody changes it, so that it still works next year for whoever tries it. */
+export function refundUntil(until: string): AgentPackage {
+  const pkg = fixture('refund')
+  const rule = pkg.rules['refund-allowed']!
+  return { ...pkg, rules: { ...pkg.rules, 'refund-allowed': { ...rule, valid: { ...rule.valid!, until } } } }
+}

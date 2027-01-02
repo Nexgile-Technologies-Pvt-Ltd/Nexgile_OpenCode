@@ -31,4 +31,4 @@ approval: { when: "${input.amount} > 0.50", by: role:shop-lead, deadline: 1m, st
 state: tested
 source: { kind: code, ref: shop }
 owner: role:shop-lead
-valid: { from: 2027-01-01, until: 2027-12-31 }
+valid: { from: 2027-01-01, until: 2099-12-31 }
