@@ -38,4 +38,5 @@ export { type CalledMoney, calledMoney, CENTS, IN_CENTS, isKeptInCents } from '.
 export { codesOf, COUNT_TOO, forgottenCodes, NOT_TAKEN_OFF } from './forgotten-codes.ts'
 export { canBePassedBy, LOOKS_PAST, type LooksPast, looksPast, withValues } from './looks-past.ts'
 export { type PassedBy, passedBy } from './passed-by.ts'
+export { isOfColumn, isSameName, namesRows } from './unit-of-rows.ts'
 export { COUNTED_MORE, LOOKED_IN_MORE } from './usual.ts'

@@ -4,7 +4,7 @@
  * why there is none.
  */
 import { createHash } from 'node:crypto'
-import { CENTS, type CheckedColumn, CHOSEN_BY, type ChosenWords, COUNT_TOO, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, COUNTS_FEWER, EVERY_TIME, GONE_SINCE, IN_CENTS, inWords, LOOKED_IN_MORE, LOOKS_PAST, NOT_TAKEN_OFF, ONE_CURRENCY, OVER_TOO, OWN_NAMES, OWN_NUMBER, parseQuery, queryName, UNEXPLAINED } from '@nexgile/agent-spec/asked'
+import { CENTS, type CheckedColumn, CHOSEN_BY, type ChosenWords, COUNT_TOO, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, COUNTS_FEWER, EVERY_TIME, GONE_SINCE, IN_CENTS, inWords, LOOKED_IN_MORE, LOOKS_PAST, namesRows, NOT_TAKEN_OFF, ONE_CURRENCY, OVER_TOO, OWN_NAMES, OWN_NUMBER, parseQuery, queryName, UNEXPLAINED } from '@nexgile/agent-spec/asked'
 import { isInCurrency } from '@nexgile/agent-spec/names'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
@@ -126,9 +126,15 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const { columns } = asked.answer
   const called = (column: CheckedColumn): string => spoken(column, columns, asked.question)
   const sources = [sourceOf(asked, asking, isCount), checked && sourceOf(checked, asking, other?.isCount === true)] as const
+  // the map knows no currency, and the model wrote what the rows are: no turnover is so many orders
+  const worked = columns.filter(({ from }) => 'formula' in from)
+  const counted = worked.find(({ title }) => title === wanted.valueColumn) ?? (worked.length === 1 ? worked[0] : undefined)
+  // a table of each day can have a column with its orders, and then the number "Orders" adds up orders
+  const titles = (sources[0].uses ?? []).flatMap(({ kind, title }) => (kind === 'number' && counted?.kind === 'whole' ? [] : [title]))
+  const unit = wanted.unit !== null && counted !== undefined && 'formula' in counted.from && namesRows(wanted.unit, counted.from.formula, titles) ? null : wanted.unit
   const inRows = (one: AnswerSource): AnswerSource => (beside === null ? one : besideEachOther(one, columns.length, beside.map((at) => ({ at, name: called(columns[at]!) }))))
   const [source, again] = [inRows(sources[0]), sources[1] && inRows(sources[1])]
-  const made = makeAnswer({ look: checked === null ? { ...wanted, checkColumn: null, checkedHow: null, because: wanted.because ?? '' } : wanted, asked: source, checked: again, notes, isAgain })
+  const made = makeAnswer({ look: checked === null ? { ...wanted, unit, checkColumn: null, checkedHow: null, because: wanted.because ?? '' } : { ...wanted, unit }, asked: source, checked: again, notes, isAgain })
   const days = daysOf(asked.answer)
   const beginsAt = (): Promise<string | null> => beginsLater(env, asking, { title, question: asked.question.question, numbers, days }, signal)
   // the sum of a year before the first row is empty, and a count of it 0: both say nothing about that year

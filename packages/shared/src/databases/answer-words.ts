@@ -93,6 +93,34 @@ export function unitInWords(unit: string, language: string): string {
 export const unitBeside = (unit: string | null, language: string): string | null => (unit === null || isCurrency(unit) || PERCENT.test(unit) ? null : unitInWords(unit, language))
 export const isPercent = (unit: string | null): boolean => unit !== null && PERCENT.test(unit)
 
+const DAY = String.raw`(?<![\d-])(\d{4}-\d\d-\d\d)(?![\d-]|[ T]\d\d?:\d\d)`
+const IN_DAYS = new RegExp(String.raw`${DAY}(?:\s*(?:-|–|—|~|〜|～|至|から|to|until|till|through|bis)\s*${DAY})?`, 'giu')
+const IN_MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/
+/** "up to 2026-12-26", "the newest order in the data is 2026-12-26": what stands before the day says no more than the card itself. */
+const UP_TO = /^(?:(?:up to|until|till|to|as of)\s+|(?:the\s+)?(?:newest|latest|last|most recent)\b[^\d,;:()]*?\b(?:is|was|of|from|on)\s+)(?=\d{4}-\d\d-\d\d$)/i
+/** The day as a time. NaN: there is none such. */
+const startOfDay = (day: string): number => { const at = Date.parse(`${day}T00:00:00Z`); return Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== day ? Number.NaN : at }
+const DAY_LONG = 24 * 3600_000
+/**
+ * "2026-12-01 to 2026-12-31": an agent writes the days as it asked for them. Whoever reads the card gets them as their language writes them, and every other word stays. What is kept or sent to a
+ * program has the days as they are.
+ */
+export function periodInWords(period: string, language: string): string {
+  const say = (parts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat => new Intl.DateTimeFormat(language, { ...parts, timeZone: 'UTC' })
+  if (IN_MONTH.test(period.trim())) return say({ year: 'numeric', month: 'long' }).format(startOfDay(`${period.trim()}-01`))
+  return period.replace(IN_DAYS, (said: string, first: string, last: string = first) => {
+    const [from, to] = [startOfDay(first), startOfDay(last)]
+    if (!(from <= to)) return said
+    if (from === to) return say({ dateStyle: 'medium' }).format(from)
+    const [year, month] = [Number(first.slice(0, 4)), Number(first.slice(5, 7))]
+    if (from === Date.UTC(year, 0) && to + DAY_LONG === Date.UTC(year + 1, 0)) return say({ year: 'numeric' }).format(from)
+    if (from === Date.UTC(year, month - 1) && to + DAY_LONG === Date.UTC(year, month)) return say({ year: 'numeric', month: 'long' }).format(from)
+    return say({ dateStyle: 'medium' }).formatRange(from, to)
+  })
+}
+/** Up to when the data goes, in the same way. */
+export const untilInWords = (until: string, language: string): string => periodInWords(until.trim().replace(UP_TO, ''), language)
+
 const SIZES = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'petabyte'] as const
 /** As a warehouse counts and asks its price: a gigabyte has a thousand megabytes. */
 export function sizeInWords(bytes: number, language: string): string {
