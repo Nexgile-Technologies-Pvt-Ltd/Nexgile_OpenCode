@@ -15,6 +15,17 @@ test('a time in WHERE, in ON and inside of EXISTS is the one of every column', (
     "SELECT turnover, complaints FROM customer c WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.no = c.no AND during(t.opened_on, '2026'))",
   ]) expect([query, [0, 1].map((at) => isOfSomeTime(query, at))]).toEqual([query, [true, true]])
 })
+test('a time that only puts the rows in order, or chooses them, is not the one of the number beside them', () => {
+  const ever = (rest: string, shown = 'turnover') => isOfSomeTime(`SELECT name, ${shown} FROM customer GROUP BY name ${rest}`, 1)
+  const then = "turnover FILTER (WHERE during('2025'))"
+  for (const rest of [`ORDER BY ${then} DESC LIMIT 5`, `HAVING ${then} > 1000`, `HAVING ${then} > 1000 ORDER BY ${then} DESC, name`]) {
+    expect([rest, ever(rest)]).toEqual([rest, false])
+    expect([rest, ever(rest, then)]).toEqual([rest, true])
+  }
+  expect(isOfSomeTime(`SELECT name, turnover FROM customer WHERE during('2026') GROUP BY name ORDER BY ${then} DESC`, 1)).toBe(true)
+  // by the name of a column beside it
+  expect(isOfSomeTime(`SELECT name, turnover, ${then} AS of_2025 FROM customer GROUP BY name ORDER BY of_2025 DESC`, 1)).toBe(false)
+})
 test('a name that only begins like another one takes nothing of its time, and two that name each other end', () => {
   expect(isOfSomeTime("SELECT turnover FILTER (WHERE during('2026')) AS now, known_now AS all FROM customer", 1)).toBe(false)
   expect(isOfSomeTime('SELECT a + b AS a, a + b AS b FROM customer', 0)).toBe(false)

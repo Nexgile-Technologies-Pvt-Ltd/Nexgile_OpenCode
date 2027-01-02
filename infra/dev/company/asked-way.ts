@@ -29,6 +29,8 @@ export function rightAskable(isAsMapped = false): Askable {
   const map = structuredClone(read.package.model) as PackageModel
   // these queries write down the rate of each month themselves. Of amounts that name their currency the language does not take that from anybody: for them there are the numbers of the map
   if (!isAsMapped) for (const { fields } of Object.values(map.objects)) for (const field of Object.values(fields)) if (field.type === 'string') delete field.currency_field
+  // and a count that is the one of a number of the map becomes that number, which has no plan of its own (numbers-asked.integration.ts holds those)
+  if (!isAsMapped) map.numbers = {}
   // nobody compares two lists here, and the one database in which the same questions are answered knows no pairs
   map.matches = {}
   return askableOf(map, Object.keys(map.objects), () => true, ['staff'], { things: Object.keys(map.things), connections: Object.keys(SCHEMAS) })

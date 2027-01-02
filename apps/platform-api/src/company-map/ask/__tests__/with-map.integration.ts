@@ -690,6 +690,20 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([theirs!], [theirs!]))
     expect((await ask('How many invoices do customers of the North have?')).answer).toMatchObject({ result: 'no', no: { why: 'stopped', message: expect.stringContaining('would be missing, which is more than the 20% that the company map allows') } })
   })
+  test('hears once what the question says in digits and the query does not, and not when it stands there', async () => {
+    const [all, one] = ['', ` WHERE c.account_no = '${accountNo(20)}'`].map((where) => withMap({ query: `SELECT turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no${where}` }))
+    const ofOne = euros(INVOICES.filter(({ customer }) => customer === 20).reduce((sum, { cents }) => sum + cents, 0))
+    model.reset(first([all!], [one!]))
+    expect((await ask('What is the turnover of C-20?')).answer!.card).toMatchObject({ value: ofOne })
+    expect(told()).toContain('The question says "C-20", and query never uses it: it counts everything, also what is outside of "C-20". Write it into WHERE too, as a value of the column that has it.')
+    model.reset(first([one!]))
+    expect((await ask('Turnover of customer C-20, please')).answer!.card).toMatchObject({ value: ofOne })
+    expect(model.asked).toHaveLength(1)
+    // who stays with it is taken at its word, and is not told twice
+    model.reset(first([all!], [all!]))
+    expect((await ask('What is the turnover of complaints that came within 14 days?')).answer!.card).toMatchObject({ value: ALL })
+    expect(told()).toContain('The question says "14 days", and query never uses it: it counts everything, also what is outside of "14 days". Write it into WHERE too: between two days of a row it is days_between(first_day, last_day) <= 14, and up to today during(\'last 14 days\'). When query has it in other words')
+  })
   test('hears once that its number is of complaints, where it says itself that customers are counted', async () => {
     await w.write('number/received', { title: 'Received', object: 'complaint', formula: 'count()', unit: 'complaints' })
     await w.approve('number/received')
@@ -1398,7 +1412,7 @@ test('a code that nobody explained: the model hears once which column has it and
   const { card } = (await ask('How many customers do we have?')).answer!
   expect(told(model.asked[1])).toContain(`${says} Such a column can say that a row was deleted`)
   expect(told(model.asked[2]).split('===').at(-1)).toContain('X')
-  expect([model.asked.length, card!.value, card!.says ?? []]).toEqual([3, String(CUSTOMERS - 7), []])
+  expect([model.asked.length, card!.value, card!.says ?? []]).toEqual([3, String(CUSTOMERS - 7), ['Not counted here: rows of "Account" that have "Deleted flag".']])
   // it says nothing certain: the same query counts again, and the card says what was not looked at
   model.reset(first([all], [all]))
   const unsure = (await ask('How many accounts are there?')).answer!.card!

@@ -12,6 +12,8 @@ const number = (text: string, language: string): string => new Intl.NumberFormat
 const listed = (text: string, language: string): string => new Intl.ListFormat(language).format(text.split(/, | and /));
 /** `"ERP" and "CRM"`, without the quotation marks. */
 const quotedList = (text: string, language: string): string => new Intl.ListFormat(language).format(text.slice(1, -1).split(/", "|" and "/));
+/** `"Left us on" or "Became part of"`, without the quotation marks. */
+const anyOf = (text: string, language: string): string => new Intl.ListFormat(language, { type: 'disjunction' }).format(text.slice(1, -1).split('" or "'));
 const dayOf = (day: string, language: string): string => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 /** `2026-12-31 06:40`, or only a day. It is the time of the company already. */
 const timeOf = (time: string, language: string): string => (time.length > 10 ? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`${time.slice(0, 10)}T${time.slice(11, 16)}:00Z`)) : dayOf(time, language));
@@ -43,6 +45,13 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.countedAlways', isBeside: true, is: /^Counted over all days: the time in this query chooses only among the rows of (.+?), and (".+") ha(?:s|ve) none here\.$/,
     read: ([, of, numbers], language) => ({ of: listed(of!, language), numbers: quotedList(numbers!, language) }),
   },
+  {
+    key: ([, what]) => (what === 'the order of the lines' ? 'dataAnswer.says.orderedOnly' : 'dataAnswer.says.linesOnly'), isBeside: true,
+    is: /^Counted over all days: the time in this query chooses only (the order of the lines|which lines there are|the order of the lines and which lines there are), and (".+") ha(?:s|ve) none here\.$/,
+    read: ([, , numbers], language) => ({ numbers: quotedList(numbers!, language) }),
+  },
+  { key: 'dataAnswer.says.leftOutWith', is: /^Not counted here: rows of "(.+?)" that have (".+")\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },
+  { key: 'dataAnswer.says.leftOutYes', is: /^Not counted here: rows of "(.+?)" where (".+") is yes\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },
   { key: 'dataAnswer.says.countedMore', is: /^Counted without a number of the company: most of them take only the rows of (.+?) with (.+), and this question says nothing about that\.$/, read: ([, of, where]) => ({ of: of!, where: where! }) },
   { key: 'dataAnswer.says.lookedInMore', is: /^Looked for among all rows of (.+?): most numbers of the company take only those with (.+), and this question says nothing about that\.$/, read: ([, of, where]) => ({ of: of!, where: where! }) },
   {

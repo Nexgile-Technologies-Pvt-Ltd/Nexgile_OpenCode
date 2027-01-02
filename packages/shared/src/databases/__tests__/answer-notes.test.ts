@@ -57,6 +57,9 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['Where a row of "Return" has no "Order" here, there can be one that the person who asks may not see: they see only some rows of "Order".', 'Where a row of “Return” has no “Order” here, there can be one that you may not see: you see only some rows of “Order”.'],
   ["Counted without a number of the company: most of them take only the rows of order with state != 'cancelled' and not customer.is_test, and this question says nothing about that.", "All rows of order count here. Most numbers of the company take only those with state != 'cancelled' and not customer.is_test."],
   ["Looked for among all rows of order: most numbers of the company take only those with state != 'cancelled', and this question says nothing about that.", "Looked for among all rows of order. Most numbers of the company take only those with state != 'cancelled'."],
+  ['Not counted here: rows of "Customer" that have "Left us on".', 'Not counted here: rows of “Customer” that have Left us on.'],
+  ['Not counted here: rows of "Customer" that have "Left us on" or "Became part of".', 'Not counted here: rows of “Customer” that have Left us on or Became part of.'],
+  ['Not counted here: rows of "Claim" where "Closed, or not" is yes.', 'Not counted here: rows of “Claim” where Closed, or not is yes.'],
 ];
 /** They stand beside the number. */
 const ALWAYS = 'Counted over all days: the time in this query chooses only among the rows of order and claim, and "Turnover" and "Claims" have none here.';
@@ -122,6 +125,14 @@ describe('a card', () => {
     const card = cardOf([NOTES[1]![0], ALWAYS, ALWAYS.replace('"Turnover" and "Claims" have', '"Turnover" has'), TWICE]);
     expect([ALWAYS, TWICE].map(isKnownNote)).toEqual([true, true]);
     expect(restsInWords(card, 'en', t)).toEqual({ beside: [ALWAYS_SAYS, ALWAYS_SAYS.replace('Turnover and Claims', 'Turnover'), TWICE_SAYS], below: [NOTES[1]![1]], from: [] });
+  });
+  it('has beside the number that the time of the question only put the rows in order, or chose them', () => {
+    const only = (what: string) => `Counted over all days: the time in this query chooses only ${what}, and "Turnover" and "Claims" have none here.`;
+    const all = ['the order of the lines', 'which lines there are', 'the order of the lines and which lines there are'].map(only);
+    expect(all.map(isKnownNote)).toEqual([true, true, true]);
+    const lines = 'Counted over all days: Turnover and Claims. The period in the question only decides which rows stand here.';
+    expect(restsInWords(cardOf(all.slice(0, 2)), 'en', t).beside).toEqual(['Counted over all days: Turnover and Claims. The period in the question only decides the order of the rows.', lines]);
+    expect(restsInWords(cardOf(all.slice(2)), 'en', t).beside).toEqual([lines]);
   });
   it('of one source without the map is as it was', () => {
     expect(cardOf(['Hidden in customer: "email".'], false)).not.toHaveProperty('says');

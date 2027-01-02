@@ -11,7 +11,7 @@ import type { AskedQuery } from './parse.ts'
 import type { QueryProblem } from './problem.ts'
 import { placeOf, saysWhichRow } from './things.ts'
 import { unexplainedIn } from './unexplained.ts'
-import { LOOKED_IN_MORE, lookedIn, sayUnusual } from './usual.ts'
+import { columnsNamed, LOOKED_IN_MORE, lookedIn, sayUnusual, usualOf } from './usual.ts'
 
 /**
  * `SELECT turnover FROM customer HAVING overdue > 0` reads like "of the customers with something overdue" and is the turnover of everybody, or nothing. Null: each group is chosen for itself.
@@ -77,6 +77,30 @@ function alwaysCounted(question: CheckedQuestion, askable: Askable): string | nu
   if (titles.length === 0) return null
   const names = [...new Set(days.map((field) => askable.tables.find(({ id }) => id === inside.get(sideOf(field)))?.name ?? sideOf(field)))]
   return `${COUNTED_ALWAYS}: the time in this query chooses only among the rows of ${names.join(' and ')}, and ${titles.map((title) => `"${title}"`).join(' and ')} ${titles.length === 1 ? 'has' : 'have'} none here.`
+}
+
+/** The numbers over several sources that a formula names, each by its place among those that are asked. */
+const placesIn = (expr: Expr): number[] => [...partsOf(expr)].flatMap((part) => (part.kind === 'reference' && part.reference.root === 'row' && part.reference.path.length === 3 && part.reference.path[0] === 'number' ? [Number(part.reference.path[2])] : []))
+/**
+ * "The largest customers of 2025", with 2025 only where the lines are put in order or chosen: `SELECT name, turnover … ORDER BY turnover FILTER (WHERE during('2025'))`. They are the right customers
+ * beside what each of them has bought in all years, and it looks like the turnover of 2025.
+ */
+function orderedByOtherDays(question: CheckedQuestion, askable: Askable): string | null {
+  const { columns, order, having, across } = question
+  const shown = columns.flatMap(({ from }) => ('formula' in from ? [from.formula] : []))
+  const [orders, chooses] = [order.flatMap(({ by }) => ('formula' in by ? [by.formula] : [])), having === null ? [] : [having]]
+  // what the query says beside its formulas holds for all of them
+  const onlyIn = (formulas: readonly Expr[]): CheckedQuestion => ({
+    ...question, columns: formulas.map((formula) => ({ ...columns[0]!, from: { formula } })), having: null,
+    ...(across && { across: { ...across, asked: formulas.flatMap(placesIn).map((place) => across.asked[place]!) } }),
+  })
+  if (isOfSomeDay(onlyIn(shown), askable)) return null
+  const by = [orders, chooses].map((formulas) => formulas.length > 0 && isOfSomeDay(onlyIn(formulas), askable))
+  const ids = new Set(shown.flatMap(placesIn).map((place) => across!.asked[place]!.number.id))
+  const titles = withDays(question, askable).filter(({ title }) => !across || askable.overThings?.numbers.some((one) => one.title === title && ids.has(one.id))).map(({ title }) => title)
+  if (!by.some(Boolean) || titles.length === 0) return null
+  const what = [by[0] && 'the order of the lines', by[1] && 'which lines there are'].filter(Boolean).join(' and ')
+  return `${COUNTED_ALWAYS}: the time in this query chooses only ${what}, and ${titles.map((title) => `"${title}"`).join(' and ')} ${titles.length === 1 ? 'has' : 'have'} none here.`
 }
 
 /** With this begins the note of an answer that counts numbers of a source, of which one customer can have two. */
@@ -181,10 +205,40 @@ function ownNamesElsewhere({ isGrouped, keys, tables: used }: CheckedQuestion, {
   })
 }
 
+/** With this begins the note of rows that the query leaves out, and no number of the company does in most of its conditions. */
+export const LEFT_OUT = 'Not counted here'
+/** The conditions that all have to hold, and each leaves out rows by something that they have: `is_missing(left_at)`, `not is_closed`. */
+function leavesOut(expr: Expr | null): Array<{ path: readonly string[]; isFlag: boolean }> {
+  if (expr === null) return []
+  if (expr.kind === 'logic' && expr.op === 'and') return [...leavesOut(expr.left), ...leavesOut(expr.right)]
+  if (expr.kind === 'call' && expr.name === 'is_missing' && expr.args[0]?.kind === 'reference' && expr.args[0].reference.root === 'row') return [{ path: expr.args[0].reference.path, isFlag: false }]
+  return expr.kind === 'not' && expr.of.kind === 'reference' && expr.of.reference.root === 'row' ? [{ path: expr.of.reference.path, isFlag: true }] : []
+}
+/**
+ * "How many customers have an open claim?" is 81, and 79 for whoever takes out those who have left: the handbook of the company says both. So the answer says whom it left out, and whoever holds two
+ * numbers against each other sees why they differ. Not what most numbers of the company leave out too, such as a test: that is no choice of this query.
+ */
+function leftOut(question: CheckedQuestion, askable: Askable): string[] {
+  // `LEFT JOIN order o … WHERE o.order_no IS NULL` asks for those without an order, and leaves out no order
+  const ids = new Map(question.tables.flatMap(({ as, id, isOptional }) => (isOptional ? [] : [[as, id] as const])))
+  const of = new Map<string, { title: string; missing: string[]; flags: string[] }>()
+  for (const { path: [path], isFlag } of leavesOut(question.where)) {
+    const [table, name] = [askable.tables.find(({ id }) => id === ids.get(sideOf(path!))), path!.slice(path!.lastIndexOf('.') + 1)]
+    const field = table?.fields[name]
+    if (!table || !field || usualOf(askable, table.id).some((one) => columnsNamed(one).has(name.toLowerCase()))) continue
+    const here = of.get(table.id) ?? { title: table.title, missing: [], flags: [] }
+    of.set(table.id, here)
+    here[isFlag ? 'flags' : 'missing'].push(`"${field.title ?? name}"`)
+  }
+  return [...of.values()].flatMap(({ title, missing, flags }) => [
+    ...(missing.length > 0 ? [`${LEFT_OUT}: rows of "${title}" that have ${missing.join(' or ')}.`] : []), ...(flags.length > 0 ? [`${LEFT_OUT}: rows of "${title}" where ${flags.join(' or ')} is yes.`] : []),
+  ])
+}
+
 /** What the answer says of it. `text`: the query as it was written. */
 export function slipsIn(text: string, question: CheckedQuestion, askable: Askable): string[] {
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
   const ids = question.used.numbers.length === 0 ? [] : lookedIn(askable, question.chosen ?? [])
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE, question.tables.flatMap(({ id }) => askable.tables.find((one) => one.id === id)?.name ?? []))
-  return [alwaysCounted(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...ownNamesElsewhere(question, askable), ...unexplainedIn(text, question, askable)].filter((one) => one !== null)
+  return [alwaysCounted(question, askable) ?? orderedByOtherDays(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...ownNamesElsewhere(question, askable), ...unexplainedIn(text, question, askable), ...leftOut(question, askable)].filter((one) => one !== null)
 }
