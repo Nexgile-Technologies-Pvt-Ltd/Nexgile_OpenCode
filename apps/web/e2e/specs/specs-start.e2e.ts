@@ -125,6 +125,30 @@ test('what is there already: code and documents, by keyboard and on a phone, and
   await goesOn(editor, 'A return without a receipt. The shop looks it up.', 'RET')
 })
 
+test('the page says who will see what is begun, and that is who sees it: owners and admins of the organisation too', async ({ page, browser, specsTeam }) => {
+  const ADMIN = 'admin@acme.test'
+  const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }, { email: EDITOR, orgRole: 'editor' }])
+  await createProject(team, { name: 'Returns', key: 'RET', visibility: 'private' })
+  await createProject(team, { name: 'Basket', key: 'BSK', visibility: 'organisation' })
+  const says = page.locator('[data-spec-start-step=""]')
+  const place = page.locator('[data-spec-start-project]')
+  await openShown(page, team, start(team), page.locator('[data-spec-start-project]:enabled'))
+  await place.selectOption({ label: 'Returns' })
+  await expect(says).toHaveText(en('specs.start.seenByMembers'))
+  await place.selectOption({ label: 'Basket' })
+  await expect(says).toHaveText(en('specs.start.seenByAll'))
+  await place.selectOption({ label: en('specs.start.newProject') })
+  await expect(says).toHaveText(en('specs.start.seenByYou'))
+  await page.getByLabel(en('specs.start.projectName')).fill('Shop')
+  await box(page).fill('Customers should keep their basket when they sign in.')
+  await go(page).click()
+  await goesOn(page, 'Customers should keep their basket when they sign in.')
+  const seenBy = async (who?: string) => (await clientOf(team, who ? team.people[who] : undefined).call('specs.projects.list', { params: { orgId: team.orgId }, query: {} })).items.map(one => one.name).sort()
+  expect(await seenBy()).toEqual(['Basket', 'Returns', 'Shop'])
+  expect(await seenBy(ADMIN)).toEqual(['Basket', 'Returns', 'Shop'])
+  expect(await seenBy(EDITOR)).toEqual(['Basket'])
+})
+
 test('a page of Confluence is chosen while the project is only a name, and is copied before the words go on', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])
