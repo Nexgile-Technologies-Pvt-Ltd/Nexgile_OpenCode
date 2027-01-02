@@ -15,7 +15,7 @@
 alter table audit_names add column spec_project_id uuid;
 alter table audit_names add constraint audit_names_spec_project_fkey foreign key (spec_project_id) references spec_projects(id) on delete cascade not valid;
 alter table audit_names validate constraint audit_names_spec_project_fkey;
--- Its index is 0854_audit_names_project_index.sql.
+-- Its index is 0855_audit_names_project_index.sql.
 
 create policy area_limit on audit_names as restrictive for select to nexgile_app
   using ((select area_open()) or spec_project_id is null or spec_project_id <> all ((select array(select area_projects()))::uuid[]));

@@ -1,5 +1,5 @@
 /**
- * What an entry of the audit log about Specs is about, in words (QAL, #2522; named-in-specs.ts, migration 0853_audit_names_of_specs.sql), on PostgreSQL and through the routes:
+ * What an entry of the audit log about Specs is about, in words (QAL, #2522; named-in-specs.ts, migration 0854_audit_names_of_specs.sql), on PostgreSQL and through the routes:
  * the names of today, of what is deleted and from before a rename, for the eyes of whoever asks, and what is kept of them. specs/__tests__/every-change.integration.ts asks
  * every route for it.
  */

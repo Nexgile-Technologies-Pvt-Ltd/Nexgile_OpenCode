@@ -3,7 +3,7 @@
  *
  * The log holds ids and never a name: nobody can change or delete what stands in it. So the names are read from the things themselves while somebody looks,
  * under row-level security as that person sees them: what somebody may not open has no name here either, only its number. What is deleted, and what a
- * thing was called before somebody gave it another name, comes from `audit_names` (migrations 0848_audit_names.sql and 0853_audit_names_of_specs.sql), which triggers write.
+ * thing was called before somebody gave it another name, comes from `audit_names` (migrations 0848_audit_names.sql and 0854_audit_names_of_specs.sql), which triggers write.
  *
  * Studio's things, the people, the groups and the units are here, and the things of Specs in `named-in-specs.ts`. Everything else keeps its number.
  */

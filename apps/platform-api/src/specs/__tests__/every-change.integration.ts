@@ -304,7 +304,7 @@ const WITHOUT_A_NAME: Record<string, string> = {
 }
 
 /**
- * A file that is deleted for good is forgotten, with its name (migration 0853_audit_names_of_specs.sql): the entry says in which project it was. A repository that was
+ * A file that is deleted for good is forgotten, with its name (migration 0854_audit_names_of_specs.sql): the entry says in which project it was. A repository that was
  * taken out of a project is still there, and so is the file of a standard: the details name them for those who may see them.
  */
 const NOT_KEPT = new Set(['specs.knowledge.file_deleted', 'specs.knowledge.file_removed', 'specs.attachment.deleted', 'specs.repository.disconnected', 'specs.standards.file_added', 'specs.standards.file_removed', 'specs.standards.owner_changed', 'specs.standards.rule_changed'])

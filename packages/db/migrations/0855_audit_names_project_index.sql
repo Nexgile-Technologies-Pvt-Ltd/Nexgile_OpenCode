@@ -1,5 +1,5 @@
 -- migrate: no-transaction
--- QAL (#2522): the names that belong to a project of Specs, for the deletion of the project, which takes them along (0853_audit_names_of_specs.sql). Without a lock on the table, because every
+-- QAL (#2522): the names that belong to a project of Specs, for the deletion of the project, which takes them along (0854_audit_names_of_specs.sql). Without a lock on the table, because every
 -- deletion and every new name writes to it (docs/cloud/database.md, "Migrations").
 --
 -- Expand only: one index.

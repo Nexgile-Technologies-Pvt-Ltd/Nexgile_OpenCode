@@ -2887,10 +2887,10 @@ The base tables:
 - `0852_review_lists_in_all_scripts.sql` (END-5, [what a form takes is kept](platform-api.md#what-a-form-takes-is-kept-and-read-again)) makes the checks of the lists in
   `review_repositories` and `review_approval_rules` wider: branches, authors, paths and names of checks fit in every script, as many and as long as the forms take them.
   Expand only: wider checks, added as not valid and validated after it.
-- `0853_audit_names_of_specs.sql` (#2522, [what an entry of the audit log is about](audit-log.md#what-an-entry-is-about)) adds `spec_project_id` to `audit_names` with the policies `area_limit` and
+- `0854_audit_names_of_specs.sql` (#2522, [what an entry of the audit log is about](audit-log.md#what-an-entry-is-about)) adds `spec_project_id` to `audit_names` with the policies `area_limit` and
   `private_area`, and the triggers `audit_name_keep_deleted` and `audit_name_keep_renamed` on the tables of Specs whose rows have a name: what something was called that is deleted or has another
   name since. A new table of that kind gets them too. Expand only: a nullable column and triggers that write for the version before as well.
-- `0854_audit_names_project_index.sql` (#2522, `-- migrate: no-transaction`) builds `audit_names_spec_project_idx`, so that the names of a project go with it without a look through the table.
+- `0855_audit_names_project_index.sql` (#2522, `-- migrate: no-transaction`) builds `audit_names_spec_project_idx`, so that the names of a project go with it without a look through the table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
