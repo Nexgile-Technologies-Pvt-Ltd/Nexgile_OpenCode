@@ -4,6 +4,7 @@
 
 import { existsSync } from 'node:fs'
 import { join, win32 } from 'node:path'
+import { isSetByTheClaudeLibrary } from '@nexgile/shared/sandbox/own-system'
 import type { TerminalProfile } from '@nexgile/shared/terminal/profiles'
 
 export interface ShellCommand {
@@ -77,7 +78,7 @@ export function buildShellEnv(
 ): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(base)) {
-    if (value === undefined || STRIPPED_ENV.includes(key)) continue
+    if (value === undefined || STRIPPED_ENV.includes(key) || isSetByTheClaudeLibrary(key)) continue
     env[key] = value
   }
   env.TERM = 'xterm-256color'

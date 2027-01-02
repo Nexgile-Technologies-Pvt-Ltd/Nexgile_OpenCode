@@ -61,6 +61,24 @@ describe('buildPiSubprocessEnv', () => {
     }
   })
 
+  // `cmd.exe //c build.cmd` was "not recognized": the engine has the library of the Claude program in it, which sets this at its start
+  it("its commands on a company's Windows find a script of their folder by its name", () => {
+    const name = 'NoDefaultCurrentDirectoryInExePath'
+    const before = { NEXGILE_SANDBOX_REQUIRED: process.env.NEXGILE_SANDBOX_REQUIRED, NEXGILE_OWN_SYSTEM: process.env.NEXGILE_OWN_SYSTEM }
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    /** What a command of the engine gets, once the engine has started with `env`. */
+    const given = () => stripDeniedCommandEnv({ ...buildPiSubprocessEnv({ awsEnv: {} }), [name]: '1' })[name]
+    try {
+      Object.assign(process.env, { NEXGILE_SANDBOX_REQUIRED: '1', NEXGILE_OWN_SYSTEM: 'windows' })
+      expect(given()).toBe('1')
+      Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+      expect(given()).toBeUndefined()
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+      for (const [key, value] of Object.entries(before)) value === undefined ? delete process.env[key] : (process.env[key] = value)
+    }
+  })
+
   it("knows where people's own secrets are, and its commands do not", () => {
     const before = { [OWN_SECRETS_ROOT_ENV]: process.env[OWN_SECRETS_ROOT_ENV], NEXGILE_SANDBOX_REQUIRED: process.env.NEXGILE_SANDBOX_REQUIRED }
     Object.assign(process.env, { [OWN_SECRETS_ROOT_ENV]: '/tmp/.nexgile-own', NEXGILE_SANDBOX_REQUIRED: '1' })

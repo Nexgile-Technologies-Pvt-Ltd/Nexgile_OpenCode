@@ -20,10 +20,19 @@ export function ownSystem(env: NodeJS.ProcessEnv = process.env, platform: NodeJS
   return here !== null && env[OWN_SYSTEM_ENV] === here ? here : null;
 }
 
+/** What the computer had before the library of the Claude program was loaded: known where this file is among the first that a program loads. */
+const WAS_SET = process.env[NO_PROGRAM_OF_THE_FOLDER_ENV] !== undefined;
+
 /**
- * What a command of the Claude program has to begin without: the program sets the variable above for itself when it starts, and its commands would inherit it. On a company's
- * own Windows the agent is told to run `cmd.exe //c build.cmd`, and an npm script may name a `.cmd` beside it; cmd.exe would not find either. On a person's own computer
- * the program keeps its way: there the account is that of the person, and a repository must not put a `git.exe` in the place of theirs.
+ * That library sets the variable above for every process that loads it (`@anthropic-ai/claude-agent-sdk`, at its first line), and whatever the process starts inherits it: a
+ * person typed `build.cmd` into the Command Prompt of the desktop app, and Windows did not know it. Whoever had set it themselves keeps it.
+ */
+export const isSetByTheClaudeLibrary = (name: string): boolean => name === NO_PROGRAM_OF_THE_FOLDER_ENV && !WAS_SET;
+
+/**
+ * What the commands of an agent have to begin without: both the Claude program and our own engine, which has the library in it, carry the variable, and their commands would
+ * inherit it. On a company's own Windows the agent is told to run a `.cmd` file, and an npm script may name one beside it; cmd.exe would find neither by its name. On a
+ * person's own computer the agents keep their way: there the account is that of the person, and a repository must not put a `git.exe` in the place of theirs.
  */
 export const setByTheClaudeProgram = (...of: Parameters<typeof ownSystem>): readonly string[] => (ownSystem(...of) === 'windows' ? [NO_PROGRAM_OF_THE_FOLDER_ENV] : []);
 

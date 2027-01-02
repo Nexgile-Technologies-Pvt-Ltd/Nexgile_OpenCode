@@ -2,6 +2,8 @@
 // userData dir (@craft-agent/electron -> @nexgile/electron) before any other
 // module reads or creates them. Must stay the first import.
 import { legacyConfigMigrationResult, legacyUserDataMigrationResult } from './legacy-config-migration'
+// Before the library of the Claude program, which changes how Windows finds a program: a person's terminal is as it was
+import '@nexgile/shared/sandbox/own-system'
 
 // Load user's shell environment first (before other imports that may use env)
 // This ensures tools like Homebrew, nvm, etc. are available to the agent
