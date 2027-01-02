@@ -34,6 +34,7 @@ import { readUntilAnswered } from '@/lib/read-until-answered'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useThreadsSettings } from '@/hooks/useThreadsSettings'
 import { cn } from '@/lib/utils'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { slideThere } from '@nexgile/ui/reduced-motion'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
@@ -138,6 +139,7 @@ export function useProjectThreadSettings(workspaceId: string, project: LoadedPro
 /** What Project settings shows beside the values (keep awake available, the folder's kind). */
 function useSettingsInfo(workspaceId: string, project: LoadedProject): ProjectThreadsSettingsInfo | null {
   const [info, setInfo] = useState<ProjectThreadsSettingsInfo | null>(null)
+  const reconnects = useReconnectCount()
   const folder = project.config.workingDirectory
   const issuesOn = projectThreadSettings(project.config).issueThreads.on
   useEffect(() => {
@@ -165,7 +167,7 @@ function useSettingsInfo(workspaceId: string, project: LoadedProject): ProjectTh
       ? window.electronAPI.threads.onChanged(event => { if (event.workspaceId === workspaceId && event.projectId === project.config.id) load() })
       : undefined
     return () => { stop(); off?.() }
-  }, [workspaceId, project.config.slug, project.config.id, folder, issuesOn])
+  }, [workspaceId, project.config.slug, project.config.id, folder, issuesOn, reconnects])
   return info
 }
 

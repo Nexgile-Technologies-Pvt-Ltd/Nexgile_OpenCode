@@ -28,6 +28,7 @@ import { useSharedArtifactDrop } from '@/components/artifacts/ArtifactShare'
 import { artifactTypeIcon, artifactTypeTint } from '@/components/artifacts/artifact-icons'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 
 /** The project's artifacts (by id or slug), newest change first; null while loading. */
 export function useProjectArtifacts(workspaceId: string, project: string, reloadKey?: string): ProjectArtifactEntry[] | null {
@@ -39,7 +40,8 @@ export function useProjectArtifacts(workspaceId: string, project: string, reload
       .catch(() => { if (live) setEntries([]) })
     return () => { live = false }
   }, [workspaceId, project])
-  React.useEffect(() => load(), [load, reloadKey])
+  const reconnects = useReconnectCount()
+  React.useEffect(() => load(), [load, reloadKey, reconnects])
   React.useEffect(() => {
     return window.electronAPI.onArtifactsChanged((wsId) => { if (wsId === workspaceId) load() })
   }, [workspaceId, load])

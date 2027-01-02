@@ -43,10 +43,12 @@ import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { projectLineParts, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
 import { hostNow } from '@nexgile/ui/host-clock'
 import { useRoleAllows } from '@/host'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 
 /** Each project's thread counts while Threads is on, kept current from `threads:changed`. */
 function useProjectThreadSummaries(workspaceId: string | null | undefined, enabled: boolean, projectCount: number) {
   const [summaries, setSummaries] = React.useState<Record<string, ProjectThreadsSummary>>({})
+  const reconnects = useReconnectCount()
   React.useEffect(() => {
     if (!enabled || !workspaceId) {
       setSummaries({})
@@ -61,7 +63,7 @@ function useProjectThreadSummaries(workspaceId: string | null | undefined, enabl
     load()
     const off = window.electronAPI.threads.onChanged(event => { if (event.workspaceId === workspaceId) load() })
     return () => { cancelled = true; off() }
-  }, [workspaceId, enabled, projectCount])
+  }, [workspaceId, enabled, projectCount, reconnects])
   return summaries
 }
 

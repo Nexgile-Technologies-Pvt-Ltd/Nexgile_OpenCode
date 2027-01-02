@@ -4,6 +4,8 @@
  * stands on only one of the two (`apps/web/e2e/README.md`, "The page opened anew"). The tests stay as they are.
  * With `NEXGILE_E2E_OPEN_BESIDE=<log file>` the page that is compared is another one: a tab that has stood open at the same address since
  * before the change, as a colleague has it, or the same person in another window. It is given twelve seconds to follow.
+ * With `NEXGILE_E2E_ASLEEP=1` beside it that tab belongs to a computer that sleeps while the change is made, for so long that the workspace
+ * has forgotten it: it wakes up after the change, and has twelve seconds too.
  */
 import { appendFileSync } from 'node:fs'
 import type { Browser, BrowserContext, Locator, Page, Request } from '@playwright/test'
@@ -123,16 +125,38 @@ export function onlyIn(all: readonly string[], others: readonly string[]): strin
   })
 }
 
+/** What a tab says when it comes back, without who it was: the workspace knows a tab for a minute after its line broke. */
+export function forgotten(message: string): string {
+  if (!message.includes('"reconnectClientId"')) return message
+  const { reconnectClientId: _, lastSeq: __, ...rest } = JSON.parse(message) as Record<string, unknown>
+  return JSON.stringify(rest)
+}
+
+/** Lets the computer of a tab sleep and wake up. What the workspace said meanwhile is told to nobody. */
+export async function sleeperOf(tab: Page): Promise<(isAsleep: boolean) => Promise<void>> {
+  await tab.routeWebSocket(/\/workspaces\/[^/]+\/rpc(\?|$)/, (line) => {
+    const server = line.connectToServer()
+    line.onMessage((message) => server.send(typeof message === 'string' ? forgotten(message) : message))
+  })
+  return async (isAsleep) => {
+    await tab.evaluate((asleep) => {
+      if (navigator.onLine !== asleep) return
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => !asleep })
+      window.dispatchEvent(new Event(asleep ? 'offline' : 'online'))
+    }, isAsleep)
+  }
+}
+
 type IsIt = (page: Page) => boolean | Promise<boolean>
 type WaitHow = IsIt | { predicate?: IsIt; timeout?: number }
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
 
 /** Every page of the browser is compared after each change. Without a log it is the browser as it was. */
-export function withOpenedAnew(browser: Browser, titleOf: () => string, anewLog = process.env.NEXGILE_E2E_OPENED_ANEW, besideLog = process.env.NEXGILE_E2E_OPEN_BESIDE): Browser {
+export function withOpenedAnew(browser: Browser, titleOf: () => string, anewLog = process.env.NEXGILE_E2E_OPENED_ANEW, besideLog = process.env.NEXGILE_E2E_OPEN_BESIDE, isSleeper = process.env.NEXGILE_E2E_ASLEEP === '1'): Browser {
   if (!anewLog && !besideLog) return browser
   /** The tab that stands open beside a page, and the address at which it is ready. */
-  const beside = new Map<Page, { tab: Page; at: string; tried: string }>()
+  const beside = new Map<Page, { tab: Page; at: string; tried: string; sleeps: Awaited<ReturnType<typeof sleeperOf>> | null }>()
   /** What a page has asked and nobody has answered yet. */
   const open = new WeakMap<Page, Set<Request | string>>()
   const comparing = new Map<Page, Promise<void>>()
@@ -176,10 +200,14 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, anewLog 
   /** Before the test does something on `page`, the other tab stands where it is. */
   const standBeside = async (page: Page): Promise<void> => {
     const at = page.url()
-    if (page.isClosed() || second.has(page) || beside.get(page)?.tried === at || !/^https?:\/\/[^/]+\/o\//.test(at)) return
-    const one = beside.get(page) ?? { tab: await openTab(page), at: '', tried: '' }
+    if (page.isClosed() || second.has(page)) return
+    const was = beside.get(page)
+    if (was?.tried === at || !/^https?:\/\/[^/]+\/o\//.test(at)) return was?.sleeps?.(true)
+    const tab = was?.tab ?? await openTab(page)
+    const one = was ?? { tab, at: '', tried: '', sleeps: isSleeper ? await sleeperOf(tab) : null }
     beside.set(page, Object.assign(one, { at: '', tried: at }))
-    await read(one.tab, at).then(() => { one.at = at }, () => {})
+    await read(tab, at).then(() => { one.at = at }, () => {})
+    await one.sleeps?.(true)
   }
 
   /** `tab` has stood open at the address where the change was made. */
@@ -193,6 +221,7 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, anewLog 
     let other: Page | undefined
     try {
       await sleep(1_000)
+      await one.sleeps?.(false)
       other = await openTab(page)
       let anew = await read(other, at)
       for (const end = Date.now() + MAY_TAKE_MS; ; await sleep(500)) {

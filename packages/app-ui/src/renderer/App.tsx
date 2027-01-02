@@ -51,7 +51,7 @@ import { holdPageFor, keepBeforeLeaving } from '../shared/page-leave'
 import { stripMarkdown } from '../shared/plain-text'
 import { classifyTurnEnd, needsInputBody, turnEndPreview } from '../shared/session-notification'
 import { appendRestoredInput, coerceInputText, holdsOnlyRestored, restoresIntoThisBox } from './lib/input-text'
-import { getSessionsToRefreshAfterStaleReconnect } from './lib/reconnect-recovery'
+import { deletedMeanwhile, getSessionsToRefreshAfterStaleReconnect } from './lib/reconnect-recovery'
 import { usePendingInputs } from './hooks/usePendingInputs'
 import { formatSessionLoadFailure, shouldTreatSessionLoadFailureAsTransportFallback } from './lib/session-load'
 import { createKeyedBatcher } from './lib/project-move'
@@ -723,7 +723,8 @@ export default function App() {
 
       rendererLog.info('[App] Session list metadata refresh result', logPayload)
       if (!removeMissing && missingIds.length > 0) {
-        rendererLog.warn('[App] Non-destructive refresh preserved sessions omitted by getSessions(); this indicates a partial backend response or workspace-context mismatch', logPayload)
+        rendererLog.warn('[App] Non-destructive refresh preserved sessions omitted by getSessions(): deleted meanwhile, a partial backend response or a workspace-context mismatch', logPayload)
+        void deletedMeanwhile(missingIds, sessions.length, id => window.electronAPI.getSessionMetadata(id)).then(ids => { for (const id of ids) removeSession(id) })
       }
 
       const loadedSessionIds = store.get(loadedSessionsAtom)
@@ -754,7 +755,7 @@ export default function App() {
       })
       return null
     }
-  }, [store, syncSessionOptionsFromSession, reconcilePermissionModeStates, windowWorkspaceId])
+  }, [store, syncSessionOptionsFromSession, reconcilePermissionModeStates, removeSession, windowWorkspaceId])
 
   // Stale session watchdog — catches stuck sessions that the reconnect protocol misses
   const { trackSessionActivity } = useStaleSessionRecovery({

@@ -9,10 +9,12 @@ import * as React from 'react'
 import { registerArtifactRenderer, type ArtifactRendererProps } from '@nexgile/ui/artifacts/registry'
 import { DataArtifactRenderer } from '@nexgile/ui/charts'
 import type { DataStoreSeries } from '@nexgile/shared/artifacts/data'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 
 /** The artifact's data store, read now and again on each `data` change. */
 export function useArtifactDataStore(workspaceId: string, id: string): DataStoreSeries | null {
   const [store, setStore] = React.useState<DataStoreSeries | null>(null)
+  const reconnects = useReconnectCount()
   React.useEffect(() => {
     if (!workspaceId) return
     let alive = true
@@ -35,7 +37,7 @@ export function useArtifactDataStore(workspaceId: string, id: string): DataStore
       alive = false
       off()
     }
-  }, [workspaceId, id])
+  }, [workspaceId, id, reconnects])
   return store
 }
 

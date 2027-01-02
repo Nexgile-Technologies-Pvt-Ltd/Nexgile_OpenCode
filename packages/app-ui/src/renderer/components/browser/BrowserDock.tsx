@@ -65,6 +65,7 @@ import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { BrowserRecordButton } from './BrowserRecordButton'
 import { DockFrame } from './DockFrame'
 import { openFileInWorkbench } from '@/atoms/workbench'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 import {
   annotationProbePoint,
   annotationsFull,
@@ -273,6 +274,7 @@ export function BrowserDock(props: BrowserDockProps) {
   // is not open (the agent closed it, or its window went away), so the saved row is checked
   // against the browsers that exist: a dead tab left active made Record do nothing (QA item 10).
   const [listRevision, setListRevision] = React.useState(0)
+  const reconnects = useReconnectCount()
   React.useEffect(() => {
     let cancelled = false
     void window.electronAPI.browserPane.list().then((list) => {
@@ -297,7 +299,7 @@ export function BrowserDock(props: BrowserDockProps) {
     })
     return () => { cancelled = true; offState(); offRemoved() }
   // A live view whose browser is gone (WEB-08) reads the list again
-  }, [updateDock, listRevision])
+  }, [updateDock, listRevision, reconnects])
   // Another tab is there still, or the browser is again
   const hasTab = dock.tabs.length > 0
   React.useEffect(() => { if (hasTab) setIsNotRunning(false) }, [hasTab, isNotRunning])

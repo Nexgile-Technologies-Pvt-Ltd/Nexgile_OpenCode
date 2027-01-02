@@ -93,6 +93,7 @@ import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { useArtifactRights } from '@/hooks/useArtifactRights'
 import { useMemberId } from '@/host'
 import { otherAuthor } from '@/lib/message-author'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { useArtifactChecksPanel } from './artifact-slots'
 import { ArtifactChecks } from './ArtifactChecks'
@@ -209,6 +210,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   // Re-read the record on every push for it (a rename or new version also reaches the atom; the
   // direct read covers a window whose list has not loaded yet).
   const [changeStamp, setChangeStamp] = React.useState(0)
+  const reconnects = useReconnectCount()
   // The browser view's Reload: the record, versions and content read again, the content drawn anew
   const [reloadStamp, setReloadStamp] = React.useState(0)
   // What the agent's passes left was recorded on a version (its Checks tab and byline read it again)
@@ -233,7 +235,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       .then(loaded => { if (!stale) setDirect({ id: artifactId, config: loaded ?? null }) })
       .catch(() => { if (!stale) setDirect({ id: artifactId, config: null }) })
     return () => { stale = true }
-  }, [activeWorkspaceId, artifactId, changeStamp, reloadStamp, deleted])
+  }, [activeWorkspaceId, artifactId, changeStamp, reloadStamp, deleted, reconnects])
 
   const current = config?.currentVersion ?? 0
   // The agent's fix pass replaces the current version in place: its time says the content changed

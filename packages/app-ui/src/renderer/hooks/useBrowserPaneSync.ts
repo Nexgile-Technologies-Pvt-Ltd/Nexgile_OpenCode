@@ -19,11 +19,13 @@ import { removeBrowserInstanceAtom, setBrowserInstancesAtom, updateBrowserInstan
 import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, toggleBrowserDockAtom } from '@/atoms/browser-dock'
 import { agentSessionsOpenInWindow } from '@nexgile/shared/config/browser-settings'
 import { useBrowserPageView } from '@/host'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 import type { BrowserInstanceInfo, BrowserSettingsState } from '../../shared/types'
 
 export function useBrowserPaneSync(enabled: boolean): void {
   const store = useStore()
   const stream = useBrowserPageView() === 'stream'
+  const reconnects = useReconnectCount()
   React.useEffect(() => {
     const api = typeof window !== 'undefined' ? window.electronAPI?.browserPane : undefined
     if (!enabled || !api || !window.electronAPI.isChannelAvailable('browser-pane:list')) return
@@ -120,5 +122,5 @@ export function useBrowserPaneSync(enabled: boolean): void {
       offRemoved()
       offSettings?.()
     }
-  }, [enabled, store, stream])
+  }, [enabled, store, stream, reconnects])
 }

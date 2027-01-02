@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { previewsOfHost, useLooksOnly } from '@/host'
 import { useFileThumbnail } from '@/lib/file-thumbnail'
 import { useInOrder } from '@/hooks/useInOrder'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { useMarkdownLinks, usePlatform } from '@nexgile/ui'
 import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
@@ -60,6 +61,7 @@ export function ThreadAppsProvider({ workspaceId, projectSlug, available, openUr
 }) {
   const [apps, setApps] = useState<ReadonlyMap<string, ThreadAppStatus>>(new Map())
   const begin = useInOrder(`${workspaceId}/${projectSlug}`)
+  const reconnects = useReconnectCount()
   const reload = useCallback(() => {
     if (!available) return
     const isToShow = begin()
@@ -74,7 +76,7 @@ export function ThreadAppsProvider({ workspaceId, projectSlug, available, openUr
       if (event.workspaceId === workspaceId) reload()
     })
     return () => off()
-  }, [reload, workspaceId])
+  }, [reload, workspaceId, reconnects])
 
   const running = [...apps.values()].some(app => app.running)
   useEffect(() => {

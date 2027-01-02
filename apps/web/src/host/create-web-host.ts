@@ -281,7 +281,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     handleCapability: (channel, handler) => client.handleCapability(channel, handler),
   }
   const rpc = import.meta.env.DEV || import.meta.env.MODE === 'test' ? installCallCounter(settled) : settled
-  const api = buildClientApi(rpc, CHANNEL_MAP, channel => availability.isChannelAvailable(channel)) as unknown as Record<string, unknown>
+  const api = buildClientApi(rpc, CHANNEL_MAP, channel => availability.isChannelAvailable(channel), () => context.workspace.id) as unknown as Record<string, unknown>
 
   // Hidden methods: fail closed, or go to the runner once their channel came back
   const logged = new Set<string>()

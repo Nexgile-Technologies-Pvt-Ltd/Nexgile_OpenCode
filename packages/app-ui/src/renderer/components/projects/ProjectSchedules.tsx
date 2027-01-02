@@ -84,6 +84,7 @@ import { useMeanwhile } from '@/hooks/useMeanwhile'
 import { isChangedMeanwhile } from '@/lib/meanwhile'
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 
 const HISTORY_LIMIT = 20
 const HISTORY_REFRESH_MS = 15_000
@@ -135,6 +136,7 @@ interface ProjectSchedulesSectionProps {
  */
 function useRunThreads(workspaceId: string, projectSlug: string | undefined, projectId: string, enabled: boolean): Map<string, ThreadRecord> {
   const [threads, setThreads] = React.useState<Map<string, ThreadRecord>>(() => new Map())
+  const reconnects = useReconnectCount()
   React.useEffect(() => {
     if (!enabled || !projectSlug) {
       setThreads(new Map())
@@ -154,7 +156,7 @@ function useRunThreads(workspaceId: string, projectSlug: string | undefined, pro
       if (event.workspaceId === workspaceId && event.projectId === projectId) void load()
     })
     return () => { live = false; off() }
-  }, [workspaceId, projectSlug, projectId, enabled])
+  }, [workspaceId, projectSlug, projectId, enabled, reconnects])
   return threads
 }
 

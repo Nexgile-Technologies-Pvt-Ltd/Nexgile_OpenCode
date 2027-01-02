@@ -8,6 +8,7 @@ import type { ElectronAPI } from '../../../packages/app-ui/src/shared/types.ts'
 import { allMessagesText, systemPromptText } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
+import { sleeperOf } from './support/opened-anew.ts'
 import { RPC } from './support/runner-sockets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { hasTools } from './support/scripted.ts'
@@ -249,4 +250,47 @@ test('what one window changes in the settings of a workspace, the windows that s
   }
   for (const one of [page, beside]) await expect(starter(one, 'Open questions')).toBeVisible()
   await expect(chat.getByText('Open questions', { exact: true })).toBeVisible()
+})
+
+test('a window whose computer slept while others worked shows what they changed once it is awake: the chats, the modes, the commands', async ({ page, org, fakeGithub, scriptedModel }) => {
+  const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+  const model = await scriptedModel(() => undefined, { reply: 'Fine.' })
+  await createAndOpen(page, org, { model }, { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] })
+  const address = new URL(page.url()).pathname
+  const old = await page.evaluate(async () => {
+    const api = (window as unknown as { electronAPI: ElectronAPI }).electronAPI
+    return (await api.createSession((await api.getWindowWorkspace())!, { name: 'Notes of March' })).id
+  })
+
+  const open = async (route: string) => {
+    const tab = await page.context().newPage()
+    const sleeps = await sleeperOf(tab)
+    await tab.goto(`${address}?route=${encodeURIComponent(route)}`)
+    return { tab, sleeps }
+  }
+  const [chats, modes, commands] = [await open('allSessions'), await open('settings/modes'), await open('settings/slash-commands')]
+  const chat = (name: string) => chats.tab.getByText(name, { exact: true })
+  const command = at(commands.tab, 'slash-command-row').filter({ hasText: 'tidy-up' })
+  await expect(chat('Notes of March').first()).toBeVisible({ timeout: 60_000 })
+  await expect(at(modes.tab, 'mode-fields')).toBeVisible({ timeout: 60_000 })
+  await expect(at(commands.tab, 'builtin-commands')).toBeVisible({ timeout: 60_000 })
+  for (const { sleeps } of [chats, modes, commands]) await sleeps(true)
+
+  await page.evaluate(async (gone) => {
+    const api = (window as unknown as { electronAPI: ElectronAPI }).electronAPI
+    const workspace = (await api.getWindowWorkspace())!
+    await api.deleteSession(gone)
+    await api.createSession(workspace, { name: 'Notes of April' })
+    await api.saveCustomMode(workspace, undefined, 'night-shift', { slug: 'night-shift', name: 'Night shift', roleDefinition: 'You work while others sleep.', groups: ['read'], source: 'global' }, { isNew: true })
+    await api.createCommandFile(workspace, undefined, { name: 'tidy-up', scope: 'global', description: 'Tidies up', body: 'Tidy up.' } as never)
+  }, old)
+  await expect(chat('Notes of March').first()).toBeVisible()
+  await expect(command).toHaveCount(0)
+
+  for (const { sleeps } of [chats, modes, commands]) await sleeps(false)
+  await expect(chat('Notes of April').first()).toBeVisible({ timeout: 30_000 })
+  await expect(chat('Notes of March')).toHaveCount(0)
+  await expect(command).toBeVisible()
+  await at(modes.tab, 'mode-select-trigger').click()
+  await expect(at(modes.tab, 'mode-option-night-shift')).toBeVisible()
 })

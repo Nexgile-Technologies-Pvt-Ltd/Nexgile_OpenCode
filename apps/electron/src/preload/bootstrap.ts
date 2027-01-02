@@ -159,7 +159,7 @@ client.handleCapability(CLIENT_BROWSER_INVOKE, async (req: BrowserCapabilityRequ
 // Build ElectronAPI proxy
 // ---------------------------------------------------------------------------
 
-const api = buildClientApi(client, CHANNEL_MAP, (ch) => client.isChannelAvailable(ch))
+const api = buildClientApi(client, CHANNEL_MAP, (ch) => client.isChannelAvailable(ch), () => client.getCloudWorkspaceId())
 
 // HND-05: the active cloud workspace (null for a local one), for the host's capabilities and the switcher
 ;(api as any).getActiveCloudWorkspace = (): CloudWorkspaceTarget | null => client.getCloudTarget()

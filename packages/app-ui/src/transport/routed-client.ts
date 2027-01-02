@@ -176,6 +176,11 @@ export class RoutedClient implements RpcClient {
     return this.cloud
   }
 
+  /** The active cloud workspace as this window knows it, or null. */
+  getCloudWorkspaceId(): string | null {
+    return this.cloud ? this.workspaceIdMapping?.localId ?? null : null
+  }
+
   /** HND-05: the person of the cloud workspace's connection and their role; null for a local one and until it connected. */
   getCloudMember(): ConnectionMember | null {
     if (!this.cloud || this.workspaceClient === this.localClient) return null

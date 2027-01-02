@@ -16,6 +16,7 @@ import * as React from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 import {
   resolveSelectedTerminal,
   selectedTerminalAtom,
@@ -66,6 +67,7 @@ export function TerminalDock({ sessionId, onClose, phone = false, className }: T
   const selectedTask = tasks.find(task => task.terminalId === selectedId)
 
   // The session's dev servers so far (later changes are pushed: useTerminalListSync)
+  const reconnects = useReconnectCount()
   React.useEffect(() => {
     const api = typeof window !== 'undefined' ? window.electronAPI?.terminal : undefined
     if (!api?.list) return
@@ -75,7 +77,7 @@ export function TerminalDock({ sessionId, onClose, phone = false, className }: T
       () => {},
     )
     return () => { cancelled = true }
-  }, [sessionId, setTerminals])
+  }, [sessionId, setTerminals, reconnects])
 
   const tabIdFor = (terminalId: string) => `terminal-tab-${terminalId.replace(/[^A-Za-z0-9_-]/g, '_')}`
   const tabs: Array<{ terminalId: string; label: string; task: TerminalSummary | null }> = [

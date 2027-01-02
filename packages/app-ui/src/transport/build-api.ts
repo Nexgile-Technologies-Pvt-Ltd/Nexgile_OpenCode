@@ -7,6 +7,7 @@
 
 import type { RpcClient } from '@nexgile/server-core/transport'
 import type { ElectronAPI } from '../shared/types'
+import { listeningAfterALoss } from './after-a-loss'
 
 // ---------------------------------------------------------------------------
 // Channel map entry
@@ -26,14 +27,17 @@ export function buildClientApi(
   client: RpcClient,
   channelMap: ChannelMap,
   isChannelAvailable?: (channel: string) => boolean,
+  /** The workspace that the window shows. With it, what was changed during a long loss of the connection is told once it is back. */
+  workspaceId?: () => string | null,
 ): ElectronAPI {
+  const on = workspaceId ? listeningAfterALoss(client, workspaceId) : (channel: string, cb: (...args: any[]) => void) => client.on(channel, cb)
   const api: Record<string, any> = {}
   const nested: Record<string, Record<string, any>> = {}
 
   for (const [key, entry] of Object.entries(channelMap)) {
     let fn: (...a: any[]) => any
     if (entry.type === 'listener') {
-      fn = (cb: (...args: any[]) => void) => client.on(entry.channel, cb)
+      fn = (cb: (...args: any[]) => void) => on(entry.channel, cb)
     } else if (entry.transform) {
       const t = entry.transform
       fn = async (...args: any[]) => t(await client.invoke(entry.channel, ...args))
