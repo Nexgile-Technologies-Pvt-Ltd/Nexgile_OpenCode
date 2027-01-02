@@ -80,6 +80,15 @@ async function contracts(): Promise<void> {
   await w.write('link/invoice-contract', { title: 'is for', from: { object: 'invoice', fields: ['contract'] }, to: { object: 'contract', fields: ['contract'] }, many: 'from' })
   for (const key of ['object/contract', 'link/contract-debtor', 'link/invoice-contract']) await w.approve(key)
 }
+let isWithItems = false
+/** The lines of the invoices, each with an amount of its own. */
+async function items(): Promise<void> {
+  if (isWithItems) return
+  isWithItems = true
+  await w.write('object/invoice-item', { title: 'Invoice item', table: 'sales.invoice_items', key: ['no', 'pos'], fields: { no: { type: 'integer', title: 'Invoice', agents_may: ['show', 'join'] }, pos: { type: 'integer', title: 'Position', agents_may: ['show'] }, item_ct: cents('Amount') }, questions: { connection: 'erp', rows: [{ who: 'role:staff', all: true }] } })
+  await w.write('link/item-invoice', { title: 'is on', from: { object: 'invoice-item', fields: ['no'] }, to: { object: 'invoice', fields: ['no'] }, many: 'from' })
+  for (const key of ['object/invoice-item', 'link/item-invoice']) await w.approve(key)
+}
 const complaints = (more: object) => w.change('object/complaint', { fields: { ...fieldsOf('object/complaint'), ...more } })
 const ofKind = (at: number): string => String(COMPLAINTS.filter((_, n) => (n + 1) % 4 === at).length)
 const ALL = String(COMPLAINTS.length)
@@ -301,11 +310,9 @@ test('amounts in two currencies that are added up as they stand: the model hears
   const wrong = await ask('What is the sum of all invoices?', NET, NET)
   expect([wrong.rounds, Number(wrong.card.value), wrong.card.says]).toEqual([2, sumOf(1), [note()]])
   // the lines have no currency of their own
-  await w.write('object/invoice-item', { title: 'Invoice item', table: 'sales.invoice_items', key: ['no', 'pos'], fields: { no: { type: 'integer', title: 'Invoice', agents_may: ['show', 'join'] }, pos: { type: 'integer', title: 'Position', agents_may: ['show'] }, item_ct: cents('Amount') }, questions: { connection: 'erp', rows: [{ who: 'role:staff', all: true }] } })
-  await w.write('link/item-invoice', { title: 'is on', from: { object: 'invoice-item', fields: ['no'] }, to: { object: 'invoice', fields: ['no'] }, many: 'from' })
-  for (const key of ['object/invoice-item', 'link/item-invoice']) await w.approve(key)
-  const items = 'SELECT sum(item_ct) / 100 AS net FROM invoice_item'
-  const lines = await ask('What do all items come to?', items, items)
+  await items()
+  const all = 'SELECT sum(item_ct) / 100 AS net FROM invoice_item'
+  const lines = await ask('What do all items come to?', all, all)
   expect(lines.told[0]).toContain("currency of invoice has 'EUR', 'CHF'.")
   expect(lines.card.says).toEqual([note('Invoice item', 'Amount')])
 })
@@ -583,4 +590,16 @@ test('"debtors who had a lift" are not only those who have one today: the model 
   expect([right.rounds, Number(right.card.value).toFixed(2), ofToday(right.card)]).toEqual([2, ever, []])
   const stays = await ask('What did we charge in May 2026 to debtors with a lift?', today, today)
   expect([stays.rounds, Number(stays.card.value).toFixed(2), ofToday(stays.card)]).toEqual([2, still, ['"Contract" goes by "Last day" as it is today. The time here goes by "sent_on".']])
+})
+test('a number that cannot be chosen by its items is not counted by them, when the question means everything of somebody (#2558)', async () => {
+  await items()
+  const { content: { fields } } = await w.map(w.editor, 'GET', '/entries/object/invoice')
+  await w.change('object/invoice', { fields: { ...fields, no: { ...fields.no, agents_may: ['show', 'join'] } } })
+  const query = "SELECT turnover FROM invoice_item WHERE invoice_item.pos > 1 AND during('2026')"
+  const theirs = "SELECT turnover FROM debtor WHERE during('2026') AND EXISTS (SELECT 1 FROM invoice i JOIN invoice_item t ON t.no = i.no WHERE i.customer_no = debtor.customer_no AND t.pos > 1)"
+  const all = await ask('What was our turnover of 2026 with customers who bought a second item?', query, theirs)
+  expect(all.told[0]).toContain('The question says "customers who bought a second item", so everything of them counts, also what has nothing to do with that. Keep the number of the company as it is')
+  expect([all.told[0]!.includes('by its lines'), all.rounds]).toEqual([false, 2])
+  const some = await ask('What was our turnover of 2026 with second items?', query, theirs, theirs)
+  expect([some.told[0]!.includes('by its lines'), some.told[0]!.includes('everything of them counts')]).toEqual([true, false])
 })

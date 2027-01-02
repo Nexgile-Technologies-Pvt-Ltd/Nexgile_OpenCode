@@ -129,6 +129,19 @@ function choosesSome(text: string, question: CheckedQuestion, { tables }: Askabl
   return (query.where !== null && chooses(query.where)) || query.joins.some(({ on }) => on !== null && chooses(on)) || query.items.some(({ expr }) => inside(expr))
 }
 
+const BY_LINES = / Or (?:count them in|add up the amounts of) [^\n]*$/u
+/**
+ * "Turnover by quarter with customers who rented a crane": a query that brings the cranes along with JOIN hears how the turnover is counted by the lines of the invoices, and only what the cranes brought
+ * is in that. Everything of these customers was asked for (#2558). `told`: what the query was refused with.
+ */
+export function ofThemAll(asking: string, told: string): string {
+  const whom = WHOM.exec(asking)
+  if (whom === null || IN_ORDER.test(whom[1]!) || partsAsked(asking).some(({ said }) => !isOnlyThem(asking, whom, said))) return told
+  return told.replace(BY_LINES, ` The question says "${whom[0].trim()}", so everything of them counts, also what has nothing to do with that. Keep the number of the company as it is, and take what chooses them out of JOIN: WHERE EXISTS (SELECT 1 FROM … WHERE … = the key of the customer AND …), with its tables and its conditions inside.`)
+}
+/** "Mit Kunden, die …" names them by what comes behind it. */
+const isOnlyThem = (asking: string, whom: RegExpExecArray, said: string): boolean => asking.slice(0, whom.index + whom[0].search(/[\s,]/u)).endsWith(said)
+
 /**
  * The part that the question names and the query never takes, as it was said. `unit`: what the answer says that it counts, in the language of the question. Null: there is none, or the query takes some
  * part. `isSure`: whoever reads the answer hears it too. "Sterne für die Reklamationen" over a map in English is the same as its claims, and no program sees that, so only the model is asked about it.
@@ -147,7 +160,7 @@ export function partLeftOut(asking: string, text: string, question: CheckedQuest
     const isOne = [...whom[1]!.matchAll(ONE_OF)].some(([, named]) => wordsOf(named!).some(isOpen))
     if (isOne || new Set(wordsOf(whom[1]!).filter((word) => isOpen(word) && !DID.has(word) && !BESIDE.has(word))).size > 1) return { said: whom[0].trim(), isSure: true }
   }
-  // "only forklift revenue": the revenue is counted, and one word that nothing has is enough. "Mit Kunden, die …" names them by what comes behind it
-  const part = parts.find(({ said, words }) => !(whom !== null && asking.slice(0, whom.index + whom[0].search(/[\s,]/u)).endsWith(said)) && words.some(isOpen))
+  // "only forklift revenue": the revenue is counted, and one word that nothing has is enough
+  const part = parts.find(({ said, words }) => !(whom !== null && isOnlyThem(asking, whom, said)) && words.some(isOpen))
   return part === undefined ? null : { said: part.said, isSure: part.isSure }
 }
