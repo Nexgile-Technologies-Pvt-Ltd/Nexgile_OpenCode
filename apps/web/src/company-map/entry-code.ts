@@ -5,6 +5,7 @@
 import { lateCode, type LateCode } from '../shell/late-code'
 import { changeWords, hasChanges } from '../studio/ontology/change-words'
 import type { MapEntry, MapKey, MapKind } from '../studio/ontology/map-entry'
+import { needsPointCode, pointCode } from '../studio/ontology/point-code'
 import { ruleCode } from './rule-code'
 
 export const openCode = lateCode(() => import('./open-entry'))
@@ -21,7 +22,7 @@ export const askFor = (kind: MapKind): Promise<unknown> => Promise.all([openCode
 /** An entry is there when all of its page is. Code that does not arrive is an error as the entry itself would be. */
 export const withItsCode = <Entry extends MapEntry>(get: (key: MapKey) => Promise<Entry>) => async (key: MapKey): Promise<Entry> => {
   const [entry] = await Promise.all([get(key), askFor(key.kind)])
-  await Promise.all([hasChanges(entry) && changeWords.ask(), entry.problems.length > 0 && problemCode.ask()])
+  await Promise.all([hasChanges(entry) && changeWords.ask(), entry.problems.length > 0 && problemCode.ask(), needsPointCode(entry) && pointCode.ask()])
   return entry
 }
 
