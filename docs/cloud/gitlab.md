@@ -124,6 +124,8 @@ person's name to a protected branch, also when this person could: a merge reques
   merge request and shows its state.
 - **Your team's template.** The description of a merge request that Nexgile opens follows your team's template: the description template of the project's settings, else `.gitlab/merge_request_templates/Default.md`
   in the repository, else a template of the project's groups. GitLab gives the settings only to a token with the role **Maintainer**.
+- **Later work.** When the thread pushes again and reports, for example after a comment of a colleague, Nexgile adds the summary of that report to the description of the
+  merge request. A description that people wrote anew stays as it is.
 - **Why a job failed.** The card of a merge request names the failed jobs of its newest pipeline, with a link to each, and **Show log**
   opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more of a log. Jobs that
   are allowed to fail are left out; the jobs of a child pipeline count when the job that started it failed. Passwords, tokens and keys

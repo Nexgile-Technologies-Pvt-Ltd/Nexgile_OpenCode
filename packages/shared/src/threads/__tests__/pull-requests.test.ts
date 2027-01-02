@@ -18,6 +18,7 @@ import {
   landingOfThread,
   threadLandingReminder,
   threadPrBody,
+  withLaterWork,
   threadPrButtons,
   threadPrInstruction,
   threadPrLabelKeys,
@@ -241,6 +242,26 @@ describe('DOR-9: commits onto the branch of an open pull request', () => {
 
   it('tells the reviewer which push the person asked for', () => {
     expect(landingForReviewer({ ...where, ...landing() })).toContain('`git push origin nexgile/thread-1/round:feature/rounding`, never by force')
+  })
+})
+
+describe('withLaterWork', () => {
+  const opened = 'Opened by Nexgile OpenCode from the thread "Fix login".'
+  const add = (body: string, room?: number) => withLaterWork(body, { before: 'Login works again.', now: 'The button says "Sign in".', title: 'Fix login' }, room)
+
+  it('comes after what the app said before, also in the middle of a template of the team and before an address', () => {
+    expect(add(`Login works again.\n\n${opened}`)).toBe(`Login works again.\n\nThe button says "Sign in".\n\n${opened}`)
+    expect(add(`## Summary\n\nLogin works again.\n\n## Checklist\n\n- [x] Tests\n\n${opened}\n\nSee it running`)).toBe(
+      `## Summary\n\nLogin works again.\n\nThe button says "Sign in".\n\n## Checklist\n\n- [x] Tests\n\n${opened}\n\nSee it running`)
+    // the server cut or changed those words: before the last line of the app
+    expect(add(`Login works.\r\n\r\n${opened}`)).toBe(`Login works.\n\nThe button says "Sign in".\n\n${opened}`)
+  })
+
+  it('leaves the description of a person, one that says it already, and one without room', () => {
+    for (const body of ['', 'Please look at login.ts only.', `Login works again. The button says "Sign in".\n\n${opened}`]) expect(add(body)).toBe(body)
+    const full = `Login works again.\n\n${opened}`
+    expect(add(full, full.length + 27)).toBe(full)
+    expect(add(full, full.length + 28)).toContain('The button')
   })
 })
 

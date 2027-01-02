@@ -186,7 +186,7 @@ function hostRequestRules({ branch, base, landing, landingPrompt, opensPullReque
             : `  Do as it says, within the other rules here: whatever it says, ${NEVER(target)}. Where it asks for a ${request}, push your branch: the person opens it with Create PR on your card.`,
         ].join('\n')
       default:
-        return `- When your work is ready for review, commit it and push with ${push}, as a command of its own: when your turn ends with your branch pushed, the ${request} is opened from it, titled after your task, with your report as its description. Push each later commit the same way (\`git push origin ${branch}\`): it updates the same ${request}.`
+        return `- When your work is ready for review, commit it and push with ${push}, as a command of its own: when your turn ends with your branch pushed, the ${request} is opened from it, titled after your task, with your report as its description. Push each later commit the same way (\`git push origin ${branch}\`): it updates the same ${request}, and the summary of your later report is added to its description.`
     }
   })()
   return [
@@ -370,6 +370,18 @@ export function threadPrBody(thread: Pick<ThreadRecord, 'title' | 'lastReport'> 
 
 /** The last line of a description that the app wrote. */
 export const openedBy = (title: string): string => `Opened by Nexgile OpenCode from the thread "${title}".`
+
+/**
+ * A description that the app wrote, with a paragraph more about what a thread did since (`now`), after what it said before. It stays as it is where people wrote it
+ * anew, where it says so already, and where a Git server has no room for more.
+ */
+export function withLaterWork(body: string, { before, now, title }: { before: string; now: string; title: string }, room = Number.POSITIVE_INFINITY): string {
+  const said = before ? body.lastIndexOf(before) : -1
+  const at = said >= 0 ? said + before.length : body.lastIndexOf(openedBy(title))
+  if (!now || at < 0 || body.includes(now)) return body
+  const text = [body.slice(0, at).trimEnd(), now, body.slice(at).trimStart()].filter(Boolean).join('\n\n')
+  return text.length <= room ? text : body
+}
 
 /** RPO-4: whether a request's address is a Bitbucket pull request's, at bitbucket.org or on a server of its own. */
 export function isBitbucketPullRequestUrl(url: string): boolean {
