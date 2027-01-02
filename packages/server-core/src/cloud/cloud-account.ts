@@ -175,14 +175,10 @@ export class CloudTokenRefusedError extends Error {
   }
 }
 
-/** A failure to reach the cloud (as opposed to an answer from it). */
+/** The cloud cannot answer now, or what stands before it says so, as while it is replaced: the sign-in is not in question, and the next try may go through. */
 export function isCloudUnreachable(error: unknown): boolean {
-  return !(error instanceof CloudOAuthError) && !(error instanceof CloudNotSignedInError)
-}
-
-/** The cloud cannot answer now, or what stands before it says so: the sign-in is not in question, and the next try may go through. */
-export function isCloudAway(error: unknown): boolean {
-  return isCloudUnreachable(error) || (error instanceof CloudOAuthError && error.status !== undefined && (error.status >= 500 || error.status === 429))
+  if (error instanceof CloudOAuthError) return error.status !== undefined && (error.status >= 500 || error.status === 429)
+  return !(error instanceof CloudNotSignedInError)
 }
 
 function defaultCredentialStore(): CloudCredentialStore {

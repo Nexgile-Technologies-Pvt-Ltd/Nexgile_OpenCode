@@ -804,4 +804,16 @@ describe('cloud workspaces (HND-05)', () => {
     expect(answer).toEqual({ state: 'unreachable', address: base, message: `Could not reach Nexgile Cloud at ${base}.` })
     expect(account.status()).toMatchObject({ signedIn: true, needsSignIn: false })
   })
+  it('while the cloud is replaced the renewal of the token is answered 502 or 503: the workspaces and the way into one say that it cannot be reached (#2305)', async () => {
+    whoamiProfile = { email: 'editor@acme.test', name: 'Edith', organisations: [{ id: ORG_A, slug: 'acme-dev', name: 'Acme Dev' }] }
+    const account = makeAccount()
+    await account.signIn(base)
+    const gone = { state: 'unreachable', address: base, message: `Could not reach Nexgile Cloud at ${base}.` }
+    for (const status of [502, 503]) {
+      account.getApiToken = async () => { throw new CloudOAuthError(`Renewing failed: HTTP ${status}`, undefined, status) }
+      expect(await account.listWorkspaces(base)).toEqual(gone as never)
+      expect(await account.openTunnel(base, { orgId: ORG_A, workspaceId: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1' }, { kind: 'port', port: 5432 })).toEqual(gone as never)
+    }
+    expect(account.status()).toMatchObject({ signedIn: true, needsSignIn: false })
+  })
 })
