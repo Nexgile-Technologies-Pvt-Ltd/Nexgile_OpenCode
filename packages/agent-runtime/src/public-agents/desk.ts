@@ -2,7 +2,6 @@
  * What an administrator does with the agents for people without an account (#2177, docs/agents/public-agents.md): open one, say where it stands and
  * how much it may do and cost in a day, close it at once, and see how it goes. Each change has a reason, which stands in the record of the area.
  */
-import { chatWorkflowId } from '@nexgile/agent-spec/chats'
 import { PUBLIC_NAME } from '@nexgile/agent-spec/public-window'
 import { isForVisitors, languagesOfPublic, type PublicAgent, type PublicLanguage, type VisitorsAgent } from '@nexgile/agent-spec/public-agents'
 import { type AgentPackage, durationMs } from '@nexgile/agent-spec/schema'
@@ -13,6 +12,7 @@ import {
   addPublicAgent, type AreaActor, type AreaTx, changePublicAgent, getArea, getPublicAgent, listChatAgents, listOpenStops, listPublicAgents, listPublicAtWork, listPublicNames, listUnanswered, type PublicAgentRow,
   type PublicDay, type PublicTerms, type ReadyChatAgent, readPublicDay, type StopRow, type Store, type UnansweredRow, visitorsPerson,
 } from '../store/index.ts'
+import { isStopOf, talkWith } from '../stops/for-new.ts'
 import { DAY, MOST_TERMS, USUAL_TERMS } from './limits.ts'
 import { isSiteOf, siteOf } from './sites.ts'
 
@@ -228,7 +228,7 @@ export class PublicDesk {
     const atOnce = found ? found.atOnceOf(row.dayUsd) : null
     const troubles: PublicTrouble[] = [
       ...(!active ? ['gone' as const] : active.releaseState !== 'installed' ? ['release_revoked' as const] : !found ? ['not_public' as const] : []),
-      ...(active && stops.some((stop) => isStopOf(stop, active)) ? ['stopped' as const] : []),
+      ...(active && stops.some((stop) => isStopOf(stop, talkWith(active))) ? ['stopped' as const] : []),
       ...(found && !this.options.hasMail && found.says.tools.some(({ proof }) => proof === 'email') ? ['no_mail' as const] : []),
       ...(!looksForHarm ? ['no_harm_check' as const] : []),
       ...(atOnce !== null && atOnce < FEW_AT_ONCE ? ['few_at_once' as const] : []),
@@ -243,10 +243,6 @@ export class PublicDesk {
     }
   }
 }
-
-/** The stop of this agent, of its talks, of its release, or of everything here. */
-export const isStopOf = ({ covers, target }: Pick<StopRow, 'covers' | 'target'>, { agent, releaseId }: Pick<ReadyChatAgent, 'agent' | 'releaseId'>): boolean =>
-  covers === 'area' || covers === 'runtime' || (covers === 'release' && target === releaseId) || (covers === 'agent' && target === agent) || (covers === 'workflow' && target === chatWorkflowId(agent))
 
 export async function dayWindow(tx: AreaTx, now: Date): Promise<{ day: string; from: Date; to: Date; timeZone: string }> {
   const { timeZone } = (await getArea(tx))!

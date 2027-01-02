@@ -42,6 +42,7 @@ export function ChooseAgent({ area, look, agents }: { area: AreaOfMe; look: Look
                       </Link>
                     </h2>
                     {agent.description !== null && <p className="text-label break-words text-secondary">{visible(agent.description)}</p>}
+                    {agent.stopped !== null && <p className="text-label font-medium">{t('chat.stopped.short')}</p>}
                   </div>
                 </div>
                 {agent.examples.length > 0 && (

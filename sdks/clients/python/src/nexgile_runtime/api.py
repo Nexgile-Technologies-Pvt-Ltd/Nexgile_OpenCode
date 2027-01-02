@@ -784,6 +784,14 @@ class Starts(TypedDict):
     starts: list[StartInfo]
 
 
+class StartFormStopped(TypedDict):
+    """Of `starts.form`."""
+
+    form: Literal["pause", "end"] | str
+    since: str
+    until: str | None
+
+
 class StartFormNeedsPersonConnections(TypedDict):
     """Of `starts.form`."""
 
@@ -903,6 +911,7 @@ class StartForm(TypedDict):
     workflowTitle: str
     description: str | None
     input: dict[str, Any]
+    stopped: StartFormStopped | None
     needsPerson: StartFormNeedsPerson | None
     isInYourName: bool
     files: StartFormFiles | None

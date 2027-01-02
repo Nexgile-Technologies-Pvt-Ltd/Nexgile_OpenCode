@@ -50,7 +50,7 @@ const wordsOf = (own: string | undefined, pkg: AgentPackage): string => (own ?? 
 async function lookAt({ runtime, area }: Context, caller: Caller, { pkg, id }: ToolPlace, run: string): Promise<{ run: RunSummary; waits: string | null } | null> {
   const [found] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [run], package: pkg.manifest.name, workflow: id, limit: 1, ...runsOf(caller, area) }), 'ready_tool.run')
   if (!found) return null
-  const [first] = isOver(found.state) ? [] : ((await waitsOf(runtime, area, [{ runId: run, state: found.state }])).get(run) ?? [])
+  const [first] = isOver(found.state) ? [] : ((await waitsOf(runtime, area, [{ worksIn: run, state: found.state }])).get(run) ?? [])
   return { run: found, waits: first ? WAITS_FOR[first.about] : null }
 }
 

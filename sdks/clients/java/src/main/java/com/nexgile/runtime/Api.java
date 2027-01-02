@@ -886,6 +886,18 @@ public final class Api {
 
     /**
      * Of {@code starts.form}.
+     * @param form pause, end
+     * @param until can be null
+     */
+    public record StartFormStopped(String form, OffsetDateTime since, OffsetDateTime until) {
+        static StartFormStopped of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new StartFormStopped(As.read(it, "form", As::text), As.read(it, "since", As::time), As.read(it, "until", As::time));
+        }
+    }
+
+    /**
+     * Of {@code starts.form}.
      */
     public record StartFormNeedsPersonConnections(String id, String title) {
         static StartFormNeedsPersonConnections of(Object json) {
@@ -1042,13 +1054,14 @@ public final class Api {
      * @param kind manual, api, event, app, schedule
      * @param title can be null
      * @param description can be null
+     * @param stopped can be null
      * @param needsPerson can be null
      * @param files can be null
      */
-    public record StartForm(String id, String kind, String title, String package_, String packageTitle, String workflow, String workflowTitle, String description, Map<String, Object> input, StartFormNeedsPerson needsPerson, Boolean isInYourName, StartFormFiles files, List<StartFormExamples> examples, List<StartFormConnections> connections, List<StartFormClasses> classes, List<String> realSystems) {
+    public record StartForm(String id, String kind, String title, String package_, String packageTitle, String workflow, String workflowTitle, String description, Map<String, Object> input, StartFormStopped stopped, StartFormNeedsPerson needsPerson, Boolean isInYourName, StartFormFiles files, List<StartFormExamples> examples, List<StartFormConnections> connections, List<StartFormClasses> classes, List<String> realSystems) {
         static StartForm of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartForm(As.read(it, "id", As::text), As.read(it, "kind", As::text), As.read(it, "title", As::text), As.read(it, "package", As::text), As.read(it, "packageTitle", As::text), As.read(it, "workflow", As::text), As.read(it, "workflowTitle", As::text), As.read(it, "description", As::text), As.read(it, "input", As.map(As::any)), As.read(it, "needsPerson", StartFormNeedsPerson::of), As.read(it, "isInYourName", As::flag), As.read(it, "files", StartFormFiles::of), As.read(it, "examples", As.list(StartFormExamples::of)), As.read(it, "connections", As.list(StartFormConnections::of)), As.read(it, "classes", As.list(StartFormClasses::of)), As.read(it, "realSystems", As.list(As::text)));
+            return new StartForm(As.read(it, "id", As::text), As.read(it, "kind", As::text), As.read(it, "title", As::text), As.read(it, "package", As::text), As.read(it, "packageTitle", As::text), As.read(it, "workflow", As::text), As.read(it, "workflowTitle", As::text), As.read(it, "description", As::text), As.read(it, "input", As.map(As::any)), As.read(it, "stopped", StartFormStopped::of), As.read(it, "needsPerson", StartFormNeedsPerson::of), As.read(it, "isInYourName", As::flag), As.read(it, "files", StartFormFiles::of), As.read(it, "examples", As.list(StartFormExamples::of)), As.read(it, "connections", As.list(StartFormConnections::of)), As.read(it, "classes", As.list(StartFormClasses::of)), As.read(it, "realSystems", As.list(As::text)));
         }
     }
 

@@ -81636,6 +81636,10 @@
                           "type": "integer",
                           "format": "int64"
                         },
+                        "oldTalks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
                         "firstEndsAt": {
                           "type": [
                             "string",
@@ -81653,6 +81657,7 @@
                         "old",
                         "line",
                         "talks",
+                        "oldTalks",
                         "firstEndsAt",
                         "late"
                       ]
@@ -181217,6 +181222,37 @@
                         "description": "Anything."
                       }
                     },
+                    "stopped": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "form": {
+                          "type": "string",
+                          "enum": [
+                            "pause",
+                            "end"
+                          ]
+                        },
+                        "since": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "until": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "form",
+                        "since",
+                        "until"
+                      ]
+                    },
                     "needsPerson": {
                       "type": [
                         "object",
@@ -181557,6 +181593,7 @@
                     "workflowTitle",
                     "description",
                     "input",
+                    "stopped",
                     "needsPerson",
                     "isInYourName",
                     "files",
@@ -207514,6 +207551,37 @@
                                 "choices"
                               ]
                             }
+                          },
+                          "stopped": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "form": {
+                                "type": "string",
+                                "enum": [
+                                  "pause",
+                                  "end"
+                                ]
+                              },
+                              "since": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "until": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "form",
+                              "since",
+                              "until"
+                            ]
                           }
                         },
                         "required": [
@@ -207522,7 +207590,8 @@
                           "title",
                           "description",
                           "examples",
-                          "keepMs"
+                          "keepMs",
+                          "stopped"
                         ]
                       }
                     },
@@ -207596,7 +207665,8 @@
                       "examples": [
                         "Where is my new laptop?"
                       ],
-                      "keepMs": 2592000000
+                      "keepMs": 2592000000,
+                      "stopped": null
                     }
                   ],
                   "files": {

@@ -89,7 +89,7 @@ async function shown(runtime: Runtime, area: string, rows: ReadonlyArray<{ held:
   })
 }
 
-const counted = ({ waiting, old, line, talks, firstEndsAt, late }: HeldCounts) => ({ waiting, old, line, talks, firstEndsAt, late })
+const counted = ({ waiting, old, line, talks, oldTalks, firstEndsAt, late }: HeldCounts) => ({ waiting, old, line, talks, oldTalks, firstEndsAt, late })
 
 export const heldCaseRoutes = [
   route({
@@ -120,12 +120,14 @@ export const heldCaseRoutes = [
         line: z.int(),
         /** Messages in conversations that wait for their answer. Nobody decides about them one by one. */
         talks: z.int(),
+        /** So many open conversations that this stop covers would go on with an older release than new ones take, whether a message waits in them or not. */
+        oldTalks: z.int(),
         /** When the time of the first one is over. */
         firstEndsAt: Time.nullable(),
         /** So many ended because their time was over, and nobody has let them begin again. */
         late: z.int(),
       }),
-      /** The versions that new runs take, of the packages on this page. */
+      /** The versions that new runs take, of the packages on this page and of the conversations that `oldTalks` counts. */
       today: z.array(z.object({ package: z.string(), version: z.string() })),
       cases: z.array(CaseAtStop),
       next: z.string().nullable(),
@@ -139,7 +141,7 @@ export const heldCaseRoutes = [
       const [cases, names, releaseOf] = await Promise.all([shown(runtime, area, page), namesIn(runtime, area, [stop.setBy]), releasesOfStops(runtime, area, [{ covers: stop.covers, id }])])
       return {
         stop: { stopId: stop.id, covers: stop.covers, id, release: releaseOf({ covers: stop.covers, id }), form: stop.form, reason: stop.reason, by: { id: stop.setBy, name: names.get(stop.setBy) ?? null }, at: stop.setAt, until: stop.until },
-        holds, counts: counted(counts), today: await todayOf(runtime, area, new Set(cases.map((one) => one.package))), cases,
+        holds, counts: counted(counts), today: await todayOf(runtime, area, new Set([...cases.map((one) => one.package), ...counts.talkPackages])), cases,
         next: last ? cursorOf('since' in last.held ? last.held.createdAt : last.held.endedAt, last.held.runId) : null,
       }
     },

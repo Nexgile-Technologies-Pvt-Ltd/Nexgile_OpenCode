@@ -436,7 +436,7 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 - After it the stop stands on the page with the person, the reason and how many runs wait. It also has the actions that were at work in that moment: how many are still running, and how the others ended.
 - When no answer comes, the dialog says that nobody knows whether it was stopped, and gives the [command for the server](stops.md) that does the same. As soon as the Runtime answers, the page looks for the stop in the list: either the dialog goes away as after an answer, or it says "Nothing was stopped".
 
-**Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. A stop of the whole Runtime can only be taken away on the server.
+**Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. When a newer version is active than the one with which waiting cases or open conversations began, the dialog asks with which one [they go on](stops.md#cases-that-wait). A stop of the whole Runtime can only be taken away on the server.
 
 Did cases that wait begin with an older version than new ones take? Then the dialog asks with which version they go on, and the version of today is chosen ([cases that wait](stops.md#cases-that-wait), `src/agents/pages/Lift.tsx`). It reads that before it opens its button, so nobody presses past it.
 
@@ -607,6 +607,7 @@ The page **Starts** (`areas/<area>/starts`) lists what starts runs in the area, 
 - When the case has a run already, nothing new is started, and the page has the way to that run. Whoever sees only their own runs reads that the case was started before, when that run is not theirs.
 - When no answer came, the button can be pressed again: the same values start no second run, also when each start is a case of its own.
 - When another release became active meanwhile, the page says so and shows the new fields. What was written stays.
+- When the workflow or one of its agents is [stopped](stops.md#who-hears-of-it-before), the page says it above the form, with the time until when.
 - A field of the format `file` takes files where the area has the part [`files`](files.md); without it, the field is a text.
 - The run of an operator or a builder acts as the agents do, and not in the name of the person, unless the workflow needs somebody: it uses a system with [the account of a person](person-access.md), or an action with a limit for each person. Then the page says so, names the systems and the actions, and starts the run in the name of whoever presses the button. For everybody else who may use the start, it always works in their name, and the page says that too.
 

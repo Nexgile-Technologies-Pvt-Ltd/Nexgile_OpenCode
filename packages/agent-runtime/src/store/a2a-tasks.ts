@@ -15,7 +15,7 @@ export interface TaskOwner {
 }
 
 export interface AskedTask extends TaskOwner {
-  /** Also the number of the task. */
+  /** The run that it began with. Also the number of the task, for as long as it is there. */
   runId: string
   contextId: string
   /** The message that began it. */
@@ -31,6 +31,8 @@ export interface AskedTask extends TaskOwner {
 }
 
 export interface AskedTaskRow extends AskedTask {
+  /** The run that does its work now: another one after a repair of our agent (docs/agents/stops.md#a-task-of-another-platform). */
+  worksIn: string
   state: RunState
   createdAt: Date
   endedAt: Date | null
@@ -40,7 +42,12 @@ type Raw = Omit<AskedTaskRow, 'answers'> & { answers: string }
 const read = (row: Raw): AskedTaskRow => ({ ...row, answers: JSON.parse(row.answers) as AskedTask['answers'] })
 const columns = (tx: AreaTx) => partOf(tx)`
   t.run_id as "runId", t.address, t.access_key as key, t.person_id as "personId", t.context_id as "contextId", t.message_id as "messageId", t.answers::text as answers, t.conversation_id as "conversationId", t.turn_id as "turnId",
-  t.begun_at as "begunAt", t.changed_at as "changedAt", r.state, r.created_at as "createdAt", r.ended_at as "endedAt"`
+  t.begun_at as "begunAt", t.changed_at as "changedAt", r.id as "worksIn", ${stateOf(tx)} as state, r.created_at as "createdAt", case when ${isMoving(tx)} then null else r.ended_at end as "endedAt"`
+/** Each task with the run that does its work now. */
+const tasks = (tx: AreaTx) => partOf(tx)`a2a_tasks t join runs r on r.area_id = t.area_id and r.id = case when t.works_in is null then t.run_id else t.works_in end`
+/** Its run has ended only for a new one to go on with its work, which is there in a moment. Whoever asked has not canceled anything, and hears nothing of it. */
+const isMoving = (tx: AreaTx) => partOf(tx)`(r.state = 'canceled' and exists (select 1 from held_runs h where h.area_id = r.area_id and h.run_id = r.id and h.done_at is null))`
+const stateOf = (tx: AreaTx) => partOf(tx)`case when ${isMoving(tx)} then 'paused' else r.state end`
 const ownedBy = (tx: AreaTx, { address, key, personId }: TaskOwner) => partOf(tx)`t.address = ${address} and t.access_key = ${key} and t.person_id is not distinct from ${personId}`
 
 /** False: the run is a task already, of whomever. */
@@ -53,14 +60,19 @@ export async function addAskedTask(tx: AreaTx, task: Omit<AskedTask, 'answers' |
 
 /** Null: there is no such task, or it is somebody else's: nobody is told which of the two. */
 export async function getAskedTask(tx: AreaTx, runId: string, owner: TaskOwner): Promise<AskedTaskRow | null> {
-  const row = one(await sqlOf(tx)<Raw>`select ${columns(tx)} from a2a_tasks t join runs r on r.area_id = t.area_id and r.id = t.run_id where t.area_id = ${tx.area} and t.run_id = ${runId} and ${ownedBy(tx, owner)}`)
+  const row = one(await sqlOf(tx)<Raw>`select ${columns(tx)} from ${tasks(tx)} where t.area_id = ${tx.area} and t.run_id = ${runId} and ${ownedBy(tx, owner)}`)
   return row && read(row)
 }
 
 /** For a call to its caller, who is not here to say who they are: whether they may still hear of it is looked at after this. */
 export async function getTaskForCall(tx: AreaTx, runId: string): Promise<AskedTaskRow | null> {
-  const row = one(await sqlOf(tx)<Raw>`select ${columns(tx)} from a2a_tasks t join runs r on r.area_id = t.area_id and r.id = t.run_id where t.area_id = ${tx.area} and t.run_id = ${runId}`)
+  const row = one(await sqlOf(tx)<Raw>`select ${columns(tx)} from ${tasks(tx)} where t.area_id = ${tx.area} and t.run_id = ${runId}`)
   return row && read(row)
+}
+
+/** The work of a run goes on in another one, and whoever asked for it over A2A goes on with the same task. */
+export async function moveAskedTask(tx: AreaTx, { from, to }: { from: string; to: string }): Promise<void> {
+  await sqlOf(tx)`update a2a_tasks set works_in = ${to} where area_id = ${tx.area} and ((run_id = ${from} and works_in is null) or works_in = ${from})`
 }
 
 /** Nobody else changes the task to the end of the transaction. */
@@ -90,7 +102,7 @@ const wantedOf = (tx: AreaTx, owner: TaskOwner, { contextId, states, ids, since 
   const part = partOf(tx)
   const oneOf = (values: readonly string[]) => part`any(array(select jsonb_array_elements_text(${JSON.stringify(values)}::text::jsonb)))`
   return part`t.area_id = ${tx.area} and ${ownedBy(tx, owner)}
-    ${contextId === undefined ? part`` : part`and t.context_id = ${contextId}`} ${states === undefined ? part`` : part`and r.state = ${oneOf(states)}`}
+    ${contextId === undefined ? part`` : part`and t.context_id = ${contextId}`} ${states === undefined ? part`` : part`and ${stateOf(tx)} = ${oneOf(states)}`}
     ${ids === undefined ? part`` : part`and t.run_id = ${oneOf(ids)}`} ${since === undefined ? part`` : part`and t.changed_at >= ${since}`}`
 }
 
@@ -99,13 +111,13 @@ export async function listAskedTasks(tx: AreaTx, owner: TaskOwner, wanted: Tasks
   const { before, limit } = wanted
   const part = partOf(tx)
   return all(await sqlOf(tx)<Raw>`
-    select ${columns(tx)} from a2a_tasks t join runs r on r.area_id = t.area_id and r.id = t.run_id
+    select ${columns(tx)} from ${tasks(tx)}
     where ${wantedOf(tx, owner, wanted)} ${before === undefined ? part`` : part`and (t.changed_at, t.run_id) < (${before.changedAt}, ${before.runId})`}
     order by t.changed_at desc, t.run_id desc limit ${pageSize(limit, 10_000, 50)}`).map(read)
 }
 
 export async function countAskedTasks(tx: AreaTx, owner: TaskOwner, wanted: Omit<TasksWanted, 'limit' | 'before'>): Promise<number> {
-  return (await sqlOf(tx)<{ many: number }>`select count(*)::int as many from a2a_tasks t join runs r on r.area_id = t.area_id and r.id = t.run_id where ${wantedOf(tx, owner, wanted)}`)[0]!.many
+  return (await sqlOf(tx)<{ many: number }>`select count(*)::int as many from ${tasks(tx)} where ${wantedOf(tx, owner, wanted)}`)[0]!.many
 }
 
 /** Each of these runs, with those that its steps have started, and theirs. `isOpen`: only those that are not over. */
@@ -126,7 +138,7 @@ export async function isBelowTaskOf(tx: AreaTx, runId: string, owner: TaskOwner)
     with recursive up as (
       select id, parent_run_id from runs where area_id = ${tx.area} and id = ${runId}
       union all select r.id, r.parent_run_id from up join runs r on r.area_id = ${tx.area} and r.id = up.parent_run_id
-    ) select 1 from up join a2a_tasks t on t.area_id = ${tx.area} and t.run_id = up.id where ${ownedBy(tx, owner)} limit 1`).length > 0
+    ) select 1 from up join a2a_tasks t on t.area_id = ${tx.area} and ((t.run_id = up.id and t.works_in is null) or t.works_in = up.id) where ${ownedBy(tx, owner)} limit 1`).length > 0
 }
 
 export interface EndOfRun {
@@ -229,8 +241,9 @@ export async function endCallBack(tx: AreaTx, { runId, id }: Pick<CallBackRow, '
 
 /** Which tasks somebody wants to hear of, of the runs with news and those above them. */
 export interface CallBackOfNews {
-  /** The run that has news: the task itself, or one that a step of it has started. */
+  /** The run that has news: the one that does the work of the task, or one that a step of it has started. */
   of: string
+  isItself: boolean
   taskRunId: string
   id: string
   webhookId: string
@@ -242,7 +255,8 @@ export async function listCallBacksOfNews(tx: AreaTx, runIds: readonly string[])
       select id as of, id, parent_run_id from runs where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
       union all select up.of, r.id, r.parent_run_id from up join runs r on r.area_id = ${tx.area} and r.id = up.parent_run_id
     )
-    select up.of, b.run_id as "taskRunId", b.id, b.webhook_id as "webhookId" from up join a2a_call_backs b on b.area_id = ${tx.area} and b.run_id = up.id and not b.is_off
+    select up.of, up.of = coalesce(t.works_in, t.run_id) as "isItself", b.run_id as "taskRunId", b.id, b.webhook_id as "webhookId" from up join a2a_tasks t on t.area_id = ${tx.area} and ((t.run_id = up.id and t.works_in is null) or t.works_in = up.id)
+      join a2a_call_backs b on b.area_id = t.area_id and b.run_id = t.run_id and not b.is_off
       join webhooks w on w.area_id = b.area_id and w.id = b.webhook_id and w.removed_at is null and w.off_at is null order by b.number`)
 }
 
@@ -261,7 +275,7 @@ export interface AskedOften {
 export async function countAsked(tx: AreaTx, since: Date): Promise<AskedOften[]> {
   return all(await sqlOf(tx)<AskedOften>`
     select t.address, count(*)::int as tasks, (count(*) filter (where r.state in ('failed', 'overdue')))::int as failed, max(t.begun_at) as "lastAt"
-    from a2a_tasks t join runs r on r.area_id = t.area_id and r.id = t.run_id where t.area_id = ${tx.area} and t.begun_at >= ${since} group by t.address`)
+    from ${tasks(tx)} where t.area_id = ${tx.area} and t.begun_at >= ${since} group by t.address`)
 }
 
 /** Who asked each address, the one who asked last first. */

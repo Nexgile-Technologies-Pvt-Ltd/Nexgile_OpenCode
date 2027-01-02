@@ -28,7 +28,7 @@ A repair takes a day or two, and the customers go on writing. Each new case is t
 
 **The first day.**
 
-1. When you press **Stop**, choose **Pause**. Write a reason that helps those who wait: people read it beside each case, and whoever writes to the agent in a conversation is told that it is stopped.
+1. When you press **Stop**, choose **Pause**. Write a reason that helps those who wait: people read it beside each case, and whoever wants to write to the agent or to open a form for its work reads that it is stopped before they begin. Your reason does not stand there, only until when, if the stop has an end.
 2. Open **Agents**. Beside the stop stands how many cases wait. Press the number. The page **Cases at a stop** has the oldest first, and says until when each one has time.
 3. Agree who looks at this page each morning. A day before the first case runs out of time, all operators get a notice and an email.
 4. Tell those who send the cases, such as the shop or the service desk, that answers come later. The Runtime tells nobody outside by itself.
@@ -47,7 +47,7 @@ A repair takes a day or two, and the customers go on writing. Each new case is t
 1. The release with the repair is there, and [you have activated it](operator.md#install-and-activate-a-release). New cases take it. Those that wait began with the old one, and the page says how many.
 2. Let a few go first. Choose five or ten of different kinds, press **Let them go on…**, and choose **With version …, which new cases take** and **Now, before the others**. Look at what comes out.
 3. Is something in a case too old by now, such as an offer that held until yesterday? Do that one by hand. The agent knows the date of today, but it writes as if the letter had just come, unless its instructions say what to do with an old one.
-4. Press **Let it go on** beside the stop. The dialog asks with which version the waiting cases go on. After a repair that is the version of today: each goes on from the step at which it waits, and what was done before is not done again.
+4. Press **Let it go on** beside the stop. The dialog asks with which version the waiting cases go on. After a repair that is the version of today: each goes on from the step at which it waits, and what was done before is not done again. Open conversations go on with it too, from the next question on, and a question that somebody has asked during the stop gets its answer from it. They do not have to ask again.
 5. All of them go on now. 300 cases come to the other systems at once, as on a very busy morning, and no faster than [each connection lets them](../gateway.md#when-a-system-takes-no-more-calls). Is that too much for a system, or for those who approve? Let 20 go first, and then the next 20, before you take the stop away. A workflow can also [let in only some at once](../starts.md#limits-and-the-line).
 6. Does **Agents** say that cases still wait at a stop that is taken away? They do not fit to the version of today, for example because the workflow has another step now. Open the page and decide about each: with the old version, or by hand.
 7. Look at **Time was over** once more. What stands there is work that nobody has done.

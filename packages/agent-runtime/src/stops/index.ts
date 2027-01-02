@@ -1,5 +1,6 @@
 /** The switches that stop runs, agents and tools (RTM-10). docs/agents/stops.md says what each of them does. */
 export { covers, coveringStop, type RunsAround } from './covering.ts'
+export { isStopOf, type NewWork, readStoppedForNow, type StoppedForNow, talkWith } from './for-new.ts'
 export { type Covered, coveredBy, goesByName, type NamesNow } from './named.ts'
 export { StopKeeper, type StopKeeperOptions, type StopRound } from './keeper.ts'
 export { type Counts as HeldCounts, HeldCases, type HeldCasesOptions, type HeldList, MOST_HELD, type Which as WhichCases } from './moves.ts'

@@ -800,6 +800,15 @@ public sealed record Starts
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormStopped
+{
+    /// <summary>pause, end</summary>
+    [JsonPropertyName("form")] public string Form { get; init; } = null!;
+    [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
 public sealed record StartFormNeedsPersonConnections
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -925,6 +934,7 @@ public sealed record StartForm
     [JsonPropertyName("workflowTitle")] public string WorkflowTitle { get; init; } = null!;
     [JsonPropertyName("description")] public string? Description { get; init; }
     [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
+    [JsonPropertyName("stopped")] public StartFormStopped? Stopped { get; init; }
     [JsonPropertyName("needsPerson")] public StartFormNeedsPerson? NeedsPerson { get; init; }
     [JsonPropertyName("isInYourName")] public bool IsInYourName { get; init; }
     [JsonPropertyName("files")] public StartFormFiles? Files { get; init; }

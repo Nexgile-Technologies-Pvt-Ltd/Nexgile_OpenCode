@@ -3023,6 +3023,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     desk.world.isSilent = isSilent
     for (const [invoiceId, amount] of Object.entries(invoices)) desk.world.invoices.set(invoiceId, { invoiceId, customerId: 'C-1', amount, status: 'paid' })
   },
+  /** The next version of the help desk is active there. */
+  async helpDeskRepaired({ area }: { area: string }) {
+    await desk.repairIn(program!, area)
+  },
   /** The agent that puts something beside the conversation is there: `SheetsAsked` of `sheets-desk.ts`. It gives what its model has heard last. */
   async sheets(asked: SheetsAsked) {
     await sheets.openIn(program!, asked)

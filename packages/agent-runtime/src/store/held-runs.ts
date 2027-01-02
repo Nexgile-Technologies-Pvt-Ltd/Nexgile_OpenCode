@@ -3,6 +3,7 @@
  * outermost run: when a step of it has started the run that waits, both are one line here.
  */
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { countOldTalks } from './moving-talks.ts'
 import type { StopRow } from './stops.ts'
 
 /** A stop that holds something: an open one, or one that was taken away for the release of today and still holds what began with an older one. */
@@ -212,13 +213,13 @@ export async function lastStepOf(tx: AreaTx, runId: string): Promise<string | nu
 }
 
 /** How many wait, how many of them began with an older release, how many stand in line behind them, when the time of the first one is over, and how many ended so already. */
-export async function countHeldCases(tx: AreaTx, stop: Pick<StopRow, 'id' | 'setAt' | 'endedAt'>): Promise<{ waiting: number; old: number; line: number; talks: number; firstEndsAt: Date | null; late: number }> {
+export async function countHeldCases(tx: AreaTx, stop: Pick<StopRow, 'id' | 'covers' | 'target' | 'setAt' | 'endedAt'>): Promise<{ waiting: number; old: number; line: number; talks: number; oldTalks: number; talkPackages: string[]; firstEndsAt: Date | null; late: number }> {
   const [held, late] = [await listHeldCases(tx, stop.id, { limit: 10_001 }), await listLateCases(tx, stop, { limit: 10_001 })]
   const cases = held.filter(({ isTalk }) => !isTalk)
   // behind nobody there is no line: what is queued then begins in a moment
   const line = cases.length === 0 ? { runs: 0, firstEndsAt: null } : await countLine(tx, stop)
   const ends = [line, ...cases.map(({ deadlineAt }) => ({ firstEndsAt: deadlineAt }))].flatMap(({ firstEndsAt }) => firstEndsAt ?? []).toSorted((a, b) => a.getTime() - b.getTime())
-  return { waiting: cases.length, old: cases.filter(({ isOld }) => isOld).length, line: line.runs, talks: held.length - cases.length, firstEndsAt: ends[0] ?? null, late: late.length }
+  return { waiting: cases.length, old: cases.filter(({ isOld }) => isOld).length, line: line.runs, talks: held.length - cases.length, ...(stop.endedAt === null ? await countOldTalks(tx, stop) : { oldTalks: 0, talkPackages: [] }), firstEndsAt: ends[0] ?? null, late: late.length }
 }
 
 /** The operators are told of the cases that end soon. False: another program was faster, or they heard it a short while ago. */

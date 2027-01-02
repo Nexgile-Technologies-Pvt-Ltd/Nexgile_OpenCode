@@ -231,7 +231,7 @@ It was tried with a made-up service that refuses what the description of the rea
 
 ## Which version answers
 
-A conversation keeps the release with which it began, for `releaseDays` at most. After that, or when the release is retired, the next message is answered by the active one, and that answer has `isNewer: true`. When nobody can talk with the agent any more, the next message is refused in one sentence (`no_such_agent`), and what was said stays. In a [chat program](channels.md) the chat of a person with the bot is one conversation, so after a new release `new conversation` brings them to it at once.
+A conversation keeps the release with which it began, for `releaseDays` at most. After that, or when the release is retired, the next message is answered by the active one, and that answer has `isNewer: true`. When nobody can talk with the agent any more, the next message is refused in one sentence (`no_such_agent`), and what was said stays. In a [chat program](channels.md) the chat of a person with the bot is one conversation, so after a new release `new conversation` brings them to it at once. After a [stop because of a mistake](stops.md#conversations), an operator lets all open conversations go on with the release of today.
 
 ## Who sees what
 
@@ -281,7 +281,7 @@ For people who are signed in, below `/api/v1/areas/<area>`. An access key cannot
 
 | Request | Does |
 | --- | --- |
-| `GET /chat-agents` | The agents with which I can talk, with the questions of their files and how long a conversation is kept |
+| `GET /chat-agents` | The agents with which I can talk, with the questions of their files, how long a conversation is kept, and whether [something has stopped the agent](stops.md#who-hears-of-it-before) |
 | `POST /conversations` `{ package, agent, text, files, connections }` | Begins one with its first message. `connections` is for an agent that has [several accounts](connection-choices.md): `{ "supplier": "south" }`. It holds until the end of the conversation |
 | `GET /conversations` | Mine, the newest first. With `search=…` those in which [all of these words](#find-a-conversation-again) stand |
 | `GET /conversations/<id>` | One of mine, without its messages |

@@ -729,6 +729,13 @@ export interface Starts {
 }
 
 /** Of `starts.form`. */
+export interface StartFormStopped {
+  form: 'pause' | 'end' | (string & {})
+  since: string
+  until: string | null
+}
+
+/** Of `starts.form`. */
 export interface StartFormNeedsPersonConnections {
   id: string
   title: string
@@ -836,6 +843,7 @@ export interface StartForm {
   workflowTitle: string
   description: string | null
   input: Record<string, unknown>
+  stopped: StartFormStopped | null
   needsPerson: StartFormNeedsPerson | null
   isInYourName: boolean
   files: StartFormFiles | null

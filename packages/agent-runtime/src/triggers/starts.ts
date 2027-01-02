@@ -10,6 +10,7 @@ import type { InformationClass } from '@nexgile/agent-spec/classes'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
+import { agentsAtWork } from '@nexgile/agent-spec/one-agent'
 import { examplesOf } from '@nexgile/agent-spec/trial'
 import { type AskerOfBudget, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
 import { workFor } from '../clock/index.ts'
@@ -27,6 +28,7 @@ import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { thingNames } from '../ledger/things.ts'
 import { tellOfRefused, tellOfRun } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
+import { readStoppedForNow } from '../stops/for-new.ts'
 import { setStopIn } from '../stops/switches.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
@@ -257,11 +259,13 @@ export class Starts {
     if ('kind' in found) return found
     const { workflow } = found.start
     const choices = choicesOfStart(this.options.choices?.(areaId) ?? {}, found.pkg, { part: 'workflows', id: workflow.id })
+    const stoppedNow = await this.options.store.inArea(areaId, readStoppedForNow, 'starts.stopped')
     const chooser: Chooser = who && choices.size > 0 ? await this.options.store.inArea(areaId, (tx) => chooserOf(tx, who), 'starts.chooser') : 'area'
     return {
       connections: choicesToSee(choices, chooser),
       id: row.id, kind: row.kind, title: found.trigger.trigger.title ?? null, package: row.package, packageTitle: found.pkg.manifest.title,
       workflow: workflow.id, workflowTitle: workflow.title, description: workflow.description ?? null, input: workflow.input,
+      stopped: stoppedNow({ releaseId: row.releaseId, workflow: workflow.id, agents: agentsAtWork(found.pkg, workflow.id) }),
       needsPerson: this.options.others ? await this.options.others.personNeed(areaId, found.pkg, workflow.id) : personNeedOf(found.pkg, workflow.id), examples: examplesOf(found.pkg).examples.flatMap(({ workflow: of, ...example }) => (of === workflow.id ? [example] : [])),
     }
   }

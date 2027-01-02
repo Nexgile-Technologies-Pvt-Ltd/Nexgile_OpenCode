@@ -39,10 +39,9 @@ export interface ToCompare {
  * for. A test is compared with tests. It stands out when it is above every one of them, and by half or ten times what is in the middle: the next one
  * that is a little higher than all before comes again and again, and a note that stands there every week is read by nobody.
  */
-export const farAbove = async (tx: AreaTx, { runId, rule, role, effect, amount, people, records, at }: ToCompare): Promise<FarAbove[]> =>
-  amount === null && people === null && records === null
-    ? []
-    : all(await sqlOf(tx)<FarAbove>`
+export async function farAbove(tx: AreaTx, { runId, rule, role, effect, amount, people, records, at }: ToCompare): Promise<FarAbove[]> {
+  if (amount === null && people === null && records === null) return []
+  return all(await sqlOf(tx)<FarAbove>`
     with this as materialized (select package, workflow, is_test from runs where area_id = ${tx.area} and id = ${runId}),
       newest as materialized (
         select run_id, effect, amount, currency, people, records, created_at from approvals
@@ -64,3 +63,4 @@ export const farAbove = async (tx: AreaTx, { runId, rule, role, effect, amount, 
     from before where currency is not null and ${amount?.currency ?? null}::text is not null
     having count(*) >= ${LEAST_BEFORE} and count(*) filter (where currency = ${amount?.currency ?? null}) = 0
     order by what`)
+}

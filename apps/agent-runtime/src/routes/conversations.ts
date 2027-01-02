@@ -27,6 +27,7 @@ import { assertPerson, personOf } from './people.ts'
 import { HeldPart } from './sentences.ts'
 import { WholeSheet } from './sheet-views.ts'
 import { Connections, idempotencyKey } from './starts.ts'
+import { StoppedNow } from './stopped-now.ts'
 
 const CODES: Record<TalkRefusal, HttpErrorCode> = {
   no_such_agent: 'not_found',
@@ -465,11 +466,13 @@ export const conversationRoutes = [
       keepMs: z.int().nullable(),
       /** What a new conversation has to choose, as `starts.form` has it. Left out: nothing. */
       connections: z.array(FormChoices).optional(),
+      /** Something holds this agent now: itself, its release or the area. Null: nothing does. */
+      stopped: StoppedNow,
     })),
       /** How a message takes files along (`files` of a message, handed in with `files.begin`). `most`: the largest one, in bytes. `ofArea`: the largest one that this area takes in a field that asks for it. `together`: so many bytes all files of one message may have, or null when nobody counts them. `lookedBy`: the program that looks for viruses in them, or null when nobody does. Null: the area takes none. */
       files: HowTaken.nullable(),
     }),
-    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000 }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null, links: [] } } },
+    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000, stopped: null }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null, links: [] } } },
     async handle({ runtime, area, caller }) {
       await runtime.areaSettings.look()
       return {

@@ -15,7 +15,7 @@ import { addAreaEvent } from '../record/index.ts'
 import type { Repeats } from '../repeats/index.ts'
 import {
   type AreaTx, countHeldCases, endHeldRun, endOldStops, failHeldRun, getHeldRuns, getStop, hasDoneNothing, type HeldCase, type SaidOfCase, lastStepOf, letPass, type LateCase, listHeldCases, listHeldRunsDue, listHoldingStops, listLateCases,
-  listPlacesOfCase, listRunsAround, lockStops, markToldRun, putHeldRuns, type StoppedPlace, type StopRow, type Store,
+  listPlacesOfCase, listRunsAround, lockStops, markToldRun, moveAskedTask, putHeldRuns, type StoppedPlace, type StopRow, type Store,
 } from '../store/index.ts'
 import { isHeldForOld } from './covering.ts'
 import { readName, type WaitingGoOn } from './switches.ts'
@@ -35,6 +35,8 @@ export interface HeldCasesOptions {
   engine: Pick<DurableEngine, 'signal'>
   /** Left out: this program only reads. */
   repeats?: Pick<Repeats, 'takeOver'>
+  /** Left out: what waits in conversations is answered by the release with which it was asked. */
+  talks?: { answerAnew(areaId: string, runId: string, reason: string): Promise<'anew' | 'as_it_began' | 'later'> }
   cancel(run: { areaId: string; runId: string; parentRunId: string | null; reason: string }): Promise<boolean>
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   /** Somebody has said something: this program carries it out at once. */
@@ -42,7 +44,7 @@ export interface HeldCasesOptions {
 }
 
 export type HeldList = 'waiting' | 'late'
-export interface Counts { waiting: number; old: number; line: number; talks: number; firstEndsAt: Date | null; late: number }
+export interface Counts { waiting: number; old: number; line: number; talks: number; oldTalks: number; talkPackages: string[]; firstEndsAt: Date | null; late: number }
 /** Which cases: these, the oldest ones, or all of them. */
 export type Which = { runs: readonly string[] } | { first: number } | 'all'
 
@@ -144,19 +146,31 @@ export class HeldCases {
       const tell = await store.inArea(areaId, async (tx) => {
         const places: StoppedPlace[] = []
         const old: string[] = []
+        const talks: string[] = []
         const waiting = await listHeldCases(tx, stop.id, { limit: MOST_HELD })
         const known = new Set((await getHeldRuns(tx, stop.id, waiting.map(({ runId }) => runId))).map(({ runId }) => runId))
         for (const held of waiting.filter(({ runId }) => !known.has(runId))) {
           const isOld = isHeldForOld({ oldReleases: stop.oldReleases!, endedAt: stop.endedAt }, await listRunsAround(tx, held.runId))
-          // nobody asks a second time what somebody has written in a conversation: it gets its answer
-          if (isOld && !held.isTalk) old.push(held.runId)
+          if (isOld) (held.isTalk ? talks : old).push(held.runId)
           else places.push(...(await listPlacesOfCase(tx, stop.id, held.runId)))
         }
-        const by = readName(stop.endedBy!)
-        await putHeldRuns(tx, stop.id, old, { release: 'today', passes: true, by: by.kind === 'person' ? by.id : stop.endedBy!, reason: stop.endReason!, at: clock.now() })
-        return places
+        await putHeldRuns(tx, stop.id, old, { release: 'today', passes: true, by: whoOf(stop), reason: stop.endReason!, at: clock.now() })
+        return { places, talks }
       }, 'stops.sort')
-      for (const place of tell) await this.tell(areaId, place)
+      for (const place of tell.places) await this.tell(areaId, place)
+      for (let at = 0; at < tell.talks.length; at += AT_ONCE) await Promise.all(tell.talks.slice(at, at + AT_ONCE).map((runId) => this.answerAnew(areaId, stop, runId)))
+    }
+  }
+
+  /** Nobody asks a second time what somebody has written in a conversation: the release of today answers it, or that with which it was asked. What a budget does not let begin now waits for the next round. */
+  private async answerAnew(areaId: string, stop: Pick<StopRow, 'id' | 'endedBy' | 'endReason'>, runId: string): Promise<void> {
+    const { store, clock, talks, log } = this.options
+    try {
+      if (talks && (await talks.answerAnew(areaId, runId, stop.endReason!)) !== 'as_it_began') return
+      // the stop holds everything that began with an older release: this one has to be let through
+      await store.inArea(areaId, (tx) => putHeldRuns(tx, stop.id, [runId], { release: 'same', passes: true, by: whoOf(stop), reason: stop.endReason!, at: clock.now() }), 'stops.passes')
+    } catch (error) {
+      log.warn('stops.case_not_moved', { run: runId, stop: stop.id, error: error instanceof Error ? error.name : 'unknown' })
     }
   }
 
@@ -187,8 +201,10 @@ export class HeldCases {
       const result = await repeats.takeOver({
         areaId, ...at, release, by, reason,
         end: ({ runId: outer }) => cancel({ areaId, runId: outer, parentRunId: null, reason: `${GOES_ON_AS_NEW}: ${reason}` }),
-        alsoWrite: async (tx, { to }) => {
+        alsoWrite: async (tx, { from, to }) => {
           if (!(await endHeldRun(tx, one, { at: clock.now(), asRunId: to }))) return false
+          // whoever asked for it over A2A goes on with the same task. What had ended stays so for them: their program may have done something else since
+          if (!late) await moveAskedTask(tx, { from, to })
           if (passes) await letPass(tx, { stopId, by, reason }, to, clock.now())
           return true
         },
@@ -226,6 +242,12 @@ function stepOf(part: string): string {
   const [id = '', ...rest] = part.split('/')
   const end = rest.findIndex((one) => !/^\d+$/.test(one))
   return [id, ...(end < 0 ? rest : rest.slice(0, end))].join('/')
+}
+
+/** Who has taken it away. */
+function whoOf({ endedBy }: Pick<StopRow, 'endedBy'>): string {
+  const by = readName(endedBy!)
+  return by.kind === 'person' ? by.id : endedBy!
 }
 
 /** What stands in the run that ended. People read it, and a program that waits for the run. */

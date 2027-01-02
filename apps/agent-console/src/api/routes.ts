@@ -10170,6 +10170,7 @@ export interface ApiRoutes {
         old: number
         line: number
         talks: number
+        oldTalks: number
         firstEndsAt: string | null
         late: number
       }
@@ -23245,6 +23246,11 @@ export interface ApiRoutes {
       workflowTitle: string
       description: string | null
       input: Record<string, unknown>
+      stopped: {
+        form: "pause" | "end"
+        since: string
+        until: string | null
+      } | null
       needsPerson: {
         connections: Array<{
           id: string
@@ -26604,6 +26610,11 @@ export interface ApiRoutes {
             } | null
           }>
         }>
+        stopped: {
+          form: "pause" | "end"
+          since: string
+          until: string | null
+        } | null
       }>
       files: {
         most: number

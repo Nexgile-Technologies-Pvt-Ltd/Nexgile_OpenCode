@@ -2,7 +2,7 @@
 import type { Clock, JsonObject, Stop } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, keepForOldReleases, getAccessKey, getRelease, getStop, holdRun, listAreas, listOpenStops, lockStops, namesOfIds, putStopUntil, type RunState, type Store,
+  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, keepForOldReleases, letTalksMoveOn, getAccessKey, getRelease, getStop, holdRun, listAreas, listOpenStops, lockStops, namesOfIds, putStopUntil, type RunState, type Store,
 } from '../store/index.ts'
 import { toStop } from './stored-stops.ts'
 
@@ -102,7 +102,8 @@ export async function liftStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: 
     return now?.endedBy === nameOf(who) && now.endReason === reason ? 'lifted' : 'over'
   }
   const old = waiting === 'today' ? await keepForOldReleases(tx, stopId) : []
-  await writeStopEvent(tx, clock, 'stop.lifted', who, { ...detailsOf(toStop(row)), why: reason, ...(old.length > 0 && { waiting }) })
+  const talks = waiting === 'today' ? await letTalksMoveOn(tx, row) : 0
+  await writeStopEvent(tx, clock, 'stop.lifted', who, { ...detailsOf(toStop(row)), why: reason, ...((old.length > 0 || talks > 0) && { waiting }), ...(talks > 0 && { talks }) })
   return 'lifted'
 }
 

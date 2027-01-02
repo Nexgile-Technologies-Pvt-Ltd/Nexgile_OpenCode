@@ -1,5 +1,6 @@
 /** The switches that stop runs (RTM-10), and the part of the program that carries them out. */
 import type { Clock } from '@nexgile/agent-runtime/contracts'
+import type { Conversations } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Repeats } from '@nexgile/agent-runtime/repeats'
@@ -17,13 +18,14 @@ export interface StopsBase {
   workflows: Pick<Workflows, 'cancel'>
   workbenches: Pick<StoredWorkbenches, 'rest'>
   repeats: Pick<Repeats, 'takeOver'>
+  talks: Pick<Conversations, 'answerAnew'>
   clock: Clock
   log: Log
 }
 
-export function createSwitches({ store, record, engine, workflows, workbenches, repeats, clock, log }: StopsBase): { part: Part; switches: StopSwitches; pausePlans: PausePlans; heldCases: HeldCases } {
+export function createSwitches({ store, record, engine, workflows, workbenches, repeats, talks, clock, log }: StopsBase): { part: Part; switches: StopSwitches; pausePlans: PausePlans; heldCases: HeldCases } {
   const cancel: Workflows['cancel'] = (run) => workflows.cancel(run)
-  const heldCases = new HeldCases({ store, clock, engine, repeats, cancel, log, onChange: () => keeper.wake() })
+  const heldCases = new HeldCases({ store, clock, engine, repeats, talks, cancel, log, onChange: () => keeper.wake() })
   const keeper: StopKeeper = new StopKeeper({ store, record, engine, clock, log, cancel, held: heldCases, rest: (area) => workbenches.rest(area) })
   const stopped = new AbortController()
   let loop = Promise.resolve()
