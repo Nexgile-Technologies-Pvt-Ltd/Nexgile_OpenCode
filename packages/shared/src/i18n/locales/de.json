@@ -15942,6 +15942,7 @@
   "sourceControl.synced": "Mit dem Remote synchronisiert",
   "sourceControl.title": "Quellcodeverwaltung",
   "sourceControl.truncated": "Nur die ersten Dateien werden aufgeführt",
+  "sourceControl.trustFirst": "Git wird in „{{folder}}“ erst benutzt, wenn du diesem Ordner vertraust. Er bringt eigene Git-Einstellungen mit, die ein Programm starten können: {{program}}.",
   "sourceControl.unavailable": "Quellcodeverwaltung ist nicht verfügbar: {{reason}}",
   "sourceControl.unstageAll": "Alle Änderungen unstagen",
   "sourceControl.unstageFile": "{{file}} unstagen",

@@ -377,8 +377,13 @@ test('sent images open as a message gallery with previous and next controls', as
   await expect.poll(width).toBe(120)
   await image.hover()
   await expect(image).toHaveCSS('cursor', 'default')
+  // A press is none yet: the hand closes once it pulls the picture
+  const held = (await image.boundingBox())!
+  const middle = { x: held.x + held.width / 2, y: held.y + held.height / 2 }
   await window.mouse.down()
+  await window.mouse.move(middle.x + 20, middle.y)
   await expect(image).toHaveCSS('cursor', 'grabbing')
+  await window.mouse.move(middle.x, middle.y)
   await window.mouse.up()
   await expect(image).toHaveCSS('cursor', 'default')
   await expect(position).toHaveText('2/3')

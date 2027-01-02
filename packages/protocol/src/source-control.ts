@@ -62,7 +62,8 @@ export type SourceControlStatusResult =
    */
   | { kind: 'not-a-repo'; repositories?: string[] }
   /** git is not installed, or the folder does not exist */
-  | { kind: 'unavailable'; reason: string }
+  /** `toTrust`: git rests until the person trusts this folder, since it names a program that git would start */
+  | { kind: 'unavailable'; reason: string; toTrust?: { folder: string; program: string } }
 
 export interface SourceControlBranch {
   /** Short name: `main` for a local branch, `origin/main` for a remote one */

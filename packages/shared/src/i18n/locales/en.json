@@ -16052,6 +16052,7 @@
   "sourceControl.synced": "Synced with the remote",
   "sourceControl.title": "Source Control",
   "sourceControl.truncated": "Only the first files are listed",
+  "sourceControl.trustFirst": "Git is not used in \"{{folder}}\" until you trust that folder. It brings Git settings of its own that can start a program: {{program}}.",
   "sourceControl.unavailable": "Source control is unavailable: {{reason}}",
   "sourceControl.unstageAll": "Unstage all changes",
   "sourceControl.unstageFile": "Unstage {{file}}",

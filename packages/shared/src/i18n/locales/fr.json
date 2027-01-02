@@ -16585,6 +16585,7 @@
   "sourceControl.synced": "Synchronisé avec le dépôt distant",
   "sourceControl.title": "Contrôle de source",
   "sourceControl.truncated": "Seuls les premiers fichiers sont listés",
+  "sourceControl.trustFirst": "Git n’est pas utilisé dans « {{folder}} » tant que vous ne faites pas confiance à ce dossier. Il apporte ses propres réglages Git, qui peuvent lancer un programme : {{program}}.",
   "sourceControl.unavailable": "Le contrôle de source est indisponible : {{reason}}",
   "sourceControl.unstageAll": "Désindexer toutes les modifications",
   "sourceControl.unstageFile": "Désindexer {{file}}",

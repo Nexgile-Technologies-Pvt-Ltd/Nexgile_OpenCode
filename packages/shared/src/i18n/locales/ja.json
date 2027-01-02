@@ -15297,6 +15297,7 @@
   "sourceControl.synced": "リモートと同期しました",
   "sourceControl.title": "ソース管理",
   "sourceControl.truncated": "最初のファイルのみ表示しています",
+  "sourceControl.trustFirst": "「{{folder}}」を信頼するまで、そこでは Git を使用しません。このフォルダーには、プログラムを起動できる独自の Git 設定が含まれています: {{program}}。",
   "sourceControl.unavailable": "ソース管理を利用できません: {{reason}}",
   "sourceControl.unstageAll": "すべての変更をステージ解除",
   "sourceControl.unstageFile": "{{file}} のステージを解除",

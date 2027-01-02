@@ -16585,6 +16585,7 @@
   "sourceControl.synced": "Sincronizado com o remoto",
   "sourceControl.title": "Controle de código",
   "sourceControl.truncated": "Só os primeiros arquivos estão listados",
+  "sourceControl.trustFirst": "O Git não é usado em “{{folder}}” até que você confie nessa pasta. Ela traz configurações próprias do Git que podem iniciar um programa: {{program}}.",
   "sourceControl.unavailable": "Controle de código indisponível: {{reason}}",
   "sourceControl.unstageAll": "Despreparar todas as alterações",
   "sourceControl.unstageFile": "Despreparar {{file}}",

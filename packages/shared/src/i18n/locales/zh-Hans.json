@@ -15298,6 +15298,7 @@
   "sourceControl.synced": "已与远程同步",
   "sourceControl.title": "源代码管理",
   "sourceControl.truncated": "仅列出前几个文件",
+  "sourceControl.trustFirst": "在你信任“{{folder}}”文件夹之前，不会在其中使用 Git。该文件夹带有自己的 Git 设置，可能会启动程序：{{program}}。",
   "sourceControl.unavailable": "源代码管理不可用：{{reason}}",
   "sourceControl.unstageAll": "取消暂存所有更改",
   "sourceControl.unstageFile": "取消暂存 {{file}}",

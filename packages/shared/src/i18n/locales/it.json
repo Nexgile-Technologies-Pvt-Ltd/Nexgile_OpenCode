@@ -16585,6 +16585,7 @@
   "sourceControl.synced": "Sincronizzato con il remoto",
   "sourceControl.title": "Controllo del codice sorgente",
   "sourceControl.truncated": "Sono elencati solo i primi file",
+  "sourceControl.trustFirst": "Git non viene usato in «{{folder}}» finché non consideri affidabile quella cartella. Ha impostazioni Git proprie che possono avviare un programma: {{program}}.",
   "sourceControl.unavailable": "Il controllo del codice sorgente non è disponibile: {{reason}}",
   "sourceControl.unstageAll": "Rimuovi tutte le modifiche dallo stage",
   "sourceControl.unstageFile": "Togli dallo stage {{file}}",
