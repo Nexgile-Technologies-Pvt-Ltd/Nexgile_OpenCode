@@ -40,6 +40,7 @@ const STAYS: Readonly<Record<string, string>> = {
   'security/left-organisation.ts': 'clears what is of one organisation',
   'security/places.ts': 'the ids of the organisations that the person was in, to notice when one is gone',
   'settings/pages/people/asked.ts': 'which columns are shown',
+  'shell/owed-sign-out.ts': 'the id of a session that is still to end',
   'shell/steady-storage.ts': 'hands the storage on',
   'shell/theme.ts': 'light or dark',
   'specs/agent/chat/AgentDrawer.tsx': 'the ids of the chats in the tabs',

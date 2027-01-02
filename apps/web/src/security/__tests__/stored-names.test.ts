@@ -68,6 +68,7 @@ const NOTHING_OF_IT: Record<string, string> = {
   'nexgile.web.newerEnvironment.v1': 'ids of workspaces with a version',
   'nexgile.web.notifications-paused.v1': 'until when',
   'nexgile.web.notifications.v1': 'yes or no',
+  'nexgile.web.owedSignOut': 'the id of a session that is still to end',
   'nexgile.web.person': 'the id of who was signed in last',
   'nexgile.web.pull-request.columns': 'one column or two',
   'nexgile.web.push.v1': 'the id of a person and a mark of the device',

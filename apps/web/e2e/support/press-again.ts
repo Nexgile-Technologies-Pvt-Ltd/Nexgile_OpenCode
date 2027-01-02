@@ -22,8 +22,8 @@ export interface PressedAgain {
   second: 'nothing' | 'same key' | 'another key' | 'no key' | 'something else'
   /** How the service answered the second one. */
   status: number | null
-  /** The button could not be pressed again: it is locked, or it is gone. `itself`: the page saves by itself, so the same button again would be another change. */
-  stands: Stands | 'itself'
+  /** The button could not be pressed again: it is locked, or it is gone. `itself`: the page saves by itself, so the same button again would be another change. `test`: the test has pressed it again. */
+  stands: Stands | 'itself' | 'test'
   /** The same a moment after the first press, while the service works on it. */
   meanwhile: Stands
   /** After an answer that got lost: what the page says about it. */
@@ -58,8 +58,8 @@ const asksIn = (isOne: (id: string, scope: string) => boolean): string[] => Obje
   .filter(({ id, method, scopes }) => method === 'POST' && isOne(id, scopes?.[0] ?? ''))
   .map(({ path }) => `^${path.replace(/:\w+/g, '[^/]+')}$`)
 export const ASKS = asksIn((id, scope) => id.startsWith('studio.') && scope === 'studio:read')
-/** A question to a model is a step of a chat, whatever was pressed before it. */
-export const ASKS_ANYWHERE = asksIn((id, scope) => scope.endsWith(':read') || id === 'ai.cowork')
+/** A question to a model is a step of a chat, whatever was pressed before it. What a window needs to begin with has a "Retry" of its own. */
+export const ASKS_ANYWHERE = asksIn((id, scope) => scope.endsWith(':read') || id === 'ai.cowork' || id === 'chatPrograms.prepare')
 
 /** Runs in the page before its own scripts. */
 function pressEachAgain({ how, mark, asks, where }: { how: PressAgain; mark: string; asks: string[]; where: 'studio' | 'all' }): void {
@@ -125,7 +125,8 @@ function pressEachAgain({ how, mark, asks, where }: { how: PressAgain; mark: str
     const words = press.saves ? 'Ctrl+S' : (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
     // the canvas: what a person does there stands on the page already, and the page sends it again. A switch that is pressed once more is as it was before
     const isByItself = how === 'lost' && ((press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null) || on.matches('[role=switch], [aria-pressed], input[type=checkbox], label:has(input[type=checkbox])'))
-    const stands = isByItself || isKept ? 'itself' : standsNow(on)
+    const isTests = how === 'refused' && last !== press && last !== null && buttonOf(last) === on
+    const stands = isTests ? 'test' : isByItself || isKept ? 'itself' : standsNow(on)
     press.isAgain = true
     if (stands === 'pressed') {
       // what it sends belongs to this press, also when the test has pressed something else meanwhile
@@ -145,7 +146,7 @@ function pressEachAgain({ how, mark, asks, where }: { how: PressAgain; mark: str
     if (isRefused) await wait(600)
     const second = press.second.find((one) => one.route === route) ?? press.second[0]
     const told: PressedAgain = {
-      route, page: location.pathname, on: words, hasKey: key !== null, stands, says: before, saysThen: isRefused ? says() : [], meanwhile: press.meanwhile, status: second?.status ?? null,
+      route, page: location.pathname, on: words, hasKey: key !== null, stands, says: before, saysThen: isRefused && last === press ? says() : [], meanwhile: press.meanwhile, status: second?.status ?? null,
       second: !second ? 'nothing' : second.route !== route ? 'something else' : second.key === null ? 'no key' : second.key === key ? 'same key' : 'another key',
     }
     console.debug(mark + JSON.stringify(how === 'refused' ? { ...told, isKept, lost } : told))
