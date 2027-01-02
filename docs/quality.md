@@ -447,6 +447,12 @@ Conventions for web pages, on top of the desktop's above:
   edge it opens upwards, it is never higher than its room, and the choice at which
   the arrow keys are stays in sight, for which the browser does nothing where the
   focus stays in the field (`scripts/__tests__/choice-in-sight.test.ts`).
+- **A page that somebody leaves gives back what it took.** The app is open all day, and
+  an editor that is not ended, a listener on the window, a timer or a live connection
+  that nobody takes away would stay with each visit. The same two tests open and leave
+  each page inside of the app again and again, and Chromium counts elements,
+  listeners, timers and connections after it has cleaned up
+  (`apps/web/e2e/support/given-back.ts`).
 - **The browser's own search (Ctrl+F) finds what a list has.** It finds only what is
   drawn. A list that draws the rows in view, or the next ones when somebody comes near
   its end, draws all of them as soon as the keys of the search are pressed: `useWhole()`

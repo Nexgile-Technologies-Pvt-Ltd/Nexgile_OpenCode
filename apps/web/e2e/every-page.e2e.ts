@@ -10,6 +10,7 @@
  * - With what somebody has set for themselves it holds as well: a contrast theme of the system, less motion, lines and letters further apart, letters of twice
  *   the size, a zoom of 200 and 400 percent; and so it does in a very wide window, on paper, and read aloud, where no two controls have one name.
  * - A page that was left open overnight says the next day what it says when it is opened anew: "2 hours ago" goes on (`support/overnight.ts`).
+ * - A page that is opened and left again and again keeps nothing of itself: no element, listener, timer or live connection (`support/given-back.ts`).
  *
  * The pages are read from the lists that the app itself works with, so a new page is looked at from its first day. What the pages do, and how they look with
  * much on them, is in the test of each part.
@@ -22,10 +23,12 @@ import { lostOnPaper } from '@nexgile/ui/on-paper'
 import { palePartsOf } from '@nexgile/ui/pale-parts'
 import { lostWithWideText } from '@nexgile/ui/wide-text'
 import { watchMotion } from './specs/support/less-motion.ts'
+import { openStill } from './specs/support/measure.ts'
 import { everyPartOf } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { account, areas, type Place, settings } from './support/every-place.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
+import { keepsSomething, keptByAVisit, watchKept } from './support/given-back.ts'
 import { hasLoaded, layoutProblems } from './support/layout.ts'
 import { setLetters } from './support/letters.ts'
 import { littleRoom } from './support/little-room.ts'
@@ -209,6 +212,29 @@ for (const [half, placesOf] of HALVES) {
       }
     } finally {
       await night.close()
+    }
+    expect(wrong).toEqual([])
+  })
+}
+
+for (const [half, placesOf] of HALVES) {
+  test(`a page of ${half} that is opened and left again and again keeps nothing of itself @slow`, async ({ page, org, browserName, consoleGuard }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium can count what is kept')
+    test.setTimeout(1_800_000)
+    consoleGuard.allow(/Failed to load resource/)
+    changed = org
+    await everyPartOf(org, 'on')
+    await watchKept(page.context())
+    const addressOf = (address: string) => address.replace(':orgSlug', org.slug)
+    await openStill(page, '/account')
+    const only = process.env.NEXGILE_WALK_ONLY?.split(',')
+    const wrong: string[] = []
+    for (const { name, address } of placesOf()) {
+      if (only && !only.includes(name)) continue
+      const go = (to: string) => () => openStill(page, addressOf(to), { inApp: true, timeout: 90_000 })
+      const kept = await keptByAVisit(page, go(address), go(address === '/account' ? '/o/:orgSlug/settings/general' : '/account'))
+      if (keepsSomething(kept)) wrong.push(`${name}: ${JSON.stringify(kept)}`)
+      if (process.env.NEXGILE_WALK_LOG) console.log(name, JSON.stringify(kept))
     }
     expect(wrong).toEqual([])
   })
