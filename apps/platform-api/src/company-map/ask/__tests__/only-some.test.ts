@@ -70,6 +70,11 @@ test('a part that stands beside them is still one', () => {
 test.each([
   'Turnover with customers who bought in 2026', 'Umsatz mit Kunden, die bei uns kaufen', 'Umsatz mit Kunden, die 2026 gekauft haben', 'How many customers who bought did we have?', 'Customers who bought the most often from our town', 'Die Kunden, die am meisten Kräne gemietet haben', 'Turnover of customers that have a town', 'Revenue from companies that buy',
 ])('%s: names nobody by what nothing in the query has', (asking) => { expect(left(asking, "SELECT customer.town, turnover FROM customer WHERE during('2026') GROUP BY customer.town")).toBeNull() })
+test('the name of a source that the query reads is found, and that of another one is not', () => {
+  for (const asking of ['What did we invoice to the customers that ERP knows?', 'Revenue from customers that the ERP knows', 'Umsatz mit Kunden, die das ERP kennt', 'Umsatz der Kunden, die im ERP stehen']) expect([asking, left(asking)]).toEqual([asking, null])
+  expect(left('What did we invoice to the customers that Support knows?')).toEqual({ said: 'customers that Support knows', isSure: true })
+  expect(left('Revenue from customers that the ERP knows and who rented a crane')).toEqual({ said: 'customers that the ERP knows and who rented a crane', isSure: true })
+})
 test('what the answer says that it counts is no part of it', () => {
   expect([left('Nur die Kunden, bitte'), left('Nur die Kunden, bitte', ALL, 'Kunden')]).toEqual([{ said: 'Nur die Kunden', isSure: true }, null])
 })

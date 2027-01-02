@@ -154,7 +154,9 @@ export function partLeftOut(asking: string, text: string, question: CheckedQuest
   const left = new Set(wordsLeft(asking, text, question, askable))
   const counted = wordsOf(unit ?? '')
   const times = new Set([...timesIn(asking), ...monthsIn(asking).map(({ said }) => said)].flatMap(wordsOf))
-  const isOpen = (word: string): boolean => left.has(word) && !isNoPart(word) && !times.has(word) && !counted.some((one) => isFormOf(one, word))
+  // "customers that Support knows": Support is the source that the query reads
+  const sources = askable.tables.filter(({ id }) => question.tables.some((one) => one.id === id)).flatMap(({ connection }) => wordsOf(connection))
+  const isOpen = (word: string): boolean => left.has(word) && !isNoPart(word) && !times.has(word) && ![...counted, ...sources].some((one) => isFormOf(one, word))
   // "turnover with customers who rented a tower crane" came as the turnover of everybody (#2558)
   if (whom !== null && !IN_ORDER.test(whom[1]!)) {
     const isOne = [...whom[1]!.matchAll(ONE_OF)].some(([, named]) => wordsOf(named!).some(isOpen))
