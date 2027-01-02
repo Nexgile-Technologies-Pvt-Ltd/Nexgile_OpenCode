@@ -812,6 +812,7 @@
   "agents.change.call.git": "What it does in the Git repository",
   "agents.change.call.given_tables": "Files that people add may be asked too",
   "agents.change.call.headers": "Headers",
+  "agents.change.call.holds_on": "Day on which a document has to hold",
   "agents.change.call.into": "Where the file is put",
   "agents.change.call.is_error": "How an error is known",
   "agents.change.call.kind": "How it is called",

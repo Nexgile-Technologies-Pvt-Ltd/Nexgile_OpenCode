@@ -812,6 +812,7 @@
   "agents.change.call.git": "Was im Git-Repository getan wird",
   "agents.change.call.given_tables": "Ob auch Dateien gefragt werden dürfen, die jemand hinzufügt",
   "agents.change.call.headers": "Kopfzeilen",
+  "agents.change.call.holds_on": "Tag, an dem ein Dokument gelten muss",
   "agents.change.call.into": "Wohin die Datei gelegt wird",
   "agents.change.call.is_error": "Woran ein Fehler erkannt wird",
   "agents.change.call.kind": "Wie es aufgerufen wird",
