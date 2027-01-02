@@ -138,7 +138,7 @@ describe('a PDF and a file of Word, Excel or PowerPoint', () => {
     expect(await unlocked(new Uint8Array([1, 2, 3]), 'image/png', [PASSWORD])).toEqual({ is: 'other_way' })
     expect(await asked('letter.odt', PASSWORD)).toEqual({ is: 'other_way' })
     for (const name of ['letter.doc', 'pricing.xls']) expect(await asked(name, PASSWORD)).toEqual({ is: 'other_way' })
-    expect(unlocked(words('%PDF-1.7 and nothing behind it'), TYPES.pdf, [PASSWORD])).rejects.toThrow()
+    await expect(unlocked(words('%PDF-1.7 and nothing behind it'), TYPES.pdf, [PASSWORD])).rejects.toThrow()
   })
 })
 
