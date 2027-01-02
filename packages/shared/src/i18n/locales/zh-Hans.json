@@ -9068,6 +9068,7 @@
   "dataAnswer.says.oneCurrency": "这里只统计 {{currency}} 的金额。“{{of}}”中其他币种的金额不计入。",
   "dataAnswer.says.oneCurrencyOf": "这里只统计 {{currency}} 的金额。“{{of}}”中其他币种的金额不计入。数字“{{number}}”包含全部金额，已换算为 {{into}}。",
   "dataAnswer.says.oneUnit": "这里只统计以 {{units}} 计量的数据。“{{of}}”中其他单位的数据不计入。",
+  "dataAnswer.says.onlyLate": "“{{number}}”只统计已经逾期的部分。问题问的是所有未付款的款项。",
   "dataAnswer.says.onlyOne": "这里只有“{{shown}}”。请单独查询这一项：{{others}}。",
   "dataAnswer.says.onlyRowsOf": "“{{table}}”在这里只包含“{{of}}”中你能看到的行。",
   "dataAnswer.says.onlyYes": "这里只统计“{{field}}”（{{of}}）为 yes 的行，而你的问题没有提到这一点。请确认这是否符合你的本意。",

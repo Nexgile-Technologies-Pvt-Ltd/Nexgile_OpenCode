@@ -10008,6 +10008,7 @@
   "dataAnswer.says.oneCurrency": "Só contam valores em {{currency}}. O que “{{of}}” tem em outra moeda fica de fora.",
   "dataAnswer.says.oneCurrencyOf": "Só contam valores em {{currency}}. O que “{{of}}” tem em outra moeda fica de fora. O número “{{number}}” inclui todos, convertidos para {{into}}.",
   "dataAnswer.says.oneUnit": "Só conta o que é medido em {{units}}. O que “{{of}}” tem em outra unidade fica de fora.",
+  "dataAnswer.says.onlyLate": "“{{number}}” conta só o que já está atrasado. A pergunta pede tudo o que não está pago.",
   "dataAnswer.says.onlyOne": "Só “{{shown}}” está aqui. Peça isso sozinho: {{others}}.",
   "dataAnswer.says.onlyRowsOf": "“{{table}}” está aqui só para as linhas de “{{of}}” que você pode ver.",
   "dataAnswer.says.onlyYes": "Só as linhas com sim em “{{field}}” ({{of}}) são contadas aqui, e sua pergunta não menciona isso. Verifique se é isso que você quer dizer.",

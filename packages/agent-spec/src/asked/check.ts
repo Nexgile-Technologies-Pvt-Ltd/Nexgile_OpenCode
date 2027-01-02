@@ -176,6 +176,8 @@ export interface QuestionOptions {
   isOfAnyDay?: boolean
   /** Something may be worked out of the lines, and out of so many of them at most: a share of the whole, an average of the months. Whoever asks then goes through `workOnLines`. */
   overLines?: number
+  /** Only its form is wanted, and nobody reads its notes. With a thousand examples they took longer than all the rest. */
+  isForShape?: boolean
 }
 
 /** The tables of a question and those that only choose among its rows. Each `as` is there once. */
@@ -274,6 +276,7 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   if (ofItself !== null) return { ok: false, problems: [ofItself] }
   const misread = misreadIn(text, query, askable, options.overLines !== undefined)
   if (misread.length > 0) return { ok: false, problems: misread }
+  if (options.isForShape) return checked
   const allDays = ofAllDays(checked.question, askable)
   const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)
   return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...(withoutNone(query, checked.question, askable) === null ? [] : [WITHOUT_NONE]), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
@@ -909,13 +912,14 @@ class Check {
 
   /**
    * The company has a number for this, and the model wrote a sum of its own. What the number says of its rows can stand in the query already, and whoever says something else of these columns asks for
-   * something else: then there is nothing to say.
+   * something else: then there is nothing to say. Of several with the same sum it is the one that leaves out least: "Turnover", and not "Amount overdue".
    */
   private hints(where: Expr | null): void {
     const inQuery = where === null ? [] : allOf(where)
     const said = columnsNamed(this.text.replaceAll('"', ' '))
     for (const { made } of this.items) {
       if (made.number !== null) continue
+      const all: { says: string; leavesOut: number }[] = []
       for (const number of this.scope.askable.numbers) {
         // how many customers there are is another question than how many are new
         if (columnsIn(number.formula).length === 0) continue
@@ -923,8 +927,10 @@ class Check {
         if (!used || !isSame(made.expr, withNames(number.formula, (name) => `${used.as}.${name}`))) continue
         const open = number.where === null ? [] : allOf(withNames(number.where, (name) => `${used.as}.${name}`)).filter((one) => !inQuery.some((part) => isSame(part, one)))
         if (open.flatMap(columnsIn).some((path) => said.has(path.slice(path.indexOf('.') + 1).toLowerCase()))) continue
-        this.notes.add(`${OWN_NUMBER}: ${number.name} (${number.title}).${open.length === 0 ? '' : `${COUNTS_FEWER}${number.written.where}, and this query counts all.${inOwnWords({ id: number.table }, number.written.where ?? '', this.scope.askable)}`}`)
+        all.push({ leavesOut: open.length, says: `${OWN_NUMBER}: ${number.name} (${number.title}).${open.length === 0 ? '' : `${COUNTS_FEWER}${number.written.where}, and this query counts all.${inOwnWords({ id: number.table }, number.written.where ?? '', this.scope.askable)}`}` })
       }
+      const least = Math.min(...all.map(({ leavesOut }) => leavesOut))
+      for (const { says, leavesOut } of all) if (leavesOut === least) this.notes.add(says)
     }
   }
 }

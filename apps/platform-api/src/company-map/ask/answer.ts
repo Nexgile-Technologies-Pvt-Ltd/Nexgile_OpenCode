@@ -15,7 +15,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { type CentsLimit, COUNTS_BACK, LOOKED_IN_MORE, ofOneLine, ofSameWeight, SHARE_A_NAME, SHARED_PLACE, WITHOUT_NONE } from '@nexgile/agent-spec/asked'
+import { type CentsLimit, COUNTS_BACK, isOnlyCredit, LOOKED_IN_MORE, ofOneLine, ofSameWeight, SHARE_A_NAME, SHARED_PLACE, WITHOUT_NONE } from '@nexgile/agent-spec/asked'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { oneLine, SAY_WHERE_FROM, shortId } from '@nexgile/shared/databases'
@@ -446,6 +446,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfGuess = false
     let isToldOfWords = false
     let isToldOfWho = false
+    let isToldOfLate = false
     let isToldOfInPlace = false
     let isToldOfFlags = false
     let isToldOfLead = false
@@ -965,7 +966,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           hints.push(`${isElsewhere} When these fit the question better, such as its language or a name in it, group by that column in place of this one. When not, or when this cannot be counted by it, count again as it is.`)
         }
         // people have approved a number of the company as it is: nobody takes rows out of it because a code is not explained. The card says that it is not
-        if (!isToldOfCodes && isUnclear.length > 0 && !(numbers.length > 0 && !ADDS_UP.test(query))) {
+        const isAsApproved = numbers.length > 0 && !ADDS_UP.test(query)
+        if (!isToldOfCodes && isUnclear.length > 0 && !isAsApproved) {
           isToldOfCodes = true
           hints.push(`${isUnclear.join(' ')} Such a column can say that a row was deleted, was cancelled, is a credit note or is long gone, and then the number is wrong. Look with look_with_map which values stand there and how often. Leave out what certainly does not belong to the question, and say in the title what you left out. Guess nothing: when it is not certain what a value means, count again as it is.`)
         }
@@ -978,9 +980,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfCents = true
           hints.push(`${isInCents.join(' ')} People read an amount in the currency itself. Divide it by 100 in query, as in sum(x) / 100 or turnover / 100, also in check_query, and say the currency as its unit when the map or the question names it. When cents are asked for, count again as it is.`)
         }
-        if (!isToldOfPast && isPast.length > 0) {
+        const against = isAsApproved ? isPast.filter((note) => !isOnlyCredit(note)) : isPast
+        if (!isToldOfPast && against.length > 0) {
           isToldOfPast = true
-          hints.push(`${isPast.join(' ')} What the map says holds, also when the question does not say it. Leave out in WHERE the rows of which it says that they do not count, were cancelled or deleted by mistake, or are not what is asked for, also in check_query, and take off what it says is taken off. Say in the title what you left out. When all of them are meant, count again as it is.`)
+          hints.push(`${against.join(' ')} What the map says holds, also when the question does not say it. Leave out in WHERE the rows of which it says that they do not count, were cancelled or deleted by mistake, or are not what is asked for, also in check_query, and take off what it says is taken off. Say in the title what you left out. When all of them are meant, count again as it is.`)
         }
         if (!isToldOfNothing && isNothing.length > 0) {
           isToldOfNothing = true
@@ -1008,6 +1011,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfWords && stands.words.length > 0 && !(card.kind === 'number' && Number(card.value) === 0)) {
           isToldOfWords = true
           hints.push(`${stands.words.slice(0, 3).map(({ table, column, values, isOut }) => `query ${isOut ? 'leaves out what has' : 'takes only what has'} ${values.map((value) => `'${value}'`).join(' or ')} as ${column} of ${table}, and the question does not say so.`).join(' ')} It takes a number of the company, and that says itself which rows count. Leave this condition out, also in check_query. When the question says just this in its own language or words, count again as it is.`)
+        }
+        if (!isToldOfLate && stands.late !== null) {
+          isToldOfLate = true
+          hints.push(`The question asks for all that is not paid, and "${stands.late}" counts only what is late: what is not due yet is not paid either. Take another number of the company, or count by hand what has no day of payment, with the conditions of that number but the one on the days, also in check_query. When only what is late is meant, count again as it is.`)
         }
         if (!isToldOfDay && stands.day !== null) {
           isToldOfDay = true

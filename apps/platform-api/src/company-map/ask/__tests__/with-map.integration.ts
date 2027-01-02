@@ -649,6 +649,19 @@ describe('a question over two systems', () => {
     const { card } = (await ask('Which of our regions has the largest turnover?')).answer!
     expect(card!.says).toContain('The question asks for more than this one number, and the rest is not here.')
   })
+  test('what is not paid is more than what is late: whoever takes the number of what is overdue hears it once, and else the card says it', async () => {
+    await w.write('number/overdue', { title: 'Amount overdue', object: 'invoice', formula: 'sum(amount) * 1', where: 'no <= 5', unit: 'EUR' })
+    await w.approve('number/overdue')
+    onTestFinished(async () => { await w.map(w.admin, 'POST', '/entries/number/overdue', { decision: 'stop', revision: (await w.map(w.admin, 'GET', '/entries/number/overdue')).revision, note: 'Only for this test.' }) })
+    const [late, all] = [withMap({ query: 'SELECT overdue AS unpaid_amount FROM invoice' }), withMap({ query: 'SELECT turnover FROM invoice' })]
+    model.reset(first([late], [all]))
+    expect((await ask('How much of our bills is still not paid?')).answer!.card).toMatchObject({ value: ALL })
+    expect(told()).toContain('The question asks for all that is not paid, and "Amount overdue" counts only what is late')
+    model.reset(first([late], [late]))
+    expect((await ask('How much money is outstanding?')).answer!.card!.says).toContain('"Amount overdue" counts only what is late already, and the question asks for all that is not paid.')
+    model.reset(first([late]))
+    expect((await ask('How much money is overdue?')).answer!.card!.says ?? []).not.toContain('"Amount overdue" counts only what is late already, and the question asks for all that is not paid.')
+  })
   test('"in each region" is one number for each of them: whoever gives one of everything hears it once, and else the card says that the rest is missing', async () => {
     const all = withMap({ query: 'SELECT turnover FROM invoice' })
     model.reset(first([all], [withMap({ query: BY_REGION, row: 'all', no_check: 'There is only one table of them.' })]))
@@ -2271,7 +2284,15 @@ test('a code of which the question forgets a value: the model hears once what th
   const off = 'The map says of "Kind" of "Invoice": "G: a credit note, its amount is taken off." Such rows are left out here, and nothing is taken off for them: "G" 3.'
   expect(told(model.asked[1])).toContain(`${off} What the map says holds`)
   expect([model.asked.length, high.value, high.says]).toEqual([2, euros(INVOICES.filter(({ no }) => no > 3).reduce((all, { cents }) => all + cents, 0)), ['The question asks for more than this one number, and the rest is not here.', 'The company has a number of its own for this: turnover (Turnover).', off]])
-  await w.erpShop.admin.query("update sales.invoices set kind = 'R'")
+  // what people approved has them in it: no model is invited to take them out, and one that does not count is another matter
+  await w.erpShop.admin.query('update sales.invoices set amount = -amount where no <= 3')
+  for (const [description, rounds] of [['R: an invoice. G: a credit note.', 1], ['R: an invoice. G: entered by mistake, it does not count.', 2]] as const) {
+    await w.change('object/invoice', { fields: { ...(ENTRIES['object/invoice'] as { fields: object }).fields, kind: { type: 'string', maxLength: 1, title: 'Kind', description, agents_may: ['show', 'group'] } } })
+    model.reset(first([withMap()], [withMap()]))
+    const kept = (await ask(`${QUESTION} (round ${rounds})`)).answer!.card!
+    expect([description, model.asked.length, kept.says]).toEqual([description, rounds, [`The map says of "Kind" of "Invoice": "${description}" Nothing here looks at that, and every row counts.`]])
+  }
+  await w.erpShop.admin.query("update sales.invoices set kind = 'R', amount = abs(amount)")
   await w.change('object/invoice', { fields })
   await w.change('object/complaint', { fields: (ENTRIES['object/complaint'] as { fields: object }).fields })
 })

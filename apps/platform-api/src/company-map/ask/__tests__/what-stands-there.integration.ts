@@ -387,6 +387,9 @@ test('a code that stands at the customer, and a query that never goes there: the
   expect(told[0]).toMatch(/sort of customer has the values '[BP]', '[BP]'\. query does not look there, and nobody has explained these values\. .* ask with ask_back, and name the values\./)
   expect(told[1]).toContain(`${guessed} When the question, a note or the map does not say which value is meant, ask with ask_back`)
   expect([rounds, card.says]).toEqual([3, [guessed]])
+  // where they stand is no kind of them
+  for (const question of ['How many complaints are there in the ERP?', 'Wie viele Complaints gibt es im ERP?']) expect([question, (await ask(question, EACH, EACH)).rounds]).toEqual([question, 1])
+  expect((await ask('How many complaints are there from ERP users?', EACH, EACH)).rounds).toBe(2)
   // who says the value himself, or has explained it, hears nothing
   const said = await ask('How many complaints came from customers of the kind B?', ofCompanies)
   expect([said.rounds, said.card.says ?? []]).toEqual([1, []])

@@ -183,6 +183,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.codeChosen', isBeside: true, is: /^Only the rows of "(.+?)" count here in which "(.+?)" is (".+"), and nobody has explained what that means\.$/,
     read: ([, of, field, values], language) => ({ of: of!, field: field!, values: quotedList(values!, language) }),
   },
+  { key: 'dataAnswer.says.onlyLate', isBeside: true, is: /^"(.+)" counts only what is late already, and the question asks for all that is not paid\.$/, read: ([, number]) => ({ number: number! }) },
   {
     key: 'dataAnswer.says.wordLeftOut', isBeside: true, is: /^What has (".+") as "(.+?)" of "(.+?)" does not count here, and the question does not say so\.$/,
     read: ([, values, field, of], language) => ({ of: of!, field: field!, values: anyOf(values!, language) }),
@@ -355,6 +356,8 @@ export const ofOtherRows = (all: string, some: string): string => `"${all}" also
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
 export const codeChosen = (field: string, table: string, values: readonly string[]): string => `Only the rows of "${table}" count here in which "${field}" is ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(', ')}, and nobody has explained what that means.`;
+/** "How much is still not paid?", and the card shows what is overdue. */
+export const onlyLate = (title: string): string => `"${title}" counts only what is late already, and the question asks for all that is not paid.`
 /** "How many customers do we have?" as the number of the company without those who ever revoked a contract. */
 export const wordLeftOut = (field: string, table: string, values: readonly string[]): string => `What has ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(' or ')} as "${field}" of "${table}" does not count here, and the question does not say so.`;
 /** "In which city were the most jobs?", answered with the kinds of the customers, because nobody may see where they live. */

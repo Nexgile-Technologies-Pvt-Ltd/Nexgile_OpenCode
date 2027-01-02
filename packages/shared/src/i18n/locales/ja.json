@@ -9068,6 +9068,7 @@
   "dataAnswer.says.oneCurrency": "ここでは{{currency}}の金額のみを数えます。「{{of}}」にある他の通貨の金額は除外されます。",
   "dataAnswer.says.oneCurrencyOf": "ここでは{{currency}}の金額のみを数えます。「{{of}}」にある他の通貨の金額は除外されます。数値「{{number}}」には、それらすべてを{{into}}に換算した値が含まれます。",
   "dataAnswer.says.oneUnit": "ここでは単位が {{units}} のもののみを数えます。「{{of}}」にある他の単位のものは除外されます。",
+  "dataAnswer.says.onlyLate": "「{{number}}」は、すでに延滞しているものだけを数えています。質問は、未払いのすべてを尋ねています。",
   "dataAnswer.says.onlyOne": "ここには「{{shown}}」だけがあります。これだけを個別に依頼してください: {{others}}。",
   "dataAnswer.says.onlyRowsOf": "「{{table}}」は、見える「{{of}}」の行だけを対象にしています。",
   "dataAnswer.says.onlyYes": "「{{field}}」が yes の行（{{of}}）だけがここでは集計されますが、質問ではその指定がありません。意図どおりか確認してください。",

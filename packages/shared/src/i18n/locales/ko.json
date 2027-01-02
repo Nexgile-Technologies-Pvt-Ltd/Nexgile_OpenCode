@@ -9068,6 +9068,7 @@
   "dataAnswer.says.oneCurrency": "여기서는 {{currency}} 금액만 집계합니다. “{{of}}”에 다른 통화로 된 금액은 제외됩니다.",
   "dataAnswer.says.oneCurrencyOf": "여기서는 {{currency}} 금액만 집계합니다. “{{of}}”에 다른 통화로 된 금액은 제외됩니다. 숫자 “{{number}}”에는 모두 포함되어 {{into}}로 환산됩니다.",
   "dataAnswer.says.oneUnit": "여기서는 단위가 {{units}}인 것만 집계합니다. “{{of}}”에 다른 단위로 된 것은 제외됩니다.",
+  "dataAnswer.says.onlyLate": "“{{number}}”에는 이미 연체된 것만 포함됩니다. 질문은 결제되지 않은 모든 항목을 묻고 있습니다.",
   "dataAnswer.says.onlyOne": "여기에는 “{{shown}}”만 있습니다. 이것만 따로 요청하세요: {{others}}.",
   "dataAnswer.says.onlyRowsOf": "“{{table}}”은 여기서 볼 수 있는 “{{of}}”의 행에 대해서만 있습니다.",
   "dataAnswer.says.onlyYes": "여기서는 “{{field}}”이(가) 예인 행({{of}})만 집계하는데, 질문에 그 조건이 없습니다. 의도한 내용이 맞는지 확인하세요.",

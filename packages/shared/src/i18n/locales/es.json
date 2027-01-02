@@ -10008,6 +10008,7 @@
   "dataAnswer.says.oneCurrency": "Aquí solo cuentan los importes en {{currency}}. Lo que «{{of}}» tiene en otra moneda queda fuera.",
   "dataAnswer.says.oneCurrencyOf": "Aquí solo cuentan los importes en {{currency}}. Lo que «{{of}}» tiene en otra moneda queda fuera. El número «{{number}}» los incluye todos, convertidos a {{into}}.",
   "dataAnswer.says.oneUnit": "Aquí solo cuenta lo que se mide en {{units}}. Lo que «{{of}}» tiene en otra unidad queda fuera.",
+  "dataAnswer.says.onlyLate": "«{{number}}» solo cuenta lo que ya está vencido. La pregunta pide todo lo que no se ha pagado.",
   "dataAnswer.says.onlyOne": "Aquí solo aparece «{{shown}}». Pídelo por separado: {{others}}.",
   "dataAnswer.says.onlyRowsOf": "«{{table}}» aparece aquí solo para las filas de «{{of}}» que puedes ver.",
   "dataAnswer.says.onlyYes": "Aquí solo se cuentan las filas con «sí» en «{{field}}» ({{of}}), y tu pregunta no lo indica. Comprueba que es lo que quieres.",

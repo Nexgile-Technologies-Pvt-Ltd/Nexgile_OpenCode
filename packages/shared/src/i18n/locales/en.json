@@ -9576,6 +9576,7 @@
   "dataAnswer.says.oneCurrency": "Only amounts in {{currency}} count here. What “{{of}}” has in another currency is left out.",
   "dataAnswer.says.oneCurrencyOf": "Only amounts in {{currency}} count here. What “{{of}}” has in another currency is left out. The number “{{number}}” has all of them, changed into {{into}}.",
   "dataAnswer.says.oneUnit": "Only what is counted in {{units}} counts here. What “{{of}}” has in another unit is left out.",
+  "dataAnswer.says.onlyLate": "“{{number}}” counts only what is late already. The question asks for all that is not paid.",
   "dataAnswer.says.onlyOne": "Only “{{shown}}” stands here. Ask for this by itself: {{others}}.",
   "dataAnswer.says.onlyRowsOf": "“{{table}}” stands here only for the rows of “{{of}}” that you may see.",
   "dataAnswer.says.onlyYes": "Only the rows with yes at “{{field}}” ({{of}}) are counted here, and your question does not name that. Check that it is what you mean.",
