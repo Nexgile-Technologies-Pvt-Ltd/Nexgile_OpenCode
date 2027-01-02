@@ -17,8 +17,8 @@
  * in its own session folder, which is too.
  */
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { saveFileSync } from '../utils/files.ts';
+import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs';
+import { readOwnJson, saveFileSync } from '../utils/files.ts';
 import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { followed } from '../utils/file-place.ts';
 import { resolveConfigDir } from './paths.ts';
@@ -73,10 +73,8 @@ export function listTrustedFolders(): TrustedFolder[] {
     if (!existsSync(file)) return [];
     const { mtimeMs } = statSync(file);
     if (cache && cache.path === file && cache.mtimeMs === mtimeMs) return cache.folders;
-    const parsed = JSON.parse(readFileSync(file, 'utf-8')) as Partial<TrustedFoldersFile>;
-    const folders = Array.isArray(parsed.folders)
-      ? parsed.folders.filter((f): f is TrustedFolder => !!f && typeof f.path === 'string' && isAbsolute(f.path))
-      : [];
+    const folders = (readOwnJson<Partial<TrustedFoldersFile>>(file, ['folders']).folders ?? [])
+      .filter((f): f is TrustedFolder => !!f && typeof f.path === 'string' && isAbsolute(f.path));
     cache = { path: file, mtimeMs, folders };
     return folders;
   } catch {

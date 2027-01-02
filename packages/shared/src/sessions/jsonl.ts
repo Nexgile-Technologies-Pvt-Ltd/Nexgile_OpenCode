@@ -16,7 +16,8 @@ import { parsePermissionMode } from '../agent/mode-types.ts';
 import { toPortablePath, expandPath, normalizePath } from '../utils/paths.ts';
 import { debug } from '../utils/debug.ts';
 import { safeJsonParse } from '../utils/files.ts';
-import { brokenName } from '../utils/broken-files.ts';
+import { brokenName, fieldsBeforeCut, noteBrokenFile } from '../utils/broken-files.ts';
+import { onDisk } from '../utils/on-disk.ts';
 import { firstLineAsync, firstLineSync, type FirstLine } from '@nexgile/session-tools-core/first-line';
 import { pickSessionFields } from './utils.ts';
 import { endsStopped } from './turn-stopped.ts';
@@ -356,14 +357,13 @@ async function writeHeaderPatchedCopy(
   const out = await openNewOwnFile(tmpFile);
   try {
     await writeAll(out, Buffer.from(headerLine + '\n', 'utf-8'));
-    if (messagesStart === -1) return;
     const chunk = Buffer.allocUnsafe(COPY_CHUNK_BYTES);
-    for (let position = messagesStart; ;) {
+    for (let position = messagesStart; position !== -1;) {
       const { bytesRead } = await source.read(chunk, 0, chunk.length, position);
-      if (bytesRead === 0) return;
       await writeAll(out, chunk.subarray(0, bytesRead));
-      position += bytesRead;
+      position = bytesRead === 0 ? -1 : position + bytesRead;
     }
+    await onDisk(out);
   } finally {
     await out.close();
   }
@@ -559,21 +559,6 @@ export async function readSessionHeaderAsync(sessionFile: string, opts?: { timeo
   return typeof header === 'string' ? null : header;
 }
 
-/** How often a line that was cut off is looked at again, one field shorter each time. */
-const MOST_CUTS = 400;
-
-/** What a first line still tells that was cut off, or whose end is full of zeros: every field before the cut. */
-function fieldsBeforeCut(line: string): Record<string, unknown> {
-  const text = line.split('\0', 1)[0]!;
-  for (let end = text.length, cut = 0; end > 0 && cut < MOST_CUTS; end = text.lastIndexOf(',"', end - 1), cut++) {
-    try {
-      const fields = safeJsonParse(`${text.slice(0, end)}}`);
-      if (fields && typeof fields === 'object') return fields as Record<string, unknown>;
-    } catch { /* it was cut further in front, or inside of a field */ }
-  }
-  return {};
-}
-
 /**
  * A chat whose first line cannot be read has all its messages, and was in no list any more (#2305). Here the first line is written again: from what the broken one
  * still tells and from the messages. The file as it was stays beside the new one. Null when no message can be read either: then the file is left as it is.
@@ -589,9 +574,8 @@ export function mendSessionFile(sessionFile: string): SessionHeader | null {
     // The line of the header may be the one that went, so that the first one is a message
     const messages = parseMessagesResilient(lines);
     const [first, last] = [messages[0], messages.at(-1)];
-    if (!first || !last) return null;
+    if (!first || !last) { noteBrokenFile(sessionFile); return null; }
     const told = fieldsBeforeCut(lines[0]!);
-    const usage = told.tokenUsage;
     const session = {
       ...pickSessionFields(told),
       id: basename(sessionDir),
@@ -600,7 +584,7 @@ export function mendSessionFile(sessionFile: string): SessionHeader | null {
       lastUsedAt: last.timestamp ?? stats.mtimeMs,
       lastMessageAt: last.timestamp ?? stats.mtimeMs,
       messages,
-      tokenUsage: usage && typeof usage === 'object' ? usage : { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 },
+      tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0, ...(told.tokenUsage as object | undefined) },
     } as StoredSession;
     const text = [createSessionHeader(session), ...messages].map(line => `${makeSessionPathPortable(JSON.stringify(line), sessionDir)}\n`).join('');
     writeOwnFile(newFile, text);

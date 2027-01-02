@@ -530,6 +530,9 @@ export function suggestAllowRule(toolName: string, input: Record<string, unknown
   return null;
 }
 
+/** What whoever wrote the rule said of it. */
+const why = ({ comment }: PermissionRule): string => (comment ? ` (${comment})` : '');
+
 /** `deny shell "git push *"`, `ask mcp linear "delete_*"`. */
 export function describePermissionRule(rule: PermissionRule): string {
   return `${rule.effect} ${rule.capability}${rule.source ? ` ${rule.source}` : ''} "${rule.match}"`;
@@ -543,7 +546,7 @@ function ruleOrigin(rule: CompiledPermissionRule): string {
 export function permissionRuleBlockReason(decision: PermissionRuleDecision, toolName: string): string {
   const { rule } = decision;
   return [
-    `Blocked by a permission rule: ${describePermissionRule(rule.rule)}${rule.rule.comment ? ` (${rule.rule.comment})` : ''}.`,
+    `Blocked by a permission rule: ${describePermissionRule(rule.rule)}${why(rule.rule)}.`,
     `The rule is in ${ruleOrigin(rule)}. ${toolName} is not run in any permission mode while it applies.`,
     'Do not try to reach the same result another way; tell the user what was blocked and why.',
   ].join('\n');
@@ -551,7 +554,7 @@ export function permissionRuleBlockReason(decision: PermissionRuleDecision, tool
 
 export function permissionRuleAskBlockReason(decision: PermissionRuleDecision, toolName: string, modeName: string): string {
   return [
-    `${toolName} needs approval by a permission rule (${describePermissionRule(decision.rule.rule)}), and nobody is watching this ${modeName}-mode session to approve it.`,
+    `${toolName} needs approval by a permission rule (${describePermissionRule(decision.rule.rule)})${why(decision.rule.rule)}, and nobody is watching this ${modeName}-mode session to approve it.`,
     'Run it from a chat someone is watching.',
   ].join('\n');
 }
@@ -561,7 +564,7 @@ export function permissionRuleAskBlockReason(decision: PermissionRuleDecision, t
  * at every permission level. "Needs approval" is now the name of no rule, where the level decides.
  */
 export function permissionRulePromptDescription(decision: PermissionRuleDecision, detail: string): string {
-  return `Always asks (rule: ${describePermissionRule(decision.rule.rule)}) · ${detail}`;
+  return `Always asks (rule: ${describePermissionRule(decision.rule.rule)})${why(decision.rule.rule)} · ${detail}`;
 }
 
 // ============================================================

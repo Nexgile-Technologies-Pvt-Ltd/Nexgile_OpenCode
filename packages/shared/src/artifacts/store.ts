@@ -57,6 +57,7 @@ import {
   type ArtifactFieldProblem,
 } from './validation.ts';
 import { ARTIFACT_BUILT_DIRECTORY, builtPageFileName, pageContentOf } from './page-types.ts';
+import { noteBrokenFile } from '../utils/broken-files.ts';
 import { createLogger } from '../utils/debug.ts';
 
 const log = createLogger('artifacts');
@@ -349,9 +350,11 @@ export async function readArtifactConfig(workspaceRootPath: string, id: string):
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       throw new ArtifactStoreError('not_found', `There is no artifact "${id}".`);
     }
+    if (error instanceof SyntaxError) noteBrokenFile(paths.config);
     throw new ArtifactStoreError('unreadable', `The record of artifact "${id}" cannot be read.`);
   }
   if (!isConfig(value, id)) {
+    noteBrokenFile(paths.config);
     throw new ArtifactStoreError('unreadable', `The record of artifact "${id}" is not a valid record.`);
   }
   return value;

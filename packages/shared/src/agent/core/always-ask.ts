@@ -162,7 +162,8 @@ function reasonOf(absolutePath: string, ctx: AlwaysAskContext, place: (path: str
   const configDir = place(resolve(resolveConfigDir()));
   if (isInside(configDir, absolutePath)) {
     const rel = segments(relative(configDir, absolutePath));
-    if (rel.length === 1 && (rel[0] === 'config.json' || rel[0] === 'credentials.enc' || rel[0] === 'nexgileignore')) return 'app configuration';
+    // `config.json.last-saved` and the daily copies take the place of a config.json that broke
+    if (rel.length === 1 && (/^config\.json(\.|$)/.test(rel[0]!) || rel[0] === 'credentials.enc' || rel[0] === 'nexgileignore')) return 'app configuration';
     if (rel.length === 1 && rel[0] === 'trusted-folders.json') return 'trusted folders (trusted-folders.json)';
     if (rel.length === 1 && rel[0] === 'mcp-project-approvals.json') return 'project MCP approvals (mcp-project-approvals.json)';
     if (rel.length === 1 && rel[0] === 'hook-approvals.json') return 'hook approvals (hook-approvals.json)';

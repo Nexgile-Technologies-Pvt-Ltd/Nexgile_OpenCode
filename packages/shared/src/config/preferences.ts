@@ -1,9 +1,8 @@
 import { existsSync } from 'fs';
-import { saveFileSync } from '../utils/files.ts';
 import { join } from 'path';
 import { ensureConfigDir } from './storage.ts';
 import { CONFIG_DIR } from './paths.ts';
-import { readJsonFileSync } from '../utils/files.ts';
+import { readOwnJson, saveFileSync } from '../utils/files.ts';
 import { i18n } from '../i18n/instance.ts';
 import { LANGUAGES, SUPPORTED_LANGUAGE_CODES, type LanguageCode } from '../i18n/languages.ts';
 import { followedOf } from '../memory/left-out.ts';
@@ -83,11 +82,11 @@ export function loadPreferences(): UserPreferences {
     if (!existsSync(PREFERENCES_FILE)) {
       return {};
     }
-    const raw = readJsonFileSync<UserPreferences & { language?: unknown }>(PREFERENCES_FILE);
+    const raw = readOwnJson<UserPreferences & { language?: unknown }>(PREFERENCES_FILE);
     // Scrub legacy free-text `language` field on read so it never leaks
     // back into a write. Old values were free-text ("Hungarian", "English") —
     // not language codes — so we drop them rather than migrate.
-    if (raw && typeof raw === 'object' && 'language' in raw) {
+    if ('language' in raw) {
       delete (raw as { language?: unknown }).language;
     }
     return raw;

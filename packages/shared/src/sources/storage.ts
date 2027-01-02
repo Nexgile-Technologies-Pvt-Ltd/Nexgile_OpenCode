@@ -24,7 +24,8 @@ import type {
 import { validateSourceConfig } from '../config/validators.ts';
 import { debug } from '../utils/debug.ts';
 import { requireFolderName } from '../utils/folder-name.ts';
-import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
+import { noteBrokenFile } from '../utils/broken-files.ts';
+import { atomicWriteFileSync, readOwnJson } from '../utils/files.ts';
 import { expandPath, toPortablePath } from '../utils/paths.ts';
 import { getWorkspaceSourcesPath } from '../workspaces/storage.ts';
 // Circular import (credential-manager imports from this file) is safe here:
@@ -82,7 +83,9 @@ export function loadSourceConfig(
   if (!existsSync(configPath)) return null;
 
   try {
-    const config = readJsonFileSync<FolderSourceConfig>(configPath);
+    const config = readOwnJson<FolderSourceConfig>(configPath);
+    // Every list of sources goes by these: one without them stood there as "undefined", and nobody could open or remove it (#2305)
+    if (typeof config.slug !== 'string' || typeof config.name !== 'string' || typeof config.type !== 'string') { noteBrokenFile(configPath); return null; }
 
     // Expand path variables in local source paths for portability
     if (config.type === 'local' && config.local?.path) {
