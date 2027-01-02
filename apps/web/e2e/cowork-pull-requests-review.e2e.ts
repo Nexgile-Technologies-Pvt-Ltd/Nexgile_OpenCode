@@ -258,6 +258,28 @@ test('the whole review of five files with the keyboard alone, in under 30 presse
   expect((await fakeGithub.reviewComments(shop.fullName, number)).map(({ path, body }) => [path, body])).toEqual([[order[0], 'Say in one line why.\nThe next person asks.']])
 })
 
+test('who writes before the lines that they asked for are there keeps the field', async ({ page, org, fakeGithub }) => {
+  await shareExplainer(org)
+  const { shop, number } = await begin(page, org, fakeGithub)
+  let come = (): void => {}
+  const held = new Promise<void>((resolve) => (come = resolve))
+  await page.route('**/differences?*', async (route) => { await held; await route.continue() })
+  await openPage(page, org, shop, number)
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  // to the first change, whose lines are on their way, and a question in the meantime
+  await page.keyboard.press('n')
+  await page.keyboard.press('a')
+  const ask = page.locator('[data-ask-field]')
+  await expect(ask).toBeFocused()
+  await page.keyboard.type('Why is it')
+  come()
+  await expect(page.locator('tr[data-new]').first()).toBeVisible()
+  await page.keyboard.type(' asked twice?')
+  await expect(ask).toBeFocused()
+  await expect(ask).toHaveValue('Why is it asked twice?')
+  await expect(page.locator('tr[data-spot]')).toHaveCount(0)
+})
+
 test('drafts stay over a reload, a newer commit and the end of the sign-in, and no words of another tab are lost', async ({ page, context, org, fakeGithub, consoleGuard }) => {
   consoleGuard.allow(/status of 40[19]/)
   const { shop, number } = await begin(page, org, fakeGithub)

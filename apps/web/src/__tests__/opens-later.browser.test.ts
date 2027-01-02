@@ -175,6 +175,20 @@ for (const [engine, browser] of browsers) {
       await page.context().close()
     })
 
+    test('what stands in `data-at-once` opens at once: whoever pressed it writes on', async () => {
+      const page = await open()
+      await set(page, { slowMs: 1_000 })
+      await page.evaluate(() => void (document.getElementById('place')!.dataset.atOnce = ''))
+      const here = page.getByLabel('Here')
+      await press(page, 'Change it here')
+      await here.fill('first')
+      await press(page, 'Keep')
+      await press(page, 'Change it here')
+      expect(await here.count()).toBe(1)
+      expect(await page.locator('[aria-busy]').count()).toBe(0)
+      await page.context().close()
+    })
+
     test('whoever has gone on to another place by then gets no window', async () => {
       const page = await open()
       await save(page)
