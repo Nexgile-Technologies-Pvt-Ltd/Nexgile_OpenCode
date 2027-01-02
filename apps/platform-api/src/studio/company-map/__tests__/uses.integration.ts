@@ -56,6 +56,21 @@ describe('who uses an entry', () => {
     expect(await seen('number/turnover')).toEqual(['Sales desk'])
   })
 
+  test('somebody else is responsible in the map, or others see the rows there: that is for each project to say, so none of them is behind', async () => {
+    const id = await t.project()
+    await t.take(id, ['number/turnover'])
+    await m.decide('number/turnover', { decision: 'give', owner: `person:${m.admin.userId}`, revision: (await m.entry('number/turnover')).revision } as never, m.owner)
+    const { questions } = (await m.entry('object/invoice', m.owner)).content as { questions: object }
+    await t.change('object/invoice', { questions: { ...questions, rows: [{ who: 'role:finance', all: true }] } })
+    expect((await m.entry('number/turnover')).content.owner).toBe(`person:${m.admin.userId}`)
+    const { map, copyOf, copies } = await t.ofProject(id, m.owner)
+    expect([copyOf, copies.map(({ state }) => state)]).toEqual([map, ['same', 'same']])
+    for (const name of ['number/turnover', 'object/invoice']) expect([name, await t.uses(name, m.owner)]).toMatchObject([name, [{ id, isBehind: false, version: map }]])
+    // the formula is for everybody
+    await t.change('number/turnover', { formula: 'sum(amount) * 2' })
+    expect([await seen('number/turnover'), await seen('object/invoice')]).toEqual([['Sales desk behind'], ['Sales desk']])
+  })
+
   test('the page of the map names the projects that somebody may open, with what is newer there, and counts no others', async () => {
     const [one, two] = [await t.project(), await t.project(undefined, m.editor, 'Key customers')]
     for (const id of [one, two]) await t.take(id, ['number/turnover'])

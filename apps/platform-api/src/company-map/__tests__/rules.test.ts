@@ -136,7 +136,7 @@ test('each read for somebody asks what they may see', () => {
   // those of the versions say a moment, the places, or what rests on what, for a caller that looks at who may see it
   const versions = code.get('company-map/versions/store.ts')!
   const unasked = [...versions.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
-  expect(unasked.sort()).toEqual(['changedAfter', 'changedBy', 'deleteUses', 'lastOfCopies', 'momentsOf', 'namedFrom', 'restsOn', 'toldVersion', 'usedVersions', 'usesOf', 'versionAt', 'versionRow', 'writeCopies', 'writeUse'])
+  expect(unasked.sort()).toEqual(['changedAfter', 'changedBy', 'deleteUses', 'lastOfCopies', 'momentsOf', 'namedFrom', 'restsOn', 'sameForProjects', 'toldVersion', 'usedVersions', 'usesOf', 'versionAt', 'versionRow', 'writeCopies', 'writeUse'])
 })
 
 test('files come in as drafts by whoever may write, and nothing in them is a decision', () => {

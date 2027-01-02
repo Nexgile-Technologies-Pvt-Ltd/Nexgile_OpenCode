@@ -5,7 +5,7 @@ import type { StudioPerson } from '@nexgile/platform-client'
 import { memberMay } from '../authz/own-roles.ts'
 import type { RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
-import { uuidList } from '../studio/lists.ts'
+import { textList, uuidList } from '../studio/lists.ts'
 import { person } from '../studio/projects/store.ts'
 import type { Viewer } from './access.ts'
 
@@ -53,6 +53,14 @@ export async function memberNamed(tx: OrgTx, owner: string): Promise<StudioPerso
   const [row] = await tx.named('company_map.member')<{ id: string; name: string | null }>`
     select u.id, ${memberName(tx)} as name from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and (lower(u.primary_email::text) = lower(${name}) or u.id::text = lower(${name}))`
   return row ? person(row.id, row.name) : null
+}
+
+/** The ids of the members with these addresses, by the address in small letters. */
+export async function membersAt(tx: OrgTx, addresses: readonly string[]): Promise<Map<string, string>> {
+  const all = [...new Set(addresses.map((one) => one.toLowerCase()))]
+  const rows = all.length === 0 ? [] : await tx.named('company_map.members_at')<{ id: string; address: string }>`
+    select u.id, lower(u.primary_email::text) as address from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and lower(u.primary_email::text) = any(${textList(tx, all)})`
+  return new Map(rows.map(({ id, address }) => [address, id]))
 }
 
 /** How these people are called, also those who are not in the organisation any more. An account that was deleted is not among them. */

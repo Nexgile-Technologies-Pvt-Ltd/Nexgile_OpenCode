@@ -22,7 +22,7 @@ import { nameOf } from '../needs.ts'
 import { COMPANY_MAP_FLAG } from '../sources/env.ts'
 import { headThatCounts, tellUpTo } from '../store.ts'
 import { changedAfter, changedBy, type Difference, differences, namedFrom, organisationsToTell, restsOn, toldVersion, usesOf, type UseRow, versionRow } from './store.ts'
-import { fixedOf, seenPlaces, thereAre } from './uses.ts'
+import { changedFor, fixedOf, seenPlaces, thereAre } from './uses.ts'
 import { sameForThem } from './versions.ts'
 
 export const TELL_JOB = 'company_map.tell'
@@ -77,13 +77,13 @@ async function touchedBy(tx: OrgTx, altered: readonly Difference[]): Promise<Map
     return { use, moments, names: [...new Set(on)].filter((name) => names.has(name)) }
   })
   // a place that was made with the text of now has nothing to hear
-  const fixed = await changedAfter(tx, touched.flatMap(({ moments, names: on }) => on.flatMap((name) => { const moment = moments.get(name); return moment === undefined ? [] : [{ name, moment }] })))
+  const fixed = await changedFor(tx, touched.map(({ use, moments, names: on }) => ({ use, all: on.flatMap((name): Array<[string, string]> => { const moment = moments.get(name); return moment === undefined ? [] : [[name, moment]] }) })))
   // what is new to the map is no change for a place that works with what counts, unless it was used already and is another text since: both can happen before anybody is told
   const isNew = (name: string, moments: ReadonlyMap<string, string>): boolean => !moments.has(name) && names.get(name)!.became === 'new'
   const since = await changedAfter(tx, touched.flatMap(({ use, moments, names: on }) => on.filter((name) => isNew(name, moments)).map((name) => ({ name, moment: use.usedAt.toISOString() }))), { onlyWhatCounted: true })
   const left = touched.map(({ use, moments, names: on }): Touched => ({
     use,
-    names: on.filter((name) => (isNew(name, moments) ? since.has(`${name} ${use.usedAt.toISOString()}`) : !moments.has(name) || fixed.has(`${name} ${moments.get(name)}`))),
+    names: on.filter((name) => (isNew(name, moments) ? since.has(`${name} ${use.usedAt.toISOString()}`) : !moments.has(name) || fixed.get(use)!.has(name))),
   })).filter(({ names: on }) => on.length > 0)
   const people = new Map<string, Touched[]>()
   const there = await thereAre(tx, left.map(({ use }) => use))

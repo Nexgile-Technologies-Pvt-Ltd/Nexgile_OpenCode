@@ -16,7 +16,7 @@ import { readableKnowledgeFiles } from '../knowledge/authz.ts'
 import { asNodes, keyOfName, nameOf, namesIn, ownNeeds, partsBehind, type Node } from './needs.ts'
 import { papersIn, withPapersOf } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
-import { memberNamed } from './people.ts'
+import { memberNamed, membersAt, personIdIn } from './people.ts'
 import { bare, begin, closedAsk, mapIsFull, me, record, type Decider, type MapEnv } from './service.ts'
 import { facesOfKeys } from './sources/store.ts'
 import { asEntry, countEntries, endWrite, fromEntry, insertDecisions, readEntries, writeEntries, type GivenFrom, type MapRow, type NewRow } from './store.ts'
@@ -49,6 +49,17 @@ const NAMED = 100
 /** Bytes of an entry that is taken in, with room for what the map adds. */
 const ENTRY_BYTES = L.entryBytes - 64 * 1024
 
+/** A project names the people who said something by the address with which they sign in, and the map by their id. Whoever is no member stays as they are named. */
+async function namedAsInMap(tx: OrgTx, entries: readonly ToGive[]): Promise<(content: SharedEntry) => SharedEntry> {
+  const addressIn = (one: unknown): string | null => {
+    const { kind, ref } = (typeof one === 'object' && one !== null ? one : {}) as { kind?: unknown; ref?: unknown }
+    return kind === 'person' && typeof ref === 'string' && ref.startsWith('person:') && personIdIn(ref) === null ? ref.slice('person:'.length).toLowerCase() : null
+  }
+  const members = await membersAt(tx, entries.flatMap(({ content: { source } }) => [source].flat().flatMap((one) => addressIn(one) ?? [])))
+  const named = (one: unknown): unknown => { const id = members.get(addressIn(one) ?? ''); return id === undefined ? one : { ...(one as object), ref: `person:${id}` } }
+  return ({ source, ...content }) => ({ ...content, ...(source !== undefined && { source: Array.isArray(source) ? source.map(named) : named(source) }) }) as SharedEntry
+}
+
 /** What would become of each of them in the map, for this person. `sources`: which source each connection of the project is. Entries among them can name each other. */
 export async function lookAtGiven(tx: OrgTx, viewer: Viewer, entries: readonly ToGive[], sources: SourceKeys): Promise<Looked[]> {
   const open = await openSources(tx, viewer)
@@ -60,8 +71,10 @@ export async function lookAtGiven(tx: OrgTx, viewer: Viewer, entries: readonly T
   const kept = new Set(rows.map(({ entry }) => nameOf({ kind: entry.kind, id: entry.content.id })))
   const files = [...new Set(entries.flatMap(({ documents }) => Object.values(documents)))]
   const readable = files.length === 0 || viewer.userId === null ? null : await readableKnowledgeFiles(tx, viewer.userId, files)
+  const inWordsOfMap = await namedAsInMap(tx, entries)
   const looked: Looked[] = []
-  for (const [index, { kind, content: said, documents: named }] of entries.entries()) {
+  for (const [index, { kind, content: written, documents: named }] of entries.entries()) {
+    const said = inWordsOfMap(written)
     const key = keys[index]!
     const there = whole.get(nameOf(key)) ?? null
     // one name can be another file in the map

@@ -125,5 +125,5 @@ export function differenceOf(before: Rule, after: Rule): TableDifference {
   }
 }
 
-export { copyForProject, databasesIn, forCompanyMap, isSameEntry, isSharedKind, namesBetween, isSameHere, SHARED_KINDS, SHARED_PARTS, sourcesIn, withSources, type SharedEntry, type SharedKind, type SourceNames } from './entries.ts'
+export { copyForProject, databasesIn, forCompanyMap, isSameEntry, isSameForProjects, isSharedKind, namesBetween, isSameHere, SHARED_KINDS, SHARED_PARTS, sourcesIn, withSources, type SharedEntry, type SharedKind, type SourceNames } from './entries.ts'
 export { keyOfShared, namesInCopies, pathOfShared, takeEntries, type Becomes, type EntriesToTake, type EntryToTake, type TakenEntries, type TakenEntry } from './take-entries.ts'
