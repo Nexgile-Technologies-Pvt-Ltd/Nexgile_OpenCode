@@ -171,6 +171,7 @@ export const PERSONAL_SECRET_ROUTES = {
   'me.secrets.list': defineRoute({ id: 'me.secrets.list', method: 'GET', path: '/api/v1/orgs/:orgId/me/secrets', params: Org, response: MyPersonalSecrets, ...person }),
   'me.secrets.put': defineRoute({
     id: 'me.secrets.put', method: 'PUT', path: '/api/v1/orgs/:orgId/me/secrets/:name', params: Mine, body: PutPersonalSecretBody, response: z.strictObject({ secret: PersonalSecret }), maxBodyBytes: PUT_BODY, ...person,
+    idempotency: 'supported',
   }),
   'me.secrets.delete': defineRoute({ id: 'me.secrets.delete', method: 'DELETE', path: '/api/v1/orgs/:orgId/me/secrets/:name', params: Mine, response: z.undefined(), status: 204, ...person }),
   'personalSecrets.list': defineRoute({

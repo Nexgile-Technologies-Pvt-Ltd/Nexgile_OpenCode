@@ -346,8 +346,6 @@ export const AiKeyCheck = z.strictObject({
 })
 export type AiKeyCheck = z.infer<typeof AiKeyCheck>
 
-const KEY_IN_BODY = 'the body holds an API key, which is never stored with an idempotent answer'
-
 /**
  * What the chat without a workspace knows of the rules for messages (CTL-13, docs/cloud/message-rules.md); the server keeps nothing of it. `key`: made by the first
  * answer in which a rule had to do with the chat, so that a value has the same sign in all of its messages. `through`: what the person let through in it, by the
@@ -487,7 +485,7 @@ export const AI_SETTINGS_ROUTES = {
     body: CreateAiConnectionBody,
     response: AiConnectionAnswer,
     status: 201,
-    idempotency: { refuse: KEY_IN_BODY },
+    idempotency: 'supported',
     auth: 'session',
     scope: 'org',
   }),

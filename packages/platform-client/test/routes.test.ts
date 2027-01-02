@@ -216,12 +216,9 @@ describe('each rule fires and names the route', () => {
   })
 
   test('a change of Cowork or the settings that names the version it was made on is not refused as somebody else\'s when its own answer got lost, or says why it is', () => {
-    const PASSWORD = 'the request holds a secret that somebody may have thought of: not even what is left of it in a hash is kept'
     const ONCE = 'the answer holds a secret that is shown once'
     const ROWS = 'the answer holds numbers out of a database of the customer, which are kept only with the page'
     const refused: Readonly<Record<string, string>> = {
-      'data.update': PASSWORD, 'previews.update': PASSWORD, 'personSources.choose': PASSWORD, 'personSources.update': PASSWORD, 'me.secrets.put': PASSWORD, 'security.sources.change': PASSWORD,
-      'incidents.agents.change': PASSWORD, 'publicCode.service': PASSWORD, 'git.signing.add': PASSWORD, 'me.gitSigning.add': PASSWORD,
       'tasks.address.update': ONCE, 'messageRules.update': ONCE, 'messageRules.newSecret': ONCE,
       'data.updatePage': ROWS, 'data.updateSchedule': ROWS, 'data.useNumber': ROWS,
       'publications.page': 'changes nothing', 'publications.linkPage': 'changes nothing',

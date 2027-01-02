@@ -263,6 +263,7 @@ export const PREVIEW_ROUTES = {
     auth: 'session_or_token',
     scope: 'org',
     scopes: ['workspaces:write'],
+    idempotency: 'supported',
   }),
   /** Ends it at once, for everybody who has it open too. Asked again, it answers the same. */
   'previews.end': defineRoute({

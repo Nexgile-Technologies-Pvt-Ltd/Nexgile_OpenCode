@@ -428,7 +428,7 @@ export const SSO_ROUTES = {
     body: CreateSsoProviderBody,
     response: SsoProvider,
     status: 201,
-    idempotency: { refuse: 'the request carries the client secret, which is kept only in its encrypted column; a repeated create makes a second draft the owner can remove' },
+    idempotency: 'supported',
   }),
   'sso.providers.get': defineRoute({ ...org('sso.providers.get', 'GET', '/:providerId'), params: SsoProviderParams, response: SsoProvider }),
   'sso.providers.update': defineRoute({ ...org('sso.providers.update', 'PATCH', '/:providerId'), params: SsoProviderParams, body: UpdateSsoProviderBody, response: SsoProvider }),

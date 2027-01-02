@@ -35,7 +35,7 @@ import { createHandlers } from './handlers.ts'
 import { createInternalApp, createPublicApp } from './http/app.ts'
 import { splitByListener } from './http/bind-routes.ts'
 import { createDeps, type AppDeps } from './http/deps.ts'
-import { PostgresIdempotencyStore } from './http/middleware/idempotency.ts'
+import { PostgresIdempotencyStore, requestHashKeys } from './http/middleware/idempotency.ts'
 import { registerPlatformJobs } from './jobs/platform-jobs.ts'
 import { auditSinkHook } from './audit/route-hook.ts'
 import { auditMetricsFor, createAuditSink } from './audit/sink.ts'
@@ -614,7 +614,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     audit: auditSinkHook(auditSink, logger),
     auditSink,
     // Instances share the stored answers, so it is always the database (the table is global; see GLOBAL_TABLES.md).
-    idempotency: new PostgresIdempotencyStore(db),
+    idempotency: new PostgresIdempotencyStore(db, { hashKeys: requestHashKeys(config.notifications) }),
     authenticator: sessionAuth.authenticator,
     csrfVerifier: sessionAuth.csrfVerifier,
     // PLT-17: the store of OBJECT_STORAGE_DRIVER; fs and memory sign URLs to the development route of PLATFORM_PUBLIC_URL.

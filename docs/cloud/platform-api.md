@@ -340,7 +340,7 @@ are taken away.
 | `PLATFORM_EMAIL_FROM` | `Nexgile <no-reply@nexgile.localhost>`; required in `staging` and `production` | The sender, `Name <address>` or an address |
 | `PLATFORM_EMAIL_REPLY_TO` | unset | A `Reply-To` address for every email: a mailbox that somebody of yours reads. The footer of each email names it. Without it, the footer says that nobody reads a reply |
 | `PLATFORM_EMAIL_DIR` | `./.data/emails` | The `log` provider's folder, relative to the folder platform-api runs in (`apps/platform-api/.data/emails/`, ignored by git) |
-| `PLATFORM_UNSUBSCRIBE_KEY` (or `_FILE`) | made at each start in `development` and `test`; required elsewhere | Base64 of 32 bytes (`openssl rand -base64 32`) that signs the unsubscribe links of emails ([notifications.md](notifications.md), "Unsubscribe"). Never logged (`unsubscribe_signing`: `configured` or `generated`). The local stack generates one |
+| `PLATFORM_UNSUBSCRIBE_KEY` (or `_FILE`) | made at each start in `development` and `test`; required elsewhere | Base64 of 32 bytes (`openssl rand -base64 32`) that signs the unsubscribe links of emails ([notifications.md](notifications.md), "Unsubscribe"). The key under which the hash of a request with an `Idempotency-Key` is kept is made of it. Never logged (`unsubscribe_signing`: `configured` or `generated`). The local stack generates one |
 | `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (or `_FILE`) | unset | Comma-separated earlier keys, still accepted after a rotation; remove each 90 days after it was replaced, but not while there are [signatures](../specs/signatures.md) sealed with it: a check could not say then whether their record was changed |
 | `PLATFORM_SSE_MAX` | `10000` | Open notification streams one instance holds; past it a new stream answers 503 |
 | `PLATFORM_PUSH_TEST_ORIGIN` | unset; refused in `staging` and `production` | The origin of the made-up push service of the tests ([on-the-phone.md](on-the-phone.md)): a device with an address there is taken as if it were at a browser maker's push service |
@@ -623,7 +623,9 @@ version it was made on (sent again, it would be refused as if somebody else had 
   path (`org_scope` is `org:<orgId>` for an org route, empty otherwise), so one key sent to organisation A and then to
   organisation B makes two separate creations; an anonymous request with the header answers 400;
 - the request hash is SHA-256 of the route id, path parameters, query and body, so the same key with another body or
-  route in the same organisation answers 409 `conflict` with `details.reason: 'idempotency_key_reused'`;
+  route in the same organisation answers 409 `conflict` with `details.reason: 'idempotency_key_reused'`. It is kept under
+  a key made of `PLATFORM_UNSUBSCRIBE_KEY` (HMAC), because a request may hold a password: from a copy of the table alone
+  nobody can find it by trying one after the other;
 - the step runs after `authz`, so a replay answers only a caller who still has access (a removed member gets 404);
 - the first request inserts an `in_progress` row in its own short transaction and stores the answer in another, so
   no lock is held while the handler works; a repeat while it runs answers 409 (`idempotency_in_progress`) with

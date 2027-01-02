@@ -163,7 +163,7 @@ const manage = { auth: 'session', scope: 'org' } as const
 export const PUBLIC_CODE_ROUTES = {
   'publicCode.overview': defineRoute({ id: 'publicCode.overview', method: 'GET', path: PATH, params: OrgParams, response: PublicCodeOverview, ...read }),
   'publicCode.settings': defineRoute({ id: 'publicCode.settings', method: 'PUT', path: `${PATH}/settings`, params: OrgParams, body: SetPublicCodeSettingsBody, response: PublicCodeOverview, ...manage, idempotency: 'supported' }),
-  'publicCode.service': defineRoute({ id: 'publicCode.service', method: 'PUT', path: `${PATH}/service`, params: OrgParams, body: SetPublicCodeServiceBody, response: PublicCodeOverview, ...manage }),
+  'publicCode.service': defineRoute({ id: 'publicCode.service', method: 'PUT', path: `${PATH}/service`, params: OrgParams, body: SetPublicCodeServiceBody, response: PublicCodeOverview, ...manage, idempotency: 'supported' }),
   'publicCode.removeService': defineRoute({ id: 'publicCode.removeService', method: 'DELETE', path: `${PATH}/service`, params: OrgParams, response: PublicCodeOverview, ...manage }),
   'publicCode.checks': defineRoute({ id: 'publicCode.checks', method: 'GET', path: `${PATH}/checks`, params: OrgParams, query: PublicCodeChecksQuery, response: PublicCodeChecksPage, ...read }),
   'publicCode.file': defineRoute({

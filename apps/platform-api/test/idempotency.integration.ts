@@ -235,4 +235,31 @@ describe('Idempotency-Key with PostgreSQL', () => {
     expect(again.headers.get('idempotent-replayed')).toBe('true')
     expect((await rows('pg-12'))[0]).toMatchObject({ state: 'done', response_status: 204, body: null })
   })
+
+  test('of a request only a hash under the key of the service is kept; a row of an earlier key, or of before there were keys, is still known', async () => {
+    const [older, newer] = [new Uint8Array(32).fill(1), new Uint8Array(32).fill(2)]
+    const store = (...hashKeys: Uint8Array[]) => new PostgresIdempotencyStore(t.db, { now: () => clock.now, hashKeys })
+    const plain = requestHash('items.create', { params: { orgId: ORG_A }, body: { password: 'spring' } })
+    const asked = (key: string, requestHash = plain) => ({ principalKey: `user:${ALICE}`, scope: `org:${ORG_A}`, key, routeId: 'items.create', requestHash, takeoverSeconds: 60 })
+    const answer = { kind: 'replay', status: 201, bodyText: '{"n":1}' } as const
+    const done = async (by: PostgresIdempotencyStore, key: string) => {
+      const begun = await by.begin(asked(key))
+      if (begun.kind !== 'started') throw new Error(begun.kind)
+      await by.complete({ ...asked(key), attemptId: begun.attemptId, status: answer.status, bodyText: answer.bodyText })
+      return Buffer.from((await t.admin`select request_hash from idempotency_keys where key = ${key}`)[0].request_hash).toString('hex')
+    }
+
+    const kept = await done(store(older), 'pg-13')
+    expect(kept).toHaveLength(64)
+    expect(kept).not.toBe(Buffer.from(plain).toString('hex'))
+    expect(await done(store(newer), 'pg-14')).not.toBe(kept)
+    expect(await done(store(), 'pg-15')).toBe(Buffer.from(plain).toString('hex'))
+
+    expect(await store(older).begin(asked('pg-13'))).toEqual(answer)
+    // the key was changed meanwhile, and the earlier one is still listed
+    expect(await store(newer, older).begin(asked('pg-13'))).toEqual(answer)
+    expect(await store(newer, older).begin(asked('pg-15'))).toEqual(answer)
+    expect(await store(newer).begin(asked('pg-13'))).toEqual({ kind: 'reused' })
+    expect(await store(older).begin(asked('pg-13', requestHash('items.create', { params: { orgId: ORG_A }, body: { password: 'summer' } })))).toEqual({ kind: 'reused' })
+  })
 })

@@ -16,6 +16,7 @@ import {
   MemoryIdempotencyStore,
   principalKey,
   requestHash,
+  requestHashKeys,
   takeoverSeconds,
 } from './idempotency.ts'
 
@@ -60,6 +61,15 @@ describe('helpers', () => {
     expect(requestHash('items.create', { params: { orgId: ORG_A }, body: { name: 'a', tags: ['x', 'y'] } })).not.toEqual(base)
     expect(requestHash('items.create', { params: { orgId: ORG_A }, query: { a: 1 }, body: { name: 'a', tags: ['x'] } })).not.toEqual(base)
     expect(canonicalJson({ b: { d: 1, c: [{ z: 1, y: 2 }] }, a: undefined })).toBe('{"b":{"c":[{"y":2,"z":1}],"d":1}}')
+  })
+
+  test('requestHashKeys: one of its own for each key of the service, the newest first; none for a key that is made at each start', () => {
+    const [now, before] = [new Uint8Array(32).fill(7), new Uint8Array(32).fill(8)]
+    const keys = requestHashKeys({ unsubscribeKey: now, unsubscribeKeyGenerated: false, previousUnsubscribeKeys: [before] })
+    expect(keys.map((key) => key.length)).toEqual([32, 32])
+    expect(new Set([now, before, ...keys].map((key) => Buffer.from(key).toString('hex'))).size).toBe(4)
+    expect(requestHashKeys({ unsubscribeKey: before, unsubscribeKeyGenerated: false, previousUnsubscribeKeys: [] })).toEqual([keys[1]!])
+    expect(requestHashKeys({ unsubscribeKey: now, unsubscribeKeyGenerated: true, previousUnsubscribeKeys: [before] })).toEqual([])
   })
 
   test('keyHash is a short hex reference that is not the key', () => {

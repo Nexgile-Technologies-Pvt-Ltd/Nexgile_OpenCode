@@ -313244,7 +313244,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/workspaces/{workspaceId}/previews/apps": {
