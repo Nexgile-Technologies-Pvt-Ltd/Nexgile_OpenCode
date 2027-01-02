@@ -14,6 +14,7 @@ import { SettingsGuide } from '../../settings/components/SettingsGuide'
 import { SettingsLoading } from '../../settings/components/SettingsLoading'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
 import { useLoaded } from '../../settings/components/use-loaded'
+import { useBeside } from '../../settings/components/use-beside'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { apart } from '../../shell/display'
 import { platform } from '../../shell/platform'
@@ -42,6 +43,7 @@ export function OwnNow({ space, isAlone, onShow }: { space: Membership; /** It i
   const { t, i18n } = useTranslation()
   const { state, reload, refresh, isLate } = useLoaded<Now>(`own-now:${space.orgId}`, () => readNow(space.orgId))
   usePeriodicRefresh(refresh, REFRESH_MS)
+  const tellOthers = useBeside(`budgets:${space.orgId}`, refresh)
   const now = state.status === 'ready' ? state.data : null
   return (
     <SettingsCard
@@ -55,7 +57,7 @@ export function OwnNow({ space, isAlone, onShow }: { space: Membership; /** It i
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="account-usage" />}
       {now && (
         <>
-          <OwnUse {...now} orgId={space.orgId} orgSlug={space.slug} onShow={onShow} onChanged={refresh} />
+          <OwnUse {...now} orgId={space.orgId} orgSlug={space.slug} onShow={onShow} onChanged={() => { refresh(); tellOthers() }} />
           <AsOf time={clockTime(now.own.asOf ?? null, i18n.language || 'en')} isLate={isLate} onRetry={refresh} />
         </>
       )}

@@ -1,0 +1,1 @@
+{ "extends": "./tsconfig.json", "include": ["src/*.d.ts"], "files": ["src/company-map/sources/OneSource.tsx","src/company-map/sources/TablesCard.tsx","e2e/cowork-databases-rows.e2e.ts"] }

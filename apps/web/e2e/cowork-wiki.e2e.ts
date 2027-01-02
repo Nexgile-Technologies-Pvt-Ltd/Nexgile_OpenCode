@@ -229,6 +229,7 @@ test('the settings, what the file in the repository says, and the wiki as a pull
   const shop = await connectShop(page.request, org, fakeGithub)
   await writeWiki(page.request, org, shop.id)
   await open(page, org, shop.id)
+  await expect(inTree(page, 'A way through scripts')).toBeVisible()
   await page.locator('[data-wiki-settings]').click()
   await inBothThemes(page)
   await shot(page, 'settings')
@@ -247,6 +248,9 @@ test('the settings, what the file in the repository says, and the wiki as a pull
   await expect(keeps(page)).toContainText('People who are new')
   await expect(keeps(page)).toContainText('scripts/')
   await expect(keeps(page)).toContainText('7.50')
+  // the pages are written without that folder within half a minute, and the page that is open shows it by itself
+  await expect(inTree(page, 'A way through scripts')).toHaveCount(0, { timeout: 50_000 })
+  await expect(article(page)).not.toContainText('seed.ts')
   // somebody else changes them while the dialog is open: it says so, and what was chosen stays
   await page.locator('[data-wiki-settings]').click()
   await dialog(page).locator('[data-audience]').fill('Auditors')

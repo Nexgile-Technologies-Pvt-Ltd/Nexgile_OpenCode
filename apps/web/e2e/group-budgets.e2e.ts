@@ -229,6 +229,8 @@ test('a group gets a budget, somebody reaches its end and asks, whoever looks af
   await expect(request(eddies)).toHaveCount(0)
   await eddies.locator('[data-budget-requests-answered] summary').click()
   await expect(eddies.locator('[data-budget-request-answered]')).toContainText(b('asks.outcome.less', { given: 10, asked: 20 }))
+  // their own use, above it on the page, counts with the raised budget at once
+  await expect(own(eddies, org).locator('[data-own-budget="all"][data-own-scope="group"]')).not.toHaveAttribute('data-own-state', 'ended')
   // Mia's page says so by itself
   await expect(own(mias, org).locator('[data-own-ask]')).toHaveAttribute('data-own-ask-state', 'granted', { timeout: 45_000 })
   await expect(own(mias, org).locator('[data-own-ask]')).toContainText(b('asks.outcome.less', { given: 10, asked: 20 }))
@@ -253,6 +255,8 @@ test('a group gets a budget, somebody reaches its end and asks, whoever looks af
   await form.locator('[data-group-amount]').fill('55')
   await form.locator('[data-group-budget-save]').click()
   await expect(row(page, 'Payments')).toContainText(b('groups.each.day', { amount: 55 }))
+  // the request that was answered stands below it and names the budget as it is now
+  await expect(page.locator('[data-budget-requests-answered]')).toContainText('of 55')
   await row(page, 'Payments').locator('[data-group-budget-remove]').click()
   await expect(dialog(page, 'group-budget-remove')).toContainText(b('groups.remove.each'))
   await expectNoSeriousViolations(page)
