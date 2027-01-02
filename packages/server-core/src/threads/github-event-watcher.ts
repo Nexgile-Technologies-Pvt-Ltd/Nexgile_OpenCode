@@ -10,7 +10,8 @@
  * - **Only what is new.** The first read of a trigger that gets an answer takes note of what is
  *   there; only what happens from when the trigger was saved on counts. What was handled is kept by key in
  *   `projects/{slug}/threads/github-events.json`, so a restart never starts a run twice.
- * - **Filters** must all match; what they leave out is handled and starts nothing.
+ * - **Filters** must all match; what they leave out is handled and starts nothing. Before that, a filter that names the main branch
+ *   asks whether it is still called so: else a task "at a push to `master`" would never start again once that is `main`.
  * - **Write access** (the trigger's default): an event by someone who cannot write to the
  *   repository starts nothing, and the task's history says "Skipped: no write access".
  * - **Not its own work.** A pull request one of the project's threads opened (or any from a
@@ -28,6 +29,7 @@ import { dirname, join } from 'node:path'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { getProjectThreadsPath } from '@nexgile/shared/threads'
 import {
+  filterOfRenamedBranch,
   filtersMatch,
   isOwnPull,
   isPullKind,
@@ -117,6 +119,11 @@ export interface GitHubEventWatcherHost {
   active(project: LoadedProject): boolean
   /** One run of the task for the event. */
   run(workspaceId: string, taskId: string, event: GitHubEvent): Promise<unknown>
+  /**
+   * LST (#2305): the main branch of the repository, when it got another name at GitHub and `isNamed` says that somebody means the earlier one.
+   * The tasks that name it are kept with the new one by then. Null: it has the name that the clone knows, or GitHub does not answer.
+   */
+  renamedMainBranch?(cwd: string, isNamed: (branch: string) => boolean): Promise<{ was: string; now: string } | null>
   /** A history line for an event that starts nothing (no write access). */
   note(project: LoadedProject, taskId: string, entry: { skipped: string; event: ScheduleRunEvent }): Promise<void>
   log?: { info(message: string): void; warn(message: string): void }
@@ -244,6 +251,9 @@ export class GitHubEventWatcher {
       const identity = `${trigger.event}|${cwd}|${task.githubTriggerSince ?? ''}`
       let state = file.tasks[task.id]
       if (state?.trigger === identity && state.polledAt && now.getTime() - Date.parse(state.polledAt) < minutes * 60_000) continue
+      // the read of a task before this one may have found another name for the branch that it waits for
+      const asItIs = this.host.tasks(project).find(other => other.id === task.id && other.enabled && other.githubTrigger)
+      if (!asItIs) continue
       own ??= ownPulls(this.host.threads(project))
       if (!state || state.trigger !== identity) {
         state = { trigger: identity, unread: true, seen: [] }
@@ -251,7 +261,7 @@ export class GitHubEventWatcher {
       }
       state.polledAt = now.toISOString()
       dirty = true
-      await this.watchTask(workspaceId, project, task, cwd, state, file, own)
+      await this.watchTask(workspaceId, project, asItIs, cwd, state, file, own)
     }
     if (dirty) this.writeWatch(project, file)
   }
@@ -312,7 +322,8 @@ export class GitHubEventWatcher {
       .filter(event => !seen.has(event.key))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.key.localeCompare(b.key))
     // Those its filters leave out are handled too: nothing to run, nothing to tell.
-    const matching = fresh.filter(event => filtersMatch(trigger.filters, event))
+    const filters = fresh.every(event => filtersMatch(trigger.filters, event)) ? trigger.filters : await this.filtersNow(trigger.filters, cwd)
+    const matching = fresh.filter(event => filtersMatch(filters, event))
     for (const event of fresh) if (!matching.includes(event)) markSeen(event.key)
     const batch = matching.slice(0, EVENTS_PER_READ)
     if (pulls && SNAPSHOT_KINDS.has(trigger.event)) {
@@ -339,6 +350,12 @@ export class GitHubEventWatcher {
         this.host.log?.warn(`[threads] ${project.config.slug}: ${task.name} did not run for ${event.key}: ${errorText(error)}`)
       }
     }
+  }
+
+  /** The filters with the name that the main branch has now. */
+  private async filtersNow(filters: GitHubTrigger['filters'], cwd: string): Promise<GitHubTrigger['filters']> {
+    const renamed = await this.host.renamedMainBranch?.(cwd, branch => filters.some(filter => filterOfRenamedBranch(filter, branch, branch)))
+    return renamed ? filters.map(filter => filterOfRenamedBranch(filter, renamed.was, renamed.now) ?? filter) : filters
   }
 
   /** What the event says of its author, and GitHub's own word where that says too little. */

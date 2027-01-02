@@ -11,7 +11,7 @@
  *   the heartbeat (PLT-07 wakes a stopped runner at its `nextWakeAt`).
  * - `appClosedThreadsOf` and `resumeThreads`: the threads a runner stop cut off, and Resume on them.
  * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake); `readChangedPullRequests`: those that the platform names.
- * - `followRenamedRepository`, `followRenamedDefaultBranch`: a repository's PRs at their new addresses after it got another name or place, and the base of its threads after its default branch did.
+ * - `followRenamedRepository`, `followRenamedDefaultBranch`: a repository's PRs at their new addresses after it got another name or place, and the base of its threads and the starts of its tasks after its default branch did.
  * - `scheduledMatchers`: every workspace's scheduled tasks (`SchedulerTick` matchers), for `nextWakeAt` and the
  *   runs missed while the runner was stopped.
  * - `startableTasks`: the same tasks as the platform knows them, so that something from outside can start one (AUT-1).
@@ -40,8 +40,9 @@ import type { GuestThreadRunner } from '../../threads/far/guest-runner'
 import type { FarThreads } from '../../threads/far/home'
 import type { HomeMessage } from '../../threads/far/protocol'
 import type { AskedModel } from '../../threads/runner'
-import { followRenamedBranch, type RenamedBranch } from '../../threads/renamed-branch'
+import { followRenamedBranch, isIn, type RenamedBranch } from '../../threads/renamed-branch'
 import { getThreadsService, githubTriggerTasks, threadsServiceStarted, type ThreadsService } from '../../threads/service'
+import { followRenamedBranchInTasks } from './automations'
 
 export { localTimeZone, runScheduleTool } from '../../threads/schedule-tool'
 
@@ -270,13 +271,22 @@ export async function followRenamedRepository(renamed: RenamedRepository): Promi
   return true
 }
 
-/** LST (#2305): threads and projects that name a default branch which has another name now (`threads/renamed-branch.ts`). */
-export function followRenamedDefaultBranch(renamed: RenamedBranch): void {
+/**
+ * LST (#2305): threads and projects that name a default branch which has another name now (`threads/renamed-branch.ts`), and the tasks that
+ * start at something that happens to it.
+ */
+export async function followRenamedDefaultBranch(renamed: RenamedBranch): Promise<void> {
+  const failed: unknown[] = []
   for (const workspace of getWorkspaces()) {
-    for (const project of loadWorkspaceProjects(workspace.rootPath)) {
+    const projects = loadWorkspaceProjects(workspace.rootPath)
+    for (const project of projects) {
       if (followRenamedBranch(project, renamed) && threadsServiceStarted()) getThreadsService().changed(workspace.id, project.config.id)
     }
+    const ofRepository = new Set(projects.filter(project => isIn(renamed.checkout, project.config.workingDirectory)).map(project => project.config.id))
+    // a file of one workspace that cannot be read keeps the tasks of the others from nothing
+    if (ofRepository.size > 0) await followRenamedBranchInTasks(workspace.rootPath, ofRepository, renamed).catch((error: unknown) => failed.push(error))
   }
+  if (failed.length > 0) throw failed[0]
 }
 
 /** A thread's title, for its notification (undefined when the thread or its workspace is not found). */

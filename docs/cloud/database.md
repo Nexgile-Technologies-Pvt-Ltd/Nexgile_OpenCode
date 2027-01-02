@@ -2912,6 +2912,8 @@ The base tables:
   an amount of the quoted passage means that can be read in two ways (`read_as`), as a person said, who (`read_as_by`) and when (`read_as_at`). Expand only.
 - `0869_folder_of_a_repository.sql` (LST, #2305, [a repository gets another name](github-app.md#in-the-workspaces-that-have-the-repository)) adds `folder_name` to `workspace_repositories`: the name that a
   renamed repository had before, which its folder in the workspace keeps. Expand only: one column that may be null.
+- `0870_earlier_main_branch.sql` (LST, #2305, [what names the main branch](github-app.md#what-names-the-main-branch)) adds `earlier_branch` and `earlier_branch_until` to
+  `repositories`: the default branch from before the present one, and when it got another one. A branch that a host deletes may be the main one under its earlier name. Both may be null. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

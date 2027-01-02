@@ -17,6 +17,7 @@ import { HostReviewWorld, REVIEWED_HOSTS, type ReviewHostDriver } from './host-r
 import { dice, madeUpFile, type MadeUpFile } from './made-up-changes.ts'
 import { fencedJson, isLook, type Said } from './review-world.ts'
 import { LOOK_JOB } from '../look.ts'
+import { enqueuePullRequestJob, PULL_REQUEST_JOB } from '../pull-request-job.ts'
 
 setDefaultTimeout(60_000)
 
@@ -282,6 +283,35 @@ describe.each(REVIEWED_HOSTS)('%s', (_name, connect) => {
     await settle()
     expect((await rows(m)).map((r) => [r.status, r.reason])).toEqual([['canceled', 'closed']])
     expect(h.placed(m)).toEqual([])
+  })
+
+  test('"closed" and "a draft again" that come late, when it is open again: its review goes on, and one that ended begins again', async () => {
+    world.look = () => null
+    const n = await world.pr(h, { 'src/orders.ts': CHANGED })
+    await world.settle({ idle: false })
+    await world.until(() => world.requests.length === 1, 'the agent began')
+    const told = (over: 'closed' | 'draft') => enqueuePullRequestJob({ db: world.w.t.db }, world.A, { repositoryId: h.repositoryId, prNumber: n, headSha: null, deliveryId: `late-${over}`, trigger: 'host', requestedBy: null, over })
+    for (const over of ['closed', 'draft'] as const) {
+      await told(over)
+      // the host may still answer with what was before, so it is asked once more a moment later
+      expect((await world.settle({ idle: false })).map((e) => e.message)).toEqual(['the code host says that it is open'])
+      world.skew += 11_000
+      expect(await world.settle({ idle: false })).toEqual([])
+    }
+    expect((await rows(n)).map((r) => [r.status, r.reason])).toEqual([['running', null]])
+    // what the host does not answer is as it told; when it is heard of again, the same commit has its review after all
+    h.fail(/./, 500, { times: 50 })
+    await enqueuePullRequestJob({ db: world.w.t.db }, world.A, { repositoryId: h.repositoryId, prNumber: n, headSha: null, deliveryId: 'silent', trigger: 'host', requestedBy: null, over: 'closed' })
+    await world.run(PULL_REQUEST_JOB)
+    h.repair()
+    expect((await rows(n)).map((r) => [r.status, r.reason])).toEqual([['canceled', 'closed']])
+    world.look = () => ({ findings: [MISSING] })
+    await enqueuePullRequestJob({ db: world.w.t.db }, world.A, { repositoryId: h.repositoryId, prNumber: n, headSha: null, deliveryId: 'later', trigger: 'host', requestedBy: null, over: 'closed' })
+    await world.settle()
+    world.skew += 11_000
+    await settle()
+    expect((await rows(n)).map((r) => [r.status, r.reason])).toEqual([['completed', null]])
+    expect(h.placed(n)).toHaveLength(1)
   })
 
   test('from a fork only where an admin allowed them; where the host does not give the commit to the workspace, it says so', async () => {

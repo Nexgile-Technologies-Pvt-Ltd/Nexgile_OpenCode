@@ -8,7 +8,7 @@
  * branch that asks for the check would else wait for ever. A person who asks gets every review but that of a fork, which only an owner or admin allows.
  *
  * One row for a pull request and commit, decided under a lock: whatever the host sends again adds nothing. A newer commit ends the reviews of the older
- * ones, and so does a pull request that is closed or a draft again.
+ * ones, and so does a pull request that is closed or a draft again, when its host says so too (`overNow`).
  */
 import { createJobQueue, isDbUnavailable, type Db, type OrgTx } from '@nexgile/db'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
@@ -101,14 +101,16 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, orgId: s
       await endOpen(env, tx, repositoryId, prNumber, null, reason)
       return reason
     }, { name: 'review.pull_request_over' })
-  if (input.over) await over(input.over)
-  if (input.over === 'draft') return 'draft'
-  if (!env.enabled(orgId)) return 'disabled'
-  const repository = await env.db.withOrg(orgId, (tx) => reviewRepository(tx, repositoryId), { name: 'review.repository' })
+  const orgIsOn = env.enabled(orgId)
+  const repository = orgIsOn ? await env.db.withOrg(orgId, (tx) => reviewRepository(tx, repositoryId), { name: 'review.repository' }) : null
+  const host = repository?.isOn && !repository.isRemoved ? hostOf(env, orgId, repository) : null
+  const ended = input.over ? (host ? await overNow(env, ctx, host, prNumber, input.over) : input.over) : null
+  if (ended) await over(ended)
+  if (ended === 'draft') return 'draft'
+  if (!orgIsOn) return 'disabled'
   if (!repository?.isOn || repository.isRemoved) return 'off'
-  const host = hostOf(env, orgId, repository)
   if (!host) return 'no_app'
-  if (input.over) {
+  if (ended) {
     await lastAnswers(env, orgId, repositoryId, prNumber, host)
     return 'closed'
   }
@@ -176,6 +178,25 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, orgId: s
     },
     { name: 'review.decide' },
   )
+}
+
+/**
+ * What a pull request is now that the host told of as closed, or as a draft again. Its messages may come late, twice or in another order: of one that somebody
+ * closed and opened again a moment later, "closed" may come last, and the sweep for lost messages brings some after hours. Null: it is open, and its review goes on
+ * or begins. What the host does not answer is as its message said: ending a review costs nothing, and the next message begins another.
+ */
+async function overNow(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, host: ReviewHost, prNumber: number, told: 'closed' | 'draft'): Promise<'closed' | 'draft' | null> {
+  let pr
+  try {
+    pr = await host.readPullRequest(prNumber)
+  } catch (err) {
+    if (err instanceof HostTrouble) return told
+    throw err
+  }
+  if (pr?.state !== 'open') return 'closed'
+  if (told === 'draft' && pr.draft) return 'draft'
+  if (ctx.attempt === 1) throw new RetryJobAt(new Date(env.now() + LAG_MS), 'the code host says that it is open')
+  return null
 }
 
 /** Whether the host's word is enough for a second review of the same commit: when the first one was not done, for a reason that is gone. */

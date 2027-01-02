@@ -11,7 +11,7 @@ import { HostReviewWorld, OTTO, type ReviewHostDriver, type Writer } from '../..
 import { WORK_JOB } from '../../threads/service.ts'
 import { commandsEnv, commandsOn, registerCommandJobs, subscribeCommandDeliveries, watchCommandThreads } from '../index.ts'
 import type { CommandsEnv } from '../job.ts'
-import { COMMAND_JOB, SHOW_JOB } from '../store.ts'
+import { COMMAND_JOB, OVER_JOB, SHOW_JOB } from '../store.ts'
 
 /** One who may write there and is nobody in Nexgile, and one who may only read there. */
 export const LEA: Writer = { id: '7002', name: 'octo-lea' }
@@ -90,7 +90,7 @@ export class CommandsWorld extends HostReviewWorld {
     for (let quiet = 0; quiet < 2; ) {
       let ran = 0
       errors.push(...(await this.settle()))
-      for (const kind of [COMMAND_JOB, SHOW_JOB, FIX_COMMAND_JOB, FIX_SHOW_JOB]) {
+      for (const kind of [COMMAND_JOB, OVER_JOB, SHOW_JOB, FIX_COMMAND_JOB, FIX_SHOW_JOB]) {
         const done = await this.run(kind)
         ran += done.length
         errors.push(...done.filter((e): e is Error => e !== null))

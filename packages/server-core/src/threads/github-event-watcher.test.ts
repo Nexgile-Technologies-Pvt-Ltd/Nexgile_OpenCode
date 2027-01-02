@@ -52,6 +52,9 @@ function setup(trigger: GitHubTrigger, options: { threads?: Partial<ThreadRecord
   }
   const runs: GitHubEvent[] = []
   const notes: Array<{ skipped: string; event: ScheduleRunEvent }> = []
+  /** The main branch as the clone calls it, and as GitHub does; and where that was asked for. */
+  const main = { was: 'master', now: 'master' }
+  const asked: string[] = []
   const task: GitHubTriggerTask = { id: 'task1', name: 'Review', enabled: true, githubTrigger: trigger, githubTriggerSince: SAVED }
   let now = new Date('2026-11-11T09:30:00.000Z')
   const host = {
@@ -64,11 +67,15 @@ function setup(trigger: GitHubTrigger, options: { threads?: Partial<ThreadRecord
     active: () => true,
     run: async (_ws: string, _taskId: string, event: GitHubEvent) => { runs.push(event) },
     note: async (_project: unknown, _taskId: string, entry: { skipped: string; event: ScheduleRunEvent }) => { notes.push(entry) },
+    renamedMainBranch: async (cwd: string, isNamed: (branch: string) => boolean) => {
+      asked.push(cwd)
+      return main.now !== main.was && isNamed(main.was) ? { ...main } : null
+    },
     now: () => now,
     log: { info: () => {}, warn: (m: string) => { if (!line.isDown) throw new Error(m) } },
   }
   const make = () => new GitHubEventWatcher(host, reader, { setInterval: () => 0, clearInterval: () => {} })
-  return { data, line, runs, notes, task, make, advance: (minutes: number) => { now = new Date(now.getTime() + minutes * 60_000) } }
+  return { data, line, runs, notes, task, main, asked, make, advance: (minutes: number) => { now = new Date(now.getTime() + minutes * 60_000) } }
 }
 
 describe('runs on a GitHub event (THR-20)', () => {
@@ -89,6 +96,40 @@ describe('runs on a GitHub event (THR-20)', () => {
     t.advance(3)
     await restarted.tick()
     expect(t.runs).toHaveLength(2)
+  })
+
+  it('goes on when the main branch that a filter names has another name at GitHub: nothing between the change and now is lost', async () => {
+    const t = setup({ event: 'push', filters: [{ field: 'branch', op: 'one_of', value: 'release, Master' }], requireWriteAccess: true })
+    const watcher = t.make()
+    t.data.pushes = [push(1, '2026-11-11T09:10:00Z', 'master')]
+    await watcher.tick()
+    expect([t.runs.map(e => e.key), t.asked]).toEqual([['push:1'], []])
+    // somebody pushes to another branch: GitHub is asked, and the main one is called what it was
+    t.data.pushes = [push(2, '2026-11-11T09:31:00Z', 'feature'), ...t.data.pushes]
+    t.advance(3)
+    await watcher.tick()
+    expect([t.runs, t.asked].map(all => all.length)).toEqual([1, 1])
+    t.main.now = 'main'
+    t.data.pushes = [push(5, '2026-11-11T09:35:00Z', 'main'), push(4, '2026-11-11T09:34:00Z', 'feature'), push(3, '2026-11-11T09:33:00Z', 'main'), ...t.data.pushes]
+    t.advance(3)
+    await watcher.tick()
+    expect(t.runs.map(e => e.key)).toEqual(['push:1', 'push:3', 'push:5'])
+    // whoever keeps the tasks has written the new name by now; a task that somebody switched off in between starts nothing
+    t.task.githubTrigger = { ...t.task.githubTrigger!, filters: [{ field: 'branch', op: 'one_of', value: 'release, main' }] }
+    t.data.pushes = [push(6, '2026-11-11T09:38:00Z', 'main'), ...t.data.pushes]
+    t.advance(3)
+    await watcher.tick()
+    expect([t.runs.length, t.asked.length]).toEqual([4, 2])
+  })
+
+  it('a pattern says what somebody wants to match: no other name is put in its place', async () => {
+    for (const filter of [{ field: 'base', op: 'starts_with', value: 'master' }, { field: 'base', op: 'regex', value: '^master$' }, { field: 'title', op: 'equals', value: 'master' }] as const) {
+      const t = setup({ event: 'pr_opened', filters: [filter], requireWriteAccess: true })
+      t.main.now = 'main'
+      t.data.pulls = [pull(1, { createdAt: '2026-11-11T09:31:00Z' })]
+      await t.make().tick()
+      expect([t.runs, t.asked.length]).toEqual([[], 1])
+    }
   })
 
   it('what happens while the first read is on its way, or by a clock that is ahead of this one, is new', async () => {

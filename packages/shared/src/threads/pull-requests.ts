@@ -21,6 +21,7 @@
 import { pushOntoCommand } from './approvals.ts'
 import { azureAddressOf } from './azure-devops.ts'
 import { bitbucketAddressOfUrl } from './bitbucket.ts'
+import { othersOnBranchRule } from './branch-changes.ts'
 import type { ThreadPr, ThreadRecord } from './types.ts'
 import type { ThreadState } from './state.ts'
 import { LANDING_PROMPT_MAX, projectThreadSettings, threadLanding, type ThreadLanding } from './project-settings.ts'
@@ -131,6 +132,7 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt, o
     when,
     WITH_THE_NEWEST(target),
     `- To open one: commit, push with \`git push -u origin ${branch}\`, then run \`gh pr create --base ${target} --head ${branch} --title "${prefix ?? ''}<what it changes>" --body-file -\` with the body on stdin. Run the push as a command of its own, not chained to others with \`&&\` or \`;\`. Push each later commit the same way, naming the remote and the branch (\`git push origin ${branch}\`). End the body, and every comment you post on GitHub, with the line "${THREAD_PR_SIGNATURE}" Give the PR's number and address in your report.`,
+    othersOnBranchRule(branch),
     `- ${FILL_THE_TEMPLATE}`,
     '- Whoever reviews the pull request reads its title and body first, so they say all that it changes. When a later commit changes something that they do not say, write them again before your report: read what stands there (`gh pr view <number> --json title,body`), then `gh pr edit <number> --title "<what it changes>" --body-file -` with the whole body on stdin. Leave what other people and the app wrote in it.',
     `- Never merge a pull request on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the pull request is ready, say so and stop.`,
@@ -194,6 +196,7 @@ function hostRequestRules({ branch, base, landing, landingPrompt, opensPullReque
     `- Your work lands through a ${request} from \`${branch}\` into \`${target}\` on this repository's ${name}. You do not open, edit or merge it yourself: there is no ${cli} for it here, and none is needed.`,
     when,
     WITH_THE_NEWEST(target),
+    othersOnBranchRule(branch),
     `- Never merge on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the ${request} is ready, say so and stop.`,
     '- The person merges it with Merge it on your card; the app does it, never you.',
   ].join('\n')

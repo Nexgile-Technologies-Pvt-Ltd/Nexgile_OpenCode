@@ -9,6 +9,7 @@ import { AUTOMATION_HISTORY_MAX_RUNS_PER_MATCHER } from '@nexgile/shared/automat
 import type { WebhookReplay } from '@nexgile/shared/automations'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { RaisedLimits, TaskLimitsView } from '@nexgile/shared/automations/task-limits'
+import { filterOfRenamedBranch, githubTriggerSchema } from '@nexgile/shared/threads/github-events'
 import { sessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import type { HandlerDeps } from '../handler-deps'
 
@@ -58,6 +59,30 @@ async function readAutomationsConfig<T extends { automations?: unknown } = Autom
     throw new Error('automations.json holds no tasks that can be read, so nothing was changed in it.')
   }
   return config
+}
+
+/**
+ * LST (#2305): tasks of these projects that start at a GitHub event of a branch which has another name now start at that one. Since when a
+ * task listens stays, so an event that came meanwhile counts. Returns how many.
+ */
+export async function followRenamedBranchInTasks(workspaceRoot: string, projectIds: ReadonlySet<string>, { was, now }: { was: string; now: string }): Promise<number> {
+  const { resolveAutomationsConfigPath } = await import('@nexgile/shared/automations/resolve-config-path')
+  return withConfigMutex(workspaceRoot, async () => {
+    const configPath = resolveAutomationsConfigPath(workspaceRoot)
+    const config = await readAutomationsConfig(configPath)
+    const tasks: unknown = config.automations?.SchedulerTick
+    let n = 0
+    for (const task of Array.isArray(tasks) ? (tasks as Array<Record<string, unknown> | null>) : []) {
+      if (!task || typeof task.projectId !== 'string' || !projectIds.has(task.projectId)) continue
+      const trigger = githubTriggerSchema.safeParse(task.githubTrigger)
+      const filters = trigger.data?.filters.map(filter => filterOfRenamedBranch(filter, was, now) ?? filter)
+      if (!filters || filters.every((filter, i) => filter === trigger.data!.filters[i])) continue
+      task.githubTrigger = { ...trigger.data!, filters }
+      n++
+    }
+    if (n > 0) saveFileSync(configPath, JSON.stringify(config, null, 2) + '\n')
+    return n
+  })
 }
 
 async function withAutomationMatcher(workspaceId: string, eventName: string, matcherIndex: number, mutate: (matchers: Record<string, unknown>[], index: number, config: AutomationsConfigJson, genId: () => string) => void) {

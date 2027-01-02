@@ -15,10 +15,10 @@ const FETCH_TIMEOUT_MS = 60_000
 /** One question to the server, after a fetch that failed: it may not be there at all. */
 const ASK_TIMEOUT_MS = 10_000
 
-let listener: ((renamed: RenamedBranch) => void) | null = null
+let listener: ((renamed: RenamedBranch) => void | Promise<void>) | null = null
 
-/** Who keeps the names of branches in this program (threads, projects); null: nobody. */
-export function onDefaultBranchRenamed(next: ((renamed: RenamedBranch) => void) | null): void {
+/** Who keeps the names of branches in this program (threads, projects, tasks); null: nobody. Waited for, and not expected to fail. */
+export function onDefaultBranchRenamed(next: ((renamed: RenamedBranch) => void | Promise<void>) | null): void {
   listener = next
 }
 
@@ -29,7 +29,7 @@ export async function defaultBranchOf(dir: string): Promise<string | null> {
 }
 
 /**
- * A fetch of `branch` failed. When the server answers, has another default branch and no `branch` any more, that other one is fetched, `origin/HEAD` leads to
+ * A fetch of `branch` failed, or something happened at the server that leaves it out. When the server answers, has another default branch and no `branch` any more, that other one is fetched, `origin/HEAD` leads to
  * it, and its name is returned. Null: it is not so, or the server does not answer.
  */
 export async function followDefaultBranch(dir: string, branch: string): Promise<string | null> {
@@ -42,7 +42,7 @@ export async function followDefaultBranch(dir: string, branch: string): Promise<
   if (was === branch) {
     // a thread's worktree, or the repository's own folder, in which the folders of projects are
     const common = (await runGitResult(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir'])).stdout
-    listener?.({ checkout: dirname(common), was, now })
+    await listener?.({ checkout: dirname(common), was, now })
   }
   return now
 }

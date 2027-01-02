@@ -3,6 +3,7 @@
  * one the look finds (push-look.ts for GitLab, Azure DevOps and Bitbucket, read-again.ts for all) are the same push, and start one thing.
  */
 import type { OrgTx } from '@nexgile/db'
+import { tellMainBranch } from './main-branch-queue.ts'
 
 export interface HeadReport {
   branch: string
@@ -29,11 +30,14 @@ interface HeadRow {
  * new branch at once, and the caller has the list refreshed, since a message that comes late can name an old one.
  */
 export async function keepPushReported(tx: OrgTx, repositoryId: string, at: Date, defaultBranch: string | null): Promise<boolean> {
-  const [row] = await tx.named('git.heads.reported')<{ changed: boolean }>`
-    update repositories r set push_reported_at = greatest(r.push_reported_at, ${at}), pushed_at = greatest(r.pushed_at, ${at}), default_branch = coalesce(${defaultBranch}::text, r.default_branch)
+  const [row] = await tx.named('git.heads.reported')<{ changed: boolean; branch: string | null }>`
+    update repositories r set push_reported_at = greatest(r.push_reported_at, ${at}), pushed_at = greatest(r.pushed_at, ${at}), default_branch = coalesce(${defaultBranch}::text, r.default_branch),
+      earlier_branch = case when before.default_branch <> ${defaultBranch}::text then before.default_branch else r.earlier_branch end,
+      earlier_branch_until = case when before.default_branch <> ${defaultBranch}::text then ${at}::timestamptz else r.earlier_branch_until end
     from (select id, default_branch from repositories where org_id = ${tx.orgId} and id = ${repositoryId} for update) before
     where r.org_id = ${tx.orgId} and r.id = before.id
-    returning r.default_branch is distinct from before.default_branch as changed`
+    returning r.default_branch is distinct from before.default_branch as changed, before.default_branch as branch`
+  if (row?.changed && row.branch !== null) await tellMainBranch(tx, [{ id: repositoryId, branch: row.branch }], at)
   return row?.changed ?? false
 }
 

@@ -430,6 +430,25 @@ one. So the code index, the links, the evidence and the reports are read again a
 - A default branch that only got another name has the same commit: nothing is read again.
 - A push that arrives after it was found this way is not published a second time.
 
+#### What names the main branch
+
+Whatever follows "the default branch" goes on with the new one. What names the branch does not do that by itself: `master` is `main` now, and an automatic
+review "only into `master`" would never read a pull request again. So whoever keeps another default branch also queues `git.repositories.main_branch`
+(`modules/git/main-branch-queue.ts`), on every Git host. The job asks the host whether the earlier branch is gone (`modules/git/main-branch.ts`):
+
+- **It is gone:** the branch has another name, and these follow, each in a transaction of its own: the branches of an
+  [automatic review](automatic-review.md), the automations of Specs and the [starts of tasks](start-a-task.md) that name it, the
+  [searches of the code](security-findings.md) with the branches of versions, and where the findings are. Only a whole name follows. A pattern
+  (`release/*`, a comparison with "contains") stays as somebody wrote it.
+- **It is there:** it is another branch, and nothing follows. The job asks again after 10 minutes, an hour and a day, because on most hosts somebody makes
+  the new branch first and deletes the earlier one afterwards. When that happens later still, within 30 days, the message of the deletion asks once more.
+- **The host does not say it:** nothing follows on a guess, and the next of these questions tries again.
+
+`repositories.earlier_branch` and `earlier_branch_until` keep the default branch from before and when it got another one. With them, the message that `master`
+was deleted does not make every finding of the repository "repaired". The branch to follow is the default one of the moment in which the job runs, so two
+renames in a row come out right in any order. A setting that follows gets a new version: a page that is open is told that it is not the newest.
+Where something followed, the [audit log](audit-log.md) has one `git.main_branch_followed` with both names and the counts.
+
 ### Another name, or another account
 
 Specs finds the work items of a pull request by the name of its repository. So when a webhook or a sync shows another `full_name` or
@@ -468,8 +487,12 @@ whether that branch is still there:
   pull requests go into it. A project whose **Base branch** named the earlier one names the new one (`threads/renamed-branch.ts`).
 
 Nobody tells a clone on a person's own computer. There the app finds it out when the earlier branch cannot be fetched any more, for a new thread or for
-**Update from base**: the server says that the branch is gone and which one is the default now (`services/coding-repos/default-branch.ts`). Threads and projects
-follow as above. The person's own branches keep their names.
+**Update from base**, and when a scheduled task waits for an event of that branch and something happened at another one (`github-event-watcher.ts`): the server says
+that the branch is gone and which one is the default now (`services/coding-repos/default-branch.ts`). Threads and projects follow as above. The person's own
+branches keep their names.
+
+A scheduled task of a project that also runs on a GitHub event follows too, on a person's computer and in a workspace: a filter that names the earlier branch names
+the new one (`followRenamedBranchInTasks`), and the event that showed the change still starts the task. A pattern stays as somebody wrote it.
 
 A submodule is found by the address in `.gitmodules`: when that one still has the earlier name, its repository counts as not connected
 ([the code index](code-index.md)).

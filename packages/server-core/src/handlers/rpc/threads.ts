@@ -238,7 +238,9 @@ const stacksOn = (): boolean => sessionRuntimeHooks.stackedPullRequests?.isOn() 
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
   setStacksHost(stacksOn)
   const log = deps.platform.logger
-  onDefaultBranchRenamed(followRenamedDefaultBranch)
+  onDefaultBranchRenamed(renamed => followRenamedDefaultBranch(renamed).catch((error: unknown) => {
+    log.warn(`[threads] The branch ${renamed.was} is ${renamed.now} now, and not everything that names it could follow: ${error instanceof Error ? error.message : String(error)}`)
+  }))
 
   configureThreadsService(() => ({
     resolveWorkspaceRoot: (workspaceId) => getWorkspaceByNameOrId(workspaceId)?.rootPath ?? null,

@@ -1,9 +1,9 @@
 /** What the Git hosts tell, who hears of new findings, and accepted ones whose day is over without anybody looking (SCN-1). */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { GitEvent } from '../../../modules/git/event-bus.ts'
 import { InMemoryGitEventBus } from '../../../modules/git/event-bus.ts'
 import { JobRegistry } from '../../../jobs/registry.ts'
-import { followFindings, followGit, mergedOf } from '../follow.ts'
+import { followFindings, followGit, followInFindings, mergedOf } from '../follow.ts'
 import { findingsEnv } from '../index.ts'
 import { addFindings } from '../take.ts'
 import { OVER_JOB, registerSecurityFindingJobs, TELL_JOB, tellManagers, type TellPayload } from '../tell.ts'
@@ -53,7 +53,7 @@ describe('a merged pull request and its branch', () => {
     expect(await states()).toEqual([['src/search.ts', 'new']])
     // an old branch of the same name says nothing about today
     f.after(DAY)
-    await follow(deleted('main'))
+    await f.take([])
     f.after(DAY)
     await follow(merged('feature/a', 'develop'))
     expect(await states()).toEqual([['src/search.ts', 'repaired']])
@@ -80,6 +80,56 @@ describe('a merged pull request and its branch', () => {
     for (const e of [merged('feature/a', 'main', { fork: true }), merged('feature/a', 'main', { merged: false }), merged('other'), deleted('other')]) expect(await follow(e)).toBe(0)
     expect(await followGit({ db: f.w.t.db, now: f.env.now, isOn: () => false }, deleted('feature/a'))).toBe(0)
     expect(await placesOf()).toEqual([['src/search.ts', 'feature/a', null]])
+  })
+
+  describe('the main branch got another name', () => {
+    const renamed = (at = new Date(f.env.now())) => f.w.t.admin`update repositories set default_branch = 'trunk', earlier_branch = 'main', earlier_branch_until = ${at} where id = ${f.repository}`
+    afterEach(async () => void (await f.w.t.admin`update repositories set default_branch = 'main', earlier_branch = null, earlier_branch_until = null where id = ${f.repository}`))
+
+    test('the host tells that the earlier one was deleted: everything is still there, under the new name, and the next search knows it', async () => {
+      await f.take([SQL, XSS])
+      f.after(DAY)
+      await f.take([SQL])
+      expect(await states()).toEqual([['src/search.ts', 'new'], ['src/note.tsx', 'repaired']])
+      await renamed()
+      f.after(60_000)
+      expect([await follow(deleted('main')), await follow(deleted('main'))]).toEqual([0, 0])
+      expect(await placesOf()).toEqual([['src/note.tsx', 'trunk', 'scan'], ['src/search.ts', 'trunk', null]])
+      expect(await states()).toEqual([['src/search.ts', 'new'], ['src/note.tsx', 'repaired']])
+      f.after(DAY)
+      // nothing is new, and what was repaired comes back as the same one
+      expect(await f.take([SQL, XSS], { branch: 'trunk' })).toMatchObject({ added: 0, back: 1 })
+    })
+
+    test('the deletion is told before the new name: nothing counts as repaired, and it follows with the name', async () => {
+      await f.take([SQL])
+      f.after(60_000)
+      expect(await follow(deleted('main'))).toBe(0)
+      expect(await placesOf()).toEqual([['src/search.ts', 'main', null]])
+      await renamed()
+      const follows = () => f.w.t.db.withOrg(f.org, (tx) => followInFindings(tx, { repositoryId: f.repository, from: 'main', to: 'trunk', now: new Date(f.env.now()) }))
+      expect([await follows(), await follows()]).toEqual([1, 0])
+      expect([await placesOf(), await states()]).toEqual([[['src/search.ts', 'trunk', null]], [['src/search.ts', 'new']]])
+    })
+
+    test('a source looked at the branch of the new name already: what it said there holds', async () => {
+      await f.take([SQL, XSS])
+      await renamed()
+      f.after(60_000)
+      await f.take([SQL, XSS], { branch: 'trunk' })
+      f.after(60_000)
+      await f.take([XSS], { branch: 'trunk' })
+      expect(await states()).toEqual([['src/search.ts', 'new'], ['src/note.tsx', 'new']])
+      expect(await follow(deleted('main'))).toBe(1)
+      expect(await states()).toEqual([['src/search.ts', 'repaired'], ['src/note.tsx', 'new']])
+    })
+
+    test('it was the main branch long ago, and was a branch of its own since: what is only there is gone with it', async () => {
+      await f.take([SQL])
+      await renamed(new Date(f.env.now() - 31 * DAY))
+      expect(await follow(deleted('main'))).toBe(1)
+      expect(await states()).toEqual([['src/search.ts', 'repaired']])
+    })
   })
 
   test('a deleted branch: gone where nobody else sees it, and what somebody said stays', async () => {

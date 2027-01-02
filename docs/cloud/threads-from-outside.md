@@ -175,7 +175,7 @@ The code is in `apps/platform-api/src/cowork/commands/`.
 | --- | --- |
 | `read.ts` | the one reader of commands, for all hosts |
 | `webhooks.ts` | which events bring a new comment, and which end the work. An event only says that there is a comment |
-| `job.ts` | `cowork.comment_command` reads the comment and its writer at the host, decides, and starts; `cowork.comment_command_show` keeps the answer as the thread stands |
+| `job.ts` | `cowork.comment_command` reads the comment and its writer at the host, decides, and starts; `cowork.comment_command_show` keeps the answer as the thread stands; `cowork.comment_command_over` ends the work of a pull request that is closed, when its host says so too |
 | `rights.ts` | who may push, and what holds a branch back |
 | `task.ts` | what the thread is told |
 | `texts.ts` | every answer |

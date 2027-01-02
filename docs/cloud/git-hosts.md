@@ -444,6 +444,12 @@ What the runner does with them (RUN-19, [apps/cloud-runner/README.md](../../apps
   card offers **Create PR**. A thread is told once that its request ended, with its next message, or at once while it works
   (`packages/shared/src/threads/ended-requests.ts`). One that works at the merge is resolved after its turn, when nothing is left. The same news a
   second time changes nothing.
+- **Others push to a thread's branch, or write its history anew.** Before each turn of a thread whose branch is on its remote, the app fetches that branch
+  (`others-commits.ts`, called by `takeOthers` in `runner.ts`). New commits come into its worktree with a fast-forward. A new history (a rebase by hand, or the
+  host's "Rebase" button) is taken over with `git reset --keep`, and the state before stays at `refs/nexgile/rewritten/<thread>`. Where commits or changed
+  files of the thread are in the way, nothing moves. The thread hears each of these with its next message (`packages/shared/src/threads/branch-changes.ts`), and
+  its rules say what to do when a push is refused in the middle of a turn. A host that does not answer holds no turn for longer than 15 seconds. The
+  parts of a stack have their own way.
 - **The host has no time, or is not there.** When it answers **Merge when ready** with "too many requests" or an error of its own, or does not
   answer at all, the next reads try again, up to six hours for one commit (`isPassingFailure`, on every host). Only then does the chat say that it was not merged. An answer that
   says no is said at once.
@@ -639,7 +645,8 @@ pushed** ([automations](../specs/automations.md)).
 - **Another default branch.** The message of GitLab, Azure DevOps and Bitbucket Cloud names the default branch. When that is another one than Nexgile
   knows, it counts at once, and the connection's list is refreshed. Without a webhook, a look that finds no such branch any more
   refreshes the list, at most once a day for one branch. A new default branch beside the old one shows with the next refresh of
-  the list, as on a Bitbucket server, whose message does not name it.
+  the list, as on a Bitbucket server, whose message does not name it. When the earlier branch is gone, it only got another name, and what
+  [names it](github-app.md#what-names-the-main-branch) follows.
 - **Nobody pushed, and the code is another one.** When the default branch of a repository is another one, or a repository that was taken away is
   given back, the code index, the links, the evidence and the reports are read again a few minutes later, on GitHub too
   ([The GitHub App](github-app.md#another-default-branch-and-access-that-comes-back)). No automation with the trigger **Code is pushed**

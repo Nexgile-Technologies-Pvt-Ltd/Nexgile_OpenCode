@@ -79,6 +79,11 @@ somebody merges while the thread still works: it stays open until its turn is ov
 its own. When you **closed** a pull request without merging it, the thread opens no other one by itself. Ask it for one, or press
 **Create PR** on its card.
 
+**Push to its branch yourself** when a small change is quicker by hand, or take over a suggestion on the page of the pull request. The next
+turn of the thread starts with your commits in its folder, and the thread hears what they are. The same holds when you rebase the
+branch and push it by force: the thread goes on from the new state, and its own state from before is kept in the repository of its
+workspace. When it has work that it did not push yet, nothing is moved: it is told to bring your commits in first.
+
 ## What is different in Cloud
 
 - **The work goes on without you.** Closing the tab stops nothing. A workspace with work in progress does not stop for
