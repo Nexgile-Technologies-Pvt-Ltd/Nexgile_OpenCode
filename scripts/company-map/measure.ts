@@ -74,6 +74,8 @@ function withEnglishNames(out: Came['out'], names: ReadonlyMap<string, string>):
   const points = 'card' in out ? out.card?.points : null
   return points ? { ...out, card: { ...(out as { card: NonNullable<Extract<Came['out'], { card: unknown }>['card']> }).card, points: { ...points, labels: points.labels.map((label) => names.get(label) ?? label) } } } as Came['out'] : out
 }
+/** What the comment "10 Web, 20 Laden, 30 Telefon" becomes in an English draft, and what the list of the right answers calls it. */
+const CHANNELS = [['Web', 'web'], ['Online', 'web'], ['Shop', 'shop'], ['Store', 'shop'], ['Phone', 'phone'], ['Telephone', 'phone']] as const
 /** What the agent wrote itself, for whoever looks whether it is in the language of the question. */
 const ownWords = ({ answer }: Came, id: string): string[] => {
   const words = [answer?.card?.unit, answer?.card?.period, answer?.which?.question, ...(answer?.which?.options ?? []), ...(answer?.reasons ?? []).map(({ of }) => of)].filter(Boolean)
@@ -105,7 +107,7 @@ export async function measure({ way, model, runs, people, only, language, seed =
   const rightOnes = way === 'draft' ? await valuesOfRightMap(seed, say) : []
   const world = await openMeasuredWorld({ way, model, seed, say })
   const made: Run[] = []
-  const names = language && englishByGerman(world.company)
+  const names = new Map([...(language ? englishByGerman(world.company) : []), ...(way === 'draft' ? CHANNELS : [])])
   try {
     if (world.scripted) world.scripted.says = scriptedAgent({ questions: allQuestions, unanswerable: allUnanswerable, oneSource: readOneSource(), ...(way === 'map' && { overTheMap: readOverTheMap() }), ...(plants && { plants }) })
     if (way === 'draft') {
@@ -144,7 +146,7 @@ export async function measure({ way, model, runs, people, only, language, seed =
       const results: Result[] = await each(list, model ? AT_ONCE.real : AT_ONCE.scripted, async ({ mail, question, should }) => {
         const came = await world.ask(mail, words?.get(question.id) ?? question.question)
         times.push(came.ms)
-        const result = await resultOf({ id: question.id, person: mail, kind: kindOf(question), ...('trap' in question && { trap: question.trap }) }, names ? withEnglishNames(came.out, names) : came.out, should, {
+        const result = await resultOf({ id: question.id, person: mail, kind: kindOf(question), ...('trap' in question && { trap: question.trap }) }, names.size > 0 ? withEnglishNames(came.out, names) : came.out, should, {
           ofTraps: () => ('wrong' in question ? wrongRows(world, question) : Promise.resolve(new Map<string, Row[]>())), ofAll: mail === whole || !('wrong' in question) ? [] : rowsOf(whole, question), saysWhose: 'closed' in should && saysWhose(came, should.closed), saysMissing: saidMissing(came, question.id).length > 0,
         })
         if (model) say(`${result.verdict.padEnd(6)} ${result.id} ${result.why ?? ''} ${result.trap ?? ''} ${(came.ms / 1_000).toFixed(1)} s ${came.answer?.card?.value ?? came.answer?.reasons.map(({ why }) => why).join() ?? ''}`)
