@@ -10,6 +10,7 @@ import { isInCurrency } from '../names/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable } from './askable.ts'
 import { changedFrom, FROM_NOTHING, hasChange, isSameShape } from './change.ts'
+import { isAverageOfRates, SAME_WEIGHT } from './same-weight.ts'
 import type { CheckedColumn, CheckedQuestion, HowMade } from './check.ts'
 import { CENTS, isHundreds, isHundredth } from './cents.ts'
 import type { AnswerLine } from './facts.ts'
@@ -375,19 +376,20 @@ export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLin
   if (over === undefined) return { question, rows: lines.map((line) => [...line]), more: isCut, notes: fromNothing(question, lines) }
   // (a source can give fewer lines at once than the query takes)
   if (isCut && (over.isOfAll || lines.length < asked.limit)) throw new TooManyLines(lines.length)
+  const sameWeight = (made: readonly LineColumn[], madeOf: readonly LineColumn[] | null): string[] => (lines.length > 1 && isAverageOfRates(made.map(({ from }) => from), question, madeOf?.map(({ from }) => from) ?? null) ? [SAME_WEIGHT] : [])
   let now: WorkedOn = { question: asked, rows: lines.map((line) => [...line]), more: false, notes: [] }
   if (over.each) {
     const { columns, order, limit } = over.each
     const made = new Lines(now.rows, asked)
     const all = made.sorted(order)
     now = { question: { ...asked, columns: columns.map(({ column }) => column), ...(order.some(({ by }) => by.is !== 'cell') && { order: [] }) }, rows: all.slice(0, limit).map((at) => columns.map((one) => made.written(one, at, over.one !== null))), more: all.length > limit, notes: [] }
-    now.notes = over.one ? [] : fromNothing(question, now.rows, columns)
+    now.notes = over.one ? [] : [...fromNothing(question, now.rows, columns), ...sameWeight(columns, null)]
   }
   if (over.one) {
     const made = new Lines(now.rows, now.question)
     now = {
       question: { ...asked, columns: over.one.map(({ column }) => column), keys: [], isGrouped: true, having: null, order: [] }, rows: [over.one.map((one) => made.written(one, 0))], more: false,
-      notes: [`${OUT_OF_LINES} ${now.rows.length} ${now.rows.length === 1 ? 'line' : 'lines'}${keysOf(now.question)}.`],
+      notes: [`${OUT_OF_LINES} ${now.rows.length} ${now.rows.length === 1 ? 'line' : 'lines'}${keysOf(now.question)}.`, ...(now.rows.length > 1 ? sameWeight(over.one, over.each?.columns ?? null) : [])],
     }
   }
   return now
@@ -404,6 +406,8 @@ export function fromNothing({ columns, across }: CheckedQuestion, rows: readonly
 const lineChangedFrom = (formula: LineFormula): LineFormula | null => changedFrom<LineFormula>(formula, (one) => (one.is === 'number' ? { is: 'literal', value: Number(one.value) } : one.is === 'math' ? one : one.is === 'minus' ? { is: 'same', of: one.of } : { is: 'other' }), { isSame: isSameShape, isOfSame: () => false })
 /** With this begins the note of a number that is made of the lines of a query. */
 export const OUT_OF_LINES = 'Worked out of'
+/** The model reads it once more, because it takes such an average for the one of everything (`same-weight.ts`). */
+export const ofSameWeight = (notes: readonly string[]): boolean => notes.includes(SAME_WEIGHT)
 /** The average and the middle one of a single line are that line, which looks like an average of many. */
 export const ofOneLine = (query: string, notes: readonly string[]): boolean => notes.some((note) => /^Worked out of 1 line[,.]/.test(note)) && /\b(?:avg|median|percentile_cont)\s*\(/i.test(query)
 function keysOf({ columns, isGrouped }: CheckedQuestion): string {

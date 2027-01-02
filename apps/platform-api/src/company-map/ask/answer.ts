@@ -15,7 +15,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { COUNTS_BACK, LOOKED_IN_MORE, ofOneLine } from '@nexgile/agent-spec/asked'
+import { COUNTS_BACK, LOOKED_IN_MORE, ofOneLine, ofSameWeight } from '@nexgile/agent-spec/asked'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { oneLine, SAY_WHERE_FROM, shortId } from '@nexgile/shared/databases'
@@ -415,6 +415,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfSpan = false
     let isToldOfAverage = false
     let isToldOfOneLine = false
+    let isToldOfWeight = false
     let isToldOfOne = false
     let isToldOfGone = false
     let isToldOfTimes = false
@@ -974,6 +975,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfOneLine && ofOneLine(query, card.says ?? [])) {
           isToldOfOneLine = true
           hints.push("The SELECT behind FROM gives one line alone, so its average or median is that line itself. Group there by what there are many of: date_trunc('month') for an average month, the number of each customer or of each order for the average or the middle one of them. When there is only one, count again as it is.")
+        }
+        if (!isToldOfWeight && ofSameWeight(card.says ?? [])) {
+          isToldOfWeight = true
+          hints.push("Each line counts the same in the average of query, and each line is a share or an average itself: a month with 10 orders counts as much there as one with 10,000. For the number of everything together, such as the rate of a whole year, take the same number once, without the SELECT behind FROM and its GROUP BY. When the question asks for an average month, or for the average of whatever else the lines are, count again as it is.")
         }
         const average = isToldOfAverage ? null : averageOfOther(map!.text, map!.names, look.question, query, numbers)
         if (average !== null) {

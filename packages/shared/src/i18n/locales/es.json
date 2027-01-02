@@ -9987,6 +9987,7 @@
   "dataAnswer.says.quartersOf": "En el ejercicio {{year}}, {{first}} es el 1.er trimestre, {{second}} el 2.º, {{third}} el 3.º y {{fourth}} el 4.º.",
   "dataAnswer.says.rowOfToday": "«{{of}}» tiene una fila por cada período, como desde cuándo hasta cuándo fue válida una dirección. Aquí cuenta la fila que es válida hoy.",
   "dataAnswer.says.rowsWith": "De «{{of}}» solo puedes ver las filas con {{rule}}, y esta respuesta trata solo de esas.",
+  "dataAnswer.says.sameWeight": "Cada uno de estos valores cuenta lo mismo en este promedio, aunque cada uno es a su vez un porcentaje o un promedio. Por eso, la cifra del conjunto puede ser distinta.",
   "dataAnswer.says.splitByQuarters": "Las filas están divididas por trimestres del calendario. El ejercicio empieza en {{month}}, así que no son sus trimestres.",
   "dataAnswer.says.splitByYears": "Las filas están divididas por años naturales. El ejercicio empieza en {{month}}, así que no son ejercicios.",
   "dataAnswer.says.taxUnsaidWith": "«{{known}}» incluye los impuestos, y nadie ha dicho si «{{other}}» también. Por eso, lo que se calcula con ambos puede estar mal por el importe de los impuestos.",

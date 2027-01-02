@@ -9987,6 +9987,7 @@
   "dataAnswer.says.quartersOf": "Dans l’exercice {{year}}, {{first}} est le 1er trimestre, {{second}} le 2e, {{third}} le 3e et {{fourth}} le 4e.",
   "dataAnswer.says.rowOfToday": "« {{of}} » comporte une ligne par période, par exemple de quand à quand une adresse était valable. La ligne valable aujourd’hui compte ici.",
   "dataAnswer.says.rowsWith": "De « {{of}} », vous ne pouvez voir que les lignes avec {{rule}}, et cette réponse ne porte que sur celles-ci.",
+  "dataAnswer.says.sameWeight": "Chacune de ces valeurs compte autant dans cette moyenne, alors que chacune est elle-même une part ou une moyenne. Le chiffre pour l’ensemble peut donc être différent.",
   "dataAnswer.says.splitByQuarters": "Les lignes sont réparties par trimestres civils. L’exercice commence en {{month}}, ce ne sont donc pas ses trimestres.",
   "dataAnswer.says.splitByYears": "Les lignes sont réparties par années civiles. L’exercice commence en {{month}}, ce ne sont donc pas des exercices.",
   "dataAnswer.says.taxUnsaidWith": "« {{known}} » est taxes comprises, et personne n’a dit si « {{other}} » l’est aussi. Ce qui est calculé à partir des deux peut donc être faux du montant des taxes.",

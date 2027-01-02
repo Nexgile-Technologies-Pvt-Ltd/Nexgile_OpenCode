@@ -9555,6 +9555,7 @@
   "dataAnswer.says.quartersOf": "In the business year {{year}}, {{first}} is the 1st quarter, {{second}} the 2nd, {{third}} the 3rd and {{fourth}} the 4th.",
   "dataAnswer.says.rowOfToday": "“{{of}}” has one row for each period, such as from when to when an address was valid. The row that is valid today counts here.",
   "dataAnswer.says.rowsWith": "Of “{{of}}” you may see only the rows with {{rule}}, and this answer is about those alone.",
+  "dataAnswer.says.sameWeight": "Each of these values counts the same in this average, although each is a share or an average itself. So the number for everything together can be different.",
   "dataAnswer.says.splitByQuarters": "The rows are split by quarters of the calendar. The business year begins in {{month}}, so these are not its quarters.",
   "dataAnswer.says.splitByYears": "The rows are split by years of the calendar. The business year begins in {{month}}, so these are not business years.",
   "dataAnswer.says.taxUnsaidWith": "“{{known}}” has the tax in it, and nobody has said whether it is in “{{other}}” too. So what is worked out of both can be wrong by the tax.",

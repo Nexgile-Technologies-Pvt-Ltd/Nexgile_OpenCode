@@ -529,6 +529,8 @@ select max(turnover) from (select order_no, turnover from order group by order_n
 - **What may not be added up is not added up here either**: averages, the customers of two months, amounts in several currencies. Shares of all lines may be: together they are 100 %.
 - **A month without an order has no line**, so it is in no average. The answer names the months that are missing.
 - The answer says what its number is made of: "Worked out of 12 lines, one for each "month"."
+- **The average of averages.** In `avg(orders_on_time)` over the months, a month with 10 orders counts as much as one with 10,000. For "an average month" that is right, and the rate of the whole year is another number. So the
+  answer says that each line counts the same (`packages/agent-spec/src/asked/same-weight.ts`). Not of sums or of how many there are.
 - **The largest order** is one number out of all orders, so the key of the order may stand inside also where it may only be shown. `select turnover from order order by turnover desc limit 1` would be the turnover of all orders
   together, so it is refused with the way to write it. In the cloud product one number can come out of up to 50,000 lines, in an agent out of as many as its read lets through.
 - Other functions over a window, such as `row_number`, `rank` and `lag`, are refused. For the first ones, sort and take `limit`. For a change, ask for both times in one line: `turnover filter (where during('this year'))`.

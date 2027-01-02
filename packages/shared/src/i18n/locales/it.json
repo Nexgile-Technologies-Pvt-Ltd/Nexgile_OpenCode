@@ -9987,6 +9987,7 @@
   "dataAnswer.says.quartersOf": "Nell’esercizio {{year}}, {{first}} è il 1º trimestre, {{second}} il 2º, {{third}} il 3º e {{fourth}} il 4º.",
   "dataAnswer.says.rowOfToday": "«{{of}}» ha una riga per ogni periodo, ad esempio da quando a quando un indirizzo è stato valido. Qui conta la riga valida oggi.",
   "dataAnswer.says.rowsWith": "Di «{{of}}» puoi vedere solo le righe con {{rule}}, e questa risposta riguarda solo quelle.",
+  "dataAnswer.says.sameWeight": "Ognuno di questi valori conta allo stesso modo in questa media, anche se ognuno è a sua volta una quota o una media. Per questo il numero dell’insieme può essere diverso.",
   "dataAnswer.says.splitByQuarters": "Le righe sono divise per trimestri solari. L’esercizio inizia nel mese di {{month}}, quindi questi non sono i suoi trimestri.",
   "dataAnswer.says.splitByYears": "Le righe sono divise per anni solari. L’esercizio inizia nel mese di {{month}}, quindi questi non sono esercizi.",
   "dataAnswer.says.taxUnsaidWith": "«{{known}}» comprende le imposte, e nessuno ha detto se le comprende anche «{{other}}». Ciò che si calcola da entrambi può quindi essere sbagliato dell'importo delle imposte.",
