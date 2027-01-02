@@ -5,7 +5,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { asksNothing } from '../Newer'
 import { NOTHING_SAID, saidBody } from '../use-project-map'
-import { companyMapProblem, copyOfWords, isOld, kindsInWords, kindsOf, messageWords, newerWords, pageInMap, takeWords, testWords, totalOf, versionInText } from '../words'
+import { companyMapProblem, copyOfWords, inPartWords, isOld, kindsInWords, kindsOf, messageWords, newerWords, pageInMap, takeWords, testWords, totalOf, versionInText } from '../words'
 
 setupI18n()
 const t = i18n.t
@@ -79,9 +79,17 @@ describe('what one press takes', () => {
       'somebody who works on the project and may not ask the source': { readers: { closed: [{ key: 'erp' }] } as never },
       'a source that the project does not connect': { sources: [{ key: 'erp', is: 'new' }] as never },
       'a document that somebody of the project may not open': { withoutPaper: 1 },
+      'a thing that they see only a part of': { entries: [entry, { ...entry, kind: 'thing', id: 'customer', title: 'Customer', becomes: 'new', chosen: false, inPart: true }] as never },
       'nothing at all': { entries: [{ ...entry, becomes: 'same' }] as never },
     }
     for (const [what, more] of Object.entries(others)) expect([what, asksNothing({ ...effect, ...more })]).toEqual([what, false])
+  })
+  test('of a thing that they see only a part of they read so, with its name, unless nothing of it comes in', () => {
+    const thing = { ...entry, kind: 'thing', id: 'customer', title: 'Customer', becomes: 'new', inPart: true } as const
+    expect(inPartWords(t, [entry])).toBeNull()
+    expect(inPartWords(t, [{ ...thing, becomes: 'same' }, { ...thing, becomes: 'kept' }])).toBeNull()
+    expect(inPartWords(t, [entry, thing])).toStartWith('You see only a part of Customer in the company map')
+    expect(inPartWords(t, ['A', 'B', 'C', 'D', 'E'].map((title) => ({ ...thing, title })))).toStartWith('You see only a part of A, B, C, and 2 more in')
   })
   test('nothing that nobody said is sent', () => {
     expect(saidBody(NOTHING_SAID)).toEqual({})

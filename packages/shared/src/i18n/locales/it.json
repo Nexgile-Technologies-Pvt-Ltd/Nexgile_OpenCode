@@ -19177,6 +19177,7 @@
   "studio.companyMap.givenAbout.same": "La mappa aziendale dice già la stessa cosa.",
   "studio.companyMap.givenAbout.source": "La sua fonte non è nella mappa aziendale, oppure non puoi chiederla lì.",
   "studio.companyMap.givenAbout.taken": "La mappa aziendale usa questo nome per altro. Prima dai un altro nome alla voce qui.",
+  "studio.companyMap.inPart": "Vedi solo una parte di {{names}} nella mappa aziendale, perché non puoi interrogare tutte le fonti. Il progetto riceve solo questa parte, quindi i suoi agenti possono dare numeri diversi dalla mappa aziendale. Chi può interrogare tutte le fonti può prenderla al posto tuo.",
   "studio.companyMap.message.more_many": "{{number}} in più",
   "studio.companyMap.message.more_one": "{{number}} in più",
   "studio.companyMap.message.more_other": "{{number}} in più",

@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { EVERYTHING } from '../../../company-map/access.ts'
 import { textsFrom } from '../../../company-map/store.ts'
+import type { StudioTakeEffect } from '@nexgile/platform-client'
 import { from, WORDS } from '../../../company-map/__tests__/company-world.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import { copiesWorld, fill, key, SMALL, type CopiesWorld } from './copies-world.ts'
@@ -184,6 +185,44 @@ describe('taking from the company map', () => {
     expect((await t.entries(id, '', t.other)).entries.map(({ kind, id: entry }) => `${kind}/${entry}`)).toEqual(['object/customer'])
     expect((await t.entries(id, '?source=erp', t.other)).entries).toEqual([])
     expect(await t.version(id)).toBe(1)
+  })
+
+  test('of a thing that somebody sees in part they hear it before they take it, and whoever loses a source in between takes no part of it unseen', async () => {
+    const today = { valid: { from: '2026-01-01', until: null } }
+    await m.addApproved('thing/debtor', { title: 'Debtor', in: { erp: { object: 'invoice', key: 'customer' }, crm: { object: 'customer', key: 'number' } }, source: [from('crm'), from('erp')], ...today }, m.owner)
+    await m.addApproved('word/debtor', { title: 'Debtor', stands_for: { thing: 'debtor' }, source: from('crm'), ...today })
+    const id = await t.project()
+    const partOf = ({ entries }: { entries: ReadonlyArray<{ kind: string; id: string; inPart?: true | undefined }> }) => entries.map((one) => `${one.kind}/${one.id}${one.inPart ? ' in part' : ''}`).sort()
+    expect(partOf(await t.effect(id, ['thing/debtor']))).toEqual(['object/customer', 'object/invoice', 'thing/debtor'])
+    const seen = await t.effect(id, ['thing/debtor'], {}, t.other)
+    expect(partOf(seen)).toEqual(['object/customer', 'thing/debtor in part'])
+    // also when another entry brings it along, and never with a name of what is not for them
+    expect(partOf(await t.effect(id, ['word/debtor'], {}, t.other))).toEqual(['object/customer', 'thing/debtor in part', 'word/debtor'])
+    expect(JSON.stringify(seen)).not.toMatch(/erp|invoice/i)
+    const entries = (effect: StudioTakeEffect) => effect.entries.map(({ kind, id: entry, at, inPart }) => ({ kind, id: entry, at, ...(inPart && { inPart }) }))
+    const take = (body: object) => t.call(t.other, 'POST', `/projects/${id}/company-map/take`, { base: seen.projectVersion, ...body })
+    await t.refused(take({ entries: entries(seen).map(({ inPart: _, ...one }) => one) }), 409, { reason: 'newer_map' })
+    try {
+      await m.openFor('erp', [m.editor, m.owner, t.other])
+      const whole = await t.effect(id, ['thing/debtor'], {}, t.other)
+      await t.refused(take({ entries: entries(seen) }), 409, { reason: 'newer_map' })
+      await m.openFor('erp', [m.editor, m.owner])
+      const closed = await take({ entries: entries(whole) })
+      expect(closed.status).toBe(409)
+      expect(closed.text).not.toMatch(/erp|invoice/i)
+    } finally {
+      await m.openFor('erp', [m.editor, m.owner])
+    }
+    expect(await t.version(id)).toBe(seen.projectVersion)
+    expect(await t.take(id, ['thing/debtor'], {}, t.other)).toMatchObject({ saved: true })
+    expect(Object.keys((await t.file(id, 'thing/debtor')).in)).toEqual(['crm'])
+    expect(await t.states(id, t.other)).toEqual(['object/customer same', 'thing/debtor part'])
+    // whoever may ask both sources gets all of it, once the part is out of the project
+    expect(await t.states(id)).toEqual(['object/customer same', 'thing/debtor same changed'])
+    await t.save(id, [], ['ontology/things/debtor.yaml'])
+    expect(partOf(await t.effect(id, ['thing/debtor']))).toEqual(['object/invoice', 'thing/debtor'])
+    expect(await t.take(id, ['thing/debtor'])).toMatchObject({ saved: true })
+    expect(Object.keys((await t.file(id, 'thing/debtor')).in).sort()).toEqual(['crm', 'erp'])
   })
 
   test('a viewer looks and takes nothing, a stranger finds no project, and a wrong body is refused', async () => {

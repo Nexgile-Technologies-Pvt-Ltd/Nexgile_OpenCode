@@ -17559,6 +17559,7 @@
   "studio.companyMap.givenAbout.same": "会社マップにすでに同じ内容があります。",
   "studio.companyMap.givenAbout.source": "そのソースは会社マップにないか、そこでは問い合わせできません。",
   "studio.companyMap.givenAbout.taken": "会社マップはこの名前を別のものに使っています。先にここで項目に別の名前を付けてください。",
+  "studio.companyMap.inPart": "すべてのソースを問い合わせる権利がないため、会社マップでは {{names}} の一部しか見えません。プロジェクトにはこの部分だけが入るので、エージェントは会社マップと異なる数値を答えることがあります。すべてのソースを問い合わせられる人が代わりに取り出せます。",
   "studio.companyMap.message.more_other": "他 {{number}} 件",
   "studio.companyMap.message.newer": "会社マップのバージョン {{version}}: {{names}}",
   "studio.companyMap.message.taken": "会社マップより: {{names}}",

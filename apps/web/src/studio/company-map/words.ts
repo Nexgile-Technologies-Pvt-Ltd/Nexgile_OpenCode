@@ -41,9 +41,18 @@ export function testWords(t: TFunction, { count, otherCount, unsureCount }: Stud
   ].join(' ')
 }
 
+const someOf = (t: TFunction, titles: readonly string[]): string =>
+  formatList([...titles.slice(0, 3).map((title) => written(title)), ...(titles.length > 3 ? [t('studio.companyMap.message.more', counted(titles.length - 3))] : [])])
+
+/** What is said before somebody takes a thing that they see only a part of. Null: they see all of what comes in. */
+export function inPartWords(t: TFunction, entries: ReadonlyArray<Pick<StudioTakeEffect['entries'][number], 'title' | 'becomes' | 'inPart'>>): string | null {
+  const titles = entries.flatMap(({ title, becomes, inPart }) => (inPart && becomes !== 'same' && becomes !== 'kept' ? [title] : []))
+  return titles.length === 0 ? null : t('studio.companyMap.inPart', { names: someOf(t, titles) })
+}
+
 /** What the new version of the project is called: after what somebody took. */
 export function messageWords(t: TFunction, map: CompanyMapVersionMark | null, titles: readonly string[], isNewer: boolean): string {
-  const names = formatList([...titles.slice(0, 3).map((title) => written(title)), ...(titles.length > 3 ? [t('studio.companyMap.message.more', counted(titles.length - 3))] : [])])
+  const names = someOf(t, titles)
   return isNewer && map?.number != null ? t('studio.companyMap.message.newer', { version: formatNumber(map.number), names }) : t('studio.companyMap.message.taken', { names })
 }
 

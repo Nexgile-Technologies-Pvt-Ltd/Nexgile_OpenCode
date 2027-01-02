@@ -21475,6 +21475,7 @@
   "studio.companyMap.givenAbout.same": "La carte de l’entreprise dit déjà la même chose.",
   "studio.companyMap.givenAbout.source": "Sa source n’est pas dans la carte de l’entreprise, ou vous ne pouvez pas l’y interroger.",
   "studio.companyMap.givenAbout.taken": "La carte de l’entreprise utilise ce nom pour autre chose. Donnez d’abord un autre nom à l’entrée ici.",
+  "studio.companyMap.inPart": "Vous ne voyez qu’une partie de {{names}} dans la carte de l’entreprise, car vous ne pouvez pas interroger toutes les sources. Le projet ne reçoit que cette partie : ses agents peuvent donc donner d’autres chiffres que la carte de l’entreprise. Une personne qui peut interroger toutes les sources peut le faire à votre place.",
   "studio.companyMap.message.more_many": "{{number}} de plus",
   "studio.companyMap.message.more_one": "{{number}} de plus",
   "studio.companyMap.message.more_other": "{{number}} de plus",

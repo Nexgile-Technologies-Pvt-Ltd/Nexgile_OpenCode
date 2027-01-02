@@ -20651,6 +20651,7 @@
   "studio.companyMap.givenAbout.same": "Die Unternehmenskarte sagt das schon.",
   "studio.companyMap.givenAbout.source": "Seine Quelle ist nicht in der Unternehmenskarte, oder du darfst sie dort nicht abfragen.",
   "studio.companyMap.givenAbout.taken": "Die Unternehmenskarte nutzt diesen Namen für etwas anderes. Gib dem Eintrag hier zuerst einen anderen Namen.",
+  "studio.companyMap.inPart": "Du siehst nur einen Teil von {{names}} in der Unternehmenskarte, weil du nicht alle Quellen abfragen darfst. Das Projekt bekommt nur diesen Teil, deshalb können seine Agenten andere Zahlen nennen als die Unternehmenskarte. Wer alle Quellen abfragen darf, kann es an deiner Stelle übernehmen.",
   "studio.companyMap.message.more_one": "{{number}} weitere",
   "studio.companyMap.message.more_other": "{{number}} weitere",
   "studio.companyMap.message.newer": "Version {{version}} der Unternehmenskarte: {{names}}",

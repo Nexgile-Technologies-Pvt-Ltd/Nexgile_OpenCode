@@ -17560,6 +17560,7 @@
   "studio.companyMap.givenAbout.same": "公司地图中已有相同内容。",
   "studio.companyMap.givenAbout.source": "它的来源不在公司地图中，或者你无权在那里查询。",
   "studio.companyMap.givenAbout.taken": "公司地图已将此名称用于其他内容。请先在这里给该条目换个名称。",
+  "studio.companyMap.inPart": "你无权查询全部来源，因此在公司地图中只能看到 {{names}} 的一部分。项目只会得到这一部分，所以其智能体给出的数字可能与公司地图不同。有权查询全部来源的人可以代你取用。",
   "studio.companyMap.message.more_other": "另有 {{number}} 个",
   "studio.companyMap.message.newer": "公司地图版本 {{version}}：{{names}}",
   "studio.companyMap.message.taken": "来自公司地图：{{names}}",

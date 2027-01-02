@@ -19177,6 +19177,7 @@
   "studio.companyMap.givenAbout.same": "O mapa da empresa já diz o mesmo.",
   "studio.companyMap.givenAbout.source": "A fonte não está no mapa da empresa, ou você não pode consultá-la lá.",
   "studio.companyMap.givenAbout.taken": "O mapa da empresa usa este nome para outra coisa. Dê outro nome à entrada aqui primeiro.",
+  "studio.companyMap.inPart": "Você vê só uma parte de {{names}} no mapa da empresa, porque não pode consultar todas as fontes. O projeto recebe só esta parte, por isso os agentes dele podem dar números diferentes dos do mapa da empresa. Quem pode consultar todas as fontes pode levá-la no seu lugar.",
   "studio.companyMap.message.more_many": "Mais {{number}}",
   "studio.companyMap.message.more_one": "Mais {{number}}",
   "studio.companyMap.message.more_other": "Mais {{number}}",

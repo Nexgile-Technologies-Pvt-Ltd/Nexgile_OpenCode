@@ -56934,6 +56934,7 @@
   "studio.companyMap.givenAbout.same": "The company map says the same already.",
   "studio.companyMap.givenAbout.source": "Its source is not in the company map, or you may not ask it there.",
   "studio.companyMap.givenAbout.taken": "The company map uses this name for something else. Give the entry another name here first.",
+  "studio.companyMap.inPart": "You see only a part of {{names}} in the company map, because you may not ask all of the sources. The project gets only this part, so its agents can give other numbers than the company map. Somebody who may ask all of the sources can take it instead of you.",
   "studio.companyMap.line.changed": "Changed: {{names}}.",
   "studio.companyMap.line.empty": "Nothing counts in the company map yet.",
   "studio.companyMap.line.gone_one": "{{names}} does not count in the company map any more. It stays here as it is.",
