@@ -7,11 +7,12 @@
  */
 import { startOf } from '../cut/index.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
-import { type AcrossNumber, type AskedNumber, checkAcross, type ChosenRows, columnsIn, DAY_SPLITS, daysOfPart, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, Reach, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
+import { type AcrossNumber, type AskedNumber, checkAcross, type ChosenRows, columnsIn, DAY_SPLITS, daysOfPart, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, Reach, rightsOf, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
 import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, objectsOnWay, type OverThings, queryName } from './askable.ts'
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
 import { TODAY, unitIn } from './days.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, OWN_DAY, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
+import type { PackageNumber } from '../schema/numbers.ts'
 import { type Choice, choiceIn, Choices } from './choice.ts'
 import type { AskedExpr, AskedJoin, AskedQuery } from './parse.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
@@ -25,7 +26,8 @@ const MOST_SUMS = 24
 const MOST_PROBLEMS = 5
 const AT = { from: 0, to: 0 } as const
 
-type Mentioned = Pick<AskableNumber, 'id' | 'name' | 'title' | 'unit'> & { table: string | null }
+/** `ofField`: no number of the map, but the largest or the smallest value of a field, which stands beside one. */
+type Mentioned = Pick<AskableNumber, 'id' | 'name' | 'title' | 'unit'> & { table: string | null; ofField?: true }
 interface Entry {
   key: string
   number: AcrossNumber
@@ -89,6 +91,8 @@ class Numbers {
   private readonly choices: Choices
   /** Each EXISTS once, also when it stands behind two numbers, or is looked at again for ORDER BY. */
   private readonly chosen = new Map<string, Chosen>()
+  /** The largest and smallest values of fields that stand beside the numbers, each under its name in `numbers`. */
+  private readonly ofFields = new Set<string>()
   /** Names behind AS that are looked up right now. */
   private readonly lookedUp = new Set<AskedExpr>()
 
@@ -169,6 +173,7 @@ class Numbers {
     const named = (name: string): Mentioned | null => this.scope.acrossNamed(name) ?? this.scope.numberNamed(name)
     const called = calledIn(expr)
     if (called !== null) return named(called)
+    if (expr.kind === 'call') return this.ofField(expr)
     if (expr.kind !== 'name') return null
     const number = named(expr.name)
     if (number === null) return null
@@ -181,6 +186,31 @@ class Numbers {
   private mentioned(expr: AskedExpr): Array<{ one: Mentioned; spot: Spot }> {
     const one = this.numberOf(expr)
     return one ? [{ one, spot: expr }] : insideOf(expr).flatMap((inside) => this.mentioned(inside))
+  }
+  /**
+   * "Who owes more than their limit?": `HAVING overdue > max(credit_limit)`. The largest and the smallest value of a field are numbers like the others, only that nobody has written them down: each is
+   * found in its own source, and comes to the lines on the same ways. No sum and no count: with another table in the query nobody could say how often a row counts in them.
+   */
+  private ofField(expr: Extract<AskedExpr, { kind: 'call' }>): Mentioned | null {
+    const [of, ...more] = expr.args
+    if ((expr.name !== 'max' && expr.name !== 'min') || of?.kind !== 'name' || more.length > 0 || this.numberOf(of) !== null) return null
+    const column = this.scope.column(of.table, of.name, of)
+    const { table } = column.used
+    if (typeOf(column.field, column.used, this.scope)?.is !== 'number') return null
+    if (!rightsOf(column.field).some((right) => right !== 'join')) this.scope.may(column, 'show', of)
+    if (column.field.currency_field !== undefined) return this.fail('wrong_currency', `"${column.name}" holds amounts in several currencies, and the largest number among them need not be the largest amount. Ask for ${expr.name}(${of.name}) in a query of its own, for one currency.`, expr)
+    const id = `${expr.name}(${table.name}.${column.name})`
+    if (!this.numbers.has(id)) {
+      // in the rows of the one source that has the field: also those that no other source knows, as in the numbers beside it
+      const { object, field } = this.fieldAt(column)
+      const made = { title: id, object, formula: `${expr.name}(${field})` }
+      const { number, problems } = checkAcross(id, { ...this.over.map, numbers: { ...this.over.map.numbers, [id]: made as unknown as PackageNumber } }, this.over.reach)
+      if (number === null) return this.fail('not_allowed', problems[0]?.message ?? `"${id}" cannot stand beside a number of the company.`, expr)
+      if (objectsOfNumber(number).some((object) => this.isClosed(object))) return this.fail('no_rows', `The person who asks may see no row of "${table.title}". Say so, and do not look for another way.`, expr)
+      this.numbers.set(id, number)
+      this.ofFields.add(id)
+    }
+    return { id, name: id, title: id, unit: null, table: table.id, ofField: true }
   }
   /** What it is made of, or why whoever asks gets none. */
   private made({ id, title }: Mentioned, spot: Spot): AcrossNumber {
@@ -225,7 +255,7 @@ class Numbers {
     const question: CheckedQuestion = {
       tables: this.named(), where: both([...(where.only ? [where.only] : []), ...(where.spans ? [inSpans(where.spans)] : [])]), keys, isGrouped: true, columns: columns.filter((one) => one !== null), having, order: sorted, ...(this.chosen.size > 0 && { chosen: [...this.chosen.values()].map(({ asked }) => asked) }),
       limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
-      used: { numbers: [...this.numbers.keys()], links: [...new Set([...this.links, ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly }, notes: [...this.notes], across,
+      used: { numbers: [...this.numbers.keys()].filter((id) => !this.ofFields.has(id)), links: [...new Set([...this.links, ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly }, notes: [...this.notes], across,
     }
     return { ok: true, question }
   }
@@ -312,7 +342,10 @@ class Numbers {
     return false
   }
   private needsDays(spot: Spot, numbers: readonly AcrossNumber[]): void {
-    for (const number of numbers) if (number.noDays !== null) this.fail('not_allowed', `${number.noDays} ${this.withoutDays(number)}`, spot)
+    for (const number of numbers) {
+      if (this.ofFields.has(number.id)) this.fail('not_allowed', `"${number.id}" has no day, so there are no months of it, and no time chooses its rows. Write the time behind the numbers that have one, as in orders FILTER (WHERE during('2026')), and leave it out of a list of months.`, spot)
+      else if (number.noDays !== null) this.fail('not_allowed', `${number.noDays} ${this.withoutDays(number)}`, spot)
+    }
   }
   /** What can be asked in place of the months of a number without a day: its rows by a day of their table that the query names, also beside other numbers. */
   private withoutDays({ id, parts }: AcrossNumber): string {
@@ -476,8 +509,9 @@ class Numbers {
           this.lookedUp.add(item)
           try { return this.outside(item) } finally { this.lookedUp.delete(item) }
         }
-        this.scope.column(expr.table, expr.name, expr)
-        return this.fail('wrong_type', `"${expr.name}" has another value in each row. Beside a number of the company stands another one, or a number that you write.${this.byHand(expr.name)}`, expr)
+        const column = this.scope.column(expr.table, expr.name, expr)
+        const isHeld = typeOf(column.field, column.used, this.scope)?.is === 'number'
+        return this.fail('wrong_type', `"${expr.name}" has another value in each row. Beside a number of the company stands another one, or a number that you write${isHeld ? `, or the largest or smallest value of a field. Write max(${expr.name}): where a line stands for one of them, this is its own value` : ''}.`, expr)
       }
       case 'call': {
         const { name, args } = expr
@@ -487,18 +521,10 @@ class Numbers {
         if (name === 'nullif' && args.length === 2 && isZero(args[1]!)) return this.outside(args[0]!)
         if (['coalesce', 'ifnull', 'nvl', 'zeroifnull'].includes(name)) return this.fail('not_allowed', 'What cannot be worked out stays empty, and is not 0. Take this function out.', expr)
         const [first] = this.numbers.keys()
-        // "open_invoices > max(credit_limit)": asked in a query of its own it would be held against nothing
-        const held = (name === 'max' || name === 'min') && args[0]?.kind === 'name' ? this.byHand(args[0].name) : ''
-        return this.fail('not_allowed', `"${name}" goes through the rows of a table, and "${this.titleOf(first ?? '')}" has brought its own rows and is worked out already. Only numbers of the company stand in one query with it, and round and + - * / between them. ${held !== '' ? held.trimStart() : `${name === 'count' ? countedBy(this.scope) : ''}Ask for another sum in a query of its own.`}`, expr)
+        return this.fail('not_allowed', `"${name}" goes through the rows of a table, and "${this.titleOf(first ?? '')}" has brought its own rows and is worked out already. Only numbers of the company stand in one query with it, round and + - * / between them, and max(…) or min(…) of a field that holds a number. ${name === 'count' ? countedBy(this.scope) : ''}Ask for another sum in a query of its own.`, expr)
       }
       default: return this.fail('wrong_type', 'A number of the company has to stand here.', expr)
     }
-  }
-  /** How a number is held against a column: the same rows, added up in the question itself. */
-  private byHand(column: string): string {
-    const [id] = this.numbers.keys()
-    const number = [...this.over.numbers, ...this.scope.askable.numbers].find((one) => one.id === id)
-    return number ? ` To hold it against ${column}, add up its rows yourself: ${number.name} is ${number.written.formula}${number.written.where === null ? '' : ` of the rows with ${number.written.where}`}. Then sum(…) and max(${column}) can stand in one query, with GROUP BY.` : ''
   }
   private ofNumber(one: Mentioned, expr: AskedExpr): Outside {
     const number = this.made(one, expr)
@@ -508,7 +534,7 @@ class Numbers {
     if (at < 0) at = this.entries.push({ key, number, ...only }) - 1
     return {
       expr: { kind: 'reference', reference: { root: 'row', path: ['number', one.id, String(at)] }, from: expr.from, to: expr.to },
-      money: number.currency === null ? null : { currency: number.currency, holder: null }, isWhole: isWhole(number), isDay: false, unit: number.unit, title: one.title, number: { id: one.id }, digits: null,
+      money: number.currency === null ? null : { currency: number.currency, holder: null }, isWhole: isWhole(number), isDay: false, unit: number.unit, title: one.ofField ? null : one.title, number: one.ofField ? null : { id: one.id }, digits: null,
     }
   }
   /** Turnover by region adds up to the turnover. A share, and everything else that is worked out of several sums, does not. */
@@ -579,7 +605,7 @@ class Numbers {
       const wanted: AskedNumber['wanted'] = {
         splits: splits.map(({ of, spot }) => {
           const { title, by, ...at } = of as Exclude<Key['of'], 'own day'>
-          const why = whyNotSplit(known.map, number, at, known.reach)
+          const why = whyNotSplit(known.map, number, at, known.reach, this.scope.isCounted)
           if (why !== null) this.fail('counted_twice', `${why} Ask for it without "${title}", or split it by something else.`, spot)
           return { ...at, name: `${at.object}.${at.field}`, title, ...(by !== undefined && { by }), ways: new Map(number.parts.map((part) => [part.name, this.way(part, at, title, spot, known)])) }
         }),

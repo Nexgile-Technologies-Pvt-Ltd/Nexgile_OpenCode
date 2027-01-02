@@ -231,6 +231,9 @@ FROM customer GROUP BY region
 - **`FROM` and `JOIN` only name the tables by whose columns it is split or chosen.** Each number brings its own rows, so nothing counts twice, whatever is named there. Without a split the query needs no table at all.
 - **Days are written without a column**, because each sum has a day of its own: `date_trunc('month')` and `during('last quarter')`. `ordered_on` in their place is refused when one of the sums counts by another day.
 - **A line without a name** holds what belongs to none of the others, such as the orders of a customer whom the CRM does not know. It stays in the answer, so the lines add up to the whole.
+- **The largest or the smallest value of a field can stand beside it:** `SELECT name, overdue FROM customer GROUP BY name HAVING overdue > max(credit_limit)` finds who owes more than their limit. A line stands for one
+  customer there, so the largest limit is their own. Where a line stands for many, as in `GROUP BY region`, it is the largest of all of them. The field holds a number, and not amounts in several currencies. It needs the same rights as
+  in a question of its own, has no day, and is no number of the company: nothing in the answer calls it one.
 - **What is refused, with the reason:** a sum of one's own beside it (`sum(x)` goes through the rows of one table), `SELECT DISTINCT`, groups by `CASE`, a split that would count something twice, and a question with more than 24 sums in all its numbers.
 - **`EXISTS` chooses which rows count:** "turnover of the customers with an open complaint". Each of the sums needs a way to the customer.
 - **Whoever a number counts, as a condition.** "Active customers with an open complaint" are counted with the condition of the number, because a number cannot stand in `WHERE`. The model reads this condition in the line of the number, and the
