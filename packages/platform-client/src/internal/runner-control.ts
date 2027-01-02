@@ -4,8 +4,10 @@
  * them in PLT-15's shapes before PLT-15's routes exist; PLT-15 serves them from these schemas, and RUN-01's
  * fake platform (`apps/cloud-runner/src/__tests__/helpers/fake-platform.ts`) answers with them.
  *
- * Request bodies are strict (a runner never sends a field the platform does not know). Answers accept
- * extra fields, so the platform can add one without breaking runners already running.
+ * Request bodies are strict (a runner never sends a field the platform does not know), except the heartbeat:
+ * during a deploy, and after one is taken back, a runner speaks with a platform that is older than itself, and one
+ * whose heartbeats are refused counts as lost. Answers accept extra fields, so the platform can add one without
+ * breaking runners already running.
  *
  * Browser-safe: zod only, no Node imports.
  */
@@ -171,11 +173,11 @@ export const WorkspaceSecretsResponse = z.object({
 })
 export type WorkspaceSecretsResponse = z.infer<typeof WorkspaceSecretsResponse>
 
-/** What a runner reports every `heartbeatSeconds` (PLT-15 step 2; RUN-08 fills the busy and idle fields). */
 /** People for whom something is done in a workspace, and how many of them a runner asks about. */
 export const RUNNER_DONE_FOR_MAX = 100
 export const RunnerDoneFor = z.array(z.uuid()).max(RUNNER_DONE_FOR_MAX)
-export const RunnerHeartbeat = z.strictObject({
+/** What a runner reports every `heartbeatSeconds` (PLT-15 step 2; RUN-08 fills the busy and idle fields). What this release does not know of it is left out. */
+export const RunnerHeartbeat = z.object({
   state: z.enum(['ready', 'busy', 'draining', 'stopping']),
   busy: z.boolean(),
   busyReasons: z.array(z.string().max(40)).max(20),
@@ -185,8 +187,8 @@ export const RunnerHeartbeat = z.strictObject({
   lastActivityAt: iso.nullable(),
   uptimeSeconds: z.number().int().min(0),
   nextWakeAt: iso.nullable(),
-  watchedPullRequests: z.array(z.strictObject({ repo: z.string().max(200), number: z.number().int() })).max(500),
-  githubTriggers: z.array(z.strictObject({ repo: z.string().max(200), event: z.string().max(60) })).max(500),
+  watchedPullRequests: z.array(z.object({ repo: z.string().max(200), number: z.number().int() })).max(500),
+  githubTriggers: z.array(z.object({ repo: z.string().max(200), event: z.string().max(60) })).max(500),
   diskFull: z.boolean(),
   /** The key id the runner's credential file is encrypted with (RUN-04); PLT-09 retires a key once no runner reports it. */
   credentialKeyId: z.string().max(64).nullable(),

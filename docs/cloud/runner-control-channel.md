@@ -47,8 +47,7 @@ sequenceDiagram
   session token of the instance may refresh (a runner that lost a refresh answer refreshes again with the old token
   within its 60 s); a second refresh never extends the old token.
 - **Binding.** Every token belongs to one runner instance, and through it to one workspace and organisation. The
-  request never names them: a query string, header or body field that does is ignored or refused by the strict
-  schemas. PLT-07's stop, delete and crash handling revoke every token of the instance (`stopInstance`), so a token
+  request never names them: a query string, header or body field that does is ignored or refused. PLT-07's stop, delete and crash handling revoke every token of the instance (`stopInstance`), so a token
   of instance I1 answers 401 `instance_stopped` once the workspace runs as I2.
 - **Storage.** Only SHA-256 hashes are stored (`runner_credentials.token_hash`). A token arrives before its
   organisation is known, so its hash is looked up with the system task `runner.auth`
@@ -88,9 +87,12 @@ anonymous actor) and counts `runner_register_total{outcome=<reason>}`. RUN-01's 
 ## Routes
 
 All runner routes are `auth: 'runner'`, `scope: 'none'`, on the internal listener only, with `POST` bodies strict and
-at most 1 MiB (`RUNNER_MAX_BODY_BYTES`). Limits are counted per runner instance. Answers that carry a token, a key or
-a secret are `Cache-Control: no-store`, and none of them is cached by platform-api (beyond PLT-05's in-memory cache of
-installation tokens).
+at most 1 MiB (`RUNNER_MAX_BODY_BYTES`). Only the heartbeat takes a field that this release does not know, and leaves
+it out: while one release follows another, and after one was taken back, a runner speaks with a platform that is older
+than itself, and a runner whose heartbeats are refused counts as lost. Where the release before refuses a field, the
+runner sends the same beat again without it. Limits are counted per runner instance. Answers that carry a token, a key
+or a secret are `Cache-Control: no-store`, and none of them is cached by platform-api (beyond PLT-05's in-memory cache
+of installation tokens).
 
 | Route | Credential | Limit | Audit |
 |---|---|---|---|

@@ -146,9 +146,17 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
 
   async function send(): Promise<RunnerHeartbeatResponse | null> {
     let answer: RunnerHeartbeatResponse
-    const sent = body()
+    let sent = body()
+    const tell = () => opts.api.call({ method: 'POST', route: 'heartbeat', token: opts.token(), body: sent, schema: RunnerHeartbeatResponse })
     try {
-      answer = await opts.api.call({ method: 'POST', route: 'heartbeat', token: opts.token(), body: sent, schema: RunnerHeartbeatResponse })
+      answer = await tell().catch(error => {
+        // A platform from before this field refuses the whole beat: one that runs beside a newer one during a deploy, or that is back in its place. Without
+        // a beat it would take the workspace for lost
+        if (!sent.doneFor || !(error instanceof PlatformApiError) || error.status !== 400) throw error
+        const { doneFor: _, ...rest } = sent
+        sent = rest
+        return tell()
+      })
     } catch (error) {
       if (error instanceof PlatformApiError && error.status === 429) {
         // it is there, and had enough for now: the next beat of the clock
