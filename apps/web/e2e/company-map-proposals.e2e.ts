@@ -200,7 +200,7 @@ test('two people at the same one, an answer that fails, and two presses', async 
   await test.step('no answer: the line says so, nothing is decided, and the next press goes through once', async () => {
     await page.route('**/company-map/entries/number/tickets', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'made up' } } }) : route.continue()))
     await line(page, 'number/tickets').locator('[data-line-approve]').click()
-    await expect(page.locator('[data-sonner-toast]')).toBeVisible()
+    await expect(page.locator('[data-sonner-toast][data-type="error"]')).toBeVisible()
     expect(await stateOf(page, org, 'number/tickets')).toBe('draft')
     await page.unroute('**/company-map/entries/number/tickets')
   })
