@@ -943,7 +943,7 @@ export function createSalesforce(around: Around): AppService {
         },
       },
       add_field: {
-        takes: '{ "kind": "Case", "name": "Floor__c", "label"?: "Floor", "type"?: "string" | "currency" | "double" | "int" | "date" | "datetime" | "boolean" | "reference", "to"?: "Account" }: an administrator adds a field, for a text when nothing else is said',
+        takes: '{ "kind": "Case", "name": "Floor__c", "label"?: "Floor", "type"?: "string" | "currency" | "double" | "int" | "date" | "datetime" | "boolean" | "reference", "digits"?: 9, "to"?: "Account" }: an administrator adds a field, for a text when nothing else is said. digits: so many behind the point, where it is not two',
         run: addField,
       },
       lock: {
