@@ -417,6 +417,8 @@ describe('ConsoleGuard', () => {
     const guard = new ConsoleGuard().attach(p)
     const status = (code: number, words: string) => `Failed to load resource: the server responded with a status of ${code} (${words})`
     p.emit('console', message('error', status(429, 'Too Many Requests'), 'http://localhost:5180/api/v1/me/notifications/stream'))
+    // with the name of the tab, as the page asks
+    p.emit('console', message('error', status(429, 'Too Many Requests'), 'http://localhost:5180/api/v1/me/notifications/stream?page=0f6c2a51-7d0e-4c53-9d53-0f4f2b0d9a11'))
     expect(guard.problems()).toEqual([])
     p.emit('console', message('error', status(503, 'Service Unavailable'), 'http://localhost:5180/api/v1/me/notifications/stream'))
     p.emit('console', message('error', status(429, 'Too Many Requests'), 'http://localhost:5180/api/v1/me/notifications'))

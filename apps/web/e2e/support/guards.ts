@@ -177,7 +177,7 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     // the same owner. The page says nothing of it and asks again a minute later (`RATE_LIMITED_RETRY_MS`, which has
     // unit tests of its own). Only this answer of this one address.
     pattern: /^Failed to load resource: the server responded with a status of 429 \(Too Many Requests\)$/,
-    where: /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/me\/notifications\/stream$/,
+    where: /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/me\/notifications\/stream(?:\?|$)/,
     reason: 'a sixth browser of a test person at the same moment gets no stream of notifications',
   },
   {

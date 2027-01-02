@@ -217,7 +217,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
   page.on('console', (one) => { if (one.type() === 'error') errors.push(one.text().slice(0, 600)) })
   page.on('pageerror', (one) => errors.push(String(one.stack ?? one).slice(0, 600)))
   // The windows side by side, and the tests of another worker, are one person: a sixth stream of theirs waits (guards.ts)
-  const waits = (one: { status(): number; url(): string }) => one.status() === 429 && one.url().endsWith('/me/notifications/stream')
+  const waits = (one: { status(): number; url(): string }) => one.status() === 429 && new URL(one.url()).pathname.endsWith('/me/notifications/stream')
   page.on('response', (one) => { if (one.status() >= 400 && !waits(one)) refused.push(`${one.status()} ${one.request().method()} ${new URL(one.url()).pathname}`) })
   const moved = isCalm ? await watchMotion(page) : async () => []
   const isSafari = context.browser()?.browserType().name() === 'webkit'

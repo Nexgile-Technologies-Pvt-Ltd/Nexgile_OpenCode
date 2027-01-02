@@ -98,7 +98,7 @@ test('a page that nobody touches goes on counting the minutes', async ({ browser
     await page.clock.install()
     await page.route(/\/api\/v1\//, async (route) => {
       // the time of the real server would put the clock of the page back: no answer says it, and the stream of the notifications stays away
-      if (route.request().url().endsWith('/notifications/stream')) return route.abort()
+      if (new URL(route.request().url()).pathname.endsWith('/notifications/stream')) return route.abort()
       if (route.request().headers().accept === 'text/event-stream') return route.continue()
       const answer = await route.fetch().catch(() => null)
       if (!answer) return route.abort().catch(() => {})
