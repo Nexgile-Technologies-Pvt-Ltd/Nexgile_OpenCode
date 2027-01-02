@@ -10,7 +10,7 @@ export const NEWS_WAITS = 'Something else came for the case of this run. It goes
 const NEWS_READ = 'Somebody has read what came.'
 
 /** How many things came for the case of this run, or of the one that has started it. Nothing more comes until the transaction ends. Null: there is no such run. */
-export async function newsOfRun(tx: AreaTx, runId: string): Promise<{ caseId: string; runId: string; came: number; read: number } | null> {
+export async function newsOfRun(tx: AreaTx, runId: string): Promise<{ caseId: string; runId: string; came: number; read: number; toRead: number } | null> {
   const before = await cameAgainOf(tx, runId)
   if (!before) return null
   // what comes holds this run first too
@@ -18,7 +18,7 @@ export async function newsOfRun(tx: AreaTx, runId: string): Promise<{ caseId: st
   return cameAgainOf(tx, runId)
 }
 
-/** `read`: they are the first who did. `known`: somebody was before them. `more`: something else came meanwhile, and `came` says how much there is now. */
+/** `read`: they are the first who did. `known`: somebody was before them. `more`: something else came meanwhile that they have to read, and `came` says how much there is now. */
 export type Looked = { kind: 'read' | 'known' } | { kind: 'more'; came: number } | { kind: 'not_found' }
 
 /** `upTo`: how many things the person had before them. */
@@ -29,13 +29,15 @@ export async function lookAtNews(tx: AreaTx, { record, clock }: { record: { appe
   if (stop) await lockStops(tx)
   const stand = await newsOfRun(tx, runId)
   if (!stand) return { kind: 'not_found' }
-  if (upTo < stand.came || stand.runId !== waits) return { kind: 'more', came: stand.came }
+  if (upTo < stand.toRead || stand.runId !== waits) return { kind: 'more', came: stand.came }
   const who = { kind: 'person', id: person } as const
   if (stop) await liftStopIn(tx, clock, stop.id, NEWS_READ, who)
-  if (!(await readCameAgain(tx, stand.caseId, stand.came))) return { kind: 'known' }
+  // after what they have read, only thanks can have come, and nobody has to read those
+  const read = Math.min(upTo, stand.came)
+  if (stand.read >= stand.toRead || !(await readCameAgain(tx, stand.caseId, read))) return { kind: 'known' }
   await record.appendIn(tx, {
     scope: { areaId: tx.area, runId: stand.runId, caseId: stand.caseId, releaseDigest: (await releaseOfRun(tx, stand.runId))! },
-    eventKey: `case.looked_at:${stand.came}`, actor: who, event: { type: 'case.looked_at', v: 1, person, upTo: stand.came },
+    eventKey: `case.looked_at:${read}`, actor: who, event: { type: 'case.looked_at', v: 1, person, upTo: read },
   })
   return { kind: 'read' }
 }

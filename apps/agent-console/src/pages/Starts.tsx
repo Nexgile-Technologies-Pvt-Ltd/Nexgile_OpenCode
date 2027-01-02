@@ -201,7 +201,7 @@ function ByWorkflow({ area, starts, known, level = 2 }: Pick<ConsolePageProps, '
 const MAY_START = ['operator', 'builder'] as const
 
 /** `form`: the page where this person starts it. */
-function OneStart({ start: { name, title, kind, openTo, limit, line, app, event, schedule }, form, seesAll, level, held }: { start: Start; form: string | null; seesAll: boolean; /** Of the heading above it. */ level: 2 | 3; held: ReactNode }) {
+function OneStart({ start: { name, title, kind, openTo, limit, line, app, event, schedule, thanks }, form, seesAll, level, held }: { start: Start; form: string | null; seesAll: boolean; /** Of the heading above it. */ level: 2 | 3; held: ReactNode }) {
   const Heading = level === 2 ? 'h3' : 'h4'
   const texts = useTexts()
   const { t, language } = texts
@@ -231,6 +231,11 @@ function OneStart({ start: { name, title, kind, openTo, limit, line, app, event,
         </div>
       )}
       {limits.length > 0 && <p className="text-label text-secondary">{t('starts.limit', { limits: limits.join(', ') })}</p>}
+      {thanks && (
+        <p data-only-thanks={thanks.letters} className="text-label text-secondary">
+          {thanks.lastAt === null ? t('starts.thanks.none') : t('starts.thanks.some', { count: thanks.letters, at: momentIn(language, Date.parse(thanks.lastAt)) })}
+        </p>
+      )}
       {line && <p className="text-label font-medium">{t('starts.waiting', { count: line.waiting, at: momentIn(language, Date.parse(line.since)) })}</p>}
       {held}
       {form && (

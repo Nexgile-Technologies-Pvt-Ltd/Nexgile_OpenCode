@@ -259,6 +259,9 @@ const databasePutTogetherOverMap = databasePutTogether.extend({
   map: z.array(z.strictObject({ entry: name, title: name, from: name.nullable() })).max(10_000),
   partners: z.array(partnersFound).max(1_000).nullable(),
 })
+const caseCameAgain = z.strictObject({
+  type: z.literal('case.came_again'), v: v1, number: count, start: name, startedBy: z.strictObject({ kind: z.enum(['person', 'event', 'api']), id: name }), input: personal(jsonObject), changed: z.array(name).max(1_000), waits: z.boolean(),
+})
 const caseGivenOut = z.strictObject({
   type: z.literal('case.given_out'),
   v: v1,
@@ -1174,11 +1177,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       noSummary: name.nullable(),
     }),
   },
-  'case.came_again': {
-    1: z.strictObject({
-      type: z.literal('case.came_again'), v: v1, number: count, start: name, startedBy: z.strictObject({ kind: z.enum(['person', 'event', 'api']), id: name }), input: personal(jsonObject), changed: z.array(name).max(1_000), waits: z.boolean(),
-    }),
-  },
+  'case.came_again': { 1: caseCameAgain, 2: caseCameAgain.extend({ v: v2, waits: z.literal(false) }) },
   'case.looked_at': { 1: z.strictObject({ type: z.literal('case.looked_at'), v: v1, person: name, upTo: count }) },
   'case.given_out': {
     1: caseGivenOut,

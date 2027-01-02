@@ -298,6 +298,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   promised?: PromisedInWork
   /** What says that somebody was hurt, or can be, in what the agent works on, and people of the company look after it (`../danger/reports.ts`). Left out: nothing. */
   danger?: readonly Danger[]
+  /** The letter with which the run began says nothing but thanks (`../came-again/only-thanks.ts`). Left out: it says more, or nobody has written one. */
+  onlyThanks?: true
   /** It was looked at before, and only this part of it is for the agent. */
   onlyPart?: { topics: readonly string[]; says: string }
   /** A person waits for the answer at this moment: they hear early that a model does not answer. */

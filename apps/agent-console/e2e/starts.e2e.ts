@@ -139,6 +139,33 @@ test('an auditor sees what waits because of one sender and decides nothing, on a
   await context.close()
 })
 
+test('a start that begins no run with a letter that only says thanks counts them, in both languages (#2215)', async ({ browser, bench }) => {
+  await bench.asWritten('heronry')
+  const triggers = `- { id: letters, kind: event, proof: signature, title: By letter, thanks: nothing }
+  - { id: reports, kind: event, proof: signature, title: By report, thanks: nothing }
+  - { id: words, kind: event, proof: signature, title: By word }`
+  await bench.tell('starts', { area: 'heronry', triggers, more: '    text: { type: string, maxLength: 2000 }\n', letters: ['Thank you so much!\n\nAnna', 'Vielen Dank für die schnelle Hilfe!', 'Thank you! And when does it come?'] })
+  const context = await browser.newContext()
+  await bench.signInAs(context, 'Olga', { heronry: ['operator'] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/heronry/starts`)
+  const start = (name: string) => page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) }).locator('[data-only-thanks]')
+  await expect(start('By letter')).toHaveText(/^2 letters that said nothing but thanks began no run\. The last one came on \d+ \w+ \d{4} at \d+:\d+\.$/)
+  await expect(start('By report')).toHaveText('A letter that says nothing but thanks begins no run.')
+  await expect(start('By word')).toHaveCount(0)
+  await expectAccessible(page)
+  await context.close()
+
+  const small = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 }, colorScheme: 'dark' })
+  await bench.signInAs(small, 'Arno', { heronry: ['auditor'] })
+  const german = await small.newPage()
+  await german.goto(`${bench.address}/areas/heronry/starts`)
+  await expect(german.getByRole('main')).toContainText('2 Briefe, die nur Danke sagten, haben keinen Lauf begonnen. Der letzte kam am')
+  await fits(german)
+  await expectAccessible(german)
+  await small.close()
+})
+
 test('a schedule that something holds says since when, on a phone and in German too', async ({ browser, bench }) => {
   await bench.asWritten('legal')
   await bench.tell('starts', { area: 'legal', heldSince: '2026-12-24T01:30:00Z', triggers: `- { id: ${'very-long-name-'.repeat(3)}nightly, kind: schedule, cron: "30 2 * * *", case_key: today(), input: { order: "\${run.startedAt}" } }` })

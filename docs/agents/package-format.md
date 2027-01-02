@@ -779,12 +779,14 @@ For `event`, `app`, `schedule`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
+| `thanks` |  | `begin`, `nothing` | What becomes of a letter that says nothing but "Thank you!". "nothing": it begins no run, and the page Starts counts it. "begin": it begins one, like any other. "begin" when nothing is written. |
 | `proof` | yes | `signature`, `access_key` | How the sender shows who it is: a signature over time and body, or an access key. |
 
 **`kind: app`**
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
+| `thanks` |  | `begin`, `nothing` | What becomes of a letter that says nothing but "Thank you!". "nothing": it begins no run, and the page Starts counts it. "begin": it begins one, like any other. "begin" when nothing is written. |
 | `connection` | yes | text | A ready connection of connections.yaml, of the kind "app". |
 | `start` | yes | text | What has to happen over there, by its id in the catalogue: "task-finished". |
 | `version` | yes | text | The version of it with which the package was tested, in quotes. |

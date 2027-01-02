@@ -108,6 +108,8 @@ The answer comes when the event is written down, before the first step of the ru
 
 **Another event about the same case** gives the run that is there. When it says something else, such as another amount, it stands with that run until a person has read it ([a second letter about the same case](came-again.md)), and the line under **What arrived** says so.
 
+**A letter that [says nothing but "Thank you!"](only-thanks.md)** begins no run when the start has `thanks: nothing`. It stands in the list with "only says thanks", and the system that sent it hears that all is well.
+
 **Several events in one message**, as Microsoft Graph and Salesforce send them, are up to 1,000. Each is a line and a run of its own. When one of them has to wait, the answer is 503 for all, and those that have begun do not begin twice.
 
 **Limits.** An address takes a message of up to 1 MB (7.7 MB in an area that takes [files](files.md#an-event-with-a-file)) and 6,000 messages in a minute. An administrator can set the size to 5 MB at most, and the number to 60,000. After 20 messages in a minute that did not show who sends, the others of this minute get 429, on each server, and do not stand in the list. The right ones go on. A message of more than 7.7 MB is refused before anybody asks who sent it, so it does not stand there either.

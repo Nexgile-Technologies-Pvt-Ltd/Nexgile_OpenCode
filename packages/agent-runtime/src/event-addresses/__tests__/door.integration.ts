@@ -102,6 +102,17 @@ describe('an event at an address that the area has set up', () => {
     expect((await lines()).sort()).toEqual([...Array<string>(9).fill('order.returned evt-1 202 again with a run'), 'order.returned evt-1 202 started with a run'])
   })
 
+  test('that says nothing but thanks begins no run where the package says so, and begins one when a person has it read once more', async () => {
+    await area.activate(files({ triggers: '- { id: shop, kind: event, proof: signature, thanks: nothing }' }))
+    const thanks = sent({ type: 'customer.wrote', id: 'A-7', note: 'Thank you for the quick help!' }, { id: 'evt-1' })
+    // `pieces` is 1 for everybody, so it says nothing
+    expect(await taken(thanks)).toMatchObject({ outcome: 'not_wanted', status: 202, why: 'only_thanks', runId: null, message: null })
+    expect([await area.runs(), await lines(), await told()]).toEqual([0, ['customer.wrote evt-1 202 not_wanted only_thanks'], []])
+    const [line] = (await desk().arrivals(area.id, SHOP, { limit: 1 }))!
+    expect(await desk().again(area.id, SHOP, line!.id, OLGA)).toMatchObject({ outcome: 'started' })
+    expect(await area.runs()).toBe(1)
+  })
+
   test('without an id is known by what stands in it', async () => {
     await setUp({ sign: ORDER.sign, input: ORDER.input! })
     const [first, second, third] = [await taken(sent({ id: 'A-1' })), await taken(sent({ id: 'A-1' })), await taken(sent({ id: 'A-1', note: 'x' }))]

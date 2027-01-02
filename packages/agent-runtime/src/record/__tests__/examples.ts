@@ -383,6 +383,9 @@ export const EXAMPLES: readonly RunEvent[] = [
   {
     type: 'case.came_again', v: 1, number: 1, start: 'refund.letter', startedBy: { kind: 'event', id: 'refund.letter' }, input: { customer: 'Ada Example', order: 4711, note: 'Ada Example has changed her mind.' }, changed: ['note'], waits: false,
   },
+  {
+    type: 'case.came_again', v: 2, number: 2, start: 'refund.letter', startedBy: { kind: 'event', id: 'refund.letter' }, input: { customer: 'Ada Example', order: 4711, note: 'Thank you! Ada Example' }, changed: ['note'], waits: false,
+  },
   { type: 'case.looked_at', v: 1, person: 'person-4', upTo: 1 },
   {
     type: 'text.translated', v: 1, approvalId: 'approval-1', questionId: null, person: 'person-4', language: 'en', model: 'house/large', costUsd: '0.0021', leftOut: 0,

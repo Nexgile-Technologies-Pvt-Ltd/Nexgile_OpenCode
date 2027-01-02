@@ -15,14 +15,18 @@ const MOST_FIELDS = 50
 /** So many of the last things. */
 export const MOST_THINGS = 20
 
-/** Counted for everybody who sees the run, and nothing of what it says. */
-export const CameCount = z.object({
+const Stand = z.object({
   /** How many things came since its run began. */
   came: z.int(),
   /** Up to this one, somebody has read them. */
   read: z.int(),
   /** The run that has the case now: another one when this run was started by it, or repeated. */
   run: Id,
+})
+/** Counted for everybody who sees the run, and nothing of what it says. */
+export const CameCount = Stand.extend({
+  /** The last one that somebody has to read: all that came after it says nothing but thanks. 0: nobody has to read anything. */
+  toRead: z.int(),
 })
 
 const Thing = z.object({
@@ -37,10 +41,12 @@ const Thing = z.object({
   differs: z.array(z.object({ path: z.array(z.string()), before: z.unknown().optional(), now: z.unknown().optional() })).nullable(),
   /** There are more differences than those. */
   hasMore: z.boolean(),
+  /** It says nothing but thanks, so nobody has to read it, and nothing waits for it. */
+  onlyThanks: z.boolean(),
 })
 
-/** Above the buttons of a yes: the last thing that came. Whoever says yes sends `came` back with their answer (`cameAgain`), so nobody says yes to what they have not read. */
-export const CameAgain = CameCount.extend({ last: Thing, fields: Fields })
+/** Above the buttons of a yes: the last thing that came. Whoever says yes sends `came` back with their answer (`cameAgain`), so nobody says yes to what they have not read. What came after it and says nothing but thanks is not counted here. */
+export const CameAgain = Stand.extend({ last: Thing, fields: Fields })
 export type CameAgain = z.input<typeof CameAgain>
 
 /** On the page of the run: the last ones, the newest first, and who has read them. */
@@ -51,11 +57,11 @@ export const CameLaterView = CameCount.extend({
 })
 export type CameLaterView = z.input<typeof CameLaterView>
 
-const shownThing = ({ number, at, start, startedBy, waits, input }: CameLater, differs: readonly Difference[], names: Awaited<ReturnType<typeof namesOfIds>>, schema: DataSchema | undefined, shows: boolean): z.input<typeof Thing> => ({
+const shownThing = ({ number, at, start, startedBy, waits, input, isThanks }: CameLater, differs: readonly Difference[], names: Awaited<ReturnType<typeof namesOfIds>>, schema: DataSchema | undefined, shows: boolean): z.input<typeof Thing> => ({
   number, at: new Date(at), start, waits,
   by: { ...startedBy, name: (startedBy.kind === 'person' ? names.people[startedBy.id] : startedBy.kind === 'api' ? names.keys[startedBy.id] : undefined) ?? null },
   differs: shows && input ? asInForm(schema, differs).slice(0, MOST_FIELDS).map(({ path, before, now }) => ({ path: path.map(String), ...(before !== null && { before }), ...(now !== null && { now }) })) : null,
-  hasMore: shows && differs.length > MOST_FIELDS,
+  hasMore: shows && differs.length > MOST_FIELDS, onlyThanks: isThanks,
 })
 
 /** In the order of the form of the workflow. The database has its own. */
@@ -79,7 +85,7 @@ export async function inputOfCase(runtime: Runtime, area: string, runId: string)
 /** For whoever decides in this run. `shows`: they see the values. Null: nothing came. */
 export async function cameAgainFor(runtime: Runtime, area: string, runId: string, { shows }: { shows: boolean }): Promise<CameAgain | null> {
   const stand = await runtime.store.inArea(area, (tx) => cameAgainOf(tx, runId), 'inbox.came_again')
-  if (!stand || stand.came === 0) return null
+  if (!stand || stand.toRead === 0) return null
   const { runId: run } = stand
   const schema = await inputOfCase(runtime, area, run)
   const fields = fieldsOf(schema)
@@ -104,7 +110,7 @@ export async function cameFor(tx: AreaTx, runId: string, caller: Caller): Promis
 export async function cameLaterOf(runtime: Runtime, area: string, runId: string, caller: Caller, mayRead: (thing: CameLater) => Promise<boolean>): Promise<CameLaterView | null> {
   const stand = await runtime.store.inArea(area, (tx) => cameFor(tx, runId, caller), 'runs.came_again')
   if (!stand) return null
-  const { came, read, runId: run } = stand
+  const { came, read, toRead, runId: run } = stand
   const schema = await inputOfCase(runtime, area, run)
   const fields = fieldsOf(schema)
   const { things, differs, look, names } = await runtime.store.inArea(area, async (tx) => {
@@ -114,7 +120,7 @@ export async function cameLaterOf(runtime: Runtime, area: string, runId: string,
   }, 'runs.came_again')
   const may = await Promise.all(things.map(mayRead))
   return {
-    came, read, run, things: things.map((thing, index) => shownThing(thing, differs[index]!, names, schema, may[index]!)), fields,
+    came, read, toRead, run, things: things.map((thing, index) => shownThing(thing, differs[index]!, names, schema, may[index]!)), fields,
     looked: look && { at: new Date(look.at), upTo: look.upTo, person: { id: look.person, name: names.people[look.person] ?? null } },
   }
 }

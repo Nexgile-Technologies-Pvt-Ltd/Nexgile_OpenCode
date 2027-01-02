@@ -816,6 +816,17 @@ public final class Api {
 
     /**
      * Of {@code starts.list}.
+     * @param lastAt can be null
+     */
+    public record StartInfoThanks(Long letters, OffsetDateTime lastAt) {
+        static StartInfoThanks of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new StartInfoThanks(As.read(it, "letters", As::whole), As.read(it, "lastAt", As::time));
+        }
+    }
+
+    /**
+     * Of {@code starts.list}.
      * @param proof signature, access_key
      * @param form standard, github, gitlab, stripe, shopify, slack, jira, salesforce, graph, hmac, header, basic, certificate; can be null
      */
@@ -892,14 +903,15 @@ public final class Api {
      * @param title can be null
      * @param kind manual, api, event, app, schedule
      * @param line can be null
+     * @param thanks can be null
      * @param event can be null
      * @param schedule can be null
      * @param app can be null
      */
-    public record StartInfo(String id, String package_, String workflow, String workflowTitle, String name, String title, String kind, List<String> openTo, Boolean isForYou, StartInfoLimit limit, StartInfoLine line, List<StartInfoHeld> held, StartInfoEvent event, StartInfoSchedule schedule, StartInfoApp app) {
+    public record StartInfo(String id, String package_, String workflow, String workflowTitle, String name, String title, String kind, List<String> openTo, Boolean isForYou, StartInfoLimit limit, StartInfoLine line, List<StartInfoHeld> held, StartInfoThanks thanks, StartInfoEvent event, StartInfoSchedule schedule, StartInfoApp app) {
         static StartInfo of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartInfo(As.read(it, "id", As::text), As.read(it, "package", As::text), As.read(it, "workflow", As::text), As.read(it, "workflowTitle", As::text), As.read(it, "name", As::text), As.read(it, "title", As::text), As.read(it, "kind", As::text), As.read(it, "openTo", As.list(As::text)), As.read(it, "isForYou", As::flag), As.read(it, "limit", StartInfoLimit::of), As.read(it, "line", StartInfoLine::of), As.read(it, "held", As.list(StartInfoHeld::of)), As.read(it, "event", StartInfoEvent::of), As.read(it, "schedule", StartInfoSchedule::of), As.read(it, "app", StartInfoApp::of));
+            return new StartInfo(As.read(it, "id", As::text), As.read(it, "package", As::text), As.read(it, "workflow", As::text), As.read(it, "workflowTitle", As::text), As.read(it, "name", As::text), As.read(it, "title", As::text), As.read(it, "kind", As::text), As.read(it, "openTo", As.list(As::text)), As.read(it, "isForYou", As::flag), As.read(it, "limit", StartInfoLimit::of), As.read(it, "line", StartInfoLine::of), As.read(it, "held", As.list(StartInfoHeld::of)), As.read(it, "thanks", StartInfoThanks::of), As.read(it, "event", StartInfoEvent::of), As.read(it, "schedule", StartInfoSchedule::of), As.read(it, "app", StartInfoApp::of));
         }
     }
 
@@ -1850,10 +1862,10 @@ public final class Api {
     /**
      * Of {@code runs.get}.
      */
-    public record RunInfoCameAgain(Long came, Long read, String run) {
+    public record RunInfoCameAgain(Long came, Long read, String run, Long toRead) {
         static RunInfoCameAgain of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunInfoCameAgain(As.read(it, "came", As::whole), As.read(it, "read", As::whole), As.read(it, "run", As::text));
+            return new RunInfoCameAgain(As.read(it, "came", As::whole), As.read(it, "read", As::whole), As.read(it, "run", As::text), As.read(it, "toRead", As::whole));
         }
     }
 

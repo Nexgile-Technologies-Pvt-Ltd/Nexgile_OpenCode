@@ -333,6 +333,10 @@ Both ask for a reason, and both stand in the record of the area with the name of
 - In the database stands only a digest of the sender, for a day.
 - What somebody starts by hand, by the clock or [to try something](try-a-draft.md) has no sender and is not counted.
 
+## A letter that only says thanks
+
+A customer answers your mail with "Thank you so much!", and a run begins that has nothing to do. With `thanks: nothing` at the start of an app or an event, none does. The page **Starts** counts such letters. [What counts as one, and what does not](only-thanks.md).
+
 ## Runs in a row
 
 Two programs can answer each other for a whole night: a workflow answers each mail, and at the other end another program answers each answer. A workflow can begin itself: it starts when a ticket was changed, and changes the ticket. Two workflows that keep two systems alike can send the same change back and forth. Nobody is in between, so nothing ends it, and each round costs money and writes to a customer.

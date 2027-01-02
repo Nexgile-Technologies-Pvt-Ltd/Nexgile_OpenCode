@@ -679,6 +679,12 @@ export interface StartInfoHeld {
 }
 
 /** Of `starts.list`. */
+export interface StartInfoThanks {
+  letters: number
+  lastAt: string | null
+}
+
+/** Of `starts.list`. */
 export interface StartInfoEvent {
   address: string
   proof: 'signature' | 'access_key' | (string & {})
@@ -745,6 +751,7 @@ export interface StartInfo {
   limit: StartInfoLimit
   line: StartInfoLine | null
   held: Array<StartInfoHeld>
+  thanks: StartInfoThanks | null
   event: StartInfoEvent | null
   schedule: StartInfoSchedule | null
   app: StartInfoApp | null
@@ -1412,6 +1419,7 @@ export interface RunInfoCameAgain {
   came: number
   read: number
   run: string
+  toRead: number
 }
 
 /** Of `runs.get`. */
