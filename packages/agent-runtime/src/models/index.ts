@@ -1,7 +1,9 @@
 /** The models of a Runtime (RTM-5): the customer's own connections, their prices, and a tested reserve. See docs/agents/models.md. */
 export { createModelClient, type HeardAnswer, pricesFor, type LevelsQuestion, type ModelClientParts, type ModelNotice, type ReserveQuestion } from './client.ts'
+export { CostsBesideRuns, type CostsBesideRunsOptions } from './beside-runs.ts'
+export { callInItsTurn } from './in-line.ts'
 export { azureTokens, type AzureTokens, signedInAs } from './azure.ts'
-export { tellOperators } from './operators.ts'
+export { overForOperators, tellOperators } from './operators.ts'
 export { type ListedModel, listedModel, listedModels, type ModelOfList, PRICE_LIST } from './price-list.ts'
 export { END_OF_LIFE, type EndOfModel, endOfModel, MODEL_END_NOTICE_DAYS, profileOf, type StateOfEnd, stateOfEnd } from './end-of-life.ts'
 export { endingModels, type EndingModel, type ModelsInUse, tellModelEnds } from './ends-soon.ts'
@@ -24,3 +26,4 @@ export { type AskModel, callsTheTool, MODEL_QUESTIONS, type ModelLine, type Mode
 export { answering, callsTools, type PlaceOfModel, toolsIn, toolsInList, toolsOf, type ToolVerdict, withoutTools } from './calls-tools.ts'
 export { knownLeftOut, valuesOf } from './values.ts'
 export { ASKED_WITHIN_MS, type ModelStates, statesInMemory, statesInStore } from './states.ts'
+export { canMove, type CanMove, changesOfVersions, type ModelVersions, namesOfVersions, type NewVersion, versionsIn, versionsInStore, type VersionsOfModel, versionsOf } from './versions.ts'

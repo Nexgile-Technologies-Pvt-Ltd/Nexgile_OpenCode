@@ -232,6 +232,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.pr_sync.rescanned': 'specs.project.activity.repositoryRescanned',
   // CWK-5: how long the videos of runs are kept
   'specs.run_videos.settings_changed': 'specs.project.activity.runVideosChanged',
+  // USE-5: whether its guests read what a word of the company map means
+  'specs.company_map.settings_changed': 'specs.project.activity.companyMapChanged',
   // DOC-5: templates (named by nothing: the entry holds the type's code only)
   'specs.template.updated': 'specs.project.activity.templateUpdated',
   'specs.template.reset': 'specs.project.activity.templateReset',
@@ -315,6 +317,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.expert_interview.answered': 'specs.project.activity.expertInterviewAnswered',
   'specs.expert_interview.passed_on': 'specs.project.activity.expertInterviewPassedOn',
   'specs.expert_interview.decided': 'specs.project.activity.expertInterviewDecided',
+  'specs.expert_interview.left': 'specs.project.activity.expertInterviewLeft',
   'specs.expert_interview.done': 'specs.project.activity.expertInterviewDone',
   // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
@@ -403,6 +406,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.question_set.deleted': 'specs.project.activity.questionSetDeleted',
   'specs.question_set.sent': 'specs.project.activity.questionSetSent',
   'specs.question_set.answered': 'specs.project.activity.questionSetAnswered',
+  'specs.question_set.reminded': 'specs.project.activity.questionSetReminded',
   'specs.question_set.closed': 'specs.project.activity.questionSetClosed',
   'specs.question_set.until_changed': 'specs.project.activity.questionSetUntil',
   'specs.question_set.people_changed': 'specs.project.activity.questionSetPeople',

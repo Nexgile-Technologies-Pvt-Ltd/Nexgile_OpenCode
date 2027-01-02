@@ -136,9 +136,12 @@ export function WalkSteps({ state, label, title, onPress }: WalkStepsProps) {
       </button>
     )
   }
+  // in a narrow window the count gives the steps a line of their own
+  const isOnTheWay = !place && state.failed !== 'list'
   return (
-    <nav ref={nav} aria-label={t('specs.walk.label', { list: label })} className="walk" data-walk={place ? (place.isIn ? 'in' : 'outside') : 'unread'}>
+    <nav ref={nav} aria-label={t('specs.walk.label', { list: label })} className={`walk ${isOnTheWay ? 'max-sm:opacity-0' : ''}`} data-walk={place ? (place.isIn ? 'in' : 'outside') : 'unread'}>
       {count !== null && <span className="walk-count" title={place && !place.isIn ? t('specs.walk.outsideSays') : undefined} data-walk-count="">{count}</span>}
+      {isOnTheWay && <span className="sm:hidden" data-answer-waits="" />}
       {step('before')}
       {step('after')}
       {lettersOn && <span className="walk-keys" aria-hidden="true" data-walk-keys="">{t('specs.walk.keys', { before: 'K', after: 'J' })}</span>}

@@ -25,7 +25,7 @@ import { isClosed } from '../modules/installation/gate.ts'
 import { isEmailAddress, type Notifier } from '../notifications/notify.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
 import { mayOnFeedback } from './authz.ts'
-import { isReportOf, personKey } from './evidence.ts'
+import { personKey, reportsOf } from './evidence.ts'
 import type { LifeRow } from './lives.ts'
 import type { FeedbackEnv } from './service.ts'
 import { uuidArray, type StoredSubmitter, type ThemeRow } from './store.ts'
@@ -87,7 +87,7 @@ export interface Audience {
 
 /** Whether the life already covers the report: it was there when the theme became live, or its version is older than the fix. */
 function isCovered(life: LifeRow, r: Pick<ReportRow, 'createdAt' | 'metadata'>): boolean {
-  const known = Math.max(new Date(life.liveAt).getTime(), life.source === 'person' ? new Date(life.madeAt).getTime() : 0)
+  const known = new Date(life.source === 'person' ? life.madeAt : life.liveAt).getTime()
   return new Date(r.createdAt).getTime() <= known || isBefore(reportVersion(r.metadata), life.version)
 }
 
@@ -97,7 +97,7 @@ export async function audienceOf(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'projec
     select i.id, i.number, i.submitter, i.metadata, i.created_at as "createdAt", coalesce(i.theme_id = t.id, false) as whole, ${personKey(tx)} as person,
       case when x.failed then x.id end as "failedId", coalesce(not x.failed, false) as answered, k.url as "ticketUrl", k.title as "ticketTitle"
     from feedback_themes t
-    join feedback_items i on ${isReportOf(tx)}
+    cross join lateral ${reportsOf(tx)}
     left join lateral (
       -- answered for this theme, or as a whole for the one it stood in before
       select d.id, d.state = 'failed' and d.problem = 'refused' as failed from feedback_told_items a join feedback_told d on d.org_id = a.org_id and d.id = a.told_id

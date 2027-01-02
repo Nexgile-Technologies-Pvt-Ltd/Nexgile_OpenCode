@@ -199,10 +199,10 @@ test('an Owner gives a key, an administrator says yes in the Runtime, the suppor
     await one.getByRole('link').click()
     await press(operator, 'announce').click()
     const announce = dialog(operator, 'announce')
-    const local = (hours: number) => operator.evaluate((ahead) => {
-      const date = new Date(Date.now() + ahead * 3_600_000)
+    const local = (hours: number) => operator.evaluate((at) => {
+      const date = new Date(at)
       return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-    }, hours)
+    }, Date.now() + hours * 3_600_000)
     await announce.locator('[data-connection-field="from"]').fill(await local(70))
     await announce.locator('[data-connection-field="until"]').fill(await local(76))
     await announce.locator('[data-connection-field="note"]').fill('A new version of the database')
@@ -249,7 +249,7 @@ const AT = '2026-10-05T08:00:00.000Z'
 const OLIVIA = { id: '019b6000-0000-7000-8000-000000000002', name: 'Olivia Owner' }
 const READY: StudioHosted = {
   id: '019b6000-0000-7000-8000-000000000001', state: 'ready', region: { code: 'eu', name: 'EU, Frankfurt' }, size: 'small', steps: STUDIO_HOSTED_STEPS.map((name) => ({ step: name, doneAt: AT })), edits: 7, orderedBy: OLIVIA, orderedAt: AT, readyAt: AT,
-  address: 'https://agents.acme.example', redirectAddress: 'https://agents.acme.example/sign-in/callback', key: { kind: 'ours', provider: null, id: null, renewedAt: AT }, signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups' },
+  address: 'https://agents.acme.example', redirectAddress: 'https://agents.acme.example/sign-in/callback', key: { kind: 'ours', provider: null, id: null, renewedAt: AT }, signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups', trustAddresses: false, formerly: [] },
   goesOutFrom: ['203.0.113.14', '203.0.113.15'], addresses: [{ address: 'erp.acme.example', note: '', addedBy: OLIVIA, addedAt: AT }], ownAddresses: [], domain: null, version: '1.8.2', runtimeId: null, takesOver: false, problem: null, stopped: null, refused: [],
   leaving: null, ended: null, deleted: null,
 }

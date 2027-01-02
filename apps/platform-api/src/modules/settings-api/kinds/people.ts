@@ -34,23 +34,28 @@ async function signOn(c: Calls): Promise<Found<SettingsValue<'single-sign-on'>>>
   return { id: 'org', value: {}, about: { domains, providers } }
 }
 
-type Group = RouteResponse<Routes['studio.groups.get']>['group']
+type GroupPage = RouteResponse<Routes['studio.groups.get']>
+type Group = GroupPage['group']
 /** A group with all its people, page by page. */
-async function group(c: Calls, g: Group): Promise<Found<SettingsValue<'groups'>>> {
-  const people: string[] = []
+async function group(c: Calls, groupId: string): Promise<Found<SettingsValue<'groups'>>> {
+  const read = (offset: number) => c.call('studio.groups.get', { params: { groupId }, query: { offset } })
+  const first = await read(0)
+  const people = first.people.map((p) => p.id)
   // the people of a group of the directory are listed too, and only the directory changes them
-  for (let total = g.people; people.length < total; ) {
-    const page = await c.call('studio.groups.get', { params: { groupId: g.id }, query: { offset: people.length } })
+  for (let { total } = first; people.length < total; ) {
+    const page = await read(people.length)
     if (page.people.length === 0) break
     people.push(...page.people.map((p) => p.id))
     total = page.total
   }
+  const g = first.group
   return { id: g.id, value: { name: g.name, description: g.description, people: people.sort() }, about: { fromDirectory: g.fromDirectory, projects: g.projects, createdAt: g.createdAt } }
 }
-async function groups(c: Calls): Promise<Group[]> {
+/** All groups, or those with these words. The directory of a large company sends thousands. */
+async function groups(c: Calls, q?: string): Promise<Group[]> {
   const all: Group[] = []
   for (let total = Infinity; all.length < total; ) {
-    const page = await c.call('studio.groups.list', { query: { offset: all.length } })
+    const page = await c.call('studio.groups.list', { query: { offset: all.length, ...(q !== undefined && { q }) } })
     if (page.groups.length === 0) break
     all.push(...page.groups)
     total = page.total
@@ -92,15 +97,10 @@ export const people = [
       const { items, nextCursor } = await c.call('orgs.members.list', { query: page })
       return { items: items.map(member), nextCursor }
     },
+    isLong: true,
     async find(c, id) {
-      let cursor: string | undefined
-      do {
-        const page = await c.call('orgs.members.list', { query: { limit: 100, ...(cursor && { cursor }) } })
-        const there = page.items.find((m) => m.userId === id)
-        if (there) return member(there)
-        cursor = page.nextCursor ?? undefined
-      } while (cursor)
-      return null
+      const [there] = (await c.call('orgs.members.list', { query: { userId: id } })).items
+      return there ? member(there) : null
     },
     async change(c, was, value, changed) {
       notByCode(c, was, changed.has('role'), value.role)
@@ -125,14 +125,20 @@ export const people = [
       const all = (await groups(c)).sort((a, b) => (a.id < b.id ? -1 : 1)).filter((g) => g.id > after)
       const some = all.slice(0, limit)
       const items: Found<SettingsValue<'groups'>>[] = []
-      for (const g of some) items.push(await group(c, g))
+      for (const g of some) items.push(await group(c, g.id))
       return { items, nextCursor: all.length > limit ? cursorOf(some.at(-1)!.id) : null }
     },
+    isLong: true,
     async find(c, id) {
-      const g = (await groups(c)).find((one) => one.id === id)
-      return g ? group(c, g) : null
+      try {
+        return await group(c, id)
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'not_found') return null
+        throw err
+      }
     },
-    twin: async (c, value) => (await groups(c)).find((g) => !g.fromDirectory && g.name.toLowerCase() === value.name.toLowerCase())?.id ?? null,
+    ids: async (c) => (await groups(c)).flatMap((g) => (g.fromDirectory ? [] : [g.id])),
+    twin: async (c, { name }) => (await groups(c, name)).find((g) => !g.fromDirectory && g.name.toLowerCase() === name.toLowerCase())?.id ?? null,
     async create(c, value) {
       const made = await c.call('studio.groups.create', { body: { name: value.name, description: value.description } })
       await movePeople(c, made.group.id, [], value.people)

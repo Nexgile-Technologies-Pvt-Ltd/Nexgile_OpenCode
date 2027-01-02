@@ -15,7 +15,7 @@
  *
  * - An event older than the subscription's last applied one (`occurredAt` before `last_event_at`) is ignored.
  * - A downgrade only moves an organisation that is still on the subscription's plan: a plan an operator assigned since
- *   stays. It deletes nothing: PLT-11's limits stop new creates and, past their grace, running workspaces.
+ *   stays, and one that pays for another subscription goes to the plan of that one. It deletes nothing: PLT-11's limits stop new creates and, past their grace, running workspaces.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -232,11 +232,39 @@ async function setPlan(tx: OrgTx, deps: ApplyDeps, provider: string, planId: str
   return { from: before.planId, changed: before.planId !== planId }
 }
 
-/** Moves the organisation to `default` if it is still on the subscription's plan; marks the subscription downgraded. */
-async function downgrade(tx: OrgTx, deps: ApplyDeps, sub: SubscriptionRow, reason: 'canceled' | 'past_due', now: Date): Promise<{ from: string; to: string } | null> {
+/**
+ * Another subscription that the organisation pays for now: somebody who cancelled and subscribed again before the paid time was over has two, and the end
+ * of the old one takes nothing of the new one away. `gone`: a customer that the provider deleted, with every subscription of it.
+ */
+async function otherSubscription(tx: OrgTx, sub: SubscriptionRow, now: Date, gone: string | null): Promise<SubscriptionRow | null> {
+  const [row] = await tx.named('billing.subscription_other')<DbRow>`
+    select ${columns(tx)} from billing_subscriptions
+    where org_id = ${tx.orgId} and id <> ${sub.id} and downgraded_at is null and status in ('active', 'trialing', 'past_due')
+      and not (cancel_at_period_end and current_period_end <= ${now}) and customer_ref is distinct from ${gone}::text
+    order by status = 'past_due', last_event_at desc, id limit 1`
+  return row ? subscriptionFromRow(row) : null
+}
+
+/**
+ * Moves the organisation to `default`, or to the plan of another subscription that it pays for, if it is still on this subscription's plan; marks the
+ * subscription downgraded.
+ */
+async function downgrade(
+  tx: OrgTx,
+  deps: ApplyDeps,
+  sub: SubscriptionRow,
+  reason: 'canceled' | 'past_due',
+  now: Date,
+  gone: string | null = null,
+): Promise<{ from: string; to: string } | null> {
   await tx.named('billing.subscription_downgraded')`update billing_subscriptions set downgraded_at = ${now}, updated_at = ${now} where id = ${sub.id}`
   const current = await lockOrgPlan(tx)
   if (current.planId !== sub.planId || current.planId === 'default') return null
+  const other = await otherSubscription(tx, sub, now, gone)
+  if (other) {
+    const { from, changed } = await setPlan(tx, deps, other.provider, other.planId, anchorDayOf(other.currentPeriodStart))
+    return changed ? { from, to: other.planId } : null
+  }
   const { from } = await setPlan(tx, deps, sub.provider, 'default', null)
   await deps.auditSink.record(
     { action: 'billing.plan_downgraded', orgId: tx.orgId, actor: { type: 'system', id: null }, target: { type: 'organization', id: tx.orgId }, outcome: 'success', details: { reason, from_plan_id: from, subscription_id: sub.id } },
@@ -320,7 +348,7 @@ export async function applyCustomerDeleted(tx: OrgTx, deps: ApplyDeps, input: { 
     await tx.named('billing.subscription_cancel')`
       update billing_subscriptions set status = 'canceled', past_due_since = null, cancel_at_period_end = false,
         last_event_at = greatest(last_event_at, ${input.occurredAt}), updated_at = ${input.now} where id = ${sub.id}`
-    const moved = await downgrade(tx, deps, { ...sub, status: 'canceled' }, 'canceled', input.now)
+    const moved = await downgrade(tx, deps, { ...sub, status: 'canceled' }, 'canceled', input.now, input.customerRef)
     const change: AppliedChange = { subscriptionId: sub.id, fromStatus: sub.status, toStatus: 'canceled', fromPlan: before.planId, toPlan: moved?.to ?? before.planId }
     await deps.auditSink.record(
       {

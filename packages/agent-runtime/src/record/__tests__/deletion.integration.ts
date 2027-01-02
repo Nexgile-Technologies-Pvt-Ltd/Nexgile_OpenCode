@@ -1,9 +1,10 @@
 /** What goes from the record, and what stays (RTM-8): the personal data of a case, and the records whose time is over. */
+import type { SQL } from 'bun'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { RunScope } from '../../contracts/index.ts'
+import type { RunEvent, RunScope } from '../../contracts/index.ts'
 import { type Body, closeBody } from '../../case-tests/body.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
@@ -31,6 +32,7 @@ import {
   addSheetVersion,
   addSummary,
   addTurn,
+  addWrittenFile,
   answerTurn,
   askWorkers,
   changeKept,
@@ -172,8 +174,23 @@ async function talk(scope: RunScope, number: number, said: string, answered: str
   })
 }
 
+/** A letter and a list for Ada, and the letter once more: what a step that writes files keeps (FIL-4). */
+async function wroteFiles({ areaId, runId, caseId }: RunScope): Promise<void> {
+  const { store } = w.t
+  for (const [number, name] of [`Letter to ${ADA}.docx`, `Orders of ${ADA}.xlsx`, `Letter to ${ADA}.docx`].entries()) {
+    const [id, bytes] = [`file-${crypto.randomUUID()}`, new TextEncoder().encode(`${ADA} ${number}`)]
+    const part = { name: `written-${id}`, size: bytes.length }
+    await store.objects.put(`${areaId}/files/${id}/${part.name}`, bytes)
+    const kept = await store.inArea(areaId, (tx) => addWrittenFile(tx, {
+      id, name, type: 'application/octet-stream', size: bytes.length, hasPassword: false, lookedBy: null, givenBy: { kind: 'workflow', id: 'refund' }, addedAt: w.clock.now(), digest: sha256(bytes), parts: [part],
+      dataKey: { ciphertext: new Uint8Array(60), keyId: 'test' }, runId, caseId, step: `write-${number}`, requestKey: `write-${number}`, template: null, madeFrom: null, holds: null, told: null,
+    }, { files: 9, bytes: 10_000 }))
+    expect(kept).toMatchObject({ kind: 'kept', isNew: true, file: { version: number === 2 ? 2 : 1 } })
+  }
+}
+
 /** What a judge wrote about a call in a run, and in a round. */
-const ABOUT = { call: 'It asked for Hal Lamont', round: 'It never greets Ida Lamont' }
+const ABOUT = { call: 'It asked for Hal Lamont', round: 'It never greets Ida Lamont', recheck: 'Called Jo Lamont once more' }
 /** A judge and a person have written about a run that is over. */
 async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: string): Promise<void> {
   const { store } = w.t
@@ -194,6 +211,12 @@ async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: 
   await w.sql`insert into quality_round_judges (area_id, round_id, judge, place, asked, title, least, most, good_from) values (${areaId}, ${round}, 'judge:refunds/polite', 0, '{}', 'Polite', 1, 5, 4)`
   await w.sql`insert into quality_round_works (area_id, round_id, run_id, agent, package, version, kind, place, state, score, is_low, ended_at) values (${areaId}, ${round}, ${runId}, 'reader', 'refunds', '1.0.0', 'run', 1, 'judged', 2, true, ${at})`
   await w.sql`insert into quality_round_scores (area_id, round_id, run_id, agent, judge, title, result, least, most, good_from, reason, at) values (${areaId}, ${round}, ${runId}, 'reader', 'judge:refunds/polite', 'Polite', 2, 1, 5, 4, ${inRound}, ${at})`
+  // it waited at a stop, and somebody said how it goes on (#2215)
+  await w.sql`insert into held_runs (area_id, stop_id, run_id, release, passes, by_id, reason, asked_at, done_at) values (${areaId}, ${crypto.randomUUID()}, ${runId}, 'same', true, 'sam', 'Her letter cannot wait.', ${at}, ${at})`
+  // somebody has looked at it again and wrote what they did (#2215)
+  const recheck = crypto.randomUUID()
+  await w.sql`insert into rechecks (area_id, id, name, why, made_by, made_at, chosen, runs) values (${areaId}, ${recheck}, 'Letters of December', 'The answers named a wrong day.', 'sam', ${at}, '{}', 1)`
+  await w.sql`insert into recheck_runs (area_id, recheck_id, run_id, place, outcome, note, decided_by, decided_at) values (${areaId}, ${recheck}, ${runId}, 1, 'repaired', ${await closeWords(store.objects, { areaId, runId }, { recheck }, await readKey(), ABOUT.recheck)}, 'sam', ${at})`
   expect(await markRun({ store, keys: w.keys, clock: w.clock, releases: { load: () => Promise.resolve(null) } }, areaId, { runId, personId: 'sam', mark: { isGood: false, why } })).toBe(true)
 }
 
@@ -261,7 +284,7 @@ async function fullRun(): Promise<RunScope> {
       said: [{ title: 'A', address: null, owner: 'support', quote: '14 days' }, { title: 'B', address: null, owner: 'support', quote: '30 days' }],
     })
     await startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', input: letter, at })
-    await addObservation(tx, { id: `seen-${runId}`, runId, tool: { kind: 'read', id: 'get-customer' }, input: { name: ADA }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k', until: at } })
+    await addObservation(tx, { id: `seen-${runId}`, runId, tool: { kind: 'read', id: 'get-customer' }, input: { name: ADA }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k', until: at }, documents: [{ page: `knowledge/letters/${ADA}`, version: '3', holdsFor: null }] })
     const talk = { id: `talk-${runId}`, turn: 1 }
     await beginTalk(tx, { ...talk, connection: 'freight', skill: 'find-shipment', agent: 'Freight agent', runId, work: `work-${runId}`, isWrite: false, messageId: `said-${runId}`, address: { url: 'https://freight.partner.test/a2a', binding: 'JSONRPC', version: '1.0', tenant: null }, endsAt: at, callBackDigest: null }, at)
     await talkBecame(tx, talk, { state: 'at_work', taskId: `the shipment of ${ADA}`, contextId: ADA }, at)
@@ -335,6 +358,7 @@ const TABLES: Record<string, string> = {
   run_events: 'x.run_id = $run',
   unsent_events: 'x.run_id = $run',
   event_waits: 'x.run_id = $run',
+  heard_events: 'x.run_id = $run',
   stopped_runs: 'x.run_id = $run',
   action_attempts: 'x.run_id = $run',
   observations: 'x.run_id = $run',
@@ -352,11 +376,15 @@ const TABLES: Record<string, string> = {
   workbench_repositories: 'x.run_id = $run',
   workbench_changes: 'x.run_id = $run',
   leaving_results: 'x.run_id = $run',
+  files_met: 'x.run_id = $run',
   file_links: 'x.run_id = $run',
   schedule_starts: 'x.run_id = $run',
   schedule_calls: 'x.run_id = $run',
   run_series: 'x.id = $run or x.run_id = $run',
   run_tries: 'x.run_id = $run',
+  things_done: 'x.run_id = $run',
+  start_rounds: 'x.run_id = $run',
+  action_numbers: 'x.run_id = $run',
   agent_memory_calls: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
   agent_memory_proposals: 'x.run_id = $run',
@@ -407,6 +435,8 @@ const TABLES: Record<string, string> = {
   quality_round_works: 'x.run_id = $run',
   quality_round_scores: 'x.run_id = $run',
   run_marks: 'x.run_id = $run',
+  held_runs: 'x.run_id = $run',
+  recheck_runs: 'x.run_id = $run',
   answers_not_right: 'x.run_id = $run',
   rule_finds: 'x.run_id = $run',
   case_tests: 'x.run_id = $run',
@@ -428,6 +458,35 @@ async function filesWith(text: string, folder = w.t.folder): Promise<string[]> {
   const found: string[] = []
   for (const file of files) if ((await readFile(file)).includes(text)) found.push(file)
   return found
+}
+
+/** As each version of the program does it, since there is a function for it in the database. */
+const asOlder = (scope: RunScope, work: (sql: SQL) => Promise<unknown>) =>
+  w.sql.begin(async (sql) => {
+    await sql`select set_config('agent_runtime.area_id', ${scope.areaId}, true), set_config('role', 'nexgile_agents', true)`
+    await work(sql)
+  })
+/** The tables in which more is left after the one than after the other: a row, or a value in one of its columns. */
+function differences(ours: Record<string, string[]>, theirs: Record<string, string[]>): string[] {
+  const shape = (rows: string[]): string => JSON.stringify(rows.map((row) => Object.entries(JSON.parse(row) as Record<string, unknown>).map(([name, value]) => `${name}: ${value === null ? 'null' : /^(\[deleted\]|deleted )/.test(String(value)) ? 'deleted' : 'set'}`).join()).sort())
+  return Object.keys(TABLES).filter((table) => shape(ours[table]!) !== shape(theirs[table]!))
+}
+/** What the functions of the database leave to the program, and why nothing stays after a step back. */
+const LEFT_TO_PROGRAM = {
+  action_attempts: 'the key of a call becomes a digest, and only the program has the secret for it: every version does that',
+  agent_memory_calls: 'since migration 0228',
+  agent_memory_entries: 'since migration 0069',
+  agent_memory_proposals: 'since migration 0130',
+  knowledge_from_runs: 'since migration 0177',
+}
+const RECORD_LEFT_TO_PROGRAM = {
+  runs: 'the event of the area that names the deletion',
+  action_attempts: LEFT_TO_PROGRAM.action_attempts,
+  knowledge_from_runs: LEFT_TO_PROGRAM.knowledge_from_runs,
+  write_rights: 'since migration 0030',
+  budgets: 'since migration 0030',
+  budget_calls: 'goes with its budget',
+  wrong_cases: 'since migration 0136',
 }
 
 /** Columns that no person's data is in, and why. A new column of a table above is either emptied or gets a line here. */
@@ -457,6 +516,13 @@ const NOT_PERSONAL: Record<string, string> = {
   'case_tests.made_by': 'who did something',
   'case_tests.asked_by': 'who did something',
   'case_tests.returned_by': 'who did something',
+  'held_runs.release': 'a word of ours',
+  'held_runs.by_id': 'who did something',
+  'held_runs.problem': 'a word of ours',
+  'held_runs.problem_step': 'the name of a step in the package',
+  'recheck_runs.outcome': 'a word of ours',
+  'recheck_runs.decided_by': 'who did something',
+  'recheck_runs.held_by': 'who did something',
   'case_set_runs.state': 'a word of ours',
   'case_set_runs.reason': 'a word of ours',
   'case_set_runs.says': 'a word of ours',
@@ -507,6 +573,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'run_steps.step': 'as the key',
   'run_steps.kind': 'a word of ours',
   'run_steps.state': 'a word of ours',
+  'run_steps.waits_because': 'a word of ours, such as `in_use`',
   'runs.event_digest': 'of an event, which holds encrypted bytes',
   'run_events.type': 'a word of ours',
   'run_events.actor_kind': 'a word of ours',
@@ -520,6 +587,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'run_events.previous_digest': 'of an event, which holds encrypted bytes',
   'run_events.digest': 'of an event, which holds encrypted bytes',
   'event_waits.*': 'the row goes when its run is over, and a case with an open run is not forgotten',
+  'heard_events.*': 'a step of the package, and a digest that only a key of the installation makes: after 30 days the row is gone',
   'stopped_runs.*': 'as event_waits',
   'unsent_events.*': 'names of a receiver and of runs',
   'action_attempts.request_key': 'names the step and the call',
@@ -536,7 +604,6 @@ const NOT_PERSONAL: Record<string, string> = {
   'action_attempts.waits_for': 'the number of a task of ours',
   'asked_back.request_key': 'names the step and the call',
   'asked_back.observation_id': 'the number of a read',
-  'observations.documents': 'numbers and versions of pages, and the cases for which they hold',
   'observations.decided_in': 'names the step',
   'observations.tool_kind': 'a word of ours',
   'observations.tool': 'of the package',
@@ -547,8 +614,10 @@ const NOT_PERSONAL: Record<string, string> = {
   'approvals.role': 'of the installation',
   'approvals.stand_in_role': 'of the installation',
   'approvals.state': 'a word of ours',
+  'approvals.clock': 'a word of ours',
   'approvals.rule': 'of the package',
   'approvals.effect': 'a word of ours',
+  'approvals.far_above': 'how many were asked for before, and the highest and the middle one of them: numbers alone, of other cases',
   'approvals.amount': 'how much was decided, for the record of the decision',
   'approvals.currency': 'as the amount',
   'approvals.not_by': 'employees who may not decide',
@@ -561,6 +630,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'questions.role': 'of the installation',
   'questions.stand_in_role': 'of the installation',
   'questions.same_as': 'a digest of the versions of two documents and the names of fields, and of nothing that the case says',
+  'questions.clock': 'a word of ours',
   'questions.state': 'a word of ours',
   'questions.asked_by': 'who did something',
   'questions.to_people': 'employees who were asked',
@@ -605,12 +675,15 @@ const NOT_PERSONAL: Record<string, string> = {
   'budget_rests.*': 'names of a step and of a budget, and how much of it was used: it goes a day after its time',
   'run_news.*': 'that a run has an event of this type, and when. What stands in it is read from the record',
   'run_news_unnumbered.*': 'as run_news, with the digest that the event has in the record and how it ended',
+  'things_done.*': 'a digest with a key of the installation of what an action has worked on in another system, numbers and times: it goes after a day',
+  'start_rounds.*': 'as things_done, of what the start is about',
   'run_releases.*': 'which releases of other packages the run uses, and in our words why there is none',
   'run_webhooks.*': 'the address of the program that wants to hear of the run',
   'webhook_calls.*': 'which event a program was told of, and what its server answered: a number or a word of ours',
 }
-/** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests. */
-const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'class_marks.mark', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
+/** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests.
+ * The note of a recheck is encrypted, and no plain word is read there: "is found where somebody said it" looks for a real one. */
+const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'class_marks.mark', 'recheck_runs.note', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
 /** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
 const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 
@@ -679,6 +752,15 @@ describe('the personal data of a case', () => {
     expect(await deletePersonalData(options, 'sales', other.caseId, by)).toBeNull()
   })
 
+  test('goes to the same extent when an older version of the program deletes it, which calls the function of the database and knows none of the tables that came later', async () => {
+    const [ours, theirs] = [await fullRun(), await fullRun()]
+    await keep()
+    expect(await deletePersonalData(options, 'finance', ours.caseId, by)).toEqual([ours.runId])
+    await asOlder(theirs, (sql) => sql`select forget_case(${theirs.caseId})`)
+    await cleanUp(options, 'finance')
+    expect(differences(await rowsOf(ours), await rowsOf(theirs))).toEqual(Object.keys(LEFT_TO_PROGRAM))
+  })
+
   test('is emptied in every column that is not known as harmless', async () => {
     const [scope, second] = [await fullRun(), await fullRun()]
     const columns = (await w.sql`
@@ -691,7 +773,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'page_waits', 'read_pages', 'page_pieces', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'workbench_repositories', 'workbench_changes', 'leaving_results', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'quality_round_works', 'quality_round_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'page_waits', 'read_pages', 'page_pieces', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'workbench_repositories', 'workbench_changes', 'leaving_results', 'file_links', 'files_met', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'quality_round_works', 'quality_round_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests', 'action_numbers'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -765,9 +847,10 @@ describe('the personal data of a case', () => {
     await look('Ed Lamont')
     await look('Hal Lamont')
     await look('Ida Lamont')
+    await look('Jo Lamont')
     // the first case has the same words about its call and in its round
     const its = found.filter(({ caseId }) => caseId === run.caseId)
-    expect(its.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'mark', name: 'sam' }]], [run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]]])
+    expect(its.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'mark', name: 'sam' }]], [run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'judge', name: 'Polite' }]], [run.caseId, [{ ...row, what: 'recheck', name: 'sam' }]]])
     lines.length = 0
     await exportCase(options, run, (line) => void lines.push(line))
     expect(lines.map((line) => JSON.parse(line) as { kind: string }).filter(({ kind }) => kind === 'opinion')).toEqual([
@@ -775,6 +858,7 @@ describe('the personal data of a case', () => {
       { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'judge', agent: 'reader', judge: 'judge:polite', title: 'Polite', result: 2, most: 5, about: 'call', text: ABOUT.call, at: w.clock.now().toISOString() },
       { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'judge', agent: 'reader', judge: 'judge:refunds/polite', title: 'Polite', result: 2, most: 5, round: expect.any(String), text: ABOUT.round, at: w.clock.now().toISOString() },
       { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'person', personId: 'sam', isGood: false, text: 'Ed Lamont called again', at: w.clock.now().toISOString() },
+      { kind: 'opinion', areaId: 'finance', runId: run.runId, by: 'recheck', personId: 'sam', recheck: expect.any(String), outcome: 'repaired', text: ABOUT.recheck, at: expect.any(String) },
     ] as never)
 
     // and what somebody has taken out of it for a test: a name can stand there alone, because a person typed it
@@ -798,6 +882,16 @@ describe('the personal data of a case', () => {
     }
   })
 
+  test('goes with the files that the program has written itself: several names, each in several versions', async () => {
+    const scope = await fullRun()
+    await wroteFiles(scope)
+    expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
+    // a second time there is nothing left to do, and nothing in the way
+    expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
+    expect(await w.sql`select 1 from files where case_id = ${scope.caseId} and version is not null`).toHaveLength(0)
+    expect((await readdir(join(w.t.folder, 'finance'), { recursive: true })).filter((name) => /written-/.test(name))).toEqual([])
+  })
+
   test('stays while a run of the case or one of its actions is open', async () => {
     const scope = await w.newRun()
     await w.record.append(finished(scope, 'read', ADA))
@@ -809,7 +903,7 @@ describe('the personal data of a case', () => {
     const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
     const claim = await ledger.claim(claimOf(scope))
     await end(scope)
-    expect(deletePersonalData(options, 'finance', scope.caseId, by)).rejects.toThrow('is not over')
+    await expect(deletePersonalData(options, 'finance', scope.caseId, by)).rejects.toThrow('is not over')
     if (claim.kind === 'claimed') await ledger.settle('finance', claim.attempt.attemptId, { state: 'failed', problem: { code: 'x', message: 'x' } })
     expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
     expect(await w.sql`select 1 from area_events`).toHaveLength(1)
@@ -835,6 +929,8 @@ describe('the personal data of a case', () => {
     // what a program has read from the scans that came with a message
     for (const { runId } of [first, second, other]) await w.sql`insert into read_pages (area_id, file_id, page, run_id, state, content, read_at) values ('finance', ${`file of ${runId}`}, 1, ${runId}, 'read', '\\x01', now())`
     for (const { runId } of [first, second, other]) await w.sql`insert into page_pieces (area_id, file_id, page, run_id, state, content, read_at) values ('finance', ${`file of ${runId}`}, 1, ${runId}, 'read', '\\x01', now())`
+    // and the files of another system that they have met
+    for (const { runId } of [first, second, other]) await w.sql`insert into files_met (area_id, run_id, file, mark, met_at) values ('finance', ${runId}, 'digest of a name', 'version 3', now())`
     await keep()
     const [left, ofOthers] = [await rowsOf(second), await rowsOf(other)]
     const kept = await w.sql`select number, digest, sha256(private) as private from run_events where run_id = ${first.runId} order by number`
@@ -845,7 +941,7 @@ describe('the personal data of a case', () => {
     // a memory and a value that a workflow keeps have an end of their own
     const holds = ['hidden_values', 'conversations', 'conversation_summaries', 'agent_memory_entries', 'kept_changes']
     for (const table of Object.keys(TABLES).filter((name) => !holds.includes(name))) expect([table, rows[table]!.filter((row) => row.includes('Ada'))]).toEqual([table, []])
-    expect([rows.conversation_turns, rows.conversation_sheets, rows.run_tags, rows.read_pages, rows.page_pieces, JSON.parse(rows.files![0]!).state, JSON.parse(rows.cases![0]!).data_key === null]).toEqual([[], [], [], [], [], 'gone', false])
+    expect([rows.conversation_turns, rows.conversation_sheets, rows.run_tags, rows.read_pages, rows.page_pieces, rows.files_met, JSON.parse(rows.files![0]!).state, JSON.parse(rows.cases![0]!).data_key === null]).toEqual([[], [], [], [], [], [], 'gone', false])
     // the row of the case and the summaries of the conversation belong to both, and they have an end of their own
     const alone = Object.keys(TABLES).filter((table) => !['cases', 'case_signs', 'hidden_values', 'conversations'].includes(table))
     const after = await rowsOf(second)
@@ -909,6 +1005,30 @@ describe('the personal data of a case', () => {
     expect(await ledger.claim({ ...claim, scope: later })).toMatchObject({ kind: 'key_reused', attempt: { state: 'done', input: {}, output: null, key: [] } })
   })
 
+  test('takes the sentence with it that a rule in words has quoted, and the reason of a server of the company: which rule it was stays', async () => {
+    const scope = await fullRun()
+    const judged = (sentence: string, words: string | null) => ({ question: null, rule: 'No discount over 20 percent.', sets: ['orders'], severity: 'high' as const, path: '/letter', sentence, words })
+    const checked = (checks: Extract<RunEvent, { type: 'content.checked' }>['checks']) => ({
+      type: 'content.checked', v: 2, step: null, requestKey: null, place: 'input', verdict: 'ask', found: [], ...(checks && { checks }), marks: [], gaps: [], raisesApproval: true,
+    }) satisfies RunEvent
+    const write = (eventKey: string, event: RunEvent) => w.record.append({ scope, eventKey, actor: { kind: 'system' }, event })
+    const said = [{ check: 'exports', says: 'note' as const, reason: `${ADA} lives there` }, { check: 'Discounts', says: 'ask' as const, reason: null, judged: judged(`${ADA} gets 40 percent off.`, `${ADA} gets 40 percent`) }]
+    await write('with', checked(said))
+    await write('without', checked(undefined))
+    const stored = async () => (await w.sql`select key, details::text as details, private is not null as has_private from run_events where run_id = ${scope.runId} and type = 'content.checked' order by number`) as Array<{ key: string; details: string; has_private: boolean }>
+    // it never stands in the half that stays, and an event that quotes nothing has no other half
+    expect((await stored()).map(({ key, details, has_private }) => [key, details.includes('Ada'), has_private])).toEqual([['with', false, true], ['without', false, false]])
+    const read = async () => (await w.record.read({ ...scope, after: 0, limit: 100 })).flatMap(({ event, personalDataDeleted = false }) => (event.type === 'content.checked' ? [{ event, personalDataDeleted }] : []))
+    expect(await read()).toEqual([{ event: checked(said), personalDataDeleted: false }, { event: checked(undefined), personalDataDeleted: false }])
+    await deletePersonalData(options, 'finance', scope.caseId, by)
+    expect(await read()).toEqual([
+      { event: checked([{ check: 'exports', says: 'note', reason: null }, { check: 'Discounts', says: 'ask', reason: null, judged: judged('', null) }]), personalDataDeleted: true },
+      { event: checked(undefined), personalDataDeleted: false },
+    ])
+    expect(JSON.stringify(await rowsOf(scope))).not.toContain('Ada')
+    expect(await verifyRecord(check, scope)).toMatchObject({ problem: null })
+  })
+
   test('leaves of the details of a problem only who said it and at which step', async () => {
     const scope = await fullRun()
     const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
@@ -928,7 +1048,7 @@ describe('the personal data of a case', () => {
     const { store } = w.t
     let isBroken = true
     const broken = { ...store, objects: { ...store.objects, deleteUnder: async (prefix: string) => (isBroken ? Promise.reject(new Error('no connection')) : store.objects.deleteUnder(prefix)) } } as typeof store
-    expect(deletePersonalData({ ...options, store: broken }, 'finance', scope.caseId, by)).rejects.toThrow('no connection')
+    await expect(deletePersonalData({ ...options, store: broken }, 'finance', scope.caseId, by)).rejects.toThrow('no connection')
     // what the database holds is gone already
     expect(JSON.stringify(await rowsOf(scope))).not.toContain('Ada')
     expect((await filesWith('Ada')).length).toBeGreaterThan(0)
@@ -973,7 +1093,7 @@ describe('the time that records stay', () => {
     const rows = await rowsOf(old)
     // of an event, only that it came: its message and its id are gone, and the line itself goes after 30 days (cleaning.ts)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_classes', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_classes', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'recheck_runs', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
     const { agent_memory_entries: remembered, agent_memory_proposals: waiting, ...others } = rows
     expect([remembered, waiting]).toEqual([[expect.any(String)], [expect.any(String)]])
@@ -1019,6 +1139,27 @@ describe('the time that records stay', () => {
     expect((await ledger.claim({ ...claim, scope: await w.newRun() })).kind).not.toBe('claimed')
   })
 
+  test('the records that an older version deletes leave nothing behind either in the tables that came later', async () => {
+    await setDays(30)
+    const [ours, theirs] = [await fullRun(), await fullRun()]
+    await keep()
+    w.clock.at = Date.now()
+    await asOlder(theirs, (sql) => sql`select delete_run_records(array[${theirs.runId}])`)
+    expect(await deleteOldRecords(options, 'finance')).toBe(1)
+    await cleanUp(options, 'finance')
+    expect(differences(await rowsOf(ours), await rowsOf(theirs))).toEqual(Object.keys(RECORD_LEFT_TO_PROGRAM))
+  })
+
+  test('the records of a case go whose files the program has written itself: several names, each in several versions', async () => {
+    await setDays(30)
+    const [old, beside] = [await fullRun(), await fullRun()]
+    await wroteFiles(old)
+    w.clock.at = Date.now()
+    // one case that does not go would hold back every other one of its area
+    expect((await keep()).deletedRuns).toBe(2)
+    for (const scope of [old, beside]) expect((await rowsOf(scope)).run_events).toEqual([])
+  })
+
   test('a case stays as long as another run of it does', async () => {
     await setDays(30)
     const scope = await fullRun()
@@ -1062,6 +1203,25 @@ describe('the time that records stay', () => {
     expect((await keep()).deletedRuns).toBe(1)
     expect(await left()).toEqual([[], []])
   })
+
+  test('the record of a run stays while somebody holds its case or its conversation: nobody waits for anybody', async () => {
+    await setDays(30)
+    const first = await fullRun()
+    w.clock.at = Date.now()
+    await signed()
+    const runs = async () => (await w.sql`select number from conversation_turns`).length
+    for (const hold of [
+      (sql: SQL) => sql`select 1 from conversations where case_id = ${first.caseId} for update`,
+      // as another run does it that names the case
+      (sql: SQL) => sql`select 1 from cases where id = ${first.caseId} for key share`,
+    ]) await w.sql.begin(async (sql) => {
+      await hold(sql)
+      expect(await deleteOldRecords(options, 'finance')).toBe(0)
+    })
+    expect(await runs()).toBe(1)
+    expect(await deleteOldRecords(options, 'finance')).toBe(1)
+    expect(await runs()).toBe(0)
+  }, 20_000)
 
   /** One transaction with the rights of the program, not those of the owner. */
   const asProgram = (statements: string[], area = 'finance') => w.sql.begin(async (sql) => {
@@ -1195,8 +1355,8 @@ describe('the time that records stay', () => {
     await at(0, async () => expect((await keep()).deletedRuns).toBe(0))
     await w.sql`update area_events set stored_at = stored_at - interval '20 days' where type = 'records.days_set'`
     expect(await holds()).toBeNull()
-    expect(setDays(0)).rejects.toThrow('at least one')
-    expect(setDays(1.5)).rejects.toThrow('whole days')
+    await expect(setDays(0)).rejects.toThrow('at least one')
+    await expect(setDays(1.5)).rejects.toThrow('whole days')
   })
 
   test('programs that start at the same moment set the time once', async () => {

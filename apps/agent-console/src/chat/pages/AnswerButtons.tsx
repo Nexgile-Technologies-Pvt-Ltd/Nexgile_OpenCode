@@ -1,4 +1,6 @@
 /** Below a whole answer: take it along, and say whether it was good, with one line why. The thumb belongs to the run that has made the answer (docs/agents/quality.md). */
+import { outOfItsPlace } from '@nexgile/ui/from-right'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { isHere } from '../../pages/index.ts'
@@ -12,7 +14,7 @@ import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Waiting } from '../../ui/Page.tsx'
 import { type Wrong, WrongChoice } from '../../ui/WrongChoice.tsx'
 import { type AnswerMessage, type Talk, textOf } from '../talk.ts'
-import { takenAlong } from './AnswerText.tsx'
+import { answerReader } from './LaterAnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 
 const LONGEST_WHY = 2000
@@ -53,7 +55,7 @@ export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
   useEffect(() => {
     if (!isUnsure) return
     const look = async (): Promise<void> => {
-      if (await talk.look(answer.turn)) setAt(Date.now())
+      if (await talk.look(answer.turn)) setAt(serverNow())
     }
     void look()
     const timer = setInterval(() => void look(), AGAIN_MS)
@@ -78,7 +80,8 @@ export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
     }
   }
   const copy = async (): Promise<void> => {
-    const isDone = await navigator.clipboard.writeText(takenAlong(texts, answer)).then(() => true, () => false)
+    // a page that came without encryption has no clipboard at all
+    const isDone = await answerReader().then(({ takenAlong }) => takenAlong(texts, answer), () => textOf(answer)).then((words) => navigator.clipboard?.writeText(outOfItsPlace(words))).then(() => navigator.clipboard !== undefined, () => false)
     setCopied(isDone)
     voice.say(t(isDone ? 'chat.copied' : 'chat.notCopied'))
   }

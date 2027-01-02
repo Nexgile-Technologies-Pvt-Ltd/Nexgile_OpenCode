@@ -10,7 +10,8 @@
  */
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { canonical, expandHome } from './cloud-path-guard.ts';
+import { realPlace } from '../../utils/file-place.ts';
+import { expandHome } from './cloud-path-guard.ts';
 
 export interface SharedChatTurn {
   mayChange: boolean;
@@ -69,8 +70,8 @@ export function sharedChatRefusal(toolName: string, input: Record<string, unknow
 
 /** The file itself, and nothing that a link in its place leads to. */
 function isOneOf(path: string, files: Iterable<string>): boolean {
-  const at = join(canonical(dirname(path)), basename(path));
-  if (canonical(path) !== at) return false;
-  for (const file of files) if (file === path || join(canonical(dirname(file)), basename(file)) === at) return true;
+  const at = join(realPlace(dirname(path)), basename(path));
+  if (realPlace(path) !== at) return false;
+  for (const file of files) if (file === path || join(realPlace(dirname(file)), basename(file)) === at) return true;
   return false;
 }

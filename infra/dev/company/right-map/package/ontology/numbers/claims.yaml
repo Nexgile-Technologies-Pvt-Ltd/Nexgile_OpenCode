@@ -1,8 +1,8 @@
 id: claims
 title: Claims
-description: "How many claims clients sent, by the day of the first letter. Several letters are one claim."
+description: "How many claims clients sent, by the day of the first letter. Several letters are one claim, and it counts once."
 thing: claim
-formula: count_different(claim_no)
+formula: count()
 unit: claims
 day: written_at
 known: { from: 2026-01-01, to: 2026-12-31, where: reason == "broken", is: "6354" }

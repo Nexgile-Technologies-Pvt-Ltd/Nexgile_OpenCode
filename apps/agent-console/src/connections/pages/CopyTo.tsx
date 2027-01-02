@@ -3,6 +3,7 @@ import { useId } from 'react'
 import { mayConnect } from '../../http-services/address.ts'
 import { type AreaOfMe, type Feature, isHere } from '../../pages/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { nameInList } from '../../ui/ForTests.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { addPath } from '../address.ts'
@@ -25,7 +26,7 @@ export function CopyTo({ area, name, kind }: { area: AreaOfMe; name: string; kin
       <div className="flex flex-wrap gap-3">
         {others.map((one) => (
           <LinkButton key={one.id} to={addPath(one.id, { from: `${area.id}/${name}` })}>
-            {t('connect.copy.to', { area: visible(one.name) })}
+            {t('connect.copy.to', { area: visible(nameInList(t, one)) })}
           </LinkButton>
         ))}
       </div>

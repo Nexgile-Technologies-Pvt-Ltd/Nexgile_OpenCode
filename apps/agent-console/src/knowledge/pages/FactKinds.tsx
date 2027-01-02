@@ -128,18 +128,20 @@ function Form({ area, base, view, act }: { area: string; base: string; view: Fac
         )}
         <ul className="space-y-3 empty:hidden">
           {written.kinds.map((kind, at) => (
-            <li key={kind.key} className="grid gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-end">
-              <Text name={`${kind.key}.title`} label={t('bases.facts.kind.name')} value={kind.title} most={KIND_LIMITS.title} wrong={wrong} onWrite={(title) => kindRow(kind.key, { title })} />
-              <Text name={`${kind.key}.about`} label={t('bases.facts.kind.about')} value={kind.about} most={KIND_LIMITS.about} wrong={wrong} onWrite={(about) => kindRow(kind.key, { about })} />
-              <Button
-                aria-label={t('bases.facts.remove.kind', { name: visible(kind.title) || t('bases.facts.number', { number: at + 1 }) })}
-                onClick={() => {
-                  change({ kinds: written.kinds.filter((one) => one !== kind) })
-                  focusOn(() => fieldOf('add-kind'))
-                }}
-              >
-                {t('bases.facts.remove')}
-              </Button>
+            <li key={kind.key}>
+              <div role="group" aria-label={visible(kind.title) || t('bases.facts.number', { number: at + 1 })} className="grid gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-end">
+                <Text name={`${kind.key}.title`} label={t('bases.facts.kind.name')} value={kind.title} most={KIND_LIMITS.title} wrong={wrong} onWrite={(title) => kindRow(kind.key, { title })} />
+                <Text name={`${kind.key}.about`} label={t('bases.facts.kind.about')} value={kind.about} most={KIND_LIMITS.about} wrong={wrong} onWrite={(about) => kindRow(kind.key, { about })} />
+                <Button
+                  aria-label={t('bases.facts.remove.kind', { name: visible(kind.title) || t('bases.facts.number', { number: at + 1 }) })}
+                  onClick={() => {
+                    change({ kinds: written.kinds.filter((one) => one !== kind) })
+                    focusOn(() => fieldOf('add-kind'))
+                  }}
+                >
+                  {t('bases.facts.remove')}
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
@@ -316,34 +318,36 @@ function LinkRow({ link, at, kinds, wrong, facts, onChange, onRemove }: RowProps
   // as it was at first: it does not close under the hands of whoever takes a word out
   const [isOpen] = useState(back !== '' || one !== '' || about !== '')
   return (
-    <li className="space-y-3 rounded-lg border bg-paper p-4">
-      <div className="grid gap-x-3 gap-y-2 sm:grid-cols-3 sm:items-start">
-        <Choice name={`${key}.from`} label={t('bases.facts.link.from')} value={kinds.some((kind) => kind.key === from) ? from : ''} options={options} wrong={wrong} onChoose={(next) => onChange({ from: next })} />
-        <Text name={`${key}.title`} label={t('bases.facts.link.words')} value={title} most={KIND_LIMITS.title} wrong={wrong} onWrite={(next) => onChange({ title: next })} />
-        <Choice name={`${key}.to`} label={t('bases.facts.link.to')} value={kinds.some((kind) => kind.key === to) ? to : ''} options={options} wrong={wrong} onChoose={(next) => onChange({ to: next })} />
-      </div>
-      <details open={isOpen}>
-        <summary className="cursor-pointer text-label font-medium pointer-coarse:py-3">{t('bases.facts.link.more')}</summary>
-        <div className="mt-2 grid gap-x-3 gap-y-2 sm:grid-cols-3 sm:items-start">
-          <Text name={`${key}.back`} label={t('bases.facts.link.back')} value={back} most={KIND_LIMITS.title} wrong={wrong} onWrite={(next) => onChange({ back: next })} />
-          <Choice
-            name={`${key}.one`}
-            label={t('bases.facts.link.one')}
-            value={one}
-            options={[['', t('bases.facts.link.one.many')], ['to', t('bases.facts.link.one.to', sides)], ['from', t('bases.facts.link.one.from', sides)], ['both', t('bases.facts.link.one.both')]]}
-            onChoose={(next) => onChange({ one: next as WrittenLink['one'] })}
-          />
-          <Text name={`${key}.about`} label={t('bases.facts.kind.about')} value={about} most={KIND_LIMITS.about} wrong={wrong} onWrite={(next) => onChange({ about: next })} />
+    <li>
+      <div role="group" aria-label={visible(title) || t('bases.facts.number', { number: at + 1 })} className="space-y-3 rounded-lg border bg-paper p-4">
+        <div className="grid gap-x-3 gap-y-2 sm:grid-cols-3 sm:items-start">
+          <Choice name={`${key}.from`} label={t('bases.facts.link.from')} value={kinds.some((kind) => kind.key === from) ? from : ''} options={options} wrong={wrong} onChoose={(next) => onChange({ from: next })} />
+          <Text name={`${key}.title`} label={t('bases.facts.link.words')} value={title} most={KIND_LIMITS.title} wrong={wrong} onWrite={(next) => onChange({ title: next })} />
+          <Choice name={`${key}.to`} label={t('bases.facts.link.to')} value={kinds.some((kind) => kind.key === to) ? to : ''} options={options} wrong={wrong} onChoose={(next) => onChange({ to: next })} />
         </div>
-      </details>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 text-label text-secondary wrap-anywhere">
-          {sides.from} {visible(title) || '…'} {sides.to}
-          {facts > 0 && ` · ${t('bases.facts.count.all', { count: facts, number: new Intl.NumberFormat(language).format(facts) })}`}
-        </p>
-        <Button aria-label={t('bases.facts.remove.link', { name: visible(title) || t('bases.facts.number', { number: at + 1 }) })} onClick={onRemove}>
-          {t('bases.facts.remove')}
-        </Button>
+        <details open={isOpen}>
+          <summary className="cursor-pointer text-label font-medium pointer-coarse:py-3">{t('bases.facts.link.more')}</summary>
+          <div className="mt-2 grid gap-x-3 gap-y-2 sm:grid-cols-3 sm:items-start">
+            <Text name={`${key}.back`} label={t('bases.facts.link.back')} value={back} most={KIND_LIMITS.title} wrong={wrong} onWrite={(next) => onChange({ back: next })} />
+            <Choice
+              name={`${key}.one`}
+              label={t('bases.facts.link.one')}
+              value={one}
+              options={[['', t('bases.facts.link.one.many')], ['to', t('bases.facts.link.one.to', sides)], ['from', t('bases.facts.link.one.from', sides)], ['both', t('bases.facts.link.one.both')]]}
+              onChoose={(next) => onChange({ one: next as WrittenLink['one'] })}
+            />
+            <Text name={`${key}.about`} label={t('bases.facts.kind.about')} value={about} most={KIND_LIMITS.about} wrong={wrong} onWrite={(next) => onChange({ about: next })} />
+          </div>
+        </details>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 text-label text-secondary wrap-anywhere">
+            {sides.from} {visible(title) || '…'} {sides.to}
+            {facts > 0 && ` · ${t('bases.facts.count.all', { count: facts, number: new Intl.NumberFormat(language).format(facts) })}`}
+          </p>
+          <Button aria-label={t('bases.facts.remove.link', { name: visible(title) || t('bases.facts.number', { number: at + 1 }) })} onClick={onRemove}>
+            {t('bases.facts.remove')}
+          </Button>
+        </div>
       </div>
     </li>
   )

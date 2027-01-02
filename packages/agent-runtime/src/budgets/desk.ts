@@ -353,13 +353,16 @@ export class BudgetDesk implements CallRoom {
     })
     if (asked.length === 0) return goes()
     const names = asked.map(({ id, subject }) => keyOf(id, subject))
+    let waitsAt: string | null = null
     const answer = await this.options.store.inArea(areaId, async (tx): Promise<MayCall> => {
       // a call that is recorded in between goes from the ones under way to what was used: so it may count twice for a moment, and never not at all
       const own = asked.filter(({ budget }) => !isShared(budget))
       // its place is written down together with the questions, because most calls go, and each word more with the database takes time. Nobody sees it before the end
       const usd = most.usd ?? plain((most.tokens * Math.max(...Object.values(this.options.dearestOf(areaId)).map(Number))) / 1_000_000)
-      const turn = { runId, callKey, budgets: names, most: { usd, tokens: most.tokens }, at: now, until: new Date(now.getTime() + lastsMs) }
-      const [, , turnsOfOwn, standings] = await Promise.all([holdBudgetTurns(tx), addBudgetTurn(tx, turn), countBudgetTurns(tx, own.map(({ id, subject }) => keyOf(id, subject)), { runId, callKey }, now), this.standingsOf(tx, budgets, own, now, { usedAlone: true })])
+      const turn = { runId, step: place, callKey, budgets: names, most: { usd, tokens: most.tokens }, at: now, until: new Date(now.getTime() + lastsMs) }
+      const [, { isResting }, turnsOfOwn, standings] = await Promise.all([holdBudgetTurns(tx), addBudgetTurn(tx, turn), countBudgetTurns(tx, own.map(({ id, subject }) => keyOf(id, subject)), { runId, callKey }, now), this.standingsOf(tx, budgets, own, now, { usedAlone: true })])
+      // also when a program that has ended since then wrote it down and the engine does not know it: then nobody else would ever take it away
+      const waited = hasWaited || isResting
       const turns = new Map(own.map(({ id, subject }, index) => [keyOf(id, subject), turnsOfOwn[index]!]))
       if (own.length < asked.length) {
         const those = await this.sharesOf(tx, budgets, asked.filter(({ budget }) => isShared(budget)), now, { usedAlone: true, but: { runId, callKey } })
@@ -375,7 +378,7 @@ export class BudgetDesk implements CallRoom {
         if (isShared(budget) && used + underway >= limit * SHORT_AT) this.options.onShort?.()
         if (used + underway + DUST < limit) return false
         // one at a time, and whoever has waited goes before whoever comes now
-        return budget.atEnd !== 'slow' || calls > 0 || (!hasWaited && resting > 0)
+        return budget.atEnd !== 'slow' || calls > 0 || (!waited && resting > 0)
       })
       const grows = ({ id, subject }: Asked): boolean => standings.get(keyOf(id, subject))!.whole?.grows === true
       const refuses = full.find((one) => one.budget.atEnd === 'refuse' && !grows(one))
@@ -386,17 +389,26 @@ export class BudgetDesk implements CallRoom {
         const stop: BudgetStop = { ...(await this.stopOf(tx, budgets, no, standings.get(keyOf(no.id, no.subject))!, now)), isCall: true }
         // its turn comes soon, whenever the budget has room again
         const isTurn = no.budget.atEnd === 'slow'
-        const isRefused = no === refuses || (!isTurn && !grows(no) && new Date(stop.until).getTime() - now.getTime() > patienceMs)
+        const isRefused = no === refuses || patienceMs === 0 || (!isTurn && !grows(no) && new Date(stop.until).getTime() - now.getTime() > patienceMs)
         await this.noteStop(tx, stop, { runId })
         if (isRefused) return { kind: 'refused', message: sentenceOf(stop, { timeZone, does: 'refused' }) }
         const until = new Date(isTurn ? now.getTime() + LOOK_AGAIN_MS : Math.min(Math.max(new Date(stop.until).getTime(), now.getTime() + 1000), now.getTime() + LOOK_AGAIN_MS))
         await addBudgetRest(tx, { runId, step: place, firstRun: payer.firstRun, ...waitsFor(stop), since: now, until: new Date(until.getTime() + LOOK_AGAIN_MS) })
+        // of a shared one the calls of the other areas count too, and its next round looks
+        waitsAt = isShared(no.budget) ? null : keyOf(no.id, no.subject)
         return { kind: 'waits', until, message: sentenceOf(stop, { timeZone, does: 'waits' }) }
       }
-      if (hasWaited) await endBudgetRest(tx, { runId, step: place })
+      if (waited) await endBudgetRest(tx, { runId, step: place })
       return { kind: 'goes', isCounted: true }
     }, 'budgets.ask_call')
+    // the last call that it saw on its way may have ended before anybody could see that this one waits. Then nobody else tells it
+    if (answer.kind === 'waits' && waitsAt !== null && (await this.isNothingUnderway(areaId, waitsAt))) await this.wakeRests(areaId)
     return answer
+  }
+
+  private async isNothingUnderway(areaId: string, budget: string): Promise<boolean> {
+    const [turns] = await this.options.store.inArea(areaId, (tx) => countBudgetTurns(tx, [budget], { runId: '', callKey: '' }, this.options.clock.now()), 'budgets.underway')
+    return turns!.calls === 0
   }
 
   /** What it used is in the record already. */
@@ -446,6 +458,8 @@ export class BudgetDesk implements CallRoom {
         return one.budget.atEnd === 'slow' && turns.get(one)!.calls === 0 && those.length === line.length ? those.slice(0, 1) : []
       })
       if (next.length > 0) await wakeBudgetRests(tx, next, now)
+      // told a while ago that its budget is there no more, and still written down: the program that wrote it has ended, and the step goes on without it
+      for (const { runId, step } of lines.flatMap((line, index) => (asked[index] ? [] : line.filter(({ isWoken, wasWoken }) => wasWoken && !isWoken)))) await endBudgetRest(tx, { runId, step })
       return next
     }, 'budgets.rests')
     for (const { runId, step } of ready) await wake(areaId, { runId, place: step })
@@ -629,6 +643,12 @@ export class BudgetDesk implements CallRoom {
       const wants = Number(uses[index]!.used) + Math.max(underway, Number(uses[index]!.held)) + Number(line) + (resting > 0 ? wholeAt(budget, now).limit * PART_FOR_RESTING : 0)
       return { id: budget.shared, number: share?.number ?? 0, share: share?.share ?? 0, used: whole(used), wants: Math.max(whole(used), whole(wants)), until: budget.timeZone === null ? null : window.end.toISOString() }
     })
+  }
+
+  /** What no page shows any more. `round` does it where the area has budgets; this is also for an area that had some once. */
+  async clean(areaId: string): Promise<void> {
+    const now = this.options.clock.now()
+    await this.options.store.inArea(areaId, async (tx) => deleteOldBudgetRows(tx, dayOf(now, (await getArea(tx))!.timeZone), now, this.fine.get(areaId)), 'budgets.clean')
   }
 
   // --- What was reached ---------------------------------------------------------------------------------------------------------------------

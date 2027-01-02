@@ -54,6 +54,7 @@ A **case** is one trace. In it there is one span for each run, and below it:
 | `step <id>` | A step, with the time for which it waited | `nexgile.step` with its places in loops, `nexgile.step.kind`, `nexgile.result` |
 | `chat <model>` | A call of a model, as long as it was [measured](models.md#how-long-a-model-takes). One that was not measured begins with the last thing before it in the same step | `gen_ai.*`, `nexgile.role`, `nexgile.cost.usd`. Of a measured call too: `gen_ai.response.time_to_first_chunk` and `nexgile.model.first_word` in seconds, `nexgile.model.words_per_second`, `nexgile.model.tries`, `gen_ai.usage.reasoning.output_tokens` and `gen_ai.response.finish_reasons`. When [another model of the list](models.md#models-in-their-order) answers: `nexgile.model.passed_over`, with the ones before it and why, such as `house/model-a:away`. When it is a model for [easy or hard requests](models.md#easy-requests-go-to-a-cheaper-model), or the one that says how hard a request is: `nexgile.model.level`, with `easy`, `hard` or `decides` |
 | `execute_tool <tool>` | A read or an action through the gateway, with the wait for an approval. When a step [tries again](package-format.md), there is one for each try, and it begins where the one before it failed | `gen_ai.tool.name`, `gen_ai.agent.name`, `nexgile.tool.kind`, `nexgile.result`. Of a [question about tables](questions.md#how-a-question-runs) and of a read of a warehouse too: `nexgile.database.took` in seconds, `nexgile.database.stated_bytes` as the database said before, and `nexgile.database.read_bytes`. How many lines came back stands in the record |
+| `question over sources` | A question over [several sources](questions-across.md), within the call of its read, from the first source to the answer | `nexgile.across.sources` with how many of them were asked, `nexgile.across.together` with the seconds that it took to put the rows together, `nexgile.result`, and `error.type` with the code when there is no answer |
 | `code <language>` | A program in a [sealed box](sealed-box.md), with its wait for a box | `nexgile.code.language`, `nexgile.result`, and in seconds `nexgile.code.waited` for a free box, `nexgile.code.started` until its first line and `nexgile.code.took` of the program itself |
 | `settled` | From an unknown result to the time at which it was known what had happened | `nexgile.result` |
 | `approval`, `question` | From the question to the answer of a person | `nexgile.result`, `nexgile.role` (`person` when one person was asked, and not a role) |
@@ -90,6 +91,9 @@ Once a minute all numbers go out, those of all areas together. The attribute `ne
 | `nexgile.tool.calls` | Reads and actions through the gateway, those that it refused too | `nexgile.package`, `gen_ai.tool.name`, `nexgile.tool.kind`, `nexgile.result` |
 | `nexgile.tool.refusals` | What the gateway refused | As above, with `nexgile.code` in place of the result |
 | `nexgile.tool.duration` | From the request to the answer, without the wait for a person | `nexgile.package`, `gen_ai.tool.name`, `nexgile.tool.kind` |
+| `nexgile.across.questions` | Questions over [several sources](questions-across.md), those without an answer too | `nexgile.package`, `nexgile.result` |
+| `nexgile.across.duration` | From the question to the answer, of those that got one | `nexgile.package` |
+| `nexgile.across.refusals` | Those without an answer | `nexgile.package`, and `nexgile.code` with the reason |
 | `nexgile.code.calls` | Programs in [sealed boxes](sealed-box.md), those that were refused too | `nexgile.package`, `nexgile.code.language`, `nexgile.result`, and `error.type` with the limit that one came to or why it was refused |
 | `nexgile.code.duration`, `nexgile.code.start.duration` | Of the program itself, and from its call to its first line with the wait for a free box | `nexgile.package`, `nexgile.code.language` |
 | `nexgile.approvals.ended`, `nexgile.approval.duration` | Approvals, from the question to the answer | `nexgile.package`; the first also `nexgile.result` |
@@ -168,7 +172,7 @@ The page of the run in the [Console](console.md) has a link to it. The first she
 The Runtime tries again after a second, then after two, and so on up to once a minute. It says it at once and then once an hour:
 
 - in the log: `receiver_away` with a `code`, and `receiver_back` when it works again;
-- in the problems of each area that has something waiting: `telemetry.away`.
+- in the problems of each area that has something waiting: `telemetry.away`. It goes away by itself when the receiver takes something again.
 
 | `code` | Meaning |
 | --- | --- |
@@ -176,7 +180,8 @@ The Runtime tries again after a second, then after two, and so on up to once a m
 | `timeout` | No answer within ten seconds |
 | `certificate` | The certificate of the receiver is not signed by somebody that the Runtime trusts, is for another name, or has ended. Set `ca` |
 | `handshake` | No encrypted connection. Often the receiver wants a certificate from the Runtime: set `certificate` and `key` |
-| `proxy` | The proxy of the environment (`HTTPS_PROXY`) does not let it through |
+| `proxy` | The proxy (`network.proxy`, or `HTTPS_PROXY` of the environment) does not let it through |
+| `host_refused` | The settings have a list `network.only`, and the host of the receiver is not in it |
 | `http_401`, `http_503` and others | The receiver answered with this number. An address that sends the caller elsewhere (`http_301`) is not followed |
 | `file_enoent`, `file_eacces`, `file_enospc` | The folder is not there, the program may not write there, or the disk is full |
 

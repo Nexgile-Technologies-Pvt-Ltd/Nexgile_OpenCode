@@ -242,7 +242,14 @@ test('who may only look, who is in another organisation, and the switch off', as
   await signInAs(other, 'viewer@acme.test', pathOf(org))
   // On no workspace, so there is nothing
   await expect(other.getByTestId('all-work-empty')).toBeVisible()
+  // Somebody who may only read starts nothing, so nothing invites them to
+  await expect(other.getByTestId('all-work-empty')).toContainText(en('allWork.empty.aboutReader'))
+  await expect(other.locator('[data-new-chat]')).toHaveCount(0)
   await expectNoSeriousViolations(other)
+  await other.goto(`/o/${org.slug}/agents`)
+  await expect(other.getByText(en('cloud.agents.descriptionReader'), { exact: true })).toBeVisible()
+  await other.goto(pathOf(org))
+  await expect(other.getByTestId('all-work-empty')).toBeVisible()
   const { systemSql } = await import('./specs/support/chat-turns.ts')
   await systemSql([`insert into workspace_access (workspace_id, user_id, org_id, role) values ('${till.id}', '${viewerId}', '${org.id}', 'viewer')`])
   await tellWork(org, till.id, [asking('c4', 'Which colour has the till?', 'Which colour should it have at night?', ['Blue'])])

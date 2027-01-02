@@ -2,10 +2,11 @@
  * Changing the company map in its graph (GRF-2, docs/cloud/company-map-graph.md) on the local stack: a small map of the made-up company, which has its customers in two sources, and what
  * somebody does in the picture.
  */
-import { expect, type Locator, type Page } from '@playwright/test'
+import { type Browser, expect, type Locator, type Page } from '@playwright/test'
+import { noMapTours } from './company-map-ask.ts'
 import { approveAll, readEntry, sendDrafts } from './company-map.ts'
 import { bodyOf, change, connect, inShop, type Shop } from './databases.ts'
-import type { TestOrg } from './fixtures.ts'
+import { signInAs, type TestOrg } from './fixtures.ts'
 import { platformClient } from './platform.ts'
 import { en } from './session-checks.ts'
 import { steady } from './waits.ts'
@@ -15,13 +16,15 @@ const object = (connection: string, id: string, title: string, table: string, fi
   kind: 'object' as const, content: { id, title, table, key, questions: { connection, rows: [], time_zone: 'Europe/Berlin' }, fields, source: source(connection, table) },
 })
 const text = (title: string) => ({ type: 'string', title, agents_may: ['show', 'group'] })
+/** A column with the number of something: links go over it, so tables may be brought together by it. */
+const numberOf = (title: string) => ({ type: 'string', title, agents_may: ['show', 'group', 'join'] })
 /** Buyers and orders of the shop, the same people once more as clients of the help desk, and what people ask there. */
 export const SMALL_MAP = [
-  object('company', 'buyer', 'Buyer', 'shop.customers', { id: text('Number'), name: { type: 'string', title: 'Name', personal: true }, country: text('Country'), kind: text('Kind') }),
-  object('company', 'shop-order', 'Shop order', 'shop.orders', { id: text('Number'), customer_id: text('Buyer number'), state: text('State'), total: { type: 'string', format: 'decimal', title: 'Total', agents_may: ['show', 'add_up'] } }),
-  object('company', 'parcel', 'Parcel', 'stock.deliveries', { id: text('Number'), order_id: text('Order number'), carrier: text('Carrier') }),
-  object('support', 'client', 'Client', 'help.clients', { client_no: text('Client number'), name: { type: 'string', title: 'Name', personal: true }, country: text('Country') }, ['client_no']),
-  object('support', 'ticket', 'Ticket', 'help.tickets', { id: text('Number'), customer_id: text('Client'), topic: text('Topic') }),
+  object('company', 'buyer', 'Buyer', 'shop.customers', { id: numberOf('Number'), name: { type: 'string', title: 'Name', personal: true }, country: text('Country'), kind: text('Kind') }),
+  object('company', 'shop-order', 'Shop order', 'shop.orders', { id: numberOf('Number'), customer_id: numberOf('Buyer number'), state: text('State'), total: { type: 'string', format: 'decimal', title: 'Total', agents_may: ['show', 'add_up'] } }),
+  object('company', 'parcel', 'Parcel', 'stock.deliveries', { id: numberOf('Number'), order_id: numberOf('Order number'), carrier: text('Carrier') }),
+  object('support', 'client', 'Client', 'help.clients', { client_no: numberOf('Client number'), name: { type: 'string', title: 'Name', personal: true }, country: text('Country') }, ['client_no']),
+  object('support', 'ticket', 'Ticket', 'help.tickets', { id: numberOf('Number'), customer_id: numberOf('Client'), topic: text('Topic') }),
   { kind: 'link' as const, content: { id: 'bought', title: 'was bought by', from: { object: 'shop-order', fields: ['customer_id'] }, to: { object: 'buyer', fields: ['id'] }, many: 'from', source: source('company', 'shop.orders') } },
   { kind: 'number' as const, content: { id: 'turnover', title: 'Turnover', description: 'The totals of all orders.', object: 'shop-order', formula: 'sum(total)', unit: 'EUR', source: source('company', 'shop.orders') } },
   { kind: 'number' as const, content: { id: 'buyers', title: 'Number of buyers', description: 'Everybody who has bought something.', object: 'buyer', formula: 'count()', unit: 'people', source: source('company', 'shop.customers') } },
@@ -95,4 +98,19 @@ export async function rename(page: Page, key: string, name: string): Promise<voi
   await page.locator('[data-name-title]').fill(name)
   await page.locator('[data-name-save]').click()
   await expect(page.locator('[data-name-form]')).toHaveCount(0)
+}
+/** Another person on the graph, in a browser of their own. */
+export async function asOther(browser: Browser, org: TestOrg, email: string, use: (page: Page) => Promise<void>): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  try {
+    const page = await context.newPage()
+    await signInAs(page, email, '/account')
+    await noMapTours(page, org)
+    await page.goto(graphPath(org))
+    await expect(page.locator('[data-stop]').first()).toBeVisible({ timeout: 30_000 })
+    await rests(page)
+    await use(page)
+  } finally {
+    await context.close()
+  }
 }

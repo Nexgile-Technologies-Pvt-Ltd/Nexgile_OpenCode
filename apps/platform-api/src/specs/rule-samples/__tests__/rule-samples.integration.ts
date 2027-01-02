@@ -932,6 +932,25 @@ describe('who may what', () => {
     for (const wrong of [{}, { personIds: null }, { personIds: ids(P.viewer) }, { end: false }, { end: true, personIds: ids(P.anna) }]) expect((await change(s, id, wrong)).status).toBe(400)
   })
 
+  test('#2523: two people change who grades from the same moment: both changes hold', async () => {
+    const s = await invoices(40, 0)
+    const { id } = await drawn(s, [P.anna])
+    const graders = async () => (await view(s)).sample!.people.filter((p) => p.mayGrade).map((p) => p.id).toSorted()
+    const was = { personIds: ids(P.anna) }
+    await changed(s, id, { personIds: ids(P.anna, P.ben), was })
+    await changed(s, id, { personIds: ids(P.anna, P.cleo), was })
+    expect(await graders()).toEqual(ids(P.anna, P.ben, P.cleo).toSorted())
+    // one takes Ben out while the other one puts the editor in
+    const all = { personIds: ids(P.anna, P.ben, P.cleo) }
+    await changed(s, id, { personIds: ids(P.anna, P.cleo), was: all })
+    await changed(s, id, { personIds: ids(P.anna, P.ben, P.cleo, P.editor), was: all })
+    expect(await graders()).toEqual(ids(P.anna, P.cleo, P.editor).toSorted())
+    // who does not say whom they saw goes on as before
+    await changed(s, id, { personIds: ids(P.ben) })
+    expect(await graders()).toEqual(ids(P.ben))
+    expect((await change(s, id, { was })).status).toBe(400)
+  })
+
   test('the only one who could know the last rule is taken out: the sample goes on or ends at once, it does not stand still', async () => {
     const s = await invoices(60, 60)
     const { id } = await drawn(s, [P.anna, P.ben], { goal: { share: 0.9, within: 0.1 } })

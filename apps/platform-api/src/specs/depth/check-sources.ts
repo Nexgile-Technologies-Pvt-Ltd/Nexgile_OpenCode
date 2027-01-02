@@ -19,6 +19,7 @@ import { knowledgeFileText } from '../../knowledge/text.ts'
 import type { Written } from '../recovery/new-product.ts'
 import { knowledgeToRead, openSources } from '../recovery/reading-documents.ts'
 import type { CheckedSource } from './check-store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 /** Characters of the files together, and of what else is shown. */
 const SOURCE_CHARS = 60_000
@@ -65,11 +66,14 @@ const nameOf = (name: string) => Array.from(name.replace(/\s+/g, ' ').trim()).sl
 
 export async function sourcesToRead(tx: OrgTx, retriever: KnowledgeRetriever | null, asked: SourcesAsked): Promise<SourcesRead> {
   const { userId, projectId } = asked
-  const { files, closed } = await knowledgeToRead(tx, userId, projectId)
-  const kept = new Set(await tx.readFilesAs({ userId }, () => keptAmong(tx, files.map((f) => f.id))))
   const cited = new Set(asked.cited.flatMap((s) => s.fileId ?? []))
-  const open = files.filter((f) => f.chars > 0 && !kept.has(f.id)).sort((a, b) => Number(cited.has(b.id)) - Number(cited.has(a.id)))
-  const isWhole = open.reduce((n, f) => n + f.chars, 0) <= SOURCE_CHARS
+  const { files, closed, more = 0 } = await knowledgeToRead(tx, userId, projectId, new Set(), cited)
+  const toOpen = async (of: typeof files) => {
+    const kept = new Set(await tx.readFilesAs({ userId }, () => keptAmong(tx, of.map((f) => f.id))))
+    return of.filter((f) => f.chars > 0 && !kept.has(f.id))
+  }
+  const open = (await toOpen(files)).sort((a, b) => Number(cited.has(b.id)) - Number(cited.has(a.id)))
+  const isWhole = more === 0 && open.reduce((n, f) => n + f.chars, 0) <= SOURCE_CHARS
   const kinds = await openSources(tx, open.map((f) => f.id))
   const chosen: Array<{ id: string; name: string; kind: DepthSourceKind; date: string | null; text: string }> = []
   const add = (id: string, text: string) => {
@@ -87,11 +91,18 @@ export async function sourcesToRead(tx: OrgTx, retriever: KnowledgeRetriever | n
     }
     const there = new Set(chosen.map((c) => c.id))
     const hits = retriever && asked.words.length > 0 ? (await tx.readFilesAs({ userId }, () => retriever.searchCounting(tx, { projectId, viewerId: userId, query: asked.words.join(' '), limit: PASSAGES, match: 'any', maxChars: room }))).hits : []
+    // what the search found may stand behind the files that were looked at
+    const behind = new Set(more === 0 ? [] : hits.flatMap((h) => (files.some((f) => f.id === h.fileId) ? [] : [h.fileId])))
+    if (behind.size > 0) {
+      const found = await toOpen((await knowledgeToRead(tx, userId, projectId, new Set(), behind)).files.filter((f) => behind.has(f.id)))
+      for (const [id, kind] of await openSources(tx, found.map((f) => f.id))) kinds.set(id, kind)
+      open.push(...found)
+    }
     const byFile = Map.groupBy(hits.filter((h) => !there.has(h.fileId) && open.some((f) => f.id === h.fileId)), (h) => h.fileId)
     for (const [id, some] of byFile) add(id, some.map((h) => h.snippet).join('\n\n[…]\n\n'))
   }
   // in an order of their own, so that the same files make the same beginning of a prompt and the same sha
-  chosen.sort((a, b) => a.name.localeCompare(b.name, 'en') || (a.id < b.id ? -1 : 1))
+  chosen.sort((a, b) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1))
   const names = new Map<string, number>()
   const nameOnce = (name: string) => {
     const n = (names.get(name) ?? 0) + 1
@@ -123,7 +134,7 @@ export async function sourcesToRead(tx: OrgTx, retriever: KnowledgeRetriever | n
     shown,
     files: isWhole ? inFiles : [],
     sha: new Bun.CryptoHasher('sha256').update(JSON.stringify(inFiles.map((s) => [s.name, s.kind, s.date, s.text]))).digest('hex'),
-    leftOut: closed + files.length - chosen.length - files.filter((f) => f.chars === 0).length,
+    leftOut: closed + more + files.length - chosen.length - files.filter((f) => f.chars === 0).length,
     kept: sources,
   }
 }

@@ -12,8 +12,8 @@
  */
 
 import { existsSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import { win32 } from 'node:path';
+import { programsOnPath } from '@nexgile/session-tools-core/program-on-path';
 
 export type WindowsBash =
   | { kind: 'git-bash' | 'wsl' | 'other'; path: string }
@@ -22,7 +22,7 @@ export type WindowsBash =
 export interface WindowsBashProbe {
   env: NodeJS.ProcessEnv;
   exists: (path: string) => boolean;
-  /** The first `bash.exe` on PATH (`where bash.exe`), or null */
+  /** The first `bash.exe` on PATH, or null */
   whereBash: () => string | null;
   /** The Git Bash path the app saved (onboarding's check), if any */
   savedGitBash?: string;
@@ -51,15 +51,39 @@ export function resolveWindowsBash(probe: WindowsBashProbe): WindowsBash {
   return { kind: /\\git\\/i.test(normalized) ? 'git-bash' : 'other', path: onPath };
 }
 
-function whereBashExe(): string | null {
-  try {
-    const result = spawnSync('where', ['bash.exe'], { encoding: 'utf-8', timeout: 5000, windowsHide: true });
-    if (result.status !== 0 || !result.stdout) return null;
-    const first = result.stdout.trim().split(/\r?\n/)[0]?.trim();
-    return first && existsSync(first) ? first : null;
-  } catch {
-    return null;
-  }
+/**
+ * MCH-11: a program that names the shell of Linux (`/bin/bash`, `/bin/sh`) gets that of Git for Windows, which a machine with workspaces needs (docs/cloud/own-machines-windows-macos.md).
+ * Everywhere else it stays as it is. WSL's is another computer, with other files.
+ */
+export function shellOfThisSystem(file: string, platform: NodeJS.Platform = process.platform, find: () => WindowsBash = detectWindowsBash): string {
+  if (platform !== 'win32' || (file !== '/bin/bash' && file !== '/bin/sh')) return file;
+  const bash = find();
+  if (bash.kind === 'none' || bash.kind === 'wsl' || bash.path === '') throw new Error('Git for Windows is not installed for everybody on this computer, so no command of a shell runs here.');
+  return bash.path;
+}
+
+/** Git's bash takes no word longer than about 8,000 bytes: the rest of it would be gone without a word. */
+const WORD_LENGTH = 2_000;
+/** Puts a line together again that came in several words, each with a space before it. */
+const IN_PARTS = 'c=; for p do c+=${p:1}; done; set --; eval -- "unset c p; $c"';
+/** Of two backslashes beside each other it takes one away, so each is written twice; those before a quote or at the end Node writes twice itself. */
+const wholeWord = (word: string): string => word.replace(/\\(?!\\*(?:"|$))/g, '\\\\');
+
+/**
+ * The words that a program of Git for Windows is started with, so that it gets them as they are. Its runtime reads its command line in a way of its own: `grep 'a\\.b'`
+ * arrived as `grep 'a\.b'`, and `echo "\\\$(x)"`, which prints a text, ran `x`. Everywhere else, and for any other program, nothing changes.
+ */
+export function wordsForWindowsBash(file: string, args: readonly string[], platform: NodeJS.Platform = process.platform): string[] {
+  const path = file.replace(/\//g, '\\');
+  if (platform !== 'win32' || !/(?:^|\\)(?:ba)?sh(?:\.exe)?$/i.test(path) || LEGACY_WSL_BASH.test(path) || /\\windowsapps\\/i.test(path)) return [...args];
+  const words = args.map(word => (/[ \t"]/.test(word) ? wholeWord(word) : word));
+  const options = words.slice(0, -1);
+  const line = args.at(-1);
+  if (line === undefined || !/^-[a-z]*c$/.test(options.at(-1) ?? '')) return words;
+  // The space makes it a word in quotes, also where the line has no space of its own
+  if (line.length <= WORD_LENGTH) return [...options, wholeWord(` ${line}`)];
+  const parts = line.match(new RegExp(`[^]{1,${WORD_LENGTH}}`, 'g')) ?? [];
+  return [...options, IN_PARTS, 'bash', ...parts.map(part => wholeWord(` ${part}`))];
 }
 
 /** Re-checked at most once a minute, so installing Git for Windows shows up without a restart. */
@@ -71,7 +95,7 @@ export function detectWindowsBash(savedGitBash?: string, now: number = Date.now(
   if (cache && cache.saved === savedGitBash && now - cache.at < CACHE_MS) return cache.result;
   let result: WindowsBash;
   try {
-    result = resolveWindowsBash({ env: process.env, exists: existsSync, whereBash: whereBashExe, savedGitBash });
+    result = resolveWindowsBash({ env: process.env, exists: existsSync, whereBash: () => programsOnPath('bash.exe')[0] ?? null, savedGitBash });
   } catch {
     result = { kind: 'git-bash', path: '' };
   }

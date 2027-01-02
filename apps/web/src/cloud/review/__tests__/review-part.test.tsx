@@ -61,7 +61,7 @@ describe('the part under a card', () => {
 
   test('PRQ-2: why a review was left out', () => {
     const says = (reason: string) => plain(part(answerOf({ review: reviewOf({ status: 'skipped', reason }), findings: [] })))
-    expect(['author_left_out', 'fork_left_out', 'pr_cost_limit', 'repository_day_limit', 'repository_month_limit'].map(says).filter((s) => s.includes('did not come to its end'))).toEqual([])
+    expect(['author_left_out', 'fork_left_out', 'stranger_left_out', 'pr_cost_limit', 'repository_day_limit', 'repository_month_limit'].map(says).filter((s) => s.includes('did not come to its end'))).toEqual([])
     expect(says('repository_month_limit')).toContain('Not reviewed: the repository reached its limit for this month.')
   })
 
@@ -100,7 +100,9 @@ describe('a finding', () => {
   test('only what this person can do, and only where it can be done', () => {
     const reader = card(findingOf(), { onStatus: undefined, onFix: undefined })
     expect(reader).not.toContain('<button')
-    expect(reader).toContain('data-finding-take')
+    expect(reader).not.toContain('data-finding-take')
+    expect(plain(reader)).toContain('Open at GitHub')
+    expect(card(findingOf(), { onFix: undefined })).toContain('data-finding-take')
     // no comment of its own at the host: there is nothing to press there
     expect(card(findingOf({ url: null }))).not.toContain('data-finding-take')
     const plainCode = card(findingOf({ suggestion: null }))

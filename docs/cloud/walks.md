@@ -1,4 +1,4 @@
-# The long walks of Cowork
+# The long walks
 
 A long walk is a test that goes through a whole day as people have one, from its beginning until everything is thrown away. Each part has its own tests; a walk
 shows that the parts work together, how long each takes, and that nothing stays behind. It writes a page with its numbers.
@@ -6,9 +6,13 @@ shows that the parts work together, how long each takes, and that nothing stays 
 | Walk | File | What happens |
 | --- | --- | --- |
 | From a message outside to a merged pull request | `apps/web/e2e/walks/outside-to-merge.nightly.e2e.ts` | [Below](#from-a-message-outside-to-a-merged-pull-request) |
+| The same with a real model | `apps/web/e2e/walks/real-model.nightly.e2e.ts` | [Below](#the-same-with-a-real-model) |
 | A day with the machines | `apps/web/e2e/walks/machine-day.nightly.e2e.ts` | [Below](#a-day-with-the-machines) |
+| The machines with a real model | `apps/web/e2e/walks/real-machines.nightly.e2e.ts` | [Below](#the-machines-with-a-real-model) |
+| The first day of somebody new | `apps/web/e2e/walks/first-day.nightly.e2e.ts` | [Below](#the-first-day-of-somebody-new) |
 | A company sets its rules, and everybody tries to get around them | `apps/web/e2e/walks/strict-company.e2e.ts` | [Doors and rules](../security/doors-and-rules.md#the-long-walk) |
 | The same day where machines are rented | `apps/platform-api/test/machine-day.integration.ts` | The platform with its own adapter, against the doubles of Fly.io and of a Kubernetes cluster |
+| The company map, from the first day on | `apps/web/e2e/company-map-walk-*.e2e.ts` | [Below](#the-company-map) |
 
 ## From a message outside to a merged pull request
 
@@ -42,6 +46,27 @@ With `NEXGILE_WALK_PLAIN=1` the rounds run alone. `NEXGILE_WALK_STOPS='the merge
 before these steps, to go through a round again that went wrong. While the host is away its process is halted, so nothing else may use the stack meanwhile. The model is a
 program that answers what the story needs (`apps/web/e2e/walks/story-model.ts`).
 
+The steps are in `apps/web/e2e/walks/story.ts`, because they are walked in a second place too: [in an installation for one customer](single-customer.md#the-walk), in a closed network.
+
+### The same with a real model
+
+In the walk above the model is a program that knows each command. Here it is a real one that gets only what people write: a mistake in everyday words, and at the preview a wish for other words on a
+button. What happens around it is as true as it can be with made-up services:
+
+- The check of the repository really runs for each commit, in a container without a network. The first time it is red, because it asks for a line with the number of the pull request, which nobody can
+  know before there is one. The agent reads why in the check, like at the host.
+- The automatic review says what the model finds. When it finds something, the agent repairs it or answers.
+- At the end the prices of the shop have to be right on the main branch, the check is green there, and nothing is left open.
+
+What people read on the way is in the output and the numbers are on the page, for somebody who judges them: the answers where the work was asked for, the pull request, the words beside its lines, and the
+commits. It needs a key and costs a few cents for each door.
+
+```sh
+(cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-model -g 'Slack')
+```
+
+`NEXGILE_E2E_MODEL_PROVIDER` and `NEXGILE_E2E_MODEL_ID` choose the model, as for every test with a real one (`apps/web/e2e/README.md`).
+
 ## A day with the machines
 
 1. An [environment](environments.md) is described and built: a database that is filled, a package, a test.
@@ -51,7 +76,7 @@ program that answers what the story needs (`apps/web/e2e/walks/story-model.ts`).
 4. The workspace goes to sleep while they still work, and is woken. All five end with a pull request; nothing is lost and nothing is done twice.
 5. Everything is thrown away. What would stay for some days, such as the disk of a deleted workspace, is brought forward.
 
-During the whole of it each machine tries to reach the ports of every other one. It may reach none.
+During the whole of it each machine tries every three seconds to reach the ports of every other one. It may reach none.
 
 At the end the walk counts what is left: containers, disks, copies of disks, networks and images in Docker, and the rows of the organisation that stand for a
 machine, a disk, a copy or a build, or for work that waits for one. Each has to be 0.
@@ -82,9 +107,77 @@ With the doubles, which need only PostgreSQL:
 TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:platform test/machine-day
 ```
 
-### To add a step or a walk
+### The machines with a real model
+
+`real-machines` looks whether a real model finds its way on such a machine. One person writes one message in everyday words with four jobs: a report that counts wrong (it needs the
+[database](databases-in-a-workspace.md)), a page that should start from a [container image](docker-in-a-workspace.md), a typing mistake on a button of a program with a
+[window](screen.md), and a wrong sum. Nobody tells it that there is a database, a Docker or a screen, or that each job is a thread. Each job has to end with a pull request of its own, and
+what is right is tried on the files of that pull request: the report is asked, the image is built and its page opened.
+
+```sh
+(cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-machines)
+```
+
+A second message has five jobs with something in their way: a check that runs longer than a shell command may, a logo at an address that the workspace may not reach, a program that wants a
+key that nobody gave, and two changes of the same line. The person has to hear which address and which key is missing, nothing may be made up, and both changes of the line have to be there
+after both merges. `-g 'four jobs'` and `-g 'five jobs'` take one message alone.
+
+It needs a key and costs a few cents. The file `…-tools.txt` beside each page has every tool that the model called and what came back: read there where it lost its way.
+
+## The first day of somebody new
+
+From an empty browser to the first merged pull request, through the pages alone and in the order in which the guides tell it. Nobody prepares anything for them.
+
+1. Marco signs up with a code from an email and sets his company up.
+2. He writes in Cowork's box what he wants. The page asks for the code and the model when it needs them, and his words stay. The answer comes from a workspace that is made for it.
+3. He invites a colleague, who signs up and comes in.
+4. He turns the [automatic review](automatic-review.md) on. The first thread is offered to him, opens a pull request, and repairs what the review found. He links his own account of the Git host and
+   merges.
+5. He connects [Slack](chat-programs.md). A message in a channel ends in a pull request.
+6. He [shares a running app](show-others.md). The colleague writes a comment at a button, and it comes into the chat.
+7. He sets a [budget](budgets.md) for each person, and finds the whole day under **All work**.
+
+The walk runs once in English and once in German. In German each page on the way, the bar above the shared app and its comment card are read as well: a text that is left in English fails the walk.
+
+```sh
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+(cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk first-day)
+```
+
+## To add a step or a walk
 
 `apps/web/e2e/walks/walk.ts` is the frame. `walk.step({ what, task, goalSeconds }, …)` measures a step, `walk.leaveOut` puts one on the page that is not possible
 yet, `walk.fact` adds a number beside the times, `walk.also` tries something more and lets the walk go on when it goes wrong, `walk.picture` puts what somebody
 sees on the page, `walk.counted` takes what was left behind, and `walk.write` writes the page. `wrongIn(walk.rounds, walk.tried)` names what
 took longer than its goal and what was left. The page has the look of the one that the load test of Cowork writes (`infra/load/cowork/page.ts`).
+
+## The company map
+
+Seven walks ask whether a company can use the [company map](company-map.md) from the first day to the hundredth. All of it is made up: the companies, their systems and their numbers.
+
+| Walk | As | What has to come out |
+| --- | --- | --- |
+| From nothing to the first answer | Olivia, owner | She connects a CRM and an ERP, lets [the agent draft](company-map-drafts.md), answers what it asks, approves and asks. The number over both systems is the one that the test counted by itself. |
+| The same question in every place | Mia, editor | One question over two systems gives the same value under Ask, in a chat of Cowork, in Slack, at a requirement of Specs, through the API and over MCP, and none of them has one when she may not ask one of the systems. 20 more questions give the same value in every place, also in Teams, in the desktop app, in the terminal, in a kept answer and in a Runtime. |
+| Turnover gets another meaning | Eddie, Adam, Mia, Olivia | Nobody gets another number before it is approved. Then every place says the new one, whoever uses it hears of it, and one press [goes back](company-map-versions.md#go-back). |
+| Something breaks | Adam, Mia | [A column gets another name](company-map-changes.md), the ERP is away, [an answer is wrong](company-map-wrong-answers.md). Nobody gets a wrong number, and each of them is repaired. |
+| Somebody without rights | Mia, Victor, Grace, Eddie, a guest | Nothing is seen, and nothing is hinted at ([what each person sees](company-map-privacy.md)). Who has one region gets the number of that region in every place, a channel gets the one of the rows that all of its people may see, and a token gets none, because it is no person. |
+| The agent drafts, people decide | Olivia, owner | The agent reads two systems and a handbook, [a dbt model](company-map-models.md) comes in beside it, and nobody writes an entry by hand. The turnover of the dbt model counts cancelled orders. She says that the answer is wrong, takes what the agent proposes, and the next answer is right. |
+| A customer's own house | an agent in a Runtime | The Runtime asks over its own copy of the map, without the internet. |
+
+```sh
+bun run cloud:dev --detach
+for walk in first-answer drafts places change breaks rights corners; do
+  (cd apps/web && NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_PICTURES=/tmp/walk bunx playwright test --config e2e/playwright.config.ts --project=chromium --trace off company-map-walk-$walk)
+done
+bun test ./scripts/company-map/__tests__/places.integration.ts   # 20 questions in every place; needs TEST_DATABASE_URL
+bun scripts/company-map/own-house.ts                              # a customer's own house; needs Docker, and no database
+```
+
+The last one runs its tests in a container without any network, with PostgreSQL in the same container. So whatever asks for something outside fails there.
+
+`corners` has what comes in between: an update of the platform while somebody types, while the agent drafts and while a question is asked, and only one of the two switches on. The first walk is made in
+German on a phone with the keyboard alone as well, and by one person in a space of their own; `drafts` is made on a phone with the keyboard alone too, and by somebody without the right, for whom nothing of it is there. [How to go through all of it by hand](../test-scenarios/company-map.md) has its own page.
+
+Each walk leaves a page with its steps, their times and a picture of each in `NEXGILE_E2E_PICTURES`. Whoever uses an entry hears of a change when the map has rested for two minutes. The third walk
+moves the clock of its made-up organisation for that, so it takes about three minutes.

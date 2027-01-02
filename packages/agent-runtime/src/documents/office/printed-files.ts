@@ -51,7 +51,7 @@ export class PrintedFiles {
     const plain = plainType(type)
     const known = plain === TYPES.unknown ? mediaTypeOf(name) : plain
     if (known !== TYPES.docx && known !== TYPES.pptx) return null
-    const { hasOffice, isHere = () => Bun.which(OFFICE_COMMAND) !== null } = this.options
+    const { hasOffice, isHere = () => Bun.which(OFFICE_COMMAND, { PATH: process.env.PATH ?? '' }) !== null } = this.options
     this.here ??= hasOffice || isHere()
     return this.here ? known : null
   }

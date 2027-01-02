@@ -397,8 +397,13 @@ describe('the archive', () => {
       // no cell that a spreadsheet would run
       expect(list).not.toMatch(/(^|,|")=cmd/m)
       for (const { digest } of files) expect(list).toContain(digest)
+      // the times are by the clock of whoever saves it, as a spreadsheet takes them for times, and each table says whose clock that is
+      const clock = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Australia/Canberra', dateStyle: 'short', timeStyle: 'medium' })
+      for (const { addedAt } of files) expect(list).toContain(clock.format(new Date(addedAt)))
+      for (const table of [controls, points, list]) expect([table.includes('(Australia/Canberra)'), /\d{4}-\d\d-\d\dT\d/.test(table)]).toEqual([true, false])
       const readme = strFromU8(inside['README.txt']!)
       expect(readme).not.toMatch(/studio\.contentRules|\{\{|undefined|null/)
+      expect(readme).toMatch(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(Australia\/Canberra\)/)
       expect(strFromU8(inside['overview.pdf']!.slice(0, 5))).toBe('%PDF-')
       expect(`${controls}${points}${list}`).not.toMatch(/studio\.contentRules|\{\{|undefined/)
     })

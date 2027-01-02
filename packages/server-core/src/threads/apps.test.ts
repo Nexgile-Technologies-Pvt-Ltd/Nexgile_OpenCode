@@ -13,11 +13,12 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { createProject, listProjectLibrary, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { getSessionPath } from '@nexgile/shared/sessions'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
@@ -117,6 +118,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  for (const chat of ['s1', 's2']) rmSync(join(CONFIG_DIR, 'browser', 'artifacts', chat), { recursive: true, force: true })
   // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
   forgetThreadSessions()
   await host.stopAll()
@@ -341,7 +343,12 @@ describe('waiting until an application answers (CWK-4)', () => {
 })
 
 describe("a thread's screenshots and recordings", () => {
-  it('lists two screenshots of the page it changed; the Library keeps them and the card shows the copies', async () => {
+  const forced = process.env.NEXGILE_SANDBOX_REQUIRED
+  afterEach(() => { if (forced === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED; else process.env.NEXGILE_SANDBOX_REQUIRED = forced })
+
+  // In a cloud workspace the folder of all browsers is closed to the agents, and the app still takes out what the thread's own one kept
+  it.each(['on a computer', 'in a cloud workspace'])('%s lists two screenshots of the page it changed; the Library keeps them and the card shows the copies', async (place) => {
+    if (place === 'in a cloud workspace') process.env.NEXGILE_SANDBOX_REQUIRED = '1'
     const project = newProject()
     const thread = await addThread(project.slug, project.id, 'Home', '2026-11-11T10:00:00.000Z')
     writeFileSync(join(folder, 'index.html'), '<h1>Shop, now with a cart</h1>\n')
@@ -351,9 +358,16 @@ describe("a thread's screenshots and recordings", () => {
     writeFileSync(join(shots, 'home-desktop.png'), 'png desktop')
     writeFileSync(join(shots, 'home-phone.png'), 'png phone')
     writeFileSync(join(dir, 'elsewhere.png'), 'not its own')
+    // ... and there it keeps those of every chat
+    const [its, others] = ['s1', 's2'].map(chat => join(CONFIG_DIR, 'browser', 'artifacts', chat, 'screenshots'))
+    for (const folder of [its!, others!]) mkdirSync(folder, { recursive: true })
+    writeFileSync(join(its!, 'cart.png'), 'png cart')
+    writeFileSync(join(others!, 'theirs.png'), 'of another chat')
+    // One of its own that leads to another chat's
+    symlinkSync(join(others!, 'theirs.png'), join(its!, 'led.png'))
     await getThreadReportCallbacks('s1')!.report({
       outcome: 'finished', summary: 'Added the cart to the home page.', did: 'Changed index.html.',
-      screenshots: [join(shots, 'home-desktop.png'), join(shots, 'home-phone.png'), join(dir, 'elsewhere.png')],
+      screenshots: [join(shots, 'home-desktop.png'), join(shots, 'home-phone.png'), join(dir, 'elsewhere.png'), join(others!, 'theirs.png'), join(its!, 'led.png'), join(its!, 'cart.png')],
     })
     sessions.end('s1')
     await runner.settled()
@@ -361,14 +375,14 @@ describe("a thread's screenshots and recordings", () => {
 
     const record = readThreadsIndex(root, project.slug).threads.find(t => t.id === thread.id)!
     const listed = record.lastReport!.report.screenshots!
-    expect(listed).toHaveLength(3)
+    expect(listed).toHaveLength(6)
     const library = listProjectLibrary(root, project.slug)
-    expect(library.map(e => [e.name, e.threadId, e.threadTitle]).sort()).toEqual([['home-desktop.png', thread.id, 'Home'], ['home-phone.png', thread.id, 'Home']])
-    // The two it took are the Library's copies now; one outside its folders stays as it was named.
+    expect(library.map(e => [e.name, e.threadId, e.threadTitle]).sort()).toEqual([['cart.png', thread.id, 'Home'], ['home-desktop.png', thread.id, 'Home'], ['home-phone.png', thread.id, 'Home']])
+    // The three it took are the Library's copies now; one outside its folders stays as it was named, and so does one of another chat.
     expect(listed[0]).toBe(library.find(e => e.name === 'home-desktop.png')!.absolutePath)
     expect(listed[1]).toBe(library.find(e => e.name === 'home-phone.png')!.absolutePath)
     expect(readFileSync(listed[1]!, 'utf8')).toBe('png phone')
-    expect(listed[2]).toBe(join(dir, 'elsewhere.png'))
+    expect(listed.slice(2, 5)).toEqual([join(dir, 'elsewhere.png'), join(others!, 'theirs.png'), join(its!, 'led.png')])
     const card = readProjectChat(root, project.slug).find(e => e.kind === 'thread_report')
     expect(card?.kind === 'thread_report' && card.report.screenshots?.slice(0, 2)).toEqual(listed.slice(0, 2))
     // Not sent back: it took them.

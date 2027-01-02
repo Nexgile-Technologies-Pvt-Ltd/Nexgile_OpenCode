@@ -57,7 +57,7 @@ export class StoredJournal implements Journal {
         await addRunReleases(tx, scope.runId, chosen)
         stand = await listRunReleases(tx, scope.runId)
       }
-      await this.tell(tx, scope, 'run.started', actor, { type: 'run.started', v: 2, workflow, startedBy, input, headers: { ...passOn }, ...(connections && { connections: { ...connections } }), ...(chosen && stand && stand.length > 0 && { uses: stand.map(toldUse) }) })
+      await this.tell(tx, scope, 'run.started', actor, { type: 'run.started', ...(connections ? { v: 3, connections: { ...connections } } : { v: 2 }), workflow, startedBy, input, headers: { ...passOn }, ...(chosen && stand && stand.length > 0 && { uses: stand.map(toldUse) }) })
       // most runs have none, and nobody asks the database for them
       const ids = fileIdsIn(input)
       const files = ids.length === 0 ? [] : await listFilesOfRuns(tx, [scope.runId])
@@ -96,11 +96,11 @@ export class StoredJournal implements Journal {
     return isFirst ? { result, output, problem } : (await this.resultOf(scope.areaId, scope.runId))!
   }
 
-  async runIsCanceled(areaId: string, runId: string, reason: string, atWork?: () => Promise<string | null>): Promise<boolean> {
+  async runIsCanceled(areaId: string, runId: string, problem: Problem, atWork?: () => Promise<string | null>): Promise<boolean> {
     const began = performance.now()
     let isLast = !atWork
     for (let pauseMs = 10; ; pauseMs = Math.min(2 * pauseMs, 250)) {
-      const ended = await this.endCanceled(areaId, runId, reason, isLast)
+      const ended = await this.endCanceled(areaId, runId, problem, isLast)
       if (ended !== 'waits') return ended
       const program = await atWork!()
       const isLate = performance.now() - began >= LONGEST_TELL_MS
@@ -111,7 +111,7 @@ export class StoredJournal implements Journal {
   }
 
   /** `waits`: a call of a model was broken off, and nobody has said yet what it used. With `isLast`, it counts with the most. */
-  private async endCanceled(areaId: string, runId: string, reason: string, isLast: boolean): Promise<boolean | 'waits'> {
+  private async endCanceled(areaId: string, runId: string, problem: Problem, isLast: boolean): Promise<boolean | 'waits'> {
     let told: string[] = []
     const ended = await this.inArea(areaId, 'cancel', async tx => {
       const turn = await holdTurnOfRun(tx, runId)
@@ -121,7 +121,6 @@ export class StoredJournal implements Journal {
       const scope: RunScope = { areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest }
       told = await this.tellCalls(tx, scope)
       await this.tellClasses(tx, scope)
-      const problem: Problem = { code: 'canceled', message: reason }
       const at = this.now()
       for (const { key, attempt } of await listOpenSteps(tx, runId)) {
         await endStep(tx, { runId, key, attempt, state: 'canceled', error: errorOf(problem), at })
@@ -169,9 +168,9 @@ export class StoredJournal implements Journal {
     })
   }
 
-  async stepWaits(scope: RunScope, { key, retries }: StepName, until?: Date): Promise<void> {
+  async stepWaits(scope: RunScope, { key, retries }: StepName, until?: Date, because?: string): Promise<void> {
     await this.write(scope, 'step-waits', async tx => {
-      await Promise.all([moveStep(tx, { runId: scope.runId, key, attempt: attemptOf(retries), to: 'waiting', ...(until && { until }) }), settleRunState(tx, scope.runId)])
+      await Promise.all([moveStep(tx, { runId: scope.runId, key, attempt: attemptOf(retries), to: 'waiting', ...(until && { until }), ...(because !== undefined && { because }) }), settleRunState(tx, scope.runId)])
     })
   }
 

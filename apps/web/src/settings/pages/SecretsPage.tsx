@@ -25,6 +25,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
+import { SecretName } from '../components/SecretName'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty, ListSearch } from '../components/SettingsList'
 import { SaidUnderHeading, SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
@@ -111,7 +112,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
       header: <>{t('web.settings.secrets.columnName')}<span className="sr-only"> {t('web.settings.secrets.columnKind')}</span></>,
       cell: s => (
         <span className="flex min-w-0 flex-col gap-1">
-          <span className="[overflow-wrap:anywhere] font-mono font-semibold" data-secret-name="">{s.name}</span>
+          <SecretName name={s.name} className="font-semibold" />
           <span className="text-caption text-secondary" data-secret-kind={s.kind}>{t(SECRET_KIND_KEYS[s.kind])}</span>
         </span>
       ),

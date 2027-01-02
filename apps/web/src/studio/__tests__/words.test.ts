@@ -87,6 +87,7 @@ describe('over the rows of a table', () => {
     ['sum(net_amount)', 'the sum of Net amount'],
     ['100 * count(shipped_day <= promised_day) / count()', '100 × (the number of rows where Shipped day is Promised day or less) ÷ the number of rows'],
     ['sum(net_amount, region == "DE") / sum(net_amount)', '(the sum of Net amount where Region is “DE”) ÷ the sum of Net amount'],
+    ['average(minutes_between(promised_day, shipped_day)) / 60', 'the average of the minutes from Promised day to Shipped day ÷ 60'],
     ['average(days_between(promised_day, shipped_day))', 'the average of the days from Promised day to Shipped day'],
     ['max(net_amount) - min(net_amount)', 'the largest Net amount − the smallest Net amount'],
     ['count_different(region)', 'the number of different values of Region'],

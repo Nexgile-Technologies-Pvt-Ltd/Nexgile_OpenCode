@@ -69,7 +69,8 @@ function placeOfToken(token: string): { changedAt: Date; runId: string } {
   try {
     const [at, runId] = JSON.parse(Buffer.from(token, 'base64url').toString('utf8')) as unknown[]
     const changedAt = new Date(typeof at === 'string' ? at : Number.NaN)
-    if (typeof runId === 'string' && !Number.isNaN(changedAt.getTime())) return { changedAt, runId }
+    // a time as it writes them, and no other one: the database does not have every year of a Date
+    if (typeof runId === 'string' && isSaveable(runId) && /^\d{4}-/.test(String(at)) && !Number.isNaN(changedAt.getTime())) return { changedAt, runId }
   } catch {
     // the same words as for every other one that is not ours
   }
@@ -313,7 +314,7 @@ export async function cancelTask(asking: Asking, id: string): Promise<AskedTaskR
     if (!(await runtime.conversations.stop(area, asker.person.id, row.conversationId, Number(row.turnId)))?.length) throw notNow()
     return row
   }
-  const result = await runtime.switches.set(area, { covers: 'run', id: row.runId, form: 'end', allowsReserve: false, reason: 'Whoever asked for this over A2A has canceled it.' }, who)
+  const result = await runtime.switches.set(area, { covers: 'run', id: row.worksIn, form: 'end', allowsReserve: false, reason: 'Whoever asked for this over A2A has canceled it.' }, who)
   if (result.kind === 'refused') throw notNow()
   return row
 }

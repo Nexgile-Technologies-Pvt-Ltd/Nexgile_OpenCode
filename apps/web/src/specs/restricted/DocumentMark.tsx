@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { MARK_REMOVAL_REASON_MAX_CHARS, type DocumentMark as Mark, type DocumentRestricted, type PlatformClient } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { CONFIRM_PROBLEM, ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { platform } from '../../shell/platform'
 import { SPECS_FIELD } from '../components/SpecsScreen'
@@ -101,7 +101,7 @@ function RemoveMark({ onClose, onRemove, onStale }: { onClose(): void; onRemove(
       }}
     >
       <label htmlFor={id} className="flex flex-col gap-1 text-label-sm font-medium">{t('specs.restricted.mark.reason')}</label>
-      <textarea id={id} rows={3} maxLength={MARK_REMOVAL_REASON_MAX_CHARS} value={reason} onChange={(event) => setReason(event.target.value)} aria-invalid={missing} className={`${SPECS_FIELD} py-2`} data-document-mark-reason="" />
+      <textarea id={id} rows={3} maxLength={MARK_REMOVAL_REASON_MAX_CHARS} value={reason} onChange={(event) => setReason(event.target.value)} aria-invalid={missing} aria-describedby={missing ? CONFIRM_PROBLEM : undefined} className={`${SPECS_FIELD} py-2`} data-document-mark-reason="" />
     </ConfirmDialog>
   )
 }

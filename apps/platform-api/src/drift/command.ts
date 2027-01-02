@@ -25,6 +25,7 @@ import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError } from '../m
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
 import type { DriftEnv } from './env.ts'
 import { enqueuePullRequestJob, pullRequestDataOf } from './pull-request-job.ts'
+import { mayWrite } from './strangers.ts'
 
 export const COMMAND_JOB = 'drift.command'
 export const COMMAND_MAX_ATTEMPTS = 6
@@ -81,12 +82,6 @@ export async function enqueueCommandJob(env: Pick<DriftEnv, 'db' | 'queue'>, org
 }
 
 export type CommandOutcome = 'disabled' | 'no_app' | 'not_connected' | 'not_writer' | 'access_lost' | 'not_found' | 'closed' | 'draft' | 'queued'
-
-/** Whether GitHub's permission answer lets the person write: `admin` or `write` (`maintain` reads as `write`). */
-export const mayWrite = (answer: unknown): boolean => {
-  const a = (answer ?? {}) as { permission?: unknown; role_name?: unknown }
-  return a.permission === 'admin' || a.permission === 'write' || a.role_name === 'maintain'
-}
 
 /** The `drift.command` handler's work (exported for tests). */
 export async function handleDriftCommand(env: DriftEnv, ctx: Pick<JobContext, 'attempt'>, orgId: string, input: CommandJobPayload): Promise<CommandOutcome> {

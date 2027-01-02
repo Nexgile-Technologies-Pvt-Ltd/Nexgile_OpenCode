@@ -95,6 +95,11 @@ credentials and sees the same chats. So:
   owner's AI connections; WEB-04 warns about that) or **`viewer`** (read-only; RUN-10's channel table decides which
   calls a viewer may make, and PLT-08 enforces it). A member whose organisation role is `viewer` is a workspace
   `viewer` at most (`effectiveRole` in `access.ts`).
+- Inside the workspace the app offers only what the role may do: a viewer finds no menu, button or empty page that asks
+  them to change something, and the controls of the workspace's settings are off. They read every chat and may take it
+  along, as Markdown, as HTML or as the path of its folder (`sessions:getCopy`). A new control asks `useRoleAllows` with
+  the channel that it calls (`packages/app-ui/src/renderer/host`); `apps/web/e2e/looks-only-in-a-workspace.e2e.ts`
+  looks through the pages as an owner and as a viewer.
 - The owner, editors and viewers get `workspace.connect`. The gateway puts the person's workspace role in the runner
   access token (`role` claim).
 - Organisation owners and admins get `workspace.manage` (see, stop, delete, transfer) but never `workspace.connect`
@@ -475,7 +480,9 @@ A copy is made in steps, because the workspace must not write in one of them:
 3. `cut()` ends with the content of this moment fixed. The runner lets the programs go on.
 4. `settled()` waits until the copy can be used.
 
-If the runner had to let go before the cut had ended (`holdMaxMs`), the copy is deleted and made again.
+If the runner had to let go before the cut had ended (`holdMaxMs`), the copy is deleted and made again. From the third try on, a host that copies files leaves out what is
+in the [databases beside the workspace](databases-in-a-workspace.md) (`CopySource.withoutDatabases`, `databases: false` in the log): more of them may change than can be copied in
+that time. The thread's servers are then filled by their file, as at the beginning.
 
 | | Docker | Fly.io | Kubernetes |
 | --- | --- | --- | --- |

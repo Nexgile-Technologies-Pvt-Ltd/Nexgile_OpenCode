@@ -138,6 +138,13 @@ async function alsoWith(w: OrgsWorld, orgId: string, workspaceId: string): Promi
   await w.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${workspaceId}, ${orgId}, ${id}, 9)`
 }
 
+/** The hour before still counts in part, so two of them: after one, the test was red in the first ten minutes of each hour. */
+async function hoursLater(w: OrgsWorld, owner: Person): Promise<void> {
+  w.clock.now += 2 * 3_600_000
+  // whoever sets a rule on a page needs a sign-in of this hour, and the sign-in of the company is made up here
+  await w.t.admin`update user_sessions set authenticated_at = ${new Date(w.clock.now)} where user_id = ${owner.userId}`
+}
+
 async function api(): Promise<OpenDoor> {
   const T = await apiWorld('lst3api')
   const who = T.P.dana
@@ -148,6 +155,10 @@ async function api(): Promise<OpenDoor> {
     async knock() {
       const { status, body } = await T.api(token, 'POST', T.path(), { task: TASK, workspaceId: door.workspaceId }, { 'idempotency-key': `walk-${++keys}`, 'x-test-ip': HOME })
       return { through: status < 300, says: told(status, body) }
+    },
+    async later() {
+      // one token may start 30 threads in an hour, and each rule starts two each way
+      await hoursLater(T.w, T.P.owner)
     },
     close: () => T.close(),
   }
@@ -220,8 +231,8 @@ async function voice(): Promise<OpenDoor> {
     },
     mayMake: true,
     async later() {
-      // the deeds of a minute
-      T.w.clock.now += 61_000
+      // the deeds of a minute; the minute before still counts in part, so two of them
+      T.w.clock.now += 2 * 60_000
     },
     close: () => T.close(),
   }
@@ -318,10 +329,7 @@ async function finding(): Promise<OpenDoor> {
       return { through: status < 300, says: told(status, body) }
     },
     async later() {
-      // the hour before still counts in part, so two of them: after one, the test was red in the first ten minutes of each hour
-      f.w.clock.now += 2 * 3_600_000
-      // whoever sets a rule on a page needs a sign-in of this hour, and the sign-in of the company is made up here
-      await f.w.t.admin`update user_sessions set authenticated_at = ${new Date(f.w.clock.now)} where user_id = ${owner.userId}`
+      await hoursLater(f.w, owner)
     },
     async close() {
       await T.close()

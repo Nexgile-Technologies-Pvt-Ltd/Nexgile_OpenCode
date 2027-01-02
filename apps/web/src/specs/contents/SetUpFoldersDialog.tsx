@@ -67,6 +67,8 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, unr
   const planOf = (structure: StructureId) => planStructure({ structure, names: namesOf(structure), items: takes, features: features ?? [], repositories: repositories ?? [] }, t)
   // the structures made from what there is are offered when there is something to make them from, whatever is chosen below
   const offered = (structure: StructureId) => NAMED_STRUCTURES.has(structure) || planStructure({ structure, names: '', items, features: features ?? [], repositories: repositories ?? [] }, t).length > 0
+  // while that is read, or could not be, nobody knows that there is nothing
+  const isUnknown = (structure: StructureId) => (structure === 'features' && features === null) || (structure === 'repositories' && repositories === null)
   const groups = specs >= MANY_SPECS ? [{ heading: 'specs.contents.setUp.forExisting', of: EXISTING }, { heading: 'specs.contents.setUp.forNew', of: NEW }] : [{ heading: 'specs.contents.setUp.forNew', of: NEW }, { heading: 'specs.contents.setUp.forExisting', of: EXISTING }]
   // what the project has decides, else the one that fits most products
   const structure = chosen ?? (['features', 'repositories'] as const).find((s) => specs >= MANY_SPECS && offered(s)) ?? 'parts'
@@ -152,7 +154,7 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, unr
                     <input ref={structure === s ? radio : undefined} type="radio" name={`${id}-structure`} value={s} checked={structure === s} disabled={!may} onChange={() => change(() => setChosen(s))} className="mt-0.5 size-4 shrink-0 accent-accent" />
                     <span className="flex min-w-0 flex-col">
                       <span className="break-words text-label-sm font-medium">{t(WORDS[s].title)}</span>
-                      <span className="break-words text-label-sm text-foreground/70">{t(may ? WORDS[s].text : s === 'features' ? 'specs.contents.setUp.features.none' : 'specs.contents.setUp.repositories.none')}</span>
+                      <span className="break-words text-label-sm text-foreground/70">{t(may || isUnknown(s) ? WORDS[s].text : s === 'features' ? 'specs.contents.setUp.features.none' : 'specs.contents.setUp.repositories.none')}</span>
                     </span>
                   </label>
                 )

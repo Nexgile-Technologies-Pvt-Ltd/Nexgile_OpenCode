@@ -1,8 +1,10 @@
 /** Which of our workflows and agents others may ask over A2A: a switch for the area, one for each of them, who may ask, the card that they read, and what came of it. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useDeferredValue, useId, useMemo, useState } from 'react'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -15,6 +17,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Choices } from '../../ui/PageField.tsx'
 import { Pill } from '../../ui/Pill.tsx'
+import { useOpensLater } from '../../ui/opens-later.ts'
 import { Asking, type Failure, type ReasonDialogProps } from '../../ui/ReasonDialog.tsx'
 import { Switch } from '../../ui/Switch.tsx'
 import { momentIn } from '../../ui/time.ts'
@@ -32,6 +35,9 @@ export function TheyAsk({ area }: { area: AreaOfMe }) {
   const { data: asked } = known
   const shared = useShared(known)
   const [turns, setTurns] = useState<{ on: boolean; seen: number } | null>(null)
+  const opens = useOpensLater<boolean>((on) => {
+    if (asked && asked.on !== on) setTurns({ on, seen: asked.version })
+  })
   const name = t('a2a.they')
   return (
     <section aria-labelledby="they" className="min-w-0 space-y-4 rounded-lg border bg-paper p-4">
@@ -40,7 +46,7 @@ export function TheyAsk({ area }: { area: AreaOfMe }) {
           {name}
         </h2>
         {asked && !mayChange && <Pill tone={asked.on ? 'good' : 'none'}>{t(asked.on ? 'a2a.they.isOn' : 'a2a.they.isOff')}</Pill>}
-        {asked && mayChange && <Switch isOn={asked.on} aria-label={name} aria-haspopup="dialog" onTurn={(on) => setTurns({ on, seen: asked.version })} />}
+        {asked && mayChange && <Switch isOn={asked.on} aria-label={name} aria-haspopup="dialog" onTurn={opens.press} />}
       </div>
       <KnownPart known={known} isSecond>
         {asked && <Offers area={area} asked={asked} known={known} mayChange={mayChange} />}
@@ -90,8 +96,8 @@ function Offers({ area, asked, known, mayChange }: { area: AreaOfMe; asked: Aske
   const { t } = useTexts()
   const { address } = useConsole()
   const query = address.query()
-  const [search, setSearch] = useState('')
-  const words = useDeferredValue(search.trim().toLowerCase())
+  const [search, setSearch] = useOpened('find an agent', '')
+  const words = useDeferredValue(lookedFor(search.trim()))
   const { offers } = asked
   const shown = useMemo(() => (words === '' ? offers : offers.filter((one) => matches(one, words))), [offers, words])
   const isLong = useIsLong(offers.length > FEW)
@@ -99,6 +105,10 @@ function Offers({ area, asked, known, mayChange }: { area: AreaOfMe; asked: Aske
   /** What an administrator is changing now: who may ask, or also whether anybody may. */
   const [changing, setChanging] = useState<{ offer: Offer; on: boolean } | null>(null)
   const now = changing && offers.find((one) => keyOf(one) === keyOf(changing.offer))
+  const opens = useOpensLater<{ of: Offer; on: boolean | null }>(({ of, on }) => {
+    const offer = offers.find((one) => keyOf(one) === keyOf(of))
+    if (offer && offer.on !== on) setChanging({ offer, on: on ?? offer.on })
+  })
   const columns = COLUMNS[mayChange ? 'yes' : 'no']
   const shared = useShared(known)
   if (offers.length === 0) return <Notice>{t('a2a.they.none')}</Notice>
@@ -122,7 +132,7 @@ function Offers({ area, asked, known, mayChange }: { area: AreaOfMe; asked: Aske
         ) : (
           <ul className={`divide-y divide-subtle ${isLong ? 'max-h-[26rem] overflow-y-auto overscroll-contain' : ''}`}>
             {shown.map((offer) => (
-              <OfferRow key={keyOf(offer)} offer={offer} to={offerPath(area.id, offer, query.get('search') ?? '')} isChosen={chosen === offer} columns={columns} timeZone={asked.timeZone} change={mayChange ? (on) => setChanging({ offer, on }) : null} />
+              <OfferRow key={keyOf(offer)} offer={offer} to={offerPath(area.id, offer, query.get('search') ?? '')} isChosen={chosen === offer} columns={columns} timeZone={asked.timeZone} change={mayChange ? (on) => opens.press({ of: offer, on }) : null} />
             ))}
           </ul>
         )}
@@ -133,8 +143,8 @@ function Offers({ area, asked, known, mayChange }: { area: AreaOfMe; asked: Aske
   )
 }
 
-/** `change` null: this person only reads. */
-function OfferRow({ offer, to, isChosen, columns, timeZone, change }: { offer: Offer; to: string; isChosen: boolean; columns: string; /** Of the area. */ timeZone: string; change: ((on: boolean) => void) | null }) {
+/** `change` null: this person only reads. Its `on` null: who may ask changes, and whether anybody may stays as it is. */
+function OfferRow({ offer, to, isChosen, columns, timeZone, change }: { offer: Offer; to: string; isChosen: boolean; columns: string; /** Of the area. */ timeZone: string; change: ((on: boolean | null) => void) | null }) {
   const { t, language } = useTexts()
   const id = useId()
   const { title, packageTitle, name, release, on, needs, callers, asked, kind } = offer
@@ -172,7 +182,7 @@ function OfferRow({ offer, to, isChosen, columns, timeZone, change }: { offer: O
         </p>
         {asked.tasks > 0 && <p className="text-secondary">{t('a2a.they.asked', { count: asked.tasks, at: momentIn(language, Date.parse(asked.lastAt!), timeZone) })}</p>}
         {change && release !== null && callers.length > 0 && (
-          <Button className="mt-1" aria-label={t('a2a.they.choose.of', { title: label })} aria-haspopup="dialog" onClick={() => change(on)}>
+          <Button className="mt-1" aria-label={t('a2a.they.choose.of', { title: label })} aria-haspopup="dialog" onClick={() => change(null)}>
             {t('a2a.they.choose')}
           </Button>
         )}
@@ -223,9 +233,9 @@ function Callers({ area, offer, chosen, choose }: { area: AreaOfMe; offer: Offer
   const { t } = useTexts()
   const known = useAnswer('asked.callers', { params: { area: area.id } })
   const [search, setSearch] = useState('')
-  const words = search.trim().toLowerCase()
+  const words = lookedFor(search.trim())
   const all = useMemo(() => callersFor(offer, known.data?.callers ?? []), [offer, known.data])
-  const shown = words === '' ? all : all.filter(({ key, name, clientId }) => chosen.includes(key) || [name, clientId ?? ''].some((text) => text.toLowerCase().includes(words)))
+  const shown = words === '' ? all : all.filter(({ key, name, clientId }) => chosen.includes(key) || [name, clientId ?? ''].some((text) => lookedFor(text).includes(words)))
   const toKeys = (
     <Link to={areaPath(area.id, 'access')} className="text-label underline underline-offset-2">
       {t('a2a.they.callers.add')}

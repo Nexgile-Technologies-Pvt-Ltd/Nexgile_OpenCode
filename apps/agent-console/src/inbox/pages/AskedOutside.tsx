@@ -2,7 +2,7 @@
  * People outside the company who were asked too (docs/agents/outside-answers.md): how many of them have to say yes, how far each one is, what they were
  * sent word for word, and for who decides here a new link, or none any more, one more person, and the reminder at once.
  */
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { FormField } from '@nexgile/agent-spec/answers'
 import type { Answer } from '../../api/client.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
@@ -139,6 +139,7 @@ function lengthIn(language: string, ms: number): string {
 
 function One({ area, about, one, others, rule, fields = [], times, at, refresh }: Omit<AskedOutsideProps, 'outside' | 'rule'> & { one: Outside; others: readonly Outside[]; rule: OutsideRule }) {
   const { t } = useTexts()
+  const title = useId()
   const { client } = useConsole()
   const { state: sending, send } = useSend(refresh)
   const [isAsked, setAsked] = useState(false)
@@ -243,7 +244,7 @@ function One({ area, about, one, others, rule, fields = [], times, at, refresh }
     <li className="space-y-2 px-4 py-3">
       {/* with groups the rows are a table: the groups stand below each other, and so do the states */}
       <div className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 ${others.some(({ group }) => group !== null) ? 'sm:grid sm:grid-cols-[minmax(0,1fr)_9rem_12rem]' : ''}`}>
-        <h3 ref={heading} tabIndex={-1} className="min-w-0 font-semibold break-words">
+        <h3 ref={heading} id={title} tabIndex={-1} className="min-w-0 font-semibold break-words">
           {name && <>{visible(name)} </>}
           <span className={name ? 'font-normal text-secondary' : ''}>{visible(address)}</span>
         </h3>
@@ -262,7 +263,7 @@ function One({ area, about, one, others, rule, fields = [], times, at, refresh }
         <>
           {steps}
           <details>
-            <summary className={SUMMARY}>{t('inbox.outside.words')}</summary>
+            <summary aria-describedby={title} className={SUMMARY}>{t('inbox.outside.words')}</summary>
             {words}
           </details>
           {deeds}
@@ -271,7 +272,7 @@ function One({ area, about, one, others, rule, fields = [], times, at, refresh }
         // of twenty people each has one line, and the rest behind it. What went wrong shows what can be done
         <>
           <details>
-            <summary className={SUMMARY}>{t('inbox.outside.steps')}</summary>
+            <summary aria-describedby={title} className={SUMMARY}>{t('inbox.outside.steps')}</summary>
             <div className="mt-2 space-y-2">
               {steps}
               <div>{words}</div>

@@ -14,7 +14,7 @@ import { randomBytes } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
-import { atProvider, pressOnProvider } from './support/people.ts'
+import { atProvider, pressOnProvider, signInAs } from './support/people.ts'
 import { isDevelopmentVersion } from './support/perf.ts'
 import { browserStorageText, en, expectCsrfOnEveryCall, recordUnsafeApiCalls, sessionSecrets } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
@@ -251,8 +251,8 @@ test('/account lists the sessions of two browsers; signing out one and then all 
   await expect(page.getByRole('status').filter({ hasText: en('web.account.sessions.revokedOthers_one', { count: 1 }) })).toBeVisible()
   await expect(others).toBeFocused()
   await expect(rows).toHaveCount(1)
-  await second.goto('/account')
-  await expect(second).toHaveURL(`${stack.web}/sign-in?returnTo=%2Faccount`)
+  // the page that lies open there hears of it by itself: its line of live updates ends, and the next one is refused
+  await expect(second).toHaveURL(`${stack.web}/sign-in?returnTo=%2Faccount`, { timeout: 30_000 })
   await expect(second.getByRole('heading', { level: 1, name: en('web.signIn.title') })).toBeVisible()
 
   await expectCsrfOnEveryCall(calls, page.request, call => call.url.endsWith('/api/v1/me/sessions/revoke-others'))
@@ -280,6 +280,53 @@ test('sign out in one tab sends a second tab of the same browser to sign-in with
   expect((await page.request.get('/api/v1/me', { failOnStatusCode: false })).status()).toBe(401)
   // The sign-out carried the CSRF token; the session is gone, so its replay is refused as unauthenticated or CSRF
   await expect.poll(() => calls.map(c => [new URL(c.url).pathname, !!c.csrf])).toEqual([['/api/v1/auth/sign-out', true]])
+})
+
+test('a computer that others use: the chats that are only in this browser go with the sign-out that says so, and a plain one keeps them', async ({ page, signInNew }) => {
+  const mine = newEmail()
+  await signInNew(page, mine, '/account')
+  const person = ((await (await page.request.get('/api/v1/me')).json()) as { user: { id: string } }).user.id
+  const chats = (write: readonly string[] = []) => page.evaluate((owners) => new Promise<string[]>((done, fail) => {
+    const open = indexedDB.open('nexgile-cowork', 1)
+    open.onupgradeneeded = () => open.result.createObjectStore('threads')
+    open.onerror = () => fail(open.error)
+    open.onsuccess = () => {
+      const tx = open.result.transaction('threads', 'readwrite')
+      for (const owner of owners) tx.objectStore('threads').put({ id: 'one', title: 'A chat' }, [owner, 'one'])
+      const all = tx.objectStore('threads').getAllKeys()
+      tx.oncomplete = () => { open.result.close(); done(all.result.map((key) => (key as string[])[0]!)) }
+    }
+  }), write)
+  const withChats = page.getByRole('button', { name: en('web.signOut.chats.action'), exact: true })
+  await expect(page.getByRole('button', { name: en('web.signOut.action'), exact: true })).toBeVisible()
+  await expect(withChats).toHaveCount(0)
+
+  const others = '00000000-0000-4000-8000-000000000001/acme'
+  await chats([`${person}/acme`, others])
+  await page.reload()
+  await expect(withChats).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await page.getByRole('button', { name: en('web.signOut.action'), exact: true }).click()
+  await expect(page).toHaveURL(`${stack.web}/sign-in`)
+  expect(await chats()).toHaveLength(2)
+
+  await signInAs(page, mine, '/account', { fresh: true })
+  await withChats.click()
+  await expect(page).toHaveURL(`${stack.web}/sign-in`)
+  expect(await chats()).toEqual([others])
+})
+
+test('nobody signed out, and the next morning somebody else signs in: nothing that the first person left without their name on it is there', async ({ page, signInNew }) => {
+  await signInNew(page, newEmail(), '/account')
+  await page.evaluate(() => {
+    localStorage.setItem('nexgile-project-drafts', JSON.stringify({ x: { name: 'A plan that nobody knows of' } }))
+    localStorage.setItem('craft-workspace-url-acme', '?session=1')
+  })
+  // the session ends with no page open that could hear of it
+  await page.goto('about:blank')
+  await page.context().clearCookies()
+  await signInNew(page, newEmail(), '/account')
+  expect(await page.evaluate(() => ['nexgile-project-drafts', 'craft-workspace-url-acme'].map((name) => localStorage.getItem(name)))).toEqual([null, null])
 })
 
 test('somebody else signs in in another tab: the pages of the person before become theirs at once, and nothing that is pressed on one that did not hear of it is done in their name', async ({ page, signInNew, consoleGuard }) => {

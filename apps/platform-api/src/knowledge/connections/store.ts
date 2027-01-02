@@ -12,11 +12,13 @@ import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg 
 import { isQuiet, relayJson, relaysOf, type RelayRow } from '../../relay/store.ts'
 import { forgetSourceOwners } from '../owners/store.ts'
 import { ownersOn } from '../owners/switch.ts'
+import { syncSoon } from '../sync.ts'
 import { toolJson, toolRows, type ToolRow } from '../systems/store.ts'
 import { validityOn } from '../validity/switch.ts'
 import { careOn, endedAfter, endedAt, isReadAsThere, READABLE_AFTER_END_DAYS } from './access.ts'
 import { driveAddress } from './google-drives.ts'
 import type { ConnectionConfig, ConnectionCredential, StoredPlace } from './kinds.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const CREDENTIAL_LABEL = 'knowledge-connection'
 
@@ -153,7 +155,7 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
             where coalesce(c.valid_from_column, c.valid_to_column) is not null and s.org_id = c.org_id and s.connection_id = c.id and f.status <> 'deleted' and (f.valid_source_from is not null or f.valid_source_to is not null)) as "validFiles"
       ) v
     where c.org_id = ${tx.orgId} and (${id}::uuid is null or c.id = ${id}::uuid)
-    order by lower(c.name), c.id`)
+    order by ${nameOrder(tx, tx.fragment`c.name`)}, c.id`)
   const relays = rows.some((r) => r.kind === 'relay') ? await relaysOf(tx) : null
   const tools = rows.some((r) => r.kind === 'mcp') ? await toolRows(tx, id) : []
   return rows.map((row) => {
@@ -277,8 +279,8 @@ export async function storeOwnerColumn(tx: OrgTx, id: string, column: string | n
 
 /** Each source that is copied lists everything again: a listing only names what changed. */
 async function listAgain(tx: OrgTx, connectionId: string, at: Date): Promise<void> {
-  await tx.named('knowledge.connections.list_again')`
-    update knowledge_sources set change_marker = null, next_sync_at = case when next_sync_at is not null then ${at}::timestamptz end where org_id = ${tx.orgId} and connection_id = ${connectionId}`
+  const rows = await tx.named('knowledge.connections.list_again')<{ id: string }>`select id from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} order by id`
+  for (const { id } of rows) await syncSoon(tx, id, at, { all: true })
 }
 
 /** TRC-4: which columns hold a file's days. Whether they are others now; then each source that is copied lists everything again, or its days go. */

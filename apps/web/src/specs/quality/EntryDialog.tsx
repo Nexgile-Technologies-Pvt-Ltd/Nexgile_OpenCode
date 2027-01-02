@@ -7,6 +7,7 @@ import { QUALITY_SYSTEMS, QUALITY_TOPICS, type QualityBlank, type QualityEntry, 
 import { exampleSentence, QUALITY_ENTRY_LIMITS as LIMITS, type OrgQualityEntry } from '@nexgile/spec-model/quality-entries'
 import { formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
@@ -219,7 +220,7 @@ export function EntryDialog({ client, orgId, entry, revision, isGone = false, on
         {SPEC_LANGUAGES.map((language) => (
           <details key={language} open={unfolded.has(language)} className="min-w-0 rounded-lg border border-border" data-entry-language={language}>
             <summary className="cursor-pointer rounded-lg px-3 py-2.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t(LANGUAGE_KEYS[language])}</summary>
-            <div className="flex min-w-0 flex-col gap-3 border-t border-border p-3">
+            <div role="group" aria-label={t(LANGUAGE_KEYS[language])} className="flex min-w-0 flex-col gap-3 border-t border-border p-3">
               <Field id={`${id}-name-${language}`} label={t('specs.quality.entry.name')}>
                 <input id={`${id}-name-${language}`} lang={language} value={form.name[language]} maxLength={LIMITS.name} disabled={busy} onChange={(event) => patch({ name: { ...form.name, [language]: event.target.value } })} className={SPECS_FIELD} data-entry-name={language} />
               </Field>
@@ -259,7 +260,7 @@ export function EntryDialog({ client, orgId, entry, revision, isGone = false, on
         ))}
         {form.usual.length < LIMITS.usual && (
           <div>
-            <SecondaryButton disabled={busy} onClick={() => patch({ usual: [...form.usual, { key: `n${++added.current}`, text: '', title: '', url: '', read: localDay(new Date()) }] })} data-entry-usual-add="">{t('specs.quality.entry.addUsual')}</SecondaryButton>
+            <SecondaryButton disabled={busy} onClick={() => patch({ usual: [...form.usual, { key: `n${++added.current}`, text: '', title: '', url: '', read: localDay(new Date(serverNow())) }] })} data-entry-usual-add="">{t('specs.quality.entry.addUsual')}</SecondaryButton>
           </div>
         )}
       </div>

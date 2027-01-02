@@ -294,7 +294,7 @@ export function RowTable({ table, rows }: { table: Pick<ConfigTable, 'name' | 'c
   const { t } = useTranslation()
   const used = rows.some((row) => row.sources > 0)
   return (
-    <div className="max-h-[70vh] min-w-0 overflow-auto rounded-md border border-border" tabIndex={0} role="region" aria-label={t('specs.configTables.rowsOf.region', { table: table.name })}>
+    <div data-keeps-place="rows" className="max-h-[70vh] min-w-0 overflow-auto rounded-md border border-border" tabIndex={0} role="region" aria-label={t('specs.configTables.rowsOf.region', { table: table.name })}>
       <table className="w-full border-collapse text-left text-label-sm">
         <thead className="sticky top-0 bg-background">
           <tr className="border-b border-border">
@@ -339,20 +339,21 @@ export function Imports({ imports, kind = 'settings' }: { imports: readonly Conf
 
 function ImportEntry({ item, kind }: { item: ConfigTableImport; kind: ConfigTableKind }) {
   const { t } = useTranslation()
+  const id = useId()
   const said: Words = importWords(item, kind)
   const when = formatDateTime(item.importedAt)
   const all = (item.added ?? 0) + (item.changed ?? 0) + (item.gone ?? 0)
   return (
     <li className="flex min-w-0 flex-col gap-1 p-3 text-label-sm" data-config-import-entry={item.version}>
-      <p className="font-medium">{t('specs.configTables.exportOf', { day: dayWords(item.takenOn) })}</p>
-      <p className="text-foreground/70 wrap-anywhere">
+      <p id={`${id}-of`} className="font-medium">{t('specs.configTables.exportOf', { day: dayWords(item.takenOn) })}</p>
+      <p id={`${id}-by`} className="text-foreground/70 wrap-anywhere">
         {item.importedBy?.name ? t('specs.configTables.about.importedBy', { when, name: item.importedBy.name }) : when} · {t('specs.configTables.rows', { count: item.rows, rows: formatNumber(item.rows) })}
       </p>
       <p>{t(said.key, said.values)}</p>
       {item.keepReason && <p className="wrap-anywhere">{t('specs.configTables.imports.kept', { reason: item.keepReason })}</p>}
       {item.changes.length > 0 && (
         <details>
-          <summary className={`w-fit cursor-pointer ${USES_LINK}`}>{t('specs.configTables.imports.open')}</summary>
+          <summary className={`w-fit cursor-pointer ${USES_LINK}`} aria-describedby={`${id}-of ${id}-by`}>{t('specs.configTables.imports.open')}</summary>
           <ul className="mt-2 flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-config-changes={item.changes.length}>
             {item.changes.map((change) => (
               <li key={`${change.what}/${JSON.stringify(change.key)}`} className="min-w-0 px-3 py-2" data-config-change={change.what}>

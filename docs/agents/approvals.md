@@ -27,6 +27,38 @@ Some changes wait for a person, also where the package asks for no approval: a p
 
 For some actions the input does not say what a yes does: a letter from a template, a change of 200 records, a lead that becomes a customer. A ready connection then [asks its system first](ready-connections.md#what-the-person-sees-before-the-yes), and the page shows the finished text, the words that stand there now where it takes their place, who gets it, who is left out and why, what is there already and what it costs. The yes is for exactly this. The system is asked once more when the yes is there. When it says something else by then, because somebody changed the template or a receiver no longer wants mail, nothing is sent, and the people are asked again with what has changed. The record keeps what was shown with the decision.
 
+## Far above the ones before
+
+For weeks the refunds were of 40 euros or so, and two hundred of them got a yes. The next one is of 12,000. Whoever has said yes two hundred times does not see that by themselves, so the page says it below the amount: "Far above the ones before. Since 4 Oct 2026, people said yes to 212 like it. The highest was EUR 900.00, and half were EUR 48.00 or less." The list of the inbox has a mark for it, and the cards in a conversation and in a [chat program](#in-a-chat-program) say it too. The buttons come after that sentence.
+
+- **What is compared.** The amount, the number of people to whom something goes, and the number of records that it changes, as [the system says them](#what-would-come-of-it). An amount in a currency in which there was none before is said too.
+- **With what.** Requests of the last 90 days that got their yes: for the same rule, in the same workflow, asked of the same role. So nobody reads here what other roles are asked for. Tests are compared with tests, and no area with another one.
+- **When.** There have to be ten of them at least. It has to be above every one of them, and by half, or ten times what is in the middle. A little more than ever before is not said: what stands there every week is read by nobody.
+- **It stays as it was.** It is worked out when somebody is asked, and everybody who looks at the request later reads the same.
+- **It waits alone.** Where a package lets people decide equal small ones together (`approval.together`), such a one is never among them.
+
+It is a help for whoever reads, and no limit. What must never happen without somebody else belongs into the package: a [limit](gateway.md#limits), or `approval.people: 2`.
+
+## An email stands behind it
+
+Anybody can write any address into an email. When such a mail began the run, or the run has read one, and nothing proves that it comes from this address, the page says so above the buttons: "Nothing proves who sent the email behind this." So do the list and the cards. Whoever sees it asks the person another way before they say yes. [An email says that it comes from Anna. Does it?](who-sent-it.md) says which mails count, and what a package can do before anybody is asked.
+
+## A rule that asks too often
+
+Somebody who is asked 400 times and says yes 400 times does not read the next one either. The page **Which rules ask people most** (`inbox/asked-often`, a link below the list of the inbox, for builders, operators, auditors and administrators) shows each rule of the last 30 or 90 days or the last year, the one that asks most first: how often people said yes and no, how often nobody answered, and when the rule asks. For rules with an amount, a table says what a limit would change:
+
+| If nobody were asked up to | People would not be asked about | Of these, somebody said no to |
+| --- | --- | --- |
+| EUR 20.00 | 210 of 412 | 0 |
+| EUR 50.00 | 380 of 412 | 0 |
+| EUR 20,000.00 | all 412 | 5 |
+
+Where nobody has said no to at least half of them up to an amount, the page says so in a sentence, and where nobody has ever said no, it asks whether a person is needed each time. It says nothing about a rule with fewer than 20 answers. Whoever owns the package then changes the condition `approval.when`, and the next release has it.
+
+**It is about rules and not about people.** The page and its route (`GET /api/v1/areas/<area>/asked-often?days=90`) name nobody who decided and no case, and they do not say how long somebody took. The Runtime counts that nowhere. Amounts stand there in round steps, never the one of a case. Tests and what takes an action back are left out, and of more than 50,000 requests the newest are counted.
+
+**Whoever presses faster than they can read hears it.** When somebody says yes to ten requests in a row, each within three seconds after its buttons stood there, the next page tells them so, once and calmly: if there is nothing to read in them, the rule asks too often. Only the open page knows it. It is not stored, not even in the browser, it is not sent, and nobody else is told. It holds nothing up: every yes counts as before.
+
 ## Who may decide
 
 The package names a role or a person (`approval.by`), and somebody who stands in (`stand_in`). Who may decide is looked up **when the person decides**, not when they were asked: who lost the role an hour ago cannot decide any more.
@@ -66,7 +98,7 @@ With a deadline of 48 hours:
 
 | After | What happens |
 | --- | --- |
-| 0 | Everybody with the role hears that it waits. When fewer people have the role than are needed, the operators hear it now, not after the deadline |
+| 0 | Everybody with the role hears that it waits. When fewer people have the role than are needed, the operators hear it now, not after the deadline. When too few of them [are here](#when-somebody-is-away), the stand-in is asked now |
 | 24 hours | Who has not answered is reminded. When fewer are left than are needed, because somebody has gone or lost the role, the operators hear it |
 | 48 hours | The stand-in is asked, and has the time until the end. When that is the same person, or nobody, or still too few, the operators hear it |
 | 72 hours | The stand-in is reminded, and the operators hear it when too few are left |
@@ -81,6 +113,71 @@ With a deadline of 48 hours:
 **The whole case needs more time than that.** The `deadline` of the workflow counts from the moment when the case was taken, and it ends every question that is still open. With `deadline: 48h` here and in the workflow, the stand-in is never asked, and with `4d` in the workflow the steps of `on_failure` never begin. The check of the package says it, and counts the waits before the step too ([NO_TIME_LEFT](checks.md#no_time_left)).
 
 Without a stand-in, those who were asked have all of this time: with a deadline of 48 hours they are reminded once, after 48 hours, and it is over after 96. When no program ran at the deadline, the stand-in is asked when one runs again, and has the whole time from then on. A decision after the last end is too late, also when no program has looked at it yet.
+
+### Only while people work
+
+Every hour counts, also at night and on weekends. An approval with `deadline: 24h` that is asked for on a Friday at 15:00 is over on Sunday at 15:00, before anybody has seen it. So the package can say which part of the time counts, with `clock` beside `deadline`:
+
+```yaml
+approval:
+  when: always
+  by: role:finance-lead
+  stand_in: role:finance-head
+  deadline: 1d
+  clock: working_days
+```
+
+| `clock` | What counts | Asked for on Friday at 15:00 |
+| --- | --- | --- |
+| Not there | Every hour | With `deadline: 1d` the stand-in is asked on Saturday at 15:00, and it is over on Sunday at 15:00 |
+| `working_days` | Each day on which people work, from midnight to midnight | With `deadline: 1d` the stand-in is asked on Monday at 15:00, and it is over on Tuesday at 15:00 |
+| `working_hours` | Only the hours in which people work. `deadline` and `give_up` stand there in hours or minutes, because a day of work has not 24 hours | With `deadline: 8h` and work from 09:00 to 17:00 the same |
+
+It holds for the reminders, the stand-in and the last end, for a question back, and for `remind` and `end` of [people outside](outside-answers.md). The places are the `approval` of an action, a step of the kind `ask`, and what is asked about a [plan](plans.md), a [computer](computer.md) and a [workbench](workbench.md). The `deadline` of a workflow, the `timeout` of a step and a step that waits go by every hour. The check of a package counts a weekend when it looks whether the case has enough time ([NO_TIME_LEFT](checks.md#no_time_left)).
+
+**When people work** is said by an administrator of the area, in the Console under **People and keys**, **When people work**, or in the settings file:
+
+```yaml
+areas:
+  finance:
+    timeZone: Europe/Berlin
+    features: [flows]
+    workingTime:
+      week: { mon: "08:00-16:30", tue: "08:00-16:30", wed: "08:00-16:30", thu: "08:00-16:30", fri: "08:00-14:00" }
+      holidays: de-be
+      closed: ["2027-12-24", "2027-12-31"]
+```
+
+- **The week** has from and until for each day on which people work. A day that is not there is free. A night shift ends on the next day (`"22:00-06:00"`) and belongs to the day on which it begins. `"00:00-24:00"` is a whole day.
+- **The public holidays** are those of a [schedule](schedules.md): the rules of each place stand in the program, for every year, and no service is asked.
+- **Until somebody says it**, Monday to Friday from 09:00 to 17:00 counts for a package with `clock`, in the time zone of the area and without public holidays. In the [tests of a package](tests.md) this usual week counts always, so that a test has the same result in each area.
+- **What the Runtime asks by itself**, such as whether something [may go to a model](content-rules.md), has no package that could say it. It counts every hour, as before, until an administrator has said when people work. From then on it counts working days. Two questions keep their two weeks and their month of every hour: whether a person connects their account, and what happened before a restore.
+- **What waits already keeps its time** when somebody changes the week. What comes later goes by the new one: a stand-in who is asked late, and a question back.
+- **When the clock changes**, a working day is an hour shorter or longer, and the hours of work stay the same.
+
+The page of an approval and of a question says "Only working days count" beside the time until which somebody can answer.
+
+### When somebody is away
+
+Whoever goes on holiday opens the [inbox](console.md#inbox), presses **I am away…** and chooses the last day. For somebody who is ill and cannot say it, an administrator does it on the page [People and keys](console.md#people-and-keys), for their area. Nobody is asked why.
+
+| While somebody is away | |
+| --- | --- |
+| Something new waits, and enough others with the role are here | They are asked, as always |
+| Fewer are here than have to say yes | **The stand-in is asked at once**, and not after the deadline. Nothing else changes: the first ones can still decide, and the last end stays. The page says "Not enough of those who are asked first are here" |
+| There is no stand-in, or too few of them are here either | The operators hear it at once. They give somebody the role, or wait |
+| Something waited already when they said it | The same, within 10 seconds |
+| Something that only this person can answer: what was [asked back](#what-a-person-can-say) of the one who started the run | It goes to the operators at once |
+| Messages | None comes to them: no email, no card in a [chat program](channels.md), no reminder. The first round on the day after the last one sends what still waits, all of it in one email. They can come back earlier with **I am back** |
+
+- **Nobody gets a right by it.** The stand-in is the role that the package names, and has it already. Where two people have to agree it takes two, whoever started a run does not say yes to it, and a role that nobody has stays one that nobody has.
+- **Whoever is away can still decide.** They keep their roles, their sign-in and their inbox.
+- **A warning that somebody may be in danger** ([harmful content](harmful-content.md)) goes to them all the same. What nobody else would hear does too: when every operator of an area is away, they hear that something waits for nobody.
+- **[Alerts](alerts.md) and reports** to an address go on, because they go to an address and not to a person.
+- **The days** are those of the area, by its time zone, up to 400 days ahead. What the person says holds in every area in which they have a role. What an administrator says holds in theirs, and the person reads that an administrator has said it and can end it.
+- **What stays of it.** The row goes as soon as the last day is over, so nobody can count later how often somebody was away. What an administrator says stands in the [record of the area](record.md) without the days (`person.away`, `person.here_again`), because it can bring a decision to somebody else. What people say of themselves does not stand there. Administrators and auditors see on the page of the people who is away and until when.
+
+For programs: `PUT /api/v1/me/absence` with `lastDay`, and `firstDay` when it is a later one than today, and `DELETE`. The same of somebody else: `/api/v1/areas/<area>/people/<person>/absence`. `passedOn` of an approval and of a question says that the stand-in was asked before the deadline.
 
 ## What a person can say
 
@@ -163,10 +260,32 @@ A package can bring [words of its own](outside-answers.md#an-email-in-your-own-w
 - Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.
 - Who asked back gets an email for each answer.
 - **A yes that led to nothing.** When the gateway refuses the action although people had said yes, because a rule has changed or a limit has no room, when the run asks for something else instead, or when it ends before the action, everybody who said yes gets an email, unless it was done after all before the email goes out. The page of the approval says why (`endedReason`). Nobody hears it while something is only stopped or away: the run waits and comes again. When another request had asked for the same and it was done for that one, only the page says so.
-- When the mail server does not answer, there are 8 tries in about ten hours for each thing that waits, counted from its own first try. An address that the server does not know is not tried again. What it has against the login, the sender or your machine is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words. From the second try on, the operators of the area have the entry `mail.not_sent` with this code.
+- When the mail server does not answer, there are 8 tries in about ten hours for each thing that waits, counted from its own first try. An address that the server does not know is not tried again, and [others hear of it](#when-an-email-reaches-somebody-never). What it has against the login, the sender or your machine is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words. From the second try on, the operators of the area have the entry `mail.not_sent` with this code. It goes away by itself when one of these emails goes out. When one was given up, it stays until the next start.
 - **After a repair, start the program.** When the mail server takes emails then, everything that did not go out before goes out within a minute, also what was given up, if it is still needed. So [another password of the mailbox](change-secrets.md#the-login-of-the-mail-server) costs no email.
 - The emails about the business map say more: which column or sentence has changed, and which workflows use it. They never hold a value of a case ([map-watch.md](map-watch.md#who-is-told)).
 - The settings name the mail server: `mail` in [runtime.md](runtime.md#settings). Without it there are no emails, and the inbox still shows everything.
+
+### When somebody answers an email
+
+An answer by email decides nothing, whatever it says and whoever it comes from: anybody can write one in the name of somebody else. Only a press on the page counts, because there the Runtime knows who presses, or a [person outside](outside-answers.md) has proved with a code that the mailbox is theirs.
+
+People answer all the same, with "Yes, that is fine", and then wait. So every email says what becomes of it: those to your people, those to customers and suppliers, those with a code, an [alert](alerts.md) and a [report](usage.md).
+
+- **Without a setting** the email says that nobody reads a reply. Where it asks for something, that stands right below the button. And while somebody writes a reply, "Nobody reads replies" stands in the address line, in place of a name. What they send goes to the address in `from`.
+- **With `replyTo`** ([settings](runtime.md#settings)) the reply goes to this address, and the email says that too, and that the reply does not count as the answer. Take a mailbox that somebody reads each day, such as the one of the team to which the area belongs: `areas.<id>.replyTo`. `mail.replyTo` is for all areas that name none.
+
+The Runtime reads no mailbox by itself, and never this one.
+
+### When an email reaches somebody never
+
+Ben has left, and the mail server knows his address no more. His mailbox has been full for a day. Or the sign-in service gives no address for him, or one that [belongs to somebody else by now](runtime.md#when-somebody-leaves). What waits for him then stands only in an inbox that nobody opens, so the others hear of it:
+
+- **Who looks at it.** The page of the approval or question says: "No email about this reaches Ben Brandt". He reads the same there, in words of his own, when he opens it. In a [conversation](conversations.md#approvals-and-questions) the person who waits for the answer reads it once the emails have reached nobody at all.
+- **The operators, at once.** When too few others were reached who can answer, each operator gets an email, and not only at the end of the time. When enough others know of it, nobody is disturbed.
+- **The page [Problems](console.md#problems)** has one entry for each such person, `mail.not_reached`: who it is, and whether the mail server refuses the address, the mailbox took nothing for ten hours, or there is no address. The name is looked up when somebody reads the page, and stands neither in the entry nor in the log.
+- **When the address is right again.** Once Ben signs in and the sign-in service gives another address, what still waits for him goes there by itself, and the entry is gone. It is gone too as soon as any email has reached him. Or take the role from him and give it to somebody else, who then [hears what waits](#time).
+
+Three things the Runtime does not know. An email that the mail server takes and that comes back an hour later goes to the mailbox in `from`, and nobody reads it there for you. An email in the folder for spam has arrived. And the stand-in is not asked earlier because of it: an operator, or whoever decides, can ask the stand-in on the page of the approval.
 
 ### When an email does not go out
 
@@ -179,12 +298,50 @@ The log says `mail_server_does_not_take_emails` at the start of the program, wit
 | `ETIMEDOUT` | Nobody answers within a minute, or the server says nothing for 90 seconds in the middle of an email. A firewall, or `smtp://` at port 465, where the server waits for `smtps://` |
 | `no_encryption` | The server offers no encryption here. Take another port. `requireTls: false` only for a server on the same machine or in the same closed network |
 | `ECONNREFUSED`, `ENOTFOUND` | Nobody is at this address and port, or the name is wrong |
+| `no_token` | Only for [a mailbox of Microsoft 365](#a-mailbox-of-microsoft-365): Microsoft Entra ID gave the Runtime no token, so nobody asked the mail server. What to repair stands beside it in the log, in `why` |
+| `535_5_7_139` | Microsoft 365 takes no password here: your company or Microsoft has switched it off. Take [the way without one](#a-mailbox-of-microsoft-365) |
+| `535_5_7_3` at Microsoft 365 | With `microsoft365`: the mailbox does not let your application in. Look at [steps 3 and 4](#a-mailbox-of-microsoft-365). With a password: the login is wrong |
 | `535` and others that begin with it | The login is wrong. In the address, `#`, `/` and `@` of the password are written `%23`, `%2F` and `%40` |
 | `530` and others that begin with it | The server wants a login. At the start the program does not see that, only when the first email goes out |
 | `554_5_7_1`, `553_5_7_1`, `550_5_7_60` and others with `_5_7_` | The server does not send this for you. It wants a login and the settings have none, the address in `from` does not belong to the login, or your machine may not send to people outside |
-| `550_5_1_1`, `550_5_1_10`, `550_5_4_1` | The server does not know the address of this person |
+| `550_5_1_1`, `550_5_1_10`, `550_5_4_1` | The server does not know the address of this person. [Who hears of it](#when-an-email-reaches-somebody-never) |
+| `452_4_2_2`, `552_5_2_2` and others with `_2_` in the middle | The mailbox of this person is full or closed. The emails to everybody else arrive, so this is no `mail.not_sent` |
 | `550` without more | One of the two, and only the log of the mail server says which |
 | Another number | What the server said, with its own number |
+
+### A mailbox of Microsoft 365
+
+Microsoft ends the sign-in with a password for programs that send emails: it is switched off [by default from the end of January 2027](https://techcommunity.microsoft.com/blog/exchange/exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835), an administrator can switch it on again for a time, and a new company does not get it at all. So the Runtime signs in as an application of your company, with `mail.microsoft365` in place of `mail.smtp`:
+
+```yaml
+mail:
+  microsoft365:
+    mailbox: agents@example.com
+    from: Agents <agents@example.com>
+    access: { tenant: example.onmicrosoft.com, clientId: 00000000-0000-0000-0000-000000000000, secret: { env: AGENTS_MAIL_SECRET } }
+```
+
+Take a mailbox that serves only this, because Exchange can let an application into a mailbox only as a whole. An administrator of Microsoft 365 does this once ([Microsoft's page](https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth)):
+
+1. **An application.** In the [Microsoft Entra admin center](https://entra.microsoft.com), under "App registrations", make one for accounts in this directory only. Its "Application (client) ID" is the `clientId`. Under "Certificates & secrets", make a secret and keep its value, which is shown once.
+2. **What it may do.** Under "API permissions", "Add a permission", "APIs my organization uses", take "Office 365 Exchange Online", then "Application permissions" and `SMTP.SendAsApp`. Press "Grant admin consent".
+3. **Exchange knows it, and the mailbox lets it in.** In the PowerShell of Exchange Online. The object ID is the one under "Enterprise applications". The one under "App registrations" is another, and with it the sign-in fails.
+
+   ```powershell
+   Connect-ExchangeOnline
+   New-ServicePrincipal -AppId <application ID> -ObjectId <object ID under "Enterprise applications">
+   Add-MailboxPermission -Identity agents@example.com -User <the same object ID> -AccessRights FullAccess
+   ```
+
+4. **The mailbox may send in this way at all.** `Set-CASMailbox -Identity agents@example.com -SmtpClientAuthenticationDisabled $false`. Where the [security defaults](https://learn.microsoft.com/en-us/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission) of Microsoft Entra ID are on, it is switched off for every mailbox.
+5. **The Runtime.** Write the settings above and start the program. When the log does not say `mail_server_does_not_take_emails`, it came in.
+
+- `access` takes every form that a [key service](secrets.md#how-the-runtime-gets-into-a-key-service) takes, such as a certificate. With the signed token of a pod (`tokenFile`) nobody has to keep and renew anything.
+- A `from` with another address than the mailbox needs `Add-RecipientPermission -Identity <the other address> -Trustee <the same object ID> -AccessRights SendAs`.
+- A secret ends, after two years at most. Write its day into [`renewBy`](change-secrets.md#a-day-for-a-secret-of-the-settings-file), as `mail.microsoft365.access.secret`.
+- The Runtime needs the way to `smtp.office365.com` at port 587 and to `login.microsoftonline.com` at port 443. The proxy of `network` is for the second one alone: emails never go through it.
+
+This was built with the pages of Microsoft of 1 January 2027 and tested against a made-up mail server and a made-up sign-in that answer as these pages say. It was not tried at Microsoft 365 itself.
 
 ## For developers
 
@@ -193,7 +350,8 @@ In the program they are `runtime.approvals` and `runtime.questions`, and the clo
 ```ts
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, smtpMailer } from '@nexgile/agent-runtime/people'
 
-const deps = { store, record, engine, clock, log } // record: StoredRunRecord, engine: PostgresEngine
+// record: StoredRunRecord, engine: PostgresEngine, content: createContentChecks of '@nexgile/agent-runtime/content-checks', which looks at what people write
+const deps = { store, record, engine, content, clock, log }
 const approvals = new PostgresApprovals(deps)
 const questions = new PostgresQuestions(deps)
 const mail = { mailer: smtpMailer({ url, from, requireTls: true }), address: 'https://agents.example.com' }
@@ -209,11 +367,13 @@ await new InboxClockwork(deps, { mail }).run(signal) // reminders, stand-ins, en
 
 Most questions come from a package, in the words of whoever wrote it. Some come from the Runtime: whether something [may go to a model](content-rules.md), what becomes of an [answer without a source](sources-of-answers.md), whether an agent may begin with its [plan](plans.md), what happened before a [restore](restore.md), and so on. Everybody reads those in their own language, in the Console and on a card.
 
-- **All words are in one place**, `packages/agent-spec/src/own-questions/words.ts`: for each kind the title, what the Runtime says (`said`), what others have said about it (`theirs`), and the words of the fields, in English and in German. Without the German words, the program does not compile.
+- **All words are in two files**: `packages/agent-spec/src/own-questions/titles/words.ts` has for each kind the title and the words of the fields, and `own-questions/words.ts` what the Runtime says under it (`said`) and what others have said about it (`theirs`), both in English and in German. A page that needs only titles, such as a list or the story of a run, imports `@nexgile/agent-spec/own-questions/titles` and does not load the rest. Without the German words, the program does not compile.
 - **To ask one**, take `askedAbout(kind, values)` for the title and the text, and `wordsOfField(kind, field)` for the form. Values are titles that people know, never an id. `packages/agent-runtime/src/people/__tests__/own-questions.test.ts` fails when a question of the Runtime has words of its own.
 - **The English words are what is kept** and what the API answers. `ownQuestion(language, question)` knows a question again by its exact words and gives them in the other language. What is not word for word a question of the Runtime stays as it is, so a package that asks something similar keeps its own words.
 - **When you change an English sentence**, put the old one into `before`: questions asked until then stay readable in both languages.
 
 What this page says is also written down as a small model without a database, `src/people/__tests__/plain-inbox.ts`. `any-order.integration.ts` beside it does everything in random order, also two things at the same moment and while the mail server, the engine or the record does not answer, and compares each step with the model. Who changes a rule here changes both.
+
+How the time runs is worked out in `packages/agent-spec/src/work-times` (`answerTimes(clock, calendar)`: `later`, `between` and `middle`), which the check of a package uses too. `packages/agent-runtime/src/work-time` knows the week and the holidays of an area. Whoever asks people takes the moments from `answerUntil(approvals, areaId, now, { deadlineMs, endMs, clock })`. A question that comes from the Runtime itself has `ours: true` and the lengths of every hour.
 
 Measured on 25 December 2026 on a virtual machine with 4 processors, PostgreSQL 16 on the same machine with `fsync` off (`src/people/__tests__/many.integration.ts`), with 5,000 open approvals for one person beside 50,000 closed ones: the first page of the list 12 ms, the number 8 ms, a decision 16 ms, a round of the clockwork with 5,000 reminders 9 seconds and one email for each person.

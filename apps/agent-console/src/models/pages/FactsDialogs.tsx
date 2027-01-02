@@ -11,7 +11,8 @@ import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import type { ConnectionOfCatalogue, ModelOfCatalogue } from '../catalogue.ts'
-import { type FactsDraft, factsDraft, factsName, type FactsProblem, factsValue, type Said } from '../facts.ts'
+import { type FactsDraft, factsDraft, factsName, type FactsProblem, factsValue, type FactsWrong, type Said } from '../facts.ts'
+import { OF_PRICES } from '../price-words.ts'
 
 const PREFIX = 'modelFacts.'
 const INPUT = 'min-h-9 w-full min-w-0 rounded-lg border border-control bg-paper px-3 py-1.5 text-label-sm pointer-coarse:min-h-11'
@@ -25,21 +26,22 @@ export interface FactsSettings extends Omit<SettingButtonProps, 'setting' | 'are
 
 interface FieldsProps {
   draft: FactsDraft
-  problem: FactsProblem | null
+  wrong: FactsWrong | null
   change(part: Partial<FactsDraft>): void
   /** To choose from, for a model that no list has. */
   connections?: readonly ConnectionOfCatalogue[]
 }
 
-function FactsFields({ draft, problem, change, connections }: FieldsProps) {
+function FactsFields({ draft, wrong, change, connections }: FieldsProps) {
   const { t } = useTexts()
+  const problem = wrong?.problem ?? null
   const errorOf = (field: FactsProblem, text: string): string | null => (problem === field ? text : null)
-  const pair = (names: ReadonlyArray<'input' | 'output' | 'reads' | 'writes'>, labels: readonly string[], isWrong: boolean) => (
+  const pair = (names: ReadonlyArray<'input' | 'output' | 'reads' | 'writes'>, labels: readonly string[], isWrong: (name: string) => boolean) => (
     <div className="flex flex-wrap gap-3">
       {names.map((name, index) => (
         <label key={name} className="min-w-0 flex-1 basis-32 text-label">
           <span className="mb-1 block text-secondary">{labels[index]}</span>
-          <input value={draft[name]} inputMode={index < 2 && names[0] === 'input' ? 'decimal' : 'numeric'} autoComplete="off" maxLength={20} aria-invalid={isWrong} onChange={(event) => change({ [name]: event.target.value })} className={INPUT} />
+          <input value={draft[name]} inputMode={index < 2 && names[0] === 'input' ? 'decimal' : 'numeric'} autoComplete="off" maxLength={20} aria-invalid={isWrong(name)} onChange={(event) => change({ [name]: event.target.value })} className={INPUT} />
         </label>
       ))}
     </div>
@@ -70,11 +72,11 @@ function FactsFields({ draft, problem, change, connections }: FieldsProps) {
           </Field>
         </>
       )}
-      <Choices field="price" label={t('models.price.label')} error={errorOf('price', t('models.price.wrong'))}>
-        {pair(['input', 'output'], [t('models.price.input'), t('models.price.output')], problem === 'price')}
+      <Choices field="price" label={t('models.price.label')} error={wrong?.prices ? t(OF_PRICES[wrong.prices.why]) : null}>
+        {pair(['input', 'output'], [t('models.price.input'), t('models.price.output')], (name) => wrong?.prices?.at.some((one) => one === name) ?? false)}
       </Choices>
       <Choices field="limits" label={t('models.limits')} error={errorOf('limits', t('models.limits.wrong'))}>
-        {pair(['reads', 'writes'], [t('models.limits.of.reads'), t('models.limits.of.writes')], problem === 'limits')}
+        {pair(['reads', 'writes'], [t('models.limits.of.reads'), t('models.limits.of.writes')], () => problem === 'limits')}
       </Choices>
       <div className="grid gap-4 sm:grid-cols-3">
         {([['tools', 'models.facts.tools'], ['sees', 'models.sees'], ['streams', 'models.facts.streams']] as const).map(([name, label]) => (
@@ -102,21 +104,21 @@ function FactsFields({ draft, problem, change, connections }: FieldsProps) {
 /** The fields of a dialog, and what is wrong with them. `before`: what is saved now. */
 function useFacts(before: unknown) {
   const [draft, setDraft] = useState<FactsDraft>(() => factsDraft(EMPTY))
-  const [problem, setProblem] = useState<FactsProblem | null>(null)
+  const [wrong, setWrong] = useState<FactsWrong | null>(null)
   const box = useRef<HTMLDivElement>(null)
   return {
-    draft, problem, box, setProblem,
+    draft, wrong, box,
     begin(first: FactsDraft): void {
       setDraft(first)
-      setProblem(null)
+      setWrong(null)
     },
     change: (part: Partial<FactsDraft>): void => setDraft((now) => ({ ...now, ...part })),
     isReady(): boolean {
       const found = factsValue(draft, before)
-      setProblem('problem' in found ? found.problem : null)
+      setWrong('problem' in found ? found : null)
       if (!('problem' in found)) return true
       const field = found.problem === 'nothing' ? 'price' : found.problem
-      box.current?.querySelector<HTMLElement>(`[data-field="${field}"] :is(input, select)`)?.focus()
+      box.current?.querySelectorAll<HTMLElement>(`[data-field="${field}"] :is(input, select)`)[found.prices?.at[0] === 'output' ? 1 : 0]?.focus()
       return false
     },
     value(): unknown {
@@ -183,7 +185,7 @@ export function NewFacts({ area, me, settings, proposals, at, refresh, model, co
             <p role="alert">{t('models.facts.known')}</p>
           </Notice>
         )}
-        <FactsFields draft={form.draft} problem={form.problem} change={form.change} {...(model === null && { connections })} />
+        <FactsFields draft={form.draft} wrong={form.wrong} change={form.change} {...(model === null && { connections })} />
       </div>
     </ReasonDialog>
   )
@@ -224,7 +226,7 @@ export function ChangeFacts({ model, setting, area, settings: _, ...rest }: OneF
       onDone={refresh}
     >
       <div ref={form.box} className="space-y-4">
-        <FactsFields draft={form.draft} problem={form.problem} change={form.change} />
+        <FactsFields draft={form.draft} wrong={form.wrong} change={form.change} />
       </div>
     </ReasonDialog>
   )

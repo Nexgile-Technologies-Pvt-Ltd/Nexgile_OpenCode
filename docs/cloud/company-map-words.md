@@ -13,7 +13,7 @@ One word for one thing, on every page, in every answer and in every guide of the
 | --- | --- | --- | --- | --- |
 | company map | ontology, semantic layer, knowledge graph, data catalogue, data catalog | Unternehmenskarte | Ontologie, Firmenkarte, Datenkatalog | What the data of an organisation means, once for all of it. In the app it is called **Map** (Karte) |
 | business map | | Geschäftskarte | | The map of one project in Studio. It takes entries from the company map and gives some to it |
-| entry | item, node, element | Eintrag | Knoten, Element | One meaning in the map. Each one is of a kind, and is decided by itself |
+| entry | item, node, element | Eintrag | Knoten, Element | One meaning in the map. Each one is of a kind, and is decided on its own |
 | kind | entity type | Art | Entitätstyp | What an entry is: a thing, an object, a link, a number, a word, a rule, a lookup, an action or an example |
 | thing | entity, concept, master record, golden record | Ding | Entität, Konzept, Stammsatz | What the company knows in one or several sources and means as one: the customer, the order. Made of parts (`thing`) |
 | part | | Teil | | Where a thing stands in one source: its object and its key there |
@@ -22,6 +22,7 @@ One word for one thing, on every page, in every answer and in every guide of the
 | link | relation, relationship, edge, association | Beziehung | Verknüpfung, Relation, Kante | How two things or objects belong together: an order is placed by a customer (`link`) |
 | number | metric, KPI, indicator | Zahl | Kennzahl, Metrik, KPI, Messgröße | A number that is counted in one way for everybody: turnover. Studio calls it "Number with one meaning" (`number`) |
 | word | glossary term, vocabulary, synonym | Wort | Glossarbegriff, Synonym, Fachbegriff | What people say, what it means, and which thing or number it stands for (`word`) |
+| business year | financial year, accounting year | Geschäftsjahr | Fiskaljahr, Wirtschaftsjahr | The twelve months by which a company counts, when they do not begin in January. One word of the map says in which month they begin |
 | other words | aliases, alias | andere Wörter | Alias | What people also say for the same entry. On a page: "People also say" |
 | rule | policy | Regel | Richtlinie | How something is decided (`rule`) |
 | lookup | read action | Abfrage | | What an agent may look up in a system. It changes nothing (`read`) |

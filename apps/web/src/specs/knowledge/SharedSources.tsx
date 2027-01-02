@@ -6,6 +6,7 @@
  * An Owner or Admin of the project who may not connect anything asks the organisation's for documents here, in their own
  * words; the open question stands here until something is shared or somebody takes it back.
  */
+import { useKeptOpen } from '../../shell/kept-place'
 import { unlessGone } from '../specs-errors'
 import { serverNow } from '../../server-clock'
 import { SPECS_LIST } from '../components/specs-styles'
@@ -20,6 +21,7 @@ import { formatShortDateTime } from '../../settings/format'
 import { useFlag } from '../../shell/flags'
 import { useShellPath } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useOpened } from '../../shell/opened'
 import { knowledgeFileHref } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { OriginalLink } from './FileSource'
@@ -71,7 +73,7 @@ export function SharedSources({ orgId, projectId, shared, ask, canAsk, client, o
 export function SharedSourceRow({ source, orgId, projectId, client, locale, now = serverNow() }: { source: KnowledgeSharedSource; orgId: string; projectId: string; client: Pick<PlatformClient, 'call'>; locale: string; now?: number }) {
   const { t } = useTranslation()
   const id = useId()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useKeptOpen(`shared.${source.id}`)
   const through = throughWords(source)
   const connection = connectionKey(source)
   return (
@@ -93,7 +95,7 @@ export function SharedSourceRow({ source, orgId, projectId, client, locale, now 
             aria-expanded={open}
             aria-controls={`${id}-files`}
             aria-label={t(open ? 'specs.knowledge.shared.hideOf' : 'specs.knowledge.shared.showOf', { source: source.name })}
-            onClick={() => setOpen((v) => !v)}
+            onClick={() => setOpen(!open)}
             data-knowledge-shared-toggle=""
           >
             {t(open ? 'specs.knowledge.shared.hide' : 'specs.knowledge.shared.show')}
@@ -155,6 +157,7 @@ export function AskForSource({ orgId, projectId, ask, canAsk, client, locale, on
   const id = useId()
   const [writing, setWriting] = useState(false)
   const [note, setNote] = useState('')
+  const opened = useOpened({ note: ask?.note ?? null })
   const [missing, setMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -193,7 +196,7 @@ export function AskForSource({ orgId, projectId, ask, canAsk, client, locale, on
     setMissing(words === '')
     if (words === '') return field.current?.focus()
     const sent = await run(async () => {
-      onAsk((await client.call('specs.knowledgeShared.ask', { params, body: { note: words } })).ask)
+      onAsk((await opened.send((was) => client.call('specs.knowledgeShared.ask', { params, body: { note: words, was } }))).ask)
       setAnnouncement(t('specs.knowledge.shared.ask.sent'))
     })
     if (sent) setWriting(false)
@@ -233,6 +236,7 @@ export function AskForSource({ orgId, projectId, ask, canAsk, client, locale, on
             onClick={() => {
               if (busy) return
               setNote(ask?.note ?? '')
+              opened.saw({ note: ask?.note ?? null })
               setMissing(false)
               setProblem(null)
               setWriting(true)

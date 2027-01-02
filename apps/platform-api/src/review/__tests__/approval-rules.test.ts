@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ApprovalWhy } from '@nexgile/platform-client'
 import { bitbucketOwners, ownersAt } from '../approvals/owners.ts'
-import { approvesFrom, DAY_MS, isGuarded, isOtherRule, judge, nextDay, watchDay, type Modes, type PullRequestSeen, type RuleToJudge } from '../approvals/rules.ts'
+import { approvesFrom, DAY_MS, isGuarded, isOtherRule, judge, nextDay, pushersOf, watchDay, type Modes, type PullRequestSeen, type Pusher, type RuleToJudge } from '../approvals/rules.ts'
 
 const SHA = 'a'.repeat(40)
 const RULE: RuleToJudge = { paths: ['docs/**'], maxLines: 50, authors: [], checks: [], maxPerDay: 10, state: 'approve' }
@@ -12,11 +12,14 @@ const PLAIN: Modes = { before: '100644', after: '100644' }
 const modesOf = (files: readonly File[], of: Record<string, Modes> = {}) => new Map(files.flatMap((f) => [f.previousPath, f.path].filter((p): p is string => p !== null)).map((p) => [p, of[p] ?? PLAIN]))
 const check = (name: string, state: 'passed' | 'failed' | 'pending' | 'skipped', more = {}) => ({ name, state, url: null, ...more }) as PullRequestSeen['checks'][number]
 
+const who = (login: string | null, id: string | null, isProgram = false): Pusher => ({ login, id, name: login ?? 'somebody', isProgram })
+const [EDDIE, OLIVIA, VERSIONS] = [who('eddie', '7'), who('olivia', '8'), who('versions[bot]', '9', true)]
+
 function pr(more: Partial<PullRequestSeen> = {}): PullRequestSeen {
   const files = more.files ?? [file('docs/guide.md')]
   return {
     headSha: SHA, isDraft: false, fork: false, author: { login: 'eddie', id: '7', name: 'Eddie Editor' } as PullRequestSeen['author'], isByProgram: false, authorMayWrite: true, us: { login: 'nexgile[bot]', accountId: null, isProgram: true }, usIsPerson: false, isReviewed: true,
-    hasOwnCommits: false, files, moreFiles: false, modes: modesOf(files), ownerOf: () => null, checks: [check('build', 'passed')], moreChecks: false, reviewers: [],
+    pushers: [EDDIE], hasOwnCommits: false, files, moreFiles: false, modes: modesOf(files), ownerOf: () => null, checks: [check('build', 'passed')], moreChecks: false, reviewers: [],
     review: { status: 'completed', headSha: SHA, counts: { must: 0, should: 0, note: 0, partly: 0 } as never, notRead: [], findings: [] }, ...more,
   }
 }
@@ -82,11 +85,11 @@ describe('the files of a pull request', () => {
   })
 
   test('a rule for everything does not open what says who may do what', () => {
-    for (const path of ['CODEOWNERS', '.github/workflows/ci.yml', 'docs/CODEOWNERS', '.gitlab-ci.yml', 'azure-pipelines.yml', 'azure-pipelines-release.yml', 'Jenkinsfile', 'REVIEW.md', 'sub/CLAUDE.md', '.gitmodules', 'a/.env', '．github/x']) {
+    for (const path of ['CODEOWNERS', '.github/workflows/ci.yml', 'docs/CODEOWNERS', '.gitlab-ci.yml', 'azure-pipelines.yml', 'azure-pipelines-release.yml', 'Jenkinsfile', 'REVIEW.md', 'sub/CLAUDE.md', '.gitmodules', 'a/.env', '．github/x', 'docs/AGENTS.override.md', 'docs/Agent.md', 'CLAUDE.local.md', 'docs/renovate.json', 'tools/lint/action.yml', 'docs/build.gitlab-ci.yml', 'cloudbuild.yml']) {
       expect([path, isGuarded(path)]).toEqual([path, true])
       expect(said(files(file(path)), { paths: ['**'] })[0]).toBe('no')
     }
-    for (const path of ['docs/a.md', 'src/codeowners.ts', 'a.b/c']) expect([path, isGuarded(path)]).toEqual([path, false])
+    for (const path of ['docs/a.md', 'src/codeowners.ts', 'a.b/c', 'docs/actions.yml', 'docs/gitlab-ci.yml.md', 'docs/agents.html']) expect([path, isGuarded(path)]).toEqual([path, false])
   })
 })
 
@@ -102,11 +105,70 @@ describe('who opened it', () => {
     ['somebody whom it names', {}, { authors: ['Eddie'] }, null, null],
     ['another program', { isByProgram: true, author: { login: 'versions[bot]', id: '9', name: null } as never }, {}, 'author_program', 'versions[bot]'],
     ['another program, by a star', { isByProgram: true, author: { login: 'versions[bot]', id: '9', name: null } as never }, { authors: ['*'] }, 'author_program', 'versions[bot]'],
-    ['another program, by its name', { isByProgram: true, author: { login: 'versions[bot]', id: '9', name: null } as never }, { authors: ['versions'] }, null, null],
+    ['another program, by its name', { isByProgram: true, author: { login: 'versions[bot]', id: '9', name: null } as never, pushers: [VERSIONS] }, { authors: ['versions'] }, null, null],
     ['an approval that would be a person\'s', { usIsPerson: true }, {}, 'us_person', 'nexgile[bot]'],
     ['nobody who could approve', { us: null }, {}, 'us_unknown', null],
     ['a draft', { isDraft: true }, {}, 'draft', null],
   ])('%s', (_name, p, rule, why, about) => expect(said(p, rule)).toEqual([why === null ? 'fits' : 'no', why, about]))
+})
+
+describe('who pushed to it', () => {
+  const OF_EDDIE = { authors: ['eddie'] }
+  test.each<[string, Partial<PullRequestSeen>, Partial<RuleToJudge>, ApprovalWhy | null, string | null]>([
+    ['whoever opened it', {}, OF_EDDIE, null, null],
+    ['whoever opened it, under a new name', { pushers: [who('eddie-new', '7')] }, OF_EDDIE, null, null],
+    ['somebody else whom the rule names', { pushers: [EDDIE, OLIVIA] }, { authors: ['eddie', 'OLIVIA'] }, null, null],
+    ['somebody else whom it does not name', { pushers: [EDDIE, OLIVIA] }, OF_EDDIE, 'pusher', 'olivia'],
+    ['somebody else, for a rule for everybody', { pushers: [OLIVIA] }, {}, null, null],
+    ['somebody with the name of the author and another number', { pushers: [who('eddie', '70')] }, { authors: ['ed*'] }, null, null],
+    ['a person who pushes to the branch of a program', { isByProgram: true, author: VERSIONS, pushers: [VERSIONS, EDDIE] }, { authors: ['versions[bot]'] }, 'pusher', 'eddie'],
+    ['a program by a star', { pushers: [EDDIE, VERSIONS] }, { authors: ['*'] }, 'pusher', 'versions[bot]'],
+    ['a program by its name', { pushers: [EDDIE, VERSIONS] }, { authors: ['eddie', 'versions'] }, null, null],
+    ['our own account', { pushers: [EDDIE, who('nexgile[bot]', '1', true)] }, { authors: ['eddie', 'nexgile'] }, 'own', null],
+    ['an account without a login', { pushers: [who(null, '12')] }, { authors: ['*'] }, 'pusher', 'somebody'],
+  ])('%s', (_name, p, rule, why, about) => expect(said(p, rule)).toEqual([why === null ? 'fits' : 'no', why, about]))
+
+  test('nobody knows: it waits, unless something else says no', () => {
+    expect(said({ pushers: null }, OF_EDDIE)).toEqual(['waits', 'pushers_unknown', null])
+    expect(said({ pushers: null })).toEqual(FITS)
+    expect(said({ pushers: null, ...files(file('src/a.ts')) }, OF_EDDIE)).toEqual(['no', 'path', 'src/a.ts'])
+  })
+
+  const sha = (sign: string) => sign.repeat(40)
+  const [A, B, C, D, OLD] = [sha('a'), sha('b'), sha('c'), sha('d'), sha('0') + '1'] as [string, string, string, string, string]
+  const push = (before: string | null, after: string, by: Pusher | null = EDDIE) => ({ before, after, by })
+  const names = (...args: Parameters<typeof pushersOf>) => pushersOf(...args)?.map((p) => p.login) ?? null
+
+  test('from the newest commit back to where the pull request begins', () => {
+    expect(names([push(B, C), push(A, B, OLIVIA), push(null, A)], C, [A, B, C])).toEqual(['eddie', 'olivia'])
+    // one push with all of them, on a commit that is not of the pull request
+    expect(names([push(OLD, C)], C, [A, B, C])).toEqual(['eddie'])
+    expect(names([push(null, C, OLIVIA)], C, [A, B, C])).toEqual(['olivia'])
+  })
+  test('what was thrown away does not count, and what stands again does', () => {
+    expect(names([push(B, C), push(A, B, OLIVIA), push(null, A)], C, [C])).toEqual(['eddie'])
+    expect(names([push(C, B), push(B, C), push(A, B, OLIVIA), push(null, A)], B, [A, B])).toEqual(['eddie'])
+    expect(names([push(D, C, OLIVIA), push(C, D), push(A, C), push(null, A)], C, [A, C])).toEqual(['olivia'])
+  })
+  test('pushes to come, pushes that are missing and pushes of nobody leave it open', () => {
+    expect(names([], C, [C])).toBeNull()
+    expect(names([push(A, B)], C, [A, B, C])).toBeNull()
+    expect(names([push(B, C), push(null, A)], C, [A, B, C])).toBeNull()
+    expect(names([push(B, C), push(null, B, null)], C, [B, C])).toBeNull()
+    expect(names([push(null, C, who(null, null))], C, [C])).toBeNull()
+    // the newest push is not the one that the pull request was read at
+    expect(names([push(C, D, OLIVIA), push(null, C)], C, [C])).toEqual(['eddie'])
+  })
+  test('a commit by its first twelve signs, and no fewer', () => {
+    const short = (s: string) => s.slice(0, 12)
+    expect(names([push(short(B), short(C)), push(short(OLD), short(B), OLIVIA)], C, [B, C])).toEqual(['eddie', 'olivia'])
+    expect(names([push(null, C.slice(0, 7))], C, [C])).toBeNull()
+    expect(names([push(null, '')], C, [C])).toBeNull()
+  })
+  test('ten thousand pushes there and back end', () => {
+    const there = Array.from({ length: 10_000 }, (_, i) => (i % 2 === 0 ? push(A, B) : push(B, A)))
+    expect(names(there, B, [A, B])).toBeNull()
+  })
 })
 
 describe('the review', () => {

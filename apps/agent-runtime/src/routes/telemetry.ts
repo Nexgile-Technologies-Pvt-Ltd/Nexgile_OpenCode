@@ -38,7 +38,7 @@ export const telemetryRoutes = [
     handle: async ({ runtime, area, body, caller }) => {
       const { store, clock, settings } = runtime
       const actor = personOf(caller)
-      if (settings.telemetry.openTelemetry?.traces !== true) throw new HttpError('conflict', 'No traces go out of this Runtime: the setting "telemetry.openTelemetry" is missing.')
+      if (settings.telemetry.openTelemetry?.traces !== true) throw new HttpError('conflict', 'No traces go out of this Runtime: the setting "telemetry.openTelemetry" is missing.', { reason: 'no_traces' })
       const from = clock.now()
       const until = new Date(body.until)
       const days = (until.getTime() - from.getTime()) / 86_400_000

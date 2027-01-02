@@ -3,8 +3,8 @@
  * has a subscription for each kind of event, so the "webhook" of a project is five of them, kept by their ids together.
  *
  * - **Little of a work item is sent**: a message has its id and no text, and the work item is then read with our own token. Only
- *   the message of a change has details, because only it says who put a tag on (CWK-6, sync/labeled.ts); nothing else of it is
- *   used or kept.
+ *   the message of a change has details, because they say that a tag was put on (CWK-6); who did it is then asked of the work
+ *   item's history (sync/labeled.ts), and nothing else of the message is used or kept.
  * - Azure DevOps signs no message. It sends the secret in a header, which whoever may see the subscriptions of the project
  *   there can read. All that it opens is that Nexgile reads a work item of this project again.
  * - It turns a subscription off by itself after many failures; that one is made again, one that a person turned off is not.
@@ -27,9 +27,9 @@ const API = '/_apis/hooks/subscriptions'
 const VERSION = 'api-version=7.1'
 const GUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 
-async function ask(session: ConnectionSession, path: string, init: { method: 'GET' | 'POST' | 'DELETE'; body?: object }): Promise<SafeResponse> {
+async function ask(session: ConnectionSession, path: string, init: { method: 'GET' | 'POST' | 'DELETE'; body?: object }, query = ''): Promise<SafeResponse> {
   try {
-    const res = await session.request(`${API}${path}?${VERSION}`, { method: init.method, ...(init.body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(init.body) } : {}) })
+    const res = await session.request(`${API}${path}?${VERSION}${query}`, { method: init.method, ...(init.body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(init.body) } : {}) })
     if (res.status === 403) throw new NotAllowed()
     return res
   } catch (err) {
@@ -44,6 +44,14 @@ async function remove(session: ConnectionSession, ids: string): Promise<void> {
     const { status } = await ask(session, `/${encodeURIComponent(id)}`, { method: 'DELETE' })
     if (status !== 200 && status !== 204 && status !== 404) throw new TrackerError('not_understood')
   }
+}
+
+/** The ids of all subscriptions that tell this address something. */
+async function idsAt(session: ConnectionSession, url: string): Promise<string[]> {
+  const res = await ask(session, '', { method: 'GET' }, '&publisherId=tfs&consumerId=webHooks&consumerActionId=httpRequest')
+  const { value } = res.status === 200 ? answerOf(res) : {}
+  if (!Array.isArray(value)) throw new TrackerError('not_understood')
+  return value.flatMap((one) => (isObject(one) && isObject(one.consumerInputs) && one.consumerInputs.url === url && typeof one.id === 'string' && GUID.test(one.id) ? [one.id.toLowerCase()] : []))
 }
 
 export const azureWebhooks: TrackerWebhooks = {
@@ -69,7 +77,9 @@ export const azureWebhooks: TrackerWebhooks = {
       }
       return made.join(',')
     } catch (err) {
-      if (made.length > 0) await remove(session, made.join(',')).catch(() => undefined)
+      // one whose answer got lost is there too, and only its address tells which one it is
+      const there = err instanceof NotAllowed ? made : await idsAt(session, hook.url).catch(() => made)
+      if (there.length > 0) await remove(session, there.join(',')).catch(() => undefined)
       throw err
     }
   },

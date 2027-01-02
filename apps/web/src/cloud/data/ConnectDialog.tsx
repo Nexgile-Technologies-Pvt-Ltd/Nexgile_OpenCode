@@ -1,10 +1,12 @@
 /** Connect a database, or change where one is and how its account signs in (WIS-4). The secret goes to the platform and never comes back. */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DATA_APPS, DATA_FORMS, DATA_LIMITS, DATA_SYSTEM_TITLES, DATA_SYSTEMS, isDataApp, memberAllows, type DataApp, type DataConnection, type DataConnectionBody, type DataConnectionPatch, type DataFormField, type DataSystem, type DataWay } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { PRIVATE_NETWORK_FLAG } from '../../settings/pages/private-network-model'
+import { timeZones, zoneName } from '../../format'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useUnsaved } from '../../specs/hooks/useUnsaved'
@@ -22,13 +24,16 @@ const HINTS: ReadonlySet<string> = new Set([
   'snowflake.host', 'bigquery.host', 'databricks.host', 'redshift.host', 'postgresql.host', 'sqlserver.host', 'snowflake.role', 'redshift.role',
   'port', 'warehouse', 'warehouse_id', 'project', 'location', 'account', 'ca', 'user', 'token_url', 'scope', 'tenant', 'sign_in_url', 'region', 'cluster', 'workgroup', 'external_id',
   'key', 'private_key', 'private_key_password', 'certificate', 'certificate_password', 'session_token', 'person_setting',
-  ...DATA_APPS.map((system) => `${system}.host`), 'salesforce.client_id', 'sap.client_id', 'servicenow.client_id', 'dynamics.client_id', 'services', 'client', 'language', 'time_zone',
+  ...DATA_APPS.map((system) => `${system}.host`), 'salesforce.client_id', 'sap.client_id', 'servicenow.client_id', 'dynamics.client_id', 'services', 'client', 'language', 'time_zone', 'database.time_zone',
 ])
-export const hintKey = (system: DataSystem, field: string): string | null => (HINTS.has(`${system}.${field}`) ? `web.data.hints.${system}.${field}` : HINTS.has(field) ? `web.data.hints.${field}` : null)
+export function hintKey(system: DataSystem, field: string): string | null {
+  const own = [`${system}.${field}`, ...(isDataApp(system) ? [] : [`database.${field}`]), field].find((name) => HINTS.has(name))
+  return own === undefined ? null : `web.data.hints.${own}`
+}
 export const fieldKey = (field: string): string => `web.data.fields.${field}`
 
 const DATABASES = DATA_SYSTEMS.filter((system) => !isDataApp(system))
-const USUAL_PORTS: Partial<Record<DataSystem, number>> = { postgresql: 5432, redshift: 5439, sqlserver: 1433 }
+const USUAL_PORTS: Partial<Record<DataSystem, number>> = { postgresql: 5432, redshift: 5439, sqlserver: 1433, sap: 443 }
 /** What a file of a key or a certificate is called. */
 const FILES = '.pem,.p8,.key,.crt,.cer,.json,application/json,application/x-pem-file'
 
@@ -76,9 +81,16 @@ function OneField({ id, field: { name, type, isRequired }, system, value, isSecr
               </span>
             </>
           )
+        : name === 'time_zone'
+          ? (
+              <select {...shared} onChange={({ target }) => onChange(target.value)} className={`${FIELD} h-9 w-full`}>
+                <option value="">{t('web.data.form.clockUnsaid')}</option>
+                {timeZones(value === '' ? 'UTC' : value).map((one) => <option key={one} value={one}>{zoneName(one)}</option>)}
+              </select>
+            )
         : (
             <input
-              {...shared} type={isSecret ? 'password' : 'text'} autoComplete={isSecret ? 'new-password' : 'off'} inputMode={type === 'number' ? 'numeric' : undefined} maxLength={type === 'number' ? 5 : 2_000}
+              {...shared} type={isSecret ? 'password' : 'text'} autoComplete="off" {...(isSecret && KEY_FIELD)} inputMode={type === 'number' ? 'numeric' : undefined} maxLength={type === 'number' ? 5 : 2_000}
               placeholder={name === 'port' && USUAL_PORTS[system] !== undefined ? String(USUAL_PORTS[system]) : undefined} onChange={({ target }) => onChange(target.value)} className={`${FIELD} h-9 ${type === 'number' ? 'w-28' : 'w-full'}`}
             />
           )}

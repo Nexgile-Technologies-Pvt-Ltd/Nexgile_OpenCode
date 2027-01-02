@@ -5,10 +5,12 @@
  * That a name is there is checked in names.ts. Nothing here looks at a row: what the keys really are is asked by the checks of the map
  * (`packages/agent-ontology/src/checks`).
  */
+import { yearOf, yearsDiffer, yearsSaid } from '../asked/business-year.ts'
+import { startOf } from '../cut/index.ts'
 import { sayType, typeOfData, type ExprType } from '../expr/index.ts'
 import { keyMaker, ruleOfField, type KeyReading, type KeyRule } from '../key-rules/index.ts'
-import { isNever, rightsOf } from '../meanings/index.ts'
-import { commonNames, filePath, keyFields, leadingPart, ownField, sameWord, sourceOfPart, type BusinessObject, type LinkEnd, type MapThing, type ObjectField, type ProblemPath, type ThingPart } from '../schema/index.ts'
+import { differByTax, HAS, isNever, rightsOf } from '../meanings/index.ts'
+import { commonNames, filePath, keyFields, leadingPart, ownField, sameWord, sourceOfPart, type BusinessObject, type LinkEnd, type MapThing, type Match, type ObjectField, type ProblemPath, type ThingPart } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 import { hint } from './names.ts'
@@ -19,8 +21,10 @@ export function checkThings(known: Known, add: Add): void {
     checkKeys(known, thing, add)
     checkShared(known, thing, add)
   }
+  for (const match of Object.values(known.pkg.matches)) checkMatch(known, match, add)
   checkThingLinks(known, add)
   checkWords(known, add)
+  checkYears(known, add)
 }
 
 type Part = [name: string, part: ThingPart, object: BusinessObject]
@@ -32,6 +36,15 @@ const fieldIn = ({ fields }: BusinessObject, name: string): ObjectField | undefi
 function checkPlaces(known: Known, thing: MapThing, add: Add): void {
   const file = filePath('things', thing.id)
   for (const [name, part, object] of partsOf(known, thing)) {
+    const match = part.match !== undefined && Object.hasOwn(known.pkg.matches, part.match) ? known.pkg.matches[part.match] : undefined
+    const other = match && (match.from.object === part.object ? match.to.object : match.to.object === part.object ? match.from.object : undefined)
+    if (match && !partsOf(known, thing).some(([partner, { object }]) => partner !== name && object === other)) {
+      add({
+        code: 'MATCH_ELSEWHERE', file, path: ['in', name, 'match'],
+        message: `The match "${match.id}" goes from "${match.from.object}" to "${match.to.object}", and not from "${part.object}" to another part of "${thing.id}".`,
+        fix: `Name a match ${HERE} that goes from "${part.object}" to the object of another part.`,
+      })
+    }
     const [source, lies] = [sourceOfPart(name, part), object.questions?.connection]
     if (lies === undefined || lies === source || !known.connection(source)) continue
     add({
@@ -56,10 +69,10 @@ function checkKeys(known: Known, thing: MapThing, add: Add): void {
   const file = filePath('things', thing.id)
   const parts = partsOf(known, thing)
   for (const [name, part, object] of parts) {
-    keyFields(part).forEach((field, index) => {
+    const ofKey = keyFields(part).map((field, index) => ({ field, path: ['in', name, 'key', ...(typeof part.key === 'string' ? [] : [index])] }))
+    for (const { field, path } of [...ofKey, ...(part.moved_to === undefined ? [] : [{ field: part.moved_to, path: ['in', name, 'moved_to'] }])]) {
       const schema = fieldIn(object, field)
-      if (schema === undefined) return
-      const path = ['in', name, 'key', ...(typeof part.key === 'string' ? [] : [index])]
+      if (schema === undefined) continue
       if (isNoKey(typeOfData(schema))) {
         add({
           code: 'NO_KEY', file, path,
@@ -73,7 +86,8 @@ function checkKeys(known: Known, thing: MapThing, add: Add): void {
           fix: `Add "join" to "agents_may" of "${field}" in ${filePath('objects', part.object)}.`,
         })
       }
-    })
+    }
+    checkRows(name, part, object, file, add)
   }
   const lead = parts.find(([name]) => name === leadingPart(thing))
   if (lead === undefined) return
@@ -88,6 +102,59 @@ function checkKeys(known: Known, thing: MapThing, add: Add): void {
       fix: `Write the same ${why.what} ${HERE} as in the part "${lead[0]}", or change it there.`,
     })
   }
+}
+
+/** Whether a question gets anything of a match. Its pairs join two tables, so both sides allow it, and a pair names a record by one field. */
+function checkMatch(known: Known, match: Match, add: Add): void {
+  const file = filePath('matches', match.id)
+  for (const side of ['from', 'to'] as const) {
+    const id = match[side].object
+    const object = Object.hasOwn(known.pkg.objects, id) ? known.pkg.objects[id]! : undefined
+    if (object?.questions === undefined) continue
+    const mayJoin = (name: string): boolean => { const field = fieldIn(object, name); return field === undefined || (!isNever(field) && rightsOf(field).includes('join')) }
+    match.compare.forEach((one, index) => one[side].forEach((name, at) => {
+      if (mayJoin(name)) return
+      add({
+        code: 'MATCH_NOT_USED', file, path: ['compare', index, side, at],
+        message: `"${name}" of "${id}" is compared here, and the field does not say "join". No question gets a pair of this match.`,
+        fix: `Add "join" to "agents_may" of "${name}" in ${filePath('objects', id)}, or take "${name}" out ${HERE}.`,
+      })
+    }))
+    const [key, ...more] = object.key
+    if (more.length === 0 && key !== undefined && mayJoin(key)) continue
+    add({
+      code: 'MATCH_NOT_USED', file, path: [side, 'object'],
+      message: more.length > 0 ? `The key of "${id}" has ${object.key.length} fields, and a pair names a record by one.` : `The key "${key}" of "${id}" does not say "join", so no question gets a pair of this match.`,
+      fix: more.length > 0 ? `Name an object ${HERE} whose key is one field.` : `Add "join" to "agents_may" of "${key}" in ${filePath('objects', id)}.`,
+    })
+  }
+}
+
+const holdsDay = ({ kind }: ExprType): boolean => kind === 'date' || kind === 'time'
+/** Of several rows that are one thing: the new number has to become a key as the old one does, and the first of them is known by a day. */
+function checkRows(name: string, part: ThingPart, object: BusinessObject, file: string, add: Add): void {
+  const { moved_to: moved, first_by: first } = part
+  const [own, other] = [keyOf(part, object), moved === undefined ? null : keyOf({ ...part, key: moved }, object)]
+  const [is, becomes] = [own?.pieces[0]?.type, other?.pieces[0]?.type]
+  // a rule can make digits of a day, and it is no number of anybody all the same
+  const why = is && becomes && holdsDay(becomes) && !holdsDay(is) ? { first: sayType(is), second: sayType(becomes) } : notAlike(own, other)
+  if (why !== null) {
+    add({
+      code: 'KEYS_NOT_ALIKE', file, path: ['in', name, 'moved_to'],
+      message: `The new number "${moved}" and the key of the part "${name}" are not alike: ${why.first} in the key, and ${why.second} in "${moved}".`,
+      fix: `Name the field ${HERE} that holds the same number as "${keyFields(part).join(', ')}" does in the row that counts.`,
+    })
+  }
+  const day = first === undefined ? undefined : fieldIn(object, first)
+  if (day === undefined) return
+  const kind = typeOfData(day).kind
+  const isHidden = object.questions !== undefined && isNever(day)
+  if ((kind === 'date' || kind === 'time') && !isHidden) return
+  add({
+    code: 'NO_FIRST_ROW', file, path: ['in', name, 'first_by'],
+    message: isHidden ? `Agents may never use "${first}" of "${part.object}", so no question can find out which row is the first.` : `"${first}" of "${part.object}" is ${sayType(typeOfData(day))}, and by that no row is the first.`,
+    fix: isHidden ? `Name another day or time ${HERE}, or let agents use this one in ${filePath('objects', part.object)}.` : `Name a field ${HERE} with "format: date" or "format: date-time".`,
+  })
 }
 
 /** One field of a key: its type, its rule, and the place of this rule in the file. */
@@ -167,13 +234,16 @@ function checkShared(known: Known, thing: MapThing, add: Add): void {
   const undecided: string[] = []
   for (const [common, all] of shared) {
     if (all.length < 2 || keys.has(common)) continue
-    const odd = all.find(({ field }) => ![kindOf(all[0]!.field), 'unknown'].includes(kindOf(field)) && kindOf(all[0]!.field) !== 'unknown')
+    const byTax = all.find(({ field }) => differByTax(all[0]!.field, field))
+    const odd = all.find(({ field }) => ![kindOf(all[0]!.field), 'unknown'].includes(kindOf(field)) && kindOf(all[0]!.field) !== 'unknown') ?? byTax
     if (odd !== undefined) {
       const { name, part, field } = odd
       const isNamed = part.fields !== undefined && Object.hasOwn(part.fields, common)
       add({
         code: 'FIELD_TWO_KINDS', file, path: ['in', name, ...(isNamed ? ['fields', common] : [])],
-        message: `"${common}" is ${sayType(typeOfData(all[0]!.field))} in "${all[0]!.name}" and ${sayType(typeOfData(field))} in "${name}", so the two hardly say the same.`,
+        message: odd === byTax
+          ? `"${common}" ${taxIn(all[0]!.field)} in "${all[0]!.name}", and ${taxIn(field)} in "${name}". So these are two amounts, and nobody holds them against each other.`
+          : `"${common}" is ${sayType(typeOfData(all[0]!.field))} in "${all[0]!.name}" and ${sayType(typeOfData(field))} in "${name}", so the two hardly say the same.`,
         fix: `Say under "fields" of the part "${name}" which of its fields means the same ${HERE}, or give this field another name in ${filePath('objects', part.object)}.`,
       })
     } else if (thing.leads === undefined || !Object.hasOwn(thing.leads, common)) undecided.push(common)
@@ -187,6 +257,7 @@ function checkShared(known: Known, thing: MapThing, add: Add): void {
     fix: `Write under "leads" ${thing.leads === undefined ? `in ${file}` : HERE} which part counts, such as ${one}: ${names.includes(leadingPart(thing)) ? leadingPart(thing) : names[0]}.`,
   })
 }
+const taxIn = (field: ObjectField): string => (field.type === 'string' && field.tax !== undefined ? HAS[field.tax] : 'is an amount')
 const kindOf = (field: ObjectField): string => {
   const { kind } = typeOfData(field)
   return kind === 'whole' || kind === 'decimal' || kind === 'money' ? 'number' : kind === 'time' ? 'date' : kind
@@ -231,7 +302,10 @@ function checkThingLinks(known: Known, add: Add): void {
       const lead = partsOf(known, target).find(([name]) => name === leadingPart(target))
       if (lead === undefined) continue
       const types = end.fields.map((name) => (own !== undefined ? typeOfField(known, own, name) : object && fieldIn(object, name)))
-      const why = notAlike(keyOf(lead[1], lead[2]), withKey(end.fields, types, end.key_rule ?? {}, []))
+      // a link that goes by other fields of the thing is compared with those, by their own rule
+      const { fields: others, key_rule: rule = {} } = link[other]
+      if (others !== undefined && side === 'to') continue
+      const why = notAlike(others === undefined ? keyOf(lead[1], lead[2]) : withKey(others, others.map((name) => typeOfField(known, target, name)), rule, []), withKey(end.fields, types, end.key_rule ?? {}, []))
       if (why === null) continue
       add({
         code: 'KEYS_NOT_ALIKE', file, path: end.key_rule === undefined || why.at[0] === 'key' ? [side, 'fields'] : [side, 'key_rule', ...why.at],
@@ -239,6 +313,19 @@ function checkThingLinks(known: Known, add: Add): void {
         fix: `Write a "key_rule" beside the fields ${HERE} that gives the same ${why.what} as the part "${lead[0]}" in ${filePath('things', target.id)}.`,
       })
     }
+  }
+}
+
+/** A company counts by one year. Each word that says it otherwise than the first one is named. */
+function checkYears({ pkg }: Known, add: Add): void {
+  const [first, ...others] = yearsSaid(pkg.words, () => true)
+  for (const one of others) {
+    if (yearOf([first!, one]) !== null) continue
+    const field = one.begins === first!.begins ? 'called_after' : 'begins_in'
+    add({
+      code: 'TWO_BUSINESS_YEARS', file: filePath('words', one.id), path: ['business_year', field], message: yearsDiffer([first!, one]),
+      fix: `Write the same month and the same "called_after" ${HERE} and in ${filePath('words', first!.id)}, or take "business_year" out of the one that means another year, such as that of the tax office.`,
+    })
   }
 }
 
@@ -268,7 +355,7 @@ function checkWords({ pkg }: Known, add: Add): void {
     const first = before.find((other) => other.means !== one.means && (other.language === undefined || one.language === undefined || other.language === one.language))
     // two numbers are compared with each other in questions.ts
     if (first === undefined || (first.means.startsWith('the number') && one.means.startsWith('the number') && !one.file.startsWith('ontology/words/'))) continue
-    const word = one.word.slice(0, 80)
+    const word = startOf(one.word, 80)
     const [, what, id] = /^the (\w+) "(.*)"$/.exec(first.means)!
     add({
       code: 'SAME_WORD', file: one.file, path: one.path,

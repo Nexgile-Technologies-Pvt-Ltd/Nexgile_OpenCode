@@ -1,5 +1,6 @@
 /** From what a server answered to what is known about the call. */
 import { type AskedBack, ASKS_BACK, SYSTEM_AWAY, TOO_MANY_CALLS } from '../../contracts/index.ts'
+import { numberThere, saidNumberThere } from '../../http/number-there.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { CallFailure } from '../failure.ts'
 import { type Challenge, challengeOf } from './sign-in/challenge.ts'
@@ -64,6 +65,7 @@ export const saysNothingThere = (error: unknown): boolean => error instanceof Se
 /** What stands in the way of using this answer, or null when it holds a result. */
 export function failureIn({ status, headers, result, error }: Answer, system: string, now = new Date()): CallFailure | null {
   const refused = (code: string, message: string) => new CallFailure('refused', code, message)
+  const number = saidNumberThere(numberThere(headers), '')
   if (status === 401) return new SignInNeeded(system, challengeOf(headers))
   if (status === 403) {
     const challenge = challengeOf(headers)
@@ -73,16 +75,16 @@ export function failureIn({ status, headers, result, error }: Answer, system: st
   if (status === 307 || status === 308) return refused('redirected', `${system} sends the call to another address. Write the right address into the settings of the connection.`)
   // another redirect can come from a page that took the call first
   if (status >= 300 && status < 400) return new CallFailure('unusable', 'redirected', `${system} answers with another address in place of a result. Often this is a page to sign in.`)
-  if (status === 502 || status === 503 || status === 504) return new CallFailure('not_known', SYSTEM_AWAY, `${system} is away (HTTP ${status}).`, true, retryAfterOf(headers, now))
-  if (status >= 500 || status === 408) return new CallFailure('not_known', 'server_error', `${system} answered with a failure of its own (HTTP ${status}).`, true, retryAfterOf(headers, now))
+  if (status === 502 || status === 503 || status === 504) return new CallFailure('not_known', SYSTEM_AWAY, `${system} is away (HTTP ${status}).${number}`, true, retryAfterOf(headers, now))
+  if (status >= 500 || status === 408) return new CallFailure('not_known', 'server_error', `${system} answered with a failure of its own (HTTP ${status}).${number}`, true, retryAfterOf(headers, now))
   if (error) {
     if (error.code === CAPABILITY_MISSING && /"(sampling|roots)"/.test(JSON.stringify(error.data))) return wantsModel(system)
     if (error.code === CAPABILITY_MISSING || error.code === PAGE_NEEDED) return asksBack(system)
     if (REFUSALS.has(error.code) || status >= 400) return new ServerRefused(system, error.code, error.code === HEADER_MISMATCH)
-    return new CallFailure('not_known', 'server_error', `${system} answered with a failure of its own (error ${error.code}).`, true)
+    return new CallFailure('not_known', 'server_error', `${system} answered with a failure of its own (error ${error.code}).${number}`, true)
   }
   if (status === 404) return refused('no_server', `There is no MCP server at the address of the connection.`)
-  if (status >= 400) return refused('server_refused', `${system} refused the call (HTTP ${status}).`)
+  if (status >= 400) return refused('server_refused', `${system} refused the call (HTTP ${status}).${number}`)
   if (!result) return new CallFailure('not_known', 'no_answer', `${system} gave no answer to the call.`, true)
   return null
 }

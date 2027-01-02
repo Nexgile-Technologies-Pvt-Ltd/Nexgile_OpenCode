@@ -263,7 +263,7 @@ function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomat
       {canManage && needsFile && p.knowledgeFiles == null && p.knowledgeFailed && entry.added.length === 0 && (
         <p className="flex flex-wrap items-center gap-2 text-label-sm" data-recommended-knowledge-failed="">
           <span>{t('specs.automations.recommended.knowledgeFilesFailed')}</span>
-          <SecondaryButton onClick={() => p.onReadKnowledge?.()}>{t('specs.project.retry')}</SecondaryButton>
+          <SecondaryButton aria-describedby={`${id}-name`} onClick={() => p.onReadKnowledge?.()}>{t('specs.project.retry')}</SecondaryButton>
         </p>
       )}
       {canManage && needsFile && p.knowledgeFiles != null && files.length === 0 && entry.added.length === 0 && (
@@ -271,14 +271,14 @@ function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomat
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span>
             {t('specs.automations.recommended.noKnowledgeFile')}{' '}
-            <ShellLink href={knowledgePath(p.orgSlug, p.projectKey)} className="text-accent underline underline-offset-2" data-recommended-knowledge-link="">
+            <ShellLink href={knowledgePath(p.orgSlug, p.projectKey)} aria-describedby={`${id}-name`} className="text-accent underline underline-offset-2" data-recommended-knowledge-link="">
               {t('specs.automations.recommended.openKnowledge')}
             </ShellLink>
           </span>
         </p>
       )}
       {offered && (needsFile || needsRepository) && (
-        <div className="flex min-w-0 flex-wrap items-end gap-2">
+        <div role="group" aria-labelledby={`${id}-name`} className="flex min-w-0 flex-wrap items-end gap-2">
           {needsFile && (
             <div className="flex min-w-0 max-w-full flex-col gap-1">
               <label htmlFor={`${id}-knowledge-file`} className="text-label-sm font-medium">
@@ -368,7 +368,7 @@ function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomat
             {problem.automationId && (
               <>
                 {' '}
-                <ShellLink href={automationPath(p.orgSlug, p.projectKey, problem.automationId)} className="underline underline-offset-2" data-recommended-problem-open="">
+                <ShellLink href={automationPath(p.orgSlug, p.projectKey, problem.automationId)} aria-describedby={`${id}-name`} className="underline underline-offset-2" data-recommended-problem-open="">
                   {t('specs.automations.recommended.openIt')}
                 </ShellLink>
               </>

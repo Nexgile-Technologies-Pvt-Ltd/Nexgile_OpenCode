@@ -9,7 +9,7 @@ import { readFile, stat } from 'node:fs/promises'
 import type { Clock } from '../contracts/index.ts'
 import { momentOf } from '../ledger/window.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { addTrouble, getArea, getSecret, listKeptKeys, noteSecretUse, readAsSet, type SecretRow, type Store } from '../store/index.ts'
+import { addTrouble, deleteTroubles, getArea, getSecret, listKeptKeys, noteSecretUse, readAsSet, type SecretRow, type Store } from '../store/index.ts'
 import { isAKey, rowOfKept, rowOfNamed } from './named-keys.ts'
 import { isReference, type OuterSource, type PlaceSource, type ServiceName } from './places.ts'
 import { codeOf, type KeyService } from './service.ts'
@@ -100,6 +100,8 @@ export class AreaSecrets {
   private readonly kept = new Map<string, Kept>()
   private readonly asked = new Map<string, Promise<string>>()
   private readonly told = new Map<string, number>()
+  /** What was read well the last time, and whether its line break was cut. */
+  private readonly well = new Map<string, boolean>()
   private readonly noted = new Map<string, number>()
   /** Of `trying`. */
   private instead: { areaId: string; secret: string; value: string; row: string | null } | null = null
@@ -177,11 +179,23 @@ export class AreaSecrets {
       const { secret: { value, wasCut }, named } = await read()
       if (named !== null) await this.noteUse(areaId, named)
       if (wasCut) await this.tell(areaId, 'secret.line_break', name, `The value of the secret "${name}" ends with a line break. It is cut for each call. Take it out where the secret lies.`)
+      await this.isRead(areaId, name, { wasCut })
       return value
     } catch (error) {
+      this.well.delete(JSON.stringify([areaId, name]))
       if (error instanceof SecretUnreadable) await this.tell(areaId, 'secret.unreadable', name, `The secret "${name}" cannot be read, so ${effect}. ${error.message}`)
       throw error
     }
+  }
+
+  /** What the operators were told of it is over, when this program told it, or perhaps the one before it. */
+  private async isRead(areaId: string, name: string, { wasCut }: { wasCut: boolean }): Promise<void> {
+    const key = JSON.stringify([areaId, name])
+    if (this.instead || this.well.get(key) === wasCut) return
+    this.well.set(key, wasCut)
+    const over = ['secret.unreadable', ...(wasCut ? [] : ['secret.line_break'])].map((code) => ({ code, about: { secret: name } }))
+    for (const told of this.told.keys()) if (over.some(({ code }) => told.startsWith(JSON.stringify([areaId, code, name]).slice(0, -1)))) this.told.delete(told)
+    await this.deps.store.inArea(areaId, (tx) => deleteTroubles(tx, over), 'secrets.over').catch(() => this.well.delete(key))
   }
 
   /** The same for an administrator who has just written it: nobody else is told. */

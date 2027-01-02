@@ -36,7 +36,7 @@ interface Job {
   'runs-on'?: string
   'timeout-minutes'?: number
   permissions?: Record<string, string>
-  services?: Record<string, { image: string; env?: Record<string, string> }>
+  services?: Record<string, { image: string; env?: Record<string, string>; options?: string }>
   strategy?: { 'fail-fast'?: boolean; matrix?: { include?: Array<Record<string, string>>; shard?: number[] } }
   steps?: Step[]
   uses?: string
@@ -92,7 +92,7 @@ describe('cloud-ci.yml', () => {
     for (const folder of [...loaded, ...issueList]) {
       expect({ folder, covered: paths.some((f) => filterMatches(f, `${folder}/x.ts`)) }).toEqual({ folder, covered: true })
     }
-    for (const file of ['bun.lock', 'package.json', '.dockerignore', FILE, 'scripts/deploy/web-env.ts', 'scripts/ci/stack-env.ts', 'scripts/licenses/policy.json']) {
+    for (const file of ['bun.lock', 'package.json', '.dockerignore', FILE, '.github/workflows/web-e2e.yml', 'scripts/deploy/web-env.ts', 'scripts/ci/stack-env.ts', 'scripts/licenses/policy.json']) {
       expect({ file, covered: paths.some((f) => filterMatches(f, file)) }).toEqual({ file, covered: true })
     }
     // No filter names a folder that does not exist (a renamed package would silently stop running CI).
@@ -102,7 +102,8 @@ describe('cloud-ci.yml', () => {
   test('unit: type checks and the unit tests of the platform packages', () => {
     expect(step('unit', 'Type check the platform packages').run).toBe('bun run typecheck:platform')
     expect(step('unit', 'Unit tests').run).toBe('bun test apps/platform-api apps/web packages/db packages/platform-client')
-    expect(step('unit-runner', 'Unit tests').run).toBe('bun test apps/cloud-runner')
+    expect(workflow.jobs['unit-runner']).toMatchObject({ name: 'unit-runner (${{ matrix.shard }}/4)', strategy: { 'fail-fast': false, matrix: { shard: [1, 2, 3, 4] } } })
+    expect(step('unit-runner', 'Unit tests').run).toBe('bun test apps/cloud-runner --shard=${{ matrix.shard }}/4')
   })
 
   test('stack: a job per eighth of the integration files, named for the launch gate', () => {
@@ -116,7 +117,9 @@ describe('cloud-ci.yml', () => {
   })
 
   test('runtime: what stack leaves out, a job per twelfth, and each has the time for its files', () => {
-    const { name, strategy } = workflow.jobs.runtime!
+    const { name, strategy, services } = workflow.jobs.runtime!
+    // an index for vectors that several processes make together
+    expect(services!.postgres!.options).toContain('--shm-size 1g')
     const shards = strategy!.matrix!.shard!
     expect(shards).toEqual(Array.from({ length: 12 }, (_, i) => i + 1))
     expect(name).toBe('runtime (${{ matrix.shard }}/12)')
@@ -175,6 +178,9 @@ describe('cloud-ci.yml', () => {
     // scripts/launch/gate.ts finds WEB-11's jobs by this name; WEB-10's security job is not one of them
     expect([jobs['dev-runner']!.name, jobs.stack!.name].every((n) => /Web end-to-end/.test(n ?? ''))).toBe(true)
     expect(jobs.security!.name).not.toMatch(/Web end-to-end/)
+    // A budget that is passed ends its job, so none stands in the way of the scan: they have jobs of their own
+    expect(jobs.security!.steps!.map((s) => s.name)).toContain('Decide on the ZAP alerts')
+    expect(jobs.security!.steps!.filter((s) => /@perf|@speed/.test(s.run ?? ''))).toEqual([])
     const { strategy } = jobs.stack!
     expect(strategy?.['fail-fast']).toBe(false)
     expect(strategy?.matrix?.browser).toEqual(['chromium', 'firefox', 'webkit'])
@@ -185,7 +191,7 @@ describe('cloud-ci.yml', () => {
     // other browser's.
     for (const name of ['Stack suite, @smoke', 'Stack suite']) {
       const run = jobs.stack!.steps!.find((s) => s.name === name)?.run ?? ''
-      expect(run, name).toContain(`\${{ matrix.projects }} --shard=\${{ matrix.shard }}/${shards.length}`)
+      expect(run, name).toStartWith(`bun apps/web/e2e/scripts/stack-part.ts \${{ matrix.shard }}/${shards.length} \${{ matrix.projects }} `)
     }
     // Vite's server takes twice as long for each test, and then the jobs reach their time limit
     expect(jobs.stack!.steps!.find((s) => s.name === 'Start the local stack')?.run).toBe('bun run cloud:dev --detach --web=tests')
@@ -225,7 +231,7 @@ describe('cloud-ci.yml', () => {
     const steps = job.steps ?? []
     const runOf = (name: string) => steps.find((s) => s.name === name)?.run ?? ''
     expect(runOf('Load the AppArmor profile')).toBe('sudo infra/runner/security/load-apparmor.sh --require')
-    expect(runOf('Start the local stack (runner containers)')).toBe('bun run cloud:dev --detach')
+    expect(runOf('Start the local stack (runner containers)')).toBe('bun run cloud:dev --detach --web=tests')
     expect(runOf('Phase 4 journey (@phase4)')).toBe('bun run test:e2e:web -- --project=chromium --grep @phase4')
     expect(jobs.stack!.steps!.find((s) => s.name === 'Stack suite')?.run).toContain('@phase4" --pass-with-no-tests')
     const names = steps.map((s) => s.name ?? '')

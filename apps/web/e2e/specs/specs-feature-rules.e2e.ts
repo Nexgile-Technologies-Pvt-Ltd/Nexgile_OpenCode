@@ -96,7 +96,7 @@ test('IMP-3: a live, a changing and a retired rule; What is live today; linking 
   await expect(editor.locator('[data-rule-field="rule"]')).toBeFocused()
   // nothing picked yet: it says so and sends nothing
   await editor.locator('[data-rule-save]').press('Enter')
-  await expect(editor.getByText(en('specs.rules.link.ruleNeeded'))).toBeVisible()
+  await expect(editor.getByText(en('specs.rules.link.ruleNeeded')).first()).toBeVisible()
   await editor.locator('[data-rule-field="rule"]').selectOption({ label: `REQ-PAY-001 ${LIMIT}` })
   await expectNoSeriousViolations(editor, { include: '[data-rule-form]' })
   await editor.locator('[data-rule-save]').press('Enter')
@@ -106,6 +106,20 @@ test('IMP-3: a live, a changing and a retired rule; What is live today; linking 
   await expect(linked).toContainText('500 euros 💳')
   await expect(editor.locator('[data-rule-link-open]')).toBeFocused()
   await expectNoSeriousViolations(editor, { include: '[data-rule-changes]' })
+  // another link is begun, and a look at what the first one says takes its form away: what was begun is there again
+  const reason = editor.locator('[data-rule-field="reason"]')
+  const cancel = editor.locator('[data-rule-form]').getByRole('button', { name: en('specs.rules.link.cancel'), exact: true })
+  await editor.locator('[data-rule-link-open]').click()
+  await editor.locator('[data-rule-field="rule"]').selectOption({ label: `REQ-PAY-001 ${LIMIT}` })
+  await reason.fill('The banks ask for it.')
+  await linked.locator('[data-change-edit]').click()
+  await expect(reason).toHaveValue('')
+  await cancel.click()
+  await editor.locator('[data-rule-link-open]').click()
+  await expect(reason).toHaveValue('The banks ask for it.')
+  await expect(editor.locator('[data-rule-field="rule"] option:checked')).toHaveText(`REQ-PAY-001 ${LIMIT}`)
+  await cancel.click()
+  await expect(editor.locator('[data-rule-form]')).toHaveCount(0)
 
   // it reaches the Viewer's open page: the mark, and the three states in the tab
   const words = en('specs.rules.mark.change', { spec: 'Raise the card limit' })

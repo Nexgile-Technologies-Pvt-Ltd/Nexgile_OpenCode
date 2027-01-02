@@ -90,10 +90,10 @@ const iso = (d: Date) => d.toISOString()
  */
 function runsOnJson({ machine, pool, managesAll }: WorkspaceView, now: number) {
   if (!machine) return pool ? { kind: 'own_machines' as const, state: pool.isGone ? ('no_pool' as const) : ('waits' as const), since: null, pool: pool.name } : undefined
-  const { removedAt, seenAt } = machine
+  const { removedAt, seenAt, emptiesAt } = machine
   const state = removedAt ? ('removed' as const) : machine.isLinked && seenAt && now - seenAt.getTime() < AWAY_MS ? ('works' as const) : ('away' as const)
   const since = state === 'works' ? null : (removedAt ?? seenAt)
-  return { kind: 'own_machines' as const, state, since: since ? iso(since) : null, ...(managesAll ? { machine: { id: machine.id, name: machine.name } } : {}), ...(pool ? { pool: pool.name } : {}) }
+  return { kind: 'own_machines' as const, state, since: since ? iso(since) : null, ...(emptiesAt && !removedAt ? { endsAt: iso(emptiesAt) } : {}), ...(managesAll ? { machine: { id: machine.id, name: machine.name } } : {}), ...(pool ? { pool: pool.name } : {}) }
 }
 
 export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, now: number, canRun = false, line?: WorkspacePlace) {
@@ -218,11 +218,12 @@ export function workspaceHandlers(deps: AppDeps): {
   'workspaces.line.ask': HandlerDef<Routes['workspaces.line.ask']>
 } {
   const runners = (): RunnerServices => deps.runners
-  const coworkEnabled = () => !!(runners().provider || runners().config.sharedFly)
+  const coworkEnabled = (orgId: string) => runners().runsFor(orgId) || !!runners().config.sharedFly
   // Only the signed-in owner of a private, repo-free reservation can use
   // the local API to request work from staging. It has no provider credentials.
-  const requireRunner = (ctx: RequestContext, view: WorkspaceView) => {
+  const requireRunner = (ctx: RequestContext, tx: OrgTx, view: WorkspaceView) => {
     if ((view.ownMachineId || view.ownMachinePoolId) && runners().machines) return
+    if (runners().runsFor(tx.orgId)) return
     if (runners().config.sharedFly && ctx.principal.kind === 'user' && view.personal &&
         view.ownerUserId === ctx.principal.userId && !view.repositories.length) return
     runners().require()
@@ -252,7 +253,7 @@ export function workspaceHandlers(deps: AppDeps): {
   const reread = async (tx: OrgTx, ctx: RequestContext, workspaceId: string, access: WorkspaceAccessLevel) => {
     const view = await viewFor(tx, ctx, workspaceId)
     if (!view) throw new ApiError('not_found')
-    return workspaceJson(view, view.myAccess ?? access, deps.now(), coworkEnabled(), (await runners().line.placesOf(tx)).get(workspaceId))
+    return workspaceJson(view, view.myAccess ?? access, deps.now(), coworkEnabled(tx.orgId), (await runners().line.placesOf(tx)).get(workspaceId))
   }
 
   const askerOf = (ctx: RequestContext): WorkspaceAsker => {
@@ -310,7 +311,7 @@ export function workspaceHandlers(deps: AppDeps): {
         const page = await listWorkspaceViews(tx, { kind: query.kind, viewerId: actorOf(ctx).userId, who: standing, limit: query.limit, cursor: decodeCursor(query.cursor) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const places = await runners().line.placesOf(tx)
-        return { items: page.items.filter((v) => v.myAccess !== null).map((v) => workspaceJson(v, v.myAccess as WorkspaceAccessLevel, deps.now(), coworkEnabled(), places.get(v.id))), nextCursor: page.nextCursor }
+        return { items: page.items.filter((v) => v.myAccess !== null).map((v) => workspaceJson(v, v.myAccess as WorkspaceAccessLevel, deps.now(), coworkEnabled(tx.orgId), places.get(v.id))), nextCursor: page.nextCursor }
       },
     },
 
@@ -324,7 +325,7 @@ export function workspaceHandlers(deps: AppDeps): {
         if (!view) throw new ApiError('not_found')
         const access = allowed(view, 'any')
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { workspace: workspaceJson(view, access, deps.now(), coworkEnabled(), (await runners().line.placesOf(tx)).get(view.id)) }
+        return { workspace: workspaceJson(view, access, deps.now(), coworkEnabled(tx.orgId), (await runners().line.placesOf(tx)).get(view.id)) }
       },
     },
 
@@ -392,7 +393,7 @@ export function workspaceHandlers(deps: AppDeps): {
           async (tx) => {
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             const access = allowed(view, 'any')
-            requireRunner(ctx, view)
+            requireRunner(ctx, tx, view)
             await startStopLimit(ws.id)
             let changed: boolean
             const inLine = await runners().asksInLine(tx, ws)
@@ -428,7 +429,7 @@ export function workspaceHandlers(deps: AppDeps): {
           async (tx) => {
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             const access = allowed(view, 'operate')
-            requireRunner(ctx, view)
+            requireRunner(ctx, tx, view)
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
             await startStopLimit(ws.id)
             if (ws.desiredState !== 'running') await leaveLine(tx, workspaceSubject(ws.id), new Date(deps.now()), 'taken_out')

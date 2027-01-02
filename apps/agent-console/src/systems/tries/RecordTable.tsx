@@ -1,5 +1,6 @@
 import { fieldsOf, rowsOf } from '@nexgile/agent-spec/values'
-import { useId, useState } from 'react'
+import { useId } from 'react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { One } from '../../inbox/pages/Values.tsx'
 import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -27,7 +28,7 @@ function ShortList({ list }: { list: readonly string[][] }) {
       {list.map(([name = '–', ...more], index) => (
         <li key={index}>
           <bdi>{visible(name)}</bdi>
-          {more.length > 0 && <bdi className="text-secondary"> {visible(more.join(', '))}</bdi>}
+          {more.length > 0 && <bdi className="text-secondary"> {more.map(visible).join(', ')}</bdi>}
         </li>
       ))}
     </ul>
@@ -38,7 +39,7 @@ function ShortList({ list }: { list: readonly string[][] }) {
 export function RecordTable({ records: { title, schema, entries, columns, same }, times }: { records: Records; times: Times }) {
   const { t } = useTexts()
   const id = useId()
-  const [shown, setShown] = useState(FIRST_LINES)
+  const [shown, setShown] = useMoreLines(FIRST_LINES)
   const fields = fieldsOf(schema)
   const lines = entries.length <= shown + 2 ? entries : entries.slice(0, shown)
   const left = entries.length - lines.length
@@ -75,7 +76,7 @@ export function RecordTable({ records: { title, schema, entries, columns, same }
           ))}
         </Table>
       ) : (
-        <div className="overflow-x-auto" tabIndex={0} role="region" {...named}>
+        <div className="overflow-x-auto" tabIndex={0} role="group" {...named}>
           <table {...named} className="w-full border-collapse">
             <thead>
               <tr className="text-secondary">

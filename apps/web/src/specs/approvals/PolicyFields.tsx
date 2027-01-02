@@ -13,13 +13,14 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, APPROVER_ROLES, EARLIER_APPROVALS, type ApproverRole, type EarlierApprovals, type SpecPhase } from '@nexgile/platform-client'
+import { useNumberInput } from '@nexgile/ui/typed-number'
 import { DangerButton, LOCKED, SecondaryButton } from '../../pages/page-parts'
 import { ROLE_KEYS } from '../components/parts'
-import { folded } from '../../shell/find-words'
+import { folded, holdsWords } from '../../shell/find-words'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { SignaturePolicyFields } from '../signatures/SignatureFields'
 import { nameOf } from './model'
-import { draftHasSteps, freshStepId, listOfSteps, moveStep, remindersOk, removeStep, stepFaults, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type RuleDraft, type RuleScope, type ShortRule, type StepDraft, type StepFault } from './policy-draft'
+import { broughtBack, draftHasSteps, freshStepId, listOfSteps, moveStep, remindersOk, removeStep, stepFaults, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type PutAside, type RuleDraft, type RuleScope, type ShortRule, type StepDraft, type StepFault } from './policy-draft'
 
 const FIELD = 'h-9 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const SMALL_BUTTON = 'h-8 px-2.5 text-label-sm'
@@ -41,8 +42,11 @@ const EARLIER_KEYS: Record<EarlierApprovals, string> = {
   keep: 'specs.approvals.policy.earlier.keep',
 }
 
+/** A draft has no number (`NaN`) where nothing is entered. */
+const usePolicyNumber = (value: number | null, most: number, onChange: (value: number) => void) =>
+  useNumberInput({ value: value === null || Number.isNaN(value) ? undefined : value, onChange: (next) => onChange(next ?? Number.NaN), isWhole: true, least: 1, most })
+
 const toggled = <T extends string>(list: readonly T[], item: T, on: boolean): T[] => (on ? [...list.filter((x) => x !== item), item] : list.filter((x) => x !== item))
-const numberOf = (value: string) => (value === '' ? Number.NaN : Number(value))
 
 export interface PolicyFieldsProps {
   draft: PolicyDraft
@@ -95,13 +99,16 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
   // a rule that is not on the page keeps Save off, so the page says which
   const unfinished = unfinishedScopes(draft).filter((s) => s !== scope)
 
+  // the names of steps are typed, and both presses that take them away have one beside them that leads back
+  const aside = useRef(new Map<string, PutAside>())
+  const idsAside = () => [...aside.current.values()].flatMap(({ was }) => was.steps?.map((s) => s.id) ?? [])
   const setRule = (next: RuleDraft) => onChange(scope === null ? { ...draft, rule: next } : { ...draft, phases: { ...draft.phases, [scope]: next } })
   const setOwn = (own: boolean) => {
     if (scope === null) return
-    const rest = { ...draft.phases }
-    delete rest[scope]
+    const { [scope]: before, ...rest } = draft.phases
+    if (!own && before) aside.current.set(`own ${scope}`, { was: before, became: draft.rule })
     const copy = (): RuleDraft => ({ ...draft.rule, steps: draft.rule.steps?.map((s) => ({ ...s })) ?? null })
-    onChange({ ...draft, phases: own ? { ...rest, [scope]: copy() } : rest })
+    onChange({ ...draft, phases: own ? { ...rest, [scope]: broughtBack(aside.current.get(`own ${scope}`), draft.rule) ?? copy() } : rest })
   }
 
   return (
@@ -140,7 +147,9 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
           onChange={setRule}
           candidates={candidates}
           stepsAllowed={stepsAllowed}
-          freshId={(more) => freshStepId(draft, [...savedStepIds, ...more])}
+          freshId={(more) => freshStepId(draft, [...savedStepIds, ...idsAside(), ...more])}
+          stepsBefore={() => broughtBack(aside.current.get(`steps ${scope}`), rule)}
+          onList={(became) => aside.current.set(`steps ${scope}`, { was: rule, became })}
           busy={busy}
           peopleHint={peopleHint}
         />
@@ -233,12 +242,15 @@ function Check({ checked, disabled, onChange, children, ...data }: { checked: bo
 }
 
 /** One rule: its list, or its steps with the buttons that change them. */
-function RuleFields({ rule, onChange, candidates, stepsAllowed, freshId, busy, peopleHint }: {
+function RuleFields({ rule, onChange, candidates, stepsAllowed, freshId, stepsBefore, onList, busy, peopleHint }: {
   rule: RuleDraft
   onChange(rule: RuleDraft): void
   candidates: readonly PolicyCandidate[] | null
   stepsAllowed: boolean
   freshId(more: readonly string[]): string
+  /** The steps that this list was made of a moment ago, if nothing of it was changed since. */
+  stepsBefore(): RuleDraft | null
+  onList(list: RuleDraft): void
   busy: boolean
   peopleHint: string
 }) {
@@ -264,6 +276,11 @@ function RuleFields({ rule, onChange, candidates, stepsAllowed, freshId, busy, p
   const nameField = (stepId: string) => `[data-policy-step="${stepId}"] [data-step-name]`
 
   const useSteps = () => {
+    const before = stepsBefore()
+    if (before?.steps?.[0]) {
+      focusNext.current = [nameField(before.steps[0].id)]
+      return onChange(before)
+    }
     const first = freshId([])
     focusNext.current = [nameField(first)]
     // the first step takes over the people of the list
@@ -271,7 +288,9 @@ function RuleFields({ rule, onChange, candidates, stepsAllowed, freshId, busy, p
   }
   const useList = () => {
     focusNext.current = ['[data-policy-use-steps]', '[data-policy-role]']
-    onChange(listOfSteps(rule))
+    const list = listOfSteps(rule)
+    onList(list)
+    onChange(list)
   }
 
   if (!steps) {
@@ -423,21 +442,17 @@ function RequiredField({ value, onChange, busy, label, hint }: { value: number; 
   const { t } = useTranslation()
   const id = useId()
   const ok = Number.isInteger(value) && value >= APPROVAL_LIMITS.requiredMin && value <= APPROVAL_LIMITS.requiredMax
+  const { input } = usePolicyNumber(value, APPROVAL_LIMITS.requiredMax, onChange)
   const words = hint ?? (ok ? null : t(FAULT_KEYS.required, { min: APPROVAL_LIMITS.requiredMin, max: APPROVAL_LIMITS.requiredMax }))
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={`${id}-required`} className="text-label-sm font-medium">{label}</label>
       <input
+        {...input}
         id={`${id}-required`}
-        type="number"
-        inputMode="numeric"
-        min={APPROVAL_LIMITS.requiredMin}
-        max={APPROVAL_LIMITS.requiredMax}
-        value={Number.isFinite(value) ? value : ''}
         disabled={busy}
         aria-invalid={ok ? undefined : true}
         aria-describedby={words ? `${id}-required-hint` : undefined}
-        onChange={(event) => onChange(numberOf(event.target.value))}
         className={`${FIELD} w-24 ${ok ? 'border-border' : 'border-destructive'}`}
         data-policy-required=""
       />
@@ -500,7 +515,7 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
     ...who.approvers.filter((userId) => !known.has(userId)).map((userId) => ({ userId, displayName: null, gone: {} })),
   ]
   const needle = folded(find.trim())
-  const shown = needle ? people.filter((p) => folded(`${p.displayName ?? ''} ${p.guest?.domain ?? ''}`).includes(needle)) : people
+  const shown = needle ? people.filter((p) => holdsWords(needle, p.displayName ?? '', p.guest?.domain ?? '')) : people
   const full = who.approvers.length >= APPROVAL_LIMITS.approvers
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -531,6 +546,7 @@ function StepRulesFields({ draft, onChange, busy }: { draft: PolicyDraft; onChan
   const id = useId()
   const reminded = draft.remindAfterDays !== null
   const ok = remindersOk(draft)
+  const days = usePolicyNumber(draft.remindAfterDays, APPROVAL_LIMITS.reminderDaysMax, (remindAfterDays) => onChange({ ...draft, remindAfterDays }))
   return (
     <fieldset className="flex flex-col gap-3" data-policy-step-rules="">
       <legend className="mb-1 text-label-sm font-medium">{t('specs.approvals.policy.stepRules')}</legend>
@@ -552,16 +568,11 @@ function StepRulesFields({ draft, onChange, busy }: { draft: PolicyDraft; onChan
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-days`} className="text-label-sm">{t('specs.approvals.policy.remindDays')}</label>
           <input
+            {...days.input}
             id={`${id}-days`}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={APPROVAL_LIMITS.reminderDaysMax}
-            value={Number.isFinite(draft.remindAfterDays) ? draft.remindAfterDays! : ''}
             disabled={busy}
             aria-invalid={ok ? undefined : true}
             aria-describedby={ok ? undefined : `${id}-days-fault`}
-            onChange={(event) => onChange({ ...draft, remindAfterDays: numberOf(event.target.value) })}
             className={`${FIELD} w-24 ${ok ? 'border-border' : 'border-destructive'}`}
             data-policy-remind-days=""
           />

@@ -1,9 +1,12 @@
 /** Finds an entry of the map (GRF-1): what fits comes while somebody types, and a press leads to it. In the list the same words say which rows are left. */
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Search, X } from 'lucide-react'
 import { findIn, type Found, type Graph, type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { useTypedSearch } from '../../shell/use-typed-search'
+import type { MoreFound } from './use-more-found'
 import { KIND_ICON, kindWord, nameOf, type Names, sourceWord } from './words'
 
 export interface FindFieldProps {
@@ -13,14 +16,18 @@ export interface FindFieldProps {
   shown: ReadonlySet<string>
   names: Names | undefined
   words: string
+  /** What fits beside the names, and whether somebody still looks. */
+  more: MoreFound
   onWords(words: string): void
   /** Null in the list: there the words are a filter, and nothing opens below the field. */
   onFound: ((entry: GraphEntry) => void) | null
   className?: string
 }
 const MOST = 8
+/** When nothing is found: that nothing is there is only said when everything was looked through. */
+const say = (t: TFunction, words: string, { state }: MoreFound): string => (state === 'done' ? t('companyMap.graph.find.nothing', { words: words.trim() }) : t(state === 'asking' ? 'companyMap.graph.find.asking' : 'companyMap.graph.find.partly'))
 
-export function FindField({ all, shown, names, words: asked, onWords, onFound, className = '' }: FindFieldProps) {
+export function FindField({ all, shown, names, words: asked, more, onWords, onFound, className = '' }: FindFieldProps) {
   const { t } = useTranslation()
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -30,14 +37,16 @@ export function FindField({ all, shown, names, words: asked, onWords, onFound, c
   const found = useMemo(() => {
     if (!onFound || words.trim() === '') return []
     const isLeft = ({ entry, key }: Found): boolean => shown.has(key) || shown.has(graphKey(entry))
-    const fits = findIn(all, words)
+    const fits = findIn(all, words, more.keys)
     // what is in the picture comes first
     return [...fits.filter(isLeft), ...fits.filter((one) => !isLeft(one))].map((one) => ({ ...one, isHidden: !isLeft(one) }))
-  }, [all, shown, words, onFound])
+  }, [all, shown, words, more.keys, onFound])
   const first = found.slice(0, MOST)
   const hasList = isOpen && onFound !== null && words.trim() !== ''
   const active = hasList ? first[Math.min(at, first.length - 1)] : undefined
   const optionId = (place: number): string => `${id}-${place}`
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, hasList, at)
 
   function take(one: (typeof found)[number]): void {
     setIsOpen(false)
@@ -69,7 +78,7 @@ export function FindField({ all, shown, names, words: asked, onWords, onFound, c
         {...(onFound && { role: 'combobox', 'aria-expanded': hasList, 'aria-controls': `${id}-list`, 'aria-autocomplete': 'list' as const, ...(active && { 'aria-activedescendant': optionId(first.indexOf(active)) }) })}
         onChange={(event) => { setWords(event.target.value); setAt(0); setIsOpen(true) }}
         onFocus={() => setIsOpen(true)} onClick={() => setIsOpen(true)} onKeyDown={onKey}
-        className="h-9 w-full rounded-lg border border-border bg-raised ps-8 pe-9 text-label shadow-lift-1 outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:text-[1rem]"
+        className="h-9 w-full rounded-lg border border-[color:var(--border-control)] bg-raised ps-8 pe-9 text-label shadow-lift-1 outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:text-[1rem]"
         data-map-find=""
       />
       {words !== '' && (
@@ -79,7 +88,7 @@ export function FindField({ all, shown, names, words: asked, onWords, onFound, c
       )}
       {onFound && (
         <ul
-          id={`${id}-list`} role="listbox" aria-label={t('companyMap.graph.find.label')} hidden={!hasList || first.length === 0}
+          ref={list} id={`${id}-list`} role="listbox" aria-label={t('companyMap.graph.find.label')} hidden={!hasList || first.length === 0}
           className="absolute inset-x-0 top-full z-20 mt-1 max-h-[min(24rem,60dvh)] overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-elev-2" data-map-found=""
         >
           {hasList && first.map((one, place) => {
@@ -89,7 +98,7 @@ export function FindField({ all, shown, names, words: asked, onWords, onFound, c
               // pressing it with the mouse must not take the focus from the field, or the list closes before the press counts
               <li
                 key={`${one.key} ${graphKey(entry)}`} id={optionId(place)} role="option" aria-selected={one === active} onMouseDown={(event) => event.preventDefault()} onClick={() => take(one)}
-                className="flex min-h-9 cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-label-sm hover:bg-fill-hover aria-selected:bg-fill-hover aria-selected:inset-ring-1 aria-selected:inset-ring-border pointer-coarse:min-h-11"
+                className="flex min-h-9 cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-label-sm hover:bg-fill-hover aria-selected:bg-fill-hover aria-selected:hover:inset-ring-1 aria-selected:hover:inset-ring-border pointer-coarse:min-h-11"
                 data-found={graphKey(entry)}
               >
                 <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
@@ -105,8 +114,8 @@ export function FindField({ all, shown, names, words: asked, onWords, onFound, c
           })}
         </ul>
       )}
-      {hasList && first.length === 0 && <p className="absolute inset-x-0 top-full z-20 mt-1 rounded-xl border border-border bg-popover p-3 text-label-sm text-secondary shadow-elev-2 wrap-anywhere" data-map-found="">{t('companyMap.graph.find.nothing', { words: words.trim() })}</p>}
-      <p role="status" className="sr-only">{hasList && (first.length === 0 ? t('companyMap.graph.find.nothing', { words: words.trim() }) : t('companyMap.graph.find.found', { count: found.length }))}</p>
+      {hasList && first.length === 0 && <p className="absolute inset-x-0 top-full z-20 mt-1 rounded-xl border border-border bg-popover p-3 text-label-sm text-secondary shadow-elev-2 wrap-anywhere" data-map-found="">{say(t, words, more)}</p>}
+      <p role="status" className="sr-only">{hasList && (first.length === 0 ? say(t, words, more) : t('companyMap.graph.find.found', { count: found.length }))}</p>
     </div>
   )
 }

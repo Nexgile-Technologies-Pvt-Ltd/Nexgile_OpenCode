@@ -228,7 +228,6 @@
      "words": "The address of the person.",
      "type": "string",
      "maxLength": 254,
-     "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
      "required": true,
      "fixed": true,
      "more": "At most 254 characters. Another one makes a new one and deletes the old one."
@@ -1191,7 +1190,6 @@
        "words": "Its address, as the Git server knows it.",
        "type": "string",
        "maxLength": 254,
-       "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
        "required": true,
        "more": "At most 254 characters."
       }
@@ -1926,6 +1924,20 @@
      "default": [],
      "ref": "repositories",
      "more": "Such as `data.nexgile_repository.x.id`. At most 200."
+    },
+    {
+     "name": "ruleSetIds",
+     "as": "rule_set_ids",
+     "words": "With `some`: the ids of the sets of rules that a workspace or one of its repositories has.",
+     "type": "set",
+     "of": {
+      "type": "string",
+      "pattern": "id"
+     },
+     "maxItems": 200,
+     "default": [],
+     "ref": "rule-sets",
+     "more": "Such as `nexgile_rule_set.x.id`. At most 200."
     }
    ]
   },
@@ -4159,6 +4171,54 @@
    ]
   },
   {
+   "kind": "company-map-entries",
+   "name": "company_map_entry",
+   "title": "The entries of the company map, as they stand in its files. What a token writes waits until a person approves it",
+   "why": "only people approve an entry, and only a person takes out what counts",
+   "one": false,
+   "may": [
+    "create",
+    "change",
+    "delete"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "company_map:read",
+    "write": "company_map:write"
+   },
+   "fields": [
+    {
+     "name": "kind",
+     "as": "kind",
+     "words": "What it is: a table (`object`), a number, a word and so on.",
+     "type": "string",
+     "enum": [
+      "action",
+      "rule",
+      "number",
+      "example",
+      "link",
+      "read",
+      "object",
+      "thing",
+      "word",
+      "match"
+     ],
+     "required": true,
+     "fixed": true,
+     "more": "One of `action`, `rule`, `number`, `example`, `link`, `read`, `object`, `thing`, `word` or `match`. Another one makes a new one and deletes the old one."
+    },
+    {
+     "name": "content",
+     "as": "content",
+     "words": "Everything that stands in the file of the entry, with its `id`: `yamldecode(file(…))` of a file that the map gave out.",
+     "type": "any",
+     "nulls": true,
+     "required": true
+    }
+   ]
+  },
+  {
    "kind": "chat-programs",
    "name": "chat_program",
    "title": "Chat programs that are connected",
@@ -4270,6 +4330,12 @@
        "words": "What it cost.",
        "type": "bool",
        "required": true
+      },
+      {
+       "name": "data",
+       "as": "data",
+       "words": "Answers about the sources of the organisation, with what everybody in the channel may see. Without it each goes to whoever asked, alone.",
+       "type": "bool"
       }
      ],
      "required": true

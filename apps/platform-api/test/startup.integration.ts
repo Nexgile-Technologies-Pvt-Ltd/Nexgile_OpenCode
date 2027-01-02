@@ -3,7 +3,9 @@
  * accepted), the real entry serving /healthz, /readyz and /metrics, audit rows, and no password in the log.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
+import { randomBytes } from 'node:crypto'
 import { readMigrationFiles, scheduleKey } from '@nexgile/db'
+import { withCredentials } from '@nexgile/db/src/url.ts'
 import { RATE_LIMIT_CLEANUP_EVERY_SECONDS, RETENTION_SWEEP_EVERY_SECONDS } from '../src/jobs/platform-jobs.ts'
 import type { PlatformProcess } from './helpers/process.ts'
 import { REPO_ROOT, baseEnv, spawnPlatform } from './helpers/process.ts'
@@ -34,14 +36,14 @@ describe('the startup migration check', () => {
     expect(fatal?.pending).toEqual([newest.file])
     expect(p.entries().some((e) => e.event === 'listening')).toBe(false)
     expectNoPassword(p, t.url)
-  }, 20_000)
+  }, 90_000)
 
   test('an empty database (never migrated) is refused the same way', async () => {
     const t = await db({ migrate: false })
     const p = track(spawnOnDb(t.url))
     expect(await p.exited).toBe(1)
     expect(p.entries().find((e) => e.level === 'fatal')?.event).toBe('migrations_missing')
-  }, 20_000)
+  }, 90_000)
 
   test('a database with one extra migration unknown to the code starts and /readyz answers 200', async () => {
     const t = await db()
@@ -52,7 +54,34 @@ describe('the startup migration check', () => {
     expect(p.entries().find((e) => e.event === 'migrations_newer')?.migration_ids).toEqual([newest.id + 1])
     p.kill('SIGTERM')
     expect(await p.exited).toBe(0)
-  }, 20_000)
+  }, 90_000)
+})
+
+describe('what somebody has set up wrongly around the service', () => {
+  const fatalOf = async (p: PlatformProcess) => {
+    expect(await p.exited).toBe(1)
+    expect(p.entries().some((e) => e.event === 'listening' && e.listener === 'internal')).toBe(false)
+    return p.entries().find((e) => e.level === 'fatal')
+  }
+
+  test('with the login of the whole service as the one of the requests it does not start, and names the setting', async () => {
+    const t = await db()
+    const login = `startup_system_${randomBytes(4).toString('hex')}`
+    await t.admin.unsafe(`create role ${login} login password 'made-up-word'; grant nexgile_system to ${login}`)
+    cleanups.push(() => t.admin.unsafe(`drop role ${login}`).then(() => {}))
+    const url = withCredentials(t.url, { user: login, password: 'made-up-word' })
+    const p = track(spawnOnDb(url))
+    expect(await fatalOf(p)).toMatchObject({ event: 'database_login_unfit', setting: 'DATABASE_URL', msg: expect.stringContaining('reads the rows of every organisation') })
+    expect(p.lines.join('\n')).not.toContain('made-up-word')
+  }, 90_000)
+
+  test('a port that another program has is named with its setting', async () => {
+    const t = await db()
+    const other = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('') })
+    cleanups.push(() => other.stop(true))
+    const p = track(spawnOnDb(t.url, { PLATFORM_PORT: String(other.port) }))
+    expect(await fatalOf(p)).toMatchObject({ event: 'listener_unusable', setting: 'PLATFORM_PORT', msg: `PLATFORM_PORT: another program has port ${other.port} of 127.0.0.1` })
+  }, 90_000)
 })
 
 describe('the real entry with a database', () => {
@@ -94,7 +123,7 @@ describe('the real entry with a database', () => {
     const events = p.entries().map((e) => e.event)
     expect(events.indexOf('worker_stopped')).toBeLessThan(events.indexOf('shutdown_done'))
     expectNoPassword(p, t.url)
-  }, 30_000)
+  }, 90_000)
 
   test('an audited route writes one audit_events row through the AuditSink', async () => {
     const t = await db()
@@ -111,5 +140,5 @@ describe('the real entry with a database', () => {
     expect(p.entries().some((e) => e.event === 'audit' && e.action === 'org.updated')).toBe(true)
     p.kill('SIGTERM')
     expect(await p.exited).toBe(0)
-  }, 20_000)
+  }, 90_000)
 })

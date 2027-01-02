@@ -23,9 +23,9 @@ import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { PLACE_NAMES, type PlaceName } from '@nexgile/agent-runtime/outside-places'
 import { QUALITY_ID, type QualityOfArea, type QualityRounds, qualityRoundsSchema, qualitySchema, twiceIn, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
-import { azureAccess, azureSignIn, isAKey, KEY_SERVICES, nameIn, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
+import { azureAccess, azureSignIn, isAKey, KEY_SERVICES, nameIn, MOST_SECRETS, renewDay, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
-import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
+import { assertAreaId, type FormerService, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { type PageReading, pageReadingSchema, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
 import { type RunQuestionsSetting, runQuestionsSchema, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { MOST_PLANNED, PLANNED_ID, type PlannedReports, plannedSchema, type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
@@ -47,7 +47,10 @@ import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
 import { isFeature, notAFeature, type AreaFeature, WITH_CHOICES } from './features.ts'
 import { type FileSizesInMb, fileSizesSchema, filesSchema, type FilesSettings, fromProblems, USUAL_SIZES_IN_MB } from './files-settings.ts'
 import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
+import { slipIn } from './settings-doubts.ts'
+import { namesAt, nearest } from './settings-names.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
+import { NOTHING_SAID, type WorkingTime, workingTimeSchema } from '@nexgile/agent-runtime/work-time'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
 export const DEFAULT_PORT = 4150
@@ -158,6 +161,8 @@ export interface AreaSettings {
   conversations: { textsFor: Role[]; releaseDays: number; messageDays: number | null; summaryDays: number | null }
   /** How the pages for employees look. They are there where the feature `chat` is on. */
   work: WorkLook
+  /** When people of the area work: days, hours and public holidays. Nothing in it: nobody has said anything about it. */
+  workingTime: WorkingTime
   /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
   memory: MemoryOfArea
   /** The places outside of this network in which its code and browsers may run (`outsidePlaces`). Null: each that an administrator connects. Empty: none, only the own boxes. */
@@ -168,8 +173,12 @@ export interface AreaSettings {
   pageReading: PageReading
   /** Which model answers questions about runs, and what the answers of a day may cost. It counts where the feature `run_questions` is on. */
   runQuestions: RunQuestionsSetting
+  /** Who reads an answer to an email of this area: an address of its own, or the one of `mail`. Null: nobody, and every email says so. */
+  replyTo: string | null
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
+  /** The file says so of this area itself. In development each area takes drafts, and no page or email calls the made-up work there a test. */
+  isSaidForTests: boolean
   /** Connections that an area for tests goes without: a release that names one becomes active, and a step that calls it says that there is none. */
   connectionsLeftOut: string[]
   /** The new parts that are on here. */
@@ -200,6 +209,8 @@ export interface SignInSettings {
   parameters: Record<string, string>
   /** Programs that ask our agents (OPN-4) can come with a token of this service, made for `audience`. Null: only with an access key. */
   programs: { audience: string; scopes: string[] } | null
+  /** The sign-in services of before, the newest first, and how their people are found again (docs/agents/change-sign-in.md). Null: nobody has said whether there was one. */
+  formerly: FormerService[] | null
 }
 
 /** For one person on their own machine: `nexgile-agents dev` writes them. The Runtime then has no sign-in service, and everything is a test. */
@@ -229,7 +240,15 @@ export type ObjectSettings =
   | { kind: 'azure'; address: string; container: string; prefix?: string; access: AzureAccess; signInAddress: string; audience: string }
 
 /** Where the emails of the inbox go: to a mail server, or as files into a folder, for trying the Runtime out. */
-export type MailSettings = { kind: 'smtp'; url: string; from: string; requireTls: boolean } | { kind: 'folder'; folder: string }
+export type MailSettings = {
+  /** Who reads the answers to these emails, in each area that names nobody else. Null: nobody. */
+  replyTo: string | null
+} & (
+  | { kind: 'smtp'; url: string; from: string; requireTls: boolean }
+  /** A mailbox of Microsoft 365, which takes no password: the program signs in as an application of the company. `server`: with its port. */
+  | { kind: 'microsoft365'; mailbox: string; from: string; server: string; access: AzureAccess; signInAddress: string; audience: string }
+  | { kind: 'folder'; folder: string }
+)
 
 /** A system of the customer that the Runtime sends something to. The texts of `tls` are certificates and a key as PEM. */
 export interface TargetSettings {
@@ -313,7 +332,21 @@ export interface Settings {
   areas: AreaSettings[]
   /** The gRPC interface. Null: there is none, and no port is open for it. */
   grpc: GrpcSettings | null
+  /** The days by which secrets that the file names should be renewed, where nobody else knows when they end. */
+  renewBy: SecretToRenew[]
 }
+
+/** A secret of the settings file that somebody else ends one day, such as the sign-in service of the company. */
+export interface SecretToRenew {
+  /** Its place in the file, such as `signIn.clientSecret`. */
+  setting: string
+  /** The day, such as `2028-06-30`. */
+  by: string
+  /** Null: it is for all areas. */
+  area: string | null
+}
+/** Without it nobody can sign in. */
+export const SIGN_IN_SECRET = 'signIn.clientSecret'
 
 /** What is wrong with a field. `line` is missing when it is no matter of a line, such as a file that is not there. */
 export interface SettingsProblem {
@@ -352,6 +385,13 @@ function webAddress(value: string): URL | null {
 }
 const NOT_WEB = 'has to begin with https://, and has no name, password, "?" or "#" in it (http:// only for 127.0.0.1 and localhost)'
 export const Web = z.string().max(500).refine((value) => webAddress(value) !== null, NOT_WEB)
+/** Who gives the numbers of the people, as a token writes it. */
+const Issuer = Web.transform((value) => value.replace(/\/+$/, ''))
+/** A sign-in service of before. `until` is the last day on which an address finds somebody. */
+const Former = z.discriminatedUnion('people', [
+  z.strictObject({ issuer: Issuer, people: z.literal('number') }),
+  z.strictObject({ issuer: Issuer, people: z.literal('address'), until: renewDay.transform((day) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)) }),
+], { error: (issue) => (issue.code === 'invalid_union' ? 'says how somebody is found again: "number", when this service gives everybody the number that they had at the one before, or "address", by their email address' : undefined) })
 
 /** One of the five roles, or one that a package names, as `role:finance-lead` without `role:`. */
 export const ROLE = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -363,6 +403,9 @@ const DEVELOPERS = { 'developer@localhost': 'Developer', 'colleague@localhost': 
 
 /** `agents@example.com`, or `Agents <agents@example.com>`. */
 const SENDER = /^(?:[^<>"\r\n]*[^<>"\s] <[^\s@<>"]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*>|[^\s@<>"]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*)$/i
+
+/** One address without a name: it stands in the words of an email too. */
+const REPLY_TO = /^[^\s@<>"(),;:]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*$/i
 
 const isMailServer = (text: string): boolean => {
   const url = URL.parse(text)
@@ -396,6 +439,26 @@ const OWNER_URL = 'NEXGILE_AGENTS_DATABASE_OWNER_URL'
  */
 const withOneMeaning = (url: string): string => url.replace(/([?&]sslmode=)(?:prefer|require|verify-ca)(?=&|$)/, '$1verify-full')
 
+/** What keeps an address of a database from being one, without a word of it: a password is in it. */
+function wrongDatabaseAddress(text: string): string | null {
+  if (!/^postgres(?:ql)?:\/\//i.test(text)) return 'is not an address that begins with postgres://'
+  const url = URL.parse(text)
+  if (text.split(/[/?#]/, 3)[2]!.split('@').at(-1)!.includes(',')) return 'names more than one machine. This program goes to one: name the one that takes changes, or an address that always leads to it'
+  if (!url) return 'is not an address. Write a character such as "#", "/" or "?" in the password as "%23", "%2F" or "%3F"'
+  if ([url.username, url.password, url.pathname].some((part) => !isEncoded(part))) return 'has a "%" in it that stands for no character. Write a "%" of the password as "%25"'
+  const mode = url.searchParams.get('sslmode')
+  return mode === null || SSL_MODES.has(mode) ? null : 'has an "sslmode" that there is not. Write sslmode=verify-full'
+}
+const SSL_MODES: ReadonlySet<string> = new Set(['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'])
+const isEncoded = (part: string): boolean => {
+  try {
+    decodeURIComponent(part)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Reads `{ env: NAME }` or `{ file: path }`; its text. */
 export function secretsFrom({ folder, env }: Pick<SettingsSource, 'folder' | 'env'>) {
   const at = (path: string) => (isAbsolute(path) ? path : resolve(folder, path))
@@ -412,7 +475,8 @@ export function secretsFrom({ folder, env }: Pick<SettingsSource, 'folder' | 'en
         if (!place.success) return refuse('is a secret, so it does not stand in this file: write { env: NAME } for a variable of the environment, or { file: /path } for a file')
         let text: string | undefined
         if ('env' in place.data) {
-          text = env[place.data.env]
+          // a secret that somebody has made with "echo" ends with a line break, in a variable as in a file
+          text = env[place.data.env]?.replace(/\r?\n$/, '')
           if (!text) return refuse(`the variable ${JSON.stringify(place.data.env)} is not set in the environment`)
         } else {
           try {
@@ -423,7 +487,8 @@ export function secretsFrom({ folder, env }: Pick<SettingsSource, 'folder' | 'en
           if (!text) return refuse(`the file ${JSON.stringify(place.data.file)} is empty`)
         }
         const wrong = check?.(text)
-        return wrong ? refuse(wrong) : text
+        const slip = wrong ? slipIn(text) : null
+        return wrong ? refuse(slip ? `${wrong}. What is there ${slip}` : wrong) : text
       })
 }
 
@@ -497,6 +562,7 @@ export const AREA_VALUES = {
   }),
   pageReading: pageReadingSchema,
   work: workSchema,
+  workingTime: workingTimeSchema,
   checks: z
     .record(
       z.string().regex(CHECK_ID, NO_CHECK_ID),
@@ -512,11 +578,11 @@ export const AREA_VALUES = {
     .refine((checks) => Object.keys(checks).length <= MOST_CHECKS, `has more than ${MOST_CHECKS}`),
 }
 
-function schemas({ folder, env }: SettingsSource) {
+export function schemas({ folder, env }: SettingsSource) {
   const at = (path: string) => (isAbsolute(path) ? path : resolve(folder, path))
   const secret = secretsFrom({ folder, env })
 
-  const databaseUrl = secret((text) => (/^postgres(?:ql)?:$/.test(URL.parse(text)?.protocol ?? '') ? null : 'is not an address that begins with postgres://')).transform(withOneMeaning)
+  const databaseUrl = secret(wrongDatabaseAddress).transform(withOneMeaning)
   const mailUrl = secret((text) => (isMailServer(text) ? null : 'is not an address that begins with smtps:// or smtp://. Write a character such as "#", "/" or "@" in the password as "%23", "%2F" or "%40"'))
   const text = (max = 300) => z.string().trim().min(1).max(max)
   const list = (item: z.ZodType<string>) => z.array(item).max(200).default([])
@@ -649,6 +715,7 @@ function schemas({ folder, env }: SettingsSource) {
     .max(200)
     .nullish()
     .transform((v) => [...new Set(v ?? [])])
+  const replyTo = text(320).regex(REPLY_TO, 'is not one email address without a name, such as service@example.com')
   const known = WELL_KNOWN_SERVERS.map(({ id }) => id)
   const host = z
     .string()
@@ -703,6 +770,7 @@ function schemas({ folder, env }: SettingsSource) {
     tellsUse: AREA_VALUES.tellsUse.nullish().transform((v) => v ?? 'no'),
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
+    workingTime: AREA_VALUES.workingTime.nullish().transform((v): WorkingTime => v ?? NOTHING_SAID),
     memory: memorySchema,
     outside: z.strictObject({ places: z.array(z.enum(PLACE_NAMES, { error: `is one of ${PLACE_NAMES.join(', ')}` })).max(PLACE_NAMES.length).refine((names) => new Set(names).size === names.length, 'names a place twice').nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? { places: null }),
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
@@ -723,6 +791,7 @@ function schemas({ folder, env }: SettingsSource) {
       .nullish()
       // without days of its own, a summary goes with its messages
       .transform((v) => (v ? { ...v, summaryDays: v.summaryDays ?? v.messageDays } : { textsFor: [], releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null })),
+    replyTo: replyTo.nullish().transform((v) => v ?? null),
     forTests: z.boolean().default(false),
     connectionsLeftOut: z.array(z.string().regex(CONNECTION_NAME, 'is not the name of a connection')).max(200).nullish().transform((v) => v ?? []),
     features: z
@@ -784,7 +853,7 @@ function schemas({ folder, env }: SettingsSource) {
       .transform((v): DevelopmentSettings | null => (v ? { ...v, people: Object.entries(v.people).map(([email, name]) => ({ email, name })) } : null)),
     signIn: z
       .strictObject({
-        issuer: Web.transform((v) => v.replace(/\/+$/, '')),
+        issuer: Issuer,
         clientId: text(),
         /** Missing for a client without one, which then proves itself by PKCE alone. */
         clientSecret: secret().optional(),
@@ -802,15 +871,40 @@ function schemas({ folder, env }: SettingsSource) {
             scopes: z.array(z.string().max(500).regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/, 'is not a scope')).max(30).default([]),
           })
           .nullish(),
+        formerly: z.array(Former).max(10).nullish(),
       })
-      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, idleMinutes: v.idleMinutes ?? null, programs: v.programs ?? null })),
+      .superRefine(({ issuer, formerly }, ctx) => {
+        for (const [index, one] of (formerly ?? []).entries()) {
+          if (one.issuer === issuer) ctx.addIssue({ code: 'custom', path: ['formerly', index, 'issuer'], message: 'is the sign-in service of today. Name the one of before' })
+          else if (formerly!.findIndex((other) => other.issuer === one.issuer) < index) ctx.addIssue({ code: 'custom', path: ['formerly', index, 'issuer'], message: 'stands here twice' })
+        }
+      })
+      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, idleMinutes: v.idleMinutes ?? null, programs: v.programs ?? null, formerly: v.formerly ?? null })),
     mail: z
       .strictObject({
         smtp: z.strictObject({ url: mailUrl, from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"'), requireTls: z.boolean().default(true) }).optional(),
+        microsoft365: z
+          .strictObject({
+            mailbox: text(320).regex(EMAIL, 'is not an email address'),
+            from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"').optional(),
+            access: azureAccess,
+            // other clouds of Microsoft have others
+            server: text(255).refine((v) => /^[a-z0-9.-]+(?::\d+)?$/i.test(v) && URL.canParse(`smtp://${v}`), 'is not the name of a mail server, such as smtp.office365.com').default('smtp.office365.com'),
+            signInAddress: azureSignIn,
+            audience: Web.default('https://outlook.office365.com'),
+          })
+          .optional(),
         folder: text(1000).transform(at).optional(),
+        replyTo: replyTo.nullish(),
       })
       .nullish()
-      .transform((v): MailSettings | null => (!v ? null : v.smtp ? { kind: 'smtp', ...v.smtp } : { kind: 'folder', folder: v.folder! })),
+      .transform((v): MailSettings | null => {
+        if (!v) return null
+        const replyTo = v.replyTo ?? null
+        if (v.smtp) return { kind: 'smtp', ...v.smtp, replyTo }
+        const { microsoft365: m } = v
+        return m ? { kind: 'microsoft365', ...m, from: m.from ?? m.mailbox, server: /:\d+$/.test(m.server) ? m.server : `${m.server}:587`, replyTo } : { kind: 'folder', folder: v.folder!, replyTo }
+      }),
     studio: z
       .strictObject({
         address: Web.transform((v) => v.replace(/\/+$/, '')),
@@ -835,7 +929,11 @@ function schemas({ folder, env }: SettingsSource) {
     secrets: secretServicesSettings.nullish().transform((v): SecretServicesSettings => v ?? {}),
     checks,
     grpc: grpcSettings({ folder, listenAt }),
-    areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): Omit<AreaSettings, 'written'> => ({ id, ...v }))),
+    renewBy: z
+      .record(z.string().min(1).max(500), renewDay)
+      .nullish()
+      .transform((all) => Object.entries(all ?? {}).map(([setting, by]): SecretToRenew => ({ setting, by, area: /^areas\.([^.]+)\./.exec(setting)?.[1] ?? null }))),
+    areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): Omit<AreaSettings, 'written' | 'isSaidForTests'> => ({ id, ...v }))),
   }
 }
 
@@ -853,19 +951,35 @@ function wordsOf(issue: z.core.$ZodIssue): string {
     case 'invalid_key':
       // Zod's own words begin with "Invalid", ours with "is"
       return issue.issues.find(({ message }) => message.startsWith('is '))?.message ?? 'is not a name that can stand here'
+    case 'invalid_value':
+      return issue.message.startsWith('Invalid ') ? `has to be ${issue.values.length === 1 ? '' : 'one of '}${issue.values.map((value) => JSON.stringify(value)).join(', ')}` : issue.message
     default:
       return issue.message
   }
 }
-const missing = (issue: { code?: string; input?: unknown }): string | undefined => (issue.code === 'invalid_type' && issue.input === undefined ? 'is missing' : undefined)
+const missing = (issue: { code?: string; input?: unknown; expected?: unknown }): string | undefined => {
+  if (issue.code !== 'invalid_type') return undefined
+  if (issue.input === undefined) return 'is missing'
+  return issue.input === null ? `has nothing behind it, and has to be ${KINDS[String(issue.expected)] ?? String(issue.expected)}` : undefined
+}
 
+/** `reportInput`: whether a group has nothing in it. No message says more of it. */
+const READ = { error: missing, reportInput: true } as const
+const NO_SETTING = 'is not a setting'
 const problemsIn = (issues: readonly z.core.$ZodIssue[]): Array<{ path: Array<string | number>; message: string }> =>
   issues.flatMap((issue) => {
     const path = issue.path.map((part) => (typeof part === 'symbol' ? String(part) : part))
-    // one thing or a list of them: what is wrong in the way that was meant says more than that neither fits
-    const meant = issue.code === 'invalid_union' && issue.message === 'Invalid input' ? issue.errors.filter((errors) => !errors.some((one) => one.path.length === 0 && one.code === 'invalid_type')) : []
-    if (meant.length === 1) return problemsIn(meant[0]!).map((one) => ({ path: [...path, ...one.path], message: one.message }))
-    return issue.code === 'unrecognized_keys' ? issue.keys.map((key) => ({ path: [...path, key], message: 'is not a setting' })) : [{ path, message: wordsOf(issue) }]
+    // one thing or a list of them, or one of several ways: what is wrong in the way that was meant says more than that none fits. Where the
+    // schema has words of its own for that, the way that was meant is the one whose names are all there
+    const isOwn = issue.code === 'invalid_union' && issue.message !== 'Invalid input'
+    const isEmpty = isGroup(issue.input) && Object.keys(issue.input).length === 0
+    const meant = issue.code === 'invalid_union' && !(isOwn && isEmpty) ? issue.errors.filter((errors) => !errors.some((one) => one.path.length === 0 && (isOwn || one.code === 'invalid_type'))) : []
+    if (meant.length === 1) {
+      const inner = problemsIn(meant[0]!)
+      // Zod's own words about a pattern say nothing to an operator
+      if (!isOwn || inner.every(({ message }) => !message.startsWith('Invalid '))) return inner.map((one) => ({ path: [...path, ...one.path], message: one.message }))
+    }
+    return issue.code === 'unrecognized_keys' ? issue.keys.map((key) => ({ path: [...path, key], message: NO_SETTING })) : [{ path, message: wordsOf(issue) }]
   })
 
 /** The line of a field; for one that is missing, the line of the group that it belongs to. */
@@ -913,19 +1027,38 @@ export function problemsOfChecks(checks: Readonly<Record<string, unknown>>, kind
   })
 }
 
+/** What stands at a place of the file that is written with dots. The name of a start has dots itself. */
+function settingAt(group: unknown, place: string): unknown {
+  if (!isGroup(group)) return undefined
+  if (Object.hasOwn(group, place)) return group[place]
+  const names = Object.keys(group).filter((name) => place.startsWith(`${name}.`))
+  return names.map((name) => settingAt(group[name], place.slice(name.length + 1))).find((found) => found !== undefined)
+}
+/** Why nobody can say here when this has to be renewed. */
+function notToRenew(place: unknown): string | null {
+  if (place === undefined) return 'names nothing in this file. Write where the secret stands, such as "signIn.clientSecret"'
+  if (place === 'stored') return 'is given on a page of the Console, and its last day is said there'
+  if (isGroup(place) && nameIn(place) !== null) return 'is a secret of the area with a name of its own: its day stands there, as "renewBy" of that secret'
+  return isGroup(place) && ['env', 'file', ...KEY_SERVICES].some((where) => where in place) ? null : 'is no secret: a secret is written as the place where it lies, such as { env: NAME }'
+}
+
 /** What the schemas cannot say beside other mistakes: the names that somebody chose, and fields that belong together. */
 function checkNames(given: Record<string, unknown>, problem: (path: string[], message: string) => void): void {
-  const { objects, record, mail, models, secrets, checks, areas } = given
+  const { objects, record, mail, models, secrets, checks, areas, renewBy } = given
   const ONE_PLACE = 'needs one of "folder", "s3" and "azure"'
   if (isGroup(objects) && !isOnePlace(objects)) problem(['objects'], ONE_PLACE)
   if (isGroup(record) && isGroup(record.copies) && !isOnePlace(record.copies)) problem(['record', 'copies'], ONE_PLACE)
-  if (isGroup(mail) && 'folder' in mail === 'smtp' in mail) problem(['mail'], 'needs "smtp" or "folder", and not both')
+  if (isGroup(mail) && ['smtp', 'microsoft365', 'folder'].filter((one) => one in mail).length !== 1) problem(['mail'], 'needs one of "smtp", "microsoft365" and "folder"')
   const needsKeyService = (path: string[], place: unknown) => {
     for (const service of KEY_SERVICES) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem([...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
   }
   for (const [id, check] of Object.entries(isGroup(checks) ? checks : {})) {
     const access = isGroup(check) && isCloudKind(String(check.kind)) && isGroup(check.access) ? check.access : {}
     for (const [name, place] of Object.entries(access)) needsKeyService(['checks', id, 'access', name], place)
+  }
+  for (const setting of Object.keys(isGroup(renewBy) ? renewBy : {})) {
+    const message = notToRenew(settingAt(given, setting))
+    if (message) problem(['renewBy', setting], message)
   }
   if (!isGroup(areas)) return
   if (Object.keys(areas).length === 0) problem(['areas'], 'needs at least one area')
@@ -1147,7 +1280,11 @@ export function readGroups(text: string, known: Record<string, z.ZodType>): Read
   const given = value as Record<string, unknown>
   const problems: SettingsProblem[] = []
   const problem = (path: ReadonlyArray<PropertyKey>, message: string) => void problems.push({ field: path.map(String).join('.'), line: lineOf(doc, lines, path), message })
-  for (const name of Object.keys(given)) if (!(name in known)) problem([name], 'is not a setting')
+  for (const name of Object.keys(given)) {
+    if (name in known) continue
+    const meant = nearest(name, Object.keys(known))
+    problem([name], meant === null ? NO_SETTING : `${NO_SETTING}. Do you mean ${JSON.stringify(meant)}?`)
+  }
 
   // each part for itself, so that a mistake in one does not hide those in another
   const found: Record<string, unknown> = {}
@@ -1156,9 +1293,13 @@ export function readGroups(text: string, known: Record<string, z.ZodType>): Read
       found.signIn = null
       continue
     }
-    const read = schema.safeParse(given[name], { error: missing })
+    const read = schema.safeParse(given[name], READ)
     if (read.success) found[name] = read.data
-    else for (const { path, message } of problemsIn(read.error.issues)) problem([name, ...path], message)
+    else
+      for (const { path, message } of problemsIn(read.error.issues)) {
+        const meant = message === NO_SETTING ? nearest(String(path.at(-1)), namesAt(schema, path.slice(0, -1), given[name])) : null
+        problem([name, ...path], meant === null ? message : `${message}. Do you mean ${JSON.stringify(meant)}?`)
+      }
   }
   return { given, found, problems, problem }
 }
@@ -1174,7 +1315,7 @@ function writtenOf(given: Record<string, unknown>, id: string): string[] {
 
 /** Reads one value as the settings file has it, for whoever gets one from another place. No problem repeats the value. */
 export function readValue<Value>(schema: z.ZodType<Value>, value: unknown): { ok: true; value: Value } | { ok: false; problems: Array<{ path: Array<string | number>; message: string }> } {
-  const read = schema.safeParse(value, { error: missing })
+  const read = schema.safeParse(value, READ)
   return read.success ? { ok: true, value: read.data } : { ok: false, problems: problemsIn(read.error.issues) }
 }
 
@@ -1199,17 +1340,21 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }
   if (problems.length > 0) throw new SettingsError(problems)
-  settings.areas = settings.areas.map((area) => ({ ...area, written: writtenOf(given, area.id) }))
+  settings.areas = settings.areas.map((area) => ({ ...area, isSaidForTests: area.forTests, replyTo: area.replyTo ?? settings.mail?.replyTo ?? null, written: writtenOf(given, area.id) }))
   return settings.development ? { ...settings, areas: settings.areas.map((area) => ({ ...area, forTests: true, connections: area.connections.map((one) => ({ ...one, forTests: true })) })) } : settings
 }
 
 /** The text of a file with settings. */
 export function settingsText(path: string): string {
+  let bytes: Buffer
   try {
-    return readFileSync(path, 'utf8')
+    bytes = readFileSync(path)
   } catch (err) {
     throw new SettingsError([{ field: path, message: `cannot be read (${(err as NodeJS.ErrnoException).code ?? 'unknown error'})` }])
   }
+  // as some editors and a shell of Windows write a file: read as UTF-8 it would only have "no settings"
+  if (bytes.subarray(0, 4).includes(0) || ['fffe', 'feff'].includes(bytes.toString('hex', 0, 2))) throw new SettingsError([{ field: 'the file', message: 'is written in UTF-16: save it as UTF-8' }])
+  return bytes.toString('utf8')
 }
 
 export function readSettings(path: string, env: Record<string, string | undefined>): Settings {

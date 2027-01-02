@@ -83,11 +83,11 @@ function Criterion({ criterion: c, point, at, me, mayTake, isBusy, goes, hasReco
           <StatementWords says={c} />
         </label>
         {isElsewhere && <p className={`${QUIET} wrap-anywhere`} dir="auto">{t('specs.knowledge.meeting.needs.on', { page: titleOfPlace(c.place!) })}</p>}
-        {outcome !== null && <p className={`${QUIET} wrap-anywhere`} data-meeting-outcome="">{outcome} {href !== null && <ShellLink href={href} className={LINK} data-meeting-result={c.result!.type}>{t('specs.knowledge.meeting.open')}</ShellLink>}</p>}
+        {outcome !== null && <p className={`${QUIET} wrap-anywhere`} data-meeting-outcome="">{outcome} {href !== null && <ShellLink href={href} aria-describedby={`${id}-text`} className={LINK} data-meeting-result={c.result!.type}>{t('specs.knowledge.meeting.open')}</ShellLink>}</p>}
         {c.problem !== null && c.state !== 'done' && <p className="text-label-sm text-destructive wrap-anywhere" data-meeting-why="">{t(PROBLEMS[c.problem])}</p>}
         {c.second === null && !isAsked && (
           <details className="text-label-sm">
-            <summary className="min-h-6 w-fit cursor-pointer rounded-sm py-0.5 text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.knowledge.meeting.words')}</summary>
+            <summary aria-describedby={`${id}-text`} className="min-h-6 w-fit cursor-pointer rounded-sm py-0.5 text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.knowledge.meeting.words')}</summary>
             <Said point={c} />
           </details>
         )}
@@ -139,10 +139,14 @@ function Question({ question: q, at, mayAnswer, isBusy, isOnItsWay, onAnswer }: 
   const other = useRef<HTMLButtonElement>(null)
   const [words, setWords] = useState<string | null>(null)
   const [isMissing, setMissing] = useState(false)
+  /** What the answer was when this person began to write one. Once they heard of another, it is the one that stands on the card. */
+  const [seen, setSeen] = useState<{ answer: string | null } | null>(null)
   const isSettled = q.state === 'answered' || q.state === 'skipped'
   const send = async (body: AnswerMeetingQuestionBody) => {
     // what was typed stays until the server has it
-    if (!(await onAnswer(body))) return
+    const isSaved = await onAnswer({ ...body, was: seen ?? { answer: q.answer } })
+    setSeen(null)
+    if (!isSaved) return
     setWords(null)
     focusSoon(() => box.current, { preventScroll: true })
   }
@@ -155,8 +159,10 @@ function Question({ question: q, at, mayAnswer, isBusy, isOnItsWay, onAnswer }: 
   }
   const close = () => {
     setWords(null)
+    setSeen(null)
     setMissing(false)
-    focusSoon(() => other.current)
+    // what opened the form is gone when somebody else has answered meanwhile
+    focusSoon(() => other.current ?? box.current)
   }
   return (
     <li ref={box} tabIndex={-1} aria-labelledby={`${id}-question`} aria-busy={isOnItsWay || undefined} className={`flex min-w-0 flex-col gap-1.5 rounded-lg border px-2.5 py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent ${isSettled ? 'border-border' : 'border-info/50'}`} data-meeting-question={q.id} data-meeting-question-state={q.state}>
@@ -164,19 +170,20 @@ function Question({ question: q, at, mayAnswer, isBusy, isOnItsWay, onAnswer }: 
       {q.state === 'answered' && <p className="wrap-anywhere" data-meeting-answer=""><span dir="auto">{q.answer}</span> <span className={QUIET}>{t('specs.knowledge.meeting.needs.answeredBy', { name: q.answeredBy?.name ?? t('specs.knowledge.meeting.somebody') })}</span></p>}
       {q.state === 'skipped' && <p className={QUIET}>{t('specs.knowledge.meeting.needs.skipped')}</p>}
       {q.state === 'open' && <p className={QUIET}>{t('specs.knowledge.meeting.needs.nobody')}</p>}
-      {q.state === 'sent' && <p className={QUIET}>{t('specs.knowledge.meeting.needs.sent')} {q.setId !== null && <ShellLink href={questionSetPath(at.orgSlug, at.projectKey, q.setId)} className={LINK} data-meeting-question-set="">{t('specs.knowledge.meeting.needs.openSet')}</ShellLink>}</p>}
+      {q.state === 'sent' && <p className={QUIET}>{t('specs.knowledge.meeting.needs.sent')} {q.setId !== null && <ShellLink href={questionSetPath(at.orgSlug, at.projectKey, q.setId)} aria-describedby={`${id}-question`} className={LINK} data-meeting-question-set="">{t('specs.knowledge.meeting.needs.openSet')}</ShellLink>}</p>}
       {mayAnswer && isSettled && <SecondaryButton onClick={() => void send({ answer: 'none' })} disabled={isBusy} aria-label={t('specs.knowledge.meeting.needs.reopenOf', { question: q.text })} className={`self-start ${SMALL}`} data-meeting-reopen="">{t('specs.knowledge.meeting.needs.reopen')}</SecondaryButton>}
       {mayAnswer && !isSettled && (
         <div role="group" aria-labelledby={`${id}-question`} className="flex min-w-0 flex-wrap gap-1.5">
           {q.answers.map((a, choice) => (
             <SecondaryButton key={a.answer} onClick={() => void send({ answer: 'chosen', choice })} disabled={isBusy} title={a.text} className={SMALL} data-meeting-choice={choice}><span dir="auto">{a.answer}</span></SecondaryButton>
           ))}
-          <SecondaryButton ref={other} onClick={() => (words === null ? (setWords(''), focusSoon(() => document.getElementById(`${id}-words`))) : close())} disabled={isBusy} aria-expanded={words !== null} className={SMALL} data-meeting-other="">{t('specs.knowledge.meeting.needs.other')}</SecondaryButton>
+          <SecondaryButton ref={other} onClick={() => (words === null ? (setWords(''), setSeen({ answer: q.answer }), focusSoon(() => document.getElementById(`${id}-words`))) : close())} disabled={isBusy} aria-expanded={words !== null} className={SMALL} data-meeting-other="">{t('specs.knowledge.meeting.needs.other')}</SecondaryButton>
           <SecondaryButton onClick={() => void send({ answer: 'skip' })} disabled={isBusy} className={SMALL} data-meeting-skip="">{t('specs.knowledge.meeting.needs.skip')}</SecondaryButton>
         </div>
       )}
-      {mayAnswer && !isSettled && words !== null && (
+      {mayAnswer && words !== null && (
         <form
+          aria-labelledby={`${id}-question`}
           onSubmit={sendWords}
           onKeyDown={(event) => {
             if (event.key !== 'Escape' || event.nativeEvent.isComposing) return

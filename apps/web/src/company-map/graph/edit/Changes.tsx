@@ -75,6 +75,7 @@ export function Changes({ desk, state, editing, isAlone, isFull, hrefOf, waiting
       {steps.length > 0 && nets.length === 0 && <p className="text-label-sm text-secondary" data-changes-nothing="">{t('companyMap.graph.edit.changes.same')}</p>}
       {steps.length === 0 && outcome === null && meanwhile?.is !== 'there' && <p className="text-label-sm text-secondary">{t(work.steps.length > 0 ? 'companyMap.graph.edit.changes.allBack' : 'companyMap.graph.edit.changes.none')}</p>}
       {isFull && <Notice>{t('companyMap.graph.edit.changes.full')}</Notice>}
+      {nets.length > COMPANY_MAP_LIMITS.saved && <Notice><p data-changes-too-many={nets.length}>{t('companyMap.graph.edit.changes.tooMany', { number: formatNumber(nets.length), max: formatNumber(COMPANY_MAP_LIMITS.saved) })}</p></Notice>}
       {isLoose && <Notice>{t('companyMap.graph.edit.changes.loose')}</Notice>}
       {clashes.size > 0 && (
         <Notice>
@@ -89,7 +90,7 @@ export function Changes({ desk, state, editing, isAlone, isFull, hrefOf, waiting
       )}
       <div role="alert" className="empty:hidden">{problem !== null && saving === null && <Problem state={state} onAgain={onSave} />}</div>
       <p role="status" className="text-label-sm text-secondary empty:hidden">{saving === null ? null : t(saving === 'long' ? 'companyMap.graph.edit.stillSaving' : 'companyMap.graph.edit.saving')}</p>
-      {outcome && <Saved outcome={outcome} waitingHref={waitingHref} />}
+      {outcome && <Saved outcome={outcome} isAlone={isAlone} waitingHref={waitingHref} />}
       {nets.length > 0 && (
         <>
           <label className="flex min-w-0 flex-col gap-1 text-label-sm">
@@ -125,7 +126,7 @@ function Problem({ state: { problem, wrong, base, now }, onAgain }: { state: Des
 const MOST_LINES = 5
 
 const BECAME = ['counts', 'out', 'draft', 'leaving'] as const
-function Saved({ outcome: { saved: { entries, version }, names, outs }, waitingHref }: { outcome: Outcome; waitingHref: string }) {
+function Saved({ outcome: { saved: { entries, version, waits: isMeasured }, names, outs }, isAlone, waitingHref }: { outcome: Outcome; isAlone: boolean; waitingHref: string }) {
   const { t } = useTranslation()
   const waits = entries.some(({ became }) => became === 'draft' || became === 'leaving')
   return (
@@ -135,7 +136,7 @@ function Saved({ outcome: { saved: { entries, version }, names, outs }, waitingH
         const some = entries.filter((one) => one.became === became)
         const called = some.slice(0, 3).map(({ kind, id }) => quoted(t, written(names.get(`${kind}/${id}`) ?? id)))
         const more = some.length - called.length
-        return some.length > 0 && <p key={became} dir="auto" className="wrap-anywhere" data-saved-as={became}>{t(`companyMap.graph.edit.saved.${became}`, { count: some.length, names: formatList(more > 0 ? [...called, t('companyMap.graph.edit.more', { count: more, number: formatNumber(more) })] : called) })}</p>
+        return some.length > 0 && <p key={became} dir="auto" className="wrap-anywhere" data-saved-as={became}>{t(`companyMap.graph.edit.saved.${became === 'draft' && isAlone ? 'draftAlone' : became === 'counts' && isMeasured ? 'measured' : became}`, { count: some.length, names: formatList(more > 0 ? [...called, t('companyMap.graph.edit.more', { count: more, number: formatNumber(more) })] : called) })}</p>
       })}
       {outs.size > 0 && entries.some(({ became }) => became === 'leaving') && <p className="text-secondary">{t('companyMap.graph.edit.saved.leavingMeans')}</p>}
       {waits && <ShellLink href={waitingHref} className={LINK} data-saved-waiting="">{t('companyMap.graph.edit.saved.look')}</ShellLink>}

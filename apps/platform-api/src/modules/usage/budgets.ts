@@ -9,7 +9,7 @@
  *
  * Decisions about one organisation come one after the other (`lockSpend`), so that twenty threads that ask at once cannot each get the last dollar.
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import { onlyReads, type Db, type OrgTx } from '@nexgile/db'
 import type { BudgetEnd, SpendWork } from '@nexgile/platform-client'
 import type { RunnerSpendAnswer, RunnerSpendPurse, RunnerSpendState } from '@nexgile/platform-client/internal'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -22,8 +22,8 @@ import { placeFor } from '../runners/access.ts'
 import { budgetsFor, decide, endedOf, stateOf, toUsd, type BudgetRow, type GroupBudgetRow, type Raise, type Standing } from './budget-rules.ts'
 import { spanOf, type Span } from './local-days.ts'
 import type { UsageMetrics } from './metrics.ts'
-import { keepName, placeOf, readGroupBudgets, type Place } from './spend-groups.ts'
-import { budgetsVersion, ensureGroups, ensureHistory, groupSubject, lockSpend, ORG_SUBJECT, personSubject, recordGap, sumsOf, type SumAsked } from './spend.ts'
+import { keepName, NOWHERE, placeOf, placesOfAll, readGroupBudgets, type Place } from './spend-groups.ts'
+import { budgetsVersion, ensureGroups, ensureHistory, groupSubject, hasHistory, lockSpend, ORG_SUBJECT, personSubject, recordGap, sumsOf, type SumAsked } from './spend.ts'
 
 export const BUDGETS_FLAG = 'cloud.person_budgets'
 /** When a runner that has to wait asks again. */
@@ -138,6 +138,8 @@ export interface Rules {
   groups: readonly GroupBudgetRow[]
   raises: readonly Raise[]
   placeOf(userId: string | null): Promise<Place>
+  /** Reads where all of these people count in one question, before `placeOf` is asked for each. */
+  readPlaces(userIds: readonly string[]): Promise<void>
 }
 
 /** `rows`: those of the organisation, of each person, and the exceptions that matter. */
@@ -153,6 +155,12 @@ export async function rulesWith(tx: OrgTx, rows: readonly BudgetRow[], now: Date
       const place = places.get(userId) ?? (await placeOf(tx, userId, groups))
       places.set(userId, place)
       return place
+    },
+    async readPlaces(userIds) {
+      const all = [...new Set(userIds)].filter((id) => !places.has(id))
+      if (all.length === 0) return
+      const read = await placesOfAll(tx, groups, all)
+      for (const id of all) places.set(id, read.get(id) ?? NOWHERE)
     },
   }
 }
@@ -218,7 +226,7 @@ export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | nu
   // The machine of a thread (MCH-1) works for the people of its workspace
   const [workspace] = await tx.named('spend.payer_workspace')<{ id: string; kind: string; ownerId: string }>`
     select home.id::text as id, home.kind, home.owner_user_id::text as "ownerId"
-    from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
+    from workspaces w join workspaces home on home.org_id = w.org_id and home.id = case when w.thread_of is null then w.id else w.thread_of end
     where w.org_id = ${tx.orgId} and w.id = ${workspaceId}`
   let named = payer
   if (payer?.startsWith('run:')) {
@@ -281,6 +289,8 @@ export function createBudgetService(o: BudgetServiceOptions): BudgetService {
   async function ready(tx: OrgTx): Promise<void> {
     // Remembered only when an earlier transaction did it: this one may still be taken back
     if (copied.has(tx.orgId) || !o.on(tx.orgId)) return
+    // nothing can be copied while the database takes no changes. Where there is nothing to copy the numbers are right without it; else they would be too small
+    if ((await onlyReads(tx)) && !(await hasHistory(tx, o.now()))) return
     const [history, groups] = [await ensureHistory(tx, o.now()), await ensureGroups(tx, o.now())]
     if (history && groups) copied.add(tx.orgId)
   }

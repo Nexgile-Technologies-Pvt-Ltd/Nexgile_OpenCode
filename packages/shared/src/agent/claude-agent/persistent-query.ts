@@ -19,10 +19,12 @@ import {
 import { classifyClaudeTaskNotification, classifyClaudeTaskProgress } from '../backend/claude/task-notification.ts'
 import { promptSuggestionEvent } from '../backend/claude/prompt-suggestion.ts'
 import { LIVE_THINKING_UPDATE_TIMEOUT_MS, LIVE_MCP_UPDATE_TIMEOUT_MS, LIVE_MCP_IDLE_WAIT_MS } from './constants.ts'
+import { persistentRulesKey } from './own-files.ts'
 import { persistentPluginsKey } from './own-plugins.ts'
 import { claudeThinkingKey } from './thinking-options.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { DISABLE_1M_CONTEXT_ENV } from '../../config/context-1m.ts'
+import { agentViewKey } from '../../sandbox/agent-view.ts'
 
 /**
  * Tear down the persistent query. Idempotent, and the single funnel for ALL
@@ -50,6 +52,7 @@ export function teardownPersistentQuery(this: ClaudeAgent, reason: string = 'tea
   this.persistentToolsKey = null;
   this.persistentContextKey = null;
   this.persistentPluginsKey = null;
+  this.persistentRulesKey = null;
   this.activeTurnChannel = null;
   this.activeTurnState = null;
   if (this.stoppedTurn) clearTimeout(this.stoppedTurn.fallback);
@@ -58,9 +61,9 @@ export function teardownPersistentQuery(this: ClaudeAgent, reason: string = 'tea
   this.currentQuery = null;
 }
 
-/** What the live query knows of the session's folders: its extra folders and sandbox write list. */
-export function persistentFoldersKey(options: Pick<Options, 'additionalDirectories' | 'sandbox'>): string {
-  return JSON.stringify([options.additionalDirectories ?? [], options.sandbox?.filesystem?.allowWrite ?? []]);
+/** What the live query knows of the session's folders: its extra folders, its sandbox write list, and the folders of a cloud workspace's view (#2305). */
+export function persistentFoldersKey(options: Pick<Options, 'additionalDirectories' | 'sandbox' | 'env'>): string {
+  return JSON.stringify([options.additionalDirectories ?? [], options.sandbox?.filesystem?.allowWrite ?? [], agentViewKey(options.env)]);
 }
 
 /**
@@ -111,6 +114,11 @@ export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMess
   if (this.persistentInput && this.currentQuery && typeof this.persistentPluginsKey === 'string' && this.persistentPluginsKey !== pluginsKey) {
     this.teardownPersistentQuery('plugin-rules-changed');
   }
+  // What the repository forbids in its settings of the program, and the sub-agents
+  const rulesKey = persistentRulesKey(options);
+  if (this.persistentInput && this.currentQuery && typeof this.persistentRulesKey === 'string' && this.persistentRulesKey !== rulesKey) {
+    this.teardownPersistentQuery('repository-rules-changed');
+  }
   if (!this.persistentInput || !this.currentQuery) {
     // First turn: create the persistent query + consumer.
     this.persistentInput = createPushableInputStream<SDKUserMessage>();
@@ -123,6 +131,7 @@ export async function beginPersistentTurn(this: ClaudeAgent, prompt: SDKUserMess
     this.persistentToolsKey = toolsKey;
     this.persistentContextKey = contextKey;
     this.persistentPluginsKey = pluginsKey;
+    this.persistentRulesKey = rulesKey;
     this.persistentIterator = this.currentQuery[Symbol.asyncIterator]();
     this.startPersistentConsumer();
   } else {
@@ -362,6 +371,7 @@ export function routeBackgroundMessage(this: ClaudeAgent, message: SDKMessage): 
       ...(toolUseId ? { toolUseId } : {}),
       // Optional chaining: partially constructed agents (teardown, test fixtures) have no adapter.
       launchedHere: this.eventAdapter?.wasLaunchedByMainAgent(taskId, toolUseId) ?? false,
+      ...(this.eventAdapter?.ranInForeground(taskId) ? { inForeground: true as const } : {}),
       status: classification.notification.status,
       ...(classification.notification.outputFile ? { outputFile: classification.notification.outputFile } : {}),
       ...(classification.notification.summary ? { summary: classification.notification.summary } : {}),

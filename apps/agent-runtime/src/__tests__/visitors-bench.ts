@@ -60,15 +60,19 @@ function files(): Map<string, Uint8Array> {
 // --- The website of the shop, and one that nobody has allowed -------------------------------------------------------------------------
 
 const escaped = (text: string): string => text.replace(/[&<>"]/g, (sign) => `&#${sign.charCodeAt(0)};`)
+/** What a test has put there: a whole website of another maker, by path. */
+const pages = new Map<string, { body: string; type?: string; headers?: Record<string, string> }>()
 /** `names`: the agents whose window it shows. `policy=none`: without a policy for scripts. */
 function website(request: Request): Response {
   const url = new URL(request.url)
+  const own = pages.get(url.pathname)
+  if (own) return new Response(own.body, { headers: { 'content-type': `${own.type ?? 'text/html'}; charset=utf-8`, ...own.headers } })
   if (url.pathname === '/site.css') return new Response(':root{color-scheme:light dark}body{margin:0;padding:24px 32px;min-height:1400px;font:16px/1.5 system-ui,sans-serif;background:linear-gradient(#fdf1e1,#fff);color:#17191b}button{display:none}div{border:9px solid red}', { headers: { 'content-type': 'text/css' } })
   // as a website does that changes its page without loading it again
   if (url.pathname === '/site.js') return new Response("document.getElementById('next').addEventListener('click',()=>{const next=document.createElement('body');const title=document.createElement('h1');title.textContent='Floor lamps';next.append(title);history.pushState(null,'','/floor-lamps');document.body=next})", { headers: { 'content-type': 'text/javascript' } })
   const names = (url.searchParams.get('names') ?? 'help').split(',').filter((name) => name !== '')
   const [language, more] = [url.searchParams.get('lang') ?? 'en', url.searchParams.get('attributes') ?? '']
-  const lines = names.map((name) => `<script async src="${address}/talk/finance/${escaped(name)}/window.js" ${more === 'left' ? 'data-side="left"' : ''}></script>`).join('\n')
+  const lines = names.map((name) => `<script async src="${address}/talk/finance/${escaped(name)}/window.js" ${{ left: 'data-side="left"', shared: 'data-shared' }[more] ?? ''}></script>`).join('\n')
   const policy = `default-src 'none'; style-src 'self'; img-src data:; script-src 'self' ${new URL(address).origin}; frame-src ${new URL(address).origin}; require-trusted-types-for 'script'; trusted-types 'none'`
   return new Response(`<!doctype html><html lang="${escaped(language)}" dir="${language === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reading lamps</title><link rel="stylesheet" href="/site.css"><link rel="icon" href="data:,">
 ${lines}
@@ -137,6 +141,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       await Bun.sleep(25)
     }
     throw new Error(`No code went to ${to}`)
+  },
+  /** `{ '/shop': { body, type, headers } }`: the website of the shop has these too. */
+  async pages(more) {
+    for (const [path, page] of Object.entries(more)) pages.set(path, page as never)
   },
   /** The model answers nothing any more, or again. */
   async model({ isDown: now }) {

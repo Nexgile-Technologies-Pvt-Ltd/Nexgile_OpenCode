@@ -8,6 +8,7 @@
  * read again, which takes Studio out of the product switch.
  */
 import { LoadingRows } from '../shell/LoadingState'
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Braces, Bug, Building2, ChartColumn, Check, Info, Minus, Plus, ScrollText, Server, ShieldCheck, Sparkles, Store, Table2, UsersRound, type LucideIcon } from 'lucide-react'
@@ -234,7 +235,7 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
   const canTakeIn = useGap('flw', org.orgId)
   const hasSkills = useGap('lib', org.orgId)
   const query = new URLSearchParams(useShellSearch())
-  const search = query.get('search')?.slice(0, 200) ?? ''
+  const search = startOfMaybe(query.get('search'), 200) ?? ''
   const unitId = query.get('unit')
   const units = useUnitsAnswer(client)
   if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />

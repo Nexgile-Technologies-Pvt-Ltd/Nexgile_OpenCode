@@ -3,14 +3,19 @@
  * not exist for the model, and `check.ts` says no to it.
  */
 import type { Expr } from '../expr/tree.ts'
-import { type AcrossNumber, checkAcross, checkNumber, checkRows, isNever, type Columns, type MapForNumbers, Reach } from '../meanings/index.ts'
+import { type AcrossNumber, type TaxSaid, checkAcross, checkNumber, checkRows, isNever, isObjectPlace, type Columns, type MapForNumbers, placeId, Reach, type Step } from '../meanings/index.ts'
 import { whyNotInUse } from '../schema/entry.ts'
 import type { PackageExample } from '../schema/examples.ts'
 import { isObjectLink, type Link } from '../schema/links.ts'
+import type { Missing } from '../schema/missing.ts'
 import { isObjectNumber, type PackageNumber } from '../schema/numbers.ts'
 import type { BusinessObject } from '../schema/objects.ts'
+import type { Match } from '../schema/matches.ts'
 import type { MapThing } from '../schema/things.ts'
-import { type AskableThing, type CommonKey, thingLinks, thingTable } from './things.ts'
+import type { MapWord } from '../schema/words.ts'
+import { withMatches } from '../meanings/across/matched.ts'
+import { type SaidYear, yearsSaid } from './business-year.ts'
+import { type AskableThing, type CommonKey, partLinks, thingLinks, thingTable } from './things.ts'
 
 export interface AskableTable {
   id: string
@@ -45,10 +50,12 @@ export interface AskableNumber {
   table: string
   formula: Expr
   where: Expr | null
-  /** As a person reads the formula and its condition. */
-  written: { formula: string; where: string | null }
+  /** As a person reads the formula, its condition, and the day by which its rows count, when it has one. */
+  written: { formula: string; where: string | null; day?: string }
   unit: string | null
   currency: string | null
+  /** Whether the tax is in it. Null: nobody has said it, or it is no amount. */
+  tax: TaxSaid | null
   day: string | null
 }
 /**
@@ -73,6 +80,7 @@ export interface AskableLink {
   to: { table: string; fields: readonly string[] }
   many: Link['many']
   when: { field: string; equals: string | number | boolean } | null
+  missing?: Missing
   /** One of the sides is a thing: the two are the same when their common keys are, and not when their fields are equal. */
   keys?: { from: CommonKey; to: CommonKey }
 }
@@ -93,6 +101,8 @@ export interface Askable {
   isAcross?: true
   /** With `isAcross`: the numbers that are made of several sources. */
   overThings?: OverThings
+  /** The words that say when the business year of the company begins. None: nobody has said it. More than one can say the same. */
+  businessYears?: readonly SaidYear[]
 }
 
 export interface MapEntries {
@@ -102,16 +112,22 @@ export interface MapEntries {
   examples: Readonly<Record<string, PackageExample>>
   /** Only for a question that may go to several sources. */
   things?: Readonly<Record<string, MapThing>>
+  /** They say which rows of two parts of a thing are one. Without them only those are found that have a number of the others. */
+  matches?: Readonly<Record<string, Match>>
+  /** Only those count that say when the business year begins. */
+  words?: Readonly<Record<string, Pick<MapWord, 'title' | 'business_year' | 'state' | 'valid'>>>
 }
 
 /** Whether an entry can be used now, by the part and the id: `objects/order`. */
-export type InUse = (part: 'objects' | 'links' | 'numbers' | 'examples' | 'things', id: string) => boolean
+export type InUse = (part: 'objects' | 'links' | 'numbers' | 'examples' | 'things' | 'matches' | 'words', id: string) => boolean
 /** What a question over several sources can be about beside objects. */
 export interface AcrossSources {
   /** The ids of the things. */
   things: readonly string[]
   /** The connections that it may ask. */
   connections: readonly string[]
+  /** By the id of a thing: fields for which a part counts that whoever asks may not see, and that was left out of its entry. */
+  elsewhere?: Readonly<Record<string, readonly string[]>>
 }
 
 export const queryName = (id: string): string => id.replaceAll('-', '_')
@@ -135,36 +151,47 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
   }
   const tables = [...new Set(ids)].flatMap((id) => tableOf(id) ?? []).filter(({ connection }) => across === undefined || across.connections.includes(connection))
   const ofObjects = new Set(tables.map(({ id }) => id))
+  const allThings = across === undefined ? {} : thingsOf(entries, isInUse, (id) => { const table = tableOf(id); return table !== null && table.seen !== null && across.connections.includes(table.connection) })
   const linked = (object: string): string[] => Object.entries(entries.links).flatMap(([id, { from, to }]) => (isInUse('links', id) ? [from, to].flatMap((end) => (end.object === object ? (end.fields ?? []) : [])) : []))
   for (const id of new Set(across?.things)) {
-    const thing = isIn(entries.things ?? {}, id)
-    const table = thing && !ofObjects.has(id) && isInUse('things', id) ? thingTable(thing, queryName(id), tableOf, (connection) => across!.connections.includes(connection), linked) : null
+    const thing = isIn(allThings, id)
+    const table = thing && !ofObjects.has(id) && isInUse('things', id) ? thingTable(thing, queryName(id), tableOf, (connection) => across!.connections.includes(connection), linked, across!.elsewhere && isIn(across!.elsewhere, id) ? across!.elsewhere[id]! : []) : null
     if (table) tables.push(table)
   }
   const has = new Map(tables.map((table) => [table.id, table]))
   const plain = Object.entries(entries.links).flatMap(([id, link]): AskableLink[] =>
     isObjectLink(link) && has.has(link.from.object) && has.has(link.to.object) && isInUse('links', id)
-      ? [{ id, from: { table: link.from.object, fields: link.from.fields }, to: { table: link.to.object, fields: link.to.fields }, many: link.many, when: link.when ?? null }]
+      ? [{ id, from: { table: link.from.object, fields: link.from.fields }, to: { table: link.to.object, fields: link.to.fields }, many: link.many, when: link.when ?? null, ...(link.missing && { missing: link.missing }) }]
       : [])
-  const ofMap = Object.fromEntries([...new Set(across?.things)].flatMap((id) => { const thing = isIn(entries.things ?? {}, id); return thing && isInUse('things', id) ? [[id, thing]] : [] }))
+  const ofMap = Object.fromEntries([...new Set(across?.things)].flatMap((id) => { const thing = isIn(allThings, id); return thing && isInUse('things', id) ? [[id, thing]] : [] }))
   const links = across === undefined ? plain : [...plain, ...linksOfThings(entries.links, has, isInUse, ofMap, plain)]
   const numbers = Object.entries(entries.numbers).flatMap(([id, number]): AskableNumber[] => {
     // one over a thing takes more than one source, and is no number of a single database: `overThings`
     if (!isObjectNumber(number) || !has.has(number.object) || !isInUse('numbers', id)) return []
-    const { formula, where, currency } = checkNumber(number, entries.objects[number.object]!)
+    const { formula, where, currency, tax } = checkNumber(number, entries.objects[number.object]!)
     if (!formula || (number.where !== undefined && !where)) return []
     return [{
       id, name: queryName(id), title: number.title, description: number.description ?? null, also: number.also ?? [], table: number.object, formula, where,
-      written: { formula: number.formula, where: number.where ?? null }, unit: number.unit ?? currency, currency, day: number.day ?? null,
+      written: { formula: number.formula, where: number.where ?? null, ...(number.day !== undefined && { day: number.day }) }, unit: number.unit ?? currency, currency, tax, day: number.day ?? null,
     }]
   })
   const examples = Object.entries(entries.examples).flatMap(([id, { title, question, also, query }]): AskableExample[] => (isInUse('examples', id) ? [{ id, title, question, also: also ?? [], query }] : []))
-  if (across === undefined) return { tables, links, numbers, examples }
-  return { tables, links, numbers, examples, isAcross: true, overThings: overThings(entries, [...ids, ...Object.values(ofMap).flatMap((thing) => Object.values(thing.in).map(({ object }) => object))], ofMap, across, isInUse, tableOf) }
+  const businessYears = yearsSaid(entries.words ?? {}, (id) => isInUse('words', id))
+  const said = businessYears.length > 0 ? { businessYears } : {}
+  if (across === undefined) return { tables, links, numbers, examples, ...said }
+  return { tables, links, numbers, examples, ...said, isAcross: true, overThings: overThings(entries, [...ids, ...Object.values(ofMap).flatMap((thing) => Object.values(thing.in).map(({ object }) => object))], ofMap, across, isInUse, tableOf, (thing) => has.has(thing)) }
+}
+
+/**
+ * The things, with what the matches know that hold. One needs both of its lists: of a part that somebody may not ask, nobody hears that it has anything, and so not that somebody in it is known here.
+ */
+function thingsOf({ things = {}, matches = {}, objects }: MapEntries, isInUse: InUse, mayAsk: (object: string) => boolean): Readonly<Record<string, MapThing>> {
+  const used = Object.entries(matches).filter(([id, { from, to }]) => isInUse('matches', id) && [from, to].every(({ object }) => mayAsk(object))).map(([, match]) => match)
+  return used.length === 0 ? things : withMatches(things, used, objects)
 }
 
 /** `ids`: the objects that a question can be about, and those that are parts of its things. No number goes over another one. */
-function overThings(entries: MapEntries, ids: readonly string[], things: MapForNumbers['things'], { connections }: AcrossSources, isInUse: InUse, tableOf: (id: string) => AskableTable | null): OverThings {
+function overThings(entries: MapEntries, ids: readonly string[], things: MapForNumbers['things'], { connections }: AcrossSources, isInUse: InUse, tableOf: (id: string) => AskableTable | null, isTable: (thing: string) => boolean): OverThings {
   const inUse = <T>(part: 'links' | 'numbers', all: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => isInUse(part, id)))
   const tables = new Map([...new Set(ids)].flatMap((id) => { const table = tableOf(id); return table && connections.includes(table.connection) ? [[id, table] as const] : [] }))
   const map: MapForNumbers = { objects: Object.fromEntries([...tables.keys()].map((id) => [id, entries.objects[id]!])), things, links: inUse('links', entries.links), numbers: inUse('numbers', entries.numbers) }
@@ -175,14 +202,16 @@ function overThings(entries: MapEntries, ids: readonly string[], things: MapForN
     const { number } = checkAcross(id, map, reach)
     if (number === null) return []
     return [{
-      id, name: queryName(id), title: one.title, description: one.description ?? null, also: one.also ?? [], table: one.thing !== undefined && Object.hasOwn(things, one.thing) ? one.thing : null,
-      written: { formula: one.formula, where: one.where ?? null }, unit: number.unit, number: objectsOfNumber(number).some((object) => tables.get(object)!.seen === null) ? null : number,
+      id, name: queryName(id), title: one.title, description: one.description ?? null, also: one.also ?? [], table: one.thing !== undefined && isTable(one.thing) ? one.thing : null,
+      written: { formula: one.formula, where: one.where ?? null, ...(one.day !== undefined && { day: one.day }) }, unit: number.unit, number: objectsOfNumber(number).some((object) => tables.get(object)!.seen === null) ? null : number,
     }]
   })
   return { numbers, map, reach }
 }
-/** Every table that is asked for it. */
-export const objectsOfNumber = ({ parts }: Pick<AcrossNumber, 'parts'>): string[] => [...new Set(parts.flatMap((part) => [part.object, ...part.ways.keys(), ...(part.with ? [part.with.object] : [])]))]
+/** Every table that is asked for it, also one that it only passes on its way. */
+export const objectsOfNumber = ({ parts }: Pick<AcrossNumber, 'parts'>): string[] =>
+  [...new Set(parts.flatMap((part) => [part.object, ...[...part.ways.values()].flatMap(objectsOnWay), ...(part.with ? [part.with.object] : [])]))]
+export const objectsOnWay = (way: readonly Step[]): string[] => way.flatMap(({ from, to }) => [from, to]).filter(isObjectPlace).map(placeId)
 
 /** A link that somebody made for a thing comes before one that goes to its part in one source. */
 function linksOfThings(links: MapEntries['links'], tables: ReadonlyMap<string, AskableTable>, isInUse: InUse, things: Readonly<Record<string, MapThing>>, plain: readonly AskableLink[]): AskableLink[] {
@@ -191,7 +220,9 @@ function linksOfThings(links: MapEntries['links'], tables: ReadonlyMap<string, A
   const inOne = new Set(plain.map(between))
   const own = used.filter((link) => !isObjectLink(link)).flatMap((link) => thingLinks(link, tables, things)).filter((link) => !inOne.has(between(link)))
   const known = new Set(own.map(between))
-  return [...own, ...used.filter(isObjectLink).flatMap((link) => thingLinks(link, tables, things)).filter((link) => !known.has(between(link)))]
+  const ofMap = [...own, ...used.filter(isObjectLink).flatMap((link) => thingLinks(link, tables, things)).filter((link) => !known.has(between(link)))]
+  const all = new Set(ofMap.map(between))
+  return [...ofMap, ...partLinks(tables).filter((link) => !all.has(between(link)) && !inOne.has(between(link)))]
 }
 
 /** What a person sees of a table. `where: null`: every row. Null: no row at all, because none of their roles is named there. */

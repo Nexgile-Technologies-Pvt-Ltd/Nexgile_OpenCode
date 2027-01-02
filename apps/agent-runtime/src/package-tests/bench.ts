@@ -12,7 +12,7 @@ import { settingsAt } from '@nexgile/agent-runtime/connectors'
 import type { GitSettings } from '@nexgile/agent-runtime/connectors/git'
 import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
 import { ANSWERS_OF_THE_TEST, type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, OtherAnswers, type OtherInTest, RECORDED_AS, recordedConnections, RecordedSystems, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
-import { connectionsIn, modelsOfLevels, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
+import { callInItsTurn, connectionsIn, modelsOfLevels, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
 import { type Functions, type InnerRuns, StepProblem } from '@nexgile/agent-runtime/interpreter'
 import { MadeUpPictures } from '@nexgile/agent-runtime/pictures'
 import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
@@ -61,6 +61,11 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
 }
 
 const ROOMS = 100
+/**
+ * Each room is an area of the program, with all that an area does by itself. So there come moments when a hundred of them ask for one of its few
+ * connections to the database at once. Nobody looks at a page meanwhile, and on a computer with a lot to do a test would otherwise not run.
+ */
+const WAIT_FOR_CONNECTION_MS = 60_000
 /** Usually a moment. */
 const END_RUNS_MS = 30_000
 /** A made-up system gets links to files as the real one does, whatever the area allows. */
@@ -537,7 +542,7 @@ export class ProgramBench implements Bench {
     for (const id of left) this.over.add(id)
     areas.push(...left)
     // a test can talk with an agent and begin with a file, and says what stands in a knowledge base and in the tables, whatever the area itself has. A script fails by itself where there is no box
-    const features = [...new Set([...area.features, 'chat' as const, 'connections' as const, 'files' as const, 'knowledge' as const, 'knowledge_facts' as const, 'sealed_box' as const, 'web' as const, 'flows' as const, 'questions' as const])]
+    const features = [...new Set([...area.features, 'chat' as const, 'connections' as const, 'files' as const, 'knowledge' as const, 'knowledge_facts' as const, 'sealed_box' as const, 'web' as const, 'flows' as const, 'questions' as const, 'across' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },
@@ -549,7 +554,7 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features: [...features], connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), protectKeys: KEYS_OF_TESTS, ...(lent && { lentSecrets: lent.secrets }), computers: this.pages.computers, aroundBenches: reachingNothing, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, git: this.repositories, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, waitForDatabaseMs, waitForConnectionMs: WAIT_FOR_CONNECTION_MS, pictureModels: new MadeUpPictures(), protectKeys: KEYS_OF_TESTS, ...(lent && { lentSecrets: lent.secrets }), computers: this.pages.computers, aroundBenches: reachingNothing, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, git: this.repositories, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
     for (const id of left) inTime(endRuns(program.runtime, id), this.options.endRunsMs ?? END_RUNS_MS).catch(() => {})
     return { program, judgeArea, free, startMs: clock.now().getTime() - began, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
@@ -596,10 +601,11 @@ export class ProgramBench implements Bench {
       ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
       ...(client.hasModel && { hasModel: (request) => client.hasModel!(request) }),
       ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
-      call: async (request, signal, watch) => {
+      // a step of a test does not come back for its turn: the time of the test would be over before that of the vendor has gone on
+      call: async (request, signal, watch, inLine) => {
         // a run that is still open would hear so from its tools, and ask what to do now
         if (this.over.has(request.areaId)) return { kind: 'failed', code: 'bad_request', message: 'The test is over.', retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
-        const answer = await client.call(request, signal, watch)
+        const answer = await callInItsTurn(client, [request, signal, watch, inLine])
         if (answer.kind === 'answer' && answer.model.version !== null) this.versions.set(request.level ? `${request.role} ${request.level}` : request.role, answer.model.version)
         return answer
       },

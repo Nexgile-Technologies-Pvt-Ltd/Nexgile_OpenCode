@@ -32,7 +32,7 @@ Without it no run is judged, and its routes are not there.
 | `judges` | One to ten. `judge` names a file in `judges/` of the package: each run is judged with the file of **its own release**. `ready` names a [ready judge](judges.md#ready-judges) with its version, and the package needs no file for it. `same-meaning` compares with an answer that is known to be right, so it cannot judge a real case. Each can have a `severity` ([how bad a finding is](#how-bad-a-finding-is)), and one that is a program can have [its own values](#own-values-of-a-program) |
 | `percent` | So many of the runs of a day, chosen by lot |
 | `atLeast`, `atMost` | But no fewer than `atLeast` (0 without it), as far as there are so many, and no more than `atMost` (1,000 at most) |
-| `money` | What the judges may cost in a day, in US dollars, as text: `"1.00"`. It is money of its own: no run waits for it or pays for it, and it is not in the page **Cost** |
+| `money` | What the judges may cost in a day, in US dollars, as text: `"1.00"`. It is money of its own: no run waits for it or pays for it. The page **Cost** has it [beside the runs](usage.md#beside-the-runs) |
 | `warnUnder` | From 1 to 5. Somebody is warned when the average stays under it. Without it, only for a release that made the work worse |
 | `answers`, `talks`, `calls` | A sample of its own for single answers, whole conversations and calls of tools ([more](#whole-conversations-single-answers-and-calls-of-tools)). An entry can have these alone: then `judges`, `percent`, `atLeast`, `atMost` and `warnUnder` are left out, and no run is judged |
 
@@ -156,7 +156,7 @@ A day on which nobody could judge has **a gap, and never a zero**. The answer sa
 A few runs that were judged badly can be chance. So a warning comes only when chance is no longer a good reason:
 
 - **The work is under the limit** (`quality.low`). The average of at least two days and at least five judged pieces of work lies under `warnUnder`, and so far under it that chance explains it in fewer than one of a hundred months. Of an agent with few runs a day, up to 14 days are put together.
-- **A release made it worse** (`quality.fell`). Since a release came, the average is more than 0.5 lower than in the 30 days before it, and again more than chance explains. The message names the release.
+- **A release made it worse** (`quality.fell`). Since a release came, the average is more than 0.5 lower than in the 30 days before it, and again more than chance explains. The message names the release. When [another model](#when-the-model-changes-by-itself) began to answer on the day on which it became worse, the message names the model.
 
 An agent of which 20 runs a day are judged, and which becomes worse by one point with a release, is noticed within two days.
 
@@ -166,7 +166,15 @@ Each of them is one entry on the page **Problems** of the Console and in the [no
 
 Nobody judges as long as the active release has no agent of this name, or the package is retired ([when an agent is gone](releases.md#when-an-agent-is-gone)). The page Problems says so (`quality.agent_gone`). Choose the judges for the new name. The scores under the old one stay.
 
-A new model behind the same name, or a source that changed, is no release. Then the first rule says it, or the line shows it.
+A source that changed is no release. Then the first rule says it, or the line shows it.
+
+### When the model changes by itself
+
+The maker of a model can [put another one behind the same name](models.md#another-model-behind-the-same-name). Nobody has released anything then, and the work can be better or worse from that day on.
+
+- **The chart has a dotted line on that day**, with the name of the model above it. Below the chart stands which one answered before and which one answers now. This holds for the models with which this agent works, its stand-ins and those for easy requests too, and for the models of its judges.
+- **The second warning** (`quality.fell`) also compares the days since then with the 30 days before, by the same numbers as for a release. Only releases that worked before and after that day count, so what came with a new release is not put down to the model. It names the model, so that nobody looks for the mistake in a release.
+- **When it is the model of a judge**, the same work can have another score. The message says so, and that somebody should look first whether the judges are stricter now.
 
 ## The page "Quality"
 
@@ -174,7 +182,7 @@ The page **Quality** of the [Console](console.md#quality) shows all of this, for
 
 - **Runs, Answers, Conversations, Calls**: a tab for each kind that somebody has judged or switched on. All that follows is about the kind that is chosen, and the address keeps it.
 - **A card for each agent**: the average of the last seven days, by how much it changed since the release that made it worse or since the seven days before, and how many of the runs were judged. Whoever needs a look comes first. As long as few runs were judged, the card says that the number can be chance.
-- **The score by day** of the agent that is chosen, for 14, 30 or 90 days. A line stands where a release came, and a dashed one at the limit from which on somebody is warned. A day without a score is a gap in the line, and its reason stands below the chart. The same numbers stand below it as a table.
+- **The score by day** of the agent that is chosen, for 14, 30 or 90 days. A line stands where a release came, a dotted one where [another model](#when-the-model-changes-by-itself) began to answer behind the same name, and a dashed one at the limit from which on somebody is warned. A day without a score is a gap in the line, and its reason stands below the chart. The same numbers stand below it as a table.
 - **By tool**, in the tab Calls: how many calls each tool had, how many of the judged ones were right and had wrong values, how many of all failed, and how long they took, side by side. A press on a tool shows its days, its lowest calls and its reasons alone.
 - **The releases of these days**, beside each other: what is critical first, then the averages.
 - **Runs with a low score**, the worst first: what each judge said that did not find it good, and why. When the reason names a call, a message or a sentence, **Go to call 2** opens the run at this line. The reasons are put together too: how often the same judge said the same result, with the newest words, and a press shows only these. A click on the run opens it from the top, and **Make a test** makes [a test of the case](case-tests.md) with made-up data in the place of people.

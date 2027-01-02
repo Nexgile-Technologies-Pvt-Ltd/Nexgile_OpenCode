@@ -5,6 +5,8 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import { connectEditorServers } from './editor-servers'
+import { leftOutNote } from './data-words'
 import { takeBackgroundInbox } from './delegation'
 import { takeTeamTurnContext } from './agent-teams'
 import { type ChatOptions, AbortReason } from '@nexgile/shared/agent'
@@ -22,8 +24,9 @@ import { loadAllSources, getSourcesBySlugs, isSourceUsable, type LoadedSource } 
 import { toolMetadataStore, getLastApiError } from '@nexgile/shared/interceptor'
 import { type FileAttachment, type SendMessageOptions, generateMessageId } from '@nexgile/shared/protocol'
 import type { Message, StoredAttachment } from '@nexgile/core/types'
-import { perf, readFileAttachment } from '@nexgile/shared/utils'
-import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
+import { perf } from '@nexgile/shared/utils'
+import { getWorkspaceAllowedDirs, judgeOfPlaces } from '@nexgile/server-core/handlers'
+import { readAllowedAttachment } from '../../handlers/allowed-files'
 import { loadSkillBySlug } from '@nexgile/shared/skills'
 import { planPluginTurn, type PluginTurnPlan } from '@nexgile/shared/plugins'
 import { evaluateAutoLabels } from '@nexgile/shared/labels/auto'
@@ -120,7 +123,7 @@ async function refuseTurn(this: SessionManager, managed: ManagedSession, content
   managed.unheard = undefined
   this.persistSession(managed)
   await this.flushSession(managed.id)
-  this.sendEvent({ type: 'error', sessionId: managed.id, error: content }, managed.workspace.id)
+  this.sendEvent({ type: 'error', sessionId: managed.id, error: content, title: errorTitle }, managed.workspace.id)
   this.sendEvent({ type: 'complete', sessionId: managed.id }, managed.workspace.id)
   this.emitSessionComplete({ sessionId: managed.id, workspaceId: managed.workspace.id, reason: 'error', finalText: content, refused: true, tokenUsage: managed.tokenUsage })
 }
@@ -937,6 +940,8 @@ export async function sendAdmittedMessage(
     }
     const missedNote = isCompactCommand ? null : missedMessagesNote(managed, sentMessageIds)
     if (missedNote) turnContext.push(missedNote)
+    const notShown = isCompactCommand ? null : leftOutNote(managed)
+    if (notShown) turnContext.push(notShown)
     if (!isCompactCommand) {
       // The agent changed mid-conversation: its instructions travel with this turn (the system
       // prompt is pinned per session)
@@ -1329,8 +1334,7 @@ export async function deliverAgentMessage(
     for (const a of attachments) {
       try {
         const extraDirs = getWorkspaceAllowedDirs(sender.workspace.id)
-        const safePath = await validateFilePath(a.path, extraDirs)
-        const attachment = readFileAttachment(safePath)
+        const attachment = await readAllowedAttachment(a.path, extraDirs, judgeOfPlaces)
         if (attachment) {
           if (a.name) attachment.name = a.name
           builtAttachments.push(attachment)
@@ -1396,7 +1400,7 @@ async function agentOfTurn(this: SessionManager, managed: ManagedSession, sendSp
   // now sees fresh tokens (or correctly-needs_auth failed sources, since
   // ensureFreshToken mirrors the disk write to source.config in-memory).
   // Whether the workspace's repository has a wiki (WIS-3) is known before the agent gets its tools: one of them reads it
-  await Promise.all([this.lookForRepositoryWiki(managed), this.lookForDatabases(managed), this.lookForComputers(managed)])
+  await Promise.all([this.lookForRepositoryWiki(managed), this.lookForDatabases(managed), this.lookForMapQuestions(managed), this.lookForComputers(managed)])
   const agent = await this.getOrCreateAgent(managed)
   sendSpan.mark('agent.ready')
   return { agent, sources }
@@ -1455,6 +1459,8 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
   }
   // The specs of a Cowork workspace's repositories, for the person this turn works for (CWK-1)
   await this.connectCoworkSpecs(managed)
+  // Those that the person entered in the editor that they use the chat from (CLI-3)
+  await connectEditorServers.call(this, managed)
 
   // Continued from another session: the summary this first turn carries may still be generating
   // (the agent above was set up meanwhile)

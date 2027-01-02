@@ -166,12 +166,20 @@ export class WorkspacePhones implements IPhonesHost {
     this.isAccepted = isAccepted
     if (this.simulator) {
       if (!on) for (const slot of [...this.slots.values()]) this.end(slot)
-    } else if (this.status === 'ready') offerTools(this.o.homeDir, this.o.layers.placeOf(this.android.platformTools))
+    } else if (this.status === 'ready') this.giveTools(this.o.layers.placeOf(this.android.platformTools))
     else {
-      if (!isAccepted) withdrawTools(this.o.homeDir)
+      if (!isAccepted) withTools(() => withdrawTools(this.o.homeDir))
       for (const slot of [...this.slots.values()]) this.end(slot)
     }
     this.changed()
+  }
+
+  /** What the commands have of Android's tools. */
+  private giveTools(platformTools: string | null): void {
+    withTools(() => {
+      mkdirSync(this.o.dataFolder, { recursive: true })
+      offerTools(this.o.homeDir, platformTools, this.o.dataFolder)
+    })
   }
 
   /** Why none can start now, in words; null: one can. */
@@ -306,7 +314,7 @@ export class WorkspacePhones implements IPhonesHost {
     }))
     if (!this.simulator) {
       linkTools(this.tools, { emulator: emulator!, platformTools: platformTools!, images })
-      offerTools(this.o.homeDir, platformTools!)
+      this.giveTools(platformTools!)
     }
     this.changed()
     await this.programs.start(slot.phone.id, slot.index, system).catch((error: unknown) => {
@@ -346,9 +354,9 @@ export class WorkspacePhones implements IPhonesHost {
     if (this.o.place.isSlow && !slot.isPatient) slot.isPatient = await makePatient(adb)
     if (!(await hasStarted(adb))) return null
     const service = new EmulatorService(() => this.programs.open(phonePorts(index).service))
-    const phone = new AndroidPhone(adb, service, { ...PHONE_SCREEN }, onTurned)
+    const phone = new AndroidPhone(adb, service, { ...PHONE_SCREEN }, onTurned, this.o.place.isSlow ? SLOW : this.scale)
     await phone.prepare()
-    await phone.settings()
+    if ((await phone.settings()).hasNetwork) await phone.isConnected()
     return phone
   }
 
@@ -534,6 +542,15 @@ export class WorkspacePhones implements IPhonesHost {
     const until = Date.now() + 5_000
     while (this.programs.memoryBytes() > 0 && Date.now() < until) await pause(100)
     this.programs.kill()
+  }
+}
+
+/** Commands write in the folder of their tools. What one of them put in the place of a part of it is no reason for the workspace, or for a phone, not to start. */
+function withTools(change: () => void): void {
+  try {
+    change()
+  } catch (error) {
+    logEvent('phone.tools_refused', { reason: error instanceof Error ? error.message.slice(0, 300) : String(error) }, 'warn')
   }
 }
 

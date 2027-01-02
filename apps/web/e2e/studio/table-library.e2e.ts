@@ -15,11 +15,13 @@ import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test
 import type { StudioDecisionTable, StudioProject } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from '../support/fixtures.ts'
+import { closeMessages } from '../support/notices.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves, filesOf } from './support/code.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 import { checked, tablesPath } from './support/tables.ts'
@@ -165,6 +167,8 @@ const expectFocusKept = (page: Page) => expect.poll(() => page.evaluate(() => do
 
 test('a table from a DMN file goes into the library and into a second project, and a newer version of it too', async ({ page, org, addMember, browser }) => {
   test.slow()
+  // one about another test of the same person lay over "Put into the library"
+  await closeMessages(page)
   const second = await member(org, addMember, 'admin')
   await page.setViewportSize({ width: 1440, height: 1000 })
   const [first, other] = [await makeProject(page.request, org, 'Late deliveries', example('delays')), await makeProject(page.request, org, 'Letters to customers', example('delays'))]
@@ -426,6 +430,30 @@ test('what is not saved cannot go in, a refusal says why, and somebody answers f
   await expect(page.locator('[data-library-entry="key-account"]')).toContainText('head-of-sales')
 })
 
+test('answers get lost: a version that the project has by then is taken, once, from the library and in the project', async ({ page, org, addMember, browser, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/ERR_FAILED/)
+  const { second, from, other, id } = await world(page, browser, org, addMember)
+  const versionNow = async () => (await filesOf(page, org, other)).version
+  const before = await versionNow()
+  await next(page, browser, second, org, from, id, 2, OFTEN_40)
+  await openInLibrary(page, org, id)
+  const line = await loseAnswers(page, /\/decision-tables\/take$/)
+  await page.locator(`[data-library-look="${other.id}"]`).click()
+  await page.locator('[data-take-version="2"]').click()
+  await expect(page.locator('[data-library-said]')).toHaveText(words('studio.tableLibrary.uses.taken', { version: '2', project: 'Late deliveries' }))
+  await expect(dialog(page, 'take-table')).toHaveCount(0)
+  // the browser asks twice more by itself, with the same key
+  expect([line.lost(), await versionNow()]).toEqual([3, before + 1])
+
+  await next(page, browser, second, org, from, id, 3, LARGE_80)
+  await openTable(page, org, other)
+  await page.locator('[data-library-take="3"]').click()
+  await expect(page.locator('[data-library-said]')).toHaveText(words('studio.tableLibrary.panel.taken', { version: '3' }))
+  await expect(page.locator('[data-library-newest]')).toBeVisible()
+  expect([line.lost(), await versionNow()]).toEqual([6, before + 2])
+})
+
 test('from the library, somebody takes the newer version into a project; a viewer changes nothing, and another organisation finds nothing', async ({ page, org, addMember, browser }) => {
   test.slow()
   const viewer = await member(org, addMember, 'viewer')
@@ -530,6 +558,17 @@ test('slow answers, answers that fail and a sign-in that ends: the page says so,
     await again.first().click()
     await expect(page.locator(is)).toBeVisible()
   }
+  // only what the newer version would change cannot be read: it says so in its place, and one press brings it
+  const EFFECT = /\/decision-tables\/[^/]+\/effect$/
+  await page.route(EFFECT, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'no', requestId: 'r' } } }))
+  await page.reload()
+  await expect(panel(page).locator('[data-studio-problem]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-library-newer="2"][data-ready]')).toHaveCount(0)
+  await page.unroute(EFFECT)
+  await panel(page).getByRole('button', { name: en('common.retry') }).click()
+  await expect(page.locator('[data-library-newer="2"][data-ready]')).toBeVisible()
+  await expect(panel(page).locator('[data-studio-problem]')).toHaveCount(0)
+
   // the difference, and a press that fails: what was chosen is there, and the second press works
   answer = 'fails'
   await page.locator('[data-library-difference]').click()

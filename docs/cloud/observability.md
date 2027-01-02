@@ -103,6 +103,23 @@ line's own. Queries filter on the shared top-level names; a runner event's value
 The fields every line carries and the access line's fields are `REQUIRED_LOG_FIELDS` and `ACCESS_LOG_FIELDS` in
 `@nexgile/shared/telemetry/log-schema`; `checkLogLine` checks one line against them.
 
+### A page that broke in a browser
+
+When a page of the web app breaks, no request has failed, so no line says so. The page then tells the service itself
+(`me.broken_page`), and the log has one line, level `error`, with the `event` `page_broke`:
+
+| Field | Says |
+|---|---|
+| `request_id` | the number that the person reads on the page ("If it keeps happening, give this reference to support"), and that "Report a problem" in the Help menu puts into the email |
+| `page` | the page as the app calls it, such as `/o/:orgSlug/studio`, never its address |
+| `mistake` | the kind of the error, such as `TypeError`, never its words: they can quote what stands on the page |
+| `at` | the place in the files of the build, and up to two places from where it was called; `release` names the build |
+| `stands` | `true`: the page is still there, and something in it did nothing. Nobody has read a number then |
+
+In an installation of a company's own the line goes always: it stays with that company. In Nexgile's cloud it goes only
+when the person has said yes to reports of crashes. The same mistake is told once by each page that is open, ten different ones at
+most. The Runtime has the same for the pages of its Console ([log.md](../agents/log.md#from-a-number-to-the-line)).
+
 ### Never logged
 
 Email addresses, names, tokens, cookies, API keys, passwords, prompt or response text, tool inputs and outputs, file or
@@ -213,6 +230,12 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.runner.wake.duration` | `gateway_wake_seconds`, `runner_wake_seconds` | none | on main (PLT-08, PLT-07) |
 | `nexgile.runner.create.duration` | `runner_start_seconds` | none | on main (PLT-07) |
 | `nexgile.runner.line` | `runners_line_waiting`, `runners_line_oldest_wait_seconds`, `runners_line_wait_seconds` | `kind` (the last one only: chat, draft, review, run, test, automation, session, studio, cloud, cowork, reading, pull_request) | on main (TIM-4, [the line](workspaces-and-runners.md#the-line)) |
+| `nexgile.data.questions` | `data_questions_total`, `data_question_seconds`, `data_question_read_bytes_total` | `system` (the kind of database); `state`, `reason` (the first one only) | on main (PRV-4); which source it was stands in the record of questions, never in a label |
+| `nexgile.data.across` | `data_across_questions_total`, `data_across_question_seconds`, `data_across_together_seconds`, `data_together_processes`, `data_together_waiting` | `state`, `reason` (the first one only) | on main (PRV-4): questions in the names of the company map, and the closed processes that put rows together |
+| `nexgile.data.sources` | `data_sources`, `data_connections_open`, `data_connections_waiting` | `system`; `state` (the first one only: ready, away, refused, choose, confirm, checking, paused) | on main (PRV-4); `data_sources` is sampled by each worker every minute, so rules take `max by (system, state)` |
+| `nexgile.data.turns` | `data_turns_total`, `data_turn_wait_seconds`, `data_source_work_seconds_total`, `data_sources_slow` | `kind` (person, program), `outcome` (the first one only: taken, late, away, hour, people_only, gone, stopped); `system` (the last one only) | on main (ACR-9): who stood in line at a source over all instances, and how long the sources worked for us |
+| `nexgile.data.clock` | `data_clock_late_seconds`, `data_clock_answers_total` | `state` (the second one only: sent, waiting, left_out, failed) | on main (PRV-4) |
+| `nexgile.company_map.drafts` | `company_map_drafts`, `company_map_draft_late_seconds`, `company_map_drafts_ended_total` | `state` | on main (PRV-4) |
 | `nexgile.jobs.dead` | `jobs_dead_total` | `kind` | on main (PLT-02) |
 | `nexgile.task.start.duration` | `gateway_task_start_seconds`, `gateway_task_start_pending_oldest_seconds` | `runner_was` (`running`, or `stopped`: the connection woke the runner and the send waited on it, counted from the upgrade) | on main (OPS-04 M2, at the gateway) |
 | `nexgile.task.lost` | `runner_turns_started_total`, `runner_turns_lost_total` | none (a turn cut off by a runner restart is lost when no later turn of its session finished within 24 h) | on main (OPS-04 M2, the runner's turn ledger) |

@@ -45,6 +45,7 @@ process.on('message', ({ type, args }) => {
     if (request.url === '/healthz') return response.end('{}')
     if (request.url === '/headers') return response.end(JSON.stringify(request.headers))
     if (request.url === '/args') return response.end(JSON.stringify(args.all))
+    if (request.url === '/frame.html') { response.writeHead(200, { 'content-type': 'text/html' }); return response.end('<!doctype html><p>a frame</p>') }
     if (request.url === '/crash') { console.error('it fell over'); process.exit(7) }
     response.writeHead(200, { 'content-type': 'text/html' })
     response.end(page)

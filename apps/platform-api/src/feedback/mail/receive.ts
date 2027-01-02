@@ -8,20 +8,24 @@
  * those for Knowledge. A refused one leaves nothing but a count and a reason.
  *
  * The item is stored first and its files after it, each one checked as every attachment is: a file that cannot be kept never costs
- * somebody's words. How many were left out stands with the item.
+ * somebody's words. How many were left out stands with the item. Everybody of the project sees them, so the place where a photo was taken goes out of it,
+ * and the photo of an iPhone (HEIC) becomes a JPEG, which every browser shows: the same as when somebody chooses the photo in the web app.
  */
 import { createHash } from 'node:crypto'
 import { type Db, type OrgTx, wholeText } from '@nexgile/db'
 import { convertHtml } from '@nexgile/file-readers/html'
 import { withoutAddresses } from '@nexgile/file-readers/email-addresses'
+import { type MessagePart, readMessage } from '@nexgile/file-readers/message-parts'
 import { FEEDBACK_ATTACHMENT_LIMITS, FEEDBACK_ATTACHMENT_TYPES, KNOWLEDGE_MAIL_LIMITS } from '@nexgile/platform-client'
-import PostalMime from 'postal-mime'
 import { memberByAddress } from '../../knowledge/authz.ts'
 import { senderOf } from '../../knowledge/mail/sender.ts'
 import { isTaken, type IncomingMail, type MailRefusal, type MailResult } from '../../knowledge/mail/receive.ts'
+import type { KnowledgeExtractor } from '../../knowledge/extractor.ts'
+import { isPhonePhoto, jpegName, PHOTO_KEY, PHOTO_TYPE } from '../../knowledge/pictures/phone-photo.ts'
 import { sanitizeFileName } from '../../modules/storage/object-store.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { Counter } from '../../observability/metrics.ts'
+import { withoutPlace } from '@nexgile/shared/utils/photo'
 import { inspectAttachment } from '../../specs/attachment-inspect.ts'
 import { attachmentAdded } from '../attachments.ts'
 import { feedbackActionsOn } from '../authz.ts'
@@ -43,6 +47,8 @@ export interface FeedbackMailDeps {
   db: Db
   objects: Pick<ObjectsService, 'putFromServer'>
   enabled(orgId: string): boolean
+  /** Opens the photos of iPhones, in a process of its own. */
+  extractor(): Pick<KnowledgeExtractor, 'picture'>
   feedback: FeedbackEnv
   now(): number
   /** `knowledge_mails_total{result}`: the emails to all addresses of projects. */
@@ -79,9 +85,9 @@ export async function receiveFeedbackMail(deps: FeedbackMailDeps, mail: Incoming
   // not the digest of the same email in Knowledge: it may have been sent to both
   const digest = createHash('sha256').update('feedback:').update(sender.messageId ?? mail.raw).digest()
 
-  const read = await PostalMime.parse(mail.raw, { attachmentEncoding: 'arraybuffer', maxNestingDepth: 50 })
-  const text = read.text?.trim() || (read.html ? convertHtml(read.html.slice(0, PAGE_MAX_CHARS), { mail: true }).markdown : '')
-  const words = wordsOfMail(read.subject ?? '', text)
+  const read = await readMessage(mail.raw, 'message/rfc822', { isForwardedInText: true })
+  const text = read.text?.trim() || (read.html ? convertHtml(read.html.slice(0, PAGE_MAX_CHARS), { mail: true, isQuick: true }).markdown : '')
+  const words = wordsOfMail(read.subject, text)
   if (!words) return answer('no_words', place)
   const { files, leftOut } = filesOf(read.attachments)
 
@@ -103,7 +109,9 @@ export async function receiveFeedbackMail(deps: FeedbackMailDeps, mail: Incoming
   let lost = 0
   for (const file of files) {
     try {
-      await keepFile(deps, { ...place, ...stored }, file)
+      const kept = file.contentType === PHOTO_TYPE ? await madeJpeg(deps.extractor(), file) : file
+      if (kept) await keepFile(deps, { ...place, ...stored }, kept)
+      else lost++
     } catch (err) {
       lost++
       mail.log.warn('A file of an email was not kept', { event: 'feedback.mail_file_failed', org_id: orgId, item_id: stored.itemId, error: err instanceof Error ? err.name : 'unknown' })
@@ -149,38 +157,53 @@ async function admit(tx: OrgTx, projectId: string, address: string, digest: Uint
 
 // ---- its files ----
 
-type Attached = Awaited<ReturnType<typeof PostalMime.parse>>['attachments'][number]
-
 const BY_ENDING: Readonly<Record<string, string>> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', log: 'text/plain', json: 'application/json' }
 const TAKEN = new Set<string>(FEEDBACK_ATTACHMENT_TYPES)
 
-/** Many programs say only that it is a file. */
-function typeOf(file: Attached): string | null {
-  const said = file.mimeType.toLowerCase()
+/**
+ * Many programs say only that it is a file. `PHOTO_TYPE` is a photo of which a JPEG has to be made, whatever its name is: one of an iPhone, and a JPEG that is
+ * too large as it came.
+ */
+function typeOf(file: MessagePart, bytes: Uint8Array): string | null {
+  if (isPhonePhoto(bytes)) return PHOTO_TYPE
+  const type = saidTypeOf(file)
+  return type === 'image/jpeg' && bytes.byteLength > FEEDBACK_ATTACHMENT_LIMITS.maxBytes ? PHOTO_TYPE : type
+}
+
+function saidTypeOf(file: MessagePart): string | null {
+  const said = file.contentType?.toLowerCase() ?? 'application/octet-stream'
   if (TAKEN.has(said)) return said
-  const ending = BY_ENDING[/\.([a-z0-9]+)$/i.exec(file.filename ?? '')?.[1]?.toLowerCase() ?? '']
+  const ending = BY_ENDING[/\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? '']
   return ending && TAKEN.has(ending) && (said === 'application/octet-stream' || said === 'image/jpg') ? ending : null
 }
 
-const pictureOfText = (file: Attached): boolean => file.disposition !== 'attachment' && Boolean(file.contentId) && file.mimeType.startsWith('image/')
+/** Its size is known when the JPEG is there. */
+const TO_BE_MADE = { ok: true, width: null, height: null } as const
 
 /** The files of the email that an item takes, and how many it does not. The logo of a signature is no file of the message. */
-export function filesOf(attached: readonly Attached[]): { files: MailFile[]; leftOut: number } {
+export function filesOf(attached: readonly MessagePart[]): { files: MailFile[]; leftOut: number } {
   const files: MailFile[] = []
   let leftOut = Math.max(0, attached.length - FILES_LOOKED_AT)
   for (const file of attached.slice(0, FILES_LOOKED_AT)) {
-    const contentType = typeOf(file)
-    const bytes = typeof file.content === 'string' ? new TextEncoder().encode(file.content) : new Uint8Array(file.content)
-    const verdict = contentType && bytes.byteLength <= FEEDBACK_ATTACHMENT_LIMITS.maxBytes ? inspectAttachment(bytes, contentType) : null
-    if (pictureOfText(file) && (!verdict?.ok || Math.min(verdict.width ?? 0, verdict.height ?? 0) < PICTURE_MIN_PIXELS)) continue
+    const bytes = file.bytes()
+    const contentType = typeOf(file, bytes)
+    const verdict = contentType === PHOTO_TYPE ? TO_BE_MADE : contentType && bytes.byteLength <= FEEDBACK_ATTACHMENT_LIMITS.maxBytes ? inspectAttachment(bytes, contentType) : null
+    if (file.isInText && contentType !== PHOTO_TYPE && (!verdict?.ok || Math.min(verdict.width ?? 0, verdict.height ?? 0) < PICTURE_MIN_PIXELS)) continue
     if (!contentType || !verdict?.ok || files.length >= FEEDBACK_ATTACHMENT_LIMITS.perItem) {
       leftOut++
       continue
     }
-    const given = wholeText(sanitizeFileName(withoutAddresses((file.filename ?? '').toWellFormed())).slice(0, 200))
-    files.push({ name: file.filename?.trim() ? given : `${contentType.startsWith('image/') ? 'Picture' : 'File'} ${files.length + 1}`, contentType, bytes, width: verdict.width, height: verdict.height })
+    const given = wholeText(sanitizeFileName(withoutAddresses(file.name.toWellFormed())).slice(0, 200))
+    files.push({ name: file.name.trim() ? given : `${contentType.startsWith('image/') ? 'Picture' : 'File'} ${files.length + 1}`, contentType, bytes: contentType === PHOTO_TYPE ? bytes : withoutPlace(new Uint8Array(bytes)), width: verdict.width, height: verdict.height })
   }
   return { files, leftOut }
+}
+
+/** The photo as a JPEG that every browser shows. Null when it cannot be opened, or is larger than an attachment may be even then. */
+async function madeJpeg(extractor: Pick<KnowledgeExtractor, 'picture'>, file: MailFile): Promise<MailFile | null> {
+  const bytes = await extractor.picture(file.bytes, PHOTO_TYPE, PHOTO_KEY)
+  const verdict = bytes && bytes.byteLength <= FEEDBACK_ATTACHMENT_LIMITS.maxBytes ? inspectAttachment(bytes, 'image/jpeg') : null
+  return bytes && verdict?.ok ? { name: jpegName(file.name), contentType: 'image/jpeg', bytes, width: verdict.width, height: verdict.height } : null
 }
 
 async function keepFile(deps: FeedbackMailDeps, at: Place & { userId: string; itemId: string }, file: MailFile): Promise<void> {

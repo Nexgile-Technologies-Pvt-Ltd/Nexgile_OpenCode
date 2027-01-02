@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from nexgile_adk._yaml import Json
-from nexgile_adk.part import Duration, Money, Part, Role, Used, duration_text, maybe_duration, money_fields, written
+from nexgile_adk.part import AnswerClock, Duration, Money, Part, Role, Used, duration_text, maybe_duration, money_fields, written
 from nexgile_adk.resources import Model
 
 __all__ = ["LookedAt", "OneWorker", "looked_at", "one_worker"]
@@ -54,9 +54,14 @@ class LookedAt:
     value: Mapping[str, Json]
 
 
-def looked_at(by: Role, deadline: Duration, *, stand_in: Role | None = None, give_up: Duration | None = None) -> LookedAt:
+def looked_at(
+    by: Role, deadline: Duration, *, stand_in: Role | None = None, give_up: Duration | None = None, clock: AnswerClock | None = None
+) -> LookedAt:
     """A person looks at the first plan of a step ``plan`` before anybody begins: they start it, want it otherwise, or stop it.
 
     After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails.
+    ``clock`` says which part of the time counts for them: all of it, or only ``"working_days"`` or ``"working_hours"`` of the area.
     """
-    return LookedAt(written(to=by, deadline=duration_text(deadline), stand_in=stand_in, give_up=maybe_duration(give_up)))
+    return LookedAt(
+        written(to=by, deadline=duration_text(deadline, clock), stand_in=stand_in, give_up=maybe_duration(give_up, clock), clock=clock)
+    )

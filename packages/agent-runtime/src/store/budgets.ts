@@ -416,6 +416,8 @@ export async function payerOf(tx: AreaTx, runId: string): Promise<PayerOfRun | n
 
 export interface BudgetTurn {
   runId: string
+  /** The step as it is named in `addBudgetRest`. */
+  step: string
   /** The key of the step in which the call is made. */
   callKey: string
   /** Each budget that it has asked, with whose it is. */
@@ -452,18 +454,22 @@ export async function countBudgetTurns(tx: AreaTx, budgets: readonly string[], b
 }
 
 /** This call goes now. After a stop of the program the same one takes its place again. */
-export async function addBudgetTurn(tx: AreaTx, { runId, callKey, budgets, most, at, until }: BudgetTurn): Promise<void> {
-  await sqlOf(tx)`
+export async function addBudgetTurn(tx: AreaTx, { runId, step, callKey, budgets, most, at, until }: BudgetTurn): Promise<{ isResting: boolean }> {
+  return one(await sqlOf(tx)<{ isResting: boolean }>`
     insert into budget_turns (area_id, run_id, call_key, budgets, most_usd, most_tokens, at, until)
     values (${tx.area}, ${runId}, ${callKey}, array(select jsonb_array_elements_text(${JSON.stringify(budgets)}::text::jsonb)), ${most.usd}::numeric, ${most.tokens}, ${at}, ${until})
-    on conflict (area_id, run_id, call_key) do update set budgets = excluded.budgets, most_usd = excluded.most_usd, most_tokens = excluded.most_tokens, at = excluded.at, until = excluded.until`
+    on conflict (area_id, run_id, call_key) do update set budgets = excluded.budgets, most_usd = excluded.most_usd, most_tokens = excluded.most_tokens, at = excluded.at, until = excluded.until
+    returning exists (select 1 from budget_rests w where w.area_id = ${tx.area} and w.run_id = ${runId} and w.step = ${step}) as "isResting"`)!
 }
 
-/** The call is over. Most of the time the record has taken it away already. Tells whether somebody of the area waits before a call. */
+/**
+ * The call is over. Most of the time the record has taken it away already. Tells whether somebody of the area may wait before a call. When it was still there, that is a yes: somebody who
+ * begins to wait right now has seen it on its way, and is seen only after this transaction.
+ */
 export async function endBudgetTurn(tx: AreaTx, { runId, callKey }: { runId: string; callKey: string }): Promise<boolean> {
   return (await sqlOf(tx)`
-    with gone as (delete from budget_turns where area_id = ${tx.area} and run_id = ${runId} and call_key = ${callKey})
-    select 1 from budget_rests where area_id = ${tx.area} limit 1`).length > 0
+    with gone as (delete from budget_turns where area_id = ${tx.area} and run_id = ${runId} and call_key = ${callKey} returning 1)
+    select 1 from gone union all (select 1 from budget_rests where area_id = ${tx.area} limit 1)`).length > 0
 }
 
 /** A step that waits before a call of a model. */
@@ -495,10 +501,10 @@ export async function budgetRestOf(tx: AreaTx, runId: string): Promise<{ said: J
 /** After it was woken, a step asks again within this time. One that does not has no program that works on it, and somebody else gets the turn. */
 const WAKES_WITHIN_MS = 30_000
 
-/** Those that wait, the one first that has waited the longest. One of a run that is over is not among them. `isWoken`: it is about to ask again. */
-export async function listBudgetRests(tx: AreaTx, now: Date): Promise<Array<Omit<BudgetRest, 'said' | 'firstRun'> & { isWoken: boolean }>> {
-  return all(await sqlOf(tx)<Omit<BudgetRest, 'said' | 'firstRun'> & { isWoken: boolean }>`
-    select w.run_id as "runId", w.step, w.budget, w.subject, w.since, w.until, coalesce(w.woken_at > ${new Date(now.getTime() - WAKES_WITHIN_MS)}, false) as "isWoken" from budget_rests w join runs r on r.area_id = w.area_id and r.id = w.run_id
+/** Those that wait, the one first that has waited the longest. One of a run that is over is not among them. `isWoken`: it is about to ask again. `wasWoken`: now or before. */
+export async function listBudgetRests(tx: AreaTx, now: Date): Promise<Array<Omit<BudgetRest, 'said' | 'firstRun'> & { isWoken: boolean; wasWoken: boolean }>> {
+  return all(await sqlOf(tx)<Omit<BudgetRest, 'said' | 'firstRun'> & { isWoken: boolean; wasWoken: boolean }>`
+    select w.run_id as "runId", w.step, w.budget, w.subject, w.since, w.until, coalesce(w.woken_at > ${new Date(now.getTime() - WAKES_WITHIN_MS)}, false) as "isWoken", w.woken_at is not null as "wasWoken" from budget_rests w join runs r on r.area_id = w.area_id and r.id = w.run_id
     where w.area_id = ${tx.area} and w.until > ${now} and r.ended_at is null order by w.since, w.run_id, w.step`)
 }
 
@@ -543,7 +549,7 @@ export async function addBudgetExtra(tx: AreaTx, extra: BudgetExtra): Promise<vo
 /** Those that hold in these windows now. */
 export async function listBudgetExtras(tx: AreaTx, windows: readonly string[], now: Date): Promise<Array<BudgetExtra & { byName: string | null }>> {
   return all(await sqlOf(tx)<BudgetExtra & { byName: string | null }>`
-    select e.id, e.budget, e.subject, e."window", e.what, trim_scale(e.amount)::text as amount, e.reason, e.given_by as by, p.name as "byName", e.given_at as at, e.ends_at as "endsAt"
+    select e.id, e.budget, e.subject, e."window", e.what, trim_scale(e.amount)::text as amount, e.reason, e.given_by as by, shown_name(p) as "byName", e.given_at as at, e.ends_at as "endsAt"
     from budget_extras e left join people p on p.id = e.given_by
     where e.area_id = ${tx.area} and e."window" = any(array(select jsonb_array_elements_text(${JSON.stringify(windows)}::text::jsonb))) and (e.ends_at is null or e.ends_at > ${now}) order by e.given_at, e.id`)
 }

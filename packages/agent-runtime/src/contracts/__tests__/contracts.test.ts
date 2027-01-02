@@ -93,6 +93,7 @@ describe('the events of a run', () => {
       case 'outside.ended':
       case 'content.checked':
       case 'database.asked':
+      case 'database.put_together':
       case 'other_agent.told':
       case 'other_agent.answered':
       case 'conversation.heard':
@@ -169,7 +170,7 @@ describe('the events of a run', () => {
   })
 
   test('each has a version', () => {
-    expect(Object.keys(RUN_EVENTS)).toHaveLength(92)
+    expect(Object.keys(RUN_EVENTS)).toHaveLength(93)
     for (const versions of Object.values(RUN_EVENTS)) expect(versions.at(-1)).toBe(versions.length as 1)
   })
 })
@@ -236,8 +237,8 @@ test('the pauses for a system that takes no more calls grow up to a minute, are 
 })
 
 test('work that goes on over there is asked for as often as a busy system, after an hour a few times an hour, and for a week', () => {
-  expect(Object.fromEntries(['too_many_calls', 'day_used_up', 'still_at_work', 'server_error'].map((code) => [code, [isBusy(code), longestBusyMs(code) / 3_600_000]]))).toEqual({
-    too_many_calls: [true, 1], day_used_up: [true, 26], still_at_work: [true, 168], server_error: [false, 1],
+  expect(Object.fromEntries(['too_many_calls', 'day_used_up', 'still_at_work', 'in_use', 'server_error'].map((code) => [code, [isBusy(code), longestBusyMs(code) / 3_600_000]]))).toEqual({
+    too_many_calls: [true, 1], day_used_up: [true, 26], still_at_work: [true, 168], in_use: [true, 24], server_error: [false, 1],
   })
   for (const times of [1, 4, 60]) expect(busyPauseMs(times, 'run-1/wait', 'still_at_work')).toBe(busyPauseMs(times, 'run-1/wait'))
   const later = Array.from({ length: 1_000 }, (_, run) => busyPauseMs(61, `run-${run}/wait`, 'still_at_work'))
@@ -250,4 +251,6 @@ test('work that goes on over there is asked for as often as a busy system, after
   }
   expect(asked(600_000)).toBeWithin(10, 25)
   expect(asked(LONGEST_AT_WORK_MS)).toBeWithin(2_000, 3_500)
+  // what somebody has open is asked for in the same steps
+  for (const times of [1, 4, 60, 61, 300]) expect(busyPauseMs(times, 'run-1/wait', 'in_use')).toBe(busyPauseMs(times, 'run-1/wait', 'still_at_work'))
 })

@@ -5,6 +5,7 @@
 import type { CodeCoverageError, CodeOwner, CodeOwnerRepository, CodeOwners, RecoveryArea, SpecCodeOwners } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { compareNames } from '../by-name'
 
 /** The same owner written in another case. */
 export const ownerKey = (name: string): string => name.toLowerCase()
@@ -24,7 +25,7 @@ export function ownersOfArea({ paths }: Pick<RecoveryArea, 'paths'>): OwnedFiles
       else by.set(ownerKey(name), { name, files })
     }
   }
-  return [...by.values()].sort((a, b) => b.files - a.files || (a.name < b.name ? -1 : 1))
+  return [...by.values()].sort((a, b) => b.files - a.files || compareNames(a.name, b.name))
 }
 
 /** What an owner has in a run. */
@@ -78,17 +79,14 @@ export function saidOfChoice(owner: Pick<CodeOwner, 'name' | 'match' | 'people'>
 
 export const peopleByOwner = (view: CodeOwners | null): ReadonlyMap<string, CodeOwner['people']> => new Map((view?.owners ?? []).map((o) => [ownerKey(o.name), o.people]))
 
-/** For a request for review: which owners each person is, by their id, and the first owners that nobody here is known for. */
+/** For a request for review: which owners each person is, by their id, and the owners that nobody here is known for. */
 export function reviewOwners(owners: SpecCodeOwners['owners']): { owns: Map<string, string[]>; withoutPeople: string[] } {
   const owns = new Map<string, string[]>()
   for (const { name, people } of owners) {
-    for (const { id } of people) {
-      const known = owns.get(id) ?? []
-      // the owners come with the most links of the spec first
-      if (known.length < 3) owns.set(id, [...known, name])
-    }
+    // the owners come with the most links of the spec first
+    for (const { id } of people) owns.set(id, [...(owns.get(id) ?? []), name])
   }
-  return { owns, withoutPeople: owners.filter((o) => o.people.length === 0).slice(0, 5).map((o) => o.name) }
+  return { owns, withoutPeople: owners.filter((o) => o.people.length === 0).map((o) => o.name) }
 }
 
 /** Why the file could not be read now: a string's key. The files of a Git server with no interface of its own are never read. */

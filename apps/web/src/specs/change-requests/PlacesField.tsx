@@ -115,7 +115,7 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
         <h3 ref={heading} tabIndex={-1} id={`${id}-title`} className="text-label font-semibold outline-none" data-change-field="places">{t('specs.changes.form.places')}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.changes.places.hint')}</p>
       </div>
-      {fault && <p role="alert" className="text-label-sm text-destructive" data-change-fault="places">{fault}</p>}
+      {fault && <p id={`${id}-fault`} role="alert" className="text-label-sm text-destructive" data-change-fault="places">{fault}</p>}
       <p role="status" className="sr-only">{said}</p>
       {places.length > 0 && (
         <ul className={SPECS_LIST}>
@@ -142,7 +142,7 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
                     {t('common.remove')}
                   </SecondaryButton>
                 </div>
-                <div className="flex min-w-0 flex-wrap items-end gap-2">
+                <div role="group" aria-label={name} className="flex min-w-0 flex-wrap items-end gap-2">
                   {p.change === 'added' ? (
                     <ChangeKindBadge change="added" />
                   ) : (
@@ -155,7 +155,7 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
                   )}
                   {p.change !== 'removed' && (
                     <Labelled id={`${id}-words-${i}`} label={t(p.change === 'added' ? 'specs.changes.places.new' : 'specs.changes.places.words')} className="flex-1 basis-60">
-                      <input id={`${id}-words-${i}`} type="text" dir="auto" value={p.words ?? ''} disabled={busy} aria-invalid={fault && p.change === 'added' && !p.words?.trim() ? true : undefined} onChange={(e) => change(i, { words: e.target.value })} className={FIELD} data-place-words="" />
+                      <input id={`${id}-words-${i}`} type="text" dir="auto" value={p.words ?? ''} disabled={busy} aria-invalid={fault && p.change === 'added' && !p.words?.trim() ? true : undefined} aria-describedby={fault && p.change === 'added' && !p.words?.trim() ? `${id}-fault` : undefined} onChange={(e) => change(i, { words: e.target.value })} className={FIELD} data-place-words="" />
                     </Labelled>
                   )}
                 </div>

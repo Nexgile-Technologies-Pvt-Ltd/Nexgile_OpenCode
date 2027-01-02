@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import * as fs from 'fs/promises';
+import * as fs from '../../utils/guarded-fs-promises.ts';
 import * as path from 'path';
 import { resolveConfigDir } from '../../config/paths.ts';
 import { SKILL_PROPOSAL_LIMITS } from './types.ts';

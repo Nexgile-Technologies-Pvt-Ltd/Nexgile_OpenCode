@@ -212,9 +212,9 @@ describe('the order', () => {
       return got
     }
     expect(await read((cursor) => t.tree(shop, `?in=${box}&limit=1${cursor && `&cursor=${cursor}`}`))).toEqual(inOrder)
-    // the list of the project's files is by name as well
+    // the list of the project's files is in the same order
     const listed = await read((cursor) => t.of(shop, `/knowledge?folderId=${box}&limit=1${cursor && `&cursor=${cursor}`}`))
-    expect(listed.toSorted()).toEqual(names.toSorted())
+    expect(listed).toEqual(inOrder)
   })
 })
 

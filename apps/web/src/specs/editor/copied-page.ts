@@ -5,7 +5,8 @@
  *
  * - **A task** is a line with its box and its number, as it is drawn; what stands under it is indented.
  * - **A list** starts with the number that the first copied item has here: "criterion 3" is not the first one in a mail.
- * - **A table** has its lines and its alignment, marked text its colour, a line break is one.
+ * - **A table** has its lines and its alignment, and says to a spreadsheet which cell is a number and which a text (`sheet-cell.ts`); marked
+ *   text has its colour, a line break is one.
  * - **A link** to a document or to code leads there; one that leads nowhere is its words. A picture of the document, which other programs
  *   cannot fetch without signing in, is a link to it.
  * - **The plain text** has the numbers, bullets and boxes, one line for each item, a tab between the cells of a row, and `~~` around struck
@@ -13,6 +14,8 @@
  *
  * The editor itself reads its own page, which `copy-out.ts` puts beside it, so a copy inside the documents loses nothing.
  */
+
+import { SAME_CELL, sheetCell, sheetPage } from './sheet-cell'
 
 export interface CopiedFrom {
   /** The number of the item in which the copied part starts, for each list around it, from the outermost. */
@@ -23,6 +26,8 @@ export interface CopiedFrom {
   picture(words: string): string
   /** The word for a task that is optional. */
   optional: string
+  /** What stands between the thousands in the reader's language: `,` in English, `.` in German. */
+  groups: string
 }
 
 export interface CopiedPage {
@@ -95,7 +100,9 @@ export function copiedPage(raw: string, from: CopiedFrom): CopiedPage {
     table.setAttribute('style', 'border-collapse:collapse')
     for (const cell of table.querySelectorAll('th, td')) {
       const align = cell.getAttribute('data-align')
-      cell.setAttribute('style', `border:${LINE};padding:4px 8px;vertical-align:top;text-align:${align ?? 'left'}${cell.tagName === 'TH' ? ';font-weight:bold' : ''}`)
+      const sheet = sheetCell(wordsOf(cell), from.groups)
+      for (const [name, value] of Object.entries(sheet.attributes)) cell.setAttribute(name, value)
+      cell.setAttribute('style', `border:${LINE};padding:4px 8px;vertical-align:top;text-align:${align ?? 'left'}${cell.tagName === 'TH' ? ';font-weight:bold' : ''}${sheet.style}`)
       if (align) cell.setAttribute('align', align)
     }
   }
@@ -128,12 +135,14 @@ export function copiedPage(raw: string, from: CopiedFrom): CopiedPage {
   for (let node = lines.nextNode(); node; node = lines.nextNode()) if (node.nodeValue?.includes('\n') && !node.parentElement?.closest('pre')) broken.push(node as Text)
   for (const text of broken) text.replaceWith(...(text.nodeValue ?? '').split('\n').flatMap((line, i) => (i === 0 ? [line] : [page.createElement('br'), line])))
 
+  for (const end of body.querySelectorAll(':is(td, th) br')) end.setAttribute('style', SAME_CELL)
+
   const text = textOf(body)
   const languages = Array.from(body.querySelectorAll('pre[data-info] > code')).map((code) => [code, /^[\w+#.-]+/.exec(code.parentElement!.getAttribute('data-info')!)?.[0]] as const)
   for (const element of body.querySelectorAll('*')) for (const name of element.getAttributeNames()) if (name.startsWith('data-') || name === 'class') element.removeAttribute(name)
   // as every page writes the language of a block of code
   for (const [code, language] of languages) if (language) code.setAttribute('class', `language-${language}`)
-  return { html: body.innerHTML, text }
+  return { html: body.querySelector('table') ? sheetPage(body.innerHTML) : body.innerHTML, text }
 }
 
 const BLOCK = /^(?:P|H[1-6]|DIV|BLOCKQUOTE|PRE|UL|OL|TABLE|HR)$/

@@ -24,6 +24,7 @@ web app draws all of it on a separate site, the frames origin (`NEXGILE_WEB_PUBL
 | Running its scripts where it should not | A script-free document gets `script-src 'none'` first, written by the frame host before the page | `frame-host.test.ts`, the Markdown block and preview in `frames.e2e.ts` |
 | Being embedded by another site | `frame-ancestors <app origins>` | `frames.e2e.ts` (refused from another origin), `headers.test.ts` |
 | Loading anything from the network | The frame policy: scripts, styles and fonts only from `<frames origin>/kit/`, images and media only `data:`/`blob:`, `frame-src`, `form-action` and `base-uri` `'none'` | `headers.test.ts`, the kit chart in `frames.e2e.ts` |
+| A call between browsers (WebRTC), whose first packet can carry a text to any server, a name looked up in advance, and whatever else no content policy knows | Chrome and Edge: `Connection-Allowlist: (response-origin)` on `frame.html`, which every frame inside it has too. Every browser, and the desktop app: the page finds no `RTCPeerConnection`. In Firefox and Safari, which have no rule for it yet, that makes it hard and not impossible | `security-headers.e2e.ts`, `frame-host.test.ts`, `IsolatedFrame.test.tsx` |
 | Hardware and sensitive features | `Permissions-Policy`: camera, microphone, geolocation, payment, usb and clipboard-read off | `headers.test.ts` |
 | Learning where it is shown | `Referrer-Policy: no-referrer` on `frame.html` and on the frame element | `headers.test.ts`, `IsolatedFrame.test.tsx` |
 
@@ -175,6 +176,22 @@ kept in the tab's `sessionStorage` under `nexgile.studio.unsent.<user id>.`
 What stood unsent in the fields of a project's page, in the agent's box and in comments when a session ended by itself is kept the same way,
 under `nexgile.web.typed.<user id>` and `nexgile.specs.agentChat.kept` ([what a person sees](sign-in.md#expiry)). Studio
 also keeps there, under `nexgile.studio.places`, how far down its long lists were: numbers, ids and addresses, and no text of anybody.
+What somebody wrote about a change that they did not make yet (`nexgile.specs.newChange.`) goes with a sign-out too. The chats of Cowork
+that are not in a workspace are in this browser only, as the page says; a sign-out leaves them for the same account.
+
+**Who leaves one organisation and stays signed in for the others** keeps nothing of it. The browser remembers which organisations it has
+known a person in (`nexgile.web.places.<user id>`, ids only). With the first answer of `GET /api/v1/me` that lacks one, as a member and as a
+guest, `security/left-organisation.ts` takes away the offline copies of its documents, its chats of Cowork, Studio's drafts, files on
+their way, and every key that names it. What is kept of the other organisations stays, with what is not sent yet. An organisation that is
+suspended counts as one that they still have. `__tests__/stored-names.test.ts` lists every name that the web app keeps something under:
+a new one that holds words, titles or contents has the organisation's id in its name or in its value.
+
+Signing out deletes the words of a change that somebody began (`nexgile.specs.newChange.`), an answer about a rule that waited for a
+connection (`nexgile.specs.ruleGrade.`), and what was written in a workspace and not sent: the draft of a project, remarks on a document
+or a plan. The last kind carries no person in its name, so it goes as well when a session ends by itself. Chats without a workspace are
+in the browser's database `nexgile-cowork` and nowhere else; they stay under the person's id, and **Sign out and delete my chats here**
+deletes them. Whatever else stays is a choice of how something looks, or an id with a time.
+`apps/web/src/security/__tests__/kept-in-the-browser.test.ts` lists each file that keeps something and says what; a new one makes it fail.
 
 ### Reading a violation report
 

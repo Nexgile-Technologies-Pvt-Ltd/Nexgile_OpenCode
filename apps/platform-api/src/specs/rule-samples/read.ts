@@ -12,6 +12,7 @@ import { newWordsOf } from '../rule-verdicts/marks.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { countGrades, countReworded, gradersOf, gradesOfRules, layersOfSample, placesOf, sampleRules, type LayerRow, type SampleRow } from './store.ts'
 import { countingGrade, gradesOf, nobodyKnows, openTo, shownFigure, type GradeNow, type Grader, type Place } from './turn.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export interface SampleViewer {
   userId: string
@@ -112,7 +113,7 @@ export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, 
     layers: layersJson(layers, { sample, places }),
     twice: { graded: both.length, agree: both.filter((g) => !isMixed(g)).length },
     people: listed.map((id) => ({ id, name: names(id)?.name?.slice(0, 200) ?? null, graded: byPerson.get(id) ?? 0, mayGrade: graders.some((g) => g.userId === id) && mayAnswer(inProject.get(id)) })),
-    experts: [...outside.values()].map((g) => ({ name: g[0]!.expert!, graded: g.length })).toSorted((a, b) => b.graded - a.graded || (a.name < b.name ? -1 : 1)),
+    experts: [...outside.values()].map((g) => ({ name: g[0]!.expert!, graded: g.length })).toSorted((a, b) => b.graded - a.graded || compareNames(a.name, b.name)),
     mine: { isAsked, graded: byPerson.get(viewer.userId) ?? 0, left: isAsked && sample.endedBecause === null ? openTo(places, sample.size, viewer.userId, graders, at).length : 0 },
   }
 }

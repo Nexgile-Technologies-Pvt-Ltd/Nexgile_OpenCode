@@ -1,3 +1,4 @@
+import { latinOf } from '@nexgile/ui/letter-key'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
@@ -8,6 +9,7 @@ import { AnnotatableMarkdownDocument } from '../../../../../../packages/ui/src/c
 import { PlanDocumentReview } from '../../../../../../packages/ui/src/components/chat/PlanExitChoices'
 import { focusedSessionIdAtom } from '@/atoms/panel-stack'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { placed } from '@/lib/local-storage'
 import { reviewCommentStore } from '@/lib/markdown-review'
 import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
@@ -66,7 +68,7 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
   const textRef = React.useRef(text)
   textRef.current = text
   React.useEffect(() => { setText(content); textRef.current = content }, [content])
-  const storageKey = 'nexgile:document-review:' + filePath
+  const storageKey = `nexgile:document-review:${placed(filePath)}`
   const [annotations, setAnnotationState] = React.useState<AnnotationV1[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
@@ -211,8 +213,8 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
     {fileError && <p role="alert" className="shrink-0 px-4 py-2 text-label-sm text-destructive">{fileError}</p>}
     {fileNotice && <p role="status" className="shrink-0 px-4 py-2 text-label-sm">{fileNotice}</p>}
     {sourceEdit && <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
-      <textarea aria-label={t('markdownReview.markdownSource')} autoFocus spellCheck={false} value={sourceEdit.draft} disabled={saving} className="min-h-40 flex-1 resize-none rounded border border-subtle bg-background p-3 font-mono text-sm" onChange={event => setSourceEdit(current => current && { ...current, draft: event.target.value })} onKeyDown={event => {
-        if ((event.ctrlKey || event.metaKey) && event.key === 's') { event.preventDefault(); void saveSource() }
+      <textarea aria-label={t('markdownReview.markdownSource')} autoFocus spellCheck={false} value={sourceEdit.draft} disabled={saving} className="min-h-40 flex-1 resize-none rounded border border-[color:var(--border-control)] bg-background p-3 font-mono text-sm" onChange={event => setSourceEdit(current => current && { ...current, draft: event.target.value })} onKeyDown={event => {
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && latinOf(event) === 's') { event.preventDefault(); void saveSource() }
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!saving) setSourceEdit(null) }
       }} />
       <div className="flex shrink-0 justify-end gap-2"><button type="button" disabled={saving} onClick={() => setSourceEdit(null)} className="rounded px-3 py-1.5">{t('markdownReview.cancelEdit')}</button><button type="button" disabled={saving} onClick={() => void saveSource()} className="rounded bg-accent-solid px-3 py-1.5 text-on-accent">{saving ? t('markdownReview.saving') : t('markdownReview.saveFile')}</button></div>

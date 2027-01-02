@@ -26,10 +26,10 @@ const GRANT = 'grant usage on schema dbo to public; grant select on all tables i
 
 export interface Erp { shop: Shop; connectionId: string; /** What the map calls it. */ source: string }
 /** Both switches are on already. The ERP is connected, and its tables may be seen, also those that are made later. */
-export async function connectErp(page: Page, org: TestOrg, { more = 0, name = 'ERP' }: { more?: number; name?: string } = {}): Promise<Erp> {
+export async function connectErp(page: Page, org: TestOrg, { more = 0, name = 'ERP', through = (shop) => Promise.resolve(shop) }: { more?: number; name?: string; /** Where Cowork reaches it, such as over a line that a test can cut. */ through?: (shop: Shop) => Promise<Shop> } = {}): Promise<Erp> {
   const shop = await openShop(`erp_${randomUUID().slice(0, 8)}`)
   await inShop(shop, erpTables(more))
-  const { id: connectionId } = await connect(page.request, org, bodyOf(shop, { name, about: 'Made up.' }))
+  const { id: connectionId } = await connect(page.request, org, bodyOf(await through(shop), { name, about: 'Made up.' }))
   await change(page.request, org, connectionId, { seen: { schemas: ['dbo'], tables: [] } })
   const source = name.toLowerCase().replaceAll(' ', '-')
   await expect.poll(async () => (await sourcesOf(page.request, org)).map(({ key }) => key), { timeout: 120_000, intervals: [1_000] }).toContain(source)
@@ -61,12 +61,14 @@ export const wide = (columns: number) => ({
   fields: { number: { type: 'integer', title: 'Number', column: 'ID', agents_may: ['show'] }, ...Object.fromEntries(Array.from({ length: columns }, (_, n) => [`f${n + 1}`, text(`Field ${n + 1}`, `F${n + 1}`)])) },
 })
 
-/** Written by whoever is signed in on the page, and approved by the admin: nobody approves what they wrote, but in a personal space there is nobody else (`by`). */
-export async function approved(page: Page, org: TestOrg, entries: ReadonlyArray<readonly [CompanyMapKind, { id: string }]>, by = 'admin@acme.test'): Promise<void> {
+/** Written by whoever is signed in on the page, and approved by the admin: nobody approves what they wrote, but in a personal space there is nobody else (`by`). `isChange`: they are in the map already. */
+export async function approved(page: Page, org: TestOrg, entries: ReadonlyArray<readonly [CompanyMapKind, { id: string; [field: string]: unknown }]>, by = 'admin@acme.test', isChange = false): Promise<void> {
   const { request } = await signedInRequestContext(by)
   try {
     for (const [kind, content] of entries) {
-      await platformClient(page.request).call('companyMap.create', { params: { orgId: org.id }, body: { kind, content } as never })
+      const known = isChange ? await readEntry(page, org, `${kind}/${content.id}`) : null
+      if (known) await platformClient(page.request).call('companyMap.change', { params: { orgId: org.id, kind, entryId: content.id }, body: { revision: known.revision, content } as never })
+      else await platformClient(page.request).call('companyMap.create', { params: { orgId: org.id }, body: { kind, content } as never })
       const { digest: seen, revision, problems } = await readEntry(page, org, `${kind}/${content.id}`)
       expect(problems, content.id).toEqual([])
       await platformClient(request).call('companyMap.decide', { params: { orgId: org.id, kind, entryId: content.id }, body: { decision: 'approve', seen, revision } })

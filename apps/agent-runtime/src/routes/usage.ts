@@ -134,7 +134,7 @@ export const usageRoutes = [
     }),
     errors: ['conflict'],
     answer: {
-      own: `The report. With \`format=csv\` a file with one line for each, without a line for the total, and these columns, for example by person: ${usageColumns('person').join(', ')}`,
+      own: `The report. With \`format=csv\` a file with one line for each, without a line for the total, and these columns, for example by person: ${usageColumns('person').join(', ')}`, type: 'text/csv',
       json: { 200: Report },
     },
     example: { answer: EXAMPLE },
@@ -147,7 +147,7 @@ export const usageRoutes = [
       if (NAMES_PEOPLE.includes(query.by) && !isAllowed) throw new HttpError('forbidden', 'What each person has used is shown to administrators and auditors of the area. Ask for it by package, agent, workflow, release, model, cost centre or day.', { reason: 'people' })
       const known = await store.inArea(area, (tx) => usageMonths(tx), 'usage.months')
       // the program begins to count in the first moments after the area got this part
-      if (!known) throw new HttpError('unavailable', 'This area has the reports of its use since a moment ago, and the Runtime is only beginning to count. Ask again in a minute.', { headers: { 'retry-after': '60' } })
+      if (!known) throw new HttpError('unavailable', 'This area has the reports of its use since a moment ago, and the Runtime is only beginning to count. Ask again in a minute.', { headers: { 'retry-after': '60' }, reason: 'still_counting' })
       const thisMonth = monthOf(dayOf(clock.now(), known.timeZone))
       const month = query.month ?? thisMonth
       if (month > thisMonth) throw new HttpError('bad_request', `The month ${month} has not begun.`, { fields: [{ field: 'month', message: 'has not begun' }] })

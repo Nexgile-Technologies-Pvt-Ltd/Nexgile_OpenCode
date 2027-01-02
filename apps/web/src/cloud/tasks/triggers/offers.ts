@@ -2,6 +2,7 @@
 import { TRIGGER_CATALOGUE, TRIGGER_GROUPS, type TaskTriggerOffer, type TriggerGroup, type TriggerSystem, type TriggerType } from '@nexgile/platform-client'
 import { SYSTEM_NAMES, TRIGGER_GROUP_NAMES, TRIGGER_NAMES } from '../../../shell/trigger-names'
 import type { Translate } from './trigger-words'
+import { folded } from '../../../shell/find-words'
 
 export interface Offer {
   type: TriggerType
@@ -21,6 +22,7 @@ const FIND: Readonly<Record<TriggerGroup, string>> = {
   time: 'cloud.taskStarts.triggers.find.time',
   outside: 'cloud.taskStarts.triggers.find.outside',
   messages: 'cloud.taskStarts.triggers.find.messages',
+  numbers: 'cloud.taskStarts.triggers.find.numbers',
   alarms: 'cloud.taskStarts.triggers.find.alarms',
   tickets: 'cloud.taskStarts.triggers.find.tickets',
   code: 'cloud.taskStarts.triggers.find.code',
@@ -47,15 +49,18 @@ const FIND_TYPE: Readonly<Partial<Record<TriggerType, string>>> = {
   issue_labeled: 'cloud.taskStarts.triggers.find.issues',
 }
 
+/** Something that was not there before: people look for "new comment", and not for "a comment is written". */
+const IS_NEW: ReadonlySet<TriggerType> = new Set(['document_created', 'work_item_created', 'knowledge_file_added', 'feedback_created', 'test_case_created', 'bug_reported', 'pr_opened', 'comment_written', 'release_published', 'issue_opened'])
+
 const isReady = ({ state }: Offer): boolean => state !== 'connect' && state !== 'ask' && state !== 'link'
 
 /** Every word that was typed must stand somewhere in the name, the group, its other words or a tool of a start. */
 export function offersFor(all: readonly Omit<Offer, 'system'>[], q: string, t: Translate): OfferGroup[] {
-  const wanted = q.toLowerCase().split(/[^\p{L}\p{N}-]+/u).filter(Boolean)
+  const wanted = folded(q).split(/[^\p{L}\p{N}-]+/u).filter(Boolean)
   const found = all.flatMap((offer): Offer[] => {
     const { group, systems } = TRIGGER_CATALOGUE[offer.type]
-    const named = systems.find((system) => wanted.some((word) => word.length > 2 && SYSTEM_NAMES[system].toLowerCase().includes(word))) ?? null
-    const text = [t(TRIGGER_NAMES[offer.type]), t(TRIGGER_GROUP_NAMES[group]), t(FIND[group]), ...(FIND_TYPE[offer.type] ? [t(FIND_TYPE[offer.type]!)] : []), ...systems.map((system) => SYSTEM_NAMES[system])].join(' ').toLowerCase()
+    const named = systems.find((system) => wanted.some((word) => word.length > 2 && folded(SYSTEM_NAMES[system]).includes(word))) ?? null
+    const text = folded([t(TRIGGER_NAMES[offer.type]), t(TRIGGER_GROUP_NAMES[group]), t(FIND[group]), ...(FIND_TYPE[offer.type] ? [t(FIND_TYPE[offer.type]!)] : []), ...(IS_NEW.has(offer.type) ? [t('cloud.taskStarts.triggers.find.isNew')] : []), ...systems.map((system) => SYSTEM_NAMES[system])].join(' '))
     return wanted.every((word) => text.includes(word)) ? [{ ...offer, system: named }] : []
   })
   const groups = TRIGGER_GROUPS.map((group) => {

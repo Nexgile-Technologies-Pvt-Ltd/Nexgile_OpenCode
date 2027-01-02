@@ -9,7 +9,7 @@ needs `cloud.start_outside` too.
 
 ## Set it up
 
-Your monitoring posts its alarms to a project in Specs first: [alarms from production](../specs/feedback.md#alarms-from-production). Then **Agents**, **Alerts and incidents**, **Set it up** (or
+Your monitoring posts its alarms to a project in Specs first: [alarms from production](../specs/feedback.md#alarms-from-production). Then **Cowork**, **Overviews**, **Alerts and incidents**, **Set it up** (or
 **Look into alerts** under **Settings**, **Automations**), for Owners, Admins and whoever has the right *Set up who looks into alarms* ([roles.md](roles.md)). One form asks:
 
 | It asks | What it means |
@@ -20,7 +20,7 @@ Your monitoring posts its alarms to a project in Specs first: [alarms from produ
 | Where logs and numbers are read | The [sources](sources.md) of that workspace, and at most five commands that only read, such as `kubectl logs`. A program that runs or sends whatever it is given (a shell, `psql`, `curl`) is refused: name a small program of your own instead, such as `./bin/logs show`. |
 | Which secrets its commands get | By name. It gets no other secret of the workspace. |
 | What it should know | Where the logs are, how a deployment is named, whom to tell. Part of its task. |
-| Where it reports | To the address of a webhook of Slack, Teams or another program, to a channel of a [connected chat program](chat-programs.md), or only on the page. **Send a test message** tries it. |
+| Where it reports | To the address of a webhook of Slack, Teams or another program, to a channel of a [connected chat program](chat-programs.md), or only on the page. Once the agent is set up, **Send a test message** stands beside it and tries this. |
 | May prepare a repair | Off until you allow it. |
 | How much | US dollars for each incident, and incidents within 24 hours. When the organisation allows less for one thread ([what agents may spend](organisation-ai.md#what-agents-may-spend)), that counts, and the form says so. |
 

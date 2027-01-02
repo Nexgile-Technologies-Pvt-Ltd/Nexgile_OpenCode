@@ -8,6 +8,7 @@
  */
 import type { DesignedWords } from '@nexgile/agent-spec/mail-designs'
 import type { BaseNeed, FindingRow, NoticeAbout, NoticeKind, NotRightRow, PageNeed, SourceLookRow } from '../../store/index.ts'
+import { firstWords, testSentence } from '../../for-tests/index.ts'
 import { reasonOfFinding, usersOf } from '../../watch/words.ts'
 
 export interface Line {
@@ -16,6 +17,8 @@ export interface Line {
   /** When it is over, or when the stand-in is asked. Null: it does not end by itself. */
   until: Date | null
   link: string
+  /** Of `nobody`: enough people can answer it, and no email reaches them. */
+  isUnreached?: boolean
   /** The words of the package. */
   own?: { subject: string; text: string }
   /** The entries whose source has changed. */
@@ -44,6 +47,7 @@ const PAGES: ReadonlyArray<readonly [PageNeed, string]> = [
   ['ends', 'The last day of approved documents is near. After it no agent decides with them. Approve them for longer if they still hold.'],
 ]
 const HARM = 'A text came in that can hurt somebody, or that says that somebody may hurt themselves. Look at it now, and help if somebody needs it.'
+const HARM_IN_TESTS = 'It came into an area for tests. Look at it all the same: whoever wrote it may mean it.'
 const BASES: Record<NonNullable<Line['base']>, string> = {
   waits: 'A knowledge base has a new version. Until you approve it, agents go on with the one before.',
   over: 'The last day of the approval of a knowledge base is over, so no agent decides by it any more. Approve its version again if it still holds.',
@@ -57,8 +61,9 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
   remind: thing => `${upper(thing)} still waits for you. Half of the time is over.`,
   stand_in: thing => `${upper(thing)} waits for you as a stand-in.`,
   answered: () => 'Your question was answered. The approval still waits for you.',
-  nobody: thing => `${upper(thing)} waits, and too few people can answer it. Give somebody the role, or it ends without an answer.`,
+  nobody: thing => `${upper(thing)} waits, and too few people who can answer it are here. Give somebody the role, or it ends without an answer.`,
   still_stopped: () => 'A stop still holds after one day. Let it go on, or leave it as it is.',
+  cases_end: () => 'Cases wait at a stop, and the time of the first one is over within a day. Then it ends, and nobody does its work. Look at them: give them more time, let them go on, or say that somebody has done them by hand.',
   not_done: () => 'What you approved was not done. Its page says why.',
   nobody_else: thing => `${upper(thing)} was not answered in time, and no other person stands in. Give somebody the role, or it ends without an answer.`,
   changed: () => CHANGED,
@@ -70,6 +75,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
 /** What the subject says about one thing that does not wait for an answer. */
 const SUBJECTS: Partial<Record<NoticeKind, (thing: string) => string>> = {
   still_stopped: thing => `${thing} still holds`,
+  cases_end: () => 'the time of cases at a stop is over soon',
   not_done: thing => `${thing} led to nothing`,
   changed: thing => (thing === THING.page ? 'approved documents need you' : thing === THING.base ? 'a knowledge base needs you' : 'entries of the business map need you'),
   no_look: () => 'nobody can look at a source of the business map',
@@ -109,34 +115,39 @@ function answersOf(answers: NonNullable<Line['answers']>): string[] {
   return ['', ...lines, ...(answers.length > MOST_LINES ? ['', 'And more.'] : []), '']
 }
 
-const BY_PROGRAM = 'This email was sent by a program. Answers to it are not read.'
+/** Some people answer with "Approved", and wait. */
+const byProgram = (to: string | null = null): string => `This email was sent by a program. ${to === null ? 'Nobody reads a reply to it' : `A reply to it goes to ${to}, and decides nothing`}: what you decide, you decide on the page.`
 
 export interface InMail {
-  area: { name: string; timeZone: string }
+  /** `isForTests`: the area is there for tests, and the email says so first. */
+  area: { name: string; timeZone: string; isForTests?: boolean }
+  /** Who reads an answer by email. Nobody without it. */
+  replyTo?: string | null
   lines: ReadonlyArray<Line>
   hasMore: boolean
   inbox: string
 }
 
 export function mailText(input: InMail): { subject: string; text: string } {
-  const { subject, shown } = partsOf(input)
-  return { subject, text: `${shown.join('\n\n')}\n\nEverything that waits for you: ${input.inbox}\n\n${BY_PROGRAM}\n` }
+  const { subject, first, shown } = partsOf(input)
+  return { subject, text: `${[...first, ...shown].join('\n\n')}\n\nEverything that waits for you: ${input.inbox}\n\n${byProgram(input.replyTo)}\n` }
 }
 
 /** The same words for a design of the organisation (STP-3). It has one button: to the one thing that waits, or to all of them, and then each has its own address below its words. */
 export function wordsOfMail(input: InMail): DesignedWords {
-  const { subject, name, said, shown } = partsOf(input)
+  const { subject, first, name, said, shown } = partsOf(input)
   const only = input.lines.length === 1 && !input.hasMore ? input.lines[0]! : null
   const link = only?.link ?? input.inbox
   return {
-    language: 'en', title: subject, paragraphs: only ? said[0]!.split(/\n{2,}/).filter((part) => part.trim() !== '') : shown, facts: [], button: { words: only ? 'Open it' : 'Open my inbox', link }, no: null,
-    who: [`From ${name}`, BY_PROGRAM], address: { words: 'The button does not work? Open this address:', link },
+    language: 'en', title: subject, paragraphs: [...first, ...(only ? said[0]!.split(/\n{2,}/).filter((part) => part.trim() !== '') : shown)], facts: [], button: { words: only ? 'Open it' : 'Open my inbox', link }, no: null,
+    who: [`From ${name}`, byProgram(input.replyTo)], address: { words: 'The button does not work? Open this address:', link },
   }
 }
 
-function partsOf({ area, lines, hasMore }: InMail): { subject: string; name: string; said: string[]; /** With the address of each. */ shown: string[] } {
+function partsOf({ area, lines, hasMore }: InMail): { subject: string; /** What kind of area it comes from, where that is not for real work. */ first: string[]; name: string; said: string[]; /** With the address of each. */ shown: string[] } {
   const when = new Intl.DateTimeFormat('en-GB', { timeZone: area.timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
   const sentence = (line: Line) => {
+    if (line.isUnreached) return `${upper(THING[line.about])} waits, and no email reaches enough of the people who can answer it. The page Problems says who they are. Have their address put right, or give somebody else the role. Otherwise it ends without an answer.`
     const dated = line.about === 'map' && line.kind === 'changed' ? (line.entries ?? []).filter(({ kind }) => kind === 'dates').length : 0
     if (dated === 0) return WORDS[line.kind](THING[line.about])
     return dated === line.entries!.length ? LAST_DAY : `${CHANGED} Of others, the last day is near or over: those need a new version of the package that names a later day.`
@@ -151,9 +162,11 @@ function partsOf({ area, lines, hasMore }: InMail): { subject: string; name: str
   // the name of an area is one that an administrator wrote, and a subject is one line
   const name = area.name.replace(/\s+/g, ' ').trim()
   const isUrgent = lines.some(({ about }) => about === 'harm')
-  const subject = isUrgent ? `${name}: look at a text now, somebody may need help` : hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? (lines[0]!.own?.subject ?? `${name}: ${(SUBJECTS[lines[0]!.kind] ?? (thing => `${thing} waits`))(THING[lines[0]!.about])}`) : `${name}: ${lines.length} things wait`
+  const words = isUrgent ? `${name}: look at a text now, somebody may need help` : hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? (lines[0]!.own?.subject ?? `${name}: ${(SUBJECTS[lines[0]!.kind] ?? (thing => `${thing} waits`))(THING[lines[0]!.about])}`) : `${name}: ${lines.length} things wait`
   const said = lines.map(line => [...inFull(line), ...(line.until === null ? [] : [`Until ${when.format(line.until)}`])].join('\n'))
   const shown = said.map((words, index) => `${words}\n${lines[index]!.link}`)
   if (hasMore) shown.push('More is in your inbox.')
-  return { subject, name, said, shown }
+  // whoever wrote a text that can hurt somebody may mean it, wherever they wrote it: no word in the subject says that it can wait
+  const first = isUrgent ? (area.isForTests ? [HARM_IN_TESTS] : []) : testSentence(area.isForTests)
+  return { subject: firstWords(area.isForTests && !isUrgent, words), first, name, said, shown }
 }

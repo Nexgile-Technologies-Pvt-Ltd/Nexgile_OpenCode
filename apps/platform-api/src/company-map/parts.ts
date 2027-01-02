@@ -1,15 +1,21 @@
-/** A thing in several sources, cut down to the parts that somebody may see (CMP-1). Only a thing has such parts: every other entry is seen whole, or not at all. */
+/**
+ * A thing in several sources, cut down to the parts that somebody may see (CMP-1). Only a thing has such parts: every other entry is seen whole, or not at all. What an entry of any kind says out of
+ * a document that they may not open goes here too (DRF-3): that is no part which is left out (`more`), because the entry says so itself.
+ */
 import type { OrgTx } from '@nexgile/db'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKind } from '@nexgile/platform-client'
 import { isOpen, type MapTable, type OpenSources } from './access.ts'
 import { isGroup, keysIn, keysOfPart, nameOf, namesIn, partsIn, type Node, type Part } from './needs.ts'
+import { withoutPapers } from './papers/hide.ts'
 import { nodesOfObjects } from './store.ts'
 
 export interface Cut {
   content: EntryContent
   /** Something is left out. */
   more: boolean
+  /** Fields of a thing for which a part counts that is left out. Its name is not said, only that the value here is the one of another part. */
+  elsewhere?: string[]
 }
 
 /**
@@ -41,18 +47,28 @@ export function cutThing(content: EntryContent, open: OpenSources, objects: Read
   const names = new Set([...closed.flatMap(named), ...closedSources.flatMap((one) => keysIn({ source: one }))].filter((name) => !stays.has(name)))
   const { id, title, description, in: all, leads, source, ...rest } = content
   const shown = new Set(parts.filter(isSeen).map(({ name }) => name))
+  const elsewhere = isGroup(leads) ? Object.keys(leads).filter((field) => closed.some(({ name }) => name === leads[field])) : []
   return {
     content: {
       id, title, ...(description !== undefined && { description }), in: Object.fromEntries(Object.entries(all as Record<string, unknown>).filter(([name]) => shown.has(name))), ...withoutIn(rest, names), ...(isGroup(leads) && { leads: withoutIn(leads, names) }),
       ...(source !== undefined && { source: Array.isArray(source) ? source.filter((one) => !closedSources.includes(one)) : source }),
     },
-    more: true,
+    more: true, ...(elsewhere.length > 0 && { elsewhere }),
   }
 }
 
-/** Each of these contents of `table` as somebody sees it who may ask the sources `open`. The rows themselves were chosen by what they need. */
-export async function withoutClosedParts(tx: OrgTx, open: OpenSources, table: MapTable, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>): Promise<Cut[]> {
-  if (open.all || !entries.some(({ kind }) => kind === 'thing')) return entries.map(({ content }) => ({ content, more: false }))
-  const objects = await nodesOfObjects(tx, table, entries.flatMap(({ kind, content }) => (kind === 'thing' ? namesIn(kind, content).map(nameOf) : [])))
-  return entries.map(({ kind, content }) => (kind === 'thing' ? cutThing(content, open, objects) : { content, more: false }))
+/**
+ * Each of these contents of `table` as somebody sees it who may ask the sources `open`. The rows themselves were chosen by what they need. `inUse`: the approved text beside which the content waits.
+ * When that has a part which is not for them there is more, also when nothing of the change is hidden: whoever approves it takes that part out, and cannot see it.
+ */
+export async function withoutClosedParts(tx: OrgTx, open: OpenSources, table: MapTable, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent; inUse?: { content: EntryContent } | undefined }>): Promise<Cut[]> {
+  const shown = entries.map(({ kind, content }) => ({ kind, content: withoutPapers(content, open.closed) }))
+  if (open.all || !entries.some(({ kind }) => kind === 'thing')) return shown.map(({ content }) => ({ content, more: false }))
+  const objects = await nodesOfObjects(tx, table, entries.flatMap(({ kind, content, inUse }) => (kind === 'thing' ? [content, ...(inUse ? [inUse.content] : [])].flatMap((one) => namesIn(kind, one)).map(nameOf) : [])))
+  return shown.map(({ kind, content }, index) => {
+    if (kind !== 'thing') return { content, more: false }
+    const { inUse } = entries[index]!
+    const cut = cutThing(content, open, objects)
+    return inUse && !cut.more ? { ...cut, more: cutThing(inUse.content, open, objects).more } : cut
+  })
 }

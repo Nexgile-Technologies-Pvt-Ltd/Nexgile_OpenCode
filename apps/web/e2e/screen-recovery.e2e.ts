@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
+import { OFFLINE_ERRORS } from './support/guards.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { button, click, inTerminal, openScreen, panel, picture, placeOf, readyWorkspace, sent, shot, tillLog, turnOff, turnOn, WIDE } from './support/screen.ts'
 import { CONNECTION_LOST, en } from './support/session-checks.ts'
@@ -43,7 +44,7 @@ const lastLine = async (page: Page, folder: string) => (await tillLog(page, fold
 test('a connection that is away for a minute, a screen that breaks, a runner that is killed and a workspace that slept: the panel says it, and the till opens again', async ({ page, org, fakeGithub, fakeModel, signInAs, consoleGuard }) => {
   test.setTimeout(600_000)
   consoleGuard.allow(CONNECTION_LOST)
-  consoleGuard.allow(/ERR_INTERNET_DISCONNECTED/)
+  consoleGuard.allow(OFFLINE_ERRORS)
   const { target, folder, log } = await readyWorkspace(page, org, { fakeGithub, model: fakeModel })
   await openScreen(page)
   await openTill(page, folder)
@@ -51,6 +52,7 @@ test('a connection that is away for a minute, a screen that breaks, a runner tha
   // Away for a minute while a person drives: nothing is sent, and what they typed meanwhile never arrives
   const where = { text: await placeOf(page, folder, 'text'), button: await placeOf(page, folder, 'button') }
   await button(page, 'cloud.screen.takeOver').click()
+  await expect(picture(page)).toHaveAttribute('data-interactive', '')
   await click(page, where.text)
   await page.keyboard.type('Tea')
   await click(page, where.button)

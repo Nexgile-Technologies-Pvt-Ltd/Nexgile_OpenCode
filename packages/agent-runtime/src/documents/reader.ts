@@ -4,7 +4,7 @@
  */
 import { fileURLToPath } from 'node:url'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
-import { allOf, behind, type GivenBytes, type OwnProcess, ownProcess, type OwnProcessAnswer, type WorksOnBytes } from '../own-process/index.ts'
+import { allOf, behind, type GivenBytes, isFromAway, type OwnProcess, ownProcess, type OwnProcessAnswer, type WorksOnBytes } from '../own-process/index.ts'
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import { type Cutting, noteOfScans, type ReadFile, unreadable, WHY_UNREADABLE } from '@nexgile/agent-spec/documents'
 import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
@@ -25,6 +25,8 @@ const LARGE = { from: 25 * 1024 * 1024, atOnce: 2 }
 /** A PDF stops by itself before that and gives what it has. */
 const MOST_MS = 15_000
 const MOST_MEMORY = 768 * 1024 * 1024
+/** Whoever looks at one page of a larger PDF that stays in another system does not wait until all its pages came over the line. */
+const MOST_TO_FETCH = 20 * 1024 * 1024
 const CHILD = fileURLToPath(new URL('./child.ts', import.meta.url))
 /** Of the readers for every kind (FIL-3): a workbook with a hundred thousand cells, or an old file for which another program is started. */
 const WHOLE = { mostMs: 60_000, mostMemory: 1024 * 1024 * 1024 }
@@ -46,12 +48,12 @@ export interface DocumentReader {
   read(form: Form, bytes: GivenBytes, signal?: AbortSignal, cutting?: Cutting): Promise<ReadFile>
   /**
    * The text of any kind of file (`readerTypeOf`), with what is in it and what was not read. Pages that are pictures are in `scans` only, and those
-   * of an archive or an email in `papers`.
+   * of an archive, or of an email or a PDF with files, in `papers`.
    */
   readWhole(type: WholeType, bytes: GivenBytes, signal?: AbortSignal, cutting?: Cutting): Promise<WholeFile>
   /** What stands around the text of the file: the head and the foot of a page, its properties, the head of an email. Null: nobody can read it. */
   edges(type: string, bytes: GivenBytes, signal?: AbortSignal): Promise<string[] | null>
-  /** The files in an archive or on an email of which somebody can see the pages. None: nothing of it may be opened. */
+  /** The files in an archive, or on an email or a PDF, of which somebody can see the pages, and the PDF itself before them. None: nothing of it may be opened. */
   papers(type: string, bytes: GivenBytes, signal?: AbortSignal): Promise<Paper[]>
   /** The rows of a table as data, or which cell is not what its column says. `type` is one with tables (`isTable`). */
   rows(type: string, bytes: GivenBytes, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead>
@@ -86,15 +88,16 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
     async readWhole(type, bytes, signal, cutting) {
       if (type === TYPES.zip) return readInside(ofAll, type, bytes, null, signal, cutting)
       const read = wholeOf(await ofAll.run(bytes, { args: ['whole', type, ...lengthsOf(cutting)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) }))
-      return isMessageType(type) && (read.about.holds.files ?? 0) > 0 ? readInside(ofAll, type, bytes, read, signal, cutting) : read
+      return (isMessageType(type) || type === TYPES.pdf) && (read.about.holds.files ?? 0) > 0 ? readInside(ofAll, type, bytes, read, signal, cutting) : read
     },
     async edges(type, bytes, signal) {
       const answer = await readers.run(bytes, { args: ['edges', type], ...(signal && { signal }) })
       return answer.ok ? (JSON.parse(answer.said) as string[]) : null
     },
     async papers(type, bytes, signal) {
-      const inside = await filesInside(ofAll, type, bytes, signal)
-      return inside === null || 'refused' in inside ? [] : papersIn(type, inside.files)
+      const mostMs = isFromAway(bytes) && bytes.size > MOST_TO_FETCH ? 0 : undefined
+      const inside = await filesInside(ofAll, type, bytes, signal, mostMs)
+      return inside === null || 'refused' in inside ? [] : papersIn(type, inside.files, undefined, { pages: inside.pages ?? 0, scans: [] })
     },
     async rows(type, bytes, { only, ...order }, signal) {
       const head = only && new TextEncoder().encode(JSON.stringify(only))

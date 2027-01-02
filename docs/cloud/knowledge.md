@@ -13,7 +13,7 @@ For administrators. Five things let people and agents find an answer where it st
 
 ## The wiki of a repository
 
-**Where:** **Cowork**, **Wikis**. **What it needs:** an AI connection that every workspace of the organisation may use.
+**Where:** **Cowork**, **Overviews**, **Wikis**. **What it needs:** an AI connection that every workspace of the organisation may use.
 
 - An agent reads the code and writes the pages. Behind each sentence stand the lines it rests on; a sentence without one is thrown away before the page is saved.
 - After a push to the default branch only the parts are written again whose lines changed. What a person wrote stays theirs.
@@ -42,7 +42,7 @@ For administrators. Five things let people and agents find an answer where it st
 
 ## Answers about data, and kept pages
 
-**Where:** the mode **Data** of a chat; kept pages stand under **Cowork**, **Kept answers**.
+**Where:** the mode **Data** of a chat; kept pages stand under **Cowork**, **Overviews**, **Kept answers**.
 
 - The number on a card comes from the database and not from the agent. It is counted in a second way where there is one, and the card says whether both agree.
 - A page that is opened asks the database again, with the rights of whoever opens it. Who may not ask the database does not see the page either.

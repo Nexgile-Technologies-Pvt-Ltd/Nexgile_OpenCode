@@ -70,12 +70,14 @@ export const DocumentSystemSchema = Settings.superRefine((settings, ctx) => {
       if (way !== 'machine' && settings[name] === undefined) say([name], name === 'tenant' ? 'Write the id of the tenant, as Microsoft Entra shows it.' : 'Write the client id of the app, as Microsoft Entra shows it.')
       if (way === 'machine' && settings[name] !== undefined) say([name], 'The machine has an identity of its own. Leave this out, and name one of several with { machine: { identity: … } }.')
     }
-    for (const [at, site] of sites.entries()) {
+    // one that is no address at all is told already
+    const places = sites.map((site, at) => ({ site, at })).filter(({ site }) => URL.canParse(site))
+    for (const { site, at } of places) {
       const { protocol, hostname } = new URL(site)
       if (protocol !== 'https:' || !SHAREPOINT_HOST.test(hostname)) say(['sites', String(at)], `This is not the address of a site. For example "${EXAMPLE_SITE}".`)
     }
-    const known = sites.map(siteOf)
-    for (const [at, site] of known.entries()) if (known.indexOf(site) !== at) say(['sites', String(at)], 'This site stands here twice.')
+    const known = places.map(({ site }) => siteOf(site))
+    for (const [n, { at }] of places.entries()) if (known.indexOf(known[n]!) !== n) say(['sites', String(at)], 'This site stands here twice.')
   }
   if (url !== undefined && URL.canParse(url)) {
     const { protocol, hostname } = new URL(url)

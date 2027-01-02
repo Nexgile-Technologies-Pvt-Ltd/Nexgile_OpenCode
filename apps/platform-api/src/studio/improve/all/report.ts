@@ -87,9 +87,13 @@ const sumUsd = (amounts: ReadonlyArray<string>): string => amounts.reduce((sum, 
 
 export async function reportOf(env: { now(): number }, tx: OrgTx, { months, timeZone, ...query }: StudioFindingsReportQuery): Promise<StudioFindingsReport> {
   const today = todayOf(env, timeZone)
-  const to = today.slice(0, 7)
+  // Everything is counted by the day in UTC, where it can be a day later already than where the reader is: in the evening of 31 January in
+  // California what was found an hour ago stands in February. So the months go on to the later of the two.
+  const inUtc = todayOf(env, 'UTC')
+  const last = today > inUtc ? today : inUtc
+  const to = last.slice(0, 7)
   const from = new Date(Date.UTC(Number(to.slice(0, 4)), Number(to.slice(5)) - months, 1)).toISOString().slice(0, 7)
-  const rows = await monthsOf(tx, query, from, to, today)
+  const rows = await monthsOf(tx, query, from, to, last)
   const [now] = await tx.named('studio.findings.report_now')<{ critical: number; high: number; medium: number; low: number; late: number }>`
     select (count(*) filter (where severity = 'critical'))::int as critical, (count(*) filter (where severity = 'high'))::int as high, (count(*) filter (where severity = 'medium'))::int as medium, (count(*) filter (where severity = 'low'))::int as low,
       (count(*) filter (where until < ${today}::date))::int as late

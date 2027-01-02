@@ -21,21 +21,22 @@ import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, typ
 import { drawsPicture, problemWords, showsSheet } from '../words.ts'
 import { AgentTile } from './AgentTile.tsx'
 import { AnswerButtons } from './AnswerButtons.tsx'
-import { AnswerText, type AnswerTextProps } from './AnswerText.tsx'
+import type { AnswerTextProps } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
+import { LaterAnswerText } from './LaterAnswerText.tsx'
 import { NotTaken } from './NotTaken.tsx'
 import type { SheetCardsProps } from './SheetCards.tsx'
 import { TABLE, ToolLines } from './ToolLines.tsx'
 
 /** Loaded with the first file that an agent has made. */
-const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'inbox.problem', 'made')).MadeFile }
+const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'files', 'inbox.files', 'made')).MadeFile }
 /** Loaded with the first chart, table or document that stands beside a conversation. */
 const SHEETS = { path: 'chat/sheet-cards', load: async () => (await withLateTexts(import('./SheetCards.tsx'), 'figures', 'sheet')).SheetCards }
 /** Loaded with the first answer that was judged. */
-const SCORES = { path: 'chat/scores', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).AtItsPlace }
+const SCORES = { path: 'chat/scores', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'quality.problem', 'quality.result', 'severity')).AtItsPlace }
 /** Loaded with the first thing that somebody is asked: most answers ask nothing, and hardly one asks for a yes and for something to know. */
-const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'inbox.when', 'runs.content')).ApprovalCard }
-const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.done', 'inbox.problem', 'inbox.question', 'inbox.when')).QuestionCard }
+const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'files', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.files', 'inbox.limit', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sight', 'inbox.values', 'inbox.what', 'inbox.when', 'unsure')).ApprovalCard }
+const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'files', 'inbox.done', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.values', 'inbox.when', 'unsure')).QuestionCard }
 
 export interface TalkEntryProps {
   entry: Entry
@@ -156,7 +157,7 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
         {!message.isReadable && <p className="text-secondary">{t('chat.notReadable')}</p>}
         {blocks.map((block, index) =>
           block.kind === 'text' ? (
-            <AnswerText key={index} text={block.text} from={block.from} held={held} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
+            <LaterAnswerText key={index} text={block.text} from={block.from} held={held} sources={sources} isWritten={isWritten && index === blocks.length - 1} onSource={onSource} />
           ) : block.asked.kind === 'approval' ? (
             <OpenPage key={block.asked.id} page={APPROVAL} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
           ) : (
@@ -211,6 +212,7 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
       return (
         <Notice kind="bad">
           <p>{answer.problem ? problemWords(texts, answer.problem) : t('chat.problem.failed')}</p>
+          {answer.run !== null && FOR_OTHERS.has(answer.problem?.code ?? 'failed') && <p className="wrap-anywhere text-secondary select-all">{t('shell.error.number', { number: answer.run })}</p>}
           {answer.canTryAgain && <Again place={place} conversation={conversation} talk={talk} />}
         </Notice>
       )
@@ -218,6 +220,9 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
       return null
   }
 }
+
+/** Other words do not help here. Whoever looks after the agent finds the run by its number (`FOR_OTHERS` in `packages/agent-runtime/src/conversations/sentences.ts`). */
+const FOR_OTHERS: ReadonlySet<string> = new Set(['failed', 'model_away', 'model_not_ready', 'overdue', 'result_unknown'])
 
 const Quiet = ({ children }: { children: ReactNode }) => <p className="flex items-center gap-2 text-label text-secondary">{children}</p>
 

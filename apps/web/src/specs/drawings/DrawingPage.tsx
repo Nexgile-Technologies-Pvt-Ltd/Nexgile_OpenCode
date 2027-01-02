@@ -33,7 +33,7 @@ import { CommentsAreBeside, DrawingAbout, DrawingVersions } from './DrawingAbout
 import { DrawingComments } from './DrawingComments'
 import { DrawingStage, PrintDrawing, type DrawingStageHandle, type DrawingTrouble } from './DrawingStage'
 import { DeleteDrawingDialog, NewVersionDialog, RenameDrawingDialog } from './dialogs'
-import { drawingProblem, drawnOf, firstSizeOf, numberedComments, pinsOf, shownVersion, type DrawingView } from './model'
+import { drawingProblem, drawnOf, firstSizeOf, numberedComments, pageToSave, pinsOf, shownVersion, type DrawingView } from './model'
 import { DRAWING_SIZES, type DrawingSize } from './sizes'
 import { useDrawing, useDrawingHtml } from './use-drawing'
 import { useFullScreen } from './use-full-screen'
@@ -425,10 +425,10 @@ function ItDidNotWork({ trouble, words, onRepair, onAgain }: { trouble: DrawingT
 
 /** The page as a file of its own. Opened from there it is a page like any other, with the network. */
 function savePage(html: string, title: string): void {
-  const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
+  const url = URL.createObjectURL(new Blob([pageToSave(html)], { type: 'text/html;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = `${title.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').trim().slice(0, 80) || 'drawing'}.html`
+  link.download = `${title.replace(/[^\p{L}\p{M}\p{N}._-]+/gu, ' ').trim().slice(0, 80) || 'drawing'}.html`
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

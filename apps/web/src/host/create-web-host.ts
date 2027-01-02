@@ -70,8 +70,9 @@ import { hostRoleAllows, peekAppHost, type WorkspaceAccess } from '@/host'
 import { downloadBytes } from '@/lib/browser-download'
 import { getPathBasename } from '@/lib/platform'
 import { isForbiddenRole } from '@/lib/feature-disabled'
-import { isConnectionLoss, wordConnectionLoss } from '@/lib/file-error'
+import { isConnectionLoss, wordConnectionLoss, wordFullDisk } from '@/lib/file-error'
 import { callNeeds } from '@nexgile/shared/protocol/cloud-rights'
+import { askOverBreaks, mayAskAgain } from './reads-again'
 import { refusedForRole, roleRefusalKey } from './role-refusal'
 import { isScreenCommand } from './screen-commands'
 import { createIdempotencyKey, type PlatformClient } from '@nexgile/platform-client'
@@ -89,6 +90,7 @@ import { uploadProblemText } from './files/upload-problem-text'
 import { platform as tabPlatform } from '../shell/platform'
 import { sessionStore } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
+import { tabsChannel } from '../shell/tabs-channel'
 import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
 import { browserSignInPopup, createWebSourceOAuth, type SignInPopup } from './source-oauth'
@@ -163,6 +165,8 @@ export interface CreateWebHostDeps {
   windowConfirm?: (message: string) => boolean
   /** The clock `pageLeaving` is measured with (a test passes its own). */
   now?: () => number
+  /** For how long a read waits for a connection that broke (reads-again.ts) */
+  readPatienceMs?: number
   /** Saves downloaded bytes (a test passes its own; `downloadBytes` in the page) */
   download?: (bytes: Uint8Array, fileName: string) => void
   /** WEB-14's download of a file over the read limit (default: through storage when `conn.platform` is set) */
@@ -249,7 +253,9 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // (`build/guards.ts` fails a build that has it).
   const send = (channel: string, args: unknown[]): Promise<unknown> => {
     const refused = refusedForRole(channel, conn, args)
-    return refused ? Promise.reject(refused) : client.invoke(channel, ...args)
+    if (refused) return Promise.reject(refused)
+    const ask = () => client.invoke(channel, ...args)
+    return mayAskAgain(channel) ? askOverBreaks(ask, client, deps.readPatienceMs) : ask()
   }
   // The page is not loaded again in the middle of a call that does something (leavePageKeeping)
   const held = (channel: string, args: unknown[], call: Promise<unknown>) => (callNeeds(channel, args).length > 0 ? holdPageFor(call) : call)
@@ -258,6 +264,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
       held(channel, args, send(channel, args)).catch((error: unknown) => {
         if (goingAway(error)) return new Promise<never>(() => {})
         wordConnectionLoss(error, i18n.t('workbench.fileError.connection'))
+        wordFullDisk(error, i18n.t('cloud.errors.diskFull'))
         if (isForbiddenRole(error) && !isScreenCommand(channel, args)) {
           const ai = isAiConnectionChannel(channel)
           const words = ai ? aiRoleRefusalKey(error) : roleRefusalKey(channel, error)
@@ -334,7 +341,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     smallBytes: () => maxAttachmentBytes(client.getConnectionState().maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES),
     keeper: keeper(),
     locks: typeof navigator === 'undefined' ? null : navigator.locks ?? null,
-    channel: typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(UPLOADS_CHANNEL) as unknown as ChannelLike,
+    channel: tabsChannel(UPLOADS_CHANNEL) as unknown as ChannelLike | null,
     words: (problem, upload) => uploadProblemText(problem, upload, sessionStore.snapshot().session?.memberships.find((m) => m.orgId === conn.platform?.orgId)),
     note: (failure, size) => breadcrumb({ message: 'file_transfer_failed', data: { area: 'files', direction: 'upload', phase: failure.detail.phase ?? 'unknown', code: failure.code, sizeMb: sizeMb(size) } }),
     tell: (kind, upload) => (kind === 'added'

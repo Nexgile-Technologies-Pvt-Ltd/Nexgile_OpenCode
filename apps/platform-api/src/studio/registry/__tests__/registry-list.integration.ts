@@ -4,7 +4,7 @@
  * Run by `bun run test:platform studio/registry` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { STUDIO_REGISTRY_ROUTES, STUDIO_REGISTRY_SORTS, StudioAgentList, StudioAgentPage, StudioRegistryList, type StudioRegistryQuery } from '@nexgile/platform-client'
+import { STUDIO_AGENTS_LIMITS, STUDIO_REGISTRY_ROUTES, STUDIO_REGISTRY_SORTS, StudioAgentList, StudioAgentPage, StudioRegistryList, type StudioRegistryQuery } from '@nexgile/platform-client'
 import { agent, names, OUTSIDE, refOf, registryWorld, type RegistryWorld } from './registry-world.ts'
 
 setDefaultTimeout(120_000)
@@ -280,6 +280,17 @@ describe('the file for a spreadsheet', () => {
     const german = await r.call(r.viewer, 'GET', '/csv?owner=nobody&kind=own&separator=semicolon')
     expect(german.text).toBe(some.text.replaceAll(/[^,\r\n]*(?:,|\r\n)/g, (cell) => cell.replace(/,$/, ';')))
     expect((await r.call(r.viewer, 'GET', '/csv?separator=tab')).status).toBe(400)
+  })
+
+  test('when there are more agents than one answer looks at, the list and the name of the file say that it is not all', async () => {
+    const id = await r.project('Refunds', [agent('booker', 'Books')])
+    expect((await r.call(r.viewer, 'GET', '/csv')).headers.get('content-disposition')).not.toContain('not-all')
+    await r.w.t.admin`insert into studio_files select (jsonb_populate_record(null::studio_files, to_jsonb(f) || jsonb_build_object('path', 'agents/other-' || n || '.yaml'))).*
+      from studio_files f, generate_series(1, ${STUDIO_AGENTS_LIMITS.looked}) n where f.project_id = ${id} and f.path = 'agents/booker.yaml' and f.to_version is null`
+    expect(await r.list()).toMatchObject({ isCut: true, all: STUDIO_AGENTS_LIMITS.looked })
+    const file = await r.call(r.viewer, 'GET', '/csv')
+    expect([file.status, file.text.split('\r\n').length]).toEqual([200, STUDIO_AGENTS_LIMITS.looked + 2])
+    expect(file.headers.get('content-disposition')).toMatch(/''[a-z0-9-]+-agents-\d{4}-\d\d-\d\d-not-all\.csv$/)
   })
 })
 

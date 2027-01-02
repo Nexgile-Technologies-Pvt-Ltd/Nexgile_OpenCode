@@ -5,6 +5,7 @@
 import { MEETING_LIMITS, type AnswerMeetingQuestionBody, type MeetingPoints, type PlatformClient, type UpdateMeetingPointBody } from '@nexgile/platform-client'
 import { codeOf } from '../../../shell/errors'
 import { agentProblem } from '../../agent/model'
+import { writtenMeanwhile } from '../../../shell/opened'
 import { specsProblem, type SpecsProblem } from '../../specs-errors'
 import { heldBy } from './needs'
 
@@ -18,6 +19,12 @@ function readingProblem(error: unknown): MeetingProblem {
   if (!OF_THE_AGENT.has(code)) return specsProblem(error)
   const { key, values, retryable, silent } = agentProblem(error)
   return { key, ...(values && { values }), ...(retryable && { retryable }), ...(silent && { silent }), ...(code === 'agent_not_ready' && { isSetup: true }) }
+}
+
+/** Two people answer the same question at the same moment: the answer that stands there counts until somebody changes it. */
+function answerProblem(error: unknown): MeetingProblem {
+  const now = writtenMeanwhile(error)
+  return now && typeof now.answer === 'string' ? { key: 'specs.knowledge.meeting.needs.answeredMeanwhile', values: { words: now.answer } } : specsProblem(error)
 }
 
 export interface MeetingState {
@@ -162,7 +169,7 @@ export function createMeetingStore(client: MeetingClient, params: MeetingAt) {
     },
     /** An agent goes through the cases of the decisions where that is still to do. */
     findCases: () => change(() => client.call('specs.meetings.cases', { params, body: {} }), 'cases', readingProblem),
-    answer: (question: string, body: AnswerMeetingQuestionBody) => change(() => client.call('specs.meetings.answer', { params: { ...params, questionId: question }, body }), { question }),
+    answer: (question: string, body: AnswerMeetingQuestionBody) => change(() => client.call('specs.meetings.answer', { params: { ...params, questionId: question }, body }), { question }, answerProblem),
     /** These questions become a draft of questions to people. */
     askPeople: (questions: readonly string[]) => change(() => client.call('specs.meetings.ask', { params, body: { questions: questions.slice(0, MEETING_LIMITS.ask) } }), 'ask'),
     clearProblem: () => set({ problem: null }),

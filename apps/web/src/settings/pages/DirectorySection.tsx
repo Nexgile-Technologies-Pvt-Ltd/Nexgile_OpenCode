@@ -23,6 +23,7 @@ import { usePagedList } from '../components/use-paged-list'
 import { DIRECTORY_LIST_HINTS, DIRECTORY_LIST_KEYS, directoryConnection, directoryTabs, firstTab, sentPeople, type DirectoryList } from './directory-model'
 import { CopyValue, useWrite } from './sso-parts'
 import { ssoProblem } from './sso-model'
+import { holdsWords } from '../../shell/find-words'
 
 const ROLE_KEYS = { owner: 'web.orgs.role.owner', admin: 'web.orgs.role.admin', editor: 'web.orgs.role.editor', viewer: 'web.orgs.role.viewer' } as const
 const SEARCH_PAUSE_MS = 300
@@ -308,7 +309,7 @@ function PeopleTable({ list }: { list: DirectoryList }) {
       filter={{
         label: t('web.sso.directory.search'),
         // the server looks through all of them, the page through what it shows while the answer is on its way
-        match: (person, text) => [person.displayName, person.email, person.userName].some(value => value?.toLowerCase().includes(text.toLowerCase())),
+        match: (person, text) => holdsWords(text, person.displayName ?? '', person.email ?? '', person.userName),
         onSearch: (text) => {
           clearTimeout(typing.current)
           typing.current = setTimeout(() => setQ(text.trim().slice(0, 200)), text.trim() ? SEARCH_PAUSE_MS : 0)

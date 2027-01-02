@@ -7,7 +7,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import type { StudioAsked, StudioAskedNumber, StudioMapPoint } from '@nexgile/platform-client'
 import { activeLanguage, formatDay, formatNumber, numberFormat, zoneName } from '../../../format'
 import * as v from '../../changes/values'
-import { speakerOf } from '../../data-words'
+import { speakerOf } from '../../changes/phrase'
 import type { MapEntry } from '../map-entry'
 
 type Fields = { readonly [name: string]: Json | undefined }
@@ -23,6 +23,8 @@ export const isAsked = ({ kind, content }: Pick<Entry, 'kind' | 'content'>): boo
 
 export const COLUMN_RIGHTS = ['show', 'group', 'add_up', 'join'] as const
 export type ColumnRight = (typeof COLUMN_RIGHTS)[number]
+/** Whether the tax is in an amount, as the format writes it. */
+export const TAXES = ['included', 'excluded', 'alone'] as const
 
 export interface ColumnRow {
   /** Its name in the file. */

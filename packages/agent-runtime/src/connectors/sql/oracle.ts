@@ -111,7 +111,8 @@ export const oracleDialect = (isUnicode: boolean): Dialect => {
       return isUnicode || isAscii(text) ? `${own} like ${place(pattern)} escape '|'` : `to_nchar(${column.type === 'CLOB' ? `dbms_lob.substr(${own}, 1000, 1)` : own}) like ${place(pattern, 'nvarchar')} escape '|'`
     },
     isEmpty: ({ type, kind }, name) => (type === 'CLOB' || type === 'NCLOB' ? `(${name} is null or dbms_lob.getlength(${name}) = 0)` : kind === 'padded' ? `(rtrim(${name}) is null)` : `(${name} is null)`),
-    sorted: (column, name, isDown) => `${LARGE.has(column.type) ? `dbms_lob.substr(${plainText(column, name)}, 1000, 1)` : name} ${isDown ? 'desc' : 'asc'} nulls last`,
+    // Oracle looks at no index for an order that says where the empty ones stand, also when there can be none
+    sorted: (column, name, isDown) => `${LARGE.has(column.type) ? `dbms_lob.substr(${plainText(column, name)}, 1000, 1)` : name} ${isDown ? 'desc' : 'asc'}${column.canBeEmpty ? ' nulls last' : ''}`,
     limited: (text, rows) => `${text} fetch first ${rows} rows only`,
   }
 }
@@ -194,6 +195,7 @@ interface Described extends TableColumn {
 
 class OracleSession implements Session {
   usable = true
+  isOver: Promise<boolean> | null = null
   private readonly dialect: Dialect
 
   private constructor(
@@ -230,8 +232,8 @@ class OracleSession implements Session {
         if (person?.hasRowRules) await this.checkPerson(person.id)
         if (person?.hasRowRules) await this.checkRowRules(question.kind === 'table' ? [question.table] : tablesIn(question.parts, oracleWords, NAME).map(partsOf))
         const { made, described, columns } = question.kind === 'table' ? await this.tableRead(question, limit) : await this.queryRead(question, limit)
-        const rows = new Rows(limit)
-        await this.stream(made, described, limit + 1, (row) => rows.add(row))
+        const rows = new Rows(limit, request.into)
+        await this.stream(made, described, limit + 1, (row) => rows.add(row), () => rows.room)
         return { columns, ...rows.answer, behindSeconds: this.isCopy ? 'unknown' : null }
       })
     })
@@ -386,20 +388,22 @@ class OracleSession implements Session {
   private guarded<T>(signal: AbortSignal, timeoutMs: number, work: () => Promise<T>, failure: (error: unknown) => unknown = failureOf): Promise<T> {
     const stop = () => {
       this.usable = false
-      void this.cancel()
+      this.isOver ??= this.cancel()
     }
     return guarded({ signal, timeoutMs, isUsable: () => this.usable && this.connection.isHealthy(), stop, undo: () => this.connection.rollback(), drop: () => { if (this.usable) this.destroy() }, failure }, work)
   }
 
   /** Asks the server to end what this session does. The connection is cut when it is over, or soon after. */
-  private async cancel(): Promise<void> {
+  private async cancel(): Promise<boolean> {
     const cutLater = setTimeout(() => cut(this.connection), CANCEL_MS)
     try {
       await this.connection.break()
       // waits behind the call that is ended
       await this.connection.close()
+      return true
     } catch {
       // it is cut
+      return false
     } finally {
       clearTimeout(cutLater)
       cut(this.connection)
@@ -425,7 +429,7 @@ class OracleSession implements Session {
   }
 
   /** Gives each row as it comes, a few at a time. */
-  private async stream({ text, values }: Made, described: readonly Described[], most: number, onRow: (row: Array<string | null>) => boolean): Promise<void> {
+  private async stream({ text, values }: Made, described: readonly Described[], most: number, onRow: (row: Array<string | null>) => boolean, room: () => Promise<void> | null): Promise<void> {
     const batch = Math.min(most, described.some(({ type }) => LARGE.has(type)) ? BATCH_LARGE : BATCH_ROWS)
     const { resultSet } = await this.connection.execute<Cell[]>(text, Object.fromEntries(values.map((value, index) => [`p${index + 1}`, this.bind(value)])) as never, { resultSet: true, outFormat: this.driver.OUT_FORMAT_ARRAY, fetchArraySize: batch, prefetchRows: batch, fetchTypeHandler: this.fetched as never })
     const read = described.map(cellOf)
@@ -434,6 +438,7 @@ class OracleSession implements Session {
         const rows = await resultSet!.getRows(batch)
         for (const row of rows) if (!onRow(row.map((cell, index) => read[index]!(cell)))) return
         if (rows.length < batch) return
+        await room()
       }
     } finally {
       await resultSet!.close().catch(() => {})

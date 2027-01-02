@@ -1,6 +1,8 @@
 /** Which class counts for a text that is about to leave (GRD-3). Whoever does not say whose text it is, is asked as if it had the highest class that a rule names: a new way out that forgets to say it gives nothing away. */
 import type { ClassRules } from '@nexgile/agent-spec/classes'
+import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { keysInUse, renewOnce } from '../../keys/index.ts'
 import type { RuntimeKeys } from '../../record/index.ts'
 import { classOfRun, putClassPrints, type Store } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
@@ -24,6 +26,12 @@ beforeAll(async () => {
 afterAll(() => t.drop())
 beforeEach(() => void (rules = [PROTECTED]))
 
+/** Without the parts that other tests have left. */
+const forgetParts = async () => {
+  const owner = new SQL(t.ownerUrl, { max: 1 })
+  await owner`delete from class_prints`
+  await owner.close()
+}
 const newRun = async (to?: 'official' | 'protected' | 'secret'): Promise<{ runId: string; caseId: string }> => {
   const runId = await addTestRun(store, 'finance', { releaseId })
   const { caseId } = (await store.inArea('finance', (tx) => classOfRun(tx, runId)))!
@@ -117,6 +125,39 @@ describe('the class of a file', () => {
     expect(await of([`A mail to a friend.\n\n${letter}`])).toEqual(['protected', 'copy'])
     expect(await of([`A mail to a friend.\n\n${letter}`], 'official')).toEqual(['protected', 'copy'])
     expect(await of(['A mail to a friend about the convoy and the harbour.'])).toBeNull()
+  })
+
+  test('has parts that are known again with the key of their time, which is needed as long as the text is there', async () => {
+    const next = new Uint8Array(32).fill(8)
+    const [BOTH, NEW]: RuntimeKeys[] = [{ current: 'next', keys: new Map([['next', next], ...KEYS.keys]) }, { current: 'next', keys: new Map([['next', next]]) }]
+    const deskWith = (keys: RuntimeKeys) => new ClassDesk({ store, clock, keys, rulesOf: () => rules })
+    const PLANS = {
+      before: 'The bridge over the river is closed on every second Sunday in June, because the new pillars are poured and nobody may stand near them.',
+      between: 'The radar on the hill is switched off from the first to the third of August, while the engineers of the maker change its bearing and its cable.',
+    }
+    const keep = async (id: 'before' | 'between', keys: RuntimeKeys) => {
+      const said = (await deskWith(keys).classOfFile('finance', digest(), [`PROTECTED\n\n${PLANS[id]}`]))!
+      await store.inArea('finance', (tx) => putClassPrints(tx, id, said, said.prints))
+    }
+    const classWith = async (keys: RuntimeKeys, id: 'before' | 'between') => (await deskWith(keys).classOfFile('finance', digest(), [`A mail to a friend.\n\n${PLANS[id]}`]))?.class ?? null
+    const textsOf = async (name: string) => (await keysInUse({ store, keys: BOTH! })).find((one) => one.name === name)?.needs.class_print ?? 0
+    const renew = () => renewOnce({ store, keys: BOTH!, renewSession: () => null }, { notOpened: () => {} })
+    await forgetParts()
+
+    await keep('before', KEYS)
+    await keep('between', BOTH!)
+    expect([await textsOf('test'), await textsOf('next')]).toEqual([2, 1])
+    // what the first key knows too needs the old one no more; the other text does, and nobody says that the key can go
+    await renew()
+    expect([await textsOf('test'), await textsOf('next')]).toEqual([1, 1])
+    expect([await classWith(BOTH!, 'before'), await classWith(BOTH!, 'between')]).toEqual(['protected', 'protected'])
+    // whoever takes it away all the same lets a part of the text out: that is what it is needed for
+    expect([await classWith(NEW!, 'before'), await classWith(NEW!, 'between')]).toEqual([null, 'protected'])
+    // when somebody looks at the text again, or it is gone, the old key can go
+    await keep('before', BOTH!)
+    await renew()
+    expect([await textsOf('test'), await textsOf('next'), await classWith(NEW!, 'before')]).toEqual([0, 2, 'protected'])
+    await forgetParts()
   })
 
   test('has no part that is known again when nothing follows from its class, and there is none without rules', async () => {

@@ -335,10 +335,10 @@ export class CloudSpecsService {
    * The account's own sign-in at the address in force, with no workspace source (HND-05: the Open a cloud workspace
    * step). One consent page in the browser, as Settings' sign-in.
    */
-  async signInAccount(): Promise<CloudAccountSignInResult> {
+  async signInAccount({ again = false }: { again?: boolean } = {}): Promise<CloudAccountSignInResult> {
     const resolved = this.resolvedAddress()
     if (!resolved.address) return { state: 'no_address', ...(resolved.problem ? { message: resolved.problem.message } : {}) }
-    const result = await this.account.signIn(resolved.address)
+    const result = await this.account.signIn(resolved.address, { again })
     this.log('info', `cloud account sign-in to ${resolved.address} for cloud workspaces ended ${result.state}`)
     return result
   }

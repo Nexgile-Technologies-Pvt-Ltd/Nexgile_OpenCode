@@ -26,6 +26,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { commentReadingKeys, commentReadings, FIELD_KIND_KEYS, namesIn, namesProblem, trackerProblem } from './model'
 import { homesToChoose } from './where-model'
 import { useTrackerWords } from './words'
+import { holdsWords } from '../../shell/find-words'
 
 /** After the last key, before the projects are searched. */
 const SEARCH_MS = 300
@@ -222,9 +223,8 @@ export function FieldsDialog({ orgId, tracker, client, onSaved, onClose }: { org
   const before = new Set(ready?.fields.map((field) => field.id))
   const changed = picked.size !== before.size || [...picked].some((field) => !before.has(field))
   const full = picked.size >= TRACKER_LIMITS.fields
-  const words = filter.trim().toLowerCase()
   // a picked field stays in the list whatever is typed, so that nothing is picked unseen
-  const shown = ready?.ownFields.filter((field) => picked.has(field.id) || field.name.toLowerCase().includes(words)) ?? []
+  const shown = ready?.ownFields.filter((field) => picked.has(field.id) || holdsWords(filter, field.name)) ?? []
 
   async function save() {
     if (running.current || !ready || !changed) return

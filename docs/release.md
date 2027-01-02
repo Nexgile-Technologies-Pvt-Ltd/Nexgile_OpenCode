@@ -1516,6 +1516,16 @@ file that a person can replace instead of inside `main.cjs`: libheif is copied u
 to `dist/resources/libheif/` and loaded from there (`scripts/build/libheif.ts`), and the
 asset copy fails a build whose `main.cjs` contains it again.
 
+The same `overrides` leave out what a package asks for and never uses: `incr-regex-package` names `eslint_d`, a program for
+editors that brings the whole of ESLint 7 along. It gets a small package that is there anyway (`"eslint_d": "npm:once@1.4.0"`), so
+more than 80 packages fewer are in each image of Studio.
+
+Who shows screens names what they are made of. `@nexgile/ui` is also in the images of Studio, for a few modules that have no screen (the pictures
+and the export of an artifact), so it names React, its editors and the rest of its screens under `devDependencies`, and `@nexgile/app-ui`, the web app
+and the desktop app name them as `dependencies`. bun installs what stands under `peerDependencies` too, even when it is optional, so that is no place
+for them. The root `package.json` names only what programs on a server load as well. `infra/__tests__/images-without-screens.test.ts` fails when a
+part of a screen gets into one of the images.
+
 ### The web app, the images and the site (OPS-14)
 
 | Deployable | Notices | The list's packages |
@@ -1530,8 +1540,8 @@ Each list follows the policy above. `bun run licenses:check` (Cloud CI's `licens
 installed dependency trees of the six cloud entries and the kit for Python in a few seconds, without a build, so a refused
 licence fails before any image or bundle holds it. The images also carry the OCI labels `licenses`
 (`Apache-2.0`), `vendor` (`Nexgile Technologies Pvt Ltd`), `source` and `title`
-(`infra/tests/image-notices.test.ts`). Terms that go beyond a licence (the Agent SDK's, the
-Copilot CLI's) are in `docs/legal/third-party-terms.md`.
+(`infra/tests/image-notices.test.ts`). Terms that go beyond a licence (the Agent SDK's) are
+in `docs/legal/third-party-terms.md`.
 
 ```bash
 bun run licenses:check
@@ -1608,7 +1618,7 @@ packages it built and signed are the ones installed; publishing waits for it.
 | `appimage` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Starts the AppImage as a normal user, once mounted with FUSE 2 and once with `--appimage-extract-and-run` (`scripts/ci/linux-appimage-check.sh`); each start passes when the window opens. |
 | `signatures` | `ubuntu-latest` | The tamper and wrong-key checks (`scripts/ci/linux-signature-checks.ts`), with two throwaway keys: an `.rpm` with one byte changed and an `.rpm` signed with another key fail `rpm -K`; a changed `SHA256SUMS` gives `BAD signature`; `sha256sum -c` fails after a package changes; and the untouched files verify. |
 | `update-refusals` | `ubuntu-latest` | Not in Release runs. Two `ubuntu:24.04` `.deb` cells that install A and offer it a B changed by someone who can write to the release host (DSK-15), made by the x64 `build` job with `scripts/ci/update-variants.ts` (artifact `linux-update-variants-x64`, which the install cells do not download): `refused-hash` gets B's `.deb` with one byte changed and its new SHA-512 and size in `latest-linux.yml`, under B's untouched signed `SHA256SUMS` (`changed-byte`); `refused-copied-list` gets an older release's `.deb` (A's) with that release's own genuine `SHA256SUMS` and signature, behind B's feed (`copied-list`). A must download the update, refuse it (`hash-mismatch`, `signature-invalid`), delete the download and still be A after quitting. |
-| `unit-arm64` | `ubuntu-24.04-arm` | `bun run test` on arm64 (not in Release runs). On failure it lists the failing test files; compare them with the x64 unit job of the same commit, and report a file that fails only on arm64 as a bug. |
+| `unit-arm64` | `ubuntu-24.04-arm`, six parts | `bun scripts/ci/unit-part.ts <part>/6` on arm64 (not in Release runs). On failure it lists the failing test files; compare them with the x64 unit job of the same commit, and report a file that fails only on arm64 as a bug. |
 
 Every job has `timeout-minutes: 30` (`unit-arm64` 60, as `test.yml`'s unit job: the
 whole suite needs more than 30 minutes) and each matrix has `fail-fast: false`, so a

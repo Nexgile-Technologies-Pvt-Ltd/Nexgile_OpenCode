@@ -1,6 +1,7 @@
 /** One entry of the company map from a draft to a text that counts, and back (CMP-1): what it says, who decides, what is refused, and what the audit log has of it. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { BIDI_CONTROLS_MESSAGE, CompanyMapDecidedMany, CompanyMapEntry, CompanyMapHistory, CompanyMapTried, type CompanyMapDecide } from '@nexgile/platform-client'
+import { BIDI_CONTROLS_MESSAGE, COMPANY_MAP_OWNER_GONE, CompanyMapDecidedMany, CompanyMapEntry, CompanyMapHistory, CompanyMapTried, type CompanyMapDecide } from '@nexgile/platform-client'
+import { uniqueEmail, type Person } from '../../../test/helpers/two-orgs.ts'
 import { companyWorld, from, type CompanyWorld } from './company-world.ts'
 
 let m: CompanyWorld
@@ -9,7 +10,7 @@ beforeAll(async () => {
   await m.source('CRM')
   for (const key of ['object/invoice', 'object/customer', 'read/get-invoice']) await m.addApproved(key, { source: from('crm', 'sales.it') })
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const seenOf = ({ digest, revision }: { digest: string; revision: number }) => ({ seen: digest, revision })
 const auditOf = async (action: string) => (await m.w.t.admin`select details, actor_id from audit_events where org_id = ${m.c.orgA.id} and action = ${action} order by occurred_at desc, id desc limit 1`)[0] as { details: Record<string, unknown>; actor_id: string } | undefined
@@ -139,9 +140,20 @@ describe('who decides', () => {
     const now = await m.entry('word/turnover')
     await m.decide('word/turnover', { decision: 'change', revision: now.revision, content: { ...now.content, description: 'Sales without tax' }, note: '' }, m.admin)
     expect((await m.entry('word/turnover')).blocks).toEqual(['you_wrote'])
-    // the editor takes their own part back: both of them have still written it
     expect((await m.entry('word/turnover', m.owner)).blocks).toEqual([])
     expect((await m.approve('word/turnover', m.owner)).entry.state).toBe('approved')
+  })
+
+  test('whoever wrote the first text has written it also after somebody else changed a comma in it, or all of it', async () => {
+    await m.add('word/gross-sales', { stands_for: { number: 'net-sales' }, source: { kind: 'person', ref: 'Finance' } }, m.admin)
+    for (const description of ['Sales, with tax', 'What customers pay, tax included']) {
+      const now = await m.entry('word/gross-sales')
+      await m.decide('word/gross-sales', { decision: 'change', revision: now.revision, content: { ...now.content, description }, note: '' }, m.editor)
+      expect([(await m.entry('word/gross-sales', m.admin)).blocks, (await m.entry('word/gross-sales', m.owner)).blocks]).toEqual([['you_wrote'], []])
+      expect((await m.refused(m.send('word/gross-sales', { decision: 'approve', ...seenOf(await m.entry('word/gross-sales', m.admin)), note: '' }, m.admin))).reason).toBe('you_wrote')
+    }
+    expect((await m.approve('word/gross-sales', m.owner)).entry.state).toBe('approved')
+    await m.decide('word/gross-sales', { decision: 'take_out', revision: (await m.entry('word/gross-sales')).revision, note: 'Only for this test' }, m.owner)
   })
 
   test('whoever gives an entry to somebody has written that, and the new owner has to be somebody of the organisation', async () => {
@@ -171,13 +183,23 @@ describe('who decides', () => {
 
   test('how many people that takes is a setting, which only whoever may approve changes', async () => {
     expect((await m.w.call(m.editor, 'PATCH', m.url(), { peopleForFinal: 1 })).status).toBe(403)
-    expect((await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 3 })).body).toEqual({ peopleForFinal: 3 })
+    expect((await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 3 })).body).toEqual({ peopleForFinal: 3, otherTools: true })
     expect(await auditOf('company_map.settings_changed')).toMatchObject({ details: { peopleForFinal: { from: 2, to: 3 } } })
     await m.add('action/close-account', { source: from('crm') })
     expect((await m.entry('action/close-account')).approvals.needed).toBe(3)
     await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 1 })
     expect((await m.approve('action/close-account')).entry.state).toBe('approved')
     await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 2 })
+  })
+
+  test('whether other AI tools may read the map is a setting of the same people, and the other one stays (USE-8)', async () => {
+    for (const who of [m.editor, m.viewer]) expect((await m.w.call(who, 'PATCH', m.url(), { otherTools: false })).status).toBe(403)
+    expect((await m.list()).settings.otherTools).toBe(true)
+    expect((await m.w.call(m.admin, 'PATCH', m.url(), { otherTools: false })).body).toEqual({ peopleForFinal: 2, otherTools: false })
+    expect((await auditOf('company_map.settings_changed'))!.details).toEqual({ otherTools: { from: true, to: false } })
+    expect((await m.list()).settings).toMatchObject({ peopleForFinal: 2, otherTools: false })
+    for (const body of [{}, { otherTools: 'no' }, { otherTools: false, more: true }]) expect([body, (await m.w.call(m.admin, 'PATCH', m.url(), body)).status]).toEqual([body, 400])
+    await m.w.call(m.admin, 'PATCH', m.url(), { otherTools: true })
   })
 
   test('two people approve at the same moment: one does, the other hears who was first', async () => {
@@ -248,7 +270,11 @@ describe('several at once', () => {
   const many = (body: unknown, who = m.admin) => m.w.call(who, 'POST', m.url('/decisions'), body)
   test('all of them or none, and one version for all', async () => {
     const keys = ['link/a', 'link/b', 'link/c']
-    for (const key of keys) await m.add(key, { source: from('crm') })
+    // by these fields agents may bring the tables together, so nothing speaks against the links
+    const ends = { from: { object: 'joined-invoice', fields: ['customer'] }, to: { object: 'joined-customer', fields: ['number'] } }
+    const fields = Object.fromEntries(['number', 'customer'].map((name) => [name, { type: 'string', title: name, agents_may: ['show', 'join'] }]))
+    for (const { object } of Object.values(ends)) { await m.add(`object/${object}`, { fields, source: from('crm') }); await m.approve(`object/${object}`) }
+    for (const key of keys) await m.add(key, { ...ends, source: from('crm') })
     const entries = await Promise.all(keys.map(async (key) => ({ kind: 'link', id: key.slice(5), ...seenOf(await m.entry(key)) })))
     const before = await version()
     const wrong = await m.refused(many({ decision: 'approve', entries: [...entries, { kind: 'number', id: 'nothing', seen: entries[0]!.seen, revision: 1 }] }))
@@ -295,6 +321,12 @@ describe('trying', () => {
     const { source: _source, ...form } = (await m.entry('number/net-sales')).content as Record<string, unknown>
     expect((await attempt({ kind: 'number', id: 'net-sales', content: form })).problems).toEqual([])
     expect((await attempt({ kind: 'number', content: form })).problems.map(({ path }) => path)).toEqual([['source']])
+    // and nothing of that hides a mistake in the formula that somebody is typing, with its place
+    const { owner: _owner, valid: _valid, ...typed } = form
+    const typing = await attempt({ kind: 'number', content: { ...typed, formula: 'sum(NOPE)' } })
+    expect(typing.problems.map(({ path, at }) => [path.join('.'), at ?? null])).toEqual([['source', null], ['owner', null], ['valid', null], ['formula', 5]])
+    expect(typing.problems.at(-1)!.message).toContain('NOPE')
+    expect((await attempt({ kind: 'number', content: { ...typed, formula: 'sum(amount' } })).problems.at(-1)).toMatchObject({ path: ['formula'], at: 1 })
     const bad = await attempt({ kind: 'number', content: { title: 'x' } })
     expect([bad.problems.length > 0, bad.checks[0]]).toEqual([true, { name: 'complete', outcome: 'failed', note: expect.any(String) }])
     // signs that turn the words around are said as what they are, before anything else is looked at
@@ -335,12 +367,57 @@ describe('the list', () => {
     for (const { value, count } of all.facets.kinds) expect([value, (await m.list(`?state=all&kind=${value}`)).total]).toEqual([value, count])
     expect((await m.w.call(m.admin, 'GET', m.url('?after=nonsense'))).status).toBe(400)
   })
+  test('the filter calls whoever is responsible by their name; all who are not here any more are one, and their entries are found together', async () => {
+    const people = await Promise.all(['filter-anna', 'filter-ben', 'filter-cleo', 'filter-dora'].map((name) => m.w.signIn(uniqueEmail(name))))
+    const [anna, ben, cleo, dora] = people as [Person, Person, Person, Person]
+    for (const one of people) await m.w.t.admin`insert into memberships (org_id, user_id, role) values (${m.c.orgA.id}, ${one.userId}, 'editor')`
+    const called = (who: Person, name: string | null) => m.w.t.admin`update users set display_name = ${name} where id = ${who.userId}`
+    await called(anna, 'Anna Example')
+    await called(ben, null)
+    const of = { anna: 'number/filter-of-anna', ben: 'number/filter-of-ben', cleo: 'number/filter-of-cleo', dora: 'number/filter-of-dora' }
+    for (const [key, who] of [[of.anna, anna], [of.ben, ben], [of.cleo, cleo], [of.dora, dora]] as const) await m.add(key, { owner: `person:${who.userId}` })
+    const whoIn = async (query: string) => {
+      const { facets, entries, total } = await m.list(query)
+      return { found: entries.map(({ kind, id }) => `${kind}/${id}`).sort(), total, owners: facets.owners.filter(({ value }) => value?.startsWith('person:')), people: entries.map(({ ownerPerson }) => ownerPerson?.name ?? null) }
+    }
+    const mine = (owners: ReadonlyArray<{ value: string | null }>) => owners.filter(({ value }) => people.some(({ userId }) => value === `person:${userId}`) || value === COMPANY_MAP_OWNER_GONE)
+    expect(mine((await whoIn('')).owners).some(({ value }) => value === COMPANY_MAP_OWNER_GONE)).toBe(false)
+
+    // one left the organisation, and the account of another one is deleted
+    await m.w.t.admin`delete from memberships where org_id = ${m.c.orgA.id} and user_id = ${cleo.userId}`
+    await m.w.t.admin`delete from memberships where user_id = ${dora.userId}`
+    await m.w.t.admin`delete from users where id = ${dora.userId}`
+    expect(mine((await whoIn('')).owners)).toEqual([
+      { value: COMPANY_MAP_OWNER_GONE, count: 2 },
+      // whoever has given no name has an address, and is here all the same
+      ...[{ value: `person:${anna.userId}`, count: 1, name: 'Anna Example' }, { value: `person:${ben.userId}`, count: 1, name: ben.email }].sort((a, b) => (a.value < b.value ? -1 : 1)),
+    ] as never)
+    expect(await whoIn(`?owner=${COMPANY_MAP_OWNER_GONE}`)).toMatchObject({ found: [of.cleo, of.dora], total: 2, people: [null, null] })
+    expect(await whoIn(`?owner=person:${ben.userId}`)).toMatchObject({ found: [of.ben], total: 1, people: [ben.email] })
+    expect((await m.entry(of.ben)).ownerPerson).toEqual({ id: ben.userId, name: ben.email })
+    // from a link that was made before they left
+    expect(await whoIn(`?owner=person:${cleo.userId}`)).toMatchObject({ found: [of.cleo], total: 1 })
+    // with nothing in this state the name of whoever is looked for is still there
+    const none = await whoIn(`?state=outdated&owner=person:${anna.userId}`)
+    expect([none.found, mine(none.owners)]).toEqual([[], [{ value: `person:${anna.userId}`, count: 0, name: 'Anna Example' }] as never])
+  })
+
   test('a word is found in the name, the id, the description and the other words, in any writing', async () => {
     const found = async (search: string) => (await m.list(`?state=all&search=${encodeURIComponent(search)}`)).entries.map(({ id }) => id)
     expect(await found('REVENUE')).toEqual(['net-sales'])
     expect(await found('sent  back net')).toEqual(['net-sales'])
     expect(await found('100%')).toEqual([])
     expect(await found('_')).toEqual([])
+  })
+  test('a word is found however it is typed, in any language', async () => {
+    const names: Array<[id: string, title: string, also: string[], typed: string[]]> = [
+      ['facture-impayee', 'Facture impayée', ['Créance échue'], ['facture impayee', 'IMPAYÉE', 'creance']], ['grosskunde', 'Großkunde', [], ['grosskunde', 'GROSSKUNDE', 'großk']], ['receivables', '未払請求書', ['ｳﾘｶｹｷﾝ'], ['請求書', 'ウリカケキン', '未払']],
+      ['sleeping-customer', '휴면 고객', [], ['휴면', '고객']], ['inactive', '沉默客户', ['休眠客户'], ['客户', '休眠']],
+    ]
+    for (const [id, title, also] of names) await m.add(`word/${id}`, { title, also, description: 'Somebody explained it.', stands_for: { number: 'net-sales' } })
+    for (const [id, , , typed] of names) for (const search of typed) expect([search, (await m.list(`?state=all&search=${encodeURIComponent(search)}`)).entries.map((one) => one.id)]).toEqual([search, expect.arrayContaining([id])])
+    // what is called so stands before what only speaks of it, also without its accents
+    expect((await m.list(`?state=all&search=${encodeURIComponent('facture impayee')}`)).entries[0]?.id).toBe('facture-impayee')
   })
   test('whoever searches for a name gets what is called so first, and then the riskiest of what speaks of it, over the pages too', async () => {
     for (const [id, title, description] of [['lamps', 'Lamps', 'They light a room.'], ['lamps-of-shops', 'Worth of the lamps in all shops', 'In euros.'], ['profit', 'Profit', 'What is left of the money for lamps, in euros.'], ['lamps-lit', 'How many lamps are lit', 'Counted at noon.']] as const) await m.add(`word/${id}`, { title, description, stands_for: undefined })

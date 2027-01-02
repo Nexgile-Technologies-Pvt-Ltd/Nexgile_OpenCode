@@ -17,11 +17,10 @@ import { createIdempotencyKey, type AgentJob, type AgentJobKindName, type AgentJ
 import { codeOf } from '../../shell/errors'
 import { agentProblem, isActive, type AgentProblem } from './model'
 import { noteAgentRefusal } from './readiness'
+import type { PickableSource } from './sources'
 
 export const POLL_MS = 2000
 export const POLL_MAX_MS = 30_000
-/** How many of the document's newest jobs a store of some kinds looks through. */
-export const KINDS_LOOKBACK = 20
 
 /**
  * A job waiting for its box: Refine with agent (no passage), Ask agent (the selected passage), or, since GRN-6.2, Draft
@@ -32,10 +31,20 @@ export interface Composing {
   selection: AgentJobSelection | null
 }
 
+/** What somebody has written and chosen in the box, and not sent. */
+export interface BegunJob {
+  instruction: string
+  picked: readonly PickableSource[]
+}
+const NOTHING_BEGUN: BegunJob = { instruction: '', picked: [] }
+const isSameBox = (a: Composing, b: Composing): boolean => (a.kind ?? 'refine') === (b.kind ?? 'refine') && JSON.stringify(a.selection) === JSON.stringify(b.selection)
+
 export interface AgentJobState {
   /** The document's newest job; null when it has none; undefined until the first read answered. */
   job: AgentJob | null | undefined
   composing: Composing | null
+  /** It stays while the panel shows another tab; a new box starts empty. */
+  begun: BegunJob
   /** A create or cancel is on its way. */
   busy: boolean
   problem: AgentProblem | null
@@ -49,8 +58,7 @@ export interface AgentJobStoreOptions {
   projectId: string
   documentId: string
   /**
-   * SAG-08: only jobs of these kinds (the Analyze tab's store reads the document's newest analysis, among its last 20
-   * jobs); the job is read whole once (`GET`, with its report), since the list leaves the report out.
+   * SAG-08: only jobs of these kinds (the Analyze tab's store reads the document's newest analysis); the job is read whole once (`GET`, with its report), since the list leaves the report out.
    */
   kinds?: readonly AgentJobKindName[]
   pollMs?: number
@@ -67,6 +75,8 @@ export interface AgentJobStore {
   start(body: Omit<CreateAgentJobBody, 'selection'> & { selection?: AgentJobSelection | undefined }): Promise<boolean>
   compose(c: Composing): void
   closeComposer(): void
+  /** Somebody writes in the box, or chooses a source in it. */
+  write(part: Partial<BegunJob>): void
   cancel(): Promise<void>
   /** Shows a sentence without a request (a passage too long for Ask agent). */
   showProblem(problem: AgentProblem | null): void
@@ -82,7 +92,7 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
   const pollMs = o.pollMs ?? POLL_MS
   const newKey = o.newKey ?? createIdempotencyKey
   const listeners = new Set<() => void>()
-  let state: AgentJobState = { job: undefined, composing: null, busy: false, problem: null, finishedVersion: 0 }
+  let state: AgentJobState = { job: undefined, composing: null, begun: NOTHING_BEGUN, busy: false, problem: null, finishedVersion: 0 }
   let timer: unknown = null
   let delay = pollMs
   let stopped = false
@@ -147,9 +157,9 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
   const load = async (quiet = false) => {
     const gen = ++generation
     try {
-      const page = await o.client.call('specs.agentJobs.list', { params, query: { documentId: o.documentId, limit: o.kinds ? KINDS_LOOKBACK : 1 } })
+      const page = await o.client.call('specs.agentJobs.list', { params, query: { documentId: o.documentId, ...(o.kinds ? { kind: o.kinds.join(',') } : {}), limit: 1 } })
       if (stopped || gen !== generation) return
-      let job = (o.kinds ? page.jobs.find((j) => (o.kinds as readonly string[]).includes(j.kind)) : page.jobs[0]) ?? null
+      let job = page.jobs[0] ?? null
       if (job && o.kinds && job.result === undefined) {
         job = (await o.client.call('specs.agentJobs.get', { params: { orgId: o.orgId, jobId: job.id } })).job
         if (stopped || gen !== generation) return
@@ -185,7 +195,7 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
         if (stopped) return false
         generation++
         delay = pollMs
-        set({ job: answer.job, composing: null, busy: false })
+        set({ job: answer.job, composing: null, begun: NOTHING_BEGUN, busy: false })
         schedule()
         return true
       } catch (error) {
@@ -204,10 +214,14 @@ export function createAgentJobStore(o: AgentJobStoreOptions): AgentJobStore {
     },
 
     compose(c) {
-      set({ composing: c, problem: null })
+      // the same button again, with the box still open: what stands in it stays
+      set({ composing: c, begun: state.composing && isSameBox(state.composing, c) ? state.begun : NOTHING_BEGUN, problem: null })
     },
     closeComposer() {
-      set({ composing: null })
+      set({ composing: null, begun: NOTHING_BEGUN })
+    },
+    write(part) {
+      set({ begun: { ...state.begun, ...part } })
     },
 
     async cancel() {

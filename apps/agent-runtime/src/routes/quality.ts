@@ -23,6 +23,7 @@ import { HttpError } from '../http/errors.ts'
 import { Day, Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { judgingPrices } from '../judging-prices.ts'
+import { modelChangesIn } from '../model-versions.ts'
 import type { Runtime } from '../runtime.ts'
 import { runsOf } from '../runs/may-see.ts'
 import { WORDS, wordsFor, wordsForAll } from '../runs/others-data.ts'
@@ -54,13 +55,19 @@ const OfTool = { tool: z.string().nullable(), toolTitle: z.string().nullable() }
 const Warning = z.discriminatedUnion('why', [
   /** For `days` days the average is under the limit of the settings. */
   z.object({ why: z.literal('under'), ...OfTool, day: Day, days: z.int(), average: Score, judged: z.int(), limit: Score }),
-  /** Since the release `version`, whose first day was `since`. */
-  z.object({ why: z.literal('fell'), ...OfTool, day: Day, version: z.string(), since: Day, average: Score, judged: z.int(), before: Score }),
+  /**
+   * Since the release `version`, whose first day was `since`. With `model` it is the same release, and since that day another model answers behind the name of the settings: what its maker calls it, and the one
+   * before. `judges`: it is the one that judges, and the agent works as it did.
+   */
+  z.object({
+    why: z.literal('fell'), ...OfTool, day: Day, version: z.string(), since: Day, average: Score, judged: z.int(), before: Score,
+    model: z.object({ model: z.string(), version: z.string(), before: z.string(), judges: z.boolean() }).nullable(),
+  }),
 ])
 const shownWarning = (warning: QualityWarning, of: { tool: string | null; toolTitle: string | null }): z.input<typeof Warning> => {
   const { day, judged, average } = warning
   if (warning.why === 'under') return { why: 'under', ...of, day, days: warning.days, judged, average: round1(average), limit: warning.limit }
-  return { why: 'fell', ...of, day, version: warning.version, since: warning.since, judged, average: round1(average), before: round1(warning.before) }
+  return { why: 'fell', ...of, day, version: warning.version, since: warning.since, judged, average: round1(average), before: round1(warning.before), model: warning.model ?? null }
 }
 
 /** Why there is no result, or not yet. A code, so that a page says it in its language. */
@@ -171,6 +178,8 @@ const DaysOfAgent = z.object({
   })),
   /** When a release became the active one. */
   releases: z.array(z.object({ version: z.string(), day: Day, at: Time })),
+  /** When another model began to answer for this agent behind the same name, without a release and without a change here. `judges`: it is the one that judges its work. */
+  models: z.array(z.object({ model: z.string(), version: z.string(), before: z.string(), judges: z.boolean(), day: Day, at: Time })),
   /**
    * The releases that were judged in these days, the newest first. What is critical comes before the average: `isNew` is a judge that found something critical in this release and nothing in the
    * one before it, although it looked at that one too.
@@ -324,7 +333,7 @@ export const qualityRoutes = [
       await runtime.areaSettings.look()
       const settings = Object.entries(runtime.areaSettings.of(area, 'quality'))
       const now = runtime.clock.now()
-      const [titles, { timeZone, today, together, apart, costs, costsOfKinds }] = await Promise.all([
+      const [titles, { timeZone, today, together, apart, costs, costsOfKinds }, changesOf] = await Promise.all([
         titlesOf(runtime, area),
         runtime.store.inArea(area, async (tx) => {
           const { timeZone } = (await getArea(tx))!
@@ -333,6 +342,7 @@ export const qualityRoutes = [
           const day = { from: today, to: today }
           return { timeZone, today, together: await listQualityDays(tx, span), apart: asked === undefined ? [] : await listKindDays(tx, span), costs: await listJudgingCosts(tx, day), costsOfKinds: await listJudgingCostsOfKinds(tx, day) }
         }, 'quality.list'),
+        modelChangesIn(runtime, area),
       ])
       const agentOf = (of: AgentOfPackage) => titles.all.find(({ release, agent }) => release.package === of.package && agent.id === of.agent)
       const doesOf = (one: ReturnType<typeof agentOf>): WorkKind[] => (one ? kindsOfAgent(one.pkg, one.agent.id, one.workflows.map(({ id }) => id)) : [])
@@ -350,7 +360,7 @@ export const qualityRoutes = [
           const lot = (setting && (kind === undefined ? lotsOf(setting).find((one) => one.kind === 'run') : lotFor(setting, kind))) ?? null
           const warnUnder = lot?.warnUnder
           const isOver = ({ day }: { day: string }): boolean => day < today
-          const warnings = lot ? warningsOfLot(lot, { together: together.filter((row) => isIts(row) && isOver(row)), apart: apart.filter((row) => isIts(row) && isOver(row)) }) : []
+          const warnings = lot ? warningsOfLot(lot, { together: together.filter((row) => isIts(row) && isOver(row)), apart: apart.filter((row) => isIts(row) && isOver(row)), changes: changesOf(of, lot.judges) }) : []
           const week = weekOf(its, (row) => (row as QualityDayRow).runs, today, warnings.filter(({ about }) => about.tool === undefined).map(({ warning }) => warning))
           const last = its.findLast(({ day, runs }) => day < today && runs > 0)?.day
           const newest = its.filter(({ day }) => day === last)
@@ -395,7 +405,7 @@ export const qualityRoutes = [
       const of = { package: name, agent }
       const setting = runtime.quality.settingsOf(area).find((one) => nameOf(one) === nameOf(of))
       const lot = setting && (kind === undefined ? lotsOf(setting).find((one) => one.kind === 'run') : lotFor(setting, kind))
-      const [titles, found] = await Promise.all([titlesOf(runtime, area), runtime.store.inArea(area, async (tx) => {
+      const [titles, changesOf, found] = await Promise.all([titlesOf(runtime, area), modelChangesIn(runtime, area), runtime.store.inArea(area, async (tx) => {
         const { timeZone } = (await getArea(tx))!
         const to = dayAfter(dayOf(runtime.clock.now(), timeZone), -1)
         const span = { from: dayAfter(to, 1 - count), to }
@@ -420,6 +430,7 @@ export const qualityRoutes = [
           versions: its.toSorted((a, b) => (a.installedAt?.getTime() ?? 0) - (b.installedAt?.getTime() ?? 0)).map((one) => ({ version: one.version, average: roundedOf([one]), judged: one.judged, runs: one.runs })),
         })),
         releases: releases.map(({ version, at }) => ({ version, day: dayOf(at, timeZone), at })),
+        models: changesOf(of, lot?.judges ?? []).filter(({ day }) => day >= from && day <= to),
         versions: versions.filter(({ judged }) => judged > 0).map(({ version, runs, judged, critical, judges: those }, index, all) => {
           const before = all[index + 1]
           return {
@@ -439,7 +450,7 @@ export const qualityRoutes = [
     path: '/api/v1/areas/:area/quality/runs',
     feature: 'quality',
     who: READS,
-    summary: 'The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. `kind`: as in the list, and then one line is an answer, a whole conversation or a call. `tool`, `only`: calls of one tool, only those that change something, only those that failed. `judge`, `result`: of which this judge said this.',
+    summary: 'The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. `order=worst`: those with the worst finding first, and of the same kind the newest day. `kind`: as in the list, and then one line is an answer, a whole conversation or a call. `tool`, `only`: calls of one tool, only those that change something, only those that failed. `judge`, `result`: of which this judge said this, and without `result` those that it did not find good.',
     query: z.object({
       package: Id.optional(),
       agent: Id.optional(),

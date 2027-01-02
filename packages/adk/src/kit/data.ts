@@ -16,6 +16,11 @@ export type Word = 'text' | 'integer' | 'decimal' | 'boolean' | 'date' | 'date-t
 export type DecimalText = `${number}`
 /** A time with its unit: seconds, minutes, hours or days. `'48h'`. */
 export type Duration = `${number}${'s' | 'm' | 'h' | 'd'}`
+/**
+ * Which part of the time counts for an answer: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so
+ * "16h" are two days of eight hours. The area says when people work. Without it all of the time counts, also nights and weekends.
+ */
+export type AnswerClock = 'working_days' | 'working_hours'
 /** A day: `'2027-01-31'`. */
 export type Day = `${number}-${number}-${number}`
 /** A currency with three capital letters. */

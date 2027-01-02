@@ -67,7 +67,7 @@ another file of that format, or `none`.
   (`dependsOn`, `installsAfter`, `overrideFeatureInstallOrder`). `devcontainer-lock.json` names the exact versions, when it is there.
 - Their variables and their folders for the `PATH` are there in every step and in every new workspace. What the repository says itself comes first.
 - A feature does not get the secrets of the build. Somebody else wrote it, so it is as good as whoever offers it.
-- Not installed is what is there already: `common-utils`, `git`, `github-cli`, Node.js 22, Python 3.12, and `docker-in-docker` or
+- Not installed is what is there already: `common-utils`, `git`, `github-cli`, Node.js 24, Python 3.12, and `docker-in-docker` or
   `docker-outside-of-docker`, since every workspace has [Docker](docker-in-a-workspace.md).
 - Not used are mounts, rights and commands that run at each start of a container. So the desktop, `sshd` and the like are installed, and a command starts them.
 - In the home folder a feature writes to the folders of tools, as every step. The log names what it wrote elsewhere, which is not kept.
@@ -103,8 +103,12 @@ belongs in the folder of the project. A step that tries it fails with a sentence
 - **When.** After the environment is added. When an Owner or Admin presses **Build now**. Each night between one and four, in the time zone of the
   environment. After a push to the default branch that changes the description, a lock file (`pnpm-lock.yaml`, `poetry.lock`, `go.sum` and 22 others) or a
   watched file. At most one build of an environment runs: what comes meanwhile becomes one build after it.
+- **When our image gets another Node.js**, as in January 2027 with 24 instead of 22, a version from before still holds the packages that were built for the old
+  one. A package with a part in C or C++ does not start then. Press **Build now**, or wait for the night.
 - **A build that fails changes nothing.** New workspaces go on with the last good one. When an address did not answer, it is tried again after 15
   minutes, one hour and four hours. When its machine is lost, the build begins again on a new one, three times in all.
+- **Packages of your company.** A step reaches the [systems in your network](inner-systems.md) that are open for the environment's repositories, such as
+  the server for your own packages. When one is closed, the build fails and names it.
 - **Limits.** One step has 30 minutes unless it says more (60 at most), the whole build 120. A disk that is 97 % full ends it, and so does a step that asks
   a question: nobody is there to answer.
 - **Its place.** The machine counts among the workspaces that run at the same time, and its time among the hours of the month
@@ -119,7 +123,7 @@ belongs in the folder of the project. A step that tries it fails with a sentence
 
 Settings, **Environments** lists the builds of the chosen environment as its versions, with what each one was made for and how it ended.
 
-- **Use this version again** goes back to an older good one. New workspaces start from it until somebody presses **Take the pin out**, however many
+- **Use again** goes back to an older good one. New workspaces start from it until somebody presses **Take the pin out**, however many
   newer builds go well. The nights go on meanwhile, so that the newest one is ready then. The copy of a chosen version is never cleaned up. Is it gone
   already, the page says so, and nothing changes. **Keep version 14 instead** does the same with the one that is in use now.
 - **What changed.** Below the versions one line compares the one that is shown with the good one before it: "14 against 13: vite 6.0.1 → 6.0.3, 12 packages

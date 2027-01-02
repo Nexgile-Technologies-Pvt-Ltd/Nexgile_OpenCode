@@ -3,8 +3,8 @@
  * machine that plans the questions alone: https://docs.aws.amazon.com/redshift/latest/dg/c_SQL_functions_leader_node_only.html (read on
  * 28 December 2026). A question of the catalogue can name no table of a company and no view that begins with `svv_`, so there are several.
  */
-import { asNumber, asText, type SqlConnection, type SqlFailed, type WhyOf } from './connection.ts'
-import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type ForeignKey, type Found, type RowCount, type TableDescription, type TableListing, type TableName } from './describe.ts'
+import { asNumber, asText, orNothing, type SqlConnection, type SqlFailed, type WhyOf } from './connection.ts'
+import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type ForeignKey, type Found, type HiddenIn, type RowCount, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { countsOf, plainReader, tableIn, type Catalogue, type PlainSql } from './plain.ts'
 
 const KINDS: Record<string, ColumnKind> = {
@@ -205,6 +205,9 @@ export function redshiftReader(connection: SqlConnection, name: string): Databas
     )
   const mayRead = async (row: Record<string, unknown>): Promise<boolean> => isYes(row.readable) || (await rights()).readsByRole({ schema: String(row.schema), name: String(row.name) })
 
+  // The plan of a question says that something is added to it, and not what (https://docs.aws.amazon.com/redshift/latest/dg/r_EXPLAIN.html). Of masks it says nothing to an ordinary account
+  const hasRules = async (one: TableName): Promise<boolean> => (await orNothing(() => query(`explain select 1 from ${tableIn({ quoted }, one)}`, []))).some((row) => /\b(?:RLS|LF) SecureScan\b/.test(Object.values(row).join(' ')))
+
   const catalogue: Catalogue = {
     brokenView,
 
@@ -240,6 +243,8 @@ export function redshiftReader(connection: SqlConnection, name: string): Databas
       return found
     },
 
+    hides: async (wanted) => { const found: HiddenIn[] = []; for (const one of wanted) found.push({ someRows: await hasRules(one), masked: [] }); return found },
+
     async describe(wanted) {
       const about = new Map((wanted.length === 0 ? [] : await heads(` and (${placesOf(wanted.length, 'n.nspname', 'c.relname')})`, valuesOf(wanted))).map((row) => [tableKey({ schema: String(row.schema), name: String(row.name) }), row]))
       const there = wanted.filter((one) => about.has(tableKey(one)))
@@ -254,6 +259,8 @@ export function redshiftReader(connection: SqlConnection, name: string): Databas
       const readable = new Map<string, boolean>()
       for (const one of there) readable.set(tableKey(one), await mayRead(about.get(tableKey(one))!))
       const counted = await countsOf(connection, redshiftSql, there.filter((one) => { const head = about.get(tableKey(one))!; return !isView(head) && believed(head) === unknown && readable.get(tableKey(one)) }))
+      const ruled = new Set<string>()
+      for (const one of there) if (readable.get(tableKey(one)) && (await hasRules(one))) ruled.add(tableKey(one))
       const described = there.map((one): TableDescription => {
         const head = about.get(tableKey(one))!
         const comment = asText(head.comment)
@@ -265,6 +272,7 @@ export function redshiftReader(connection: SqlConnection, name: string): Databas
           ...(comment ? { comment } : {}),
           rows: counted.get(tableKey(one)) ?? believed(head),
           readable: readable.get(tableKey(one))!,
+          ...(ruled.has(tableKey(one)) ? { someRowsOnly: true as const } : {}),
           columns: (columns.get(tableKey(one)) ?? []).map(columnFrom),
           primaryKey: listOf('p')[0] ?? null,
           uniqueKeys: listOf('u'),

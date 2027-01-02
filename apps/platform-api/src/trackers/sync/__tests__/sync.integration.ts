@@ -15,7 +15,8 @@ import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { jiraText } from '../../../../test/fakes/fake-jira.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { A, add, app, apps, call, capture, clear, closed, closeWorld, cloud, connect, connections, drain, items, one, openWorld, own, P, project, rateLimitStore, server, w } from '../../__tests__/trackers-world.ts'
-import { ALL, changes, clearItems, history, item, itemPath, link, minute, patch, read, set, settings, settleAll, syncing, syncPath, untilRead } from './sync-world.ts'
+import { ALL, applyDeps, changes, clearItems, history, item, itemPath, link, minute, patch, read, set, settings, settleAll, syncing, syncPath, untilRead } from './sync-world.ts'
+import { createApplyHandler } from '../apply.ts'
 
 setDefaultTimeout(60_000)
 beforeAll(() => openWorld('ksync'), 120_000)
@@ -253,6 +254,46 @@ describe('fields', () => {
     expect(kept.status).toBe(200)
     await settleAll()
     expect((await read(b)).status).toBe('ready')
+  })
+
+  test('another meaning of a status, kept while the tickets are being applied, counts for every one of them, and for a new ticket (#2506)', async () => {
+    const { id, p, keys } = await shop(3)
+    const mine = await Promise.all(keys.map((k) => item({}, at(k))))
+    await on(id, { newTickets: { on: true, types: [], labels: [] } })
+    const v = (await call(P.owner, 'GET', `${one(id)}/mapping`)).body.mapping
+    const keep = async (to: string) => {
+      const statuses = v.statuses.map((s: { id: string; name: string; to: string }) => ({ id: s.id, name: s.name, to: s.name === 'To Do' ? to : s.to }))
+      const kept = await call(P.owner, 'PUT', `${one(id)}/mapping`, { mapping: { types: v.types.map(({ id, name, to }: Record<string, string>) => ({ id, name, to })), statuses, resolutions: [], fields: v.fields, notChangedSince: null, groupBy: v.groupBy } })
+      expect(kept.status).toBe(200)
+    }
+    /** One turn; the other meaning is kept just before its second transaction of this name. */
+    const turn = async (name: string, to: string) => {
+      let times = 0
+      const db = Object.assign(Object.create(w.t.db) as typeof w.t.db, {
+        async withOrg(...[orgId, work, options]: Parameters<typeof w.t.db.withOrg>) {
+          if (options?.name === name && ++times === (name === 'trackers.apply' ? 2 : 1)) await keep(to)
+          return w.t.db.withOrg(orgId, work, options)
+        },
+      })
+      const ctx = { orgId: A, db, log: capture.logger, signal: new AbortController().signal, now: () => new Date(w.clock.now), attempt: 1, maxAttempts: 8 }
+      const done = await createApplyHandler(applyDeps())({ trackerId: id }, ctx)
+      expect(times).toBeGreaterThan(0)
+      await settleAll()
+      return done
+    }
+    await w.t.admin`update tracker_links set seen = null where tracker_id = ${id}`
+    const { more } = await turn('trackers.apply', 'ready')
+    expect(await Promise.all(mine.map(async (key) => (await read(key)).status))).toEqual(['ready', 'ready', 'ready'])
+    expect(more).toBe(true)
+
+    p.addTicket({ title: 'Brand new' })
+    await w.t.admin`update jobs set status = 'done' where org_id = ${A} and status = 'queued'`
+    syncing.on = false
+    await untilRead(id)
+    syncing.on = true
+    await turn('trackers.make_item', 'blocked')
+    const made = (await w.t.admin`select status from work_items where org_id = ${A} and title = 'Brand new'`) as Array<{ status: string }>
+    expect(made).toEqual([{ status: 'blocked' }])
   })
 
   test('a priority with a name that says nothing: its problem, then what a person says of it', async () => {

@@ -10,7 +10,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/ready`              | draft off                       | `pull_request` `ready_for_review`    |
  * | `POST /_dev/pulls/:owner/:repo/:number/draft`              | draft on (PRQ-1)                | `pull_request` `converted_to_draft`  |
  * | `POST /_dev/pulls/:owner/:repo/:number/labels` `{ labels }` | its labels, by name (IMP-5)     | `pull_request` `labeled` (`unlabeled` when one went) |
- * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
+ * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure', title?, summary? }` | the check run `ci` on the head, with what it says | `check_suite` `completed` (`requested` for pending) |
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED' \| 'COMMENTED', body?, login? }` | a review (of the first fixture user by default) | `pull_request_review` `submitted` |
  * | `POST /_dev/pulls/:owner/:repo/:number/ask` `{ reviewers: string[] }` | who is asked for a review, by login or `team/<slug>` (PRQ-4) | `pull_request` `review_requested` |
  * | `POST /_dev/pulls/:owner/:repo/:number/needs` `{ approvals }` | how many approvals the base branch asks for (PRQ-5) | nothing |
@@ -19,7 +19,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/revert` `{ draft? }` → `{ number }` of the new one | what the Revert button of a merged pull request makes: `Revert "<title>"`, the text `Reverts <owner>/<repo>#<number>`, the branch `revert-<number>-<head>` | `pull_request` `opened` |
  * | `POST /_dev/pulls/:owner/:repo/:number/merge` `{ method?: 'merge' \| 'squash' \| 'rebase' }` | merged; the base branch moves to a merge commit, to one commit with all changes, or to a copy of each commit (SPC-13) | `pull_request` `closed`, `merged: true` |
  * | `POST /_dev/pulls/:owner/:repo/:number/synchronize` | what GitHub says after somebody pushed to the head branch with git: `refs/pull/<n>/head` follows; webhook `pull_request` `synchronize` (LST-1) |
- * | `POST /_dev/pulls/:owner/:repo/:number/push` `{ files?: { [path]: text \| null }, message?, force? }` | one commit on the head branch (null deletes a path); `refs/pull/<n>/head` follows (SAG-06); with `force` the commit stands on the base branch, in place of all that was there (PRQ-1) | `pull_request` `synchronize` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/push` `{ files?: { [path]: text \| null }, message?, force?, login? }` | one commit on the head branch (null deletes a path), pushed by `login` (PRQ-9); `refs/pull/<n>/head` follows (SAG-06); with `force` the commit stands on the base branch, in place of all that was there (PRQ-1) | `pull_request` `synchronize` |
  * | `POST /_dev/pulls/:owner/:repo/:number/rerequest` `{ name? }` | nothing: Re-run of the check run `name` (default "Nexgile drift check") on the head (SAG-06) | `check_run` `rerequested` |
  * | `POST /_dev/pulls/:owner/:repo/:number/comment` `{ body, login?, onIssue? }` | a comment by `login` (the first fixture user by default; a login ending in `[bot]` is a bot); `onIssue` sends it as on an issue, not a pull request (SYNC-6) | `issue_comment` `created` |
  *
@@ -39,7 +39,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mergedCommit, mergeIntoBase } from './git-data.ts'
-import { git, gitEnv } from './repos.ts'
+import { git, gitEnv, movedBy } from './repos.ts'
 import { devReviewsRoute, reactionRoute, rollup } from './reviews.ts'
 import { authorJson, checkRunJson, pullJson, repoJson, type Bases } from './rest.ts'
 import { FakeGitHubError, type Actor, type CheckRun, type FakeState, type Pull, type Reaction } from './state.ts'
@@ -62,7 +62,7 @@ export function installationOf(s: FakeState, fullName: string): { id: number; no
 }
 
 /** A branch named `head` made from `base` with one empty commit, so the PR has a commit of its own. */
-function ensureHeadBranch(s: FakeState, fullName: string, head: string, base: string): void {
+function ensureHeadBranch(s: FakeState, fullName: string, head: string, base: string, by: string): void {
   if (s.sha(fullName, head)) return
   const baseSha = s.sha(fullName, base)
   if (!baseSha) throw new FakeGitHubError(422, 'Validation Failed', [{ resource: 'PullRequest', field: 'base', code: 'invalid' }])
@@ -75,7 +75,7 @@ function ensureHeadBranch(s: FakeState, fullName: string, head: string, base: st
   const env = { GIT_AUTHOR_NAME: 'Fake GitHub', GIT_AUTHOR_EMAIL: 'fake@github.test', GIT_COMMITTER_NAME: 'Fake GitHub', GIT_COMMITTER_EMAIL: 'fake@github.test', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', PATH: process.env.PATH ?? '' }
   const commit = git(['commit-tree', tree.stdout.trim(), '-p', baseSha, '-m', `Work on ${head}`], { cwd: dir, env })
   if (commit.code !== 0) throw new Error(`git commit-tree failed: ${commit.stderr.trim()}`)
-  const ref = git(['update-ref', `refs/heads/${head}`, commit.stdout.trim()], { cwd: dir })
+  const ref = git(['update-ref', `refs/heads/${head}`, commit.stdout.trim()], { cwd: dir, env: gitEnv(movedBy(by)) })
   if (ref.code !== 0) throw new Error(`git update-ref failed: ${ref.stderr.trim()}`)
 }
 
@@ -128,7 +128,7 @@ function validPath(path: string): boolean {
 }
 
 /** One commit on `branch` writing `files` (null deletes a path), through a temporary index; `onto`: on that branch's commit, as a force push. */
-function commitOnBranch(s: FakeState, fullName: string, branch: string, files: Record<string, string | null>, message: string, onto?: string, links: Record<string, string> = {}): string {
+function commitOnBranch(s: FakeState, fullName: string, branch: string, files: Record<string, string | null>, message: string, by: string, onto?: string, links: Record<string, string> = {}): string {
   const dir = s.gitDir(fullName)
   const before = s.sha(fullName, branch)
   const parent = onto ? s.sha(fullName, onto) : before
@@ -137,8 +137,8 @@ function commitOnBranch(s: FakeState, fullName: string, branch: string, files: R
   try {
     // update-index wants a work tree even with --cacheinfo: an empty one, never written to
     const env = gitEnv({ GIT_DIR: dir, GIT_WORK_TREE: dirname(index), GIT_INDEX_FILE: index, GIT_AUTHOR_NAME: 'Fake GitHub', GIT_AUTHOR_EMAIL: 'fake@github.test', GIT_COMMITTER_NAME: 'Fake GitHub', GIT_COMMITTER_EMAIL: 'fake@github.test' })
-    const run = (args: string[], input?: string) => {
-      const r = git(args, { cwd: dir, env, ...(input !== undefined ? { input } : {}) })
+    const run = (args: string[], input?: string, more: Record<string, string> = {}) => {
+      const r = git(args, { cwd: dir, env: { ...env, ...more }, ...(input !== undefined ? { input } : {}) })
       if (r.code !== 0) throw new Error(`git ${args[0]} failed: ${r.stderr.trim()}`)
       return r.stdout.trim()
     }
@@ -150,7 +150,7 @@ function commitOnBranch(s: FakeState, fullName: string, branch: string, files: R
     for (const [path, target] of Object.entries(links)) run(['update-index', '--add', '--cacheinfo', `120000,${run(['hash-object', '-w', '--stdin'], target)},${path}`])
     const tree = run(['write-tree'])
     const sha = run(['commit-tree', tree, '-p', parent, '-F', '-'], message)
-    run(['update-ref', `refs/heads/${branch}`, sha, before])
+    run(['update-ref', `refs/heads/${branch}`, sha, before], undefined, movedBy(by))
     return sha
   } finally {
     rmSync(dirname(index), { recursive: true, force: true })
@@ -197,12 +197,13 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     if (!title.trim() || !head) return json({ message: 'title and head are needed' }, 400)
     const base = typeof body.base === 'string' && body.base ? body.base : repo.defaultBranch
     if (body.files !== undefined && !validFiles(body.files)) return json({ message: FILES_WANTED }, 400)
-    ensureHeadBranch(s, repo.fullName, head, base)
+    // PRQ-2: opened by somebody else than the App's person, who also made the branch
+    const author = typeof body.author === 'string' && body.author ? body.author : ctx.author
+    const pushedBy = typeof body.pushedBy === 'string' && body.pushedBy ? body.pushedBy : author
+    ensureHeadBranch(s, repo.fullName, head, base, pushedBy)
     // PRQ-2: symbolic links, by what they point to
     if (body.links !== undefined && !validFiles(body.links)) return json({ message: 'links must map paths to what they point to' }, 400)
-    if (body.files || body.links) commitOnBranch(s, repo.fullName, head, (body.files ?? {}) as Record<string, string | null>, title, undefined, body.links as Record<string, string> | undefined)
-    // PRQ-2: opened by somebody else than the App's person
-    const author = typeof body.author === 'string' && body.author ? body.author : ctx.author
+    if (body.files || body.links) commitOnBranch(s, repo.fullName, head, (body.files ?? {}) as Record<string, string | null>, title, pushedBy, undefined, body.links as Record<string, string> | undefined)
     const p = s.createPull(repo.fullName, { title, body: typeof body.body === 'string' ? body.body : '', head, base, draft: body.draft === true, author })
     p.labels = labelsOf(body.labels)
     if (typeof body.fork === 'string' && body.fork) p.fork = body.fork
@@ -257,8 +258,11 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
         run.conclusion = null
         run.completedAt = null
       } else s.createCheckRun(repo.fullName, { name: DEV_CHECK_NAME, head_sha: head, status: 'in_progress' })
-    } else if (run) s.updateCheckRun(run, { conclusion })
-    else s.createCheckRun(repo.fullName, { name: DEV_CHECK_NAME, head_sha: head, conclusion })
+    } else {
+      const output = typeof body.title === 'string' && typeof body.summary === 'string' ? { output: { title: body.title, summary: body.summary } } : {}
+      if (run) s.updateCheckRun(run, { conclusion, ...output })
+      else s.createCheckRun(repo.fullName, { name: DEV_CHECK_NAME, head_sha: head, conclusion, ...output })
+    }
     p.updatedAt = s.iso()
     const action = conclusion === 'pending' ? 'requested' : 'completed'
     return send(ctx, 'check_suite', checkSuitePayload(s, p, action, conclusion === 'pending' ? null : conclusion, b, ctx.author), p.number)
@@ -292,7 +296,7 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
   if (what === 'revert') {
     if (!p.merged) return json({ message: `${repo.fullName}#${p.number} is not merged` }, 422)
     const head = `revert-${p.number}-${p.head}`
-    ensureHeadBranch(s, repo.fullName, head, p.base)
+    ensureHeadBranch(s, repo.fullName, head, p.base, ctx.author)
     const back = s.createPull(repo.fullName, { title: `Revert "${p.title}"`, body: `Reverts ${repo.fullName}#${p.number}`, head, base: p.base, draft: body.draft === true, author: ctx.author })
     return send(ctx, 'pull_request', pullRequestPayload(s, back, 'opened', b, ctx.author), back.number)
   }
@@ -301,7 +305,8 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     const files = body.files === undefined ? {} : body.files
     if (!validFiles(files)) return json({ message: FILES_WANTED }, 400)
     const message = typeof body.message === 'string' && body.message.trim() ? body.message : `Push to ${p.head}`
-    commitOnBranch(s, repo.fullName, p.head, files as Record<string, string | null>, message, body.force === true ? p.base : undefined)
+    const by = typeof body.login === 'string' && body.login ? body.login : ctx.author
+    commitOnBranch(s, repo.fullName, p.head, files as Record<string, string | null>, message, by, body.force === true ? p.base : undefined)
     s.syncPullRef(p)
     p.updatedAt = s.iso()
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'synchronize', b, ctx.author), p.number)

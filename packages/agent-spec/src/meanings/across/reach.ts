@@ -7,8 +7,10 @@
  */
 import type { BusinessObject } from '../../schema/objects.ts'
 import { isObjectLink, type Link, type LinkEnd } from '../../schema/links.ts'
-import { commonNames, keyFields, leadingPart, ownField, type MapThing } from '../../schema/things.ts'
+import type { Match } from '../../schema/matches.ts'
+import { commonNames, isSeveralRows, keyFields, leadingPart, ownField, type MapThing } from '../../schema/things.ts'
 import { isNever, rightsOf } from '../rows.ts'
+import { withMatches } from './matched.ts'
 
 /** An object or a thing of the map: `object/order`, `thing/customer`. */
 export type Place = `object/${string}` | `thing/${string}`
@@ -34,6 +36,8 @@ export interface MapForReach {
   objects: Readonly<Record<string, BusinessObject>>
   things: Readonly<Record<string, MapThing>>
   links: Readonly<Record<string, Link>>
+  /** Of a package, or of a map whose things do not know yet what its matches find (`withMatches`). */
+  matches?: Readonly<Record<string, Match>>
 }
 
 /** Two ways of the same length: the map does not say which one is meant. */
@@ -41,9 +45,33 @@ export interface Unclear { ways: readonly [readonly Step[], readonly Step[]] }
 /** What leads to several, and where: the order has several lines. */
 export interface Several { way: readonly Step[]; at: Step }
 
+/**
+ * The map for a question that takes only rows with one value in these fields, such as names in one language: of a table with a line for each language it has one line for each product then. `fixed`: for
+ * an object its fields.
+ */
+export function mapOfOne<M extends MapForReach>(map: M, fixed: ReadonlyMap<string, ReadonlySet<string>>): M {
+  const isOne = ({ object, fields = [] }: LinkEnd): boolean => {
+    const names = object === undefined ? undefined : fixed.get(object)
+    return names !== undefined && map.objects[object!]!.key.every((name) => names.has(name) || fields.includes(name))
+  }
+  let isChanged = false
+  const links = Object.fromEntries(Object.entries(map.links).map(([id, link]) => {
+    const [isManyFrom, isManyTo] = [(link.many === 'from' || link.many === 'both') && !isOne(link.from), (link.many === 'to' || link.many === 'both') && !isOne(link.to)]
+    const many = isManyFrom && isManyTo ? 'both' : isManyFrom ? 'from' : isManyTo ? 'to' : 'none'
+    isChanged ||= many !== link.many
+    return [id, { ...link, many } as Link]
+  }))
+  return isChanged ? { ...map, links } : map
+}
+
+/** Whoever asks knows the pairs of this match (`withMatches`). */
+const hasPairs = (part: object): boolean => 'paired' in part && part.paired !== undefined
 const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
 /** No way of a question that somebody means is longer, and a map can have thousands of links. */
 const LONGEST_WAY = 6
+
+const linksOn = (way: readonly Step[]): number => way.filter(({ link }) => link !== null).length
+const oneOf = (way: readonly Step[] | Unclear): readonly Step[] => ('ways' in way ? way.ways[0] : way)
 
 export class Reach {
   private readonly map: MapForReach
@@ -58,7 +86,7 @@ export class Reach {
   constructor(map: MapForReach, { isSaidAlready = false }: { isSaidAlready?: boolean } = {}) {
     this.map = map
     this.isSaidAlready = isSaidAlready
-    for (const thing of Object.values(map.things)) this.partsOf(thing)
+    for (const thing of Object.values(map.matches ? withMatches(map.things, Object.values(map.matches), map.objects) : map.things)) this.partsOf(thing)
     for (const link of Object.values(map.links)) this.along(link)
   }
 
@@ -86,7 +114,7 @@ export class Reach {
     for (const part of Object.values(thing.in)) {
       const object = own(this.map.objects, part.object)
       if (object === undefined) continue
-      this.close(objectPlace(part.object), to, null, part.match === undefined ? this.closedBy(part.object, keyFields(part), this.isSaidAlready) : { object: part.object, match: part.match })
+      this.close(objectPlace(part.object), to, null, part.match === undefined || hasPairs(part) ? this.closedBy(part.object, [...keyFields(part), ...(part.moved_to === undefined ? [] : [part.moved_to])], this.isSaidAlready) : { object: part.object, match: part.match })
       this.add(objectPlace(part.object), to, null, false)
       // a thing is there once, whatever its source says: of two rows with its key one counts, as in every question (docs/agents/questions-across.md)
       this.add(to, objectPlace(part.object), null, false)
@@ -119,7 +147,10 @@ export class Reach {
     this.add(to, from, link.id, link.many === 'from' || link.many === 'both')
   }
 
-  /** All places to which each row of `base` leads, with the shortest way, or two that are equally short. Itself has an empty way. */
+  /**
+   * All places to which each row of `base` leads, with the shortest way, or two that are equally short. Itself has an empty way. Of two that are equally short the one
+   * with fewer links is meant: the parts of a thing are the same thing, and a link leads to another one. The customer of a return is the one of the return, and not that of its order.
+   */
   from(base: Place): ReadonlyMap<Place, readonly Step[] | Unclear> {
     const before = this.known.get(base)
     if (before) return before
@@ -132,10 +163,10 @@ export class Reach {
         for (const { isMany, ...step } of this.edges.get(place) ?? []) {
           if (isMany || found.has(step.to)) continue
           const other = next.get(step.to)
-          const ways = 'ways' in way ? way : null
-          const mine = ways ? null : [...(way as readonly Step[]), step]
-          if (other === undefined) next.set(step.to, mine ?? { ways: [[...ways!.ways[0], step], [...ways!.ways[1], step]] })
-          else if (!('ways' in other)) next.set(step.to, { ways: [other, mine ?? [...ways!.ways[0], step]] })
+          const mine = 'ways' in way ? { ways: [[...way.ways[0], step], [...way.ways[1], step]] as const } : [...way, step]
+          const [links, before] = [linksOn(oneOf(mine)), other === undefined ? Number.POSITIVE_INFINITY : linksOn(oneOf(other))]
+          if (links < before) next.set(step.to, mine)
+          else if (links === before && isWay(other)) next.set(step.to, { ways: [other, oneOf(mine)] })
         }
       }
       for (const [place, way] of next) found.set(place, way)
@@ -152,6 +183,19 @@ export class Reach {
   to(base: string, object: string, over?: string): readonly Step[] | Unclear | undefined {
     const way = this.drawn(base, object, over)
     return isWay(way) && this.closedOn(way) ? undefined : way
+  }
+
+  /** The next best way to the same object over other links, which somebody else may have meant. Null: there is only one. */
+  another(base: string, object: string, over?: string): readonly Step[] | null {
+    const way = this.to(base, object, over)
+    if (!isWay(way)) return null
+    const others = way.flatMap(({ link }) => {
+      if (link === null) return []
+      const { [link]: _, ...links } = this.map.links
+      const next = new Reach({ ...this.map, links }).to(base, object, over)
+      return next === undefined ? [] : [oneOf(next)]
+    })
+    return others.toSorted((a, b) => linksOn(a) - linksOn(b))[0] ?? null
   }
 
   /** What closes the way that the map draws. Null: nothing does, or there is none. */
@@ -173,7 +217,9 @@ export class Reach {
     const way = thing === undefined ? undefined : all.get(thing.to)
     if (!isWay(way)) return all.get(goal)
     const at = way.findIndex(({ to }) => to === goal)
-    if (at >= 0) return way.slice(0, at + 1)
+    // the row that is named can be another one than the one that counts for the thing
+    const isNamedOnly = Object.values(own(this.map.things, placeId(thing!.to))!.in).some((part) => part.object === object && isSeveralRows(part))
+    if (at >= 0 && !isNamedOnly) return way.slice(0, at + 1)
     const last = this.edges.get(thing!.to)!.find(({ to }) => to === goal)!
     return last.isMany ? undefined : [...way, { from: last.from, to: last.to, link: null }]
   }
@@ -233,7 +279,7 @@ export function whyIn(map: MapForReach, reach: Reach, from: string, object: stri
   }
   const closed = reach.whyClosed(from, object, over)
   if (closed) {
-    if ('match' in closed) return `The rows of ${titleOf(objectPlace(closed.object))} find their partners by the match "${closed.match}", and no number goes over a match.`
+    if ('match' in closed) return `The rows of ${titleOf(objectPlace(closed.object))} find their partners only by the match "${closed.match}", and that one cannot be used here: it is not in the map, it is not approved yet, or a key of its two lists may not bring tables together.`
     return `"${own(own(map.objects, closed.object)!.fields, closed.field)?.title ?? closed.field}" of ${titleOf(objectPlace(closed.object))} may not bring tables together: "agents_may" does not say "join" for it.`
   }
   const several = reach.severalOn(objectPlace(from), to)

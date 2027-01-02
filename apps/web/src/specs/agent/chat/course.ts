@@ -144,6 +144,8 @@ const KEPT_MS = 30 * 24 * 60 * 60 * 1000
 
 interface KeptDraft {
   at: number
+  /** Whose agent asked: with it the draft goes when the person leaves the organisation (`security/left-organisation.ts`). */
+  orgId?: string
   draft: CourseDraft
 }
 
@@ -176,7 +178,8 @@ export function keepDraft(messageId: string, draft: CourseDraft | null, now = Da
     .filter(([, one]) => typeof one?.at === 'number' && now - one.at < KEPT_MS)
     .sort(([, a], [, b]) => b.at - a.at)
     .slice(0, KEPT_CARDS - 1)
-  const all = draft ? [[messageId, { at: now, draft }] as const, ...rest] : rest
+  const orgId = sessionStore.snapshot().session?.currentOrgId
+  const all = draft ? [[messageId, { at: now, ...(orgId && { orgId }), draft }] as const, ...rest] : rest
   if (all.length === 0) storage.removeItem(key)
   else storage.setItem(key, JSON.stringify(Object.fromEntries(all)))
 }

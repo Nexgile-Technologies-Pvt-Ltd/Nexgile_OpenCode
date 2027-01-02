@@ -301,6 +301,20 @@ describe('switches', () => {
     expect((await app.call(null, 'PATCH', `/api/v1/orgs/${A()}/studio/groups/${group.id}`, { description: 'x' }, { authorization: `Bearer ${who.token}` })).status).toBe(401)
   })
 
+  test('without the company map nothing of the list names it, and everything else stays in it (#2424)', async () => {
+    const who = await everything()
+    const list = async () => (await ask(who, 'GET', '')).body as { kinds: Array<{ kind: string; area: string }>; not: Array<{ name: string }> }
+    const all = await list()
+    await turn('cloud.company_map', false)
+    try {
+      const off = await list()
+      expect(JSON.stringify(off)).not.toMatch(/company.?map|pairs of a match/i)
+      expect(all.kinds.filter(({ kind }) => !off.kinds.some((one) => one.kind === kind)).map(({ kind }) => kind)).toEqual(['company-map-entries'])
+      expect(all.not.filter(({ name }) => !off.not.some((one) => one.name === name)).length).toBe(6)
+    } finally { await turn('cloud.company_map', true) }
+    expect(await list()).toEqual(all)
+  })
+
   test('the switch of the page closes its kind here too, and the list says so', async () => {
     const who = await everything()
     await turn('cloud.repository_wiki', false)
@@ -331,9 +345,9 @@ describe('kept in code', () => {
       ['time-zone', 'org', null, who.name],
       ['groups', group.id, 'Kept in code', who.name],
     ])
-    expect((await managed('?page=members')).map((m) => m.kind)).toEqual(['groups'])
+    expect((await managed('?page=groups')).map((m) => m.kind)).toEqual(['groups'])
     expect((await managed('?kind=time-zone')).map(({ title, mayChange }) => ({ title, mayChange }))).toEqual([{ title: 'The time zone in which a day starts, also for budgets', mayChange: true }])
-    expect(await managed('?kind=time-zone&page=members')).toEqual([])
+    expect(await managed('?kind=time-zone&page=groups')).toEqual([])
     expect(await marks()).toEqual([[`groups/${group.id}`, 'api_token', true], ['time-zone/org', 'api_token', true]])
 
     // the next run says it again: the time moves on, and no row is written for it

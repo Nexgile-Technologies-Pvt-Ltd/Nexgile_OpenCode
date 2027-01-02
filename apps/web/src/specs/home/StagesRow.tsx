@@ -118,10 +118,10 @@ export function StagesRow({ stages, place, retrying, onRetry, hasResults = false
   const { t } = useTranslation()
   const pages = useContext(OpenPagesContext)
   return (
-    <section aria-label={t('specs.project.stages.label')} aria-busy={stages === null} className={`${SPECS_PANEL} min-w-0 overflow-hidden`} data-stages={stages === null ? 'loading' : 'ready'}>
+    <section aria-label={t('specs.project.stages.label')} aria-busy={stages === null} className={`${SPECS_PANEL} min-w-0 overflow-hidden`} data-answer-waits={depth === null ? '' : undefined} data-stages={stages === null ? 'loading' : 'ready'}>
       {stages === null && <p role="status" className="sr-only">{t('specs.project.stages.counting')}</p>}
       {/* the lines between the cells are the gaps; the last cells of a narrow page grow, so that no gap is left open */}
-      <ul className="flex min-w-0 flex-wrap gap-px bg-border">
+      <ul className="flex min-w-0 flex-wrap gap-px bg-border" data-answer-waits={stages === null ? '' : undefined}>
         {stageCells(stages, place, pages).map((cell) => (
           <li key={cell.stage} className="min-w-0 grow basis-40 bg-raised" data-stage={cell.stage} data-stage-state={cell.state}>
             <Cell cell={cell} retrying={retrying} onRetry={onRetry} />

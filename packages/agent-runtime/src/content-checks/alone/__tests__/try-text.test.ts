@@ -163,7 +163,7 @@ describe('when something cannot look', () => {
   test('whoever goes away ends it', async () => {
     const stop = new AbortController()
     stop.abort(new Error('gone'))
-    expect(tried(LETTER, RULES, 'input', { signal: stop.signal })).rejects.toThrow('gone')
+    await expect(tried(LETTER, RULES, 'input', { signal: stop.signal })).rejects.toThrow('gone')
   })
 })
 

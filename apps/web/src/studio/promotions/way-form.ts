@@ -1,6 +1,7 @@
 /** The form of a way of the organisation, without React (BLD-9): what a new one begins with, what is wrong with what somebody typed, and what is sent. */
 import type { TFunction } from 'i18next'
 import { studioBranchNameProblem, STUDIO_WAY_LIMITS as L, type StudioWay, type StudioWayWrite } from '@nexgile/platform-client'
+import { isGroup, isText } from '../unsent'
 
 export interface StepForm {
   /** Of a step that is there already. */
@@ -49,8 +50,11 @@ export function formOf(t: TFunction, way: StudioWay | null, isFirst: boolean): W
     })),
   }
 }
-export const isWayForm = (kept: unknown): kept is WayForm =>
-  typeof kept === 'object' && kept !== null && 'steps' in kept && Array.isArray(kept.steps) && kept.steps.every((step) => typeof step === 'object' && step !== null && 'key' in step && 'branch' in step && Array.isArray(step.people) && Array.isArray(step.places)) && 'name' in kept && 'isDefault' in kept
+const isStep = (step: unknown): boolean =>
+  isGroup(step) && (step.id === null || isText(step.id)) && [step.key, step.name, step.branch, step.branchName, step.judge, step.title].every(isText) && typeof step.tests === 'boolean' && typeof step.second === 'boolean'
+  && [step.people, step.places].every((all) => Array.isArray(all) && all.every(isText))
+/** A tab that is open since before an update may have kept it in another form. */
+export const isWayForm = (kept: unknown): kept is WayForm => isGroup(kept) && isText(kept.name) && typeof kept.isDefault === 'boolean' && Array.isArray(kept.steps) && kept.steps.every(isStep)
 
 /** The number that somebody typed, also with a comma. Undefined: it is none, or not between 0 and 100. */
 export function leastOf(typed: string): number | null | undefined {

@@ -9,7 +9,8 @@ import type { RecoveryReport, RecoveryReportCost, RecoveryReportKind, RecoveryRe
 import { decidedWords, groupWords, kindWords, sideWords } from '@nexgile/spec-model/run-report-words'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
-import { usePrinting } from '../../printing'
+import { usePrinting, useWhole } from '../../printing'
+import { useKeptMost } from '../../shell/kept-place'
 import { useKnownSession } from '../../shell/session'
 import { KIND_LOOK, type FindingKind } from '../components/KindChip'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
@@ -160,11 +161,11 @@ export function ChangeState({ line, isQueued = false }: { line: RecoveryReportLi
   return words && <p className="flex items-center gap-1.5 text-foreground/70" data-report-change={isQueued ? 'working' : change?.state}>{(change?.state === 'working' || isQueued) && <LoaderCircle aria-hidden="true" className="size-3.5 shrink-0 motion-safe:animate-spin" />}{words}</p>
 }
 
-/** The rows of a part of a group: at first the most costly ones, and on paper all of them. */
+/** The rows of a part of a group: at first the most costly ones, and on paper and for the browser's own search all of them. */
 function Rows({ lines, first, ...props }: LinesProps & { lines: readonly RecoveryReportLine[]; first: number }) {
   const { t } = useTranslation()
-  const [shown, setShown] = useState(first)
-  const isPrinting = usePrinting()
+  const [shown, setShown] = useKeptMost(`report.${lines[0]?.id ?? ''}`, first)
+  const isWhole = useWhole()
   const list = useRef<HTMLUListElement>(null)
   const goOn = useRef<number | null>(null)
   // the keyboard goes on at the first of the new ones, not behind them
@@ -178,8 +179,8 @@ function Rows({ lines, first, ...props }: LinesProps & { lines: readonly Recover
   const count = { count: rest.length, formatted: formatNumber(rest.length) }
   return (
     <ul ref={list} role="list" className="flex min-w-0 flex-col divide-y divide-border">
-      {(isPrinting ? lines : lines.slice(0, shown)).map((line) => <LineRow key={line.id} line={line} {...props} />)}
-      {rest.length > 0 && !isPrinting && (
+      {(isWhole ? lines : lines.slice(0, shown)).map((line) => <LineRow key={line.id} line={line} {...props} />)}
+      {rest.length > 0 && !isWhole && (
         <li className="py-2 text-label-sm">
           <button type="button" className={`${SPECS_LINK} max-w-full text-start text-foreground/80 wrap-anywhere hover:text-accent pointer-coarse:min-h-11`} onClick={() => { goOn.current = shown; setShown(shown + SHOWN_MORE) }} data-report-more={rest.length}>
             {about.length > 0 ? t('specs.recovery.report.moreAbout', { ...count, about: formatList(about) }) : t('specs.recovery.report.moreHere', count)}
@@ -193,12 +194,14 @@ function Rows({ lines, first, ...props }: LinesProps & { lines: readonly Recover
 /** Lines that need nobody now, folded. */
 function Folded({ words, name, ...props }: LinesProps & { lines: readonly RecoveryReportLine[]; words: string; name: string }) {
   const isPrinting = usePrinting()
+  // the browser opens the fold by itself when its search finds something in it
+  const isWhole = useWhole()
   const [isOpen, setOpen] = useState(false)
   if (props.lines.length === 0) return null
   return (
     <details className="min-w-0 border-t border-border text-label-sm" open={isOpen || isPrinting} onToggle={(e) => !isPrinting && setOpen(e.currentTarget.open)} data-report-folded={name} data-count={props.lines.length}>
       <summary className="cursor-pointer py-2.5 font-medium">{words}</summary>
-      {(isOpen || isPrinting) && <Rows {...props} first={SHOWN_MORE} />}
+      {(isOpen || isWhole) && <Rows {...props} first={SHOWN_MORE} />}
     </details>
   )
 }

@@ -1,10 +1,11 @@
 /** What each entry of a package needs of its sources: which columns, which operation with which fields, which sentence. */
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { checkAcross, checkNumber, partsOf } from '@nexgile/agent-spec/meanings'
-import { answerOf, isObjectLink, isObjectNumber, objectsAsked, pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
+import { checkAcross, checkNumber, partsOf, Reach } from '@nexgile/agent-spec/meanings'
+import { answerOf, isObjectLink, isObjectNumber, objectsAsked, pathFields, sourcesOf, thingsSearched, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
 import { partId } from '@nexgile/agent-spec/tables'
 import { elementsIn, fieldOfName, readTemplate, referenceOf, type TemplateElement } from '@nexgile/agent-spec/xml'
 import { routeOf } from '../from-openapi/operations.ts'
+import { type ChosenWord, wordsIn } from './words.ts'
 
 export const ENTRY_PARTS = ['objects', 'links', 'numbers', 'rules', 'reads', 'actions'] as const
 export type EntryPart = (typeof ENTRY_PARTS)[number]
@@ -31,6 +32,8 @@ export interface TableNeed {
   key?: string[]
   /** The columns of another table that these ones mean. */
   link?: { columns: string[]; to: string; toColumns: string[] }
+  /** The words by which a number chooses its rows in it. */
+  words?: ChosenWord[]
 }
 /** What an entry sends at one place, as deep as it says it: a group by its fields, or a list. Null: a single value, or one of which only a run knows what is in it. */
 export type Sent = { fields: Record<string, Sent> } | { items: Sent } | null
@@ -85,9 +88,11 @@ export interface EntryNeeds {
 /** Every entry of a package that rests on a database, a service or a document. The tools of MCP servers have a watch of their own. */
 export function needsOf(pkg: AgentPackage): EntryNeeds[] {
   const found: EntryNeeds[] = []
+  let ways: Reach | undefined
+  const reach = (): Reach => (ways ??= new Reach(pkg))
   for (const part of ENTRY_PARTS) {
     for (const [id, entry] of Object.entries(pkg[part])) {
-      const needs = new Needs(pkg)
+      const needs = new Needs(pkg, reach)
       if (part === 'objects') needs.ofObject(id, pkg.objects[id]!)
       if (part === 'links') needs.ofLink(pkg.links[id]!)
       if (part === 'numbers') needs.ofNumber(pkg.numbers[id]!)
@@ -100,7 +105,7 @@ export function needsOf(pkg: AgentPackage): EntryNeeds[] {
   for (const [id, rule] of Object.entries(pkg.rules)) {
     for (const { id: variant, title, source, owner = rule.owner, approved } of rule.table?.variants?.of ?? []) {
       if (!source) continue
-      const needs = new Needs(pkg)
+      const needs = new Needs(pkg, reach)
       needs.ofSource(source)
       if (needs.all.length > 0) found.push({ part: 'rules', id: partId(id, variant), title: `${rule.title}: ${title}`, owner, digest: approved?.digest ?? '', needs: needs.all, of: id })
     }
@@ -112,7 +117,8 @@ type Pkg = Pick<AgentPackage, 'objects' | 'reads' | 'connections' | 'things' | '
 
 class Needs {
   readonly all: Need[] = []
-  constructor(private readonly pkg: Pkg) {}
+  /** `reach`: the ways between the tables of the package. They are read once for all of its numbers, and only when one of them is over a thing. */
+  constructor(private readonly pkg: Pkg, private readonly reach: () => Reach) {}
 
   ofObject(id: string, object: AgentPackage['objects'][string]): void {
     const columns = Object.entries(object.fields).map(([name, { column, ...shape }]): ColumnNeed => ({ name: column ?? name, shape }))
@@ -146,16 +152,20 @@ class Needs {
   /** The columns that the formula and its conditions name, so that whoever answers for a number hears when one of them goes. */
   ofNumber(number: AgentPackage['numbers'][string]): void {
     if (!isObjectNumber(number)) { this.ofNumberAcross(number); return }
-    const object = this.pkg.objects[number.object]
-    if (object) this.columns(number.object, object, checkNumber(number, object).columns)
+    const { object: id } = number
+    const object = this.pkg.objects[id]
+    if (!object) return
+    const { columns, formula, where } = checkNumber(number, object)
+    this.columns(id, object, columns, wordsIn([formula, where].filter((expr) => expr !== null), this.pkg.objects, ([name]) => [id, name!]))
   }
 
   /** Over a thing: the columns of each table that it adds up in, with those of the numbers in its formula and of the rates. */
   private ofNumberAcross(number: AgentPackage['numbers'][string]): void {
-    const { number: checked } = checkAcross(number.id, this.pkg)
+    const { number: checked } = checkAcross(number.id, this.pkg, this.reach())
     const named = new Map<string, Set<string>>()
     const add = (object: string, field: string) => named.set(object, (named.get(object) ?? new Set<string>()).add(field))
-    const inExpr = (expr: Expr) => { for (const one of partsOf(expr)) if (one.kind === 'reference' && one.reference.root === 'row') add(one.reference.path[0]!, one.reference.path[1]!) }
+    const conditions: Expr[] = []
+    const inExpr = (expr: Expr) => { conditions.push(expr); for (const one of partsOf(expr)) if (one.kind === 'reference' && one.reference.root === 'row') add(one.reference.path[0]!, one.reference.path[1]!) }
     for (const { object, calls, where, day, changed, with: rates } of checked?.parts ?? []) {
       if (!named.has(object)) named.set(object, new Set())
       for (const expr of [...calls, ...(where ? [where] : [])]) inExpr(expr)
@@ -164,10 +174,11 @@ class Needs {
       for (const field of [rates.rates.currency, rates.rates.since, rates.rates.rate]) add(rates.object, field)
       if (rates.where) inExpr(rates.where)
     }
-    for (const [id, fields] of named) this.columns(id, this.pkg.objects[id]!, [...fields])
+    const words = Map.groupBy(wordsIn(conditions, this.pkg.objects, ([object, field]) => [object!, field!]), ({ object }) => object)
+    for (const [id, fields] of named) this.columns(id, this.pkg.objects[id]!, [...fields], words.get(id))
   }
 
-  private columns(id: string, object: AgentPackage['objects'][string], fields: readonly string[]): void {
+  private columns(id: string, object: AgentPackage['objects'][string], fields: readonly string[], words: readonly ChosenWord[] = []): void {
     const columns = fields.flatMap((name): ColumnNeed[] => {
       const field = object.fields[name]
       if (!field) return []
@@ -176,11 +187,12 @@ class Needs {
     })
     for (const { ref, place } of this.databasesOf(id, object)) {
       const table = object.table ?? place
-      if (table !== undefined) this.table(ref, { table, columns })
+      if (table !== undefined) this.table(ref, { table, columns, ...(words.length > 0 && { words: [...words] }) })
     }
   }
 
   ofRead({ connection, call, input, output }: AgentPackage['reads'][string]): void {
+    if ('search' in call) for (const { object, connection: source } of thingsSearched({ call }, this.pkg)) if (this.isKind(source, 'sql')) this.ofAsked(source, this.pkg.objects[object])
     if (this.isKind(connection, 'sql')) {
       if ('columns' in call) {
         const row = output.type === 'array' ? output.items : output

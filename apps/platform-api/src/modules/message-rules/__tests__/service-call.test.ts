@@ -44,6 +44,6 @@ describe('the call', () => {
 
   test('whoever stops waiting gets no answer at all', async () => {
     const stopped = AbortSignal.abort(new Error('nobody waits'))
-    expect(askService({ env: 'production', now: () => 0, resolve: async () => ['93.184.216.34'], fetch: () => Promise.reject(new Error('stopped')) }, rule, 'Hello', about, stopped)).rejects.toThrow('nobody waits')
+    await expect(askService({ env: 'production', now: () => 0, resolve: async () => ['93.184.216.34'], fetch: () => Promise.reject(new Error('stopped')) }, rule, 'Hello', about, stopped)).rejects.toThrow('nobody waits')
   })
 })

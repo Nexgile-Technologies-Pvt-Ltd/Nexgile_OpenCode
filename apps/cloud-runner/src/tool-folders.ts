@@ -9,6 +9,7 @@
  */
 import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { posix } from 'node:path'
+import { putFile } from './real-folder.ts'
 
 /** `infra/runner/etc/commands.sh` in the image; a runner outside it has none. */
 export const COMMANDS_BASH_ENV = '/opt/nexgile/etc/commands.sh'
@@ -63,6 +64,29 @@ export function makeToolFolders(homeDir: string, onError: FolderError = () => {}
   }
 }
 
+/** What the shells of macOS read after the system's own file, when they start as login shells. */
+const LOGIN_FILES = ['.zprofile', '.bash_profile'] as const
+
+/**
+ * MCH-11: on a company's own Mac a login shell does not keep the PATH that it gets. `/etc/zprofile` and `/etc/profile` run `path_helper`, which puts the folders of the system
+ * and of everything that is installed there before all others. A terminal is a login shell, and the Claude program takes the PATH of its commands from one: so `gh` was that of
+ * the Mac, where nobody is signed in, in place of ours. These files of the workspace's home folder, which no command can write, put what stands before the system's folders in
+ * `path` there again.
+ */
+export function makeLoginFiles(homeDir: string, path: string, onError: FolderError = () => {}): void {
+  const folders = path.split(':')
+  const first = folders.slice(0, folders.indexOf('/usr/bin') === -1 ? undefined : folders.indexOf('/usr/bin')).filter(Boolean)
+  if (first.length === 0) return
+  const text = `# Nexgile writes this file at each start: the programs of this workspace come before those of the Mac.\nexport PATH='${first.join(':').replaceAll("'", "'\\''")}':"$PATH"\n`
+  for (const name of LOGIN_FILES) {
+    try {
+      putFile(homeDir, name, text)
+    } catch (error) {
+      onError(posix.join(homeDir, name), error)
+    }
+  }
+}
+
 /** Where Playwright keeps the browsers it installs when nothing names another folder: the one a workspace's commands use. */
 export function browsersFolder(homeDir: string): string {
   return posix.join(homeDir, '.cache', 'ms-playwright')
@@ -102,7 +126,7 @@ export function linkNodeHeaders(homeDir: string, imageFolder: string = NODE_HEAD
   linkImageFolders(posix.join(homeDir, '.cache', 'node-gyp'), imageFolder, /^\d+\.\d+\.\d+$/, onError)
 }
 
-type FolderError = (folder: string, error: unknown) => void
+export type FolderError = (folder: string, error: unknown) => void
 
 /**
  * Links the image's folders with such a name into `folder`, beside what a project put there itself. Links of an earlier

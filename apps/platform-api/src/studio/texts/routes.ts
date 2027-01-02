@@ -7,6 +7,7 @@
  */
 import type { STUDIO_TEXT_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -32,7 +33,7 @@ export function studioTextHandlers(deps: AppDeps): Handlers<typeof STUDIO_TEXT_R
   return {
     'studio.texts.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx) => listTexts(env, orgScope(ctx).tx, actorOf(ctx)) },
     'studio.texts.create': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: async (ctx, { body }) => (mayWrite(ctx), createText(env, orgScope(ctx).tx, actorOf(ctx), body)) },
-    'studio.texts.get': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => getText(orgScope(ctx).tx, params.textId) },
+    'studio.texts.get': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => getText(orgScope(ctx).tx, params.textId, memberAllows(ctx.org!.standing, 'studio.package.edit')) },
     'studio.texts.write': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: async (ctx, { params, body }) => (mayWrite(ctx), writeText(env, orgScope(ctx).tx, actorOf(ctx), params.textId, body)) },
     'studio.texts.version': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => getVersion(orgScope(ctx).tx, params.textId, params.version) },
     'studio.texts.delete': {

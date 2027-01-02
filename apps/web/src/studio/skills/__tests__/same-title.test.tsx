@@ -18,7 +18,7 @@ test('two that people read as the same share a title: capitals, spaces around it
 })
 
 test('each then says when it was changed last, to the minute, and by whom when that is known', () => {
-  const said = (updatedBy: { id: string; name: string | null } | null) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><LastChange project={{ updatedAt: '2026-12-31T21:40:00.000Z', updatedBy } as never} /></I18nextProvider>).replace(/<[^>]+>/g, '')
+  const said = (updatedBy: { id: string; name: string | null } | null) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><LastChange project={{ updatedAt: '2026-12-31T10:40:00.000Z', updatedBy } as never} /></I18nextProvider>).replace(/<[^>]+>/g, '')
   expect(said({ id: 'a', name: 'Adam <b>Admin</b>' })).toMatch(/^Changed .*2026.*\d+:\d\d.* by Adam &lt;b&gt;Admin&lt;\/b&gt;$/)
   for (const nobody of [null, { id: 'a', name: null }]) expect(said(nobody)).toMatch(/^Changed .*2026[^b]*$/)
 })

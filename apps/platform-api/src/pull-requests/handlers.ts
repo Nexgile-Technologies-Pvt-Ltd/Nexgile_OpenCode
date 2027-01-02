@@ -5,7 +5,7 @@
  *
  * The explanation costs money, so only somebody who may start agents has it written (`cowork.threads.start`); a Viewer reads what is there.
  */
-import type { OrgTx } from '@nexgile/db'
+import { asUpkeep, type OrgTx } from '@nexgile/db'
 import { PULL_REQUEST_LIMITS, type ROUTES } from '@nexgile/platform-client'
 import { isServiceToken, memberIdOf } from '../authz/authorize.ts'
 import { memberAllows } from '../authz/policy.ts'
@@ -75,7 +75,7 @@ export function pullRequestHandlers(deps: AppDeps, env: PullRequestsEnv = pullRe
         const userId = asker(ctx)
         const after = decodeCursor(query.sort, query.cursor)
         // the first page has the host asked when what is known is old; the next ones belong to it
-        if (!after) await inOrg(orgId, userId, 'order', (tx) => orderLook(env, tx, false))
+        if (!after) await inOrg(orgId, userId, 'order', (tx) => asUpkeep(tx, () => orderLook(env, tx, false)))
         const open = await openRepositories(env, { orgId, userId }, () => inOrg(orgId, userId, 'in_list', store.repositoriesInList))
         const { rows, counted, own } = await inOrg(orgId, userId, 'list', async (tx) => {
           const own = await accountsOf(tx, userId)

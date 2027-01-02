@@ -1,4 +1,5 @@
 /** OLD-7: the tables of the Excel file: what it is, its rules one in each row, areas, differences, the sample with its grades, and every place in the code. Pure. */
+import { onPaper } from '../../languages/in-place.ts'
 import type { Translate } from '../doc-files/words.ts'
 import type { Cell, Sheet, Workbook } from './excel.ts'
 import type { OldSystemData } from './form.ts'
@@ -8,7 +9,9 @@ import { headLines, minute, number, ruleName, shortCommit, titleOf, Words } from
 const PLACES = 8
 const at = (iso: string | undefined): Date | null => (iso === undefined ? null : new Date(iso))
 
-export function workbookOf(data: OldSystemData, t: Translate): Workbook {
+export const workbookOf = (data: OldSystemData, t: Translate): Workbook => onPaper(data, (held) => tablesOf(held, t))
+
+function tablesOf(data: OldSystemData, t: Translate): Workbook {
   const w = new Words(t)
   const titles = new Map(data.areas.map((a) => [a.id, a.title]))
   const rules = new Map(data.rules.map((r) => [r.id, r]))

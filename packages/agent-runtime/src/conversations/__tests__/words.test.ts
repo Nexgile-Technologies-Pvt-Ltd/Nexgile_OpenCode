@@ -1,7 +1,7 @@
 /** The words that a program finds for a conversation: its title, why there is no answer, and the file that a person takes along. */
 import { describe, expect, test } from 'bun:test'
 import { conversationAsMarkdown } from '../markdown.ts'
-import { problemOfAnswer } from '../sentences.ts'
+import { problemOfAnswer, saidProblem } from '../sentences.ts'
 import { signsOnly, titleOf } from '../title.ts'
 import type { ConversationView, MessagePart, MessageView } from '../types.ts'
 
@@ -50,6 +50,15 @@ describe('the title', () => {
 })
 
 describe('why there is no answer', () => {
+  test('is said in two languages, and names the run only where other words of the person do not help', () => {
+    const codes = ['costs_too_much', 'limit_reached', 'model_away', 'model_not_ready', 'too_much', 'model_refused', 'content_refused', 'off_topic', 'no_sense', 'not_sourced', 'result_unknown', 'overdue', 'failed'] as const
+    for (const code of codes) {
+      const [en, de] = (['en', 'de'] as const).map((language) => saidProblem(language, { code, run: null }))
+      expect([code, en !== de, /\b(?:the|is|Your)\b/.test(de!)]).toEqual([code, true, false])
+    }
+    expect(codes.filter((code) => saidProblem('de', { code, run: 'run-1' }).endsWith(': run-1'))).toEqual(['model_away', 'model_not_ready', 'result_unknown', 'overdue', 'failed'])
+  })
+
   test('is one of a few sentences, and an unknown reason says no more than that something went wrong', () => {
     expect(problemOfAnswer('budget_reached').code).toBe('costs_too_much')
     expect(problemOfAnswer('budget_over').code).toBe('limit_reached')
@@ -66,7 +75,7 @@ describe('the file', () => {
   const said = (text: string): MessageView => ({ role: 'person', number: 1, turn: 1, at, isReadable: true, parts: [{ kind: 'text', text }] })
   const answered = (parts: MessagePart[], more: object = {}): MessageView => ({ role: 'agent', number: 2, turn: 1, at, isReadable: true, parts, state: 'answered', problem: null, reads: null, canTryAgain: false, release: { version: '1.2.0', digest: 'd' }, isNewer: false, tokens: 0, costUsd: '0', runId: 'r', waitsFor: null, later: [], ...more }) as MessageView
   const file = (messages: MessageView[], language: 'en' | 'de' = 'en', about = conversation) => conversationAsMarkdown({ conversation: about, deleted: 0, messages, summary: null, heard: [], sheets: [] }, { language, timeZone: 'Europe/Berlin' })
-  const asks = { id: 'a', call: 'answer/tool-1', from: 0, role: 'finance-head', to: [], standIn: null, at, until: at, endedAt: null, you: null }
+  const asks = { id: 'a', call: 'answer/tool-1', from: 0, role: 'finance-head', to: [], standIn: null, isUnreached: false, at, until: at, endedAt: null, you: null }
   const approval = (state: 'open' | 'used' | 'refused', by: string[] = []): MessagePart => ({
     kind: 'approval', ...asks, action: 'book', title: 'Book a refund', effect: 'final', amount: null, state, goesAt: null, peopleNeeded: 1, decisions: by.map((person) => ({ person, isMine: false, answer: 'yes', at })),
   })

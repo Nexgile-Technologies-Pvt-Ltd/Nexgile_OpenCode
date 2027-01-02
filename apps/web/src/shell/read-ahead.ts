@@ -149,10 +149,11 @@ export class ReadAhead {
 }
 
 /** The organisation of an address when it is the current one of a member. */
-function ownOrg(slug: string, { state, session }: SessionSnapshot): string | null {
+export function ownMembership(slug: string, { state, session }: SessionSnapshot) {
   const org = state === 'signed-in' ? session?.memberships.find(item => item.slug === slug) : undefined
-  return org && org.suspended !== true && session?.currentOrgId === org.orgId ? org.orgId : null
+  return org && org.suspended !== true && session?.currentOrgId === org.orgId ? org : null
 }
+const ownOrg = (slug: string, session: SessionSnapshot): string | null => ownMembership(slug, session)?.orgId ?? null
 
 /**
  * The parts of the address of a project's page (`/o/<org>/specs/<KEY>…`), with `spec` for a spec's page

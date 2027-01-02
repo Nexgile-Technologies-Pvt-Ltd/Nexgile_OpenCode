@@ -40,5 +40,5 @@ test('a try that did not come to the step gives way to one that did, and not wit
 test('nobody tried it; an input that was too long to be told; and what cannot be read is an error', async () => {
   expect(await service([]).read()).toBeNull()
   expect(await service([one(1, {}, [step({ key: 'days', id: 'days', input: { cut: '{"due": ', bytes: 200_000 } } as never)])]).read()).toBeNull()
-  expect(service([], { instead: () => errorAnswer(500, 'internal') }).read()).rejects.toThrow()
+  await expect(service([], { instead: () => errorAnswer(500, 'internal') }).read()).rejects.toThrow()
 })

@@ -18,6 +18,7 @@ import { ChoiceCards } from './components/ChoiceCards'
 import { LoadFailed } from './components/LoadFailed'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsCard } from './components/SettingsCard'
+import { SettingsGuide } from './components/SettingsGuide'
 import { SettingsLoading } from './components/SettingsLoading'
 import { reportSettingsProblem } from './settings-crash'
 
@@ -97,7 +98,7 @@ export function DictationPlaceView({ stored, place, busy, isSaved, problem, onCh
             value={place.connection}
             disabled={busy}
             onChange={(event) => onChange({ kind: 'connection', connection: event.target.value })}
-            className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-dictation-connection=""
           >
             {!isListed && <option value={place.connection}>{t('web.settings.ai.dictation.goneOption', { name: place.connection })}</option>}
@@ -109,7 +110,7 @@ export function DictationPlaceView({ stored, place, busy, isSaved, problem, onCh
       {problem && !problem.conflict && <ProblemNotice problem={problem} />}
       <div className="flex flex-wrap items-center gap-3">
         <PrimaryButton type="submit" disabled={busy || !isChanged || !isListed}>{t('common.save')}</PrimaryButton>
-        <p role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden" data-dictation-saved={isSaved && !isChanged ? '' : undefined}>
+        <p role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden" data-dictation-saved={isSaved && !isChanged ? '' : undefined}>
           {isSaved && !isChanged && <><CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-success" />{t('web.settings.ai.dictation.saved')}</>}
         </p>
       </div>
@@ -133,7 +134,7 @@ function ModelsHere() {
   if (bytes === 0 && !isRemoved) return null
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4 text-label-sm" data-dictation-here={isRemoved ? 'removed' : 'kept'}>
-      <p role="status" className="min-w-0 flex-1 text-secondary">{isRemoved ? t('web.settings.ai.dictation.removed') : t('web.settings.ai.dictation.here', { size: Math.round(bytes / 1_000_000) })}</p>
+      <p role="status" data-press-result="" className="min-w-0 flex-1 text-secondary">{isRemoved ? t('web.settings.ai.dictation.removed') : t('web.settings.ai.dictation.here', { size: Math.round(bytes / 1_000_000) })}</p>
       {!isRemoved && <SecondaryButton onClick={() => void removeModels().then(() => setIsRemoved(true))}>{t('web.settings.ai.dictation.remove')}</SecondaryButton>}
     </div>
   )
@@ -185,7 +186,7 @@ function DictationCard({ orgId, reads }: { orgId: string; reads: number }) {
 
   return (
     <SettingsCard icon={Mic} id="settings-ai-dictation" title={t('web.settings.ai.dictation.title')}>
-      <p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.dictation.help')}</p>
+      <p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.dictation.help')} <SettingsGuide guide="phone-voice-languages" section="dictation" /></p>
       {failed !== null && <LoadFailed error={failed} onRetry={() => setRound((n) => n + 1)} />}
       {failed === null && !now && <SettingsLoading />}
       {failed === null && now && (

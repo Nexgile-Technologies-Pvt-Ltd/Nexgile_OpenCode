@@ -1,6 +1,7 @@
 /** What the pages say about budgets, in the words of the reader (docs/agents/budgets.md). The Runtime gives every amount as text, in the unit of its budget. */
 import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { decimalIn } from '@nexgile/agent-spec/values'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { dollarsIn } from '../agents/words.ts'
 import { roleTitle } from '../alerts/shared.ts'
 import type { Answer } from '../api/client.ts'
@@ -67,7 +68,7 @@ export const shortDay = (language: Texts['language'], at: string, timeZone: stri
 export const momentOfDay = ({ language }: Pick<Texts, 'language'>, at: string, timeZone: string): string => clearly(new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }), Date.parse(at))
 
 /** Until when something that was given on top is there: `18:00` today, `2 Jan, 18:00` on another day. Without a time of its own, it goes with the time that runs. */
-export function whenGivenEnds(texts: Texts, { end }: Pick<Budget, 'end'>, { until }: { until: string | null }, timeZone: string, now = Date.now()): string {
+export function whenGivenEnds(texts: Texts, { end }: Pick<Budget, 'end'>, { until }: { until: string | null }, timeZone: string, now = serverNow()): string {
   const at = until ?? end
   return dayOf(Date.parse(at), timeZone) === dayOf(now, timeZone) ? clockIn(texts.language, Date.parse(at), timeZone) : momentOfDay(texts, at, timeZone)
 }
@@ -82,17 +83,21 @@ export function whenAt({ t, language }: Texts, at: string, isSoon: boolean, time
 }
 
 /** When there is room again by itself: the next hour, day, week or month begins, or enough has left a window that rolls. Of several parts, the first of them. */
-export function whenNext(texts: Texts, { per, end }: Pick<Budget, 'per' | 'end'>, timeZone: string, { parts = [], now = Date.now() }: { parts?: ReadonlyArray<Pick<Part, 'roomAt'>>; now?: number } = {}): string {
+export function whenNext(texts: Texts, { per, end }: Pick<Budget, 'per' | 'end'>, timeZone: string, { parts = [], now = serverNow() }: { parts?: ReadonlyArray<Pick<Part, 'roomAt'>>; now?: number } = {}): string {
   const at = parts.flatMap(({ roomAt }) => (roomAt === null ? [] : [roomAt])).toSorted()[0] ?? end
   return whenAt(texts, at, per === 'day' || (per !== 'week' && per !== 'month' && dayOf(Date.parse(at), timeZone) === dayOf(now, timeZone)), timeZone)
 }
 
+/** In place of an amount, when there is nobody to name: nothing was used, or so many have used something and the limit holds none of them back. */
+export const usedByNobody = ({ t }: Pick<Texts, 't'>, { for: whom, each }: Pick<Budget, 'for' | 'each'>): string =>
+  each !== null && each.count > 0 && (whom === 'person' || whom === 'access_key') ? t(`budgets.each.${whom}`, { count: each.count }) : t('budgets.nobody')
+
 /** Below the bar: `USD 1,230.10 · warned on 26 Dec`, `USD 20.00 · 14 runs wait`, `600 runs · used up, room again at 10:14`. */
-export function stateOf(texts: Texts, budget: Budget, timeZone: string, now = Date.now()): string {
+export function stateOf(texts: Texts, budget: Budget, timeZone: string, now = serverNow()): string {
   const { t, language } = texts
   const amount = (value: string): string => amountIn(texts, budget.what, value)
   const part = highestOf(budget)
-  if (part === null) return t('budgets.nobody')
+  if (part === null) return usedByNobody(texts, budget)
   const waiting = waitingIn(budget)
   const said = [part.subject === null ? amount(part.used) : t('budgets.highest', { name: subjectName(texts, part), amount: amount(part.used) })]
   if (Number(part.held) > 0) said.push(t('budgets.held', { amount: amount(part.held) }))
@@ -109,7 +114,7 @@ export function stateOf(texts: Texts, budget: Budget, timeZone: string, now = Da
 }
 
 /** What happens now to whoever comes, for the person who may give more (`isYours`) or not. */
-export function stopSentences(texts: Texts, budget: Budget, parts: readonly Part[], timeZone: string, isYours: boolean, now = Date.now()): string[] {
+export function stopSentences(texts: Texts, budget: Budget, parts: readonly Part[], timeZone: string, isYours: boolean, now = serverNow()): string[] {
   const { t } = texts
   const more = t(budget.for === 'unit' ? 'budgets.stop.unit' : isYours ? 'budgets.stop.you' : 'budgets.stop.administrator')
   if (parts.every(isClosed)) return [t('budgets.stop.closed'), t('budgets.stop.closed.until', { more })]

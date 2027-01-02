@@ -35,6 +35,8 @@ export interface AutomationBarProps {
   title: string
   /** Null on the page of a new one, and until it is read. */
   automation: Automation | null
+  /** It is being read. */
+  waits: boolean
   canManage: boolean
   busy: boolean
   now: number
@@ -58,7 +60,7 @@ function goToTest(): void {
   requestAnimationFrame(go)
 }
 
-export function AutomationBar({ org, project, title, automation: a, canManage, busy, now, onToggle, onRunNow, onDelete }: AutomationBarProps) {
+export function AutomationBar({ org, project, title, automation: a, waits, canManage, busy, now, onToggle, onRunNow, onDelete }: AutomationBarProps) {
   const { t, i18n } = useTranslation()
   const heading = usePageHeadingFocus()
   const [search, agent] = useSearchAndAgent(org, project)
@@ -77,6 +79,7 @@ export function AutomationBar({ org, project, title, automation: a, canManage, b
         tone: BAR_TONES[state.tone],
       }}
       fact={next && t(next.key, next.values)}
+      waits={waits}
       actions={
         manages
           ? [

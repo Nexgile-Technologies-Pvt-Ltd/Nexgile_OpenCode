@@ -11,12 +11,13 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { saveSettings } from '../../settings/merge-settings'
 import { nameOf } from '../approvals/model'
 import { SpecsProblemNotice } from '../components/parts'
+import { useOpenedWith } from '../components/SavedMeanwhile'
 import { FIELD } from '../demands/parts'
 import { dayWords } from '../deputies/model'
 import { useOneAction } from '../hooks/useOneAction'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { changeProblem, DECISION_KEYS, sendProblem } from './model'
-import type { ChangesClient } from './parts'
+import { AskedOtherwise, type AskedRequest, type ChangesClient } from './parts'
 
 const L = CHANGE_REQUEST_LIMITS
 
@@ -41,14 +42,17 @@ export function Deciders({ steps }: { steps: NonNullable<ChangeRequestDetail['de
 
 export interface SendDialogProps {
   detail: ChangeRequestDetail
+  /** The request as it is now: the first press sends the one that was there when the dialog opened, or nothing. */
+  request: AskedRequest
   onClose(): void
-  onSend(outsideUserId: string | null): Promise<void>
+  onSend(outsideUserId: string | null, version: number): Promise<void>
 }
 
-export function SendDialog({ detail, onClose, onSend }: SendDialogProps) {
+export function SendDialog({ detail, request, onClose, onSend }: SendDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useOneAction(changeProblem)
+  const { send } = useOpenedWith(request.version)
   const deciders = detail.deciders
   const outside = deciders?.outside ?? []
   const [who, setWho] = useState<'project' | 'outside'>('project')
@@ -66,7 +70,7 @@ export function SendDialog({ detail, onClose, onSend }: SendDialogProps) {
       onSubmit={() => {
         setTried(true)
         if (who === 'outside' && !person) return document.getElementById(`${id}-person`)?.focus()
-        void run(() => onSend(who === 'outside' ? person : null))
+        void run(() => send((version) => onSend(who === 'outside' ? person : null, version)))
       }}
       actions={
         <>
@@ -107,23 +111,26 @@ export function SendDialog({ detail, onClose, onSend }: SendDialogProps) {
           </div>
         )}
       </fieldset>
+      <AskedOtherwise request={request} />
       <SpecsProblemNotice problem={sendProblem(problem, who === 'outside')} />
     </SettingsDialog>
   )
 }
 
 export interface DecideDialogProps {
-  requestKey: string
+  /** The request as it is now: the decision is about the one that was there when the dialog opened, or the first press stores nothing. */
+  request: AskedRequest
   /** SGN-8: whom the reader decides it for, when it is not their own turn. */
   standsInFor?: ChangeRequestDetail['standsInFor'] | undefined
   onClose(): void
-  onDecide(decision: ChangeRequestOutcome, reason: string): Promise<void>
+  onDecide(decision: ChangeRequestOutcome, reason: string, version: number): Promise<void>
 }
 
-export function DecideDialog({ requestKey, standsInFor, onClose, onDecide }: DecideDialogProps) {
+export function DecideDialog({ request, standsInFor, onClose, onDecide }: DecideDialogProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useOneAction(changeProblem)
+  const { send } = useOpenedWith(request.version)
   const [decision, setDecision] = useState<ChangeRequestOutcome | null>(null)
   const [reason, setReason] = useState('')
   const [tried, setTried] = useState(false)
@@ -133,7 +140,7 @@ export function DecideDialog({ requestKey, standsInFor, onClose, onDecide }: Dec
   return (
     <SettingsDialog
       name="decide-change-request"
-      title={t('specs.changes.decide.title', { key: requestKey })}
+      title={t('specs.changes.decide.title', { key: request.key })}
       description={
         <>
           <p>{t('specs.changes.decide.intro')}</p>
@@ -151,7 +158,7 @@ export function DecideDialog({ requestKey, standsInFor, onClose, onDecide }: Dec
         setTried(true)
         if (decision === null) return document.getElementById(`${id}-accepted`)?.focus()
         if (!text || Array.from(text).length > L.reasonChars) return document.getElementById(`${id}-reason`)?.focus()
-        void run(() => onDecide(decision, text))
+        void run(() => send((version) => onDecide(decision, text, version)))
       }}
       actions={
         <>
@@ -176,6 +183,7 @@ export function DecideDialog({ requestKey, standsInFor, onClose, onDecide }: Dec
         {reasonFault && <p id={`${id}-reason-fault`} role="alert" className="text-label-sm text-destructive">{reasonFault}</p>}
         <PersonalDataHint text={reason} onHide={setReason} />
       </div>
+      <AskedOtherwise request={request} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

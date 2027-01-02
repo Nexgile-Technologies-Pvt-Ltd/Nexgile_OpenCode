@@ -16,6 +16,7 @@ import { RULE_SAMPLE_LIMITS, type AnsweredRuleCheck, type AnswerRuleCheckBody, t
 import type { z } from 'zod'
 import type { Principal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
+import { idsOfBoth } from '../../http/meanwhile.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import type { SpecsEventContext } from '../activity.ts'
 import { allowedSpecsActions, findLiveProject, projectPeople, type SpecsProjectRef } from '../authz.ts'
@@ -126,9 +127,9 @@ export async function updateSample(tx: OrgTx, env: RuleSamplesEnv, actor: SpecsC
   if (body.end) await endSample(tx, env, actor, sample, at)
   else if (body.personIds) {
     if (sample.endedBecause !== null) throw isOver()
-    await requireGraders(tx, project, body.personIds)
     const before = new Set((await sampleNow(tx, sample)).graders.map((g) => g.userId))
-    const wanted = new Set(body.personIds)
+    const wanted = new Set(idsOfBoth('personIds', [...before], body.personIds, body.was?.personIds, { max: L.people }))
+    await requireGraders(tx, project, body.personIds.filter((one) => wanted.has(one.toLowerCase())))
     const asked = await setGraders(tx, sample, [...wanted], actor.userId, at)
     if (asked.length > 0 || [...before].some((id) => !wanted.has(id))) await said(tx, env.events, actor, sample, 'people', { people: wanted.size })
     const systemId = await systemOf(tx, sample)

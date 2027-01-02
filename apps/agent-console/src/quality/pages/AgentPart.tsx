@@ -2,11 +2,12 @@
  * One agent below the cards: what is judged of it, its score by day with the releases, what has a low score and why, and what each judge and people say. Of its calls each tool stands
  * for itself first, and a press on one shows the days and the calls of this tool alone (EVA-3).
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { CaseTestPart } from '../../case-tests/pages/CaseTest.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -14,11 +15,12 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { dayIn, dayOf, nearDayIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { nounsOf, onlyIn, type WorkKind } from '../kinds.ts'
-import { type AgentScore, type CaseTestsAre, HIGHEST, problemText, type ScoreDays, scoreIn, warningText } from '../words.ts'
+import { HIGHEST, problemText, scoreIn } from '../results.ts'
+import { type AgentScore, type CaseTestsAre, type ScoreDays, warningText } from '../words.ts'
 import { LowRuns, RUNS_HEADING } from './LowRuns.tsx'
 import { type ReasonAsked, reasonIn, Reasons } from './Reasons.tsx'
 import { SampleCard } from './SampleCard.tsx'
-import { dayText, Gaps, ScoreChart } from './ScoreChart.tsx'
+import { dayText, Gaps, ModelChanges, ScoreChart } from './ScoreChart.tsx'
 import { ToolTable } from './ToolTable.tsx'
 import { Versions } from './Versions.tsx'
 
@@ -41,6 +43,7 @@ export interface AgentPartProps {
 
 export function AgentPart({ area, me, kind, caseTests, agent, name, asked, pathOf, isPressed }: AgentPartProps) {
   const { address } = useConsole()
+  const leadOn = useWayOn()
   const texts = useTexts()
   const { t } = texts
   const part = useRef<HTMLDivElement>(null)
@@ -86,7 +89,7 @@ export function AgentPart({ area, me, kind, caseTests, agent, name, asked, pathO
           {data &&
             agent.warnings.map((warning) => (
               <li key={`${warning.why} ${warning.tool ?? ''}`} className="rounded-full bg-info-tint px-2.5 py-0.5 text-label font-medium text-info">
-                {warningText(texts, warning, data.days, dayOf(Date.now(), data.timeZone))}
+                {warningText(texts, warning, data.days, dayOf(serverNow(), data.timeZone))}
               </li>
             ))}
         </ul>
@@ -109,6 +112,13 @@ export function AgentPart({ area, me, kind, caseTests, agent, name, asked, pathO
             {tool === null && <Newest area={area} agent={agent} kind={kind} />}
             <Versions key={`${agent.package}/${agent.agent} ${days} ${tool}`} data={data} kind={kind} />
             <ScoreChart key={`${agent.package}/${agent.agent} ${tool}`} data={data} kind={kind} />
+            <ModelChanges models={data.models}>
+              {area.features?.includes('models') && maySee({ needs: 'models.list' }, area.roles) && (
+                <Link to={areaPath(area.id, 'models')} className="underline underline-offset-2">
+                  {t('problems.to.models')}
+                </Link>
+              )}
+            </ModelChanges>
             <Gaps days={data.days} />
             <DayTable data={data} kind={kind} />
           </>
@@ -144,7 +154,7 @@ export function AgentPart({ area, me, kind, caseTests, agent, name, asked, pathO
             key={test} area={area} me={me} test={test} isNew={isNew} onChanged={() => setChanges((count) => count + 1)}
             onGone={() => {
               setChanges((count) => count + 1)
-              address.go(testAt(null))
+              leadOn(testAt(null))
               document.getElementById(RUNS_HEADING)?.focus()
             }}
           />
@@ -186,7 +196,7 @@ function Newest({ area, kind, agent: { newest } }: Pick<AgentPartProps, 'area' |
 const NUMBER = 'px-3 py-2 text-end align-top'
 
 /** Everything that the chart shows, in words. The newest day first. */
-function DayTable({ data: { days, releases }, kind }: { data: ScoreDays; kind: WorkKind }) {
+function DayTable({ data: { days, releases, models }, kind }: { data: ScoreDays; kind: WorkKind }) {
   const texts = useTexts()
   const { t, language } = texts
   if (days.length === 0) return null
@@ -219,6 +229,9 @@ function DayTable({ data: { days, releases }, kind }: { data: ScoreDays; kind: W
                       {average === null || day.versions.length < 2 ? visible(version) : t('quality.table.version', { version: visible(version), score: scoreIn(language, average) })}
                       {releases.some((one) => one.day === day.day && one.version === version) && <span className="text-secondary"> · {t('quality.table.new')}</span>}
                     </span>
+                  ))}
+                  {models.filter((one) => one.day === day.day).map(({ model, version }) => (
+                    <span key={`${model} ${version}`} className="block">{t('quality.model.now', { model: visible(model), version: visible(version) })}</span>
                   ))}
                 </td>
               </tr>

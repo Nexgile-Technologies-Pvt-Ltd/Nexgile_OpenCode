@@ -11,6 +11,7 @@ import { newRelease } from './installed-release.ts'
 import { type MadeUpMicrosoft, openMicrosoft } from './made-up-microsoft.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { until } from './test-runs.ts'
+import { withoutIds } from './without-ids.ts'
 
 setDefaultTimeout(60_000)
 const AREA = '/api/v1/areas/finance'
@@ -227,7 +228,8 @@ test.skipIf(!isPossible)('neither the database nor the log has a secret, a token
     if (/^knowledge_|^search_/.test(name)) expect([name, /@acme\.test/.test(text)]).toEqual([name, false])
   }
   const log = JSON.stringify(t.lines)
-  for (const secret of [...secrets, 'Zanzibar', '4711', '@acme.test']) expect([secret.length, log.includes(secret)]).toEqual([secret.length, false])
+  for (const secret of [...secrets, 'Zanzibar', '@acme.test']) expect([secret.length, log.includes(secret)]).toEqual([secret.length, false])
+  expect(withoutIds(log)).not.toContain('4711')
 })
 
 test.skipIf(!isPossible)('without the part "knowledge" there is nothing of all this', async () => {

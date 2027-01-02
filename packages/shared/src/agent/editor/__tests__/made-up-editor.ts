@@ -11,11 +11,14 @@ export class MadeUpEditor implements EditorText {
   /** What it does with a text while it saves it */
   format = (text: string): string => text
   refuses: string | null = null
+  /** It writes the file and leaves its window as it was, as an extension that knows only the disk does */
+  writesPastWindow = false
   write?: (path: string, text: string) => Promise<void> = async (path, text) => {
     this.calls.push(`write ${path.split('/').at(-1)}`)
     if (this.refuses) throw new Error(this.refuses)
     const now = this.format(text)
     writeFileSync(path, now)
+    if (this.writesPastWindow) return
     this.open.set(path, now.replace(/^\uFEFF/, ''))
     this.typed.delete(path)
   }

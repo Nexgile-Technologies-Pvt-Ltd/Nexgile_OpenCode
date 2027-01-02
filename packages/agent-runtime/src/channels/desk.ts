@@ -12,18 +12,23 @@
  *
  * Any number of programs may do this at the same time, and one that is stopped in the middle leaves nothing behind that the next one does not find.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
+import { nameOfSign, withoutStrange } from '@nexgile/agent-spec/signs'
 import { pause } from '../clock/index.ts'
+import { areaInWords, isForTests, testSentence } from '../for-tests/index.ts'
 import { inboxLink } from '../people/index.ts'
 import { openSecret, sealSecret, SecretUnreadable, type SealedSecret } from '../secrets/index.ts'
 import {
-  addChannelMessage, addTrouble, askedChannelEvent, changeIsSeenTo, completeChannelEvent, countRefusedEvents, delayChannelEvent, deleteOldChannelRows, dropChannelTalk, endChannelEvent, findHeldEvent, getArea, getAsked, getChannelMessage, getChannelPerson, getChannelTalk, getPersonInArea, holdChannelEvent, personOfChannel,
-  holdNewEvent, holdQuestion, hurryChannelMessages, keepChannelEvent, keepPrivatePlace, knownOfPlace, listAskedOf, listLinksBeforeEnd, listWhoIsWho, moveChannelMessage, noteChannelState, noteTold, putChannelTalk, releaseHeldEvents, rewriteChannelMessage, rewriteHeldEvent, rewriteNewEvent, seeChannelPerson, sha256, takeChannelEvent,
+  addChannelMessage, addTrouble, askedChannelEvent, changeIsSeenTo, completeChannelEvent, countRefusedEvents, delayChannelEvent, deleteOldChannelRows, dropChannelTalk, endBeforeItComes, endChannelEvent, findHeldEvent, getArea, getAsked, getChannelMessage, getChannelPerson, getChannelTalk, getPersonInArea, holdChannelEvent, personOfChannel,
+  holdArea, holdNewEvent, holdQuestion, hurryChannelMessages, keepChannelEvent, keepPrivatePlace, knownOfPlace, listAskedOf, listLinksBeforeEnd, listWhoIsWho, moveChannelMessage, noteChannelState, noteTold, putChannelTalk, releaseHeldEvents, rewriteChannelMessage, rewriteHeldEvent, rewriteNewEvent, seeChannelPerson, sha256, takeChannelEvent,
   type AreaTx, type ChannelEventRow, type ChannelPersonRow, type PersonInArea,
 } from '../store/index.ts'
 import type { Asks } from './asks.ts'
 import { Cards, isOfCard } from './cards.ts'
 import { withWords } from '../claims/index.ts'
+import { saidProblem } from '../conversations/sentences.ts'
 import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Language, type Message, NEVER, type RawEvent, type Read, type SaidBefore, type SignsIn, wordOf } from '../chat/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { ChannelLinks, codeIn, hasRole, OFFER_MS } from './links.ts'
 import { LEASE_MS, noteProblem, type OutboxDeps, sendNextMessage } from './outbox.ts'
 import type { TalkAgent, TalkAnswer, Talks, Turn } from './talks.ts'
@@ -206,7 +211,9 @@ export class ChannelDesk {
     if (directory === null) return unknown
     const { kind } = of.channel
     const isKnown = await this.write(areaId, async (tx) => {
-      const { id } = await seeChannelPerson(tx, { id: Bun.randomUUIDv7(), kind, outsideId: outside.id, name: outside.name.slice(0, 500), privatePlace: place.isPrivate ? place.within ?? place.id : null, language, at: this.deps.clock.now() })
+      // the record of the area says who was linked, and who changes the settings of a channel holds the area first too
+      await holdArea(tx)
+      const { id } = await seeChannelPerson(tx, { id: Bun.randomUUIDv7(), kind, outsideId: outside.id, name: startOf(outside.name, 500), privatePlace: place.isPrivate ? place.within ?? place.id : null, language, at: this.deps.clock.now() })
       const person = (await getChannelPerson(tx, id, { hold: true }))!
       // each program of a person, such as the one on the phone, says it for itself
       if (person.personId !== null) return true
@@ -267,6 +274,8 @@ export class ChannelDesk {
         if (did === 0) await pause(this.deps.clock, ms, wakes ? AbortSignal.any([until, woken.signal]) : until).catch(() => {})
       }
     }
+    const where = { events: whereWaits(this.deps, 'channels.events_where', ['channelEvents']), messages: whereWaits(this.deps, 'channels.messages_where', ['channelMessages']), cards: whereWaits(this.deps, 'channels.cards_where', ['channelCards']) }
+    const due = async (list: WhereWaits, areaId: string, work: () => Promise<boolean>, until: AbortSignal): Promise<number> => ((await list.isIn(areaId)) ? this.each(areaId, work, until) : 0)
     // an area can get its first channel while the desk works, and one that has none any more has no work
     const atWork = new Map<string, { ends: AbortController; isOver: Promise<unknown> }>()
     const over: Array<Promise<unknown>> = []
@@ -282,9 +291,9 @@ export class ChannelDesk {
         const ends = new AbortController()
         const until = AbortSignal.any([signal, ends.signal])
         const isOver = Promise.all([
-          again(() => this.each(areaId, () => this.nextEvent(areaId), until), PAUSE_MS, true, until),
-          again(() => this.each(areaId, () => this.nextMessage(areaId, until), until), PAUSE_MS, true, until),
-          again(() => this.each(areaId, () => this.nextCard(areaId), until), PAUSE_MS, true, until),
+          again(() => due(where.events, areaId, () => this.nextEvent(areaId), until), PAUSE_MS, true, until),
+          again(() => due(where.messages, areaId, () => this.nextMessage(areaId, until), until), PAUSE_MS, true, until),
+          again(() => due(where.cards, areaId, () => this.nextCard(areaId), until), PAUSE_MS, true, until),
           again(() => this.keepOrder(areaId).then(() => 0), MINUTE, false, until),
         ])
         atWork.set(areaId, { ends, isOver })
@@ -367,16 +376,22 @@ export class ChannelDesk {
     return sendNextMessage(this.deps, areaId, (kind) => this.of(areaId, kind)?.channel ?? null, (area, personId, ref) => this.deps.talks.file(area, personId, ref), signal)
   }
 
-  /** What was refused since the last word about it, links of people who have left, and rows that are old. */
+  /** Links of people who have left, and rows that are old. Also in an area that has no bot any more. */
+  async clean(areaId: string): Promise<number> {
+    await this.links.round(areaId)
+    const before = new Date(this.deps.clock.now().getTime() - KEEP_MS)
+    return await this.deps.store.inArea(areaId, (tx) => deleteOldChannelRows(tx, before), 'channels.clean')
+  }
+
+  /** What was refused since the last word about it, and what has no use any more. */
   private async keepOrder(areaId: string): Promise<void> {
     const now = this.deps.clock.now().getTime()
     try {
       for (const [name, { toldAt }] of this.refused) if ((JSON.parse(name) as string[])[0] === areaId && now - toldAt >= TELL_REFUSED_MS) await this.tellRefused(areaId, name)
       for (const [id, { seenAt }] of this.grown) if (now - seenAt > FORGET_MS) this.grown.delete(id)
       if (now - (this.cleanedAt.get(areaId) ?? -Infinity) < HOUR) return
-      await this.links.round(areaId)
       await this.tellRolesEnd(areaId)
-      await this.deps.store.inArea(areaId, (tx) => deleteOldChannelRows(tx, new Date(now - KEEP_MS)), 'channels.clean')
+      await this.clean(areaId)
       this.cleanedAt.set(areaId, now)
     } catch (error) {
       this.deps.log.warn('channels.not_cleaned', { area: areaId, error: nameOf(error) })
@@ -405,7 +420,7 @@ export class ChannelDesk {
         if (place === null) continue
         const language = person.language ?? 'en'
         const day = new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', { timeZone: area.timeZone, dateStyle: 'long' })
-        const text = say(language, 'roles_end', { area: area.name, seen: day.format(seenAt), days: String(days), until: day.format(Math.max(until.getTime(), now)) })
+        const text = say(language, 'roles_end', { area: areaInWords(area.name, isForTests(area), language), seen: day.format(seenAt), days: String(days), until: day.format(Math.max(until.getTime(), now)) })
         await this.write(areaId, (tx) => this.out(tx, areaId, { kind, channelPersonId: id }, key, place, { text, buttons: [{ label: say(language, 'sign_in_button'), link: inboxLink(this.deps.address, areaId) }] }, true), 'channels.roles_end')
       } catch (error) {
         this.deps.log.warn('channels.roles_end_not_told', { area: areaId, channel: kind, error: nameOf(error) })
@@ -454,7 +469,7 @@ export class ChannelDesk {
         const isMine = await endChannelEvent(tx, row.id, { result: 'failed', at })
         if (isMine && !isLost && !isAway) {
           const { place, language, choice } = this.eventOf(areaId, row)
-          await this.out(tx, areaId, row, `answer:${row.id}:0`, place.id, { text: say(language, isOfCard(choice) ? 'card_failed' : 'failed') })
+          await this.out(tx, areaId, row, `answer:${row.id}:0`, place.id, { text: say(language, isOfCard(choice) ? 'card_failed' : 'failed', { number: row.id }) })
         }
         await addTrouble(tx, { code: 'channel.not_answered', about: { channel: row.kind }, message: `A message in the channel "${this.of(areaId, row.kind)?.channel.title ?? row.kind}" got no answer, because it could not be worked on. The log has more under "channels.event_failed".`, at })
       }, 'channels.failed')
@@ -481,14 +496,15 @@ export class ChannelDesk {
     if (event.kind === 'added' || event.kind === 'removed' || event.person === null) return void (await end(event.kind))
     const { person: outside, place } = event
     const known = row.channelPersonId
-    const person = known !== null ? (await store.inArea(areaId, (tx) => getChannelPerson(tx, known), 'channels.who'))! : await store.inArea(areaId, (tx) => seeChannelPerson(tx, { id: Bun.randomUUIDv7(), kind: row.kind, outsideId: outside.id, name: outside.name.slice(0, 500), privatePlace: place.isPrivate ? place.within ?? place.id : null, language: event.language, at: row.receivedAt }), 'channels.see')
+    const person = known !== null ? (await store.inArea(areaId, (tx) => getChannelPerson(tx, known), 'channels.who'))! : await store.inArea(areaId, (tx) => seeChannelPerson(tx, { id: Bun.randomUUIDv7(), kind: row.kind, outsideId: outside.id, name: startOf(outside.name, 500), privatePlace: place.isPrivate ? place.within ?? place.id : null, language: event.language, at: row.receivedAt }), 'channels.see')
     const at: AtWork = { row, event, of, person }
     if (row.state === 'asked') return row.turn === null || row.conversation === null ? void (await end(person.personId === null ? 'not_linked' : 'no_choice')) : this.lookForAnswer(areaId, at, { conversation: row.conversation, turn: row.turn })
     if (event.kind === 'home') return this.showHome(areaId, at)
     if (place.isShared) return this.tellShared(areaId, at)
     if (place.isChannel && !of.inChannels) return void (event.kind === 'message' ? await this.write(areaId, (tx) => this.end(tx, areaId, at, 'only_chats', [this.words(at, 'only_chats', {}, true)]), 'channels.only_chats') : await end('only_chats'))
     if ((event.kind === 'changed' || event.kind === 'deleted') && !row.isInstead && !(await this.seeToChange(areaId, at))) return
-    if (event.writtenAt !== undefined && row.receivedAt.getTime() - Date.parse(event.writtenAt) > TOO_OLD_MS) return this.tellTooOld(areaId, at)
+    // a change that is the question now was written in time, or the question of before is not answered any more
+    if (event.kind !== 'changed' && event.writtenAt !== undefined && row.receivedAt.getTime() - Date.parse(event.writtenAt) > TOO_OLD_MS) return this.tellTooOld(areaId, at)
     if (person.personId === null) return this.askWhoItIs(areaId, at)
     const account = await store.inArea(areaId, (tx) => getPersonInArea(tx, person.personId!), 'channels.who')
     if (!hasRole(account)) return this.tellNoRole(areaId, at)
@@ -550,7 +566,7 @@ export class ChannelDesk {
     const { person, area } = await store.inArea(areaId, async (tx) => ({ person: await personOfChannel(tx, row.kind, event.person.id), area: (await getArea(tx))! }), 'channels.who')
     const all = hasRole(person) ? await talks.agents(areaId, person) : []
     const agents = of.agents.flatMap((id) => all.find((agent) => agent.id === id)?.title ?? [])
-    const { place, message } = this.words({ event, of }, agents.length > 0 ? 'added_known' : 'added', { area: area.name, agents: agents.join(', ') })
+    const { place, message } = this.words({ event, of }, agents.length > 0 ? 'added_known' : 'added', { area: areaInWords(area.name, isForTests(area), event.language), agents: agents.join(', ') })
     await this.write(areaId, async (tx) => {
       if (await endChannelEvent(tx, row.id, { result: 'added', at: clock.now() })) await this.out(tx, areaId, { kind: row.kind, channelPersonId: null }, `added:${sha256(place).slice(0, 32)}`, place, message)
     }, 'channels.added')
@@ -573,7 +589,7 @@ export class ChannelDesk {
     const [all, waiting] = isHere ? [await talks.agents(areaId, person), await waitsFor?.(areaId, person, MOST_ON_PAGE)] : [[], undefined]
     const time = new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', { timeZone: area.timeZone, dateStyle: 'medium', timeStyle: 'short' })
     await channel.showHome?.(outside.outsideId, {
-      language, text: say(language, isHere ? 'home_ask' : outside.personId === null ? 'home_who' : 'home_no_role'),
+      language, text: [...testSentence(isForTests(area), language), say(language, isHere ? 'home_ask' : outside.personId === null ? 'home_who' : 'home_no_role')].join(' '),
       agents: agents.flatMap((id) => all.find((one) => one.id === id) ?? []).map(({ title, description = null }) => ({ title, description })),
       waiting: waiting ? { ...waiting, entries: waiting.entries.map(({ until, ...entry }) => ({ ...entry, until: time.format(until) })) } : null,
       buttons: outside.personId === null ? [{ label: say(language, 'sign_in_button'), choice: SIGN_IN }] : [],
@@ -597,15 +613,17 @@ export class ChannelDesk {
       return false
     }
     const before = event.about === undefined ? null : await store.inArea(areaId, (tx) => holdQuestion(tx, { channelPersonId: person.id, kind: row.kind, about: keyOf(event.about!) }, until), 'channels.before')
-    if (!before) return end('too_late')
-    const question = this.eventOf(areaId, before)
     const isDeleted = event.kind === 'deleted'
+    if (!before) return (await this.comesFirst(areaId, row, event)) ? !isDeleted || end('deleted') : end('too_late')
+    const question = this.eventOf(areaId, before)
+    // a newer change was here first, and the question says already what the person wrote last
+    if (!isDeleted && event.writtenAt !== undefined && question.writtenAt !== undefined && Date.parse(event.writtenAt) < Date.parse(question.writtenAt)) return end('older', (tx) => this.goesOn(tx, before, now))
     if (before.conversation === null || before.turn === null || person.personId === null) {
-      const { text, files } = event
-      return isDeleted ? end('deleted', (tx) => endChannelEvent(tx, before.id, { result: 'deleted', at: now })) : end('changed', (tx) => rewriteHeldEvent(tx, before.id, this.sealEvent(areaId, before.id, { ...question, text, files }), until))
+      const { text, files, writtenAt } = event
+      return isDeleted ? end('deleted', (tx) => endChannelEvent(tx, before.id, { result: 'deleted', at: now })) : end('changed', (tx) => rewriteHeldEvent(tx, before.id, this.sealEvent(areaId, before.id, { ...question, text, files, ...(writtenAt !== undefined && { writtenAt }) })))
     }
     // some chat programs say so too when they have added a picture to a link
-    if (!isDeleted && event.text.trim() === question.text.trim()) return end('same', (tx) => delayChannelEvent(tx, before.id, now))
+    if (!isDeleted && event.text.trim() === question.text.trim()) return end('same', (tx) => this.goesOn(tx, before, now))
     await talks.stop(areaId, { personId: person.personId, conversation: before.conversation, turn: before.turn })
     const grows = `grows:${before.id}`
     if (isDeleted) {
@@ -621,6 +639,23 @@ export class ChannelDesk {
     return true
   }
 
+  /** Of a question with an agent, the answer is looked for again now. One that waits for a word of the person waits as long as before. */
+  private goesOn = (tx: AreaTx, { id, turn }: { id: string; turn: string | null }, now: Date): Promise<void> => (turn === null ? Promise.resolve() : delayChannelEvent(tx, id, now))
+
+  /**
+   * The change or the deletion of a message that has not come yet: the chat program brings what nobody took once more, and a minute later. What the person
+   * wrote last counts, so the message is over when it comes, and a change is the question from here on. Only where every message is for the bot: elsewhere,
+   * it may not have got this one because nobody called it.
+   */
+  private async comesFirst(areaId: string, row: ChannelEventRow, { kind, place, about, saidAt }: ChannelEvent): Promise<boolean> {
+    if (!place.isPrivate || about === undefined || saidAt === undefined || row.receivedAt.getTime() - Date.parse(saidAt) > TOO_OLD_MS) return false
+    return this.write(areaId, async (tx) => {
+      const isFirst = await endBeforeItComes(tx, { id: Bun.randomUUIDv7(), kind: row.kind, key: keyOf(about), place: place.id, result: kind, at: this.deps.clock.now() })
+      if (isFirst && kind === 'changed') await changeIsSeenTo(tx, row.id)
+      return isFirst
+    }, 'channels.comes_first')
+  }
+
   /** 1. Nobody has shown who this is. In a group, only that is said, and the link goes to the person alone. */
   private async askWhoItIs(areaId: string, at: AtWork): Promise<void> {
     const { store, clock, address } = this.deps
@@ -628,6 +663,7 @@ export class ChannelDesk {
     const code = event.place.isPrivate ? codeIn(event.text) : null
     if (code !== null) {
       const isDone = await this.write(areaId, async (tx) => {
+        await holdArea(tx)
         const held = (await getChannelPerson(tx, person.id, { hold: true }))!
         const { kind, name } = await this.links.finish(tx, held, code)
         if (kind === 'no_offer') return false
@@ -814,7 +850,7 @@ export class ChannelDesk {
     const { caseId } = turn.answer
     const mayStand = caseId === undefined || !this.deps.classes || (await store.inArea(areaId, async (tx) => this.deps.classes!.mayStandIn(tx, caseId, row.kind, turn.answer.seenBy === 'everyone' && !place.isPrivate ? null : (await getPersonInArea(tx, person.personId!))?.roles ?? []), 'channels.class'))
     // nothing of it is shown while it is written either
-    const answer: TalkAnswer = mayStand ? turn.answer : { ...turn.answer, text: '', unsourced: [], sources: [], files: [], beside: [] }
+    const answer: TalkAnswer = mayStand ? { ...turn.answer, ...(turn.answer.failed && { text: saidProblem(language, turn.answer.failed) }) } : { ...turn.answer, text: '', unsourced: [], sources: [], files: [], beside: [] }
     const isHere = place.isPrivate || answer.seenBy === 'everyone'
     if (turn.kind === 'done' && turn.needsThem && !place.isPrivate && (await this.askAlone(areaId, at, asked))) return
     if (turn.kind === 'works') {
@@ -837,16 +873,16 @@ export class ChannelDesk {
   }
 
   private messagesOf({ event: { place, language }, of: { channel } }: AtWork, { text: bare, unsourced = [], agent, sources, files, beside = [], link, caseId, seenBy }: TalkAnswer): Message[] {
-    const text = withWords(bare, unsourced, `*(${say(language, 'no_source')})*`)
+    const text = seen(withWords(bare, unsourced, `*(${say(language, 'no_source')})*`))
     const takesFiles = channel.files === 'everywhere' || (channel.files === 'privately' && (place.isPrivate || seenBy === 'asker'))
-    const messages = [{ text, agent, sources, ...opens(language, link) }, ...files.map((file): Message => (takesFiles ? { text: '', file } : { text: say(language, 'file_here', { name: file.name }), ...opens(language, file.link) })), ...besideIt(language, beside)]
+    const messages = [{ text, agent, sources: sources.map((one) => ({ ...one, title: seen(one.title) })), ...opens(language, link) }, ...files.map((file): Message => (takesFiles ? { text: '', file } : { text: say(language, 'file_here', { name: file.name }), ...opens(language, file.link) })), ...besideIt(language, beside)]
     return caseId === undefined ? messages : messages.map((one) => ({ ...one, ofCase: { id: caseId, toAll: seenBy === 'everyone' && !place.isPrivate } }))
   }
 
   /** Shows an answer while it is written. False: there is nothing to show yet. A chat program that shows no other sign gets a sentence first. */
   private async grow(areaId: string, { row, event: { place, language }, of: { channel } }: AtWork, answer: TalkAnswer): Promise<boolean> {
     const { store } = this.deps
-    const [key, text] = [`grows:${row.id}`, answer.text.trim()]
+    const [key, text] = [`grows:${row.id}`, seen(answer.text.trim())]
     const isShort = [...text].length < GROWS_FROM
     const message: Message = { ...(isShort ? { text: say(language, 'looking') } : { text: `${text} …`, agent: answer.agent, ...(answer.caseId !== undefined && { ofCase: { id: answer.caseId, toAll: !place.isPrivate } }) }), grows: true, buttons: [{ label: say(language, 'stop'), choice: `${STOP}${row.id}` }] }
     const now = this.deps.clock.now().getTime()
@@ -944,7 +980,7 @@ export class ChannelDesk {
   }
 
   private sealEvent(areaId: string, id: string, event: ChannelEvent): SealedSecret {
-    return sealSecret(this.deps.keys, ['channel_event', areaId, id], JSON.stringify({ ...event, text: event.text.slice(0, LONGEST_TEXT) } satisfies ChannelEvent))
+    return sealSecret(this.deps.keys, ['channel_event', areaId, id], JSON.stringify({ ...event, text: startOf(event.text, LONGEST_TEXT) } satisfies ChannelEvent))
   }
 
   // ── from the Console ───────────────────────────────────────────────────────
@@ -976,7 +1012,7 @@ export class ChannelDesk {
     const place = row.privatePlace ?? (await of.channel.openPrivate(row.outsideId))
     await this.write(areaId, async (tx) => {
       const area = (await getArea(tx))!
-      await this.out(tx, areaId, { kind, channelPersonId: row.id }, `test:${Bun.randomUUIDv7()}`, place, { text: say(language, 'test', { area: area.name, person: person.name }) }, true)
+      await this.out(tx, areaId, { kind, channelPersonId: row.id }, `test:${Bun.randomUUIDv7()}`, place, { text: say(language, 'test', { area: areaInWords(area.name, isForTests(area), language), person: person.name }) }, true)
     }, 'channels.test')
     return 'sent'
   }
@@ -993,14 +1029,16 @@ const choiceOf = (agent: string): string => (agent.length <= 50 ? `agent:${agent
 const partsOf = (channel: Channel, message: Message): Message[] =>
   message.file ? [message] : channel.parts(message).map((part) => ({ ...part, ...(message.ofCase && { ofCase: message.ofCase }) }))
 const opens = (language: Language, link: string | null): Pick<Message, 'buttons'> => (link === null ? {} : { buttons: [{ label: say(language, 'open'), link }] })
+/** An answer can repeat what somebody has sent, and a chat program shows nothing of a sign that turns the direction of a text: it is written out, as in the Console. */
+const seen = (text: string): string => withoutStrange(text, (sign) => `[${nameOfSign(sign)}]`)
 /** Teams takes six buttons. What is more stands in the Console beside the others. */
 const MOST_BESIDE = 6
 /** Where the person sees what stands beside an answer, in one message for all of it. */
 function besideIt(language: Language, beside: NonNullable<TalkAnswer['beside']>): Message[] {
-  const [first, ...others] = beside
+  const [first, ...others] = beside.map((one) => ({ ...one, title: one.title === null ? null : seen(one.title) }))
   if (!first) return []
   if (others.length === 0) return [{ text: first.title === null ? say(language, 'beside_unnamed') : say(language, 'beside_one', { title: first.title }), ...opens(language, first.link) }]
-  const named = beside.map(({ title, link }) => ({ label: title ?? say(language, 'beside_no_name'), link }))
+  const named = [first, ...others].map(({ title, link }) => ({ label: title ?? say(language, 'beside_no_name'), link }))
   return [{ text: say(language, 'beside_many', { titles: named.map(({ label }) => label).join(', ') }), buttons: named.slice(0, MOST_BESIDE).map(({ label, link }) => ({ label: [...label].slice(0, 40).join(''), link })) }]
 }
 /** A name of the bot, and nothing behind it. */

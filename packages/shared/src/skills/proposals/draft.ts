@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import matter from 'gray-matter';
+import matter from '@nexgile/session-tools-core/front-matter';
 import { redactSecretsInText } from '../../utils/redaction.ts';
 import { SKILL_NAME_MAX, SKILL_NAME_PATTERN } from '../settings-view.ts';
 import { SKILL_PROPOSAL_LIMITS } from './types.ts';
@@ -82,13 +82,6 @@ export function cleanDescription(description: string): string {
   return `${space > max / 2 ? cut.slice(0, space) : cut}…`;
 }
 
-/** Front matter and body of a SKILL.md; throws when the front matter does not parse. */
-function parseFrontMatter(text: string): { data: Record<string, unknown>; content: string } {
-  // gray-matter caches by input; a copy keeps one call's parse from leaking into another's
-  const parsed = matter(text, {});
-  return { data: { ...(parsed.data as Record<string, unknown>) }, content: parsed.content };
-}
-
 /** The body as the model wrote it, without a front matter it added anyway, ending in one newline. */
 function cleanBody(body: string): string {
   let text = body.replace(/\r\n/g, '\n').trim();
@@ -96,7 +89,7 @@ function cleanBody(body: string): string {
   if (fence) text = fence[1]!.trim();
   if (text.startsWith('---\n')) {
     try {
-      text = parseFrontMatter(`${text}\n`).content.trim();
+      text = matter(`${text}\n`).content.trim();
     } catch {
       // Not front matter after all: kept as written.
     }
@@ -117,7 +110,7 @@ const FRONT_MATTER_BLOCK = /^(\uFEFF?---\r?\n[\s\S]*?\r?\n---)[ \t]*(?:\r?\n|$)/
  */
 export function composeUpdatedDraft(current: string, description: string | undefined, body: string): string {
   const block = current.match(FRONT_MATTER_BLOCK)?.[1];
-  const parsed = parseFrontMatter(current);
+  const parsed = matter(current);
   const currentDescription = typeof parsed.data.description === 'string' ? parsed.data.description.trim() : '';
   const nextDescription = description ? cleanDescription(description) : currentDescription;
   const nextBody = cleanBody(body);
@@ -133,9 +126,9 @@ export function isValidSkillName(name: string): boolean {
 /** Why a draft must not be offered, or undefined when it loads and holds nothing it must not. */
 export function draftProblem(draft: string, name: string, options: { minSteps?: number; checkName?: boolean } = {}): string | undefined {
   if (options.checkName !== false && !isValidSkillName(name)) return `the name '${name}' is not a valid skill name`;
-  let parsed: ReturnType<typeof parseFrontMatter>;
+  let parsed: ReturnType<typeof matter>;
   try {
-    parsed = parseFrontMatter(draft);
+    parsed = matter(draft);
   } catch (error) {
     return `its front matter does not parse (${error instanceof Error ? error.message : String(error)})`;
   }
@@ -160,7 +153,7 @@ export function draftProblem(draft: string, name: string, options: { minSteps?: 
 /** The description written in a draft, for the card. */
 export function draftDescription(draft: string): string {
   try {
-    const description = parseFrontMatter(draft).data.description;
+    const description = matter(draft).data.description;
     return typeof description === 'string' ? description.trim() : '';
   } catch {
     return '';

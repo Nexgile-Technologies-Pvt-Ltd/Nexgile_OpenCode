@@ -1,4 +1,5 @@
 /** One skill beside the list (LIB-2): its files, what the look at it has found with the approval, the projects that have it, and its versions. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText } from 'lucide-react'
@@ -17,6 +18,7 @@ import { NoText } from '../files/NoText'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE } from '../layout'
 import { usePress } from '../meanwhile'
+import { MoreNotSeen, WhoKeeps } from '../not-seen'
 import { useOnce } from '../once'
 import { studioNewerReadyPath, studioProjectPath, studioReadySkillPath, studioSkillPath } from '../paths'
 import { useStep } from '../release/parts'
@@ -104,7 +106,7 @@ function TakeNewer({ client, skill, use, onTaken }: { client: StudioClient; skil
   const params = { orgId, projectId: use.project.id }
   const take = () => void run('take', async () => {
     const { version: base } = await client.call('studio.texts.ofProject', { params })
-    const body: StudioTextTake = { textId: skill.id, version, base, agents: [], conflicts: 'ask', message: t('studio.skills.used.message', { name: skill.title, version }).slice(0, STUDIO_PROJECT_LIMITS.message) }
+    const body: StudioTextTake = { textId: skill.id, version, base, agents: [], conflicts: 'ask', message: startOf(t('studio.skills.used.message', { name: skill.title, version }), STUDIO_PROJECT_LIMITS.message) }
     await once(body, (idempotencyKey) => client.call('studio.texts.take', { params, body }, { idempotencyKey }))
     onTaken()
   })
@@ -116,12 +118,12 @@ function TakeNewer({ client, skill, use, onTaken }: { client: StudioClient; skil
   )
 }
 
-function Uses({ client, now: { skill, uses }, mayTake, onTaken }: { client: StudioClient; now: StudioSkill; mayTake: boolean; onTaken(): void }) {
+function Uses({ client, now: { skill, uses, unseen }, mayTake, onTaken }: { client: StudioClient; now: StudioSkill; mayTake: boolean; onTaken(): void }) {
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   return (
     <Part name="uses" title={t('studio.texts.uses')}>
-      <p className="text-label-sm text-secondary">{uses.length === 0 ? t(skill.version === null ? 'studio.skills.used.notYet' : 'studio.skills.used.none') : t('studio.skills.used.about')}</p>
+      {(uses.length > 0 || unseen === 0) && <p className="text-label-sm text-secondary">{uses.length === 0 ? t(skill.version === null ? 'studio.skills.used.notYet' : 'studio.skills.used.none') : t('studio.skills.used.about')}</p>}
       {uses.length > 0 && (
         <ul role="list" className="flex max-h-96 min-w-0 flex-col divide-y divide-border overflow-y-auto" data-skill-uses={uses.length}>
           {uses.map((use) => (
@@ -133,6 +135,7 @@ function Uses({ client, now: { skill, uses }, mayTake, onTaken }: { client: Stud
           ))}
         </ul>
       )}
+      <MoreNotSeen unseen={unseen} seen={uses.length} />
     </Part>
   )
 }
@@ -245,7 +248,7 @@ export function SkillView({ client, textId, stamp, version, file, line, pathOf, 
         </p>
         <Belongs client={client} what="skill" id={textId} name={skill.title} unit={skill.unit} mayPlace={mayChange} onPlaced={() => renew()} />
         {skill.version !== null && shown.version !== skill.version && <p className="text-label-sm" data-skill-other-version="">{t(shown.state === 'waits' ? 'studio.skills.version.projectsHave' : 'studio.skills.version.notNewest', { version: formatNumber(skill.version) })}</p>}
-        <SaidHere>{said !== null && <p className="text-label-sm font-medium" data-skill-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said !== null && <p className="text-label-sm font-medium" data-skill-said="">{said}</p>}</SaidHere>
         <Files client={client} now={now} file={file} line={line} pathOf={(place) => pathOf({ version, ...place })} />
       </section>
       <LookedAt
@@ -260,7 +263,7 @@ export function SkillView({ client, textId, stamp, version, file, line, pathOf, 
       {dialog === 'share' && <ShareDialog client={client} of={now} onClose={() => setDialog(null)} onShared={() => { setDialog(null); renew(t('studio.skills.share.done')) }} />}
       {dialog === 'delete' && (
         <ConfirmDialog
-          name="studio-delete-skill" title={t('studio.texts.removeTitle', { name: written(skill.title) })} description={now.uses.length === 0 ? t('studio.texts.removeText') : t('studio.texts.removeUsed', { count: now.uses.length, number: formatNumber(now.uses.length) })}
+          name="studio-delete-skill" title={t('studio.texts.removeTitle', { name: written(skill.title) })} description={<WhoKeeps text={now} />}
           confirmLabel={t('studio.skills.remove.button')} busyLabel={t('studio.texts.removing')} danger describe={(caught) => skillProblem(t, caught)} onClose={() => setDialog(null)}
           onConfirm={() => press().watch((async () => {
             await untilGone(client.call('studio.texts.delete', { params: { orgId, textId } }))

@@ -1,5 +1,6 @@
 /** A run with a record, made in the store without an engine: what the pages about runs read. */
 import type { Actor, JsonObject, RunEvent, RunScope } from '@nexgile/agent-runtime/contracts'
+import { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { addRun, getRun, moveRun, takeCase, type StarterKind } from '@nexgile/agent-runtime/store'
 import { addTestRelease } from '@nexgile/agent-runtime/store/testing'
 import { getRelease } from '@nexgile/agent-runtime/store'
@@ -38,6 +39,8 @@ export interface RecordedOptions {
   /** With `parentRunId`: what it is about, in the case of that run. */
   subject?: string
   input?: JsonObject
+  /** It was begun by an email, and nothing proves who has sent that. */
+  mailSender?: 'not_proven' | 'failed'
   /** A release of `installed-release.ts`, with the workflow `refund`. Without it, one that only has a row. */
   release?: { id: string; package: string }
   /** It is over: its state is that of its last event. */
@@ -45,6 +48,8 @@ export interface RecordedOptions {
   /** `done` without it. */
   end?: 'done' | 'failed'
   at?: Date
+  /** With `at`: its events were written down then too, and not now. */
+  isWrittenThen?: boolean
 }
 
 function rowOfRelease(program: Program, area: string): Promise<string> {
@@ -66,21 +71,21 @@ export async function recordedRun(program: Program, options: RecordedOptions = {
   const { caseId, digest } = await store.inArea(area, async (tx) => {
     const caseId = options.subject === undefined ? undefined : (await getRun(tx, options.parentRunId!))!.caseId
     const taken = caseId === undefined ? await takeCase(tx, { package: name, workflow: 'refund', key: options.caseKey ?? `INV-${runId}`, caseId: Bun.randomUUIDv7(), runId, until: at, at }) : { caseId }
-    await addRun(tx, { id: runId, caseId: taken.caseId, releaseId, package: name, workflow: 'refund', state: 'running', startedBy, input: { inline: options.input ?? { customer: 'Ada Example' } }, at, ...(options.parentRunId && { parentRunId: options.parentRunId }), ...(options.subject && { subject: options.subject }) })
+    await addRun(tx, { id: runId, caseId: taken.caseId, releaseId, package: name, workflow: 'refund', state: 'running', startedBy, input: { inline: options.input ?? { customer: 'Ada Example' } }, at, ...(options.parentRunId && { parentRunId: options.parentRunId }), ...(options.mailSender && { mailSender: options.mailSender }), ...(options.subject && { subject: options.subject }) })
     return { caseId: taken.caseId, digest: (await getRelease(tx, releaseId))!.digest }
   })
-  await addEvents(program, { areaId: area, runId, caseId, releaseDigest: digest }, events)
+  await addEvents(program, { areaId: area, runId, caseId, releaseDigest: digest }, events, options.isWrittenThen ? new StoredRunRecord({ store, clock: { now: () => at }, keys: program.runtime.settings.encryptionKeys }) : undefined)
   if (isOver) await store.inArea(area, (tx) => moveRun(tx, runId, { from: ['running'], to: end, at, ...(end === 'done' ? { output: { inline: null } } : { error: { code: 'step_failed', message: 'It failed.', step: 'book' } }) }))
   return runId
 }
 
 let count = 0
-export async function addEvents(program: Program, scope: RunScope, events: ReadonlyArray<RunEvent | [Actor, RunEvent]>): Promise<void> {
+export async function addEvents(program: Program, scope: RunScope, events: ReadonlyArray<RunEvent | [Actor, RunEvent]>, record: Pick<StoredRunRecord, 'append'> = program.runtime.record): Promise<void> {
   for (const each of events) {
     const [actor, event] = Array.isArray(each) ? each : [{ kind: 'workflow', id: 'refund' } as Actor, each]
     count++
     // the end of a call finds its beginning by this key
-    await program.runtime.record.append({ scope, eventKey: event.type === 'action.asked' ? `${event.requestKey}/asked` : `event ${count}`, actor, event })
+    await record.append({ scope, eventKey: event.type === 'action.asked' ? `${event.requestKey}/asked` : `event ${count}`, actor, event })
   }
 }
 

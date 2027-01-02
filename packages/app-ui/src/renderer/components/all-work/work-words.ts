@@ -10,9 +10,40 @@ const OPEN_WORDS: Record<WorkOpenReason, string> = {
 
 export const titleOf = (t: TFunction, item: WorkItem): string => item.title.trim() || t(item.kind === 'thread' ? 'allWork.untitledThread' : 'allWork.untitledChat')
 
+/**
+ * What an agent wrote, without the signs of its Markdown: this list shows words, and no chat is open that could draw them. What stands between ``` stays as it
+ * is. Never for a command or a change that somebody allows: that is read as it will run.
+ */
+export function plainWords(text: string): string {
+  let isCode = false
+  const lines: string[] = []
+  for (const line of text.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) { isCode = !isCode; continue }
+    if (isCode) { lines.push(line); continue }
+    if (/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line)) continue
+    lines.push(plainLine(/^\s*\|.*\|\s*$/.test(line) ? line.trim().slice(1, -1).split('|').map(cell => cell.trim()).filter(Boolean).join(' · ') : line))
+  }
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+function plainLine(line: string): string {
+  // `code` is put away first: what stands in it is no Markdown
+  const code: string[] = []
+  return line
+    .replace(/`([^`]+)`/g, (_, inside: string) => `\uE000${code.push(inside) - 1}\uE001`)
+    .replace(/^(\s*)(?:#{1,6}|>)\s+/, '$1')
+    .replace(/^(\s*)[*+-]\s+/, '$1• ')
+    .replace(/!?\[([^\]]*)\]\([^)\s]*\)/g, '$1')
+    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '$1')
+    // `__init__.py` is a name
+    .replace(/(?<![^\s(])__(?=\S)(.+?)(?<=\S)__(?=$|[\s,;:!?)]|\.(?:\s|$))/g, '$1')
+    .replace(/(?<![\w*])\*(?=[^\s*])([^*]+?)(?<=[^\s*])\*(?![\w*])/g, '$1')
+    .replace(/\uE000(\d+)\uE001/g, (_, at: string) => code[Number(at)]!)
+}
+
 /** What it asks, in one line. */
 export function askWords(t: TFunction, ask: WorkAsk): string {
-  if (ask.kind === 'question') return ask.text
+  if (ask.kind === 'question') return plainWords(ask.text)
   if (ask.kind === 'approve') return t(ask.does === 'run' ? 'allWork.ask.runThis' : 'allWork.ask.useThis', { text: ask.text })
   return t(OPEN_WORDS[ask.why])
 }

@@ -13,17 +13,20 @@
  * - Each optional filter is written `(${value} is null or column = ${value})`, and the transaction plans with the
  *   actual values (`plan_cache_mode = force_custom_plan`), so a missing filter costs nothing and the right index is
  *   used whichever filters are set (a generic plan of a prepared statement could not choose it).
+ * - A target is looked up in audit_events_one_target_idx (migration 0849), which has those of at most 200 characters, as the filter takes them.
  * - Display names are read at answer time from `users`, which row-level security shows only for current members of
  *   the organisation: anyone else (a person who left, a deleted account) is `displayName: null`; the row keeps the id.
  *   They are read with one `id = any(…)` query per page, not a subquery per row: under row-level security PostgreSQL
  *   cannot use the primary key for a per-row expression that is not leakproof (a cast), and scanned `users` once per
- *   row.
+ *   row. What an entry is about is named in the same way (named.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import { AUDIT_DEFAULT_RANGE_DAYS, AUDIT_MAX_RANGE_DAYS, type AuditEventSummary, type AuditKind } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { actionsOfKind } from './kinds.ts'
+import { meaningOf, namesIn } from './named.ts'
+import type { OfAToken } from './named-in-specs.ts'
 
 const DAY_MS = 86_400_000
 
@@ -151,7 +154,7 @@ export function matching(tx: OrgTx, f: AuditFilters) {
         and (${f.actorType}::text is null or e.actor_type = ${f.actorType}::text or ${ofOne}::boolean and e.actor_type in ('user', 'runner'))
         and (${f.actorId}::text is null or e.actor_id = ${f.actorId}::text)
         and (${f.targetType}::text is null or e.target_type = ${f.targetType}::text)
-        and (${f.targetId}::text is null or left(e.target_id, 200) = left(${f.targetId}::text, 200) and e.target_id = ${f.targetId}::text)
+        and (${f.targetId}::text is null or length(e.target_id) <= 200 and e.target_id = ${f.targetId}::text)
         and (${f.outcome}::text is null or e.outcome = ${f.outcome}::text)
         and (not ${kind !== null && !kind.isNone}::boolean or e.action = any(${ofKind}::text[]))
         and (not ${kind?.isNone === true}::boolean or e.action <> all(${ofKind}::text[]))`
@@ -263,7 +266,7 @@ const summaryOf = (r: Omit<ListRow, 'us'>, names: ReadonlyMap<string, string | n
 })
 
 /** One page of the organisation's events matching `f`, newest first (`occurred_at desc, id desc`). */
-export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit: number; cursor: Cursor | null }): Promise<{ items: AuditEventSummary[]; nextCursor: string | null }> {
+export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit: number; cursor: Cursor | null }, token: OfAToken): Promise<{ items: AuditEventSummary[]; nextCursor: string | null }> {
   await planWithValues(tx)
   const after = page.cursor
   const rows = await tx.named('audit.list')<ListRow>`
@@ -282,9 +285,12 @@ export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit:
   const more = rows.length > page.limit
   const items = rows.slice(0, page.limit)
   const last = items[items.length - 1]
-  const [names, tokens] = [await displayNames(tx, items), await tokenNames(tx, items)]
+  const [names, tokens, namesOf] = [await displayNames(tx, items), await tokenNames(tx, items), await namesIn(tx, items, token)]
   return {
-    items: items.map((r) => summaryOf(r, names, tokens)),
+    items: items.map((r) => {
+      const means = meaningOf(r.action)
+      return { ...summaryOf(r, names, tokens), ...(means === undefined ? {} : { means }), names: namesOf(r) }
+    }),
     nextCursor: more && last ? encodeCursor(last.us, last.id) : null,
   }
 }

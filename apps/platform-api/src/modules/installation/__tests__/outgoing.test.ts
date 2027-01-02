@@ -3,9 +3,13 @@
  * is found by its text, and has to name a kind, or to stand in `INSIDE` with the reason why its call does not leave the installation.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { rootCertificates } from 'node:tls'
 import { OUTGOING_KINDS, type OutgoingKind } from '@nexgile/platform-client'
 import type { PlatformConfig } from '../../../config.ts'
+import { withPublicAuthorities } from '../company-network.ts'
 import { fetchOut, isClosed, leave, OutgoingClosed, setClosed } from '../gate.ts'
 import { closedKinds } from '../installation.ts'
 import { OUTGOING, SWITCHED } from '../outgoing.ts'
@@ -136,5 +140,53 @@ describe('the settings', () => {
     const { config } = read({}, { SENTRY_DSN: 'https://0123secret@errors.test/12', OTEL_EXPORTER_OTLP_ENDPOINT: 'http://collector.test:4318/v1', NEXGILE_OTEL_ENABLED: '1' })
     expect(config).toMatchObject({ errorReportsUrl: 'https://errors.test', telemetryUrl: 'http://collector.test:4318' })
     expect(read({}, { OTEL_EXPORTER_OTLP_ENDPOINT: 'http://collector.test:4318' }).config.telemetryUrl).toBeNull()
+  })
+
+  test("the company's network: its proxy, who looks names up, and its authorities, of an installation of its own alone", () => {
+    const network = (all: Record<string, string>, isOwn = true, e: Parameters<typeof parseInstallation>[0] = {}) => {
+      const problems: string[] = []
+      return { ...parseInstallation(e, all, SWITCHED, false, problems, isOwn).network, problems }
+    }
+    const none = { proxy: null, proxyResolves: false, authorities: null, problems: [] }
+    const all = { HTTPS_PROXY: 'http://proxy.acme.test:3128', NO_PROXY: 'localhost,.acme.test' }
+    expect(network(all)).toEqual({ ...none, proxy: { url: 'http://proxy.acme.test:3128', direct: 'localhost,.acme.test' } })
+    expect(network({ https_proxy: all.HTTPS_PROXY }, true, { PLATFORM_PROXY_RESOLVES: '1' })).toMatchObject({ proxyResolves: true, problems: [] })
+    expect(network({ ...all, NODE_EXTRA_CA_CERTS: '/nowhere' }, false)).toEqual(none)
+    expect(network({ HTTPS_PROXY: '' })).toEqual(none)
+    for (const url of ['http://somebody:secret@proxy.acme.test:3128', 'https://proxy.acme.test', 'proxy.acme.test:3128', 'http://proxy.acme.test/path']) {
+      const { proxy, problems } = network({ HTTPS_PROXY: url })
+      expect([url, proxy, problems.length, problems.join().includes('secret')]).toEqual([url, null, 1, false])
+    }
+    expect(network(all, false, { PLATFORM_PROXY_RESOLVES: '1' }).problems[0]).toContain('PLATFORM_SINGLE_ORG=1')
+    expect(network({}, true, { PLATFORM_PROXY_RESOLVES: '1' }).problems[0]).toContain('there is no proxy')
+  })
+
+  test('the file of the authorities: each certificate in it, and nothing else of it; one that cannot be read stops the start', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'authorities-'))
+    try {
+      const file = join(folder, 'company.pem')
+      const [first, second] = rootCertificates as [string, string]
+      const read = () => {
+        const problems: string[] = []
+        return { authorities: parseInstallation({}, { NODE_EXTRA_CA_CERTS: file }, SWITCHED, false, problems, true).network.authorities, problems: problems.length }
+      }
+      expect(read()).toEqual({ authorities: null, problems: 1 })
+      writeFileSync(file, '-----BEGIN PRIVATE KEY-----\nnever\n-----END PRIVATE KEY-----\n') // gitleaks:allow: a test value, not a secret (OPS-05)
+      expect(read()).toEqual({ authorities: null, problems: 1 })
+      writeFileSync(file, '-----BEGIN CERTIFICATE-----\nbm9uZQ==\n-----END CERTIFICATE-----\n')
+      expect(read()).toEqual({ authorities: null, problems: 1 })
+      writeFileSync(file, `A note\n${first}\n-----BEGIN PRIVATE KEY-----\nnever\n-----END PRIVATE KEY-----\n${second}\n`)
+      expect(read()).toEqual({ authorities: `${first}\n${second}`, problems: 0 })
+      // the authorities of the databases at AWS, which the image brings along, are for the platform alone
+      const databases = readFileSync(join(import.meta.dir, '../../../../../../infra/db/aws-database-authorities.pem'), 'utf8')
+      writeFileSync(file, databases)
+      expect(read()).toEqual({ authorities: null, problems: 0 })
+      writeFileSync(file, `${databases}\n${first}`)
+      expect(read()).toEqual({ authorities: first, problems: 0 })
+      const whole = withPublicAuthorities(first)
+      expect([whole.endsWith(`${first}\n`), whole.split('BEGIN CERTIFICATE').length > 100]).toEqual([true, true])
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
   })
 })

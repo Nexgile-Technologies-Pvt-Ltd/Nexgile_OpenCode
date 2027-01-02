@@ -29,6 +29,7 @@ import { usePagedList } from '../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
 import { nameProps } from '../shell/display'
+import { useToldApartInOrg } from '../settings/told-apart-in-org'
 import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
@@ -66,6 +67,9 @@ function Loaded() {
     cursor => platform.call('budgets.people', { params, query: { ...(asked ? { q: asked } : {}), ...(cursor ? { cursor } : {}) } }),
     { keyOf: budget => budget.id, quiet: true },
   )
+  // the limit of one person, and not the one of somebody who is called the same
+  const list = useToldApartInOrg(org.orgId, state.status === 'ready' ? state.data : null, !org.personal && state.status === 'ready')
+  const ofPeople = useToldApartInOrg(org.orgId, exceptions.items, !org.personal && exceptions.items.length > 0)
   const [open, setOpen] = useState<Open | null>(null)
   // a budget of a group that was made in the dialog of all budgets
   const [version, setVersion] = useState(0)
@@ -88,12 +92,12 @@ function Loaded() {
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="budgets" />}
       {state.status === 'ready' && (
         <BudgetsView
-          list={state.data}
+          list={list ?? state.data}
           each={org.personal ? null : <EachPerson orgId={org.orgId} />}
           report={<ReportCard orgId={org.orgId} timeZone={state.data.timeZone} isPersonal={org.personal} />}
           groups={org.personal ? null : <GroupsCard orgId={org.orgId} mayManage={mayManage} version={version} onChanged={readAgain} />}
           asks={org.personal ? null : <><RequestsCard orgId={org.orgId} onAnswered={() => { readAgain(); setVersion(v => v + 1) }} /><RuleCard orgId={org.orgId} mayManage={mayManage} /></>}
-          exceptions={exceptions.items}
+          exceptions={ofPeople}
           people={{ search, onSearch: setSearch, isLoading: exceptions.status === 'loading', failed: exceptions.status === 'error' ? () => void people.load() : null, more: exceptions.hasMore ? () => void people.loadMore() : null, isLoadingMore: exceptions.loadingMore }}
           onChange={mayManage ? budget => setOpen({ kind: 'form', budget }) : null}
           onRemove={mayManage ? budget => setOpen({ kind: 'remove', budget }) : null}

@@ -9,7 +9,7 @@ import { createProblem } from '../../specs/items/cloud-run-model'
 import { specsProblem } from '../../specs/specs-errors'
 import { assistantProblem } from '../../studio/assistant/words'
 import {
-  amountOf, amountWords, budgetProblem, budgetProblems, budgetRows, createBody, formOf, forWords, monthOf, newBudgetForm, PERIOD_KEYS, reloadedForm, renewWords, sameBudget, updateBody, usd, usedPercent, WORK_KEYS, type BudgetForm,
+  amountFault, amountOf, amountText, amountWords, budgetProblem, budgetProblems, budgetRows, createBody, formOf, forWords, monthOf, newBudgetForm, PERIOD_KEYS, reloadedForm, renewWords, sameBudget, updateBody, usd, usedPercent, WORK_KEYS, type BudgetForm,
 } from '../model'
 import { budgetWords } from '../refusal'
 
@@ -95,9 +95,24 @@ describe('the list', () => {
 describe('the form', () => {
   const form = (of: Partial<BudgetForm> = {}) => newBudgetForm({ amount: '25', ...of })
 
-  test('an amount: whole cents with a point; what could be read in two ways is asked for again', () => {
-    expect(['25', ' 12.50 ', '0', '0.05', '２５'].map(amountOf)).toEqual([25, 12.5, 0, 0.05, 25])
+  test('an amount: whole cents with a point or a comma; what could be read in two ways is asked for again', () => {
+    expect(['25', ' 12.50 ', '0', '0.05', '２５', '12,50', '0,05', '12,5', '1,400.50', '1.400,50', '1 400', '12.5000'].map(amountOf)).toEqual([25, 12.5, 0, 0.05, 25, 12.5, 0.05, 12.5, 1400.5, 1400.5, 1400, 12.5])
     expect(['', '-1', '1,400', '12.505', '1e3', 'abc', '.5', '25 dollars'].map(amountOf)).toEqual([null, null, null, null, null, null, null, null])
+    expect(['1.400', '1,234', '12,3456', '-1,5', '1,5,0'].map(amountOf)).toEqual([null, null, null, null, null])
+  })
+
+  test('why an amount is none: what can be read in two ways is named in both, and a part of a cent is no way to read it', () => {
+    const fault = (typed: string) => amountFault(typed, 'web.budgets.form.amountWrong')
+    expect(fault(' 1.500 ')).toEqual({ key: 'common.number.twoWays', values: { typed: '1.500', large: '1500', small: '1.5' } })
+    expect(fault('1,234')).toEqual({ key: 'common.number.twoWaysWhole', values: { typed: '1,234', large: '1234' } })
+    expect(['abc', '-5', '12.3456', ''].map((typed) => fault(typed).key)).toEqual(Array(4).fill('web.budgets.form.amountWrong'))
+    expect(budgetProblems(form({ amount: '1,400' }), 'en').amount?.key).toBe('common.number.twoWays')
+    for (const values of [fault('1.500').values!, fault('1,234').values!]) for (const one of [values.large, values.small]) if (one) expect(amountOf(one)).not.toBeNull()
+  })
+
+  test('an amount that is saved stands in the field so that it is read as the same one', () => {
+    expect([null, 0, 25, 12.5, 1400, 1234.56].map(amountText)).toEqual(['', '0', '25', '12.5', '1400', '1234.56'])
+    for (const usd of [0, 0.01, 12.5, 1400, 10_000_000]) expect(amountOf(amountText(usd))).toBe(usd)
   })
 
   test('says what is missing or wrong, in the field that it is about', () => {

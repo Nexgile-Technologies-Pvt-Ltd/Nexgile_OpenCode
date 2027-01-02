@@ -18,8 +18,8 @@ test('a wait of 30 days does not end at once, and a cancel ends it with its reas
   const first = await Promise.race([wait.then(() => 'over'), systemClock.waitUntil(new Date(Date.now() + 10)).then(() => 'still waiting')])
   expect(first).toBe('still waiting')
   controller.abort(new Error('not needed'))
-  expect(wait).rejects.toThrow('not needed')
-  expect(systemClock.waitUntil(new Date(Date.now() + 1000), controller.signal)).rejects.toThrow('not needed')
+  await expect(wait).rejects.toThrow('not needed')
+  await expect(systemClock.waitUntil(new Date(Date.now() + 1000), controller.signal)).rejects.toThrow('not needed')
 })
 
 test('it does not look all the time meanwhile: a timer of the machine takes no more than 24.8 days', async () => {

@@ -71,6 +71,10 @@ const SettingsFile = z.strictObject({
       only: z.array(Host).max(1_000).optional(),
       /** The parts of the company's network that a host which the organisation allows may stand in. */
       reach: z.array(Network).max(100).default([]),
+      /** MCH-11: what Windows itself still reaches, and with it every program that asks for a shared folder: network drives, a disk in the network, the domain. */
+      windows: z.array(Network).max(100).default([]),
+      /** The same for macOS, which closes only the folders that other computers share. */
+      macos: z.array(Network).max(100).default([]),
     })
     .prefault({}),
   updates: z
@@ -83,7 +87,7 @@ const SettingsFile = z.strictObject({
       releaseKeys: z.array(Key).max(10).default([]),
     })
     .prefault({}),
-  /** The company's own image for the runners, made from ours. Without it the one of the release. */
+  /** The company's own image for the runners, made from ours. Without it NEXGILE_MACHINE_IMAGE of the environment, and without that the one of the release. */
   image: Image.optional(),
   /** MCH-10: the graphics cards, one for each workspace of that size (./graphics.ts). Without anything here: every one that Docker knows. */
   graphics: z
@@ -132,7 +136,10 @@ export function readSettings(file: string, folder: string | null, system: Machin
   try {
     text = readFileSync(file, 'utf8')
   } catch (err) {
-    throw new Problem((err as NodeJS.ErrnoException).code === 'ENOENT' ? `There is no ${file} yet. "nexgile-machine pair" makes it.` : `${file} cannot be read (${(err as NodeJS.ErrnoException).code}).`)
+    const { code } = err as NodeJS.ErrnoException
+    if (code === 'ENOENT') throw new Problem(`There is no ${file} yet. "nexgile-machine pair" makes it.`)
+    if (code === 'EACCES' || code === 'EPERM') throw new Problem(`Only an administrator of this machine can read ${file}. ${system === 'windows' ? 'Open the terminal with "Run as administrator".' : 'Start the command with sudo.'}`)
+    throw new Problem(`${file} cannot be read (${code}).`)
   }
   let value: unknown
   try {
@@ -144,8 +151,13 @@ export function readSettings(file: string, folder: string | null, system: Machin
   if (!read.success) throw new Problem(`${file}: ${linesOf(read.error).join('; ')}.`)
   const odd = system === 'linux' ? undefined : ONLY_LINUX.find((name) => name in (value as object))
   if (odd) throw new Problem(`${file}: "${odd}" is only for machines with Linux.`)
+  if (system !== 'windows' && read.data.network.windows.length > 0) throw new Problem(`${file}: "network.windows" is only for machines with Windows.`)
+  if (system !== 'macos' && read.data.network.macos.length > 0) throw new Problem(`${file}: "network.macos" is only for machines with macOS.`)
   if (system === 'linux' && read.data.folder) throw new Problem(`${file}: "folder" is only for machines with Windows and macOS.`)
-  return { ...read.data, folder: folder ?? (read.data.folder ? mustBeFolder(read.data.folder, system) : PLACES[system].folder), file, system }
+  // the image that came with the program, where somebody put both in place together (infra/single-customer/compose.yaml)
+  const brought = system === 'linux' ? process.env.NEXGILE_MACHINE_IMAGE?.trim() : undefined
+  if (brought && !Image.safeParse(brought).success) throw new Problem(`NEXGILE_MACHINE_IMAGE is not the name of an image: ${brought.slice(0, 100)}`)
+  return { ...read.data, ...(!read.data.image && brought && { image: brought }), folder: folder ?? (read.data.folder ? mustBeFolder(read.data.folder, system) : PLACES[system].folder), file, system }
 }
 
 /** The folder of the program of this machine, for a command that needs nothing else of the settings. */

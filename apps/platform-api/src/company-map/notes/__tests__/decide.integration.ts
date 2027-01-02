@@ -11,7 +11,7 @@ beforeAll(async () => {
   sales = (await n.connect('Sales')).id
 }, 60_000)
 beforeEach(() => n.clear())
-afterAll(() => n?.close())
+afterAll(() => n?.close(), 60_000)
 
 /** A note of the member that counts as the entry, and a term of the editor that says something else. */
 async function two(): Promise<{ note: { id: string }; term: CompanyNote }> {
@@ -69,6 +69,88 @@ test('both are right: nobody asks again, and the page says it', async () => {
   // a decision can be changed: it names the version that the person saw
   const row = await n.row({ id: term.of })
   expect((await n.decide(row, 'entry', n.P.owner)).state).toBe('taken_over')
+})
+
+test('whoever decides otherwise afterwards leaves no draft of the words behind, unless somebody has worked on it since', async () => {
+  for (const right of ['both', 'entry'] as const) {
+    const { term } = await two()
+    const before = await n.entry('word/active-customer')
+    await n.decide(term, 'this')
+    expect((await n.entry('word/active-customer')).content.description).toBe(IN_12)
+    expect((await n.decide(await n.row({ id: term.of }), right)).state).toBe(right === 'both' ? 'own' : 'taken_over')
+    const after = await n.entry('word/active-customer')
+    expect([after.state, after.digest, after.proposed]).toEqual(['approved', before.digest, false])
+    // the second decision holds: it is not read and not asked again
+    expect([(await n.read()).read, (await n.row({ id: term.of })).state]).toEqual([0, right === 'both' ? 'own' : 'taken_over'])
+    // and it can be changed again: the same words are a draft once more, although they were turned down
+    expect((await n.decide(await n.row({ id: term.of }), 'this')).state).toBe('proposed')
+    const again = await n.entry('word/active-customer')
+    expect([again.state, again.counts, again.content.description]).toEqual(['draft', true, IN_12])
+    await n.clear()
+  }
+  const { term } = await two()
+  await n.decide(term, 'this')
+  const draft = await n.entry('word/active-customer')
+  expect(await n.refused(n.app.call(n.P.owner, 'POST', n.at('/entries/word/active-customer'), { decision: 'change', revision: draft.revision, content: { ...draft.content, also: ['buyer'] } }))).toBe('200')
+  await n.decide(await n.row({ id: term.of }), 'both')
+  const left = await n.entry('word/active-customer')
+  expect([left.state, left.content.description]).toEqual(['draft', IN_12])
+})
+
+test('somebody turned the draft down: the two say different things again, and whoever says anew that the term is right gets its draft', async () => {
+  const { term } = await two()
+  await n.decide(term, 'this')
+  const draft = await n.entry('word/active-customer')
+  expect(await n.refused(n.app.call(n.P.owner, 'POST', n.at('/entries/word/active-customer'), { decision: 'reject', revision: draft.revision, means: 'back', note: 'We count 90 days.' }))).toBe('200')
+  await n.read()
+  const row = await n.row({ id: term.of })
+  expect(row.state).toBe('differs')
+  expect((await n.decide(row, 'this')).state).toBe('proposed')
+  const again = await n.entry('word/active-customer')
+  expect([again.state, again.content.description, again.counts]).toEqual(['draft', IN_12, true])
+})
+
+test('the words of somebody who may approve are not approved by them, and whoever decides about their own text gets no message of it', async () => {
+  await n.note(sales, 'active customer', IN_90)
+  await n.read()
+  await n.approve('word/active-customer')
+  const term = await n.term('active customer', IN_12, { who: n.P.owner, project: await n.project('SHOP', 'organisation', n.P.owner) })
+  await n.read()
+  await n.decide(await n.row(term), 'this')
+  const draft = await n.entry('word/active-customer', n.P.owner)
+  expect(draft.blocks).toContain('you_wrote')
+  for (const who of [n.P.owner, n.P.admin]) expect(await n.refused(n.app.call(who, 'POST', n.at('/entries/word/active-customer'), { decision: 'approve', seen: draft.digest, revision: draft.revision }))).toBe('409 conflict you_wrote')
+  await n.sql`delete from notifications`
+  await n.decide(await n.row(term), 'entry', n.P.owner)
+  expect([await n.told(n.P.owner), (await n.told(n.P.member)).length]).toEqual([[], 1])
+})
+
+test('whoever may approve and may not ask every source of the entry does not see it, and decides nothing about it', async () => {
+  const closed = (await n.connect('Ledger')).id
+  await n.change(closed, { audience: { of: 'people', people: [n.P.admin.userId, n.P.owner.userId] } })
+  await n.note(sales, 'active customer', IN_90)
+  await n.read()
+  await n.approve('word/active-customer')
+  // the words of the closed database are right: the entry stands on both of them from then on
+  const theirs = await n.note(closed, 'active customer', 'A customer with a paid order in the last 30 days.', n.P.owner)
+  await n.read()
+  await n.decide(await n.row(theirs), 'this')
+  const term = await n.term('active customer', IN_12)
+  await n.read()
+  await n.withRights(n.P.viewer, ['company_map.approve'], async () => {
+    const row = await n.row(term, n.P.viewer)
+    expect([row.state, row.entry, row.may]).toEqual(['none', null, { decide: false, ask: false }])
+    const { id, version } = await n.row(term)
+    for (const right of ['entry', 'this', 'both'] as const) expect(await n.refused(n.decideAs(n.P.viewer, id!, right, version!))).toBe('409 conflict out')
+  })
+  // about an entry that they see they decide as everybody with the right does
+  const word = await n.term('churn', 'Customers who leave within 30 days.')
+  await n.read()
+  await n.approve('word/churn')
+  const other = await n.term('churn', 'Customers who leave within 60 days.', { project: null })
+  await n.read()
+  await n.withRights(n.P.viewer, ['company_map.approve'], async () => expect((await n.decide(await n.row(other, n.P.viewer), 'entry', n.P.viewer)).state).toBe('taken_over'))
+  expect([(await n.row(term)).state, (await n.row(term)).may.decide, (await n.row(word)).state]).toEqual(['differs', true, 'taken_over'])
 })
 
 test('only whoever may approve decides, about what they saw, and nobody finds out more by trying', async () => {

@@ -21,6 +21,7 @@ import { peopleOf } from '../parity/reads.ts'
 import { estimateOf } from '../recovery/estimate.ts'
 import { commitPage, filePage, folderPage, type HostedRepository } from '../repo-sync/host-pages.ts'
 import { updateRepository, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import type { StoredSide } from './cells.ts'
 import { said } from './events.ts'
 import { queueNextLook } from './look.ts'
@@ -71,6 +72,7 @@ export async function setForks(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
   const before = await readForks(tx, projectId)
   const isSame = before.length === forks.length && before.every((f, i) => f.baseId === baseId && f.repositoryId === forks[i]!.repositoryId && f.name === forks[i]!.name)
   if (isSame) return
+  refuseOverwriting<Omit<SetForksBody, 'was'>>({ baseId: before[0]?.baseId ?? null, forks: before.map(({ repositoryId, name }) => ({ repositoryId, name })) }, { baseId, forks }, body.was)
   await writeForks(tx, projectId, baseId, forks, actor.userId, new Date(ctx.now()))
   for (const { repositoryId } of forks) {
     if (!before.some((f) => f.repositoryId === repositoryId) && !repositories.get(repositoryId)!.agentReadsChosen) await updateRepository(tx, ctx, actor, projectId, repositoryId, { agentReads: 'when_needed' })

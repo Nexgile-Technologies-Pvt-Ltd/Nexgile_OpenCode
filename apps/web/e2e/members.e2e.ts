@@ -173,7 +173,8 @@ test('an admin sees no controls on the owner\'s row and no Owner option; editors
   const ownerRow = memberRow(page, org.owner.userId)
   await expect(ownerRow).toContainText('Olivia Owner')
   await expect(ownerRow.getByRole('combobox')).toHaveCount(0)
-  await expect(ownerRow.getByRole('button')).toHaveCount(0)
+  // where the company has roles of its own, one may look at what somebody may do, which changes nothing
+  await expect(ownerRow.locator('button:not([data-member-may-do])')).toHaveCount(0)
   await expect(ownerRow).toContainText(en('web.orgs.role.owner'))
   const editorSelect = memberRow(page, editorId).getByRole('combobox')
   await expect(editorSelect.locator('option')).toHaveText([en('web.orgs.role.admin'), en('web.orgs.role.editor'), en('web.orgs.role.viewer')])
@@ -540,7 +541,10 @@ test('a long list pages with Load more, names that look like markup stay text, a
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('person-1@example.test')
   await role.selectOption('')
+  // 'person' finds 50 on the first page too: the list without a search comes a moment later, and would begin anew under "Load more"
+  const everybody = page.waitForResponse((one) => /\/members\?/.test(one.url()) && !/[?&](q|role)=/.test(one.url()))
   await search.clear()
+  await everybody
   await expect(rows).toHaveCount(50)
   const more = page.getByRole('button', { name: en('web.settings.table.loadMore') })
   // Load more with the keyboard: the new rows push the button out of sight, so the first of them has the focus

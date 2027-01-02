@@ -143,6 +143,12 @@ async function takeUnknown(p: At, us: OwnAccount, standing: StandingApproval, he
 
 // ── giving ──────────────────────────────────────────────────────────────────
 
+/** Somebody changed the rule while the pull request was judged by the old one: another look judges it by the new one. */
+async function changedMeanwhile(p: At, tx: OrgTx): Promise<null> {
+  await enqueueApproval(tx, p.repository.id, p.prNumber, p.env.now())
+  return null
+}
+
 /**
  * The right to approve once: everything that may forbid it is read again under locks, and the approval is written down before the host is asked. Returns it, or why the rule
  * only waits or watches now.
@@ -153,10 +159,8 @@ async function reserve(p: At, rule: RuleRow, judged: Judgement, pr: PullRequestS
     await lockPullRequest(tx, repositoryId, p.prNumber)
     const lock = await lockOf(tx, 'share')
     const now = await readRule(tx, rule.id, { lock: true })
-    if (!now || now.state === 'off' || now.version !== rule.version) {
-      // somebody changed it a moment ago: the change brings a look of its own
-      return null
-    }
+    if (!now || now.state === 'off') return null
+    if (now.version !== rule.version) return changedMeanwhile(p, tx)
     const open = await openOfPullRequest(tx, repositoryId, p.prNumber, pr.headSha, { lock: true })
     const base = { rule: now, prNumber: p.prNumber, headSha: pr.headSha, reviewId, judged, checks: checksOf(pr), about: null }
     const only = async (state: 'waits' | 'no' | 'would', why: ApprovalWhy | null): Promise<null> => {
@@ -360,7 +364,9 @@ async function judgeAll(p: At, data: PullRequestData, us: OwnAccount | null, rul
     if (judged.is !== 'fits') {
       await inOrg(p, 'judged', async (tx, at) => {
         await lockPullRequest(tx, repository.id, prNumber)
-        if ((await readRule(tx, rule.id))?.version !== rule.version) return
+        const now = await readRule(tx, rule.id)
+        if (!now || now.state === 'off') return
+        if (now.version !== rule.version) return changedMeanwhile(p, tx)
         await putJudgement(tx, { rule, prNumber, headSha, reviewId, state: judged.is === 'waits' ? 'waits' : 'no', why: judged.why, about: judged.about, judged, checks: checksOf(pr), givenAt: null }, at)
       })
       continue

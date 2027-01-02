@@ -214,7 +214,8 @@ describe('what we make', () => {
     expect([code, err]).toEqual([0, ''])
     const id = idOfObject('commit', commit)
     expect(one.git('ls-tree', '-r', '--name-only', id).split('\n')).toEqual(['a', 'src.txt', 'src/long.txt'])
-    expect(one.git('show', '-s', '--format=%an %ae %cI %s', id)).toBe('Repair clerk agent@runtime.invalid 2027-01-04T08:00:00+00:00 Begin')
+    // Git 2.45 and later say "Z" for UTC
+    expect(one.git('show', '-s', '--format=%an %ae %cI %s', id).replace('+00:00', 'Z')).toBe('Repair clerk agent@runtime.invalid 2027-01-04T08:00:00Z Begin')
     expect(one.run(['fsck', '--strict']).code).toBe(0)
   })
 })

@@ -8,7 +8,9 @@
  * - A block's text is what it was before the tracked changes: deleted text is in it, inserted text is not. Every place is
  *   counted in it, a line break and a picture as one character, as the editor counts them.
  * - What one person changed without a gap is one change: Word splits it by formatting, and writes a replaced word as a
- *   deletion and an insertion. New paragraphs that follow each other are one, too.
+ *   deletion and an insertion. New paragraphs that follow each other are one, too, and so are rows of a table.
+ * - A change of spaces or of a line break alone has the words on both sides with it, so that it can be seen. Where a
+ *   paragraph begins or ends somewhere else is a change of its own (`split`, `joined`), and so is a footnote.
  * - Comments come with the name and time the file gives them, and with their answers. A comment on nothing is kept.
  *
  * Changes of formatting are counted only, and what somebody wrote without tracking it is told by the fingerprint of the
@@ -75,9 +77,13 @@ export interface ReturnedChange extends ReturnedPerson {
   /** The text it takes out, and the text it adds. */
   words: string
   text: string
-  /** `after` and `before`: new paragraphs beside the block; `whole`: the block is taken out; null: a change inside it. */
-  paragraph: 'after' | 'before' | 'whole' | null
-  /** It adds a row to a table: `text` holds its cells. */
+  /**
+   * `after` and `before`: new paragraphs beside the block; `whole`: the block is taken out; null: a change inside it.
+   * `split`: a new paragraph begins before `words`, with those of `text` between them; `joined`: none begins there any
+   * more; `note`: `text` is a footnote; `picture`: a picture, and what it says it shows.
+   */
+  paragraph: 'after' | 'before' | 'whole' | 'split' | 'joined' | 'note' | 'picture' | null
+  /** It adds rows to a table, or takes them out: `text` or `words` holds their cells, a row on each line. */
   row: boolean
   /** Whether `text` is longer than `RETURNED_LIMITS.textChars` and holds its beginning only, with `…`. */
   cut: boolean
@@ -120,12 +126,20 @@ interface Piece {
   change: Change | null
   /** Before the block's own text, beside a tick box or a number of ours. */
   aside?: true
+  /** The end of a paragraph that somebody began within the block. */
+  end?: true
 }
 type Token =
   | { type: 'text'; text: string; alt?: string; change: Change | null }
+  | { type: 'note'; note: Note }
   | { type: 'mark'; id: string; mark: ReturnedMark; shown: boolean }
   | { type: 'markEnd'; id: string }
   | { type: 'comment'; id: string; edge: 'start' | 'end' | 'at' }
+
+/** A footnote or an endnote: a file of ours has none. */
+interface Note extends ReturnedPerson {
+  text: string
+}
 
 interface Block {
   mark: ReturnedMark | null
@@ -137,6 +151,9 @@ interface Block {
   length: number
   /** The table row it is in. */
   row: XmlElement | null
+  cell: XmlElement | null
+  /** How far into its own text each of its notes stands. */
+  notes: { at: number; note: Note }[]
   /** It is a line of the contents, which Word writes again by itself. */
   contents: boolean
   /** Its paragraph's end was split or taken out. */
@@ -144,6 +161,8 @@ interface Block {
   /** Split in two without tracking. */
   split: boolean
 }
+/** What a paragraph stands in. */
+type Around = Pick<Block, 'row' | 'cell' | 'contents'>
 /** A place in the text: how far into the block's own text, and how many pieces stand before it. */
 interface Position {
   block: number
@@ -199,7 +218,7 @@ class Reader {
     const body = child(root, 'body')
     if (!root || !body || !isWord(root, 'document')) throw new WordRefused('unreadable')
     for (const end of allOf(body, 'bookmarkEnd')) this.closed.add(attribute(end, 'id'))
-    this.walk(body, { row: null, contents: false })
+    this.walk(body, { row: null, cell: null, contents: false })
     // a comment that ends after the last paragraph
     for (const token of this.waiting) if (token.type === 'comment' && this.blocks.length > 0) this.note(token, this.blocks.length - 1)
     if (!this.blocks.some((b) => b.mark)) {
@@ -229,10 +248,11 @@ class Reader {
 
   // ── The text ───────────────────────────────────────────────────────────────
 
-  private walk(node: XmlElement, around: { row: XmlElement | null; contents: boolean }): void {
+  private walk(node: XmlElement, around: Around): void {
     for (const el of children(node)) {
       if (isWord(el, 'p')) this.paragraph(el, around)
       else if (isWord(el, 'tr')) this.walk(el, { ...around, row: el })
+      else if (isWord(el, 'tc')) this.walk(el, { ...around, cell: el })
       else if (isWord(el, 'sdt')) this.walk(el, { ...around, contents: around.contents || attribute(child(child(child(el, 'sdtPr'), 'docPartObj'), 'docPartGallery'), 'val') === 'Table of Contents' })
       else if (isWord(el, 'commentRangeStart')) this.waiting.push({ type: 'comment', id: attribute(el, 'id'), edge: 'start' })
       else if (isWord(el, 'commentRangeEnd')) {
@@ -244,7 +264,7 @@ class Reader {
     }
   }
 
-  private paragraph(p: XmlElement, around: { row: XmlElement | null; contents: boolean }): void {
+  private paragraph(p: XmlElement, around: Around): void {
     const tokens: Token[] = this.waiting
     this.waiting = []
     const boxes: XmlElement[] = []
@@ -282,6 +302,10 @@ class Reader {
       const name = el.localName
       if (name === 'rPr') this.formatting ||= child(el, 'rPrChange') !== null
       else if (name === 'commentReference') into.push({ type: 'comment', id: attribute(el, 'id'), edge: 'at' })
+      else if (name === 'footnoteReference' || name === 'endnoteReference') {
+        const note = change === 'nothing' || change?.kind === 'delete' ? '' : this.noteText(name === 'footnoteReference' ? 'footnotes' : 'endnotes', attribute(el, 'id'))
+        if (note) into.push({ type: 'note', note: { author: change ? (change as Change).author : '', at: change ? (change as Change).at : null, text: note } })
+      }
       else if (name === 'drawing' || name === 'pict' || name === 'object' || name === 'AlternateContent') {
         const shape = name === 'AlternateContent' ? (child(el, 'Choice') ?? el) : el
         const inside = allOf(shape, 'txbxContent')
@@ -291,17 +315,28 @@ class Reader {
     }
   }
 
+  private noteText(part: 'footnotes' | 'endnotes', id: string): string {
+    const path = this.rels.find((r) => r.kind === part && !r.external)?.target
+    const text = path === undefined ? null : partText(this.parts, path)
+    const note = text === null ? undefined : children(parseXml(text).documentElement).find((el) => attribute(el, 'id') === id)
+    return note ? plain(allOf(note, 'p').map(wordsOf).join('\n')).trim() : ''
+  }
+
   /** Puts a paragraph's text into its block, or into the one that goes on. */
-  private place(tokens: readonly Token[], around: { row: XmlElement | null; contents: boolean }, end: Change | null): void {
-    let block = this.open
+  private place(tokens: readonly Token[], around: Around, end: Change | null): void {
+    // LibreOffice gives each half of a paragraph that was split a bookmark of the same name
+    const first = tokens.find((t) => t.type === 'mark')
+    const last = this.blocks.at(-1)
+    const halved = first && last?.mark && this.open === null && first.mark.document === last.mark.document && first.mark.place === last.mark.place ? last : null
+    let block = this.open ?? halved
     // the text before a block's bookmark is a tick box or a number of ours; what somebody added there is theirs
     let before = block === null ? tokens.findIndex((t) => t.type === 'mark') : -1
     if (block) {
-      if (block.end?.kind === 'insert') block.pieces.push({ text: '\n', change: block.end })
+      if (block.end?.kind === 'insert') block.pieces.push({ text: '\n', change: block.end, end: true })
       else if (block.end === null) block.split = true
     }
     const add = (): Block => {
-      const made: Block = { mark: null, markId: null, shown: false, pieces: [], length: 0, row: around.row, contents: around.contents, end: null, split: false }
+      const made: Block = { mark: null, markId: null, shown: false, pieces: [], length: 0, ...around, notes: [], end: null, split: false }
       this.blocks.push(made)
       return made
     }
@@ -309,6 +344,10 @@ class Reader {
     const closing = new Set<string>()
     for (const [i, token] of tokens.entries()) {
       if (token.type === 'mark') {
+        if (halved && token === first) {
+          block.markId = token.id
+          continue
+        }
         if (block.mark || before === -1) block = add()
         before = -1
         block.mark = token.mark
@@ -316,6 +355,7 @@ class Reader {
         block.shown = token.shown
       } else if (token.type === 'markEnd') closing.add(token.id)
       else if (token.type === 'comment') this.note(token, this.blocks.indexOf(block))
+      else if (token.type === 'note') block.notes.push({ at: block.length, note: token.note })
       else if (token.change || i > before) {
         block.pieces.push({ text: token.text, ...(token.alt === undefined ? {} : { alt: token.alt }), change: token.change, ...(i < before ? { aside: true } : {}) })
         if (token.change?.kind !== 'insert') block.length += token.text.length
@@ -339,8 +379,11 @@ class Reader {
     return this.blocks.flatMap((b) => {
       if (!b.mark) return []
       const own = b.pieces.filter((p) => p.change?.kind !== 'insert')
-      const known = b.shown && own.every((p) => p.alt === undefined)
-      return [{ ...b.mark, changed: b.split || (known && placeFingerprint(textOf(own)) !== b.mark.fingerprint) }]
+      const isAsSent = (pieces: readonly Piece[]) => placeFingerprint(textOf(pieces)) === b.mark!.fingerprint
+      const words = own.filter((p) => p.alt === undefined)
+      // a picture of ours may be one of a diagram; one that says what it shows, and that the block did not have, is new
+      const changed = words.length === own.length ? !isAsSent(own) : own.some((p) => p.alt?.trim()) && !isAsSent(own) && isAsSent(words)
+      return [{ ...b.mark, changed: b.split || (b.shown && changed) }]
     })
   }
 
@@ -361,7 +404,7 @@ class Reader {
     for (const el of children(parseXml(comments).documentElement)) {
       if (!isWord(el, 'comment')) continue
       const paragraphs = allOf(el, 'p')
-      const text = paragraphs.map((p) => runsOf(p).filter((r) => (r.parentNode as XmlElement).localName !== 'del').flatMap(children).map(charsOf).join('')).join('\n')
+      const text = paragraphs.map(wordsOf).join('\n')
       const comment: Read = { id: attribute(el, 'id'), ...personOf(el), text: plain(text).trim(), resolved: false, parent: null }
       read.push(comment)
       for (const p of paragraphs) byParagraph.set(paragraphId(p), comment)
@@ -402,40 +445,86 @@ class Reader {
 
   private changes(): ReturnedChange[] {
     const out: ReturnedChange[] = []
-    /** The last change, while it may go on in the next paragraph. */
+    /** What is corrected in the contents, and not in a heading. */
+    const inContents: ReturnedChange[] = []
+    const rows = Map.groupBy(
+      this.blocks.filter((b) => b.row !== null),
+      (b) => b.row!,
+    )
+    /** The last change, while it may go on in the next paragraph or the next row. */
     let last: { change: ReturnedChange; block: Block } | null = null
+    /** Whoever took out the end of the paragraph before, which has words left. */
+    let joins: { by: Change; cell: XmlElement | null } | null = null
     let previous = -1
     for (const [index, block] of this.blocks.entries()) {
-      if (block.contents) continue
-      const added = block.pieces.filter((p) => p.change?.kind === 'insert' && !p.change.takenOut)
+      if (block.contents) {
+        // Word writes its lines or their numbers again by itself: then no word of a line stays, or only numbers change
+        if (block.pieces.some((p) => p.change === null && p.text.trim())) inContents.push(...changesOf(block, index).filter((c) => /\p{L}/u.test(c.words + c.text)))
+        continue
+      }
+      for (const { at, note } of block.notes) out.push({ ...changeAt(index, at, note), text: note.text, paragraph: 'note' })
+      const row = block.row && rows.get(block.row)!
+      const rowBy = block.row && changeOfRow(block.row)
+      if (row && (rowBy?.kind === 'delete' || row.every((b) => b.mark === null && b.length === 0))) {
+        // a row that somebody took out or added is one change, and with the rows after it
+        const by = rowBy ?? row.flatMap((b) => b.pieces).find((p) => p.change)?.change
+        const cells = cellsOf(row, rowBy?.kind === 'delete')
+        if (row[0] === block && by && cells.trim()) {
+          if (last && last.change.row && last.change.kind === by.kind && samePerson(last.change, by) && nextRow(last.block.row) === block.row) last.change[by.kind === 'delete' ? 'words' : 'text'] += `\n${cells}`
+          else {
+            const change: ReturnedChange = by.kind === 'delete' ? { ...changeAt(index, 0, by), kind: 'delete', words: cells, row: true } : { ...this.beside(index, previous, by), text: cells, row: true }
+            if (by.kind === 'delete') change.span!.to = block.length
+            out.push(change)
+            last = { change, block }
+          }
+          last.block = block
+        }
+        if (block.mark) previous = index
+        joins = null
+        continue
+      }
       if (!block.mark && block.length === 0) {
         // a new paragraph, or a new cell
-        const text = textOf(added)
+        const added = block.pieces.filter((p) => p.change?.kind === 'insert' && !p.change.takenOut)
+        const [written, pictures] = [added.filter((p) => p.alt === undefined), added.filter((p) => p.alt !== undefined)]
+        const text = block.row ? cellText(written) : textOf(written)
         const by = added[0]?.change
+        joins = null
+        if (by) out.push(...pictures.map((picture) => pictureIn(this.beside(index, previous, by), picture)))
         if (!by || !text.trim()) continue
-        if (last && samePerson(last.change, by) && last.block.row === block.row) {
+        if (last && !last.change.row && samePerson(last.change, by) && last.block.row === block.row) {
           last.change.text += (block.row ? ' | ' : '\n\n') + text.trim()
         } else {
-          // beside a block of ours where there is one: the title and the contents are not the document's
-          const next = previous >= 0 && this.blocks[previous]!.mark ? -1 : this.blocks.findIndex((b, i) => i > index && b.mark !== null)
-          const beside = next >= 0 ? next : previous
-          const at = next >= 0 || beside < 0 ? 0 : this.blocks[beside]!.length
-          const change: ReturnedChange = { kind: 'insert', author: by.author, at: by.at, span: beside < 0 ? null : { block: beside, from: at, endBlock: beside, to: at }, words: '', text: text.trim(), paragraph: next >= 0 ? 'before' : 'after', row: block.row !== null && !this.blocks.some((b) => b.row === block.row && (b.mark !== null || b.length > 0)), cut: false, inside: null }
+          const change = { ...this.beside(index, previous, by), text: text.trim() }
           out.push(change)
           last = { change, block }
         }
         continue
       }
       last = null
+      const words = textOf(block.pieces.filter(isLeft)).trim()
+      if (words) {
+        if (joins && joins.cell === block.cell) out.push({ ...changeAt(index, 0, joins.by), kind: 'delete', words: beginning(words), paragraph: 'joined' })
+        joins = block.end?.kind === 'delete' ? { by: block.end, cell: block.cell } : null
+      } else if (block.end?.kind !== 'delete') joins = null
       out.push(...changesOf(block, index))
       if (block.mark || block.length > 0) previous = index
     }
+    out.push(...inContents.filter((c) => !out.some((o) => o.words === c.words && o.text === c.text)))
     for (const change of out) {
       change.cut = change.text.length > RETURNED_LIMITS.textChars
       change.text = shortened(plain(change.text))
       change.words = plain(change.words)
     }
     return out
+  }
+
+  /** New text beside a block of ours where there is one: the title and the contents are not the document's. */
+  private beside(index: number, previous: number, by: ReturnedPerson): ReturnedChange {
+    const next = previous >= 0 && this.blocks[previous]!.mark ? -1 : this.blocks.findIndex((b, i) => i > index && b.mark !== null)
+    const beside = next >= 0 ? next : previous
+    const change = changeAt(beside, next >= 0 || beside < 0 ? 0 : this.blocks[beside]!.length, by)
+    return { ...change, span: beside < 0 ? null : change.span, paragraph: next >= 0 ? 'before' : 'after' }
   }
 
   /** The file's blocks without those no item is on. */
@@ -479,29 +568,122 @@ function insideOf(block: Block, from: number, end: number, by: ReturnedPerson): 
   return { author: host.author, at: host.at, before: around(block.pieces.slice(0, from)).slice(-AROUND_INSIDE), after: around(block.pieces.slice(end)).slice(0, AROUND_INSIDE) }
 }
 
+/** A change at a place of a block, before it says something. */
+const changeAt = (block: number, at: number, by: ReturnedPerson): ReturnedChange => ({ kind: 'insert', author: by.author, at: by.at, span: { block, from: at, endBlock: block, to: at }, words: '', text: '', paragraph: null, row: false, cut: false, inside: null })
+
+/** That somebody added a picture, or took it out. */
+const pictureIn = (at: ReturnedChange, picture: Piece): ReturnedChange => (isLeft(picture) ? { ...at, text: plain(picture.alt ?? '').trim(), paragraph: 'picture' } : { ...at, kind: 'delete', words: plain(picture.alt ?? '').trim(), paragraph: 'picture' })
+
+/** Whether a piece is in the text when everything is accepted. */
+const isLeft = ({ change }: Piece) => change === null || (change.kind === 'insert' && !change.takenOut)
+
+/** The first words of a paragraph, to say which one it is. */
+function beginning(text: string): string {
+  const words = text.replace(/\s+/g, ' ').trim()
+  return words.length <= 60 ? words : `${words.slice(0, words.lastIndexOf(' ', 60) > 20 ? words.lastIndexOf(' ', 60) : 60).replace(/[\uD800-\uDBFF]$/, '')}…`
+}
+
+/** Who added or took out a whole row. */
+function changeOfRow(row: XmlElement): Change | null {
+  const own = children(child(row, 'trPr')).find((el) => isWord(el, 'ins') || isWord(el, 'del'))
+  return own ? { kind: CHANGES[own.localName]!, ...personOf(own) } : null
+}
+
+/** The row below, when nothing else stands between. */
+function nextRow(row: XmlElement | null): XmlElement | null {
+  for (let at: XmlNode | null = row?.nextSibling ?? null; at; at = at.nextSibling) if (isWord(at as XmlElement, 'tr')) return at as XmlElement
+  return null
+}
+
+/** LibreOffice keeps a joiner in a new cell, so that an empty one has something that is tracked. */
+const cellText = (pieces: readonly Piece[]) => textOf(pieces).replace(/^\u200D|\u200D$/g, '').replace(/\s+/g, ' ').trim()
+
+/** The cells of a row, an empty one too: as they were, or as they are with all changes. */
+function cellsOf(row: readonly Block[], before: boolean): string {
+  return [...Map.groupBy(row, (b) => b.cell).values()].map((blocks) => blocks.map((b) => cellText(b.pieces.filter(before ? (p) => p.change?.kind !== 'insert' : isLeft))).filter(Boolean).join(' ')).join(' | ').replace(/^[ |]+$/, '')
+}
+
 /** The changes inside one block: what one person did without a gap is one. */
 function changesOf(block: Block, index: number): ReturnedChange[] {
   const out: ReturnedChange[] = []
+  /** A change of spaces alone, with the words on both sides of it, while the next one may be on the same words. */
+  let spaces: { change: ReturnedChange; text: string; end: number } | null = null
   let now: ReturnedChange | null = null
   let at = 0
   let first = 0
-  const finish = (end: number) => {
-    if (now) {
-      now.inside = insideOf(block, first, end, now)
-      // what else they take out with the block's own text is of no matter: it is not in it
-      now.words = block.pieces.slice(first, end).filter((p) => p.change?.kind === 'delete' || (now!.inside && p.change?.takenOut)).map((p) => p.alt ?? p.text).join('')
-      const { text, words, span } = now
-      now.kind = !text ? 'delete' : words ? 'replace' : 'insert'
-      // a paragraph added before or after the block's own text
-      if (now.inside) now.paragraph = null
-      else if (now.kind === 'insert' && text.trim() && span!.from === 0 && text.endsWith('\n') && block.length > 0) now.paragraph = 'before'
-      else if (now.kind === 'insert' && text.trim() && span!.from === block.length && text.startsWith('\n')) now.paragraph = 'after'
-      else if (now.kind === 'delete' && span!.from === 0 && span!.to === block.length && block.end?.kind === 'delete') now.paragraph = 'whole'
-      if (now.paragraph === 'before' || now.paragraph === 'after') now.text = text.trim().replace(/\n+/g, '\n\n')
-      if (now.text.trim() || now.words.trim()) out.push(now)
-    }
-    now = null
+  const own = textOf(block.pieces.filter((p) => p.change?.kind !== 'insert'), true)
+  /** How many characters before or after a place are a word and the space up to it, in text that nobody changed. */
+  const wordBeside = (piece: number, step: -1 | 1): number => {
+    let text = ''
+    for (let i = piece; block.pieces[i]?.change === null && block.pieces[i]!.alt === undefined; i += step) text = step < 0 ? block.pieces[i]!.text + text : text + block.pieces[i]!.text
+    return (step < 0 ? /(?<!\S)\S+\s*$/ : /^\s*\S+/).exec(text)?.[0].length ?? 0
   }
+  const finishSpaces = () => {
+    if (spaces) out.push({ ...spaces.change, text: spaces.text + own.slice(spaces.end, spaces.change.span!.to) })
+    spaces = null
+  }
+  const finish = (end: number) => {
+    const change = now
+    now = null
+    if (!change) return
+    const span = change.span!
+    change.inside = insideOf(block, first, end, change)
+    const changed = block.pieces.slice(first, end)
+    // a picture that somebody added, or took out alone, is no text
+    const pictures = changed.filter((p) => p.alt !== undefined && (isLeft(p) || changed.every((other) => other.alt !== undefined || !other.text.trim())))
+    if (!change.inside) {
+      out.push(...pictures.map((picture) => pictureIn(changeAt(index, span.from, change), picture)))
+      if (pictures.some((p) => !isLeft(p))) return
+    }
+    // what else they take out with the block's own text is of no matter: it is not in it
+    change.words = changed.filter((p) => p.change?.kind === 'delete' || (change.inside && p.change?.takenOut)).map((p) => p.alt ?? p.text).join('')
+    const { text, words } = change
+    const kind = !text ? 'delete' : words ? 'replace' : 'insert'
+    change.kind = kind
+    if (!text && !words) return
+    if (!text.trim() && !words.trim()) {
+      const [before, after] = [wordBeside(first - 1, -1), wordBeside(end, 1)]
+      const ends = changed.some((p) => p.end)
+      // at the beginning or the end of a paragraph nobody sees them
+      if (change.inside || before === 0 || after === 0) return
+      if (ends) return void out.push(splitAt(end, change, ''))
+      const from: number = span.from - before
+      if (spaces && from < spaces.change.span!.to && samePerson(spaces.change, change)) spaces.text += own.slice(spaces.end, span.from) + text
+      else {
+        finishSpaces()
+        spaces = { change: { ...change, kind: 'replace', span: { ...span, from } }, text: own.slice(from, span.from) + text, end: 0 }
+      }
+      spaces!.end = span.to
+      spaces!.change.span!.to = span.to + after
+      spaces!.change.words = own.slice(spaces!.change.span!.from, span.to + after)
+      return
+    }
+    finishSpaces()
+    // a paragraph added before or after the block's own text
+    if (change.inside) change.paragraph = null
+    else if (kind === 'insert' && span.from === 0 && text.endsWith('\n') && block.length > 0) change.paragraph = 'before'
+    else if (kind === 'insert' && span.from === block.length && text.startsWith('\n')) change.paragraph = 'after'
+    // without its words an empty cell stays, and no empty paragraph
+    else if (kind === 'delete' && span.from === 0 && span.to === block.length && (block.end?.kind === 'delete' || !block.row) && !block.pieces.some(isLeft)) change.paragraph = 'whole'
+    if (change.paragraph === 'before' || change.paragraph === 'after') change.text = text.trim().replace(/\n+/g, '\n\n')
+    else if (!change.inside && changed.some((p) => p.end)) {
+      // new paragraphs in the middle: what goes on before and after them is one change, and where they begin another
+      const lines = ['']
+      for (const p of changed) if (p.end) lines.push('')
+      else if (isLeft(p) && p.alt === undefined) lines[lines.length - 1] += p.text
+      const [before, after] = [lines[0]!, lines.at(-1)!]
+      // a suggestion goes on in the same paragraph, so a space stands where the end of one was
+      const [left, right] = [/\S$/.test(own.slice(0, span.from)) ? ' ' : '', /^\S/.test(own.slice(span.to)) ? ' ' : '']
+      change.text = before.trim() && after.trim() ? `${before.trimEnd()} ${after.trimStart()}` : before.trim() ? before.trimEnd() + right : after.trim() ? left + after.trimStart() : ''
+      change.kind = !change.text ? 'delete' : words ? 'replace' : 'insert'
+      if (change.text || words.trim()) out.push(change)
+      out.push(splitAt(end, change, lines.slice(1, -1).map((line) => line.trim()).filter(Boolean).join('\n\n'), after))
+      return
+    }
+    out.push(change)
+  }
+  /** A paragraph begins before the piece `next`, or before the words `begun` that stand before it. */
+  const splitAt = (next: number, by: ReturnedPerson & Pick<ReturnedChange, 'span'>, text: string, begun = ''): ReturnedChange => ({ ...changeAt(index, by.span!.to, by), text, words: beginning(begun + textOf(block.pieces.slice(next).filter(isLeft))), paragraph: 'split' })
   for (const [i, piece] of block.pieces.entries()) {
     const by = piece.change?.takenOut ?? piece.change
     if (!piece.change || !by) finish(i)
@@ -509,19 +691,23 @@ function changesOf(block: Block, index: number): ReturnedChange[] {
       if (now && !samePerson(now, by)) finish(i)
       if (!now) {
         first = i
-        now = { kind: 'insert', author: by.author, at: by.at, span: { block: index, from: at, endBlock: index, to: at }, words: '', text: '', paragraph: null, row: false, cut: false, inside: null }
+        now = changeAt(index, at, by)
       }
-      if (piece.change.kind === 'insert' && !piece.change.takenOut) now.text += piece.alt ?? piece.text
+      if (piece.change.kind === 'insert' && !piece.change.takenOut && piece.alt === undefined) now.text += piece.text
     }
     if (piece.change?.kind !== 'insert') at += piece.text.length
     if (now) (now as ReturnedChange).span!.to = at
   }
   finish(block.pieces.length)
+  finishSpaces()
   return out
 }
 
 /** Pieces as text: a picture as its words, or with `counted` as the one character it counts for. */
 const textOf = (pieces: readonly { text: string; alt?: string }[], counted = false) => pieces.map((p) => (counted ? p.text : (p.alt ?? p.text))).join('')
+
+/** A paragraph of a comment or a note, without what was taken out of it again. */
+const wordsOf = (p: XmlElement) => runsOf(p).filter((r) => (r.parentNode as XmlElement).localName !== 'del').flatMap(children).map(charsOf).join('')
 
 /** What an element inside a run writes. */
 function charsOf(el: XmlElement): string {

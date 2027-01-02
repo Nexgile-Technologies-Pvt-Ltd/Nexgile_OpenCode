@@ -13,12 +13,16 @@
  */
 import type { AgentJobKindName, SPECS_AGENT_JOB_ROUTES } from '@nexgile/platform-client'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
+import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
+import { viewerOf } from '../../company-map/viewer.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { mayManageOrgAi, specsResolver, type SpecsAction } from '../authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, traceProject } from '../http.ts'
+import { reportFor } from '../map-words/report.ts'
 import { guestAgentUse } from '../agent-chat/guest-limit.ts'
 import { cancelJobAndStop } from './cancel.ts'
 import { registerDocumentJobKinds } from './document-kinds.ts'
@@ -31,7 +35,7 @@ import { chatWordsOn, refuseWord } from '../agent-chat/models.ts'
 import { agentReadiness } from './readiness.ts'
 import { registerStatusProposalResolver } from './status-proposal-handlers.ts'
 import { configuredAgentJobsEnv, createAgentJobWith, type AgentJobsEnv } from './service.ts'
-import { jobJson, listJobs, readJob, type ListJobsQuery } from './store.ts'
+import { type AgentJobRow, jobJson, listJobs, readJob, type ListJobsQuery } from './store.ts'
 
 /** The route's permission by kind (SAG-01's draft and refine edit the document). */
 export const AGENT_JOB_ACTIONS = {
@@ -72,6 +76,12 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
   // main.ts configures the process's environment (with the worker's); an app built without it uses its own deps
   let own: AgentJobsEnv | null = null
   const envOf = (): AgentJobsEnv => configuredAgentJobsEnv() ?? (own ??= agentJobsEnvOf(deps))
+  /** USE-5: what a report says of the company map is there for whoever may see the entry. */
+  const readBy = async (ctx: RequestContext, job: AgentJobRow): Promise<AgentJobRow> => {
+    const { tx, orgId, projectGuest } = orgScope(ctx)
+    const viewer = projectGuest || !deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId }) ? null : viewerOf(ctx)
+    return { ...job, result: await reportFor(tx, viewer, deps.now(), job.result) }
+  }
   return {
     'specs.agentJobs.create': {
       // SAG-08: an analysis needs suggest on the document, a check work item write; each kind checks its target again
@@ -98,7 +108,7 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
           source: 'person',
           ...(actor.meta ? { meta: actor.meta } : {}),
         })
-        return { job: jobJson(job, { withResult: true }) }
+        return { job: jobJson(await readBy(ctx, job), { withResult: true }) }
       },
     },
 
@@ -147,7 +157,7 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
         const job = await readJob(orgScope(ctx).tx, params.jobId)
         if (!job) throw new ApiError('not_found')
         traceProject(ctx, job.projectId)
-        return { job: jobJson(job, { withResult: true }) }
+        return { job: jobJson(await readBy(ctx, job), { withResult: true }) }
       },
     },
 

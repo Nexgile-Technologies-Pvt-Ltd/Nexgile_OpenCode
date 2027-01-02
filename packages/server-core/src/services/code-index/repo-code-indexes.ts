@@ -43,7 +43,9 @@
  * (`checkCodeIndexRefreshRequest`), and the default branch is checked here before it reaches `git`.
  */
 import { spawn } from 'node:child_process'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { constants, setPriority } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { CodebaseIndex, indexCacheFileName, searchKeptIndex, type CodebaseSearchHit, type CodeRules, type IndexAreas, type IndexBudget, type ContentReport, type LeftOut, type IndexStart, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
@@ -57,6 +59,7 @@ import {
   type CodeIndexRepoStatus,
   type CodeIndexSearchResult,
 } from '@nexgile/shared/protocol'
+import { endGroup } from '@nexgile/shared/utils/end-group'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { HostedFolderIndex } from '../chat-context/hosted-code.ts'
 import { apiCallsIn, type ApiCallsOptions } from './api-calls.ts'
@@ -278,7 +281,8 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
       ...(options.gitConfigArgs?.() ?? []),
       ...args,
     ]
-    const [command, argv] = options.lowPriority ? ['nice', ['-n', '10', 'git', ...gitArgs]] as const : ['git', gitArgs] as const
+    // Windows has no `nice`: there the process is put back once it runs (MCH-11)
+    const [command, argv] = options.lowPriority && process.platform !== 'win32' ? ['nice', ['-n', '10', 'git', ...gitArgs]] as const : [programOnPath('git'), gitArgs] as const
     let stdout = ''
     let stdoutBytes = 0
     // a path in another script can lie across two chunks: its bytes are decoded together
@@ -294,9 +298,12 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
       done({ code: null, stdout: '', stderr: error instanceof Error ? error.message : String(error), timedOut: false, cut: false })
       return
     }
+    if (options.lowPriority && process.platform === 'win32' && child.pid) {
+      try { setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* it has ended already */ }
+    }
     const timer = setTimeout(() => {
       timedOut = true
-      try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') }
+      endGroup(child.pid)
     }, timeoutMs)
     child.stdout!.on('data', (chunk: Buffer) => {
       if (cut) return
@@ -307,8 +314,8 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
       }
       stdout += decoder.write(chunk)
     })
-    child.stderr!.on('data', (chunk: Buffer) => {
-      stderr = (stderr + chunk.toString('utf8')).slice(-8_192)
+    child.stderr!.setEncoding('utf8').on('data', (text: string) => {
+      stderr = (stderr + text).slice(-8_192)
     })
     child.on('error', error => {
       clearTimeout(timer)

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { asSeen, lookAlikes, nameOfSign, nameWritten, partsOf, written } from '../index.ts'
+import { asSeen, digitsIn, isSeenLine, lookAlikes, nameOfSign, nameWritten, partsOf, written } from '../index.ts'
 
 describe('signs that nobody sees', () => {
   test('each sign that a browser draws as nothing is written out, wherever it stands', () => {
@@ -45,6 +45,18 @@ describe('signs that nobody sees', () => {
     expect(written('IN\u180bV')).toBe('IN[U+180B]V')
   })
 
+  test('a name in Arabic that a sentence holds in its place keeps the two signs around it, and nothing else can hide there', () => {
+    const name = '\u0634\u0631\u0643\u0629 4711'
+    expect(written(`Anna pays \u2068${name}\u2069 12.50 EUR`)).toBe(`Anna pays \u2068${name}\u2069 12.50 EUR`)
+    expect(written(`\u200e\u2068${name}\u2069, 3 Jan 2027`)).toBe(`\u200e\u2068${name}\u2069, 3 Jan 2027`)
+    expect(written(`\u2068${name}\u202e\u2069`)).toBe(`\u2068${name}[U+202E]\u2069`)
+    expect(written(`\u2068${name}\u200eINV\u2069`)).toBe(`\u2068${name}[U+200E]INV\u2069`)
+    // a name that needs none, one sign alone, and a pair within a pair
+    expect(written('\u2068INV\u2069')).toBe('[U+2068]INV[U+2069]')
+    expect(written(`\u2068${name}`)).toBe(`[U+2068]${name}`)
+    expect(written(`\u2068\u2068${name}\u2069\u2069`)).toBe(`[U+2068]\u2068${name}\u2069[U+2069]`)
+  })
+
   test('the parts are the whole text', () => {
     for (const text of ['a\u200bb', '👨\u200d👩\u200d👧\u200b', '\u200b'.repeat(3), 'x\ud83d👍'])
       expect(partsOf(text).map((part) => part.text).join('')).toBe(text)
@@ -82,6 +94,21 @@ test('a text as a person sees it: signs, blanks, ends of a line and letters of t
   expect(asSeen('Zurück'.normalize('NFD'))).toBe('Zurück'.normalize('NFC'))
   expect(asSeen('one\u000btwo\r\nthree\u2028four\rfive\ttab')).toBe('one\ntwo\nthree\nfour\nfive\ttab')
   for (const kept of ['می‌خواهم 👩‍👩‍👧', 'שלום \u200f(5)', 'ภาษา\u200bไทย', '葛\u{e0100}']) expect(asSeen(kept)).toBe(kept)
+})
+
+test('a name has the joiners that its people write, and no other sign that nobody sees', () => {
+  const ALI_REZA = '\u0639\u0644\u06cc\u200c\u0631\u0636\u0627'
+  for (const name of ['', 'Refund 漢字', 'New\u00a0York', ALI_REZA, `Dr. ${ALI_REZA} (2)`, '\u0915\u094d\u200d\u0937', '👩‍💻 Team', '👩🏽‍💻', '❤️‍🔥', '🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}']) expect([name, isSeenLine(name)]).toEqual([name, true])
+  for (const sign of ['\0', '\t', '\n', '\u007f', '\u00ad', '\u200b', '\u200c', '\u200d', '\u200e', '\u2028', '\u202e', '\u2060', '\u2066', '\ufeff', '\ud83d', '\u{e0041}'])
+    for (const name of [sign, `a${sign}b`, `${ALI_REZA}${sign}`, `${ALI_REZA} ${sign}b`, `👩${sign}`]) expect([name, isSeenLine(name)]).toEqual([name, false])
+  const from = performance.now()
+  for (const long of [`${'\u0915\u094d'.repeat(50_000)}\u200db`, '👩🏽'.repeat(50_000) + '\u200d', '\u200d'.repeat(100_000)]) expect(isSeenLine(long)).toBe(false)
+  expect(performance.now() - from).toBeLessThan(500)
+})
+
+test('the digits of a code out of an email, an app or another keyboard', () => {
+  for (const typed of ['482913', '482 913', '482\u{a0}913\r\n', '482-913', '482\u{2011}913', '\u{200b}482913\u{feff}', '４８２９１３', '٤٨٢٩١٣', '„482 913“.', 'Code: 482913']) expect([typed, digitsIn(typed)]).toEqual([typed, '482913'])
+  expect(digitsIn('m²')).toBe('')
 })
 
 test('a name shows its blanks too', () => {

@@ -3,14 +3,15 @@
  * without a request: the quarter, what was asked and by whom, effort, cost, date, risk, the decision, who gave it and
  * why, and how much it touched. The oldest first; days and times are UTC. The file is written as the work items' export
  * writes its own (`work-items/export-csv.ts`): UTF-8 with a byte order mark, a header row, CRLF, and `csvCell` for each
- * value.
+ * value. A file holds `CHANGE_REQUEST_LIMITS.exportRows`: all requests are in it, as a project cannot have more, and the newest
+ * fixes. Where older ones are missing its first row says how many, and where they are.
  */
 import type { OrgTx } from '@nexgile/db'
 import { CHANGE_REQUEST_LIMITS, changeRequestKey, type ChangeEffect, type ChangeRequestUrgentFix } from '@nexgile/platform-client'
-import { csvFile, csvNumber, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { csvFile, csvName, csvNumber, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { quarterOf } from '@nexgile/spec-model/urgent-fix'
 import { englishWords, type Words } from '../work-items/export-csv.ts'
-import { requestsWhere, urgentFixesBeside, verdictsOf, type ChangeRequestRow, type VerdictRow } from './store.ts'
+import { countUrgentFixes, requestsWhere, urgentFixesBeside, verdictsOf, type ChangeRequestRow, type VerdictRow } from './store.ts'
 
 const STATE_KEYS = {
   draft: 'specs.changes.state.draft',
@@ -48,7 +49,7 @@ const COLUMNS: ReadonlyArray<{ header: string; value: (e: Entry, words: Words, s
   { header: 'specs.changes.export.askedBy', value: (e) => e.request?.askedBy ?? '' },
   { header: 'specs.changes.export.why', value: (e) => e.request?.why ?? '' },
   { header: 'specs.changes.export.what', value: (e) => e.request?.what ?? '' },
-  { header: 'specs.changes.export.release', value: (e) => e.request?.releaseName ?? '' },
+  { header: 'specs.changes.export.release', value: (e) => csvName(e.request?.releaseName ?? '') },
   { header: 'specs.changes.export.effort', value: (e, _, separator) => amount(e.request?.effortDays ?? null, separator) },
   { header: 'specs.changes.export.cost', value: (e, _, separator) => amount(e.request?.cost ?? null, separator) },
   { header: 'specs.changes.export.currency', value: (e) => e.request?.currency ?? '' },
@@ -68,15 +69,24 @@ const COLUMNS: ReadonlyArray<{ header: string; value: (e: Entry, words: Words, s
 
 export const exportFileName = (projectKey: string): string => `${projectKey}-change-requests.csv`
 
-export async function exportRequests(tx: OrgTx, projectId: string, { separator, words = englishWords }: { separator?: CsvSeparator | undefined; words?: Words } = {}): Promise<{ csv: string; rows: number }> {
-  const max = CHANGE_REQUEST_LIMITS.exportRows
+/** The row about fixes that are not in the file, at the place of the oldest. */
+const olderFixes = (count: number, words: Words): string[] =>
+  COLUMNS.map(({ header }) =>
+    header === 'specs.changes.export.key' ? words('specs.changes.export.urgentFix') : header === 'specs.changes.export.title' ? words('specs.changes.export.olderFixes').replace('{{count}}', String(count)) : '')
+
+export async function exportRequests(
+  tx: OrgTx,
+  projectId: string,
+  { separator, words = englishWords, maxRows: max = CHANGE_REQUEST_LIMITS.exportRows }: { separator?: CsvSeparator | undefined; words?: Words; maxRows?: number } = {},
+): Promise<{ csv: string; rows: number }> {
   const requests = await requestsWhere(tx, tx.fragment`r.project_id = ${projectId} order by r.number limit ${max}`, { effect: false })
   const verdicts = await verdictsOf(tx, requests.map((r) => r.id))
   const fixes = await urgentFixesBeside(tx, projectId, max - requests.length)
+  const older = requests.length + fixes.length < max ? 0 : (await countUrgentFixes(tx, projectId)) - fixes.length
   const entries: Entry[] = [
     ...requests.map((request) => ({ at: new Date(request.sentAt ?? request.createdAt).toISOString(), request, verdicts: verdicts.get(request.id) ?? [] })),
     ...fixes.map((fix) => ({ at: fix.recordedAt, fix })),
   ]
   entries.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
-  return { csv: csvFile([COLUMNS.map((c) => words(c.header)), ...entries.map((e) => COLUMNS.map((c) => c.value(e, words, separator)))], separator), rows: entries.length }
+  return { csv: csvFile([COLUMNS.map((c) => words(c.header)), ...(older > 0 ? [olderFixes(older, words)] : []), ...entries.map((e) => COLUMNS.map((c) => c.value(e, words, separator)))], separator), rows: entries.length }
 }

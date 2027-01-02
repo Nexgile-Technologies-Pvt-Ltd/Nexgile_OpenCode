@@ -92,8 +92,10 @@ function Panel({ orgId }: { orgId: string }) {
     setBusy(kind)
     setProblem(null)
     const kinds = value.kinds.filter((k) => (k.kind === kind ? isAllowed : k.isAllowed)).map((k) => k.kind)
+    // a switch that a colleague has pressed meanwhile stays as it is
+    const was = value.kinds.filter((k) => k.isAllowed).map((k) => k.kind)
     try {
-      setValue(await platform.call('specs.outsideActionKinds.set', { params: { orgId }, body: { kinds } }))
+      setValue(await platform.call('specs.outsideActionKinds.set', { params: { orgId }, body: { kinds, was } }))
     } catch (error) {
       setProblem(settingsProblem(error))
     } finally {

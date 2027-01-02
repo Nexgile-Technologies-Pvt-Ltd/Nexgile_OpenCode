@@ -20,6 +20,7 @@ import { hostIn, projectRepositories, readProject, type ProjectLinks } from '../
 import type { SpecsChangeActor } from '../store.ts'
 import { keptOwners } from './files.ts'
 import { forgetPerson, readChosen, readFiles, writeChosen, type OwnersFileRow } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export type People = ReadonlyMap<string, ProjectPerson>
 type Repositories = ProjectLinks['repositories']
@@ -51,12 +52,12 @@ export async function byAccount(db: Db, logins: readonly string[], people: Peopl
   return new Map(rows.map((r) => [r.login, r.userId]))
 }
 
-/** The people of the project with one of these addresses, by the address in lower case. */
+/** The people of the project with one of these addresses, by the address in lower case. One that nobody proved makes no owner. */
 async function byEmail(tx: OrgTx, emails: readonly string[], people: People): Promise<Map<string, string>> {
   if (emails.length === 0) return new Map()
   const rows = await tx.named('specs.code_owners.emails')<{ email: string; userId: string }>`
     select lower(u.primary_email::text) as email, u.id as "userId" from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and lower(u.primary_email::text) = any(array(select email from jsonb_array_elements_text((${{ v: emails }}::jsonb) -> 'v') as e(email)))`
+    where m.org_id = ${tx.orgId} and u.email_verified and lower(u.primary_email::text) = any(array(select email from jsonb_array_elements_text((${{ v: emails }}::jsonb) -> 'v') as e(email)))`
   return new Map(rows.filter((r) => people.has(r.userId)).map((r) => [r.email, r.userId]))
 }
 
@@ -92,7 +93,7 @@ export async function projectOwners(db: Db, tx: OrgTx, project: SpecsProjectRef,
 // ---- answers ----
 
 const personJson = ({ id, name }: Pick<ProjectPerson, 'id' | 'name'>) => ({ id, name })
-const byPersonName = (a: Pick<ProjectPerson, 'id' | 'name'>, b: Pick<ProjectPerson, 'id' | 'name'>) => (a.name ?? '\uffff').localeCompare(b.name ?? '\uffff', 'en') || (a.id < b.id ? -1 : 1)
+const byPersonName = (a: Pick<ProjectPerson, 'id' | 'name'>, b: Pick<ProjectPerson, 'id' | 'name'>) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1)
 
 export function repositoryJson(repo: Repositories[number], file: OwnersFileRow | undefined, said: CodeOwners | undefined): CodeOwnerRepository {
   return {
@@ -191,7 +192,7 @@ export function ownersOfDocuments(said: ProjectOwners['said'], links: ProjectLin
       else of.set(codeOwnerKey(name), { name, links: 1 })
     }
   }
-  return new Map([...counts].map(([id, of]) => [id, [...of.values()].sort((a, b) => b.links - a.links || (a.name < b.name ? -1 : 1))]))
+  return new Map([...counts].map(([id, of]) => [id, [...of.values()].sort((a, b) => b.links - a.links || compareNames(a.name, b.name))]))
 }
 
 /**

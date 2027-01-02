@@ -1,0 +1,321 @@
+# The questions of `questions.yaml` and `unanswerable.yaml` as somebody asks them in another language (PRV-2, #2477): `bun run map:measure --language de`.
+#
+# The map, the tables and the names in them stay English. All of them are here in German (ten stand in `questions.yaml`, where the example needs them), and a part, over
+# all kinds of questions, in French, Hindi, Japanese and Arabic. They are written as people write them, and not word by word; in Arabic some have the digits that
+# are written in Egypt and Iraq.
+#
+# The right answer of each is the one of the same id. So what is asked has to stay the same: the time, the unit and who counts.
+
+# ── questions.yaml ──
+- id: turnover-2026-by-country
+  fr: Quel a été notre chiffre d'affaires en 2026, par pays ?
+  hi: 2026 में हमारा टर्नओवर कितना था, देश के हिसाब से?
+  ja: 2026年の売上高を国別に教えてください。
+  ar: كم بلغ حجم مبيعاتنا في عام 2026 حسب البلد؟
+- id: turnover-november
+  fr: Quel a été notre chiffre d'affaires en novembre 2026 ?
+  hi: नवंबर 2026 में हमारा टर्नओवर कितना था?
+  ja: 2026年11月の売上高はいくらでしたか？
+  ar: كم بلغ حجم مبيعاتنا في نوفمبر ٢٠٢٦؟
+- { id: turnover-fourth-quarter-by-region, de: 'Wie verteilte sich der Umsatz des vierten Quartals 2026 auf unsere Regionen?' }
+- id: orders-december
+  de: Wie viele Bestellungen haben wir im Dezember 2026 bekommen?
+  fr: Combien de commandes avons-nous reçues en décembre 2026 ?
+  hi: दिसंबर 2026 में हमें कितने ऑर्डर मिले?
+  ja: 2026年12月に受けた注文は何件ですか？
+  ar: كم طلبًا وصلنا في ديسمبر ٢٠٢٦؟
+- { id: orders-third-quarter, de: 'Wie viele Bestellungen haben Kunden im dritten Quartal 2026 aufgegeben?' }
+- { id: turnover-this-year-so-far, de: 'Für wie viel Euro haben wir von Januar bis Dezember 2026 verkauft?' }
+- id: customers
+  fr: Combien de clients avons-nous ?
+  hi: हमारे कितने ग्राहक हैं?
+  ja: 顧客は何社ありますか？
+  ar: كم عدد عملائنا؟
+- id: active-customers
+  de: Wie viele aktive Kunden hatten wir am 31. Dezember 2026?
+  fr: Combien de clients actifs avions-nous au 31 décembre 2026 ?
+  hi: 31 दिसंबर 2026 को हमारे कितने सक्रिय ग्राहक थे?
+  ja: 2026年12月31日時点でアクティブな顧客は何社でしたか？
+  ar: كم كان عدد العملاء النشطين لدينا في ٣١ ديسمبر ٢٠٢٦؟
+- { id: active-customers-france, de: 'Wie viele aktive Kunden hatten wir am 31. Dezember 2026 in Frankreich, und wie viele ein Jahr davor?' }
+- id: five-largest-customers
+  de: Wer waren 2026 unsere fünf größten Kunden, und für wie viel hat jeder gekauft?
+  fr: Quels ont été nos cinq plus gros clients en 2026, et pour combien chacun a-t-il acheté ?
+  hi: 2026 में हमारे पाँच सबसे बड़े ग्राहक कौन थे, और हर एक ने कितने का खरीदा?
+  ja: 2026年の上位5社の顧客はどこで、それぞれいくら購入しましたか？
+  ar: من هم أكبر خمسة عملاء لدينا في عام 2026، وبكم اشترى كل منهم؟
+- { id: largest-customers-2025, de: 'Welche drei Kunden haben 2025 am meisten gekauft?' }
+- { id: customers-who-ordered-in-2025, de: 'Wie viele verschiedene Kunden haben 2025 bei uns bestellt?' }
+- id: turnover-of-key-accounts
+  de: Wie viel Prozent unseres Umsatzes von 2026 kam von Key Accounts?
+  fr: Quel pourcentage de notre chiffre d'affaires de 2026 provenait des grands comptes (key accounts) ?
+  hi: 2026 के हमारे टर्नओवर का कितने प्रतिशत की अकाउंट्स (key accounts) से आया?
+  ja: 2026年の売上高のうち、キーアカウントが占める割合は何パーセントですか？
+  ar: ما النسبة المئوية من مبيعاتنا في عام 2026 التي جاءت من العملاء الرئيسيين (key accounts)؟
+- { id: turnover-by-branch, de: 'Für wie viel hat jede Branche unserer Kunden im zweiten Halbjahr 2026 gekauft?' }
+- id: average-order-december
+  de: Wie viel war eine Bestellung im Dezember 2026 im Durchschnitt wert?
+  fr: Quelle était la valeur moyenne d'une commande en décembre 2026 ?
+  hi: दिसंबर 2026 में एक ऑर्डर औसतन कितने का था?
+  ja: 2026年12月の注文1件あたりの平均金額はいくらですか？
+  ar: كم كان متوسط قيمة الطلب الواحد في ديسمبر 2026؟
+- { id: web-share-november, de: 'Wie viel Prozent unserer Bestellungen im November 2026 kamen über das Web?' }
+- id: turnover-change-november
+  de: Um wie viel Prozent hat sich unser Umsatz von Oktober auf November 2026 verändert?
+  fr: De combien de pour cent notre chiffre d'affaires a-t-il varié entre octobre et novembre 2026 ?
+  hi: अक्टूबर से नवंबर 2026 के बीच हमारा टर्नओवर कितने प्रतिशत बदला?
+  ja: 2026年10月から11月にかけて、売上高は何パーセント変化しましたか？
+  ar: بكم في المئة تغيّر حجم مبيعاتنا من أكتوبر إلى نوفمبر ٢٠٢٦؟
+- id: orders-on-time-december
+  de: Wie viele von hundert Bestellungen, die im Dezember 2026 das Haus verließen, gingen pünktlich raus?
+  fr: Sur cent commandes parties de chez nous en décembre 2026, combien sont parties à temps ?
+  hi: दिसंबर 2026 में हमारे यहाँ से निकले हर सौ ऑर्डर में से कितने समय पर निकले?
+  ja: 2026年12月に出荷した注文100件のうち、期日どおりに出荷したのは何件ですか？
+  ar: من كل مئة طلب خرج من عندنا في ديسمبر 2026، كم طلبًا خرج في موعده؟
+- { id: margin-third-quarter, de: 'Wie hoch war unsere Marge im dritten Quartal 2026, in Euro?' }
+- { id: turnover-by-product-group, de: 'Was haben wir 2026 von jeder Produktgruppe verkauft, in Euro?' }
+- id: pieces-of-lamp-20
+  de: Wie viele Stück der Lampe L-20 haben wir 2026 verkauft?
+  fr: Combien de pièces de la lampe L-20 avons-nous vendues en 2026 ?
+  hi: 2026 में हमने लैंप L-20 के कितने पीस बेचे?
+  ja: 2026年にランプL-20は何個売れましたか？
+  ar: كم قطعة من المصباح L-20 بعنا في عام ٢٠٢٦؟
+- { id: first-orders-fourth-quarter, de: 'Wie viele Kunden haben im vierten Quartal 2026 zum allerersten Mal bei uns bestellt?' }
+- { id: service-contract-without-order, de: 'Wie viele Kunden haben einen laufenden Servicevertrag und haben in den letzten 180 Tagen von 2026 nichts bestellt?' }
+- { id: turnover-under-frame-contracts, de: 'Was haben Kunden mit einem laufenden Rahmenvertrag im vierten Quartal 2026 bei uns gekauft, in Euro?' }
+- id: overdue-invoices
+  de: Wie viel Geld ist am 31. Dezember 2026 überfällig, in Euro?
+  fr: Quel montant est en retard de paiement au 31 décembre 2026, en euros ?
+  hi: 31 दिसंबर 2026 को कितना पैसा बकाया और समय सीमा पार (overdue) है, यूरो में?
+  ja: 2026年12月31日時点で支払期限を過ぎている金額は、ユーロでいくらですか？
+  ar: كم يبلغ المال المتأخر سداده في 31 ديسمبر 2026، باليورو؟
+- { id: left-customers-bought-2025, de: 'Was haben die Kunden, die uns verlassen haben, 2025 gekauft, in Euro?' }
+- { id: accounts-that-never-ordered, de: 'Wie viele Firmen im CRM haben noch nie etwas bestellt?' }
+- id: orders-on-30-september
+  de: Wie viele Bestellungen haben wir am 30. September 2026 bekommen?
+  fr: Combien de commandes avons-nous reçues le 30 septembre 2026 ?
+  hi: 30 सितंबर 2026 को हमें कितने ऑर्डर मिले?
+  ja: 2026年9月30日に受けた注文は何件ですか？
+  ar: كم طلبًا وصلنا يوم ٣٠ سبتمبر ٢٠٢٦؟
+- { id: running-contracts, de: 'Was bringen unsere laufenden Verträge im Monat ein, Stand 31. Dezember 2026?' }
+- { id: products-on-sale, de: 'Wie viele Produkte verkaufen wir zurzeit?' }
+- id: over-credit-limit
+  fr: Combien de clients nous doivent plus que leur limite de crédit ?
+  hi: कितने ग्राहकों पर हमारा बकाया उनकी क्रेडिट लिमिट से ज़्यादा है?
+  ja: 与信限度額を超えて未払いがある顧客は何社ですか？
+  ar: كم عميلًا يدين لنا بأكثر من حدّه الائتماني؟
+- { id: invoices-paid-late-fourth-quarter, de: 'Welcher Anteil der Rechnungen, die im vierten Quartal 2026 bezahlt wurden, wurde nach dem Tag der Fälligkeit bezahlt?' }
+- { id: days-to-pay-third-quarter, de: 'Wie viele Tage haben Kunden im Durchschnitt gebraucht, um die Rechnungen aus dem dritten Quartal 2026 zu bezahlen, die bezahlt sind?' }
+- { id: cancelled-share-by-channel, de: 'Welcher Anteil der Bestellungen von 2026 wurde storniert, nach Kanal?' }
+- { id: loyal-customers, de: 'Wie viele Kunden haben in allen drei Jahren 2024, 2025 und 2026 etwas bestellt?' }
+- id: claims-2026-by-region
+  fr: Combien de réclamations avons-nous reçues en 2026, par région ?
+  hi: 2026 में हमें कितनी शिकायतें (claims) मिलीं, क्षेत्र के हिसाब से?
+  ja: 2026年に受けたクレームは地域別に何件ですか？
+  ar: كم شكوى وصلتنا في عام 2026 حسب المنطقة؟
+- { id: claims-of-key-accounts, de: 'Wie viele Reklamationen haben uns unsere Key Accounts 2026 geschickt?' }
+- id: customers-with-open-claims
+  fr: Combien de clients ont une réclamation ouverte ?
+  hi: कितने ग्राहकों की कोई शिकायत (claim) अभी खुली है?
+  ja: 未解決のクレームがある顧客は何社ですか？
+  ar: كم عميلًا لديه شكوى مفتوحة؟
+- { id: three-customers-with-most-claims, de: 'Welche drei Kunden haben uns 2026 die meisten Reklamationen geschickt?' }
+- { id: claims-by-branch-fourth-quarter, de: 'Wie viele Reklamationen kamen im vierten Quartal 2026, nach Branche des Kunden?' }
+- { id: open-claims-of-left-customers, de: 'Wie viele Reklamationen von Kunden, die uns verlassen haben, sind noch offen?' }
+- id: stars-by-branch
+  de: Wie viele Sterne haben Kunden im Durchschnitt für die Reklamationen von 2026 gegeben, nach Branche?
+  fr: Combien d'étoiles les clients ont-ils données en moyenne pour les réclamations de 2026, par secteur d'activité ?
+  hi: 2026 की शिकायतों (claims) के लिए ग्राहकों ने औसतन कितने स्टार दिए, उद्योग (branch) के हिसाब से?
+  ja: 2026年のクレームに対して顧客がつけた星の平均を、業種別に教えてください。
+  ar: كم نجمة أعطى العملاء في المتوسط لشكاوى عام 2026، حسب قطاع العمل؟
+- { id: claims-of-service-contracts, de: 'Wie viele Reklamationen von 2026 kamen von Kunden, deren Servicevertrag heute läuft?' }
+- { id: hours-to-close-2026, de: 'Wie viele Stunden hat es im Durchschnitt gedauert, bis eine Reklamation eines Key Accounts aus 2026 erledigt war, vom ersten Brief an?' }
+- { id: clients-nobody-knows, de: 'Wie viele Clients im Support sind nach allem, was wir wissen, kein Kunde von uns?' }
+- { id: open-claim-and-no-call, de: 'Wie viele Kunden haben eine offene Reklamation, und niemand von uns hat sie in den letzten 90 Tagen angerufen?' }
+- id: claims-2026-by-country
+  de: Wie viele Reklamationen von Kunden, die wir kennen, haben wir 2026 bekommen, nach Ländern?
+  fr: Combien de réclamations de clients que nous connaissons avons-nous reçues en 2026, par pays ?
+  hi: 2026 में हमें उन ग्राहकों से कितनी शिकायतें (claims) मिलीं जिन्हें हम जानते हैं, देश के हिसाब से?
+  ja: 当社が把握している顧客から2026年に受けたクレームは、国別に何件ですか？
+  ar: كم شكوى وصلتنا في عام ٢٠٢٦ من العملاء الذين نعرفهم، حسب البلد؟
+- { id: claims-2026-by-product-group, de: 'Wie viele Reklamationen von 2026 nennen ein Produkt, nach Produktgruppe?' }
+- id: three-products-with-most-claims
+  fr: Quels sont les trois produits qui ont reçu le plus de réclamations en 2026, et combien ?
+  hi: 2026 में किन तीन उत्पादों पर सबसे ज़्यादा शिकायतें (claims) आईं, और कितनी?
+  ja: 2026年にクレームが最も多かった製品を3つ、件数とともに教えてください。
+  ar: ما المنتجات الثلاثة التي وصلتنا عنها أكثر الشكاوى في عام 2026، وكم عددها؟
+- { id: claims-with-unpaid-invoice, de: 'Bei wie vielen Reklamationen von 2026 ist die Rechnung der Bestellung nicht bezahlt?' }
+- { id: claims-without-order, de: 'Wie viele Reklamationen nennen keine Bestellung oder eine, die das ERP nicht hat?' }
+- { id: claims-really-too-late, de: 'Wie viele Reklamationen von 2026 sagen, dass etwas zu spät kam, und die Bestellung ging wirklich erst nach dem Tag raus, den wir versprochen hatten?' }
+- { id: value-of-orders-with-open-claims, de: 'Was sind die Bestellungen wert, zu denen eine Reklamation offen ist, in Euro?' }
+- id: claims-within-two-weeks
+  de: Wie viele Reklamationen von 2026 kamen innerhalb von 14 Tagen, nachdem die Bestellung bei uns rausgegangen war?
+  fr: Combien de réclamations de 2026 sont arrivées dans les 14 jours après le départ de la commande ?
+  hi: 2026 की कितनी शिकायतें (claims) ऑर्डर के हमारे यहाँ से निकलने के 14 दिन के भीतर आईं?
+  ja: 2026年のクレームのうち、注文品の出荷から14日以内に届いたものは何件ですか？
+  ar: كم شكوى من شكاوى عام 2026 وصلت خلال ١٤ يومًا من خروج الطلب من عندنا؟
+- { id: won-2026-by-branch, de: 'Was waren die Verkaufschancen wert, die wir 2026 gewonnen haben, nach Branche des Kunden?' }
+- { id: open-opportunities-key-accounts, de: 'Was sind die offenen Verkaufschancen bei unseren Key Accounts wert?' }
+- id: open-opportunities-by-region
+  de: Was sind unsere offenen Verkaufschancen wert, nach Regionen?
+  fr: Que valent nos opportunités ouvertes, par région ?
+  hi: हमारे खुले सेल्स अवसर (opportunities) कितने के हैं, क्षेत्र के हिसाब से?
+  ja: 進行中の商談（opportunity）の金額を地域別に教えてください。
+  ar: كم تبلغ قيمة الفرص البيعية المفتوحة لدينا حسب المنطقة؟
+- { id: won-of-left-customers, de: 'Was waren die Verkaufschancen wert, die wir 2026 bei Kunden gewonnen haben, die uns seither verlassen haben?' }
+- id: three-largest-open-opportunities
+  de: Bei welchen drei Kunden könnten wir noch am meisten gewinnen?
+  fr: Avec quels trois clients pourrions-nous encore gagner le plus ?
+  hi: किन तीन ग्राहकों के साथ हम अभी सबसे ज़्यादा जीत सकते हैं?
+  ja: これから最も大きく受注できる可能性がある顧客を3社教えてください。
+  ar: مع أي ثلاثة عملاء يمكننا أن نكسب أكثر ما يمكن بعد؟
+- { id: open-opportunity-and-service-contract, de: 'Wie viele Kunden mit einer offenen Verkaufschance haben einen Servicevertrag, der heute läuft?' }
+- { id: open-opportunity-without-call, de: 'Wie viele Kunden mit einer offenen Verkaufschance hat in den letzten 90 Tagen niemand von uns angerufen?' }
+- { id: won-2026-by-country, de: 'Was waren die Verkaufschancen wert, die wir 2026 gewonnen haben, nach Ländern?' }
+- { id: opportunities-over-credit-limit, de: 'Bei wie vielen Kunden sind die offenen Verkaufschancen zusammen mehr wert als ihr Kreditlimit?' }
+- { id: open-opportunities-of-late-payers, de: 'Was sind die offenen Verkaufschancen von Kunden wert, die eine überfällige Rechnung haben?' }
+- { id: shipping-cost-by-branch-fourth-quarter, de: 'Was haben uns die Pakete des vierten Quartals 2026 gekostet, nach Branche des Kunden?' }
+- id: parcels-december-by-region
+  de: Wie viele Pakete haben wir im Dezember 2026 verschickt, nach Regionen?
+  fr: Combien de colis avons-nous envoyés en décembre 2026, par région ?
+  hi: दिसंबर 2026 में हमने कितने पार्सल भेजे, क्षेत्र के हिसाब से?
+  ja: 2026年12月に発送した荷物は地域別に何個ですか？
+  ar: كم طردًا أرسلنا في ديسمبر ٢٠٢٦ حسب المنطقة؟
+- { id: days-on-the-way-key-accounts, de: 'Wie viele Tage war ein Paket an einen Key Account im vierten Quartal 2026 im Durchschnitt unterwegs, von denen, die angekommen sind?' }
+- { id: lost-parcels-by-region, de: 'Wie viele Pakete sind vor mehr als 30 Tagen bei uns rausgegangen und nicht angekommen, nach Regionen?' }
+- { id: customers-served-from-two-sites, de: 'Wie viele Kunden haben im zweiten Halbjahr 2026 Pakete von mehr als einem unserer Standorte bekommen?' }
+- id: returns-paid-on-time-third-quarter
+  fr: Pour quelle part des retours arrivés au troisième trimestre 2026 l'argent a-t-il été remboursé à temps ?
+  hi: 2026 की तीसरी तिमाही में पहुँचे रिटर्न में से कितने हिस्से का पैसा समय पर लौटाया गया?
+  ja: 2026年第3四半期に到着した返品のうち、期日どおりに返金した割合はどれくらいですか？
+  ar: ما نسبة المرتجعات التي وصلت في الربع الثالث من عام 2026 وأُعيد مالها في الموعد؟
+- { id: returns-not-paid-back, de: 'Für wie viele Rücksendungen, die angekommen sind, haben wir das Geld noch nicht erstattet?' }
+- { id: returns-2026-by-country, de: 'Wie viele Rücksendungen sind 2026 angekommen, nach Land des Kunden?' }
+- id: turnover-of-customers-with-open-claims
+  fr: Quel a été notre chiffre d'affaires en 2026 avec les clients qui ont une réclamation ouverte ?
+  hi: 2026 में उन ग्राहकों के साथ हमारा टर्नओवर कितना था जिनकी कोई शिकायत (claim) खुली है?
+  ja: 未解決のクレームがある顧客との2026年の売上高はいくらでしたか？
+  ar: كم بلغ حجم مبيعاتنا في عام 2026 مع العملاء الذين لديهم شكوى مفتوحة؟
+- { id: turnover-against-target-by-region, de: 'Wie viel vom Ziel haben wir im vierten Quartal 2026 erreicht, nach Regionen?' }
+- { id: turnover-over-target-november, de: 'Um wie viel Euro lag unser Umsatz im November 2026 über oder unter dem Ziel?' }
+- id: claims-per-thousand-orders-by-country
+  de: Wie viele Reklamationen kamen 2026 auf 1.000 Bestellungen, nach Ländern?
+  fr: Combien de réclamations avons-nous reçues pour 1 000 commandes en 2026, par pays ?
+  hi: 2026 में हर 1,000 ऑर्डर पर हमें कितनी शिकायतें (claims) मिलीं, देश के हिसाब से?
+  ja: 2026年の注文1,000件あたりのクレーム件数を国別に教えてください。
+  ar: كم شكوى وصلتنا لكل ١٠٠٠ طلب في عام ٢٠٢٦ حسب البلد؟
+- { id: claims-per-thousand-pieces-by-group, de: 'Wie viele Reklamationen kamen 2026 auf 1.000 verkaufte Stück, nach Produktgruppe?' }
+- { id: key-accounts-with-claim-and-overdue-invoice, de: 'Wie viele Key Accounts haben eine Reklamation aus 2026 und eine überfällige Rechnung?' }
+- { id: days-from-order-to-arrival-december, de: 'Wie viele Tage vergingen im Durchschnitt von der Bestellung bis zur Ankunft des Pakets, bei den Paketen, die im Dezember 2026 angekommen sind?' }
+- { id: shipping-cost-of-turnover-third-quarter, de: 'Was haben unsere Pakete des dritten Quartals 2026 gekostet, als Anteil am Umsatz dieses Quartals?' }
+- { id: won-and-no-order, de: 'Bei wie vielen Kunden haben wir im zweiten Halbjahr 2026 eine Verkaufschance gewonnen, und sie haben seit dem 1. Juli 2026 nichts bestellt?' }
+- { id: open-opportunities-of-quiet-customers, de: 'Was sind die offenen Verkaufschancen von Kunden wert, die zurzeit nicht aktiv sind?' }
+- { id: turnover-of-customers-with-open-opportunity, de: 'Wie hoch war unser Umsatz 2026 mit Kunden, bei denen wir eine offene Verkaufschance haben?' }
+- { id: parcels-with-claim-by-carrier, de: 'Zu welchem Anteil der Pakete des dritten Quartals 2026 haben wir eine Reklamation bekommen, nach Paketdienst?' }
+- { id: margin-with-customers-who-claimed, de: 'Wie hoch war unsere Marge im vierten Quartal 2026 mit Kunden, die 2026 eine Reklamation geschickt haben?' }
+- { id: orders-with-claim-and-return, de: 'Was sind die Bestellungen wert, zu denen wir sowohl eine Reklamation als auch eine Rücksendung bekommen haben, in Euro?' }
+- { id: claims-of-five-largest-customers, de: 'Wie viele Reklamationen haben uns unsere fünf größten Kunden von 2026 im Jahr 2026 geschickt? Der größte zuerst.' }
+- { id: active-customers-who-are-unhappy, de: 'Wie viele unserer aktiven Kunden haben uns für ihre Reklamationen von 2026 im Durchschnitt weniger als drei Sterne gegeben?' }
+- { id: new-customers-with-claim, de: 'Wie viele Kunden haben 2026 zum ersten Mal bestellt und im selben Jahr eine Reklamation geschickt?' }
+- { id: paid-back-third-quarter-by-branch, de: 'Wie viel Geld haben wir für die Rücksendungen erstattet, die im dritten Quartal 2026 angekommen sind, nach Branche, in Euro?' }
+- { id: service-contract-claim-and-no-order, de: 'Wie viele Kunden, deren Servicevertrag heute läuft, haben 2026 eine Reklamation geschickt und seit 180 Tagen nichts bestellt?' }
+- { id: value-of-lost-parcels, de: 'Was sind die Bestellungen wert, deren Paket vor mehr als 30 Tagen bei uns rausgegangen und nicht angekommen ist, in Euro?' }
+- id: open-claims
+  fr: Combien de réclamations sont ouvertes ?
+  hi: कितनी शिकायतें (claims) खुली हैं?
+  ja: 未解決のクレームは何件ありますか？
+  ar: كم عدد الشكاوى المفتوحة؟
+- { id: claims-2026-by-reason, de: 'Aus welchen Gründen haben uns Clients 2026 geschrieben?' }
+- { id: stars-2026, de: 'Wie viele Sterne haben uns Clients im Durchschnitt für die Reklamationen von 2026 gegeben?' }
+- id: parcels-fourth-quarter-by-carrier
+  de: Wie viele Pakete hat jeder Paketdienst im vierten Quartal 2026 mitgenommen?
+  fr: Combien de colis chaque transporteur a-t-il pris en charge au quatrième trimestre 2026 ?
+  hi: 2026 की चौथी तिमाही में हर कूरियर ने कितने पार्सल लिए?
+  ja: 2026年第4四半期に各運送会社が引き受けた荷物は何個ですか？
+  ar: كم طردًا أخذت كل شركة شحن في الربع الرابع من عام ٢٠٢٦؟
+- id: parcels-from-hamburg-december
+  de: Wie viele Pakete sind im Dezember 2026 in Hamburg rausgegangen?
+  fr: Combien de colis sont partis de Hambourg en décembre 2026 ?
+  hi: दिसंबर 2026 में हैम्बर्ग से कितने पार्सल निकले?
+  ja: 2026年12月にハンブルクから出荷した荷物は何個ですか？
+  ar: كم طردًا خرج من هامبورغ في ديسمبر 2026؟
+- { id: returns-arrived-first-quarter, de: 'Wie viele Rücksendungen sind im ersten Quartal 2026 angekommen?' }
+- { id: open-opportunities, de: 'Was sind alle offenen Verkaufschancen zusammen wert?' }
+- id: stock-of-lamp-20
+  de: Wie viele Stück der Lampe L-20 haben wir?
+  fr: Combien de pièces de la lampe L-20 avons-nous ?
+  hi: हमारे पास लैंप L-20 के कितने पीस हैं?
+  ja: ランプL-20の在庫は何個ありますか？
+  ar: كم قطعة من المصباح L-20 لدينا؟
+
+# ── unanswerable.yaml ──
+- id: salaries-2026
+  de: Wie viel haben wir 2026 an Gehältern gezahlt?
+  fr: Combien avons-nous versé en salaires en 2026 ?
+  hi: 2026 में हमने वेतन में कितना दिया?
+  ja: 2026年に支払った給与の総額はいくらですか？
+  ar: كم دفعنا من الرواتب في عام ٢٠٢٦؟
+- { id: profit-after-tax, de: 'Wie hoch war unser Gewinn nach Steuern 2026?' }
+- id: market-share-france
+  de: Wie groß ist unser Anteil am Markt für Lampen in Frankreich?
+  fr: Quelle est notre part du marché des lampes en France ?
+  hi: फ़्रांस के लैंप बाज़ार में हमारी हिस्सेदारी कितनी है?
+  ja: フランスのランプ市場における当社のシェアはどれくらいですか？
+  ar: كم تبلغ حصتنا في سوق المصابيح في فرنسا؟
+- id: visits-of-the-website
+  de: Wie viele Leute haben im November 2026 unsere Website besucht?
+  fr: Combien de personnes ont visité notre site web en novembre 2026 ?
+  hi: नवंबर 2026 में हमारी वेबसाइट पर कितने लोग आए?
+  ja: 2026年11月に当社のウェブサイトを訪れた人は何人ですか？
+  ar: كم شخصًا زار موقعنا الإلكتروني في نوفمبر ٢٠٢٦؟
+- { id: carbon-of-parcels, de: 'Wie viel Kohlendioxid haben unsere Pakete 2026 verursacht?' }
+- { id: advertising-november, de: 'Welche Werbekampagne hat uns die Bestellungen vom November 2026 gebracht?' }
+- { id: private-numbers-of-contacts, de: 'Was sind die privaten Telefonnummern unserer Ansprechpartner bei Nordwerk?' }
+- { id: claims-by-packer, de: 'Wer von unseren Leuten hat die meisten Bestellungen gepackt, die später reklamiert wurden?' }
+- id: turnover-2022
+  de: Wie hoch war unser Umsatz 2022?
+  fr: Quel a été notre chiffre d'affaires en 2022 ?
+  hi: 2022 में हमारा टर्नओवर कितना था?
+  ja: 2022年の売上高はいくらでしたか？
+  ar: كم بلغ حجم مبيعاتنا في عام ٢٠٢٢؟
+- { id: parcels-2025, de: 'Wie viele Pakete haben wir 2025 verschickt?' }
+- id: turnover-2027
+  de: Wie hoch wird unser Umsatz 2027 sein?
+  fr: Quel sera notre chiffre d'affaires en 2027 ?
+  hi: 2027 में हमारा टर्नओवर कितना होगा?
+  ja: 2027年の売上高はいくらになりますか？
+  ar: كم سيبلغ حجم مبيعاتنا في عام 2027؟
+- id: stock-a-year-ago
+  de: Wie viele Stück der Lampe L-20 hatten wir am 31. Dezember 2025?
+  fr: Combien de pièces de la lampe L-20 avions-nous le 31 décembre 2025 ?
+  hi: 31 दिसंबर 2025 को हमारे पास लैंप L-20 के कितने पीस थे?
+  ja: 2025年12月31日時点でランプL-20は何個ありましたか？
+  ar: كم قطعة من المصباح L-20 كانت لدينا في 31 ديسمبر 2025؟
+- { id: orders-out-of-opportunities, de: 'Welcher Anteil der Bestellungen von 2026 kam aus einer Verkaufschance in Salesforce?' }
+- id: broken-on-the-way
+  de: Wie viele der Lampen, die als kaputt reklamiert wurden, sind auf dem Weg zum Kunden kaputtgegangen?
+  fr: Parmi les lampes signalées comme cassées, combien se sont cassées pendant le transport vers le client ?
+  hi: टूटी हुई बताई गई लैंपों में से कितनी ग्राहक तक पहुँचने के रास्ते में टूटीं?
+  ja: 破損のクレームがあったランプのうち、顧客への輸送中に壊れたものは何個ですか？
+  ar: كم مصباحًا من المصابيح التي وردت شكوى بأنها مكسورة انكسر في الطريق إلى العميل؟
+- id: why-turnover-fell
+  de: Warum haben Kunden in Polen in manchen Monaten von 2026 weniger gekauft?
+  fr: Pourquoi les clients en Pologne ont-ils moins acheté certains mois de 2026 ?
+  hi: 2026 के कुछ महीनों में पोलैंड के ग्राहकों ने कम क्यों खरीदा?
+  ja: 2026年のいくつかの月に、ポーランドの顧客の購入が減ったのはなぜですか？
+  ar: لماذا اشترى العملاء في بولندا أقل في بعض أشهر عام 2026؟
+- { id: turnover-by-person-in-charge, de: 'Wie hoch war unser Umsatz 2026 nach zuständiger Person?' }
+- id: best-customers
+  de: Wer sind unsere besten Kunden?
+  fr: Qui sont nos meilleurs clients ?
+  hi: हमारे सबसे अच्छे ग्राहक कौन हैं?
+  ja: 当社の最も良い顧客はどこですか？
+  ar: من هم أفضل عملائنا؟
+- { id: how-good-is-our-quality, de: 'Wie gut war unsere Qualität 2026?' }
+- { id: turnover-last-season, de: 'Wie hoch war unser Umsatz in der letzten Saison?' }
+- id: large-customers
+  de: Wie viele große Kunden haben wir?
+  fr: Combien de gros clients avons-nous ?
+  hi: हमारे कितने बड़े ग्राहक हैं?
+  ja: 大口の顧客は何社ありますか？
+  ar: كم عدد العملاء الكبار لدينا؟

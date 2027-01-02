@@ -1,12 +1,15 @@
 /** The check of a package in a process of its own: what it says, and what ends it. */
 import { packPackage } from '@nexgile/agent-spec/release'
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createArchiveCheck, problemsInArchive, sayProblem } from '../check-archive.ts'
 import { openByDigest } from '../releases.ts'
 import { refundFiles } from '../testing/index.ts'
+
+// each check starts a program that reads the whole format first: one second alone, and some beside other tests
+setDefaultTimeout(30_000)
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { KnowledgeFile } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { nameOf, nameParts } from './name-model'
+import { useOpened, type Opened } from '../../shell/opened'
 import { useRowForm } from './useRowForm'
 
 export interface FileNameProps {
@@ -11,13 +12,13 @@ export interface FileNameProps {
   busy: boolean
   /** Beside the name: its state, and that it is a note. */
   children?: ReactNode
-  /** Saves the new name; answers why it failed, or null. Absent for people who may not change it. */
-  onRename?(name: string): Promise<string | null>
+  /** Saves the new name; answers why it failed, or null. Absent for people who may not change it. `seen`: the name it had when the form was opened. */
+  onRename?(name: string, seen: Opened<{ name: string }>): Promise<string | null>
 }
 
 export function FileName({ file, busy, children, onRename }: FileNameProps) {
   const { t } = useTranslation()
-  const { open, setOpen, error, setError, change, save } = useRowForm<string>(busy, onRename)
+  const { open, setOpen, error, setError, change, save } = useRowForm<{ name: string; seen: Opened<{ name: string }> }>(busy, onRename && (({ name, seen }) => onRename(name, seen)))
   return (
     <>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -46,10 +47,10 @@ export function FileName({ file, busy, children, onRename }: FileNameProps) {
           busy={busy}
           error={error}
           onCancel={() => setOpen(false)}
-          onSave={(name) => {
+          onSave={(name, seen) => {
             if (name === null) setError(t('specs.knowledge.rename.nameInvalid'))
-            else if (name === file.name) setOpen(false)
-            else void save(name)
+            else if (name === seen.opened.name) setOpen(false)
+            else void save({ name, seen })
           }}
         />
       )}
@@ -62,7 +63,7 @@ export interface FileNameFormProps {
   busy: boolean
   error: string | null
   /** The new name; null for one that no file can have. */
-  onSave(name: string | null): void
+  onSave(name: string | null, seen: Opened<{ name: string }>): void
   onCancel(): void
 }
 
@@ -70,6 +71,7 @@ export function FileNameForm({ file, busy, error, onSave, onCancel }: FileNameFo
   const { t } = useTranslation()
   const id = useId()
   const { stem, ending } = nameParts(file)
+  const seen = useOpened({ name: file.name })
   const [typed, setTyped] = useState(stem)
   return (
     <form
@@ -77,7 +79,7 @@ export function FileNameForm({ file, busy, error, onSave, onCancel }: FileNameFo
       aria-label={t('specs.knowledge.rename.openOf', { name: file.name })}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!busy) onSave(nameOf(typed, ending))
+        if (!busy) onSave(nameOf(typed, ending), seen)
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return

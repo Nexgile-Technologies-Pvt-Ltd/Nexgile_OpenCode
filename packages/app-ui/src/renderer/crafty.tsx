@@ -11,8 +11,9 @@ import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { TooltipProvider } from '@nexgile/ui'
-import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
+import { installFocusAfterLock, installFocusWhileTyping } from '@nexgile/ui/focus-soon'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
+import { setMediumWeight } from '@nexgile/ui/medium-weight'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { CraftyApp } from './crafty/CraftyApp'
 import './index.css'
@@ -21,7 +22,9 @@ import './crafty/crafty.css'
 // Standalone entry: the shared Markdown renderer uses translated labels (code block actions)
 setupI18n([LanguageDetector, initReactI18next])
 installFocusAfterLock()
+installFocusWhileTyping()
 installInputMethodKeys()
+setMediumWeight()
 silenceBehind()
 
 // The model menu (shared with the composer) has tooltips

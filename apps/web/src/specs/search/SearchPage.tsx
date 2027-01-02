@@ -15,9 +15,11 @@ import { type KeyboardEvent as ReactKeyboardEvent, type Ref, useEffect, useRef, 
 import { useTranslation } from 'react-i18next'
 import { parseSpecsSearchQuery, type SpecsSearchResult } from '@nexgile/platform-client'
 import { Check, ChevronDown, CircleHelp, FileText, Filter, FlaskConical, ListTodo, MessageSquareText, Search, SearchX, X } from 'lucide-react'
+import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useMoreAgain } from '../../shell/kept-place'
 import { platform } from '../../shell/platform'
 import { navigateShell, onEveryMove } from '../../shell/router'
 import type { ChatClient } from '../agent/chat/store'
@@ -281,7 +283,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
                 <h2 id={`specs-search-group-${kind}`} className="flex flex-wrap items-center gap-2 border-b border-border bg-sunken px-4 py-3 text-label-lg font-semibold sm:px-5">
                   <Icon aria-hidden="true" className="size-4 shrink-0 text-accent" />
                   {t(GROUP_KEYS[kind])}{' '}
-                  <span className="rounded-md bg-background px-1.5 py-0.5 text-caption font-medium text-muted-foreground">({results.length})</span>
+                  <span className="rounded-md bg-background px-1.5 py-0.5 text-caption font-medium text-muted-foreground">({formatNumber(results.length)})</span>
                 </h2>
                 <ul className="divide-y divide-border">
                   {results.map((result, index) => (
@@ -320,6 +322,7 @@ function SearchOfText({ client }: { client: SpecsClient }) {
   // SGN-10: the places of a project are its members'
   const place = usePlaceChoice(org.orgId, org.guest ? '' : query, client)
   const state = useSpecsSearch(org.orgId, query, { limit: PAGE_RESULTS, client, place: place?.chosen ?? null })
+  useMoreAgain('found', state.status === 'done' ? state.items.length : null, state.nextCursor && !state.loadingMore && state.problem === null ? state.more : null)
   const on = { tests: useFlag('specs.tests', org.orgId), openPoints: useFlag('specs.open_points', org.orgId) }
   const written = useRef(query)
   const field = useRef<HTMLInputElement>(null)

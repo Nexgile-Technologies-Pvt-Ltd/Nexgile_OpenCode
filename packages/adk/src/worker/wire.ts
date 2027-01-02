@@ -226,7 +226,7 @@ export function openWire({ address, key, log, random = Math.random }: { address:
         // the step must not wait for a result that never fits through
         const isLarge = error.status === 413
         log.error('The Runtime does not take the result.', { why: error.message })
-        return ask(path, written({ error: { code: isLarge ? 'too_large' : 'output', message: isLarge ? 'The result is too large for the Runtime, or for a proxy in front of it.' : `The Runtime could not read the result: ${error.message}`.slice(0, LIMITS.message) } }), signal)
+        return ask(path, written({ error: { code: isLarge ? 'too_large' : 'output', message: isLarge ? 'The result is too large for the Runtime, or for a proxy in front of it.' : `The Runtime could not read the result: ${error.message}`.slice(0, LIMITS.message).toWellFormed() } }), signal)
       })
       return { taken: taken === true, ...(typeof why === 'string' && { why }) }
     },

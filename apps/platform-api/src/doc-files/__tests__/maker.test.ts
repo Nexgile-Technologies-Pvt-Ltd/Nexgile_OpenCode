@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { readMark } from '@nexgile/agent-spec/ai-mark'
 import { documentTree, parseSpecMarkdown, type TreeBlock } from '@nexgile/spec-editor'
 import type { DesignBlock } from '@nexgile/spec-model/design-blocks'
 import type { DocFileJob } from '../content.ts'
@@ -59,6 +60,38 @@ describe('the process', () => {
       expect((await pdfFile(await Bun.file(join(folder, 'out')).bytes())).text).toContain('world')
       await write('# Hello\n\nสวัสดี')
       expect(await runMaker<unknown>(folder, 'make')).toEqual({ refused: 'no_font' })
+    }))
+
+  test('a file with words of an agent says so in its properties, which change nothing of what a person reads; any other says nothing', () =>
+    inMakerFolder(async (folder) => {
+      await Bun.write(join(folder, 'd0.json'), JSON.stringify({ text: { markdown: '# Hello\n\nworld' }, changes: null, comments: [], pictures: {}, links: {}, videos: [] }))
+      for (const format of ['docx', 'pdf'] as const) {
+        const texts: unknown[] = []
+        for (const hasAiWords of [false, true]) {
+          await Bun.write(join(folder, 'job.json'), JSON.stringify({ ...job(), format, head: { ...job().head, ...(hasAiWords && { hasAiWords }) } }))
+          expect(await runMaker<unknown>(folder, 'make')).toEqual({ ok: { headings: 1, comments: 0 } })
+          const bytes = await Bun.file(join(folder, 'out')).bytes()
+          expect([format, readMark(bytes)]).toEqual([format, hasAiWords ? { share: 'part', file: null } : null])
+          texts.push(format === 'pdf' ? (await pdfFile(bytes)).text : wordFile(bytes).text)
+        }
+        expect(texts[1]).toEqual(texts[0])
+      }
+    }))
+
+  test('takes the first of the shorter files that is one page, and the last where none is', () =>
+    inMakerFolder(async (folder) => {
+      const head = { ...job().head, hasContents: false as const }
+      const write = (file: string, lines: number, word: string) =>
+        Bun.write(join(folder, file), JSON.stringify({ text: { markdown: Array.from({ length: lines }, (_, i) => `${word} ${i}`).join('\n\n') }, changes: null, comments: [], pictures: {}, links: {}, videos: [] }))
+      await Promise.all([write('d0.json', 200, 'everything'), write('s1.json', 100, 'most'), write('s2.json', 9, 'some'), write('s3.json', 3, 'little')])
+      const made = async (...shorter: string[]) => {
+        await Bun.write(join(folder, 'job.json'), JSON.stringify({ ...job(), format: 'pdf', head, shorter } satisfies DocFileJob))
+        expect(await runMaker<unknown>(folder, 'make')).toHaveProperty('ok')
+        const { text, pages } = await pdfFile(await Bun.file(join(folder, 'out')).bytes())
+        return [pages.length === 1, ['everything', 'most', 'some', 'little'].filter((word) => text.includes(word))]
+      }
+      expect(await made('s1.json', 's2.json', 's3.json')).toEqual([true, ['some']])
+      expect(await made('s1.json')).toEqual([false, ['most']])
     }))
 
   test('knows no secret of the service: only PATH and its folder', () =>

@@ -34,6 +34,8 @@ export const STUDIO_RUNTIME_LIMITS = {
   proofDays: 800,
   /** Packages in areas that one answer with numbers names. */
   packages: 500,
+  /** Ways that are named before one is deleted. */
+  namedWays: 5,
 } as const
 const L = STUDIO_RUNTIME_LIMITS
 
@@ -169,6 +171,19 @@ export const StudioRuntimeNumbers = z.strictObject({
 })
 export type StudioRuntimeNumbers = z.infer<typeof StudioRuntimeNumbers>
 
+/** What is deleted with a Runtime beside what it told of itself, in all projects, also in those that the person does not see. */
+export const StudioRuntimeDeleteLook = z.strictObject({
+  /** What it noticed of agents, with what people wrote to it. */
+  findings: z.number().int().min(0),
+  /** Tries of people with a draft, test rounds and attempts at a better version that ran in it, each with its answers. */
+  tries: z.number().int().min(0),
+  rounds: z.number().int().min(0),
+  improvements: z.number().int().min(0),
+  /** Ways of releases with a step that names its areas. They stay, and such a step brings nothing there any more. */
+  ways: z.strictObject({ total: z.number().int().min(0), names: z.array(z.string()).max(L.namedWays) }),
+})
+export type StudioRuntimeDeleteLook = z.infer<typeof StudioRuntimeDeleteLook>
+
 const OrgParams = z.strictObject({ orgId: Id })
 const RuntimeParams = z.strictObject({ orgId: Id, runtimeId: Id })
 const PATH = '/api/v1/orgs/:orgId/studio/runtimes'
@@ -182,13 +197,14 @@ export const STUDIO_RUNTIME_ROUTES = {
   }),
   'studio.runtimes.get': defineRoute({ id: 'studio.runtimes.get', method: 'GET', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: StudioRuntime, ...studioRead }),
   'studio.runtimes.rename': defineRoute({
-    id: 'studio.runtimes.rename', method: 'PATCH', path: `${PATH}/:runtimeId`, params: RuntimeParams,
+    id: 'studio.runtimes.rename', method: 'PATCH', repeatable: true, path: `${PATH}/:runtimeId`, params: RuntimeParams,
     /** What the person saw of what they change. When somebody else has changed it since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
     body: z.strictObject({ name: StudioRuntimeName, was: z.strictObject({ name: z.string().max(L.name) }).optional() }), response: StudioRuntime, ...studioPeople('runtimes'),
   }),
-  'studio.runtimes.delete': defineRoute({ id: 'studio.runtimes.delete', method: 'DELETE', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: z.undefined(), status: 204, ...studioPeople('runtimes') }),
+  'studio.runtimes.lookAtDelete': defineRoute({ id: 'studio.runtimes.lookAtDelete', method: 'GET', path: `${PATH}/:runtimeId/delete`, params: RuntimeParams, response: StudioRuntimeDeleteLook, ...studioPeople('runtimes') }),
+  'studio.runtimes.delete': defineRoute({ id: 'studio.runtimes.delete', method: 'DELETE', repeatable: true, path: `${PATH}/:runtimeId`, params: RuntimeParams, response: z.undefined(), status: 204, ...studioPeople('runtimes') }),
   'studio.runtimes.newCode': defineRoute({ id: 'studio.runtimes.newCode', method: 'POST', path: `${PATH}/:runtimeId/code`, params: RuntimeParams, response: StudioPairingCode, status: 201, idempotency: onlyOnce, ...studioPeople('runtimes') }),
-  'studio.runtimes.takeBack': defineRoute({ id: 'studio.runtimes.takeBack', method: 'POST', path: `${PATH}/:runtimeId/take-back`, params: RuntimeParams, response: StudioRuntime, ...studioPeople('runtimes') }),
+  'studio.runtimes.takeBack': defineRoute({ id: 'studio.runtimes.takeBack', method: 'POST', repeatable: true, path: `${PATH}/:runtimeId/take-back`, params: RuntimeParams, response: StudioRuntime, ...studioPeople('runtimes') }),
   'studio.runtimes.numbers': defineRoute({
     id: 'studio.runtimes.numbers', method: 'GET', path: `${PATH}/:runtimeId/numbers`, params: RuntimeParams, query: z.strictObject({ days: z.coerce.number().int().min(1).max(L.numberDays).default(30) }), response: StudioRuntimeNumbers, ...studioRead,
   }),

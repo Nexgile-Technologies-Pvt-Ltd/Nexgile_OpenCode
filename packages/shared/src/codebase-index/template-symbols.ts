@@ -308,7 +308,7 @@ function readRubyCode(page: Page, code: string, at: number): void {
   let offset = at
   for (const line of code.split('\n')) {
     if (line.length <= LINE_CHARS) {
-      const m = /^\s*(?:end\s*;?\s*)?(if|unless|elsif)\s+(.+?)(?:\s+then)?\s*$/.exec(line) ?? /\s(if|unless)\s+([^"']*(?:(["'])[^"']*\3[^"']*)*)$/.exec(line)
+      const m = /^\s*(?:end\s*(?:;\s*)?)?(if|unless|elsif)\s+(?!\s)(.+?)(?<!\s)(?:\s+then)?\s*$/.exec(line) ?? /\s(if|unless)\s+([^"']*(?:(["'])[^"']*\3[^"']*)*)$/.exec(line)
       if (m) page.condition(m[2]!, page.lineAt(offset), m[1] === 'unless' ? { word: 'unless' } : {})
       const form = /\b(?:\w+_)?form_(?:with|for|tag)\b[\s(]*(.*)$/.exec(line)?.[1]
       if (form !== undefined) {

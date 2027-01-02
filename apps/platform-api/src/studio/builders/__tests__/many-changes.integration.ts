@@ -26,10 +26,11 @@ test('a report over twelve months of a large organisation is there in under ten 
   await admin`
     insert into studio_projects (id, org_id, title, description, version, file_count, size_bytes, stored_bytes, created_at, updated_at)
     select ('10000000-0000-4000-8000-' || lpad(p::text, 12, '0'))::uuid, ${s.A}, 'Project ' || p, '', ${VERSIONS}, 20, 0, 0, now(), now() from generate_series(1, ${PROJECTS}::int) p`
+  // the last one is 329 days old: on the first of a month the last twelve months are no more than 334 days
   await admin`
     insert into studio_versions (org_id, project_id, version, made_by, created_by, created_at, message, file_count, size_bytes, changed_count)
     select ${s.A}, ('10000000-0000-4000-8000-' || lpad(p::text, 12, '0'))::uuid, v, 'person', ('00000000-0000-4000-8000-' || lpad((1 + (p * 7 + v / 10) % ${PEOPLE})::text, 12, '0'))::uuid,
-      to_timestamp(${s.w.clock.now / 1_000}) - ((${VERSIONS}::int - v) * 1.2 + 0.1) * interval '1 day', '', 20, 0, 2
+      to_timestamp(${s.w.clock.now / 1_000}) - ((${VERSIONS}::int - v) * 1.1 + 0.1) * interval '1 day', '', 20, 0, 2
     from generate_series(1, ${PROJECTS}::int) p cross join generate_series(1, ${VERSIONS}::int) v`
   // twenty files in the first version, and two that change in each later one
   await admin`

@@ -23,16 +23,20 @@ contact.
 The danger of an attack test is that it reaches something it must not. Three things hold the line, and each is enforced
 in code, not only in the page:
 
-1. **Proof of ownership** (`apps/platform-api/src/security/attack-tests/proof.ts`). A target must be a `.test` address.
+1. **Proof of ownership** (`apps/platform-api/src/security/attack-tests/proof.ts`). A target must be a name under `.test`, or under
+   a domain that whoever runs the installation allowed (`PLATFORM_ATTACK_TEST_DOMAINS`, empty by default, `settings.ts`).
    The address is resolved and classified: a cloud's metadata service (`169.254.169.254` and the like) and any inner
    address (loopback, private, link-local) are refused. Ownership is a token in a file or a DNS record, looked at again
    when a run is asked for and again when it begins, for every address of the agreement: an address that is no proven
    target of the organisation cannot be agreed to. A different owner's token is told apart from none.
 2. **The run's own gateway** (`apps/platform-api/src/security/attack-tests/gateway.ts`). It lets only the agreed
    addresses through, resolves each one again per request (so a changed DNS that now points at a metadata or inner
-   address is refused), holds the pace, and closes within a second on **Stop now**, when the window closes, when the switch
-   goes off, and when the person who started it may not start one any more. The requests are made by platform-api itself
-   (`safe-fetch`, which follows no redirect and connects to the address that was checked), not from a workspace.
+   address is refused; one that points at another machine than before in this run is proven once more, and nothing goes there
+   when the proof is gone or somebody else's), holds the pace, and closes on **Stop now**, when the window closes, when the
+   switch goes off, and when the person who started it may not start one any more. **Stop now** and the line that writes a
+   request down take the same row (`store.ts`, `addRequest`), so a request is written and sent before the stop, or not at
+   all; the switch and the rights are looked at every half a second. The requests are made by platform-api itself
+   (`safe-fetch`, which follows no redirect and connects to the addresses that the gateway looked at), not from a workspace.
 3. **A fresh sign-in** (`requireRecentAuth`) when the agreement is accepted, so a stolen session cannot start an attack.
 
 A run has the rights of the person who started it, through the same sign-in, rights, permission modes, approvals, limits
@@ -56,7 +60,7 @@ contact.
 
 ## Stopping it
 
-- **One run**: a person presses **Stop now** on the run's page; its gateway closes within a second.
+- **One run**: a person presses **Stop now** on the run's page or on the card of **Searches**; nothing leaves after it.
 - **One organisation**: `set cloud.attack_tests --deny-org <slug>`.
 - **Everyone**: `set cloud.attack_tests --enabled false`. No run begins, no request leaves its gateway, and a run that is
   going stops; targets, agreements and the findings found before a run all stay. See

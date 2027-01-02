@@ -13,7 +13,7 @@
 import { RewindRefusal, rewindOptions, rewindRefusalNow, type RewindMessage, type RewindResult } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
 import { LONG_SIDE_REQUEST_MAX_TOKENS } from '@nexgile/shared/agent'
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from '@nexgile/shared/utils/guarded-fs'
 
 /** THR-14: the largest recording a report card plays as its thumbnail. */
 export const RECORDING_PREVIEW_MAX_BYTES = 20 * 1024 * 1024
@@ -141,6 +141,7 @@ import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
 import { ThreadNotifier, type NotifierTimers, type ThreadNotification, type ThreadWaitOver } from './notifier'
 import { GoalMeasurer, type AskSource } from './goal-measure'
 import { ChannelWorkstreams, type WorkstreamTold } from './channel-workstreams'
+import { askNumbers, type GoalNumbersHost } from './goal-numbers'
 import { GoalRounds, type GoalActed, type GoalRoundsHost } from './goal-rounds'
 import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
@@ -171,6 +172,7 @@ import {
   startOfLocalDay,
   threadsMadeSince,
 } from '@nexgile/shared/threads/limits'
+import { readProjectBytes } from '@nexgile/shared/agent/project-files'
 
 /** AUT-1: messages from outside that wait for a thread that takes nothing now (at its budget), before the next ones are skipped. */
 const STARTS_THAT_WAIT = 10
@@ -290,10 +292,12 @@ export interface ThreadsServiceHost {
     may(personId: string | undefined, act: 'threads' | 'commands'): 'yes' | 'no' | 'later'
     /** Asks a tool of a connected source that only reads, for this person. */
     askSource?(project: LoadedProject, personId: string | undefined): AskSource
+    /** #2470: numbers of the company map. Absent: none can measure a goal here. */
+    numbers?: GoalNumbersHost
     /** What a person did with a goal, for the audit log. */
     acted?(done: GoalActed): void
     /** The clock (tests). */
-    clock?: Partial<Pick<GoalRoundsHost, 'now' | 'timers' | 'askAgainMs' | 'settleMs'>>
+    clock?: Partial<Pick<GoalRoundsHost, 'now' | 'timers' | 'askAgainMs' | 'awayAgainMs' | 'settleMs'>>
   }
   /** MCH-2: threads of this workspace may work on machines of their own (only the cloud runner has them). */
   far?: FarOptions
@@ -494,7 +498,7 @@ export class ThreadsService {
           ...(this.host.stacks ? { stacks: this.host.stacks } : {}),
           ...(this.goals ? { goalMoney: (project, thread) => this.goals!.moneyFor(project, thread), goalStep: (project, thread, usd) => { this.goals!.stepSeen(project, thread, usd) } } : {}),
           // MCH-2: a machine that one thread has does not see which names the threads elsewhere took
-          worktrees: this.host.worktrees ?? (guest ? new ThreadWorktrees({ branchEnd: threadIdKey(guest.threadId), log: line => this.host.log?.info(line) }) : undefined),
+          worktrees: this.host.worktrees ?? (guest ? new ThreadWorktrees({ branchEnd: threadIdKey(guest.threadId), withIgnored: true, log: line => this.host.log?.info(line) }) : undefined),
           github: this.githubCli,
           ...(guest ? { only: { threadId: guest.threadId, messageProject: (_sessionId, input) => guest.messageProject(input) } } : {}),
           // THR-16: a thread's new PR is read by the watcher at once.
@@ -617,17 +621,23 @@ export class ThreadsService {
     this.goalsInstance ??= new GoalRounds({
       resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
       isOn: goals.isOn,
-      measurer: (workspaceId, project, personId) => new GoalMeasurer({ worktrees: this.goalWorktrees, github: this.githubCli, ...(goals.askSource ? { askSource: goals.askSource(project, personId) } : {}), ...(this.host.log ? { log: this.host.log } : {}) }),
+      measurer: (_workspaceId, project, personId, goal, timeZone) => new GoalMeasurer({
+        worktrees: this.goalWorktrees, github: this.githubCli, ...(goals.askSource ? { askSource: goals.askSource(project, personId) } : {}),
+        ...(goals.numbers ? { askNumber: askNumbers(goals.numbers, project, personId, goal ?? undefined, timeZone) } : {}),
+        ...(this.host.log ? { log: this.host.log } : {}),
+      }),
       worktrees: this.goalWorktrees,
       env: setupEnvOf,
       isFolderTrusted,
       spentUsd: thread => this.runner.spentUsdOf(thread),
+      isWithoutPrice: thread => this.runner.isWithoutPrice(thread),
       may: goals.may,
       ask: (workspaceId, project, round) => { this.coordinator.goalRound(workspaceId, project.config.id, round) },
       moneyCame: (workspaceId, project, threadIds) => { this.runner.goalMoneyCame(workspaceId, project, threadIds) },
       giveMoney: (workspaceId, project, threadId, goal) => { this.runner.giveGoalMoney(workspaceId, project, threadId, goal) },
       changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
       ...(goals.acted ? { acted: goals.acted } : {}),
+      ...(goals.numbers ? { stands: goals.numbers.stands, hasNumbers: goals.numbers.isOn } : {}),
       ...goals.clock,
       ...(this.host.log ? { log: this.host.log } : {}),
     })
@@ -1316,6 +1326,12 @@ export class ThreadsService {
     return true
   }
 
+  /** The places that a thread which goes on by itself shares with the others of its project; null: the chat is no thread's. */
+  placesOf(workspaceId: string, sessionId: string): { of: string; id: string; look(): (id: string) => boolean } | null {
+    const chat = this.threadOfSession(workspaceId, sessionId)
+    return chat ? { of: `${workspaceId}/${chat.slug}`, id: chat.thread.id, look: () => this.runner.placesIn(workspaceId, chat.slug) } : null
+  }
+
   /**
    * The folder of a chat is gone: when the chat is a thread's, its worktree comes back (`ThreadRunner.worktreeForChat`).
    * Any other chat's folder stays gone, and its agent says so.
@@ -1456,7 +1472,7 @@ export class ThreadsService {
     try {
       const size = statSync(video).size
       if (!statSync(video).isFile() || size > RECORDING_PREVIEW_MAX_BYTES) return null
-      return { mime, base64: readFileSync(video).toString('base64') }
+      return { mime, base64: readProjectBytes(video).toString('base64') }
     } catch {
       return null
     }

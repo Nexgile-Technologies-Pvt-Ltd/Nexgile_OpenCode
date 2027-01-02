@@ -79,8 +79,8 @@ export function UnreadOfProject({ client, org, project, only, none = null, child
     return all
   }, [client, org.orgId, project.id, only])
   const { state } = useQuietRead(read, org.orgId, project.id)
-  // while it is read, and when it could not be read, nothing is said of them; the page's own words wait for the answer
-  if (state.status === 'loading') return null
+  // while it is read, and when it could not be read, nothing is said of them; the page's own words, and what stands below, wait for the answer
+  if (state.status === 'loading') return <div data-answer-waits="" />
   if (state.status === 'error' || state.value.length === 0) return <>{none}</>
   return <UnreadRepositories unread={state.value} org={org} project={project}>{children}</UnreadRepositories>
 }

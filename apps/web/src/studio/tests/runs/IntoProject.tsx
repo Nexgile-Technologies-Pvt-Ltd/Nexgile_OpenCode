@@ -6,6 +6,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_SET_PARTS, type StudioSetChange, type StudioSetPart, type StudioTestSet } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { apart } from '../../../shell/display'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { useSession } from '../../../shell/session'
 import { Problem } from '../../changes/parts'
@@ -121,7 +122,7 @@ function Asked({ client, params, set, asked, heading, onDone, onRefused }: Omit<
             <details data-change-problems={change.allProblems}>
               <summary className="w-fit cursor-pointer rounded-md font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent">{counted(t, 'studio.tests.runs.into.change.problems', change.allProblems)}</summary>
               <ul className="mt-2 flex list-disc flex-col gap-1 ps-5 text-label-sm">
-                {change.problems.map(({ caseId, title, message }) => <li key={caseId} dir="auto" className="wrap-anywhere">{written(title)}: {written(message)}</li>)}
+                {change.problems.map(({ caseId, title, message }) => <li key={caseId} className="wrap-anywhere">{apart(written(title))}: {written(message)}</li>)}
                 {change.allProblems > change.problems.length && <li>{counted(t, 'studio.tests.runs.into.change.moreProblems', change.allProblems - change.problems.length)}</li>}
               </ul>
             </details>

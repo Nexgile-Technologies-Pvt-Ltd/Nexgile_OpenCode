@@ -4,7 +4,7 @@
  */
 import type { CheckedColumn, CheckedKey, CheckedQuestion } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
-import type { AcrossNumber } from '@nexgile/agent-spec/meanings'
+import { type AcrossNumber, isCycle } from '@nexgile/agent-spec/meanings'
 import { exactOf, minus, type Exact } from '../questions/exact.ts'
 import { numberRead } from '../questions/read.ts'
 import { NoNumber } from './ask.ts'
@@ -54,7 +54,8 @@ export function answerOf(question: AcrossQuestion, worked: Worked, titles: Title
     if (left === null || right === null) return left === right ? 0 : null
     const key = keys[at] as CheckedKey
     const kind = columns.find(({ from }) => 'key' in from && from.key === at)?.kind
-    if (key.kind === 'field' && (kind === 'number' || kind === 'whole')) return Number(minus(exactOf(left)!, exactOf(right)!).over > 0n) - Number(minus(exactOf(left)!, exactOf(right)!).over < 0n)
+    // October stands behind September, and not behind January
+    if ((key.kind === 'field' && (kind === 'number' || kind === 'whole')) || (key.kind === 'part' && isCycle(key.part))) return Number(minus(exactOf(left)!, exactOf(right)!).over > 0n) - Number(minus(exactOf(left)!, exactOf(right)!).over < 0n)
     return (kind === 'text' && collator?.compare(left, right)) || isBelow(left, right)
   }
   const ofValues = (formula: Expr) => (a: WorkedLine, b: WorkedLine): number | null => {
@@ -70,15 +71,19 @@ export function answerOf(question: AcrossQuestion, worked: Worked, titles: Title
     return (a: WorkedLine, b: WorkedLine): number => { const found = compare(a, b); return found === null ? Number(isEmpty(by, a)) - Number(isEmpty(by, b)) : isDescending ? -found : found }
   })
 
-  const lines = worked.lines.filter((line) => having === null || holds(having, line)).sort((a, b) => { for (const compare of all) { const found = compare(a, b); if (found !== 0) return found } return 0 })
+  /** What belongs to no line, such as the claims of somebody whom the other system does not know. It is none of the largest: it stands behind all that have a name, and where it is cut off, a note says so. */
+  const isNameless = (line: WorkedLine): boolean => keys.length > 0 && keys.every((_, at) => keyAt(line, at) === null)
+  const lines = worked.lines.filter((line) => having === null || holds(having, line))
+    .sort((a, b) => { const last = Number(isNameless(a)) - Number(isNameless(b)); if (last !== 0) return last; for (const compare of all) { const found = compare(a, b); if (found !== 0) return found } return 0 })
   const shown = lines.slice(0, limit)
+  const cut = lines.slice(limit).find(isNameless)
   const divided = new Map(asked.map(({ number }, at) => [String(at), isDivided(number)]))
   const isDividedIn = (expr: Expr): boolean => {
     const path = pathOf(expr)
     return path ? divided.get(path[2]!) === true : expr.kind === 'minus' ? isDividedIn(expr.of) : expr.kind === 'math' && (expr.op === '/' || isDividedIn(expr.left) || isDividedIn(expr.right))
   }
-  const rows = shown.map((line) => columns.map((column) => ('key' in column.from ? keyAt(line, column.from.key) : numberRead(column, valueOf(column.from.formula, line).value, isDividedIn(column.from.formula)))))
-  return { columns: [...columns], rows, more: lines.length > limit, notes: [...why(question, shown, valueOf), ...about(worked, titles)] }
+  const rowOf = (line: WorkedLine) => columns.map((column) => ('key' in column.from ? keyAt(line, column.from.key) : numberRead(column, valueOf(column.from.formula, line).value, isDividedIn(column.from.formula))))
+  return { columns: [...columns], rows: shown.map(rowOf), more: lines.length > limit, notes: [...why(question, shown, valueOf), ...(cut ? beside(columns, rowOf(cut)) : []), ...about(worked, titles)] }
 }
 
 /** Two amounts that are changed or divided have more digits than somebody reads. */
@@ -99,11 +104,19 @@ function why({ columns }: CheckedQuestion, lines: readonly WorkedLine[], valueOf
     return [...reasons].map(([reason, count]) => `"${title}" has no number${lines.length === 1 ? '' : ` in ${count} of these ${lines.length} lines`}, because ${WHY[reason]}. Say so, and do not write 0.`)
   })
 }
+/** What is in none of the lines, because nobody knows to which one it belongs. */
+function beside(columns: readonly CheckedColumn[], row: ReadonlyArray<string | null>): string[] {
+  const names = columns.flatMap(({ title, from }) => ('key' in from ? [`"${title}"`] : []))
+  const values = columns.flatMap(({ title, unit, from }, at) => ('key' in from || row[at] === null ? [] : [`"${title}" ${row[at]}${unit ? ` ${unit}` : ''}`]))
+  return values.length === 0 ? [] : [`What belongs to no ${listed(names)} is in none of these lines: ${listed(values)}. Say so.`]
+}
 const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+/** So begins the note that says since when a number is known. */
+export const KNOWN_SINCE = 'The first row of "'
 function about({ begins, changed }: Worked, titles: Titles): string[] {
   const known = new Set<string>()
   return [
-    ...begins.map(({ number, first }) => `The first row of "${titles.number(number)}" is of ${first}. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number. Say so.`),
+    ...begins.map(({ number, first }) => `${KNOWN_SINCE}${titles.number(number)}" is of ${first}. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number. Say so.`),
     ...changed.map(({ from, into, with: object }) => `Amounts in ${listed(from)} were changed into ${into} with the rates of "${titles.object(object)}".`),
   ].filter((note) => !known.has(note) && known.add(note))
 }

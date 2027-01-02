@@ -1,5 +1,6 @@
 /** How somebody gets to a thing and uses it: with the mouse, with a thumb, or with nothing but the keyboard. */
 import { expect, type Locator, type Page } from '@playwright/test'
+import { tabRound } from './keys.ts'
 
 export interface Hand {
   press(target: Locator): Promise<void>
@@ -23,7 +24,7 @@ export function keyboardOf(page: Page): Hand {
     await expect(target).toBeEnabled()
     for (let presses = 0; presses < 250; presses++) {
       if (await has(target)) return
-      await page.keyboard.press('Tab')
+      await tabRound(page)
     }
     throw new Error(`The keyboard does not get to ${target}. It stands at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 300))}`)
   }
@@ -41,8 +42,15 @@ export function keyboardOf(page: Page): Hand {
     choose: async (radio) => {
       // Tab stops at the one of the group that is chosen; the arrows go on from there
       const name = await radio.getAttribute('name')
-      await reach(radio.page().locator(`input[type="radio"][name="${name}"]:checked`))
-      for (let presses = 0; presses < 10 && !(await radio.isChecked()); presses++) await page.keyboard.press('ArrowDown')
+      const chosen = radio.page().locator(`input[type="radio"][name="${name}"]:checked`)
+      await reach(chosen)
+      for (let presses = 0; presses < 10 && !(await radio.isChecked()); presses++) {
+        // Safari's engine does not go on from the last one to the first, and answers the press before the page shows the next choice
+        const isAbove = await chosen.evaluate((one, other) => !!(one.compareDocumentPosition(other!) & Node.DOCUMENT_POSITION_PRECEDING), await radio.elementHandle())
+        const before = await chosen.getAttribute('value')
+        await page.keyboard.press(isAbove ? 'ArrowUp' : 'ArrowDown')
+        await expect(chosen).not.toHaveValue(before!)
+      }
       await expect(radio).toBeChecked()
     },
   }

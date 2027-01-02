@@ -48,8 +48,9 @@ export function modelOfTurn(
       costUsd += more
       const all = costUsd
       await inOrg('reading_cost', async (tx) => {
-        await keepReadingCost(tx, turn.messageId, all)
+        // in the order in which the chats of a person go who deletes them all: what a chat names, then its messages
         await spent?.(tx, more)
+        await keepReadingCost(tx, turn.messageId, all)
       })
     },
   })

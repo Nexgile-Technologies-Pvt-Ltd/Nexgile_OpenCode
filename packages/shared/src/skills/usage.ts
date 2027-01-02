@@ -9,7 +9,7 @@
  * slug, with the uses of the last 90 days only.
  */
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '../utils/guarded-fs.ts';
 import { dirname, join } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import type { SkillUseCount } from './skill-list.ts';

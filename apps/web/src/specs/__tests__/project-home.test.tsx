@@ -7,14 +7,13 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_LIMITS, PROJECT_HOME_PROMPTS, type AgentChatMessageContext } from '@nexgile/platform-client'
 import {
-  askFromHome,
-  fillFromHome,
   knownPrompts,
   promptHref,
   PROMPT_WORDS,
-  sendsAtOnce,
-  type HomeAgent,
 } from '../home/home-model'
+import { askFromHome, sendsAtOnce, type HomeAgent } from '../home/ask-from-home'
+import { lastFilled } from '../agent/chat/last-filled'
+import { NOT_READY_PROBLEMS } from '../agent/model'
 import { HomeAsk } from '../home/ProjectHomeBlocks'
 import { forgetRecentHref, readRecent, RECENT_KEPT, RECENT_LABEL_MAX, recentKey, recordRecent, type RecentEntry } from '../home/recent'
 import { en, render, textOf } from './fixtures'
@@ -136,28 +135,39 @@ describe('prompt chips', () => {
   })
 })
 
-/** A chat store and drawer that record what the home did with them. */
-function fakeAgent(state: Partial<{ busy: boolean; references: unknown[]; skill: unknown; sendAnswers: boolean }> = {}) {
+type Held = ReturnType<HomeAgent['chat']['snapshot']>
+const PROBLEM = (key: string): Held['problem'] => ({ key })
+
+/** A chat store and drawer that record what the home did with them. `hasBox`: the agent has an AI connection. */
+function fakeAgent({ sendAnswers = true, hasBox = true, problem = null, typesOn = '', ...over }: Partial<{ busy: boolean; references: unknown[]; skill: unknown; draft: string; sendAnswers: boolean; hasBox: boolean; problem: Held['problem']; typesOn: string }> = {}) {
   const calls: string[] = []
   const sent: Array<{ context?: AgentChatMessageContext | null }> = []
+  const held = { busy: false, references: [], skill: null, draft: '', problem: null, ...over } as unknown as Held & { draft: string }
   const agent: HomeAgent = {
     chat: {
-      snapshot: () => ({ busy: state.busy ?? false, references: (state.references ?? []) as never, skill: (state.skill ?? null) as never }),
+      snapshot: () => held,
       open: async (chatId) => void calls.push(`open:${chatId}`),
-      setDraft: (text) => void calls.push(`draft:${text}`),
+      setDraft: (text) => {
+        held.draft = text
+        calls.push(`draft:${text}`)
+      },
       send: async (opts) => {
         calls.push('send')
         sent.push(opts ?? {})
-        return state.sendAnswers ?? true
+        held.draft = sendAnswers ? typesOn : held.draft + typesOn
+        held.problem = problem
+        return sendAnswers
       },
     },
+    box: 'o-1:p-1:',
+    mayBeAsked: async () => hasBox,
     openDrawer: () => void calls.push('drawer'),
     context: () => ({ kind: 'page', page: 'specs' }),
   }
-  return { agent, calls, sent }
+  return { agent, calls, sent, held }
 }
 
-describe('the question box and the chips with the project\'s chat', () => {
+describe('the question box with the project\'s chat', () => {
   test('Enter: a new chat, the question in it, the drawer open, then sent with the drawer\'s context', async () => {
     const { agent, calls, sent } = fakeAgent()
     expect(await askFromHome(agent, 'What does this project need next?')).toBe('sent')
@@ -188,15 +198,57 @@ describe('the question box and the chips with the project\'s chat', () => {
   })
 
   test('a refused send leaves the question in the drawer\'s box (the drawer says why)', async () => {
-    const { agent, calls } = fakeAgent({ sendAnswers: false })
+    const { agent, calls, held } = fakeAgent({ sendAnswers: false, problem: PROBLEM('specs.agent.errors.generic') })
     expect(await askFromHome(agent, 'Hello')).toBe('filled')
     expect(calls).toEqual(['open:null', 'draft:Hello', 'drawer', 'send'])
+    expect(held.draft).toBe('Hello')
   })
 
-  test('a chip: a new chat with its prompt in the box, the drawer open, nothing sent', async () => {
-    const { agent, calls } = fakeAgent()
-    await fillFromHome(agent, en(PROMPT_WORDS.first_spec.prompt!))
-    expect(calls).toEqual(['open:null', `draft:${en(PROMPT_WORDS.first_spec.prompt!)}`, 'drawer'])
+  test('no AI connection: the drawer shows the card that sets it up and no box, so the question stays in the home\'s box, and what stands in the drawer\'s stays there', async () => {
+    const { agent, calls, held } = fakeAgent({ hasBox: false, draft: 'Is the limit per day' })
+    expect(await askFromHome(agent, 'Hello')).toBe('kept')
+    expect(calls).toEqual(['open:null', 'drawer'])
+    expect(held.draft).toBe('Is the limit per day')
+  })
+
+  test('the connection goes away while the question is sent: it stays in the home\'s box, once, and words typed on in the drawer stay there', async () => {
+    for (const key of NOT_READY_PROBLEMS) {
+      const { agent, held } = fakeAgent({ sendAnswers: false, problem: PROBLEM(key), typesOn: ' and bye' })
+      expect(await askFromHome(agent, 'Hello')).toBe('kept')
+      expect(held.draft).toBe(' and bye')
+    }
+  })
+
+  test('a question with signs for the direction in it, as they come with copied words, goes at once as well, and stays once when it is refused', async () => {
+    const asked = 'What does \u2068سلة\u2069 need?'
+    expect(await askFromHome(fakeAgent().agent, asked)).toBe('sent')
+    const { agent, held } = fakeAgent({ sendAnswers: false, problem: PROBLEM('specs.agent.errors.agentNotReady') })
+    expect(await askFromHome(agent, asked)).toBe('kept')
+    expect(held.draft).toBe('')
+  })
+
+  test('words that somebody began in the drawer stay below the question, and nothing goes before they have seen it', async () => {
+    const { agent, calls } = fakeAgent({ draft: 'Is the limit per day' })
+    expect(await askFromHome(agent, 'Hello')).toBe('filled')
+    expect(calls).toEqual(['open:null', 'draft:Hello\n\nIs the limit per day', 'drawer'])
+    // a question that is the beginning of those words is a question too
+    const short = fakeAgent({ draft: 'Is the limit per day' })
+    expect(await askFromHome(short.agent, 'Is')).toBe('filled')
+    expect(short.held.draft).toBe('Is\n\nIs the limit per day')
+  })
+
+  test('what a button put into the drawer\'s box gives way, unless somebody wrote something to it', async () => {
+    lastFilled.set('o-1:p-1:', { request: 'Show me around', skillId: null })
+    try {
+      const { agent, held } = fakeAgent({ draft: 'Show me around' })
+      expect(await askFromHome(agent, 'Hello')).toBe('sent')
+      expect(held.draft).toBe('')
+      const own = fakeAgent({ draft: 'Show me around, but only the payments' })
+      expect(await askFromHome(own.agent, 'Hello')).toBe('filled')
+      expect(own.held.draft).toBe('Hello\n\nShow me around, but only the payments')
+    } finally {
+      lastFilled.delete('o-1:p-1:')
+    }
   })
 })
 

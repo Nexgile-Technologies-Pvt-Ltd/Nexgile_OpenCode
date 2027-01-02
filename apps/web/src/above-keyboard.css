@@ -1,0 +1,25 @@
+/* An iPhone lays its keyboard over the lower half of the window (`@nexgile/ui/above-keyboard`, `pasting.ts`). The pages stand above it by themselves (`viewport.ts`). What stands
+   at a place of the window has to be told: the dialogs, the drawers that fill a phone, and the menus that come from below. It loads behind the first page (`seldom-styles.ts`). */
+html[data-above-keyboard] {
+  & dialog:modal,
+  & .drawing-body[data-drawing-full] {
+    inset-block: var(--seen-top) var(--seen-below);
+  }
+
+  /* it kept its place in the whole window until now (`settings/components/dialog-place.ts`) */
+  & dialog.m-auto:not(.mb-0):modal { margin-block: auto !important; }
+
+  & .project-menu-drawer,
+  & .drawing-body[data-drawing-full] { height: var(--seen); }
+
+  /* the dialogs of a workspace stand with their middle in the middle of the window */
+  & [data-slot="dialog-content"] { top: calc(var(--seen-top) + var(--seen) / 2); }
+
+  & :is(.page-bar-menu, .model-word-menu, .direct-picker) { max-height: calc(var(--seen) - 2rem); }
+  & .direct-picker { bottom: calc(var(--seen-below) + .5rem); }
+  & [data-radix-popper-content-wrapper]:has(> :is(.page-bar-menu, .model-word-menu)) { bottom: var(--seen-below) !important; }
+
+  @media (width < 48rem) {
+    & :is([data-agent-drawer], .first-steps) { inset-block: var(--seen-top) var(--seen-below); }
+  }
+}

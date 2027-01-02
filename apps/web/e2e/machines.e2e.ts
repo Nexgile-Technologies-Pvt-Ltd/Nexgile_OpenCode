@@ -360,6 +360,34 @@ test.describe('with the answers put in', () => {
     ])
   })
 
+  test('whoever removes a machine on which somebody works can give the people there time first, and hears later until when they have it', async ({ page, org }) => {
+    const endsAt = new Date(Date.now() + 30 * 60_000).toISOString()
+    const answers: Answers = { items: [machineOf({ lastSeenAt: ago(0), workspaces: 3, running: 2 })] }
+    const asked = await answerWith(page, org, answers, async (route) => {
+      answers.items = [{ ...answers.items[0]!, state: 'paused', pausedAt: ago(0), emptiesAt: endsAt }]
+      await route.fulfill({ json: { machine: answers.items[0], stopped: 0 } })
+    })
+    await page.goto(machinesPage(org, `?machine=${id(1)}`))
+    const dialog = page.getByRole('dialog')
+    await page.locator('[data-machine-remove]').click()
+    await expect(dialog.locator('[data-machine-remove-first]')).toContainText(m('remove.first'))
+    await expectNoSeriousViolations(page)
+    await picture(page, 'machines-remove-first')
+    await dialog.getByRole('button', { name: m('remove.emptyFirst') }).click()
+    await expect(dialog).toHaveCount(1)
+    await expect(dialog).toContainText(m('empty.later_other', { count: 2 }))
+    await dialog.getByLabel(m('empty.when')).selectOption({ label: m('empty.minutes_other', { count: 30 }) })
+    await dialog.getByRole('button', { name: m('empty.button') }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(asked).toEqual([`POST /${id(1)}/empty {"inMinutes":30}`])
+    await expect(row(page, 'build-01').locator('[data-machine-state]')).toContainText(m('state.empties').split('{{')[0]!)
+    await page.locator('[data-machine-remove]').click()
+    await expect(dialog.locator('[data-machine-remove-until]')).toBeVisible()
+    await expect(dialog.locator('[data-machine-remove-first]')).toHaveCount(0)
+    await dialog.getByRole('button', { name: en('cloud.common.cancel') }).click()
+    await expect(dialog).toHaveCount(0)
+  })
+
   test('a list that cannot be read is tried again', async ({ page, org, consoleGuard }) => {
     consoleGuard.allow(/status of 500/)
     await page.route(`**/api/v1/orgs/${org.id}/machines`, route => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'broken', requestId: 'req-7' } } }))

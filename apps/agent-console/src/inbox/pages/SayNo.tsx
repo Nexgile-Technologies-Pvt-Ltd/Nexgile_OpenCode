@@ -1,11 +1,11 @@
 /** A no to an approval: with a reason, and with the values that the person would have wanted. */
-import { decimalIn, meaningOf, nameOf } from '@nexgile/agent-spec/values'
+import { nameOf } from '@nexgile/agent-spec/values'
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
+import { shownIn, wantedIn, type WrongWanted } from '../wanted.ts'
 import type { Approval } from '../words.ts'
 
 /** A field for some sentences, which has to be filled in. */
@@ -57,22 +57,16 @@ export interface SayNoProps {
 }
 export function SayNo({ view, isOff, onSend }: SayNoProps) {
   const { t, language } = useTexts()
+  const id = useId()
   const reason = useNeeded('reason')
-  const [bad, setBad] = useState<{ name: string; isUnclear: boolean } | null>(null)
-  const written = useRef<Record<string, unknown>>({})
+  const [bad, setBad] = useState<WrongWanted | null>(null)
+  const written = useRef<Record<string, string | boolean>>({})
   const fields = Object.entries(view.input).filter(([, value]) => isScalar(value))
-  const isDecimal = (name: string): boolean => typeof view.input[name] === 'string' && meaningOf([name], view.inputFields)?.format === 'decimal'
-  /** An amount stands in its field as the page above has it. */
-  const shownOf = (name: string): unknown => (isDecimal(name) ? decimalIn(language, view.input[name] as string) : view.input[name])
   const send = (event: FormEvent<HTMLFormElement>): void => {
     const text = reason.read(event)
-    const changed = Object.entries(written.current).filter(([name, value]) => value !== shownOf(name)).map(([name, value]) => [name, isDecimal(name) ? decimalOf(String(value).trim()) : value] as const)
-    const wrong = changed.flatMap(([name, value]) => {
-      const isUnclearHere = isDecimal(name) && isUnclear(String(value))
-      return isUnclearHere || (typeof value === 'number' && !Number.isFinite(value)) || (isDecimal(name) && !/^-?\d+(?:\.\d+)?$/.test(String(value))) ? [{ name, isUnclear: isUnclearHere }] : []
-    })[0] ?? null
-    setBad(wrong)
-    if (text !== null && wrong === null) onSend(text, changed.length === 0 ? null : { ...view.input, ...Object.fromEntries(changed) })
+    const read = wantedIn(view, written.current, language)
+    setBad('wrong' in read ? read.wrong : null)
+    if (text !== null && 'wanted' in read) onSend(text, read.wanted)
   }
   return (
     <form onSubmit={send} className="space-y-3">
@@ -85,11 +79,11 @@ export function SayNo({ view, isOff, onSend }: SayNoProps) {
             {fields.map(([name]) => (
               <label key={name} className="min-w-0 text-label">
                 <span className="mb-1 block break-words text-secondary">{visible(nameOf([name], view.inputFields))}</span>
-                <Wanted value={shownOf(name) as string | number | boolean} isBad={bad?.name === name} onChange={(next) => (written.current[name] = next)} />
+                <Wanted value={shownIn(view, name, language)} isNumber={typeof view.input[name] === 'number'} problemId={bad?.name === name ? `${id}-problem` : undefined} onChange={(next) => (written.current[name] = next)} />
               </label>
             ))}
           </div>
-          {bad && <p className="mt-1 text-label font-medium text-destructive">{bad.isUnclear ? `${visible(nameOf([bad.name], view.inputFields))}: ${t('inbox.field.unclear')}` : t('inbox.no.wanted.number', { field: visible(nameOf([bad.name], view.inputFields)) })}</p>}
+          {bad && <p id={`${id}-problem`} className="mt-1 text-label font-medium text-destructive">{bad.isUnclear ? `${visible(nameOf([bad.name], view.inputFields))}: ${t('unsure.number')}` : t('inbox.no.wanted.number', { field: visible(nameOf([bad.name], view.inputFields)) })}</p>}
         </details>
       )}
       <Button type="submit" disabled={isOff}>
@@ -100,8 +94,9 @@ export function SayNo({ view, isOff, onSend }: SayNoProps) {
 }
 
 /** A value of the same kind as the one that is there. */
-function Wanted({ value, isBad, onChange }: { value: string | number | boolean; isBad: boolean; onChange(value: string | number | boolean): void }) {
+function Wanted({ value, isNumber, problemId, onChange }: { value: string | boolean; isNumber: boolean; /** Where it stands why it is wrong. */ problemId: string | undefined; onChange(value: string | boolean): void }) {
   const { t } = useTexts()
+  const wrong = { 'aria-invalid': problemId !== undefined, 'aria-describedby': problemId }
   if (typeof value === 'boolean')
     return (
       <select defaultValue={String(value)} onChange={(event) => onChange(event.target.value === 'true')} className={FIELD}>
@@ -109,6 +104,6 @@ function Wanted({ value, isBad, onChange }: { value: string | number | boolean; 
         <option value="false">{t('runs.no')}</option>
       </select>
     )
-  if (typeof value === 'number') return <input inputMode="decimal" defaultValue={String(value)} aria-invalid={isBad} onChange={(event) => onChange(event.target.value.trim() === '' ? Number.NaN : Number(event.target.value))} className={FIELD} />
-  return /\n/.test(value) || value.length > 80 ? <textarea rows={3} defaultValue={value} onChange={(event) => onChange(event.target.value)} className={`${FIELD} py-1`} /> : <input defaultValue={value} aria-invalid={isBad} onChange={(event) => onChange(event.target.value)} className={FIELD} />
+  if (isNumber) return <input inputMode="decimal" defaultValue={value} {...wrong} onChange={(event) => onChange(event.target.value)} className={FIELD} />
+  return /\n/.test(value) || value.length > 80 ? <textarea rows={3} defaultValue={value} onChange={(event) => onChange(event.target.value)} className={`${FIELD} py-1`} /> : <input defaultValue={value} {...wrong} onChange={(event) => onChange(event.target.value)} className={FIELD} />
 }

@@ -26,7 +26,7 @@ An Owner or Admin makes a rule for one repository, right after a sign-in:
 | --- | --- |
 | Files | Which files may be changed, written as in a `.gitignore`: `docs/**`, `*.md`. Every changed file has to be one of them, also under the name that it had before it was moved. |
 | Lines | At most so many lines, those that came and those that went together: up to 500. |
-| Accounts | Whose pull requests, by the names of the code host. Empty means every person who may write to the repository. A program, such as a bot for new versions, fits only by its whole name. |
+| Accounts | Whose pull requests, by the names of the code host. Empty means every person who may write to the repository. A program, such as a bot for new versions, fits only by its whole name. Only accounts that are named, and whoever opened the pull request, may have pushed to it ([Who pushed](#who-pushed)). |
 | Checks | Checks that must have passed, by their whole names. Whatever stands here: no check may have failed or still run, and at least one other than our own must have passed. |
 | In a day | At most so many approvals in a day, by UTC: up to 100. |
 
@@ -46,11 +46,30 @@ When two rules fit, one approval is given, by the rule that was made first. An o
 - **What our own account wrote, or an agent with it.** Then the approval would come from whoever made the change. The page says so at the rule.
 - **What has a finding that must or should be fixed.** Also when somebody closed the finding as no problem: then a person has looked, and a person approves. Also what the review
   could not read to the end.
-- **Files that steer something:** names that begin with a dot, `CODEOWNERS`, `REVIEW.md`, `AGENTS.md` and its like, and the files of pipelines, wherever they are.
+- **Files that steer something:** names that begin with a dot, `CODEOWNERS`, `REVIEW.md`, `AGENTS.md` and its like, the files of pipelines and of their steps (`action.yml`, `build.gitlab-ci.yml`), and
+  `renovate.json`, wherever they are.
 - **What is no small text:** symbolic links, submodules, a changed right to run a file, files that are not text, more than 50 files, or a change that the code host does not show in full.
 - **Drafts, pull requests from forks,** and those of an account that may not write to the repository any more. Azure DevOps and Bitbucket do not tell who may write.
 - **A pull request for which somebody asks for changes,** or whose approval by a rule a person took back.
 - **A pull request without any check.** Nothing says then that it works.
+
+## Who pushed
+
+Everybody who may write to a repository can put a commit on the branch of somebody else's pull request. So a rule that names accounts does not stop at who opened it: it asks
+the code host who pushed each commit that is in the pull request now. The name in a commit does not count, since anybody can write any name there.
+
+- One push by somebody whom the rule does not name, and who did not open the pull request, and the rule says no. That holds as long as the commit is in the pull request, whoever pushes after it.
+  It fits again when the commits are replaced by a forced push of a named account.
+- Pressing the code host's button that brings a branch up to date is a push too, by whoever pressed it.
+- When the code host does not say who pushed, the rule waits, and a person approves. Rules without accounts are for everybody who may write, and ask nothing.
+
+| | Where Nexgile reads it | What it does not tell |
+| --- | --- | --- |
+| GitHub | the activity of the branch | |
+| GitLab | the pushes among the events of the project, the newest 1,000 | a push that changed many branches at once |
+| Azure DevOps | the pushes to the branch | |
+| Bitbucket Cloud | the activity of the pull request | pushes before the pull request was opened: they count for whoever opened it |
+| Bitbucket Data Center | the activities of the pull request | the same |
 
 ## After the approval
 
@@ -105,6 +124,7 @@ Everything is in `apps/platform-api/src/review/approvals`.
 | Part | File |
 | --- | --- |
 | Whether a pull request fits a rule, without asking anybody | `rules.ts` (`judge`) |
+| Who brought the commits of a pull request to its branch | `rules.ts` (`pushersOf`), `ReviewApprovals.pushes` of each host |
 | Who owns a file | `owners.ts` |
 | What is read of the pull request, at one commit | `facts.ts` |
 | A look at a pull request, giving, taking back, and the look at everything that waits | `job.ts` (`handleApproval`, `approvalSweep`) |

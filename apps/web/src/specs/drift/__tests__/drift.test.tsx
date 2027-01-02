@@ -65,8 +65,9 @@ describe('when nobody answers (DFT-5)', () => {
 
   test('a number that no step takes is wrong, and the first and the last one are not', () => {
     const second = (days: string) => daysOf({ ...form, second: { on: true, days } }, SETTINGS)
-    for (const days of ['', ' ', '0', '31', '-1', '2.5', '1e1', '0003', 'three', '٣']) expect([days, second(days)]).toEqual([days, { change: {}, faults: ['second'] }])
-    for (const days of ['1', '30', '030']) expect([days, second(days)]).toEqual([days, { change: { secondAfterDays: Number(days) }, faults: [] }])
+    for (const days of ['', ' ', '0', '31', '-1', '2.5', '2,5', '1,500', '5-', '1e', '1e1', 'three']) expect([days, second(days)]).toEqual([days, { change: {}, faults: ['second'] }])
+    for (const days of ['1', '30', '030', '0005']) expect([days, second(days)]).toEqual([days, { change: { secondAfterDays: Number(days) }, faults: [] }])
+    expect(second('٥').change).toEqual({ secondAfterDays: 5 })
     const admins = (days: string) => daysOf({ ...form, admins: { on: true, days } }, SETTINGS)
     expect([admins('60').change, admins('61').faults]).toEqual([{ adminsAfterDays: 60 }, ['admins']])
   })

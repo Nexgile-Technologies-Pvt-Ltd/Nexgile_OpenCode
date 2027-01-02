@@ -6,21 +6,24 @@
  * employees (`../conversations`), in the name of one person for all visitors of the agent, so rules, limits, stops, the budget and the record are
  * the same. What is added stands around it: how much one visitor, one network and all together may write in a day.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type Agent, type AgentPackage, durationMs } from '@nexgile/agent-spec/schema'
 import { isForVisitors, languageFor, languagesOfPublic, type PublicLanguage, type VisitorsAgent } from '@nexgile/agent-spec/public-agents'
 import { withoutSigns } from '../agent-step/index.ts'
 import type { Conversations, LiveTalks, TalkFrame } from '../conversations/index.ts'
 import type { AnswerState, MessageView, TalkRefusal, TalkRequest } from '../conversations/types.ts'
 import type { Clock } from '../contracts/index.ts'
+import { isForTests } from '../for-tests/index.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { VISITORS_ROLE } from '../people/testers.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import {
-  addPublicTalk, addPublicVisitor, type AreaTx, countPublic, countPublicFor, countPublicName, deletePublicVisitor, findPublicVisitor, getPublicAgent, isPublicTalkOf, listChatAgents, listOpenStops, listPublicTalks, notePublicQuestion,
+  addPublicTalk, addPublicVisitor, type AreaTx, countPublic, countPublicFor, countPublicName, deletePublicVisitor, findPublicVisitor, getArea, getPublicAgent, isPublicTalkOf, listChatAgents, listOpenStops, listPublicTalks, notePublicQuestion,
   type PublicAgentRow, type PublicCount, type PublicDoor, readPublicCount, readPublicUsd, seePublicVisitor, type Store, type VisitorRow,
 } from '../store/index.ts'
 import type { Starts } from '../triggers/index.ts'
-import { dayWindow, isStopOf } from './desk.ts'
+import { isStopOf, talkWith } from '../stops/for-new.ts'
+import { dayWindow } from './desk.ts'
 import { CROWD, DAY, MOST_CONTACT, MOST_HANDED_OVER, MOST_IN_A_MINUTE, MOST_LETTERS, MOST_SITES_NOTED, RIDDLES } from './limits.ts'
 import { digestOfNetwork, networkOf, plainDigest } from './network.ts'
 import type { ProofAsked, SentAgain, Typed, VisitorProofs } from './proofs.ts'
@@ -81,6 +84,8 @@ export interface PublicFace {
   /** So many days what is said is kept after the last message. */
   keepDays: number
   mostLetters: number
+  /** The area is there for tests, and a visitor reads that before their first word. */
+  isForTests?: true
 }
 
 /** What the line of script on a website says before anybody has opened the window. */
@@ -143,6 +148,7 @@ interface Opened {
   agent: VisitorsAgent
   state: FaceState
   day: string
+  isForTests: boolean
 }
 
 /** Takes back what a message has written: a limit was reached in between. */
@@ -188,6 +194,7 @@ export class PublicVisits {
       face: {
         state, name: words.name, greeting: words.greeting, data: words.data, questions: words.questions ?? [], closed: words.closed ?? null, otherWay: words.other_way ?? null, language, languages: languagesOfPublic(open),
         look: { color: open.look?.color ?? null, sign: open.look?.sign ?? null }, privacy: open.privacy ?? null, canHandOver: open.hand_over !== undefined, takesTalk: open.hand_over?.talk !== undefined, keepDays: Math.min(row.keepDays, daysOf(agent)), mostLetters: MOST_LETTERS,
+        ...(opened.isForTests && { isForTests: true as const }),
       },
     }
   }
@@ -209,7 +216,7 @@ export class PublicVisits {
     await this.deps.store.inArea(areaId, async (tx) => {
       const row = await getPublicAgent(tx, { name })
       if (row?.state !== 'open' || isSiteOf(row.sites, site)) return
-      await countPublicName(tx, { publicId: row.id, day: (await dayWindow(tx, this.deps.clock.now())).day, what: 'site' }, site.slice(0, 200), MOST_SITES_NOTED)
+      await countPublicName(tx, { publicId: row.id, day: (await dayWindow(tx, this.deps.clock.now())).day, what: 'site' }, startOf(site, 200), MOST_SITES_NOTED)
     }, 'public.site')
   }
 
@@ -352,7 +359,7 @@ export class PublicVisits {
   async prove(visit: Visit, proofId: string, typed: string): Promise<Typed> {
     const come = await this.comes(visit)
     if (!come?.visitor) return { kind: 'unknown' }
-    return this.deps.proofs.type(visit.areaId, { visitorId: come.visitor.id, publicId: come.opened.row.id, proofId, typed: typed.slice(0, 200), network: come.network })
+    return this.deps.proofs.type(visit.areaId, { visitorId: come.visitor.id, publicId: come.opened.row.id, proofId, typed: startOf(typed, 200), network: come.network })
   }
 
   async codeAgain(visit: Visit, proofId: string): Promise<SentAgain> {
@@ -446,16 +453,16 @@ export class PublicVisits {
       const [active] = await listChatAgents(tx, { package: row.package, agent: row.agent })
       if (active?.releaseState !== 'installed') return null
       const { day } = await dayWindow(tx, this.deps.clock.now())
-      const isStopped = (await listOpenStops(tx)).some((stop) => isStopOf(stop, active))
+      const isStopped = (await listOpenStops(tx)).some((stop) => isStopOf(stop, talkWith(active)))
       const isUsedUp = Number(await readPublicUsd(tx, row.personId, day)) >= Number(row.dayUsd)
-      return { row, digest: active.releaseDigest, day, state: isStopped ? ('stopped' as const) : isUsedUp ? ('used_up' as const) : ('open' as const) }
+      return { row, isForTests: isForTests((await getArea(tx))!), digest: active.releaseDigest, day, state: isStopped ? ('stopped' as const) : isUsedUp ? ('used_up' as const) : ('open' as const) }
     }, 'public.opened')
     if (!found) return null
-    const { row, digest, day, state } = found
+    const { row, digest, day, state, isForTests: isTest } = found
     const pkg = await this.deps.releases.load(areaId, digest)
     const agent: Agent | undefined = pkg && Object.hasOwn(pkg.agents, row.agent) ? pkg.agents[row.agent] : undefined
     this.deps.holds?.(areaId, row)
-    return pkg && agent && isForVisitors(agent) ? { row, pkg, agent, day, state } : null
+    return pkg && agent && isForVisitors(agent) ? { row, pkg, agent, day, state, isForTests: isTest } : null
   }
 
   private async comes(visit: Visit): Promise<Come | null> {

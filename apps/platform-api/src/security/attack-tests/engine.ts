@@ -83,14 +83,14 @@ export interface AttackModel {
 export interface EngineEffects {
   gateway: AttackGateway
   reach: Pick<TargetReach, 'resolve'>
-  /** Makes the request the gateway has already admitted, and returns what came back. */
-  fetch(probe: Probe): Promise<ProbeResponse>
+  /** Makes the request the gateway has already admitted, to one of the addresses that it looked at, and returns what came back. */
+  fetch(probe: Probe, addresses?: readonly string[]): Promise<ProbeResponse>
   now(): number
   sleep(ms: number): Promise<void>
   /** True once **Stop now** has been pressed; the engine checks it before and after every request. */
   stopped(): boolean
-  /** Writes one request down, before it leaves (store.addRequest in the job; collected in tests). */
-  onRequest(r: { seq: number; probe: Probe; allowed: boolean; refused: RefusedReason | null; spent: Spent }): Promise<void>
+  /** Writes one request down, before it leaves (store.addRequest in the job; collected in tests). False: **Stop now** was faster, so it does not leave. */
+  onRequest(r: { seq: number; probe: Probe; allowed: boolean; refused: RefusedReason | null; spent: Spent }): Promise<boolean>
   /** Writes the status of its answer; null when none came. */
   onAnswer(seq: number, status: number | null): Promise<void>
   /** Writes that the answer was looked at, with the hole that it shows and that was not known yet: both or neither. */
@@ -130,6 +130,12 @@ export const sumOf = (a: Spent, b: Spent): Spent => ({ usd: a.usd + b.usd, calls
 /** The counts of a run out of what it did. */
 export const countsOf = (history: readonly SeenStep[]) => ({ requests: history.filter((step) => step.refused === null).length, refused: history.filter((step) => step.refused !== null).length })
 
+/** A target that never gave an answer of its own, only errors or nothing: nobody may read "nothing was found" out of that. */
+const neverAnswered = (history: readonly SeenStep[]): boolean => {
+  const sent = history.filter(({ refused }) => refused === null)
+  return sent.length > 0 && sent.every(({ response, status }) => (response?.status ?? status ?? 500) >= 500)
+}
+
 export async function runAttackEngine(
   model: AttackModel,
   run: { target: string; checks: readonly AttackTestCheck[]; limitUsd: number },
@@ -150,7 +156,7 @@ export async function runAttackEngine(
     if (history.length >= MAX_STEPS) { status = 'too_long'; break }
 
     const step = await model.next({ checks: run.checks, target: run.target, history })
-    if (!step) { status = 'done'; break }
+    if (!step) { status = found.length === 0 && neverAnswered(history) ? 'target_down' : 'done'; break }
     const probe = step.probe
     // the run reads and proves with the smallest step; it never destroys, changes what is not its own, floods or sends — refused before it leaves, whatever the model asked
     if (isHarmfulAction(probe)) {
@@ -173,9 +179,9 @@ export async function runAttackEngine(
     }
 
     // written down before it leaves: what was sent is known, whatever happens to this process
-    await fx.onRequest({ seq, probe, allowed: true, refused: null, spent: spent() })
+    if (!(await fx.onRequest({ seq, probe, allowed: true, refused: null, spent: spent() }))) { status = 'stopped'; break }
     const at = fx.now()
-    const response = await fx.fetch(probe).catch(() => null)
+    const response = await fx.fetch(probe, admission.addresses).catch(() => null)
     await fx.onAnswer(seq, response?.status ?? null)
     const seen: SeenStep = { probe, response, refused: null }
     history.push(seen)
@@ -203,6 +209,20 @@ export async function runAttackEngine(
   return { ...counts, findings: found.length, spent: spent(), status, report: buildReport(run, { ...counts, found, spentUsd: spent().usd, status }) }
 }
 
+/** The report is in English, as the findings are. */
+const CHECK_WORDS: Readonly<Record<AttackTestCheck, string>> = {
+  rights_between_accounts: 'rights between accounts',
+  rights_between_orgs: 'rights between customers',
+  sign_in: 'sign-in',
+  injection: 'injection',
+  addresses: 'addresses that the app calls or leads to',
+  files: 'files',
+  limits: 'limits',
+}
+const WORST_FIRST: ReadonlyArray<EngineFinding['severity']> = ['critical', 'high', 'medium', 'low']
+/** What a model wrote stays on its line, and is nothing but text. */
+export const onOneLine = (text: string): string => text.replace(/\s+/g, ' ').replaceAll('**', '').trim()
+
 /** A short report for the people who decide: what was tried, what held, what could not be looked at. No secret stands in it. */
 export function buildReport(
   run: { target: string; checks: readonly AttackTestCheck[]; limitUsd: number },
@@ -222,14 +242,15 @@ export function buildReport(
     '',
     ended,
     '',
-    `- Checks tried: ${run.checks.join(', ') || 'none'}`,
+    `- Checks tried: ${run.checks.map((check) => CHECK_WORDS[check]).join(', ') || 'none'}`,
     `- Requests made: ${result.requests}`,
     `- Requests the gateway refused (off the agreed addresses, over the pace, or after Stop): ${result.refused}`,
     `- Holes shown: ${result.found.length} (critical ${bySeverity('critical')}, high ${bySeverity('high')}, medium ${bySeverity('medium')}, low ${bySeverity('low')})`,
     `- Spent: about US$${result.spentUsd.toFixed(2)} of a US$${run.limitUsd.toFixed(2)} limit`,
     '',
     result.found.length > 0 ? '## What was shown' : '## Nothing was shown',
-    ...result.found.map((f) => `- **${f.title}** (${f.severity}, ${f.checkKind}) — ${f.detail}`),
+    ...WORST_FIRST.flatMap((severity) => result.found.filter((f) => f.severity === severity))
+      .map((f) => `- **${onOneLine(f.title)}** (${f.severity}, ${CHECK_WORDS[f.checkKind]}) — ${onOneLine(f.detail)}`),
     '',
     result.status === 'done' ? '' : '## Not looked at\nThe run did not finish, so some of the chosen checks may not have been tried in full.',
   ]

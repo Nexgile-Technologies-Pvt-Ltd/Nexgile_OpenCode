@@ -2,21 +2,25 @@
  * What a query says about each row: its conditions, and the values that are worked out in each of them. It makes trees of the same language as the conditions
  * of a package, so that one program writes both for every database. A column stands in them as `t0.region`.
  */
+import { startOf } from '../cut/index.ts'
 import type { CompareOp, Expr, Spot } from '../expr/tree.ts'
+import { allOf, looksLikeRate, taxOfField, type TaxOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { sameWord } from '../schema/questions.ts'
+import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
 import { dayIn, unitIn } from './days.ts'
-import type { AskedExpr, CompareSign } from './parse.ts'
+import { AS_THEY_STAND, type AskedExpr, type CompareSign } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
-import { PERIOD_HELP, periodOf, unitAround, type Days, type PeriodUnit } from './periods.ts'
-import { listOf, refTo, type Scope, type UsedColumn } from './scope.ts'
+import { whyNoYear, yearOf } from './business-year.ts'
+import { type Days, isOfBusinessYear, PERIOD_HELP, periodOf, type PeriodUnit, unitAround } from './periods.ts'
+import { listOf, refTo, type Scope, type UsedColumn, type UsedTable } from './scope.ts'
 
 /** `holder`: the column with the currency of each row, when the amounts have several. */
 export interface Money {
   currency: string | null
   holder: string | null
 }
-export type RowType = { is: 'text' } | { is: 'day' } | { is: 'flag' } | { is: 'number'; isWhole: boolean; money: Money | null }
+export type RowType = { is: 'text' } | { is: 'day' } | { is: 'flag' } | { is: 'number'; isWhole: boolean; money: Money | null; tax: TaxOf | null }
 export interface RowValue {
   type: RowType
   expr: Expr
@@ -27,8 +31,20 @@ export interface RowValue {
 }
 /** Functions of a day that give a number, as they are called in the trees. */
 export const DAY_PARTS: Readonly<Record<string, string>> = { year: 'year_of', quarter: 'quarter_of', month: 'month_of', day: 'day_of', dayofmonth: 'day_of', day_of_month: 'day_of', dow: 'weekday_of', isodow: 'weekday_of', weekday: 'weekday_of', dayofweek: 'weekday_of', dayofweekiso: 'weekday_of' }
+/** The last one of each: a comparison with a number that is none of them finds nothing, or everything. */
+const LAST_PART: Readonly<Record<string, number>> = { quarter_of: 4, month_of: 12, day_of: 31, weekday_of: 7 }
+const WEEKDAYS = 'weekday(…) counts from Monday, which is 1, to Sunday, which is 7'
+/** Their first day is a Sunday or a Monday, and it is 0 or 1, as the maker of each database likes. */
+const OTHER_WEEKDAYS = new Set(['dow', 'dayofweek'])
 const SAME_CASE = new Set(['lower', 'upper', 'trim', 'btrim', 'ltrim', 'rtrim', 'lcase', 'ucase', 'initcap'])
+/** TRUE and FALSE, as people write them too. */
+const YES_NO: ReadonlyMap<string, boolean> = new Map([['true', true], ['yes', true], ['1', true], ['false', false], ['no', false], ['0', false]])
 const DIFFERENCES = new Set(['days_between', 'datediff', 'date_diff', 'timestampdiff'])
+/** Between two times. `hours_between` is the minutes of 60 each, so that an hour and a half is 1.5. */
+/** What makes another text out of one. */
+const MAKES_TEXT = new Set(['replace', 'regexp_replace', 'translate', 'lpad', 'rpad', 'left', 'right', 'substring', 'substr', 'mid', 'concat', 'split_part', 'format', 'to_char'])
+const TIMES_BETWEEN = new Set(['minutes_between', 'hours_between'])
+const isMinute = (expr: AskedExpr | undefined): boolean => (expr?.kind === 'text' ? /^(?:mi|minutes?)$/i.test(expr.value) : expr?.kind === 'name' && expr.table === null && /^(?:mi|minutes?)$/i.test(expr.name))
 const TREE_OP: Readonly<Record<CompareSign, CompareOp>> = { '=': '==', '<>': '!=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
 const TURNED: Readonly<Record<CompareSign, CompareSign>> = { '=': '=', '<>': '<>', '<': '>', '<=': '>=', '>': '<', '>=': '<=' }
 
@@ -41,14 +57,31 @@ export const not = (of: Expr): Expr => ({ kind: 'not', of, from: of.from, to: of
 export const compare = (op: CompareOp, left: Expr, right: Expr, { from, to }: Spot): Expr => ({ kind: 'compare', op, left, right, from, to })
 const either = (parts: readonly Expr[]): Expr => parts.reduce((left, right) => ({ kind: 'logic', op: 'or', left, right, from: left.from, to: right.to }))
 
-export const typeOf = (field: ObjectField, used: { as: string }): RowType | null => {
-  if (field.type === 'integer') return { is: 'number', isWhole: true, money: null }
+type ForMoney = Pick<Scope, 'used' | 'joins' | 'askable'>
+/**
+ * Where the currency of each row stands. One of another table, `order.currency`, is known only where that table stands in the query,
+ * joined to this one, and where a row leads to one of it in one way: otherwise it means no column, and nothing is added up.
+ */
+function holderOf(holder: string, used: UsedTable, { used: all, joins, askable }: ForMoney): string {
+  const [name, field] = holder.split('.') as [string, string?]
+  if (field === undefined) return `${used.as}.${holder}`
+  const isOfRow = (one: UsedTable): boolean => {
+    const [mine, theirs] = [joins.get(used), joins.get(one)]
+    return (mine?.other === one && !mine.isManyOther) || (theirs?.other === used && !theirs.isManyOwn)
+  }
+  const there = all.filter(({ table }) => table.id.replaceAll('-', '_') === name && Object.hasOwn(table.fields, field))
+  const ways = askable.links.filter(({ from, to }) => there.some(({ table: { id } }) => (from.table === used.table.id && to.table === id) || (to.table === used.table.id && from.table === id)))
+  return there.length === 1 && ways.length === 1 && isOfRow(there[0]!) ? `${there[0]!.as}.${field}` : `${used.as}.${holder}`
+}
+
+export const typeOf = (field: ObjectField, used: UsedTable, scope: ForMoney): RowType | null => {
+  if (field.type === 'integer') return { is: 'number', isWhole: true, money: null, tax: null }
   if (field.type === 'boolean') return { is: 'flag' }
   if (field.type !== 'string') return null
   if (field.format === 'date' || field.format === 'date-time') return { is: 'day' }
   if (field.format !== 'decimal') return { is: 'text' }
-  const money = field.currency !== undefined ? { currency: field.currency, holder: null } : field.currency_field !== undefined ? { currency: null, holder: `${used.as}.${field.currency_field}` } : null
-  return { is: 'number', isWhole: false, money }
+  const money = field.currency !== undefined ? { currency: field.currency, holder: null } : field.currency_field !== undefined ? { currency: null, holder: holderOf(field.currency_field, used, scope) } : null
+  return { is: 'number', isWhole: false, money, tax: taxOfField(field, used.as, field.title ?? Object.entries(used.table.fields).find(([, one]) => one === field)?.[0] ?? '') }
 }
 
 export interface PeriodUsed extends Days {
@@ -57,9 +90,25 @@ export interface PeriodUsed extends Days {
   field: string
 }
 
+/** The numbers of the company that count the rows of a table, each row once. Those that nobody may ask here are none of them. */
+export const numbersOfRows = ({ numbers, overThings }: Askable, { id }: AskableTable): Array<AskableNumber | AskableAcross> =>
+  [...numbers, ...(overThings?.numbers ?? []).filter(({ number }) => number !== null)].filter(({ table, written }) => table === id && written.formula === 'count()')
+/** The one that counts the rows of a table of this query, all of them if there is one. */
+export function countOf({ askable, used }: Scope): { name: string; table: string } | null {
+  const of = used.flatMap(({ table }) => numbersOfRows(askable, table).map(({ name, written }) => ({ name, table: table.id, where: written.where })))
+  return of.find(({ where }) => where === null) ?? of[0] ?? null
+}
+
+const BY_YEAR = "Lines cannot be split by the business year. Ask for each one as a column of its own: turnover FILTER (WHERE during('this business year')) AS this_year, turnover FILTER (WHERE during('last business year')) AS last_year. Or choose one and split it by month: WHERE during('this business year') GROUP BY date_trunc('month', order_day)."
+
+/** The words of the map on which its days rest, when a question asks for a business year. */
+export const wordsUsed = (...of: ReadonlyArray<{ words: ReadonlySet<string> }>): { words?: string[] } => { const words = [...new Set(of.flatMap(({ words }) => [...words]))]; return words.length > 0 ? { words } : {} }
+
 export class Rows {
   /** The days that words stand for, so that an answer can name them. */
   readonly periods: PeriodUsed[] = []
+  /** The words of the map that say when the business year begins, as far as days rest on them. */
+  readonly words = new Set<string>()
 
   readonly scope: Scope
   private readonly today: () => string
@@ -93,9 +142,16 @@ export class Rows {
         return value.expr
       }
       case 'call': return this.called(expr)
-      case 'rows': return this.fail('not_allowed', 'EXISTS and IN (SELECT …) stand in WHERE, with AND before and behind them, and never inside of OR, CASE, FILTER or ON.', expr)
+      case 'rows': return this.fail('not_allowed', `EXISTS and IN (SELECT …) stand in WHERE, with AND before and behind them, and never inside of OR, CASE, FILTER or ON. NOT EXISTS is true for a row whose column is empty too, so it needs no OR for these.${this.besideFilter()}`, expr)
       default: return this.fail('wrong_type', 'A condition has to stand here, such as region = \'DE\'.', expr)
     }
+  }
+
+  /** A share of the rows that have another row: only a number of the company takes EXISTS behind it. */
+  private besideFilter(): string {
+    // who counts rows is told the number that counts them, and not one that adds up something else
+    const name = (countOf(this.scope) ?? this.scope.askable.numbers.find(({ table }) => this.scope.used.some((used) => used.table.id === table)))?.name
+    return name === undefined ? '' : ` Only a number of the company takes it in its FILTER: ${name} FILTER (WHERE EXISTS (…)) / ${name}.`
   }
 
   private called(expr: Extract<AskedExpr, { kind: 'call' }>): Expr {
@@ -120,16 +176,30 @@ export class Rows {
   private during(expr: Extract<AskedExpr, { kind: 'call' }>): Expr {
     const { args } = expr
     const isNamed = args[0] !== undefined && args[0].kind !== 'text'
-    const column = isNamed ? this.dayColumn(args[0]!) : (this.dayOfNumbers() ?? this.fail('wrong_arguments', 'Say which column holds the day: during(order_day, \'last month\').', expr))
+    const column = isNamed ? this.dayColumn(args[0]!) : (this.dayOfNumbers() ?? this.fail('wrong_arguments', `Say which column holds the day: ${this.daysHere(args[0])}.`, expr))
     const spans = args.slice(isNamed ? 1 : 0)
     if (spans.length === 0) this.fail('wrong_arguments', 'Say which days: during(order_day, \'last month\').', expr)
     return either(spans.map((span) => this.within(column, this.daysOf(span, column.path), span)))
   }
+  /** `during(order.ordered_on, '2025')`, for each day by which the company counts what is asked here. */
+  private daysHere(span: AskedExpr | undefined): string {
+    const words = span?.kind === 'text' ? startOf(span.value, 60).replaceAll("'", "''") : 'last month'
+    const days = this.scope.used.flatMap(({ table, called }) => [...new Set(this.scope.askable.numbers.flatMap((one) => (one.table === table.id && one.day !== null ? [`${called}.${one.day}`] : [])))])
+    return (days.length === 0 ? ['order_day'] : days.slice(0, 4)).map((one) => `during(${one}, '${words}')`).join(' or ')
+  }
   /** The days that stand there in words, for the day in this place. */
   daysOf(span: AskedExpr, path: string): Days {
     if (span.kind !== 'text') return this.fail('wrong_arguments', `Days stand in quotes. There are ${PERIOD_HELP}`, span)
-    const days = periodOf(span.value, this.today()) ?? this.fail('bad_date', `Nobody knows which days "${span.value.slice(0, 60)}" are. There are ${PERIOD_HELP}`, span)
+    const days = this.daysIn(span.value, span) ?? this.fail('bad_date', `Nobody knows which days "${startOf(span.value, 60)}" are. There are ${PERIOD_HELP}`, span)
     if (!this.periods.some(({ words, field }) => words === span.value && field === path)) this.periods.push({ words: span.value, field: path, ...days })
+    return days
+  }
+  /** Null: these words name no days. A business year of which nobody knows the days is a mistake of its own. */
+  daysIn(words: string, spot: Spot): Days | null {
+    const { businessYears = [] } = this.scope.askable
+    const days = periodOf(words, this.today(), yearOf(businessYears))
+    if (days === null) { const why = whyNoYear(words, this.today(), businessYears); if (why !== null) this.fail('bad_date', why, spot) }
+    else if (isOfBusinessYear(words)) for (const { id } of businessYears) this.words.add(id)
     return days
   }
   private within(column: UsedColumn, { from, to }: Days, spot: Spot): Expr {
@@ -141,7 +211,7 @@ export class Rows {
     const of = expr.kind === 'call' && expr.name === 'date' && expr.args.length === 1 ? expr.args[0]! : expr
     if (of.kind !== 'name') return this.fail('wrong_arguments', 'The name of a column with a day has to stand here.', of)
     const column = this.scope.column(of.table, of.name, of)
-    if (typeOf(column.field, column.used)?.is !== 'day') this.fail('wrong_type', `"${column.name}" holds no day.`, of)
+    if (typeOf(column.field, column.used, this.scope)?.is !== 'day') this.fail('wrong_type', `"${column.name}" holds no day.`, of)
     return column
   }
 
@@ -157,7 +227,7 @@ export class Rows {
     if (inside === undefined || inside.includes('_')) return this.fail('bad_pattern', 'LIKE knows a beginning (\'Mu%\') and a part (\'%ler%\'), and no other pattern.', spot)
     if (inside.trim() === '') { const missing = call('is_missing', [this.textIn(of).expr], spot); return begin === '' && end === '' ? missing : not(missing) }
     if (begin === '' && end === '') return this.compared('=', { kind: 'call', name: 'lower', args: [of], isDistinct: false, only: null, from: of.from, to: of.to }, { kind: 'text', value: inside, ...spot }, spot)
-    if (begin !== '' && end === '') this.fail('bad_pattern', `An end cannot be asked for alone. Write '%${inside.slice(0, 40)}%' for a part.`, spot)
+    if (begin !== '' && end === '') this.fail('bad_pattern', `An end cannot be asked for alone. Write '%${startOf(inside, 40)}%' for a part.`, spot)
     return this.holds(begin === '' ? 'begins_word' : 'holds_word', of, inside, spot)
   }
   /** Big and small letters are the same here: who asks for a part of a name does not know how it is written. */
@@ -169,7 +239,13 @@ export class Rows {
     return value.type.is === 'text' ? value : this.fail('wrong_type', 'Only a text has a beginning and parts.', of)
   }
 
+  /** `days_between(o.sent_on, o.sent_on) <= 14` holds for every row, and looks like the condition that was asked for. */
+  private notItself(one: AskedExpr, other: AskedExpr, spot: Spot): void {
+    const [a, b] = [one, other].map((side) => (side.kind === 'name' ? this.scope.columnIfAny(side.table, side.name, side) : null))
+    if (a && b && a.path === b.path) this.fail('wrong_arguments', `Here "${a.name}" is held against itself, which says nothing about any row. Write the other column that is meant. When it is one of another table, bring this table along with JOIN.`, spot)
+  }
   compared(op: CompareSign, left: AskedExpr, right: AskedExpr, spot: Spot): Expr {
+    this.notItself(left, right, spot)
     if (left.kind === 'nothing' || right.kind === 'nothing') this.fail('wrong_type', 'Nothing is equal to NULL. Write IS NULL or IS NOT NULL.', spot)
     const [a, b] = [this.constant(left), this.constant(right)]
     if (a !== null && b !== null) return this.known(op, a, b, spot)
@@ -200,7 +276,7 @@ export class Rows {
         return wanted === null ? this.fail('wrong_type', 'A day has to stand beside a column that holds a day: \'2026-03-31\'.', given) : compare(TREE_OP[op], value.expr, day(wanted, given), spot)
       }
       case 'flag': {
-        const isYes = given.kind === 'flag' ? given.value : given.kind === 'number' && (given.value === '1' || given.value === '0') ? given.value === '1' : null
+        const isYes = given.kind === 'flag' ? given.value : given.kind === 'number' || given.kind === 'text' ? (YES_NO.get(given.value.trim().toLowerCase()) ?? null) : null
         if (isYes === null || (op !== '=' && op !== '<>')) return this.fail('wrong_type', 'This column says yes or no. Compare it with TRUE or FALSE.', given)
         return isYes === (op === '=') ? value.expr : not(value.expr)
       }
@@ -213,7 +289,9 @@ export class Rows {
     const { column } = value
     const words = given.kind === 'text' && column ? this.valuesOf(column, given.value, given) : null
     if (words) return this.oneOf(op, value, words.map((one) => number(String(one), given)), spot)
+    const part = value.expr.kind === 'call' ? LAST_PART[value.expr.name] : undefined
     const digits = given.kind === 'number' ? given.value : given.kind === 'text' && /^-?\d{1,18}(?:\.\d{1,9})?$/.test(given.value.trim()) ? given.value.trim() : null
+    if (part !== undefined && (digits === null || Number(digits) < 1 || Number(digits) > part)) return this.fail('never_equal', `${part === 7 ? WEEKDAYS : `This counts from 1 to ${part}`}. Write one of these numbers beside it.`, given)
     if (digits === null) return this.fail('wrong_type', `${column ? `"${column.name}"` : 'This'} is a number. Write a number beside it, without quotes.`, given)
     if (value.type.is === 'number' && value.type.money?.currency === null) this.oneCurrency(value.type.money, given)
     // year(order_day) = 2026: the days of that year, which an index finds
@@ -273,7 +351,7 @@ export class Rows {
     if (a.type.is !== b.type.is) this.fail('wrong_type', 'These two hold different things, so they can never be compared.', spot)
     if (a.type.is === 'text' && op !== '=' && op !== '<>') this.fail('wrong_type', 'Texts are equal or not. Nobody asks which one is greater.', spot)
     if (a.type.is === 'flag' && op !== '=' && op !== '<>') this.fail('wrong_type', 'Yes and no are equal or not.', spot)
-    if (a.type.is === 'number' && b.type.is === 'number') this.sameMoney(a.type.money, b.type.money, spot)
+    if (a.type.is === 'number' && b.type.is === 'number') { this.sameMoney(a.type.money, b.type.money, spot); this.scope.tax('compare', a.type.tax, b.type.tax, spot) }
     return compare(TREE_OP[op], a.expr, b.expr, spot)
   }
   /** The money of both, or a sentence about two currencies. An amount beside a plain number stays one. */
@@ -288,6 +366,7 @@ export class Rows {
     if (expr.kind !== 'call' || (expr.name !== 'date_trunc' && expr.name !== 'datetrunc' && expr.name !== 'trunc') || expr.args.length !== 2) return null
     const [first, second] = expr.args
     const [unit, of] = unitIn(first) !== null ? [unitIn(first), second!] : [unitIn(second), first!]
+    if (unit === null && [first, second].some((one) => one?.kind === 'text' && isOfBusinessYear(one.value))) this.fail('not_allowed', BY_YEAR, expr)
     if (unit === null) return this.fail('wrong_arguments', 'Write date_trunc(\'month\', order_day), with day, week, month, quarter or year.', expr)
     return { unit, column: this.dayColumn(of) }
   }
@@ -311,10 +390,10 @@ export class Rows {
     const { from, to } = expr
     const plain = (made: Expr, type: RowType): RowValue => ({ type, expr: made, column: null })
     switch (expr.kind) {
-      case 'number': return plain(number(expr.value, expr), { is: 'number', isWhole: !expr.value.includes('.'), money: null })
+      case 'number': return plain(number(expr.value, expr), { is: 'number', isWhole: !expr.value.includes('.'), money: null, tax: null })
       case 'name': {
         const column = this.scope.column(expr.table, expr.name, expr)
-        const type = typeOf(column.field, column.used) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a question compares one.`, expr)
+        const type = typeOf(column.field, column.used, this.scope) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a question compares one.`, expr)
         return { type, expr: refTo(column, expr), column }
       }
       case 'minus': {
@@ -342,7 +421,7 @@ export class Rows {
     const under = op === '/' && expr.right.kind === 'call' && expr.right.name === 'nullif' && expr.right.args.length === 2 && this.isZero(expr.right.args[1]!) ? expr.right.args[0]! : expr.right
     if (op === '-') {
       const days = [expr.left, expr.right].map((side) => this.dayValue(side))
-      if (days[0] && days[1]) return { type: { is: 'number', isWhole: true, money: null }, expr: call('days_between', [days[1], days[0]], expr), column: null }
+      if (days[0] && days[1]) return { type: { is: 'number', isWhole: true, money: null, tax: null }, expr: call('days_between', [days[1], days[0]], expr), column: null }
       if (days[0] || days[1]) this.fail('wrong_type', 'From a column with a day another day can be taken away: shipped_day - order_day. For a day so many days later, compare the difference: shipped_day - order_day > 14.', expr)
     }
     const [left, right] = [this.numberIn(expr.left), this.numberIn(under)]
@@ -350,7 +429,7 @@ export class Rows {
     if (op === '*' && a && b) this.fail('wrong_type', 'Two amounts of money are never multiplied.', expr)
     if (op === '/' && b && !a) this.fail('wrong_type', 'A number is never divided by an amount of money.', expr)
     const money = op === '/' ? (a && b ? (this.sameMoney(a, b, expr), null) : a) : op === '*' ? (a ?? b) : this.sameMoney(a, b, expr)
-    return { type: { is: 'number', isWhole: op !== '/' && left.type.isWhole && right.type.isWhole, money }, expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, column: null }
+    return { type: { is: 'number', isWhole: op !== '/' && left.type.isWhole && right.type.isWhole, money, tax: this.scope.tax(op, left.type.tax, right.type.tax, expr, looksLikeRate(left.type.tax === null ? expr.left : under)) }, expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, column: null }
   }
   private isZero(expr: AskedExpr): boolean {
     return expr.kind === 'number' && Number(expr.value) === 0
@@ -362,12 +441,22 @@ export class Rows {
     if (expr.kind !== 'name' && !(expr.kind === 'call' && expr.name === 'date')) return null
     if (expr.kind === 'call') return refTo(this.dayColumn(expr), expr)
     const column = this.scope.column(expr.table, expr.name, expr)
-    return typeOf(column.field, column.used)?.is === 'day' ? refTo(column, expr) : null
+    return typeOf(column.field, column.used, this.scope)?.is === 'day' ? refTo(column, expr) : null
+  }
+
+  /** A column that holds a time, and not only its day. */
+  private timeColumn(expr: AskedExpr): Expr {
+    if (expr.kind !== 'name') return this.fail('wrong_type', 'The name of a column with a time has to stand here. For days write days_between(first_day, last_day).', expr)
+    const column = this.scope.column(expr.table, expr.name, expr)
+    if (column.field.type !== 'string' || column.field.format !== 'date-time') return this.fail('wrong_type', `"${expr.name}" holds no time. For days write days_between(first_day, last_day).`, expr)
+    return refTo(column, expr)
   }
 
   private function(expr: Extract<AskedExpr, { kind: 'call' }>): RowValue {
     const { name, args } = expr
-    const whole = (made: Expr): RowValue => ({ type: { is: 'number', isWhole: true, money: null }, expr: made, column: null })
+    const whole = (made: Expr): RowValue => ({ type: { is: 'number', isWhole: true, money: null, tax: null }, expr: made, column: null })
+    if (OTHER_WEEKDAYS.has(name) && args.length === 1) return this.fail('not_allowed', `"${name}" begins with another day in each database. ${WEEKDAYS}: write weekday(${args[0]!.kind === 'name' ? args[0]!.name : '…'}), and weekday(…) >= 6 for the weekend.`, expr)
+    if (name === 'dayname' || name === 'monthname') return this.fail('not_allowed', `Write a number in place of the name. ${name === 'dayname' ? WEEKDAYS : 'month(…) counts from 1 to 12'}.`, expr)
     if (Object.hasOwn(DAY_PARTS, name) && args.length === 1) return whole(call(DAY_PARTS[name]!, [refTo(this.dayColumn(args[0]!), expr)], expr))
     if (SAME_CASE.has(name) && args.length === 1) {
       const value = this.value(args[0]!)
@@ -375,18 +464,34 @@ export class Rows {
       return { ...value, isAnyCase: true }
     }
     if (name === 'date' && args.length === 1) return { type: { is: 'day' }, expr: refTo(this.dayColumn(args[0]!), expr), column: null }
+    if (TIMES_BETWEEN.has(name) || (DIFFERENCES.has(name) && args.length === 3 && (isMinute(args[0]) || isMinute(args[2])))) {
+      // date_diff(last, first, minute) of BigQuery
+      const isTurned = !TIMES_BETWEEN.has(name) && !isMinute(args[0])
+      const times = TIMES_BETWEEN.has(name) ? args : isTurned ? [args[1]!, args[0]!] : args.slice(1)
+      if (times.length !== 2) return this.fail('wrong_arguments', `Write ${name}(first_time, last_time).`, expr)
+      this.notItself(times[0]!, times[1]!, expr)
+      const minutes = call('minutes_between', times.map((arg) => this.timeColumn(arg)), expr)
+      if (name !== 'hours_between') return whole(minutes)
+      return { type: { is: 'number', isWhole: false, money: null, tax: null }, expr: { kind: 'math', op: '/', left: minutes, right: number('60', expr), from: expr.from, to: expr.to }, column: null }
+    }
     if (DIFFERENCES.has(name)) {
       const unit = args.length === 3 ? (unitIn(args[0]) ?? unitIn(args[2])) : 'day'
-      if (args.length < 2 || args.length > 3 || unit !== 'day') return this.fail('wrong_arguments', 'Write days_between(first_day, last_day).', expr)
-      const days = (args.length === 3 ? (unitIn(args[0]) !== null ? args.slice(1) : args.slice(0, 2)) : args).map((arg) => this.dayValue(arg) ?? this.fail('wrong_type', 'A column with a day, or a day, has to stand here.', arg))
+      if (args.length < 2 || args.length > 3 || unit !== 'day') return this.fail('wrong_arguments', 'Write days_between(first_day, last_day), and for columns with a time hours_between(first_time, last_time) or minutes_between(first_time, last_time).', expr)
+      const two = args.length === 3 ? (unitIn(args[0]) !== null ? args.slice(1) : args.slice(0, 2)) : args
+      this.notItself(two[0]!, two[1]!, expr)
+      const days = two.map((arg) => this.dayValue(arg) ?? this.fail('wrong_type', 'A column with a day, or a day, has to stand here.', arg))
       // datediff(last, first) of MySQL, and date_diff(last, first, day) of BigQuery
       const isTurned = (name === 'datediff' && args.length === 2) || (name === 'date_diff' && unitIn(args[0]) === null)
       return whole(call('days_between', isTurned ? [days[1]!, days[0]!] : days, expr))
     }
     if (name === 'coalesce' || name === 'ifnull' || name === 'nvl' || name === 'isnull') return this.fail('not_allowed', 'An empty value stays empty, and a sum counts it as nothing by itself. Take this function out.', expr)
     if (['sum', 'avg', 'count', 'min', 'max', 'average'].includes(name)) return this.fail('not_allowed', `"${name}" goes through many rows, and here stands a value of one of them.`, expr)
-    return this.fail('unknown_function', `There is no function "${name}" here. For each row there are days_between, year, quarter, month, day, weekday, date_trunc, lower and + - * /.`, expr)
+    if (MAKES_TEXT.has(name)) return this.fail('unknown_function', `There is no function "${name}" here. Ask for the column itself. ${AS_THEY_STAND}`, expr)
+    return this.fail('unknown_function', `There is no function "${name}" here. For each row there are days_between, hours_between, minutes_between, year, quarter, month, day, weekday, date_trunc, lower and + - * /.`, expr)
   }
 }
 
 const nameIn = (path: string): string => path.slice(path.indexOf('.') + 1)
+
+/** The columns that have one and the same value in every row for which this holds, of whatever type. */
+export const onlyOneIn = (expr: Expr | null): string[] => (expr ? allOf(expr) : []).flatMap((part) => (part.kind === 'compare' && part.op === '==' && part.left.kind === 'reference' && part.left.reference.root === 'row' && part.right.kind === 'literal' ? [part.left.reference.path[0]!] : []))

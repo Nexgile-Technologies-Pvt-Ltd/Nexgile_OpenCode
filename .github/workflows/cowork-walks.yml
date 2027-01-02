@@ -5,6 +5,8 @@ name: The long walks of Cowork
 # platform and the Git host die, and with trouble.
 # LST-2 (#2402): a day with the machines. An environment is built, a workspace starts from it, five threads work on machines of their own, the workspace sleeps
 # and is woken, and everything is thrown away. Three times in a row, once with everything in its way, and once on a connected machine. Nothing may be left.
+# LST-3 (#2403): a strict company. Everybody tries what its rules forbid, at every door at the same time. The rules are set three times: as a page sets them, by the
+# API for settings, and with clicks. All rules at once are more than 16 GB hold, so they come in three parts (docs/security/doors-and-rules.md).
 
 on:
   push:
@@ -30,7 +32,8 @@ jobs:
   walk:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    # the three doors of LST-1, each three times in a row and with its troubles, take about an hour and a half on a developer's machine
+    timeout-minutes: 210
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +42,20 @@ jobs:
             name: A day with the machines
           - walk: outside-to-merge
             name: From a message outside to a merged pull request
+          - walk: first-day
+            name: The first day of somebody new
+          - walk: strict-company
+            name: A strict company, its rights, budgets and addresses
+            part: -rights
+            rules: right,merge,address,budget,place
+          - walk: strict-company
+            name: A strict company, its people, sign-ins, sets, sources and plugins
+            part: -people
+            rules: repository,left,sign-in,set,source,plugin
+          - walk: strict-company
+            name: A strict company, its rules for messages
+            part: -messages
+            rules: message
     env:
       RUNNER_IMAGE: nexgile/cloud-runner:dev
       # cloud:dev and the suite (apps/web/e2e/support/runners.ts) both read it
@@ -109,6 +126,7 @@ jobs:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_PICTURES: ${{ github.workspace }}/apps/web/e2e/reports/walks
           NEXGILE_WALK_ROUNDS: "3"
+          WALK_RULES: ${{ matrix.rules }}
         run: bun run test:walk ${{ matrix.walk }}
         working-directory: apps/web
 
@@ -137,7 +155,7 @@ jobs:
         if: always() && steps.secret-scan.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cowork-walks-${{ matrix.walk }}-${{ github.run_attempt }}
+          name: cowork-walks-${{ matrix.walk }}${{ matrix.part }}-${{ github.run_attempt }}
           path: |
             apps/web/e2e/reports/
             apps/web/e2e/playwright-report/

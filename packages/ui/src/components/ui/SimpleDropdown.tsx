@@ -79,7 +79,7 @@ export function SimpleDropdownItem({
       onFocus={() => dropdownCtx?.setHighlightedId(itemId)}
       className={cn(
         'flex items-center gap-2 w-full px-2.5 py-1.5 text-left text-[0.8125rem] rounded-[4px]',
-        'hover:bg-foreground/[0.05] focus:bg-foreground/[0.05] focus:outline-none',
+        'hover:bg-foreground/[0.05] focus:bg-foreground/[0.05] outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
         'transition-colors',
         isHighlighted && 'bg-foreground/[0.05]',
         variant === 'destructive' && 'text-destructive hover:text-destructive',

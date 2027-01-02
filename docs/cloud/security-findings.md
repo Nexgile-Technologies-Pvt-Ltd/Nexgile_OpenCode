@@ -10,6 +10,9 @@ project. This one belongs to the repositories.
 The same list holds what the [other four searches](quality-searches.md) find: slow places, unused code, missing tests and barriers. They are views of their own with their own numbers. Security shows none of them,
 and every answer of the interface that names no `area` holds only what is about security.
 
+**Where it is:** **Cowork**, then **Overviews** at the side, then **Security**. What follows for everybody, such as who may accept a finding and who hears of a new one,
+stands behind **Settings** at the top of that page.
+
 The switch is `cloud.findings`, off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudfindings)).
 
 ## One entry for one weakness
@@ -74,7 +77,7 @@ Below the list stands what one pull request can repair together: packages that a
 | Read the list, a finding, the numbers; write out a file | yes | yes | yes |
 | Say a state, who looks after it, how bad it is; take in a file | | yes | yes |
 | Let an agent repair | | yes, who may start agents | yes |
-| Accept until a day | | yes, unless the settings leave it to Owners and Admins | yes |
+| Accept until a day | | yes, unless **Only Owners and Admins accept a finding** is on in the settings | yes |
 | Change the settings; connect a scanner | | | yes |
 
 Everybody sees the findings of the repositories that they may open, by the same rule as everywhere: when the organisation leaves it to the Git host,
@@ -87,7 +90,7 @@ A repair is started in the app only: no token starts one.
 ## Files
 
 **Out:** `GET …/security/file?format=sarif` writes the list with its filter as SARIF 2.1.0, `format=csv` as a table (`separator=semicolon` for a
-spreadsheet of a German computer). At most 20,000 findings are in one file. Each result holds our own number of the finding as
+spreadsheet of a German computer, `timeZone=Europe/Berlin` for times by that clock that the spreadsheet can sort). At most 20,000 findings are in one file. Each result holds our own number of the finding as
 `partialFingerprints["nexgileFinding/v1"]`, and what somebody said as a `suppression`.
 
 **In:** `POST …/security/file?repositoryId=…` takes a SARIF 2.1.0 file of any tool, up to 20 MB and 10,000 findings.
@@ -103,7 +106,7 @@ spreadsheet of a German computer). At most 20,000 findings are in one file. Each
 
 ## Messages
 
-Owners and Admins get one message for all that came at once, from the severity on that the settings say (High at the start; Nothing is a choice too).
+Owners and Admins get one message for all that came at once, from the severity on that the settings say: **Tell Owners and Admins of new findings**, which is **High and worse** at the start. With **None** nobody gets one.
 Whoever is given a finding to look after is told once. A message says how many and in which repository, never what the weakness is, and goes only to
 people who may open the repository. Of weaknesses of packages they get one message with the number of repositories, which leads to [Are we affected?](are-we-affected.md#new-weaknesses). The job `security.tell` asks the Git host for that and tries again while it gives no answer. The job
 `security.accepted_over` looks every hour for accepted findings whose last day is over, opens them again and tells it.

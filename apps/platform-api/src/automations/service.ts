@@ -152,7 +152,7 @@ export interface AutomationMetrics {
   webhookRequests: Pick<Counter, 'inc'>
 }
 
-const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
+const invalid = (path: string, message: string, more: Record<string, string | number> = {}) => new ApiError('validation_failed', undefined, { details: [{ path, message, ...more }] })
 
 const iso = (d: Date | string): string => new Date(d).toISOString()
 
@@ -288,14 +288,14 @@ async function checkAgentToolRights(tx: OrgTx, projectId: string, action: Automa
 }
 
 /** The most one run of `action` may cost: a task in the cloud has the organisation's limit for a run there, all else that of an agent job. */
-async function mostOfARun(tx: OrgTx, env: AutomationsEnv, action: AutomationAction): Promise<{ usd: number; of: string }> {
-  if (action.type !== 'cloud_task') return { usd: env.limits.jobMaxCostUsd, of: 'one agent job' }
-  return { usd: await agentLimit(tx, 'runUsd', env.limits.cloudRunMaxCostUsd), of: 'one run in the cloud' }
+async function mostOfARun(tx: OrgTx, env: AutomationsEnv, action: AutomationAction): Promise<{ usd: number; of: 'agent_job' | 'cloud_run' }> {
+  if (action.type !== 'cloud_task') return { usd: env.limits.jobMaxCostUsd, of: 'agent_job' }
+  return { usd: await agentLimit(tx, 'runUsd', env.limits.cloudRunMaxCostUsd), of: 'cloud_run' }
 }
 
 async function checkRestrictions(tx: OrgTx, env: AutomationsEnv, action: AutomationAction, r: AutomationRestrictions): Promise<void> {
   const most = await mostOfARun(tx, env, action)
-  if (r.maxCostUsdPerRun > most.usd) throw invalid('body.restrictions.maxCostUsdPerRun', `must be at most ${most.usd} (the cost limit of ${most.of})`)
+  if (r.maxCostUsdPerRun > most.usd) throw invalid('body.restrictions.maxCostUsdPerRun', `must be at most ${most.usd} (the cost limit of ${most.of === 'cloud_run' ? 'one run in the cloud' : 'one agent job'})`, { max: most.usd, of: most.of })
   // LRN-1: a month that holds less than one run would start none
   if (r.maxCostUsdPerMonth !== undefined && r.maxCostUsdPerMonth < r.maxCostUsdPerRun) throw invalid('body.restrictions.maxCostUsdPerMonth', `must be at least ${r.maxCostUsdPerRun} (the cost limit of one run)`)
 }

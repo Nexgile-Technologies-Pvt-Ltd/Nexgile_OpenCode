@@ -11,6 +11,7 @@
 import { asksPerson, type HiddenValues, heldHarms, MemoryHiddenValues } from '../content-checks/index.ts'
 import type { ClassDesk } from '../classes/index.ts'
 import type { Clock, ContentChecks, Json, JsonObject, ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelRequest, Stops } from '../contracts/index.ts'
+import { oddSigns } from '../agent-step/answer.ts'
 import { markAsData } from '../agent-step/data-text.ts'
 import { dayAfter, dayOf } from '../ledger/index.ts'
 import { sum } from '../models/decimal.ts'
@@ -171,7 +172,9 @@ export class RunQuestionDesk {
     const kept: Kept = { text, filter, passed: null, steps: [], facts: [], answer: null, model: null }
     const done = await store.inArea(areaId, async (tx) => {
       const day = dayOf(askedAt, (await getArea(tx))!.timeZone)
-      if ((await listRunQuestions(tx, { personId, day })).length >= MOST_QUESTIONS) return 'too_many'
+      const asked = await listRunQuestions(tx, { personId, day })
+      // the last one of the day, asked once more because its answer did not come through, is there already
+      if (asked.length >= MOST_QUESTIONS && !asked.some((one) => one.id === id)) return 'too_many'
       return addRunQuestion(tx, { id, personId, day, askedAt, seesAll, ...this.seal(areaId, id, kept) }, { program, until: this.until() })
     }, 'run_questions.ask')
     if (done === 'added') this.begin(areaId, id, () => this.answer(areaId, { id, personId, askedAt, seesAll, use: NO_USE }, kept))
@@ -337,7 +340,9 @@ export class RunQuestionDesk {
       let found: CheckedSentences & Pick<SaidByModel, 'language' | 'cannot'> | null = null
       for (const [index, { callId, name, input, inputProblem }] of message.toolCalls.entries()) {
         const back = (text: string, isError: boolean): void => void step.results.push({ role: 'tool', callId, name, text, isError })
+        const odd = oddSigns(input)
         if (inputProblem !== undefined) back(`This call could not be read: ${inputProblem}. Call it again.`, true)
+        else if (odd.length > 0) back(`The input does not fit:\n- ${odd.join('\n- ')}`, true)
         else if (index >= MOST_LOOKS_AT_ONCE) back(`More than ${MOST_LOOKS_AT_ONCE} calls at once are not made. Call it again if you still need it.`, true)
         else if (name === ANSWER) {
           // together with a look, it was written before the look had an answer
@@ -383,7 +388,7 @@ export class RunQuestionDesk {
     }, 'run_questions.hold')
     const purse = new Purse({ models, atOnce: 1, hold: (usd) => store.inArea(areaId, (tx) => holdQuestionMoney(tx, day, usd, money), 'run_questions.hold_money') })
     try {
-      const said = await purse.call(request, AbortSignal.any([signal, AbortSignal.timeout(CALL_MS)]))
+      const said = await purse.call({ ...request, isWatched: true }, AbortSignal.any([signal, AbortSignal.timeout(CALL_MS)]))
       const { usage, costUsd } = said
       of.use = {
         calls: of.use.calls + 1, inputTokens: of.use.inputTokens + (usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0), outputTokens: of.use.outputTokens + (usage?.output ?? 0), costUsd: sum([of.use.costUsd, costUsd ?? '0']),

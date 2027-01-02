@@ -11,12 +11,16 @@ import type { AuditEventInput } from '../../audit/sink.ts'
 import { pageById } from '../../data-connections/pages.ts'
 import { ApiError } from '../../http/errors.ts'
 import { chatConnection } from '../../modules/ai-settings/cowork.ts'
-import { askerOf, mayWrite, openSources, type OpenSources, type Viewer } from '../access.ts'
+import { askerOf, mayApprove, mayWrite, openSources, type OpenSources, type Viewer } from '../access.ts'
 import { facesOfKeys } from '../sources/store.ts'
 import { countProposals, markOf, readHead } from '../store.ts'
+import { AuthzRefusal } from '../../authz/authorize.ts'
 import type { QualityEnv } from './env.ts'
+import { gateView, joins } from './gate.ts'
+import { lockGate, readGate } from './gate-store.ts'
 import * as store from './store.ts'
-import { enqueue, mayMeasure } from './work.ts'
+import { enqueue, mayMeasure } from './order.ts'
+import { endsByPerson } from './work.ts'
 
 /** A signed-in person who looks: what they may ask at this moment. */
 export interface Looking { viewer: Viewer & { userId: string }; open: OpenSources }
@@ -36,7 +40,7 @@ async function questionsJson(tx: OrgTx, { viewer }: Looking, rows: readonly stor
   const faces = new Map((await facesOfKeys(tx, askerOf(viewer), [...new Set(rows.flatMap(({ needs }) => needs))])).map(({ key, name }) => [key, name]))
   return rows.map(({ id, question, known, page, needs, revision, addedBy, changedAt, last }) => ({
     id, question, known: known.kind === 'page' ? ({ kind: 'page', page } satisfies MapKnown) : known, sources: needs.map((key) => ({ key, name: faces.get(key) ?? null })), revision, addedBy, changedAt: changedAt.toISOString(),
-    last: last && { verdict: last.verdict, isWarned: last.isWarned, why: last.why as MapVerdictWhy | null, at: last.at, isOld: last.revision !== revision, hasAnswer: last.hasPlan },
+    last: last && { verdict: last.verdict, isWarned: last.isWarned, why: last.why as MapVerdictWhy | null, at: last.at, isOld: last.revision !== revision, hasAnswer: last.hasPlan, isWorse: last.isWorse },
   }))
 }
 export async function questionView(tx: OrgTx, looking: Looking, id: string): Promise<MapQuestion> {
@@ -50,17 +54,20 @@ export async function questionsView(tx: OrgTx, looking: Looking, page: store.Que
   return { items: await questionsJson(tx, looking, rows), next: found.length > page.limit ? rows.at(-1)! : null }
 }
 
-async function measureJson(tx: OrgTx, open: OpenSources, { id, why, state, ended, version, versionAt, model, person, createdAt, endedAt, tries, heldBy, nextTryAt }: store.MeasureRow): Promise<MapMeasure> {
-  const { questions, done, usd } = await store.progressOf(tx, id, open)
-  return { id, why, state, ended, version: version === null ? null : markOf(open, { version, at: versionAt! }), model, person, at: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null, triesAgainAt: state === 'waiting' && tries > 0 && heldBy === null ? nextTryAt!.toISOString() : null, questions, done, usd }
+async function measureJson(tx: OrgTx, { viewer, open }: Looking, { id, why, state, ended, version, versionAt, model, person, createdAt, endedAt, tries, heldBy, nextTryAt }: store.MeasureRow): Promise<MapMeasure> {
+  const { questions, done, again, usd } = await store.progressOf(tx, id, open)
+  const mayStop = state === 'waiting' && mayWrite(viewer) && (mayApprove(viewer) || (await readGate(tx))?.measureId !== id)
+  return { id, why, state, ended, version: version === null ? null : markOf(open, { version, at: versionAt! }), model, person, at: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null, triesAgainAt: state === 'waiting' && tries > 0 && heldBy === null ? nextTryAt!.toISOString() : null, questions, done, again, usd, mayStop }
 }
 
-export async function qualityView(env: QualityEnv, tx: OrgTx, { viewer, open }: Looking): Promise<MapQuality> {
+export async function qualityView(env: QualityEnv, tx: OrgTx, looking: Looking): Promise<MapQuality> {
+  const { viewer, open } = looking
   const counts = await store.countQuestions(tx, open)
-  const proposals = await countProposals(tx, open)
+  const proposals = await countProposals(tx, viewer, open)
   const [running, last] = [await store.newestMeasure(tx, open, 'waiting'), await store.newestMeasure(tx, open, 'ended')]
   const model = (await chatConnection(tx, undefined, { userId: viewer.userId }))?.model ?? null
   const { questions } = counts
+  const gate = await readGate(tx)
   const waits = !mayMeasure(viewer.standing) ? 'right' : !env.isOn(tx.orgId) ? 'off' : questions === 0 ? 'question' : model === null && counts.withPlan === 0 ? 'model' : null
   return {
     may: { write: mayWrite(viewer), measure: waits === null }, waits, model, questions, proposals,
@@ -68,7 +75,7 @@ export async function qualityView(env: QualityEnv, tx: OrgTx, { viewer, open }: 
       answers: { right: counts.answersRight, of: counts.answers }, refusals: { right: counts.refusalsRight, of: counts.refusals }, wrong: counts.wrong, warned: counts.warned, open: counts.open, failed: counts.failed,
       notMeasured: counts.notMeasured,
     },
-    last: last && (await measureJson(tx, open, last)), running: running && (await measureJson(tx, open, running)),
+    last: last && (await measureJson(tx, looking, last)), running: running && (await measureJson(tx, looking, running)), gate: await gateView(tx, looking, gate), notMeasured: gate?.notMeasured ?? null,
   }
 }
 
@@ -82,8 +89,10 @@ async function textOf(tx: OrgTx, { viewer, open }: Looking, { question, known, s
   for (const key of needs) if (!there.has(key)) throw noSource(key)
   let pageId: string | null = null
   if (known.kind === 'page') {
-    const page = await pageById(tx, known.page, askerOf(viewer))
-    const key = page && (await store.keyOfConnection(tx, page.connection.id))
+    const page = await pageById(tx, known.page, { ...askerOf(viewer), map: open })
+    // measured with itself the map would always be right
+    if (page && page.connection === null) throw invalid('known.page', 'This answer was worked out with the company map, so it cannot show whether the map is right. Choose one that somebody worked out without it.')
+    const key = page?.connection ? await store.keyOfConnection(tx, page.connection.id) : null
     if (!page || key === null) throw invalid('known.page', 'There is no such kept answer.')
     pageId = page.id
     needs.add(key)
@@ -124,34 +133,41 @@ export async function removeQuestion(env: QualityEnv, tx: OrgTx, looking: Lookin
 // ── measuring ────────────────────────────────────────────────────────────────
 
 /** Asks all questions that this person sees. One that asks some of them goes on already: that one. */
-export async function startMeasure(env: QualityEnv, tx: OrgTx, { viewer, open }: Looking, { id, timeZone }: { id: string; timeZone: string }, audit: Audit): Promise<MapMeasure> {
+export async function startMeasure(env: QualityEnv, tx: OrgTx, looking: Looking, { id, timeZone }: { id: string; timeZone: string }, audit: Audit): Promise<MapMeasure> {
+  const { viewer, open } = looking
   const same = await store.measureById(tx, id)
   if (same && same.person?.id !== viewer.userId) throw conflict('id_taken', 'Another measurement has this id.')
   const before = same ?? (await store.newestMeasure(tx, open, 'waiting'))
-  if (before) return measureJson(tx, open, before)
-  const { waits, model } = await qualityView(env, tx, { viewer, open })
+  if (before) return measureJson(tx, looking, before)
+  const { waits, model } = await qualityView(env, tx, looking)
   // their own role lets them write and not ask
   if (waits === 'right') throw new ApiError('forbidden')
   if (waits === 'question') throw conflict('question', 'Write down a question with its right answer first.')
   if (waits === 'model') throw conflict('model', 'No model is connected, and no question was counted before, so there is nothing to measure.')
   if (waits !== null) throw conflict('off', 'Databases are switched off for this organisation.')
   const [head, at] = [await readHead(tx), new Date(env.now())]
+  await lockGate(tx)
   const isNew = await store.insertMeasure(tx, { id, why: 'person', personId: viewer.userId, version: head.versionAt === null ? null : { number: head.version, at: head.versionAt }, model, timeZone, at })
   if (!isNew) {
     // the same person in another tab, at the same moment
     const other = await store.waitingOf(tx, viewer.userId)
-    if (other) return measureJson(tx, open, other)
+    if (other) return measureJson(tx, looking, other)
     throw conflict('id_taken', 'Another measurement has this id.')
   }
   await store.insertMeasured(tx, id, open, { onlyCounted: model === null })
+  await joins(env, tx, looking, { id, model })
   await enqueue(env, tx, id, at)
-  await record(env, tx, { viewer, open }, audit, 'company_map.measure_started', id, { model: model?.slice(0, 200) ?? null, questions: (await store.progressOf(tx, id, open)).questions })
-  return measureJson(tx, open, (await store.measureById(tx, id))!)
+  await record(env, tx, looking, audit, 'company_map.measure_started', id, { model: model?.slice(0, 200) ?? null, questions: (await store.progressOf(tx, id, open)).questions })
+  return measureJson(tx, looking, (await store.measureById(tx, id))!)
 }
-/** Whoever sees a question of it may stop it. What was found stays. */
-export async function stopMeasure(env: QualityEnv, tx: OrgTx, { viewer, open }: Looking, id: string): Promise<MapMeasure> {
+/** Whoever sees a question of it may stop it. What was found stays. One that decides whether something new counts only somebody who may approve: what nobody measured counts. */
+export async function stopMeasure(env: QualityEnv, tx: OrgTx, looking: Looking, id: string): Promise<MapMeasure> {
+  const { viewer, open } = looking
   const row = await store.measureById(tx, id, { lock: true })
   if (!row || (row.person?.id !== viewer.userId && (await store.progressOf(tx, id, open)).questions === 0)) throw new ApiError('not_found', 'There is no such measurement.')
-  if (row.state === 'waiting') await store.endMeasure(tx, id, null, { state: 'stopped', ended: 'person', at: new Date(env.now()) })
-  return measureJson(tx, open, (await store.measureById(tx, id))!)
+  if (row.state === 'waiting') {
+    if (!mayApprove(viewer) && (await readGate(tx))?.measureId === id) throw new AuthzRefusal('company_map.approve', 'decides', 'forbidden', { message: 'This measurement decides whether something new counts. Only somebody who may approve can stop it.' })
+    await endsByPerson(env, tx, id)
+  }
+  return measureJson(tx, looking, (await store.measureById(tx, id))!)
 }

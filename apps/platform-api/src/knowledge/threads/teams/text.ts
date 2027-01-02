@@ -17,6 +17,7 @@ import { childrenOf, element, elementsOf, parseHtml, remove, replace, textNode, 
 import { withoutUnseenMarks } from '@nexgile/file-readers/unseen-words'
 import { UNSEEN_END, UNSEEN_START } from '@nexgile/file-readers/marks'
 import { listOf, momentOf, recordOf, textOf, type Json } from '../../connectors/connection-reader.ts'
+import { holdsAnswer } from '../../../cowork/chat/data/words.ts'
 import type { MessagePart, Thread, ThreadMessage, ThreadPerson } from '../render.ts'
 
 /** Around the place of a mention while the HTML becomes Markdown: characters for private use that no font shows. */
@@ -49,7 +50,7 @@ interface Body {
 
 /** The elements of Teams' own as ones that every page has. */
 function readBody(html: string): Body {
-  const page = parseHtml(html)
+  const page = parseHtml(html, { isQuick: true })
   const pictures: string[] = []
   const preformatted = (el: HtmlElement) => {
     for (const line of elementsOf(el)) if (line.localName === 'br') replace(line, element(line, 'span', ['\n']))
@@ -79,7 +80,7 @@ function readBody(html: string): Body {
     } else if (el.localName === 'codeblock') preformatted(el)
     else if (el.localName === 'attachment' || (el.localName === 'blockquote' && /schema\.skype\.com\/(?:Reply|Forward)/i.test(el.getAttribute('itemtype') ?? ''))) remove(el)
   }
-  return { text: withoutUnseenMarks(convertHtml(page.innerHTML).markdown.replace(UNSEEN, '')), pictures }
+  return { text: withoutUnseenMarks(convertHtml(page.innerHTML, { isQuick: true }).markdown.replace(UNSEEN, '')), pictures }
 }
 
 /** The words of a program's card: of the fields that hold some, in their order. */
@@ -157,6 +158,7 @@ function readMessage(message: Json, named: ReadonlyMap<string, string>): ThreadM
   return { at: momentOf(message.createdDateTime)!, by: personIn(recordOf(message.from), null, named) ?? { key: 'nobody', name: '' }, parts, ...(all.length > 0 ? { files: all } : {}) }
 }
 
+/** Without what our bot counted (USE-4): a number is for who read it there, and is kept nowhere. */
 export function asThread(of: { url: string | null; channel: string | null }, read: { messages: readonly Json[]; cut: boolean; subject: string | null }, named: ReadonlyMap<string, string>): Thread {
-  return { app: 'Microsoft Teams', channel: of.channel, url: of.url, subject: read.subject, cut: read.cut, messages: read.messages.map((m) => readMessage(m, named)) }
+  return { app: 'Microsoft Teams', channel: of.channel, url: of.url, subject: read.subject, cut: read.cut, messages: read.messages.filter((m) => textOf(recordOf(recordOf(m.from).application).id) === null || !holdsAnswer(m)).map((m) => readMessage(m, named)) }
 }

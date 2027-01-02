@@ -105,6 +105,8 @@ export const refusalOf = (error: unknown): StudioPromotionRefusal | null => (cod
 /** `host`: what the server of the repository is called. */
 export function promotionProblem(t: TFunction, error: unknown, host: string): StudioProblem {
   const refusal = refusalOf(error)
+  // nothing of Nexgile is away then
+  if (reasonOf(error) === 'host_unavailable') return { key: 'studio.promotions.refused.hostAway', values: { host } }
   if (!refusal) return studioProblem(error)
   if (refusal.reason === 'account' && refusal.needs && refusal.needs !== 'linked') return { key: ACCOUNT_KEYS[refusal.needs], values: { host } }
   if (refusal.reason === 'host' && !refusal.words) return { key: 'studio.promotions.refused.hostSilent', values: { host } }

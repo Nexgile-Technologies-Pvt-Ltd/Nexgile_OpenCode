@@ -33,8 +33,9 @@ export const SCREEN_LIMITS = {
  * - `too-small`: the workspace has less memory than a screen and its programs need.
  * - `not-here`: the screen of a company's Windows or Mac that cannot be used now; `reason` says why and what to do (MCH-11).
  * - `ready`: nothing runs yet; it starts by itself when a program opens a window, or with Start.
+ * - `asleep`: it is the screen of a thread's own machine, which does not run now; Start wakes it (only with `threadId`).
  */
-export type ScreenStatus = 'off' | 'too-small' | 'not-here' | 'ready' | 'starting' | 'running'
+export type ScreenStatus = 'off' | 'too-small' | 'not-here' | 'asleep' | 'ready' | 'starting' | 'running'
 
 export interface ScreenHolder {
   /** The member's user id (`principal.sub`). */
@@ -60,6 +61,10 @@ export interface ScreenState {
   agentSessionId?: string
   /** Why it ended last, until it starts again. */
   ended?: 'unused' | 'stopped' | 'failed'
+  /** The thread on whose own machine it is (MCH-2); absent: the workspace's. The workspace adds it to what that machine says. */
+  threadId?: string
+  /** With `asleep`: the thread is resolved, or that machine is deleted. Nothing starts it for a look. */
+  gone?: true
 }
 
 export type ScreenTakeoverAction = 'take-over' | 'give-back' | 'panel-closed'

@@ -190,6 +190,8 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
     ...(row.specId ? { specId: row.specId } : {}),
     documentId: input.documentId,
     ...who,
+    // after every change that this revision holds, and before every one that it does not: both are written under the document's row lock
+    atThisMoment: true,
     data: { project_id: row.projectId, revision, size_bytes: size, previous_size_bytes: row.size },
   })
   if (row.previous !== null && (row.kind === 'product' || row.kind === 'steering')) {

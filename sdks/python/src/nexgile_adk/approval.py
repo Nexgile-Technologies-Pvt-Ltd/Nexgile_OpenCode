@@ -16,7 +16,19 @@ from typing import Literal
 from nexgile_adk._yaml import Json
 from nexgile_adk.mail import Mail
 from nexgile_adk.outside import Outside
-from nexgile_adk.part import Condition, Duration, Given, Money, Role, duration_text, expression_text, maybe_duration, money_fields, written
+from nexgile_adk.part import (
+    AnswerClock,
+    Condition,
+    Duration,
+    Given,
+    Money,
+    Role,
+    duration_text,
+    expression_text,
+    maybe_duration,
+    money_fields,
+    written,
+)
 
 __all__ = ["Alone", "Approval", "Together", "alone", "needed", "never", "together"]
 
@@ -44,6 +56,7 @@ def needed(
     stand_in: Role,
     people: Literal[1, 2] | None = None,
     give_up: Duration | None = None,
+    clock: AnswerClock | None = None,
     own: str | Alone | None = None,
     together: Together | None = None,
     mail: Mail | Callable[[Given], Mail] | None = None,
@@ -55,6 +68,8 @@ def needed(
     two different people. ``own`` is the reason why somebody may approve what they started themselves, and ``together`` lets several equal
     ones be decided at once. Neither is possible without it. ``own=approval.alone("...")`` asks nobody else about what is their own.
 
+    ``clock`` says which part of the time counts for these times: all of it, or only ``"working_days"`` or ``"working_hours"`` of the area.
+
     ``mail`` is the email in your own words: ``mail=lambda c: mail.texts(en=mail.words(f"The report of {c.input.month} waits", "..."))``.
     ``outside`` are people outside the company who may answer. For an action with the effect ``final`` one yes has to come from inside.
     """
@@ -63,8 +78,8 @@ def needed(
     theirs = own.value if isinstance(own, Alone) else None if own is None else {"reason": own}
     return Approval(
         written(
-            when=expression_text(when, Given()), by=by, people=people, deadline=duration_text(deadline), stand_in=stand_in,
-            give_up=maybe_duration(give_up), own=theirs, together=None if together is None else together.value,
+            when=expression_text(when, Given()), by=by, people=people, deadline=duration_text(deadline, clock), stand_in=stand_in,
+            give_up=maybe_duration(give_up, clock), clock=clock, own=theirs, together=None if together is None else together.value,
             mail=None if words is None else words.value, outside=None if others is None else others.value,
         )
     )  # fmt: skip

@@ -35,13 +35,19 @@ public sealed class RefusedException : NexgileException
     /// <summary>The words of the area for whoever has written the text, or null.</summary>
     public string? Say => Details.Text("say");
 
+    /// <summary>The number of the request, or null. The log of the Runtime has its line under it, so give it to whoever runs the Runtime.</summary>
+    public string? RequestId => Details.Text("requestId");
+
     // over A2A the word stands one level deeper
     private static string? ReasonIn(JsonElement details) => details.Text("reason") ?? details.Items("details").FirstOrDefault().Text("reason");
 
     private static List<WrongField> FieldsIn(JsonElement details) => details.Items("fields").Select(one => new WrongField(one.Text("field") ?? "", one.Text("message") ?? "", one.Text("code"))).ToList();
 
+    // mostly only the text of an error gets into a log
+    private static string NumberIn(int status, JsonElement details) => status >= 500 && details.Text("requestId") is { } number ? $" (request {number})" : "";
+
     private static string Words(int status, JsonElement details) =>
-        $"{status} {ReasonIn(details) ?? details.Text("code")}: {details.Text("message") ?? $"The Runtime has answered {status}."}{string.Concat(FieldsIn(details).Select(one => $"\n  {one.Field}: {one.Message}"))}";
+        $"{status} {ReasonIn(details) ?? details.Text("code")}: {details.Text("message") ?? $"The Runtime has answered {status}."}{NumberIn(status, details)}{string.Concat(FieldsIn(details).Select(one => $"\n  {one.Field}: {one.Message}"))}";
 }
 
 /// <summary>There was no answer, also not after some time of trying.</summary>

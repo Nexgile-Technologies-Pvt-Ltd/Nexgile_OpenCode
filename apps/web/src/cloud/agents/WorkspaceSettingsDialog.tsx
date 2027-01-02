@@ -53,7 +53,7 @@ export function Choice<V extends string | number>({ id, label, hint, error, valu
           const chosen = options.find(option => String(option.value) === event.target.value)
           if (chosen) onChange(chosen.value)
         }}
-        className={`min-h-9 w-full rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'} ${className}`}
+        className={`min-h-9 w-full rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-[color:var(--border-control)]'} ${className}`}
       >
         {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>

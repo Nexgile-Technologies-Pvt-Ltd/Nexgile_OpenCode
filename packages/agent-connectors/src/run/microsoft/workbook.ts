@@ -8,7 +8,8 @@
  * Excel takes one request after the other for a workbook, and `null` in a grid leaves a cell as it is. So two runs that write into other cells of the
  * same sheet lose nothing.
  */
-import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
+import { startOf } from '@nexgile/agent-spec/cut'
+import { BadInput, ChangedThere, InUse, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppRequest } from '../../schema/index.ts'
 import { type Asks, each, jsonIn, sent } from '../asking.ts'
@@ -133,12 +134,12 @@ export async function inSession<Made>(parts: FunctionParts, work: (book: Book) =
 /** Nobody sees a session, and one more does no harm: it ends by itself after some minutes. */
 async function begun(book: Book): Promise<string> {
   const { status, value } = await sent(book, 'POST', below(book.place, '/workbook/createSession'), { values: book.place.values, body: { persistChanges: true }, how: { prepares: true, mayRepeat: true, takes: [409, 423] } })
-  if (status === 409 || status === 423) throw new BadInput(ALONE)
+  if (status === 409 || status === 423) throw new InUse(ALONE)
   const { id } = (value ?? {}) as { id?: string }
   if (!isText(id)) throw new TypeError('Excel gave no session.')
   return id
 }
-const ALONE = 'Somebody has this workbook open alone, or has checked it out, so nobody else can change it now. Try it again when it is closed.'
+export const ALONE = 'Somebody has this workbook open alone, or has checked it out, so nobody else can change it now.'
 async function ended(book: Book, session: string): Promise<void> {
   try {
     await within(book.ask, session)({ method: 'POST', path: below(book.place, '/workbook/closeSession') }, book.place.values, { prepares: true })
@@ -165,8 +166,9 @@ export async function askedFor<Answer>({ ask, place }: Pick<Book, 'ask' | 'place
 }
 
 const REFUSED = [403, 404, 409, 423]
+/** Whether somebody has it open so that nobody else can write into it. */
+export const isOpenThere = (status: number, answer: Json | undefined): boolean => status === 423 || innerCodeOf(answer) === 'accessConflict'
 const SAID: Readonly<Record<string, string>> = {
-  accessConflict: ALONE,
   insertDeleteConflict: 'Excel cannot move the cells there: a table or merged cells are only partly in the way. Take whole rows or columns of the table, or another place.',
   filteredRangeConflict: 'A filter hides a part of these cells, and Excel changes nothing then. "clear-table-filter" shows them again.',
   itemAlreadyExists: 'This workbook has something with this name already. Take another name.',
@@ -187,7 +189,8 @@ export async function change(book: Book, method: AppRequest['method'], path: str
   const { status, value } = answer
   if (status < 400 || takes.includes(status)) return answer
   if (status === 403 && sheet !== null && (await protectionOf(book, sheet)) !== null) throw new BadInput(`The sheet "${sheet}" is protected, and this is not allowed there. "unprotect-sheet" opens it, when it has no password.`)
-  const said = status === 403 ? undefined : (SAID[innerCodeOf(value)] ?? 'Excel does not take this now. Somebody can have the workbook open alone, or something stands in the way. Try it again later.')
+  if (status !== 403 && isOpenThere(status, value)) throw new InUse(ALONE)
+  const said = status === 403 ? undefined : (SAID[innerCodeOf(value)] ?? 'Excel does not take this now. Something stands in the way.')
   if (said !== undefined) throw new BadInput(said)
   // it is the account that may not, and the usual refusal says which right is missing. Nothing was done, so asking again changes nothing
   return request([])
@@ -209,7 +212,7 @@ export const isShown = ({ visibility = 'Visible' }: Sheet): boolean => visibilit
 
 export function sheetNamed(all: readonly Sheet[], name: Json | undefined): Sheet {
   const found = all.find((one) => sameName(one.name, String(name)))
-  if (!found) throw new BadInput(`This workbook has no sheet "${String(name).slice(0, 100)}". It has ${named(all.map((one) => one.name))}.`)
+  if (!found) throw new BadInput(`This workbook has no sheet "${startOf(String(name), 100)}". It has ${named(all.map((one) => one.name))}.`)
   return found
 }
 /** The sheet when nobody names one: the only one that can be seen. With several, nobody guesses where to write. */
@@ -221,7 +224,7 @@ export async function onlySheet(book: Book, all?: readonly Sheet[]): Promise<str
 export function tableNamed(all: readonly Table[], name: Json | undefined): Table {
   if (all.length === 0) throw new BadInput('This workbook has no table. In Excel, "Insert" and then "Table" makes one out of a list.')
   const found = isText(name) ? all.find((one) => sameName(one.name, name)) : all[0]
-  if (!found) throw new BadInput(`This workbook has no table "${String(name).slice(0, 100)}". It has ${named(all.map((one) => one.name))}.`)
+  if (!found) throw new BadInput(`This workbook has no table "${startOf(String(name), 100)}". It has ${named(all.map((one) => one.name))}.`)
   return found
 }
 export const areaOfTable = async (book: Pick<Book, 'ask' | 'place'>, table: string): Promise<Area> => areaOf((await asked<{ address: string }>(book, '/tables/{table}/range', { table: inAnswer(table, 'the name of a table') }, 'address')).address)
@@ -280,7 +283,7 @@ export async function areaIn(book: Book, text: Json | undefined, { isWritten = f
   const wanted = isText(text) ? text.trim() : ''
   const found = placeAt(wanted)
   if (found !== null) return whole ? { sheet: found.sheet, ...found.cells } : inUse(book, { sheet: found.sheet, ...found.cells })
-  if (wanted.includes('!')) throw new BadInput(`"${wanted.slice(0, 100)}" is no place in a workbook. Write the sheet and its cells, such as "April!C5:C7", with '…' around a name that has blanks in it.`)
+  if (wanted.includes('!')) throw new BadInput(`"${startOf(wanted, 100)}" is no place in a workbook. Write the sheet and its cells, such as "April!C5:C7", with '…' around a name that has blanks in it.`)
   const sheets = await sheetsOf(book)
   // "Q1" is the name of a sheet more often than a cell
   const sheet = wanted === '' ? undefined : sheets.find((one) => sameName(one.name, wanted))
@@ -292,9 +295,9 @@ export async function areaIn(book: Book, text: Json | undefined, { isWritten = f
     return cells === null ? areaOfSheet(book, of) : whole ? { sheet: of, ...cells } : inUse(book, { sheet: of, ...cells })
   }
   const range = await askedFor<{ address?: string }>(book, '/names/{name}/range', { name: inAnswer(wanted, 'the name of a range') }, 'address')
-  if (!isText(range?.address)) throw new BadInput(`This workbook has no sheet and no named range "${wanted.slice(0, 100)}". Its sheets are ${named(sheets.map((one) => one.name))}. Cells are written such as "April!C5:C7".`)
+  if (!isText(range?.address)) throw new BadInput(`This workbook has no sheet and no named range "${startOf(wanted, 100)}". Its sheets are ${named(sheets.map((one) => one.name))}. Cells are written such as "April!C5:C7".`)
   const its = placeAt(range.address)
-  if (its === null) throw new BadInput(`"${wanted.slice(0, 100)}" names several places at once. Name one of them, such as "April!C5:C7".`)
+  if (its === null) throw new BadInput(`"${startOf(wanted, 100)}" names several places at once. Name one of them, such as "April!C5:C7".`)
   return whole ? { sheet: its.sheet, ...its.cells } : inUse(book, { sheet: its.sheet, ...its.cells })
 }
 /** A whole column has more than a million cells, and most of them are empty. So only the part in use is asked for. */
@@ -467,7 +470,7 @@ export function seenIn(area: Cells, { values, numberFormat, formulas, valueTypes
 /** Everything that is needed to put cells back. Null: there is no such sheet. */
 export async function seenAt(book: Pick<Book, 'ask' | 'place'>, area: Area): Promise<Seen[][]> {
   const grid = await askedFor<Grid>(book, RANGE, { sheet: area.sheet, cells: cellsOf(area) }, 'values,formulas,numberFormat,valueTypes')
-  if (grid === null) return Promise.reject(new BadInput(`This workbook has no sheet "${area.sheet.slice(0, 100)}". It has ${named((await sheetsOf(book)).map(({ name }) => name))}.`))
+  if (grid === null) return Promise.reject(new BadInput(`This workbook has no sheet "${startOf(area.sheet, 100)}". It has ${named((await sheetsOf(book)).map(({ name }) => name))}.`))
   return seenIn(area, grid)
 }
 /** The same for a large area, some rows after the others. */

@@ -9,6 +9,7 @@
  * part it is written down what became of it. When an answer is lost, the records of that part are read, and only those go out again that do not
  * stand there yet: nothing is written twice.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { inAnswer, isSameText, isText, NOTHING_BEGUN, stillComing, versionOf } from '../common.ts'
@@ -55,7 +56,7 @@ function fieldIn({ message = '', context = {}, errors = [] }: Problem): string |
 /** What a person can do something with. The list of objects that HubSpot writes behind a sentence is for programs. */
 const wordsOf = ({ message = '', errors = [] }: Problem): string => {
   const inside = /"message":\s*"((?:[^"\\]|\\.)*)"/.exec(message)?.[1]
-  return (inside ?? errors[0]?.message ?? message).replaceAll('\\"', '"').slice(0, 300) || 'HubSpot refuses it, and does not say why.'
+  return startOf((inside ?? errors[0]?.message ?? message).replaceAll('\\"', '"'), 300) || 'HubSpot refuses it, and does not say why.'
 }
 function wrongOf(problem: Problem): Wrong {
   const { category = '', message = '' } = problem

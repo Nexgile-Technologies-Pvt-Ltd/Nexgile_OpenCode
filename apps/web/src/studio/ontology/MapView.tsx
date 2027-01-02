@@ -2,7 +2,7 @@
  * The business map of a project (ONT-6, docs/agents/map-review.md): the list on one side, and on the other the entry that is open. After a
  * decision the next entry opens. On a phone the entry takes the place of the list. The address keeps the filters and the entry.
  */
-import { lazyCode } from '@nexgile/ui/lazy-part'
+import { lazyCode, lazyPart } from '@nexgile/ui/lazy-part'
 import { LoadingRows } from '../../shell/LoadingState'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { EmptyState } from '../EmptyState'
@@ -14,6 +14,7 @@ import type { StudioMapEntry } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { useGap } from '../gaps'
+import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -27,9 +28,11 @@ import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { queryOf as triedAt, queryOfAgent } from '../try/place'
 import { AnswersNotRight } from './AnswersNotRight'
+import { withItsCode } from './change-words'
+import { ChangeForm } from './ChangeForm'
 import { Decisions } from './Decisions'
 import { EntryStore } from './entry-store'
-import { entryName } from './entry-words'
+import { entryName } from './entry-name'
 import { EntryView } from './EntryView'
 import { FilePage } from './FilePage'
 import { InFile, Uses } from './InPackage'
@@ -48,6 +51,9 @@ import { CheckNow } from './questions/CheckNow'
 import { NumberPage } from './questions/NumberPage'
 import { TogetherPage } from './TogetherPage'
 import { useReview } from './use-review'
+
+/** CMP-5: whether the company map has the entry too, and what it says now. */
+const FromMap = lazyPart(() => import('../company-map/FromMap'), { isQuiet: true })
 
 /** Read when somebody opens it: most people never take in a service. */
 const ServicePage = lazyCode(() => import('./service/ServicePage').then(({ ServicePage: page }) => ({ default: page })))
@@ -76,10 +82,11 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const takesInServices = useGap('cnx', org.orgId)
   const hasQuestions = useGap('dat', org.orgId)
   const hasContent = useGap('saf', org.orgId)
+  const hasCompanyMap = useSetFlag('cloud.company_map', org.orgId)
 
   const calls = useMemo(() => projectMap(client, params), [client, params])
   const list = useMemo(() => new MapStore(calls, keptCount('map')), [calls])
-  const one = useMemo(() => new EntryStore(calls), [calls])
+  const one = useMemo(() => new EntryStore({ ...calls, get: withItsCode((key) => calls.get(key)) }), [calls])
   const tables = useMemo(() => new AskedStore(client, params), [client, params])
   const askedNow = useSyncExternalStore(tables.subscribe, tables.getSnapshot, tables.getSnapshot)
   const { asked, error: askedError } = askedNow
@@ -156,7 +163,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const following = done?.key && isAboutQuestions && openText === keyText(done.key) ? nextAsked(asked, done.key) : null
   const followingTitle = following && (following.kind === 'number' ? asked!.numbers : asked!.tables).find(({ id }) => id === following.id)?.title
   const waitingLinks = isAboutQuestions ? asked.links.filter(isWaiting).length : 0
-  const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-map-back="">{t('studio.map.back')}</ShellLink>
+  const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} inline-flex min-h-6 items-center text-label-sm pointer-coarse:min-h-11`} data-map-back="">{t('studio.map.back')}</ShellLink>
   if (page === 'service') {
     return (
       <Suspense fallback={<LoadingRows label={t('studio.map.loading')} className="p-4" />}>
@@ -209,8 +216,10 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
     )
   }
   return (
-    <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row" data-studio-map={project.id} data-map-view={view ?? 'wait'} data-ready={listed.about ? '' : undefined}>
-      <div className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:w-[24rem] min-[50rem]:flex-none min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
+    // From 50rem on the list and the entry scroll beside each other. The list never gets lower than its basis, in a low window 16rem:
+    // then the two are higher than the window and the page scrolls. The entry adds nothing to that height (contain)
+    <div className="flex min-w-0 flex-1 flex-col min-[50rem]:flex-row" data-studio-map={project.id} data-map-view={view ?? 'wait'} data-ready={listed.about ? '' : undefined}>
+      <div className={`min-w-0 flex-col min-[50rem]:flex min-[50rem]:w-[24rem] min-[50rem]:flex-none min-[50rem]:border-e min-[50rem]:border-border ${isBeside ? 'hidden' : 'flex flex-1'}`} data-map-list="">
         {views}
         {view === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
         {view === 'questions' && (
@@ -237,7 +246,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
           <ShellLink href={path({ page: 'people' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="people">{t('studio.map.people.title')}</ShellLink>
         </p></>}
       </div>
-      <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
+      <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:overflow-y-auto min-[50rem]:[contain:size] ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
         <div role="status" className="empty:sr-only">
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">
@@ -258,14 +267,14 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
             {isShown && (
               <EntryView
                 ref={heading} calls={calls} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={decidesHere} hrefOf={hrefOf}
-                uses={<Uses model={read.package.model} entry={shown.entry!} />} keptIn={<InFile entry={shown.entry!} />}
+                uses={<Uses model={read.package.model} entry={shown.entry!} />} keptIn={<>{hasCompanyMap && <Suspense><FromMap key={`map ${openText}`} client={client} project={project} version={version} entry={shown.entry!} onReload={onReload} /></Suspense>}<InFile entry={shown.entry!} /></>}
                 tableHref={tableHrefOf(shown.entry!)} textsHref={textsHrefOf(shown.entry!)} {...(hasQuestions && { asked })}
                 {...(hasQuestions && isAsked(shown.entry!) && { notRight: <AnswersNotRight key={`not right ${openText}`} client={client} params={params} entry={shown.entry!} chatHref={(chat) => studioProjectPath(org.slug, project.id, 'try', triedAt({ chat }))} /> })}
                 {...(mayEdit && hasQuestions && isAsked(shown.entry!) && { checkNow: <CheckNow key={`check ${openText}`} client={client} params={params} entry={shown.entry!} asked={asked} databaseHref={path({ page: 'database' })} onChecked={() => { void one.read(); void list.read(filters); void tables.read() }} /> })}
                 onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
                 {...(decidesHere && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}
               >
-                {decidesHere && <Decisions ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={params.orgId} roles={roles} {...(hasQuestions && { asked, hasApprove: isAsked(shown.entry!) })} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
+                {decidesHere && <Decisions formOf={(props) => <ChangeForm {...props} />} ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={params.orgId} roles={roles} {...(hasQuestions && { asked, hasApprove: isAsked(shown.entry!) })} onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
               </EntryView>
             )}
           </>

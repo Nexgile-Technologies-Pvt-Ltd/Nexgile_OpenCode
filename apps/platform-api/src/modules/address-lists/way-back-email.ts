@@ -25,7 +25,7 @@ export function wayBackMessage(input: { to: string; token: string; language: App
       action: { label: { key: 'web.wayBack.email.action' }, href: wayBackPath(input.token) },
       reason: { key: 'web.wayBack.email.reason', params },
     },
-    { ...inLanguage(input.language), publicUrl: input.publicUrl, orgName: input.organisation, orgSlug: '', personal: input.isPersonal, detail: 'full', preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null },
+    { ...inLanguage(input.language), publicUrl: input.publicUrl, orgName: input.organisation, orgSlug: '', personal: input.isPersonal, detail: 'full', replyTo: input.replyTo, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null },
   )
   return {
     to: input.to,

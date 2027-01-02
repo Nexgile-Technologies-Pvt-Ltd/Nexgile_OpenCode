@@ -10,7 +10,7 @@ import { even, type Word, wordOf } from './letters.ts'
  * a GmbH and an AG with one name in one house. What the law treats as one form has one name (a SASU is a SAS with one owner).
  */
 const FORMS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['gmbh kg', ['gmbh co kg', 'g m b h co kg', 'gmbh u co kg', 'gmbh co', 'gmbh kg', 'gmbh co ohg', 'mbh co kg', 'ug co kg', 'ug haftungsbeschraenkt co kg']],
+  ['gmbh kg', ['gmbh co kg', 'g m b h co kg', 'gmbh co', 'gmbh kg', 'gmbh co ohg', 'mbh co kg', 'ug co kg', 'ug haftungsbeschraenkt co kg']],
   ['gmbh kgaa', ['gmbh co kgaa', 'ag co kgaa', 'se co kgaa']],
   ['ag kg', ['ag co kg', 'se co kg', 'ag co ohg']],
   ['gmbh', ['gmbh', 'g m b h', 'mbh', 'm b h', 'ggmbh', 'gesmbh', 'ges m b h', 'ges mbh', 'gesellschaft mit beschraenkter haftung', 'mit beschraenkter haftung', 'gesellschaft mbh']],
@@ -91,10 +91,11 @@ export const isShortFor = (a: string, b: string): boolean => {
 const byLength = (a: readonly string[], b: readonly string[]): number => b.length - a.length
 /** By the first word, the longest first, so that "gmbh co kg" is not read as "gmbh". */
 const FORM_LINES = new Map<string, Array<{ words: string[]; form: string; line: string }>>()
+/** "GmbH & Co. KG" is written with a word too: "GmbH und Co. KG". */
+const withAnd = (line: string): string[] => [line, ...(/^(?:gmbh|g m b h|mbh|ug|ug haftungsbeschraenkt|ag|se) co\b/.test(line) ? ['und', 'u', 'and'].map((and) => line.replace(' co', ` ${and} co`)) : [])]
 for (const [form, lines] of FORMS) {
   for (const line of lines) {
-    const words = line.split(' ')
-    FORM_LINES.set(words[0]!, [...(FORM_LINES.get(words[0]!) ?? []), { words, form, line }].sort((a, b) => byLength(a.words, b.words)))
+    for (const words of withAnd(line).map((said) => said.split(' '))) FORM_LINES.set(words[0]!, [...(FORM_LINES.get(words[0]!) ?? []), { words, form, line }].sort((a, b) => byLength(a.words, b.words)))
   }
 }
 

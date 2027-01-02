@@ -3,6 +3,7 @@
  * a test is in `case_tests`, encrypted with the key of its case. Each change names the revision that its person has seen, and answers false when that is
  * not the newest one.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { SetPlan } from '../case-tests/plans.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import type { CaseTestState, SeenCaseTest } from './case-tests.ts'
@@ -204,7 +205,7 @@ export interface CaseSetsAsked {
 export async function listCaseSets(tx: AreaTx, { search, states, round, before, limit }: CaseSetsAsked = {}): Promise<CaseSetRow[]> {
   const part = partOf(tx)
   return (await sqlOf(tx)<RawSet>`
-    select ${COLUMNS(tx)} from case_sets s where s.area_id = ${tx.area} ${search === undefined ? part`` : part`and strpos(lower(s.name), lower(${search})) > 0`}
+    select ${COLUMNS(tx)} from case_sets s where s.area_id = ${tx.area} ${search === undefined ? part`` : part`and s.name ~ ${lookedForIn(search)}`}
       ${states === undefined ? part`` : part`and s.state = any(array(select jsonb_array_elements_text(${listOf(states)}::text::jsonb)))`} ${round === undefined ? part`` : part`and s.chosen->'round'->>'id' = ${round}`}
       ${before === undefined ? part`` : part`and (s.made_at, s.id) < (${before.madeAt}, ${before.id}::text::uuid)`}
     order by s.made_at desc, s.id desc limit ${pageSize(limit)}`).map(toSet)
@@ -430,13 +431,3 @@ export async function noteCaseSetSent(tx: AreaTx, id: string, at: Date): Promise
 
 // --- What goes with a case -----------------------------------------------------------------------------------------------------------------------
 
-/** After `forgetCaseTests`: the runs whose tests are gone with the data of their case are left out of their sets. A test that Studio has stays there. */
-export async function forgetSetRuns(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`
-    update case_set_runs r set state = 'left_out', reason = 'deleted', test_id = null, says = null, touched = '{}', asks = false where r.area_id = ${tx.area} and r.run_id = any(array(select jsonb_array_elements_text(${listOf(runIds)}::text::jsonb)))
-      and (r.state = 'waits' or (r.state = 'made' and not exists (select 1 from case_tests t where t.area_id = r.area_id and t.id = r.test_id)))`
-}
-/** With the record of the runs goes that they were in a set. */
-export async function deleteSetRuns(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from case_set_runs where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${listOf(runIds)}::text::jsonb)))`
-}

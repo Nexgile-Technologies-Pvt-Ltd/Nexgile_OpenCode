@@ -59,6 +59,7 @@ import type { SourceReader } from './sources.ts'
 import { readRun, writeRun, type RunRow } from './store.ts'
 import { approveFeatures, dropFeatures, insertChange, nextTreeVersion, putFeatures, readBeside, readFeatures, readNewestAsk, readNewestChange, readUndoable, takeBackChange, writeFileUse, writeQuestions, type TreeBefore, type TreeChangeRow, type TreeQuestionRow } from './tree-store.ts'
 import { enqueueWork } from './work-store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 const L = RECOVERY_TREE_LIMITS
 export const TREE_LIMITS: ProductTreeContext['limits'] = { features: L.features, levels: L.levels, sentenceChars: L.sentenceChars, places: L.places, sources: L.sources, differences: L.differences }
@@ -92,7 +93,7 @@ export async function whoMay(tx: OrgTx, projectId: string, action: SpecsAction):
   if (!project) return []
   return [...(await projectPeople(tx, project)).values()]
     .flatMap((p) => (p.name && p.actions.has(action) ? [p.name] : []))
-    .sort((a, b) => a.localeCompare(b, 'en'))
+    .sort(compareNames)
     .slice(0, L.approvers)
 }
 

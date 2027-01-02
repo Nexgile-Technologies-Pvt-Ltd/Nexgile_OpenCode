@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { CompanySourceReference, DataShown } from '@nexgile/platform-client'
 import { isAskedState, type TableState } from '../../data-connections/seen.ts'
 import { allTables, pageOfTables, schemasOf, tableByName, type TableEntryRow, type TableRow } from '../../data-connections/store.ts'
+import { unsaidColumns } from '../unsaid-clocks.ts'
 import type { SourcesEnv } from './env.ts'
 import type { Asker } from './store.ts'
 import { pageOfToldTables, toldSchemas, type ToldTable, toldTables } from './told.ts'
@@ -26,6 +27,7 @@ export interface SourceTable {
   primaryKey: string[] | null
   references: CompanySourceReference[] | null
   state: TableState
+  unsaidClock?: string[]
 }
 export interface TableName {
   schema: string
@@ -54,16 +56,17 @@ export const ofRuntime = (row: ToldTable): SourceTable => ({ ...row, columns: ro
 const without = (table: SourceTable, isSeen: (name: TableName) => boolean): SourceTable => ({ ...table, references: table.references && table.references.filter(({ to }) => isSeen(to)) })
 
 /** All tables of a source, or those of these names. Null: no such source for this person. An empty list with `readAt` null: nobody has read it yet. */
-export async function tablesOf(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, tx: OrgTx, key: string, asker: Asker, names: readonly TableName[] | null = null): Promise<{ readAt: Date | null; way: SourceWay | null; tables: SourceTable[] } | null> {
+export async function tablesOf(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, tx: OrgTx, key: string, asker: Asker, names: readonly TableName[] | null = null): Promise<{ readAt: Date | null; way: SourceWay | null; system: string; tables: SourceTable[] } | null> {
   const found = await waysTo(env, tx, key, asker)
   if (!found) return null
   const way = readingWay(found.ways, asker)
-  if (!way) return { readAt: null, way: null, tables: [] }
-  if (way.kind === 'runtime') return { readAt: way.readAt, way, tables: (await toldTables(tx, way, names)).map(ofRuntime) }
+  const { system } = found.source
+  if (!way) return { readAt: null, way: null, system, tables: [] }
+  if (way.kind === 'runtime') return { readAt: way.readAt, way, system, tables: (await toldTables(tx, way, names)).map(ofRuntime) }
   const all = (await allTables(tx, way.connectionId!)).filter(({ state }) => asker.manages || isAskedState(state))
   const seen = new Set(all.map(tableKey))
   const wanted = names && new Set(names.map(tableKey))
-  return { readAt: way.readAt, way, tables: all.filter((row) => wanted?.has(tableKey(row)) ?? true).map((row) => without(ofCowork(row, asker), (to) => asker.manages || seen.has(tableKey(to)))) }
+  return { readAt: way.readAt, way, system, tables: all.filter((row) => wanted?.has(tableKey(row)) ?? true).map((row) => without(ofCowork(row, asker), (to) => asker.manages || seen.has(tableKey(to)))) }
 }
 
 export async function tableOf(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, tx: OrgTx, key: string, asker: Asker, name: TableName): Promise<SourceTable | null> {
@@ -73,7 +76,8 @@ export async function tableOf(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, tx: Org
   if (way.kind === 'runtime') return (await toldTables(tx, way, [name])).map(ofRuntime)[0] ?? null
   const row = await tableByName(tx, way.connectionId!, name)
   if (!row || (!asker.manages && !isAskedState(row.state))) return null
-  const table = ofCowork(row, asker)
+  const unsaid = await unsaidColumns(tx, way.connectionId!, row.columns)
+  const table = { ...ofCowork(row, asker), ...(unsaid.length > 0 && { unsaidClock: unsaid }) }
   if (asker.manages || !table.references?.length) return table
   const ends = new Set<string>()
   for (const { to } of table.references) {

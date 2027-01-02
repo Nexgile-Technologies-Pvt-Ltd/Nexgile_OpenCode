@@ -2,11 +2,13 @@
  * The library of skills, `/o/:orgSlug/studio/skills` (LIB-2, docs/agents/skills.md): how something is done in the company, written once. The
  * list stands beside the skill that is open. On a narrow page, each of them has the page for itself.
  */
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import { Suspense, useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowUpFromLine, GitBranch, Plus, Search, Sparkles } from 'lucide-react'
 import { memberAllows, STUDIO_PROJECT_LIMITS, type StudioSkillInfo, type StudioSkillList } from '@nexgile/platform-client'
 import { lazyPart } from '@nexgile/ui/lazy-part'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -17,7 +19,6 @@ import { useOpenedHeadingFocus, usePageHeadingFocus } from '../../shell/page-hea
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { Problem, SaidHere } from '../changes/parts'
@@ -31,6 +32,7 @@ import { fits } from './skill-words'
 import { SkillTabs } from './from/SkillTabs'
 import { SkillTable } from './SkillTable'
 import { SkillView } from './SkillView'
+import { useEntryTitle } from '../project/title'
 
 const ZipDialog = lazyPart(() => import('./TakeInDialogs').then(({ ZipDialog: dialog }) => ({ default: dialog })))
 const GitDialog = lazyPart(() => import('./TakeInDialogs').then(({ GitDialog: dialog }) => ({ default: dialog })))
@@ -68,7 +70,7 @@ function Tools({ list, search, waits, newer, onChange }: Wanted & { list: Studio
       {(list.skills.length > FEW || search !== '') && (
         <div className="relative flex min-w-0 flex-1 basis-48 items-center">
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
-          <input type="search" dir="auto" aria-label={t('studio.skills.find')} placeholder={t('studio.skills.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-skill="" />
+          <LookFor dir="auto" aria-label={t('studio.skills.find')} placeholder={t('studio.skills.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onLook={setWords} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-skill="" />
         </div>
       )}
       {(waiting > 0 || waits) && <Chip isOn={waits} onPress={() => onChange({ waits: !waits })} data-skills-waiting={waiting}>{t('studio.skills.waitingCount', { count: waiting, number: formatNumber(waiting) })}</Chip>}
@@ -83,15 +85,15 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.skills.title')
   const query = new URLSearchParams(useShellSearch())
-  const [search, waits, newer] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1', query.get('newer') === '1']
+  const [search, waits, newer] = [startOfMaybe(query.get('search'), STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1', query.get('newer') === '1']
   const isWide = useMedia(WIDE)
   const read = useCallback((signal: AbortSignal) => client.call('studio.skills.list', { params: { orgId } }, { signal }), [client, orgId])
   const { value, error, reading, again } = useRead(read)
   /** While the list is read again, the one of before stays. */
   const known = useRef<StudioSkillList | null>(null)
   if (value) known.current = value
+  useEntryTitle(known.current?.skills.find(({ id }) => id === textId)?.title, t('studio.skills.title'))
   usePeriodicRefresh(again, REFRESH_MS)
   const [dialog, setDialog] = useState<'zip' | 'git' | null>(null)
   const isAlone = textId !== null && !isWide

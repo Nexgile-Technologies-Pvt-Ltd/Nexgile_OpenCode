@@ -18,7 +18,7 @@ import { parseBash } from './bash-parse.ts';
 import { debug } from '../utils/debug.ts';
 import type { CompiledBashPattern } from './mode-types.ts';
 import {
-  READ_ONLY_ARGUMENT_INSPECTORS, getChangingGitReason, getElsewhereReason, getUnsafeHelpReason, isHelpPattern, isLongOption, type ArgumentInspector,
+  READ_ONLY_ARGUMENT_INSPECTORS, getChangingGitReason, getElsewhereReason, getUnsafeHelpReason, getUnsafeVersionReason, isHelpPattern, isLongOption, type ArgumentInspector,
 } from './read-only-arguments.ts';
 
 // ============================================================
@@ -98,11 +98,14 @@ interface PipelineNode extends ASTNode {
 interface SubshellNode extends ASTNode {
   type: 'Subshell';
   list: CompoundListNode;
+  /** What stands behind the bracket: `(echo x) > out` */
+  redirections?: ASTNode[];
 }
 
 interface CompoundListNode extends ASTNode {
   type: 'CompoundList';
   commands: ASTNode[];
+  redirections?: ASTNode[];
 }
 
 interface RedirectNode extends ASTNode {
@@ -113,6 +116,8 @@ interface RedirectNode extends ASTNode {
 
 interface ExpansionNode {
   type: string;
+  /** What `$((…))` works out */
+  expression?: string;
   command?: string;
   commandAST?: ScriptNode;
 }
@@ -346,6 +351,9 @@ export function sedScriptArguments(args: string[]): Set<number> {
 /** sort writes files with -o/--output and runs a program with --compress-program. */
 function getDangerousSortReason(commandParts: string[]): string | null {
   const args = commandParts.slice(1);
+  // The `sort` of Windows, which cmd and PowerShell find first
+  const windows = args.find(arg => /^\/o(?:u(?:t(?:p(?:ut?)?)?)?)?$/i.test(arg));
+  if (windows) return `sort ${windows} writes to a file on Windows`;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === '--') break;
@@ -552,8 +560,94 @@ export function onlyReadsByItsArguments(commandParts: string[]): boolean {
  */
 export function validateBashCommand(
   command: string,
-  patterns: CompiledBashPattern[]
+  patterns: readonly CompiledBashPattern[]
 ): BashValidationResult {
+  return validateIn(command, { patterns });
+}
+
+/** What the commands of one line are held against. */
+interface Rules {
+  patterns: readonly CompiledBashPattern[];
+  /** Files that may be written: the folder of the plans. Absent: none. */
+  mayWrite?: (path: string) => boolean;
+}
+
+/**
+ * Whether a line only reads, but for what it writes into the files that it may: `cat <<'EOF' > plans/a.md`. Each of its commands is held
+ * against the list as in any other line, so nothing else comes along with the plan: no `git push > plans/a.md`, and no second command
+ * before, behind or inside of it.
+ *
+ * Three things are known here that a line without such a file has no use for: a here-document, a folder that is made for the file, and
+ * the line as the one text of a shell (`bash -lc "…"`).
+ */
+export function validateWriteTo(command: string, patterns: readonly CompiledBashPattern[], mayWrite: (path: string) => boolean): BashValidationResult {
+  const line = withoutHereDocuments(textOfShell(command) ?? command);
+  return line === null
+    ? { allowed: false, reason: { type: 'parse_error', error: 'This here-document cannot be read for certain. Put its end word in quotes (<<\'EOF\'), and only one on a line' } }
+    : validateIn(line, { patterns: [...patterns, ...PRINTS], mayWrite });
+}
+
+/** What puts words into a file, and nothing else, also where a person took them out of their list. `printf -v` sets a variable of the shell. */
+const PRINTS: readonly CompiledBashPattern[] = ['^cat\\b', '^echo\\b', '^printf\\b(?!\\s+-)'].map(source => ({ regex: new RegExp(source), source }));
+
+/**
+ * The text of `bash -lc "…"`, when the line is that and nothing else. bash-parser leaves the backslash in front of a `$` and a backtick,
+ * and the shell takes it away: such a text is not read.
+ */
+function textOfShell(command: string): string | null {
+  const [shell = '', option = '', text = '', ...more] = parseSimpleCommand(command) ?? [];
+  return !more.length && /^(?:\/(?:usr\/)?bin\/)?(?:ba|z)?sh$/.test(shell) && /^-l?c$/.test(option) && !/\\[$`]/.test(text) ? text : null;
+}
+
+/** Stands for a here-document while the rest of its line is read. */
+const HERE = '/nexgile/here-document';
+
+/**
+ * The line without its here-documents, or null where one of them does more than hold a text, or where it is not certain that the shell
+ * sees the same: bash-parser does not know them, and reads the words of a plan as commands.
+ */
+function withoutHereDocuments(command: string): string | null {
+  if (!command.includes('<<')) return command;
+  if (command.includes('<<<') || command.includes('\r') || command.includes(HERE)) return null;
+  const lines = command.split('\n');
+  const at = lines.findIndex(line => line.includes('<<'));
+  const opening = lines[at]!;
+  const [whole, dash, , quoted, plain] = /<<(-?)[ \t]*(?:(['"])([A-Za-z_]\w*)\2|([A-Za-z_]\w*))(?![^\s;|&)<>])/.exec(opening) ?? [];
+  if (whole === undefined || opening.indexOf('<<') !== opening.lastIndexOf('<<') || opening.includes('\\')) return null;
+  const end = lines.findIndex((line, index) => index > at && (dash ? line.replace(/^\t+/, '') : line) === (quoted ?? plain));
+  if (end === -1) return null;
+  // Without quotes around the word, the shell works out what stands in the text
+  if (quoted === undefined && /`|\$[({[]/.test(lines.slice(at + 1, end).join('\n').replace(/\\[\\`$]/g, ''))) return null;
+  const before = [...lines.slice(0, at), opening.replace(whole, () => `< ${HERE} `)].join('\n');
+  // In a comment or in quotes `<<` is no here-document
+  if (redirectsFrom(before, HERE) !== 1) return null;
+  const rest = withoutHereDocuments(lines.slice(end + 1).join('\n'));
+  return rest === null ? null : `${before}\n${rest}`;
+}
+
+/** How often a line takes its input from this file, or -1 when it cannot be read. */
+function redirectsFrom(command: string, file: string): number {
+  const count = (node: unknown): number => {
+    if (Array.isArray(node)) return node.reduce((sum: number, one) => sum + count(one), 0);
+    if (!node || typeof node !== 'object') return 0;
+    const { type, op, file: from } = node as Partial<RedirectNode>;
+    return (type === 'Redirect' && op?.text === '<' && from?.text === file ? 1 : 0) + count(Object.values(node));
+  };
+  try {
+    return count(parseBash(command));
+  } catch {
+    return -1;
+  }
+}
+
+/** `mkdir -p plans/2027`: a folder for a file that may be written. */
+function makesOnly([name, ...args]: string[], mayWrite: ((path: string) => boolean) | undefined): boolean {
+  if (name !== 'mkdir' || !mayWrite) return false;
+  const folders = args.filter(arg => arg !== '-p' && arg !== '--parents');
+  return folders.length > 0 && folders.every(folder => !folder.startsWith('-') && mayWrite(folder));
+}
+
+function validateIn(command: string, rules: Rules): BashValidationResult {
   // Parse the command into an AST
   let ast: ScriptNode;
   try {
@@ -571,7 +665,7 @@ export function validateBashCommand(
 
   // Validate the AST recursively
   const subcommandResults: SubcommandResult[] = [];
-  const result = validateNode(ast, patterns, subcommandResults);
+  const result = validateNode(ast, rules, subcommandResults);
 
   return {
     ...result,
@@ -611,30 +705,42 @@ export function parseSimpleCommand(command: string): string[] | null {
  */
 function validateNode(
   node: ASTNode,
-  patterns: CompiledBashPattern[],
+  rules: Rules,
   results: SubcommandResult[]
 ): BashValidationResult {
+  // Check for background execution (&) - always blocked as it allows
+  // running commands asynchronously which could hide malicious activity
+  if ((node as { async?: boolean }).async) {
+    return {
+      allowed: false,
+      reason: {
+        type: 'background_execution',
+        explanation: 'Background execution (&) runs commands asynchronously which could hide malicious activity',
+      },
+    };
+  }
+
   switch (node.type) {
     case 'Script':
-      return validateScript(node as ScriptNode, patterns, results);
+      return validateScript(node as ScriptNode, rules, results);
 
     case 'Command':
-      return validateCommand(node as CommandNode, patterns, results);
+      return validateCommand(node as CommandNode, rules, results);
 
     case 'LogicalExpression':
-      return validateLogicalExpression(node as LogicalExpressionNode, patterns, results);
+      return validateLogicalExpression(node as LogicalExpressionNode, rules, results);
 
     case 'Pipeline':
       // Validate each command in the pipeline individually.
       // If all commands are in the allowlist, the pipeline is safe.
       // e.g., `git log | head` is allowed because both commands are read-only.
-      return validatePipeline(node as PipelineNode, patterns, results);
+      return validatePipeline(node as PipelineNode, rules, results);
 
     case 'Subshell':
-      return validateSubshell(node as SubshellNode, patterns, results);
+      return validateSubshell(node as SubshellNode, rules, results);
 
     case 'CompoundList':
-      return validateCompoundList(node as CompoundListNode, patterns, results);
+      return validateCompoundList(node as CompoundListNode, rules, results);
 
     default:
       // Unknown node type — fail closed. bash-parser may produce node types
@@ -656,11 +762,11 @@ function validateNode(
  */
 function validateScript(
   node: ScriptNode,
-  patterns: CompiledBashPattern[],
+  rules: Rules,
   results: SubcommandResult[]
 ): BashValidationResult {
   for (const cmd of node.commands) {
-    const result = validateNode(cmd, patterns, results);
+    const result = validateNode(cmd, rules, results);
     if (!result.allowed) {
       return result;
     }
@@ -677,21 +783,9 @@ function validateScript(
  */
 function validateCommand(
   node: CommandNode,
-  patterns: CompiledBashPattern[],
+  rules: Rules,
   results: SubcommandResult[]
 ): BashValidationResult {
-  // Check for background execution (&) - always blocked as it allows
-  // running commands asynchronously which could hide malicious activity
-  if (node.async) {
-    return {
-      allowed: false,
-      reason: {
-        type: 'background_execution',
-        explanation: 'Background execution (&) runs commands asynchronously which could hide malicious activity',
-      },
-    };
-  }
-
   // Build the full command string for pattern matching
   const commandParts: string[] = [];
 
@@ -708,19 +802,9 @@ function validateCommand(
   // Add prefix (assignments, redirects before command)
   if (node.prefix) {
     for (const item of node.prefix) {
-      if (item.type === 'Redirect') {
-        const redirect = item as RedirectNode;
-        // Allow safe redirects (input redirects and output to /dev/null)
-        if (!isRedirectSafe(redirect)) {
-          return {
-            allowed: false,
-            reason: {
-              type: 'redirect',
-              op: redirect.op.text,
-              explanation: getRedirectExplanation(redirect.op.text),
-            },
-          };
-        }
+      if (item.type !== 'AssignmentWord') {
+        const reason = redirectReason(item, rules);
+        if (reason) return { allowed: false, reason };
       }
 
       // Block environment variable assignments in command prefix.
@@ -742,20 +826,10 @@ function validateCommand(
   // Add suffix (arguments, redirects after command)
   if (node.suffix) {
     for (const item of node.suffix) {
-      if (item.type === 'Redirect') {
-        const redirect = item as RedirectNode;
-        // Allow safe redirects (input redirects and output to /dev/null)
-        if (!isRedirectSafe(redirect)) {
-          return {
-            allowed: false,
-            reason: {
-              type: 'redirect',
-              op: redirect.op.text,
-              explanation: getRedirectExplanation(redirect.op.text),
-            },
-          };
-        }
-      } else if (item.type === 'Word') {
+      if (item.type !== 'Word') {
+        const reason = redirectReason(item, rules);
+        if (reason) return { allowed: false, reason };
+      } else {
         const word = item as WordNode;
 
         // Check for command expansions in arguments
@@ -769,61 +843,62 @@ function validateCommand(
     }
   }
 
-  // Check for command arguments that enable sub-command execution or writes.
-  // e.g., `find -exec touch file \;` — the `-exec` flag runs arbitrary commands.
-  // These are program-level features invisible to the shell AST.
-  const inspector = node.name ? ARGUMENT_INSPECTORS[node.name.text.toLowerCase()] : undefined;
-  const argumentReason = inspector?.(commandParts);
-  if (argumentReason) {
-    const command = commandParts.join(' ');
-    results.push({ command, allowed: false, reason: argumentReason });
-    return {
-      allowed: false,
-      reason: { type: 'unsafe_command', command, explanation: argumentReason },
-    };
-  }
+  const command = commandParts.join(' ');
+  const refused = makesOnly(commandParts, rules.mayWrite) ? null : getCommandRefusal(commandParts, rules.patterns);
+  results.push({ command, allowed: !refused, reason: refused ?? undefined });
+  return refused ? { allowed: false, reason: { type: 'unsafe_command', command, explanation: refused } } : { allowed: true };
+}
 
-  // Build the command string and check against patterns
-  const commandStr = commandParts.join(' ');
+/**
+ * Why one command, word by word as the program gets it, is not known to only read, or null. The list names commands by their beginning;
+ * options that run a program or write a file (`find -exec`, `sort -o`) are looked at here, because no shell sees them.
+ */
+export function getCommandRefusal(commandParts: readonly string[], patterns: readonly CompiledBashPattern[]): string | null {
+  const [name = ''] = commandParts;
+  const words = [programName(name), ...commandParts.slice(1)];
+  const argumentReason = ARGUMENT_INSPECTORS[words[0]!.toLowerCase()]?.(words) ?? getUnsafeVersionReason(words);
+  if (argumentReason) return argumentReason;
 
-  // Check if command matches any safe pattern. A command that is only allowed because it asks for its help
-  // (`--help` anywhere in it) must do no more than that: `bash -c "…" --help` runs its script.
+  const command = commandParts.join(' ');
   let elsewhereReason: string | null = null;
-  const matching = patterns.filter(pattern => {
-    if (!pattern.regex.test(commandStr)) return false;
-    const reason = getElsewhereReason(commandParts, pattern.named);
+  // `"ls x"` in quotes is a program of that name, not `ls`
+  const matching = /^[\w.-]+\s/.test(name) ? [] : patterns.filter(pattern => {
+    if (!matchesWholeNames(pattern.regex, command)) return false;
+    const reason = getElsewhereReason(words, pattern.named);
     elsewhereReason ??= reason;
     return reason === null;
   });
-  const matchesPattern = matching.length > 0;
-  const helpReason = matchesPattern && matching.every(pattern => isHelpPattern(pattern.source)) ? getUnsafeHelpReason(commandParts) : null;
+  if (!matching.length) return elsewhereReason ?? 'Command is not in the read-only allowlist';
+  // A command that is only allowed because it asks for its help (`--help` anywhere in it) must do no more than that: `bash -c "…" --help`
+  // runs its script
+  return matching.every(pattern => isHelpPattern(pattern.source)) ? getUnsafeHelpReason(words) : null;
+}
 
-  const subResult: SubcommandResult = {
-    command: commandStr,
-    allowed: matchesPattern && !helpReason,
-    reason: matchesPattern ? helpReason ?? undefined : elsewhereReason ?? 'Not in read-only allowlist',
-  };
-  results.push(subResult);
+/** `find.exe` is `find` (Git Bash on Windows), so what is known about the one holds for the other. */
+export function programName(word: string): string {
+  return word.replace(/\.exe$/i, '');
+}
 
-  if (helpReason) {
-    return {
-      allowed: false,
-      reason: { type: 'unsafe_command', command: commandStr, explanation: helpReason },
-    };
-  }
+/** Programs that start another one by a name that goes on behind a dash: `git cherry-pick`, `cargo tree-x`, `bunx tsc-x`. */
+const NAMES_GO_ON = /^(?:git|cargo|kubectl|oc|gh|bunx|npx)(?:\.exe)?\s/i;
+/** `\b` in a pattern for the name of the program itself: not in the middle of `sort-package-json`, `host/deploy.sh` or `date.sh` */
+const END_OF_PROGRAM = '\\b(?!(?<=^\\w[^\\s/\\\\]*)(?:[-/\\\\]|\\.(?!exe(?:\\s|$)|\\d)))';
+/** The same, and for every other word that is no option: not in the middle of `cherry-pick` or `tsc@npm:x` */
+const END_OF_NAME = `${END_OF_PROGRAM}(?!(?<=\\s[^\\s-]\\S*)[-/@])`;
+const wholeNames = new WeakMap<RegExp, Map<string, RegExp>>();
 
-  if (!matchesPattern) {
-    return {
-      allowed: false,
-      reason: {
-        type: 'unsafe_command',
-        command: commandStr,
-        explanation: elsewhereReason ?? 'Command is not in the read-only allowlist',
-      },
-    };
-  }
-
-  return { allowed: true };
+/**
+ * Whether a pattern of the read-only list fits this command with whole names. A pattern ends a name with `\b`, and that also ends in front
+ * of a dash: `^git\s+cherry\b` fitted `git cherry-pick`, and `^host\b` a script `host/deploy.sh`.
+ */
+export function matchesWholeNames(pattern: RegExp, command: string): boolean {
+  if (!pattern.test(command)) return false;
+  const end = NAMES_GO_ON.test(command) ? END_OF_NAME : END_OF_PROGRAM;
+  let made = wholeNames.get(pattern);
+  if (!made) wholeNames.set(pattern, made = new Map());
+  let whole = made.get(end);
+  if (!whole) made.set(end, whole = new RegExp(pattern.source.replace(/(?<!\\)((?:\\\\)*)\\b/g, (_, before: string) => before + end), pattern.flags));
+  return whole.test(command);
 }
 
 /**
@@ -832,17 +907,17 @@ function validateCommand(
  */
 function validateLogicalExpression(
   node: LogicalExpressionNode,
-  patterns: CompiledBashPattern[],
+  rules: Rules,
   results: SubcommandResult[]
 ): BashValidationResult {
   // Validate left side
-  const leftResult = validateNode(node.left, patterns, results);
+  const leftResult = validateNode(node.left, rules, results);
   if (!leftResult.allowed) {
     return leftResult;
   }
 
   // Validate right side
-  const rightResult = validateNode(node.right, patterns, results);
+  const rightResult = validateNode(node.right, rules, results);
   if (!rightResult.allowed) {
     return rightResult;
   }
@@ -856,11 +931,11 @@ function validateLogicalExpression(
  */
 function validatePipeline(
   node: PipelineNode,
-  patterns: CompiledBashPattern[],
+  rules: Rules,
   results: SubcommandResult[]
 ): BashValidationResult {
   for (const cmd of node.commands) {
-    const result = validateNode(cmd, patterns, results);
+    const result = validateNode(cmd, rules, results);
     if (!result.allowed) {
       return result;
     }
@@ -870,14 +945,23 @@ function validatePipeline(
 
 /**
  * Validate a Subshell node (...).
- * The inner commands must all be valid.
+ * The inner commands must all be valid, and what stands behind the bracket: `(echo x) > out` writes as `echo x > out` does.
  */
 function validateSubshell(
   node: SubshellNode,
-  patterns: CompiledBashPattern[],
+  rules: Rules,
   results: SubcommandResult[]
 ): BashValidationResult {
-  return validateNode(node.list, patterns, results);
+  const reason = firstRedirectReason(node.redirections, rules);
+  return reason ? { allowed: false, reason } : validateNode(node.list, rules, results);
+}
+
+function firstRedirectReason(items: ASTNode[] | undefined, rules: Rules): BashValidationReason | null {
+  for (const item of items ?? []) {
+    const reason = redirectReason(item, rules);
+    if (reason) return reason;
+  }
+  return null;
 }
 
 /**
@@ -885,11 +969,13 @@ function validateSubshell(
  */
 function validateCompoundList(
   node: CompoundListNode,
-  patterns: CompiledBashPattern[],
+  rules: Rules,
   results: SubcommandResult[]
 ): BashValidationResult {
+  const reason = firstRedirectReason(node.redirections, rules);
+  if (reason) return { allowed: false, reason };
   for (const cmd of node.commands) {
-    const result = validateNode(cmd, patterns, results);
+    const result = validateNode(cmd, rules, results);
     if (!result.allowed) {
       return result;
     }
@@ -932,6 +1018,15 @@ function checkWordForExpansions(word: WordNode): BashValidationReason | null {
         explanation: `Variable expansion \${...} makes command behavior dependent on environment state (found in: ${word.text})`,
       };
     }
+
+    // `$((1 + 1))` only counts. With a name in it, the shell works out what the name holds, and an index runs what stands
+    // in it: `$((x[$(rm a)]))`. What this does not know is refused too.
+    if (exp.type !== 'ArithmeticExpansion' || !/^[\d\s+\-*/%()<>=!&|^~?:,]*$/.test(exp.expression ?? 'x')) {
+      return {
+        type: 'parameter_expansion',
+        explanation: `This expansion can run a command or depends on the environment (found in: ${word.text})`,
+      };
+    }
   }
 
   return null;
@@ -944,6 +1039,22 @@ const SAFE_INPUT_REDIRECTS = new Set([
   '<',    // Input redirect - read-only
   '<&',   // Duplicate input file descriptor
 ]);
+
+/** Operators that write the file behind them, and only that. */
+const WRITING_REDIRECTS = new Set(['>', '>>', '>|']);
+
+/**
+ * Why a part of a command that is no word is refused, or null. Besides redirects this is what bash-parser does not know, as the `<<` of a
+ * here-document: it reads the lines of the text as commands and leaves out those with a `#` in front, of which the shell runs each `$(…)`.
+ */
+function redirectReason(item: ASTNode, rules: Rules): BashValidationReason | null {
+  const { type, op, file, text } = item as Partial<RedirectNode> & { text?: string };
+  if (type !== 'Redirect' || !op || !file) return { type: 'redirect', op: text ?? '?', explanation: getRedirectExplanation(text ?? '?') };
+  const expansion = checkWordForExpansions(file);
+  if (expansion) return expansion;
+  if (isRedirectSafe(item as RedirectNode) || (rules.mayWrite && WRITING_REDIRECTS.has(op.text) && rules.mayWrite(file.text))) return null;
+  return { type: 'redirect', op: op.text, explanation: getRedirectExplanation(op.text) };
+}
 
 /**
  * Check if a redirect is safe (read-only or to /dev/null).

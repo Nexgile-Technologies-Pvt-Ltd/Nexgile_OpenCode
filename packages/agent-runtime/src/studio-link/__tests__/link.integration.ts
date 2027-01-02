@@ -158,7 +158,7 @@ test('a day without Studio: nothing fails, it is said once an hour, few requests
   await count('2027-01-05T06:00:00Z', 'invoices')
   await pass(12 * HOUR)
   expect(one.events().filter((event) => event === 'studio_away')).toHaveLength(24)
-  expect(one.said.find(({ event }) => event === 'studio_away')).toEqual({ event: 'studio_away', code: 'connection', awaySeconds: 0 })
+  expect(one.said.find(({ event }) => event === 'studio_away')).toEqual({ event: 'studio_away', code: 'connection', awaySeconds: 0, request: expect.any(String) })
   // one a minute for the question, and one a minute for the numbers
   expect(studio.seen.length).toBeLessThan(2 * 24 * 60 + 20)
   expect(studio.days.size).toBe(0)
@@ -227,7 +227,7 @@ test('a key that was taken back: it is said once and stands in every area, no nu
   // the open question ends with it
   studio.takeKeyBack(before.runtimeId)
   await pass(SECOND)
-  expect(one.said.at(-1)).toEqual({ event: 'studio_refused', code: 'runtime_unknown' })
+  expect(one.said.at(-1)).toEqual({ event: 'studio_refused', code: 'runtime_unknown', request: expect.any(String) })
   expect((await link())!.refused).toBe('runtime_unknown')
   for (const area of ['finance', 'sales']) expect(await troubles(area)).toMatchObject([{ code: 'studio.refused', message: expect.stringContaining('Agents work on.') }])
   const refusedAt = (await link())!.refusedAt
@@ -248,6 +248,7 @@ test('a key that was taken back: it is said once and stands in every area, no nu
   expect(one.said.at(-1)).toEqual({ event: 'studio_connected', runtime: (await link())!.runtimeId })
   expect(await link()).toMatchObject({ refused: null, refusedAt: null })
   expect((await link())!.publicKey).not.toBe(before.publicKey)
+  for (const area of ['finance', 'sales']) expect(await troubles(area)).toEqual([])
   // the Studio of the new pairing has none of the numbers yet
   await pass(5 * MINUTE)
   expect(studio.days.size).toBe(2)
@@ -261,7 +262,7 @@ test('another program was paired in its place there: the key is refused, and a n
   const { runtimeId } = (await link())!
   studio.keys.set(runtimeId, newStudioKey().publicKey)
   await pass(MINUTE)
-  expect(one.said.at(-1)).toEqual({ event: 'studio_refused', code: 'signature_invalid' })
+  expect(one.said.at(-1)).toEqual({ event: 'studio_refused', code: 'signature_invalid', request: expect.any(String) })
   expect((await pair()).kind).toBe('paired')
   await pass(5 * SECOND)
   expect(one.said.at(-1)).toMatchObject({ event: 'studio_connected' })
@@ -296,7 +297,7 @@ test('Studio is turned off there: that is no trouble of anybody here, and the Ru
   studio.does = (request) => (request.url.endsWith('/ask') ? Response.json({ error: { code: 'feature_disabled', message: 'x' } }, { status: 403 }) : null)
   const before = await troubles('finance')
   await pass(HOUR)
-  expect(one.said).toEqual([{ event: 'studio_refused', code: 'studio_off' }])
+  expect(one.said).toEqual([{ event: 'studio_refused', code: 'studio_off', request: expect.any(String) }])
   expect(await troubles('finance')).toEqual(before)
   studio.does = 'work'
   await pass(5 * MINUTE)
@@ -320,6 +321,7 @@ test('the clock of this server is 10 minutes wrong: it works all the same, and a
   await pass(MINUTE)
   expect(studio.asked.at(-1)!.clockBehindMs).toBe(0)
   expect((await link())!.clockBehindMs).toBe(0)
+  for (const area of ['finance', 'sales']) expect((await troubles(area)).map(({ code }) => code)).not.toContain('studio.clock')
   expect(one.said).toHaveLength(2)
 })
 
@@ -835,6 +837,12 @@ test('the database is away, or another page answers in the place of Studio: it g
   await pass(HOUR)
   expect(one.said.at(-1)).toMatchObject({ event: 'studio_away', code: 'http_302' })
   expect(studio.seen.every(({ url }) => url.startsWith(address))).toBe(true)
+  // its own log has the request under the same number
+  studio.does = 500
+  await pass(HOUR)
+  const said = one.said.at(-1)!
+  expect(said).toMatchObject({ event: 'studio_away', code: 'http_500' })
+  expect(studio.seen.map(({ headers }) => headers['x-request-id'])).toContain((said as { request: string }).request)
   studio.does = () => new Response('<html>Please sign in to the network</html>')
   await pass(HOUR)
   expect(one.said.at(-1)).toMatchObject({ event: 'studio_away', code: 'not_studio' })

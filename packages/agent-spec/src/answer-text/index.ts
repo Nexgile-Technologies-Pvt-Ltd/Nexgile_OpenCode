@@ -1,21 +1,29 @@
 /**
  * The text of an agent, taken apart: paragraphs, headings, lists, tables and code, with words in bold and the signs of the sources. It is text from outside, so
- * whatever it says it is, only words come out of it: a link stands there with the whole address to which it leads and is none, a picture is its description, and HTML
- * is the letters of which it is made. The page for employees and the chat of Studio draw from these parts and from nothing else.
+ * whatever it says it is, only words come out of it: a link stands there with the whole address to which it leads and is none, a picture is its description, and of
+ * HTML only the words are left. The page for employees and the chat of Studio draw from these parts and from nothing else.
+ *
+ * A model does not keep to the rules of Markdown, and people read what it has meant: a formula, a footnote, a list in a quote, a new line in a table.
  */
+import { asMeant, cellsOf as partsOf, outsideOfCode } from '../file-templates/as-meant.ts'
+import { Footnotes } from '../file-templates/footnotes.ts'
+import { markdownOfHtml } from '../file-templates/html-words.ts'
+import { littleSigns } from '../file-templates/little-signs.ts'
+import { type About, type Inline, inlineOf } from './inline.ts'
 
-export type Inline =
-  | { kind: 'text'; text: string }
-  | { kind: 'strong' | 'emphasis' | 'struck'; inside: Inline[] }
-  | { kind: 'code'; text: string }
-  | { kind: 'source'; number: number }
+export { type Inline, inlineOf, TAGS } from './inline.ts'
+export { soFar } from './so-far.ts'
+
 export interface Item {
   /** Of a list with numbers. */
   number: number | null
+  /** It begins with a box, ☐ or ☑, and needs no point before it. */
+  hasBox?: true
   blocks: Block[]
 }
 export type Block =
-  | { kind: 'text' | 'quote'; inside: Inline[] }
+  | { kind: 'text'; inside: Inline[] }
+  | { kind: 'quote'; blocks: Block[] }
   /** `level`: 1 is the largest, and 6 the smallest. */
   | { kind: 'heading'; level: number; inside: Inline[] }
   | { kind: 'code'; text: string }
@@ -24,53 +32,8 @@ export type Block =
   | { kind: 'table'; head: Inline[][]; rows: Inline[][][]; atEnd?: number[] }
   | { kind: 'line' }
 
-/** Longer than that, two stars belong to nothing. It also bounds how far a reading looks ahead. */
-const FAR = 1500
 /** So deep a list in a list is one. */
 const DEEP = 6
-
-const PIECE = new RegExp(
-  [
-    /\\([\\`*_~[\]()#|>-])/, // 1: a sign that means itself
-    new RegExp(`(?<!(?<!\\\\)\`)(\`+)(?!\`)([^\\n]{1,${FAR}}?)(?<!\`)\\2(?!\`)`), // 2, 3: code
-    /\[source (\d{1,6})\]/, // 4
-    new RegExp(`!?\\[([^\\]\\n]{0,${FAR}})\\]\\(\\s*<?([^\\s)>]{1,${FAR}})>?(?:\\s+"[^"\\n]{0,200}")?\\s*\\)`), // 5, 6: a link or a picture
-    new RegExp(`(\\*\\*|__)(?=\\S)([^\\n]{1,${FAR}}?)(?<=\\S)\\7`), // 7, 8
-    new RegExp(`~~(?=\\S)([^\\n]{1,${FAR}}?)(?<=\\S)~~`), // 9
-    new RegExp(`\\*(?=[^\\s*])([^*\\n]{1,${FAR}}?)(?<=[^\\s*])\\*(?!\\*)`), // 10
-    new RegExp(`(?<![\\p{L}\\p{N}_])_(?=[^\\s_])([^_\\n]{1,${FAR}}?)(?<=[^\\s_])_(?![\\p{L}\\p{N}_])`), // 11
-  ].map(({ source }) => source).join('|'),
-  'gu',
-)
-
-export function inlineOf(text: string, depth = 0): Inline[] {
-  const found: Inline[] = []
-  const say = (words: string): void => {
-    const last = found.at(-1)
-    if (words === '') return
-    if (last?.kind === 'text') last.text += words
-    else found.push({ kind: 'text', text: words })
-  }
-  let at = 0
-  for (const piece of depth > 4 ? [] : text.matchAll(PIECE)) {
-    say(text.slice(at, piece.index))
-    at = piece.index + piece[0].length
-    const [, itself, , code, source, label, address, , strong, struck, starred, underscored] = piece
-    if (itself !== undefined) say(itself)
-    else if (code !== undefined) found.push({ kind: 'code', text: code.trim() || code })
-    else if (source !== undefined) found.push({ kind: 'source', number: Number(source) })
-    else if (address !== undefined) {
-      // where it leads stands beside it, so that no word can hide that
-      const words = label ?? ''
-      for (const one of inlineOf(words, depth + 1)) one.kind === 'text' ? say(one.text) : found.push(one)
-      if (words.trim() !== address) say(words.trim() === '' ? address : ` (${address})`)
-    } else if (strong !== undefined) found.push({ kind: 'strong', inside: inlineOf(strong, depth + 1) })
-    else if (struck !== undefined) found.push({ kind: 'struck', inside: inlineOf(struck, depth + 1) })
-    else found.push({ kind: 'emphasis', inside: inlineOf(starred ?? underscored ?? '', depth + 1) })
-  }
-  say(text.slice(at))
-  return found
-}
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})[^`]*$/
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(?![ \t])(|.*?(?!##|[ \t]).)[ \t]*(?:#+[ \t]*)?$/
@@ -79,18 +42,73 @@ const ITEM = /^([ \t]*)(?:[-*+•]|(\d{1,9})[.)])[ \t]+(.*)$/
 const QUOTE = /^ {0,3}>[ \t]?(.*)$/
 const UNDER_HEAD = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
 
+const UNDERLINED = /^ {0,3}={3,}[ \t]*$/
+const BOX = /^\[([ xX])\][ \t]+(?=\S)/
+/** `[!NOTE]` at the beginning of a quote. */
+const NOTICE = /^\[!([A-Za-z]{1,20})\][-+]?[ \t]*(.*)$/
+
 const widthOf = (space: string): number => space.replaceAll('\t', '    ').length
-/** `| a | b \| c |` */
-const cellsOf = (line: string): string[] => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll('\\|', '|'))
+const cellsOf = (line: string): string[] => partsOf(line).map((cell) => cell.replaceAll('\\|', '|'))
 
-export const blocksOf = (text: string): Block[] => blocksIn(text.replace(/\r\n?/g, '\n').split('\n'), 0)
+export function blocksOf(text: string): Block[] {
+  const notes = new Footnotes(withoutTags(asMeant(text.replace(/\r\n?/g, '\n'))))
+  const { rest, addresses } = addressesIn(notes.text)
+  // without any words of a note, the number is all that is there
+  const isNamed = notes.all.length > 0
+  const about: About = {
+    noteOf: (name) => (isNamed ? notes.numberOf(name) : /^\d{1,3}$/.test(name) ? Number(name) : null),
+    addressOf: (name) => addresses.get(name.toLowerCase()),
+  }
+  const blocks = blocksIn(rest.split('\n'), 0, about)
+  const said = notes.all
+  if (said.length > 0) blocks.push({ kind: 'line' })
+  for (const { number, text: words } of said) {
+    const [first, ...others] = blocksIn(words.split('\n'), 0, about)
+    const sign: Inline = { kind: 'text', text: `${littleSigns(String(number), 'up')} ` }
+    blocks.push(...(first?.kind === 'text' ? [{ ...first, inside: [sign, ...first.inside] }] : [{ kind: 'text' as const, inside: [sign] }, ...(first ? [first] : [])]), ...others)
+  }
+  return blocks
+}
 
-function blocksIn(lines: readonly string[], depth: number): Block[] {
+const HTML = /^ {0,3}<(?:!--|\/?(?:address|article|aside|blockquote|center|details|dd|div|dl|dt|figcaption|figure|footer|h[1-6]|header|hr|legend|li|main|nav|ol|p|section|summary|table|tbody|td|tfoot|th|thead|tr|ul)(?=[\s/>]))/i
+/** A part that is written in HTML, up to the next empty line, as Markdown. */
+function withoutTags(text: string): string {
+  if (!/^ {0,3}<[a-z/!]/im.test(text)) return text
+  const lines = text.split('\n')
+  let behind = 0
+  return outsideOfCode(lines, (line, at) => {
+    if (at < behind) return null
+    if (!HTML.test(line)) return line
+    behind = at + 1
+    while (behind < lines.length && lines[behind]!.trim() !== '' && !FENCE.test(lines[behind]!)) behind++
+    const words = markdownOfHtml(lines.slice(at, behind).join('\n'))
+    if (words !== null) return `\n${words}\n`
+    behind = at
+    return line
+  }).join('\n')
+}
+
+const ADDRESS = /^ {0,3}\[([^\]^\n]{1,60})\]:[ \t]+<?((?:https?:\/\/|mailto:|www\.|\/|#)[^<>"]{0,1500}?)>?(?:[ \t]+"[^"]{0,200}")?[ \t]*$/i
+/** `[1]: https://…` says where `[words][1]` leads. The line stays when nothing names it in this way, as in a list of what was read. */
+function addressesIn(text: string): { rest: string; addresses: Map<string, string> } {
+  const addresses = new Map<string, string>()
+  if (!text.includes(']:')) return { rest: text, addresses }
+  const named = new Set([...text.matchAll(/(\[[^[\]\n]{0,200})\]\[([^[\]\n]{0,60})\]/g)].map(([, words, name]) => (name || words!.slice(1)).toLowerCase()))
+  const rest = outsideOfCode(text.split('\n'), (line) => {
+    const [, name, address] = ADDRESS.exec(line) ?? []
+    if (name === undefined || !named.has(name.toLowerCase())) return line
+    addresses.set(name.toLowerCase(), address!)
+    return null
+  }).join('\n')
+  return { rest, addresses }
+}
+
+function blocksIn(lines: readonly string[], depth: number, about: About): Block[] {
   const blocks: Block[] = []
   let words: string[] = []
   const say = (): void => {
     const text = words.join('\n').trimEnd().replace(/^\n+/, '')
-    if (text !== '') blocks.push({ kind: 'text', inside: inlineOf(text) })
+    if (text !== '') blocks.push({ kind: 'text', inside: inlineOf(text, 0, about) })
     words = []
   }
   for (let at = 0; at < lines.length; ) {
@@ -113,7 +131,7 @@ function blocksIn(lines: readonly string[], depth: number): Block[] {
     const heading = HEADING.exec(line)
     if (heading) {
       say()
-      blocks.push({ kind: 'heading', level: heading[1]!.length, inside: inlineOf(heading[2]!) })
+      blocks.push({ kind: 'heading', level: heading[1]!.length, inside: inlineOf(heading[2]!, 0, about) })
       at++
       continue
     }
@@ -131,24 +149,32 @@ function blocksIn(lines: readonly string[], depth: number): Block[] {
       const rows = lines.slice(at + 2, end).map((one) => {
         const cells = cellsOf(one)
         // what is too much stands in the last one: nothing of the text is lost
-        return head.map((_, index) => inlineOf(index === head.length - 1 ? cells.slice(index).join(' | ') : (cells[index] ?? '')))
+        return head.map((_, index) => inlineOf(index === head.length - 1 ? cells.slice(index).join(' | ') : (cells[index] ?? ''), 0, about))
       })
       const atEnd = cellsOf(lines[at + 1]!).flatMap((cell, index) => (/^-+:$/.test(cell.trim()) ? [index] : []))
-      blocks.push({ kind: 'table', head: head.map((cell) => inlineOf(cell)), rows, ...(atEnd.length > 0 && { atEnd }) })
+      blocks.push({ kind: 'table', head: head.map((cell) => inlineOf(cell, 0, about)), rows, ...(atEnd.length > 0 && { atEnd }) })
       at = end
       continue
     }
-    if (QUOTE.test(line)) {
+    if (QUOTE.test(line) && depth < DEEP) {
       say()
       const said: string[] = []
       while (at < lines.length && QUOTE.test(lines[at]!)) said.push(QUOTE.exec(lines[at++]!)![1]!)
-      blocks.push({ kind: 'quote', inside: inlineOf(said.join('\n').trim()) })
+      const [, notice, title] = NOTICE.exec(said[0]!) ?? []
+      if (notice !== undefined) said[0] = `**${title || `${notice[0]!.toUpperCase()}${notice.slice(1).toLowerCase()}`}**`
+      blocks.push({ kind: 'quote', blocks: blocksIn(said, depth + 1, about) })
+      continue
+    }
+    if (words.length === 1 && UNDERLINED.test(line)) {
+      blocks.push({ kind: 'heading', level: 1, inside: inlineOf(words[0]!.trim(), 0, about) })
+      words = []
+      at++
       continue
     }
     const item = depth < DEEP ? ITEM.exec(line) : null
     if (item) {
       say()
-      const [list, end] = listAt(lines, at, depth)
+      const [list, end] = listAt(lines, at, depth, about)
       blocks.push(list)
       at = end
       continue
@@ -161,7 +187,7 @@ function blocksIn(lines: readonly string[], depth: number): Block[] {
 }
 
 /** The list that begins here, and the line behind it. What stands further in than the sign of an item belongs to it. */
-function listAt(lines: readonly string[], from: number, depth: number): [Block, number] {
+function listAt(lines: readonly string[], from: number, depth: number, about: About): [Block, number] {
   const [, space, number] = ITEM.exec(lines[from]!)!
   const [own, isNumbered] = [widthOf(space!), number !== undefined]
   const items: Item[] = []
@@ -183,7 +209,9 @@ function listAt(lines: readonly string[], from: number, depth: number): [Block, 
       inside.push(line.slice(Math.min(/^[ \t]*/.exec(line)![0].length, behindSign)))
       at++
     }
-    items.push({ number: isNumbered ? Number(item[2]) : null, blocks: blocksIn(inside, depth + 1) })
+    const box = BOX.exec(inside[0]!)?.[1]
+    if (box !== undefined) inside[0] = inside[0]!.replace(BOX, box === ' ' ? '☐ ' : '☑ ')
+    items.push({ number: isNumbered ? Number(item[2]) : null, ...(box !== undefined && { hasBox: true }), blocks: blocksIn(inside, depth + 1, about) })
     // an empty line between two items does not end the list
     let next = at
     while (next < lines.length && lines[next]!.trim() === '') next++
@@ -193,17 +221,45 @@ function listAt(lines: readonly string[], from: number, depth: number): [Block, 
   return [{ kind: 'list', items }, at]
 }
 
+const NO_SIGN = (): string => ''
+const wordsIn = (parts: readonly Inline[], source: (number: number) => string): string =>
+  parts.map((part) => {
+    if (part.kind === 'text' || part.kind === 'code') return part.text
+    if (part.kind === 'source') return source(part.number)
+    const words = wordsIn(part.inside, source)
+    // 10^(max) is not 10max
+    return part.kind === 'raised' ? littleSigns(words, 'up') : part.kind === 'lowered' ? littleSigns(words, 'down') : words
+  }).join('')
+
+/** `Product, Price`: the heads of a table, which say of which table it is to somebody who does not see it. */
+export const headsOf = (table: Extract<Block, { kind: 'table' }>): string => table.head.map((cell) => wordsIn(cell, NO_SIGN).trim()).filter((words) => words !== '').join(', ')
+
+const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/
+/**
+ * The way of the letters of a list, a quote or a table: its first letter says on which side its points and its first column stand, also when a part of it holds
+ * only numbers. Undefined: no letter is in it.
+ */
+export function wayOf(block: Block): 'ltr' | 'rtl' | undefined {
+  const letter = /\p{L}/u.exec(blockWords(block, NO_SIGN))?.[0]
+  return letter === undefined ? undefined : RIGHT_TO_LEFT.test(letter) ? 'rtl' : 'ltr'
+}
+
 /** The words alone, as they are read out or taken along. `source`: what stands in the place of the sign of a source. */
-export function wordsOf(text: string, source: (number: number) => string = () => ''): string {
-  const inline = (parts: readonly Inline[]): string => parts.map((part) => (part.kind === 'text' || part.kind === 'code' ? part.text : part.kind === 'source' ? source(part.number) : inline(part.inside))).join('')
-  const block = (one: Block): string => {
-    if (one.kind === 'line') return ''
-    if (one.kind === 'code') return one.text
-    if (one.kind === 'table') return [one.head, ...one.rows].map((row) => row.map(inline).join('\t')).join('\n')
-    if (one.kind === 'list') return one.items.map(({ number, blocks }) => `${number === null ? '-' : `${number}.`} ${blocks.map(block).join('\n').replaceAll('\n', '\n  ')}`).join('\n')
-    return inline(one.inside)
+export const wordsOf = (text: string, source: (number: number) => string = NO_SIGN): string =>
+  blocksOf(text).map((block) => blockWords(block, source)).filter((words) => words !== '').join('\n\n')
+
+function blockWords(one: Block, source: (number: number) => string): string {
+  const inline = (parts: readonly Inline[]): string => wordsIn(parts, source)
+  const all = (blocks: readonly Block[], between: string): string => blocks.map((block) => blockWords(block, source)).join(between)
+  switch (one.kind) {
+    case 'line': return ''
+    case 'code': return one.text
+    // a line that ends in a cell would end its row
+    case 'table': return [one.head, ...one.rows].map((row) => row.map((cell) => inline(cell).replaceAll('\n', ' ')).join('\t')).join('\n')
+    case 'list': return one.items.map(({ number, blocks }) => `${number === null ? '-' : `${number}.`} ${all(blocks, '\n').replaceAll('\n', '\n  ')}`).join('\n')
+    case 'quote': return all(one.blocks, '\n\n')
+    default: return inline(one.inside)
   }
-  return blocksOf(text).map(block).filter((words) => words !== '').join('\n\n')
 }
 
 /** The answer as somebody reads it out: the marks and the signs of its sources are no words of it. */

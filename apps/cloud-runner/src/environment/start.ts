@@ -81,13 +81,15 @@ export function buildHost(cfg: Dirs & Pick<RunnerConfig, 'timeScale'>, o: {
   diskUsed: () => number | null
   machine: () => BuildHost['machine'] | null
   services: () => SideServices | null
+  /** MCH-12: resolves when the systems of the company's network that are open for the repositories are known. */
+  systemsKnown: () => Promise<void>
 }): BuildHost {
   return {
     dataDir: cfg.dataDir,
     configDir: cfg.configDir,
     homeDir: cfg.homeDir,
     workspaceRoot: cfg.workspaceRoot,
-    synced: () => new Promise((done) => { o.github.onSynced(done) }),
+    synced: async () => { await Promise.all([new Promise<void>((done) => { o.github.onSynced(done) }), o.systemsKnown()]) },
     checkouts: () => {
       const states = new Map(o.github.checkouts.status().repositories.map((r) => [r.path, r]))
       return o.github.checkouts.connected('synced').map((c) => {

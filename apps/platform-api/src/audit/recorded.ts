@@ -50,15 +50,11 @@ export async function recentCount(tx: OrgTx, action: AuditAction, seconds: numbe
 /**
  * True when a coding agent worked on the project: a successful `mcp.tool_called` row whose `details.projectId` is it
  * (ACC-4's checklist step). The calls of the product's own agent (`INTERNAL_AGENT_CLIENT_ID`: Ask the agent, drafting)
- * are such rows too and do not count: nobody connected anything for them. `action`, `outcome` and the client are written
- * in the text, not bound, so that the planner takes 0349's partial index.
+ * are such rows too and do not count: nobody connected anything for them. The function asks (0851), because no index finds
+ * a word inside `details` for the platform's own login.
  */
 export async function codingAgentWorkedOn(tx: OrgTx, projectId: string): Promise<boolean> {
-  const [row] = await tx.named('audit.coding_agent_worked_on')<{ worked: boolean }>`
-    select exists (
-      select 1 from audit_events
-      where org_id = ${tx.orgId} and action = 'mcp.tool_called' and outcome = 'success' and (details ->> 'clientId') is distinct from 'nexgile-specs-agent'
-        and details ->> 'projectId' = ${projectId}::text) as worked`
+  const [row] = await tx.named('audit.coding_agent_worked_on')<{ worked: boolean }>`select coding_agent_worked_on(${projectId}::text) as worked`
   return row?.worked === true
 }
 
@@ -66,7 +62,7 @@ export async function codingAgentWorkedOn(tx: OrgTx, projectId: string): Promise
 export async function isCommentRecorded(tx: OrgTx, previewId: string, commentId: string): Promise<boolean> {
   const rows = await tx.named('previews.comment_written')`
     select 1 from audit_events
-    where org_id = ${tx.orgId} and left(target_id, 200) = ${previewId} and action = 'preview.commented' and details ->> 'comment_id' = ${commentId} limit 1`
+    where org_id = ${tx.orgId} and length(target_id) <= 200 and target_id = ${previewId} and action = 'preview.commented' and details ->> 'comment_id' = ${commentId} limit 1`
   return rows.length > 0
 }
 

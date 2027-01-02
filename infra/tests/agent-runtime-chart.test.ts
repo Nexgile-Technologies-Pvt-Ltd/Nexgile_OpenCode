@@ -65,6 +65,8 @@ afterAll(() => rmSync(folder, { recursive: true, force: true }))
 writeFileSync(join(folder, 'boxes-key'), randomBytes(32).toString('hex'))
 const SETTINGS = join(HERE, 'kind/runtime.yaml')
 /** The least that an installation has to say. */
+/** The name service of a cluster, and one that each machine has for itself: its pods, and its addresses at NodeLocal DNSCache, LocalDNS of Azure and Cloud DNS of Google. */
+const NAMES = [...['kube-dns', 'node-local-dns'].map((app) => ({ namespaceSelector: {}, podSelector: { matchLabels: { 'k8s-app': app } } })), ...['169.254.20.10', '169.254.10.10', '169.254.10.11', '169.254.169.254'].map((address) => ({ ipBlock: { cidr: `${address}/32` } }))]
 const LEAST = { image: { repository: 'registry.acme.test/nexgile/agent-runtime', digest: `sha256:${'0'.repeat(64)}` }, migration: { ownerSecret: { name: 'agents-owner' } }, network: { targets: [{ name: 'database', to: [{ ipBlock: { cidr: '10.20.0.0/24' } }], ports: [5432] }] } }
 
 function values(more: object): string {
@@ -73,8 +75,9 @@ function values(more: object): string {
   return file
 }
 
+/** In `--set-file settings=<path>`, Helm takes a `\` for the sign that goes before a comma, so a path of Windows needs `/`. */
 function render(more: object, args = ['--set-file', `settings=${SETTINGS}`]): { resources: Resource[]; problem: string } {
-  const { status, stdout, stderr } = run('helm', ['template', 'agents', CHART, '--namespace', 'agents', '--values', values(more), ...args])
+  const { status, stdout, stderr } = run('helm', ['template', 'agents', CHART, '--namespace', 'agents', '--values', values(more), ...args.map((arg) => (/^settings=[A-Z]:\\/.test(arg) ? arg.replaceAll('\\', '/') : arg))])
   if (status !== 0) return { resources: [], problem: stderr }
   return { resources: stdout.split(/^---$/m).map((text) => Bun.YAML.parse(text) as Resource | null).filter((one) => one !== null), problem: '' }
 }
@@ -182,8 +185,7 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
 
   test('the network lets it reach what is named and the name service, and nothing else', () => {
     const { resources } = render({ ...LEAST, network: { ...LEAST.network, from: [{ namespaceSelector: { matchLabels: { name: 'way-in' } } }] } })
-    const names = { namespaceSelector: {}, podSelector: { matchLabels: { 'k8s-app': 'kube-dns' } } }
-    const out = [{ to: [names], ports: [{ protocol: 'UDP', port: 53 }, { protocol: 'TCP', port: 53 }] }, { to: [{ ipBlock: { cidr: '10.20.0.0/24' } }], ports: [{ protocol: 'TCP', port: 5432 }] }]
+    const out = [{ to: NAMES, ports: [{ protocol: 'UDP', port: 53 }, { protocol: 'TCP', port: 53 }] }, { to: [{ ipBlock: { cidr: '10.20.0.0/24' } }], ports: [{ protocol: 'TCP', port: 5432 }] }]
     expect(find(resources, 'NetworkPolicy').spec).toMatchObject({ policyTypes: ['Ingress', 'Egress'], egress: out })
     expect(find(resources, 'NetworkPolicy').spec.ingress[0].from[0]).toEqual({ namespaceSelector: { matchLabels: { name: 'way-in' } } })
     expect(find(resources, 'NetworkPolicy', 'agents-migrate').spec).toMatchObject({ policyTypes: ['Ingress', 'Egress'], egress: out })
@@ -197,6 +199,121 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     const sum = (resources: Resource[]) => find(resources, 'Deployment').spec.template.metadata.annotations['checksum/settings']
     expect(sum(one!)).not.toBe(sum(other!))
     expect(find(one!, 'ConfigMap').data!['runtime.yaml']!.trim()).toBe(readFileSync(SETTINGS, 'utf8').trim())
+  })
+
+  /** Where the numbers of a made-up project of OpenShift begin: each project has 10,000 of its own. */
+  const ITS_NUMBERS = 1_000_650_000
+  /**
+   * What the rules `restricted-v2` of OpenShift, which hold for everybody who is no administrator there, have against a pod
+   * (docs.redhat.com: "Managing security context constraints"). What a pod leaves out, OpenShift fills in from the numbers of the project.
+   */
+  function againstOpenShift({ securityContext: own = {}, volumes = [], ...pod }: any): string[] {
+    const wrong: string[] = []
+    const see = (isWrong: boolean, what: string) => void (isWrong && wrong.push(what))
+    const isItsOwn = (user: number | undefined) => user === undefined || (user >= ITS_NUMBERS && user < ITS_NUMBERS + 10_000)
+    see(!isItsOwn(own.runAsUser), `runAsUser ${own.runAsUser}`)
+    see(own.fsGroup !== undefined && own.fsGroup !== ITS_NUMBERS, `fsGroup ${own.fsGroup}`)
+    see(own.seLinuxOptions !== undefined || own.sysctls !== undefined, 'seLinuxOptions or sysctls')
+    see(![undefined, 'RuntimeDefault'].includes(own.seccompProfile?.type), `seccomp ${own.seccompProfile?.type}`)
+    for (const one of ['hostNetwork', 'hostPID', 'hostIPC']) see(pod[one] === true, one)
+    for (const { name, ...kind } of volumes) see(!['configMap', 'downwardAPI', 'emptyDir', 'persistentVolumeClaim', 'projected', 'secret', 'csi', 'ephemeral'].includes(Object.keys(kind)[0]!), `the volume ${name}`)
+    for (const { name, securityContext: its = {}, ports = [] } of [...(pod.initContainers ?? []), ...pod.containers]) {
+      see(!isItsOwn(its.runAsUser), `runAsUser ${its.runAsUser} of ${name}`)
+      see(its.privileged === true || its.allowPrivilegeEscalation === true, `rights of ${name}`)
+      see((its.capabilities?.add ?? []).some((right: string) => right !== 'NET_BIND_SERVICE'), `capabilities of ${name}`)
+      see(ports.some((port: { hostPort?: number }) => port.hostPort !== undefined), `a port of the machine for ${name}`)
+    }
+    return wrong
+  }
+  const everyPod = (resources: Resource[]) => resources.flatMap(({ kind, metadata: { name }, spec }) => {
+    const pod = kind === 'Pod' ? spec : kind === 'CronJob' ? spec.jobTemplate.spec.template.spec : spec?.template?.spec
+    return pod ? [{ name: `${kind} ${name}`, pod }] : []
+  })
+
+  test('with Cilium: each pod that asks for names may ask the machine itself too, at the port 53 alone, and nobody else gets a way out by it', () => {
+    const all = { ...LEAST, office: OFFICE }
+    const settings = ['--set-file', `settings=${WITH_OFFICE}`]
+    const own = (more: object) => render({ ...all, network: { ...LEAST.network, ...more } }, settings).resources.filter(({ kind }) => kind === 'CiliumNetworkPolicy')
+    expect(own({})).toEqual([])
+    expect(own({ enabled: false, cilium: true })).toEqual([])
+    const made = own({ cilium: true })
+    expect(made.map(({ metadata }) => [metadata.name, metadata.annotations?.['helm.sh/hook'] ?? null])).toEqual([['agents', null], ['agents-migrate', 'pre-install,pre-upgrade']])
+    for (const { spec } of made) expect(spec.egress).toEqual([{ toEntities: ['host'], toPorts: [{ ports: [{ port: '53', protocol: 'UDP' }, { port: '53', protocol: 'TCP' }] }] }])
+    // each part whose own rule lets it ask for names, and no other: a file of old Office that takes LibreOffice over asks nobody
+    const partsOf = ({ spec }: Resource): string[] => spec.endpointSelector.matchExpressions.flatMap(({ key, values }: { key: string; values: string[] }) => (key === 'app.kubernetes.io/component' ? values : []))
+    const asking = render({ ...all, network: { ...LEAST.network, cilium: true } }, settings).resources.filter(({ kind, spec }) => kind === 'NetworkPolicy' && JSON.stringify(spec.egress ?? []).includes('"port":53}')).map(({ spec }) => spec.podSelector.matchLabels['app.kubernetes.io/component'])
+    expect(asking.filter((part) => !made.flatMap(partsOf).includes(part))).toEqual([])
+    expect(made.flatMap(partsOf).sort()).toEqual(['boxes', 'indexes', 'migrate', 'runtime', 'test'])
+  })
+
+  test('on OpenShift: no pod names a number of its own, and each may ask the name service there', () => {
+    const file = join(folder, 'with-both.yaml')
+    writeFileSync(file, `${readFileSync(WITH_BOXES, 'utf8')}${readFileSync(WITH_OFFICE, 'utf8').trimEnd().split('\n').at(-1)}\n`)
+    const all = { ...LEAST, boxes: BOXES, office: OFFICE, folder: { existingClaim: 'files' } }
+    const args = ['--set-file', `settings=${file}`]
+    const elsewhere = render(all, args)
+    expect(elsewhere.problem).toBe('')
+    const names = everyPod(elsewhere.resources).map(({ name }) => name)
+    expect(names).toEqual(expect.arrayContaining(['Deployment agents', 'Job agents-migrate', 'Pod agents-test', 'Deployment agents-boxes', 'Deployment agents-office']))
+    // the checker sees what OpenShift would say
+    for (const { pod } of everyPod(elsewhere.resources)) expect(againstOpenShift(pod)).toEqual(['runAsUser 10001', 'fsGroup 10001'])
+    expect(JSON.stringify(elsewhere.resources)).not.toContain('5353')
+
+    // the cluster says that it is one, or the installation does
+    const there = render(all, [...args, '--api-versions', 'security.openshift.io/v1'])
+    expect(there.problem).toBe('')
+    expect(render({ ...all, openshift: true }, args)).toEqual(there)
+    expect(render({ ...all, openshift: false }, [...args, '--api-versions', 'security.openshift.io/v1'])).toEqual(elsewhere)
+    expect(everyPod(there.resources).map(({ name, pod }) => [name, againstOpenShift(pod)])).toEqual(names.map((name) => [name, []]))
+    for (const { pod } of everyPod(there.resources)) expect(pod.securityContext).toEqual({ runAsNonRoot: true, seccompProfile: { type: 'RuntimeDefault' } })
+
+    // the way in: with the certificate of the cluster where none is named, and with enough time for an answer
+    const wayIn = (more: object, ...words: string[]) => find(render({ ...LEAST, ingress: { enabled: true, host: 'agents.apps.acme.test', ...more } }, ['--set-file', `settings=${SETTINGS}`, ...words]).resources, 'Ingress')
+    const OPENSHIFT = ['--set', 'openshift=true']
+    expect([wayIn({}).spec.tls, wayIn({}).metadata.annotations]).toEqual([undefined, undefined])
+    expect([wayIn({}, ...OPENSHIFT).spec.tls, wayIn({}, ...OPENSHIFT).metadata.annotations]).toEqual([[{}], { 'haproxy.router.openshift.io/timeout': '100s' }])
+    const own = wayIn({ tlsSecret: 'agents-tls', annotations: { 'haproxy.router.openshift.io/timeout': '5m', own: 'word' } }, ...OPENSHIFT)
+    expect([own.spec.tls, own.metadata.annotations]).toEqual([[{ hosts: ['agents.apps.acme.test'], secretName: 'agents-tls' }], { 'haproxy.router.openshift.io/timeout': '5m', own: 'word' }])
+
+    // its name service listens at another port, and a rule counts the port of the pod
+    const asks = (resources: Resource[]) => resources.filter(({ kind, spec }) => kind === 'NetworkPolicy' && JSON.stringify(spec.egress ?? []).includes('"port":53}'))
+    expect(asks(there.resources).map(({ metadata }) => metadata.name)).toEqual(asks(elsewhere.resources).map(({ metadata }) => metadata.name))
+    expect(asks(there.resources).length).toBeGreaterThanOrEqual(4)
+    for (const { spec } of asks(there.resources)) {
+      expect(spec.egress[0]).toEqual({
+        to: [...NAMES, { namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': 'openshift-dns' } } }],
+        ports: [53, 5353].flatMap((port) => [{ protocol: 'UDP', port }, { protocol: 'TCP', port }]),
+      })
+    }
+  })
+
+  test('a way in over the Gateway API: a route to the service, at which the gateway sets no end to an answer', () => {
+    const routes = (gateway: object, ...words: string[]) => render({ ...LEAST, gateway }, ['--set-file', `settings=${SETTINGS}`, ...words])
+    expect(routes({}).resources.filter(({ kind }) => kind === 'HTTPRoute')).toEqual([])
+    const parents = [{ name: 'company', namespace: 'gateways', sectionName: 'https' }]
+    const { resources, problem } = routes({ enabled: true, host: 'agents.example.com', parents, annotations: { own: 'word' } })
+    expect(problem).toBe('')
+    const route = find(resources, 'HTTPRoute')
+    expect(route.metadata.annotations).toEqual({ own: 'word' })
+    expect(route.spec).toEqual({
+      parentRefs: parents, hostnames: ['agents.example.com'],
+      rules: [{ matches: [{ path: { type: 'PathPrefix', value: '/' } }], timeouts: { request: '0s' }, backendRefs: [{ name: 'agents', port: 80 }] }],
+    })
+    expect(find(resources, 'Service').spec.ports).toEqual([{ name: 'http', port: 80, targetPort: 'http' }])
+    expect(resources.some(({ kind }) => kind === 'Ingress')).toBe(false)
+
+    // a gateway that does not know the field, another end, a path, and another port of the service
+    expect(find(routes({ enabled: true, host: 'x.test', parents, timeouts: null }).resources, 'HTTPRoute').spec.rules[0]).not.toHaveProperty('timeouts')
+    const other = find(routes({ enabled: true, host: 'x.test', parents, path: '/agents', timeouts: { request: '11m' } }, '--set', 'service.port=8080').resources, 'HTTPRoute').spec.rules[0]
+    expect([other.timeouts, other.matches[0].path.value, other.backendRefs[0].port]).toEqual([{ request: '11m' }, '/agents', 8080])
+
+    // both at once while an installation moves from one way to the other
+    const both = render({ ...LEAST, ingress: { enabled: true, host: 'x.test' }, gateway: { enabled: true, host: 'x.test', parents } }, ['--set-file', `settings=${SETTINGS}`]).resources
+    expect(both.filter(({ kind }) => ['Ingress', 'HTTPRoute'].includes(kind)).map(({ kind }) => kind).sort()).toEqual(['HTTPRoute', 'Ingress'])
+
+    expect(routes({ enabled: true, host: 'x.test' }).problem).toContain('gateway.parents is missing')
+    expect(routes({ enabled: true, parents }).problem).toContain('gateway.host is missing')
+    expect(routes({ enabled: true, host: 'x.test', parents: [{ namespace: 'gateways' }] }).problem).toContain('name')
   })
 
   test('the choices of an installation: roles of a cloud, an own registry, own authorities, files, a folder, a way in', () => {
@@ -242,9 +359,27 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     const chosen = Bun.YAML.parse(example('my-values.yaml')) as object
     const { resources, problem } = render({ ...chosen, image: LEAST.image }, ['--set-file', `settings=${join(files, 'runtime.yaml')}`])
     expect(problem).toBe('')
-    expect(resources.map(({ kind }) => kind)).toEqual(expect.arrayContaining(['Deployment', 'Ingress', 'Job', 'NetworkPolicy', 'ServiceAccount']))
-    // nginx takes 1 MB until it is told otherwise (#1540). Kubernetes takes texts only
-    expect(find(resources, 'Ingress').metadata.annotations).toEqual({ 'nginx.ingress.kubernetes.io/proxy-body-size': `${FORM_LIMITS.fileBytes / 1024 / 1024}m`, 'nginx.ingress.kubernetes.io/proxy-read-timeout': '100' })
+    expect(resources.map(({ kind }) => kind)).toEqual(expect.arrayContaining(['Deployment', 'HTTPRoute', 'Job', 'NetworkPolicy', 'ServiceAccount']))
+    expect(find(resources, 'HTTPRoute').spec).toMatchObject({ hostnames: ['agents.example.com'], rules: [{ timeouts: { request: '0s' } }] })
+
+    // the other ways in of the guide: each comes through the chart, and with the sizes and times that the Runtime needs (#1540). Kubernetes takes texts only
+    const way = (part: string) => {
+      const values = Bun.YAML.parse(blocks.find((block) => block.includes(part))!) as { network?: object }
+      const made = render({ ...LEAST, ...values, network: { ...LEAST.network, ...values.network } }, ['--set-file', `settings=${SETTINGS}`])
+      expect(made.problem).toBe('')
+      return made.resources
+    }
+    const blocks = [...guide.matchAll(/^```yaml\n([\s\S]*?)^```$/gm)].map(([, text]) => text!)
+    const most = `${FORM_LIMITS.fileBytes / 1024 / 1024}m`
+    expect(find(way('nginx.org/proxy-read-timeout: 100s\n  host'), 'Ingress').metadata.annotations).toEqual({ 'nginx.org/client-max-body-size': most, 'nginx.org/proxy-read-timeout': '100s' })
+    expect(guide).toContain(`body: { maxSize: ${most} }`)
+    for (const text of [`\`nginx.ingress.kubernetes.io/proxy-body-size: ${most}\``, '`nginx.ingress.kubernetes.io/proxy-read-timeout: "100"`']) expect(guide).toContain(text)
+    const alb = way('className: alb')
+    expect(find(alb, 'Ingress').spec).toMatchObject({ ingressClassName: 'alb', rules: [{ host: 'agents.example.com' }] })
+    expect(find(alb, 'Ingress').metadata.annotations).toMatchObject({ 'alb.ingress.kubernetes.io/load-balancer-attributes': 'idle_timeout.timeout_seconds=100' })
+    expect(find(alb, 'NetworkPolicy').spec.ingress[0].from.slice(0, 2)).toEqual([{ ipBlock: { cidr: '10.0.0.0/20' } }, { ipBlock: { cidr: '10.0.16.0/20' } }])
+    const google = way('kubernetes.io/ingress.class: gce')
+    expect(find(google, 'Service').metadata.annotations).toEqual({ 'cloud.google.com/backend-config': '{"default": "agents"}' })
   }, 30_000)
 
   /** The settings with the part `grpc` behind them. */
@@ -370,6 +505,33 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     expect(problem({}, SETTINGS)).toContain('the settings of the Runtime do not name the service')
     expect(problem({ settings: { key: 'x' } })).toContain('key')
     expect(render({ ...LEAST, boxes: { ...BOXES, namespace: { name: 'elsewhere', create: false } } }, ['--set-file', `settings=${WITH_BOXES}`]).resources.map(({ kind }) => kind)).not.toContain('Namespace')
+  })
+
+  test('while the key of a service is changed, its pod gets both, its program reads both, and afterwards only the new one is left', () => {
+    writeFileSync(join(folder, 'key-of-before'), randomBytes(32).toString('hex'))
+    for (const { service, more, runtime, read } of [
+      { service: 'boxes', more: BOXES, runtime: WITH_BOXES, read: parseBoxesSettings },
+      { service: 'office', more: OFFICE, runtime: WITH_OFFICE, read: parseOfficeSettings },
+    ]) {
+      const made = (keySecret: object) => {
+        const { resources, problem } = render({ ...LEAST, [service]: { ...more, keySecret } }, ['--set-file', `settings=${runtime}`])
+        expect(problem).toBe('')
+        const text = find(resources, 'ConfigMap', `agents-${service}`).data![`${service}.yaml`]!
+        const { metadata, spec } = find(resources, 'Deployment', `agents-${service}`).spec.template
+        return {
+          entries: spec.volumes.find(({ name }: { name: string }) => name === 'key').secret.items,
+          sum: metadata.annotations['checksum/settings'],
+          settings: read(text.replace(`/run/secrets/${service}/key`, join(folder, 'boxes-key')).replace(`/run/secrets/${service}/old-key`, join(folder, 'key-of-before')), { file: `${service}.yaml`, folder, env: {} }),
+        }
+      }
+      const [changing, over] = [made({ name: 'agents-files', key: 'new-key', oldKey: 'first-key' }), made({ name: 'agents-files', key: 'new-key' })]
+      expect(changing.entries).toEqual([{ key: 'new-key', path: 'key' }, { key: 'first-key', path: 'old-key' }])
+      expect(over.entries).toEqual([{ key: 'new-key', path: 'key' }])
+      const [now, before] = ['boxes-key', 'key-of-before'].map((file) => readFileSync(join(folder, file), 'utf8'))
+      expect([changing.settings, over.settings]).toMatchObject([{ key: now, oldKey: before }, { key: now, oldKey: null }])
+      // other settings, other pods: so the service starts again for both steps, and nobody has to remember it
+      expect(changing.sum).not.toBe(over.sum)
+    }
   })
 
   test('the service for files of old Office programs is off, and then nothing of it is there', () => {

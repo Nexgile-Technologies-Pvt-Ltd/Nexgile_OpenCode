@@ -17,6 +17,9 @@ const PARTS = `case lower(part) when 'second' then '1 second'::interval when 'mi
 const REPLACES_ALL = `
     create function $s.regexp_replace(a text, b text, c text) returns text immutable language sql as $$ select pg_catalog.regexp_replace(a, b, c, 'g') $$;`
 
+/** A day, and nothing for a text that is none, such as 30 February. */
+const dayOrNothing = (day: string): string => `returns date immutable language plpgsql as $$ begin return ${day}; exception when data_exception then return null; end $$;`
+
 /** `$s`: the schema. The context of the session stands in settings of the transaction. */
 export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
   // https://docs.snowflake.com/en/sql-reference/functions/translate: a second list that is longer than the first one is refused
@@ -28,8 +31,10 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
     create function $s.to_varchar(a anyelement) returns text stable language sql as $$ select a::text $$;
     create function $s.to_varchar(a date, form text) returns text immutable language sql as $$ select to_char(a, form) $$;
+    create function $s.try_to_date(a text, form text) ${dayOrNothing('pg_catalog.to_date(a, form)')}
     create function $s.to_json(a jsonb) returns text immutable language sql as $$ select replace(replace(pg_catalog.to_json(a)::text, '": ', '":'), ', "', ',"') $$;
     create function $s.parse_json(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
+    create function $s.hex_decode_string(a text) returns text immutable language sql as $$ select convert_from(decode(a, 'hex'), 'UTF8') $$;
     create function $s.to_binary(a text, format text) returns bytea immutable language sql as $$ select decode(a, lower(format)) $$;
     create function $s.regexp_like(a text, b text) returns boolean immutable language sql as $$ select a ~ ('^(?:' || b || ')$') $$;
     create function $s.dateadd(part text, n numeric, at timestamptz) returns timestamptz stable language sql as $$ select at + n * ${PARTS} $$;
@@ -62,12 +67,15 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
     create function $s.locate(a text, b text) returns integer immutable language sql as $$ select strpos(b, a) $$;
     create function $s.to_json(a jsonb) returns text immutable language sql as $$ select replace(replace(a::text, '": ', '":'), ', "', ',"') $$;
+    create function $s.unhex(a text) returns bytea immutable language sql as $$ select pg_catalog.decode(a, 'hex') $$;
+    create function $s.decode(a bytea, letters text) returns text immutable language sql as $$ select convert_from(a, letters) $$;
     create function $s.from_json(a text, what text) returns jsonb immutable language sql as $$ select a::jsonb $$;
     create function $s.parse_json(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
     create function $s.array(variadic a anyarray) returns jsonb immutable language sql as $$ select to_jsonb(a) $$;
     create function $s.named_struct(name text, a anyelement) returns jsonb immutable language sql as $$ select jsonb_build_object(name, a) $$;
     create function $s.named_struct(name text, a text) returns jsonb immutable language sql as $$ select jsonb_build_object(name, a) $$;
     create function $s.explode(a jsonb) returns setof text immutable language sql as $$ select jsonb_array_elements_text(a) $$;
+    create function $s.try_cast(a text, as_is date) ${dayOrNothing('a::date')}
     create function $s.unix_micros(at timestamptz) returns bigint immutable language sql as $$ select (extract(epoch from at) * 1000000)::bigint $$;
     create function $s.date_format(at timestamp, form text) returns text immutable language sql as $$ select to_char(at, case form when 'yyyy-MM-dd' then 'YYYY-MM-DD' when 'HH:mm:ss' then 'HH24:MI:SS' end) $$;
     create function $s.date_add(at date, n integer) returns date immutable language sql as $$ select at + n $$;
@@ -87,6 +95,7 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.code_points_to_string(a jsonb) returns text immutable language sql as $$ select string_agg(chr(one::int), '' order by at) from jsonb_array_elements_text(a) with ordinality as u(one, at) $$;
     create function $s.parse_json(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
     create function $s.from_hex(a text) returns bytea immutable language sql as $$ select decode(a, 'hex') $$;
+    create function $s.safe_convert_bytes_to_string(a bytea) returns text immutable language sql as $$ select convert_from(a, 'UTF8') $$;
     create function $s.md5(a text) returns bytea immutable language sql as $$ select decode(pg_catalog.md5(a), 'hex') $$;
     create function $s.starts_with(a text, b text) returns boolean immutable language sql as $$ select pg_catalog.starts_with(a, b) $$;
     create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
@@ -113,6 +122,7 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     -- nothing becomes the text "null"
     create function $s.json_serialize(a jsonb) returns text immutable language sql as $$ select coalesce(replace(replace(a::text, '": ', '":'), ', "', ',"'), 'null') $$;
     create function $s.from_hex(a text) returns bytea immutable language sql as $$ select decode(a, 'hex') $$;
+    create function $s.from_varbyte(a bytea, form text) returns text immutable language sql as $$ select case lower(form) when 'hex' then encode(a, 'hex') else convert_from(a, 'UTF8') end $$;
     create function $s.to_hex(a bytea) returns text immutable language sql as $$ select encode(a, 'hex') $$;
     create function $s.getdate() returns timestamp stable language sql as $$ select now() at time zone 'UTC' $$;
     create function $s.dateadd(part text, n numeric, at timestamptz) returns timestamptz stable language sql as $$ select at + n * ${PARTS} $$;

@@ -5,6 +5,7 @@
  * - Not there while the switch is off, and nothing is asked. Without a relay the card says where one comes from.
  * - An Owner opens a system for all workspaces and another one for a repository, sees who opened it, and closes it. An Admin may do the same; somebody
  *   else's change in the meantime is told and not overwritten in silence. An Editor and a Viewer see nothing of it, also not by calling the routes.
+ * - Where sets of rules are on, a system is opened for a set (CTL-6); the page names none while they are off.
  * - What the file changes shows by itself: an address that is another one now is closed until somebody opens it again.
  * - A slow answer, a 500 and no connection: one sentence, and what was chosen stays.
  * - By keyboard alone at 360 px, in light and dark, and with 1,000 systems and names of every kind.
@@ -18,6 +19,7 @@ import { CompanySystems, SWITCH, turnSystemsOn } from './support/company-systems
 import { pressUntilFocused } from './support/keys.ts'
 import { gotoReady } from './support/load.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
+import { giveSet, makeSet, ruleSetsOn } from './support/rule-sets.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
 import { clientOf, expect, test, type SpecsTeam } from './specs/support/specs-fixtures.ts'
@@ -171,6 +173,51 @@ test('an Owner opens the systems of the network, for all workspaces and for one 
     await expect(card(page)).toHaveCount(0)
     const off = await page.request.get(`/api/v1/orgs/${team.orgId}/network/systems`)
     expect([off.status(), ((await off.json()) as { error: { code: string } }).error.code]).toEqual([403, 'feature_disabled'])
+  } finally {
+    company.close()
+  }
+})
+
+test('a system is opened for a set of rules, where sets are turned on', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const company = new CompanySystems()
+  try {
+    const team = await specsTeam(browser, [])
+    await turnSystemsOn(team)
+    await company.open()
+    await company.connect(team, 'berlin-1')
+    const org = { id: team.orgId, slug: team.orgSlug }
+    await showCard(page, team)
+    await expect(row(page, 'Packages')).toBeVisible({ timeout: 60_000 })
+    await change(page, 'Packages').click()
+    await choice(page, 'some').click()
+    await expect(dialog(page).getByRole('searchbox', { name: words('pick.search'), exact: true })).toBeVisible()
+    await expect(dialog(page)).toContainText(words('pick.none'))
+    await page.keyboard.press('Escape')
+
+    await ruleSetsOn(org)
+    const client = clientOf(team)
+    await expect.poll(async () => (await client.call('flags.org', { params: { orgId: org.id } })).flags['cloud.rule_sets'], { timeout: 30_000 }).toBe(true)
+    const [payments] = [await makeSet(client, org, { name: 'Payments "all" & <b>more</b>', rules: { mergeWhenReady: false } }), await makeSet(client, org, { name: 'Strict', rules: { mergeWhenReady: false } })]
+    await giveSet(client, org, payments.id, [{ kind: 'door', id: 'address' }])
+    await showCard(page, team)
+    await change(page, 'Packages').click()
+    await choice(page, 'some').click()
+    await expect(dialog(page)).toContainText(words('choice.someHintSets'))
+    await save(page).click()
+    await expect(dialog(page)).toContainText(words('pick.missingSets'))
+    await dialog(page).getByRole('searchbox', { name: words('pick.searchSets'), exact: true }).fill(' pay ALL')
+    await expect(dialog(page).getByRole('checkbox')).toHaveCount(1)
+    await dialog(page).getByRole('checkbox', { name: payments.name, exact: true }).check()
+    await expectNoSeriousViolations(page)
+    await save(page).click()
+    await expect(openFor(page, 'Packages')).toHaveText(payments.name)
+    expect((await systemsOf(team)).find(({ name }) => name === 'Packages')!.access).toMatchObject({ openFor: 'some', workspaces: [], repositories: [], ruleSets: [{ id: payments.id }] })
+
+    // the set goes, and what was open for it alone is open for nobody
+    await client.call('ruleSets.delete', { params: { orgId: org.id, setId: payments.id }, query: { expectedVersion: payments.version, evenInUse: 'true' } })
+    await showCard(page, team)
+    await expect(openFor(page, 'Packages')).toHaveText(words('nobodyLeft'))
   } finally {
     company.close()
   }

@@ -24,7 +24,7 @@ import type { ProjectParams } from '../old-system/useOldSystem'
 import { oldSystemStepPath, openPointPath } from '../paths'
 import { keepKeys, keysAreOn } from '../rule-checks/keys'
 import { DrawDialog, PeopleDialog } from './dialogs'
-import { GradeCard } from './GradeCard'
+import { GradeCard, type GradeForm } from './GradeCard'
 import { GradedList } from './GradedList'
 import { effectKey, firstList, GRADED_KEYS, myAnswerNow, readSampleQuery, sampleProblem, sampleSearch } from './model'
 import { SurePanel } from './SurePanel'
@@ -106,6 +106,14 @@ function GradeNow({ client, params, place, sample, userId, seq, changing, onChan
     wasLast.current = last
     if (changing && last?.ruleId === changing.id) onChanging(null)
   }, [changing, last, onChanging])
+  /** What was begun for a rule, by its id: it is there again once the change of the last answer is done. */
+  const begun = useRef(new Map<string, GradeForm>())
+  const atRule = rule ? `${rule.id}:${changing ? 'again' : ''}` : null
+  const onForm = useCallback((form: GradeForm | null) => {
+    if (!atRule) return
+    if (form) begun.current.set(atRule, form)
+    else begun.current.delete(atRule)
+  }, [atRule])
   const focus = acted.current || changing !== null || (shown.current !== null && shown.current !== rule?.id && typeof document !== 'undefined' && isFocusLost())
   useEffect(() => {
     shown.current = rule?.id ?? null
@@ -126,7 +134,7 @@ function GradeNow({ client, params, place, sample, userId, seq, changing, onChan
       <KeptNotice grading={grading} />
       {rule ? (
         <GradeCard
-          key={`${rule.id}:${changing ? 'again' : ''}`}
+          key={atRule}
           rule={rule}
           size={sample.size}
           left={changing || sample.mine.left === 0 ? null : sample.mine.left}
@@ -140,8 +148,11 @@ function GradeNow({ client, params, place, sample, userId, seq, changing, onChan
             acted.current = true
             onChanging(null)
           } }}
+          begun={atRule ? begun.current.get(atRule) : undefined}
+          onForm={onForm}
           onGrade={(body) => {
             acted.current = true
+            if (atRule) begun.current.delete(atRule)
             grade(rule, body)
           }}
         />

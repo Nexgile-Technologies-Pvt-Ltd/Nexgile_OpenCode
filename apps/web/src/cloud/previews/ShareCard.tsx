@@ -228,7 +228,7 @@ function ShareForm({ choice, may, store, place, isThread }: { choice: ShareChoic
           </select>
         )}
       </div>
-      <p role="status" className={`wrap-anywhere ${preview ? 'min-h-5' : 'empty:hidden'} ${said?.isGood === false ? 'text-destructive' : 'text-secondary'}`} data-share-said="">{isBusy && preview ? t('cloud.share.saving') : said?.text ?? ''}</p>
+      <p role="status" data-press-result="" className={`wrap-anywhere ${preview ? 'min-h-5' : 'empty:hidden'} ${said?.isGood === false ? 'text-destructive' : 'text-secondary'}`} data-share-said="">{isBusy && preview ? t('cloud.share.saving') : said?.text ?? ''}</p>
       {problem && <p role="alert" className="wrap-anywhere text-destructive" data-share-problem="">{t(problem.key, problem.values)}</p>}
     </>
   )
@@ -261,7 +261,7 @@ function SharedByOthers({ preview, place, onCopy, said, linkRef }: { preview: Pr
         <PrimaryButton className={SMALL} onClick={onCopy} data-share-copy="">{t('cloud.share.copy')}</PrimaryButton>
         <OpenLink preview={preview} />
       </div>
-      <p role="status" className={`wrap-anywhere empty:hidden ${said?.isGood === false ? 'text-destructive' : 'text-secondary'}`}>{said?.text ?? ''}</p>
+      <p role="status" data-press-result="" className={`wrap-anywhere empty:hidden ${said?.isGood === false ? 'text-destructive' : 'text-secondary'}`}>{said?.text ?? ''}</p>
     </div>
   )
 }

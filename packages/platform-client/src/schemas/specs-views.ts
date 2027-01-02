@@ -130,8 +130,10 @@ export const UpdateSavedViewBody = z
     layout: ViewLayout.optional(),
     shared: z.boolean().optional(),
     position: z.number().int().min(0).max(10_000).optional(),
+    /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    was: z.strictObject({ name: z.string().max(VIEW_LIMITS.nameChars * 4).optional(), query: z.record(z.string(), z.unknown()).optional(), layout: z.record(z.string(), z.unknown()).optional() }).optional(),
   })
-  .refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
+  .refine((b) => Object.keys(b).some((key) => key !== 'was'), { message: 'must change at least one field' })
 export type UpdateSavedViewBody = z.input<typeof UpdateSavedViewBody>
 
 /** A phase of a project: a name, its place among the others, and its dates. */

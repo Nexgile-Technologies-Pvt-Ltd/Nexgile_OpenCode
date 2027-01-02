@@ -72,6 +72,7 @@ import * as ownSignIns from './session-manager/own-sign-ins'
 import { setOwnSignInAsker, setOwnSignIns, type OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
 import { lookForComputers, type ComputersHost } from './session-manager/computers'
 import { lookForDatabases, type DatabasesHost } from './session-manager/databases'
+import { lookForMapQuestions, type MapQuestionsHost } from './session-manager/map-questions'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
 import { actsForOf, alsoFrom, comesFrom, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
@@ -316,10 +317,12 @@ export class SessionManager implements ISessionManager {
   ownSignInsHost: OwnSignInsHost | null = null
   private stopOwnSignIns: (() => void) | null = null
   readonly noticeTakers = new Set<ownSignIns.NoticeTaker>()
+  readonly noticePlaces = new Set<ownSignIns.NoticePlaces>()
   /** Where the wikis of a Cowork workspace's repositories come from (WIS-3): the cloud runner sets it. */
   repositoryWikiHost: RepositoryWikiHost | null = null
   /** Where the databases of the organisation are asked (WIS-4): the cloud runner sets it. */
   databasesHost: DatabasesHost | null = null
+  mapQuestionsHost: MapQuestionsHost | null = null
   /** Folders of people's own computers, for their own chats (CLI-7): the cloud runner sets it. */
   computersHost: ComputersHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
@@ -497,6 +500,8 @@ export class SessionManager implements ISessionManager {
   setComputerUseHost(host: ComputerUseHost): void {
     this.computerUseHost = host
     setComputerUsePlace(host.place ?? 'computer')
+    // A cloud workspace has its screen only when its switch is known, and the agent of a thread on a machine of its own (MCH-2) is at work by then
+    for (const managed of this.sessions.values()) if (managed.agent) this.registerComputerUseFns(managed)
     // An app taken off "Always allowed" in Settings asks again in open sessions too.
     this.stopRevokingComputerUseGrants ??= onComputerUseAllowedAppsRemoved((apps) => {
       for (const controller of this.computerUseControllers.values()) controller.revokeAppGrants(apps)
@@ -578,9 +583,13 @@ export class SessionManager implements ISessionManager {
   }
 
   /** Whoever takes up the work of a chat that waited, in place of the chat itself. */
-  onNotice(taker: ownSignIns.NoticeTaker): () => void {
+  onNotice(taker: ownSignIns.NoticeTaker, places?: ownSignIns.NoticePlaces): () => void {
     this.noticeTakers.add(taker)
-    return () => this.noticeTakers.delete(taker)
+    if (places) this.noticePlaces.add(places)
+    return () => {
+      this.noticeTakers.delete(taker)
+      if (places) this.noticePlaces.delete(places)
+    }
   }
 
   answerSourceSignIn(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard> {
@@ -690,6 +699,15 @@ export class SessionManager implements ISessionManager {
     this.databasesHost = host
   }
 
+  /** The company map for the chats of somebody's own computer, which ask it in words (USE-2). */
+  setMapQuestionsHost(host: MapQuestionsHost | null): void {
+    this.mapQuestionsHost = host
+  }
+
+  lookForMapQuestions(managed: ManagedSession): Promise<void> {
+    return lookForMapQuestions(this.mapQuestionsHost, managed)
+  }
+
   /** The computers of whose folders the people of this Cowork workspace let their own chats use some (CLI-7). */
   setComputersHost(host: ComputersHost | null): void {
     this.computersHost = host
@@ -752,8 +770,8 @@ export class SessionManager implements ISessionManager {
     return userQuestions.askUserQuestion.call(this, managed, question)
   }
 
-  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string): boolean {
-    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer, note)
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string, by?: string): boolean {
+    return userQuestions.respondToUserQuestion.call(this, sessionId, requestId, answer, note, by)
   }
 
   cancelPendingUserQuestions(sessionId: string): void {

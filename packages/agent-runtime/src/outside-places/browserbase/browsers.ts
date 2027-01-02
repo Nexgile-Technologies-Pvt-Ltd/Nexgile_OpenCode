@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import { type HeldBox } from '../../box/keeper.ts'
 import type { BoxCall, BoxEnd, BoxTrial } from '../../contracts/index.ts'
 import { isOf } from '../../box/sites.ts'
-import { PlaceProblem } from '../ask.ts'
+import { PlaceProblem, whyOf } from '../ask.ts'
 import type { SessionsOfPlace } from '../sessions.ts'
 import type { BrowserbaseSettings } from '../settings.ts'
 import { BROWSER_SECONDS, type BrowserbaseApi, type CameFile } from './api.ts'
@@ -86,7 +86,7 @@ export class RemoteBrowsers {
     // nothing of the Runtime is in its environment
     const child = Bun.spawn([process.execPath, DRIVER], {
       cwd: dirname(DRIVER), stdin: 'pipe', stdout: 'pipe', stderr: 'ignore',
-      env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8', TZ: 'UTC', BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', NEXGILE_BROWSER_LINE: wall.line, NEXGILE_BROWSER_FOLDER: home },
+      env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8', TZ: 'UTC', BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }), NEXGILE_BROWSER_LINE: wall.line, NEXGILE_BROWSER_FOLDER: home },
     })
     void wall.over.then(() => child.kill(9))
     void child.stdin.write(`${program}\n`)
@@ -150,7 +150,7 @@ export class RemoteBrowsers {
           wall.end()
           await held.end()
           // also those that nobody has fetched
-          if (wall.came.length > 0) await api.files(id).then((files) => Promise.all(files.map((file) => api.forget(file.id)))).catch((error: unknown) => log.warn('outside_file_not_deleted', { why: (error as Error).message }))
+          if (wall.came.length > 0) await api.files(id).then((files) => Promise.all(files.map((file) => api.forget(file.id)))).catch((error: unknown) => log.warn('outside_file_not_deleted', { why: whyOf(error) }))
         },
       }
     } catch (error) {

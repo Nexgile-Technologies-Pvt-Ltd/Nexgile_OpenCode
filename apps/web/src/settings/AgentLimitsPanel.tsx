@@ -14,7 +14,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
-import { agentLimitProblems, agentLimitsBody, agentLimitsChanged, agentLimitsForm, LIMIT_GROUPS, LIMIT_KEYS, limitWords, reloadedAgentLimits, usedOf, type AgentLimitsForm } from './agent-limits-model'
+import { agentLimitProblems, agentLimitsBody, agentLimitsChanged, agentLimitsForm, asTyped, LIMIT_GROUPS, LIMIT_KEYS, limitWords, reloadedAgentLimits, usedOf, type AgentLimitsForm } from './agent-limits-model'
 import { aiProblem, type AiProblem } from './ai-settings-org-model'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsCard } from './components/SettingsCard'
@@ -23,7 +23,7 @@ import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 import { meterLevel } from './usage-format'
 
-const BAR = { none: 'bg-accent', ok: 'bg-accent', warning: 'bg-info', reached: 'bg-destructive' } as const
+const BAR = { none: 'bg-accent', ok: 'bg-accent', warning: 'bg-info-mark', reached: 'bg-destructive-mark' } as const
 
 export function AgentLimitsPanel() {
   const { t } = useTranslation()
@@ -201,14 +201,14 @@ function LimitRow({ id, name, limits, locale, value, problem, busy, onChange }: 
           <input
             id={id}
             value={value}
-            placeholder={String(limits.defaults[name])}
+            placeholder={asTyped(limits.defaults[name])}
             inputMode={usd ? 'decimal' : 'numeric'}
             autoComplete="off"
             disabled={busy}
             aria-invalid={problem ? true : undefined}
             aria-describedby={`${id}-hint ${id}-standard${problem ? ` ${id}-problem` : ''}`}
             onChange={event => onChange(event.target.value)}
-            className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${usd ? 'rounded-l-none' : ''} ${problem ? 'border-destructive' : 'border-border'}`}
+            className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${usd ? 'rounded-l-none' : ''} ${problem ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
           />
         </div>
         {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}

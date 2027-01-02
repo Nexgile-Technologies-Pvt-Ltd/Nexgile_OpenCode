@@ -13,9 +13,14 @@ export const UNSEEN_SIGN = /[\p{Cc}\p{Cf}\u2028\u2029]/u
 const KEYBOARD = /^[\x20-\x7e]*$/
 
 const hex = (value: string): string => Buffer.from(value, 'utf8').toString('hex')
-/** From the vendors' pages of each function, read on 1 January 2027. */
+/**
+ * From the vendors' pages of each function, read on 1 January 2027.
+ *
+ * PostgreSQL gives a text the order of the texts that it is made of, and the name of an encoding is of the type `name`, whose order is that of the bytes. Without `::text` a name behind O'Neil was
+ * looked for in another order than the one in which the rows come, and a column with an order of its own was not compared with such a value at all.
+ */
 const IN_DIGITS: Readonly<Record<SystemKind, (value: string) => string>> = {
-  postgresql: (value) => `convert_from(decode('${hex(value)}', 'hex'), 'UTF8')`,
+  postgresql: (value) => `convert_from(decode('${hex(value)}', 'hex'), 'UTF8'::text)`,
   redshift: (value) => `from_varbyte(from_hex('${hex(value)}'), 'utf8')`,
   snowflake: (value) => `hex_decode_string('${hex(value)}')`,
   bigquery: (value) => `safe_convert_bytes_to_string(from_hex('${hex(value)}'))`,
@@ -26,7 +31,7 @@ const IN_DIGITS: Readonly<Record<SystemKind, (value: string) => string>> = {
 
 const PLAIN = /^[^\p{Cc}\p{Cf}\u2028\u2029'\\]*$/u
 /** SQL Server takes a text between simple quotes in the letters of the database, which may not have all of them. */
-const valueOf = (system: SystemKind, value: string): string => (PLAIN.test(value) && (system !== 'sqlserver' || KEYBOARD.test(value)) ? WRITING[system].text(value) : IN_DIGITS[system](value))
+export const valueOf = (system: SystemKind, value: string): string => (PLAIN.test(value) && (system !== 'sqlserver' || KEYBOARD.test(value)) ? WRITING[system].text(value) : IN_DIGITS[system](value))
 
 /** Texts and names of the statement itself, in which nothing is a place, and then the places as `QUESTION_SQL` of the package writes them. */
 const SIMPLE = String.raw`'(?:[^']|'')*'`

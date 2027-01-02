@@ -175,7 +175,7 @@ describe('a visitor\'s request to an app', () => {
 
     answer = (socket) => (socket.write('HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\nhalf'), setTimeout(() => socket.destroy(), 20))
     const half = await fetch(`${through()}/preview/half`)
-    expect(half.text()).rejects.toThrow()
+    await expect(half.text()).rejects.toThrow()
     await Bun.sleep(100)
     expect([platform.open, here.open]).toEqual([0, 0])
   })

@@ -6,9 +6,8 @@
  *
  * What the child writes to stderr may quote a document: it is read, so a full pipe does not stop the child, and dropped.
  */
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { folderForNow } from '@nexgile/file-readers/folders'
 import { fileURLToPath } from 'node:url'
 import { residentBytes } from '../knowledge/converter-process.ts'
 import type { MakerOperation } from './maker.ts'
@@ -47,11 +46,11 @@ export interface RunMakerOptions {
 }
 
 export async function inMakerFolder<T>(use: (folder: string) => Promise<T>): Promise<T> {
-  const folder = await mkdtemp(join(tmpdir(), 'nexgile-doc-file-'))
+  const folder = folderForNow('doc-file')
   try {
-    return await use(folder)
+    return await use(folder.path)
   } finally {
-    await rm(folder, { recursive: true, force: true })
+    await folder.away()
   }
 }
 

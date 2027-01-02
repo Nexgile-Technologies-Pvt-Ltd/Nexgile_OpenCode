@@ -11,6 +11,7 @@
  *
  * One field that the account may not see would make Salesforce refuse the whole question. So each question names only those that are there for it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
@@ -20,7 +21,7 @@ import { type FieldType, noKind, type RecordField, type RecordKind, writtenField
 import { base64Of, fits, MOST_OF_A_FILE, wholeOf } from './files.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
-import { ANY, asked, changed, changes, deleted, formsOf, idOf, isSeen, KINDS, type Kind, like, made, moment, NAME, news, objectOf, question, quoted, read, rowsOf, seenOf, since } from './salesforce/records.ts'
+import { ANY, asked, changed, changes, deleted, formsOf, idOf, isSeen, KINDS, type Kind, leftOf, like, made, merges, moment, NAME, news, objectOf, question, quoted, read, rowsOf, seenOf, since } from './salesforce/records.ts'
 import * as campaigns from './salesforce/campaigns.ts'
 import * as emails from './salesforce/emails.ts'
 import * as leads from './salesforce/leads.ts'
@@ -160,7 +161,7 @@ const addFile: AppFunction = async ({ input, ask, file }) => {
   const title = isText(input.title) ? input.title.trim() : given.name.replace(/\.[^.]{1,10}$/, '')
   const { value } = await ask(
     { method: 'POST', path: '/ui-api/records', headers: { 'Idempotency-Key': '${run.uuid4}' }, body: { apiName: 'ContentVersion', fields: { Title: '${input.title}', PathOnClient: '${input.name}', VersionData: '${input.data}', FirstPublishLocationId: '${input.record}' } } },
-    { record, title: title.slice(0, 255), name: given.name, data },
+    { record, title: startOf(title, 255), name: given.name, data },
   )
   return value as JsonObject
 }
@@ -208,7 +209,7 @@ export const RUN: Readonly<Record<string, AppFunction>> = {
   ...reports.RUN, ...campaigns.RUN, ...emails.RUN, ...offers.RUN, ...leads.RUN, ...owners.RUN, ...ask.RUN, ...search.RUN, ...work.RUN,
   ...each('read-', read), ...each('changed-', changed), ...each('deleted-', ({ object, one }) => deleted(object, one)), 'deleted-task': deleted('Task', 'task'),
   'read-case-messages': readMessages, 'answer-case': answerCase, answered, noted: commented(false), 'commented-publicly': commented(true),
-  'read-file': readFile, 'add-file': addFile, 'list-forms': forms, 'list-objects': objects,
+  'read-file': readFile, 'add-file': addFile, 'list-forms': forms, 'list-objects': objects, 'merged-into': leftOf, 'records-merged': merges,
 }
 
 export const SHOW: Readonly<Record<string, Show>> = { ...emails.SHOW, ...leads.SHOW, ...owners.SHOW }

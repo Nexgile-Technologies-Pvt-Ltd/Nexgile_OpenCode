@@ -16,6 +16,8 @@ export interface DraftSource extends Source {
   /** What people of the company wrote about it. */
   about?: string
   reader: DatabaseReader
+  /** Views that only count, by their places: the query of each says so. They are places of numbers (DRF-2), and no things. */
+  counting?: ReadonlySet<string>
 }
 
 export interface Inside {
@@ -54,7 +56,7 @@ export async function lookInside(source: DraftSource, { today, known = new Set()
   for (const table of source.tables) {
     const place = placeOf(table)
     if (known.has(place) || also.has(place)) { wanted.push(table); continue }
-    const why = isNone(table) ?? whyNotWorth(table, (declared.get(place) ?? 0) > 0)
+    const why = isNone(table) ?? (source.counting?.has(place) ? 'ready_made' : whyNotWorth(table, (declared.get(place) ?? 0) > 0))
     // whether it is ready made can only be said of sums that nobody leads to. What the values say about that is asked below
     if (why !== null) leftOut.push({ table: place, why }); else wanted.push(table)
   }
@@ -83,9 +85,9 @@ export async function lookInside(source: DraftSource, { today, known = new Set()
   return { drafts, leftOut: leftOut.sort((a, b) => (a.table < b.table ? -1 : 1)), doubles: open, compared: doubles, later }
 }
 
-/** A source without some of its tables, as `proposeThings` takes it, with the links that were found inside of it. */
+/** A source without some of its tables, as `proposeThings` takes it, with the links that were found inside of it. A column that leads to a table which is gone leads to no other source either. */
 export function without(source: DraftSource, { drafts }: Pick<Inside, 'drafts'>, out: ReadonlySet<string>): DraftSource {
   const isIn = (table: { schema: string; name: string }) => !out.has(placeOf(table))
   const keys = new Map(drafts.tables.map((table) => [tableKey(table), table]))
-  return { ...source, tables: source.tables.flatMap((table) => (isIn(table) && keys.has(tableKey(table)) ? [keys.get(tableKey(table))!] : [])), links: drafts.links.filter(({ from, to }) => isIn(from) && isIn(to)) }
+  return { ...source, tables: source.tables.flatMap((table) => (isIn(table) && keys.has(tableKey(table)) ? [keys.get(tableKey(table))!] : [])), links: drafts.links.filter(({ from }) => isIn(from)) }
 }

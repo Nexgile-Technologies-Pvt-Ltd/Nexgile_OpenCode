@@ -78,14 +78,14 @@ async function workspace(o: { owner?: Person; also?: Person[]; name?: string; th
   return id
 }
 
-interface Told { id?: string; type?: string; workspaceId: string; sessionId: string; threadId?: string; projectSlug?: string; userId?: string | null; title?: string; ms?: number; model?: string; at?: number }
+interface Told { id?: string; type?: string; workspaceId: string; sessionId: string; threadId?: string; projectSlug?: string; userId?: string | null; title?: string; ms?: number; model?: string | null; at?: number }
 /** What a runner says when a turn is over. */
 async function over(o: Told): Promise<void> {
   const type = o.type ?? 'session.turn_finished'
   const event = {
     id: o.id ?? crypto.randomUUID(), type, at: new Date(o.at ?? w.clock.now).toISOString(), sessionId: o.sessionId, userId: o.userId === undefined ? ctx.members.A.editor.userId : o.userId,
     ...(o.threadId ? { threadId: o.threadId } : {}), ...(o.projectSlug ? { projectSlug: o.projectSlug } : {}), ...(o.title ? { title: o.title } : {}),
-    data: type === 'session.turn_finished' ? { model: o.model ?? 'claude-sonnet-5-5', durationMs: o.ms ?? 60_000 } : {},
+    data: type === 'session.turn_finished' ? { ...(o.model === null ? {} : { model: o.model ?? 'claude-sonnet-5-5' }), durationMs: o.ms ?? 60_000 } : {},
   }
   await inOrg((tx) => app.deps.usage.runnerEventSink(event as never, { tx, orgId: A(), workspaceId: o.workspaceId } as never))
 }
@@ -279,6 +279,18 @@ describe('corner cases', () => {
     expect((await placesOf(editor)).items).toMatchObject([{ title: 'With our own model', hasPrice: false, usedUsd: 0, seconds: 30 }])
   })
 
+  test('a message that a rule refused before it reached a model is no line of a model without a name; an answer that was stopped before its first word is', async () => {
+    const { editor } = ctx.members.A
+    const shop = await workspace()
+    await use({ usd: 1, workspaceId: shop, sessionId: 's-1' })
+    await over({ workspaceId: shop, sessionId: 's-1', title: 'Refused once', ms: 10_000 })
+    await over({ workspaceId: shop, sessionId: 's-1', title: 'Refused once', model: null, ms: 8 })
+    const models = async () => (await useOf(editor)).models.map((m) => [m.model, m.seconds])
+    expect(await models()).toEqual([['claude-sonnet-5-5', 10]])
+    await over({ workspaceId: shop, sessionId: 's-1', title: 'Refused once', model: null, ms: 40_000 })
+    expect(await models()).toEqual([['claude-sonnet-5-5', 10], ['unknown', 40]])
+  })
+
   test('two people in one chat: each reads their own part, and the time of the turns that they asked for', async () => {
     const { admin, editor } = ctx.members.A
     const shop = await workspace({ also: [admin] })
@@ -358,8 +370,8 @@ describe('corner cases', () => {
     }
     expect((await placesOf(editor)).items.map((p) => p.title)).toEqual(names.toReversed())
     const found = async (q: string) => (await placesOf(editor, `?q=${encodeURIComponent(q)}`)).items.map((p) => p.title)
-    expect(await found('GRÖSSE')).toEqual([])
-    expect(await found('größe')).toEqual([names[0]!])
+    // capitals have no ß of their own, and not every keyboard has an ö
+    for (const typed of ['größe', 'GRÖSSE', 'grosse']) expect(await found(typed)).toEqual([names[0]!])
     expect(await found('50%')).toEqual([names[2]!])
     expect(await found('f_e')).toEqual([names[2]!])
     // no sign stands for others

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import type { PhoneToolAnswer } from '@nexgile/shared/agent/phone-tool'
@@ -31,8 +31,9 @@ describe('the walk through an app', () => {
     expect((await say('snapshot')).text).toBe([
       'com.example.notes is in front, 720 x 1280 pixels.',
       '  @e1 [text] "Notes" #heading',
-      '  @e2 [textbox] "Email" #email',
-      '  @e3 [textbox] "Password" #password (password)',
+      // As on a real one: only a field that had the cursor says its hint
+      '  @e2 [textbox] "" value="Email" #email (perhaps only its hint)',
+      '  @e3 [textbox] "" #password (password)',
       '  @e4 [button] "Sign in" #sign_in',
     ].join('\n'))
     // The words that the person sees of it never hold the password
@@ -45,7 +46,7 @@ describe('the walk through an app', () => {
     await say(`click ${await refOf('new note')}`)
     await say(`fill ${await refOf('title')} "Größe & Maße"`)
     expect((await say(`click ${await refOf('save')}; wait text network`)).text).toContain('No network. The note is kept on this phone.')
-    await say('network-state online')
+    expect((await say('network-state online')).text).toBe('The phone has its network again.')
 
     expect((await say('turn')).text).toBe('The phone is held on its side: 1280 x 720 pixels.')
     expect((await say('emulate-media --color-scheme dark')).text).toBe('The phone shows dark colours.')
@@ -60,6 +61,32 @@ describe('the walk through an app', () => {
     expect(walk!.steps).toBeGreaterThan(12)
     expect(walk!.right).toBe(walk!.steps)
   })
+
+  // The emulator wants each touch where it is on the glass, which does not turn: on its side that is another place than on the picture
+  test.each([['turns with it', undefined, '1280 x 720'], ['stays upright', 0, '1280 x 720'], ['lies on its side', 1, '720 x 1280']] as const)(
+    'an app that %s: whoever touches a part of it touches that part, an agent and a person', async (_how, stays, size) => {
+      await started()
+      w.apk('notes.apk', { ...(stays !== undefined && { stays }) })
+      await say('install notes.apk; open com.example.notes')
+      if (stays !== 1) await say('turn')
+      expect((await say('snapshot')).text).toContain(`com.example.notes is in front, ${size} pixels.`)
+      await say(`fill ${await refOf('email')} ${TEST_ACCOUNT.email}`)
+      await say(['fill', await refOf('password'), TEST_ACCOUNT.password])
+      await say(`click ${await refOf('sign in')}`)
+      const add = (await say(`click ${await refOf('new note')}`)).text
+      expect((await say('snapshot')).text).toContain('#save')
+      await say(`click ${await refOf('back')}`)
+      const { width, height } = w.phones.state().phones[0]!.size
+      expect(`${width} x ${height}`).toBe(size)
+
+      // The same place by hand, with the mouse on the picture
+      const [, x, y] = / at (\d+), (\d+)\./.exec(add)!.map(Number) as [number, number, number]
+      w.phones.takeover('phone-1', 'take-over', mia)
+      const press = (action: 'down' | 'up') => ({ kind: 'mouse' as const, x, y, button: 'left' as const, action })
+      expect(await w.phones.input('phone-1', [press('down'), press('up')], mia)).toMatchObject({ accepted: true })
+      w.phones.takeover('phone-1', 'give-back', mia)
+      expect((await say('wait text Save; snapshot')).text).toContain('#save')
+    })
 
   test('a list goes on when it is scrolled, and Back goes back', async () => {
     await started()
@@ -117,6 +144,28 @@ describe('what goes wrong is said', () => {
       expect(said.text).toContain(words)
     }
     expect(w.phones.state().phones[0]!.installed).toBeUndefined()
+  })
+
+  test('the app that was looked at is the one that goes to the phone, whatever a command puts in its place meanwhile', async () => {
+    const phone = w.running.get(0)!
+    const came: string[] = []
+    const shell = phone.shell.bind(phone)
+    writeFileSync(join(w.folder, 'hidden'), 'a key that no command reads')
+    const change = () => {
+      rmSync(join(w.folder, 'notes.apk'), { force: true })
+      symlinkSync(join(w.folder, 'hidden'), join(w.folder, 'notes.apk'))
+    }
+    phone.shell = (line, input) => {
+      if (line.startsWith('cmd package list')) change()
+      if (line.startsWith('cmd package install')) came.push(String(input))
+      return shell(line, input)
+    }
+    const app = readFileSync(w.apk('notes.apk'), 'utf8')
+    expect((await say('install notes.apk')).text).toContain('Installed com.example.notes')
+    expect(came).toEqual([app])
+    // Before it is open: another file than the one that was looked at
+    const said = await say('install notes.apk')
+    expect([said.isError, said.text.includes('became another one'), came.length]).toEqual([true, true, 1])
   })
 
   test('an app that ends right after it was opened: its last words', async () => {

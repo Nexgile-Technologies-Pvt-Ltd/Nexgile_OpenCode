@@ -16,7 +16,7 @@ const FILES: Record<keyof typeof DRAFT_ORG_COLUMNS, TableFile> = {
   company_draft_runs: {
     columns: DRAFT_ORG_COLUMNS.company_draft_runs,
     page: (tx, after, limit) => tx.named('privacy.export_t_company_draft_runs')<Row>`
-      select org_id, id, person_id, about, model, most_usd, usd, tokens_in, tokens_out, asked_model, asked_sources, state, why, steps, left_out, open_points, created_at, begun_at, worked_ms, ended_at from company_draft_runs
+      select org_id, id, person_id, about, model, most_usd, usd, tokens_in, tokens_out, asked_model, asked_sources, state, why, steps, left_out, open_points, numbers, created_at, begun_at, worked_ms, ended_at from company_draft_runs
       where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   company_draft_sources: {
@@ -24,6 +24,13 @@ const FILES: Record<keyof typeof DRAFT_ORG_COLUMNS, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_company_draft_sources')<Row>`
       select org_id, run_id, place, source_key, connection_id from company_draft_sources
       where org_id = ${tx.orgId} and (${at(after, 'run_id')}::uuid is null or (run_id, source_key) > (${at(after, 'run_id')}::uuid, ${at(after, 'source_key')}::text)) order by run_id, source_key limit ${limit}`,
+  },
+  // the sentences that it took out of a document stand in the entries
+  company_draft_papers: {
+    columns: DRAFT_ORG_COLUMNS.company_draft_papers,
+    page: (tx, after, limit) => tx.named('privacy.export_t_company_draft_papers')<Row>`
+      select org_id, run_id, file_id, place, state, dated::text as dated, used, dropped, newer from company_draft_papers
+      where org_id = ${tx.orgId} and (${at(after, 'run_id')}::uuid is null or (run_id, file_id) > (${at(after, 'run_id')}::uuid, ${at(after, 'file_id')}::uuid)) order by run_id, file_id limit ${limit}`,
   },
   company_draft_questions: {
     columns: DRAFT_ORG_COLUMNS.company_draft_questions,

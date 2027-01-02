@@ -4,6 +4,7 @@
  * - Somebody finds "turnover", reads in plain words what it means and changes it; another person approves, and only then it counts.
  * - Each of the nine kinds is written with its form by one person and approved by another, and one of them is taken out and comes back.
  * - Who may only read, who may not ask one of the sources, and another organisation.
+ * - Each other decision: later, given to somebody else, turned down, with a note, not right any more, wanted out and kept.
  * - Several at once, while somebody else decides one of them.
  */
 import type { Page } from '@playwright/test'
@@ -20,7 +21,7 @@ let connectionId = ''
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   test.slow()
-  ;({ shop, connectionId } = await askable(page, org))
+  ;({ shop, connectionId } = await askable(page, org, { notes: false }))
   await page.setViewportSize({ width: 1440, height: 900 })
 })
 test.afterEach(async ({ page, org }) => {
@@ -60,6 +61,9 @@ test('each of the nine kinds is written with its form, approved by somebody else
   const customer = await writeTable(page, org, 'customers', 'Customer in the shop', 'Somebody who has bought something, or has an account.')
   expect([order, customer]).toEqual(['object/order-of-a-customer', 'object/customer-in-the-shop'])
 
+  // whoever may write and ask the sources does not have to write all of it
+  await page.locator('[data-map-draft]').click()
+  await expect(page.locator('[data-map-drafts="new"]').getByRole('heading', { level: 2 })).toHaveText(en('companyMap.agent.start.title'))
   await begin(page, org, 'thing', 'Customer', 'A person or a company that buys from us.')
   await pick(page, 'in', 'cust', /Customer in the shop/)
   await expect(page.locator('[data-thing-part]')).toHaveCount(1)
@@ -244,7 +248,7 @@ test('who may only read, who may not ask the source, and another organisation', 
     expect(await rows(theirs)).toEqual([])
     await expect(theirs.getByText(en('companyMap.find.nothingForYou'))).toBeVisible()
     await expect(theirs.locator('[data-quick="open"]')).toHaveCount(0)
-    await expect(theirs.locator('[data-map-new]')).toHaveCount(0)
+    await expect(theirs.locator('[data-map-new], [data-map-draft]')).toHaveCount(0)
     await openEntries(theirs, org, 'page=new&make=word')
     await expect(theirs.getByText(en('companyMap.write.mayNot'))).toBeVisible()
     const write = await theirs.request.post(`/api/v1/orgs/${org.id}/company-map/entries`, { data: { kind: 'word', content: { title: 'Mine' } }, failOnStatusCode: false })
@@ -284,24 +288,121 @@ test('who may only read, who may not ask the source, and another organisation', 
   await context.close()
 })
 
-test('the sure ones are approved together, and one that somebody decided meanwhile is said', async ({ page, browser, org, addMember }) => {
+test('the sure ones are approved together, two with one name and two meanings are not, and one that somebody decided meanwhile is said', async ({ page, browser, org, addMember }) => {
   await addMember(org, SECOND, 'admin')
   await addMember(org, THIRD, 'admin')
   const names = Array.from({ length: 12 }, (_, n) => `word-${n + 1}`)
-  await sendDrafts(page, org, names.map((id) => ({ kind: 'word' as const, content: { id, title: `Word ${id.slice(5)}`, description: 'A word of the shop.', source: { kind: 'person', ref: 'Olivia' } } })))
+  const word = (id: string, title: string, description = 'A word of the shop.') => ({ kind: 'word' as const, content: { id, title, description, source: { kind: 'person', ref: 'Olivia' } } })
+  await sendDrafts(page, org, [...names.map((id) => word(id, `Word ${id.slice(5)}`)), word('word-1-of-the-store', 'Word 1', 'A word of the store.')])
   await asPerson(browser, org, SECOND, async (theirs) => {
-    await expect(theirs.locator('[data-map-row]')).toHaveCount(12)
+    await expect(theirs.locator('[data-map-row]')).toHaveCount(13)
+    // whether both mean the same only a person knows, who reads each of them by itself: the list offers neither of them
+    await expect(theirs.locator('[data-map-row="word/word-1"] input, [data-map-row="word/word-1-of-the-store"] input')).toHaveCount(0)
     await theirs.locator('[data-choose-all]').click()
+    // and one more comes in while somebody chooses
+    await sendDrafts(page, org, [word('word-2-of-the-store', 'Word 2', 'A word of the store.')])
     await theirs.locator('[data-look-at-chosen]').click()
-    await expect(theirs.locator('[data-together-entry]')).toHaveCount(12)
+    await expect(theirs.locator('[data-together-entry]')).toHaveCount(11)
+    await expect(theirs.locator('[data-together-blocked="1"]')).toBeVisible()
+    await expect(theirs.locator('[data-together-entry="word/word-2"] [data-together-why="alone"]')).toHaveText(en('studio.map.refused.alone'))
+    await expect(theirs.locator('[data-together-entry="word/word-2"] [data-together-against]')).toContainText('The map also has the word "Word 2". It says: "A word of the store."')
+    await expect(theirs.locator('[data-approve-together]')).toBeDisabled()
+    await theirs.locator('[data-take-out-blocked]').click()
+    await expect(theirs.locator('[data-together-entry]')).toHaveCount(10)
     await asPerson(browser, org, THIRD, (fast) => approveAll(fast, org, ['word/word-3']))
     await theirs.locator('[data-approve-together]').click()
     await expect(theirs.locator('[data-together-entry="word/word-3"]')).toContainText(en('studio.map.refused.nothing_to_approve'))
     // one click decides all or none
-    expect((await readEntry(theirs, org, 'word/word-1')).state).toBe('draft')
+    expect((await readEntry(theirs, org, 'word/word-2')).state).toBe('draft')
     await theirs.locator('[data-together-entry="word/word-3"] [data-together-out]').click()
     await theirs.locator('[data-approve-together]').click()
-    await expect(theirs.getByText(en('studio.map.done.together_other', { count: 11 }))).toBeVisible()
-    await expect.poll(async () => (await platformClient(theirs.request).call('companyMap.list', { params: { orgId: org.id }, query: { state: 'approved' } } as never) as { entries: unknown[] }).entries.length).toBe(12)
+    await expect(theirs.getByText(en('studio.map.done.together_other', { count: 9 }))).toBeVisible()
+    await expect.poll(async () => (await platformClient(theirs.request).call('companyMap.list', { params: { orgId: org.id }, query: { state: 'approved' } } as never) as { entries: unknown[] }).entries.length).toBe(10)
+    // each of the two can be approved by itself
+    await approveAll(theirs, org, ['word/word-1'])
+    expect((await readEntry(theirs, org, 'word/word-1')).state).toBe('approved')
+  })
+})
+
+test('later, given to somebody else, turned down, approved with a note, not right any more, wanted out and kept: each says what it did', async ({ page, browser, org, addMember }) => {
+  await addMember(org, SECOND, 'admin')
+  await addMember(org, EDITOR, 'editor')
+  const word = (id: string, title: string) => ({ kind: 'word' as const, content: { id, title, description: 'A word of the shop.', source: { kind: 'person', ref: 'Olivia' } } })
+  await sendDrafts(page, org, [word('basket', 'Basket'), word('deposit', 'Deposit'), word('takings', 'Takings')])
+  await asPerson(browser, org, SECOND, async (theirs) => {
+    await openEntry(theirs, org, 'word/basket')
+    // nothing happens, and the next one opens
+    await theirs.locator('[data-later]').click()
+    await expect(card(theirs).getByRole('heading', { level: 2 })).toHaveText('Deposit')
+    expect((await readEntry(theirs, org, 'word/basket')).revision).toBe(1)
+
+    await openForm(theirs, 'give').click()
+    const give = theirs.locator('[data-give-entry]')
+    // to nobody is nothing: the page says what is missing and sends nothing
+    await give.getByRole('radio', { name: en('studio.map.give.person') }).check()
+    await decide(theirs, 'give').click()
+    await expect(give).toContainText(en('studio.map.give.personMissing'))
+    await give.getByRole('combobox').selectOption({ label: en('studio.map.give.personOption', { name: 'Eddie Editor', email: EDITOR }) })
+    await give.getByRole('textbox').last().fill('Eddie knows the till.')
+    await decide(theirs, 'give').click()
+    await expect(done(theirs)).toContainText(en('companyMap.done.give', { title: 'Deposit' }))
+
+    await openEntry(theirs, org, 'word/basket')
+    await openForm(theirs, 'reject').click()
+    await theirs.locator('[data-map-decisions="reject"] textarea').fill('Nobody says this.')
+    await decide(theirs, 'reject').click()
+    await expect(done(theirs)).toContainText(en('studio.map.done.reject', { title: 'Basket' }))
+
+    await openEntry(theirs, org, 'word/takings')
+    await openForm(theirs, 'note').click()
+    await theirs.locator('[data-map-decisions="note"] textarea').fill('As we said in the meeting.')
+    await decide(theirs, 'approve').click()
+    await hasDecided(theirs)
+  })
+  expect((await readEntry(page, org, 'word/basket')).state).toBe('removed')
+  await asPerson(browser, org, EDITOR, async (theirs) => {
+    await openEntry(theirs, org, 'word/deposit')
+    await expect(card(theirs)).toContainText('Eddie Editor')
+    await expect(theirs.locator('[data-decision="give"]')).toContainText('Eddie knows the till.')
+    // whoever only writes proposes that it goes, and until then it counts
+    await openEntry(theirs, org, 'word/takings')
+    await expect(theirs.locator('[data-decision="approve"]')).toContainText('As we said in the meeting.')
+    await openForm(theirs, 'want_out').click()
+    await theirs.locator('[data-map-decisions="want_out"] textarea').fill('We say turnover now.')
+    await decide(theirs, 'want_out').click()
+    await expect(done(theirs)).toContainText(en('companyMap.done.want_out', { title: 'Takings' }))
+    expect((await readEntry(theirs, org, 'word/takings')).counts).toBe(true)
+  })
+  await asPerson(browser, org, SECOND, async (theirs) => {
+    await openEntry(theirs, org, 'word/takings')
+    await expect(theirs.getByRole('main')).toContainText('We say turnover now.')
+    await decide(theirs, 'keep').click()
+    await expect(done(theirs)).toContainText(en('companyMap.done.keep', { title: 'Takings' }))
+    await openEntry(theirs, org, 'word/takings')
+    await openForm(theirs, 'stop').click()
+    // without a reason nothing is sent
+    await decide(theirs, 'stop').click()
+    await expect(theirs.locator('[data-map-decisions="stop"] textarea')).toBeFocused()
+    await theirs.locator('[data-map-decisions="stop"] textarea').fill('Nobody is sure any more.')
+    await decide(theirs, 'stop').click()
+    await expect(done(theirs)).toContainText(en('studio.map.done.stop', { title: 'Takings' }))
+    const now = await readEntry(theirs, org, 'word/takings')
+    expect([now.state, now.counts]).toEqual(['outdated', false])
+  })
+})
+
+test('whoever is alone approves what they wrote, and a second person ends that', async ({ page, browser, org, addMember }) => {
+  await begin(page, org, 'word', 'Takings', 'What comes in on one day.')
+  await saveDraft(page, 'Takings')
+  await expect(page.locator('[data-decision-about]')).toContainText(en('companyMap.decide.alone'))
+  await decide(page, 'approve').click()
+  await hasDecided(page)
+  await expect.poll(async () => (await readEntry(page, org, 'word/takings')).state).toBe('approved')
+  await addMember(org, SECOND, 'admin')
+  await asPerson(browser, org, SECOND, async (theirs) => {
+    await begin(theirs, org, 'word', 'Deposit', 'What a bottle brings back.')
+    await saveDraft(theirs, 'Deposit')
+    await expect(decide(theirs, 'approve')).toHaveCount(0)
+    await expect(theirs.locator('[data-decision-about]')).toContainText(en('companyMap.decide.needs_one'))
   })
 })

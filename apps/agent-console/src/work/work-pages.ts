@@ -5,7 +5,8 @@ import { type TextKey, withLateTexts } from '../i18n/index.ts'
 import type { AreaOfMe, Feature } from '../pages/index.ts'
 
 /** How the pages of an area look, and what they say about themselves. Null: that is not known yet. */
-export type Look = Answer<'work.get'> | null
+/** Null: the area has none, or nobody knows it. Undefined: that is asked. */
+export type Look = Answer<'work.get'> | null | undefined
 
 export interface WorkPageProps {
   area: AreaOfMe
@@ -25,8 +26,8 @@ export interface WorkPage {
 }
 
 export const WORK_PAGES: readonly WorkPage[] = [
-  { path: 'chat', title: 'work.chat', load: async () => (await withLateTexts(import('./pages/Chat.tsx'), 'chat', 'inbox.problem', 'runs.budget', 'runs.reads', 'runs.sentences', 'sending', 'sentences', 'work', 'wrong')).Chat },
-  { path: 'forms', title: 'work.forms', load: async () => (await withLateTexts(import('./pages/Forms.tsx'), 'runs.budget', 'sending', 'starts', 'starts.form', 'starts.refused', 'work')).Forms },
-  { path: 'cases', title: 'work.cases', load: async () => (await withLateTexts(import('./pages/Cases.tsx'), 'content.kind', 'documents', 'inbox.list', 'inside', 'outside', 'runs.budget', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.head', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'runs.waits', 'severity', 'work')).Cases },
-  { path: 'about-me', title: 'work.mine', feature: 'memory', load: async () => (await withLateTexts(import('./pages/AboutMe.tsx'), 'agents', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory', 'work')).AboutMe },
+  { path: 'chat', title: 'work.chat', load: async () => (await withLateTexts(import('./pages/Chat.tsx'), 'chat', 'chat.delete', 'chat.rename', 'files', 'files.password', 'inbox.field', 'runs.budget', 'runs.reads', 'runs.sentences', 'sending', 'sentences', 'work', 'wrong')).Chat },
+  { path: 'forms', title: 'work.forms', load: async () => (await withLateTexts(import('./pages/Forms.tsx'), 'files', 'files.password', 'inbox.field', 'runs.budget', 'sending', 'starts', 'starts.form', 'starts.refused', 'unsure', 'work')).Forms },
+  { path: 'cases', title: 'work.cases', load: async () => (await withLateTexts(import('./pages/Cases.tsx'), 'content.kind', 'documents', 'files', 'inbox.list', 'inside', 'outside.why', 'runs.asker', 'runs.budget', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.head', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.list', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.waits', 'severity', 'work')).Cases },
+  { path: 'about-me', title: 'work.mine', feature: 'memory', load: async () => (await withLateTexts(import('./pages/AboutMe.tsx'), 'agents.list', 'files', 'inbox.files', 'inbox.values', 'memories', 'memories.owners', 'memory', 'unsure', 'work')).AboutMe },
 ]

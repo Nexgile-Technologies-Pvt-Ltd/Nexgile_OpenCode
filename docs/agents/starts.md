@@ -41,7 +41,7 @@ input:
   required: [order]
 ```
 
-`GET /api/v1/areas/<area>/starts/<package>.<workflow>.<start>/form` gives what the form is made of: the titles, the description and the `input` as the active release has it, and in `needsPerson` why the run has to be in the name of a person (null: it need not). It also answers for a start of another kind, so a program can read what a start by an access key wants to know.
+`GET /api/v1/areas/<area>/starts/<package>.<workflow>.<start>/form` gives what the form is made of: the titles, the description and the `input` as the active release has it, and in `needsPerson` why the run has to be in the name of a person (null: it need not), and in `stopped` whether [its work waits at a stop](stops.md#who-hears-of-it-before). It also answers for a start of another kind, so a program can read what a start by an access key wants to know.
 
 ### For people who are no operators
 
@@ -75,7 +75,7 @@ It needs the role `operator` or `builder` in the area, or for a person [one that
 
 | Field | Meaning |
 | --- | --- |
-| `input` | The input of the workflow |
+| `input` | The input of the workflow. A number with more than 15 digits, such as the id of an order, is best sent as a text. Sent as a number of JSON, it is taken as the text of the same digits, in an event too |
 | `package` | Only needed when two packages of the area have a workflow of this name |
 | `trigger` | Only needed when the workflow has several starts of this kind |
 | `inMyName` | The run acts in the name and with the rights of the person who calls. Without it, the agents act as themselves, and what [needs a person](person-access.md#who-the-person-is) is refused. This person reads [what is theirs](database.md#who-reads-what-was-read) in the run, also without a role for the values. It always holds for somebody who may use the start only because of `open_to`. Not for an access key |
@@ -203,7 +203,7 @@ Most systems sign in a way of their own and send messages with other names than 
 
 ### For a run that waits
 
-A step of the kind `wait` can wait for an event of a name and a key. A program with an access key, or a person, brings it with `POST /api/v1/areas/<area>/events` and `{ "event": "parcel-came", "key": "A-17", "value": { … } }`. It needs the role `operator` or `builder`. The answer is `{ "heard": 1 }`: so many steps waited for it. With `heard: 0` nobody did, and nobody keeps the event: send it again later. With `Idempotency-Key`, a request that is sent again is heard once. The value is [looked at](content-checks.md) before anything of it is kept, and only the fields are kept that the step names in its `output`. The [record](record.md) of the area says who brought it and which runs heard it (`event.told`), and leaves out the key, because it can be the number of a customer.
+A step of the kind `wait` can wait for an event of a name and a key. A program with an access key, or a person, brings it with `POST /api/v1/areas/<area>/events` and `{ "event": "parcel-came", "key": "A-17", "value": { … } }`. It needs the role `operator` or `builder`. The answer is `{ "heard": 1 }`: so many steps waited for it. With `heard: 0` nobody did, and nobody keeps the event: send it again later. With `Idempotency-Key`, send the same request again when no answer came: you get the answer of the first time, and no step hears it twice, also not the next step of a run that waits for another event with the same name and key, such as the second payment of an invoice. This holds for 30 days. Without it, the second request is another event. The value is [looked at](content-checks.md) before anything of it is kept, and only the fields are kept that the step names in its `output`. The [record](record.md) of the area says who brought it and which runs heard it (`event.told`), and leaves out the key, because it can be the number of a customer.
 
 ## Something that happens in a ready connection
 
@@ -231,6 +231,8 @@ It needs the [switch](new-parts.md) `connections` of the area. **The Runtime ask
 - **An entry that cannot start a run**, because it does not fit the workflow, is told once (`start.refused`), and the others go on.
 - **Some systems do not say when something came**, such as a row of a workbook in [Excel](excel.md#what-starts-a-workflow). Then each look keeps what it has seen, and the next one tells what was not there. The first look, right after the activation, only sees what is there. What a look has seen counts only when everything that it told has its run. What comes and goes again between two looks is told by nobody.
 - **A change that nobody sees.** Some systems tell only the last state. What was changed twice between two looks is then one entry, unless the system sends events.
+
+- **Whether an email comes from the address in it** says `sender` of a mail, and `onlyProven` leaves all others out. See [An email says that it comes from Anna. Does it?](who-sent-it.md)
 
 `case.key`, `limit` and the [content checks](content-checks.md) work as at every start.
 
@@ -296,6 +298,41 @@ With `limit`, a start lets in at most `at_once` runs that are open at the same t
 - The deadline of the workflow counts from the moment the start was accepted, so a run can end as `overdue` in the line. It does not wait for a place to end, and it takes none: the places are for the runs that still have time. What `on_failure` says is done as after every deadline.
 
 A [budget](budgets.md) of the area makes runs wait in the same line. A run begins when its start has a place and its budgets have room.
+
+## Runs in a row
+
+Two programs can answer each other for a whole night: a workflow answers each mail, and at the other end another program answers each answer. A workflow can begin itself: it starts when a ticket was changed, and changes the ticket. Two workflows that keep two systems alike can send the same change back and forth. Nobody is in between, so nothing ends it, and each round costs money and writes to a customer.
+
+The Runtime counts these rounds. Each action of a [ready connection](ready-connections.md) that changes something says what it has worked on there, such as the conversation, the ticket or the row. When something new comes about **the same thing within 10 minutes**, the run that it begins is one more in a row. It does not matter which workflow of the area did the work.
+
+- **After 20 runs in a row, the next one waits for a person.** It is there, so nothing is lost. The Runtime sets a [pause](stops.md) for this one run before its first step, by `server:rounds` and with the reason, and the operators have the entry `start.in_circles` in their [list](runtime.md#what-an-operator-has-to-repair). Take the stop away when all is right, and the run goes on. Or cancel the run.
+- **After 5** when the system says of each of these mails that a program has written it (`isAutomatic` of `mail-came`), or when each run has just made the thing that began the next one, such as a task that a workflow makes whenever there is a new task.
+- **People are not held** as long as one of them takes more than 10 minutes now and then, or no run does anything there. After such a break the count begins anew. It also begins anew after a person has let a run go on.
+- A [repeat](repeat.md), a new try, and a run that another one has started count for the run that they belong to. Runs that somebody starts by hand, by the clock or [to try something](try-a-draft.md) are not counted.
+
+**Another number** stands in `limit`. It holds in place of the 20 and of the 5 for mails:
+
+```yaml
+triggers:
+  - id: mail
+    kind: app
+    connection: office
+    start: mail-came
+    version: "2"
+    limit: { in_a_row: 50 }
+```
+
+**For an event and a start over the API**, the Runtime cannot know what they are about. `about` says it, with an [expression](expressions.md) as `case_key` has:
+
+```yaml
+  - { id: changed, kind: event, proof: signature, about: "${input.order}", limit: { in_a_row: 10 } }
+```
+
+Now a run counts for this order as soon as one of its actions, over any connection, has changed something. The workflows of one package mean the same with the same value. In the database stand only digests of these names, and they are deleted after a day.
+
+**What it does not see:** a mail that goes out over the mail server of the Runtime and not over a ready connection, an action of an own connection (HTTP, MCP, a database) when the start has no `about`, rounds that take longer than 10 minutes each, and an agent that the clock starts and that answers whatever it finds. For these, a [budget](budgets.md) is the limit.
+
+**Better is a workflow that does not begin again.** Let it end when there is nothing to do. Let it start only for a state or a folder that its own work changes. And do not answer a mail with `isAutomatic`: nobody reads the answer.
 
 ## Many at once
 

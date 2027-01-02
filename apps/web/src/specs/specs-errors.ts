@@ -7,8 +7,10 @@
  */
 import { ERROR_CODES } from '@nexgile/platform-client'
 import { FileGone } from '../host/files/file-gone'
+import { PhotoUnreadable } from '../host/files/photos'
 import { ruleSetWords } from '../rule-sets/refusal'
-import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, isUnanswered, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
+import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, isUnanswered, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit, unreadWords } from '../shell/errors'
+import { saidMeanwhile } from './meanwhile'
 import { personalDataErrorKey } from './personal-data/model'
 import { limitWords, planWords, refusalWords } from './refusal-words'
 import { hostProblem } from './repo/host-words'
@@ -93,10 +95,18 @@ export async function unlessGone<A>(taken: Promise<A>): Promise<A | null> {
   }
 }
 
+/** The page's own refusal to delete for good what somebody put something in since the person read what goes (`components/last-look.tsx`). */
+export class ChangedInside extends Error {}
+
 export function specsProblem(error: unknown): SpecsProblem {
   if (isHandledBySession(error)) return { key: 'specs.project.errors.unexpected', silent: true }
+  if (error instanceof ChangedInside) return { key: 'specs.meanwhile.notDeleted' }
   // to try again alone does not help: another choice of the file does
   if (error instanceof FileGone) return { key: 'specs.project.errors.fileGone' }
+  if (error instanceof PhotoUnreadable) return { key: 'specs.project.errors.photoUnreadable' }
+  // somebody else wrote it while this person did (#2523)
+  const said = saidMeanwhile(error)
+  if (said) return said
   const code = codeOf(error)
   const status = statusOf(error)
   // a name that is too long is no number of things to remove some of
@@ -158,6 +168,8 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (status === 403 || code === 'forbidden') return { key: 'specs.project.errors.forbidden', notAllowed: true }
   if (status === 404 || code === 'not_found') return { key: 'specs.project.errors.notFound', gone: true }
   if (code === 'network' || code === 'timeout') return { key: 'specs.project.errors.offline', retryable: true, ...unanswered }
+  const unread = unreadWords(error)
+  if (unread) return unread
   const known = knownWords(code)
   if (known) return { key: known }
   // refused as things are now, for a reason this page has no words of its own for: a try again alone does not help

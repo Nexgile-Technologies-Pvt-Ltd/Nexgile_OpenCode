@@ -13,7 +13,8 @@
  *
  * On localhost the WS handshake completes in <1ms. The React app takes >100ms
  * to initialise, so by the time any component calls an API method, the
- * connection is established.
+ * connection is established. Where the first attempt fails (seen on Windows),
+ * the calls wait for the next one (`waitForConnection`).
  */
 
 import '@sentry/electron/preload'
@@ -66,6 +67,7 @@ async function createCallbackServer(options: { appType?: 'electron'; port?: numb
   return {
     url,
     promise: ipcRenderer.invoke('__oauth:callback:wait', id) as Promise<CallbackPayload>,
+    expectState: (state: string): Promise<void> => ipcRenderer.invoke('__oauth:callback:expect', id, state),
     close: () => { void ipcRenderer.invoke('__oauth:callback:close', id).catch(() => {}) },
   }
 }
@@ -85,6 +87,8 @@ const localClient = new WsRpcClient(`ws://127.0.0.1:${wsPort}`, {
   webContentsId,
   autoReconnect: true,
   mode: 'local',
+  // The app's own server is there as long as the app is: a button pressed between two attempts waits for the next one
+  waitForConnection: 10_000,
   clientCapabilities: [...LOCAL_CLIENT_CAPABILITIES],
 })
 
@@ -244,6 +248,7 @@ const sourceSignIn = createLocalSourceSignIn({
     state = startResult.state
 
     // 3. Open browser for user consent
+    await callbackServer.expectState(startResult.state)
     await shell.openExternal(startResult.authUrl)
 
     // 4. Wait for OpenAI to redirect to our callback server

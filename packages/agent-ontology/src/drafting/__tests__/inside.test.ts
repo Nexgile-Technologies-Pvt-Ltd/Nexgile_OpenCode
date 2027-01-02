@@ -54,6 +54,30 @@ describe('what the programs find in one source', () => {
     // nobody asked about the values of a table that was left out
     for (const { about, method } of source.asked) if (method !== 'list' && method !== 'find') expect(about).not.toMatch(/UMSATZ_MONAT|BERECHTIGUNG|ETL_RUNS/)
   })
+  test('the repairs of a workshop are called "jobs", and so is the queue of its program: the first ones come in with their links, and the second one stays out', async () => {
+    const machines = Array.from({ length: 60 }, (_, at): Row => ({ machine_no: `M-${1000 + at}`, model: `Lift ${at % 7}` }))
+    const source = sourceOf([
+      table('service.machines', { machine_no: 'text(10)', model: 'text(40)' }, { data: machines, primaryKey: ['machine_no'] }),
+      table('service.jobs', { job_no: 'integer', machine_no: 'text(10)', done_on: 'date', cost: 'decimal' }, { data: Array.from({ length: 300 }, (_, at): Row => ({ job_no: String(at + 1), machine_no: machines[(at * 7) % 60]!.machine_no!, done_on: '2026-11-03', cost: `${at}.50` })), primaryKey: ['job_no'] }),
+      table('app.jobs', { id: 'integer', queue: 'text(40)', payload: 'text', attempts: 'integer' }, { data: Array.from({ length: 300 }, (_, at): Row => ({ id: String(at + 1), queue: 'mail', payload: '{}', attempts: '0' })), primaryKey: ['id'] }),
+    ], 'WORKSHOP')
+    const inside = await look(source)
+    expect(inside.leftOut).toEqual([{ table: 'app.jobs', why: 'by_itself' }])
+    expect(inside.drafts.links.map(({ from, to }) => `${from.schema}.${from.name}.${from.columns} → ${to.name}.${to.columns}`)).toEqual(['service.jobs.machine_no → machines.machine_no'])
+    const { objects } = findsInside(inside.drafts, { connection: 'workshop', map: EMPTY_MAP, at: AT })
+    expect(objects.map(({ find }) => (find.content as { table?: string }).table).sort()).toEqual(['service.jobs', 'service.machines'])
+  })
+  test('"our five largest customers": a text that agents may show gives a line for each value too, an amount and what is closed do not', async () => {
+    const source = sourceOf([...erp(), table('dbo.PLANTS', { PLANT: 'text(10)', TITLE: 'text(80)', EMAIL: 'text(120)', REMARKS: 'text(900)', AREA: 'decimal' }, { data: [], primaryKey: ['PLANT'] })])
+    const { drafts } = await look(source, { also: new Set(['dbo.PLANTS']) })
+    const finds = findsInside(drafts, { connection: 'erp', map: EMPTY_MAP, at: AT })
+    const may = (place: string) => Object.fromEntries(Object.entries(finds.objects.find(({ table: one }) => one === place)!.find.content.fields as Record<string, { column?: string; agents_may?: unknown }>).map(([name, field]) => [field.column ?? name, field.agents_may]))
+    expect(may('dbo.KNA1')).toMatchObject({ KUNNR: ['show', 'group', 'join'], NAME1: 'never' })
+    expect(may('dbo.VBAK')).toMatchObject({ NETWR: ['show', 'add_up'], ERDAT: ['show', 'group'] })
+    const { REMARKS, ...plants } = may('dbo.PLANTS')
+    expect(REMARKS).toBeUndefined()
+    expect(plants).toEqual({ PLANT: ['show', 'group', 'join'], TITLE: ['show', 'group'], EMAIL: 'never', AREA: ['show', 'add_up'] })
+  })
   test('more tables than it may look at: those to which others lead first, and the rest is said', async () => {
     const source = sourceOf(erp({ VBAK: { foreignKeys: [{ name: 'fk', columns: ['KUNNR'], to: { schema: 'dbo', name: 'KNA1' }, toColumns: ['KUNNR'] }] } }))
     const inside = await look(source, { most: 1 })
@@ -91,12 +115,13 @@ describe('what the programs find in one source', () => {
     await Bun.sleep(5)
     expect(source.asked.length).toBe(asked)
   })
-  test('without a table that does not count, nothing leads to it or from it', async () => {
+  test('without a table that does not count nothing leads from it, and a column that led to it is known to lead somewhere', async () => {
     const source = sourceOf(erp())
     const inside = await look(source)
     const rest = without(source, inside, new Set(['dbo.KNA1']))
     expect(rest.tables.map(({ name }) => name).sort()).toEqual(['CUST_ALL', 'VBAK'])
-    expect(rest.links).toEqual([])
+    expect(rest.links!.map(({ from, to }) => [from.name, to.name])).toEqual([['VBAK', 'KNA1']])
+    expect(without(source, inside, new Set(['dbo.VBAK'])).links).toEqual([])
   })
 })
 
@@ -123,6 +148,8 @@ describe('what of it is written as drafts', () => {
     const finds = findsInside(inside.drafts, { ...options, map: EMPTY_MAP, only: new Set(['dbo.KNA1', 'dbo.VBAK']) })
     expect(finds.objects.map(({ table: place }) => place).sort()).toEqual(['dbo.KNA1', 'dbo.VBAK'])
     for (const { find } of finds.objects) expect(find.content).toMatchObject({ source: { kind: 'database', ref: 'erp' }, questions: { connection: 'erp' } })
+    // who sees which rows is said at the source, so nobody is asked for it here
+    expect(finds.objects.flatMap(({ find }) => find.open ?? []).filter(({ code }) => code === 'rows_of_roles')).toEqual([])
     expect(finds.links).toHaveLength(1)
     const ids = new Map(finds.objects.map(({ table: place, find }) => [place, find.content.id]))
     expect(finds.links[0]!.find.content).toMatchObject({ from: { object: ids.get('dbo.VBAK') }, to: { object: ids.get('dbo.KNA1') } })

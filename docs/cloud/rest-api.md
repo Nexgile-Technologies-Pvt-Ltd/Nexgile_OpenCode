@@ -84,6 +84,7 @@ curl -s -H "Authorization: Bearer $TOKEN" "https://<host>/api/v1/orgs/$ORG/membe
 
 Answers carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds); a refusal is 429 with
 `Retry-After`. Each route sets its own limit, per person, per organisation or per address.
+Of an IPv6 address the first 64 bits count.
 
 API tokens have their own limits on top:
 - 600 requests a minute per token;
@@ -103,6 +104,10 @@ did not hear so, you get its first answer and nothing is done twice. A few route
 ticket system, a runner). There a request whose answer got lost inside the service answers 409
 (`idempotency_in_progress`) for a minute, and after that it runs again: look first whether the thing is there.
 
+A route with `x-repeatable: true` in the OpenAPI file needs no key for that: the same request again, at once and from the same
+caller, changes nothing more and gets the same answer. A `DELETE` of this kind answers 404 (`not_found`) the second time, which
+then means that the first one was done.
+
 Keys belong to the caller: a person (`user:<id>`) or a token (`token:<id>`), never shared between them. They are kept
 24 hours.
 
@@ -112,6 +117,26 @@ A route whose answer holds a secret refuses the header with 400:
 - invitation create and resend (the invitation link).
 
 **Failure mode:** a stored answer lost with a database restore means a retried request runs again.
+
+## Words that two people change
+
+The name or the text of one thing in Specs or Studio (a project, a spec, a folder, a theme, a place, the answer to a
+question out of a meeting) is changed field by field. The body of these routes takes an optional `was`: the fields that
+are changed, as the person saw them (`{ "name": "Payment", "was": { "name": "Pay" } }`). When somebody else wrote
+something else there meanwhile, nothing changes and the answer is 409 `conflict` with
+`details: { "reason": "changed_meanwhile", "now": { "name": "Paying" } }`, which has the fields that are different as they
+are now. Show what stands there, and send the change again with `now` as the new `was`. The same words twice are no
+conflict.
+
+A list of people, files, repositories or addresses that two people change at the same moment is not refused: with `was`,
+what both put in or took out holds.
+
+Fields that the change leaves out stay as they are, so send only what changes. Without `was` the new words replace the old
+ones. The web app always sends it, keeps what was typed, and says what somebody else wrote.
+
+For whoever adds a route: `packages/platform-client/test/specs-same-words.test.ts` reads every `PATCH` and `PUT` of Specs.
+One that takes words or a list and has nothing that says what the person saw makes it red, until the route has its `was`
+or stands in the test with the reason why it needs none.
 
 ## Settings that two people change
 
@@ -124,6 +149,9 @@ new `expected`. That is what the web app does: it saves a list or a simple form 
 
 Without `expected` the new settings always replace the old ones. A `PATCH` compares only the fields it changes.
 
+**In Specs and Studio**, what people write has a `version` that comes back with a change, or the change says what the
+person saw of the fields they change ([words that two people change](#words-that-two-people-change)).
+
 Settings that a **program** keeps have routes of their own, `/api/v1/orgs/:orgId/config/<kind>`: one shape for every kind of setting, with an `ETag` for
 each and `If-Match` for each change, and `POST …/config/check`, which says what a whole set of settings would change
 ([settings through the API](settings-api.md)). For files of Terraform and OpenTofu there is a provider on top of them
@@ -135,7 +163,9 @@ each and `If-Match` for each change, and `POST …/config/check`, which says wha
   app and the desktop app leave a field they do not know out (`packages/platform-client/src/newer-answers.ts`), so a page
   that is open during a deploy works on. A new value in a list of values (a new source of feedback, a new trigger) is
   something that a page from before cannot read: that answer fails there with `invalid_response`, and the web app then
-  says **The app was updated** with **Reload** (`apps/web/src/shell/newer-app.ts`); its other pages work on.
+  says **The app was updated** with **Reload** (`apps/web/src/shell/newer-app.ts`); its other pages work on. When the
+  answer to a change cannot be read, the change was made all the same: the page says that it was done, and not that it
+  went wrong (`wasDoneUnread` in `apps/web/src/shell/errors.ts`).
 - **A breaking change** gets a new route id and path (PLT-13); the old route keeps working until its sunset.
 - **A route on its way out** declares `deprecated: { since, sunset, link }`. Every answer of it carries:
   - `Deprecation: @<unix seconds>` (RFC 9745, a Structured Field Date);
@@ -155,10 +185,23 @@ route that takes API tokens. It is generated from `ROUTES` (`apps/platform-api/s
 - the error body is the `Error` component;
 - the settings (`…/config/<kind>`) have paths, a value and scopes of their own for each kind, made from the list of kinds
   (`apps/platform-api/src/modules/settings-api/openapi.ts`). `writeOnly` marks the fields that are never read;
-- each route of Studio has a sentence that says what it does, and an example of its body and its answer, made from its schemas (`examples.ts` beside it)
-  or written by hand (`apps/platform-api/src/studio/programs/words.ts`). A test reads each example with the schemas of its route.
+- each route has a sentence that says what it does: `apps/platform-api/src/http/route-words.ts`, and for Studio
+  `apps/platform-api/src/studio/programs/words.ts`. A test refuses a route without one;
+- each route of Studio also has an example of its body and its answer, made from its schemas (`examples.ts` beside it) or written by hand in `words.ts`. A
+  test reads each example with the schemas of its route.
 
-`GET /api/v1/openapi.json?area=studio` is the same document with the routes of Studio alone: [Studio for programs](../agents/studio-for-programs.md).
+What somebody else gets of it is written so that generators make a program from it that works and goes on with a later version
+(`packages/agent-spec/src/api-file`): [a program made from the description of the API](../agents/programs-from-the-api.md) has the lines for each
+language and says what a gateway takes. These settings stand behind the address:
+
+| Setting | What it does |
+| --- | --- |
+| `area=studio` | The routes of Studio alone: [Studio for programs](../agents/studio-for-programs.md) |
+| `groups=threads,studio.pipeline` | Only these groups. A group is a tag in the file, and the first part of the name of a route; those of `studio`, `specs` and `settings` have two parts, and the first one alone means all of them. A name that is not there answers 400 with the list of all |
+| `version=3.0` | `3.1` (when it is missing), `3.0` or `2.0` |
+| `words=open` | Where an answer has one of some words, a later version can have another one |
+
+The whole document is made and packed once for each version, for whoever asks first. Some groups of it are only put together.
 
 `apps/platform-api/test/__snapshots__/openapi.json` holds it, so every contract change shows in a pull request's
 diff. Regenerate it with:

@@ -14,6 +14,7 @@
  */
 import { i18n } from '@nexgile/shared/i18n'
 import { currentZoneName, localTimeZone } from '@nexgile/shared/utils/time-zone'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { serverNow } from './server-clock'
 
 /** A zone's current IANA name (`Asia/Kolkata` for the `Asia/Calcutta` Chromium and WebKit answer); one table for the web and the shared app. */
@@ -23,6 +24,8 @@ export { currentZoneName }
 export interface FormatOptions {
   locale?: string
   timeZone?: string
+  /** For moments that stand beside others of the same minute. */
+  withSeconds?: boolean
 }
 
 /** The active language: what i18next resolved, else English. */
@@ -130,6 +133,12 @@ export function formatLongDay(at: string, today: string, options: FormatOptions 
   return dateTimeFormat(locale, zoned({ day: 'numeric', month: 'long', ...(isThisYear ? {} : { year: 'numeric' }) }, zone)).format(day)
 }
 
+/** The day of a moment where the person is, `YYYY-MM-DD`. In UTC it can be another one, and on New Year's Eve another year. */
+export function dayHere(at: number): string {
+  const day = new Date(at)
+  return [String(day.getFullYear()).padStart(4, '0'), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-')
+}
+
 /** The same time of the day before, where the person is. A day has 23 or 25 hours when the clocks change. */
 export function dayBefore(now: number): number {
   const at = new Date(now)
@@ -148,7 +157,7 @@ export function formatDateTime(d: Date | number | string, options: FormatOptions
   const at = toDate(d)
   if (!at) return ''
   const locale = options.locale ?? activeLanguage()
-  const format = dateTimeFormat(locale, zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone))
+  const format = dateTimeFormat(locale, zoned({ dateStyle: 'medium', timeStyle: options.withSeconds ? 'medium' : 'short' }, options.timeZone))
   const shown = format.format(at)
   if (!CLOCKS_GO_BACK.some(ms => format.format(at.getTime() - ms) === shown || format.format(at.getTime() + ms) === shown)) return shown
   const offset = dateTimeFormat(locale, zoned({ timeZoneName: 'shortOffset' }, options.timeZone)).formatToParts(at).find(part => part.type === 'timeZoneName')
@@ -274,9 +283,9 @@ export function formatBytes(bytes: number, options: Pick<FormatOptions, 'locale'
   return numberFormat(options.locale ?? activeLanguage(), { style: 'unit', unit: BYTE_UNITS[i], unitDisplay: i > 0 ? 'short' : 'long', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(bytes / 1024 ** i)
 }
 
-/** Names joined as the person's language joins a list: "Acme, Globex and Initech" (`disjunction`: "… or Initech"). */
+/** Names joined as the person's language joins a list: "Acme, Globex and Initech" (`disjunction`: "… or Initech"). Names in Arabic or Hebrew keep the order of the list. For the eyes only. */
 export function formatList(items: readonly string[], options: Pick<FormatOptions, 'locale'> & { style?: Intl.ListFormatStyle; type?: 'conjunction' | 'disjunction' } = {}): string {
-  return listFormat(options.locale ?? activeLanguage(), { style: options.style ?? 'long', type: options.type ?? 'conjunction' }).format(items)
+  return listFormat(options.locale ?? activeLanguage(), { style: options.style ?? 'long', type: options.type ?? 'conjunction' }).format(items.length > 1 ? items.map(inItsPlace) : items)
 }
 
 /** The name of the language `code` in the person's language ("German" for `de`); the code where `Intl` has no name. */
@@ -321,3 +330,6 @@ export function startSentence(text: string, locale?: string): string {
     return first.toLocaleUpperCase() + text.slice(first.length)
   }
 }
+
+/** A sentence with its full stop, where it has no end yet: that of Japanese and Chinese behind their letters. */
+export const withItsEnd = (words: string): string => words.trimEnd().replace(/[\p{L}\p{M}\p{N})]$/u, (last) => `${last}${/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(last) ? '。' : '.'}`)

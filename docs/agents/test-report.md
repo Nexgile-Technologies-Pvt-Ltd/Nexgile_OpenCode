@@ -11,7 +11,7 @@ code:
 import { checkReport, explainReport, writeReport } from '@nexgile/agent-spec/test-report'
 import { testRelease } from '@nexgile/agent-runtime/evals'
 
-const report = await testRelease({ package: pkg, digest, active, benches: [{ bench, models: { main: { name: 'made-up-large-2', version: null } } }], madeBy: 'person:mia@acme.test', program })
+const report = await testRelease({ package: pkg, digest, active, benches: [{ bench, models: () => ({ main: { name: 'made-up-large-2', version: null } }) }], madeBy: 'person:mia@acme.test', program })
 report.result         // 'passed', 'failed' or 'passed_with_exception'
 explainReport(report) // Markdown for somebody who was not there
 
@@ -161,6 +161,8 @@ and the runs [wait until the main model is back](agent-step.md#a-model-that-is-a
 In an area with a [list of models](models.md#models-in-their-order) for a role, the same holds for each model of the list: the test command runs the cases with each one, in their order, and the report has a part for each. A model whose part failed or is missing does not step in for the runs of this release. The others do.
 
 A model can pass as the first one of a role and step in later, when somebody changes the order. Then its part counts, and nothing has to run again. The other way round it does not: what passed as a stand-in for one role says nothing about the whole package.
+
+Each part names the model of the settings and the version that its maker said (`version`). So a report that was made with a short name counts for the exact name of that version too: when an area takes the [name that stays](models.md#which-names-move-on), nothing has to run again. When another version answers behind the short name now, the report says nothing about it, and the page “Models” asks for the tests again. What is active goes on working.
 
 ## Easy requests at a cheaper model
 

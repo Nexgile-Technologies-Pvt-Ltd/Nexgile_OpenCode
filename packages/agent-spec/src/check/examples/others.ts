@@ -1,8 +1,10 @@
 /** One package for each other code of `CODES`. */
-import { copy, swap, write, type Example } from './example.ts'
+import { copy, inOffice, swap, write, type Example } from './example.ts'
 
 const REFUND = 'workflows/refund.yaml'
 const OFFER = 'workflows/offer.yaml'
+const [CHECK_CUSTOMER, CREDIT_EXPERT] = ['workflows/check-customer.yaml', 'agents/credit-expert.yaml']
+const MOVE_DELIVERY = 'ontology/actions/move-delivery.yaml'
 const PUBLISH = 'ontology/actions/publish-report.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
 const PRICES = 'workflows/prices.yaml'
@@ -1002,6 +1004,23 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     changes: [swap(READER, 'output:\n', 'calculate: { seconds: 60 }\noutput:\n')],
   },
   {
+    code: 'APPROVAL_BY_A_WORD', name: 'only-for-one-reason', base: 'parcels', at: { file: MOVE_DELIVERY, path: 'approval.when' },
+    changes: [
+      swap(MOVE_DELIVERY, 'approval: { when: always,', 'approval: { when: "${input.reason} == \'strike\'",'),
+      swap(MOVE_DELIVERY, '  required: [number, day]\n', '    reason: { type: string, title: Why, maxLength: 200 }\n  required: [number, day, reason]\n'),
+      swap(MOVE_DELIVERY, 'day: "${input.day}" }\n  asks_back', 'day: "${input.day}", reason: "${input.reason}" }\n  asks_back'),
+    ],
+    repair: [swap(MOVE_DELIVERY, '    reason: { type: string, title: Why, maxLength: 200 }\n', '    reason: { type: string, title: Why, enum: [strike, holiday, other] }\n')],
+  },
+  {
+    code: 'BRANCH_BY_A_WORD', name: 'bad-in-other-letters', base: 'credit-check', at: { file: CHECK_CUSTOMER, path: 'steps[1].branches[0].when' },
+    changes: [
+      swap(CREDIT_EXPERT, 'enum: [good, unsure, bad] }', 'maxLength: 20 }'),
+      swap(CHECK_CUSTOMER, "${steps.assess.output.reliable} != 'good'\n", "${steps.assess.output.reliable} == 'bad'\n"),
+    ],
+    repair: [swap(CREDIT_EXPERT, 'maxLength: 20 }', 'enum: [good, unsure, bad] }')],
+  },
+  {
     code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-and-one-of-four-words', base: 'refund', at: { file: READER, path: 'sources' },
     changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: true }\nbudget:\n')],
   },
@@ -1357,6 +1376,10 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'WRONG_COLUMNS', name: 'a-list-of-numbers', base: 'supplier-claims', at: { file: CLAIMS_OF_A_WEEK, path: 'steps[2].rows' },
     changes: [swap(CLAIMS_OF_A_WEEK, 'rows: ${input.claims}\n', 'rows: pick(${input.claims}, "value")\n')],
+  },
+  {
+    code: 'GOES_ALONG', name: 'a-field-of-the-last-mail-merge', base: 'supplier-claims', at: { file: 'templates/claim.docx' },
+    changes: [inOffice('templates/claim.docx', 'word/document.xml', '<w:r><w:t>{{supplier.name}}</w:t></w:r>', '<w:r><w:t>{{supplier.name}}</w:t></w:r><w:fldSimple w:instr=" MERGEFIELD Contact "><w:r><w:t>«Contact»</w:t></w:r></w:fldSimple>')],
   },
   {
     code: 'TAKEN_OUT_OF_PAGE', name: 'the-page-counts-its-visitors', base: 'product-pages', at: { file: 'templates/product.html' },

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { isNonJsonResponse, ROUTES, type AnyRouteDef } from '@nexgile/platform-client'
 import { STUDIO_ROUTE_WORDS } from '../../studio/programs/words.ts'
 import { exampleFor } from '../examples.ts'
-import { openApiDocument, servedOpenApiDocument } from '../openapi.ts'
+import { openApiDocument, openApiForOthers } from '../openapi.ts'
 
 const document = openApiDocument()
 const studio = (Object.values(ROUTES) as AnyRouteDef[]).filter(({ id, auth }) => id.startsWith('studio.') && auth === 'session_or_token')
@@ -60,11 +60,12 @@ describe('the examples of Studio', () => {
 
 describe('the document of Studio alone', () => {
   test('has the same routes as the whole one, no other ones, and the same words', () => {
-    const alone = servedOpenApiDocument('studio')
+    const alone = openApiForOthers({ area: 'studio' })
     const ids = Object.values(alone.paths).flatMap((methods) => Object.values(methods).map((operation) => (operation as { operationId: string }).operationId))
     expect(ids.sort()).toEqual(studio.map(({ id }) => id).sort())
-    for (const [path, methods] of Object.entries(alone.paths)) expect(methods).toEqual(document.paths[path]!)
-    expect(alone.components).toEqual(document.components)
+    const whole = openApiForOthers()
+    for (const [path, methods] of Object.entries(alone.paths)) expect(methods).toEqual(whole.paths[path]!)
+    expect(alone.components).toEqual(whole.components)
   })
 })
 

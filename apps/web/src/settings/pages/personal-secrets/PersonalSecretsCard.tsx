@@ -3,6 +3,7 @@
  * any, which names, whose value counts, and a list with names, owners and age. No value and no part of one comes to this page.
  */
 import { useId, useMemo, useRef, useState } from 'react'
+import { afterComposing } from '@nexgile/ui/after-composing'
 import { useTranslation } from 'react-i18next'
 import { UserLock, UsersRound } from 'lucide-react'
 import type { PersonalSecretList, PersonalSecretOfPerson, PersonalSecretRules } from '@nexgile/platform-client'
@@ -11,9 +12,11 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-part
 import { platform } from '../../../shell/platform'
 import { isChangedMeanwhile, lastDayOf, THUMB } from '../../../account/own-secrets/model'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { SettingsGuide } from '../../components/SettingsGuide'
 import { Choice } from '../../components/form-fields'
 import { LoadFailed } from '../../components/LoadFailed'
 import { ProblemNotice } from '../../components/ProblemNotice'
+import { SecretName, withBreaks } from '../../components/SecretName'
 import { SettingsCard } from '../../components/SettingsCard'
 import { ListCount, ListEmpty, ListSearch } from '../../components/SettingsList'
 import { SettingsTableSkeleton } from '../../components/SettingsLoading'
@@ -38,7 +41,7 @@ export function PersonalSecretsCards({ orgId, mayChange }: { orgId: string; mayC
   return (
     <>
       <div className="min-w-0" data-personal-secret-rules={state.status}>
-        <SettingsCard id={`${id}-title`} icon={UserLock} title={t('web.settings.ownSecrets.title')} subtitle={t('web.settings.ownSecrets.intro')}>
+        <SettingsCard id={`${id}-title`} icon={UserLock} title={t('web.settings.ownSecrets.title')} subtitle={<>{t('web.settings.ownSecrets.intro')} <SettingsGuide guide="company-control" section="secrets-of-your-own" /></>}>
           {state.status === 'loading' && <SettingsTableSkeleton />}
           {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="personal-secret-rules" />}
           {state.status === 'ready' && <Rules orgId={orgId} rules={state.data} mayChange={mayChange} onRules={set} />}
@@ -111,8 +114,8 @@ function Rules({ orgId, rules, mayChange, onRules }: { orgId: string; rules: Per
         <textarea
           id={`${id}-names`} rows={3} value={form.names} disabled={isLocked || !form.allowed} dir="ltr" autoComplete="off" spellCheck={false} autoCapitalize="characters" placeholder={EXAMPLE}
           aria-invalid={fault ? true : undefined} aria-describedby={`${id}-names-hint${fault ? ` ${id}-names-fault` : ''}`} data-personal-secrets-names=""
-          className={`w-full min-w-0 max-w-xl rounded-md border bg-background px-3 py-2 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${fault ? 'border-destructive' : 'border-border'}`}
-          onChange={(event) => change({ names: event.target.value.toUpperCase() })}
+          className={`w-full min-w-0 max-w-xl rounded-md border bg-background px-3 py-2 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${fault ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
+          {...afterComposing((names) => change({ names }), (typed) => typed.toUpperCase())}
         />
         <p id={`${id}-names-hint`} className="text-label-sm text-secondary">{t('web.settings.ownSecrets.namesHint')}</p>
         {fault && <p id={`${id}-names-fault`} role="alert" className="text-label-sm text-destructive" data-personal-secrets-fault="">{t(fault.key, fault.values)}</p>}
@@ -158,9 +161,9 @@ function WhoHasWhich({ orgId, mayChange, rulesVersion }: { orgId: string; mayCha
         const state = stateKey(one.state)
         return (
           <span className="flex min-w-0 flex-col gap-0.5" data-personal-secret={one.name} data-state={one.state}>
-            <span dir="ltr" className="font-mono font-medium wrap-anywhere">{one.name}</span>
+            <SecretName name={one.name} className="font-medium" />
             {state && <span className="text-destructive">{t(state)}</span>}
-            <span className="text-secondary @lg:hidden"><Age one={one} /></span>
+            <span className="flex min-w-0 flex-col gap-0.5 @lg:hidden"><Whose person={one.person} /><span className="text-secondary"><Age one={one} /></span></span>
           </span>
         )
       },
@@ -168,8 +171,9 @@ function WhoHasWhich({ orgId, mayChange, rulesVersion }: { orgId: string; mayCha
     {
       key: 'person',
       header: t('web.settings.ownSecrets.person'),
+      wideOnly: 'small-table',
       className: 'align-top',
-      cell: ({ person }) => <span className="flex min-w-0 flex-col gap-0.5"><bdi className="wrap-anywhere">{person.name || person.email}</bdi>{person.name && <span className="text-secondary wrap-anywhere">{person.email}</span>}</span>,
+      cell: ({ person }) => <span className="flex min-w-0 flex-col gap-0.5"><Whose person={person} /></span>,
     },
     { key: 'for', header: t('web.ownSecrets.for'), wideOnly: 'table', className: 'align-top', cell: (one) => (one.everywhere ? t('web.ownSecrets.everywhere') : t('web.settings.ownSecrets.some', { count: one.workspaces + one.repositories, number: formatNumber(one.workspaces + one.repositories) })) },
     { key: 'age', header: t('web.settings.ownSecrets.age'), wideOnly: 'small-table', className: 'align-top', cell: (one) => <Age one={one} /> },
@@ -229,6 +233,10 @@ function WhoHasWhich({ orgId, mayChange, rulesVersion }: { orgId: string; mayCha
       )}
     </div>
   )
+}
+
+function Whose({ person }: { person: PersonalSecretOfPerson['person'] }) {
+  return <><bdi className="wrap-anywhere">{person.name || person.email}</bdi>{person.name && <span className="text-secondary wrap-anywhere">{withBreaks(person.email)}</span>}</>
 }
 
 function Day({ at }: { at: string }) {

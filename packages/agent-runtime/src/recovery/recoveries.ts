@@ -64,7 +64,7 @@ export async function openArea({ store, installation, clock }: { store: Store; i
     const at = clock.now()
     const who = by.kind === 'person' ? by.id : `server:${by.name}`
     if (!(await openAfterRestore(tx, recovery.id, { by: who, reason, at, lookUntil: new Date(at.getTime() + LOOK_FOR_MS) }))) return false
-    for (const { id, code, times } of await listTroubles(tx, { limit: 200 })) if (code === TROUBLE) await noteTrouble(tx, id, { by: who, at, times })
+    for (const { id, times } of await listTroubles(tx, { codes: [TROUBLE] })) await noteTrouble(tx, id, { by: who, at, times })
     const waiting = await countWaitingActions(tx)
     await addAreaEvent(tx, clock, { type: 'area.opened', v: 1, actor: by.kind === 'person' ? by : { kind: 'system' }, details: { by: who, reason, why: recovery.why, backTo: recovery.backTo?.toISOString() ?? null, waiting } })
     return true

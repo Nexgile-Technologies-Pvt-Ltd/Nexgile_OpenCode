@@ -87,10 +87,14 @@ export function dollars(amount: string, { whole = false }: { /** What was used: 
 /** How the person writes the sign before the cents. */
 const decimalSign = (): string => formatNumber(1.5).replace(/[\p{Nd}]/gu, '') || '.'
 
-/** What somebody typed as an amount, as the service takes it: "4,000.5" is 4000.5. Null: it is none. */
+/** What somebody typed as an amount, as the service takes it: "4,000.5" is 4000.5, and "2,50" is 2.50 in every language. Null: it is none. */
 export function amountOf(typed: string): string | null {
   const sign = decimalSign()
-  const plain = typed.normalize('NFKC').replace(/[\s'’]/g, '').replaceAll(sign === ',' ? '.' : ',', '').replace(sign, '.')
+  const thousands = sign === ',' ? '.' : ','
+  const bare = typed.normalize('NFKC').replace(/[\s'’]/g, '')
+  // the sign of thousands stands for them only between groups of three, as the page writes them
+  const isGrouped = bare.split(sign)[0]!.split(thousands).every((group, at) => (at === 0 ? /^\d{1,3}$/ : /^\d{3}$/).test(group))
+  const plain = (isGrouped ? bare.replaceAll(thousands, '') : bare).replace(/[.,]/, '.')
   if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(plain)) return null
   return plain.replace(/^0+(?=\d)/, '')
 }

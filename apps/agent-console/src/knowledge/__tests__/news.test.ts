@@ -52,7 +52,7 @@ test('what one reading brought', () => {
   // who may not read it there hears that something came, and not what
   expect([says({ title: null }), says({ title: null, pages: { changed: 3 } }), says({ title: null, what: 'remove', pages: { gone: 1 } })]).toEqual([['A document was changed that you may not open there'], ['3 documents'], ['A document is gone']])
   expect(says({ what: null, title: null, pages: { same: 9 }, rights: 1, groups: 2, heard: 1 })).toEqual(['Other people may read 1 document now', '2 groups have other people in them now'])
-  expect(says({ title: '<b>مرحبا</b> 📎' })).toEqual(['“<b>مرحبا</b> 📎” was changed'])
+  expect(says({ title: '<b>مرحبا</b> 📎' })).toEqual(['“\u2068<b>مرحبا</b> 📎\u2069” was changed'])
 })
 
 test('times are those of the area, and a length is in whole seconds', () => {

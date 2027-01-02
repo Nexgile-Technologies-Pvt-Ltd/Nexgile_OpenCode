@@ -11,8 +11,8 @@ import { type LookedAt, lookWords } from './words.ts'
 
 const nothing = async (): Promise<void> => undefined
 
-/** `action`: its receipt in the ledger. `wasDone`: the record says that it was done. */
-export function LookNow({ area, action, wasDone, times }: { area: string; action: string; wasDone: boolean; times: Times }) {
+/** `action`: its receipt in the ledger. `wasDone`: the record says that it was done. `of`: the id of the line about it. */
+export function LookNow({ area, action, wasDone, times, of }: { area: string; action: string; wasDone: boolean; times: Times; of: string }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const { state, send } = useSend(nothing)
@@ -21,10 +21,10 @@ export function LookNow({ area, action, wasDone, times }: { area: string; action
   const said = found && lookWords(t, found, wasDone, times.time)
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-label" data-look={action}>
-      <Button disabled={state.kind === 'sends'} onClick={() => void look()}>
+      <Button disabled={state.kind === 'sends'} aria-describedby={of} onClick={() => void look()}>
         {t(state.kind === 'sends' ? 'repeat.look.now' : 'repeat.look')}
       </Button>
-      <Said when={found?.at}>
+      <Said isResult when={found?.at}>
         {said && (
           <span className="inline-flex items-center gap-2">
             <Dot tone={said.tone} />

@@ -25,7 +25,7 @@ import { dollarsIn, type Agent, type Limit, type Problem, type StopTarget, type 
 import { ClosedBases } from './ClosedBases.tsx'
 import { AgentState } from './AgentList.tsx'
 import { StopButton } from './StopButton.tsx'
-import { maySetStops, StopsThatHold, useStops } from './StopsThatHold.tsx'
+import { maySetStops, StopsLeftOver, StopsThatHold, useStops } from './StopsThatHold.tsx'
 
 const EVERY_MS = 5000
 /** Six numbers of the runs in which this agent worked, only in areas that have the part `runs`. */
@@ -61,10 +61,11 @@ export function AgentPage({ area, me, package: name, id }: { area: AreaOfMe; me:
       {agent && (
         <div className="max-w-3xl space-y-6">
           {holding.length > 0 && (
-            <Section title={t('agents.stops.ofAgent')}>
+            <Section title={t('agents.stop.ofAgent')}>
               <StopsThatHold area={area} stops={holding} names={names} at={stops.at} refresh={refresh} />
             </Section>
           )}
+          <StopsLeftOver area={area.id} over={(stops.data?.over ?? []).filter((stop) => stop.covers === 'agent' && stop.id === agent.id)} names={names} />
           <Head agent={agent} />
           {isHere({ feature: 'runs' }, area) && <OpenPage page={CARDS} area={area} only={{ package: name, agent: id }} />}
           {agent.door && <Door door={agent.door} />}
@@ -94,7 +95,7 @@ function* namesOf(agent: Agent): Generator<[string, string]> {
 /** The agent itself first, then its parts from the small to the large. Nobody has to type a name. */
 function targetsOf({ t }: ReturnType<typeof useTexts>, area: AreaOfMe, agent: Agent, openRuns: number): [StopTarget, ...StopTarget[]] {
   const target = (covers: StopTarget['covers'], id: string | null, name: string, open: number | null): StopTarget => ({ covers, id, name: t(`agents.stop.covers.${covers}`, { name: visible(name) }), openRuns: open })
-  const connections = new Set(agent.tools.flatMap(({ connection, account }) => (connection === null ? [] : [account ?? connection])))
+  const connections = new Set(agent.tools.flatMap(({ connection, account, also }) => (connection === null ? [] : [{ connection, account }, ...also].map((one) => one.account ?? one.connection))))
   return [
     target('agent', agent.id, agent.title, agent.openRuns),
     ...agent.tools.filter(({ kind }) => kind !== 'rule').map(({ id, title }) => target('tool', id, title, null)),

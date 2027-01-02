@@ -26,6 +26,7 @@ import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { emptied } from '../hooks/emptied'
 import { problemKey, RELAY_SYSTEM_KEYS } from '../../settings/pages/connection-model'
 import { browserWords, canOpen, chooseHereKey, chooseProblem, LOOK_AFTER_MS, nothingInKey, placeWords, type ChooseProblem, type Trail } from './choose-model'
 import { usePlaces, type PlacesAnswer } from './use-places'
@@ -344,7 +345,7 @@ function ClosedPlace({ orgId, connection, place, client, onChecked }: CheckProps
           <SecondaryButton className="min-h-8 !px-3 !text-label-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50" aria-disabled={busy || undefined} aria-label={t('specs.knowledge.places.closed.checkOf', { name: place.name })} onClick={() => void check()} data-place-check="">
             {t(busy ? 'specs.knowledge.places.closed.checking' : 'specs.knowledge.places.closed.check')}
           </SecondaryButton>
-          <span role="status">{said}</span>
+          <span role="status" data-press-result="">{said}</span>
         </div>
       )}
       <SpecsProblemNotice problem={problem} />
@@ -376,7 +377,7 @@ function OtherSite({ orgId, connection, client, onFound }: CheckProps & { onFoun
       const { place, missingRights } = await client.call('specs.knowledgeConnections.findPlace', { params: { orgId, connectionId: connection.id }, body: { address: wanted } })
       if (place.reason === null) {
         onFound(place)
-        setAddress('')
+        setAddress(emptied(address))
         setSaid(t('specs.knowledge.places.address.added', { name: place.name }))
       } else setClosed({ name: place.name, missing: missingRights })
     } catch (failed) {
@@ -414,7 +415,7 @@ function OtherSite({ orgId, connection, client, onFound }: CheckProps & { onFoun
         <SecondaryButton className="min-h-9 !px-3 !text-label-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50" aria-disabled={busy || undefined} onClick={() => void find()} data-place-find="">
           {t(busy ? 'specs.knowledge.places.address.looking' : 'specs.knowledge.places.address.look')}
         </SecondaryButton>
-        <span role="status" className="min-w-0 wrap-anywhere" data-place-address-said="">
+        <span role="status" data-press-result="" className="min-w-0 wrap-anywhere" data-place-address-said="">
           {said}
         </span>
       </div>

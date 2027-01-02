@@ -719,7 +719,7 @@
                 "pattern": "^[a-z0-9][a-z0-9-]*$",
                 "maxLength": 64
               },
-              "description": "Only beside \"across\": the things of several sources that a question can be about, such as [customer]. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked."
+              "description": "The things that a question can be about, such as [customer], with the numbers over them. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked."
             },
             "given_tables": {
               "type": "boolean",
@@ -902,6 +902,34 @@
               "minimum": 1,
               "maximum": 100,
               "description": "The most parts of documents. It can be left out for a connection of the kind \"knowledge\": then the settings of the knowledge base say it."
+            },
+            "things": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "Only for a connection of the kind \"knowledge\": the things of the business map whose numbers and names the base has found in its documents, such as [customer]. The answer says about which of them a document is, when whoever asks may see them in their own system too."
+            },
+            "across": {
+              "minItems": 1,
+              "maxItems": 9,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "Only beside \"things\": the connections in which their leading parts lie. Each of them is asked whether a record is there, and whether this person may see it."
+            },
+            "about": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "Only beside \"things\": the number or the name of one of them: \"${input.customer}\". Then only its documents are searched. Empty, or left out by whoever asks: all of them."
             },
             "finds": {
               "type": "string",
@@ -1348,7 +1376,7 @@
             },
             "maxLength": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 1048576
             },
             "minimum": {
@@ -1521,7 +1549,7 @@
             },
             "maxItems": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 1048576
             }
           },

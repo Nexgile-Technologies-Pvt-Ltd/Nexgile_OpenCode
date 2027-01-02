@@ -11,6 +11,7 @@ import { PLACE_PROBLEMS, PLACE_RULES, PlatformApiError, WORKSPACE_PLACES, type P
 import { render, textOf } from '../../../specs/__tests__/fixtures'
 import { agentsProblem, MACHINE_REFUSAL_KEYS, POOL_REFUSAL_KEYS } from '../agents-errors'
 import { workspaceActions } from '../agents-model'
+import { isAboutItsEnd, MachineEndsNotice } from '../MachineEndsNotice'
 import { RunsOn, runsOnWords } from '../RunsOn'
 import { PLACE_PROBLEM_KEYS, POOL_PROBLEM_KEYS, waitsForAStart, workspaceReasonKey } from '../state-labels'
 import { askedPlace, cardsAt, isChoice, NO_PLACES, PLACE_HINT_KEYS, PLACE_KEYS, PLACE_RULE_KEYS, placeName, placeOf, placeSays, placeValue, type PlaceChoice } from '../workspace-places'
@@ -58,6 +59,9 @@ describe('where a new workspace runs', () => {
     expect(under(pool(null, { whenFull: 'cloud' })).hint).toEndWith('When the pool is full, it runs in our cloud instead.')
     expect(under(pool('too_small')).error).toBe('The machines of this pool are too small for this size. Choose a smaller one.')
     expect(under(pool('not_trusted')).error).toContain('trusted people only')
+    // a disk may get room again, so it is waited for as well
+    expect(under(pool('disk'))).toEqual({ hint: 'Its code and its disk stay on a machine of this pool, in your network. This cannot be changed later. The machines of this pool have too little free disk for a workspace of this size. The workspace waits for one and starts by itself.', error: null })
+    expect(under(place('own_machines', 'disk')).error).toStartWith('Your machines have too little free disk for a workspace of this size.')
     // the machines without a pool let nobody wait
     expect(under(place('own_machines', 'full')).error).toBe(words[PLACE_PROBLEM_KEYS.full]!)
     expect(under(pool(), 'repository').hint).toStartWith('A repository of this workspace is worked on only here.')
@@ -173,5 +177,34 @@ describe('what can be done', () => {
     for (const problem of PLACE_PROBLEMS) expect(refused({ reason: 'no_machine', problem, pool: 'Vault' })).toBe(POOL_PROBLEM_KEYS[problem])
     expect(refused({ reason: 'no_machine', problem: 'toString' })).toBe(PLACE_PROBLEM_KEYS.none)
     expect(refused({ reason: 'workspace_changed' })).toBe('web.common.unexpected')
+  })
+})
+
+/** MCH-11 (#2336): an administrator gives whoever works there time to push. */
+describe('a machine that is emptied in some minutes', () => {
+  const endsAt = '2026-12-31T10:10:00.000Z'
+  const notice = (runsOn?: RunsOnPlace) => {
+    const ws = workspace({ id: '0198a000-0000-7000-8000-000000000009' })
+    return render(createElement(MachineEndsNotice, { workspace: { id: ws.id, ...(runsOn ? { runsOn } : {}) }, orgId: 'org', client: { call: () => new Promise<never>(() => {}) } as never, center: { subscribe: () => () => {} } }))
+  }
+
+  test('the line of the workspace says when, wherever the machine is, and for whoever does not read its name too', () => {
+    expect(said(on({ endsAt }))).toMatch(/^Runs on \u2068?build-01\u2069? · it is emptied at .*2026.*$/)
+    expect(said(on({ endsAt, machine: undefined }))).toMatch(/^Runs on a machine in your own network · it is emptied at /)
+    expect(said(on())).not.toContain('emptied')
+  })
+
+  test('above the open workspace: until when, and what becomes of the rest; in our cloud and while nobody planned it nothing', () => {
+    const text = textOf(notice(on({ endsAt })))
+    expect(text).toContain('This workspace stops at')
+    expect(text).toContain('Push what you need before. What is not pushed stays on its disk')
+    expect(notice(on({ endsAt }))).toContain('role="status"')
+    expect(textOf(notice(on())).trim()).toBe('')
+    expect(notice()).toBe('')
+  })
+
+  test('only the message about this workspace makes it look again at once', () => {
+    const event = (type: string, workspaceId: string) => ({ kind: 'notification', fresh: true, item: { id: 'n', orgId: 'o', type, createdAt: endsAt, readAt: null, payload: { workspaceId } } }) as unknown as Parameters<typeof isAboutItsEnd>[0]
+    expect([event('workspace.machine_ending', 'a'), event('workspace.machine_ending', 'b'), event('workspace.failed', 'a'), { kind: 'resync' } as const].map((e) => isAboutItsEnd(e, 'a'))).toEqual([true, false, false, false])
   })
 })

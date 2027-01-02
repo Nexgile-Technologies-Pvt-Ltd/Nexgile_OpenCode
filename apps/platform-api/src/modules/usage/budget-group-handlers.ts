@@ -24,7 +24,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { BUDGET_GROUP_ROUTES, GROUP_BUDGET_LIMITS, memberAllows, type BUDGET_ASK_ROUTES, type ROUTES } from '@nexgile/platform-client'
-import { CSV_BEGIN, csvLines } from '@nexgile/shared/audit/csv'
+import { CSV_BEGIN, csvLines, csvName } from '@nexgile/shared/audit/csv'
 import { auditActor } from '../../audit/route-hook.ts'
 import { isServiceToken, orgScope } from '../../authz/authorize.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
@@ -32,6 +32,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { slugForFile } from '../orgs/file-name.ts'
 import { answer, ask, listRequests, ownAsks, readRule, setRule, takeBack, type Answerer } from './asks.ts'
 import { budgetAudit, noStore, signedIn } from './budget-handlers.ts'
 import { toMicro, toUsd, type GroupBudgetRow } from './budget-rules.ts'
@@ -215,7 +216,7 @@ export function budgetGroupHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: 
       async handle(ctx, { params, query }) {
         noStore(ctx)
         const { actorType, actorId } = auditActor(ctx.principal)
-        const { month, rows } = await deps.db.withOrg(
+        const { month, rows, slug } = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
             await budgets.ready(tx)
@@ -238,17 +239,18 @@ export function budgetGroupHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: 
               tx,
             )
             return {
+              slug: await slugForFile(tx),
               month: months.month,
               rows: [
                 [query.by, 'kind', `used_usd_${months.month}`, `used_usd_${months.before}`],
-                ...named.map((l) => [l.name ?? '', l.kind, toUsd(l.used), toUsd(l.before)]),
+                ...named.map((l) => [csvName(l.name ?? ''), l.kind, toUsd(l.used), toUsd(l.before)]),
                 ['', 'total', toUsd(used), toUsd(before)],
               ],
             }
           },
           { name: 'budgets.report_file' },
         )
-        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="spending-by-${query.by}-${month}.csv"`)
+        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${slug}-spending-by-${query.by}-${month}.csv"`)
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return { body: new Response(CSV_BEGIN + csvLines(rows, query.separator)).body!, contentType: 'text/csv' }
       },

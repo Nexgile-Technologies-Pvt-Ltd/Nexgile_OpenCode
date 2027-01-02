@@ -16,6 +16,7 @@ import { HomeStore } from '../home-store'
 import { handedWords, hasRoom, setupSteps } from '../setup-steps'
 import { waitingId } from '../WaitingCards'
 import { chatPath, waitingWords, type Words } from '../waiting-words'
+import { recentOf } from '../WorkParts'
 import { ago, home, id, NOW, RECENT, RUNNING, setup, TODAY, WAITING } from './fixtures'
 
 setupI18n()
@@ -163,6 +164,12 @@ describe('the page', () => {
     // what was approved is what opens; the others open the spec
     expect([...html.matchAll(/href="(\/o\/acme\/specs\/CHK\/s\/[^"]*)"[^>]*aria-label="[^"]*Loyalty points"/g)].map(([, href]): string | null => href!.split('/s/')[1]!.split('/')[1] ?? null)).toEqual(['design', null, null, null])
   })
+  test('two chats of a project in the same workspace are two lines of their own', () => {
+    const chat = { kind: 'chat', title: 'Change the tax rate', workspaceId: id(9), sessionId: null, runnerProjectId: 'shop' } as const
+    const recent: OrgHome['recent'] = [{ ...chat, at: ago(5) }, { ...chat, at: ago(9) }, RECENT[0]!]
+    expect(new Set(recent.map((one) => recentOf(one, 'acme').key)).size).toBe(3)
+    expect(render({ home: home({ recent }) }).split('data-home-recent-link').length - 1).toBe(3)
+  })
   test('a name is text, whatever it holds', () => {
     const html = render({ home: home({ recent: [{ ...RECENT[1]!, specName: '<img src=x onerror=alert(1)>' } as never] }) })
     expect(html).not.toContain('<img')
@@ -266,6 +273,10 @@ describe('the setup list', () => {
     expect([row(handover, at, true), row(opened, at, true)]).toEqual(Array(2).fill('The step is done. The link of it@acme.test still works until Dec 30, 2026.'))
     expect(row(finished, at, true)).toBe('kim@acme.test is done, since Dec 28, 2026.')
     expect(row(handover, late, true)).toBe(row(handover, late, false))
+    // its email never arrived: said while the step waits for them, and no longer once they opened the link, the time is over or the step is done (#2215)
+    const lost = { ...handover, notArrived: true as const }
+    expect(row(lost, at, false)).toStartWith('The email to it@acme.test did not arrive. Is the address right?')
+    expect([row(lost, late, false), row(lost, at, true)]).toEqual([row(handover, late, false), row(handover, at, true)])
     // done is said as done, whoever did it; who still has it can be taken off
     const connected = git([opened, finished], { git: { connections: 1, repositories: 12 } })
     expect([say(connected.state), connected.handed, connected.handovers.map(one => one.email)]).toEqual(['12 repositories are connected.', null, ['it@acme.test']])

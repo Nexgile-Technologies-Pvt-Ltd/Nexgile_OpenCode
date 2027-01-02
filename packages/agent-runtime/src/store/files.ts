@@ -2,6 +2,7 @@
  * Files that somebody hands in to begin a run with (FIL-1), those that a program of an agent writes (SBX-3), and those that the Runtime writes from data
  * (FIL-4). The bytes lie in the object store, encrypted, in the parts in which they came (`../files`). Here are the rows: who gave a file, how much of it has arrived, what a look into it found, and the run that began with it.
  */
+import type { AiMark } from '@nexgile/agent-spec/ai-mark'
 import type { InformationClass } from '@nexgile/agent-spec/classes'
 import type { OpenedMark } from '../contracts/index.ts'
 import type { ReadingLevel } from '@nexgile/agent-spec/schema'
@@ -85,6 +86,8 @@ export interface FileRow {
   drawn: DrawnBy | null
   /** Null: it is as every other file. */
   opened: OpenedMark | null
+  /** Words of a model stand in it, and it says so itself. Null: it does not say it. */
+  aiMark: AiMark | null
   /** Null: nobody has handed it in as a link. */
   link: LinkOfFile | null
 }
@@ -103,7 +106,9 @@ export interface FileCount {
   count: number
 }
 
-interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy' | 'holds' | 'drawn' | 'opened' | 'link'> {
+interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy' | 'holds' | 'drawn' | 'opened' | 'aiMark' | 'link'> {
+  aiWords: AiMark['share'] | null
+  aiNumber: string | null
   link: string | null
   parts: string
   holds: string | null
@@ -114,12 +119,13 @@ interface Row extends Omit<FileRow, 'parts' | 'dataKey' | 'givenBy' | 'holds' | 
   givenAs: FileGiver['kind']
   giver: string
 }
-const fromRow = ({ parts, holds, drawn, opened, link, dataKey, keyId, givenAs, giver, ...row }: Row): FileRow => ({
+const fromRow = ({ parts, holds, drawn, opened, aiWords, aiNumber, link, dataKey, keyId, givenAs, giver, ...row }: Row): FileRow => ({
   ...row,
   holds: holds === null ? null : (JSON.parse(holds) as FileCount[]),
   drawn: drawn === null ? null : (JSON.parse(drawn) as DrawnBy),
   link: link === null ? null : (JSON.parse(link) as LinkOfFile),
   opened: opened === null ? null : (JSON.parse(opened) as OpenedMark),
+  aiMark: aiWords === null || aiNumber === null ? null : { share: aiWords, file: aiNumber },
   parts: (JSON.parse(parts) as Array<[string, number]>).map(([name, size]) => ({ name, size })),
   dataKey: dataKey && keyId !== null ? { ciphertext: new Uint8Array(dataKey), keyId } : null,
   givenBy: { kind: givenAs, id: giver },
@@ -127,7 +133,7 @@ const fromRow = ({ parts, holds, drawn, opened, link, dataKey, keyId, givenAs, g
 
 const columnsOf = (tx: AreaTx) => partOf(tx)`
   id, state, name, type, size::float8 as size, received::float8 as received, digest, has_password as "hasPassword", told, class_stated as stated, parts::text as parts, data_key as "dataKey", key_id as "keyId",
-  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, coalesce(reading, (select b.reading from knowledge_bases b where b.area_id = ${tx.area} and b.id = base_id)) as reading, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn, opened::text as opened, ${linkOf(tx)} as link`
+  given_as as "givenAs", given_by as giver, why, finding, looked_by as "lookedBy", added_at as "addedAt", until, run_id as "runId", case_id as "caseId", field, coalesce(reading, (select b.reading from knowledge_bases b where b.area_id = ${tx.area} and b.id = base_id)) as reading, step, request_key as "requestKey", newer, version, template, made_from as "madeFrom", holds::text as holds, drawn::text as drawn, opened::text as opened, ai_words as "aiWords", ai_mark as "aiNumber", ${linkOf(tx)} as link`
 
 export interface NewFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'digest' | 'givenBy' | 'addedAt'> {
   told?: ToldFile | null
@@ -243,9 +249,11 @@ export async function readingOfFile(tx: AreaTx, fileId: string): Promise<Reading
 /** From now on the files belong to this run and to its case. False: one of them is not there any more, or another run has begun with it. */
 export async function giveFilesToRun(tx: AreaTx, files: readonly FileOfField[], { runId, caseId }: { runId: string; caseId: string }): Promise<boolean> {
   if (files.length === 0) return true
+  // by their ids, so that two starts with the same files do not wait for each other
+  const inOrder = files.toSorted((one, other) => (one.id < other.id ? -1 : 1))
   const rows = await sqlOf(tx)`
     update files f set run_id = ${runId}, case_id = ${caseId}, field = n.field, reading = n.reading, until = null
-    from jsonb_to_recordset(${JSON.stringify(files)}::text::jsonb) as n (id text, field text, reading text)
+    from jsonb_to_recordset(${JSON.stringify(inOrder)}::text::jsonb) as n (id text, field text, reading text)
     where f.area_id = ${tx.area} and f.id = n.id and f.state = 'ready' and f.run_id is null and f.base_id is null returning f.id`
   return rows.length === files.length
 }
@@ -294,6 +302,8 @@ export interface WrittenFile extends MadeFile {
   told: ToldFile | null
   /** Of a picture that a model has made. */
   drawn?: DrawnBy | null
+  /** What the bytes say about themselves. Left out: nothing. */
+  aiMark?: AiMark | null
 }
 /** What one case may have of files that the Runtime has written, with all of their versions. */
 export interface MostWritten {
@@ -305,7 +315,7 @@ export type VersionKept = { kind: 'kept'; file: FileRow; isNew: boolean } | { ki
 
 /** The last version of a name in a case. */
 export async function lastWritten(tx: AreaTx, { caseId, name }: { caseId: string; name: string }): Promise<FileRow | null> {
-  const row = one(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null order by version desc limit 1`)
+  const row = one(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null and state <> 'gone' order by version desc limit 1`)
   return row ? fromRow(row) : null
 }
 
@@ -329,7 +339,7 @@ export async function addWrittenFile(tx: AreaTx, f: WrittenFile, most: MostWritt
   if (held.files >= most.files || held.bytes + f.size > most.bytes) return { kind: 'too_many' }
   await addMadeFile(tx, f)
   await sql`update files set version = ${(last?.version ?? 0) + 1}, template = ${f.template}, made_from = ${f.madeFrom}, told = ${f.told}, holds = ${f.holds && JSON.stringify(f.holds)}::text::jsonb,
-    drawn = ${(f.drawn ?? null) && JSON.stringify(f.drawn)}::text::jsonb where area_id = ${tx.area} and id = ${f.id}`
+    drawn = ${(f.drawn ?? null) && JSON.stringify(f.drawn)}::text::jsonb, ai_words = ${f.aiMark?.share ?? null}, ai_mark = ${f.aiMark?.file ?? null} where area_id = ${tx.area} and id = ${f.id}`
   if (last) await sql`update files set newer = ${f.id} where area_id = ${tx.area} and id = ${last.id}`
   await dropUnfit(tx, f)
   return { kind: 'kept', file: (await getFile(tx, f.id))!, isNew: true }
@@ -354,7 +364,7 @@ export async function keepPages(tx: AreaTx, { id, pages }: { id: string; pages: 
 
 /** All versions of a name in a case, the oldest first. */
 export async function listWritten(tx: AreaTx, { caseId, name }: { caseId: string; name: string }): Promise<FileRow[]> {
-  return all(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null order by version`).map(fromRow)
+  return all(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null and state <> 'gone' order by version`).map(fromRow)
 }
 
 /** The PDFs that were made of this file, the newest first. */

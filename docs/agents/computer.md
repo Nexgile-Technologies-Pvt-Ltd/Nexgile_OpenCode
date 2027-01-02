@@ -108,11 +108,12 @@ In the settings file, each site has its sign-in, and its password lies where the
 
 ```yaml
 kind: web
-sites: [portal.example.com]
-browser: true
-forms: [portal.example.com]
-sign_ins:
-  portal.example.com: { name: purchasing@example.com }
+settings:
+  sites: [portal.example.com]
+  browser: true
+  forms: [portal.example.com]
+  sign_ins:
+    portal.example.com: { name: purchasing@example.com }
 secrets:
   portal.example.com: { env: PORTAL_PASSWORD }   # or `stored`: an administrator gives it on the page
 ```

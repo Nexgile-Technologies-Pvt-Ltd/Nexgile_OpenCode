@@ -12,6 +12,7 @@ import { offeredToolName, toolResultTexts } from '../../electron/e2e/support/fak
 import { setChatPrograms } from './support/chat-programs.ts'
 import { bash, note, plays, report, turnDoors } from './support/door.ts'
 import { expect, test } from './support/fixtures.ts'
+import { THE_CHATS } from './support/made-up-chats.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { landingPush, threadBranchIn } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
@@ -19,6 +20,7 @@ import { connectTeams, linkTeamsAccount, teams } from './support/teams.ts'
 import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+test.use({ hasForItself: THE_CHATS })
 test.describe.configure({ timeout: 600_000 })
 
 const [TEAM, CHANNEL] = ['Web shop', 'Bugs']

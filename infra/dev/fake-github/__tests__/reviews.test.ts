@@ -1,5 +1,8 @@
 /** PRQ-1: the fake's reviews with comments beside the lines refuse what GitHub refuses, and its people answer, close and delete them. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { signAppJwt } from '../keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../server.ts'
 
@@ -56,6 +59,62 @@ const graphql = async (query: string, by = auth) => {
 }
 const headOf = () => gh.state.headSha(gh.state.pull(REPO, number)!)!
 const review = (comments: unknown[], more: Record<string, unknown> = {}, by?: string) => api('POST', `pulls/${number}/reviews`, { commit_id: headOf(), event: 'COMMENT', body: 'Read.', comments, ...more }, by)
+/** What GitHub told of a pull request, without what it told of others. */
+const toldOf = async (of: number, want: number) => {
+  for (let i = 0; i < 100 && received.filter((r) => r.body.pull_request?.number === of).length < want; i++) await Bun.sleep(20)
+  return received.filter((r) => r.body.pull_request?.number === of).map((r) => `${r.event} ${r.body.action} ${r.body.pull_request.head.sha === gh.state.headSha(gh.state.pull(REPO, of)!)}`)
+}
+
+describe('a branch that moves (#2296)', () => {
+  const into = async (method: 'rest' | 'graphql') => {
+    const branch = gh.state.pull(REPO, number)!.head
+    const part = (await api('POST', 'pulls', { title: 'A repair', head: await branchWith(`repair-${method}-${n}`, branch), base: branch })).body
+    // that it was opened comes after the answer
+    expect(await toldOf(part.number, 1)).toEqual(['pull_request opened true'])
+    received = []
+    const was = headOf()
+    if (method === 'rest') expect((await api('PUT', `pulls/${part.number}/merge`, { merge_method: 'squash' })).status).toBe(200)
+    else expect((await graphql(`mutation { mergePullRequest(input: { pullRequestId: "${part.node_id}" }) { pullRequest { state } } }`)).errors).toBeUndefined()
+    expect(headOf()).not.toBe(was)
+    expect(await toldOf(number, 1)).toEqual(['pull_request synchronize true'])
+    expect(await toldOf(part.number, 1)).toEqual(['pull_request closed true'])
+    expect(received).toHaveLength(2)
+  }
+  /** A branch on top of another one, with one commit more. */
+  const branchWith = async (name: string, on: string) => {
+    await push(on, { 'src/repair.txt': `${name}\n` }, name)
+    return name
+  }
+  /** As somebody at a machine does it: clone, commit, push. */
+  const push = async (branch: string, files: Record<string, string>, to = branch) => {
+    const dir = mkdtempSync(join(tmpdir(), 'fake-github-push-'))
+    const git = async (...args: string[]) => {
+      const child = Bun.spawn(['git', '-c', 'user.name=Mia', '-c', 'user.email=mia@acme.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdout: 'pipe', stderr: 'pipe', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0' } })
+      if (await child.exited !== 0) throw new Error(`git ${args[0]}: ${await new Response(child.stderr).text()}`)
+    }
+    try {
+      await git('clone', '-q', '--branch', branch, `${gh.apiUrl.replace('://', `://x-access-token:${auth}@`)}/${REPO}.git`, '.')
+      for (const [path, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), text) }
+      await git('add', '-A')
+      await git('commit', '-q', '-m', 'One more')
+      await git('push', '-q', 'origin', `HEAD:refs/heads/${to}`)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  it('by a merge through the REST API: its open pull request is told of', () => into('rest'))
+  it('by a merge through GraphQL, as `gh` does it', () => into('graphql'))
+  it('by a `git push`, once, and a push to another branch tells nothing of it', async () => {
+    await push(gh.state.pull(REPO, number)!.head, { 'src/b.txt': 'b\n' })
+    expect(await toldOf(number, 1)).toEqual(['pull_request synchronize true'])
+    await push('main', { 'src/c.txt': `${n}\n` })
+    await api('POST', `issues/${number}/comments`, { body: 'Nothing moved' })
+    await Bun.sleep(100)
+    expect((await toldOf(number, 1)).filter((one) => one.startsWith('pull_request'))).toEqual(['pull_request synchronize true'])
+  })
+})
+
 const threads = async () =>
   (await graphql(`{ repository(owner: "acme-dev", name: "specs-demo") { pullRequest(number: ${number}) { isCrossRepository reviewThreads(first: 100) { nodes { id isResolved isOutdated line resolvedBy { login } comments(first: 10) { nodes { databaseId body author { login } } } } } } } }`)).data.repository.pullRequest.reviewThreads.nodes as any[]
 

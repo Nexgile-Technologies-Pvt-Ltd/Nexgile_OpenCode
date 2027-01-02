@@ -62,7 +62,7 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
   /** The project, or the person's own area in it, which begins with the first thing that is kept there. */
   const placeId = useCallback(async () => (isPrivate ? store.openArea() : projectId), [isPrivate, store, projectId])
   const placeParams = async () => ({ orgId, placeId: await placeId() })
-  const findPages = useCallback(async (query: string) => (await client.call('specs.knowledge.project.list', { params: { orgId, projectId: await placeId() }, query: { query, kind: 'note', limit: PAGES_FOUND } })).items, [client, orgId, placeId])
+  const findPages = useCallback(async (query: string) => client.call('specs.knowledge.project.list', { params: { orgId, projectId: await placeId() }, query: { query, kind: 'note', limit: PAGES_FOUND } }), [client, orgId, placeId])
   /** Makes something in a folder or below a page, which somebody else may have deleted while its name was typed. */
   const makeIn = async (into: string | undefined, make: () => Promise<void>): Promise<SpecsProblem | void> => {
     try {
@@ -117,9 +117,9 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
           folder={open.folder}
           parentId={null}
           onClose={onClose}
-          save={async (name) => {
-            if (name === open.folder.name) return
-            const { folder } = await client.call('specs.knowledge.folders.update', { params: { orgId, folderId: open.folder.id }, body: { name } })
+          save={async (name, _in, was) => {
+            if (name === was.name) return
+            const { folder } = await client.call('specs.knowledge.folders.update', { params: { orgId, folderId: open.folder.id }, body: { name, was } })
             onSay(t('specs.knowledge.folders.announce.renamed', { name: folder.name }))
             onChanged()
           }}
@@ -130,8 +130,8 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
         <FileNameDialog
           file={open.file}
           onClose={onClose}
-          save={async (name) => {
-            const { file } = await client.call('specs.knowledge.update', { params: { orgId, fileId: open.file.id }, body: { name } })
+          save={async (name, was) => {
+            const { file } = await client.call('specs.knowledge.update', { params: { orgId, fileId: open.file.id }, body: { name, was } })
             onSay(t('specs.knowledge.announce.renamed', { before: open.file.name, name: file.name }))
             onFile(file)
           }}

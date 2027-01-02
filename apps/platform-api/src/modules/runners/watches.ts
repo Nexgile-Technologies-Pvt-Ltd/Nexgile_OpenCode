@@ -22,6 +22,11 @@
  *
  * Counted in `runner_github_wakes_total{outcome}` (`woken`, `limited`, `refused`).
  *
+ * LST-6: a workspace that runs is told. The event notes the time at the watch (`noteChanged`), and the answer to the next heartbeat names the pull
+ * request (`takeChanged`, `changedPullRequests`), so that a thread hears of a review or a red check within half a minute and not at its
+ * runner's next look, which is up to two minutes away. It is named once nothing more has happened to it for `CHANGE_SETTLES_MS`, because a
+ * review writes its comments one by one. An answer that is lost costs nothing but the time: the runner looks by itself as before.
+ *
  * RUN-19: GitLab too. A watch's repository may be a GitLab project path with subgroups (`group/sub/project`, up to 20
  * segments), and PLT-06's `Merge Request Hook` names its merge request by `object_attributes.iid`, so a stopped
  * workspace whose thread watches that merge request is woken the same way (reason `gitlab_event`, actor
@@ -46,6 +51,8 @@ import type { RunnerServices } from './index.ts'
 export const GITHUB_WAKE_SUBSCRIBER = 'runners.github_wakes'
 /** A workspace is woken by GitHub events at most once in this many seconds. */
 export const GITHUB_WAKE_WINDOW_SECONDS = 300
+/** So long nothing more happens to a pull request before the workspace that waits for it is told. */
+export const CHANGE_SETTLES_MS = 5_000
 /** Pull request numbers read from one event (a check suite can name many). */
 export const MAX_EVENT_PULL_REQUESTS = 50
 
@@ -148,6 +155,28 @@ export async function storeWatches(
   return changed
 }
 
+/** Something happened to these pull requests: the running workspaces that wait for one of them are told at their next heartbeat. Returns how many watches that are. */
+export async function noteChanged(tx: OrgTx, of: { repositoryId: string; numbers: readonly number[]; at: Date }): Promise<number> {
+  if (of.numbers.length === 0) return 0
+  const rows = await tx.named('runners.watches_changed')<{ one: number }>`
+    update runner_watches w set changed_at = ${of.at}
+    from repositories r, workspaces ws
+    where r.org_id = ${tx.orgId} and r.id = ${of.repositoryId} and r.removed_at is null
+      and w.org_id = r.org_id and w.repo = lower(r.full_name) and w.kind = 'pull_request' and w.number = any(${`{${of.numbers.join(',')}}`}::int[])
+      and ws.org_id = w.org_id and ws.id = w.workspace_id and ws.desired_state = 'running' and ws.state <> 'deleted'
+      and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = case when ws.thread_of is null then ws.id else ws.thread_of end and wr.repository_id = r.id)
+    returning 1 as one`
+  return rows.length
+}
+
+/** The pull requests to which something happened since the workspace was told last, each once. */
+export async function takeChanged(tx: OrgTx, workspaceId: string, at: Date): Promise<Array<{ repo: string; number: number }>> {
+  return tx.named('runners.watches_take_changed')<{ repo: string; number: number }>`
+    update runner_watches set changed_at = null
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and kind = 'pull_request' and changed_at <= ${new Date(at.getTime() - CHANGE_SETTLES_MS)}
+    returning repo, number`
+}
+
 const objectOf = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
 const numberOf = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_PR_NUMBER ? v : null)
 
@@ -194,7 +223,7 @@ export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
       join workspaces ws on ws.org_id = w.org_id and ws.id = w.workspace_id
       where r.org_id = ${tx.orgId} and r.id = ${e.repositoryId} and r.removed_at is null
         and ws.desired_state = 'stopped' and ws.state <> 'deleted'
-        and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = coalesce(ws.thread_of, ws.id) and wr.repository_id = r.id)`,
+        and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = case when ws.thread_of is null then ws.id else ws.thread_of end and wr.repository_id = r.id)`,
     { name: 'runners.watches_match' },
   )
   if (rows.length === 0) return []
@@ -208,6 +237,19 @@ export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
   return [...matched].sort()
 }
 
+/** Steps on the way to a result, of which a thread has nothing to read yet: a pipeline sends dozens of them. */
+const ON_THE_WAY: Readonly<Record<string, readonly string[]>> = { check_run: ['created', 'requested_action', 'rerequested'], check_suite: ['requested', 'rerequested'], workflow_run: ['requested', 'in_progress'] }
+
+/** LST-6: notes the event for the running workspaces that watch one of its pull requests. Returns how many watches that are. */
+export async function tellRunning(o: { db: Db; now?: () => number }, e: GitEvent): Promise<number> {
+  const { repositoryId } = e
+  if (!repositoryId || (e.action && ON_THE_WAY[e.event]?.includes(e.action))) return 0
+  const pr = hostPullRequestOf(e)
+  const numbers = pr ? [pr.number] : pullRequestNumbersOf(e.event, e.payload)
+  if (numbers.length === 0) return 0
+  return o.db.withOrg(e.orgId, (tx) => noteChanged(tx, { repositoryId, numbers, at: new Date(o.now?.() ?? Date.now()) }), { name: 'runners.watches_changed' })
+}
+
 const WAKE_REASONS = { github: 'github_event', gitlab: 'gitlab_event', azure_devops: 'azure_devops_event', bitbucket: 'bitbucket_event' } as const satisfies Record<GitEvent['provider'], string>
 
 export interface RunnerGitHubWakesOptions {
@@ -217,6 +259,7 @@ export interface RunnerGitHubWakesOptions {
   rateLimitStore: RateLimitStore
   logger: Logger
   metrics: { runnerGitHubWakes: Counter }
+  now?: () => number
 }
 
 /** `waiting`: all workspaces are busy, and it starts by itself when its turn has come (TIM-4). */
@@ -262,6 +305,7 @@ export function registerRunnerGitHubWakes(o: RunnerGitHubWakesOptions): () => vo
   registered.get(o.bus)?.()
   // GitHub's events, GitLab's merge requests (RUN-19), and the pull requests of Azure DevOps (RPO-3.3) and Bitbucket (RPO-4)
   const off = o.bus.subscribe(GITHUB_WAKE_SUBSCRIBER, {}, async (e) => {
+    await tellRunning(o, e)
     await wakeForGitEvent(o, e)
   })
   let removed = false

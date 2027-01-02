@@ -58,13 +58,14 @@ import { apart } from '../../shell/display'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { writtenMeanwhile } from '../../shell/opened'
 import { platform } from '../../shell/platform'
 import { navigateShell, wayFromHere } from '../../shell/router'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { MembersSettings } from '../components/MembersTable'
 import { PageBar } from '../components/PageBar'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from '../components/parts'
-import { BothChanged } from '../components/SavedMeanwhile'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ProjectKeyInput } from '../components/ProjectKeyInput'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -244,7 +245,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
                 ))}
               </select>
             </label>
-            <div ref={navList} data-specs-segments="spacious" className="hidden min-h-0 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] md:@[30rem]:block md:@[30rem]:rounded-t-none">
+            <div ref={navList} data-keeps-place="settings" data-specs-segments="spacious" className="hidden min-h-0 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] md:@[30rem]:block md:@[30rem]:rounded-t-none">
               {groups.map(group => (
                 <div key={group.id} className="not-first:mt-3" data-settings-group={group.id}>
                   <p id={`${id}-${group.id}`} className="px-3 pt-1 pb-1.5 text-label-sm text-foreground/70">{t(group.titleKey)}</p>
@@ -360,7 +361,8 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
     setBusy(true)
     setProblem(null)
     try {
-      const updated = await client.call('specs.projects.update', { params: { orgId: org.orgId, projectId: project.id }, body: changes })
+      const { name, description, key } = project
+      const updated = await client.call('specs.projects.update', { params: { orgId: org.orgId, projectId: project.id }, body: { ...changes, was: { name, description, key } } })
       projectsStore(org.orgId, client).update(items => items.map(item => item.id === updated.id
         ? { ...item, name: updated.name, key: updated.key, description: updated.description, visibility: updated.visibility, updatedAt: updated.updatedAt }
         : item))
@@ -370,9 +372,11 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
       if (updated.key !== project.key) leadOn(projectSettingsPath(org.slug, updated.key, 'general'), { replace: true })
       else controls.replace(updated)
     } catch (error) {
-      const found = specsProblem(error)
+      const isWritten = writtenMeanwhile(error) !== null
+      const found: SpecsProblem = isWritten ? CHANGED_MEANWHILE : specsProblem(error)
       setProblem(found)
-      if (found.notAllowed) void controls.reload()
+      // what somebody else wrote comes into the page, and the form says it (`theirs`)
+      if (found.notAllowed || isWritten) void controls.reload()
       if (found.field === 'key') keyRef.current?.focus()
       else if (found.field === 'name') nameRef.current?.focus()
     } finally {
@@ -393,6 +397,8 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
           autoComplete="off"
           maxLength={PROJECT_NAME_MAX + 20}
           value={values.name}
+          // the answer takes the place of what stands in the fields: what is added meanwhile would go with it
+          readOnly={busy}
           error={nameError}
           className="min-h-11 min-w-0 rounded-lg [&:not([aria-invalid=true])]:border-[color:var(--border-control)]"
           onChange={event => change({ name: event.target.value })}
@@ -403,6 +409,7 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
             ref={keyRef}
             id={`${id}-key`}
             value={values.key}
+            readOnly={busy}
             aria-invalid={keyError ? true : undefined}
             aria-describedby={[`${id}-key-hint`, keyError ? `${id}-key-error` : null].filter(Boolean).join(' ')}
             onKey={key => change({ key })}
@@ -420,6 +427,7 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
             rows={4}
             maxLength={PROJECT_DESCRIPTION_MAX + 100}
             value={values.description}
+            readOnly={busy}
             aria-invalid={descriptionError ? true : undefined}
             aria-describedby={descriptionError ? `${id}-description-error` : undefined}
             onChange={event => change({ description: event.target.value })}

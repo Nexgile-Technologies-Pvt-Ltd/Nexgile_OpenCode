@@ -7,6 +7,7 @@
  */
 import type { MapAbout, MapFeature, MapFeatureBox } from '@nexgile/platform-client'
 import type { ShownItem, ShownMap } from './map-model'
+import { compareNames } from '../by-name'
 
 export interface MapFeatureIndex {
   items: readonly MapFeature[]
@@ -21,7 +22,7 @@ export interface MapFeatureIndex {
 /** Something is left to do: a flag on its page, or a change that is planned or being worked on. */
 export const hasOpen = ({ flags, work }: Pick<MapFeature, 'flags' | 'work'>): boolean => flags > 0 || work === 'planned' || work === 'doing'
 
-const inOrder = (a: MapFeature, b: MapFeature): number => Number(hasOpen(b)) - Number(hasOpen(a)) || a.title.localeCompare(b.title)
+const inOrder = (a: MapFeature, b: MapFeature): number => Number(hasOpen(b)) - Number(hasOpen(a)) || compareNames(a.title, b.title)
 
 export function indexOfFeatures(items: readonly MapFeature[]): MapFeatureIndex {
   const on = new Map<string, MapFeature[]>()

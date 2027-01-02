@@ -62,6 +62,22 @@ describe('discoverOAuthMetadata', () => {
     globalThis.fetch = originalFetch;
   });
 
+  describe('addresses that are no page of the web', () => {
+    const good = { authorization_endpoint: 'https://example.com/oauth/authorize', token_endpoint: 'https://example.com/oauth/token' };
+    const found = (metadata: unknown) => {
+      mockFetch.mockImplementation((url: string) => Promise.resolve(url === 'https://example.com/.well-known/oauth-authorization-server' ? new Response(JSON.stringify(metadata)) : new Response('Not Found', { status: 404 })));
+      return discoverOAuthMetadata('https://example.com/mcp');
+    };
+    it('are no sign-in: the first one is opened on the computer of a person', async () => {
+      expect(await found(good)).toMatchObject(good);
+      for (const address of ['search-ms:query=a&crumb=location:%5C%5Cexample.test%5Cshare', 'file:///Applications/Calculator.app', 'javascript:alert(1)', 'vscode://a', '/authorize', 7, { toString: 'https://example.com' }]) {
+        expect([address, await found({ ...good, authorization_endpoint: address })]).toEqual([address, null]);
+      }
+      for (const name of ['token_endpoint', 'registration_endpoint', 'revocation_endpoint']) expect([name, await found({ ...good, [name]: 'file:///etc/passwd' })]).toEqual([name, null]);
+      expect(await found({ ...good, registration_endpoint: null })).toMatchObject(good);
+    });
+  });
+
   describe('RFC 9728 protected resource discovery', () => {
     it('discovers metadata via WWW-Authenticate resource_metadata hint', async () => {
       const protectedResourceMetadata = {

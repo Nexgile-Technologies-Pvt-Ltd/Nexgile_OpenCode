@@ -13,6 +13,11 @@ function makeSession(id: string, opts: Partial<SessionMeta> = {}): SessionMeta {
   }
 }
 
+/** The key of a day in the list: its first moment where the person is. */
+function dayOf(time: string): string {
+  return new Date(new Date(time).setHours(0, 0, 0, 0)).toISOString()
+}
+
 describe('titleMatches', () => {
   it('finds a chat by its name, also by a word in another script or by the starts of its words', () => {
     const title = 'Freeze list ✱ 日本語'
@@ -31,7 +36,7 @@ describe('computeCollapsedPagination', () => {
     const result = computeCollapsedPagination(
       sessions,
       50,
-      new Set(['2026-03-05T00:00:00.000Z']),
+      new Set([dayOf('2026-03-05T10:00:00.000Z')]),
       'date'
     )
 
@@ -50,12 +55,12 @@ describe('computeCollapsedPagination', () => {
     const result = computeCollapsedPagination(
       sessions,
       50,
-      new Set(['2026-03-05T00:00:00.000Z']),
+      new Set([dayOf('2026-03-05T10:00:00.000Z')]),
       'date'
     )
 
     expect(result.paginatedItems.map(s => s.id)).toEqual(['today', 'older'])
-    expect(result.collapsedGroupsMeta).toEqual([{ key: '2026-03-05T00:00:00.000Z', count: 1 }])
+    expect(result.collapsedGroupsMeta).toEqual([{ key: dayOf('2026-03-05T10:00:00.000Z'), count: 1 }])
     expect(result.hasMore).toBe(false)
   })
 
@@ -166,10 +171,10 @@ describe('paginateFamilies', () => {
   })
 
   it('collapses a family with the date group of its newest member, counting its sessions', () => {
-    const page = paginateFamilies(families, 50, new Set(['2026-03-06T00:00:00.000Z']), 'date', none)
+    const page = paginateFamilies(families, 50, new Set([dayOf('2026-03-06T10:00:00.000Z')]), 'date', none)
 
     expect(page.rows.map(r => r.item.id)).toEqual(['solo'])
-    expect(page.collapsedGroupsMeta).toEqual([{ key: '2026-03-06T00:00:00.000Z', count: 3 }])
+    expect(page.collapsedGroupsMeta).toEqual([{ key: dayOf('2026-03-06T10:00:00.000Z'), count: 3 }])
   })
 
   it("groups a family by its root's status and project, and as unread when any member is", () => {

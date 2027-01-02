@@ -90,6 +90,9 @@ function More({ view, isOpen, onToggle }: { view: ThemeViewProps; isOpen: boolea
   const { t } = useTranslation()
   const id = useId()
   const { theme, canTriage, busy } = view
+  // once it was open it stays, hidden: a brief or a business case that somebody has begun is there again
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen && !wasOpen) setWasOpen(true)
   return (
     <section className="flex min-w-0 flex-col gap-3" data-desk-more={isOpen ? 'open' : 'closed'}>
       <h3>
@@ -98,8 +101,8 @@ function More({ view, isOpen, onToggle }: { view: ThemeViewProps; isOpen: boolea
           {t('specs.feedback.desk.more.title')}
         </button>
       </h3>
-      {isOpen && (
-        <div id={id} className="flex min-w-0 flex-col gap-4">
+      {wasOpen && (
+        <div id={id} hidden={!isOpen} className="flex min-w-0 flex-col gap-4">
           <section className={SPECS_SECTION} aria-label={t('specs.feedback.desk.more.about')}>
             <h4 className={SPECS_HEADING}><FileText aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.feedback.desk.more.about')}</h4>
             {theme.description ? <p className="max-w-3xl whitespace-pre-wrap wrap-anywhere text-label" dir="auto" data-theme-description="">{theme.description}</p> : <p className="text-label-sm text-secondary">{t('specs.feedback.desk.more.noDescription')}</p>}

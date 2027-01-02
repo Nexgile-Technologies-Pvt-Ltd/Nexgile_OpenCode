@@ -78,9 +78,9 @@ export class Pool {
   /** The objects of the map, by the tables that they are. */
   private inMap = new Map<Ref, string>()
 
-  /** `waits`: tables about which a person was asked. */
+  /** `waits`: tables about which a person was asked. `language`: in which the map is written. */
   constructor(
-    sources: readonly DraftSource[], readonly insides: ReadonlyMap<string, Inside>, readonly proposals: Pick<Proposals, 'things' | 'links' | 'notLooked' | 'tried'>, readonly decisions: Decisions, readonly waits: ReadonlySet<Ref>, private map: BusinessMap,
+    sources: readonly DraftSource[], readonly insides: ReadonlyMap<string, Inside>, readonly proposals: Pick<Proposals, 'things' | 'links' | 'notLooked' | 'tried'>, readonly decisions: Decisions, readonly waits: ReadonlySet<Ref>, private map: BusinessMap, private readonly language = 'en',
   ) {
     this.sources = new Map(sources.map((source) => [source.connection, source]))
     this.byName = new Map(sources.map(({ name, connection }) => [name, connection]))
@@ -144,9 +144,10 @@ export class Pool {
     if (this.cut?.gone !== gone) this.cut = {
       gone,
       things: this.proposals.things.flatMap((thing) => {
-        const parts = thing.parts.filter((part) => !this.isOut(this.refIn(part)))
-        if (parts.length < 2 || parts[0] !== thing.parts[0]) return []
         const words = this.decisions.things[this.leadOf(thing)]
+        // two systems can count different things with the same numbers, such as a parcel that came back and the money that was paid back for it. Names and comments say it, and no number does
+        const parts = thing.parts.filter((part) => !this.isOut(this.refIn(part)) && words?.said?.[this.refIn(part)]?.same !== 'no')
+        if (parts.length < 2 || parts[0] !== thing.parts[0]) return []
         const sources = new Set(parts.map(({ source }) => source))
         return [{
           ...thing, ...(words?.title !== undefined && { title: words.title }), parts: parts.map((part) => { const said = words?.said?.[this.refIn(part)]; return said ? { ...part, said } : part }),
@@ -177,9 +178,9 @@ export class Pool {
 
   /**
    * The drafts of these tables, with each link whose other end is in the map or comes with it, and of these things with their tables. What the map has from the same place is not drafted
-   * again, so the same selection a second time gives nothing. `not`: proposals that became no draft.
+   * again, so the same selection a second time gives nothing. `not`: proposals that became no draft. `opened`: tables that the map has, and that are only now brought together with others.
    */
-  finds({ tables, things = [], meanings = new Map() }: Selection, at: string): { finds: PooledFind[]; not: NotDrafted[] } {
+  finds({ tables, things = [], meanings = new Map() }: Selection, at: string): { finds: PooledFind[]; not: NotDrafted[]; opened: AcrossFind[] } {
     const free = new Set(this.free)
     const chosen = this.things.filter((thing) => (things === 'all' || things.includes(this.leadOf(thing))) && this.isWhole(thing) && !this.hasThing(thing))
     const only = new Set([...tables, ...chosen.flatMap(({ parts }) => parts.map(this.refIn))].filter((ref) => free.has(ref)))
@@ -195,9 +196,8 @@ export class Pool {
     }
     const withArea = (ref: Ref) => ({ part: this.partOf(ref), ...(ref in this.decisions.areas && { area: this.decisions.areas[ref]! }) })
     const addLink = (find: AcrossFind): void => {
-      const { from, to } = find.content as unknown as Record<'from' | 'to', { object?: string; thing?: string }>
-      const ends = [from, to].flatMap((end) => placed.get(end.thing !== undefined ? entryKey('thing', end.thing) : entryKey('object', end.object ?? '')) ?? [])
-      const last = ends.toSorted((a, b) => b.part.place - a.part.place || (a.part.title < b.part.title ? 1 : -1))[0]
+      const ends = endsOf(find.content).flatMap((end) => placed.get(end) ?? [])
+      const last = lastOf(ends)
       if (last) add(find, { part: last.part, ...(ends[0]!.area !== undefined && { area: ends[0]!.area }) })
     }
 
@@ -219,7 +219,7 @@ export class Pool {
       return !goal || here.has(this.leadOf(goal)) || this.isInThing(this.refIn(to))
     })
     const sources = [...this.sources.values()].map(({ name, connection }): DraftedSource => ({ name, connection, tables: this.insides.get(connection)?.drafts.tables ?? [], asks: true }))
-    const across = draftsAcross({ things: chosen, links, ...(model && { model: { ...model, questions: 0, usage: { input: 0, output: 0 }, silent: 0, why: null, thrown: { invented: 0, impossible: 0, unusable: 0, examples: [] } } }) }, { sources, map: world, at })
+    const across = draftsAcross({ things: chosen, links, known: this.linksAcross, ...(model && { model: { ...model, questions: 0, usage: { input: 0, output: 0 }, silent: 0, why: null, thrown: { invented: 0, impossible: 0, unusable: 0, examples: [] } } }) }, { sources, map: world, at, language: this.language })
     for (const find of across.finds) {
       if (find.kind === 'link') { addLink(find); continue }
       const [first] = [find.content.source].flat()
@@ -229,7 +229,42 @@ export class Pool {
       const lead = ref !== null && this.table(ref) ? ref : chosen.map(this.leadOf).find((one) => objects.has(this.inMap.get(one) ?? ''))
       if (lead !== undefined) add(find, withArea(lead))
     }
-    return { finds: found, not: across.not }
+    return { finds: found, not: across.not, opened: this.opensWays(found) }
+  }
+  /**
+   * Agents bring tables together only by fields whose table says so. A table can be written long before somebody finds what it leads to, so the fields of each new link, and the keys of each new
+   * thing, get this right here: in the finds themselves, and in what the map has, where it is a change that waits when somebody has approved the table. A field that is closed stays closed.
+   */
+  private opensWays(found: PooledFind[]): AcrossFind[] {
+    const wanted = new Map<string, Set<string>>()
+    const things = new Map([...this.map.entries, ...found.map(({ find }) => find)].flatMap(({ kind, content }) => (kind === 'thing' ? [[content.id!, Object.values((content.in ?? {}) as Record<string, { object?: string }>)] as const] : [])))
+    for (const { find } of found) for (const [object, fields] of joinedBy(find, things)) wanted.set(object, new Set([...(wanted.get(object) ?? []), ...fields]))
+    for (const one of found) {
+      const open = one.find.kind === 'object' ? withJoins(one.find.content, wanted.get(one.find.content.id!)) : null
+      if (open) { one.find = { ...one.find, content: open }; wanted.delete(open.id!) }
+    }
+    return this.map.entries.flatMap((entry): AcrossFind[] => {
+      const content = entry.kind === 'object' && entry.state !== 'outdated' ? withJoins(entry.content, wanted.get(entry.content.id)) : null
+      return content ? [{ kind: 'object', content }] : []
+    })
+  }
+  /** Where entries of the map belong now, by `object/accounts`: a thing can have got its name since they were written, or have turned out to be two. One of which nobody knows it is not there. */
+  partsNow(keys: readonly string[]): Map<string, Part> {
+    const placed = new Map([...this.inMap].map(([ref, id]) => [entryKey('object', id), { part: this.partOf(ref) }]))
+    const wanted = new Set(keys)
+    for (const { kind, content } of this.map.entries) {
+      if (kind !== 'thing') continue
+      const own = Object.values((content.in ?? {}) as Record<string, { object?: string }>).flatMap(({ object }) => placed.get(entryKey('object', object ?? '')) ?? [])
+      // one that only one system keeps, and others only name, belongs where its table does
+      const part = own.find((one) => one.part.kind === 'thing') ?? lastOf(own)
+      if (part) placed.set(entryKey('thing', content.id!), part)
+    }
+    for (const { kind, content } of this.map.entries) {
+      const key = entryKey(kind, content.id!)
+      const last = kind === 'link' && wanted.has(key) ? lastOf(endsOf(content).flatMap((end) => placed.get(end) ?? [])) : undefined
+      if (last) placed.set(key, last)
+    }
+    return new Map(keys.flatMap((key) => { const one = placed.get(key); return one ? [[key, one.part] as const] : [] }))
   }
   /** Things of the map with this table. */
   private holders(ref: Ref): MapEntry[] {
@@ -245,4 +280,25 @@ export class Pool {
   get openThings(): ThingProposal[] { return this.things.filter((thing) => this.isWhole(thing) && !this.hasThing(thing)) }
 }
 
+/** The fields by which a link or a thing brings tables together, by the object that has them. `things`: the parts of each, for a link by a field of one that is a single table. */
+function joinedBy({ kind, content }: AcrossFind, things: ReadonlyMap<string, readonly { object?: string }[]>): Array<[object: string, fields: string[]]> {
+  interface End { object?: string; thing?: string; fields?: string[] }
+  const { from, to, in: parts } = content as { from?: End; to?: End; in?: Record<string, { object?: string; key?: string | string[] }> }
+  const objectOf = (end?: End): string | undefined => { const [one, more] = end?.thing === undefined ? [] : things.get(end.thing) ?? []; return end?.object ?? (more === undefined ? one?.object : undefined) }
+  const ends = kind === 'link' ? [from, to].map((end) => [objectOf(end), end?.fields] as const) : kind === 'thing' ? Object.values(parts ?? {}).map(({ object, key }) => [object, key === undefined ? [] : [key].flat()] as const) : []
+  return ends.flatMap(([object, fields]) => (object !== undefined && fields !== undefined ? [[object, fields]] : []))
+}
+/** The same object, whose tables agents may bring together by these fields. Null: they may already, or nobody may. */
+function withJoins<Of extends object>(content: Of, names: ReadonlySet<string> | undefined): Of | null {
+  const fields = (content as { fields?: Record<string, { agents_may?: unknown; personal?: unknown }> }).fields ?? {}
+  const more = [...(names ?? [])].flatMap((name) => { const field = Object.hasOwn(fields, name) ? fields[name]! : undefined; const may = field?.agents_may; return Array.isArray(may) && !may.includes('join') && field!.personal !== true ? [[name, { ...field, agents_may: [...may, 'join'] }] as const] : [] })
+  return more.length === 0 ? null : { ...content, fields: { ...fields, ...Object.fromEntries(more) } }
+}
+/** What a link joins. */
+const endsOf = (content: object): string[] => {
+  const { from, to } = content as Record<'from' | 'to', { object?: string; thing?: string }>
+  return [from, to].map((end) => (end.thing !== undefined ? entryKey('thing', end.thing) : entryKey('object', end.object ?? '')))
+}
+/** A link belongs where the later one of its ends does, so that nobody decides about a link before both of its ends. */
+const lastOf = <T extends { part: Part }>(ends: readonly T[]): T | undefined => ends.toSorted((a, b) => b.part.place - a.part.place || (a.part.title < b.part.title ? 1 : -1))[0]
 const firstLarge = (word: string): string => (word === '' ? word : word[0]!.toUpperCase() + word.slice(1))

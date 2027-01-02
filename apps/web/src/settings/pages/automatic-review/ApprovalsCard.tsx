@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ListChecks } from 'lucide-react'
 import { APPROVAL_WATCH_DAYS, type ApprovalRule, type ApprovalsOverview } from '@nexgile/platform-client'
+import { PullRequestGuide } from '../../../cloud/PullRequestGuide'
 import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { apart } from '../../../shell/display'
@@ -92,6 +93,7 @@ export function ApprovalsCard({ overview: { lock, may, rules }, canAdd, onLock, 
         onLoadMore={list.more}
         onRetry={list.more}
       />
+      <PullRequestGuide part="approvals" />
     </SettingsCard>
   )
 }

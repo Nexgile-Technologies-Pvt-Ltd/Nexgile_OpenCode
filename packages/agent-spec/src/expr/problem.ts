@@ -22,6 +22,8 @@ export type ExprCode =
   | 'wrong_type'
   | 'wrong_arguments'
   | 'wrong_currency'
+  /** An amount with the tax in it and one without it are put together. */
+  | 'wrong_tax'
   | 'never_equal'
   /** A column is used in a way that its table does not allow, or a word that a database does not know. */
   | 'not_allowed'
@@ -95,7 +97,7 @@ export function closest(name: string, names: Iterable<string>): string | null {
 }
 
 /** Letters to add, take away or change, and two neighbours that changed places count as one. From `enough` on nobody needs the number. */
-function editDistance(a: string, b: string, enough: number): number {
+export function editDistance(a: string, b: string, enough: number): number {
   // most names of a package begin and end alike
   let from = 0
   while (from < a.length && from < b.length && a[from] === b[from]) from++

@@ -163,6 +163,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update org_identity_providers set oidc_client_secret_enc = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and oidc_client_secret_enc = ${r.value}`,
   },
   {
+    name: 'org_identity_providers.oidc_next_secret_enc',
+    label: 'idp-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_idp_next_read')<SealedRow>`
+      select id::text as id, oidc_next_secret_enc as value from org_identity_providers
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(oidc_next_secret_enc from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_idp_next_write')`
+      update org_identity_providers set oidc_next_secret_enc = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and oidc_next_secret_enc = ${r.value}`,
+  },
+  {
     name: 'org_domains.token_enc',
     label: 'sso-domain-token',
     read: (tx, before, after, limit) => tx.named('keys.sealed_domain_read')<SealedRow>`
@@ -830,6 +839,16 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and id::text > ${after} and substring(pairs_encrypted from 2 for 4) < ${before} order by 2 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_match_pairs_write')`
       update company_match_pairs set pairs_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.row!}::uuid and pairs_encrypted = ${r.value}`,
+  },
+  {
+    // bound to the match and to the row (company-map/matches/answers.ts)
+    name: 'company_match_answers.keys_encrypted',
+    label: 'company-match-answer',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_match_answers_read')<SealedRow>`
+      select entry_id || ':' || id::text as id, id::text as row, keys_encrypted as value from company_match_answers
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(keys_encrypted from 2 for 4) < ${before} order by 2 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_match_answers_write')`
+      update company_match_answers set keys_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.row!}::uuid and keys_encrypted = ${r.value}`,
   },
   {
     name: 'data_person_accounts.secret_encrypted',

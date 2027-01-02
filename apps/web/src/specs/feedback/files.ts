@@ -8,7 +8,6 @@
  * for a feedback item says what an item takes.
  */
 import {
-  attachmentContentType,
   ATTACHMENT_LIMITS,
   createIdempotencyKey,
   FEEDBACK_ATTACHMENT_LIMITS,
@@ -19,11 +18,13 @@ import {
   type PlatformClient,
 } from '@nexgile/platform-client'
 import { hashInWorker } from '../../host/files/hash'
+import { photoEndings } from '../../host/files/photos'
 import { xhrPut, type UploadFile } from '../../host/files/signed-request'
 import { attachmentFailure, attachmentFailureKey, attachmentName, AttachmentUploadError, type AttachmentFailure, type UploadProgressEvent } from '../editor/attachments/upload'
+import { isPickTooLarge, pickedToSend, pickedType } from '../editor/attachments/picked'
 
 /** What the file picker offers. */
-export const FEEDBACK_FILE_ACCEPT = [...FEEDBACK_ATTACHMENT_TYPES, '.log', '.txt', '.csv', '.md', '.json'].join(',')
+export const FEEDBACK_FILE_ACCEPT = [...FEEDBACK_ATTACHMENT_TYPES, '.log', '.txt', '.csv', '.md', '.json'].join(',') + photoEndings()
 
 /** Whether this person sent the item in the app (or through their MCP client). */
 export function sentByMe(item: Pick<FeedbackItem, 'submitter'>, me: string): boolean {
@@ -39,7 +40,7 @@ export function mayAddFiles(item: Pick<FeedbackItem, 'submitter' | 'createdAt'>,
 
 /** The type a file is sent as: any other text (a log, a CSV or Markdown file) goes as plain text. */
 export function feedbackFileType(file: Pick<UploadFile, 'name' | 'type'>): string {
-  const type = attachmentContentType(file.name, file.type ?? '')
+  const type = pickedType(file)
   return type === 'text/csv' || type === 'text/markdown' ? 'text/plain' : type
 }
 
@@ -71,23 +72,27 @@ export interface FeedbackFileDeps {
   now?: () => number
 }
 
-/** Uploads `file` to the item and waits until the server looked at it; the item's files then, or an `AttachmentUploadError`. */
+/** Uploads `picked` to the item and waits until the server looked at it; the item's files then, or an `AttachmentUploadError`. */
 export async function uploadFeedbackFile(
   deps: FeedbackFileDeps,
   target: { orgId: string; itemId: string },
-  file: UploadFile,
+  picked: UploadFile,
   options: { idempotencyKey: string; signal: AbortSignal; onStarted?: (attachmentId: string) => void; onProgress?: (event: UploadProgressEvent) => void },
 ): Promise<FeedbackAttachment[]> {
   const { signal, onProgress } = options
-  const contentType = feedbackFileType(file)
+  let contentType = feedbackFileType(picked)
   // refused here, before any byte is read (the server would answer the same)
   if (!(FEEDBACK_ATTACHMENT_TYPES as readonly string[]).includes(contentType)) throw new AttachmentUploadError('typeNotAllowed')
-  if (file.size === 0) throw new AttachmentUploadError('empty')
-  if (file.size > FEEDBACK_ATTACHMENT_LIMITS.maxBytes) throw new AttachmentUploadError('tooLarge')
+  if (picked.size === 0) throw new AttachmentUploadError('empty')
+  if (isPickTooLarge(picked, FEEDBACK_ATTACHMENT_LIMITS.maxBytes)) throw new AttachmentUploadError('tooLarge')
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   const now = deps.now ?? Date.now
   const { orgId, itemId } = target
   try {
+    const file = await pickedToSend(picked, FEEDBACK_ATTACHMENT_LIMITS.maxBytes)
+    contentType = feedbackFileType(file)
+    if (signal.aborted) throw new AttachmentUploadError('cancelled')
+    if (file.size > FEEDBACK_ATTACHMENT_LIMITS.maxBytes) throw new AttachmentUploadError('tooLarge')
     const sha256 = await (deps.hash ?? ((f: UploadFile) => hashInWorker(f, { signal })))(file)
     const { attachment, upload } = await deps.client.call(
       'specs.feedback.addAttachment',

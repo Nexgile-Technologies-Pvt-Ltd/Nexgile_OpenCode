@@ -7,7 +7,7 @@
 import { join } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import type { LoadedRegistry } from '../catalog/registry.ts';
-import type { PluginCatalogEntry } from '../catalog/types.ts';
+import type { MarketplaceSource, PluginCatalogEntry } from '../catalog/types.ts';
 import { readPluginManifest } from '../plugins/manifest.ts';
 import { toPluginName } from '../plugins/paths.ts';
 import type { MarketplaceManifest, MarketplacePlugin } from './manifest.ts';
@@ -56,9 +56,9 @@ export function marketplacePluginName(folder: string, plugin: Pick<MarketplacePl
 }
 
 /** Catalog entries for a marketplace's plugins (plugins whose folder is missing are left out) */
-export function marketplaceCatalogEntries(marketplaceId: string, manifest: MarketplaceManifest, root: string): PluginCatalogEntry[] {
+export function marketplaceCatalogEntries(marketplaceId: string, manifest: MarketplaceManifest, root: string, source: MarketplaceSource['type']): PluginCatalogEntry[] {
   const taken = new Set<string>();
-  return usableMarketplacePlugins(manifest, root).plugins.map((plugin): PluginCatalogEntry => {
+  return usableMarketplacePlugins(manifest, root, source).plugins.map((plugin): PluginCatalogEntry => {
     const base = {
       id: entryId(plugin.name, taken),
       kind: 'plugin' as const,
@@ -92,7 +92,7 @@ export async function loadMarketplaceRegistries(options: { refresh?: boolean; co
   return active.map((m): LoadedRegistry => {
     const status = marketplaceStatus(m, configDir);
     const { manifest, root } = readMarketplace(m, configDir);
-    const entries = manifest ? marketplaceCatalogEntries(m.id, manifest, root) : [];
+    const entries = manifest ? marketplaceCatalogEntries(m.id, manifest, root, m.source.type) : [];
     const skipped = status.warnings ?? [];
     const problems = [
       status.error,

@@ -23,7 +23,7 @@ The reviewer of Auto is set under **Settings → Permissions → Auto mode**: it
 Two kinds of action are never remembered:
 
 - **Permanent deletion of files** asks every time, at every permission level: `rm`, `rmdir`, `unlink`, `shred`, `find -delete`, `git clean`, `git rm`, `rsync --delete`, Windows `del` / `rd` / `Remove-Item`, `rimraf`, inline code such as `python -c "shutil.rmtree(...)"`, and MCP tools that delete files or folders (`delete_file`, `remove_directory`, ...). Every command in a line counts, so `true && rm -rf x` and `sh -c 'rm x'` ask too.
-- **Writes to protected paths** ask every time in Manual, Edit automatically and Plan; in Auto the reviewer decides them, and Bypass permissions does not ask. Protected are: any `.git` folder; agent configuration (`.nexgile/agents`, `.claude/agents`, `.claude/settings.json`, `.mcp.json`, the app's `config.json`, `agents/` and `permissions/` folders, a workspace's own `config.json` (it sets the permission mode new chats start in), a workspace's or source's `permissions.json`); hook configuration (`.nexgile/hooks`, `.claude/hooks`, the app's `hooks/` folder, a workspace's `automations.json`). Reading these paths is not affected.
+- **Writes to protected paths** ask every time in Manual, Edit automatically and Plan; in Auto the reviewer decides them, and Bypass permissions does not ask. Protected are: any `.git` folder; agent configuration (`.nexgile/agents`, `.claude/agents`, `.claude/settings.json`, `.mcp.json`, the app's `config.json`, `agents/` and `permissions/` folders, a workspace's own `config.json` (it sets the permission mode new chats start in), a workspace's or source's `permissions.json`); hook configuration (`.nexgile/hooks`, `.claude/hooks`, the app's `hooks/` folder, a workspace's `automations.json`); what a person allowed a page (a workspace's `artifacts/<page>/page.json`: change a page with `update_page`); and, on a computer where the app starts them without a sandbox, the scripts of scheduled tasks and pages, the code beside them, and what their program reads first (`bunfig.toml`, `package.json`, `.env`, `node_modules` and the like). Reading these paths is not affected.
 
 These prompts offer only **Yes** and **No**, and an earlier "don't ask again" does not skip them. In a session nobody is watching, Plan blocks both kinds.
 
@@ -56,7 +56,7 @@ Rules say, per tool and per connector, what happens regardless of the permission
 | `shell` | Each command of a shell line, as written (`git push origin main`). Deny and ask rules also see through `sudo`, `env`, `timeout` and `sh -c '...'`. |
 | `file_write` | The path a Write / Edit / MultiEdit / NotebookEdit call writes, relative to the working folder (`src/**`, `*.env`) or absolute (`/etc/**`, `~/.ssh/**`). |
 | `mcp` | A connector tool's name (`delete_issue`), or its full name (`mcp__linear__delete_issue`). `source` limits it to one connector. |
-| `api` | An API connector call as `METHOD /path` (`DELETE /v1/customers/*`). |
+| `api` | An API connector call as `METHOD /path` (`DELETE /v1/customers/*`). A rule that denies or asks holds for every spelling of the path that a server reads alike: with a query, a slash at the end, other capitals or percent signs. A rule that allows holds for the path as written. |
 | `tool` | Any tool by name (`WebFetch`, `mcp__github__*`). |
 
 **Match syntax:** a glob (`*` any characters, `?` one character, `\*` a literal star; a trailing ` *` also matches nothing, so `git push *` matches `git push`), a regular expression with a `re:` prefix (`re:^npm (publish|unpublish)\b`), or a risk class judged by the app's built-in rules: `@irreversible`, `@external`, `@outside_workspace`, `@risky` (any of the three).
@@ -121,6 +121,8 @@ The agent works in the folders connected to the session: its working directory, 
 
 Plan asks too, and blocks these calls only in a session nobody is watching. **Yes, and don't ask again this session** on the prompt covers that folder for the rest of the session; an allow rule in `permissions.json` covers it for good.
 
+**Scripts the agent writes for a table or a quick check** (`transform_data`, `script_sandbox`) run without a question at every permission level, because they run in a sandbox: they see the files they were given, the session's data folder and the system's programs, write only in the data folder, and have no network. On Linux this needs bubblewrap. On a computer without a sandbox for them (Windows, Linux without bubblewrap), `transform_data` counts as the shell command that it is and asks like one, and `script_sandbox` does not run.
+
 ## Overview
 
 Plan is a read-only permission level that holds back operations that change something.
@@ -141,9 +143,10 @@ When you write:
 { "pattern": "list", "comment": "Allow list operations" }
 ```
 
-The system converts it to `mcp__<sourceSlug>__.*list` internally. This means:
-- Simple patterns like `list` only affect tools from that source
-- No risk of accidentally allowing `list` tools from other sources
+This means:
+- A plain word such as `list` is a whole word of the tool's own name (the part after `mcp__<source>__`): `list_items` and `listItems`, not `delete_list` or `enlist_member`. A second word that changes something has to be named too (`update` does not allow `update_and_send`).
+- `list_*` are the tools whose name begins with `list_`. Anything else is a regular expression for the tool's own name; `^` is the beginning of that name.
+- It only affects tools from that source, and `allowedApiEndpoints` only the API of that source
 - Workspace-level patterns still apply globally (for intentional cross-source rules)
 
 ## permissions.json Schema
@@ -217,6 +220,8 @@ For **workspace-level** permissions.json (global rules), use full patterns:
 
 In the app-level `default.json`, plain lowercase words (`get`, `list`, `search`, ...) are **read verbs**, not regexes: a tool counts as read-only when a word of its own name (the part after `mcp__<source>__`) is one of them and no word is a write verb (`create`, `update`, `delete`, `send`, `run`, `mark`, ...). So `get_issue` and `slack_get_channel_history` are allowed, while `delete_account` (contains "count"), `send_thread_reply` (contains "read") and `get_or_create_issue` are not. `status`, `info`, `count` and `exists` count only as the first word. Entries with regex syntax keep regex semantics.
 
+Such a tool still asks when its arguments tell it to change something: a statement that is not a read (`query` with `drop table a`), a GraphQL mutation, or a `method` such as `DELETE`. It also asks when its server itself says that it changes something (`readOnlyHint: false` or `destructiveHint: true` in its annotations); a server that says that a tool only reads is not believed. A `select` can call a function that changes something, which nobody can see in the statement: give a source for reading an account that only reads.
+
 ### allowedApiEndpoints
 
 Fine-grained rules for API source requests.
@@ -230,6 +235,8 @@ Fine-grained rules for API source requests.
   ]
 }
 ```
+
+In a source's file they are about the API of that source only. A path is written as it is meant: a call whose path holds `..` or `.` between its slashes, a backslash or a line break is not sent, so an endpoint that is allowed never leads to another one.
 
 ### allowedBashPatterns
 

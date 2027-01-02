@@ -23,7 +23,7 @@ import { feedbackConnectPath, feedbackItemPath } from '../../paths'
 import { searchOfPlace } from '../connect/model'
 import type { FeedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
-import { dayOf, deliveryWords, liveWords, messageProblems, peopleOf, sourceWords, toldWords, waysWords, type Message } from './live-model'
+import { dayOf, deliveryWords, liveWords, markDays, messageProblems, peopleOf, sourceWords, toldWords, waysWords, type Message } from './live-model'
 import type { Words } from './model'
 
 /** What is on its way to the server. */
@@ -267,8 +267,7 @@ export function CameBackBox({ back, orgSlug, projectKey, now }: { back: ThemeCam
 export function MarkLiveDialog({ busy, problem, now, onMark, onClose }: { busy: boolean; problem: FeedbackProblem | null; now: number; onMark(body: MarkThemeLiveInput): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const today = new Date(now).toISOString().slice(0, 10)
-  const first = new Date(now - 365 * 86_400_000).toISOString().slice(0, 10)
+  const { first, today } = markDays(now)
   const [day, setDay] = useState(today)
   const [version, setVersion] = useState('')
   const [wasSent, setWasSent] = useState(false)
@@ -287,7 +286,7 @@ export function MarkLiveDialog({ busy, problem, now, onMark, onClose }: { busy: 
       onSubmit={(event) => {
         event.preventDefault()
         setWasSent(true)
-        if (!busy && isDay && isVersion) onMark({ ...(day === today ? {} : { on: day }), version: typed || null })
+        if (!busy && isDay && isVersion) onMark({ on: day, version: typed || null })
       }}
       actions={
         <>

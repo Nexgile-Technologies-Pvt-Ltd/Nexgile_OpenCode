@@ -2,6 +2,7 @@
  * Makes a build folder ready to be uploaded as the static assets of the Cloudflare Worker of
  * infra/cloudflare/worker/site.ts (ADR 0015, docs/cloud/fly.md "The edge").
  *
+ *   bun scripts/deploy/cloudflare-assets.ts keep --dist dist/web-staging --live https://<host>      # the code of the releases before (kept-assets.ts)
  *   bun scripts/deploy/cloudflare-assets.ts prepare --dist dist/web-staging
  *
  * Cloudflare takes no asset over 25 MiB, and the web build has one (the speech model's runtime, a .wasm of 26.9 MB
@@ -15,6 +16,7 @@
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
+import { keepAssets, MAX_FILES } from './kept-assets.ts'
 
 /** Cloudflare's limit for one static asset. */
 export const ASSET_LIMIT_BYTES = 25 * 1024 * 1024
@@ -112,13 +114,19 @@ export function prepareAssets(dist: string, options: PrepareOptions = {}): { par
 
 if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2)
-  const at = rest.indexOf('--dist')
-  const dist = at >= 0 ? rest[at + 1] : undefined
-  if (command !== 'prepare' || !dist) {
-    console.error('usage: bun scripts/deploy/cloudflare-assets.ts prepare --dist <build folder>')
+  const given = (name: string) => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined)
+  const [dist, live] = [given('--dist'), given('--live')]
+  if (!dist || !(command === 'prepare' || (command === 'keep' && live))) {
+    console.error('usage: bun scripts/deploy/cloudflare-assets.ts keep --dist <build folder> --live https://<host>\n       bun scripts/deploy/cloudflare-assets.ts prepare --dist <build folder>')
     process.exit(2)
   }
-  const { parts, ignored } = prepareAssets(dist)
-  for (const [path, entry] of Object.entries(parts)) console.log(`${path}: ${entry.size} bytes in ${entry.parts.length} parts, sha256 ${entry.sha256}`)
-  console.log(`${Object.keys(parts).length} file(s) over ${ASSET_LIMIT_BYTES} bytes cut into parts; ${IGNORE_FILE} names ${ignored.length} pattern(s)`)
+  if (command === 'keep') {
+    const { kept, files, missing, isFirst } = await keepAssets(dist, live!)
+    console.log(isFirst ? `${live} has no list of its releases yet: this build is the first one in it` : `${files} file(s) of ${kept} release(s) before are in ${dist} too (at most ${MAX_FILES} files in all)`)
+    if (missing.length > 0) console.log(`${missing.length} file(s) are in the list and not on the host any more, such as ${missing[0]}`)
+  } else {
+    const { parts, ignored } = prepareAssets(dist)
+    for (const [path, entry] of Object.entries(parts)) console.log(`${path}: ${entry.size} bytes in ${entry.parts.length} parts, sha256 ${entry.sha256}`)
+    console.log(`${Object.keys(parts).length} file(s) over ${ASSET_LIMIT_BYTES} bytes cut into parts; ${IGNORE_FILE} names ${ignored.length} pattern(s)`)
+  }
 }

@@ -91,7 +91,7 @@ A call goes when less is used than the limit, counting the calls that are on the
 | `slow` | Beyond the limit one call goes at a time, in the order in which they came. Nothing is refused, and a loop goes on slowly |
 | `refuse` | A step that has not asked a model yet fails with `budget_over`, and its `on_failure` can answer it. A step that has begun is **not** cut: it comes to its end |
 
-A run counts for `runs` when it begins, so a budget of runs has nothing to ask before a call. A model that judges the [quality](quality.md) of runs that are over, checks texts, or names what cases have in common is not asked by a run, and no budget counts it.
+A run counts for `runs` when it begins, so a budget of runs has nothing to ask before a call. A model that judges the [quality](quality.md) of runs that are over, checks texts, or names what cases have in common is not asked by a run, and no budget counts it. The page **Cost** says [what that costs](usage.md#beside-the-runs).
 
 When the database cannot be asked, no call goes unseen: the step tries again until it answers.
 
@@ -140,7 +140,7 @@ A run can [call a flow or ask an agent of another package](other-packages.md). F
 
 ## Who sees it, and who gives more
 
-`GET /api/v1/areas/<area>/budgets` answers builders, operators, auditors and administrators: each budget with whose it is alone (`whose`), its limit, whom it tells (`tell`), what is used, what is set aside, how many runs wait and since when. Of a budget for each person or each key, how many have used something, those for whom a run waits, the 20 who have used the most, and what each of them has now (`each.limit`).
+`GET /api/v1/areas/<area>/budgets` answers builders, operators, auditors and administrators: each budget with whose it is alone (`whose`), its limit, whom it tells (`tell`), what is used, what is set aside, how many runs wait and since when. Of a budget for each person or each key, how many have used something, those for whom a run waits, the 20 who have used the most, and what each of them has now (`each.limit`). Builders and operators get of a budget for each person only those whom it holds back or who got more, and `each.unnamed` counts the others. In an area that [does not say what one person has used](single-people.md) this holds for everybody.
 
 - **For good**: change the budget. It is a [setting of the area](area-settings.md) with the name `budgets.<name>`: administrators make, change and take away budgets with a reason, every change stands in a list, and there is a way back.
 - **Only for now**: `POST …/budgets/<name>/more` gives more for the hour, the day, the week or the month that runs, or until a time (`ends`), with a reason. What rolls has no end, so there it always needs one, at most 31 days away. Administrators, signed in as a person. Runs and steps that wait go on at once. With `subject`, one person or one key alone gets it. The request says which limit and which end it has seen, so two administrators do not both give more without knowing of each other (409).

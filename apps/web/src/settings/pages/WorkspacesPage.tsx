@@ -44,6 +44,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { allMembers } from '../all-members'
+import { useToldApartInOrg } from '../told-apart-in-org'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty } from '../components/SettingsList'
@@ -73,6 +74,7 @@ import {
   workspaceTitle,
   type WorkspaceControl,
 } from './workspaces-model'
+import { holdsWords } from '../../shell/find-words'
 
 /** Agents that work in workspaces of their own: the Specs agent, Studio's assistant where Studio is on, the automatic review of pull requests and the searches of repositories where they are on. */
 type AgentKind = Exclude<WorkspaceKind, 'interactive'>
@@ -165,7 +167,7 @@ export default function WorkspacesPage() {
         title={t('web.settings.workspaces.directory')}
         icon={Layers}
         toolbar={specsAllowed && (
-          <fieldset className="flex w-fit max-w-full min-w-0 gap-1 rounded-lg bg-sunken p-1 text-label-sm max-sm:w-full" data-workspaces-view={view}>
+          <fieldset className="grid w-full min-w-0 grid-cols-2 gap-1 rounded-lg bg-sunken p-1 text-label-sm sm:flex sm:w-fit sm:max-w-full sm:flex-wrap" data-workspaces-view={view}>
             <legend className="sr-only">{t('web.settings.workspaces.show')}</legend>
             {views.map(option => (
               <label key={option} className="relative flex flex-1 cursor-pointer sm:flex-none">
@@ -382,7 +384,7 @@ const WORKSPACE_LAYOUT = [
   'max-xl:[&_td:last-child:has(button)]:pt-3',
 ].join(' ')
 
-function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry, onLoadMore, onProblem, onOpen }: ListProps & {
+function WorkspacesTable({ name, caption, snapshot: read, emptyText, changes, onRetry, onLoadMore, onProblem, onOpen }: ListProps & {
   name: string
   caption: string
   snapshot: PagedListSnapshot<Workspace>
@@ -393,6 +395,8 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
 }) {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
+  const items = useToldApartInOrg(org.orgId, read.items)
+  const snapshot = { ...read, items }
   const [stopping, setStopping] = useState<string | null>(null)
   const now = serverNow()
 
@@ -508,10 +512,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
       name={name}
       filter={{
         label: t(snapshot.hasMore ? 'web.settings.workspaces.searchLoaded' : 'web.settings.workspaces.search'),
-        match: (ws, text) => {
-          const needle = text.toLowerCase()
-          return [workspaceTitle(ws), owner(ws), ...ws.repositories.map(repo => repo.fullName)].some(value => value.toLowerCase().includes(needle))
-        },
+        match: (ws, text) => holdsWords(text, workspaceTitle(ws), owner(ws), ...ws.repositories.map(repo => repo.fullName)),
       }}
       caption={caption}
       columns={columns}
@@ -579,7 +580,8 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
 
   function entryName(entry: WorkspaceAccessEntry): string {
     const member = members.find(m => m.userId.toLowerCase() === entry.userId.toLowerCase())
-    return entry.displayName || (member ? memberLabel(member, t('web.settings.members.unnamed')) : t('cloud.agents.ownerUnknown'))
+    // the list of members tells two of one name apart
+    return member ? memberLabel(member, t('web.settings.members.unnamed')) : entry.displayName || t('cloud.agents.ownerUnknown')
   }
 
   /** One change at a time; a refusal stays in the dialog, and a 404 reads the list again. */
@@ -692,8 +694,8 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                     {entry.role === 'owner' ? (
                       <span>{roleLabel('owner')}</span>
                     ) : removing === entry.userId ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span>{t('web.settings.workspaces.removeAsk', { name })}</span>
+                      <div role="group" aria-labelledby={`remove-${entry.userId}`} className="flex flex-wrap items-center gap-2">
+                        <span id={`remove-${entry.userId}`}>{t('web.settings.workspaces.removeAsk', { name })}</span>
                         <SecondaryButton disabled={busy} onClick={() => remove(entry)}>{t('web.settings.workspaces.remove')}</SecondaryButton>
                         <SecondaryButton disabled={busy} onClick={() => setRemoving(null)}>{t('cloud.common.cancel')}</SecondaryButton>
                       </div>
@@ -705,7 +707,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                             disabled={busy}
                             aria-label={t('web.settings.workspaces.roleOf', { name })}
                             onChange={event => change(entry, event.target.value as WorkspaceMemberRole)}
-                            className="h-8 rounded-md border border-border bg-background px-2 text-label-sm"
+                            className="h-8 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm"
                           >
                             {options.map(option => <option key={option} value={option}>{t(MEMBER_ROLE_KEYS[option])}</option>)}
                           </select>
@@ -737,7 +739,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                       value={person}
                       disabled={busy}
                       onChange={event => setPerson(event.target.value)}
-                      className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+                      className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm"
                     >
                       <option value="">{t('web.settings.workspaces.choosePerson')}</option>
                       {addable.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m, t('web.settings.members.unnamed'))}</option>)}
@@ -751,7 +753,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                       disabled={busy}
                       aria-describedby={onlyLooks ? `${id}-viewer-only` : undefined}
                       onChange={event => setRole(event.target.value as WorkspaceMemberRole)}
-                      className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+                      className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm"
                     >
                       {addRoles.map(option => <option key={option} value={option}>{t(MEMBER_ROLE_KEYS[option])}</option>)}
                     </select>
@@ -900,7 +902,7 @@ function TransferDialog({ ws, onClose, onTransferred }: { ws: Workspace; onClose
       {members && members.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-to`} className="text-label-sm font-medium">{t('web.settings.workspaces.transferTo')}</label>
-          <select id={`${id}-to`} value={to} disabled={busy} onChange={event => setTo(event.target.value)} className="h-9 rounded-md border border-border bg-background px-2 text-label-sm">
+          <select id={`${id}-to`} value={to} disabled={busy} onChange={event => setTo(event.target.value)} className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm">
             <option value="">{t('web.settings.workspaces.choosePerson')}</option>
             {members.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m, t('web.settings.members.unnamed'))}</option>)}
           </select>

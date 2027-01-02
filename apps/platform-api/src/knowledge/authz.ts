@@ -116,7 +116,7 @@ async function whoIs(tx: OrgTx, caller: Caller): Promise<Standing | null> {
 export async function memberByAddress(tx: OrgTx, address: string): Promise<{ userId: string; who: Standing } | null> {
   const [member] = await tx.named('knowledge.authz.by_address')<{ userId: string; who: Standing }>`
     select u.id as "userId", ${standingOfRow(tx)} as who from users u join memberships m on m.user_id = u.id and m.org_id = ${tx.orgId}
-    where u.primary_email = ${address.trim().toLowerCase()} and u.email_verified and u.deleted_at is null and u.disabled_at is null and u.suspended_at is null`
+    where u.id in (select people_with_address(array[${address.trim().toLowerCase()}::citext])) and u.email_verified and u.deleted_at is null and u.disabled_at is null and u.suspended_at is null`
   return member ?? null
 }
 

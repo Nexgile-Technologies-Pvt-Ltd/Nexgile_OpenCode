@@ -326,10 +326,10 @@ function Results({ items, emails, actions }: { items: readonly SentInvitation[];
       <ul className="flex max-h-[32rem] flex-col divide-y divide-border overflow-y-auto border-y border-border" tabIndex={items.length > 4 ? 0 : undefined} aria-label={t('web.settings.invite.done.title', { count: items.length })}>
         {items.map(({ id: key, email, acceptUrl, emailed }) => (
           <li key={key} className="flex flex-col gap-2 py-4" data-invited={email} data-emailed={emailed}>
-            <label htmlFor={`${id}-${key}`} className="text-label font-semibold [overflow-wrap:anywhere]">{t('web.settings.invite.done.linkFor', { email })}</label>
+            <label id={`${id}-${key}-who`} htmlFor={`${id}-${key}`} className="text-label font-semibold [overflow-wrap:anywhere]">{t('web.settings.invite.done.linkFor', { email })}</label>
             {emails && !emailed && <p className="text-label-sm text-secondary">{t('web.settings.invite.done.noEmail')}</p>}
-            <div className="flex flex-wrap items-center gap-2">
-              <input id={`${id}-${key}`} readOnly value={acceptUrl} data-invitation-link="" onFocus={event => event.currentTarget.select()} className="h-9 min-w-0 flex-1 basis-56 rounded-md border border-border bg-sunken px-3 font-mono text-label-sm" />
+            <div role="group" aria-labelledby={`${id}-${key}-who`} className="flex flex-wrap items-center gap-2">
+              <input id={`${id}-${key}`} readOnly value={acceptUrl} data-invitation-link="" onFocus={event => event.currentTarget.select()} className="h-9 min-w-0 flex-1 basis-56 rounded-md border border-[color:var(--border-control)] bg-sunken px-3 font-mono text-label-sm" />
               <CopyLinkButton url={() => acceptUrl} failedKey="web.settings.members.copyFailed" />
             </div>
           </li>

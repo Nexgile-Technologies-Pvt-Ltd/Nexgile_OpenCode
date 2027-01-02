@@ -1,4 +1,4 @@
-/** In Chromium: where the keyboard goes after a press on a dialog's button that is refused (`components/lead-to-fault.ts`). */
+/** In Chromium: where the keyboard goes after a press on a dialog's button that is refused (`@nexgile/ui/refused-field`). */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Page } from '@playwright/test'
 import { join } from 'node:path'
@@ -24,6 +24,25 @@ describe.skipIf(fixture.isMissing)('a dialog that is sent with something missing
       await page.keyboard.type('Refunds')
       await page.keyboard.press('Enter')
       expect(await standsAt(page)).toBe('reason')
+    })
+  }, 60_000)
+
+  test('says what is wrong with the field in which the keyboard stands already, each time and not for long', async () => {
+    await fixture.open(async (page) => {
+      const said = page.locator('dialog > [data-fault-said]')
+      await page.locator('#open-marks').click()
+      await page.locator('#name').fill('Refunds')
+      for (let press = 0; press < 2; press++) {
+        await page.locator('#reason').focus()
+        await page.evaluate(() => (document.querySelector('form') as HTMLFormElement).requestSubmit())
+        await page.waitForFunction(() => document.querySelector('dialog > [data-fault-said]')!.textContent === 'Say why.')
+        expect(await standsAt(page)).toBe('reason')
+        await page.waitForFunction(() => document.querySelector('dialog > [data-fault-said]')!.textContent === '')
+      }
+      // led there from the button, the field itself is read out with what is wrong
+      await page.locator('#save').click()
+      expect(await standsAt(page)).toBe('reason')
+      expect(await said.textContent()).toBe('')
     })
   }, 60_000)
 

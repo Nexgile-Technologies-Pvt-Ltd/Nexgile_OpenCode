@@ -7,6 +7,7 @@
  *
  * Graph cannot make a site below another one, so that goes to SharePoint itself (./sharepoint.ts).
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, got, instant, sent, timeIn } from '../asking.ts'
@@ -173,7 +174,7 @@ const makeSiteBelow: AppFunction = async (parts) => {
   const name = String(input.name).trim()
   if (name === '') throw new BadInput('The site needs a name.')
   const leaf = isText(input.address) ? input.address.trim() : leafFrom(name)
-  if (!LEAF.test(leaf)) throw new BadInput(isText(input.address) ? `"${leaf.slice(0, 80)}" is no last part of an address. It has letters, digits, "-" and "_", such as "audit-2027".` : 'The name has no sign that can stand in an address. Say in "address" what the last part of it is, such as "audit-2027".')
+  if (!LEAF.test(leaf)) throw new BadInput(isText(input.address) ? `"${startOf(leaf, 80)}" is no last part of an address. It has letters, digits, "-" and "_", such as "audit-2027".` : 'The name has no sign that can stand in an address. Say in "address" what the last part of it is, such as "audit-2027".')
   const above = await siteAt(parts, input.site)
   isAtHome(above.webUrl!, parts.settings)
   const [place, url] = [pathOfSite(above.webUrl), `${above.webUrl!.replace(/\/+$/, '')}/${encodeURIComponent(leaf)}`]

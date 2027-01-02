@@ -121,15 +121,15 @@ describe('PRQ-10: a large branch is taken apart', () => {
     expect(shown).toContain('change 2: @@ -5 +5 @@')
     expect(shown).toContain('+fünf')
     expect(await apart.show(repo, large, ['src/b.ts'], 30)).toContain('more than fits here')
-    expect(apart.show(repo, large, ['nowhere'], 30)).rejects.toThrow('does not change `nowhere`')
+    await expect(apart.show(repo, large, ['nowhere'], 30)).rejects.toThrow('does not change `nowhere`')
   })
 
   it('refuses a branch without a change of its own, and one that has nothing in common with its base', async () => {
-    expect(read()).rejects.toThrow('changes nothing that `main` does not have already')
+    await expect(read()).rejects.toThrow('changes nothing that `main` does not have already')
     sh('switch', '-q', '--orphan', 'other')
     write('z', 'z\n')
     save('z')
-    expect(read('other')).rejects.toThrow('nothing in common')
+    await expect(read('other')).rejects.toThrow('nothing in common')
   })
 
   it('a file whose end changes: with and without a last line break', () => {

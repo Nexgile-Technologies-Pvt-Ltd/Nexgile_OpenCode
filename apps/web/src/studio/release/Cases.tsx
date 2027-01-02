@@ -24,21 +24,25 @@ const STATES = { waiting: 'studio.releases.cases.state.waiting', failed: 'studio
 /** What has to come out, in words. Null: the test only has expressions, which say nothing to somebody who does not write them. */
 function expectedWords(t: TFunction, model: PackageModel, { talk, expect: { result, state, actions = [], judge = [] } }: Test): string | null {
   const answers = saidInTest({ talk }).flatMap(({ answer }) => (answer ? [answer] : []))
+  const [has, sources, asked] = [answers.flatMap(({ has: words = [] }) => words), [...new Set(answers.flatMap(({ sources: of = [] }) => of))], [...answers.flatMap(({ judge: of = [] }) => of), ...judge]]
+  const ofEnd = result !== undefined ? [t('studio.releases.cases.result', { result: written(result) })] : state !== undefined && state !== 'done' ? [t(STATES[state])] : []
   const said = [
     // Of a conversation, what the person reads comes first (#2087): what did not happen says little about it
-    ...answers.flatMap(({ has = [] }) => has).slice(0, 2).map((words) => t('studio.releases.cases.answerSays', { words: written(words) })),
-    ...[...new Set(answers.flatMap(({ sources = [] }) => sources))].slice(0, 1).map((source) => {
+    ...has.slice(0, 2).map((words) => t('studio.releases.cases.answerSays', { words: written(words) })),
+    ...sources.slice(0, 1).map((source) => {
       const read = source.slice('read:'.length)
       return t('studio.releases.cases.answerSource', { read: written((Object.hasOwn(model.reads, read) && model.reads[read]!.title) || read) })
     }),
-    ...[...answers.flatMap(({ judge: asked = [] }) => asked), ...judge].slice(0, 1).map((question) => t('studio.releases.cases.judged', { question: written(question) })),
-    ...(result !== undefined ? [t('studio.releases.cases.result', { result: written(result) })] : state !== undefined && state !== 'done' ? [t(STATES[state])] : []),
+    ...asked.slice(0, 1).map((question) => t('studio.releases.cases.judged', { question: written(question) })),
+    ...ofEnd,
     ...actions.toSorted((one, other) => Number(one.times === 0) - Number(other.times === 0)).slice(0, 2).map(({ action, times }) => {
       const title = written((Object.hasOwn(model.actions, action) && model.actions[action]!.title) || action)
       return times === 0 ? t('studio.releases.cases.not', { action: title }) : times === 1 ? t('studio.releases.cases.once', { action: title }) : t('studio.releases.cases.often', { action: title, number: formatNumber(times) })
     }),
-  ]
-  return said.length === 0 ? null : said.slice(0, SENTENCES).join(' ')
+  ].slice(0, SENTENCES)
+  // whoever signs reads this: what the test wants besides is said too, and stands in the test
+  const more = has.length + sources.length + asked.length + ofEnd.length + actions.length - said.length
+  return said.length === 0 ? null : [...said, ...(more > 0 ? [t('studio.releases.cases.more', { count: more, number: formatNumber(more) })] : [])].join(' ')
 }
 
 /** The cases that a person reads best come first: whole pieces of work before single rules, and those by hand before those that a program made. */

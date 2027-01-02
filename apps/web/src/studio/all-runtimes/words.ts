@@ -1,6 +1,6 @@
 /** The words and small sums of the page over all Runtimes (OBS-5). */
 import type { TFunction } from 'i18next'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { STUDIO_ALL_RUNTIMES_LIMITS as L, type StudioAllRuntimes, type StudioAreaLine, type StudioNumberWhy } from '@nexgile/platform-client'
 import { activeLanguage, formatNumber, numberFormat } from '../../format'
 import { ownerWords } from '../agents/register/registry-words'
@@ -48,13 +48,12 @@ export const isPoor = ({ quality }: Pick<StudioAreaLine, 'quality'>): boolean =>
 export const ownersWords = (t: TFunction, { owners, moreOwners }: Pick<StudioAreaLine, 'owners' | 'moreOwners'>): string =>
   [...owners.map((owner) => ownerWords(t, owner)), ...(moreOwners > 0 ? [t('studio.agents.more', { count: moreOwners, number: formatNumber(moreOwners) })] : [])].join(', ')
 
-const folded = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 /** The lines whose names have all of these words: the Runtime, the area, the unit and who answers. */
 export function linesWith(lines: readonly StudioAreaLine[], search: string): readonly StudioAreaLine[] {
-  const words = folded(search).split(/\s+/).filter(Boolean)
+  const words = lookedFor(search).split(/\s+/).filter(Boolean)
   if (words.length === 0) return lines
   return lines.filter(({ runtime, area, unit, owners }) => {
-    const text = folded([runtime.name, area ?? '', unit?.name ?? '', ...owners.map(({ name }) => name ?? '')].join('\n'))
+    const text = lookedFor([runtime.name, area ?? '', unit?.name ?? '', ...owners.map(({ name }) => name ?? '')].join('\n'))
     return words.every((word) => text.includes(word))
   })
 }

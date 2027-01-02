@@ -19,7 +19,7 @@ import { functionsIn, withWhere } from './formula.ts'
 import { FORMAT_NAMES, type Left, type Lies, type Place, type Said, type TheirField, type TheirModel, type TheirNumber, type TheirTable } from './model.ts'
 import { Notes, type Columns } from './scope.ts'
 import { columnsOf, tablesOf, write, type ColumnName } from './tree.ts'
-import { sayNote, Untold, type Note, type WhyCode } from './why.ts'
+import { NOTES_OF_LOW_RISK, sayNote, Untold, type Note, type WhyCode } from './why.ts'
 
 /** A table of a source that is connected, as the product knows it already. */
 export interface KnownTable {
@@ -452,7 +452,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
   }
   const saidOf = new Map(theirs.flatMap(({ fields }) => fields).toReversed().map((field) => [columnIn(described, field.column), field.description]))
   const withWords: TableDescription = { ...described, columns: described.columns.map((column) => { const said = saidOf.get(column.name); return said === undefined || said.trim() === '' ? column : { ...column, comment: said } }) }
-  const draft = objectDraft({ name: source ?? format }, names, withWords, { key, linked, at: readAt, ask: source ?? 'not-connected' })
+  const draft = objectDraft({ name: source ?? format }, names, withWords, { key, linked, at: readAt, ask: source ?? 'not-connected', rowsAtSource: true })
   const content = draft.content as EntryContent & { fields: Record<string, FieldDraft>; questions?: { connection?: string; also?: string[] } }
   for (const [column, said] of meaning) {
     const field = content.fields[fieldForColumn(content, column) ?? '']
@@ -464,7 +464,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
   for (const column of table.known?.closed ?? []) { const field = content.fields[fieldForColumn(content, column) ?? '']; if (field) field.agents_may = 'never' }
   const also = otherWords([...(first.also ?? []), ...theirs.slice(1).filter(({ isPart }) => !isPart).flatMap((other) => [titleOfTable(other), ...(other.also ?? [])])], title)
   if (content.questions && also.length > 0) content.questions.also = also
-  const open = (draft.open ?? []).filter(({ code }) => code !== 'rows_of_roles')
+  const open = [...(draft.open ?? [])]
   if (source === null) {
     delete content.questions
     content.table = liesAs(first.lies) || first.name
@@ -499,18 +499,17 @@ function giveRights({ find, content, mayGive }: Table, formula: Expr, where: Exp
     field.agents_may = [...new Set([...(field.agents_may ?? ['show' as const]), right])]
   }
   const nameOf = ({ field }: ColumnName) => fieldForColumn(content, field) ?? field
-  for (const one of functionsIn(formula)) if ((one.name === 'sum' || one.name === 'average') && one.args[0]) for (const column of columnsOf(one.args[0])) { const name = nameOf(column); const field = fields[name]; if (field?.type === 'integer' || (field?.type === 'string' && field.format === 'decimal')) give(name, 'add_up') }
+  for (const one of functionsIn(formula)) if (one.name === 'sum' && one.args[0]) for (const column of columnsOf(one.args[0])) { const name = nameOf(column); const field = fields[name]; if (field?.type === 'integer' || (field?.type === 'string' && field.format === 'decimal')) give(name, 'add_up') }
   for (const column of columnsOf(formula, where)) give(nameOf(column), 'show')
   if (day !== undefined) give(day, 'group')
 }
 
 function openOf(notes: readonly Note[], { format, isConnected, orders }: { format: string; isConnected: boolean; orders: boolean }): OpenPoint[] {
   return [
-    ...notes.map((note): OpenPoint => ({ kind: 'warning', code: note.code, field: note.code === 'several_days' || note.code === 'which_day' ? 'day' : 'formula', risk: LOW.has(note.code) ? 'low' : 'middle', text: sayNote(note) })),
+    ...notes.map((note): OpenPoint => ({ kind: 'warning', code: note.code, field: note.code === 'several_days' || note.code === 'which_day' ? 'day' : 'formula', risk: NOTES_OF_LOW_RISK.has(note.code) ? 'low' : 'middle', text: sayNote(note) })),
     ...(orders ? [ORDER] : []),
     { kind: 'question', code: 'not_tried', field: 'known', risk: 'middle', text: isConnected ? `This number was translated from ${format}, and nobody has compared it yet. Write down one answer that you know from there, and the check compares it.` : `This number was translated from ${format}. Its table is not connected here, so it was not tried.` },
   ]
 }
 /** So many others of the same name are shown with a number. */
 const MOST_TWINS = 5
-const LOW: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter', 'percent', 'by_calendar', 'hidden'])

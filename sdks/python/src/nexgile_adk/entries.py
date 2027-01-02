@@ -13,7 +13,7 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.approval import Approval
 from nexgile_adk.asking import Formula, Questions, Rows, RowsAcross
 from nexgile_adk.call import ActionCall, AnyCall, ReadCall
-from nexgile_adk.data import Fields, Shape, maybe_shape, object_fields, shape_of
+from nexgile_adk.data import Fields, Shape, Tax, maybe_shape, object_fields, shape_of
 from nexgile_adk.decide import Decision
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.limit import Limit, NoLimit
@@ -111,9 +111,17 @@ def head_of(id: str, what: str, title: str | None, description: str | None) -> d
 
 
 def rest_of(
-    state: State, source: Source | Sequence[Source], owner: Owner, valid_from: Day, valid_until: Day | None, approved: Approved | None
+    state: State,
+    source: Source | Sequence[Source],
+    owner: Owner,
+    valid_from: Day,
+    valid_until: Day | None,
+    approved: Approved | None,
+    company_map: str | None = None,
 ) -> dict[str, Json]:
+    """``company_map``: this is a copy from the company map, and since when its text counted there. Studio writes it, and nobody has to."""
     return {
+        **written(company_map=company_map),
         **written(state=state, source=source.value if isinstance(source, Source) else [one.value for one in source], owner=owner),
         "valid": {"from": day_text(valid_from), "until": None if valid_until is None else day_text(valid_until)},
         **written(approved=None if approved is None else approved.value),
@@ -160,6 +168,7 @@ def business_object(
     valid_from: Day,
     valid_until: Day | None = None,
     approved: Approved | None = None,
+    company_map: str | None = None,
 ) -> BusinessObject:
     """A thing the company works with, such as an invoice.
 
@@ -180,7 +189,7 @@ def business_object(
         **head_of(id, "an object", title, description),
         **written(table=used.id(table), key=key, fields=object_fields(fields)),
         **written(rates=None if rates is None else rates.value, questions=None if questions is None else questions.value),
-        **rest_of(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     if questions is not None and questions.connection is not None:
         used.parts.append(questions.connection)
@@ -198,6 +207,11 @@ class Link(Part):
 class KeyRule:
     """What ``key_rule`` of ``nexgile_adk.things`` gives."""
 
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class MissingPartners:
     value: Mapping[str, Json]
 
 
@@ -230,12 +244,14 @@ def link(
     to: Side,
     many: Literal["from", "to", "both", "none"],
     when: tuple[str, str | bool | int] | None = None,
+    missing: MissingPartners | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
     owner: Owner,
     valid_from: Day,
     valid_until: Day | None = None,
     approved: Approved | None = None,
+    company_map: str | None = None,
 ) -> Link:
     """How two objects belong together: ``link("invoice-customer", from_=(invoice, ["customerId"]), to=(customer, ["id"]), many="from", ...)``.
 
@@ -243,14 +259,20 @@ def link(
     that means two things: ``("type", 1)`` lets the link hold only where the field ``type`` is 1.
 
     A side can be a thing that lies in several sources: ``from_=(invoice, ["kunnr"], key_rule(zeros="none")), to=customer``. The rule says how
-    the fields become the common key of the thing.
+    the fields become the common key of the thing. ``missing=things.missing(beside=5)`` says what an answer does when rows of one side have no partner on
+    the other one, where the two lie in different sources.
     """
     used = Used()
     sides = {"from_": _side(from_, used), "to": _side(to, used)}
     value = {
         **head_of(id, "a link", title, description),
-        **written(**sides, many=many, when=None if when is None else {"field": when[0], "equals": when[1]}),
-        **rest_of(state, source, owner, valid_from, valid_until, approved),
+        **written(
+            **sides,
+            many=many,
+            when=None if when is None else {"field": when[0], "equals": when[1]},
+            missing=None if missing is None else missing.value,
+        ),
+        **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Link(id, value, place_of_caller(), tuple(used.parts))
 
@@ -286,8 +308,10 @@ def number(
     formula: Condition[Formula],
     where: Condition[RowsAcross] | None = None,
     unit: str | None = None,
+    tax: Tax | None = None,
     rates: BusinessObject | tuple[BusinessObject, str] | None = None,
     day: str | None = None,
+    looks_back: str | None = None,
     also: Sequence[str] | None = None,
     known: KnownAnswer | None = None,
     state: State = "draft",
@@ -296,6 +320,7 @@ def number(
     valid_from: Day,
     valid_until: Day | None = None,
     approved: Approved | None = None,
+    company_map: str | None = None,
 ) -> Number:
     """A number that means one thing for the whole company, such as turnover.
 
@@ -312,7 +337,9 @@ def number(
     ``lambda c: c.sum(c.row_of(order_line).pieces)``. ``rates`` is the table of rates with which its amounts are changed into one currency, alone
     or with the field of the day whose rate counts: ``rates=(rate, "sent_on")``. Without that field it is ``day``.
     ``where`` says which rows count, always. ``day`` is the field that says on which day a row counts, for "in 2025" or "last month".
-    The checks of the map work the number out and compare it with the ``known`` answer.
+    ``tax`` says whether the tax is in this amount. It is only needed where the fields in the formula do not say it, or where the formula adds the tax.
+    ``looks_back`` is for a number that counts over the time up to the day somebody asks for, such as ``"90 days"`` or ``"12 months"`` for the
+    customers who have ordered in them. The checks of the map work the number out and compare it with the ``known`` answer.
     """
     if (object is None) == (thing is None):
         raise WrongPackage(f'The number "{id}" goes over the rows of one object or over one thing: give "object" or "thing", and not both.')
@@ -320,6 +347,8 @@ def number(
         raise WrongPackage(
             f'The number "{id}" changes amounts with a table of rates, and only a number over a thing does that: give "thing".'
         )
+    if looks_back is not None and thing is None:
+        raise WrongPackage(f'The number "{id}" looks back from a day, and only a number over a thing does that: give "thing".')
     used = Used()
     words, rows_across = Formula(), RowsAcross()
     table, day_of_rate = rates if isinstance(rates, tuple) else (rates, None)
@@ -331,9 +360,9 @@ def number(
             formula=expression_text(formula, words),
             where=maybe_expression(where, rows_across),
         ),
-        **written(unit=unit, rates=None if table is None else written(object=used.id(table), day=day_of_rate)),
-        **written(day=day, also=also, known=None if known is None else known.value),
-        **rest_of(state, source, owner, valid_from, valid_until, approved),
+        **written(unit=unit, tax=tax, rates=None if table is None else written(object=used.id(table), day=day_of_rate)),
+        **written(day=day, looks_back=looks_back, also=also, known=None if known is None else known.value),
+        **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Number(id, value, place_of_caller(), (*used.parts, *words._parts, *rows_across._parts))
 
@@ -441,6 +470,8 @@ def read(
         ),
         **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
+    if isinstance(call, ReadCall):
+        used.parts.extend(call.parts)
     return Read(id, value, place_of_caller(), tuple(used.parts))
 
 
@@ -480,7 +511,8 @@ def ask_tables(
     adds to a conversation can be asked too, by that person alone: ``about`` may then be ``[]``.
 
     With ``across`` one question may ask several sources: these connections beside ``connection``. ``things`` are those of
-    ``nexgile_adk.things`` that it can be about, and of each one the parts come along that lie in these connections.
+    ``nexgile_adk.things`` that it can be about, with the numbers over them, and of each one the parts come along that lie in
+    these connections. A thing can lie in ``connection`` alone: then ``across`` is not needed.
     """
     used = Used()
     asked: Json = written(

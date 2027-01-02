@@ -24,6 +24,7 @@ import {
   putMemoryPairs, putMemorySingles, readEntriesToCompare, restMemoryLook, settleLookMoney, type SingleFinding, takeMemoryLook,
 } from '../store/index.ts'
 import { nextTime } from '../triggers/schedule.ts'
+import { HeldIn, whereWaits } from '../waiting/index.ts'
 import { PAIR_INSTRUCTIONS, pairsAmong, pairsText, readPairs } from './alike.ts'
 import { mayHave } from './kinds.ts'
 import type { AgentMemoryOptions } from './memory.ts'
@@ -87,6 +88,8 @@ export type LookEnd = 'done' | 'rests' | 'stopped' | null
 
 export class MemoryHealth {
   private readonly holder = newHolder()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private readonly heldMs: number
   private readonly sealer: Sealer
   private readonly rounds = new AreaRounds()
@@ -104,10 +107,10 @@ export class MemoryHealth {
   /** Goes on until the signal ends it, and gives back what it held. */
   async run(signal: AbortSignal): Promise<void> {
     const { areas, clock, store, log } = this.parts
-    await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas }, (areaId) => (this.parts.openOnly ?? ALL_IS_OPEN)([areaId], () => this.look(areaId, signal)).then(() => {}, (err: unknown) => {
+    await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas, where: whereWaits(this.parts, 'memory.look_where', ['memoryLooks']) }, (areaId) => (this.parts.openOnly ?? ALL_IS_OPEN)([areaId], () => this.look(areaId, signal)).then(() => {}, (err: unknown) => {
       if (!signal.aborted) log.warn('memory_look_failed', { area: areaId, problem: err instanceof Error ? err.name : 'unknown', code: String((err as { code?: unknown } | null)?.code ?? '') })
     }), signal)
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoMemoryLook(tx, this.holder), 'memory.look_let_go').catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoMemoryLook(tx, this.holder), 'memory.look_let_go'))
   }
 
   /** Does the look of this area when its time has come, or goes on with one that somebody has left behind. */
@@ -117,10 +120,10 @@ export class MemoryHealth {
     if (health === null || (await isStopped(areaId))) return null
     const next = nextLook(health, timeZoneOf(areaId), clock.now())
     const until = () => new Date(clock.now().getTime() + this.heldMs)
-    const look = await store.inArea(areaId, async (tx) => {
+    const look = await this.had.take(areaId, store.inArea(areaId, async (tx) => {
       await planMemoryLook(tx, next)
       return takeMemoryLook(tx, this.holder, { now: clock.now(), until: until(), nextAt: next.nextAt })
-    }, 'memory.look_take')
+    }, 'memory.look_take'))
     if (!look) return null
     const begun = performance.now()
     let end: LookEnd = null
@@ -203,8 +206,9 @@ export class MemoryHealth {
       const done = some.flatMap(({ memory, entries }) => entries.filter((entry) => entry.memory === memory.id && !entry.isCompared && (entry.vector !== null || entry.isWithoutVector)))
       after = some.at(-1)!.memory.id
       await this.step(areaId, look, { step: 'compare', afterMemory: after }, async (tx) => {
-        await putMemoryPairs(tx, look.number, pairs, newFindingId, now)
+        // it holds the memories, and a pair names entries of them
         await noteMemoryCompared(tx, done, now)
+        await putMemoryPairs(tx, look.number, pairs, newFindingId, now)
       })
       if (some.length < MEMORIES) break
     }
@@ -301,9 +305,8 @@ export class MemoryHealth {
       return Array.isArray(second) ? [...first, ...second] : second
     }
     if (got instanceof NoDraft) {
-      // a rule of the area, or the vendor, does not take this text: it is one of these, and the others can be asked without it
-      const isOfText = got.why === 'kept' || (got.failure !== null && ['filtered', 'too_long', 'bad_request'].includes(got.failure))
-      if (isOfText) return pairs.length > 1 ? inTwo(pairs) : [{ id: pairs[0]!.id, what: 'not' }]
+      // it is one of these, and the others can be asked without it
+      if (got.isOfText) return pairs.length > 1 ? inTwo(pairs) : [{ id: pairs[0]!.id, what: 'not' }]
       if (got.why === 'no_money') {
         // there is money, and another program has the look by now
         if (!(await store.inArea(areaId, (tx) => holdMemoryLook(tx, look, this.holder, new Date(this.parts.clock.now().getTime() + this.heldMs)), 'memory.look_hold'))) throw new NotOurs()

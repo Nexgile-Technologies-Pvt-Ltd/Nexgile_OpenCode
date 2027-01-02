@@ -118,7 +118,7 @@ export const shaOf = (i: number) => (i + 1).toString(16).padStart(2, '0').repeat
 const DEPLOYED = shaOf(1)
 const DIGEST = (c: string) => `sha256:${c.repeat(64)}`
 
-export const CI_JOBS = ['unit', 'unit-runner', ...[1, 2, 3, 4].map((s) => `stack (${s}/4)`), 'images (platform-api)', 'images (cloud-runner)', 'licenses', 'web', 'migrations', 'web-e2e / Web end-to-end, development runner (Chromium, Firefox, WebKit)', ...['chromium', 'firefox', 'webkit'].flatMap((b) => [1, 2, 3, 4].map((s) => `web-e2e / Web end-to-end, stack (${b} ${s}/4)`)), 'web-e2e / Web security (built app, ZAP)']
+export const CI_JOBS = ['unit', ...[1, 2, 3, 4].map((s) => `unit-runner (${s}/4)`), ...[1, 2, 3, 4].map((s) => `stack (${s}/4)`), 'images (platform-api)', 'images (cloud-runner)', 'licenses', 'web', 'migrations', 'web-e2e / Web end-to-end, development runner (Chromium, Firefox, WebKit)', ...['chromium', 'firefox', 'webkit'].flatMap((b) => [1, 2, 3, 4].map((s) => `web-e2e / Web end-to-end, stack (${b} ${s}/4)`)), 'web-e2e / Web security (built app, ZAP)']
 
 let runIds = 9000
 
@@ -405,7 +405,7 @@ function github(world: World, url: URL, headers: Headers): Response {
   m = /^actions\/runs\/(\d+)\/jobs$/.exec(path)
   if (m) {
     const found = world.runs.find((r) => r.id === Number(m![1]))
-    return found ? json(200, { total_count: found.jobs.length, jobs: found.jobs }) : json(404, { message: 'Not Found' })
+    return found ? json(200, { total_count: found.jobs.length, jobs: paged(found.jobs) }) : json(404, { message: 'Not Found' })
   }
   if (path === 'environments/production') return json(world.environment.status, world.environment.body)
   if (path === 'rules/branches/main') return json(world.rules.status, world.rules.body)

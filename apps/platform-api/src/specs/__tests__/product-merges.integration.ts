@@ -78,7 +78,8 @@ describe('the rows', () => {
     expect(paged.map((r) => r.id)).toEqual(rows.map((r) => r.id))
     expect(await m.rows(merge, { show: 'common' })).toHaveLength(25)
     expect(await m.rows(merge, { show: 'alone' })).toHaveLength(30)
-    expect(await m.rows(merge, { show: 'open', q: 'TILL 1' })).toHaveLength(11)
+    // 1, 10 to 19, and 21: each word stands somewhere in the name
+    expect(await m.rows(merge, { show: 'open', q: 'TILL 1' })).toHaveLength(12)
     expect(await m.rows(merge, { q: '%' })).toEqual([])
 
     // reading again changes nothing

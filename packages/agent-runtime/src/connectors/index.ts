@@ -7,10 +7,12 @@ import type { SystemSession } from '@nexgile/document-systems/session'
 import { skillKey } from '@nexgile/agent-spec/a2a'
 import type { ConnectionTest, GitRepositories, LinkedSystems, TestAsked, ToolConnector } from '../contracts/index.ts'
 import type { DocumentReader } from '../documents/index.ts'
+import type { MayCall } from '../http/index.ts'
 import type { SecretsToTry } from '../secrets/index.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
 import { confirmedToolDigests, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
+import type { DayBook } from './http/day.ts'
 import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, headersOfSite, type HeadersOfSite, type HttpConnector, isBelow, storedPaces } from './http/index.ts'
 import { type AppConnector, type AppConnectorOptions, asksNobodyIn, createAppConnector, type DayLimitsHeard, timed } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
@@ -64,6 +66,8 @@ export interface ConnectorsParts {
   documents?: DocumentReader
   /** Hears when a system of the catalogue takes no more calls today, and when it does again (CNX-8). */
   dayLimits?: DayLimitsHeard
+  /** Counts the calls of a day, and holds back what the connection does not allow any more (#2215). */
+  days?: DayBook
   /** `AppConnectorOptions.eventsOf` */
   eventsOf?: AppConnectorOptions['eventsOf']
   /** Tests a connection of the kind `index`: the lines to it belong to the search. */
@@ -80,6 +84,8 @@ export interface ConnectorsParts {
   now?: () => Date
   /** `Network.fetch` of the program. */
   fetch?: McpConnectorOptions['fetch']
+  /** `OpenNetwork.mayCall` of the program, for databases and servers for files. */
+  mayCall?: MayCall
   /** In the tests of a package, what answers in place of Microsoft: the documents stand in the test. */
   documentsFetch?: McpConnectorOptions['fetch']
   /** In the tests of a package, what stands in place of a connector: the files of a test lie in the test. */
@@ -166,9 +172,11 @@ export interface Connectors {
 export { type CertificateEndsDeps, tellCertificateEnds } from './certificate-ends.ts'
 export { type ShownCertificate, showsCertificate } from './certificates.ts'
 export { certificateIn, lookAtSecret, mayGoOn, ownParts, partsOf, type SecretLook, secretText } from './secret-look.ts'
-export { CallFailure } from './failure.ts'
+export { CallFailure, SETTINGS_AWAY } from './failure.ts'
+export { whyNotAcross } from './across/index.ts'
 export { hasLinkedFiles, linkedSystemOf } from './linked/index.ts'
 export { needsNoSecret } from './settings.ts'
+export { dayShareOf } from './day-share.ts'
 export { connectionWithSecret, rowNow } from './together.ts'
 export { areaSignInOf, calledTo, digestOf, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
@@ -176,7 +184,7 @@ export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms,
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, mayAskApps, web: ofWeb, git: ofGit, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testGraph, testDocuments, documentSession, eventsOf, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, mayAskApps, web: ofWeb, git: ofGit, callBackAt, hasNewMcp, sign, fetch, mayCall, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, days, dayLimits, testIndex, testGraph, testDocuments, documentSession, eventsOf, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -187,6 +195,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
   }
   const secretsOf = (areaId: string, row: ConnectionRow, name: string) => secretFor(row, { secretOf, again: () => rowOf(areaId, row.name) }, areaId, name)
   const sql = createSqlConnector({
+    days,
     connectionOf: together(async (areaId, name) => {
       const row = await rowOf(areaId, name)
       if (row?.kind !== 'sql') return null
@@ -198,6 +207,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     addressOf: async (areaId, person) => (await store.inArea(areaId, (tx) => getPersonInArea(tx, person), 'connectors.person'))?.email ?? null,
     fetch,
     now,
+    mayCall,
   })
   const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app' | 'git' | 'web', isRight: (row: ConnectionRow) => void = () => {}) => together(async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
@@ -227,11 +237,11 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     return { settings, secret: value, old }
   })
   const httpOf = connectionsOf('http')
-  const http = createHttpConnector({ connectionOf: httpOf, fetch, now })
-  const fileFetcher = createFileFetcher({ connectionOf: httpOf, fetch, now })
-  const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch, now })
-  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }) })
-  const git = createGitConnector({ connectionOf: connectionsOf('git'), fetch, now, ...ofGit })
+  const http = createHttpConnector({ connectionOf: httpOf, fetch, now, days })
+  const fileFetcher = createFileFetcher({ connectionOf: httpOf, fetch, now, days })
+  const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch, now, days })
+  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now, days, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }) })
+  const git = createGitConnector({ connectionOf: connectionsOf('git'), fetch, now, days, ...ofGit })
   const connectionToWeb = connectionsOf('web')
   const web = createWebConnector({
     async connectionOf(areaId, name, forPerson) {
@@ -239,7 +249,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       // the search of a test takes any key, and gets none that opens something
       return connection && ofWeb?.pagesFor ? { ...connection, secret: 'a-key-for-tests' } : connection
     },
-    fetch, now, dayLimits, ...ofWeb, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }),
+    fetch, now, days, dayLimits, ...ofWeb, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }),
   })
   const sftp = createSftpConnector({
     connectionOf: together(async (areaId, name) => {
@@ -250,6 +260,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       return { settings: row.settings, secret: value, old }
     }),
     now,
+    mayCall,
   })
   const mcp = createMcpConnector({
     connectionOf: connectionsOf('mcp'),
@@ -270,9 +281,10 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     callBackAt,
     fetch,
     now,
+    days,
   })
   // a check goes beside the other calls to the same system, and all of them together keep its limits
-  const ofApps = { gates: new Map(), now, dayLimits, paces: storedPaces(store) }
+  const ofApps = { gates: new Map(), now, days, dayLimits, paces: storedPaces(store) }
   const app = createAppConnector({ ...ofApps, connectionOf: connectionsOf('app'), fetch, eventsOf })
   const ofCheck = ({ app: description, own, hears, took, of, takesAway }: ConnectorOfCheck): AppConnector => {
     const theSame = connectionsOf('app', (row) => {
@@ -351,7 +363,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       const best = urls.toSorted((a, b) => b.url.length - a.url.length)[0]
       return best ? fileFetcher({ areaId, connection: best.name, address, signal }, take) : null
     },
-    repositories: createGitRepositories({ connectionOf: connectionsOf('git'), fetch, now, ...(ofGit?.serverFor && { serverFor: ofGit.serverFor }), ...(ofGit?.givenFor && { givenFor: ofGit.givenFor }) }),
+    repositories: createGitRepositories({ connectionOf: connectionsOf('git'), fetch, now, days, ...(ofGit?.serverFor && { serverFor: ofGit.serverFor }), ...(ofGit?.givenFor && { givenFor: ofGit.givenFor }) }),
     linked: createLinkedSystems({
       ...ofApps, connectionOf: httpOf, fetch, ofApp: app, ...(documentSession && { session: documentSession }),
       async about(areaId, name) {

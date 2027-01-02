@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { Finding } from '@nexgile/agent-spec/check'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { READY } from '@nexgile/agent-spec/judges'
 import { written } from '@nexgile/agent-spec/signs'
@@ -90,7 +91,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   const titleOf = (name: string) => written(has?.find((one) => one.name === name)?.title ?? judges?.find((one) => one.name === name)?.title ?? name)
 
   const send = async (take: Take, title: string) => {
-    const words = t(take.version !== undefined ? 'studio.judges.message.version' : take.on ? 'studio.judges.message.on' : 'studio.judges.message.off', { title, version: take.version ?? 0 }).slice(0, STUDIO_PROJECT_LIMITS.message)
+    const words = startOf(t(take.version !== undefined ? 'studio.judges.message.version' : take.on ? 'studio.judges.message.on' : 'studio.judges.message.off', { title, version: take.version ?? 0 }), STUDIO_PROJECT_LIMITS.message)
     const body: StudioJudgeTake = { ...take, base: ofProject.value!.version, message: words }
     await once(body, (idempotencyKey) => client.call('studio.judges.use', { params: { orgId, projectId }, body }, { idempotencyKey }))
     setSaid(t(take.version !== undefined ? 'studio.judges.did.version' : take.on ? 'studio.judges.did.on' : 'studio.judges.did.off', { title, version: take.version ?? 0 }))
@@ -149,7 +150,8 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
     let isSaved = false
     await severity.run('severity', async () => {
       try {
-        await orTold(client.call('studio.judges.setSeverity', { params: { orgId, projectId }, body: { base: seen!.version, judges: [...changes], message: t('studio.judges.message.severity') } }))
+        const body = { base: seen!.version, judges: [...changes], message: t('studio.judges.message.severity') }
+        await orTold(once(['severity', changes], (idempotencyKey, asFirst) => client.call('studio.judges.setSeverity', { params: { orgId, projectId }, body: asFirst }, { idempotencyKey }), body))
       } catch (caught) {
         await isOutdated(caught)
         throw caught
@@ -187,7 +189,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   }, [isReady, open, onShown])
   return (
     <CardLevel.Provider value={2}>
-      <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-judges-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-judges-said="">{said}</p>}</SaidHere>
       <Refused error={error} />
       {library.error !== null && <Problem error={library.error} onRetry={library.again} />}
       {library.error === null && ofProject.error !== null && <Problem error={ofProject.error} onRetry={ofProject.again} />}
@@ -235,7 +237,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
               : <p>{t('studio.errors.notAllowed')}</p>)}
             {place.judge !== null && !isNew && (
               <JudgePanel
-                key={place.judge} client={client} params={params} orgSlug={slug} mayEdit={mayEdit} roles={roles} heading={heading} id={place.judge} has={has.filter(({ of }) => of?.id === place.judge)}
+                key={place.judge} client={client} params={params} version={version} orgSlug={slug} mayEdit={mayEdit} roles={roles} heading={heading} id={place.judge} has={has.filter(({ of }) => of?.id === place.judge)}
                 fits={ofProject.value!.proposal.find(({ ready }) => ready === place.judge)} mayRule={memberAllows(org, 'studio.runtime.manage')}
                 onSay={setSaid} onChanged={() => { library.again(); ofProject.again() }} isTaking={busy !== null} hrefOfProgram={(file) => hrefOfJudge({ file })}
                 onTake={(name, newest) => void use({ name, on: has.find((one) => one.name === name)?.isOn ?? true, version: newest })}

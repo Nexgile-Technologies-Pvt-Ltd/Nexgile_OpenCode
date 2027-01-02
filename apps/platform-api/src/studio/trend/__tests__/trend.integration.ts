@@ -294,6 +294,12 @@ describe('as a file', () => {
     expect(json.headers.get('content-disposition')).toEndWith('.json')
     expect(JSON.parse(json.text)).toEqual({ project: { id, title: expect.any(String) }, reports })
     expect((await audited('studio.test_reports.exported')).filter(({ target }) => target === id)).toEqual(['csv', 'json'].map((format) => ({ actor: `user:${A.viewer.userId}`, target: id, details: { reports: 2, format } })))
+    // somebody who saves it reads the times by their own clock, and the head says which
+    const here = lines((await file(id, 'csv&timeZone=Asia/Kolkata')).text)
+    for (const name of ['Tests ran', 'Added']) {
+      const at = here[0]!.indexOf(`${name} (Asia/Kolkata)`)
+      expect(here.slice(1).map((row) => row[at])).toEqual(rows.map((row) => new Date(Date.parse(cell(row, name)!) + 5.5 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ')))
+    }
     // for a spreadsheet where people write 1,5
     const german = await file(id, 'csv&separator=semicolon')
     expect(german.text).toContain(';"0,0125";')

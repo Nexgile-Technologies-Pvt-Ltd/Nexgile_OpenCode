@@ -5,6 +5,7 @@
  */
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -63,6 +64,7 @@ interface Systems {
   parts: { url: string; key: string; digest: string }
   web: { url: string; key: string }
   git: { url: string; key: string }
+  bank: { host: string; port: number; hostKey: string; user: string; password: string }
   signIn: { authorize_url: string; token_url: string }
 }
 
@@ -243,6 +245,30 @@ const KINDS: Record<string, Kind> = {
     secret: { part: 'Token', right: ({ git }) => git.key, hasTwo: true },
     refused: { state: 'Sign-in refused', hears: 'refused sign_in_needed' },
   },
+  'a server for files, where a second file says that a file is whole': {
+    name: 'bank',
+    press: [['link', 'Server for files (SFTP)']],
+    form: 'New connection: Server for files (SFTP)',
+    async fill(page, { bank }) {
+      await field(page, 'Address').fill(bank.host)
+      await field(page, 'Fingerprint of its key').fill(bank.hostKey)
+      await field(page, 'Folder').fill('from-bank')
+      await field(page, 'Name').fill(bank.user)
+      await secret(page, 'Password').fill(bank.password)
+      await main(page).getByText('More, which few need').click()
+      await field(page, 'Port').fill(String(bank.port))
+      await expect(field(page, 'Endings of files that are not whole yet')).toHaveAccessibleDescription(/When nothing stands here, these are \.filepart, \.part, \.partial and \.tmp\./)
+      await field(page, 'Second file that says that a file is whole').fill('{name}.ok')
+      await expect(field(page, 'Seconds without a change before a file is fetched')).toHaveValue('')
+    },
+    kind: 'Server for files (SFTP)',
+    state: 'Answers',
+    answers: ['yes', 'yes', 'yes', 'yes', 'not_tested'],
+    // what the bank still writes is not there yet, and the second file is in no list
+    read: { operation: { files_in: '/', limit: 5 }, found: [expect.objectContaining({ name: 'payments.csv', whole: true })] },
+    secret: { part: 'Password', right: ({ bank }) => bank.password, hasTwo: false },
+    refused: { state: 'Sign-in refused', hears: 'not_sent sign_in_needed' },
+  },
   'a program of the company': {
     name: 'functions',
     press: [['link', 'Action worker']],
@@ -316,7 +342,7 @@ for (const [title, kind] of Object.entries(KINDS)) {
       // the system does not know the new one yet, so agents go on with the one of before, until somebody ends it
       await agentGets(read?.found)
       if (refused) await expect(card(page, 'Test')).toContainText('The system refused the new secret. The one of before still works, until')
-      await button(page, 'End it now').click()
+      await confirm(page, 'End it now', null, 'End it now')
       await expect(main(page)).toContainText('The secret of before has ended.')
       await expect(main(page)).not.toContainText('The one of before still works, until')
       await expect(card(page, 'Who changed what')).toContainText('Adam Admin ended the secret of before.')
@@ -521,7 +547,7 @@ test('what a release needs is not removed, and the names of who works with it st
   await nothingIsCut(page)
   await settled(page)
   await button(page, 'Remove').click()
-  await expect(dialog(page)).toContainText(`This package needs it: ${title}. As long as its version is active, it cannot be removed.`)
+  await expect(dialog(page)).toContainText(`This package needs it: ${inItsPlace(title)}. As long as its version is active, it cannot be removed.`)
   await dialog(page).getByLabel(REASON).fill('Nobody needs it')
   await dialog(page).getByRole('button', { name: 'Remove it now' }).click()
   await expect(dialog(page).getByRole('alert')).toContainText(/./)
@@ -678,8 +704,12 @@ test('a test that takes long, one without an answer, and a secret of which nobod
   // the sign-in ends while somebody types
   await field(page, 'What a test reads').fill('/customers?limit=3')
   const cookies = await context.cookies()
+  await settled(page)
+  await button(page, 'Save').click()
+  await dialog(page).getByLabel(REASON).fill('After a break')
+  // at the last moment: the page asks for the stops now and then, and hears of it there too
   await context.clearCookies()
-  await confirmOnly(page, 'Save', 'After a break')
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
   await expect(page.getByRole('dialog').last()).toContainText(/[Ss]ign/)
   await context.addCookies(cookies)
   await dialog(page).getByRole('button', { name: 'Save now' }).click()
@@ -854,7 +884,8 @@ test('the secret of its events: given, replaced with some days for the one of be
   expect((await page.request.put(end, { headers: { origin: new URL(page.url()).origin }, data: { endsAt: theirs, part: 'events' } })).status()).toBe(204)
   await ofEvents.getByRole('button', { name: 'Keep this day' }).click()
   await expect(ofEvents).toContainText('Somebody else was faster')
-  await expect(ofEvents).toContainText(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Berlin' }).format(new Date(theirs)))
+  // the day in the time zone of the area, as `inDays`
+  await expect(ofEvents).toContainText(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Tokyo' }).format(new Date(theirs)))
   await ofEvents.getByRole('button', { name: 'Change the day' }).click()
   await ofEvents.getByLabel('Ends on').fill(inDays(20))
   await ofEvents.getByRole('button', { name: 'Keep this day' }).click()
@@ -870,6 +901,9 @@ test('the secret of its events: given, replaced with some days for the one of be
   await expect(ofEvents).toContainText('The one of before goes on until')
   await expect(ofEvents).toContainText('Nobody has said when it ends.')
   await ofEvents.getByRole('button', { name: 'End it now' }).click()
+  await expect(page.getByRole('dialog')).toContainText('what the system signs with the one of before is refused')
+  await expectAccessible(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'End it now' }).click()
   await expect(ofEvents).not.toContainText('The one of before goes on until')
   expect(JSON.stringify(await get('connections/told')) + (await page.content())).not.toMatch(/(first|second)-of-the-events/)
   await expectAccessible(page)
@@ -1366,7 +1400,7 @@ test('Microsoft 365 tells of a new mail by itself: the page makes the secret, th
   for (const text of [shown, await page.content(), await starts.content()]) expect(text).not.toContain(made)
 })
 
-test('a thousand connections of five kinds: there within a second, found by their kind and their state, and each one opens beside the list', async ({ context, bench }) => {
+test('a thousand connections of five kinds: there within a second, found by their kind and their state, and each one opens beside the list', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'mintage', 'overview')
   const took: number[] = []
   for (let time = 0; time < 20; time++) {

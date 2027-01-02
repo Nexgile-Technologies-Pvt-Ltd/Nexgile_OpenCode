@@ -2,7 +2,7 @@
  * The rules of the whole organisation in this Runtime (SAF-1, docs/agents/content-rules.md): which version holds in every area, what of it does not,
  * whether new ones come in from Studio, and a version from its signed file. Everybody with a role reads it. Whoever administers every area decides.
  */
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useId, useState } from 'react'
 import { type Answer, ApiError } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
 import { makersIn, placesIn } from '../models/goes-to.ts'
@@ -32,7 +32,8 @@ const isProblem = (problem: string): problem is Problem => PROBLEMS.includes(pro
 /** Of a newer Runtime there can be one that has no words here yet. */
 const problemText = ({ t }: Texts, problem: string): string => (isProblem(problem) ? t(`rules.problem.${problem}`) : t('rules.problem.other', { code: visible(problem) }))
 
-export function OrganizationRules({ area, refresh }: { area: string; /** Asks what holds in the area now. */ refresh(): void }) {
+/** `timeZone`: of the area, which the page above it names. */
+export function OrganizationRules({ area, timeZone, refresh }: { area: string; timeZone: string; /** Asks what holds in the area now. */ refresh(): void }) {
   const { t } = useTexts()
   const known = useAnswer('organization_rules.get', { params: { area } }, { every: EVERY_MS })
   const { data: rules, error } = known
@@ -44,9 +45,9 @@ export function OrganizationRules({ area, refresh }: { area: string; /** Asks wh
       {!rules && <Failed error={error} />}
       {rules && (
         <div className="space-y-4 rounded-lg border bg-paper px-4 py-4">
-          <Version rules={rules} />
+          <Version rules={rules} timeZone={timeZone} />
           <NotHeld rules={rules} />
-          <FromStudio area={area} rules={rules} known={known} />
+          <FromStudio area={area} rules={rules} known={known} timeZone={timeZone} />
           {rules.mayDecide ? <FromFile area={area} known={known} refresh={refresh} /> : <p className="text-label text-secondary">{t('rules.whoDecides')}</p>}
         </div>
       )}
@@ -54,7 +55,7 @@ export function OrganizationRules({ area, refresh }: { area: string; /** Asks wh
   )
 }
 
-function Version({ rules: { version } }: { rules: Rules }) {
+function Version({ rules: { version }, timeZone }: { rules: Rules; timeZone: string }) {
   const texts = useTexts()
   const { t, language } = texts
   if (version === null) return <p>{t('rules.none')}</p>
@@ -66,10 +67,10 @@ function Version({ rules: { version } }: { rules: Rules }) {
         <span className="min-w-0 break-words">{t('rules.holds', { number, name: visible(organization) })}</span>
       </p>
       <p className="text-label break-words text-secondary">
-        {t('rules.approved', { who: personOf(approvedBy), at: momentIn(language, Date.parse(approvedAt)), writers: listOf(texts, writtenBy.map(personOf)) })} {t('rules.why', { reason: visible(reason) })}
+        {t('rules.approved', { who: personOf(approvedBy), at: momentIn(language, Date.parse(approvedAt), timeZone), writers: listOf(texts, writtenBy.map(personOf)) })} {t('rules.why', { reason: visible(reason) })}
       </p>
       <p className="text-label break-words text-secondary">
-        {t('rules.taken', { at: momentIn(language, Date.parse(takenAt)) })} {throughText(texts, through)}
+        {t('rules.taken', { at: momentIn(language, Date.parse(takenAt), timeZone) })} {throughText(texts, through)}
       </p>
       {models && (
         <p className="text-label break-words">
@@ -100,7 +101,7 @@ function NotHeld({ rules: { notHeld } }: { rules: Rules }) {
   )
 }
 
-function FromStudio({ area, rules, known }: { area: string; rules: Rules; known: Shown<Rules> }) {
+function FromStudio({ area, rules, known, timeZone }: { area: string; rules: Rules; known: Shown<Rules>; timeZone: string }) {
   const texts = useTexts()
   const { t, language } = texts
   const { studio, offered, takes, isLocked, choice, mayDecide } = rules
@@ -122,7 +123,7 @@ function FromStudio({ area, rules, known }: { area: string; rules: Rules; known:
       ) : (
         choice && (
           <p className="text-label break-words text-secondary">
-            {t('rules.studio.decided', { at: momentIn(language, Date.parse(choice.at)) })} {throughText(texts, choice.by)} {t('rules.why', { reason: visible(choice.reason) })}
+            {t('rules.studio.decided', { at: momentIn(language, Date.parse(choice.at), timeZone) })} {throughText(texts, choice.by)} {t('rules.why', { reason: visible(choice.reason) })}
           </p>
         )
       )}
@@ -163,12 +164,13 @@ function Decide({ takes, area, known }: { takes: boolean; area: string; known: S
 }
 
 /** `before`: the version that held when the file was sent. */
-type Sent = 'idle' | 'missing' | 'sends' | { taken: number } | ApiError | { lost: Lost; before: number | null }
+type Sent = 'idle' | 'missing' | 'empty' | 'sends' | { taken: number } | ApiError | { lost: Lost; before: number | null }
 
 function FromFile({ area, known, refresh }: { area: string; known: Shown<Rules>; refresh(): void }) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
+  const id = useId()
   const [state, setState] = useState<Sent>('idle')
   const now = known.data?.version?.number ?? null
   const lost = typeof state === 'object' && 'lost' in state ? state : null
@@ -179,7 +181,8 @@ function FromFile({ area, known, refresh }: { area: string; known: Shown<Rules>;
     event.preventDefault()
     const form = event.currentTarget
     const file = new FormData(form).get('file')
-    if (!(file instanceof File) || file.size === 0) return setState('missing')
+    // no file chosen is one without a name
+    if (!(file instanceof File) || file.size === 0) return setState(file instanceof File && file.name !== '' ? 'empty' : 'missing')
     setState('sends')
     try {
       const { version } = await client('organization_rules.take', { params: { area }, body: new Blob([file], { type: 'application/json' }) })
@@ -198,7 +201,7 @@ function FromFile({ area, known, refresh }: { area: string; known: Shown<Rules>;
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-0 text-label">
           <span className="mb-1 block text-secondary">{t('rules.file.choose')}</span>
-          <input name="file" type="file" accept=".json,application/json" aria-invalid={state === 'missing'} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1 pointer-coarse:min-h-11" />
+          <input name="file" type="file" accept=".json,application/json" aria-invalid={state === 'missing' || state === 'empty'} aria-describedby={`${id}-problem`} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1 pointer-coarse:min-h-11" />
         </label>
         <Button type="submit" disabled={state === 'sends'}>
           {t('rules.file.take')}
@@ -208,7 +211,7 @@ function FromFile({ area, known, refresh }: { area: string; known: Shown<Rules>;
         {taken !== null && <Notice kind="good">{t('rules.file.taken', { number: taken })}</Notice>}
       </Said>
       <div role="alert" className="empty:hidden">
-        {state === 'missing' && <p className="text-label font-medium text-destructive">{t('rules.file.missing')}</p>}
+        {(state === 'missing' || state === 'empty') && <p id={`${id}-problem`} className="text-label font-medium text-destructive">{t(state === 'empty' ? 'rules.file.empty' : 'rules.file.missing')}</p>}
         {state instanceof ApiError &&
           (state.reason !== null && isProblem(state.reason) ? (
             <Notice kind="bad" title={t('rules.file.refused')}>

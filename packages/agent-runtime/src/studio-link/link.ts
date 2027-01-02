@@ -4,6 +4,7 @@
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
 import { TOLD_REQUESTS_OF_A_DAY } from '@nexgile/agent-spec/content-rules'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkJudge, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress, type StudioLinkPrograms } from '@nexgile/agent-spec/studio-link'
 import { AtOnce, pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
@@ -12,7 +13,7 @@ import type { MailDesigns, NotUsed } from '../mail-designs/index.ts'
 import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
-import { addTrouble, countNewLowScores, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, type ProofDay, putStudioContentRules, putStudioMailDesigns, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioAgentDay, type StudioDay, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, countNewLowScores, endTroubleEverywhere, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, type ProofDay, putStudioContentRules, putStudioMailDesigns, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioAgentDay, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -23,9 +24,9 @@ import { type UseOfArea, UseTeller } from './use.ts'
 /** What the log says. No field has a text of Studio or of a run in it. */
 export type StudioSaying =
   | { event: 'studio_connected'; runtime: string }
-  | { event: 'studio_away'; code: string; awaySeconds: number }
+  | { event: 'studio_away'; code: string; awaySeconds: number; request?: string }
   | { event: 'studio_back'; awaySeconds: number }
-  | { event: 'studio_refused'; code: string }
+  | { event: 'studio_refused'; code: string; request?: string }
   | { event: 'studio_clock_wrong'; behindSeconds: number }
   | { event: 'studio_releases'; releases: number }
   | { event: 'studio_rules'; sets: number; budgets: number; limits: number }
@@ -255,7 +256,7 @@ export class StudioLink {
         if (err instanceof StudioRefused) {
           isThere = false
           restMs = REFUSED_WAIT_MS
-          await this.isRefused(err.code)
+          await this.isRefused(err)
         } else if (err instanceof StudioAway && isLong && ++cuts >= CUTS) {
           cuts = 0
           shortSince = now()
@@ -265,7 +266,7 @@ export class StudioLink {
           restMs = wait
           wait = Math.min(wait * 2, LONGEST_WAIT_MS)
           // the first time a long question can have been cut, and the short one after it says more
-          if (err instanceof StudioAway) isLong || this.isAway(err.code)
+          if (err instanceof StudioAway) isLong || this.isAway(err)
           else this.options.onError(err)
         }
       }
@@ -415,7 +416,7 @@ export class StudioLink {
     return {
       holds: held && { number: held.version.number, digest: held.version.digest },
       heard: row.contentRules?.digest ?? null, takes, problem: offered?.problem ?? null,
-      notHeld: [...everywhere, ...here].slice(0, 100).map(({ what, why, area }) => ({ what: what.slice(0, 300), why, ...(area !== undefined && { area }) })),
+      notHeld: [...everywhere, ...here].slice(0, 100).map(({ what, why, area }) => ({ what: startOf(what, 300), why, ...(area !== undefined && { area }) })),
     }
   }
 
@@ -972,12 +973,12 @@ export class StudioLink {
   }
   private leftOutAt = Number.NEGATIVE_INFINITY
 
-  private isAway(code: string): void {
+  private isAway({ code, request }: StudioAway): void {
     const now = this.options.clock.now()
     const away = (this.said.away ??= { since: now, at: Number.NEGATIVE_INFINITY })
     if (Math.abs(now.getTime() - away.at) < SAY_AGAIN_MS) return
     away.at = now.getTime()
-    this.options.say({ event: 'studio_away', code, awaySeconds: secondsFrom(away.since, now) })
+    this.options.say({ event: 'studio_away', code, awaySeconds: secondsFrom(away.since, now), ...(request !== null && { request }) })
   }
 
   private async isBack({ row, client }: { row: StudioLinkRow; client: StudioClient }): Promise<void> {
@@ -985,6 +986,8 @@ export class StudioLink {
     const now = clock.now()
     if (this.said.away) say({ event: 'studio_back', awaySeconds: secondsFrom(this.said.away.since, now) })
     if (this.said.connected !== row.publicKey) say({ event: 'studio_connected', runtime: row.runtimeId })
+    const isFirst = this.said.connected !== row.publicKey
+    if (isFirst || this.said.refused !== null) await this.isOver('studio.refused')
     Object.assign(this.said, { away: null, refused: null, connected: row.publicKey })
     await store.asAdministrator((tx) => noteStudioAnswer(tx, row.publicKey, { refused: null, clockBehindMs: client.clockBehindMs }), 'studio.heard')
     const isClockWrong = client.clockBehindMs !== 0
@@ -992,19 +995,24 @@ export class StudioLink {
       say({ event: 'studio_clock_wrong', behindSeconds: Math.round(client.clockBehindMs / SECOND) })
       await this.trouble('studio.clock', `${clockWords(client.clockBehindMs)} Times in the record, deadlines and schedules follow the clock of the database, which says about the same. Put both right, for example with NTP. The connection with Studio works all the same.`)
     }
+    if (!isClockWrong && (isFirst || this.said.isClockWrong)) await this.isOver('studio.clock')
     this.said.isClockWrong = isClockWrong
   }
 
-  private async isRefused(code: string): Promise<void> {
+  private async isRefused({ code, request }: StudioRefused): Promise<void> {
     const { say, store } = this.options
     const link = this.known
     if (link) await store.asAdministrator((tx) => noteStudioAnswer(tx, link.row.publicKey, { refused: code, clockBehindMs: link.client.clockBehindMs }), 'studio.refused').catch(this.options.onError)
     this.said.away = null
     if (this.said.refused === code) return
     this.said.refused = code
-    say({ event: 'studio_refused', code })
+    say({ event: 'studio_refused', code, ...(request !== null && { request }) })
     // Studio is turned off there: nobody here can do anything about it
     if (code !== 'studio_off') await this.trouble('studio.refused', `Studio does not hear this Runtime any more (${code}). ${code === 'runtime_unknown' ? 'Its key was taken back there, or it was removed. Agents work on. To connect it again, make a new code in Studio and run "studio pair".' : 'Agents work on. Run "studio status" on the server.'}`)
+  }
+
+  private async isOver(code: string): Promise<void> {
+    await this.options.store.asAdministrator((tx) => endTroubleEverywhere(tx, { code, about: {} }), 'studio.over').catch(this.options.onError)
   }
 
   private async trouble(code: string, message: string): Promise<void> {

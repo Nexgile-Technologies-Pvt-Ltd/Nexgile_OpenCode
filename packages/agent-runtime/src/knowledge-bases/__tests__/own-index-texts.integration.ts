@@ -45,7 +45,7 @@ beforeEach(async () => {
   made = new MadeUpOwn()
   mayLeave = RULE
   put({ texts: true })
-  const parts = { store: w.t.store, clock: w.clock, places: { of: (_: string, its: string) => places.get(its) ?? null, all: () => places }, isHeld: async () => false, mayLeave: (area: string, value: Json) => mayLeave(area, value), log: { info: () => {}, warn: () => {} } }
+  const parts = { store: w.t.store, clock: w.clock, places: { of: (_: string, its: string) => places.get(its) ?? null, all: () => places, isIn: () => places.size > 0 }, isHeld: async () => false, mayLeave: (area: string, value: Json) => mayLeave(area, value), log: { info: () => {}, warn: () => {} } }
   writer = new OwnIndexWriter({ ...parts, areas: () => [AREA], isStopped: async () => false })
   search = new DocumentSearch({ store: w.t.store, clock: w.clock, models, forVendor: async (_, text) => text, ownIndexes: new OwnIndexSearch({ ...parts, withinMs: 1_000 }) })
   await w.bases.make(AREA, ADA, { id: base, ...RULES })

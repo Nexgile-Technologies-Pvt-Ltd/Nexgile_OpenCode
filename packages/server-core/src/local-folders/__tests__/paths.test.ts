@@ -1,7 +1,7 @@
 /** Which paths of the cloud are refused by their letters (CLI-7): the same list for Windows, macOS and Linux, on every machine. The disk itself: `files.test.ts`. */
 import { describe, expect, test } from 'bun:test'
 import { sensitivePaths } from '@nexgile/shared/sandbox/session-sandbox'
-import { isIn, mayPick, plainly, readAsked, touches } from '../paths'
+import { isIn, mayPick, plainly, programPlaces, readAsked, touches } from '../paths'
 
 const WIN = { platform: 'win32', home: 'C:\\Users\\Olivia', folder: 'C:\\Users\\Olivia\\Documents\\Mybukir' } as const
 const MAC = { platform: 'darwin', home: '/Users/olivia', folder: '/Users/olivia/Documents/Mybukir' } as const
@@ -88,6 +88,19 @@ describe('which folders can be picked', () => {
     [MAC, MAC.folder, null], [MAC, '/Volumes/Team/Mybukir', null], [MAC, '/', 'whole_disk'], [MAC, '/Users', 'whole_disk'], [MAC, '/Users/olivia', 'home'], [MAC, '/Users/olivia/Library', 'private'], [MAC, '/Users/olivia/.nexgile/sessions', 'private'],
     [LINUX, LINUX.folder, null], [LINUX, '/mnt/team', null], [LINUX, '/home/olivia/', 'home'], [LINUX, '/home/olivia/.config', 'private'], [LINUX, '/home/olivia/.config/gh/x', 'private'], [LINUX, '/home/olivia/a\u202eb', 'control'],
   ] as const)('%o %s: %s', (on, folder, no) => expect(mayPick(folder, at(on))).toBe(no))
+})
+
+test('the folders of browsers and mail programs are not picked, nor what is around them; folders of clouds beside them are', () => {
+  for (const [{ platform, home }, no, yes] of [
+    [WIN, ['AppData\\Local', 'appdata\\local\\google\\chrome\\User Data\\Default', 'AppData\\Roaming\\Mozilla\\Firefox'], ['OneDrive\\Shop', 'AppData\\Local\\Programs\\Shop']],
+    [MAC, ['Library', 'Library/Application Support', 'Library/Application Support/Firefox/Profiles', 'Library/Containers/com.apple.Safari'], ['Library/Mobile Documents/com~apple~CloudDocs/Shop', 'Library/CloudStorage/Drive/Shop']],
+    [LINUX, ['.mozilla', '.config', '.config/google-chrome/Default', 'snap'], ['Documents', '.config/shop']],
+  ] as const) {
+    const looks = { platform, home, places: programPlaces(home, platform) }
+    const at = (one: string) => `${home}${platform === 'win32' ? '\\' : '/'}${one}`
+    expect(no.map((one) => [one, mayPick(at(one), looks)])).toEqual(no.map((one) => [one, 'private']))
+    expect(yes.map((one) => [one, mayPick(at(one), looks)])).toEqual(yes.map((one) => [one, null]))
+  }
 })
 
 test('isIn and touches keep to whole names', () => {

@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AttackTestStatus } from '@nexgile/platform-client'
-import { codeOf, detailString, invalidPaths, isHandledBySession, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailString, invalidPaths, isHandledBySession, lastWords, retryAfterOf, statusOf } from '../../shell/errors'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 
@@ -24,6 +24,7 @@ export function attackRefusal(error: unknown): AttackRefusal {
   const [code, status] = [codeOf(error), statusOf(error)]
   if (code === 'feature_disabled') return { key: 'web.flags.disabled', off: detailString(error, 'flag') === 'cloud.findings' ? 'cloud.findings' : 'cloud.attack_tests' }
   if (code === 'validation_failed') {
+    if (detailString(error, 'reason') === 'ending') return { key: detailString(error, 'field') === 'accounts' ? 'web.attackTests.agreement.accountWrong' : 'web.attackTests.addr.wrong' }
     const field = invalidPaths(error).map((path) => path.replace(/^body\./, ''))[0] ?? ''
     if (field === 'limitUsd') return { key: 'web.attackTests.limit.wrong', isMoney: true }
     if (field === 'checks') return { key: 'web.attackTests.start.pickOne' }
@@ -37,9 +38,10 @@ export function attackRefusal(error: unknown): AttackRefusal {
   if (code === 'forbidden' || status === 403) return { key: 'web.attackTests.refused.notAllowed' }
   if (code === 'not_found' || status === 404) return { key: 'web.attackTests.refused.gone', isOld: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
+  return lastWords(error)
 }
 
 const LOOK: Readonly<Record<AttackTestStatus, string>> = {

@@ -45,7 +45,7 @@ function screen(item: WorkItemDetail, more: Partial<ItemScreenProps> = {}): stri
       run={null}
       toStart={null}
       onPropose={noop}
-      lineTests={{ state: null, onDraft: null, find: async () => [] }}
+      lineTests={{ state: null, onDraft: null, find: async () => ({ items: [], isMore: false }) }}
       onTick={async () => {}}
       onFits={async () => {}}
       onAttach={noop}
@@ -168,6 +168,9 @@ describe('the fields of an item', () => {
     expect(attributes(html, 'data-item-field-open')).toEqual([])
     expect(textOf(html)).toContain(en('specs.workItems.page.setByTask', { task: '2.1' }))
     expect(html).toMatch(/<a [^>]*href="\/spec"[^>]*>Saved basket 1\.2<\/a>/)
+    // The address of the task list comes later: the words have their line from the start, and push nothing down then
+    expect(textOf(screen(owned))).toContain(en('specs.workItems.page.setByTask', { task: '2.1' }))
+    expect(screen(owned)).not.toContain('data-item-task-link')
   })
 
   test('what the ticket sets is text, with the way to the ticket', () => {
@@ -315,7 +318,7 @@ describe('tests for the lines', () => {
   const state = { status: 'ready', of: (line: { text: string }) => lines.find((l) => l.text === line.text) ?? null, all: lines, runs: true, mayWrite: true } as unknown as LineTestsState
 
   test('the one button for all that have none stands under the lines, so nothing more is between the title and the first line', () => {
-    const html = screen(item, { lineTests: { state, onDraft: noop, find: async () => [] } })
+    const html = screen(item, { lineTests: { state, onDraft: noop, find: async () => ({ items: [], isMore: false }) } })
     const button = html.indexOf('data-item-draft-tests="2"')
     expect(button).toBeGreaterThan(html.indexOf('The higher number wins'))
     expect(button).toBeLessThan(html.indexOf('Wish lists'))
@@ -323,19 +326,19 @@ describe('tests for the lines', () => {
 
   test('while the tests are read its place is kept, so what stands below does not move away from under a press; without an agent there is none', () => {
     const reading = { ...state, status: 'loading', of: () => null, all: [], mayWrite: false } as LineTestsState
-    const html = screen(item, { lineTests: { state: reading, onDraft: noop, find: async () => [] } })
+    const html = screen(item, { lineTests: { state: reading, onDraft: noop, find: async () => ({ items: [], isMore: false }) } })
     expect(html).toMatch(/<span aria-hidden="true" class="[^"]*invisible"[^>]* data-item-draft-place="">/)
     expect(html).not.toContain('data-item-draft-tests')
-    expect(screen(item, { lineTests: { state: reading, onDraft: null, find: async () => [] } })).not.toContain('data-item-draft-place')
-    expect(screen(item, { lineTests: { state: null, onDraft: noop, find: async () => [] } })).not.toContain('data-item-draft-place')
+    expect(screen(item, { lineTests: { state: reading, onDraft: null, find: async () => ({ items: [], isMore: false }) } })).not.toContain('data-item-draft-place')
+    expect(screen(item, { lineTests: { state: null, onDraft: noop, find: async () => ({ items: [], isMore: false }) } })).not.toContain('data-item-draft-place')
   })
 
   test('nobody is offered it who may not write tests, or has no agent', () => {
-    expect(screen(item, { lineTests: { state: { ...state, mayWrite: false }, onDraft: noop, find: async () => [] } })).not.toContain('data-item-draft-tests')
-    expect(screen(item, { lineTests: { state, onDraft: null, find: async () => [] } })).not.toContain('data-item-draft-tests')
-    expect(screen(item, { project: VIEWER, lineTests: { state, onDraft: noop, find: async () => [] } })).not.toContain('data-item-draft-tests')
+    expect(screen(item, { lineTests: { state: { ...state, mayWrite: false }, onDraft: noop, find: async () => ({ items: [], isMore: false }) } })).not.toContain('data-item-draft-tests')
+    expect(screen(item, { lineTests: { state, onDraft: null, find: async () => ({ items: [], isMore: false }) } })).not.toContain('data-item-draft-tests')
+    expect(screen(item, { project: VIEWER, lineTests: { state, onDraft: noop, find: async () => ({ items: [], isMore: false }) } })).not.toContain('data-item-draft-tests')
     // its own work is to write tests: a test that there is a test helps nobody
-    expect(screen({ ...item, type: 'test' }, { lineTests: { state, onDraft: noop, find: async () => [] } })).not.toContain('data-item-draft-tests')
+    expect(screen({ ...item, type: 'test' }, { lineTests: { state, onDraft: noop, find: async () => ({ items: [], isMore: false }) } })).not.toContain('data-item-draft-tests')
   })
 })
 

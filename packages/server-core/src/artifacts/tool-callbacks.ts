@@ -10,9 +10,10 @@
  */
 
 import { checkDashboard, compileDataArtifact, dashboardCheckText } from '@nexgile/shared/artifacts/data'
-import { existsSync } from 'node:fs'
-import { readFile, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { existsSync } from '@nexgile/shared/utils/guarded-fs'
+import { realpath, stat } from '@nexgile/shared/utils/guarded-fs-promises'
+import { isFileClosedToTools, readProjectFile } from '@nexgile/shared/agent/project-files'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import {
   ARTIFACT_LIMITS,
   type ArtifactConfig,
@@ -210,9 +211,14 @@ export function checkSlidesContent(content: string): { ok: true } | { ok: false;
   return { ok: true }
 }
 
-/** `path` with its links followed, or as it is when it cannot be resolved. */
+/** `path` with its links followed. Of a file that is not there, those of the folders above it: it is still inside them when they are reached by a link. */
 async function realPathOf(path: string): Promise<string> {
-  return realpath(path).catch(() => resolve(path))
+  const whole = resolve(path)
+  for (let there = whole; ; there = dirname(there)) {
+    const real = await realpath(there).catch(() => null)
+    if (real !== null) return join(real, relative(there, whole))
+    if (dirname(there) === there) return whole
+  }
 }
 
 function isInside(path: string, folder: string): boolean {
@@ -226,7 +232,7 @@ function isInside(path: string, folder: string): boolean {
  * folder is) is read, its links followed first, so `src` never copies a file from elsewhere on
  * the computer (~/.ssh, another project) into an artifact that a write tool can then share.
  */
-async function readSource(src: string, workingDirectory: string | undefined, workspaceRoot: string): Promise<string> {
+export async function readSource(src: string, workingDirectory: string | undefined, workspaceRoot: string): Promise<string> {
   const start = workingDirectory ?? workspaceRoot
   const path = isAbsolute(src) ? src : resolve(start, src)
   const real = await realPathOf(path)
@@ -240,7 +246,8 @@ async function readSource(src: string, workingDirectory: string | undefined, wor
   if (info.size > ARTIFACT_LIMITS.maxVersionBytes) {
     throw new Error(`src "${src}" is ${info.size} bytes; the limit is 5 MB (${ARTIFACT_LIMITS.maxVersionBytes} bytes) per version.`)
   }
-  const bytes = await readFile(real)
+  // Where the open file is, and not what the name leads to by now: a command of the chat can put a link there in between
+  const bytes = await readProjectFile(real, place => isFileClosedToTools(place) || !realRoots.some(folder => isInside(place, folder)))
   let text: string
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
@@ -906,7 +913,7 @@ export function buildArtifactToolCallbacks(deps: ArtifactToolDeps): ArtifactsToo
       const applied = loadPageConfig(deps.workspace.rootPath, id)
         ? (await writePageData(deps.workspace.rootPath, id, patch)).result
         : await applyDataPatchAt(
-          { cwd: deps.workspace.rootPath, dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
+          { dbPath: join(paths.data, 'store.sqlite'), snapshotPath: join(paths.data, 'snapshot.json') },
           patch,
         )
       service.notifyData(deps.workspace, config)

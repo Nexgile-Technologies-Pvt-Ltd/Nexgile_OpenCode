@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { Boxes, Plus, X } from 'lucide-react'
 import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
 import { lookAt } from '@nexgile/agent-spec/files'
+import { formAt } from '@nexgile/agent-spec/forms'
 import { groupsOfStep, isOn } from '@nexgile/agent-spec/new-parts'
 import { filePath, STEP_KINDS, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAP_FILE_KINDS } from '@nexgile/platform-client'
@@ -24,6 +25,7 @@ import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { focusFirst } from '../../settings/components/show-dialog'
+import { whenIdle } from '../../specs/editor/when-idle'
 import { contextOf } from '../canvas/facts'
 import { Findings } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
@@ -59,7 +61,7 @@ import { useIsApart } from '../units/Belongs'
 import { NEW_CHAT, queryOf } from '../try/place'
 import { EditNotes, EditTools } from './EditNotes'
 import { MoveToDialog } from './MoveToDialog'
-import { newScript, newStep, newThing, today } from './new-things'
+import { newScript, newStep, newThing, startsOn } from './new-things'
 import { NewStepPanel } from './NewStepPanel'
 import type { TemplateFor } from './NewTemplateDialog'
 import { NewThingDialog } from './NewThingDialog'
@@ -146,6 +148,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const closeNotes = notesOf?.closePage
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const marks = useJoinedMarks(useJoinedMarks(usePinMarks(usePins(client, params, true), model, shownId), useScoreMarks({ client, projectId: project.id, model, workflow: shownId, picture })), useComputerMarks({ client, projectId: project.id, workflow: shownId, picture, mayStop: true }))
+  // The format of a workflow is made ready in a quiet moment. Made when the first step is opened, it keeps a slow computer from answering that press
+  useEffect(() => whenIdle([() => void formAt(saved, path, ['title'])]), [saved, path])
   const thing = thingOfName(wantedThing)
   const [panel, setPanel] = useState<Panel | null>(null)
   /** Where the person came from, the last one at the end. */
@@ -230,7 +234,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     return found ? nameOfStep(after, found) : null
   }
   const addStep = (kind: StepKind, title: string, place: StepPlace, language?: ScriptLanguage) => {
-    const script = language && newScript(language, title, files, today())
+    const script = language && newScript(language, title, files, startsOn(files))
     const done = run([...(script ? [script.file] : []), { do: 'addStep', workflow, where: place.where, step: script?.step ?? newStep(kind, title) }], t('studio.edit.did.added', { title }))
     if (!done) return
     wanted.current = { heading: true }
@@ -294,9 +298,9 @@ export default function EditWorkflows({ project, version, files: saved, findings
     go({ workflow: shownId, step: wantedStep })
   }, [wantedReady, shownId, wantedStep, go])
   const make = (part: PartName, id: string, title: string, value?: Json) => {
-    const own = value ?? newThing(part, id, { title, files, day: today(), workflow: shownId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+    const own = value ?? newThing(part, id, { title, files, day: startsOn(files), workflow: shownId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
     const added: Command = part === 'manifest' ? { do: 'setField', file: filePath('manifest'), path: [], value: own } : { do: 'addThing', part, id, value: own }
-    const done = attempt([...(part === 'manifest' ? [] : headFor(files, project.title, today())), added], t('studio.edit.did.added', { title }))
+    const done = attempt([...(part === 'manifest' ? [] : headFor(files, project.title, startsOn(files))), added], t('studio.edit.did.added', { title }))
     if (!done.ok) return setMaking((last) => last && { ...last, problem: done.problem.message })
     making?.use?.(id)
     setMaking(null)
@@ -311,7 +315,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const makeTemplate = (name: string, words: string, given: Record<string, Json> | null) => {
     const forWhat = making?.forWhat
     const done = attempt([
-      ...headFor(files, project.title, today()), { do: 'addThing', part: 'templates', id: name, value: words },
+      ...headFor(files, project.title, startsOn(files)), { do: 'addThing', part: 'templates', id: name, value: words },
       ...(forWhat ? [forWhat.set('template', name), ...(given ? [forWhat.set('with', given)] : [])] : []),
     ], t('studio.edit.did.added', { title: name }))
     if (!done.ok) return setMaking((last) => last && { ...last, problem: done.problem.message })
@@ -324,10 +328,10 @@ export default function EditWorkflows({ project, version, files: saved, findings
     else openThing(made, thing && !sameThing(thing, made) ? thing : null)
   }
   const take = (adding: Adding) => {
-    const done = adding.kind === 'start' ? takeStart(files, adding.facts, adding.taken, workflow) : takeAction(files, adding.facts, adding.taken, today())
+    const done = adding.kind === 'start' ? takeStart(files, adding.facts, adding.taken, workflow) : takeAction(files, adding.facts, adding.taken, startsOn(files))
     if (!done) return
     const title = adding.kind === 'start' ? (adding.facts.starts[adding.taken.id]?.[0]?.title ?? adding.taken.id) : adding.taken.title
-    const edited = attempt([...headFor(files, project.title, today()), ...done.commands], t('studio.edit.did.added', { title }))
+    const edited = attempt([...headFor(files, project.title, startsOn(files)), ...done.commands], t('studio.edit.did.added', { title }))
     if (!edited.ok) return setTaking((last) => last && { ...last, problem: edited.problem.message })
     taking?.use?.(done.made.id)
     setTaking(null)
@@ -490,11 +494,11 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const movingStep = moving && picture.steps.find((one) => nameOfStep(picture, one) === moving.step)
   return (
     <InCode hrefOf={hrefOfLine} rules={studioProjectPath(org.slug, project.id, 'map')}>
-      {/* Between the title of the project and the one of a step at the side */}
-      {shown && <h2 className="sr-only">{t('studio.canvas.workflow')}</h2>}
       {shown
         ? (
             <WorkflowCanvas links={<UseItLink projectId={project.id} kind="workflow" id={shown.id} className={BAR_LINK} />} ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} others={otherTitles} editing={canvasEditing} notes={notesOf?.canvas} {...(marks && { marks })}>
+              {/* Between the title of the project and the one of a step at the side. In the picture, so that the focus finds the step behind it when somebody comes from its line */}
+              <h2 className="sr-only">{t('studio.canvas.workflow')}</h2>
               {workflows.length > 1 && (
                 <div className="flex min-w-0 items-center gap-2">
                   <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>

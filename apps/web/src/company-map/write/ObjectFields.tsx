@@ -12,7 +12,8 @@ import { LABEL } from '../../studio/ontology/parts'
 import { fieldsOf, INPUT, itemsOf, Labelled, TEXT_BUTTON, textOf, withField, WordsField, type Fields } from '../../studio/ontology/questions/form-parts'
 import { ColumnsForm, TableFields } from '../../studio/ontology/questions/TableFields'
 import { sourceOf, useSources, type SourceCalls, type TableName } from '../sources'
-import { Combo } from './Combo'
+import { Combo } from '../../shell/Combo'
+import { ToDatabase } from '../ToDatabase'
 import { KeyFields } from './KeyFields'
 import { SourceField } from './SourceField'
 
@@ -64,10 +65,15 @@ function tableIn(place: string): TableName | null {
   return at <= 0 || at === place.length - 1 ? null : { schema: place.slice(0, at), name: place.slice(at + 1) }
 }
 
+interface TableRead extends ObjectOfTable {
+  /** Its columns with times of which nobody has said the clock (PRV-8). */
+  unsaidClock: readonly string[]
+}
 /** What the source says about this table. The part that makes an entry of it is loaded when somebody chooses one. */
-async function readTable(calls: SourceCalls, source: { key: string; system: string }, name: TableName, signal: AbortSignal): Promise<ObjectOfTable> {
+async function readTable(calls: SourceCalls, source: { key: string; system: string }, name: TableName, signal: AbortSignal): Promise<TableRead> {
   const [{ objectOfTable }, table] = await Promise.all([import('@nexgile/agent-ontology/from-table'), calls.table(source.key, name, signal)])
-  return objectOfTable({ ...table, columns: table.columns.map((one) => ({ ...one, isClosed: one.shown === 'nothing' })) }, source)
+  const { unsaidClock = [], ...listed } = table
+  return { ...objectOfTable({ ...listed, columns: table.columns.map((one) => ({ ...one, isClosed: one.shown === 'nothing' })) }, source), unsaidClock }
 }
 
 export interface ObjectFieldsProps {
@@ -90,7 +96,7 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
   const { all, calls } = useSources()
   const known = sourceOf(all, source)
   const fields = fieldsOf(content.fields)
-  const [look, setLook] = useState<'reading' | 'failed' | ObjectOfTable | null>(null)
+  const [look, setLook] = useState<'reading' | 'failed' | TableRead | null>(null)
   const stop = useRef<AbortController | null>(null)
   /** What somebody types while a table is read is in it. */
   const now = useRef(content)
@@ -146,6 +152,7 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
   // an entry that says which rows a role sees keeps that, and it can be changed here
   const saysRoles = itemsOf(questions.rows).length > 0
   const Columns = saysRoles ? TableFields : ColumnsForm
+  const unsaid = table === null || content.questions === undefined ? [] : Object.entries(fields).flatMap(([name, field]) => (table.unsaidClock.includes(columnOf(name, field)) ? [textOf(fieldsOf(field).title) || columnOf(name, field)] : []))
   return (
     <div className="flex min-w-0 flex-col gap-4" data-object-fields={Object.keys(fields).length}>
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
@@ -160,7 +167,7 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
             ? <input id={`${id}-table`} type="text" dir="ltr" autoComplete="off" spellCheck={false} value={place} disabled={disabled} aria-describedby={`${id}-hint`} onChange={({ target }) => onChange(withField(source === '' ? content : asked(content, source), 'table', target.value || undefined))} className={`${INPUT} font-mono text-label-sm`} data-write="table" />
             : (
               <Combo
-                id={`${id}-table`} label={t('studio.form.label.table')} describedBy={`${id}-hint`} placeholder={t('companyMap.write.object.find', { source: known.name })} none={t('companyMap.write.object.none', { source: known.name })} value={written(place)} picked={place} disabled={disabled} find={find} keyOf={({ schema, name }) => `${schema}.${name}`}
+                id={`${id}-table`} label={t('studio.form.label.table')} describedBy={`${id}-hint`} placeholder={t('companyMap.write.object.find', { source: known.name })} failed={t('companyMap.write.pickFailed')} none={t('companyMap.write.object.none', { source: known.name })} value={written(place)} picked={place} disabled={disabled} find={find} keyOf={({ schema, name }) => `${schema}.${name}`}
                 optionOf={({ schema, name, about }) => <><span className="font-medium">{written(name)}</span> <span className="text-secondary">{[written(schema), about && written(about)].filter(Boolean).join(' · ')}</span></>}
                 onChoose={(one) => (one === null ? onChange(withField(content, 'table', undefined)) : choose(one))}
               />
@@ -198,12 +205,12 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
               <button type="button" disabled={disabled} onClick={() => onChange({ ...withClock(asked(content, source), browserTimeZone()) })} className={TEXT_BUTTON} data-let-ask="">{t('companyMap.write.object.letAsk')}</button>
             </Notice>
           ) : !saysRoles && (
-            <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-2" data-write="questions">
               <WordsField name="questions-also" label={t('studio.form.label.questions_also')} hint={t('companyMap.write.object.alsoHint')} value={itemsOf(questions.also)} disabled={disabled} onChange={(words) => onChange({ ...content, questions: withField(questions, 'also', words.length > 0 ? words : undefined) })} />
               {(hasTimes(content) || clock !== '') && (
                 <Labelled label={t('studio.map.drafts.standing.clock')} hint={t('companyMap.write.object.clockHint')}>
                   {(ids) => (
-                    <select {...ids} value={clock} disabled={disabled} onChange={({ target }) => onChange({ ...content, questions: withField(questions, 'time_zone', target.value || undefined) })} className={INPUT} data-object-clock="">
+                    <select {...ids} value={clock} disabled={disabled} onChange={({ target }) => onChange({ ...content, questions: withField(questions, 'time_zone', target.value || undefined) })} className={INPUT} data-object-clock="" data-field="questions.time_zone">
                       <option value="">{t('studio.map.questions.form.choose')}</option>
                       {timeZones(clock || 'UTC').map((zone) => <option key={zone} value={zone}>{zoneName(zone)}</option>)}
                     </select>
@@ -211,6 +218,11 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
                 </Labelled>
               )}
             </div>
+          )}
+          {unsaid.length > 0 && known !== null && (
+            <Notice tone="info">
+              <p className="wrap-anywhere" data-clock-unsaid={unsaid.length}>{t('companyMap.write.object.clockUnsaid', { source: known.name, columns: formatList(unsaid.map((one) => written(one))) })} <ToDatabase source={source} /></p>
+            </Notice>
           )}
         </>
       )}

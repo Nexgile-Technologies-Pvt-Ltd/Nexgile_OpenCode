@@ -40,6 +40,8 @@ export interface ReadOptions {
   questions?: number
 }
 
+/** What a word is about when several entries have its name. */
+const FIRST: readonly EntryKind[] = ['word', 'number', 'thing']
 const IN_ONE = { said: 25, characters: 14_000, pairs: 25, words: 400, tables: 12 } as const
 const MOST_QUESTIONS = 40
 const ATTEMPTS = 2
@@ -123,8 +125,8 @@ export async function readSayings(sayings: readonly Saying[], { known = [], tabl
   const saying = (index: number): string => `s${index + 1}`
   const direct = new Map<number, number>()
   const isWord = (index: number): string | null => { const { about } = sayings[index]!; return 'word' in about ? about.word : null }
-  // a word comes before a number of the same name, because it says what people mean by it
-  const entries = known.map((one, index) => ({ one, index })).filter(({ one }) => one.kind !== 'rule').sort((a, b) => Number(b.one.kind === 'word') - Number(a.one.kind === 'word') || a.index - b.index)
+  // a word comes before a number of the same name, because it says what people mean by it, and a number before a thing: "Orders" are how many there are
+  const entries = known.map((one, index) => ({ one, index })).filter(({ one }) => one.kind !== 'rule').sort((a, b) => FIRST.indexOf(a.one.kind) - FIRST.indexOf(b.one.kind) || a.index - b.index)
   for (const index of sayings.keys()) {
     const word = isWord(index)
     if (!isOpen(index) || word === null) continue

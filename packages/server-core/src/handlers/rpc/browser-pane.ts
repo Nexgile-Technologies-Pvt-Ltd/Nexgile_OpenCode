@@ -382,8 +382,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     pushTyped(server, RPC_CHANNELS.browserPane.STATE_CHANGED, { to: 'all' }, info)
   })
 
-  browserPaneManager.onRemoved((id) => {
-    pushTyped(server, RPC_CHANNELS.browserPane.REMOVED, { to: 'all' }, id)
+  browserPaneManager.onRemoved((id, end) => {
+    pushTyped(server, RPC_CHANNELS.browserPane.REMOVED, { to: 'all' }, id, ...(end ? [end] as const : []))
   })
 
   browserPaneManager.onInteracted((id) => {

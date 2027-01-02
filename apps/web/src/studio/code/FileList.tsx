@@ -5,7 +5,7 @@ import { ChevronRight, FileCode } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, FOCUS_INSIDE } from '../changes/parts'
-import { keptPlace, useKeepPlace } from '../kept-place'
+import { keptPairs, useKeepPlace } from '../kept-place'
 import type { FileGroup, FileGroupName, FileMark } from './file-groups'
 
 export interface FileListProps {
@@ -23,7 +23,7 @@ const MARK: Readonly<Record<FileMark, { sign: string; color: string }>> = { new:
 export const FileList = memo(function FileList({ groups, toRepair, toDecide, open, hrefOf, onOpen }: FileListProps) {
   const { t } = useTranslation()
   /** Groups that the person opened or closed. Until then, the one with the open file is open, and so is a short list. */
-  const [chosen, setChosen] = useState<ReadonlyMap<FileGroupName, boolean>>(() => new Map((keptPlace('code.groups') ?? []) as [FileGroupName, boolean][]))
+  const [chosen, setChosen] = useState<ReadonlyMap<string, boolean>>(() => new Map(keptPairs<boolean>('code.groups')))
   useKeepPlace('code.groups', [...chosen])
   const isShort = groups.reduce((sum, { files }) => sum + files.length, 0) <= 40
   const click = (event: MouseEvent, path: string) => {

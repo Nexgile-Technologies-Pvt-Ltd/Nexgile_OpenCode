@@ -17,7 +17,8 @@
  *   reason; the server checks every move again (409 `tree_invalid`).
  */
 import { FEATURE_TREE_MAX_DEPTH, type FeatureTreeNode, type FeatureTreeSpec, type MoveFeatureBody } from '@nexgile/platform-client'
-import { collator, lowerCase } from '../../format'
+import { holdsWords } from '../../shell/find-words'
+import { compareNames } from '../by-name'
 
 export const FEATURE_VIEWS = ['tree', 'az', 'recent'] as const
 export type FeatureView = (typeof FEATURE_VIEWS)[number]
@@ -42,13 +43,8 @@ export const featureKey = (id: string): string => `f:${id}`
 export const specKey = (featureId: string, specId: string): string => `s:${featureId}:${specId}`
 const moreKey = (featureId: string): string => `m:${featureId}`
 
-/** Text as the filter compares it: NFKC, lower case. */
-export const fold = (text: string, locale?: string): string => lowerCase(text.normalize('NFKC'), locale)
-
-export function titleMatches(title: string, filter: string, locale?: string): boolean {
-  const wanted = fold(filter.trim(), locale)
-  return wanted === '' || fold(title, locale).includes(wanted)
-}
+/** Whether the filter finds this title: each of its words, in any order, without case and accents. */
+export const titleMatches = (title: string, filter: string): boolean => holdsWords(filter, title)
 
 /** What the moves need to know of a feature: also those of the tree beside a document (`contents/spec-tree.ts`). */
 export type PlacedFeature = Pick<FeatureTreeNode, 'id' | 'parentId' | 'level'>
@@ -97,19 +93,18 @@ export interface RowOptions {
   order?: ((a: FeatureTreeNode, b: FeatureTreeNode) => number) | null
   /** Keys of the features the person collapsed (under this filter). */
   collapsed: ReadonlySet<string>
-  locale: string
 }
 
 /**
  * The features the Tree view shows with this filter: those whose title matches (or that are among `hits`) and every feature above one; null
  * without a filter (all of them).
  */
-export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, locale?: string, hits: ReadonlySet<string> | null = null): ReadonlySet<string> | null {
+export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, hits: ReadonlySet<string> | null = null): ReadonlySet<string> | null {
   if (filter.trim() === '' && hits === null) return null
   const children = childrenOf(nodes)
   const shows = new Set<string>()
   const visit = (n: FeatureTreeNode, depth: number): boolean => {
-    let any = hits ? hits.has(n.id) : titleMatches(n.title, filter, locale)
+    let any = hits ? hits.has(n.id) : titleMatches(n.title, filter)
     if (depth < 64) for (const c of children.get(n.id) ?? []) if (visit(c, depth + 1)) any = true
     if (any) shows.add(n.id)
     return any
@@ -121,22 +116,20 @@ export function shownInTree(nodes: readonly FeatureTreeNode[], filter: string, l
 /** The rows a view shows, in order, with the levels and positions the tree announces. */
 export function visibleRows(nodes: readonly FeatureTreeNode[], opts: RowOptions): TreeRow[] {
   const hits = opts.hits ?? null
-  const matches = (n: FeatureTreeNode) => (hits ? hits.has(n.id) : titleMatches(n.title, opts.filter, opts.locale))
+  const matches = (n: FeatureTreeNode) => (hits ? hits.has(n.id) : titleMatches(n.title, opts.filter))
   let tops: FeatureTreeNode[]
   let subsOf: (id: string) => FeatureTreeNode[]
   if (opts.view === 'tree' || opts.view === 'open') {
     const children = childrenOf(nodes)
     if (opts.view === 'open' && opts.order) for (const list of children.values()) list.sort(opts.order)
     // with a filter, a feature shows when it or one of its sub-features matches
-    const shows = shownInTree(nodes, opts.filter, opts.locale, hits)
+    const shows = shownInTree(nodes, opts.filter, hits)
     const shown = (n: FeatureTreeNode) => shows === null || shows.has(n.id)
     tops = (children.get(null) ?? []).filter(shown)
     subsOf = (id) => (children.get(id) ?? []).filter(shown)
   } else {
     const flat = nodes.filter(matches)
-    // one for the whole list: `localeCompare` with a language makes one for each pair
-    const { compare } = collator(opts.locale)
-    const byTitle = (a: FeatureTreeNode, b: FeatureTreeNode) => compare(a.title, b.title) || a.name.localeCompare(b.name)
+    const byTitle = (a: FeatureTreeNode, b: FeatureTreeNode) => compareNames(a.title, b.title) || compareNames(a.name, b.name)
     tops = opts.view === 'az' ? flat.sort(byTitle) : flat.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : byTitle(a, b)))
     subsOf = () => []
   }

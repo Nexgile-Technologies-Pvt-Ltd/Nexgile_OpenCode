@@ -22,10 +22,11 @@ import { ruledOutSecrets } from './extra-env.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
 import type { TerminalProfile } from '../terminal/profiles.ts';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath, sep as pathSep } from 'node:path';
 import { homedir } from 'node:os';
 
+import { unseenNoted } from '@nexgile/spec-model/untrusted';
 import type { AgentEvent, SkillCommandsRan } from '@nexgile/core/types';
 import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
@@ -72,6 +73,7 @@ import { PathProcessor } from './core/path-processor.ts';
 import { ConfigWatcherManager, type ConfigWatcherManagerCallbacks } from './core/config-watcher-manager.ts';
 import { UsageTracker, type UsageUpdate } from './core/usage-tracker.ts';
 import { PrerequisiteManager, getBashReadPaths } from './core/prerequisite-manager.ts';
+import { SeenSettings } from './core/seen-settings.ts';
 
 // Automation system for agent events
 import type { AutomationSystem } from '../automations/automation-system.ts';
@@ -106,6 +108,7 @@ import { normalizeAgentId, RESERVED_AGENT_IDS } from '../agents/builtin.ts';
 // Steering files (E6-1): per-turn context shared by every backend
 import {
   buildSteeringContext,
+  claudeMdForSubAgent,
   extractMentionedFilePaths,
   extractToolInputFilePaths,
   resolveSteeringMentions,
@@ -143,6 +146,7 @@ import { isMcpServerAllowedInMode } from '../modes/tool-groups.ts';
 import { mcpServerNamesLookup } from '../sources/server-names.ts';
 import { extractWorkspaceSlug } from '../utils/workspace.ts';
 import type { PermissionRemember } from './core/permission-remember.ts';
+import { readProjectText } from './core/project-files.ts';
 
 /** Follow-up turns Agent Stop hooks may start after one user message. */
 const MAX_AGENT_STOP_FOLLOW_UPS = 3;
@@ -519,6 +523,7 @@ export abstract class BaseAgent implements AgentBackend {
     this.prerequisiteManager = new PrerequisiteManager({
       workspaceRootPath: config.workspace.rootPath,
       browserGuideInInstructions: () => this._modeSlug === TRY_OUT_MODE_SLUG,
+      settings: new SeenSettings(config.workspace.rootPath),
       onDebug: (msg) => this.debug(msg),
     });
 
@@ -1298,7 +1303,7 @@ export abstract class BaseAgent implements AgentBackend {
     const skill = [...this.skillsOfChat(workspaceRoot, this.config.session?.workingDirectory), ...loadNestedSkills(this.config.session?.workingDirectory).skills]
       .find(item => resolvePath(item.path) === dirname(path));
     if (!skill || this.config.isSkillAllowed?.(skill.slug) === false) return null;
-    const raw = readFileSync(path, 'utf-8');
+    const raw = readProjectText(path);
     const masked = maskShellCommands(raw);
     if (!masked || isShellSwitchedOffIn(raw)) return null;
     const run = await runShellCommands(masked.spans, {
@@ -2156,11 +2161,21 @@ ${formattedMessages}
     return { message: resolved.text, context: resolved.context };
   }
 
+  /** How often this agent was stopped, whether a turn ran or was still being prepared. */
+  stops = 0;
+  private stopsAtTurnStart = 0;
+
+  /** Stopped since this turn began. Whatever waits before the model is asked looks here, because the host and the person took the turn for ended. */
+  wasStopped(): boolean {
+    return this.stops !== this.stopsAtTurnStart;
+  }
+
   async *chat(
     message: string,
     attachments?: FileAttachment[],
     options?: ChatOptions
   ): AsyncGenerator<AgentEvent> {
+    this.stopsAtTurnStart = this.stops;
     // Managed settings (issue #79): a model the organization's allow-list excludes is never called.
     const modelBlocked = modelNotAllowedMessage(getRuntimeManagedSettings(this._sessionId), this._model);
     if (modelBlocked) {
@@ -2297,7 +2312,8 @@ ${formattedMessages}
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
     const messageParts = [branchSeedContext, transferredSessionContext, moveNote, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
-    const effectiveMessage = messageParts.join('\n\n');
+    // words in signs that no program shows, copied from a page or sent by another program: see unseen-words.ts
+    const effectiveMessage = unseenNoted(messageParts.join('\n\n'));
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`
     // has skill paths stripped but otherwise matches what the user typed — exactly
@@ -2627,6 +2643,7 @@ ${formattedMessages}
         message,
         involvedFiles,
         shown: this.steeringShown,
+        claudeMd: this.givesClaudeMd(),
         // #[[file:]] / #[[folder:]] references never bring in files the agent ignore files exclude
         ...(ignoreChecker ? { isIgnored: (relativePath: string) => ignoreChecker.isIgnored(relativePath, { cwd: projectRoot }) } : {}),
       });
@@ -2639,6 +2656,20 @@ ${formattedMessages}
       this.debug(`[steering] Failed to build steering context: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     }
+  }
+
+  /** Whether a chat gets what a repository wrote for the Claude program (`CLAUDE.md`, `.claude/rules`): only the engine that is that program. */
+  protected givesClaudeMd(): boolean {
+    return false;
+  }
+
+  /** The same for a sub-agent, which begins without a word of the conversation. */
+  claudeMdForSubAgent(): string | null {
+    const workspaceRootPath = this.config.workspace?.rootPath;
+    if (!workspaceRootPath || getSessionReadScope(this.config.session?.id)) return null;
+    const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory: this.config.session?.workingDirectory });
+    const ignoreChecker = this.getAgentIgnoreChecker();
+    return claudeMdForSubAgent({ projectRoot, ...(ignoreChecker ? { isIgnored: (relativePath: string) => ignoreChecker.isIgnored(relativePath, { cwd: projectRoot }) } : {}) });
   }
 
   /**
@@ -2841,12 +2872,12 @@ ${formattedMessages}
 
   /**
    * The MCP servers whose tools this session may call: its active sources, and the servers
-   * skills it loaded started in its pool (MCP-11) or the app connected by itself (CWK-1), which are no sources.
+   * skills it loaded (MCP-11) or the person's editor (CLI-3) brought to its pool or the app connected by itself (CWK-1), which are no sources.
    */
   activeToolServerSlugs(): string[] {
     const pool = this.config.mcpPool;
-    const others = pool && typeof pool.isSkillServer === 'function'
-      ? pool.getConnectedSlugs().filter(slug => pool.isSkillServer(slug) || pool.isOwnServer?.(slug))
+    const others = pool && typeof pool.isBroughtServer === 'function'
+      ? pool.getConnectedSlugs().filter(slug => pool.isBroughtServer(slug) || pool.isOwnServer?.(slug))
       : [];
     return [...this.sourceManager.getActiveSlugs(), ...others];
   }

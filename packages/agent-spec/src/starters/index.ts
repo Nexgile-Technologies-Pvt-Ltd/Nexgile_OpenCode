@@ -27,7 +27,7 @@ const input = `input:
   required: [text]
 `
 
-type Names = (part: PartName, otherwise: string) => string
+type Names = (part: PartName, otherwise: string, nth?: number) => string
 const PAGE = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -119,6 +119,14 @@ ${entry(owner, day)}`,
   words: ({ id, title, owner, day }) => `id: ${id}
 title: ${title}
 description: Write here what people mean when they say this word.
+${entry(owner, day)}`,
+  matches: ({ id, title, owner, day, first }) => `id: ${id}
+title: ${title}
+from: { object: ${first('objects', 'write-the-first-object')} }
+to: { object: ${first('objects', 'write-the-second-object', 1)} }
+compare:
+  # The fields of both that say who or what it is. The address and the phone make it surer.
+  - { as: name, from: [name], to: [name] }
 ${entry(owner, day)}`,
   reads: ({ id, title, owner, day, first, connection }) => `id: ${id}
 title: ${title}
@@ -284,12 +292,12 @@ export function newFile(part: PartName, id: string, files: PackageFiles, day: st
   const here = new Here(files, part, id, undefined)
   const names = (value: unknown): string[] => (value !== null && typeof value === 'object' ? Object.keys(value) : [])
   /** By their names: whatever order the files came in, a new file says the same. */
-  const first: Names = (part, otherwise) => (part === 'models' ? names((here.value('models') as { models?: unknown } | undefined)?.models) : [...here.ids(part)].sort())[0] ?? otherwise
+  const first: Names = (part, otherwise, nth = 0) => (part === 'models' ? names((here.value('models') as { models?: unknown } | undefined)?.models) : [...here.ids(part)].sort())[nth] ?? otherwise
   const owner = (here.value('manifest') as { owner?: unknown } | undefined)?.owner
   /** A name such as 2026 or true needs quotes in YAML, or it is no text. A policy has quotes of its own. */
   const written = (text: string) => (part === 'policies' ? text : onOneLine(text, true))
   return STARTERS[part]({
-    day, id: written(id), first: (part, otherwise) => written(first(part, otherwise)), title: part === 'skills' ? titleOf(id) : written(titleOf(id)),
+    day, id: written(id), first: (...named) => written(first(...named)), title: part === 'skills' ? titleOf(id) : written(titleOf(id)),
     owner: typeof owner === 'string' && /^(?:role|person):\S+$/.test(owner) ? owner : 'role:owner',
     connection: written(names((here.value('connections') as { connections?: unknown } | undefined)?.connections)[0] ?? 'my-system'),
   })

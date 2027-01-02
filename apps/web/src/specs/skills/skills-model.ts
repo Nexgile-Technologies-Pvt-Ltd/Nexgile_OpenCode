@@ -5,8 +5,9 @@
  * of the kinds of writing a skill's `rules` tie it to.
  */
 import { LIBRARY_SKILL_SOURCE_PREFIX, MAX_SKILLS_PER_PROJECT, PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN, SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, SKILL_RULE_ACTIONS, type CreateProjectDocBody, type SkillCategoryName, type SkillRuleActionName, type SkillSummary } from '@nexgile/platform-client'
-import { isSkillUploadFileName, readSkillFrontMatter, SKILL_FILE, skillNameFrom, skillTitleFromFileName, skillTitleOf } from '@nexgile/spec-model/skills'
+import { isSkillUploadFileName, readSkillFrontMatter, SKILL_FILE, skillFileNames, skillNameFrom, skillTextOfFile, skillTitleFromFileName, skillTitleOf } from '@nexgile/spec-model/skills'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
+import { writtenMeanwhile } from '../../shell/opened'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** The i18n keys of each category's name and one line on what it is for. */
@@ -103,36 +104,51 @@ export type UploadPlan = { file: string; ok: true; name: string; title: string }
 /** UTF-8 bytes of a text. */
 export const utf8Bytes = (text: string) => new TextEncoder().encode(text).length
 
-/** A skill's own file in its folder (`release-notes/SKILL.md`): every skill's is called that, so the name is inside it. */
-export const isSkillFolderFile = (fileName: string): boolean => fileName.toLowerCase() === SKILL_FILE.toLowerCase()
+/** A skill's own file in its folder (`release-notes/SKILL.md`), also saved twice (`SKILL (1).md`): every skill's is called that, so the name is inside it. */
+export const isSkillFolderFile = (fileName: string): boolean => skillFileNames(fileName).original.toLowerCase() === SKILL_FILE.toLowerCase()
+
+/** What may be the second copy of a file (`price-check (1).md`). Its text says whether it is. */
+function isMaybeCopy(fileName: string): boolean {
+  const { name, original } = skillFileNames(fileName)
+  return name !== original
+}
 
 /**
- * Whether the text of an uploaded file may have to give the skill's name: a `SKILL.md`, and a file whose own name has
- * no letter or digit a skill's name can hold (`价格检查.md`).
+ * Whether the text of an uploaded file may have to give the skill's name: a `SKILL.md`, a second copy of a file, and a file
+ * whose own name has no letter or digit a skill's name can hold (`价格检查.md`).
  */
-export const nameMayBeInside = (fileName: string): boolean => isSkillFolderFile(fileName) || (isSkillUploadFileName(fileName) && !skillNameFrom(fileName))
+export const nameMayBeInside = (fileName: string): boolean => isSkillFolderFile(fileName) || (isSkillUploadFileName(fileName) && (isMaybeCopy(fileName) || !skillNameFrom(fileName)))
 
 /**
  * One file of an upload: `.md` or `.txt`, at most 256 KB, with a name made of its file name. Where the name may be
- * inside (`nameMayBeInside`), the one its front matter gives comes first (`text`, the file as read).
+ * inside (`nameMayBeInside`), the one its front matter gives comes first (`text`, the file as read). Of a second copy it
+ * counts only when it is the name of the first one: the number of `step 2.md` belongs to it.
  */
 export function planUpload(file: { name: string; size: number }, text?: string): UploadPlan {
   if (!isSkillUploadFileName(file.name)) return { file: file.name, ok: false, key: 'specs.skills.upload.wrongType' }
   if (file.size > SKILL_MAX_BYTES) return { file: file.name, ok: false, key: 'specs.skills.upload.tooLarge', values: { max: SKILL_MAX_BYTES / 1024 } }
-  const named = nameMayBeInside(file.name) && text !== undefined ? readSkillFrontMatter(text).name : undefined
+  const named = nameMayBeInside(file.name) && text !== undefined ? readSkillFrontMatter(skillTextOfFile(text)).name : undefined
   const own = named ? skillNameFrom(`${named}.md`) : null
-  if (own) return { file: file.name, ok: true, name: own, title: skillTitleFromFileName(isSkillFolderFile(file.name) ? `${own}.md` : file.name) }
-  const name = skillNameFrom(file.name)
-  if (!name) return { file: file.name, ok: false, key: 'specs.skills.upload.noName' }
-  return { file: file.name, ok: true, name, title: skillTitleFromFileName(file.name) }
+  const ofFile = skillNameFrom(skillFileNames(file.name).name)
+  if (own && (isSkillFolderFile(file.name) || !ofFile || own === skillNameFrom(skillFileNames(file.name).original))) return { file: file.name, ok: true, name: own, title: skillTitleFromFileName(titleFile(file.name, own)) }
+  if (!ofFile) return { file: file.name, ok: false, key: 'specs.skills.upload.noName' }
+  return { file: file.name, ok: true, name: ofFile, title: skillTitleFromFileName(titleFile(file.name, null)) }
+}
+
+/** The file name that gives a title to a skill called `name` inside its file, or (null) after its file. */
+function titleFile(fileName: string, name: string | null): string {
+  if (name !== null && isSkillFolderFile(fileName)) return `${name}.md`
+  const names = skillFileNames(fileName)
+  return name !== null && skillNameFrom(names.original) === name ? names.original : names.name
 }
 
 /**
  * The body of one uploaded file (its text as read): its title from its first `#` heading (else its file name), and the
  * category chosen for the upload, which the file's own front matter overrides on the server.
  */
-export function uploadBody(plan: Extract<UploadPlan, { ok: true }>, markdown: string, category: SkillCategoryName): CreateProjectDocBody {
-  return { kind: 'skill', name: plan.name, title: skillTitleOf(markdown, isSkillFolderFile(plan.file) ? `${plan.name}.md` : plan.file), category, markdown }
+export function uploadBody(plan: Extract<UploadPlan, { ok: true }>, text: string, category: SkillCategoryName): CreateProjectDocBody {
+  const markdown = skillTextOfFile(text)
+  return { kind: 'skill', name: plan.name, title: skillTitleOf(markdown, titleFile(plan.file, plan.name)), category, markdown }
 }
 
 /**
@@ -148,7 +164,7 @@ export function skillProblem(error: unknown): SpecsProblem {
   if (code === 'skill_protected') return { key: 'specs.skills.errors.protected' }
   if (code === 'skill_present') return { key: 'specs.skills.errors.present' }
   if (code === 'skill_up_to_date') return { key: 'specs.skills.errors.upToDate' }
-  if (code === 'stale_revision') return { key: 'specs.skills.errors.changed' }
+  if (code === 'stale_revision' && !writtenMeanwhile(error)) return { key: 'specs.skills.errors.changed' }
   if (code === 'limit_reached') {
     const limit = detailString(error, 'limit')
     if (limit === 'skills_per_project') return { key: 'specs.skills.errors.tooMany', values: { max: MAX_SKILLS_PER_PROJECT } }
@@ -180,6 +196,7 @@ function scanPlaces(error: unknown): string {
 export function publishProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
   if (code === 'skill_front_matter_invalid') return { key: 'specs.skills.errors.publishFrontMatter' }
+  if (code === 'stale_revision') return { key: 'specs.skills.errors.publishChanged' }
   if (code === 'name_taken') {
     const name = detailString(error, 'name') ?? ''
     return { key: detailString(error, 'target') === 'specs_agent' ? 'specs.skills.errors.publishNameTakenSpecs' : 'specs.skills.errors.publishNameTakenCoding', values: { name } }

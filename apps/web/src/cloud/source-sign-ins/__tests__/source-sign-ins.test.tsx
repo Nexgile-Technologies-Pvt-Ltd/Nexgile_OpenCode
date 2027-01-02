@@ -25,7 +25,7 @@ describe('who a person is at a source', () => {
   test('by its account, until when, and since when it is used', () => {
     expect(text(<SignedInAs mine={NONE} />)).toBe('|Not signed in|')
     const year = new Date().getFullYear()
-    const mine: PersonSignIn = { ...NONE, state: 'signed_in', account: 'mia@acme.test', signedInAt: `${year}-01-02T12:00:00.000Z`, until: `${year + 1}-03-03T12:00:00.000Z` }
+    const mine: PersonSignIn = { ...NONE, state: 'signed_in', account: 'mia@acme.test', signedInAt: `${year}-01-02T10:00:00.000Z`, until: `${year + 1}-03-03T10:00:00.000Z` }
     expect(text(<SignedInAs mine={mine} />)).toBe(`|mia@acme.test|, until March 3, ${year + 1}|Since January 2, not used yet|`)
     expect(text(<SignedInAs mine={{ ...mine, until: null, lastUsedAt: inDays(-1) }} />)).toBe('|mia@acme.test|Since January 2, used yesterday|')
     // the source does not say who it is

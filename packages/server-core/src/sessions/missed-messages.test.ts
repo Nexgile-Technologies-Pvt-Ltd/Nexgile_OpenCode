@@ -24,7 +24,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 function program(plans: Plan[], more: object = {}) {
   const heard: Heard[] = []
-  let reached!: () => void
+  let reached = () => {}
   const sm = new SessionManager()
   sm.setEventSink(() => {})
   const chat = async function* (message: string, _files: unknown, options?: { turnContext?: string; onPromptHeard?: () => void }) {
@@ -190,6 +190,44 @@ describe('a message that a stop kept from the agent', () => {
     const managed = { unheard: { ids: ['task'], pid: thread, born: 1 } } as unknown as ManagedSession
     noteGiven(managed, ['carry on'])
     expect(managed.unheard).toEqual({ ids: ['task', 'carry on'], ...thisProcess() })
+  })
+
+  it('comes also when the person stopped the turn before the agent had read it, with the word that it waits for the person', async () => {
+    const run = await first(['dies', 'dies', 'says, then dies'], { forceAbort: () => {} })
+    const stop = async (text: string) => {
+      const turns = run.heard.length
+      void run.sm.sendMessage('chat', text)
+      while (run.heard.length === turns) await Bun.sleep(1)
+      await run.sm.cancelProcessing('chat')
+      // The made-up agent never ends by itself
+      await run.sm.onProcessingStopped('chat', 'interrupted')
+    }
+    await stop('Write the report.')
+    await run.sm.flushSession('chat')
+    expect(loadSession(root, 'chat')!.unheard).toMatchObject({ stopped: [run.managed.messages[0]!.id] })
+    await stop('Go on.')
+    expect(run.heard[1]!.turnContext).toContain('<earlier_message>\nWrite the report.\n</earlier_message>')
+    expect(run.heard[1]!.turnContext).toContain('The user stopped you before you had read an earlier message.')
+    expect(run.heard[1]!.turnContext).not.toContain('The application stopped')
+    await stop('Please.')
+    expect(run.heard[2]!.turnContext).toMatch(/2 earlier messages[^]*Write the report\.[^]*Go on\./)
+    // That one was read, with what stood beside it, before it was stopped
+    await run.sm.sendMessage('chat', 'Carry on.')
+    expect(run.heard[3]!.turnContext).not.toContain('earlier_message')
+  })
+
+  it('comes after a stop of the person and then of the app, and the chat does not say that the work was cut off', async () => {
+    const run = await first(['dies'], { forceAbort: () => {} })
+    void run.sm.sendMessage('chat', 'Write the report.')
+    while (!run.heard.length) await Bun.sleep(1)
+    await run.sm.cancelProcessing('chat')
+    await run.sm.onProcessingStopped('chat', 'interrupted')
+    await run.sm.flushSession('chat')
+    run.sm.cleanup()
+    const again = await next()
+    expect(again.managed.messages.map(m => m.role)).toEqual(['user', 'info'])
+    await again.sm.sendMessage('chat', 'Go on.')
+    expect(again.heard[0]!.turnContext).toContain('The user stopped you before you had read an earlier message.')
   })
 
   it('is not told again after a turn that ended, also not after one whose agent could not start', async () => {

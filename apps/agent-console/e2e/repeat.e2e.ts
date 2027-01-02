@@ -28,6 +28,8 @@ test('the refund was refused: a look into the system, a new run from another ste
   const { runId, invoiceId } = await bench.tell('repair', { area: 'mallet', refuses: true, others: ['INV-9'] })
   const page = await open(bench, context, 'mallet', `${runId}/picture?step=book`)
   await expect(side(page, 'book').getByRole('heading', { name: 'What went in' })).toBeVisible()
+  // whoever does not see the page hears of which step the button speaks
+  await expect(button(side(page, 'book'), 'Look in the system')).toHaveAccessibleDescription('Book the refund')
   await settled(page)
   await button(side(page, 'book'), 'Look in the system').click()
   await expect(side(page, 'book').getByText(/^Looked in .*: it did not happen\./)).toBeVisible()

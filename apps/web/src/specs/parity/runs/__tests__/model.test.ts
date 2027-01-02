@@ -93,6 +93,14 @@ describe('the form of a rule', () => {
     expect(faults).toEqual({})
     expect(rule).toMatchObject({ field: 'Total', when: { kind: 'values', old: ['4.90'], new: null }, groups: ['AT'], reason: 'x', itemId: null, until: null })
     expect(readRule(form({ amount: ' 0,05 ' })).rule.when).toEqual({ kind: 'below', amount: '0.05' })
+    expect(readRule(form({ kind: 'rounded', places: ' ２ ' })).rule.when).toEqual({ kind: 'rounded', places: 2 })
+  })
+  test('an amount that can be read in two ways is asked about, and one that is kept with three decimals opens without that question', () => {
+    for (const [amount, small] of [['1,500', '1,5'], [' 1.500 ', '1.5']] as const) expect(readRule(form({ amount })).faults).toEqual({ amount: { key: 'common.number.twoWays', values: { typed: amount.trim(), large: '1500', small } } })
+    for (const amount of ['1.125', '12.500', '999.999', '0.125', '123456789012.123456']) {
+      const { rule, faults } = readRule(ruleForm({ field: 'Total', reason: 'x', when: { kind: 'below', amount } }))
+      expect([amount, faults, Number((rule.when as { amount: string }).amount)]).toEqual([amount, {}, Number(amount)])
+    }
   })
   test('each fault stands at its field, and what the form lets through the API takes', () => {
     const faultsOf = (over: Partial<RuleForm>) => Object.keys(readRule(form(over)).faults)
@@ -100,7 +108,7 @@ describe('the form of a rule', () => {
     expect(faultsOf({ field: ' ' })).toEqual(['field'])
     expect(faultsOf({ field: 'x'.repeat(L.fieldChars + 1) })).toEqual(['field'])
     for (const amount of ['', '0', '0.00', '-1', '1e3', '1,000.50', 'abc', '0.1234567']) for (const kind of ['below', 'to_zero', 'from_zero'] as const) expect(faultsOf({ kind, amount }), `${kind} ${amount}`).toEqual(['amount'])
-    for (const places of ['', '7', '-1', '1.5', 'x']) expect(faultsOf({ kind: 'rounded', places }), places).toEqual(['places'])
+    for (const places of ['', '7', '-1', '1.5', '1,5', '1e', 'x']) expect(faultsOf({ kind: 'rounded', places }), places).toEqual(['places'])
     // a rule for every value needs its groups
     expect(faultsOf({ kind: 'any' })).toEqual(['groups'])
     expect(faultsOf({ kind: 'any', groups: 'AT' })).toEqual([])
@@ -145,6 +153,7 @@ describe('refusals', () => {
     expect(said({ reason: 'personal_data', column: 'mail' })).toStartWith('The column “mail” looks like names or email addresses.')
     expect(said({ reason: 'personal_data', field: 'Contact' })).toStartWith('The values of the field “Contact” look like names')
     expect(said({ reason: 'case_key', column: 'case', row: 1_204 })).toStartWith('The case in line 1,204 is not a number or code.')
+    expect(said({ reason: 'rounded', column: 'case', row: 1_204 })).toStartWith('Line 1,204 has a number of more than 15 digits in “case”, and a spreadsheet has rounded it.')
   })
   test('what the API finds wrong with a day, a bug, an end or an item, and what is out of date', () => {
     const at = (path: string) => runsProblem(error('validation_failed', [{ path, message: 'x' }])).key

@@ -23,7 +23,7 @@ import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.t
 import { TRACKER_CONNECTION_KINDS } from './limits-and-names.ts'
 import { ModelWordChoice } from './model-words.ts'
 import { FEATURE_TREE_MAX_DEPTH } from './specs-features.ts'
-import { AGENT_NOT_READY_REASONS } from './specs-agent-jobs.ts'
+import { AGENT_NOT_READY_REASONS } from './specs-agent-readiness.ts'
 import { RECOVERY_LIMITS, RECOVERY_RUN_STATES, RecoveryRun } from './specs-recovery.ts'
 import { SPEC_LANGUAGES } from './specs-templates.ts'
 

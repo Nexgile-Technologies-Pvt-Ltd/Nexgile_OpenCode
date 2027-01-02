@@ -13,7 +13,7 @@ import { BadInput } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type ChoicesOf, eachOnce, withinOne } from './choices.ts'
 import { beforeIn, filled, inAnswer, isText } from './common.ts'
-import { type RecordKind, seenFields } from './fields.ts'
+import { isHeldAsNumber, type RecordKind, seenFields } from './fields.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { MOST_OF_A_FILE } from './files.ts'
 import { fileNameIn, inlineFrom, plainFrom, readNotion, richFrom } from './texts/notion.ts'
@@ -79,7 +79,7 @@ async function conditionFor(everybody: Everybody, kind: RecordKind, { field: nam
   if (text === '') throw new BadInput(`The condition on "${name}" needs a value.`)
   const bad = (what: string) => new BadInput(`The value for "${name}" has to be ${what}.`)
   switch (type) {
-    case 'number': if (Number.isNaN(Number(text))) throw bad('a number'); return by({ [how]: Number(text) })
+    case 'number': if (Number.isNaN(Number(text))) throw bad('a number'); if (/^-?\d+(?:\.\d+)?$/.test(text) && !isHeldAsNumber(text)) throw bad('a number with fewer digits'); return by({ [how]: Number(text) })
     case 'unique_id': { const number = /(?<!\d)(\d+)$/.exec(text)?.[1]; if (number === undefined) throw bad('a number such as TASK-12'); return by({ [how]: Number(number) }) }
     case 'checkbox': if (!['true', 'false'].includes(text)) throw bad('true or false'); return by({ [how]: text === 'true' })
     case 'date':

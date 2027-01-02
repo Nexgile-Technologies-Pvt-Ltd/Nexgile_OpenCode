@@ -18,7 +18,13 @@ describe('code that comes late', () => {
   it('is asked for again when one request got lost', () => {
     const asked = files.flatMap((path) => [...textOf(path).matchAll(/^.*?(?<!typeof )\bimport\(.*$/gm)].map(([line]) => ({ path, line: line.trim() })))
     expect(asked.length).toBeGreaterThan(50)
+    // one with a name goes on to `lazyPart` a line later, so that the page can also ask for the code before it is needed
+    const isNamed = ({ path, line }: { path: string; line: string }) => {
+      const name = /^const (\w+) = \(\) => import\(/.exec(line)?.[1]
+      return name !== undefined && new RegExp(`\\blazyPart\\(${name}\\b`).test(textOf(path))
+    }
+    // `lateCode` of the shell forgets what did not come, so that the next one who needs it asks again (shell/__tests__/late-code.test.ts)
     // the engine of the policies loads in a worker, and its next check asks for it again
-    expect(asked.filter(({ path, line }) => path !== 'code/cedar.ts' && !/\b(?:lazyPart|lazyCode|fetchCode|page|lazy)\(/.test(line)).map(({ path, line }) => `${path}: ${line.slice(0, 120)}`)).toEqual([])
+    expect(asked.filter(({ path, line }) => path !== 'code/cedar.ts' && !isNamed({ path, line }) && !/\b(?:lazyPart|lazyCode|lateCode|fetchCode|page|lazy)\(/.test(line)).map(({ path, line }) => `${path}: ${line.slice(0, 120)}`)).toEqual([])
   })
 })

@@ -16,6 +16,8 @@ const USER = 'user'
 const ASKS_NOBODY = 'asks_nobody'
 /** Who has signed the certificate of a server of the company. A system that only its maker runs has none. */
 const AUTHORITY = 'ca'
+/** Of the calls that the whole company has in a day, what stays for the others. Only a system that says how many are used can go by it. */
+const KEPT = 'kept_for_others'
 
 export function formOfApp(form: Form, app: AppDescription): Form {
   const own = Object.entries(app.settings ?? {}).map(([name, { optional = false }]) => ({ name, type: 'text' as const, isRequired: !optional, longest: 200 }))
@@ -29,7 +31,7 @@ export function formOfApp(form: Form, app: AppDescription): Form {
     })
   return {
     ...form,
-    fields: [...(own.length === 0 ? [] : [{ name: OF_SYSTEM, type: 'group' as const, isRequired: true, fields: own }]), ...form.fields.filter(({ name }) => !['actions', 'starts', ASKS_NOBODY, ...(hostSettings(app).length === 0 ? [AUTHORITY] : [])].includes(name))],
+    fields: [...(own.length === 0 ? [] : [{ name: OF_SYSTEM, type: 'group' as const, isRequired: true, fields: own }]), ...form.fields.filter(({ name }) => !['actions', 'starts', ASKS_NOBODY, ...(app.pace?.says_day ? [] : [KEPT]), ...(hostSettings(app).length === 0 ? [AUTHORITY] : [])].includes(name))],
     signIn: ways.flatMap((way) => form.signIn.filter((one) => one.way === way).map((one) => ({ ...one, fields: fieldsOf(way, one.fields) }))),
     needsFor: (way) => (ways.includes(way) ? fieldProblems(app, {}, way as SignInWay).map(({ field }) => `${OF_SYSTEM}.${field}`) : []),
     // the key of a service account is a file that nobody locks with a password

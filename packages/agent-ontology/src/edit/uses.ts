@@ -1,13 +1,14 @@
 /** Who names whom in the map, and how an entry goes on when the one that it names is another one, or none (GRF-2). */
 import { nameOfId } from '@nexgile/agent-spec/meanings'
 import { LINK_MANY } from '@nexgile/agent-spec/schema'
-import { namedInNumber } from '../entry/in-number.ts'
+import { currenciesElsewhere, namedInNumber } from '../entry/in-number.ts'
 import { fieldOf } from '../entry/open.ts'
 import { referencesIn } from '../entry/references.ts'
 import type { EntryContent } from '../entry/entry.ts'
 import { fieldsOfFormula, withOtherNames } from './formula.ts'
+import { hasFields } from './parts.ts'
 import type { Draft, Effect } from './plan.ts'
-import { type Content, groupOf, isGroup, keyOf, leaderOf, type MapText, type MapTexts, partsOf, textOf, withField } from './types.ts'
+import { type Content, groupOf, idIn, isGroup, keyOf, leaderOf, type MapText, type MapTexts, nameInThing, partsOf, textOf, withField } from './types.ts'
 
 export interface Use { text: MapText; /** The way to the name, such as `in.erp.object`. */ field: string; to: string }
 
@@ -20,16 +21,20 @@ const askedIn = ({ kind, content }: MapText): { field: string; to: string }[] =>
 
 const dayNames = (content: Content): string[] => [content.day, groupOf(content.rates).day].map(textOf).filter((name) => name !== '')
 
-/** The other entries in the formula of a number over a thing: other numbers, and the tables whose name stands in front of a field. That name is the one of a thing before it is that of an object. */
+/** What has this name in front of a field. It is the one of a thing before it is that of an object. */
+const tableIn = (map: MapTexts, id: string): string => (map.has(`thing/${id}`) ? `thing/${id}` : `object/${id}`)
+
+/** The other entries in the formula of a number over a thing: other numbers, and the tables whose name stands in front of a field. */
 export function inFormula({ kind, content }: MapText, map: MapTexts): string[] {
   const named = kind === 'number' ? namedInNumber(content) : null
   if (named === null) return []
-  return [...new Set([...named.tables.map(({ id }) => (map.has(`thing/${id}`) ? `thing/${id}` : `object/${id}`)), ...named.numbers.map((id) => `number/${id}`)])]
+  return [...new Set([...named.tables.map(({ id }) => tableIn(map, id)), ...named.numbers.map((id) => `number/${id}`)])]
 }
 
 export function usesIn(text: MapText, map: MapTexts): Use[] {
   const named = referencesIn(text.kind, text.content).flatMap(([field, to]): Use[] => { const id = fieldOf(text.content as EntryContent, field); return typeof id === 'string' && id !== '' ? [{ text, field, to: `${to}/${id}` }] : [] })
-  return [...named, ...askedIn(text).map((one): Use => ({ text, ...one })), ...inFormula(text, map).map((to): Use => ({ text, field: 'formula', to }))]
+  const currencies = text.kind === 'object' ? currenciesElsewhere(text.content).map(({ amount, id }): Use => ({ text, field: `fields.${amount}.currency_field`, to: tableIn(map, id) })) : []
+  return [...named, ...askedIn(text).map((one): Use => ({ text, ...one })), ...inFormula(text, map).map((to): Use => ({ text, field: 'formula', to })), ...currencies]
 }
 
 /** Everything that names one of these entries, in the order of the map. `known`: the map in which the names of a formula are still somebody's, when entries have gone out of this one. */
@@ -79,6 +84,63 @@ export function numberOver(content: Content, from: string, over: { object: strin
     return isBase && 'object' in over ? [] : [[name, { ...value, ...(textOf(value.day) !== '' && { day: next(textOf(value.day)) }) }]]
   }))
   return isBase ? { ...result, ...over } : result
+}
+
+/** `order.currency` for a field of this entry, when it is there. An object whose name a thing has too is named by that thing, as far as it is a part of it. */
+function holderAt(map: MapTexts, key: string, field: string): string | null {
+  const id = idIn(key)
+  const entry = map.get(tableIn(map, id))
+  if (!map.has(key) || !entry) return null
+  const names = entry.kind === 'object' ? (Object.hasOwn(groupOf(entry.content.fields), field) ? [field] : [])
+    : (keyOf(entry) === key ? [field] : partsOf(entry.content).flatMap(([, part]) => (textOf(part.object) === id ? [nameInThing(groupOf(part.fields), field)] : []))).filter((name) => name !== null && hasFields(map, entry.content, [name]))
+  return names.length === 0 ? null : `${nameOfId(id)}.${names[0]!}`
+}
+/** An object whose amount gets its currency from there now. Null: from nowhere, and then nobody adds the amount up, because its rows can be in several currencies. */
+function withHolder(content: Content, amount: string, holder: string | null): Content {
+  const fields = groupOf(content.fields)
+  const { currency_field: _was, agents_may: may, ...rest } = groupOf(fields[amount])
+  const left = Array.isArray(may) ? may.filter((right) => right !== 'add_up') : may
+  // without a word about it nobody may do anything with it, and an empty list is no word
+  const field = holder !== null ? { ...groupOf(fields[amount]), currency_field: holder } : { ...rest, ...(left !== undefined && !(Array.isArray(left) && left.length === 0) && { agents_may: left }) }
+  return { ...content, fields: { ...fields, [amount]: field } }
+}
+/** The numbers that are made of this field of an object, also where a thing has the object as a part and calls the field something else. */
+function numbersWith(map: MapTexts, object: string, field: string): MapText[] {
+  const places = [[`object/${object}`, field] as const, ...[...map.values()].filter(({ kind }) => kind === 'thing').flatMap((thing) => partsOf(thing.content).flatMap(([name, part]) => {
+    const called = textOf(part.object) === object ? nameInThing(groupOf(part.fields), field) : null
+    const counts = called === null ? '' : textOf(groupOf(thing.content.leads)[called])
+    return called === null || (counts !== '' && counts !== name) ? [] : [[keyOf(thing), called] as const]
+  }))]
+  return [...new Set(places.flatMap(([key, name]) => usesOf(map, new Set([key])).filter(({ text }) => text.kind === 'number' && fieldsOfNumber(text, key)?.includes(name)).map(({ text }) => text)))]
+}
+/**
+ * The currency of an amount can stand in another table. It follows when that one is a part of another thing now, and when nobody says it any more, the numbers that are made of the amount go: they
+ * would add euros to pounds. `moved`: where a field of an entry that goes, or that lost it, can be now. Gives the keys of those that went.
+ */
+export function followCurrencies(map: MapTexts, draft: Draft, moved: (key: string, field: string) => (readonly [key: string, field: string])[] = () => []): string[] {
+  const now = draft.all()
+  const gone: string[] = []
+  for (const before of map.values()) {
+    for (const { amount, id, field } of before.kind === 'object' && !draft.isOut(keyOf(before)) ? currenciesElsewhere(before.content) : []) {
+      const text = draft.now(keyOf(before))!
+      const was = tableIn(map, id)
+      const held = holderAt(map, was, field)
+      // what led nowhere before is no matter of this step
+      if (held === null || textOf(groupOf(groupOf(text.content.fields)[amount]).currency_field) === '') continue
+      const holder = [[was, field] as const, ...moved(was, field)].map(([key, name]) => holderAt(now, key, name)).find((name) => name !== null) ?? null
+      if (holder === held) continue
+      draft.put({ ...text, content: withHolder(text.content, amount, holder) })
+      if (holder !== null) { draft.say(text, { becomes: 'follows', choice: 'follows' }); continue }
+      draft.say(text, { becomes: 'changes', choice: 'stays', why: 'without_it' })
+      for (const number of numbersWith(now, text.id, amount)) {
+        if (draft.isOut(keyOf(number))) continue
+        draft.out(keyOf(number))
+        draft.say(map.get(keyOf(number)) ?? number, { becomes: 'out', choice: 'out', why: 'needs_it' })
+        gone.push(keyOf(number))
+      }
+    }
+  }
+  return gone
 }
 
 /** What a number that goes, or that gives something else, does to those that are made of it. The last step of each plan. */

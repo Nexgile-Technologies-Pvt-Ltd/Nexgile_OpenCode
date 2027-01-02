@@ -1,4 +1,4 @@
-import { readFile, writeFile, unlink, mkdir, readdir, stat } from 'fs/promises'
+import { writeFile, unlink, mkdir, readdir, stat } from 'fs/promises'
 import { isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
 import { homedir } from 'os'
 import { validatePathFormat } from '../../utils/path-validation'
@@ -11,6 +11,7 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getAgentIgnoreChecker } from '@nexgile/shared/ignore'
 import { resizeImageForAPI, inspectImageBuffer, isHeicMime, isHeicBuffer, decodeHeicToJpeg } from '@nexgile/server-core/services'
 import { sanitizeFilename, validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
+import { readAllowedAttachment, readAllowedFile } from '../allowed-files'
 import { findFiles } from '../../services/find-files'
 import { officeToMarkdown } from '../../services/office-markdown'
 import { isHostEntry } from '../../services/explorer'
@@ -22,6 +23,7 @@ import { getWorkbenchAllowedDirs } from './workbench'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 import { maxAttachmentBytes, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
 import { readTextBytes } from '@nexgile/shared/utils/text-file'
+import { cardAsRead, chatOfCard, keyIn } from '../../sessions/own-answers'
 import { addFileToFolder, writeWorkspaceUpload, type WorkspaceUploadInput } from './files-upload'
 
 export const HANDLED_CHANNELS = [
@@ -43,6 +45,8 @@ export const HANDLED_CHANNELS = [
 ] as const
 
 export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): void {
+  // from the start of the app on: a chat that begins after this has no card without a signature
+  keyIn()
   server.handle(RPC_CHANNELS.file.EXISTS, async (ctx, path: string) => {
     const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
     const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
@@ -57,10 +61,12 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.file.READ, async (ctx, path: string) => {
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
-      const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
-      const bytes = await readFile(safePath)
+      const { path: safePath, bytes } = await readAllowedFile(path, getWorkbenchAllowedDirs(deps, workspaceId))
       // A source that is not UTF-8 is read in its own character set, as in the editor
-      return readTextBytes(bytes)?.text ?? bytes.toString('utf-8')
+      const text = readTextBytes(bytes)?.text ?? bytes.toString('utf-8')
+      // The card of an answer: what the app did not write says nothing that only the app can know (USE-1)
+      const chat = chatOfCard(safePath)
+      return chat === null ? text : cardAsRead(text, () => deps.sessionManager.getSessions(workspaceId ?? undefined).find(({ id }) => id === chat)?.createdAt)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       // ENOENT is expected for optional config files (e.g. automations.json)
@@ -78,8 +84,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.file.READ_DATA_URL, async (ctx, path: string) => {
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
-      const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
-      const buffer = await readFile(safePath)
+      const { path: safePath, bytes: buffer } = await readAllowedFile(path, getWorkbenchAllowedDirs(deps, workspaceId))
       const ext = safePath.split('.').pop()?.toLowerCase() ?? ''
 
       // Map previewable image extensions to MIME types.
@@ -130,10 +135,9 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.file.READ_BINARY, async (ctx, path: string) => {
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
-      const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
-      const buffer = await readFile(safePath)
+      const { bytes } = await readAllowedFile(path, getWorkbenchAllowedDirs(deps, workspaceId))
       // Return as Uint8Array (serializes to ArrayBuffer over IPC)
-      return new Uint8Array(buffer)
+      return new Uint8Array(bytes)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       deps.platform.logger.error('readFileBinary error:', message)
@@ -208,15 +212,14 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   server.handle(RPC_CHANNELS.file.READ_ATTACHMENT, async (ctx, path: string) => {
     try {
       const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
-      const safePath = await validateFilePath(path, getWorkspaceAllowedDirs(workspaceId))
       // Use shared utility that handles file type detection, encoding, etc.
-      const attachment = await readFileAttachment(safePath)
+      const attachment = await readAllowedAttachment(path, getWorkspaceAllowedDirs(workspaceId))
       if (!attachment) return null
 
       // Generate thumbnail for image preview
       // Only works for image formats the processor supports — PDFs/Office files get icon fallback
       try {
-        const thumbBuffer = await deps.platform.imageProcessor.process(safePath, {
+        const thumbBuffer = await deps.platform.imageProcessor.process(attachment.path, {
           resize: { width: 200, height: 200 },
           format: 'png',
         })
@@ -376,7 +379,8 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
             // Validate image for Claude API
             const validation = validateImageForClaudeAPI(decoded.length, imageSize!.width, imageSize!.height)
 
-            shouldResize = validation.needsResize ?? false
+            // A photo that lies on its side is turned upright: the model is not told that it does
+            shouldResize = (validation.needsResize ?? false) || (imageInspection.status === 'ok' && imageInspection.isTurned === true)
             targetSize = validation.suggestedSize
 
             if (!validation.valid && validation.errorCode === 'dimension_exceeded') {

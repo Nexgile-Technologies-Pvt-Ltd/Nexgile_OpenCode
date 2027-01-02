@@ -35,7 +35,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { keepSheet, useSheet } from '../components/sheet-address'
 import { SPECS_AREA, SPECS_LINK, SPECS_PAGE, SPECS_SELECT } from '../components/specs-styles'
 import { keptPaper } from '../connections/evidence'
-import { fileNameOf } from '../demands/model'
+import { fileNameOf } from '../file-name'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/WithProject'
@@ -254,7 +254,7 @@ function ProjectResultsView({ org, project, client }: { org: CurrentOrg; project
   const linkOf: CardLink = (name, label) => <SheetLink sheet={{ kind: RESULT_SHEET, id: name }} className={LINK} data-result-open={name}>{label}</SheetLink>
   const title = t('specs.results.title')
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="results" title={title} bar={<PageBar title={title} headingRef={heading} fact={useCountedAt(own)} actions={actions} />}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="results" title={title} bar={<PageBar title={title} headingRef={heading} fact={useCountedAt(own)} actions={actions} waits={own.results === null && own.isCounting} />}>
       <section aria-label={title} aria-busy={own.isCounting} className="@container flex min-w-0 flex-col gap-4" data-results-page={project.key}>
         <PeriodLine name={project.name} view={view} results={own.results} now={now} isRunning={period.end.getTime() > now} onPeriod={(next) => show({ period: next })} />
         {news}
@@ -280,7 +280,7 @@ function OrgResultsView({ org, client }: { org: CurrentOrg; client: ResultsClien
   const { actions, news } = useTakeAway(
     {
       counted: all,
-      text: () => (all.results ? resultsText({ name: org.personal ? t('specs.results.yourProjects') : org.name, results: all.results }, sortProjects(all.results.projects, sort, words.locale), all.results.moreProjects, words, shown) : ''),
+      text: () => (all.results ? resultsText({ name: org.personal ? t('specs.results.yourProjects') : org.name, results: all.results }, sortProjects(all.results.projects, sort), all.results.moreProjects, words, shown) : ''),
       file: (query) => client.download('specs.results.orgFile', { params: { orgId: org.orgId }, query }),
     },
     period,
@@ -298,7 +298,7 @@ function OrgResultsView({ org, client }: { org: CurrentOrg; client: ResultsClien
   return (
     <div className={SPECS_PAGE} data-results-page="">
       {/* no frame of a project around it: the bar is as wide as what stands below it */}
-      <div className="min-w-0 [&>.page-bar]:px-0!"><PageBar title={title} headingRef={heading} fact={useCountedAt(all)} actions={actions} /></div>
+      <div className="min-w-0 [&>.page-bar]:px-0!"><PageBar title={title} headingRef={heading} fact={useCountedAt(all)} actions={actions} waits={all.results === null && all.isCounting} /></div>
       <section aria-label={title} aria-busy={all.isCounting} className="@container flex min-w-0 flex-col gap-4">
         <PeriodLine name={t('specs.results.allOf', { org: org.name })} view={view} results={all.results} now={now} isRunning={period.end.getTime() > now} onPeriod={(next) => show({ period: next })} />
         {news}

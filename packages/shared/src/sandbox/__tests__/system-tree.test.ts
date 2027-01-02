@@ -4,8 +4,8 @@
  * in it (`infra/runner/system-smoke.ts`).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { buildSandboxPlan, detectSandboxBackend, SessionSandbox, type SandboxPlanInput, type SessionSandboxOptions } from '../index.ts'
 import { normalizeSandboxSettings } from '../settings.ts'
 import { describeSystemTree, SANDBOX_SYSTEM_ENV, SANDBOX_TRUSTED_ENV, systemTree, systemTreeArgs, trustedFiles } from '../system-tree.ts'
@@ -45,11 +45,12 @@ describe('the mounts', () => {
       return describeSystemTree(folder).live.filter(file => !['/etc/resolv.conf', '/etc/hosts', '/etc/hostname'].includes(file))
     }
     try {
-      // /etc/passwd stands for a file that is there on every machine
-      expect(live('/etc/passwd')).toEqual([])
-      mkdirSync(join(folder, 'etc'))
-      writeFileSync(join(folder, 'etc/passwd'), '')
-      expect(live('/etc/passwd:/etc/gone.pem')).toEqual(['/etc/passwd'])
+      // stands for a file that is there on every machine, by its own path: a Mac has /etc in /private
+      const file = realpathSync('/etc/passwd')
+      expect(live(file)).toEqual([])
+      mkdirSync(join(folder, dirname(file)), { recursive: true })
+      writeFileSync(join(folder, file), '')
+      expect(live(`${file}:/etc/gone.pem`)).toEqual([file])
       expect(live('')).toEqual([])
     } finally {
       if (before === undefined) delete process.env[SANDBOX_TRUSTED_ENV]

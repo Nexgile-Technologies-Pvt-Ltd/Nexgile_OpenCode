@@ -31,6 +31,7 @@ export function agreementJson(row: AgreementRow): AttackTestAgreement {
     contact: row.contact,
     version: row.version,
     acceptedBy: row.acceptedBy,
+    acceptedByName: row.acceptedByName,
     acceptedAt: row.acceptedAt ? row.acceptedAt.toISOString() : null,
   }
 }

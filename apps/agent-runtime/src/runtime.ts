@@ -3,6 +3,7 @@ import type { ClassChanges, ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { KindDesk, MemoryCalls, MemoryDesk, MemoryRepairs, OwnMemory, ProgramMemories, ProposalDesk, StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { RequestDesk } from '@nexgile/agent-runtime/person-requests'
+import type { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
@@ -19,7 +20,7 @@ import type { TaskFollower } from '@nexgile/agent-runtime/connectors/a2a'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { AreaAccess, ConnectionRepairs, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
-import type { Clock, ContentChecks, ModelClient, ServiceState } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { Conversations, LiveTalks } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Gateway } from '@nexgile/agent-runtime/gateway'
@@ -30,6 +31,7 @@ import type { Network } from '@nexgile/agent-runtime/http'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
+import type { RecordDesk } from '@nexgile/agent-runtime/document-records'
 import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import type { KnowledgeSources, NoticeDoor } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
@@ -39,6 +41,7 @@ import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/a
 import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { QualityDesk, RoundDesk } from '@nexgile/agent-runtime/quality'
+import type { RecheckDesk } from '@nexgile/agent-runtime/rechecks'
 import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
 import type { ReadingTests } from '@nexgile/agent-runtime/recognition'
 import type { RingPages } from './page-reading/part.ts'
@@ -50,7 +53,7 @@ import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { RunSeries } from '@nexgile/agent-runtime/series'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
-import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
+import type { HeldCases, PausePlans, StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
 import type { ConnectionChecks } from '@nexgile/agent-runtime/connection-checks'
 import type { ConnectionProofs } from '@nexgile/agent-runtime/connection-proofs'
@@ -90,6 +93,7 @@ import type { IndexDesk } from './index-desk.ts'
 import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
 import type { PriceDates } from './price-dates.ts'
+import type { NamesGone } from './names-gone.ts'
 import type { Programs } from './programs-part.ts'
 import type { PublicAgents } from './public-agents-part.ts'
 import type { MemoryServicePages, MemoryServicesInProgram } from './memory-services.ts'
@@ -122,6 +126,8 @@ export interface Runtime {
   readonly areaSettings: AreaSettingsNow
   /** Where administrators change them. */
   readonly settingsDesk: SettingsDesk
+  /** What of an area names an agent that is not there any more, or would not be there with another release. */
+  readonly namesGone: Pick<NamesGone, 'soon' | 'would'>
   /** The parts of the areas that go on and off (RDY-1): what the settings file names, what each one needs, and what stands still without it. */
   readonly newParts: PartsInProgram
   /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */
@@ -162,7 +168,7 @@ export interface Runtime {
   /** Where it is kept: in this database, or in a service of another company (MEM-3). */
   readonly memoryServices: MemoryServicesInProgram
   /** The own service that makes sealed boxes, computers and workbenches. Null: the settings name none. */
-  readonly boxes: { state(): Promise<ServiceState | null> } | null
+  readonly boxes: Pick<RemoteBoxes, 'state' | 'look'> | null
   /** Where code and browsers of the areas run outside of this network (APP-4). */
   readonly outsidePlaces: OutsidePlaces
   /** What the rules of the organisation say of such a place. */
@@ -225,6 +231,10 @@ export interface Runtime {
   readonly stops: StoredStops
   /** Sets a stop and takes it away. */
   readonly switches: StopSwitches
+  /** The pauses that are planned, and begin and end by themselves. */
+  readonly pausePlans: PausePlans
+  /** The cases that wait at a stop, and how they go on. */
+  readonly heldCases: HeldCases
   /** Whether this database is an older copy of another one, and what waits for an operator then. */
   readonly installation: Installation
   readonly recoveries: Recoveries
@@ -304,6 +314,7 @@ export interface Runtime {
   readonly quality: QualityDesk
   /** The runs that people have judged at once (EVA-4). */
   readonly qualityRounds: RoundDesk
+  readonly rechecks: RecheckDesk
   /** Real cases that become tests in Studio, once two people agree (QUA-3). */
   readonly caseTests: CaseTestDesk
   /** Many of them in one go (EVA-6). */
@@ -345,6 +356,8 @@ export interface Runtime {
   /** Several knowledge bases that are searched as one: which there are, the search in them for people, and how well it finds the right base. */
   readonly basesAsOne: { desk: GroupDesk; searching: GroupSearching; measurements: GroupMeasurements }
   readonly facts: KnowledgeFacts
+  /** Which customers and orders of the business map the documents of a base name (USE-11). */
+  readonly recordsInDocuments: RecordDesk
   /** What somebody has changed in a Neo4j where facts lie, for whoever takes it over or puts it back. */
   readonly factsChangedThere: FactGraphDesk
   /** The websites and the places in document systems that they read again by themselves. */

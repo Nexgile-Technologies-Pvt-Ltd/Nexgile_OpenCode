@@ -49,6 +49,9 @@ function made(...pages: Array<Page | Error>) {
   const backs = new Set<() => void>()
   let tell: ((lines: string) => void) | null = null
   let streams = 0
+  let open = 0
+  let isSeen = true
+  const seen = new Set<() => void>()
   const client = async (route: string, { query }: { query: object }) => {
     if (route !== 'conversations.messages') throw new Error(`Nobody asks for ${route}`)
     asked.push(query)
@@ -59,20 +62,25 @@ function made(...pages: Array<Page | Error>) {
   }
   const openStream = async (_route: string, _of: object, { signal }: { signal: AbortSignal }) => {
     streams++
+    open++
     return new ReadableStream<Uint8Array>({
       start(out) {
         tell = (lines) => out.enqueue(new TextEncoder().encode(lines))
-        signal.addEventListener('abort', () => out.error(new Error('closed')))
+        signal.addEventListener('abort', () => (open--, out.error(new Error('closed'))))
       },
     })
   }
   const connection = { onBack: (then: () => void) => { backs.add(then); return () => backs.delete(then) } }
-  const talk = new Talk({ client, openStream, connection } as unknown as Console, { area: 'finance', conversation: 'k1' }, { times: { againMs: 5 } })
+  const talk = new Talk({ client, openStream, connection } as unknown as Console, { area: 'finance', conversation: 'k1' }, {
+    times: { againMs: 5 }, unseenMs: 20, sight: { isSeen: () => isSeen, onChange: (then) => { seen.add(then); return () => seen.delete(then) } },
+  })
   const close = talk.open()
   closing.push(close)
   return {
     talk, asked, close,
     streams: () => streams,
+    open: () => open,
+    look: (to: boolean) => { isSeen = to; for (const then of seen) then() },
     back: () => { for (const then of backs) then() },
     async tells(...events: object[]) {
       await until(() => tell !== null)
@@ -102,6 +110,30 @@ describe('a conversation on a page', () => {
     expect(page.asked).toEqual([{ limit: 50 }])
   })
 
+  test('holds no line while nobody sees the tab, and shows what has come as soon as it is in front again', async () => {
+    const page = made({ messages: turn(1), events: 4 }, { messages: turn(1), events: 4 }, { messages: [...turn(1), ...turn(2)], events: 9 })
+    await until(() => page.open() === 1)
+    // whoever only goes past it finds the same line
+    page.look(false)
+    page.look(true)
+    await Bun.sleep(40)
+    expect([page.open(), page.streams(), page.asked.length]).toEqual([1, 1, 1])
+    page.look(false)
+    await until(() => page.open() === 0)
+    // what makes it read again does not open one either
+    page.back()
+    await until(() => page.asked.length === 2)
+    await Bun.sleep(40)
+    expect([page.open(), page.streams()]).toEqual([0, 1])
+    page.look(true)
+    await until(() => page.open() === 1)
+    expect([answersOf(page).length, page.streams()]).toEqual([2, 2])
+    // and none stays behind when the page is left
+    page.look(false)
+    page.close()
+    expect(page.open()).toBe(0)
+  })
+
   test('reads again when somebody is asked, and when they have answered', async () => {
     const waits = turn(1, { state: 'waits', parts: [approval({ id: 'a1' })] })
     const page = made({ messages: turn(1, { state: 'works' }), events: 1 }, { messages: waits, events: 2 }, { messages: turn(1, { state: 'answered', parts: [approval({ id: 'a1', state: 'used' })] }), events: 5 })
@@ -116,13 +148,16 @@ describe('a conversation on a page', () => {
   test('does not read again for a state that says nothing new', async () => {
     const page = made({ messages: turn(1, { state: 'waits', parts: [approval({ id: 'a1' })] }), events: 2 })
     await until(() => page.talk.get().at !== null)
-    const state = { type: 'state', turn: 1, state: 'waits', asks: [{ kind: 'approval', id: 'a1', role: 'employee', said: 0, isStandInAsked: false }] }
+    const state = { type: 'state', turn: 1, state: 'waits', asks: [{ kind: 'approval', id: 'a1', role: 'employee', said: 0, isStandInAsked: false, isUnreached: false }] }
     await page.tells(state)
     await Bun.sleep(40)
     expect(page.asked).toHaveLength(1)
     // one of two people has said yes
     await page.tells({ ...state, asks: [{ ...state.asks[0], said: 1 }] })
     await until(() => page.asked.length === 2)
+    // no email about it has reached anybody
+    await page.tells({ ...state, asks: [{ ...state.asks[0], isUnreached: true }] })
+    await until(() => page.asked.length === 3)
   })
 
   test('shows what was added at another place, until a message has taken it along', async () => {
@@ -211,7 +246,8 @@ describe('a conversation on a page', () => {
     const again = made({ messages: [...old, ...at(1, turn(3))], events: 40 }, { messages: at(2, turn(3)), events: 30 }, { messages: [...old, ...at(2, turn(3))], events: 30 })
     await until(() => again.talk.get().messages.length === 6)
     again.back()
-    await until(() => again.talk.get().messages.at(-1)!.at.startsWith('2027-01-02'))
+    // the other messages are there a moment before it knows that they stand in the place of these
+    await until(() => again.talk.get().cutAfter !== null)
     expect(again.talk.get()).toMatchObject({ messages: [...old, ...at(2, turn(3))], cutAfter: 6 })
   })
 

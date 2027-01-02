@@ -25,11 +25,12 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { platform } from '../../shell/platform'
 import { aheadOr, lookAhead } from '../../shell/read-ahead'
 import { sessionStore } from '../../shell/session'
-import { byTitle } from '../by-name'
+import { byTitle, compareNames } from '../by-name'
 import { ListStore, ListStoreCache, type ListSnapshot } from '../list-store'
 import { specsProblem } from '../specs-errors'
 import { lookSoon } from './looks-in-a-row'
 import { useComesBack } from './use-comes-back'
+import { useListNotRead } from './use-list-not-read'
 import { useSpecsNotices } from './use-notices'
 
 export type SpecsClient = Pick<PlatformClient, 'call'>
@@ -49,7 +50,7 @@ sessionStore.subscribe(() => {
 
 /** The projects, newest activity first; ties by name, then key. */
 export function sortProjects(items: readonly SpecProjectListItem[]): SpecProjectListItem[] {
-  return [...items].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
+  return [...items].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt) || compareNames(a.name, b.name) || a.key.localeCompare(b.key))
 }
 
 export function projectsStore(orgId: string, client: SpecsClient = platform): ListStore<SpecProjectListItem> {
@@ -103,9 +104,10 @@ export function useProjectSpecs(orgId: string, projectId: string, client?: Specs
   return { snapshot: useListStore(store), store }
 }
 
-/** The project's specs for a list to choose from: by name. */
+/** The project's specs for a list to choose from: by name. A form says in the place of the choice when they could not be read (`SpecsNotRead`). */
 export function useSpecsByName(orgId: string, projectId: string, client?: SpecsClient): Spec[] {
-  const { items } = useProjectSpecs(orgId, projectId, client).snapshot
+  const { snapshot: { items }, store } = useProjectSpecs(orgId, projectId, client)
+  useListNotRead(store, 'specs')
   return useMemo(() => byTitle(items), [items])
 }
 

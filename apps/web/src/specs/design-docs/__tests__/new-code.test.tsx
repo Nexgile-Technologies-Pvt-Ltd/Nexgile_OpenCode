@@ -157,6 +157,7 @@ describe('the notices about new code', () => {
     expect(noticesOf({ weekly: true, alerts: true, files: '0', days: '1' }).settings).toEqual({ weekly: true, alert: { files: 0, days: 1 } })
     expect(noticesOf({ weekly: true, alerts: true, files: '-1', days: '0' }).faults).toEqual(['files', 'days'])
     expect(noticesOf({ weekly: true, alerts: true, files: String(NEW_CODE_LIMITS.alertFiles + 1), days: '1.5' }).faults).toEqual(['files', 'days'])
+    expect(noticesOf({ weekly: true, alerts: true, files: '2,50', days: '' }).faults).toEqual(['files', 'days'])
     expect(noticesOf({ weekly: true, alerts: true, files: '1e2', days: String(NEW_CODE_LIMITS.alertDays) }).faults).toEqual(['files'])
   })
 })

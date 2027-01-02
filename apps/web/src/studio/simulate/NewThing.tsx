@@ -1,4 +1,5 @@
 /** A new simulated user or a new wish (QUA-4): a file in `personas/` or `wishes/`, which becomes a version of the project. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
@@ -74,7 +75,7 @@ export function NewThing({ client, params, orgSlug, model, version, onClose, onM
     if (!made.ok) return setImpossible(made.why)
     const title = thing.value.title.trim()
     void run('save', async () => {
-      const body = { base: version, message: t(kind === 'personas' ? 'studio.rounds.new.messageUser' : 'studio.rounds.new.messageWish', { title }).slice(0, STUDIO_PROJECT_LIMITS.message), files: [{ path: made.path, content: made.text }], deleted: [] }
+      const body = { base: version, message: startOf(t(kind === 'personas' ? 'studio.rounds.new.messageUser' : 'studio.rounds.new.messageWish', { title }), STUDIO_PROJECT_LIMITS.message), files: [{ path: made.path, content: made.text }], deleted: [] }
       await once(body, (idempotencyKey) => client.call('studio.versions.save', { params, body }, { idempotencyKey }))
       keepUnsent(place, null)
       await onMade({ kind, id: made.id, title })

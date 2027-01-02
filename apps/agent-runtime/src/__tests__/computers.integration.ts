@@ -89,7 +89,8 @@ for (const where of WHERE) describe.skipIf(!hasBrowser)(`an agent with a compute
       computer: { step: 'fetch', picture: { mark: expect.any(Object), covered: 0 } },
     })
     const shown = await picture(run, asked.computer.picture.digest, paul)
-    expect([shown.status, shown.headers.get('content-type')]).toEqual([200, 'image/webp'])
+    // a browser that several people use keeps nothing of it
+    expect([shown.status, shown.headers.get('content-type'), shown.headers.get('cache-control')]).toEqual([200, 'image/webp', 'no-store'])
     expect(await runs.computer(run, paul)).toMatchObject({ state: 'asks', approval: asked.id, mayTake: true, seen: { asks: { for: 'buy', on: 'Order' } } })
     // a card in a chat program has no picture, so it leads to the page and takes no yes, also where everything may be answered there
     const card = await lookAtApproval(program.runtime, { areaId: 'finance', channel: 'teams', personId: paul.id, about: 'approval', id: asked.id, language: 'en', onlyName: false }, new CardWriter('en', 'Europe/Berlin', new Date()), { approvals: 'all', alsoForGood: true, questions: true, tellsWhatWaits: true }, false)

@@ -53,7 +53,7 @@ test('a question from the keyboard: the reason, the numbers with their runs, the
   await expect(field(page)).toHaveValue('')
   await expect(field(page)).toBeFocused()
   await expect(answered).toContainText(/“[^”]+” now takes 1\.\d\ss to \d(\.\d)?\ss\. Before, it took \d{3}\sms to \d{3}\sms\./)
-  await expect(answered).toContainText('The other steps did not change. not proven')
+  await expect(answered).toContainText('The other steps did not change. [not proven]')
   await expectAccessible(page)
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectAccessible(page)
@@ -153,7 +153,7 @@ test('while the answer comes: a waiting state, one question at a time in both ta
   await button(page, 'Ask again').click()
   await expect(questions(page).last()).toContainText(`There were ${await shown(page)}`)
   await expect(field(page)).toHaveValue('And before?')
-  await button(page, 'Start again').click()
+  await button(page, 'Delete my questions and start again').click()
   await expect(questions(page)).toHaveCount(0)
   await expect(questions(second)).toHaveCount(0, { timeout: 15_000 })
 })
@@ -262,7 +262,7 @@ for (const [width, language] of [[390, 'en'], [320, 'de']] as const) {
   })
 }
 
-test('with 1,000 runs and a long conversation the page has its content in under a second', async ({ bench, context }) => {
+test('with 1,000 runs and a long conversation the page has its content in under a second', { tag: '@speed' }, async ({ bench, context }) => {
   await filled(bench, 'oracle', 1_000)
   const page = await open(bench, context, 'oracle', ['operator'], '?last=30d', 'Tim')
   for (const question of ['How many runs were there?', 'Why have runs become slower?', 'Which errors came most often?']) await expect(await ask(page, question)).toContainText('Reads only what you may see.')

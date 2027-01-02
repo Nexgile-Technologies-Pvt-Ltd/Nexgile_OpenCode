@@ -246,3 +246,22 @@ test('the files of the log follow each other', () => {
   expect(after('0000000100000000000000FF')).toBe('000000010000000100000000')
   expect(after('00000003000000AF000000FF')).toBe('00000003000000B000000000')
 })
+
+test.skipIf(!HAS_POSTGRES)('a machine that ends while the second place is slow: what it sends now arrives, the rest waits for the next machine, and the end comes', async () => {
+  const folder = join(own.folder, 'slow.out')
+  await mkdir(folder)
+  const names = Array.from({ length: 9 }, (_, index) => `0000000100000000000000${(0xa0 + index).toString(16).toUpperCase()}`)
+  for (const name of names) await writeFile(join(folder, name), 'a piece of the log')
+  const arrived: string[] = []
+  const slow = { put: async (name: string) => { await Bun.sleep(300); arrived.push(name) } } as unknown as CopyPlace
+  const said: string[] = []
+  const write = (event: string) => void said.push(event)
+  const ending = new LogCopies({ folder, adminUrl: urlOf(server), place: slow, key: KEY, chain: CHAIN, log: { info: write, warn: write, error: write } as Log, everyMs: 60_000, onBroken: nothing })
+  ending.start()
+  while (ending.waiting.files === 0) await Bun.sleep(5)
+  // it looked at the folder again and again and never ended, so the machine did not either
+  expect(await Promise.race([ending.stop(1).then(() => 'ended'), Bun.sleep(5_000).then(() => 'still there')])).toBe('ended')
+  expect(arrived.sort()).toEqual(names.slice(0, 4).map((name) => logName(CHAIN, name)))
+  expect((await readdir(folder)).sort()).toEqual(names.slice(4))
+  expect(said).toEqual(['hosted_log_not_copied'])
+}, 30_000)

@@ -3,16 +3,38 @@
  * stands there: the preview of a mail program or a phone, Excel's own protected view of a file from outside, a program that takes the numbers. A formula
  * with anything that is not known here gets no result, and neither does one that needs it: nothing is better than a number that Excel would not show.
  */
-import { numberOf } from './excel-rows.ts'
+import { type Held, IsError, type Node, NotKnown, notKnown, readFormula } from './excel-formula.ts'
+import { FUNCTIONS, isRange, numberIn, OF_DAYS, pairOf, type Range, single, SUBTOTALS, truth, type Value } from './excel-functions.ts'
 
-/** What stands in a cell. Null: nothing. */
-export type Held = number | string | boolean | null
+export type { Held } from './excel-formula.ts'
 export interface CellToWork {
   row: number
   column: number
   /** What it holds, or its formula, without the `=`. */
   held?: Held
   formula?: string
+}
+export interface SheetToWork {
+  name: string
+  cells: readonly CellToWork[]
+  /** Rows that nobody sees: a total of a table can leave them out. */
+  hidden?: ReadonlySet<number>
+}
+export interface TableToWork {
+  name: string
+  sheet: string
+  from: readonly [row: number, column: number]
+  to: readonly [row: number, column: number]
+  hasHead: boolean
+  hasTotals: boolean
+  columns: readonly string[]
+}
+export interface Around {
+  tables?: readonly TableToWork[]
+  /** Names that somebody has given to cells or to a value. `sheet`: where one holds, or null for everywhere. */
+  names?: ReadonlyArray<{ name: string; sheet: string | null; formula: string }>
+  /** Its days are counted from 1904. */
+  isFrom1904?: boolean
 }
 /** The result of each formula that could be worked out, by its place in the list of its sheet. */
 export type Results = ReadonlyArray<ReadonlyMap<CellToWork, number | string | boolean>>
@@ -22,218 +44,151 @@ const MOST_READ = 20_000_000
 /** Formulas that need each other. More are worked out one after the other, from above and from below. */
 const MOST_DEEP = 200
 const COLUMNS = 16_384
+/** A formula with a total of its own, which another total over it leaves out. */
+const A_TOTAL = /\b(?:SUBTOTAL|AGGREGATE)\(/i
+/** Names mean the same everywhere only when their cells stand in a sheet that they say, with a `$` before each part. */
+const SURE_NAME = /^\s*(?:(?:'(?:[^']|'')+'|[\p{L}_\\][\p{L}\p{N}_.\\]*)!(?:\$[A-Z]{1,3}\$\d+(?::\$[A-Z]{1,3}\$\d+)?|\$[A-Z]{1,3}:\$[A-Z]{1,3}|\$\d+:\$\d+)|-?\d+(?:\.\d+)?%?|"(?:[^"]|"")*"|TRUE|FALSE)\s*$/iu
 
-class NotKnown extends Error {}
-const notKnown = (): never => { throw new NotKnown() }
-interface Range { cells(): Iterable<Held>; width: number; height: number; at(row: number, column: number): Held }
-type Value = Held | Range
-const isRange = (value: Value): value is Range => typeof value === 'object' && value !== null
+/** The cell in which a formula stands. */
+type Here = { sheet: number; row: number; column: number }
 
-type Node =
-  | { is: 'value'; value: Held }
-  | { is: 'range'; sheet: string | null; from: [row: number, column: number]; to: [row: number, column: number] }
-  | { is: 'call'; name: string; with: Node[] }
-  | { is: 'pair'; sign: string; left: Node; right: Node }
-  | { is: 'minus' | 'percent'; of: Node }
-
-const TOKEN = /\s*(?:(?<number>\d+(?:\.\d*)?(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?)|(?<text>"(?:[^"]|"")*")|(?<cell>(?:(?:'(?<quoted>(?:[^']|'')+)'|(?<plain>[\p{L}_][\p{L}\p{N}_.]*))!)?\$?(?<fromColumn>[A-Z]{1,3})\$?(?<fromRow>\d{1,7})(?::\$?(?<toColumn>[A-Z]{1,3})\$?(?<toRow>\d{1,7}))?(?![\p{L}\p{N}_.(!:]))|(?<name>[A-Z][A-Z0-9.]*)(?=\()|(?<word>TRUE|FALSE)(?![\p{L}\p{N}_.(])|(?<sign><>|<=|>=|[-+*\/^&=<>%(),]))/uiy
-
-const columnOf = (letters: string): number => numberOf(letters.toUpperCase())
-function readFormula(text: string): Node {
-  const tokens: Array<Record<string, string | undefined>> = []
-  TOKEN.lastIndex = 0
-  while (TOKEN.lastIndex < text.length) {
-    if (/^\s*$/.test(text.slice(TOKEN.lastIndex))) break
-    const found = TOKEN.exec(text)
-    if (!found) return notKnown()
-    tokens.push(found.groups!)
-  }
-  let at = 0
-  const isNext = (...signs: string[]) => signs.includes(tokens[at]?.sign ?? '')
-  const take = (sign: string): void => { if (!isNext(sign)) notKnown(); at++ }
-  const pairs = (signs: readonly string[], next: () => Node) => (): Node => {
-    let left = next()
-    while (isNext(...signs)) left = { is: 'pair', sign: tokens[at++]!.sign!, left, right: next() }
-    return left
-  }
-  const one = (): Node => {
-    const token = tokens[at++]
-    if (!token) return notKnown()
-    if (token.number !== undefined) return { is: 'value', value: Number(token.number) }
-    if (token.text !== undefined) return { is: 'value', value: token.text.slice(1, -1).replaceAll('""', '"') }
-    if (token.word !== undefined) return { is: 'value', value: token.word.toUpperCase() === 'TRUE' }
-    if (token.cell !== undefined) {
-      const [from, to] = [[Number(token.fromRow), columnOf(token.fromColumn!)], [Number(token.toRow ?? token.fromRow), columnOf(token.toColumn ?? token.fromColumn!)]] as const
-      return { is: 'range', sheet: token.quoted?.replaceAll("''", "'") ?? token.plain ?? null, from: [Math.min(from[0], to[0]), Math.min(from[1], to[1])], to: [Math.max(from[0], to[0]), Math.max(from[1], to[1])] }
-    }
-    if (token.name !== undefined) {
-      take('(')
-      const given: Node[] = []
-      while (!isNext(')')) {
-        given.push(isNext(',') ? { is: 'value', value: null } : compared())
-        if (!isNext(')')) take(',')
-      }
-      take(')')
-      return { is: 'call', name: token.name.toUpperCase(), with: given }
-    }
-    if (token.sign !== '(') return notKnown()
-    const inside = compared()
-    take(')')
-    return inside
-  }
-  const percent = (): Node => {
-    let of = one()
-    for (; isNext('%'); at++) of = { is: 'percent', of }
-    return of
-  }
-  // -2^2 is 4 in Excel: the sign belongs to the number
-  const signed = (): Node => {
-    if (isNext('-')) return at++, { is: 'minus', of: signed() }
-    return isNext('+') ? (at++, signed()) : percent()
-  }
-  const compared: () => Node = pairs(['=', '<>', '<', '>', '<=', '>='], pairs(['&'], pairs(['+', '-'], pairs(['*', '/'], pairs(['^'], signed)))))
-  const whole = compared()
-  return at === tokens.length ? whole : notKnown()
-}
-
-const single = (value: Value): Held => (!isRange(value) ? value : value.width === 1 && value.height === 1 ? value.at(0, 0) : notKnown())
-function numberIn(value: Held): number {
-  if (value === null) return 0
-  return typeof value === 'string' ? notKnown() : finite(Number(value))
-}
-/** An error of Excel, such as `#DIV/0!`, is not written. */
-const finite = (value: number): number => (Number.isFinite(value) ? value : notKnown())
-const textIn = (value: Held): string => (value === null ? '' : typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : typeof value === 'number' ? sayNumber(value) : value)
-/** Excel shows no more than 15 digits, and very large and very small ones in another way. */
-function sayNumber(value: number): string {
-  const text = String(Number(value.toPrecision(15)))
-  return /e/.test(text) || text.replace(/[-.]/g, '').length > 11 ? notKnown() : text
-}
-const truth = (value: Held): boolean => (typeof value === 'string' ? notKnown() : Boolean(value))
-
-/** As a person rounds: 2.675 with two digits is 2.68, although the number in the machine is a little less. */
-function rounded(value: number, digits: number, how: (value: number) => number): number {
-  if (!Number.isInteger(digits) || Math.abs(digits) > 15) return notKnown()
-  const by = 10 ** Math.abs(digits)
-  const moved = Number((digits < 0 ? Math.abs(value) / by : Math.abs(value) * by).toPrecision(15))
-  return Math.sign(value) * (digits < 0 ? how(moved) * by : how(moved) / by)
-}
-/** Excel takes what is left of two almost equal numbers for nothing. */
-const added = (left: number, right: number): number => {
-  const sum = left + right
-  return Math.abs(sum) < Math.abs(left) * 2 ** -49 ? 0 : sum
-}
-
-/** The numbers in what a function was given: in a range, whatever is no number does not count. */
-function* numbersIn(given: readonly Value[]): Generator<number> {
-  for (const value of given) {
-    if (!isRange(value)) yield numberIn(value)
-    else for (const held of value.cells()) if (typeof held === 'number') yield held
-  }
-}
-function productsOf(given: readonly Value[]): number {
-  const ranges = given.map((value) => (isRange(value) ? value : notKnown()))
-  const [first] = ranges
-  if (!first || ranges.some(({ width, height }) => width !== first.width || height !== first.height)) return notKnown()
-  return sumOf((function* () {
-    for (let row = 0; row < first.height; row++) for (let column = 0; column < first.width; column++) {
-      yield ranges.reduce((product, range) => { const held = range.at(row, column); return product * (typeof held === 'number' ? held : 0) }, 1)
-    }
-  })())
-}
-/** With what is lost at each number put back at the end (Neumaier): 5,000 times 0.99 is 4950, and not 4949.99999999938. */
-function sumOf(numbers: Iterable<number>): number {
-  let [sum, lost] = [0, 0]
-  for (const one of numbers) {
-    const next = sum + one
-    lost += Math.abs(sum) >= Math.abs(one) ? sum - next + one : one - next + sum
-    sum = next
-  }
-  return Number.isFinite(sum) ? sum + lost : sum
-}
-const summed = (given: readonly Value[]): number => sumOf(numbersIn(given))
-const counted = (values: Iterable<unknown>): number => { let count = 0; for (const _ of values) count++; return count }
-const FUNCTIONS: Readonly<Record<string, (given: readonly Value[]) => Held>> = {
-  SUM: summed,
-  PRODUCT: (given) => { let [product, count] = [1, 0]; for (const one of numbersIn(given)) { product *= one; count++ } return count === 0 ? 0 : product },
-  SUMPRODUCT: productsOf,
-  AVERAGE: (given) => finite(summed(given) / counted(numbersIn(given))),
-  MIN: (given) => { let least: number | null = null; for (const one of numbersIn(given)) least = least === null || one < least ? one : least; return least ?? 0 },
-  MAX: (given) => { let most: number | null = null; for (const one of numbersIn(given)) most = most === null || one > most ? one : most; return most ?? 0 },
-  COUNT: (given) => (given.every(isRange) ? counted(numbersIn(given)) : notKnown()),
-  COUNTA: (given) => { let count = 0; for (const value of given) for (const held of isRange(value) ? value.cells() : [value]) if (held !== null) count++; return count },
-  ABS: ([value = null]) => Math.abs(numberIn(single(value))),
-  ROUND: ([value = null, digits = null]) => rounded(numberIn(single(value)), numberIn(single(digits)), (one) => Math.floor(one + 0.5)),
-  ROUNDUP: ([value = null, digits = null]) => rounded(numberIn(single(value)), numberIn(single(digits)), Math.ceil),
-  ROUNDDOWN: ([value = null, digits = null]) => rounded(numberIn(single(value)), numberIn(single(digits)), Math.floor),
-  NOT: ([value = null]) => !truth(single(value)),
-}
-/** How many values a function takes: at least, and at most. */
-const TAKES: Readonly<Record<string, readonly [number, number]>> = { ABS: [1, 1], NOT: [1, 1], ROUND: [2, 2], ROUNDUP: [2, 2], ROUNDDOWN: [2, 2], IF: [2, 3], AND: [1, 255], OR: [1, 255] }
-
-export function resultsOf(sheets: ReadonlyArray<{ name: string; cells: readonly CellToWork[] }>): Results {
+export function resultsOf(sheets: readonly SheetToWork[], { tables = [], names = [], isFrom1904 = false }: Around = {}): Results {
   const byName = new Map(sheets.map(({ name }, index) => [name.toLowerCase(), index]))
   const places = sheets.map(({ cells }) => new Map(cells.map((cell) => [cell.row * COLUMNS + cell.column, cell])))
-  const done = new Map<CellToWork, Held | 'not known'>()
+  const ends = sheets.map(({ cells }) => cells.reduce<readonly [row: number, column: number]>(([row, column], cell) => [Math.max(row, cell.row), Math.max(column, cell.column)], [0, 0]))
+  const tablesByName = new Map(tables.map((table) => [table.name.toLowerCase(), table]))
+  const done = new Map<CellToWork, Held | NotKnown>()
   const known = new Map<string, Node | null>()
   let left = MOST_READ
   let deep = 0
 
-  const heldAt = (sheet: number, row: number, column: number): Held => {
+  const nodeOf = (text: string): Node => {
+    if (!known.has(text)) known.set(text, readOrNull(text))
+    return known.get(text) ?? notKnown()
+  }
+  const sheetAt = (name: string | null, here: Here): number => (name === null ? here.sheet : (byName.get(name.toLowerCase()) ?? notKnown()))
+  const heldAt = (sheet: number, row: number, column: number, isForTotal: boolean): Held => {
     if (left-- <= 0) return notKnown()
     const cell = places[sheet]!.get(row * COLUMNS + column)
     if (!cell) return null
-    return cell.formula === undefined ? (cell.held ?? null) : work(sheet, cell)
+    if (cell.formula === undefined) return cell.held ?? null
+    return isForTotal && A_TOTAL.test(cell.formula) ? null : work(sheet, cell)
   }
-  const evaluate = (sheet: number, node: Node): Value => {
+  const rangeOf = (on: number, [top, first]: readonly [number, number], [bottom, last]: readonly [number, number], isForTotal: boolean): Range => {
+    const isWhole = bottom === Number.POSITIVE_INFINITY || last === Number.POSITIVE_INFINITY
+    const [height, width] = [Math.max(0, (bottom === Number.POSITIVE_INFINITY ? ends[on]![0] : bottom) - top + 1), Math.max(0, (last === Number.POSITIVE_INFINITY ? ends[on]![1] : last) - first + 1)]
+    // a total leaves out rows that a filter hides, and some totals all hidden ones
+    if (isForTotal) for (const row of sheets[on]!.hidden ?? []) if (row >= top && row < top + height) return notKnown()
+    const at = (row: number, column: number) => heldAt(on, top + row, first + column, isForTotal)
+    return { width, height, at, isWhole, top, first, *cells() { for (let row = 0; row < height; row++) for (let column = 0; column < width; column++) yield at(row, column) } }
+  }
+  const inTable = ({ table: name, items, first, last }: Extract<Node, { is: 'table' }>, here: Here, isForTotal: boolean): Range => {
+    const table = tablesByName.get(name.toLowerCase()) ?? notKnown()
+    const on = sheetAt(table.sheet, here)
+    const column = (text: string | null, other: number): number => {
+      const index = text === null ? other : table.columns.findIndex((one) => one.toLowerCase() === text.toLowerCase())
+      return index < 0 ? notKnown() : table.from[1] + index
+    }
+    const [from, to] = [column(first, 0), column(last, table.columns.length - 1)]
+    const body: readonly [number, number] = [table.from[0] + Number(table.hasHead), table.to[0] - Number(table.hasTotals)]
+    const rows = (items.length === 0 ? ['#data'] : items).map((item): readonly [number, number] => {
+      switch (item) {
+        case '#all': return [table.from[0], table.to[0]]
+        case '#headers': return table.hasHead ? [table.from[0], table.from[0]] : notKnown()
+        case '#totals': return table.hasTotals ? [table.to[0], table.to[0]] : notKnown()
+        case '#this row': return here.sheet === on && here.row >= body[0] && here.row <= body[1] ? [here.row, here.row] : notKnown()
+        default: return body
+      }
+    })
+    return rangeOf(on, [Math.min(...rows.map(([top]) => top)), Math.min(from, to)], [Math.max(...rows.map(([, bottom]) => bottom)), Math.max(from, to)], isForTotal)
+  }
+  const called = ({ sheet, name }: Extract<Node, { is: 'name' }>, here: Here, isForTotal: boolean): Value => {
+    const [on, lower] = [sheets[sheetAt(sheet, here)]!.name.toLowerCase(), name.toLowerCase()]
+    const same = names.filter((one) => one.name.toLowerCase() === lower)
+    const found = same.find((one) => one.sheet?.toLowerCase() === on) ?? (sheet === null ? same.find((one) => one.sheet === null) : undefined)
+    if (!found) return sheet === null ? inTable({ is: 'table', table: name, items: [], first: null, last: null }, here, isForTotal) : notKnown()
+    return SURE_NAME.test(found.formula) ? evaluate(here, nodeOf(found.formula), isForTotal) : notKnown()
+  }
+
+  /** `isForTotal`: without the totals in between. */
+  const evaluate = (here: Here, node: Node, isForTotal = false): Value => {
+    const one = (of: Node): Held => single(evaluate(here, of))
     switch (node.is) {
       case 'value': return node.value
-      case 'minus': return -numberIn(single(evaluate(sheet, node.of)))
-      case 'percent': return numberIn(single(evaluate(sheet, node.of))) / 100
-      case 'range': {
-        const on = node.sheet === null ? sheet : (byName.get(node.sheet.toLowerCase()) ?? notKnown())
-        const [[top, first], [bottom, last]] = [node.from, node.to]
-        const [height, width] = [bottom - top + 1, last - first + 1]
-        const at = (row: number, column: number) => heldAt(on, top + row, first + column)
-        return { width, height, at, *cells() { for (let row = 0; row < height; row++) for (let column = 0; column < width; column++) yield at(row, column) } }
+      case 'error': throw new IsError(node.isMissing)
+      case 'minus': return -numberIn(one(node.of))
+      case 'percent': return numberIn(one(node.of)) / 100
+      case 'range': return rangeOf(sheetAt(node.sheet, here), node.from, node.to, isForTotal)
+      case 'table': return inTable(node, here, isForTotal)
+      case 'name': return called(node, here, isForTotal)
+      case 'pair': return pairOf(node.sign, one(node.left), one(node.right))
+      case 'call': return call(here, node)
+    }
+  }
+  const call = (here: Here, { name, with: given }: Extract<Node, { is: 'call' }>): Value => {
+    const at = (index: number): Node => given[index] ?? notKnown()
+    const one = (index: number): Held => single(evaluate(here, at(index)))
+    switch (name) {
+      // these look only at what they need
+      case 'IF':
+        if (given.length < 2 || given.length > 3) return notKnown()
+        if (truth(one(0))) return one(1) ?? 0
+        return given[2] ? (one(2) ?? 0) : false
+      case 'IFS':
+        if (given.length === 0 || given.length % 2 !== 0) return notKnown()
+        for (let index = 0; index < given.length; index += 2) if (truth(one(index))) return one(index + 1) ?? 0
+        throw new IsError(true)
+      case 'CHOOSE': {
+        const index = Math.trunc(numberIn(one(0)))
+        return index >= 1 && index < given.length ? (one(index) ?? 0) : notKnown()
       }
-      case 'pair': return pairOf(node.sign, single(evaluate(sheet, node.left)), single(evaluate(sheet, node.right)))
-      case 'call': {
-        const { name, with: given } = node
-        const [least, most] = TAKES[name] ?? [1, 255]
-        if (given.length < least || given.length > most) return notKnown()
-        if (name === 'IF') {
-          if (truth(single(evaluate(sheet, given[0]!)))) return single(evaluate(sheet, given[1]!)) ?? 0
-          return given[2] ? (single(evaluate(sheet, given[2])) ?? 0) : false
+      case 'IFERROR': case 'IFNA':
+        if (given.length !== 2) return notKnown()
+        try {
+          return one(0) ?? 0
+        } catch (error) {
+          if (!(error instanceof IsError) || (name === 'IFNA' && !error.isMissing)) throw error
+          return one(1) ?? 0
         }
-        if (name === 'AND' || name === 'OR') {
-          const all = given.map((one) => truth(single(evaluate(sheet, one))))
-          return name === 'AND' ? all.every(Boolean) : all.some(Boolean)
-        }
-        const work = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name]! : notKnown()
-        return work(given.map((one) => evaluate(sheet, one)))
+      case 'AND': case 'OR': {
+        if (given.length === 0) return notKnown()
+        const all = given.map((_, index) => truth(one(index)))
+        return name === 'AND' ? all.every(Boolean) : all.some(Boolean)
+      }
+      case 'ROW': case 'COLUMN': {
+        if (given.length === 0) return name === 'ROW' ? here.row : here.column
+        const range = given.length === 1 ? evaluate(here, given[0]!) : null
+        return isRange(range) && range.width === 1 && range.height === 1 ? (name === 'ROW' ? range.top : range.first) : notKnown()
+      }
+      case 'SUBTOTAL': {
+        const kind = one(0)
+        const total = typeof kind === 'number' ? SUBTOTALS[kind > 100 ? kind - 100 : kind] : undefined
+        const ranges = given.slice(1).map((of) => evaluate(here, of, true))
+        return total !== undefined && ranges.length > 0 && ranges.every(isRange) ? FUNCTIONS[total]![2](ranges) : notKnown()
       }
     }
+    const [least, most, work] = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name]! : notKnown()
+    if (given.length < least || given.length > most || (isFrom1904 && OF_DAYS.has(name))) return notKnown()
+    const values = given.map((of) => evaluate(here, of))
+    // to compare a cell with a rule takes longer than to read it
+    if (/IFS?$/.test(name)) for (const value of values) if (isRange(value)) left -= 2 * value.width * value.height
+    return work(values)
   }
   /** Throws `NotKnown`. A cell that needs itself needs more and more, and so it is not known either. */
   function work(sheet: number, cell: CellToWork): Held {
     const before = done.get(cell)
-    if (before === 'not known') return notKnown()
+    if (before instanceof NotKnown) throw before
     if (before !== undefined) return before
     if (deep >= MOST_DEEP) throw new TooDeep()
     deep++
     try {
-      const text = cell.formula!
-      if (!known.has(text)) known.set(text, readOrNull(text))
-      const node = known.get(text)
-      const value = node ? single(evaluate(sheet, node)) : notKnown()
-      const result = value === null ? 0 : typeof value === 'number' ? finite(value) : value
+      const value = single(evaluate({ sheet, row: cell.row, column: cell.column }, nodeOf(cell.formula!)))
+      const result = value === null ? 0 : typeof value === 'number' ? numberIn(value) : value
       done.set(cell, result)
       return result
     } catch (error) {
-      if (error instanceof TooDeep) throw error
-      if (!(error instanceof NotKnown)) throw error
-      done.set(cell, 'not known')
+      if (error instanceof TooDeep || !(error instanceof NotKnown)) throw error
+      done.set(cell, error)
       throw error
     } finally {
       deep--
@@ -249,7 +204,7 @@ export function resultsOf(sheets: ReadonlyArray<{ name: string; cells: readonly 
   }
   return sheets.map(({ cells }) => new Map(cells.flatMap((cell) => {
     const result = done.get(cell)
-    return result === undefined || result === null || result === 'not known' ? [] : [[cell, result] as const]
+    return result === undefined || result === null || result instanceof NotKnown ? [] : [[cell, result] as const]
   })))
 }
 class TooDeep extends Error {}
@@ -261,27 +216,4 @@ function readOrNull(text: string): Node | null {
     if (error instanceof NotKnown) return null
     throw error
   }
-}
-
-function pairOf(sign: string, left: Held, right: Held): Held {
-  switch (sign) {
-    case '&': return textIn(left) + textIn(right)
-    case '+': return added(numberIn(left), numberIn(right))
-    case '-': return added(numberIn(left), -numberIn(right))
-    case '*': return numberIn(left) * numberIn(right)
-    case '/': return finite(numberIn(left) / numberIn(right))
-    case '^': return finite(numberIn(left) ** numberIn(right))
-    default: return compare(sign, left, right)
-  }
-}
-/** Two texts are equal whatever their letters are in size. Which of two texts comes first depends on the language of Excel. */
-function compare(sign: string, left: Held, right: Held): boolean {
-  const empty = (value: Held, other: Held): Held => value ?? (typeof other === 'string' ? '' : typeof other === 'boolean' ? false : 0)
-  const [a, b] = [empty(left, right), empty(right, left)]
-  if (typeof a !== typeof b || typeof a === 'string') {
-    const isSame = typeof a === typeof b && String(a).toLowerCase() === String(b).toLowerCase()
-    return sign === '=' ? isSame : sign === '<>' ? !isSame : notKnown()
-  }
-  const [x, y] = [Number(a), Number(b)]
-  return sign === '=' ? x === y : sign === '<>' ? x !== y : sign === '<' ? x < y : sign === '>' ? x > y : sign === '<=' ? x <= y : x >= y
 }

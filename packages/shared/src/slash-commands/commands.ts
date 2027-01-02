@@ -25,9 +25,11 @@
  * Node-only (reads files). Parsed files are cached by inode, size and modification time.
  */
 
-import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync, type Stats } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync, type Stats } from '../utils/guarded-fs.ts';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { resolveConfigDir } from '../config/paths.ts';
+import { placeOutsideProject } from '../config/project-boundary.ts';
+import { isSandboxForced } from '../sandbox/settings.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { readPluginMarkdownFile } from '../plugins/manifest.ts';
 import { expandCommandArguments } from '../plugins/invocations.ts';
@@ -179,13 +181,13 @@ interface ParsedCommand {
 
 const cache = new Map<string, { key: string; parsed: ParsedCommand | null }>();
 
-function readCommand(path: string): ParsedCommand | null {
+function readCommand(path: string, isOutside?: (place: string) => boolean): ParsedCommand | null {
   const stat = statOrNull(path);
   if (!stat) return null;
   const key = `${stat.ino}:${stat.size}:${stat.mtimeMs}`;
   const hit = cache.get(path);
   if (hit && hit.key === key) return hit.parsed;
-  const file = readPluginMarkdownFile(path);
+  const file = readPluginMarkdownFile(path, isOutside);
   const parsed = file ? { frontmatter: file.frontmatter, body: file.body } : null;
   cache.set(path, { key, parsed });
   return parsed;
@@ -225,6 +227,8 @@ function toDisplay(path: string, base: string, prefix: string): string {
 function loadFolder(root: string, folder: CommandFolder, scope: CommandFileScope, display: (path: string) => string): CommandFile[] {
   const dir = scope === 'project' ? join(root, folder.dir) : root;
   const files: CommandFile[] = [];
+  // On their own computer a person may link a folder of commands from elsewhere. In the cloud a command of an agent would make the link, to a file that it cannot read
+  const isOutside = scope === 'project' && isSandboxForced() ? placeOutsideProject(root) : undefined;
   for (const path of listCommandPaths(dir, folder.ext)) {
     const name = commandName(path, folder.ext);
     // Listed (MSH-11) so Settings can say why it is not used, but `/name` never reaches it
@@ -236,7 +240,7 @@ function loadFolder(root: string, folder: CommandFolder, scope: CommandFileScope
       files.push({ ...base, unused: { code: 'tooLarge', limitKb: MAX_COMMAND_FILE_BYTES / 1024 } });
       continue;
     }
-    const parsed = readCommand(path);
+    const parsed = readCommand(path, isOutside);
     if (!parsed) continue;
     if (parsed.body.includes('\u0000')) {
       files.push({ ...base, unused: { code: 'binary' } });

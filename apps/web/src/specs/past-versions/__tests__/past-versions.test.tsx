@@ -10,7 +10,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { DOC, ORG } from '../../versions/__tests__/fixtures'
 import { draftFault, draftOf, EMPTY_DRAFT, factsOf, factWords, isProofUrl, originWords, pastVersionProblem, problemPlace, readingWords, tooNewWords } from '../model'
 import { PastVersionItem, PastVersionsView } from '../PastVersions'
-import { ROW_PROBLEM_KEYS, ROWS_SHOWN, TableRows } from '../TableDialog'
+import { isTable, ROW_PROBLEM_KEYS, ROWS_SHOWN, TableRows } from '../TableDialog'
 import { FactFields, Proposal } from '../TakeOverDialog'
 
 const FILE = '00000000-0000-4000-8000-0000000000f1'
@@ -255,6 +255,10 @@ describe('a table', () => {
     const html = render(createElement(TableRows, { table: table(Array.from({ length: ROWS_SHOWN + 5 }, (_, i) => row({ row: i + 2, version: `${i}`, datedOn: '2022-01-02' }))) }))
     expect(html.match(/data-past-table-new=/g)).toHaveLength(ROWS_SHOWN)
     expect(textOf(html)).toContain('And 5 more rows.')
+  })
+  test('the files to choose from: CSV, Excel, and what does not say what it is', () => {
+    const files = ['history.csv', 'History.XLSX', 'history.xlsm', 'export.tsv', 'list.txt', 'History of 2019', 'history.2019', 'Refund rules.docx', 'scan.pdf', 'photo.jpeg', 'old.xls']
+    expect(files.filter((name) => isTable({ name }))).toEqual(['history.csv', 'History.XLSX', 'history.xlsm', 'export.tsv', 'list.txt', 'History of 2019'])
   })
   test('every problem a row can have has its words', () => {
     expect(Object.keys(ROW_PROBLEM_KEYS).toSorted()).toEqual([...PAST_VERSION_ROW_PROBLEMS].toSorted())

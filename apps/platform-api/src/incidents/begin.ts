@@ -137,7 +137,7 @@ function lookInput(incident: IncidentDbRow, agent: AgentRow, alarms: readonly In
 /** The repositories of an agent that are there, the one first in which its thread works: where the map of the system says that the service lies, else the first that was named. */
 export async function codeOf(tx: OrgTx, agent: Pick<AgentRow, 'repositoryIds'>, about: Pick<IncidentDbRow, 'projectId' | 'service'>, merges: readonly AlarmMerge[]): Promise<Code[]> {
   const rows = await tx.named('incidents.code')<Code>`
-    select r.id, r.full_name as "fullName" from jsonb_array_elements_text(${JSON.stringify(agent.repositoryIds)}::text::jsonb) with ordinality as w(id, n) join repositories r on r.org_id = ${tx.orgId} and r.id = w.id::uuid and r.removed_at is null order by w.n`
+    select r.id, r.full_name as "fullName" from unnest(array(select x::uuid from jsonb_array_elements_text(${JSON.stringify(agent.repositoryIds)}::text::jsonb) x)) with ordinality as w(id, n) join repositories r on r.org_id = ${tx.orgId} and r.id = w.id and r.removed_at is null order by w.n`
   if (rows.length < 2) return [...rows]
   const key = about.service ? serviceKey(about.service) : null
   const places = key ? ((await codeOfServices(tx, about.projectId, new Set([key]))).get(key) ?? []) : []
@@ -359,16 +359,18 @@ export async function beginRepair(env: IncidentsEnv, orgId: string, incidentId: 
     const problem = problemOf(error) ?? (at.isLast ? 'not_started' : null)
     if (!problem) throw error
     const wait = waitOf(error)
-    if (wait !== null && !at.isLast) throw error
     await env.db.withOrg(
       orgId,
       async (tx) => {
         const incident = await lockIncident(tx, incidentId)
-        if (incident?.repairState === 'asked' && incident.repairRound === round) await saveIncident(tx, incident, { repairState: 'failed', repairWhy: problem }, new Date(env.now()))
+        if (incident?.repairState !== 'asked' || incident.repairRound !== round) return
+        // its person started as many threads as one may in an hour: there is room again at a time that is known
+        if (wait !== null) return enqueueRepair(tx, incidentId, round, env.now() + wait)
+        await saveIncident(tx, incident, { repairState: 'failed', repairWhy: problem }, new Date(env.now()))
       },
       { name: 'incidents.not_repaired' },
     )
-    env.logger.warn('A repair of an incident did not begin', { event: 'incidents.not_repaired', org_id: orgId, incident_id: incidentId, why: problem })
+    env.logger.warn('A repair of an incident did not begin', { event: 'incidents.not_repaired', org_id: orgId, incident_id: incidentId, why: problem, waits: wait !== null })
   }
 }
 

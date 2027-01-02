@@ -49,8 +49,7 @@ export function MermaidPreviewOverlay({
     zoomToPreset,
     zoomToFit,
     reset,
-    onMouseDown,
-    onDoubleClick,
+    surface,
   } = useRichBlockInteractions({
     isOpen,
     containerRef,
@@ -92,9 +91,8 @@ export function MermaidPreviewOverlay({
     >
       <div
         ref={containerRef}
-        className="flex items-center justify-center select-none"
-        onMouseDown={onMouseDown}
-        onDoubleClick={onDoubleClick}
+        className="flex items-center justify-center select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
+        {...surface}
         style={{
           marginTop: -72,
           marginBottom: -24,

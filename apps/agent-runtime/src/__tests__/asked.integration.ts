@@ -41,6 +41,15 @@ describe('the rules of the protocol', () => {
   })
 })
 
+test('the id of a question comes back as it was sent, also one with 19 digits', async () => {
+  const answered = async (id: string) => {
+    const body = `{"jsonrpc":"2.0","id":${id},"method":"ListTasks","params":{}}`
+    const response = await fetch(`${w.program.url}/a2a/finance/waits`, { method: 'POST', headers: { ...partner.headers, ...VERSION, 'content-type': 'application/json' }, body })
+    return [response.status, /"id":([^,]+),"result"/.exec(await response.text())?.[1]]
+  }
+  for (const id of ['7', '"7"', '1234567890123456789', '"1234567890123456789"', '-9007199254740993']) expect(await answered(id)).toEqual([200, id])
+})
+
 describe('a task', () => {
   test('is a run, with its number, and brings out its result', async () => {
     const { result: { task } } = await send('tells', message({ order: 'A-2', note: 'Broken' }))
@@ -96,6 +105,8 @@ describe('what does not fit', () => {
     ['a page of nothing', 'ListTasks', () => ({ pageSize: 0 }), 'pageSize'],
     ['a page that is too long', 'ListTasks', () => ({ pageSize: 101 }), 'pageSize'],
     ['a page after none of ours', 'ListTasks', () => ({ pageToken: Buffer.from('["yesterday","x"]').toString('base64url') }), 'pageToken'],
+    ['a page after a sign that cannot be saved', 'ListTasks', () => ({ pageToken: Buffer.from('["2027-01-15T10:00:00.000Z","a\\u0000b"]').toString('base64url') }), 'pageToken'],
+    ['a page after a year that no database has', 'ListTasks', () => ({ pageToken: Buffer.from('["-271821-04-20T00:00:00.000Z","x"]').toString('base64url') }), 'pageToken'],
     ['a history of less than nothing', 'ListTasks', () => ({ historyLength: -1 }), 'historyLength'],
     ['a context with a name that is too long', 'ListTasks', () => ({ contextId: long }), 'contextId'],
     ['a history of less than nothing for one task', 'GetTask', () => ({ id: task, historyLength: -1 }), 'historyLength'],

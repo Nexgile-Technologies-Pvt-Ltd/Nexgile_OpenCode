@@ -1,4 +1,5 @@
 /** Sends something to a system of the customer. What went wrong has a code for the log, never the text of the other side. */
+import { beginningOf } from '../http/beginning.ts'
 
 export interface Target {
   url: string
@@ -12,7 +13,7 @@ export type Post = (url: string, init: BunFetchRequestInit) => Promise<Response>
 export class NotSent extends Error {
   override readonly name = 'NotSent'
   constructor(
-    /** Such as `timeout`, `certificate`, `handshake`, `connection` or `http_503`. */
+    /** Such as `timeout`, `certificate`, `handshake`, `connection`, `proxy`, `host_refused` or `http_503`. */
     readonly code: string,
     /** The receiver does not take this content, now or later. */
     readonly isRefused: boolean,
@@ -42,7 +43,7 @@ export async function post(send: Post, { url, headers, tls }: Target, contentTyp
     signal?.throwIfAborted()
     throw new NotSent(time.aborted ? 'timeout' : codeOf(err), false)
   }
-  if (response.status >= 200 && response.status < 300) return (await response.text().catch(() => '')).slice(0, MAX_ANSWER_BYTES)
+  if (response.status >= 200 && response.status < 300) return await beginningOf(response, MAX_ANSWER_BYTES).then(({ bytes }) => new TextDecoder().decode(bytes), () => '')
   await response.body?.cancel().catch(() => {})
   // 400: it cannot read it. 413: too much at once. 422: it does not want it. Everything else can be another tomorrow
   throw new NotSent(`http_${response.status}`, [400, 413, 422].includes(response.status))
@@ -55,6 +56,7 @@ export function codeOf(err: unknown): string {
   // Also when the receiver refuses our certificate, or misses one: it ends the talk without a word
   if (/EPROTO|SSL|TLS|HANDSHAKE/i.test(code)) return 'handshake'
   if (/PROXY/i.test(code)) return 'proxy'
+  if (code === 'host_refused') return code
   if (/ECONN|ENOTFOUND|EAI_|EHOST|ENET|EPIPE|Connection|Socket|FailedToOpen/i.test(code)) return 'connection'
   return 'not_sent'
 }

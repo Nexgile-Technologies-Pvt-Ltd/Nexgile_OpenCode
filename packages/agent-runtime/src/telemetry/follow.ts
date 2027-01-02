@@ -12,8 +12,9 @@ export interface Receiver {
   /** An event that waits for longer is given up. Without it, all of them wait for as long as it takes. */
   readonly keepMs?: number
   /**
-   * Sends events of one area, and calls `had` for those that the receiver has, with what has to be written in the same transaction. It
-   * rejects when the rest has to be sent later. Those that are gone are among them, so that they can be skipped.
+   * Sends events of one area, and calls `had` for those that the receiver has, with what has to be written in the same transaction: it is
+   * written once for each event, whatever happens. It rejects when the rest has to be sent later. Those that are gone are among them, so that
+   * they can be skipped.
    */
   send(areaId: string, events: readonly UnsentEvent[], had: Had, signal: AbortSignal): Promise<void>
 }
@@ -29,11 +30,16 @@ export interface FollowerOptions {
   /** The receiver did not take something: at the first time, and then at each hour of it. */
   onAway(away: { receiver: ReceiverName; code: string; since: Date; areas: string[] }): void
   onBack(back: { receiver: ReceiverName; awayMs: number }): void
+  /** It took something: for the first time since the start of this program, or since it was away. */
+  onWorks?(receiver: ReceiverName): void
   /** They waited for too long. */
   onGivenUp(given: { receiver: ReceiverName; events: number }): void
   /** Something is wrong here and not at the receiver, such as a database that is away. */
   onError(err: unknown): void
 }
+
+/** Another program goes on with the same events, because this one stood still for longer than it may take. */
+class Overtaken extends Error {}
 
 /** How often it looks for something new. */
 const LOOK_MS = 2000
@@ -47,12 +53,14 @@ const AT_ONCE = 200
 /** Remembers that a receiver is away, so that it is said at once and then once an hour, and once when it is back. */
 export class Away {
   private away: { since: Date; said: number; code: string } | null = null
+  private isWell = false
 
-  constructor(private readonly options: Pick<FollowerOptions, 'clock' | 'onAway' | 'onBack'>) {}
+  constructor(private readonly options: Pick<FollowerOptions, 'clock' | 'onAway' | 'onBack' | 'onWorks'>) {}
 
   /** True when it was said now. */
   isAway(receiver: ReceiverName, code: string, areas: string[]): boolean {
     const now = this.options.clock.now()
+    this.isWell = false
     this.away ??= { since: now, said: Number.NEGATIVE_INFINITY, code }
     if (now.getTime() - this.away.said < SAY_AGAIN_MS && this.away.code === code) return false
     Object.assign(this.away, { said: now.getTime(), code })
@@ -61,6 +69,8 @@ export class Away {
   }
 
   isBack(receiver: ReceiverName): void {
+    if (!this.isWell) this.options.onWorks?.(receiver)
+    this.isWell = true
     if (!this.away) return
     this.options.onBack({ receiver, awayMs: this.options.clock.now().getTime() - this.away.since.getTime() })
     this.away = null
@@ -108,13 +118,20 @@ export class Follower {
         const had: Had = async (some, and) => {
           if (some.length === 0) return
           await store.inArea(areaId, async (tx) => {
-            await deleteUnsentEvents(tx, receiver.name, some.map(({ id }) => id))
-            await and?.(tx)
+            const waited = await deleteUnsentEvents(tx, receiver.name, some.map(({ id }) => id))
+            if (!and) return
+            // what it counts would count twice. Those that the other program does not have yet wait on, and are counted with the next ones
+            if (waited < new Set(some.map(({ id }) => id)).size) throw new Overtaken()
+            await and(tx)
           }, 'telemetry.sent')
         }
         try {
           await receiver.send(areaId, events, had, this.over.signal)
         } catch (err) {
+          if (err instanceof Overtaken) {
+            this.takenUntil = 0
+            return false
+          }
           if (err instanceof NotSent && this.away.isAway(this.name, err.code, areas)) await this.giveUp()
           throw err
         }

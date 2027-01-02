@@ -15,9 +15,12 @@
  *    300 of an organisation's thousand an hour, 1,000 a day and 3 to one address a day, so that a team with many of them
  *    still gets its other emails in time; the rest wait;
  * 3. for a batched row, takes every pending batched row of the same person and organisation into one digest;
- * 4. renders at send time (templates/), sends with a 10 s limit, and records the result: `sent` (data cleared),
+ * 4. renders at send time (templates/), sends, and records the result: `sent` (data cleared),
  *    `failed` for `EmailPermanentError` (a bounce also suppresses the address), or back to `pending` with PLT-02's
- *    backoff (`min(2^attempts × 10 s, 1 h)`) for anything else, `failed` after 8 attempts.
+ *    backoff (`min(2^attempts × 10 s, 1 h)`) for anything else, `failed` after about a day of it: a mail server that is away for the night loses nothing.
+ *
+ * Nobody gets an email twice because a mail server is slow. Before each row, a run holds it anew, and leaves it out when another run has it by then; and
+ * a send has four minutes, less than a row is held: the server says yes when it has looked at the message, and whoever goes away before that sends it again.
  *
  * Each attempt logs `email_send` with the outbox id, template, provider and result, never the address or content.
  */
@@ -32,10 +35,11 @@ import { mayStillTell, noteTold, type ToldResult } from '../../feedback/told.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../email-data.ts'
 import type { NotificationMetrics } from '../metrics.ts'
 import { orgWords, type OrgWords } from '../org-words.ts'
+import { worksForSeveral } from '../several-places.ts'
 import { channelEnabled, isFixedEmail, preferencesFor, uuidArray } from '../preferences.ts'
 import { INVITATION_EMAILS_PER_DAY, invitationEmailsSent, isInvitationEmail } from './invitation-limit.ts'
 import { goneSince, mayStillHave } from '../still.ts'
-import { EmailPermanentError, EmailTransientError, errorText, fromNamed, nameOf, type EmailProvider } from './provider.ts'
+import { EMAIL_SEND_TIMEOUT_MS, EmailPermanentError, EmailTransientError, errorText, fromNamed, nameOf, type EmailProvider } from './provider.ts'
 import { suppressionOf, suppressIn } from './suppressions.ts'
 import { EMAILS_PER_PERSON_HOUR } from '../../config.ts'
 import { languageToWrite, type Speaks, type StoredLanguages } from '../../languages/index.ts'
@@ -53,14 +57,15 @@ export const EMAIL_LIMITS = {
   toldPerOrgPerHour: 300,
   toldPerOrgPerDay: 1000,
   toldPerAddressPerDay: 3,
-  maxAttempts: 8,
-  /** How long a claimed row is this worker's before another may claim it again. */
-  leaseMs: 60_000,
-  sendTimeoutMs: 10_000,
-  /** Rows claimed at a time. */
-  batch: 50,
+  /** The first seven waits take 42 minutes, and each one after the ninth an hour: about a day in all. */
+  maxAttempts: 32,
+  /** How long a claimed row is this worker's before another may claim it again: longer than a send may take. */
+  leaseMs: EMAIL_SEND_TIMEOUT_MS + 60_000,
+  sendTimeoutMs: EMAIL_SEND_TIMEOUT_MS,
+  /** Rows claimed at a time. What is claimed waits behind a slow one, and what is not goes out with the next run. */
+  batch: 10,
   /** Claims per run (a run sends at most batch × rounds emails). */
-  rounds: 20,
+  rounds: 100,
   /** Pending batched rows one digest takes at most (it lists 20 and counts the rest). */
   digestRows: 500,
 } as const
@@ -115,6 +120,7 @@ interface OutboxRow {
   data_encrypted: Uint8Array | null
   attempts: number
   digest: boolean
+  created_at: Date
 }
 
 /** `guest`: the person is not a member but a guest of the organisation (SGN-2): the links are those of their own page. */
@@ -128,6 +134,9 @@ interface UnsubscribeLinks {
 }
 
 const HOUR = 3_600_000
+/** An email of a kind that came with a newer release waits for it: both run side by side while an update is put in place. After a day nobody knows it. */
+const NEWER_AGAIN_MS = 5 * 60_000
+const NEWER_WITHIN_MS = 24 * HOUR
 const DAY = 24 * HOUR
 
 /** PLT-02's backoff after attempt `n` (1 for the first), or the provider's own wait. */
@@ -157,8 +166,18 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         )
         update email_outbox o set status = 'sending', locked_until = ${lease}, attempts = o.attempts + 1, sent_with = null
         from due where o.id = due.id
-        returning o.id, o.org_id, o.user_id, o.to_address::text as to_address, o.template, o.data, o.data_encrypted, o.attempts, o.digest`,
+        returning o.id, o.org_id, o.user_id, o.to_address::text as to_address, o.template, o.data, o.data_encrypted, o.attempts, o.digest, o.created_at`,
     )
+  }
+
+  /** Rows as this run claimed them: each claim counts one attempt more, so one that another run has taken since is none of them. */
+  const claimedAs = (tx: Tx, rows: readonly OutboxRow[]) =>
+    tx.fragment`(id, attempts) in (select * from unnest(${uuidArray(rows.map((r) => r.id))}::uuid[], ${`{${rows.map((r) => r.attempts).join(',')}}`}::int[])) and status = 'sending' and sent_with is null`
+
+  /** Whether the row is still this run's, which then holds it for as long as a send may take. Its lease can have ended while the ones before it were sent, and another run has it since. */
+  async function hold(tx: Tx, row: OutboxRow, now: Date): Promise<boolean> {
+    const held = await tx.named('email.hold')`update email_outbox set locked_until = ${new Date(now.getTime() + limits.leaseMs)} where ${claimedAs(tx, [row])} returning 1`
+    return held.length > 0
   }
 
   async function sentSince(since: Date): Promise<number> {
@@ -312,7 +331,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
    * The other batched rows of the leader's person and organisation, taken into its digest: the pending ones, and
    * `claimed`, the ones this run claimed with it (due at the same time).
    */
-  async function gather(leader: OutboxRow, claimed: readonly string[], now: Date): Promise<OutboxRow[]> {
+  async function gather(leader: OutboxRow, claimed: readonly OutboxRow[], now: Date): Promise<OutboxRow[]> {
     if (!leader.digest || !leader.user_id) return []
     const lease = new Date(now.getTime() + limits.leaseMs)
     return system('email.gather', (tx) =>
@@ -320,20 +339,33 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         with mine as (
           select id from email_outbox
           where user_id = ${leader.user_id} and org_id = ${leader.org_id} and digest and id <> ${leader.id}
-            and (status = 'pending' or id = any(${uuidArray(claimed)}::uuid[]))
+            and (status = 'pending' or (${claimedAs(tx, claimed)}))
           order by created_at, id
           limit ${limits.digestRows - 1}
           for update skip locked
         )
         update email_outbox o set status = 'sending', locked_until = ${lease}, sent_with = ${leader.id}
         from mine where o.id = mine.id
-        returning o.id, o.org_id, o.user_id, o.to_address::text as to_address, o.template, o.data, o.data_encrypted, o.attempts, o.digest`,
+        returning o.id, o.org_id, o.user_id, o.to_address::text as to_address, o.template, o.data, o.data_encrypted, o.attempts, o.digest, o.created_at`,
     )
   }
 
-  async function processRow(row: OutboxRow, summary: SendSummary, claimedWith: readonly string[] = []): Promise<void> {
+  /** False: it has waited long enough. */
+  async function leftToNewer(row: OutboxRow, now: Date): Promise<boolean> {
+    if (now.getTime() - row.created_at.getTime() >= NEWER_WITHIN_MS) return false
+    await release([row.id], { sendAfter: new Date(now.getTime() + NEWER_AGAIN_MS), uncount: true })
+    return true
+  }
+
+  async function processRow(row: OutboxRow, summary: SendSummary, claimedWith: readonly OutboxRow[] = []): Promise<void> {
     const now = o.now()
     if (!isNotificationType(row.template)) {
+      if (await leftToNewer(row, now)) {
+        summary.deferred++
+        count('unknown', 'deferred')
+        logSend(row, 'unknown', 'deferred')
+        return
+      }
       await finish([row.id], 'failed', { lastError: `unknown template ${row.template.slice(0, 100)}`, at: now })
       summary.failed++
       count('unknown', 'failed')
@@ -342,8 +374,9 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     }
     const type = row.template
 
-    // 1. the suppression list, then the checks of the row in its organisation
-    const { suppressed, isFixed } = await system('email.suppression_check', async (tx) => ({ suppressed: await suppressionOf(tx, row.to_address), isFixed: row.user_id !== null && (await isFixedEmail(tx, row.org_id, type)) }))
+    // 1. whether it is still this run's, the suppression list, then the checks of the row in its organisation
+    const { isHeld, suppressed, isFixed } = await system('email.suppression_check', async (tx) => ({ isHeld: await hold(tx, row, now), suppressed: await suppressionOf(tx, row.to_address), isFixed: row.user_id !== null && (await isFixedEmail(tx, row.org_id, type)) }))
+    if (!isHeld) return
     // somebody who wanted no more emails still gets the ones their account needs, and those that their organisation has fixed
     if (suppressed && !(suppressed === 'unsubscribed_all' && (isFixed || (notificationTypeSpec(type).mandatory && !notificationTypeSpec(type).ownStopLink)))) {
       await finish([row.id], 'suppressed', { lastError: `suppressed: ${suppressed}`, at: now, told: told(type, 'blocked') })
@@ -355,6 +388,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
 
     let org: OrgWords | null = null
     let leaderCheck: Check
+    let hasSeveralPlaces = false
     try {
       ;({ org, leaderCheck } = await o.db.withOrg(row.org_id, async (tx) => {
         // OPS-07: a type that is sent for a deleted one
@@ -362,6 +396,8 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         if (!info) return { org: null, leaderCheck: { ok: false, status: 'cancelled', reason: 'organization_deleted' } as Check }
         return { org: info, leaderCheck: await check(tx, row, type, now) }
       }, { name: 'email.check' }))
+      const userId = row.user_id
+      if (leaderCheck.ok && userId) hasSeveralPlaces = await o.db.withUser(userId, (tx) => worksForSeveral(tx, userId), { name: 'email.several_places' })
     } catch (err) {
       await retryOrFail(row, [], type, err, summary)
       return
@@ -409,6 +445,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         }
       }, { name: 'email.check_digest' })
       for (const d of dropped) {
+        if (d.reason === 'unknown_template' && (await leftToNewer(d.row, now))) continue
         await finish([d.row.id], 'cancelled', { lastError: d.reason, at: now })
         summary.cancelled++
         count(d.row.template, 'cancelled')
@@ -430,12 +467,14 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         orgName: org.name,
         orgSlug: org.slug,
         personal: org.personal,
+        hasSeveralPlaces,
         usesAi: org.usesAi,
         ...(product ? { product } : {}),
         // a guest's email names no spec and no project of an organisation that is not theirs
         detail: leaderCheck.guest ? 'minimal' : org.detail,
         guest: leaderCheck.guest,
         fixed: isFixed && items.length === 1,
+        replyTo: o.replyTo,
         preferencesPath: row.user_id ? PREFERENCES_PATH : null,
         unsubscribeUrl: links?.page ?? null,
         unsubscribeAllUrl: links?.pageAll ?? null,
@@ -461,7 +500,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
           subject: email.subject,
           text: email.text,
           html: email.html,
-          headers: { 'X-Nexgile-Notification': template, ...(links?.headers ?? {}) },
+          headers: { 'X-Nexgile-Notification': template, ...(row.user_id && { 'X-Nexgile-Organisation': org.slug }), ...(links?.headers ?? {}) },
           idempotencyKey: row.id,
         },
         AbortSignal.timeout(limits.sendTimeoutMs),
@@ -556,14 +595,14 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         }
         for (const row of leaders) {
           const group = row.digest && row.user_id ? (groups.get(`${row.user_id}:${row.org_id}`) ?? []) : []
-          const extras = group.slice(1).map((r) => r.id)
+          const extras = group.slice(1)
           await processRow(row, summary, extras)
           // A leader that stopped early (cancelled, deferred) took none of them: they are due again at once.
           if (extras.length > 0) {
             await system('email.release_unused', (tx) =>
               tx.named('email.release_unused')`
                 update email_outbox set status = 'pending', locked_until = null, attempts = greatest(attempts - 1, 0)
-                where id = any(${uuidArray(extras)}::uuid[]) and status = 'sending' and sent_with is null`,
+                where ${claimedAs(tx, extras)}`,
             )
           }
         }

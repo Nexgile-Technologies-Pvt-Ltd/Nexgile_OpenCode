@@ -8,7 +8,7 @@ const KEY = 'made-up-key-of-a-test'
 let server: ReturnType<typeof Bun.serve<{ asked: string[] }>>
 let seen: Array<{ path: string; body: Record<string, any>; key: string }> = []
 /** What the made-up line of OpenAI does with a text. */
-let line: 'speaks' | 'refuses' | 'breaks' | 'closes' | 'waits' = 'speaks'
+let line: 'speaks' | 'refuses' | 'breaks' | 'closes' | 'babbles' | 'waits' = 'speaks'
 let sockets: Array<Record<string, any>> = []
 
 beforeAll(() => {
@@ -36,6 +36,7 @@ beforeAll(() => {
         if (event.type !== 'response.create' || line === 'waits') return
         const say = (value: object): void => void socket.send(JSON.stringify(value))
         if (line === 'refuses') return say({ type: 'error', error: { message: KEY } })
+        if (line === 'babbles') return void socket.send('{broken')
         const sound = Buffer.from(Int16Array.from(toneVoice(socket.data.asked.join(' ')), (value) => Math.round(value * 32_767)).buffer)
         for (let at = 0; at < sound.length; at += 5_001) say({ type: 'response.output_audio.delta', delta: sound.subarray(at, at + 5_001).toString('base64') })
         if (line === 'closes') return socket.close()
@@ -108,7 +109,7 @@ describe('a voice that does not come', () => {
     }
     await expect(said(routeOf('mistral'), 'Yes.', 'en', { apiKey: '' })).rejects.toThrow('it answered 401')
     await expect(said({ ...routeOf('mistral'), base: 'http://127.0.0.1:1' }, 'Yes.')).rejects.toThrow('it was not reached')
-    for (const [what, words] of [['refuses', 'it refused the text'], ['breaks', 'it stopped in the middle'], ['closes', 'it closed the line']] as const) {
+    for (const [what, words] of [['refuses', 'it refused the text'], ['breaks', 'it stopped in the middle'], ['closes', 'it closed the line'], ['babbles', 'it sent an event that cannot be read']] as const) {
       line = what
       const problem = await said(routeOf('openai'), 'Yes.').catch((error: unknown) => error)
       expect([what, String(problem)]).toEqual([what, `Error: The voice did not come: ${words}`])

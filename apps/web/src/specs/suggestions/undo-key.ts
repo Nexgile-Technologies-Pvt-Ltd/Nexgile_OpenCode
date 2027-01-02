@@ -5,6 +5,7 @@
  */
 import type { Editor } from '@tiptap/core'
 import { yUndoPluginKey } from '@tiptap/y-tiptap'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 type Key = Pick<KeyboardEvent, 'key' | 'code' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'isComposing'>
 
@@ -13,7 +14,7 @@ export function isUndoKey(event: Key, mac: boolean): boolean {
   // on a keyboard of another script the place of the key counts, as in the editor
   return event.key.toLowerCase() === 'z' || (event.code === 'KeyZ' && !/^[a-z]$/i.test(event.key))
 }
-export const undoKeyLabel = (mac: boolean): string => (mac ? '⌘Z' : 'Ctrl+Z')
+export const undoKeyLabel = (mac: boolean): string => (mac ? '⌘Z' : `${ctrlKeyName()}+Z`)
 export const undoAriaKey = (mac: boolean): string => (mac ? 'Meta+Z' : 'Control+Z')
 
 interface Step {

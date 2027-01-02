@@ -207,8 +207,8 @@ describe('an answer', () => {
   }
 
   test('a number as people of any language write it; one that can be read in two ways is asked again', () => {
-    expect(['24', ' 1 000 ', "1'000", '1,5', '1.5', '-3', '+3', '.5', '0,125', '0.125', '1\u202f000', '１５', '２．５', '٣'].map(numberOf)).toEqual([24, 1000, 1000, 1.5, 1.5, -3, 3, 0.5, 0.125, 0.125, 1000, 15, 2.5, null])
-    expect(['1.000', '1,000', '12.345', '1.000.000', '1,2,3', '', 'x', '1e3', '--1', '24 h', 'Infinity'].map(numberOf)).toEqual(Array(11).fill(null))
+    expect(['24', ' 1 000 ', "1'000", '1,5', '1.5', '-3', '+3', '.5', '0,125', '0.125', '1\u202f000', '１５', '２．５', '٣', '1.000.000', '1.000,5'].map(numberOf)).toEqual([24, 1000, 1000, 1.5, 1.5, -3, 3, 0.5, 0.125, 0.125, 1000, 15, 2.5, 3, 1_000_000, 1000.5])
+    expect(['1.000', '1,000', '12.345', '1.00.000', '1,2,3', '', 'x', '1e3', '--1', '24 h', 'Infinity'].map(numberOf)).toEqual(Array(11).fill(null))
   })
 
   test('each kind needs its own, and what fits is sent as the server takes it', () => {
@@ -236,6 +236,11 @@ describe('an answer', () => {
     expect(answerForm(q)).toEqual(form({ chosen: [1], isOther: true, other: 'more', note: 'n' }))
     expect([isTyped(q, answerForm(q)), isTyped(q, { ...answerForm(q), note: '' })]).toEqual([false, true])
     expect(isTyped({ given: null, note: null }, form())).toBe(false)
+    // 1.125 opened as "1.125", which the form then refused as a number of two readings (#2524)
+    for (const number of [1.125, -12.345, 1500, 0.5]) {
+      const open = answerForm({ given: { chosen: [], other: null, number, words: null }, note: null })
+      expect([open.number, said('number', open)]).toEqual([open.number, { answer: 'given', number }])
+    }
   })
 
   test('the next question is one that waits after this one, else before it, else none', () => {

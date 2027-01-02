@@ -1,5 +1,13 @@
 import { useCallback, useRef } from 'react'
 
+// Only the page itself needs the height of the bar. Given on to all that is on it, each press that changes the bar made the browser work out the look of
+// a thousand rows anew, which took more than a second on a slow computer. It stands here and not in style.css, which every start loads
+try {
+  CSS.registerProperty({ name: '--kept-bar', syntax: '<length>', inherits: false, initialValue: '0px' })
+} catch {
+  // an older browser, or it stands there already
+}
+
 const isSticky = (box: Element | null): boolean => box !== null && getComputedStyle(box).position === 'sticky'
 
 /**

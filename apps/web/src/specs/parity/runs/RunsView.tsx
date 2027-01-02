@@ -9,6 +9,7 @@ import { Bot, FileUp, Plus, Scale } from 'lucide-react'
 import { PARITY_RUN_LIMITS, type DecidedRunGroups, type ImportedRun, type ParityPlan, type ParityRuns, type RunGroup, type RunRule, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { serverNow } from '../../../server-clock'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { useFlag } from '../../../shell/flags'
 import { ProjectEmpty } from '../../components/ProjectEmpty'
@@ -38,7 +39,7 @@ export function RunsView({ org, project, client, plan, seq }: { org: CurrentOrg;
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
   const [done, setDone] = useState<string | null>(null)
-  const [now] = useState(() => new Date())
+  const [now] = useState(() => new Date(serverNow()))
   const round = useRef(0)
   const chat = useFlag(RUNS_AGENT_FLAGS[0], org.orgId)
   const writes = useFlag(RUNS_AGENT_FLAGS[1], org.orgId)
@@ -142,7 +143,7 @@ export function RunsView({ org, project, client, plan, seq }: { org: CurrentOrg;
         {data.mayEdit && !none && <PrimaryButton className="gap-2" onClick={() => open({ kind: 'import' })} disabled={busy} data-runs-import=""><FileUp aria-hidden="true" className="size-4 shrink-0" />{t('specs.parityRuns.import.open')}</PrimaryButton>}
       </div>
       {!data.enabled && <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-runs-off="">{t('specs.parityRuns.off')}</p>}
-      <div role="status" className="empty:hidden">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-runs-done="">{done}</p>}</div>
+      <div role="status" data-press-result="" className="empty:hidden">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-runs-done="">{done}</p>}</div>
       <SpecsProblemNotice problem={problem ?? failed} onRetry={problem ? () => void read() : undefined} />
 
       {none ? (

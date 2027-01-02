@@ -30,7 +30,7 @@ export function SecretFields({ parts, given, change, wrong, words = OF_SERVICE, 
             <Field field={`secret.${part.name}`} label={part.isRequired || isEachByItself ? t('connect.part.label', { part: name }) : t('connect.part.label.may', { part: name })} hint={hint} error={error}>
               {(shared) =>
                 part.isLong ? (
-                  <LongText given={shared} value={value} set={(text) => change(part.name, text)} hasFile />
+                  <LongText given={shared} value={value} set={(text) => change(part.name, text)} hasFile isSecret />
                 ) : (
                   <input {...shared} type="password" autoComplete="new-password" spellCheck={false} maxLength={10_000} value={value} onChange={(event) => change(part.name, event.target.value)} />
                 )

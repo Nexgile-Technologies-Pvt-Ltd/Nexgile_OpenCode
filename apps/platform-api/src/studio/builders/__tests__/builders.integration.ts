@@ -393,7 +393,7 @@ describe('files', () => {
     await ordered(runtime.id, id, eddie, { daysAgo: 40, usd: '0.5' })
     const before = (await auditRows(s.w.t.admin, s.A, 'studio.builders.exported')).length
     const forProgram = await s.call(olivia, 'GET', '/builders/file?by=project&then=person')
-    expect(forProgram.headers.get('content-disposition')).toContain(`who-builds-${s.day(-29)}-${s.day()}.csv`)
+    expect(forProgram.headers.get('content-disposition')).toMatch(new RegExp(`''[a-z0-9-]+-who-builds-${s.day(-29)}-${s.day()}\\.csv$`))
     const [heads, row, ...rest] = forProgram.text.trimEnd().split('\n').map((line) => line.trimEnd())
     expect(heads).toBe('from,to,project,person,people,projects,changes,agents_made,agents_changed,workflows_made,workflows_changed,documents_made,documents_changed,map_made,map_changed,releases,checked,tries,try_cost_usd,tests,last_on')
     expect([rest, row!.startsWith(`${s.day(-29)},${s.day()},"'=Refunds; ""all""",`), row!.includes(',1,1,1,1,0,1,0,0,0,0,0,0,0,1,0.125,0,')]).toEqual([[], true, true])

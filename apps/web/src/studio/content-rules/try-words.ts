@@ -2,6 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { ContentPlace } from '@nexgile/agent-spec/content'
 import { CONTENT_PLACES, HARM_LEVELS } from '@nexgile/agent-spec/content'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_RULE_TRY_LIMITS as L, type StudioContentRulesPage, type StudioRuleExampleFault, type StudioRuleExampleText, type StudioSeverity, type StudioTriedFind, type StudioTriedText, type StudioWhichRules } from '@nexgile/platform-client'
 import { formatBytes, formatList, formatNumber } from '../../format'
@@ -141,9 +142,9 @@ const SHORT = 90
 export function shortText(text: string, most = SHORT): string {
   const line = text.replace(/\s+/g, ' ').trim()
   if (line.length <= most) return line
-  const cut = line.slice(0, most)
+  const cut = startOf(line, most)
   const at = cut.lastIndexOf(' ')
-  return `${(at > most / 2 ? cut.slice(0, at) : cut).replace(/[\uD800-\uDBFF]$/, '')}…`
+  return `${(at > most / 2 ? cut.slice(0, at) : cut)}…`
 }
 const endWord = (t: TFunction, end: StudioRuleExampleText['then']): string => t(`studio.contentRules.example.then.${end}`)
 

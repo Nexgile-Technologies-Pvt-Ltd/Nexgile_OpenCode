@@ -60,12 +60,12 @@
  * Later issues register their own object types with `registerSpecsResolver` (`spec_suggestion` SPC-04,
  * `spec_comment_thread` and `spec_comment` SPC-05, `spec_document_version` SPC-06, `work_item` SPC-10, …).
  */
-import type { OrgTx, SpecProjectKind, Tx } from '@nexgile/db'
+import { forNobody, type OrgTx, type SpecProjectKind, type Tx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, standingOf, type GuestRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { callerOf, decide, decideGuest, defaultResourceGrants, deniedError, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { guestDocument, guestProjectRole, guestStay } from '../authz/guest.ts'
-import { standingOfRow, type Who } from '../authz/own-roles.ts'
+import { standingOfEveryRow, standingOfRow, type Who } from '../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../authz/policy.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
@@ -899,7 +899,7 @@ export async function projectPeople(tx: OrgTx, project: SpecsProjectRef): Promis
   // KNW-3: nobody is given anything to do in a private area
   if (project.kind === 'private') return new Map()
   const rows = await tx.named('specs.authz.people')<{ id: string; name: string | null; who: Standing; projectRole: string | null; readOnly: boolean }>`
-    select m.user_id as id, left(u.display_name, 200) as name, ${standingOfRow(tx)} as who, pm.role as "projectRole", ${READ_ONLY(tx, project.id)}
+    select m.user_id as id, left(u.display_name, 200) as name, ${standingOfEveryRow(tx)} as who, pm.role as "projectRole", ${READ_ONLY(tx, project.id)}
     from memberships m join users u on u.id = m.user_id left join spec_project_members pm on pm.org_id = m.org_id and pm.project_id = ${project.id} and pm.user_id = m.user_id
     where m.org_id = ${tx.orgId} and u.deleted_at is null`
   const out = new Map<string, ProjectPerson>()
@@ -908,4 +908,21 @@ export async function projectPeople(tx: OrgTx, project: SpecsProjectRef): Promis
     if (access.role) out.set(r.id, { id: r.id, name: r.name, role: access.role, actions: new Set(actionsOfAccess(access)) })
   }
   return out
+}
+
+/**
+ * Whom a message to everybody who may do `action` on what the project has goes to: the people whose role gives it, and whoever has a role on a part of the
+ * project, whichever part that is. Who is told is still asked for each of them (`Notifier`), for the one thing that it is about: with this that is asked about
+ * a hundred people, and not about all ten thousand of the organisation.
+ */
+export async function peopleToTell(tx: OrgTx, projectId: string, action: SpecsAction): Promise<string[]> {
+  // who hears of it does not depend on whom the person who did it sees
+  return forNobody(tx, async () => {
+    const project = await findLiveDocumentProject(tx, projectId)
+    if (!project) return []
+    if (project.area) return project.area.userId === null ? [] : [project.area.userId]
+    const people = [...(await projectPeople(tx, project)).values()].filter((p) => p.actions.has(action)).map((p) => p.id)
+    const ofParts = await tx.named('specs.authz.people_of_parts')<{ id: string }>`select distinct user_id as id from spec_project_area_members where org_id = ${tx.orgId} and project_id = ${projectId}`
+    return [...new Set([...people, ...ofParts.map((p) => p.id)])]
+  })
 }

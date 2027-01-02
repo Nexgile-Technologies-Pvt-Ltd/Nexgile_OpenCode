@@ -20,7 +20,7 @@ export function Help(props: ToursProps) {
     return () => void (isGone = true)
   }, [isOn, Tours])
   return isOn && Tours && (
-    <PageGuard fallback={null}>
+    <PageGuard isQuiet>
       <Tours {...props} />
     </PageGuard>
   )

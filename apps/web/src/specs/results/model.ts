@@ -6,8 +6,9 @@
  */
 import { RESULT_NUMBERS, RESULT_PERIODS, type OrgResults, type OrgResultsProject, type ProjectResults, type ResultNumberName, type ResultsQuery } from '@nexgile/platform-client'
 import { resultPeriodAt, resultPeriodFrom, resultPeriodName, resultPeriodStep, resultPeriodWords, resultPoints, sayResult, type ResultPeriod, type ResultPeriodKind, type ResultWords } from '@nexgile/shared/specs/project-results'
+import { outOfItsPlace } from '@nexgile/ui/from-right'
 import { dateTimeFormat } from '../../format'
-import { projectsApart, withNames } from '../by-name'
+import { compareNames, projectsApart, withNames } from '../by-name'
 
 /** The kind of the side sheet that lists what a number was counted from: `?sheet=result:cost`. */
 export const RESULT_SHEET = 'result'
@@ -74,9 +75,9 @@ export const isHardlyCounted = (numbers: ProjectResults['numbers']): boolean => 
 export const hasNumbers = (p: OrgResultsProject): boolean => RESULT_NUMBERS.some((name) => p.numbers[name].state === 'counted')
 
 /** By a number: projects without one stand last whichever way it goes, and among equals the names decide. Two of one name have their key beside it. */
-export function sortProjects(all: readonly OrgResultsProject[], sort: ResultSort, locale: string): OrgResultsProject[] {
+export function sortProjects(all: readonly OrgResultsProject[], sort: ResultSort): OrgResultsProject[] {
   const projects = withNames(all, projectsApart(all))
-  const byName = (a: OrgResultsProject, b: OrgResultsProject) => a.name.localeCompare(b.name, locale, { numeric: true, sensitivity: 'base' }) || a.id.localeCompare(b.id)
+  const byName = (a: OrgResultsProject, b: OrgResultsProject) => compareNames(a.name, b.name) || a.id.localeCompare(b.id)
   if (sort.by === 'name') return projects.toSorted((a, b) => (sort.isDown ? byName(b, a) : byName(a, b)))
   const { by } = sort
   return projects.toSorted((a, b) => {
@@ -150,7 +151,8 @@ export function resultsText(of: { name: string; results: ProjectResults | OrgRes
     const said = RESULT_NUMBERS.flatMap((name) => (p.numbers[name].state === 'counted' ? [t('specs.results.text.line', { name: t(COLUMN_WORDS[name]), value: sayResult(name, { ...p.numbers[name], before: null }, words).value })] : []))
     return `- ${t('specs.results.text.line', { name: p.name, value: said.length === 0 ? t('specs.results.few', { count: 5 }) : said.join(', ') })}`
   })
-  return [
+  // it goes into a mail: without the signs that hold a name in Arabic in its place on a page (names-in-place.ts)
+  return outOfItsPlace([
     t('specs.results.file.title', { name: of.name }),
     t('specs.results.file.compared', { period: when, before }),
     t(period.running ? 'specs.results.file.madeRunning' : 'specs.results.file.made', { at: made }),
@@ -159,7 +161,7 @@ export function resultsText(of: { name: string; results: ProjectResults | OrgRes
     ...(rows.length === 0 ? [] : ['', t('specs.results.table.title'), ...rows, ...(more > 0 ? [t('specs.results.table.more', { count: more })] : [])]),
     '',
     t('specs.results.text.noPeople'),
-  ].join('\n')
+  ].join('\n'))
 }
 
 export const COLUMN_WORDS: Readonly<Record<ResultNumberName, string>> = {

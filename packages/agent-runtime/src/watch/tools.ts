@@ -17,7 +17,7 @@ import type { Clock, JsonObject } from '../contracts/index.ts'
 import { namesOf, whoOf } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addTrouble, claimToolLook, confirmToolChange, endToolChange, endToolChangesBehind, endToolLook, getPersonInArea, listAccounts, listConfirmedTools, listOpenToolChanges, namesOfAccount, putToolChange, putToolVersion, type Store,
+  addTrouble, claimToolLook, confirmToolChange, endToolChange, endToolChangesBehind, endToolChangesUnused, endToolLook, endToolTroubles, getPersonInArea, listAccounts, listConfirmedTools, listOpenToolChanges, namesOfAccount, putToolChange, putToolVersion, type Store,
   type ToolChangeKind, touchEntries,
 } from '../store/index.ts'
 import { settleEntry } from './states.ts'
@@ -105,6 +105,7 @@ export async function confirmTool({ store, clock }: Pick<ToolWatchDeps, 'store' 
     const at = clock.now()
     if (!(await confirmToolChange(tx, { package: about.package, entry: about.entry, account: about.account, seenDigest: about.digest, by: person.id, at }))) return 'changed_again'
     if (open.account === null) await settleEntry(tx, about, at)
+    await endToolTroubles(tx)
     const { tool, approvedDigest: before } = open
     const connection = open.account ?? open.connection
     await addAreaEvent(tx, clock, { type: 'tool.confirmed', v: 1, actor: { kind: 'person', id: person.id }, details: { package: about.package, entry: about.entry, connection, tool, before, after: about.digest } })
@@ -134,7 +135,8 @@ export class ToolWatch {
    */
   async round(areaId: string, { isStart = false, signal }: { isStart?: boolean; signal?: AbortSignal } = {}): Promise<{ looked: number; changed: number; failed: number }> {
     const { store, clock, log } = this.deps
-    const uses = (await this.deps.packagesOf(areaId)).flatMap(toolUsesOf).filter(({ needsPerson }) => !needsPerson)
+    const all = (await this.deps.packagesOf(areaId)).flatMap(toolUsesOf)
+    const uses = all.filter(({ needsPerson }) => !needsPerson)
     const result = { looked: 0, changed: 0, failed: 0 }
     const choices = this.deps.choices?.(areaId) ?? {}
     const behind = (use: ToolUse): string[] => Object.values(choicesOf(choices, use.package).get(use.connection)?.choices ?? {}).map(({ connection }) => connection)
@@ -145,7 +147,7 @@ export class ToolWatch {
         [...Map.groupBy(all, ({ use }) => use.connection).values()].map((same) => ({ connection: account, account: account as string | null, those: same.map(({ use }) => use), asks: all.map(({ use }) => use) }))),
     ]
     const seenOf = new Map<string, ToolLook>()
-    await this.settleMoved(areaId, uses, behind)
+    await this.settleMoved(areaId, all, uses, behind)
     for (const { connection, account, those, asks } of looks) {
       if (signal?.aborted) break
       const at = clock.now()
@@ -171,16 +173,21 @@ export class ToolWatch {
         log.warn('tools_not_looked_at', { area: areaId, connection, code: seen.code, times: failures })
       }
     }
+    await store.inArea(areaId, (tx) => endToolTroubles(tx, { looks: looks.map(({ connection, account }) => (account === null ? connection : lookOf(account))) }), 'tools.over')
     return result
   }
 
-  /** An administrator has made choices of a connection, or taken one away: what was found out in the other way says nothing any more. */
-  private async settleMoved(areaId: string, uses: readonly ToolUse[], behind: (use: ToolUse) => readonly string[]): Promise<void> {
+  /**
+   * An administrator has made choices of a connection, or taken one away: what was found out in the other way says nothing any more. Nor does
+   * what was found for an entry that no version in use has (`all`: also those with which each person signs in).
+   */
+  private async settleMoved(areaId: string, all: readonly ToolUse[], uses: readonly ToolUse[], behind: (use: ToolUse) => readonly string[]): Promise<void> {
     const { store, clock } = this.deps
     const withChoices = uses.filter((use) => behind(use).length > 0)
     await store.inArea(areaId, async (tx) => {
       for (const use of withChoices) if (await endToolChange(tx, { ...use, account: null })) await settleEntry(tx, use, clock.now())
       await endToolChangesBehind(tx, { but: withChoices.flatMap((use) => behind(use).map((account) => ({ package: use.package, entry: use.entry, account }))) })
+      for (const gone of await endToolChangesUnused(tx, { but: all })) await settleEntry(tx, gone, clock.now())
     }, 'tools.moved')
   }
 

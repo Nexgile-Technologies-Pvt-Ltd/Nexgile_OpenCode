@@ -47,7 +47,8 @@ export interface SpecsListPanelProps {
   onBrowseFolder?: () => void
   selectedSpecName?: string | null
   onSpecClick: (spec: SpecSummary) => void
-  onNewSpec: () => void
+  /** Absent: the person may not write a spec here */
+  onNewSpec?: () => void
   onDeleteSpec: (spec: SpecSummary) => void
   onOpenInEditor: (spec: SpecSummary) => void
   onShowInFolder: (spec: SpecSummary) => void
@@ -146,9 +147,11 @@ export function SpecsListPanel({
                 {t('specs.folder.browse')}
               </Button>
             )}
-            <Button variant="secondary" onClick={onNewSpec}>
-              {t('specs.newSpec')}
-            </Button>
+            {onNewSpec && (
+              <Button variant="secondary" onClick={onNewSpec}>
+                {t('specs.newSpec')}
+              </Button>
+            )}
           </div>
         </EntityListEmptyScreen>
       }

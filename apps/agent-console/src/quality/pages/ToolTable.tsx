@@ -1,7 +1,8 @@
 /** The calls of each tool side by side: how many were judged, how many of them were right or got wrong values, how many failed, and how long they took (EVA-3). */
-import { type ReactNode, useState } from 'react'
+import { type ReactNode } from 'react'
 import { lengthIn } from '../../runs/lengths.ts'
 import { useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -26,7 +27,7 @@ export interface ToolTableProps {
 
 export function ToolTable({ tools, only, shown, pathOf }: ToolTableProps) {
   const { t, language } = useTexts()
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useOpened('tools', false)
   const percent = (share: number): ReactNode => <span className="whitespace-nowrap">{new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 }).format(share)}</span>
   const found = tools.filter(({ changes, failed }) => (only === 'changes' ? changes : only === 'failed' ? failed > 0 : true))
   const rows = isAll ? found : found.filter(({ tool }, index) => index < FIRST || tool === shown)

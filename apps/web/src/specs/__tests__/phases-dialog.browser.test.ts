@@ -76,7 +76,8 @@ describe.skipIf(fixture.isMissing)('the phases dialog on a busy machine', () => 
       await name.blur()
       await page.keyboard.press('Escape')
       await page.waitForFunction(() => (window as unknown as PhasesPage).refused === 0)
-      await page.waitForTimeout(500)
+      // The answer has come to the dialog when it does not wait for it any more
+      await page.locator('[data-phases-done]:not([aria-disabled])').waitFor({ timeout: 5_000 })
       expect(await name.inputValue()).toBe('The bank and its cards')
       // The service is back: the same words are sent once more, and the dialog goes
       await name.press('Enter')

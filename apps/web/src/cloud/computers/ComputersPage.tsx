@@ -4,12 +4,13 @@
  */
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Laptop } from 'lucide-react'
+import { Laptop } from 'lucide-react'
 import type { Computer } from '@nexgile/platform-client'
-import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
+import { PAGE_DESCRIPTION, PAGE_TITLE } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { LoadFailed } from '../../settings/components/LoadFailed'
+import { guidePath } from '../../guides/guides'
 import { ListEmpty } from '../../settings/components/SettingsList'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -17,7 +18,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import type { ShellPageProps } from '../../shell/routes'
 import { ShellLink } from '../../shell/ShellLink'
-import { coworkPath } from '../agents/agents-model'
+import { BackToCowork } from '../BackToCowork'
 import { CARD } from '../looks'
 import type { VisitClient } from '../published/visit'
 import { computerRulePath, computersProblem, mayKey, REACH_KEYS, SYSTEM_KEYS, untilWords, usedWords } from './computers-model'
@@ -51,13 +52,16 @@ function Computers({ client }: { client: VisitClient }) {
   const list = state.status === 'ready' ? state.data : null
   const toRules = list?.mayChangeRules ? <>{' '}<ShellLink href={computerRulePath(org.slug)} className="text-accent underline underline-offset-4 max-sm:flex max-sm:min-h-11 max-sm:items-center" data-computer-rule-link="">{t('cloud.computers.toRule')}</ShellLink></> : null
   return (
-    <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans text-foreground sm:px-8 sm:pt-6" data-own-computers={list?.computers.length ?? ''}>
-      <ShellLink href={coworkPath(org.slug)} className={`${PROJECT_BACK} self-start max-sm:min-h-11`}><ArrowLeft aria-hidden="true" className="size-4" />{t('web.titles.cowork')}</ShellLink>
+    <div className="mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans text-foreground sm:px-8 sm:pt-6" data-own-computers={list?.computers.length ?? ''}>
+      <BackToCowork slug={org.slug} />
       <div className="flex min-w-0 flex-col gap-1">
         <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('web.titles.ownComputers')}</h1>
-        <p className={PAGE_DESCRIPTION}>{t('cloud.computers.lead')}</p>
+        <p className={PAGE_DESCRIPTION}>
+          {t('cloud.computers.lead')}{' '}
+          <a href={guidePath('own-computers')} target="_blank" rel="noreferrer noopener" className="font-medium text-accent underline underline-offset-4 max-sm:flex max-sm:min-h-11 max-sm:items-center" data-computers-guide="">{t('cloud.computers.guide')}</a>
+        </p>
       </div>
-      <div role="status" className="empty:hidden">{notice && <Notice tone="info">{notice}</Notice>}</div>
+      <div role="status" data-press-result="" className="empty:hidden">{notice && <Notice tone="info">{notice}</Notice>}</div>
       {isLate && <Notice tone="info">{t('cloud.computers.late')}</Notice>}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} />}
       {state.status === 'loading' && <p role="status" className="text-label-sm text-secondary">{t('web.titles.loading')}</p>}

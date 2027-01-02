@@ -4,7 +4,7 @@
  * words and no numbers. The file is written as the work items' export writes its own (`work-items/export-csv.ts`).
  */
 import type { ProgrammeReleaseProject, ProgrammeReleaseView } from '@nexgile/platform-client'
-import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { csvFile, csvName, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../work-items/export-csv.ts'
 
 const READINESS_KEYS = {
@@ -23,7 +23,7 @@ const count = (pick: (n: NonNullable<ProgrammeReleaseProject['numbers']>) => num
 const COLUMNS: ReadonlyArray<{ header: string; value: (p: ProgrammeReleaseProject, words: Words, view: ProgrammeReleaseView) => string }> = [
   { header: 'specs.programmes.release.column.project', value: (p) => p.name },
   { header: 'specs.programmes.release.column.state', value: (p, words) => words(stateKeyOf(p)) },
-  { header: 'specs.programmes.release.column.release', value: (p) => p.release?.name ?? '' },
+  { header: 'specs.programmes.release.column.release', value: (p) => csvName(p.release?.name ?? '') },
   { header: 'specs.programmes.release.column.phasesApproved', value: count((n) => n.phases.approved) },
   { header: 'specs.programmes.release.column.phases', value: count((n) => n.phases.total) },
   { header: 'specs.programmes.release.column.openPoints', value: count((n) => n.openPoints) },

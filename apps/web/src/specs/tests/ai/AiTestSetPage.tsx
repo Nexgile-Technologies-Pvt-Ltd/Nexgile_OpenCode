@@ -11,7 +11,10 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AI_TEST_LIMITS, type AiTestResult, type AiTestSetDetail, type PlatformClient, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Download } from 'lucide-react'
+import { serverNow } from '../../../server-clock'
 import { unlessGone } from '../../specs-errors'
+import { DeleteForGood } from '../../components/DeleteForGood'
+import { insideAiTestSet } from '../../inside'
 import { activeLanguage, dateTimeFormat, formatDate, formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
@@ -26,10 +29,11 @@ import { platform } from '../../../shell/platform'
 import { navigateShell, useWayFromHere, wayFromHere, useShellSearch } from '../../../shell/router'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { ShellLink, SkeletonRows } from '../../components/parts'
-import { fileNameOf } from '../../demands/model'
+import { fileNameOf } from '../../file-name'
 import { useQuietRead } from '../../feature-rules/useQuietRead'
 import { useOneAction } from '../../hooks/useOneAction'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
+import { useOpened } from '../../../shell/opened'
 import { WithProject } from '../../pages/WithProject'
 import { aiTestSetPath, aiTestSetsPath, specPath, testRunPath } from '../../paths'
 import { onPartsOnly } from '../../permissions'
@@ -232,7 +236,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
         </div>
       </div>
       {!isOn && <Notice tone="info">{t('specs.ai.sets.off')}</Notice>}
-      <p ref={status} role="status" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-ai-said="">{said ? t(said.words.key, said.words.values) : ''}</p>
+      <p ref={status} role="status" data-press-result="" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-ai-said="">{said ? t(said.words.key, said.words.values) : ''}</p>
       <TestsProblemNotice problem={action.problem} />
       <OtherModel set={set} at={at} />
 
@@ -297,7 +301,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
           setName={set.name}
           versions={set.versions}
           model={last?.model ?? ''}
-          today={localDay(new Date())}
+          today={localDay(new Date(serverNow()))}
           onClose={close}
           onImported={(answer) => {
             close()
@@ -324,8 +328,8 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
         <RenameDialog
           name={set.name}
           isNamed={set.targets.length > 0}
-          rename={async (name) => {
-            await client.call('specs.aiTestSets.rename', { params, body: { name } })
+          rename={async (name, was) => {
+            await client.call('specs.aiTestSets.rename', { params, body: { name, was } })
             await reload(true)
             say({ key: 'specs.ai.sets.renamed' })
           }}
@@ -351,19 +355,18 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
         />
       )}
       {dialog?.kind === 'delete' && (
-        <ConfirmDialog
+        <DeleteForGood
           name="delete-ai-test-set"
-          danger
+          row={set}
+          read={read}
+          inside={insideAiTestSet}
           title={t('specs.ai.sets.deleteTitle', { name: set.name })}
-          description={<p>{t(set.targets.length > 0 ? 'specs.ai.sets.deleteHelpTargets' : 'specs.ai.sets.deleteHelp', { count: set.targets.length })}</p>}
+          description={({ targets }) => <p>{t(targets.length > 0 ? 'specs.ai.sets.deleteHelpTargets' : 'specs.ai.sets.deleteHelp', { count: targets.length })}</p>}
           confirmLabel={t('specs.ai.sets.deleteConfirm')}
           busyLabel={t('specs.ai.sets.removing')}
           describe={setsProblem}
-          onConfirm={async () => {
-            const leadOn = wayFromHere()
-            await unlessGone(client.call('specs.aiTestSets.remove', { params }))
-            leadOn(aiTestSetsPath(org.slug, project.key), { isGone: true })
-          }}
+          remove={() => client.call('specs.aiTestSets.remove', { params })}
+          onDeleted={(leadOn) => leadOn(aiTestSetsPath(org.slug, project.key), { isGone: true })}
           onClose={close}
         />
       )}
@@ -372,9 +375,10 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
 }
 
 /** Another name. The notes of the targets keep the old one: the dialog says so when there are any. */
-export function RenameDialog({ name, isNamed, rename, onClose }: { name: string; isNamed: boolean; rename(name: string): Promise<void>; onClose(): void }) {
+export function RenameDialog({ name, isNamed, rename, onClose }: { name: string; isNamed: boolean; rename(name: string, was: { name: string }): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const { opened, send } = useOpened({ name })
   const [value, setValue] = useState(name)
   const [pressed, setPressed] = useState(false)
   const field = useRef<HTMLInputElement>(null)
@@ -390,9 +394,9 @@ export function RenameDialog({ name, isNamed, rename, onClose }: { name: string;
       onSubmit={() => {
         setPressed(true)
         if (isMissing) return field.current?.focus()
-        if (value.trim() === name) return onClose()
+        if (value.trim() === opened.name) return onClose()
         void run(async () => {
-          await rename(value.trim())
+          await send((was) => rename(value.trim(), was))
           onClose()
         })
       }}

@@ -45,7 +45,7 @@ function pluginAt(root: string, name: string, { mark = name, version = '1.0.0', 
   write(join(root, 'skills', `${name}-skill`, 'SKILL.md'), `---\nname: ${name}-skill\ndescription: A skill of ${name}\n---\nDo it as ${mark} says.`);
   write(join(root, 'commands', 'go.md'), `---\ndescription: Go\n---\nGo, ${mark}: $ARGUMENTS`);
   write(join(root, 'agents', 'helper.md'), `---\nname: helper\ndescription: Helps\n---\nYou help for ${mark}.`);
-  write(join(root, 'hooks', 'hooks.json'), JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `echo ${mark} >> ${seen}` }] }] } }));
+  write(join(root, 'hooks', 'hooks.json'), JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `echo ${mark} >> ${seen.replaceAll('\\', '/')}` }] }] } }));
   write(join(root, '.mcp.json'), JSON.stringify({ mcpServers: { [`${name}-server`]: { type: 'http', url } } }));
   return root;
 }

@@ -90,6 +90,7 @@ import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { noteFiles } from '../../knowledge/labels/kept.ts'
 import { modelOfConnection } from '../../knowledge/labels/model.ts'
 import { askableSystems, systemsForPrompt, systemsOn } from '../../knowledge/systems/service.ts'
+import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
 import { todayOf } from '../../knowledge/validity/store.ts'
 import { trustOn } from '../../knowledge/trust/switch.ts'
@@ -175,6 +176,7 @@ import { orgWebSearchOn } from './web-reads.ts'
 import { placeForTurn, registerAgentChatLineJob, timeOfAnswer } from './in-line.ts'
 import { registerAgentChatQueueJob } from './queue.ts'
 import { askedInARow, picksPlan } from './questions.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
 /** The holding instance's deadline is the turn's timeout plus this. */
@@ -217,7 +219,7 @@ export interface AgentChatTurnsDeps {
    * (the feedback writes in the prompt), IMP-10's `specs.security_findings` (where a weakness goes), and LIV-3's
    * `specs.agent_helpers` (the answer's helpers).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.agent_tracker_items' | 'specs.tracker_comments' | 'specs.full_depth' | 'specs.knowledge' | 'specs.agent_helpers' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.drawings' | 'specs.one_page_summaries' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'cloud.company_map' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences' | 'specs.test_data' | 'specs.outside_actions', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: typeof COMPANY_MAP_FLAG | 'specs.mcp' | 'specs.agent_tracker_items' | 'specs.tracker_comments' | 'specs.full_depth' | 'specs.knowledge' | 'specs.agent_helpers' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.drawings' | 'specs.one_page_summaries' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'cloud.company_map' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences' | 'specs.test_data' | 'specs.outside_actions', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -362,7 +364,7 @@ async function promptDocuments(
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.kind <> 'knowledge' and (d.retired_at is null or d.id = ${contextId}::uuid)
-    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id`
+    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), ${nameOrder(tx, tx.fragment`s.title`)} nulls first, d.kind, ${nameOrder(tx, tx.fragment`d.title`)}, d.id`
   const { chosen: listed, left, more } = promptDocumentsChosen(all, contextId)
   // the context document stays first (its text first within the budget), with its place in the tree
   const arranged = inTreeOrder(listed)
@@ -856,6 +858,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         contracts,
         // SGN-7: the tools of a part (mcp/area-tools.ts) have none of these
         terms: termsOn && !narrow,
+        companyMap: termsOn && !narrow && deps.toolFlag(COMPANY_MAP_FLAG, { orgId: turn.orgId, userId: turn.userId }),
         quality: qualityOn && !narrow,
         demands: demandsOn && !narrow,
         topics: topicsOn && !narrow,

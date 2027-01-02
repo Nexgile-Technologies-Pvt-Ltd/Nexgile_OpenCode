@@ -70,8 +70,8 @@ starts with `https://`, or both.
 
 ### For many documents, from a table
 
-In the menu (**⋯**) of the project's page **What happened**, **Take over history from a table** reads one CSV file of the knowledge for many
-documents at once. One row is one entry:
+In the menu (**⋯**) of the project's page **What happened**, **Take over history from a table** reads one CSV file or Excel
+workbook (`.xlsx`) of the knowledge for many documents at once. One row is one entry:
 
 ```csv
 document;version;date;author;approved by;approved on;meaning;link
@@ -87,7 +87,11 @@ Refunds / Design;2.0;14.03.2023;;;;;
 | `link` | no | The address of the original, with `https://`. The table itself is always a proof |
 
 The names of the columns can be German or French too (`Dokument`, `Freigegeben von`, `Approuvé le`). Other columns are
-named and left out. Commas, semicolons and tabs work, and so do the files Excel writes.
+named and left out. Commas, semicolons and tabs work, and so do the files Excel writes. Of a workbook the first sheet with these
+columns is read.
+
+**Opening the table in a spreadsheet can change its versions**: `1.10` becomes `1.1`, and `1.0` becomes `1`, because a spreadsheet takes
+them for numbers. What the cell shows is what is taken over. Look at the versions before you save, or import that column as text.
 
 **Read the table** shows what each row would do and takes nothing over: rows that are new, rows the history has already,
 and rows with a problem, each with the reason. The button below, such as **Take over 40 entries**, takes the new rows

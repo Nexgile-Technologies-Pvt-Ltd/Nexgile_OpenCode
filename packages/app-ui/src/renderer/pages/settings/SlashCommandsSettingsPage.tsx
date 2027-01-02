@@ -17,8 +17,9 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
-import { Folder, Globe, Pencil, Plus, Trash2, Wrench } from 'lucide-react'
+import { Eye, Folder, Globe, Pencil, Plus, Trash2, Wrench } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import { afterComposing } from '@nexgile/ui/after-composing'
 import { EDITOR_COMMAND_IDS } from '@nexgile/shared/slash-commands/editor-commands'
 import { PROMPT_COMMAND_IDS } from '@nexgile/shared/slash-commands/prompt-commands'
 import {
@@ -36,6 +37,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useRoleAllows } from '@/host'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle } from '@/components/settings'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
@@ -108,6 +110,8 @@ function nameErrorText(error: CommandNameError | { code: 'noFolder' }, t: Transl
 
 function CommandRow({ file, files, onDelete }: { file: CommandFileInfo; files: readonly CommandFileInfo[]; onDelete: (file: CommandFileInfo) => void }) {
   const { t } = useTranslation()
+  const mayWrite = useRoleAllows('plugins:commandsDelete')
+  const openLabel = mayWrite ? t('settings.slashCommands.editCommand') : t('agents.new.openFile')
   const note = commandUnusedNote(file, files, t)
   // Another tool's file is read in place from its folder, which is never written
   const canDelete = file.origin === 'nexgile'
@@ -142,11 +146,11 @@ function CommandRow({ file, files, onDelete }: { file: CommandFileInfo; files: r
         {note && <div className="mt-1 text-caption text-info" data-testid="unused-command-note">{note}</div>}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <Button variant="ghost" size="icon-sm" aria-label={t('settings.slashCommands.editCommand')} title={t('settings.slashCommands.editCommand')}
+        <Button variant="ghost" size="icon-sm" aria-label={openLabel} title={openLabel}
           onClick={() => openFileFromSettings(file.path)} data-testid="edit-command-button">
-          <Pencil aria-hidden />
+          {mayWrite ? <Pencil aria-hidden /> : <Eye aria-hidden />}
         </Button>
-        {canDelete && (
+        {canDelete && mayWrite && (
           <Button variant="ghost" size="icon-sm" aria-label={t('settings.slashCommands.deleteCommand')} title={t('settings.slashCommands.deleteCommand')}
             onClick={() => onDelete(file)} data-testid="delete-command-button">
             <Trash2 aria-hidden className="text-destructive" />
@@ -288,15 +292,16 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
               maxLength={COMMAND_NAME_MAX_LENGTH}
               placeholder={t('settings.slashCommands.createDialog.namePlaceholder')}
               aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'command-name-error' : undefined}
               data-testid="command-name-input"
-              onChange={event => { setName(normalizeCommandNameInput(event.target.value)); setError(null) }}
+              {...afterComposing(value => { setName(value); setError(null) }, normalizeCommandNameInput)}
               enterKeyHint="done"
               onKeyDown={event => {
                 if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void create() }
               }}
             />
             <span className="text-caption text-muted-foreground">{t('settings.slashCommands.createDialog.nameHint')}</span>
-            {error && <span role="alert" className="text-caption text-destructive" data-testid="command-name-error">{nameErrorText(error, t)}</span>}
+            {error && <span id="command-name-error" role="alert" className="text-caption text-destructive" data-testid="command-name-error">{nameErrorText(error, t)}</span>}
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-label-sm font-medium">{t('settings.slashCommands.createDialog.sourceLabel')}</label>
@@ -353,6 +358,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
 
 export default function SlashCommandsSettingsPage() {
   const { t } = useTranslation()
+  const mayCreate = useRoleAllows('plugins:commandsCreate')
   const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
   const sessionId = useAtomValue(activeSessionIdAtom)
   const sessionMeta = useAtomValue(sessionMetaMapAtom)
@@ -445,12 +451,14 @@ export default function SlashCommandsSettingsPage() {
             onCheckedChange={value => void setRunSlashCommand(value)}
           />
         </SettingsCard>
-        <div className="mt-3">
-          <Button variant="secondary" onClick={() => setCreateOpen(true)} disabled={!activeWorkspaceId} data-testid="add-slash-command-button">
-            <Plus aria-hidden />
-            {t('settings.slashCommands.addCommand')}
-          </Button>
-        </div>
+        {mayCreate && (
+          <div className="mt-3">
+            <Button variant="secondary" onClick={() => setCreateOpen(true)} disabled={!activeWorkspaceId} data-testid="add-slash-command-button">
+              <Plus aria-hidden />
+              {t('settings.slashCommands.addCommand')}
+            </Button>
+          </div>
+        )}
       </SettingsSection>
 
       {hasFolder && view && !view.folderTrusted && (

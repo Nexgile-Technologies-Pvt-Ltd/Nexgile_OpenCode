@@ -371,7 +371,7 @@ async function documentJobs(q: Question): Promise<Found> {
           coalesce(j.finished_at, j.started_at, j.created_at) as since
         from agent_jobs j
         left join spec_documents d on d.org_id = j.org_id and d.id = j.document_id
-        left join specs s on s.org_id = j.org_id and s.id = coalesce(j.spec_id, d.spec_id)
+        left join specs s on s.org_id = j.org_id and s.id = case when j.spec_id is null then d.spec_id else j.spec_id end
         cross join lateral (select j.status = 'queued' and ${inLine(tx, tx.fragment`'job:' || j.id`)} as in_line) n
         where j.org_id = ${tx.orgId} and j.project_id = ${projectId} and j.source = 'person' and j.kind = any(${`{${AGENT_JOB_KINDS.join(',')}}`}::text[])
           and (j.status in ('queued', 'dispatched', 'running') or j.finished_at >= ${since}) and d.deleted_at is null and s.deleted_at is null

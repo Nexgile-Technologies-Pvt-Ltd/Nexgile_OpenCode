@@ -8,6 +8,8 @@ import { CONTROL_LIMITS, DEMAND_LIMITS, DEMAND_WORKBOOK_MEDIA_TYPE, type ClauseD
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { deliveriesOf, NOT_STARTED, type Delivery } from './delivery.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const uuids = (ids: Iterable<string>) => `{${[...new Set(ids)].join(',')}}`
 
@@ -98,7 +100,7 @@ export async function peopleOf(tx: OrgTx, listIds: readonly string[]): Promise<M
     from demand_list_members m
     left join memberships o on o.org_id = m.org_id and o.user_id = m.user_id
     left join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and m.list_id = any(${uuids(listIds)}::uuid[]) order by name nulls last, m.user_id`
+    where m.org_id = ${tx.orgId} and m.list_id = any(${uuids(listIds)}::uuid[]) order by ${nameOrder(tx, tx.fragment`case when o.user_id is not null then u.display_name end`)} nulls last, m.user_id`
   for (const { listId, ...person } of rows) out.set(listId, [...(out.get(listId) ?? []), person])
   return out
 }
@@ -114,7 +116,7 @@ export interface ListHead {
 
 /** Every list of a project, also those the person may not open: what may be known of them. */
 export const listHeads = (tx: OrgTx, projectId: string) =>
-  tx.named('specs.demands.heads')<ListHead>`select id, name, kind, revision, is_limited as "isLimited", is_hidden as "isHidden" from demand_list_heads(${projectId}::uuid) order by name, id`
+  tx.named('specs.demands.heads')<ListHead>`select id, name, kind, revision, is_limited as "isLimited", is_hidden as "isHidden" from demand_list_heads(${projectId}::uuid) order by ${nameOrder(tx, tx.fragment`name`)}, id`
 
 /** How far the reading of a list's edition is, and how many demands and changes wait for a person (or for the comparison). */
 export async function demandProgress(tx: OrgTx, list: Pick<ListRow, 'id' | 'edition'>): Promise<{ read: number; total: number; waiting: number }> {
@@ -462,8 +464,6 @@ export function readCursor(cursor: string): { position: number; id: string } {
   return { position: Number(position), id }
 }
 
-export const like = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`
-
 /** The conditions of a query on `d` (a demand) and `a` (its answer). */
 function conditions(tx: OrgTx, projectId: string, query: Omit<DemandQuery, 'limit' | 'cursor' | 'delivery'>): SqlFragment {
   const { view, state, kind, change, sectionId, demandId, ownerUserId, requirement, deliverable, q } = query
@@ -488,11 +488,7 @@ function conditions(tx: OrgTx, projectId: string, query: Omit<DemandQuery, 'limi
 }
 
 /** Each word somewhere in the demand, its title, its answer or what it delivers: "sign-on single" finds "single sign-on". */
-function allOf(tx: OrgTx, q: string): SqlFragment {
-  const words = [...new Set(q.split(/\s+/).filter(Boolean))].slice(0, 20).map((w) => like(w))
-  if (words.length === 0) return tx.fragment``
-  return tx.fragment`and concat_ws(' ', d.number, d.title, d.body, a.answer, d.deliverable) ilike all (array(select jsonb_array_elements_text((${{ words }}::jsonb) -> 'words')))`
-}
+const allOf = (tx: OrgTx, q: string): SqlFragment => tx.fragment`and ${holdsWords(tx, tx.fragment`concat_ws(' ', d.number, d.title, d.body, a.answer, d.deliverable)`, q)}`
 
 /** The clauses `where` finds that are as far as `wanted`; that is worked out, so it is no condition of a query. */
 async function clausesAt(tx: OrgTx, listId: string, wanted: ClauseDelivery, where: SqlFragment): Promise<string[]> {

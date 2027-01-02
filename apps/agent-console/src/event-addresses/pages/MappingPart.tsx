@@ -1,4 +1,5 @@
 /** Which value of the run comes out of which place of the message, chosen from one that has arrived or that somebody has pasted. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type ReactNode, useId } from 'react'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { InputFields } from '../../starts/pages/InputFields.tsx'
@@ -150,7 +151,7 @@ function OneValue({ name, input, draft, event, isShape, error, wrongText, set, f
         {event && draft.from === 'place' && draft.place.trim() !== '' && <There name={name} event={event} isShape={isShape} />}
         {draft.from === 'place' && mayWrite && (
           <label className="flex min-h-7 items-start gap-2 text-label pointer-coarse:min-h-11">
-            <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={draft.hasOr} onChange={({ target }) => set({ ...draft, hasOr: target.checked })} />
+            <input type="checkbox" aria-describedby={`${id}-name`} className="mt-0.5 size-4 shrink-0" checked={draft.hasOr} onChange={({ target }) => set({ ...draft, hasOr: target.checked })} />
             <span className="min-w-0">{t('addresses.map.or')}</span>
           </label>
         )}
@@ -173,7 +174,7 @@ function There({ name, event, isShape }: { name: string; event: Event; isShape: 
   const shown = kind ? t(kind) : visible(typeof value === 'string' ? value : (JSON.stringify(value) ?? ''))
   return (
     <p className="text-label text-secondary wrap-anywhere">
-      {t('addresses.map.there')} <bdi className={kind ? '' : 'font-mono text-mono-ui text-foreground'}>{shown.length > 200 ? `${shown.slice(0, 200)}…` : shown === '' ? '“”' : shown}</bdi>
+      {t('addresses.map.there')} <bdi className={kind ? '' : 'font-mono text-mono-ui text-foreground'}>{shown.length > 200 ? `${startOf(shown, 200)}…` : shown === '' ? '“”' : shown}</bdi>
       {problem && <span className="block font-medium text-destructive">{t('addresses.why.value.wrong', { place: visible(shortPlace(problem.place ?? name)) })}</span>}
     </p>
   )

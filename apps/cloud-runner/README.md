@@ -207,6 +207,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_RUNNER_MAX_CLIENTS` | `50` | Concurrent WebSocket clients (1 to 10,000); one more is closed with 4008 |
 | `NEXGILE_RUNNER_MAX_TURN_MINUTES` | `240` | OPS-13: the longest one turn (one task's run from a message to its answer) may run, 1 to 1,440 minutes; PLT-07 passes platform-api's `RUNNER_MAX_TURN_MINUTES`. A longer turn gets the `cloud.task.durationLimit` notice ("This task was stopped at the N-minute limit…") and is stopped as the person's Stop stops it: what the agent wrote stays and the next message continues the chat. Logged at start (`runner.turn_time_limit`); any other value exits 78 |
 | `NEXGILE_RUNNER_LAYERS_URL` | their publishers | SHW-6: a mirror of the programs that a workspace fetches only when somebody asks for them, an `https` address with the archives under their own names; what comes is checked against the size and the SHA-256 in the code |
+| `NEXGILE_RUNNER_SHARES_MACHINE` | none | MCH-9: `1` where other workspaces run beside this one with the same user id, on a connected machine and in the local stack: each sandbox gets a process cap of its own ([Processes](../../infra/runner/security/README.md#processes)) |
 | `NEXGILE_RUNNER_PHONES_ON_TRIAL` | none | MCH-8, development and test only: `made-up` (needs `NEXGILE_RUNNER_LAYERS_URL`) or `without-kvm`, phones where the machine has no `/dev/kvm` ([phone-apps.md](../../docs/cloud/phone-apps.md#operating-it)). |
 | `NEXGILE_RUNNER_EXTENSION_STORE_URL` | `https://open-vsx.org` | SHW-6: another store for the extensions of the editor in the browser, an `https` address that answers as Open VSX does |
 | `NEXGILE_RUNNER_TEST_HANDLERS` | `0` | `1` registers `test:echo`, `test:whoami`, `test:pushBoth`, `test:childEnvNames`, `test:timeContext` (RUN-08: the date line, the zone `schedule_task` stores, a plain time and a 09:00 task's next run) and RUN-12's hooks (`test:crash`, `test:reject`, `test:logError`, `test:logFlood`, `test:metrics`) for tests and manual checks; refused on `staging` and `production` (exit 78) |
@@ -367,8 +368,11 @@ The machine of a thread starts on a copy of its workspace's volume. platform-api
   home folder in which programs and caches live. So `/data/config` with the chats, the other threads, their worktrees and
   `credentials.enc` goes, as do `~/.ssh`, `~/.config`, the shell's history and the files in which package managers keep a
   sign-in.
-- The databases beside the workspace ([guide](../../docs/cloud/databases-in-a-workspace.md)): a thread's machine keeps which ones are on, and fills servers of
-  its own. A workspace that begins with a build of an environment keeps their data too, with new passwords.
+- The databases beside the workspace ([guide](../../docs/cloud/databases-in-a-workspace.md)) stay with their data. Their servers stood still while the volume was copied, so each opens
+  its files as after a crash. Before that they get new passwords, and after it the databases of the other threads go (`strangers` in `src/side-services/one-service.ts`). A workspace that
+  begins with a build of an environment gets them in the same way. `bun infra/runner/databases-smoke.ts --copy` tries it with real servers that are written to meanwhile.
+- What Git ignores in a checkout gets a second name in the worktree of the thread (`withIgnored` in `packages/server-core/src/threads/worktrees.ts`): hard links, so that
+  a large `node_modules` is there at once.
 - In each repository go the records and branches of the other threads' worktrees, and every credential in a remote's
   address or in Git's settings. A rebase that somebody had begun in the checkout stays as it is.
 - The identity of this machine is written last. A start that was cut off cleans again, and
@@ -694,7 +698,7 @@ pointer's, and the file is marked (`--assume-unchanged`) so that Git goes on see
 ### Whose name and whose signature a commit has (PRQ-6, PRQ-7)
 
 Where the organisation puts its people's names on commits, or has a key that signs them, each session gets a folder of its own
-under `/run/nexgile/git/` (`src/person-git/`, whose `index.ts` says what is in it): Git settings that count more than a checkout's own, the
+under `/tmp/.nexgile-git/` (`src/person-git/`, whose `index.ts` says what is in it; `/run/nexgile` is too small for many chats): Git settings that count more than a checkout's own, the
 credential socket with the session's rights, GitHub's API for `gh`, and `signing.sock`. What is allowed is the platform's to say each
 time ([person-git-tokens.md](../../docs/security/person-git-tokens.md), [signed-commits.md](../../docs/cloud/signed-commits.md)).
 
@@ -1222,10 +1226,11 @@ sent once as `repository.trust_files_changed` (at most 100 file names within 8 K
 `notified` in `cloud-trust.json` keeps a restart from sending the same list again. Trust is not removed (whether it
 should be is an open question for Aryan). A trusted commit Git no longer has counts every listed file as changed.
 
-**JavaScript front matter.** gray-matter, which reads skills, agents, modes and command files, runs `---js` and
-`---javascript` front matter as JavaScript. The runner turns that engine off at start
-(`@nexgile/shared/utils/front-matter-safety`), so such a file fails to load instead of running code inside the engine
-process, which holds the runner's credentials.
+**JavaScript front matter.** gray-matter runs `---js` and `---javascript` front matter as JavaScript. Our own readers of
+skills, agents, modes, plugins and command files use `@nexgile/session-tools-core/front-matter`, which refuses it
+everywhere. The runner turns that engine off for its whole process as well
+(`@nexgile/shared/utils/front-matter-safety`), for a package that brings a reader of its own: this process holds the
+runner's credentials.
 
 **At start**, before the engine starts, the two files are reconciled: a folder on the engine's list without a record,
 or a record without the folder (a crash between the two writes, or a file changed by hand), is untrusted in both (fail
@@ -1787,7 +1792,7 @@ commands. So every `git` of the runner's own process tree also runs in bubblewra
   The runner keeps no Git repository outside a checkout (no bare mirror): RUN-03 clones into the workspace. A folder
   derived from a repository's own files (a `.git` file's `gitdir:`, the linked worktree list) is made writable only
   when it overlaps no hidden path; a thread worktree under `<config>/worktrees` stays read-only to a call made
-  elsewhere.
+  elsewhere, and one that is taken away between the plan and the start of the sandbox is left out of it.
 - **Fail closed.** No socket, no answer within 30 s, an answer it cannot read or a refusal: the shim prints one
   `fatal:` line, exits 128, and Git does not run. When the Git sandbox process dies it is started again (1 s, 2 s, 4 s
   … at most 30 s apart; `runner.git_sandbox` `result: exited`); meanwhile the readiness check `git_sandbox` is false.
@@ -1983,7 +1988,7 @@ commands in terminals of their own ("Nexgile: <command>"), as on the desktop. On
 `@nexgile/server-core/terminal` (the desktop's code) holds them all; `src/terminal.ts` sets it up and serves the 8
 `terminal` channels (`registerTerminalHandlers`, `push: 'attached'`).
 
-**What runs where.** The PTYs live in the pty host (`src/terminal/pty-host.mjs`, under the image's Node.js 22 in
+**What runs where.** The PTYs live in the pty host (`src/terminal/pty-host.mjs`, under the image's Node.js 24 in
 `/opt/node`): node-pty cannot run an interactive shell under Bun 1.3.10 (its read side ends on the first `EAGAIN`), so
 the runner starts one Node child process on the first terminal and speaks JSON lines to it
 (`src/terminal/pty-host-client.ts`). Every process a terminal starts goes through RUN-16's launcher with purpose
@@ -2046,7 +2051,7 @@ gets `terminal:exit`, and Restart starts a new one.
 minutes for one workspace; read that runner's `pty_host.exited` lines for the reason.
 
 **Tests.** `src/__tests__/terminal.test.ts` (fake PTYs and launcher), `terminal.integration.test.ts` (a runner with
-the forced sandbox and real PTYs in bubblewrap; it skips with its reason without bubblewrap, Node.js 22 or node-pty),
+the forced sandbox and real PTYs in bubblewrap; it skips with its reason without bubblewrap, Node.js 22 or later, or node-pty),
 `pty-host.integration.test.ts`, the image's `infra/runner/terminal-smoke.ts` (`infra/runner/README.md`, "Terminal
 smoke") and break-out check 26 (`infra/runner/breakout/checks/26-terminal.sh`: a terminal's `/proc` and environment).
 
@@ -2238,7 +2243,7 @@ folder's `lsp:diagnostics` and `lsp:status` to the clients with a document of it
 and `debug:output` to the client that started or restarted it and those that asked for its state. A disconnect
 closes the client's documents and detaches it from its debug sessions, which run on.
 
-- **Image.** Node.js 22 (RUN-07's, `/usr/local/bin/node`), and in the runner's production install, at exact versions
+- **Image.** Node.js 24 (RUN-07's, `/usr/local/bin/node`), and in the runner's production install, at exact versions
   (`package.json`): `typescript-language-server` 5.3.0, `typescript` 5.9.3 and `pyright` 1.1.414, whose
   `pyright-langserver` is linked into `/usr/local/bin`, so Python diagnostics work in every workspace without running
   anything from the repository. No Python is on the image's `PATH` (uv keeps its Python 3.12 in `/opt/uv/python` and
@@ -2289,7 +2294,7 @@ or an evaluated value. Metrics: `runner_language_servers{language}`, `runner_lsp
 **Tests.** `packages/server-core/src/lsp/__tests__/` and `src/debug/__tests__/` (the managers, the launcher,
 `cdp-connection`), `packages/server-core/src/handlers/rpc/__tests__/lsp.test.ts` and `debug.test.ts` (attached pushes,
 detach on disconnect), `src/__tests__/editor-services.test.ts` (paths, limits, output, the paused stop, logs and
-metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner with bubblewrap and Node.js 22).
+metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner with bubblewrap and the Node.js of `/usr/local/bin/node`).
 `infra/runner/editor-smoke.ts` checks the image (`bun run runner:image && bun run infra/runner/editor-smoke.ts
 --verbose`; `--model deepseek` adds `#problems` in a DeepSeek chat) or a running runner (`--url ws://127.0.0.1:9100
 --token "$(cat /tmp/runner-dev-token)" --verbose`).

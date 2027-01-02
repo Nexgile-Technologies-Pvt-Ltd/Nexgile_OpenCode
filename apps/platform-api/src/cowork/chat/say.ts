@@ -16,7 +16,7 @@ import { actingFor, COWORK_DOORS_SERVICE } from '../threads/service.ts'
 import { readThreadRow, type ThreadRow } from '../threads/store.ts'
 import { channelOf, type ChatEnv } from './env.ts'
 import type { ChatProgramKind } from './kinds.ts'
-import { enqueueSend, type PlaceOf } from './queue.ts'
+import { enqueueData, enqueueSend, type PlaceOf } from './queue.ts'
 import {
   type AccountRow, type ConversationRow, endMessage, keepContent, type MessageRow, noteAppSeen, notePart, noteProblem, noteRights, type ProgramRow, putOffMessage, readAccount, readConversation, readProgram, readRoom, roomSeen, saveAccount, sayAfterwards, seeRoom, takeMessage,
   waitBeforeSending, wantMessage,
@@ -281,6 +281,8 @@ async function sendOne(env: ChatEnv, orgId: string, s: ToSend): Promise<boolean>
       await endMessage(tx, m.id, { version: m.version, ...o, at: new Date(env.now()) })
       if (program.problem === 'login' || program.problem === 'away') await noteProblem(tx, program.id, null, new Date(env.now()))
       if (o.again) await enqueueSend(tx, { programId: program.id, place: m.place }, o.again)
+      // USE-4: "I look it up …" is there, and becomes the answer
+      if (m.kind === 'data' && !o.forget && (m.content as unknown as Contents['data']).end === null) await enqueueData(tx, m.id)
     })
   const leftOut = () => inOrg(env, orgId, 'nobody_reads', (tx) => endMessage(tx, m.id, { version: m.version, again: null, forget: true, ...(s.channel ? {} : { problem: 'login' }), at: new Date(env.now()) }))
   if (s.isOver !== null || m.content === null || !s.channel) {
@@ -311,7 +313,7 @@ async function sendOne(env: ChatEnv, orgId: string, s: ToSend): Promise<boolean>
     if (m.kind === 'state') await lookIntoApp(env, orgId, s)
     const works = any.kind === 'state' && !any.content.isOver && ['queued', 'starting', 'working'].includes(any.content.thread.state)
     env.said.inc({ kind: program.kind, result: 'sent' })
-    await done({ again: works ? new Date(env.now() + REFRESH_MS) : null, forget: any.kind === 'say' || any.kind === 'app' || any.kind === 'said' || any.kind === 'report' })
+    await done({ again: works ? new Date(env.now() + REFRESH_MS) : null, forget: any.kind === 'say' || any.kind === 'app' || any.kind === 'said' || any.kind === 'report' || (any.kind === 'data_note' && (any.content.kept ?? any.content.told) !== undefined) })
     return true
   } catch (error) {
     const problem = problemOf(error)

@@ -5,7 +5,7 @@
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { ConnectionPart } from '@nexgile/platform-client'
 import type { FinishItemStatus, FinishWorkflow } from '@nexgile/spec-model/features'
-import { isReportOf, personKey } from '../../feedback/evidence.ts'
+import { personKey, reportsOf } from '../../feedback/evidence.ts'
 import type { Said } from '@nexgile/file-readers/transcript-text'
 import { ACCEPTED_LINKS, FITS } from '../../testing/rule-rows.ts'
 import { productRun } from '../../testing/store.ts'
@@ -179,7 +179,7 @@ export async function readDetails(tx: OrgTx, reader: { projectId: string; userId
 
   const themes = ids('theme')
   arm('feedback', themes, tx.fragment`
-    select 'theme', t.id::text, jsonb_build_object('number', t.number, 'title', t.title, 'status', t.status, 'people', (select count(distinct ${personKey(tx)}) from feedback_items i where ${isReportOf(tx)}))
+    select 'theme', t.id::text, jsonb_build_object('number', t.number, 'title', t.title, 'status', t.status, 'people', (select count(distinct ${personKey(tx)}) from ${reportsOf(tx)}))
     from feedback_themes t where t.org_id = ${org} and t.project_id = ${reader.projectId} and t.id = any(${uuids(themes)}::uuid[])`)
   const feedback = ids('feedback')
   arm('feedback', feedback, tx.fragment`

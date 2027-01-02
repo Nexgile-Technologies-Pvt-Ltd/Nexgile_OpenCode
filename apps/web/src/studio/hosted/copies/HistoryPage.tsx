@@ -2,14 +2,17 @@
  * Every backup, restore, update and export of a hosted Runtime, `/o/:orgSlug/studio/runtimes/hosted/copies` (RDY-7, docs/agents/hosted-runtime.md#backups-and-restore): four lists with the newest first, each searched by a
  * day, a name, a reason or a version. What was deleted stays in the list with the time at which nothing of it was left: that is the proof. Everybody who sees Studio may read it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { STUDIO_HOSTED_COPIES as C, STUDIO_HOSTED_HISTORY, type StudioHostedCopy, type StudioHostedHistory, type StudioHostedHistoryOf, type StudioHostedRestore, type StudioHostedTakeaway, type StudioHostedUpdate } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatBytes, formatDateTime, formatNumber } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { Notice } from '../../../pages/page-parts'
 import { usePagedList } from '../../../settings/components/use-paged-list'
+import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import { statusOf } from '../../../shell/errors'
 import { FeatureDisabledPage } from '../../../shell/FlagGate'
 import { useFlagOffByDefault } from '../../../shell/flags'
@@ -28,9 +31,12 @@ import { studioHostedCopiesPath, studioHostedPath } from '../../paths'
 import { FIELD } from '../../release/parts'
 import { TAG } from '../TrialCard'
 import { GOOD, STILL, WAITS } from '../trial-words'
+import { asShown } from '../watch/words'
 import { BAD, foundWords, RESTORE_PROBLEMS, RESTORE_STATES, secondsWords, triedOf, UPDATE_STATES, updateWords } from './words'
+import { useMoreAgain } from '../../kept-place'
 
 const FLAG = 'studio.gaps.hst'
+const REFRESH_MS = 60_000
 const LISTS: Readonly<Record<StudioHostedHistoryOf, { name: string; none: string }>> = {
   copies: { name: 'studio.hosted.history.copies', none: 'studio.hosted.history.none.copies' }, restores: { name: 'studio.hosted.history.restores', none: 'studio.hosted.history.none.restores' },
   updates: { name: 'studio.hosted.history.updates', none: 'studio.hosted.history.none.updates' }, exports: { name: 'studio.hosted.history.exports', none: 'studio.hosted.history.none.exports' },
@@ -114,9 +120,12 @@ export function HistoryList({ client, orgId, orgSlug, of, find }: { client: Stud
   const go = (typed: string) => navigateShell(historyPath(orgSlug, of, typed), { replace: true })
   const [words, setWords] = useTypedSearch(find, go)
   const [{ items, status, error, hasMore, loadingMore, page }, list] = usePagedList<One, { items: readonly One[]; nextCursor: string | null; total: number }>(`hosted-history:${orgId}:${of}:${find}`, async (after) => {
-    const found = await client.call('studio.hosted.copiesHistory', { params: { orgId }, query: { of, find, ...(after && { after }) } })
+    const found = await client.call('studio.hosted.copiesHistory', { params: { orgId }, query: { of, find, ...asShown(), ...(after && { after }) } })
     return { items: listOf(found, of), nextCursor: found.next, total: found.total }
-  }, { keyOf: (one) => one.id })
+  }, { keyOf: (one) => one.id, quiet: true })
+  useMoreAgain(`history.${of}`, status === 'ready' ? items.length : null, hasMore && !loadingMore && error === null ? () => void list.loadMore() : null)
+  // a backup that is being made stands there as made once it is
+  usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
   const total = page?.total ?? 0
   const isSearched = find !== ''
   if (error !== null && statusOf(error) === 404) return <Notice tone="info">{t('studio.hosted.watch.noRuntime')}</Notice>
@@ -125,7 +134,7 @@ export function HistoryList({ client, orgId, orgSlug, of, find }: { client: Stud
       {(isSearched || total > 0 || words !== '') && (
         <div role="search" className="relative w-full max-w-sm">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-          <input id={id} type="search" dir="auto" maxLength={100} value={words} onChange={(event) => setWords(event.target.value)} aria-label={t('studio.hosted.history.find')} placeholder={t('studio.hosted.history.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find="" />
+          <LookFor id={id} dir="auto" maxLength={100} value={words} onLook={setWords} aria-label={t('studio.hosted.history.find')} placeholder={t('studio.hosted.history.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find="" />
         </div>
       )}
       <SaidHere>{status === 'ready' && total > 0 && <p className="text-label-sm text-secondary" data-hosted-found={total}>{t(isSearched ? 'studio.hosted.history.found' : 'studio.hosted.history.count', { count: total, formatted: formatNumber(total) })}</p>}</SaidHere>
@@ -151,7 +160,7 @@ const historyPath = (orgSlug: string, of: StudioHostedHistoryOf, find = ''): str
 }
 export const askedList = (search: string): { of: StudioHostedHistoryOf; find: string } => {
   const query = new URLSearchParams(search)
-  return { of: STUDIO_HOSTED_HISTORY.find((one) => one === query.get('of')) ?? 'copies', find: (query.get('find') ?? '').slice(0, 100) }
+  return { of: STUDIO_HOSTED_HISTORY.find((one) => one === query.get('of')) ?? 'copies', find: startOf(query.get('find') ?? '', 100) }
 }
 
 export function HistoryView({ client, orgId, orgSlug, of, find }: { client: StudioClient; orgId: string; orgSlug: string; of: StudioHostedHistoryOf; find: string }) {

@@ -20,6 +20,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { budgetsOn, seedPeople, seedSpend } from './support/budgets.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { localStack } from './support/notifications.ts'
+import { leaveToTheTest } from './support/parts.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { budgetCounts, percentile, pressToShown } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
@@ -138,7 +139,11 @@ test('the owner sets budgets, sees what is used of them, changes one and removes
   // a change: less than what is used ends it at once, and the dialog says so before
   await row(page, 'Mia Member').getByRole('button', { name: b('changeOf', { budget: 'Mia Member' }) }).click()
   await expect(dialog(page).locator('[data-budget-scope-field]')).toHaveCount(0)
-  await dialog(page).locator('[data-budget-amount-field]').fill('22.10')
+  // what can be a thousand or one and a half is asked again, and 22,10 is 22.10
+  await dialog(page).locator('[data-budget-amount-field]').fill('1.500')
+  await dialog(page).locator('[data-budget-save]').click()
+  await expect(dialog(page)).toContainText('“1.500” can be read in two ways. Write 1500 or 1.5.')
+  await dialog(page).locator('[data-budget-amount-field]').fill('22,10')
   await expect(dialog(page).locator('[data-budget-used-already]')).toHaveText(b('form.usedAlready', { used: '22.10', amount: '22.10' }))
   await dialog(page).locator('[data-budget-save]').click()
   await expect(dialog(page)).toHaveCount(0)
@@ -491,9 +496,11 @@ test('the switch off: the page of the usage is as before, and nothing asks for b
   await expect(platformClient(page.request).call('budgets.list', { params: { orgId: org.id } })).rejects.toMatchObject({ status: 403 })
   // Account is of all spaces of a person: somebody who has one alone, without the switch
   await signInNew(page, `budgets-off-${Date.now().toString(36)}@example.test`)
-  await platformClient(page.request).call('me.personalSpace.create', {})
+  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
+  const asBefore = await leaveToTheTest(page.request, personal, test.info().file)
   await page.goto('/account')
   await expect(page.getByRole('tab', { name: en('web.account.tabs.notifications') })).toBeVisible()
   await expect(page.getByRole('tab', { name: en('web.account.tabs.usage') })).toHaveCount(0)
   expect(asked).toEqual([])
+  await asBefore()
 })

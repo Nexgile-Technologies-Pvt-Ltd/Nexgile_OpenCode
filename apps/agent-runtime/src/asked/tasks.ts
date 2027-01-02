@@ -38,7 +38,7 @@ export const RUNS_OF: Record<TaskState, readonly RunState[]> = {
 
 export const WAITS_FOR: Record<RunWaitsFor['about'], string> = {
   approval: 'for a person here who approves the next step', question: 'for the answer of a person here', event: 'for an event of another system', time: 'for a time', worker: 'for a program of the company',
-  agent: 'for another agent', connection: 'until a connection is set up again', file: 'until the pages of a file are read',
+  agent: 'for another agent', connection: 'until a connection is set up again', file: 'until the pages of a file are read', stop: 'until the work here may go on again', model: 'until a model has time for it',
 }
 const FAILED: Partial<Record<RunState, string>> = { failed: 'The work ended without a result. The people who look after it here can see why.', overdue: 'The work was not done in the time that it has here.' }
 
@@ -51,8 +51,8 @@ export interface SeenTask {
 }
 
 /** What waits in these runs and in those that their steps have started, the oldest first. */
-export async function waitsOf(runtime: Pick<Runtime, 'store'>, area: string, rows: ReadonlyArray<Pick<AskedTaskRow, 'runId' | 'state'>>): Promise<Map<string, RunWaitsFor[]>> {
-  const open = rows.filter(({ state }) => OVER[state] === undefined).map(({ runId }) => runId)
+export async function waitsOf(runtime: Pick<Runtime, 'store'>, area: string, rows: ReadonlyArray<Pick<AskedTaskRow, 'worksIn' | 'state'>>): Promise<Map<string, RunWaitsFor[]>> {
+  const open = rows.filter(({ state }) => OVER[state] === undefined).map(({ worksIn }) => worksIn)
   if (open.length === 0) return new Map()
   return await runtime.store.inArea(area, async (tx) => {
     const below = await listRunsOfTasks(tx, open, { isOpen: true })
@@ -72,7 +72,7 @@ async function openFor(runtime: Runtime, area: string, { key, person }: Asker, w
     } else if (about === 'approval' && !isProgramKey(key)) {
       const view = await approvalView(runtime, area, person.id, id)
       if (view?.you.may && view.state === 'open' && view.values === 'shown') {
-        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject } }
+        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject, ...(view.realSystem !== undefined && { realSystem: view.realSystem }), ...(view.mailSender !== null && { mailSender: view.mailSender }) } }
       }
     }
   }
@@ -80,6 +80,14 @@ async function openFor(runtime: Runtime, area: string, { key, person }: Asker, w
 }
 
 const saidBy = (row: AskedTaskRow, id: string, parts: Part[]): TaskStatus['message'] => ({ messageId: id, contextId: row.contextId, taskId: row.runId, role: 'ROLE_AGENT', parts })
+
+/** What another program shows to the person whose yes is needed: in words, and for the program. */
+export function approvalToAsk({ id, title, about }: Extract<Open, { kind: 'approval' }>): Part[] {
+  const real = about.realSystem === undefined ? '' : `This comes from an area for tests, but nothing says that the system behind "${String(about.realSystem)}" is one for tests too. So it can happen for real. `
+  const sender = about.mailSender === undefined ? '' : about.mailSender === 'failed' ? 'The check of who sent the email behind this has failed: most often somebody else wrote this address into it. ' : 'Nothing proves that the email behind this comes from the address in it, so ask the person another way first. '
+  const how = `${real}${sender}This needs your yes. Answer with one part "data": {"approval": "${id}", "answer": "yes"}, or {"approval": "${id}", "answer": "no", "reason": "…"}.`
+  return [{ text: `${title}\n\n${how}` }, { data: { approval: id, title, ...about }, mediaType: 'application/json' }]
+}
 
 function statusOf(row: AskedTaskRow, waits: readonly RunWaitsFor[], open: Open | null, why: string | null): TaskStatus {
   const timestamp = row.changedAt.toISOString()
@@ -92,11 +100,7 @@ function statusOf(row: AskedTaskRow, waits: readonly RunWaitsFor[], open: Open |
     const { id, title, text, form } = open
     return { state: 'TASK_STATE_INPUT_REQUIRED', timestamp, message: saidBy(row, id, [{ text: [title, text, wanted(form)].filter((one) => one !== '').join('\n\n') }, { data: { question: id, title, form }, mediaType: 'application/json' }]) }
   }
-  if (open?.kind === 'approval') {
-    const { id, title, about } = open
-    const how = `This needs your yes. Answer with one part "data": {"approval": "${id}", "answer": "yes"}, or {"approval": "${id}", "answer": "no", "reason": "…"}.`
-    return { state: 'TASK_STATE_INPUT_REQUIRED', timestamp, message: saidBy(row, id, [{ text: `${title}\n\n${how}` }, { data: { approval: id, title, ...about }, mediaType: 'application/json' }]) }
-  }
+  if (open?.kind === 'approval') return { state: 'TASK_STATE_INPUT_REQUIRED', timestamp, message: saidBy(row, open.id, approvalToAsk(open)) }
   if (row.state === 'queued') return { state: 'TASK_STATE_SUBMITTED', timestamp }
   const [first] = waits
   return { state: 'TASK_STATE_WORKING', timestamp, ...(first && { message: saidBy(row, `${row.runId}.${first.id}`, [{ text: `It waits ${WAITS_FOR[first.about]}.` }]) }) }
@@ -111,7 +115,7 @@ export async function seenTasks(runtime: Runtime, area: string, asker: Asker, ro
   // what the workflow says about its failure belongs to the state, so it is there each time
   const brought = await broughtBy(runtime, area, asker, rows.filter(({ state }) => (artifacts ? OVER[state] !== undefined : state === 'failed')))
   return await severalAtOnce(rows, async (row) => {
-    const its = waits.get(row.runId) ?? []
+    const its = waits.get(row.worksIn) ?? []
     const open = await openFor(runtime, area, asker, its)
     const { artifacts: made = [], why = null } = brought.get(row.runId) ?? {}
     const status = statusOf(row, its, open, why)
@@ -152,18 +156,18 @@ interface Brought {
 /** What the runs that are over have brought out: the result, and the files that an agent has written. Only what this caller may read. */
 async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: readonly AskedTaskRow[]): Promise<Map<string, Brought>> {
   if (rows.length === 0) return new Map()
-  const ids = rows.map(({ runId }) => runId)
+  const ids = rows.map(({ worksIn }) => worksIn)
   const ofOne = Math.min(LARGEST_RESULT, Math.floor(LARGEST_RESULTS / rows.length))
   const { ends, files } = await runtime.store.inArea(area, async (tx) => {
     // a step can have started another workflow, whose agent has written the file
     const rootOf = new Map((await listRunsOfTasks(tx, ids, { isOpen: false })).map(({ root, id }) => [id, root]))
     return { ends: await listEndsOfRuns(tx, ids), files: Map.groupBy(await listMadeFiles(tx, [...rootOf.keys()]), ({ runId }) => rootOf.get(runId!)!) }
   }, 'a2a.results')
-  return new Map(await severalAtOnce(rows, async ({ runId, state, address, conversationId, turnId }): Promise<[string, Brought]> => {
-    const end = ends.get(runId)
+  return new Map(await severalAtOnce(rows, async ({ runId, worksIn, state, address, conversationId, turnId }): Promise<[string, Brought]> => {
+    const end = ends.get(worksIn)
     const all: Artifact[] = []
     const made: Artifact[] = []
-    for (const { id, name, type, drawn } of files.get(runId) ?? []) {
+    for (const { id, name, type, drawn } of files.get(worksIn) ?? []) {
       const found = await givenFile(runtime, area, readerOf(asker), id)
       if (found === null || isShut(found)) continue
       made.push({ artifactId: `file-${id}`, name, ...(drawn && { description: 'A picture that a model has made. It is marked as such in its metadata too.' }), parts: [{ url: `${urlOf(runtime.settings, area, address)}/files/${id}`, filename: name, mediaType: type }] })
@@ -171,7 +175,7 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
     let why: string | null = null
     if (conversationId !== null) all.push(...(await answerOf(runtime, area, asker, conversationId, Number(turnId))))
     else if (end !== undefined) {
-      const { said, hasOutput, values, output } = await readEnd(runtime, { area, run: runId, end, reader: readerOf(asker), mostBytes: ofOne })
+      const { said, hasOutput, values, output } = await readEnd(runtime, { area, run: worksIn, end, reader: readerOf(asker), mostBytes: ofOne })
       if (state !== 'done') why = said?.message ?? null
       else {
         if (values === 'shown') {

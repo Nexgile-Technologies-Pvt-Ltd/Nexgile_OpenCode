@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { FEEDBACK_ATTACHMENT_LIMITS, PlatformApiError, type FeedbackAttachment } from '@nexgile/platform-client'
+import { madeUpPhoto } from '@nexgile/shared/utils/photo-testing'
 import { render, textOf } from '../../__tests__/fixtures'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { attachmentFailure } from '../../editor/attachments/upload'
@@ -82,6 +83,16 @@ describe('the upload', () => {
     expect((await send(client, file('refund list.png', 'image/png'))).map((a) => a.status)).toEqual(['ready'])
     expect(calls.map((c) => c.route)).toEqual(['specs.feedback.addAttachment', 'specs.feedback.completeAttachment', 'specs.feedback.get', 'specs.feedback.get'])
     expect(calls[0]!.input).toMatchObject({ body: { name: 'refund list.png', contentType: 'image/png', sizeBytes: 4 } })
+  })
+
+  test('a photo goes without the place where it was taken', async () => {
+    const { client, calls } = fakeClient([[attachment()]])
+    const photo = await madeUpPhoto({ tells: true })
+    await send(client, new File([photo], 'IMG_1.JPG', { type: 'image/jpeg' }))
+    const { body } = calls[0]!.input as { body: { name: string; sizeBytes: number } }
+    expect(body.name).toBe('IMG_1.JPG')
+    expect(body.sizeBytes).toBeLessThan(photo.length)
+    expect(feedbackFileType({ name: 'IMG_0001.HEIC', type: '' })).toBe('image/jpeg')
   })
 
   test('a file that is not what it says, one with a credential and one the server does not take end with their reason', async () => {

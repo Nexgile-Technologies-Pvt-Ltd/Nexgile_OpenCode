@@ -7,6 +7,7 @@
  */
 import { AGENT_CHAT_LIMITS, type AgentChatMessage, type CreateSpecRequest } from '@nexgile/platform-client'
 import { changeKindOf, isNearlySameName, pageAbout } from '@nexgile/spec-model/new-change'
+import { NEW_CHANGE_PREFIX } from '../../security/clear-browser-data'
 import { steadyStorage } from '../../shell/steady-storage'
 import { streamingAnswer } from '../agent/chat/store'
 import { cutAt } from '../components/piece-text'
@@ -94,7 +95,6 @@ export function startOfForm(words: string): Pick<NewSpecValues, 'name' | 'type' 
 
 // ── the words of the last visit ─────────────────────────────────────────────
 
-const KEPT = 'nexgile.specs.newChange'
 const KEPT_DAYS = 60
 
 /** A file of the project's Knowledge that goes with the words. */
@@ -113,7 +113,7 @@ export interface KeptWords extends ChangeWords {
 
 const NONE: KeptWords = { text: '', files: [], chatId: null }
 const CHAT_ID = /^[0-9a-f-]{36}$/i
-const keyOf = (userId: string, projectId: string): string => `${KEPT}.${userId}.${projectId}`
+const keyOf = (userId: string, projectId: string): string => `${NEW_CHANGE_PREFIX}${userId}.${projectId}`
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 export function readKept(userId: string, projectId: string, storage: Store | null = steadyStorage('local'), now = Date.now()): KeptWords {
@@ -127,11 +127,11 @@ export function readKept(userId: string, projectId: string, storage: Store | nul
   }
 }
 
-/** Kept, or forgotten when there is nothing. */
-export function keepWords(userId: string, projectId: string, { text, files, chatId }: KeptWords, storage: Store | null = steadyStorage('local'), now = Date.now()): void {
+/** Kept, or forgotten when there is nothing. `orgId`: with it the words go when the person leaves the organisation (`security/left-organisation.ts`). */
+export function keepWords(userId: string, projectId: string, { text, files, chatId, orgId }: KeptWords & { orgId?: string }, storage: Store | null = steadyStorage('local'), now = Date.now()): void {
   try {
     if (!text.trim() && files.length === 0 && !chatId) storage?.removeItem(keyOf(userId, projectId))
-    else storage?.setItem(keyOf(userId, projectId), JSON.stringify({ text, files, chatId, at: now }))
+    else storage?.setItem(keyOf(userId, projectId), JSON.stringify({ text, files, chatId, at: now, ...(orgId && { orgId }) }))
   } catch {
     // no room, or not allowed
   }

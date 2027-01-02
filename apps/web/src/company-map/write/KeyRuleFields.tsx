@@ -7,8 +7,10 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { keyMaker } from '@nexgile/agent-spec/key-rules'
 import { KEY_ONLY, type KeyRule } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
+import { UNREADABLE } from '@nexgile/ui/typed-number'
+import { useInSight, useNumberWords } from '../../shell/NumberInput'
 import { keyRule } from '../../studio/changes/values'
-import { speakerOf } from '../../studio/data-words'
+import { speakerOf } from '../../studio/changes/phrase'
 import { useMapText } from '../../studio/ontology/map-text'
 import { INPUT, Labelled, textOf, withField, type Fields } from '../../studio/ontology/questions/form-parts'
 
@@ -33,7 +35,10 @@ export function KeyRuleFields({ rule, isJoined, label, disabled, onChange }: Key
   const [sample, setSample] = useState('')
   const { zeros, only, capitals, join } = rule
   const set = (name: string, value: unknown) => onChange(withField(rule, name, value))
-  const length = typeof zeros === 'number' ? String(zeros) : ''
+  // whoever empties the field has still to say how long it is
+  const length = useNumberWords({ value: typeof zeros === 'number' ? zeros : undefined, onChange: (to) => set('zeros', to === undefined || to === UNREADABLE ? '' : to), isWhole: true, least: 2, most: 64 })
+  useInSight(length.said, `${id}-length`)
+  const isFilled = zeros !== undefined && zeros !== 'none'
   const made = sample.trim() === '' ? undefined : keyMaker(rule as KeyRule)(sample)
   return (
     <details className="min-w-0" data-key-rule="">
@@ -66,8 +71,9 @@ export function KeyRuleFields({ rule, isJoined, label, disabled, onChange }: Key
                 )}
               </Labelled>
             </div>
-            {zeros !== undefined && zeros !== 'none' && <input type="number" min={2} max={64} aria-label={t('companyMap.write.key.length')} value={length} disabled={disabled} onChange={({ target }) => set('zeros', target.value === '' ? '' : Number(target.value))} className={`${INPUT} max-w-20`} data-key-step="length" />}
+            {isFilled && <input {...length.input} aria-label={t('companyMap.write.key.length')} aria-describedby={length.said ? `${id}-length` : undefined} disabled={disabled} className={`${INPUT} max-w-20`} data-key-step="length" />}
           </div>
+          <p id={`${id}-length`} role="alert" className="text-label-sm text-destructive wrap-anywhere empty:hidden">{isFilled && length.said}</p>
           {isJoined && (
             <Labelled label={t('studio.form.label.join')}>
               {(ids) => <input {...ids} type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={64} value={textOf(join)} disabled={disabled} onChange={({ target }) => set('join', target.value || undefined)} className={`${INPUT} font-mono text-label-sm`} data-key-step="join" />}

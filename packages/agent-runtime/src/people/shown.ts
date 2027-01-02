@@ -7,6 +7,7 @@ import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import type { ApprovalRequest, AskReason, Json, JsonObject, ShownBefore } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
 import type { LimitLeft } from '../ledger/index.ts'
+import type { FarAbove, SenderDoubt } from '../store/index.ts'
 import { digestOf } from './digest.ts'
 
 /** A question that an approver asked back, with its answer. */
@@ -106,9 +107,19 @@ function comesOfIt(shows: ShownBefore, digest: string): string[] {
   return lines
 }
 
-export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = []): string {
+const FAR_WORDS: Record<FarAbove['what'], string> = { amount: 'The amount is far above', currency: 'Another currency than', people: 'Goes to far more people than', records: 'Changes far more records than' }
+const SENDER_WORDS: Record<SenderDoubt, string> = {
+  not_proven: 'Nothing proves that an email behind this comes from the address in it.',
+  failed: 'An email behind this comes from somebody else than it says: the check of its sender has failed.',
+}
+
+export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
+  for (const { what, before, highest, half, since } of farAbove) {
+    lines.push(`${FAR_WORDS[what]} the ${before} before it that got a yes since ${since}: ${what === 'currency' ? line(highest) : `the highest was ${highest}, and half were not above ${half}`}`)
+  }
+  if (mailSender !== null) lines.push(SENDER_WORDS[mailSender])
   lines.push(...limits.map(limitLine), EFFECT_WORDS[request.effect])
   lines.push(`Asked for by: ${line(request.askedBy)}${request.because ? `, because ${line(request.because)}` : ''}`)
   for (const reason of request.asksFirst ?? []) lines.push(`Needs a yes: ${FIRST_WORDS[reason]}`)

@@ -12,6 +12,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
+import { slugForFile } from '../../modules/orgs/file-name.ts'
 import { runExportFileName } from '../../testing/run-csv.ts'
 import { openOf } from '../findings/access.ts'
 import { byWhom } from '../findings/take.ts'
@@ -134,17 +135,17 @@ export function publicCodeHandlers(deps: AppDeps): Handlers<typeof PUBLIC_CODE_R
     },
     'publicCode.file': {
       authz: READ, rateLimit: FILES, audit: { none: 'public_code.exported is recorded with the number of checks in the file' },
-      async handle(ctx, { query: { separator, ...filter } }) {
+      async handle(ctx, { query: { separator, timeZone, ...filter } }) {
         const open = await openHere(ctx, filter.repositoryId)
         const actor = actorOf(ctx)
-        const checks = await inOrg(ctx, 'publicCode.file', async (tx) => {
+        const { checks, slug } = await inOrg(ctx, 'publicCode.file', async (tx) => {
           const rows = await readChecks(tx, { ...filter, open, limit: PUBLIC_CODE_LIMITS.exported })
           await env.audit.record({ action: 'public_code.exported', orgId: tx.orgId, target: { type: 'organization', id: tx.orgId }, outcome: 'success', details: { checks: rows.length }, ...byWhom(actor) }, tx)
-          return rows.map(checkJson)
+          return { checks: rows.map(checkJson), slug: await slugForFile(tx) }
         })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: checksCsv(checks, { separator }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`public code checks ${new Date(deps.now()).toISOString().slice(0, 10)}`) }
+        return { body: checksCsv(checks, { separator, timeZone }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`${slug} public code checks ${new Date(deps.now()).toISOString().slice(0, 10)}`) }
       },
     },
   }

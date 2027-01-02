@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { DataConnection } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { formatNumber } from '../../format'
+import { formatNumber, zoneName } from '../../format'
 import { dataProblem, hiddenNames, seenNames, sizeOf, systemTitle, wordsOf, type DataProblem, type Said, type Tone } from './words'
 
 const TONES: Readonly<Record<Tone, string>> = {
@@ -14,9 +14,10 @@ const TONES: Readonly<Record<Tone, string>> = {
   busy: 'bg-accent-tint text-accent',
   quiet: 'bg-fill-selected text-secondary',
 }
+/** Its words are ours, so its longest word stays whole: with `wrap-anywhere` Safari makes the column of a table one letter wide. */
 export function Pill({ said: { key, tone }, name }: { said: Said; name?: string }) {
   const { t } = useTranslation()
-  return <span className={`inline-block max-w-full shrink-0 rounded-full px-2.5 py-0.5 text-caption font-medium wrap-anywhere ${TONES[tone]}`} data-said={name ?? key.split('.').at(-1)} data-tone={tone}>{t(key)}</span>
+  return <span className={`inline-block max-w-full shrink-0 rounded-full px-2.5 py-0.5 text-caption font-medium wrap-break-word ${TONES[tone]}`} data-said={name ?? key.split('.').at(-1)} data-tone={tone}>{t(key)}</span>
 }
 
 /** What a page says of an error, when it is about something else than a database. */
@@ -84,7 +85,7 @@ export function Fact({ label, name, children }: { label: string; name: string; c
 /** What a connection is: its system, what may be seen, what is hidden, and what one person may do there. */
 export function Facts({ connection }: { connection: DataConnection }) {
   const { t } = useTranslation()
-  const { account, seen, limits, calls, relay, rows } = connection
+  const { account, seen, limits, calls, relay, rows, settings } = connection
   const words = wordsOf(connection)
   const [seenSaid, hiddenSaid] = [seenNames(connection, t), hiddenNames(connection, t)]
   return (
@@ -98,6 +99,7 @@ export function Facts({ connection }: { connection: DataConnection }) {
             <bdi>{relay.name === null ? t('web.data.relay.through') : t('web.data.facts.reachedAs', { name: relay.name })}</bdi>{relay.signsIn && <>. {t('web.data.facts.relaySignsIn')}</>}
           </Fact>
         )}
+        {settings?.time_zone !== undefined && <Fact label={t('web.data.fields.time_zone')} name="clock">{zoneName(String(settings.time_zone))}</Fact>}
         <Fact label={t(words.seen)} name="seen">{seen.schemas.length + seen.tables.length === 0 ? <span className="text-secondary">{t('web.data.facts.nothingYet')}</span> : <bdi>{seenSaid}</bdi>}</Fact>
         <Fact label={t(words.hidden)} name="hidden">{hiddenSaid === '' ? <span className="text-secondary">{t(words.nothingHidden)}</span> : <bdi>{hiddenSaid}</bdi>}</Fact>
         {calls && <Fact label={t('web.data.facts.calls')} name="calls">{t('web.data.facts.callsValue', { count: calls.question, calls: formatNumber(calls.question), rows: t('web.data.facts.rowsMost', { count: limits.rows, number: formatNumber(limits.rows) }) })}</Fact>}

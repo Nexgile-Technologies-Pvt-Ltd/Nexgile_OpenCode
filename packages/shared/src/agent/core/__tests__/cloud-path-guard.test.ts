@@ -27,6 +27,7 @@ import { PermissionManager } from '../permission-manager.ts'
 import { folderScopeRememberKey, getFolderScopeViolation } from '../folder-scope.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts'
 import { setSessionKeptApart } from '../../session-scoped-tool-callback-registry.ts'
+import { WORK_FOLDERS } from '../../../sandbox/work-folders.ts';
 
 // The guard runs only in the cloud runner's Linux image, and its deny list is Linux paths (/proc, /data/...): on Windows
 // they resolve to D:\data and the like, and a link to /data/config names nothing (DSK-06)
@@ -110,6 +111,8 @@ function denied(): Array<[string, CloudPathRefusal['pathClass']]> {
     [join(config, 'config.json'), 'config'],
     [join(config, 'credentials.enc'), 'config'],
     [join(config, 'credentials.enc.prev'), 'config'],
+    [join(config, 'config.json.bak-2027-01-01'), 'config'],
+    [join(config, 'config.json.77.0a1b2c.tmp'), 'config'],
     [join(config, 'events.jsonl'), 'config'],
     [join(config, 'managed-settings.json'), 'config'],
     [join(config, 'org-ai-settings.json'), 'config'],
@@ -166,10 +169,26 @@ linuxOnly('the deny list', () => {
     for (const path of closed) expect([path, isClosedInCloud(path, {})]).toEqual([path, false])
   })
 
+  it('where the folders of the runner are behind a link, as the temporary folder of a Mac is, the real path of each is closed too', () => {
+    const link = join(root, 'by-link')
+    symlinkSync(data, link)
+    setCloudDenyList(cloudDenyList({ dataDir: link, configDir: join(link, 'config'), homeDir: join(link, 'home') }))
+    const closed: Array<[string, CloudPathRefusal['pathClass']]> = [['.lease', 'volume'], ['config/config.json', 'config'], ['config/not-there-yet.json', 'config'], ['config/browser/profiles', 'config'], ['home/.claude/.credentials.json', 'home']]
+    for (const [name, pathClass] of closed) {
+      for (const place of [link, data]) expect([place, name, classifyCloudPath(join(place, name))]).toEqual([place, name, pathClass])
+    }
+    for (const place of [link, data]) {
+      expect(classifyCloudSearchRoot(join(place, 'config'))).toBe('config')
+      expect(classifyCloudPath(join(place, 'home', '.claude', 'settings.json'))).toBeNull()
+      expect(classifyCloudSearchRoot(join(place, 'workspace'))).toBeNull()
+    }
+    expect(cloudFileToolRefusal('Read', { file_path: join(data, 'config', 'credentials.enc') }, { cwd: checkout, env: { NEXGILE_SANDBOX_REQUIRED: '1' } })).toEqual({ tool: 'Read', pathClass: 'config' })
+  })
+
   it('defaults to the folders the process was started with', () => {
     setCloudDenyList(null)
     const list = getCloudDenyList({ NEXGILE_RUNNER_DATA_DIR: '/data', NEXGILE_CONFIG_DIR: '/data/config', HOME: '/data/home' })
-    expect(list.map(e => e.path)).toEqual(['/proc', '/sys', '/run/nexgile', '/run/nexgile-bootstrap', '/data/.nexgile-volume.json', '/data/.lease', '/data/config', '/data/config/browser', '/data/home/.claude/.credentials.json', join(tmpdir(), '.nexgile-claude')])
+    expect(list.map(e => e.path)).toEqual(['/proc', '/sys', '/run/nexgile', '/run/nexgile-bootstrap', '/data/.nexgile-volume.json', '/data/.lease', '/data/config', '/data/config/browser', '/data/home/.claude/.credentials.json', join(tmpdir(), '.nexgile-claude'), WORK_FOLDERS])
   })
 })
 

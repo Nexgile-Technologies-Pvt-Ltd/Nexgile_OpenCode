@@ -92,6 +92,11 @@ describe('how it ends', () => {
     return 'code' in outcome ? `${outcome.kind} ${outcome.code}` : outcome.kind
   }
 
+  test('a function that says "somebody has it open" is heard as that, for a read and for an action', async () => {
+    const open = failure('in_use', { nothingHappened: true })
+    expect([await ends(TAX, open), await ends(BOOK, open)]).toEqual(['not_sent in_use', 'not_sent in_use'])
+  })
+
   test.each<[string, Parameters<typeof failure>[1], string, string]>([
     ['may go better', {}, 'not_known failed', 'not_known failed'],
     ['will never go better', { again: false }, 'refused failed', 'not_known failed'],

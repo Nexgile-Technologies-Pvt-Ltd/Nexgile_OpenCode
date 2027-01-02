@@ -10,6 +10,7 @@
 import type { Transition, TransitionStep } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { BEFORE_FEATURE, BEFORE_RECORD, currentStep, featureThrough, recordThrough, transitionFindings, type TransitionFeatureRule, type TransitionFinding, type TransitionRecordRule, type TransitionStepLike } from '@nexgile/spec-model/transition'
+import { folded } from '../../../text-search/looked-for.ts'
 
 const oneLine = (s: string) => s.replace(/\s+/gu, ' ').trim()
 const cut = (s: string | null, max: number = SPECS_MCP_LIMITS.transitionTextChars): string | null => (s === null ? null : [...s].length > max ? `${[...s].slice(0, max - 1).join('')}…` : s)
@@ -57,11 +58,11 @@ export function agentTransition(table: Transition, { query, offset, limit }: { q
   const recordName = new Map(table.records.map((r) => [r.id, r.name]))
   const placeName = new Map(table.places.list.map((p) => [p.id, p.name]))
   const today = currentStep(steps)?.id ?? null
-  const words = (query ?? '').normalize('NFC').toLowerCase().split(/\s+/u).filter(Boolean)
+  const words = folded(query ?? '').split(/\s+/u).filter(Boolean)
   const named = new Set(steps.flatMap((s) => [...s.features.keys()]))
   const said = table.features.filter((f) => named.has(f.itemId))
   const having = (fits: (test: (word: string) => boolean) => boolean) => {
-    const wanted = ({ name }: { name: string }) => fits((w) => name.normalize('NFC').toLowerCase().includes(w))
+    const wanted = ({ name }: { name: string }) => fits((w) => folded(name).includes(w))
     return { records: table.records.filter(wanted), features: (words.length > 0 ? table.features : said).filter(wanted) }
   }
   const every = having((test) => words.every(test))

@@ -1,6 +1,7 @@
 /**
  * DOR-9: the commands' subscriber of the Git event bus (worker role, where the jobs of the webhooks run). A new comment whose first line is a command to us
- * enqueues `cowork.comment_command`, with ids only: that job reads the comment again and decides. A comment that is changed later starts nothing, at no host.
+ * enqueues `cowork.comment_command`, with ids and a hash of what it says: that job reads the comment again and decides, and begins nothing when it says something
+ * else by then. A comment that is changed later starts nothing, at no host.
  * A pull request that is closed or merged ends what commands started on it: nobody needs the work any more.
  */
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
@@ -13,6 +14,7 @@ import { azureCommentId } from '../../review/hosts/azure-devops.ts'
 import { stopAtDoor } from '../threads/service.ts'
 import { hasEnded, readThreadRow } from '../threads/store.ts'
 import type { CommandsEnv } from './job.ts'
+import { saidThen } from './read.ts'
 import { enqueueCommand, threadsAtWork, type CommentPlace } from './store.ts'
 
 export const COMMANDS_SUBSCRIBER = 'dor-9.comment_commands'
@@ -24,6 +26,8 @@ interface Said {
   number: number
   place: CommentPlace
   id: number
+  /** What it says now, where somebody else may change it (`saidThen`). */
+  said?: string | undefined
 }
 
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
@@ -33,7 +37,10 @@ export function saidIn(e: Pick<GitEvent, 'provider' | 'event' | 'action' | 'payl
   if (e.provider === 'github') return gitHubSaid(e)
   if (e.provider === 'gitlab') {
     const note = askingNoteOf(e.event, e.payload)
-    return note && !note.edited ? { number: note.mergeRequest, place: 'talk', id: note.id } : null
+    if (!note || note.edited) return null
+    const sent = objectOf(objectOf(e.payload)?.object_attributes)
+    // a relay passes on no more than the first line, and not who wrote it
+    return { number: note.mergeRequest, place: 'talk', id: note.id, said: saidThen(String(sent?.note), sent?.author_id !== undefined) }
   }
   if (e.event !== AZURE_COMMENT_EVENT && !(BITBUCKET_COMMENT_EVENTS as readonly string[]).includes(e.event)) return null
   const { pullRequest, comment } = (e.payload ?? {}) as Partial<HostEvent>
@@ -54,7 +61,7 @@ function gitHubSaid(e: Pick<GitEvent, 'event' | 'action' | 'payload'>): Said | n
   const [comment, issue, pr] = [objectOf(body[kind.field]), objectOf(body.issue), objectOf(body.pull_request)]
   const number = kind.place === 'talk' ? (issue?.pull_request ? issue.number : null) : pr?.number
   if (!comment || !isNumber(comment.id) || !isNumber(number) || objectOf(comment.user)?.type !== 'User') return null
-  return askedOf(comment.body) ? { number, place: kind.place, id: comment.id } : null
+  return askedOf(comment.body) ? { number, place: kind.place, id: comment.id, said: saidThen(String(comment.body), true) } : null
 }
 
 /** The number of a pull request that an event says is closed or merged (exported for tests). */
@@ -79,7 +86,7 @@ export async function handleCommandDelivery(env: Env, e: GitEvent): Promise<numb
   const said = saidIn(e)
   if (said) {
     if (!env.enabled(orgId)) return 0
-    await enqueueCommand(env, orgId, { repositoryId, prNumber: said.number, place: said.place, commentId: said.id })
+    await enqueueCommand(env, orgId, { repositoryId, prNumber: said.number, place: said.place, commentId: said.id, ...(said.said ? { said: said.said } : {}) })
     return 1
   }
   // also with the switch off: what was started before ends all the same

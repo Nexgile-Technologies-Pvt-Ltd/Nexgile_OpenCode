@@ -65,7 +65,7 @@ export function OpenParts({ client }: { client: StudioClient }) {
       </div>
       {error !== null && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
       {!value && error === null && <LoadingRows label={t('studio.parts.reading')} />}
-      <SaidHere>{said && <p className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-parts-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-parts-said="">{said}</p>}</SaidHere>
       {value?.runtimes === 0 && (
         <Notice tone="info">
           <span data-parts-no-runtime="">{t('studio.parts.noRuntime')}</span> <ShellLink href={studioRuntimesPath(org.slug)} className={`${LINK} underline underline-offset-2`}>{t('studio.parts.connect')}</ShellLink>

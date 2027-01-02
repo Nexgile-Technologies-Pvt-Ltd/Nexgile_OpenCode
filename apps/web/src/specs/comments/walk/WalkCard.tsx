@@ -19,7 +19,7 @@ import { shownText } from '../../editor/shown-text'
 import { COMMENT_BUTTON } from '../buttons'
 import { OtherPlace } from '../OtherPlace'
 import type { Finding } from '../kinds'
-import { commentAuthor, type MentionCandidate } from '../model'
+import { commentAuthor, type MentionCandidate, type UnreadPeople } from '../model'
 import { changeWords } from '../OfferActions'
 import { anchorWords } from '../other-place'
 import type { AnswerPreview } from '../store'
@@ -48,6 +48,8 @@ export interface WalkCardProps {
   draft: string
   busy: 'answer' | 'other' | null
   people: readonly MentionCandidate[]
+  /** They could not be read. */
+  unread?: UnreadPeople | undefined
   userId: string
   onDraft(text: string): void
   onPreview(preview: Omit<AnswerPreview, 'threadId'>): void
@@ -180,7 +182,7 @@ export function WalkCard(props: WalkCardProps) {
             choose('own')
           }}
           onFocus={() => draft.trim() && choose('own')}
-          className={`field-sizing-content max-h-48 min-h-9 w-full rounded-lg border bg-background px-3 py-2 text-label-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${chosen === 'own' ? 'border-accent-solid' : 'border-[color:var(--border-control)]'}`}
+          className={`field-sizing-content max-h-48 min-h-9 w-full rounded-lg border bg-background px-3 py-2 text-label-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${chosen === 'own' ? 'border-accent' : 'border-[color:var(--border-control)]'}`}
           data-walk-own=""
           data-keeps-itself="page"
         />
@@ -199,7 +201,9 @@ export function WalkCard(props: WalkCardProps) {
       {props.isApproved && <p className="text-label-sm text-foreground/80">{t('specs.comments.offers.approved')}</p>}
       {isAsking ? (
         <AskSomebody
+          place={`comment.ask.${finding.id}`}
           people={props.people}
+          unread={props.unread}
           userId={props.userId}
           isBusy={isLocked}
           onAsk={props.onAsk}

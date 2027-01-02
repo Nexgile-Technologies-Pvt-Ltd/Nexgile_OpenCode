@@ -346,7 +346,7 @@ export class SecretDesk {
     return this.options.named.take(areaId, name, place, { id, anyway, usedNow, purposes }, actor)
   }
 
-  drop = (areaId: string, name: string, actor: AreaActor): Promise<boolean> => this.options.named.dropNext(areaId, name, actor)
+  drop = (areaId: string, name: string, actor: AreaActor, seen: string | null = null): Promise<boolean | 'other'> => this.options.named.dropNext(areaId, name, actor, seen)
   endOld = (areaId: string, name: string, actor: AreaActor): Promise<boolean> => this.options.named.endOld(areaId, name, actor)
 
   // --- The places that use one ---------------------------------------------------------------------------------------------------------------------

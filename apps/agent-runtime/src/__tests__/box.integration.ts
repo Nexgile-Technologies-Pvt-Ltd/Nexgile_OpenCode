@@ -51,7 +51,7 @@ describe('the sealed boxes of an area', () => {
     const before = await get(program, adam)
     expect(before.status).toBe(200)
     expect(before.body).toEqual({
-      switch: null, service: 'there', brokenOff: [],
+      switch: null, service: 'there', why: null, brokenOff: [],
       state: { way: 'gvisor', why: null, limits: LIMITS, atWork: 0, most: 10, waiting: 0, startMs: expect.any(Number), triedAt: '2026-12-28T10:00:00.000Z', trials: expect.arrayContaining([{ about: 'network', what: 'place 0', refused: true }]) },
     })
     expect(await program.runtime.code.whyOff('finance')).toMatchObject({ code: 'not_allowed' })
@@ -114,11 +114,13 @@ describe('the sealed boxes of an area', () => {
   }, 30_000)
 
   test('without a service, with one that is away and with one that does not take the key, the page says so, and the switch works all the same', async () => {
-    for (const [address, key, is] of [[null, KEY, 'none'], ['http://127.0.0.1:1', KEY, 'silent'], [service.url, 'another-key-0123456789abcdef-0123456789', 'silent']] as const) {
+    for (const [address, key, is, why] of [[null, KEY, 'none', null], ['http://127.0.0.1:1', KEY, 'silent', null], [service.url, 'another-key-0123456789abcdef-0123456789', 'silent', 'The service of the sealed boxes does not take the key of this Runtime.']] as const) {
       await withProgram(address, { key }, async (program) => {
         const adam = await addPerson(program, 'Adam', { finance: ['administrator'] })
         const { status, body } = await get(program, adam)
-        expect([status, body.service, body.state]).toEqual([200, is, null])
+        expect([status, body.service, body.why, body.state]).toEqual([200, is, why, null])
+        const { body: { code } } = await get(program, adam, '/api/v1/areas/finance/outside-places')
+        expect([code.is, code.why]).toEqual([why === null ? is : 'off', why])
         expect(JSON.stringify(body)).not.toContain('127.0.0.1')
         expect((await put(program, adam, { isOn: true, reason: 'x' })).body.switch.isOn).toBe(true)
         await put(program, adam, { isOn: false, reason: 'y' })

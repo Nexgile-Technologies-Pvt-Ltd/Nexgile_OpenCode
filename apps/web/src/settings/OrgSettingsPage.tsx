@@ -16,21 +16,25 @@ import { Suspense, useEffect, useId, useMemo, useRef, type ComponentType, type L
 import { useTranslation } from 'react-i18next'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
-  Activity, Blocks, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, DatabaseZap, FileLock2, GitBranch,
-  Globe, Group, KeyRound, Languages, ListChecks, LockKeyhole, Mail, MessagesSquare, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, TrendingUp, UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
+  Activity, AppWindow, Blocks, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CloudCog, CreditCard, Database, DatabaseZap, FileLock2, GitBranch, GitPullRequest,
+  Globe, Group, KeyRound, Languages, Laptop, ListChecks, LockKeyhole, Mail, MapPin, MessageSquareWarning, MessagesSquare, MonitorPlay, Package, PackageOpen, PanelsTopLeft, Scale, Server, Settings2, Share2, ShieldCheck, Sparkles, SquareTerminal, TrendingUp,
+  UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import PlaceholderPage from '../shell/PlaceholderPage'
+import { addRouteParts } from '../shell/platform'
+import { ROUTE_PARTS } from '../shell/route-parts'
 import { nameProps } from '../shell/display'
 import { FlagGate } from '../shell/FlagGate'
-import { useFlag, useSetFlag, useSetFlags } from '../shell/flags'
+import { useFlag, useFlagsWait, useSetFlag, useSetFlags } from '../shell/flags'
 import { navigateShell } from '../shell/router'
 import { useKnownSession } from '../shell/session'
 import type { ShellPageProps } from '../shell/routes'
 import { spaceName } from '../shell/spaces'
 import { useShellTitle } from '../shell/titles'
+import { useFillsFromAbove } from '../shell/use-fills-from-above'
 import { UsesNoAiPage } from '../shell/UsesNoAiPage'
 import { HandedStep } from '../setup-step/HandedStep'
 import { useGroupsOn } from '../studio/gaps'
@@ -42,14 +46,20 @@ import { KeptInCode } from './kept-in-code/KeptInCode'
 import { orgSettingsRegistry } from './pages'
 import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsGroups, settingsPath, type OrgSettingsPageDef } from './registry'
 
+// before the first call of one: each page calls a few of them
+addRouteParts(ROUTE_PARTS)
+
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
-const pageIcons: Record<string, LucideIcon> = {
+/** The sign in front of each page's name; a page without one would look like General. */
+export const pageIcons: Record<string, LucideIcon> = {
   setup: ListChecks, general: Settings2, languages: Languages, data: Database, members: Users, guests: UserRoundPlus, groups: Group, roles: UserRoundCog, workspaces: Boxes, environments: Package, machines: Server, databases: DatabaseZap,
   git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe, plugins: Blocks,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, benefit: TrendingUp, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,
   'chat-programs': MessagesSquare, 'new-parts': PackageOpen, 'mail-designs': Mail,
+  'automatic-review': GitPullRequest, 'rule-sets': Scale, 'message-rules': MessageSquareWarning, 'sign-in-data': MapPin, 'cloud-sign-in': CloudCog, previews: MonitorPlay, 'published-pages': PanelsTopLeft,
+  'shared-chats': Share2, 'own-computers': Laptop, 'browser-sign-ins': AppWindow, ssh: SquareTerminal,
 }
 
 function PageIcon({ id }: { id: string }) {
@@ -92,6 +102,10 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   /** The page that the navigation marks: this one, or the one that it is opened from. */
   const navId = def?.under ?? pageId
   const activeLink = useRef<HTMLAnchorElement>(null)
+  const area = useFillsFromAbove()
+  // The pages behind a switch come among the others with the answer: until then nobody reads a list in which the next press would hit another one
+  const list = useFillsFromAbove()
+  const isListWaiting = useFlagsWait(org.orgId)
   useEffect(() => {
     activeLink.current?.scrollIntoView({ block: 'nearest' })
   }, [navId, pages])
@@ -124,7 +138,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
 
   if (org.handedStep) {
     return (
-      <div className="min-h-full" data-org-settings="" data-settings-content="">
+      <div ref={area} className="min-h-full" data-org-settings="" data-settings-content="">
         <ScrollDialogBodyContext.Provider value={true}><Suspense fallback={loading}>{content}</Suspense></ScrollDialogBodyContext.Provider>
       </div>
     )
@@ -138,7 +152,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   return (
     <div className="flex min-h-full flex-col md:grid md:h-full md:grid-cols-[15rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto] md:overflow-hidden" data-org-settings="">
       <aside className="hidden min-h-0 overflow-y-auto overscroll-y-contain border-r border-border bg-navigator px-3 py-5 md:block">
-        <nav aria-label={navLabel} className="flex flex-col gap-4">
+        <nav ref={list} aria-label={navLabel} className="flex flex-col gap-4">
           <div className="flex items-center gap-3 px-2">
             <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-solid text-label-lg font-semibold uppercase text-on-accent">
               {Array.from(name)[0]}
@@ -148,6 +162,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
               <span className="block text-caption text-tertiary">{navLabel}</span>
             </div>
           </div>
+          {isListWaiting && <div className="-mb-4" data-answer-waits="" />}
           {groups.map(group => (
             <div key={group.id} className="flex flex-col gap-1" data-settings-group={group.id}>
               <p id={`${id}-${group.id}`} className="px-3 text-label-sm font-medium text-tertiary">{t(group.titleKey)}</p>
@@ -183,7 +198,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
           id="settings-page-picker"
           value={pages.some(page => page.id === navId) ? navId : ''}
           onChange={event => go(event.target.value)}
-          className="h-10 min-w-0 flex-1 rounded-md border border-border bg-raised px-2 text-label-sm"
+          className="h-10 min-w-0 flex-1 rounded-md border border-[color:var(--border-control)] bg-raised px-2 text-label-sm"
         >
           {!pages.some(page => page.id === navId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
           {groups.map(group => (
@@ -195,7 +210,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
       </nav>
       <WayBack orgSlug={org.slug} />
       {/* Start each page at the top while preserving the sidebar's scroll position. */}
-      <div key={pageId} data-settings-content="" className="min-w-0 flex-1 md:col-start-2 md:row-span-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
+      <div key={pageId} ref={area} data-settings-content="" className="min-w-0 flex-1 md:col-start-2 md:row-span-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
         <ScrollDialogBodyContext.Provider value={true}>
           <Suspense fallback={loading}>{content}</Suspense>
         </ScrollDialogBodyContext.Provider>

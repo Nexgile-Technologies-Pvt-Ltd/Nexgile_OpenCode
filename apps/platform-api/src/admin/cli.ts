@@ -30,6 +30,7 @@
  *   bun run admin studio parts [--org <slug>] [--part <part>]
  *   bun run admin studio open|close <part>|all --org <slug> | --environment <env> | --everybody --reason "<text>" --operator <email>
  *   bun run admin installation first-owner --name "<organisation>" --slug <slug> --email <address> --operator <email>
+ *   bun run admin installation addresses <list>|- [--sure] --operator <email>
  *   bun run admin subprocessors list
  *   bun run admin subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]
  *
@@ -63,7 +64,10 @@
  * turned it and why. `studio open` opens one, or `all`, for an organisation, an environment or everybody, whose Owners and Admins turn it on then, and tells
  * those who had asked; `studio close` takes that back. They change the rules of `studio.gaps.<part>`, with the same rows as `flags set`. `installation first-owner` (CTL-10, modules/installation/first-owner.ts, docs/cloud/single-customer.md) prints the link with which the first
  * owner of an installation for one customer makes its organisation: one link, for one address, for one use and 7 days; another run replaces it,
- * and once there is an organisation it says so and changes nothing. It writes `installation.first_owner_link_made`. `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
+ * and once there is an organisation it says so and changes nothing. It writes `installation.first_owner_link_made`.
+ * `installation addresses` (#2215, modules/installation/new-addresses.ts) takes a list of the email addresses of before and of now, from a file or with `-` from
+ * the standard input, when everybody in the company of such an installation gets another one. Without `--sure` it says what would become of each line; with it, it changes them
+ * and writes `installation.addresses_changed`. `subprocessors notify` (OPS-14, legal/subprocessor-list.ts, docs/legal/publishing.md) tells the
  * confirmed addresses of the subprocessor-change list that a new provider starts processing customer data on
  * `--starts`, which must be at least 30 days away; without `--send` it only says how many addresses would be told. It
  * writes `legal.subprocessor_notice_sent`, and the same provider and date are never sent twice. `subprocessors list`
@@ -105,6 +109,7 @@ import { changeClient } from '../modules/oauth/grants.ts'
 import { changeReach, describeParts, describeWho, isPart, tellThoseWhoAsked, whoHasWhat, type PartReach } from '../studio/parts/operators.ts'
 import { markedRuntimes, setTestRuntime, TestRuntimeError } from '../studio/runtimes/ours.ts'
 import { FirstOwnerError, makeFirstOwnerLink } from '../modules/installation/first-owner.ts'
+import { giveNewAddresses, NewAddressesError } from '../modules/installation/new-addresses.ts'
 import { HandOverRefused, handOverPrivateArea, listPrivateAreas } from '../specs/private-areas/hand-over.ts'
 import { checkStartDate, describeList, sendNotice, SubprocessorNoticeError } from '../legal/subprocessor-list.ts'
 
@@ -139,6 +144,7 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   studio parts [--org <slug>] [--part <part>]
   studio open|close <part>|all --org <slug> | --environment <env> | --everybody --reason "<text>" --operator <email>
   installation first-owner --name "<organisation>" --slug <slug> --email <address> --operator <email>
+  installation addresses <list>|- [--sure] --operator <email>
   subprocessors list
   subprocessors notify --provider "<name>" --purpose "<what it does>" --starts <YYYY-MM-DD> --operator <email> [--send]`
 
@@ -184,6 +190,7 @@ export type AdminCommand =
   | { kind: 'studio.open'; isOpen: boolean; parts: readonly StudioGapsGroup[]; orgs: string[]; reach: PartReach | null; reason: string; operator: string }
   | { kind: 'studio.test-runtime'; org: string | null; change: { runtimeId: string | null; reason: string; operator: string } | null }
   | { kind: 'installation.first-owner'; name: string; slug: string; email: string; operator: string }
+  | { kind: 'installation.addresses'; list: string; isSure: boolean; operator: string }
   | { kind: 'subprocessors.list' }
   | { kind: 'subprocessors.notify'; provider: string; purpose: string; startsOn: string; operator: string; send: boolean }
 
@@ -256,9 +263,15 @@ function parseSuspension(kind: 'suspend' | 'unsuspend', args: readonly string[])
   return { kind, target, reason: requireReason(o.one, kind === 'suspend' ? 'a suspension' : 'lifting a suspension', SUSPENSION_REASON_MAX), operator: requireOperator(o.one) }
 }
 
-/** `installation first-owner` (CTL-10): what the values may be is checked when it runs. */
+/** `installation first-owner` (CTL-10) and `installation addresses` (#2215): what the values may be, and what stands in the list, is checked when it runs. */
 function parseInstallation(command: string | undefined, args: readonly string[]): AdminCommand {
-  if (command !== 'first-owner') throw new AdminUsageError(command ? `unknown installation command "${command.slice(0, 40)}"` : 'name an installation command (first-owner)')
+  if (command === 'addresses') {
+    const o = readOptions(args, { sure: 'flag', operator: 'one' })
+    const [list, ...more] = o.positional
+    if (!list || more.length > 0) throw new AdminUsageError('installation addresses needs one list: the name of a file, or - for the standard input')
+    return { kind: 'installation.addresses', list, isSure: o.flags.has('sure'), operator: requireOperator(o.one) }
+  }
+  if (command !== 'first-owner') throw new AdminUsageError(command ? `unknown installation command "${command.slice(0, 40)}"` : 'name an installation command (first-owner or addresses)')
   const o = readOptions(args, { name: 'one', slug: 'one', email: 'one', operator: 'one' })
   if (o.positional.length > 0) throw new AdminUsageError('installation first-owner takes options only')
   const need = (name: string, what: string): string => {
@@ -660,6 +673,10 @@ export interface RunAdminOptions {
   /** A configuration to use instead of reading the environment (tests). */
   config?: PlatformConfig
   now?: () => Date
+  /** Why the rows of several sources cannot be put together on this machine, or null (tests). */
+  whyNotTogether?: () => Promise<string | null>
+  /** What comes on the standard input (tests). */
+  input?: () => Promise<string>
 }
 
 /** Runs one command; resolves with the exit code. */
@@ -693,9 +710,9 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
     return 1
   }
   try {
-    return await execute(cmd, db, config, logger, io, options.now)
+    return await execute(cmd, db, config, logger, io, options.now, options.whyNotTogether, options.input)
   } catch (e) {
-    if (e instanceof FirstOwnerError || e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound || e instanceof HandOverRefused || e instanceof SubprocessorNoticeError || e instanceof TestRuntimeError) {
+    if (e instanceof FirstOwnerError || e instanceof NewAddressesError || e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound || e instanceof BreachNoticeOrgNotFound || e instanceof HandOverRefused || e instanceof SubprocessorNoticeError || e instanceof TestRuntimeError) {
       io.err(`admin: ${e.message}; nothing was changed`)
       return 1
     }
@@ -730,7 +747,13 @@ async function resolveOrgs(db: Db, slugs: string[]): Promise<string[]> {
   )
 }
 
-async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger: Logger, io: AdminIo, now?: () => Date): Promise<number> {
+/** The closed process that puts the rows of several sources together starts here, or this is why not (docs/agents/questions-across.md). */
+async function togetherHere(): Promise<string | null> {
+  const { closedProcess } = await import('@nexgile/data-across/join')
+  return closedProcess({ ready: 0 }).problem()
+}
+
+async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger: Logger, io: AdminIo, now?: () => Date, whyNotTogether = togetherHere, input = () => Bun.stdin.text()): Promise<number> {
   const audit = createAuditSink({ db, env: config.env, logger })
   const env = config.env as FlagEnvironment
   switch (cmd.kind) {
@@ -772,6 +795,10 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       else logger.info('A feature flag changed', fields)
       io.out(`${cmd.key} changed (${result.changeId}): ${describeRules(def, result.after, env)}`)
       io.out('Every instance applies it within 30 s (at once when it hears the change); runners within one heartbeat.')
+      if (cmd.key === 'cloud.company_map' && cmd.kind === 'flags.set' && result.after.enabled) {
+        const why = await whyNotTogether()
+        if (why !== null) io.err(`${cmd.key}: ${why} Questions to one source are answered, and those over several sources are not. This was looked at on the machine where you ran this command.`)
+      }
       return 0
     }
     case 'flags.history': {
@@ -1003,6 +1030,10 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       if (r.replaced) io.out('The link before it stopped working.')
       io.out(r.url)
       return 0
+    }
+    case 'installation.addresses': {
+      if (!config.singleOrg) throw new NewAddressesError('only an installation for one customer takes a list of addresses (PLATFORM_SINGLE_ORG=1)')
+      return await giveNewAddresses(db, cmd, { io, audit, input, ...(now ? { now } : {}) })
     }
     case 'subprocessors.list': {
       const { counts, notices } = await describeList(db)

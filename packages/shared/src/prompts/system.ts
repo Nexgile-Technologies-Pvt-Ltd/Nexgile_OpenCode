@@ -7,13 +7,13 @@ import { CO_AUTHOR_TRAILER, formatPreferencesForPrompt, getCoAuthorPreference } 
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getGitBashPath, getRtkEnabled, getSandboxSettings, isBrowserToolAvailable } from '../config/storage.ts';
+import { getAgentBrowser, getArtifactsPolicy, getBrowserToolEnabled, getGitBashPath, getRtkEnabled, getSandboxSettings, getTerminalCommandTimeoutSeconds, isBrowserToolAvailable } from '../config/storage.ts';
 import { artifactsSectionAutoCreates, artifactsSectionMakesArtifacts, getArtifactsPromptSection, type ArtifactsPromptContext } from './artifacts-section.ts';
 import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { computerUsePlace, isComputerUseOffered } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
-import { existsSync, readFileSync, readdirSync, type Dirent } from 'fs';
+import { readdirSync, type Dirent } from '../utils/guarded-fs.ts';
 import { join, relative, basename, resolve } from 'path';
 import { DOC_REFS, APP_ROOT } from '../docs/index.ts';
 import { PERMISSION_MODE_CONFIG, PLAN_MODE_COMMANDS_RULE } from '../agent/mode-types.ts';
@@ -43,6 +43,7 @@ import {
 import { findGitRepositoryRoot } from './developer-context.ts';
 import { INLINE_VISUALS_GUIDANCE } from '../artifact-types/inline-visual/inline-visual.ts';
 import { getMcpServerCreationPromptSection } from './mcp-server-creation.ts';
+import { readProjectText } from '../agent/core/project-files.ts';
 
 /** Maximum size of CLAUDE.md file to include (10KB) */
 /**
@@ -333,7 +334,7 @@ export function readProjectContextFile(directory: string): { filename: string; c
 
     const filePath = join(directory, actualFilename);
     try {
-      const content = readFileSync(filePath, 'utf-8');
+      const content = readProjectText(filePath);
       // Cap at max size to avoid huge prompts
       if (content.length > MAX_CONTEXT_FILE_SIZE) {
         debug(`[readProjectContextFile] ${actualFilename} exceeds max size, truncating`);
@@ -656,6 +657,7 @@ export function getSystemPrompt(
     version: os.version(),
     profile: shellProfile ?? null,
     sandboxEnabled: getSandboxSettings().enabled,
+    commandSeconds: getTerminalCommandTimeoutSeconds(),
     ...(isSandboxForced() ? { cloudHosts: getSandboxSettings().allowedDomains, cloudFolders: { home: os.homedir(), config: CONFIG_DIR }, cloudMemoryMb: cgroupLimitMb() ?? os.totalmem() / 1024 / 1024, cloudMachine: workspaceMachine(), ownSystem: ownSystem() ?? undefined } : {}),
     // The bash Pi finds on Windows (Git Bash, WSL's or none); a chosen profile names its own shell
     ...(process.platform === 'win32' && !shellProfile ? { windowsBash: detectWindowsBash(getGitBashPath()) } : {}),

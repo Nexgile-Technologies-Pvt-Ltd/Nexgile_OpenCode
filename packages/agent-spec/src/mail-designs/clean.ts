@@ -6,6 +6,7 @@
  * The places of the email have to be there, once each, where everybody can read them: on a phone and on a computer, light and dark.
  */
 import { Parser } from 'htmlparser2'
+import { startOf } from '../cut/index.ts'
 import { nameOfSign, withoutStrange } from '../signs/index.ts'
 import { type Colour, contrastOf, INK, WHITE } from './colours.ts'
 import { colourOf, type Declaration, HIDING, isAlways, MOST_RULES, MOST_WIDTHS, pixelsOf, readDeclarations, type Reader, readSheet, type Rule, Sheet, widthsOf } from './css.ts'
@@ -94,7 +95,7 @@ class Findings {
   readonly all: Finding[] = []
   add(line: number, what: TakenOut, text: string): void {
     const short = text.replace(/\s+/g, ' ').trim()
-    this.all.push({ line, what, text: short.length > 100 ? `${short.slice(0, 99)}…` : short })
+    this.all.push({ line, what, text: short.length > 100 ? `${startOf(short, 99)}…` : short })
   }
 }
 
@@ -257,7 +258,7 @@ function read(source: string, pictures: ReadonlySet<string>, out: Findings): { r
     }
     if (one.tag === 'a' && (name === 'target' || name === 'rel')) return
     if (one.tag === 'img' && name === 'src') return
-    if (one.tag === 'img' && name === 'alt') return void (one.attributes.alt = value.slice(0, MAIL_DESIGN_LIMITS.header))
+    if (one.tag === 'img' && name === 'alt') return void (one.attributes.alt = startOf(value, MAIL_DESIGN_LIMITS.header))
     if (one.tag === 'img' && (name === 'height' || (name === 'border' && value === '0'))) return
     if (name === 'height') return
     if (UNSEEN.has(name)) return refuse('hidden')

@@ -26,5 +26,8 @@ export function pieceText({ t }: Says, piece: PieceContent): string {
       return t(piece.isThere ? 'files.piece.signed' : 'files.piece.notSigned')
     case 'tick':
       return t(piece.isOn ? 'files.piece.ticked' : 'files.piece.notTicked', { text: piece.text }).trim()
+    // of a newer Runtime
+    default:
+      return ''
   }
 }

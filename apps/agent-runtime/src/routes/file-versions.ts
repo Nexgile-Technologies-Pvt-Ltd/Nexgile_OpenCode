@@ -1,7 +1,7 @@
 /** What was written (FIL-4), for whoever may open the file: its versions, its text, and what is different between two of them. docs/agents/written-files.md is the page. */
 import { z } from 'zod'
 import { Id } from '../http/fields.ts'
-import { closedPage } from '../http/closed-page.ts'
+import { CLOSED_PAGE, closedPage } from '../http/closed-page.ts'
 import { route } from '../http/routes.ts'
 import { pageOf, textOf, TextView } from '../inbox/file-text.ts'
 import { comparisonOf, ComparisonView, LinesView, lookOf, versionsOf, VersionsView } from '../inbox/file-versions.ts'
@@ -54,7 +54,7 @@ export const fileVersionRoutes = [
     feature: 'files',
     summary: 'A page of HTML as a browser shows it, for whoever may open the file. The page is closed: it has no program, no origin of its own and no network, its links lead nowhere, and nothing can be sent from it. Only a frame gets it so; whoever opens the address by itself saves it.',
     params: File,
-    answer: { own: 'The page as `text/html` with a policy that closes it' },
+    answer: { own: 'The page as `text/html` with a policy that closes it', type: CLOSED_PAGE },
     errors: ['conflict', 'unavailable'],
     async handle(ctx) {
       const found = await fileOf(ctx, ctx.params.file)
@@ -71,6 +71,7 @@ export const fileVersionRoutes = [
     params: File,
     query: z.object({ /** The other version. Which of the two is asked for first makes no difference. */ with: Id }),
     answer: ComparisonView,
+    errors: ['conflict'],
     async handle(ctx) {
       const [one, other] = await Promise.all([fileOf(ctx, ctx.params.file), fileOf(ctx, ctx.query.with)])
       return comparisonOf(ctx.runtime, ctx.area, one, other, ctx.request.signal)

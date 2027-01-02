@@ -1,5 +1,6 @@
 /** `bun run connection:prove`, the real program at a terminal, against the made-up copies (RDY-3): each way to sign in, and all that goes otherwise than hoped. */
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { selfSignedClient } from '../../../infra/dev/certificates.ts'
@@ -107,7 +108,10 @@ describe('each way to sign in', () => {
     await answers(one, 'todoist', apps)
     // while it runs, the journal lies there, and only its owner may read it
     await one.says('✓ make-task')
-    const listed = ['cmdline', 'environ'].map((name) => readFileSync(`/proc/${one.pid}/${name}`, 'utf8')).join('')
+    const listed = process.platform === 'linux'
+      ? ['cmdline', 'environ'].map((name) => readFileSync(`/proc/${one.pid}/${name}`, 'utf8')).join('')
+      : spawnSync('ps', ['-E', '-ww', '-o', 'command=', '-p', String(one.pid)], { encoding: 'utf8' }).stdout
+    expect(listed).toContain('connection-prove.ts')
     const journal = join(its.folder, 'journal')
     expect([statSync(journal).mode & 0o777, ...its.journals().map((name) => statSync(join(journal, name)).mode & 0o777)]).toEqual([0o700, 0o600])
     const during = filesOf(its.folder)

@@ -12,9 +12,9 @@ describe('the beginning of an answer', () => {
     expect(beginningOf(' \n ', false)).toEqual({ begins: null, isCut: false })
   })
 
-  test('is cut after 500 signs, also in the middle of an emoji', () => {
+  test('is cut after 500 signs, and before an emoji that stands across this place', () => {
     const { begins, isCut } = beginningOf(`${'x'.repeat(499)}🧾 and more`, false)
-    expect([begins!.length, isCut, begins!.isWellFormed()]).toEqual([500, true, true])
+    expect([begins!.length, isCut, begins!.isWellFormed()]).toEqual([499, true, true])
     expect(beginningOf('x'.repeat(30_000), false)).toMatchObject({ isCut: true })
     expect(beginningOf('short', true)).toEqual({ begins: 'short', isCut: true })
   })

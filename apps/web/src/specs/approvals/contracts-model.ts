@@ -35,6 +35,12 @@ export function missingReasons(asks: readonly ReasonAsk[], given: Readonly<Recor
   return asks.filter((ask) => !given?.[ask.id]?.trim())
 }
 
+/** The name of a contract that changed, came or went since the person saw them; null when none did. */
+export function otherContract(seen: readonly Pick<ContractToApprove, 'documentId' | 'name' | 'revision'>[], now: readonly Pick<ContractToApprove, 'documentId' | 'name' | 'revision'>[]): string | null {
+  const isIn = (one: (typeof now)[number], list: typeof now) => list.some((c) => c.documentId === one.documentId && c.revision === one.revision)
+  return (now.find((c) => !isIn(c, seen)) ?? seen.find((c) => !isIn(c, now)))?.name ?? null
+}
+
 /** The contracts as `specs.phases.approve` takes them: the revision looked at, and each reason once with its changes. */
 export function approveContracts(contracts: readonly ContractToApprove[], states: Readonly<Record<string, ContractComparisonState>>, reasons: Reasons, required: boolean): ApproveContract[] {
   return contracts.map((contract) => {

@@ -312,11 +312,18 @@ main > * {
 }
 
 .answer p,
-.answer blockquote,
+.answer td,
+.answer th,
 .said,
 .data,
 .notice p {
   white-space: pre-line;
+}
+
+sup,
+sub {
+  font-size: 0.75em;
+  line-height: 0;
 }
 
 .answer .heading {
@@ -326,6 +333,31 @@ main > * {
 .answer ul,
 .answer ol {
   padding-inline-start: 1.4em;
+}
+
+.answer .box {
+  list-style: none;
+  margin-inline-start: -1.4em;
+}
+
+/* What stands below the words of the box stands below the words, and not below the box */
+.answer .box > * + * {
+  margin-inline-start: 1.4em;
+}
+
+.answer hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* They stand in the list of what was said, which would make each of them one within another */
+.answer ul {
+  list-style-type: disc;
+}
+
+.answer ul ul {
+  list-style-type: circle;
 }
 
 .answer li + li {
@@ -340,6 +372,7 @@ main > * {
 
 .answer pre {
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -352,8 +385,10 @@ code {
 }
 
 .table {
+  width: fit-content;
   max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   border: 1px solid var(--line);
   border-radius: 10px;
 }
@@ -374,6 +409,11 @@ th {
   font-weight: 600;
 }
 
+.end {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
 tr + tr td,
 thead + tbody td {
   border-top: 1px solid var(--line);
@@ -382,6 +422,12 @@ thead + tbody td {
 .data {
   color: var(--second);
   font-size: 13px;
+}
+
+/* One tap takes all of it, to send it along */
+.number {
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 .turns {
@@ -581,5 +627,27 @@ h2 {
   .choices button,
   .plain {
     min-height: 44px;
+  }
+}
+
+/* What stands in the document until the page begins. Only what every browser knows, also one that is too old for all else here */
+.not-begun {
+  max-width: 40em;
+  margin: 0 auto;
+  padding: 1.5em;
+  background: Canvas;
+  color: CanvasText;
+  font: 1em/1.5 system-ui, sans-serif;
+  visibility: hidden;
+  animation: not-begun 0s 15s forwards;
+}
+
+.not-begun p {
+  margin: 0 0 1em;
+}
+
+@keyframes not-begun {
+  to {
+    visibility: visible;
   }
 }

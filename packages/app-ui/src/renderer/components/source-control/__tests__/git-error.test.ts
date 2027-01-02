@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { gitErrorKey, readingTime } from '../git-error'
+import { gitErrorKey } from '../git-error'
 
 describe('gitErrorKey', () => {
   it('knows a machine on which git has no name and address yet', () => {
@@ -22,13 +22,5 @@ describe('gitErrorKey', () => {
     expect(gitErrorKey('husky - pre-commit script failed (code 1)')).toBeNull()
     // Refused by a rule of the host: pulling does not help, and its reason stands in the lines
     expect(gitErrorKey(' ! [remote rejected] main -> main (protected branch hook declined)')).toBeNull()
-  })
-})
-
-describe('readingTime', () => {
-  it('gives a list of files longer than a short line, and has an end', () => {
-    expect(readingTime('Pushed')).toBe(5_000)
-    expect(readingTime(`Your local changes to the following files would be overwritten by merge:\n${'src/main/java/Order.java\n'.repeat(3)}Please commit your changes or stash them before you merge.`)).toBeGreaterThan(10_000)
-    expect(readingTime('src/main/java/Order.java\n'.repeat(500))).toBe(30_000)
   })
 })

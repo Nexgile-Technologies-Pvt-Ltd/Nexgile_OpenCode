@@ -30,7 +30,7 @@ export interface NoteKit {
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-const kindOf = (about: DataNoteAbout) => ('term' in about ? ('term' as const) : ('table' as const))
+export const kindOf = (about: DataNoteAbout) => ('term' in about ? ('term' as const) : ('table' as const))
 const isSameAbout = (one: DataNoteAbout, other: DataNoteAbout) => ('term' in one ? 'term' in other && one.term === other.term : !('term' in other) && one.schema === other.schema && one.table === other.table)
 
 export const noteView = (row: notes.NoteRow, { userId, manages, isPerson }: Viewer): DataNote => ({
@@ -43,6 +43,16 @@ export async function checkAbout(tx: OrgTx, connectionId: string, about: DataNot
   if ('term' in about) return true
   const table = await store.tableByName(tx, connectionId, { schema: about.schema, name: about.table })
   return table !== null && (manages || isAskedState(table.state))
+}
+
+/** One more note that counts, by somebody who may ask the connection: on its page, and below an answer in a chat program (USE-4). */
+export async function keepNote(tx: OrgTx, connection: Pick<store.ConnectionRow, 'id'>, { about, note, person, at }: { about: DataNoteAbout; note: string; person: { userId: string; manages: boolean }; at: Date }): Promise<string> {
+  await store.lockConnection(tx, connection.id)
+  if (!(await checkAbout(tx, connection.id, about, person.manages))) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.about.table', message: 'is no table that you can ask' }] })
+  if ((await notes.countNotes(tx, connection.id, true)).kept >= DATA_NOTE_LIMITS.notes) throw new ApiError('limit_reached', `A database can have at most ${DATA_NOTE_LIMITS.notes} notes. Delete one that nobody needs.`, { details: { limit: 'data_notes', max: DATA_NOTE_LIMITS.notes } })
+  const id = Bun.randomUUIDv7()
+  await notes.insertNote(tx, { id, connectionId: connection.id, about, note, state: 'kept', personId: person.userId, at })
+  return id
 }
 
 export function noteHandlers({ now, mapIsOn, viewer, person, inOrg, connectionOf, noted, decodeCursor, encodeCursor }: NoteKit): { [Id in NoteRouteId]: HandlerDef<Routes[Id]> } {
@@ -83,11 +93,7 @@ export function noteHandlers({ now, mapIsOn, viewer, person, inOrg, connectionOf
       ...change,
       handle: (ctx, { params, body }) => inOrg(ctx, params.orgId, 'note_add', async (tx) => {
         const connection = await connectionOf(ctx, tx, params.connectionId)
-        await store.lockConnection(tx, connection.id)
-        await isAboutSomething(ctx, tx, connection.id, body.about)
-        if ((await notes.countNotes(tx, connection.id, true)).kept >= DATA_NOTE_LIMITS.notes) throw new ApiError('limit_reached', `A database can have at most ${DATA_NOTE_LIMITS.notes} notes. Delete one that nobody needs.`, { details: { limit: 'data_notes', max: DATA_NOTE_LIMITS.notes } })
-        const id = Bun.randomUUIDv7()
-        await notes.insertNote(tx, { id, connectionId: connection.id, about: body.about, note: body.note, state: 'kept', personId: person(ctx), at: now() })
+        const id = await keepNote(tx, connection, { about: body.about, note: body.note, person: { ...viewer(ctx), userId: person(ctx) }, at: now() })
         await noted(ctx, tx, 'data.note_added', connection.id, { connection: connection.name, note: id, about: kindOf(body.about), from_agent: false })
         return answer(ctx, tx, connection.id, id)
       }),

@@ -69,6 +69,20 @@ async function nothingStaysUnder(page: Page, id: string): Promise<void> {
   })
   expect(under, `what stays under the card at the step ${id}`).toEqual([])
 }
+/** Whoever goes on with the keyboard sees what has the focus, also where the card has no room beside the place of its step. */
+async function keyboardIsSeen(page: Page, id: string): Promise<void> {
+  const isUnder = () => page.evaluate(() => {
+    const [now, card] = [document.activeElement!, document.querySelector('[data-tour-card]')!]
+    if (now === document.body || card.contains(now)) return null
+    const [a, b] = [now.getBoundingClientRect(), card.getBoundingClientRect()]
+    const [x, y] = [(Math.max(a.left, 0) + Math.min(a.right, innerWidth)) / 2, (Math.max(a.top, 0) + Math.min(a.bottom, innerHeight)) / 2]
+    return x > b.left && x < b.right && y > b.top && y < b.bottom ? now.outerHTML.slice(0, 160) : null
+  })
+  for (let n = 1; n <= 25; n++) {
+    await page.keyboard.press('Tab')
+    await expect.poll(isUnder, { message: `what has the focus at the step ${id} after ${n} times Tab` }).toBeNull()
+  }
+}
 async function openHelp(page: Page): Promise<void> {
   await page.locator('[data-help-menu]').click()
 }
@@ -309,6 +323,7 @@ test('on a phone of 390 and of 320 pixels, and zoomed to 200 percent: every step
         await shot(phone, `first-${id}-${width}`)
       }
       for (const one of await card(phone).getByRole('button').all()) expect((await one.boundingBox())!.height, 'large enough for a thumb').toBeGreaterThanOrEqual(43.5)
+      await keyboardIsSeen(phone, id)
       await expectAccessible(phone)
     }
     await sizes('home')

@@ -14,6 +14,7 @@ import { ensureWebFrames } from '../../host/frames'
 import { webCrashReporter } from '../../host/shell-host'
 import { navigateShell } from '../../shell/router'
 import { headingPosition, moveToHeading, slugOfHash } from '../agent/chat/cited-heading'
+import { copiesOut } from '../editor/copy-out'
 import { withNodeViews } from '../editor/extensions'
 import { langOf } from '../text-lang'
 import { frozenLink, type FrozenLink, type FrozenPlace } from './links'
@@ -68,11 +69,13 @@ export function FrozenDocument({ orgId, projectId, document, place, client, onEl
     }
   }, [document.markdown, kind])
   const extensions = useMemo(
-    () =>
-      withFrozenLinks(
+    () => [
+      ...withFrozenLinks(
         withNodeViews(kind, t, { orgId, projectId, documentId: document.documentId, deps: { client }, frames: () => ensureWebFrames({ crash: webCrashReporter }) }, true),
         (href) => frozenLink(href, place),
       ),
+      copiesOut(t),
+    ],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the place of one document of one release never changes
     [kind, t, orgId, projectId, document.documentId, client],
   )

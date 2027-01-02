@@ -60,6 +60,11 @@
           "description": "Agents may answer questions out of this table. Without this field they may not.",
           "$ref": "#/$defs/Questions"
         },
+        "company_map": {
+          "type": "string",
+          "format": "date-time",
+          "description": "This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it."
+        },
         "state": {
           "type": "string",
           "enum": [
@@ -182,7 +187,7 @@
             },
             "maxLength": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 1048576
             },
             "minimum": {
@@ -202,9 +207,9 @@
             },
             "currency_field": {
               "type": "string",
-              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-              "maxLength": 64,
-              "description": "The field beside this one that names the currency."
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$",
+              "maxLength": 129,
+              "description": "The field that names the currency of each row: one beside this one, or one of another table with its name in front, such as order.currency for the lines of an order."
             },
             "sent_as": {
               "type": "string",
@@ -327,6 +332,23 @@
                 "additionalProperties": false
               },
               "description": "Words that people use for one or several of its values."
+            },
+            "tax": {
+              "type": "string",
+              "enum": [
+                "included",
+                "excluded",
+                "alone"
+              ],
+              "description": "Whether the tax is in this amount: \"included\" for what somebody pays, \"excluded\" for the price without it, \"alone\" for the tax itself. Amounts with the tax and without it are then never added up or compared as if they were the same."
+            },
+            "written": {
+              "type": "string",
+              "enum": [
+                "yyyymmdd",
+                "yyyy-mm-dd"
+              ],
+              "description": "How the source writes this day, when it does not keep it as a day: \"yyyymmdd\" for 20261104, as a text or as a whole number, \"yyyy-mm-dd\" for a text such as 2026-11-04. What is no day there, such as 0 or 00000000, is an empty field. Only with \"format: date\"."
             }
           },
           "required": [
@@ -586,7 +608,7 @@
             },
             "maxItems": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 1048576
             },
             "column": {
@@ -819,7 +841,7 @@
             },
             "maxLength": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 1048576
             },
             "minimum": {
@@ -991,7 +1013,7 @@
             },
             "maxItems": {
               "type": "integer",
-              "minimum": 0,
+              "minimum": 1,
               "maximum": 1048576
             }
           },

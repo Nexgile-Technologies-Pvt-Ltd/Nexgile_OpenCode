@@ -13,7 +13,7 @@ import { clientOf, specsPaths, test as specs, type SpecsTeam } from './specs/sup
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
-import { madeUpMicrophone, refuse, say, timesAsked, unplug } from './support/microphone.ts'
+import { isMicrophoneOpen, madeUpMicrophone, refuse, say, sleeps, timesAsked, unplug } from './support/microphone.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
@@ -155,9 +155,14 @@ test('the quick chat: words appear while somebody speaks, a pause does not end i
   await expect(quickChat(page)).toHaveText('')
 })
 
-test('only in the browser: the owner chooses it, a model is fetched when somebody says so and its size is known before, and no sound leaves the computer', async ({ page, org, consoleGuard }) => {
+test('only in the browser: the owner chooses it, a model is fetched when somebody says so and its size is known before, and no sound leaves the computer', async ({ page, org, browserName, consoleGuard, cspGuard }) => {
   test.setTimeout(120_000)
   consoleGuard.allow(/409 \(Conflict\)/)
+  if (browserName === 'webkit') {
+    // A screenshot (`shot`) puts a style of its own into every frame here, and the one of the engine takes none
+    cspGuard.allow('style-src-elem inline')
+    consoleGuard.allow(/^Refused to apply a stylesheet because/)
+  }
   await switchOn(org.slug)
   await shareSpeech(org)
   await madeUpMicrophone(page)
@@ -207,6 +212,13 @@ test('only in the browser: the owner chooses it, a model is fetched when somebod
   expect(await timesAsked(page), 'and the microphone is off').toBe(0)
   await expectNoSeriousViolations(page, { include: '[data-message-box]' })
   await shot(page, 'which-model')
+  // in a low window the question is higher than the box of the message may be: it scrolls, and its buttons stay in sight
+  const usual = page.viewportSize()!
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(page.locator('[data-dictation-fetch]')).toBeInViewport({ ratio: 1 })
+  await question.getByRole('radio').last().scrollIntoViewIfNeeded()
+  await expect(question.getByRole('radio').last()).toBeInViewport()
+  await page.setViewportSize(usual)
   await page.locator('[data-dictation-fetch]').click()
   await isListening(page)
   await expect(bar(page)).toContainText(en('dictation.note.here'))
@@ -255,6 +267,18 @@ test('trouble: a refused, missing and removed microphone; a service that goes aw
     await expect(bar(page)).toHaveCount(0)
   }
   await refuse(page, '')
+  // The browser does not begin with the sound: it is said after ten seconds, and whoever stops before does not leave the microphone on either
+  await sleeps(page, true)
+  await mic(page).click()
+  await expect(bar(page)).toHaveAttribute('data-dictation-bar', 'starting')
+  await expect.poll(() => isMicrophoneOpen(page)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(bar(page)).toHaveCount(0)
+  await expect.poll(() => isMicrophoneOpen(page)).toBe(false)
+  await mic(page).click()
+  await expect(ended).toContainText(en('dictation.problem.asleep'), { timeout: 20_000 })
+  expect(await isMicrophoneOpen(page)).toBe(false)
+  await sleeps(page, false)
   await mic(page).click()
   await isListening(page)
   await expect(ended).toHaveCount(0)

@@ -6,7 +6,7 @@ import { proposeThings, type Proposals, type ProposeLimits } from '../propose.ts
 import type { Source } from '../profile.ts'
 import { sayLink, sayNot, sayNotLooked, sayRun, sayThing } from '../say-proposal.ts'
 import { all, companies, crm, erp, inCrm, inErp, table, WORDS, type Company } from './tables.ts'
-import { memorySource, world, type Row } from './worlds.ts'
+import { memorySource, world, type MemoryTable, type Row } from './worlds.ts'
 
 const propose = (sources: readonly Source[], limits: ProposeLimits & { now?: () => number } = {}) => proposeThings(sources, { today: '2026-12-31', ...limits })
 const pairsIn = ({ things }: Proposals) => things.map(({ parts }) => parts.map(({ source, table: { name } }) => `${source}.${name}`).sort().join(' = ')).sort()
@@ -114,6 +114,19 @@ describe('things in several sources', () => {
     expect(pairsIn(own)).toEqual(['CRM.accounts = HELP.customers'])
   })
 
+  test('a table of its own with the same name does not keep the numbers of another system, when nothing inside leads to it', async () => {
+    const numbers = Array.from({ length: 500 }, (_, at) => 40_000 + at * 3)
+    const erpOrders = memorySource('ERP', [table('orders', numbers.map((number) => ({ order_no: String(number).padStart(10, '0'), total: String(number % 97) })))])
+    const calls = table('calls', Array.from({ length: 300 }, (_, at) => ({ id: `T${at}`, order_ref: `#${numbers[(at * 7) % 500]}` })))
+    const own = table('orders', Array.from({ length: 200 }, (_, at) => ({ id: `W-${at}`, wish: `wish ${at}` })))
+    const linksWith = async (links?: Source['links']) => (await propose([erpOrders, { ...memorySource('CRM', [calls, own]), ...(links && { links }) }])).links.map(({ from, to }) => [from.table.name, from.columns, to.source, to.table.name])
+    // nobody looked inside the CRM: its column may lead to its own table
+    expect(await linksWith()).toEqual([])
+    expect(await linksWith([])).toEqual([['calls', ['order_ref'], 'ERP', 'orders']])
+    const [from, to] = [{ schema: calls.table.schema, name: 'calls', columns: ['order_ref'] }, { schema: own.table.schema, name: 'orders', columns: ['id'] }]
+    expect(await linksWith([{ from, to, many: 'from', how: 'match', reason: 'same' }])).toEqual([])
+  })
+
   test('each link to a thing goes by the one rule of its key, also where another one would be shorter', async () => {
     const parcels = table('parcels', crm.slice(0, 400).map(({ number }, at) => ({ parcel_no: `P${7_000 + at}`, customer_no: `C-${String(number).padStart(6, '0')}` })))
     const [orders, asked] = [Array.from({ length: 500 }, (_, at) => 40_000 + at * 3), (every: number) => Array.from({ length: 300 }, (_, at) => 40_000 + ((at * every) % 500) * 3)]
@@ -132,6 +145,27 @@ describe('things in several sources', () => {
   })
 
   const orders = Array.from({ length: 500 }, (_, at) => ({ order_no: String(50_000 + at * 7), total: String((at * 37) % 900), sent_on: `2026-${String((at % 12) + 1).padStart(2, '0')}-15` }))
+  test('the accounts of customers who have a row for each of their addresses lead to the customer, because no link inside ends at a part of a key', async () => {
+    const history = inErp(all.slice(0, 500)).flatMap((row, at): Row[] => [{ ...row, VALID_SINCE: '2019-01-01' }, ...(at % 9 === 0 ? [{ ...row, ORT01: 'Lübeck', VALID_SINCE: '2024-05-01' }] : [])])
+    const partners = (primaryKey: string[]) => table('partners', history, { primaryKey, types: { VALID_SINCE: { kind: 'date' } } })
+    const accounts = table('fi_accounts', all.slice(0, 480).map(({ number }, at) => ({ konto: String(200_000 + at * 7), KUNNR: String(number).padStart(10, '0'), method: 'debit' })))
+    const linksOf = async (primaryKey: string[]) => (await propose([memorySource('CRM', [table('accounts', inCrm(crm))]), { ...memorySource('ERP', [partners(primaryKey), accounts]), links: [] }])).links.map(({ from, to, share }) => [from.table.name, from.columns, to.source, to.table.name, share])
+    expect(await linksOf(['KUNNR', 'VALID_SINCE'])).toEqual([['fi_accounts', ['KUNNR'], 'CRM', 'accounts', 1]])
+    // the letters of a customer are no history: their own number tells them apart
+    expect(await linksOf(['KUNNR', 'NAME1'])).toEqual([])
+  })
+
+  test('a contract leads to the meter at the same place, when both systems call the number of the place alike', async () => {
+    const places = Array.from({ length: 600 }, (_, at) => `DE${10_000_000 + at * 131}`)
+    const contracts = (more: (at: number) => object = () => ({})) => table('contracts', places.map((place, at) => ({ contract_id: String(70_000 + at * 3), account_no: `K${crm[at % crm.length]!.number}`, delivery_point: at % 30 === 0 ? null : place, ...more(at) })), { foreignKeys: [{ name: 'of', columns: ['account_no'], to: { schema: 'public', name: 'accounts' }, toColumns: ['account_no'] }] })
+    const meters = (place: (at: number) => string = (at) => places[at]!) => table('meters', places.map((_, at) => ({ meter_no: `EMH-${at * 53}`, DeliveryPoint: place(at), medium: at % 4 === 0 ? 'gas' : 'power' })))
+    const linksOf = async (one: MemoryTable, other: MemoryTable) => (await propose([memorySource('CRM', [table('accounts', inCrm(crm)), one]), memorySource('FIELD', [other])])).links.map(({ from, to }) => [from.source, from.table.name, from.columns.join(), to.source, to.table.name, to.columns.join()])
+    // the meter leads nowhere: contracts come and go there
+    expect(await linksOf(contracts(), meters())).toEqual([['CRM', 'contracts', 'delivery_point', 'FIELD', 'meters', 'DeliveryPoint']])
+    // other places, half of the places, and two meters at each of them
+    for (const place of [(at: number) => `AT${99_000_000 + at * 17}`, (at: number) => (at % 2 === 0 ? places[at]! : `AT${at}`), (at: number) => places[Math.floor(at / 2)]!]) expect(await linksOf(contracts(), meters(place))).toEqual([])
+  })
+
   test('a parcel names its order and is none: a link, and no thing', async () => {
     const parcels = table('shipments', orders.slice(0, 450).map(({ order_no: order, sent_on: sent }, at) => ({ shipment_id: `S${at * 3}`, order_no: order, sent_on: sent })))
     const found = await propose([memorySource('ERP', [table('orders', orders)]), memorySource('STOCK', [parcels])])
@@ -188,6 +222,35 @@ describe('what is not looked at, and why', () => {
     const found = await propose([memorySource('CRM', [table('accounts', inCrm(crm)), table('leads', [], {}), table('moods', [{ mood: 'good' }, { mood: 'good' }, { mood: 'bad' }], { primaryKey: null }), table('salaries', inCrm(crm), { readable: false })]), memorySource('ERP', [table('KNA1', inErp(erp))])])
     expect(Object.fromEntries(found.notLooked.map(({ table: name, why }) => [name, why]))).toEqual({ 'public.leads': 'empty', 'public.moods': 'no_key', 'public.salaries': 'unreadable' })
     expect(sayNotLooked(found.notLooked)).toContain('CRM: public.salaries was not looked at, because this account may not read it.')
+  })
+
+  // #2507: nobody may take "not answered" for "nothing in common"
+  test('says about which tables a source gave no answer in time, and not about those that answered the second time or have nothing to say', async () => {
+    const sources = (ask: (own: Source) => Partial<Source['ask']>): Source[] => {
+      const slow = memorySource('ERP', [table('KNA1', inErp(erp)), table('notes', [{ text: 'a' }, { text: 'a' }])])
+      return [memorySource('CRM', [table('accounts', inCrm(crm))]), { ...slow, ask: { ...slow.ask, ...ask(slow) } }]
+    }
+    expect((await propose(sources(() => ({})))).unheard).toEqual([])
+    const late = { ok: false, why: 'too_slow' } as const
+    for (const ask of [
+      () => ({ count: async () => late }), ({ ask: own }: Source) => ({ rows: async (...given: Parameters<Source['ask']['rows']>) => (given[0].table.name === 'KNA1' ? late : own.rows(...given)) }),
+      () => ({ keys: () => Promise.reject(new ConnectionLost('the connection is gone')) }),
+    ]) {
+      const { unheard, things } = await propose(sources(ask))
+      expect(unheard).toContainEqual({ source: 'ERP', table: 'public.KNA1' })
+      expect(unheard.filter(({ source }) => source === 'CRM')).toEqual([])
+      expect(things.length).toBeLessThanOrEqual(1)
+    }
+    // the first try was too slow, and the next one was not
+    const tried = new Set<string>()
+    const again = await propose(sources(({ ask: own }) => ({ keys: async (...given) => { const name = JSON.stringify(given); if (tried.has(name)) return own.keys(...given); tried.add(name); return late } })))
+    expect(again.unheard.length).toBeLessThanOrEqual(1)
+    // no right to read it is no gap: it stands on the list of what was left out
+    expect((await propose(sources(() => ({ count: async () => ({ ok: false, why: 'no_right' }) as const })))).unheard).toEqual([])
+    // and when all of it takes too long
+    let clock = 0
+    const late2 = await propose(sources(() => ({})), { now: () => (clock += 1_000), time: 2_500 })
+    expect([late2.tried.inTime, late2.unheard.length > 0]).toEqual([false, true])
   })
 
   test.each([['lost', new ConnectionLost('the connection is gone')], ['no_login', new SqlFailed('28P01', 'password authentication failed for user "x"')]] as const)('a source that is away says so, and the others go on: %s', async (why, error) => {

@@ -14,9 +14,10 @@ function textsIn(value: Json): string[] {
 /** The texts that have to be an address. In a group of fields, such as `{ name, mail }`, those with an "@". */
 const addressesIn = (value: Json): string[] => (Array.isArray(value) ? value.flatMap(addressesIn) : typeof value === 'object' && value !== null ? textsIn(value).filter((text) => text.includes('@')) : textsIn(value))
 
-/** `Invoices/2026/List.xlsx` as the systems compare it: large and small letters are the same. Null: it has a step that leads out of its folder again. */
+/** `Invoices/2026/List.xlsx` as the systems compare it: large and small letters are the same. A `\\` stands between two folders for a program of Windows, and a sign that
+ * nobody sees may be left out on the way there: with either of them nobody gets out of a folder. Null: it has a step that leads out of its folder again. */
 function stepsOf(path: string): string[] | null {
-  const steps = path.normalize('NFC').toLowerCase().split('/').map((step) => step.trim()).filter((step) => step !== '')
+  const steps = path.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '').normalize('NFC').toLowerCase().split(/[\\/]/).map((step) => step.trim()).filter((step) => step !== '')
   return steps.some((step) => /^\.+$/.test(step)) ? null : steps
 }
 function liesIn(path: string, folder: string): boolean {

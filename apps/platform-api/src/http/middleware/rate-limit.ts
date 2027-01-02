@@ -11,6 +11,7 @@ import { ApiError } from '../errors.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../modules/oauth/internal-agent-client.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
+import { networkOf } from './client-ip.ts'
 
 export type RateLimitKey = 'ip' | 'user' | 'caller' | 'org' | 'token' | 'runner' | 'global'
 
@@ -29,7 +30,14 @@ export interface RateLimitRule {
    * work for a person with the token of one answer. `apps`: everybody else.
    */
   callers?: 'session' | 'agents' | 'apps'
+  /**
+   * With `global`, on a route that anyone may call, such as a webhook or a step of a sign-in: so many requests of each address have room of their own, apart from what all share. Without it
+   * a few computers that send nonsense use up what the messages of every customer share. All such room together is at most `OWN_ROOM_TIMES` the limit.
+   */
+  eachAddress?: number
 }
+
+const OWN_ROOM_TIMES = 10
 
 export interface RateLimitResult {
   allowed: boolean
@@ -211,17 +219,17 @@ export function rateLimitSubject(rule: RateLimitRule, principal: Principal, clie
   const p = principal as Principal & { userId?: string; orgId?: string; tokenId?: string; tokenKind?: string; runnerInstanceId?: string }
   switch (rule.key) {
     case 'ip':
-      return `ip:${clientIp}`
+      return `ip:${networkOf(clientIp)}`
     case 'user':
-      return p.userId ? `user:${p.userId}` : `ip:${clientIp}`
+      return p.userId ? `user:${p.userId}` : `ip:${networkOf(clientIp)}`
     case 'caller':
-      return p.tokenKind === 'service' ? `token:${p.tokenId}` : p.userId ? `user:${p.userId}` : `ip:${clientIp}`
+      return p.tokenKind === 'service' ? `token:${p.tokenId}` : p.userId ? `user:${p.userId}` : `ip:${networkOf(clientIp)}`
     case 'org':
-      return p.orgId ? `org:${p.orgId}` : p.userId ? `user:${p.userId}` : `ip:${clientIp}`
+      return p.orgId ? `org:${p.orgId}` : p.userId ? `user:${p.userId}` : `ip:${networkOf(clientIp)}`
     case 'token':
-      return p.tokenId ? `token:${p.tokenId}` : `ip:${clientIp}`
+      return p.tokenId ? `token:${p.tokenId}` : `ip:${networkOf(clientIp)}`
     case 'runner':
-      return p.runnerInstanceId ? `runner:${p.runnerInstanceId}` : `ip:${clientIp}`
+      return p.runnerInstanceId ? `runner:${p.runnerInstanceId}` : `ip:${networkOf(clientIp)}`
     case 'global':
       return 'global'
   }
@@ -238,7 +246,27 @@ interface Counted {
   result: RateLimitResult
 }
 
-/** Counts a request for every rule of a route. The rule that has the least left; a rule that has nothing left throws 429 `rate_limited`. */
+/** The room that an address still has for itself (`eachAddress`); null: what comes now counts for all together. */
+export async function ownRoom(
+  store: Pick<RateLimitStore, 'hit'>,
+  route: string,
+  { limit, windowSeconds, eachAddress }: Pick<RateLimitRule, 'limit' | 'windowSeconds' | 'eachAddress'>,
+  clientIp: string,
+): Promise<RateLimitResult | null> {
+  if (eachAddress === undefined) return null
+  const key = `rl|${route}|address|${windowSeconds}`
+  const own = await store.hit(`${key}|${networkOf(clientIp, 3)}`, eachAddress, windowSeconds)
+  return own.allowed && (await store.hit(key, limit * OWN_ROOM_TIMES, windowSeconds)).allowed ? own : null
+}
+
+/** Those that many share come last: what is refused for a person's or an address's own rule takes nothing from the others (`countRequest`). */
+export const sharedLast = (rules: readonly RateLimitRule[]): RateLimitRule[] => [...rules].sort((a, b) => sharedBy(a) - sharedBy(b))
+const sharedBy = ({ key }: RateLimitRule): number => (key === 'global' ? 2 : key === 'org' ? 1 : 0)
+
+/**
+ * Counts a request for every rule of a route, in the order of `sharedLast`. The rule that has the least left; a rule that has nothing left throws 429
+ * `rate_limited`. A request that is refused counts for nobody else: one computer that goes on asking would else use up what all share.
+ */
 export async function countRequest(
   route: Pick<AnyRouteDef, 'id'>,
   rules: readonly RateLimitRule[],
@@ -248,13 +276,15 @@ export async function countRequest(
   let refused: Counted | null = null
   for (const rule of rules) {
     if (rule.callers && !isCaller(rule.callers, principal)) continue
+    if (refused && sharedBy(rule) > 0) break
     // a rule for some callers counts apart from one for every caller with the same key and window
     const key = `rl|${route.id}|${rule.key}${rule.callers ? `.${rule.callers}` : ''}|${rule.windowSeconds}|${rateLimitSubject(rule, principal, clientIp)}`
-    const result = await store.hit(key, rule.limit, rule.windowSeconds)
+    const own = await ownRoom(store, route.id, rule, clientIp)
+    const result = own ?? (await store.hit(key, rule.limit, rule.windowSeconds))
     if (!result.allowed) {
       if (!refused || result.resetAt > refused.result.resetAt) refused = { rule, result }
     } else if (!tightest || result.remaining < tightest.result.remaining) {
-      tightest = { rule, result }
+      tightest = { rule: own ? { ...rule, limit: rule.eachAddress! } : rule, result }
     }
   }
   if (!refused) return tightest

@@ -24,6 +24,8 @@ and how large it was (`studio.version.downloaded`).
 **In the file** are all files of that version, also the [notes on the picture](notes.md). **Not in it** are the older versions, comments of a
 review, reports of tests, releases, keys of connections (Studio never has them) and who may see the project.
 
+**All projects at once** are in the [export of the organisation](../cloud/leaving.md#what-is-in-the-zip-and-what-takes-it), each as such a file.
+
 **A file with a key in it is never made.** When something in the project looks like a key, a token or a password, Studio names the file and the
 line and makes nothing. Whoever gets a file can read all of it, and nobody can take it back.
 

@@ -3,13 +3,14 @@
  * `?open=refunds.refund.nightly`: with one of them below the list, `?new=yes`: with a new one, `?new=call`: with a new one that calls a web address. The address has the search in it too.
  */
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { inWords } from '../../i18n/in-words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
 import { Box } from '../../starts/pages/Box.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
-import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
+import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -76,7 +77,7 @@ export function ByClock({ area, me, tabs }: { area: AreaOfMe; me: { id: string }
   const nothing = nothingOn(t, asked.after, t(isSearched ? 'schedules.nothing' : mayChange ? 'schedules.none' : 'schedules.none.see'))
   return (
     <Page
-      title={t('starts.title')}
+      title={t('starts.title')} open={t('starts.tab.clock')}
       actions={
         mayChange &&
         open.kind !== 'new' && (
@@ -111,7 +112,7 @@ export function ByClock({ area, me, tabs }: { area: AreaOfMe; me: { id: string }
                   <option value="">{t('schedules.state.any')}</option>
                   {STATES.map((state) => (
                     <option key={state} value={state}>
-                      {t(STATE_WORDS[state])}
+                      {inWords(t, STATE_WORDS, state)}
                     </option>
                   ))}
                 </select>
@@ -189,22 +190,36 @@ interface BelowProps {
   say(text: TextKey, at: Asked, done?: DoneWith): void
 }
 
+/** After an answer: whoever has opened another one by then stays with it, and reads there what was done. */
+function useGoOn(area: AreaOfMe, say: BelowProps['say']): (to: Asked, text: TextKey) => void {
+  const { address } = useConsole()
+  const leadOn = useWayOn()
+  return (to, text) => say(text, leadOn(pathTo(area.id, to)) ? to : askedOf(address.query()))
+}
+
 function One({ area, me, id, asked, changes, mayAct, refreshList, say }: BelowProps & { id: string; mayAct: boolean }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const known = useAnswer('schedules.get', { params: { area: area.id, schedule: id } })
   useAfter(changes, known.refresh)
   const { data, error } = known
+  const goOn = useGoOn(area, say)
   const without: Asked = { ...asked, open: { kind: 'nothing' } }
   const wasThere = useRef(false)
   if (data) wasThere.current = true
   /** Somebody is about to take it away on this page. Then it is no surprise that it is gone, also when the answer to that got lost. */
   const isGoing = useRef(false)
   const isGone = wasThere.current && error?.code === 'not_found'
+  /** Said once: when the page finds out, or when the answer comes, whichever is first. */
+  const isSaid = useRef(false)
+  const leave = (text: TextKey): void => {
+    if (isSaid.current) return
+    isSaid.current = true
+    goOn(without, text)
+  }
   useEffect(() => {
     if (!isGone) return
-    say(isGoing.current ? 'schedules.said.removed' : 'schedules.said.gone', without)
-    address.go(pathTo(area.id, without))
+    leave(isGoing.current ? 'schedules.said.removed' : 'schedules.said.gone')
     refreshList()
   }, [isGone])
   const isCall = data?.schedule.call != null
@@ -219,7 +234,7 @@ function One({ area, me, id, asked, changes, mayAct, refreshList, say }: BelowPr
   return (
     <div className={`grid items-start gap-4 ${!data?.schedule.call && (data?.schedule.tryAgain?.times ?? 0) > 0 ? 'xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]' : 'xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]'}`}>
       <Box id={SCHEDULE_HEADING} title={data ? (isCall ? nameOf(data.schedule) : t('schedules.box.when', { title: nameOf(data.schedule) })) : t('schedules.form.when')} close={() => address.go(pathTo(area.id, without))}>
-        <KnownPart known={known} isSecond>
+        <KnownPart known={isGone ? { ...known, error: null } : known} isSecond>
           {data && (
             <>
               {data.schedule.state === 'gone' && <Notice kind="bad">{t(data.schedule.isOwn ? 'schedules.gone.own' : 'schedules.gone')}</Notice>}
@@ -238,10 +253,7 @@ function One({ area, me, id, asked, changes, mayAct, refreshList, say }: BelowPr
                     onCalled={refreshList}
                     onSaved={(text) => say(text, asked)}
                     onGoing={(is) => (isGoing.current = is)}
-                    onRemoved={(text) => {
-                      say(text, without)
-                      address.go(pathTo(area.id, without))
-                    }}
+                    onRemoved={leave}
                   />
                 ) : (
                   <ScheduleFacts one={data} isAdministrator={area.roles.includes('administrator')} />
@@ -288,6 +300,7 @@ function NewOne({ area, me, asked, changes, refreshList, say }: BelowProps) {
   const { t } = useTexts()
   const { address } = useConsole()
   const choices = useAnswer('schedules.choices', { params: { area: area.id } })
+  const goOn = useGoOn(area, say)
   const without: Asked = { ...asked, open: { kind: 'nothing' } }
   const isCall = asked.open.kind === 'new' && asked.open.isCall === true
   const isPossible = choices.data ? (isCall ? choices.data.connections.length > 0 : choices.data.workflows.some(({ whyNot }) => whyNot === null)) : false
@@ -320,8 +333,7 @@ function NewOne({ area, me, asked, changes, refreshList, say }: BelowProps) {
               onSaved={(text, id) => {
                 // among a thousand others it would not be seen, so the list begins anew
                 const to: Asked = text === 'schedules.said.waits' ? without : { ...NOTHING, open: { kind: 'schedule', schedule: id } }
-                say(text, to)
-                address.go(pathTo(area.id, to))
+                goOn(to, text)
               }}
               onRemoved={() => undefined}
             />

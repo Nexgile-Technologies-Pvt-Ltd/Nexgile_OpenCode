@@ -49,6 +49,9 @@ export const STOP_MS = 30_000
 /** What a part gets on top, to hand over what it did not finish. */
 const HAND_OVER_MS = 2000
 
+/** In so many areas at the same time a part begins, so that the start of a program with hundreds of areas does not take minutes where the database is some way off. */
+export const AREAS_AT_ONCE = 6
+
 /** Starts the parts one after the other. When one fails, those before it are stopped again, and its error is thrown. */
 export async function startParts(parts: readonly Part[], log: Log, clock: Clock): Promise<void> {
   for (const [index, part] of parts.entries()) {

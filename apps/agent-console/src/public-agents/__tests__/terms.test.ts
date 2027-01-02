@@ -31,6 +31,7 @@ test('websites stand on lines of their own, or behind a comma, as they are paste
 })
 
 test('what is right goes to the Runtime as numbers and an exact amount', () => {
+  expect(terms({ forAll: '1,500', perNetwork: '2.000' })).toMatchObject({ forAll: 1500, perNetwork: 2000 })
   expect(terms({ name: ' lamps ', byLink: true, perVisitor: ' 5 ', forAll: '900', dayUsd: '10,50' })).toEqual({
     name: 'lamps', byLink: true, byWindow: true, byA2a: false, sites: ['https://shop.example'], perVisitor: 5, perNetwork: 200, forAll: 900, dayUsd: '10.50', keepDays: 30,
   })
@@ -46,6 +47,7 @@ test('each field says what is wrong in it, and the first of them gets the keyboa
   ])
   expect(problems({ sites: Array.from({ length: 51 }, (_, at) => `https://s${at}.example`).join('\n') })).toEqual({ sites: 'public.wrong.sites.many' })
   for (const dayUsd of ['', '0', '0,00', 'ten', '1e3', '1.000,50', '100000.01', '1.1234567']) expect(problems({ dayUsd })).toEqual({ dayUsd: 'public.wrong.amount' })
+  for (const dayUsd of ['1.500', ' 1,500 ']) expect(problems({ dayUsd })).toEqual({ dayUsd: 'unsure.number' })
   expect([firstOf({ keepDays: { text: 'public.wrong.number' }, sites: { text: 'public.wrong.sites' } }), firstOf({})]).toEqual(['sites', undefined])
   // what is said can be said in both languages
   const read = termsIn(draft({ sites: 'shop', perVisitor: '0' }))

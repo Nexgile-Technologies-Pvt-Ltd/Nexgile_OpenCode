@@ -57,7 +57,7 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
   const received = (from: WebhookSender) => ({
     // anyone may call it: webhook.ts checks the message's proof before it reads the body
     authz: async () => 'allow' as const,
-    rateLimit: { key: 'global' as const, limit: 300, windowSeconds: 1 },
+    rateLimit: { key: 'global' as const, limit: 300, windowSeconds: 1, eachAddress: 30 },
     audit: { none: 'a message only names a ticket; what the ticket changes is written by trackers/sync/apply.ts, and a refusal is audited specs.tracker.webhook_refused by webhook.ts' },
     async handle(ctx: RequestContext, { params, bodyStream }: { params: { hookId: string }; bodyStream?: ReadableStream<Uint8Array> | undefined }) {
       const { hookId } = params

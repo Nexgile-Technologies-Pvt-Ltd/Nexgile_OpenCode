@@ -56,7 +56,7 @@ export interface ConnectAgentViewProps {
   client: CodingClient
   wantsToken: boolean
   /** null while loading or when they could not be read. */
-  grants: readonly OAuthGrantItem[] | null
+  grants: readonly OAuthGrantItem[] | null | undefined
   copied: 'yes' | 'no' | null
   /** CAG-2: whether the skill's download started (null before the first press). */
   skillDownload?: 'yes' | 'no' | null
@@ -160,7 +160,7 @@ export function ConnectAgentView({ orgSlug, search, mcpUrl, today, now, client, 
           >
             <code>{snippet.text}</code>
           </pre>
-          <p id={`${id}-copied`} role="status" aria-live="polite" className="text-label-sm text-muted-foreground empty:sr-only" data-connect-agent-copied={copied ?? ''}>
+          <p id={`${id}-copied`} role="status" aria-live="polite" data-press-result="" className="text-label-sm text-muted-foreground empty:sr-only" data-connect-agent-copied={copied ?? ''}>
             {copied === 'yes' ? t('specs.connectAgent.copied') : copied === 'no' ? t('specs.connectAgent.copyFailed') : ''}
           </p>
         </div>
@@ -177,7 +177,7 @@ export function ConnectAgentView({ orgSlug, search, mcpUrl, today, now, client, 
             <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
           </a>
         </p>
-        <p className="text-label-sm" data-connect-agent-last={auth === 'token' ? 'token' : grant ? 'yes' : grants ? 'never' : 'unknown'}>
+        <p className="text-label-sm" data-answer-waits={auth !== 'token' && grants === undefined ? '' : undefined} data-connect-agent-last={auth === 'token' ? 'token' : grant ? 'yes' : grants ? 'never' : 'unknown'}>
           {auth === 'token' ? (
             // The grants are browser sign-ins: a client that uses a token has none, and "has not connected yet" would be wrong.
             <>
@@ -257,7 +257,8 @@ export default function ConnectAgentPage({ client: api = platform }: { client?: 
   const org = useCurrentOrg()
   const [choice, setChoice] = useState(readChoice)
   const [resource, setResource] = useState<string | null>(null)
-  const [grants, setGrants] = useState<readonly OAuthGrantItem[] | null>(null)
+  /** `null`: they were not read. `undefined`: they are on the way. */
+  const [grants, setGrants] = useState<readonly OAuthGrantItem[] | null>()
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
   const [skillDownload, setSkillDownload] = useState<'yes' | 'no' | null>(null)
   const [now, setNow] = useNow()

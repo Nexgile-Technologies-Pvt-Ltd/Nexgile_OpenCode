@@ -124,6 +124,8 @@ person's name to a protected branch, also when this person could: a merge reques
   merge request and shows its state.
 - **Your team's template.** The description of a merge request that Nexgile opens follows your team's template: the description template of the project's settings, else `.gitlab/merge_request_templates/Default.md`
   in the repository, else a template of the project's groups. GitLab gives the settings only to a token with the role **Maintainer**.
+- **Later work.** When the thread pushes again and reports, for example after a comment of a colleague, Nexgile adds the summary of that report to the description of the
+  merge request. A description that people wrote anew stays as it is.
 - **Why a job failed.** The card of a merge request names the failed jobs of its newest pipeline, with a link to each, and **Show log**
   opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more of a log. Jobs that
   are allowed to fail are left out; the jobs of a child pipeline count when the job that started it failed. Passwords, tokens and keys
@@ -136,6 +138,14 @@ person's name to a protected branch, also when this person could: a merge reques
 - **Automatic review.** Where an Owner or Admin switched it on under **Settings**, **Git**, Nexgile reads each merge request and writes what it finds
   beside the lines, a summary, and the commit status **Nexgile review**. It never approves and never merges. The token needs `api` and the role
   **Developer**. With the webhook it begins at once, and without it within 5 minutes. This was tried with a made-up GitLab, not yet with a real one.
+
+## A text gives no orders
+
+GitLab follows a line that begins with `/merge`, `/approve` or `/close` in a comment or a description
+([quick actions](https://docs.gitlab.com/user/project/quick_actions/)), with the rights of the token that wrote it. So no such line leaves Nexgile as an order,
+whether an agent wrote it, a person, or the code that was read: a sign that nobody sees stands behind the slash, and the line reads the same. This holds for
+comments, for the description of a merge request, also when it is written again, and for what a workspace sends through the [relay](/guides/connect-git-relay). Labels,
+assignees and the like, which a template for descriptions gives, still work there.
 
 The card of the connection lists what works with its token, and what each other thing needs.
 

@@ -38,5 +38,5 @@ const PATH = '/api/v1/orgs/:orgId/studio/tours'
 
 export const STUDIO_TOUR_ROUTES = {
   'studio.tours.list': defineRoute({ ...studioRead, id: 'studio.tours.list', method: 'GET', path: PATH, params: z.strictObject({ orgId: Id }), response: StudioToursSeen }),
-  'studio.tours.keep': defineRoute({ ...studioWrite, id: 'studio.tours.keep', method: 'PUT', path: `${PATH}/:tour`, params: z.strictObject({ orgId: Id, tour: z.enum(STUDIO_TOURS) }), body: StudioTourLeft, response: z.undefined(), status: 204 }),
+  'studio.tours.keep': defineRoute({ ...studioWrite, id: 'studio.tours.keep', method: 'PUT', repeatable: true, path: `${PATH}/:tour`, params: z.strictObject({ orgId: Id, tour: z.enum(STUDIO_TOURS) }), body: StudioTourLeft, response: z.undefined(), status: 204 }),
 } as const

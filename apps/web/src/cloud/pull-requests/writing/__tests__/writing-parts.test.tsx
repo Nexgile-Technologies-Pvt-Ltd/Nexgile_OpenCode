@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { HandedOrg } from '../../../../shell/OrgRoute'
 import { ConversationCard, isShown } from '../ConversationCard'
-import { Decide } from '../Decide'
+import { Against, Decide } from '../Decide'
 import { DraftCard } from '../DraftCard'
 import { REVIEW, type OwnReview, type OwnReviewStore, type Text } from '../own-review'
 import { isBeingRepaired } from '../Repair'
@@ -120,7 +120,7 @@ const decide = (answer: PullRequestOwnReviewAnswer | null, over: { own?: Partial
   return html(
     <Decide
       client={{} as never} at={{ orgId: org.orgId, repositoryId: ID, number: 214 }} store={storeOf(own)} own={own} page={{ ...PAGE, ...over.page }} head={HEAD} host="GitHub" places={{ nameOf: () => 'checkout.ts', hrefOf: () => '#' }}
-      ways={over.ways === undefined ? ['merge'] : over.ways} stray={[]} name="Olivia Owner" startRepair={null} onChanged={() => {}} onGo={() => {}} fieldId="text" titleId="title"
+      ways={over.ways === undefined ? ['merge'] : over.ways} stray={[]} mustBeFixed={0} name="Olivia Owner" startRepair={null} onChanged={() => {}} onGo={() => {}} fieldId="text" titleId="title"
     />,
   )
 }
@@ -129,6 +129,20 @@ const buttons = (page: string) => Object.fromEntries([...page.matchAll(/<button(
   const name = /data-decision="(\w+)"/.exec(all!)?.[1] ?? (/data-merge=""/.test(all!) ? 'merge' : null)
   return name ? [[name, !/ disabled=""/.test(all!)]] : []
 }))
+
+describe('what a person is told before they merge (#2296)', () => {
+  const told = (mustBeFixed: number, page: Partial<PullRequestPageAnswer> = {}) => [...html(<Against page={{ ...PAGE, checksAre: 'passing', review: 'approved', ...page }} mustBeFixed={mustBeFixed} />).matchAll(/<li.*?<span[^>]*>(.*?)<\/span><\/li>/g)].map(([, text]) => text)
+  test('nothing when nothing speaks against it', () => {
+    expect(html(<Against page={{ ...PAGE, checksAre: 'passing', review: 'approved' }} mustBeFixed={0} />)).toBe('')
+    expect(html(<Against page={{ ...PAGE, checksAre: 'none', review: 'review_required' }} mustBeFixed={0} />)).toBe('')
+  })
+  test('open mistakes, red checks and checks that run, and changes that somebody asked for', () => {
+    expect(told(1)).toEqual([words('merge.against.mustBeFixed_one')])
+    expect(told(3)).toEqual([words('merge.against.mustBeFixed_other', { number: '3' })])
+    expect(told(0, { checksAre: 'pending' })).toEqual([words('merge.against.checksRun')])
+    expect(told(2, { checksAre: 'failing', review: 'changes_requested' })).toEqual([words('merge.against.mustBeFixed_other', { number: '2' }), words('merge.against.checksRed'), words('merge.against.changes')])
+  })
+})
 
 describe('what a person may decide', () => {
   test('with an account of their own: everything, in their name', () => {

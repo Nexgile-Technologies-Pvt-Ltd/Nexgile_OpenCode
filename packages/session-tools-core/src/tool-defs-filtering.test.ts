@@ -12,6 +12,7 @@ import {
   CODE_GRAPH_TOOL_NAMES,
   COMPUTER_TOOL_NAMES,
   DATABASE_TOOL_NAMES,
+  COMPANY_MAP_TOOL_NAMES,
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
   TRY_OUT_ONLY_TOOLS,
@@ -49,15 +50,40 @@ describe('session tool filtering helpers', () => {
   });
 
   it('offers an answer of the Specs agent only what reads the code or works something out, each tool behind its own switch', () => {
-    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeComputers: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includePhones: true, includeHelpers: true, platform: 'linux' as const };
+    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeCompanyMap: true, includeMapQuestions: true, includeComputers: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includePhones: true, includeHelpers: true, platform: 'linux' as const };
     expect(getSessionToolNames({ ...everything, forSpecsAgent: true })).toEqual(new Set(SPECS_AGENT_APP_TOOLS));
     expect([...getSessionToolNames({ forSpecsAgent: true, platform: 'linux' })].sort()).toEqual(['call_llm', 'mermaid_validate', 'script_sandbox']);
     const blocked = getSessionSafeBlockedToolNames();
     for (const name of SPECS_AGENT_APP_TOOLS) expect(blocked.has(name)).toBe(false);
   });
 
+  it('offers the tools of the company map only with their own word, and each of them only reads (ACR-3)', () => {
+    expect([...COMPANY_MAP_TOOL_NAMES]).toEqual(['company_map_search', 'company_map_read', 'data_ask']);
+    for (const name of COMPANY_MAP_TOOL_NAMES) {
+      expect(getSessionToolNames({ includeDatabases: true }).has(name)).toBe(false);
+      expect(getSessionToolNames({ includeCompanyMap: true }).has(name)).toBe(true);
+      expect(getSessionToolNames({ includeCompanyMap: true, profile: 'coding' }).has(name)).toBe(true);
+      expect(SESSION_TOOL_DEFS.find((def) => def.name === name)).toMatchObject({ safeMode: 'allow', readOnly: true });
+    }
+  });
+
+  it('names the company map to no agent that cannot ask it, also where there are databases (PRV-6)', () => {
+    const told = (options: Parameters<typeof getToolDefsAsJsonSchema>[0]) => JSON.stringify(getToolDefsAsJsonSchema(options).filter(({ name }) => name.startsWith('database_')));
+    expect(told({ includeDatabases: true })).not.toMatch(/company.map|data_ask|from_map/i);
+    expect(told({ includeDatabases: true })).toContain('does_not_say');
+    expect(told({ includeDatabases: true, includeCompanyMap: true })).toMatch(/data_ask.*not_from_map/);
+  });
+
+  it('offers the question to the company map from a computer only with its own word, and it only reads (USE-2)', () => {
+    expect(getSessionToolNames({ includeDatabases: true, includeCompanyMap: true }).has('company_map_ask')).toBe(false);
+    for (const profile of [undefined, 'coding'] as const) expect(getSessionToolNames({ includeMapQuestions: true, ...(profile && { profile }) }).has('company_map_ask')).toBe(true);
+    // and it brings no tool with it that reads a source
+    expect([...getSessionToolNames({ includeMapQuestions: true })].filter((name) => !getSessionToolNames({}).has(name))).toEqual(['company_map_ask']);
+    expect(SESSION_TOOL_DEFS.find((def) => def.name === 'company_map_ask')).toMatchObject({ safeMode: 'allow', readOnly: true });
+  });
+
   it('offers a helper of such an answer only what reads the code, and never helpers of its own (LIV-3)', () => {
-    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeComputers: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includePhones: true, includeHelpers: true, platform: 'linux' as const };
+    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeCompanyMap: true, includeMapQuestions: true, includeComputers: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, includePhones: true, includeHelpers: true, platform: 'linux' as const };
     expect(getSessionToolNames({ ...everything, forSpecsAgent: true, forSpecsHelper: true })).toEqual(new Set(SPECS_HELPER_APP_TOOLS));
     expect(getSessionToolNames({ forSpecsAgent: true, forSpecsHelper: true, platform: 'linux' })).toEqual(new Set());
     for (const name of SPECS_HELPER_APP_TOOLS) expect(SPECS_AGENT_APP_TOOLS.has(name)).toBe(true);
@@ -186,17 +212,17 @@ describe('session tool filtering helpers', () => {
       expect(names({ profile: 'default' })).toEqual(names());
       expect(names({ profile: 'default', includeDecide: true })).toEqual(names({ includeDecide: true }));
       // The code graph tools are off unless the host keeps code graphs (includeCodeGraph), code_history unless it
-      // answers that (includeCodeHistory), read_repository_wiki unless it has a wiki to read (includeRepositoryWiki), the database_* tools unless it reaches databases (includeDatabases), the computer_* tools unless the person lets the cloud use a folder (includeComputers), fetch_large_file unless it fetches files kept in Git LFS (includeLargeFiles), and save_in_editor unless the chat is used from an editor (includeEditor).
+      // answers that (includeCodeHistory), read_repository_wiki unless it has a wiki to read (includeRepositoryWiki), the database_* tools unless it reaches databases (includeDatabases), company_map_ask unless the sign-in of somebody's own computer may ask a company map (includeMapQuestions), the computer_* tools unless the person lets the cloud use a folder (includeComputers), fetch_large_file unless it fetches files kept in Git LFS (includeLargeFiles), and save_in_editor unless the chat is used from an editor (includeEditor).
       // Office tools are off unless Office add-ins are on; computer_use is off unless the user turned it on;
       // report_to_project and message_project only in a session that runs a project's thread (THR-04,
       // THR-10). attempt_completion is in every chat, as in the Coding Agent. team_message and
       // team_tasks only to a team's members and to chats that can start a team (includeTeamTools).
       // ask_helpers only to an answer of the Specs agent that may have helpers (includeHelpers, LIV-3).
-      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includePhones: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeComputers: true, includeLargeFiles: true, includeEditor: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeMeasure: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true, includeStacks: true };
+      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includePhones: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeCompanyMap: true, includeMapQuestions: true, includeComputers: true, includeLargeFiles: true, includeEditor: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeMeasure: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true, includeStacks: true };
       expect(names(everything)).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name)));
       // The agent that tries out what has no window does not get the screen (MCH-7)
       expect(names({ ...everything, includeTryOut: 'commands' })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && name !== 'computer_use'));
-      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && name !== 'phone_tool' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'read_repository_wiki' && !DATABASE_TOOL_NAMES.has(name) && !COMPUTER_TOOL_NAMES.has(name) && name !== 'fetch_large_file' && name !== 'save_in_editor' && !THREAD_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name) && name !== 'ask_helpers' && name !== 'failed_checks' && name !== 'stack_threads'));
+      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'company_map_ask' && name !== 'computer_use' && name !== 'phone_tool' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'read_repository_wiki' && !DATABASE_TOOL_NAMES.has(name) && !COMPANY_MAP_TOOL_NAMES.has(name) && !COMPUTER_TOOL_NAMES.has(name) && name !== 'fetch_large_file' && name !== 'save_in_editor' && !THREAD_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name) && name !== 'ask_helpers' && name !== 'failed_checks' && name !== 'stack_threads'));
       expect([...TEAM_TOOLS]).toEqual(['team_message', 'team_tasks']);
       expect(names({ profile: 'coding', includeTeamTools: true })).toEqual(expect.arrayContaining(['team_message', 'team_tasks']));
       expect(names({ profile: 'coding' })).not.toContain('team_message');

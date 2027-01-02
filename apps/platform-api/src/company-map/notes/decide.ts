@@ -1,9 +1,10 @@
 /**
  * What people do about a note or a term beside the company map (CMP-6, docs/cloud/company-map-notes.md): say which of two meanings is right, or ask whoever wrote the other one.
  *
- * Whoever may approve in the map decides, for an entry that they see whole and a note that they may read. When the note is right, its words go into the entry as a draft in the name of whoever
+ * Whoever may approve in the map decides, for an entry that they see (a word, a number and a rule are seen whole or not at all, parts.ts) and a note that they may read. When the note is right, its words go into the entry as a draft in the name of whoever
  * wrote them, and somebody approves it as every other draft: nothing here makes a text count. Whoever wrote one of the two hears what was decided, with no word of a place that is not for them.
  */
+import { isDeepStrictEqual } from 'node:util'
 import type { OrgTx } from '@nexgile/db'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { sourcesOfSaying } from '@nexgile/agent-ontology/sayings'
@@ -18,7 +19,7 @@ import { seenEntry, type SeenEntry } from '../counting.ts'
 import { putFinds, type CompanyFind } from '../drafts.ts'
 import { nameOf } from '../needs.ts'
 import { namesOfPeople, personIdIn } from '../people.ts'
-import { record, type Decider, type MapEnv } from '../service.ts'
+import { decide, record, type Decider, type MapEnv } from '../service.ts'
 import { readEntry } from '../store.ts'
 import { NOTES } from './read.ts'
 import { askedAbout, decideRow, membersAmong, saidById, type SeenRow, sourceKeyOf } from './store.ts'
@@ -57,20 +58,27 @@ async function withWordsOf(tx: OrgTx, row: SeenRow, entry: SeenEntry, at: string
   return { kind: entry.kind, content: { ...content, id: entry.id, description: row.text, source: [...before, place!] } } as CompanyFind
 }
 
+/** An earlier decision made these words a draft of the entry. Whoever decides otherwise now does not leave it behind for somebody who approves it: it goes, unless somebody has changed more than the words since. */
+async function withoutItsDraft(env: DecideEnv, tx: OrgTx, act: Decider, { became, entryDigest }: SeenRow, key: SeenEntry): Promise<void> {
+  const row = became === 'chosen' ? await readEntry(tx, key) : null
+  if (row?.entry.state !== 'draft' || row.digest !== entryDigest || !row.entry.inUse) return
+  const rest = ({ description: _description, source: _source, ...content }: EntryContent & { description?: string }) => content
+  if (isDeepStrictEqual(rest(row.entry.content), rest(row.entry.inUse.content))) await decide(env, tx, act, { kind: key.kind, id: key.id }, { decision: 'reject', revision: row.revision, means: 'back', note: '' })
+}
+
 export async function decideNote(env: DecideEnv, tx: OrgTx, act: Decider, id: string, { right, expectedVersion }: { right: CompanyNoteChoice; expectedVersion: number }): Promise<CompanyNote> {
   const { viewer, person } = act
   if (!mayApprove(viewer)) throw new AuthzRefusal('company_map.approve', 'role', 'forbidden')
   const { row, entry } = await held(tx, viewer, id)
   if (row.version !== expectedVersion) throw conflict('version_conflict', 'Somebody decided about this, or changed it, since you opened it. Look at it again.', { currentVersion: row.version })
   if (!entry) throw conflict('out', 'Its entry is not in the company map any more, so there is nothing to decide.')
-  if (entry.more) throw new ApiError('forbidden', 'There is more in this entry than you may see. Somebody who may ask all of its sources has to decide.')
   const at = new Date(env.now())
   let digest: string | null = null
   if (right === 'this') {
     const find = await withWordsOf(tx, row, entry, at.toISOString())
     await putFinds(env, tx, act, viewer, { from: NOTES, finds: [find], writer: row.writerId, onto: new Map([[0, nameOf(entry)]]), takes: { at: new Map([[0, null]]), userId: person.userId } })
     digest = (await readEntry(tx, entry))?.digest ?? null
-  }
+  } else await withoutItsDraft(env, tx, act, row, entry)
   await decideRow(tx, id, { became: KINDS_OF[right], entryDigest: digest, by: person.userId, at })
   await termsUse(tx, [{ from: row.from, id: row.id, entry: right === 'entry' ? entry : null }], at)
   await record(env, tx, act, 'company_map.note_decided', { entry: nameOf(entry), from: row.from, right })
@@ -78,11 +86,11 @@ export async function decideNote(env: DecideEnv, tx: OrgTx, act: Decider, id: st
   return noteView((await held(tx, viewer, id)).row, viewer, await seenEntry(tx, viewer, entry), await namesOfPeople(tx, [person.userId, row.askedBy]))
 }
 
-/** Both hear of it: whoever wrote the note, and whoever wrote the entry or is responsible for it. Each of them gets a link to what they may see, and nothing of what they may not. */
+/** Both hear of it: whoever wrote the note, and whoever wrote the entry or is responsible for it. Each of them gets a link to what they may see, and nothing of what they may not. Nobody is told of what they did themselves (the notifier leaves out `actorId`). */
 async function tellWriters({ notifier }: DecideEnv, tx: OrgTx, { person }: Decider, { row, entry, right, at }: { row: SeenRow; entry: SeenEntry; right: CompanyNoteChoice; at: Date }): Promise<void> {
   const written = await readEntry(tx, entry)
   const ofEntry = [...(written?.writers ?? []), personIdIn(entry.content.owner)]
-  const people = [...new Set([row.writerId, ...ofEntry].filter((one): one is string => one !== null))].filter((one) => one !== person.userId)
+  const people = [...new Set([row.writerId, ...ofEntry].filter((one): one is string => one !== null))]
   const here = await membersAmong(tx, people)
   const actorName = (await namesOfPeople(tx, [person.userId]))(person.userId)?.name ?? null
   for (const userId of people) {

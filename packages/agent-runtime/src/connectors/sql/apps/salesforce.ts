@@ -7,11 +7,15 @@
  * - Every call counts against what the organisation may ask in 24 hours, and the answer says how much of it is used (`Sforce-Limit-Info`).
  * - A record that was deleted, and a task or an event that is archived after a year, is in no answer.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
+import { DAY_USED_UP } from '../../../contracts/index.ts'
+import { SALESFORCE_SAYS, usedOfDay } from '../../http/day.ts'
+import { KEPT_FOR_OTHERS } from '../../settings.ts'
 import type { AccountReport } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
 import { SaidNo } from '../warehouse/session.ts'
-import { type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, NAME, type Sums, type Test, toldOf, type Wanted, wordedBy } from './app.ts'
+import { type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, eachOnce, givenIn, NAME, type Sums, type Test, toldOf, type Wanted, wordedBy } from './app.ts'
 import { Client, type ClientOptions, queryOf } from './client.ts'
 
 export const TITLE = 'Salesforce'
@@ -20,8 +24,6 @@ const DATA = `/services/data/${VERSION}`
 const PAGE = 2_000
 /** The address of a call may have 16,384 letters, and the rest of it needs some of them. */
 const MOST_LETTERS = 14_000
-/** So much of a day's calls stays for the other programs of the company. */
-const KEPT_FOR_OTHERS = 0.1
 
 const refused = (code: string, message: string): SqlFailure => new SqlFailure('refused', code, message)
 
@@ -53,17 +55,20 @@ export class Salesforce implements App {
       },
     })
     this.now = () => around.now().getTime()
+    this.isCountedOutside = around.day !== undefined
   }
   private readonly now: () => number
+  /** Whoever opened this counts the calls of all programs together, and knows how many are left for us. */
+  private readonly isCountedOutside: boolean
 
   private look(headers: Headers | undefined): void {
-    const [, used, all] = /\bapi-usage=(\d+)\/(\d+)/.exec(headers?.get('sforce-limit-info') ?? '') ?? []
-    if (used !== undefined && Number(all) > 0) this.used = Number(used) / Number(all)
+    const said = headers && usedOfDay(SALESFORCE_SAYS, headers)
+    if (said) this.used = said.used / said.all
   }
 
   /** Before something that can take several calls. */
   private leavesSome(): void {
-    if (this.used >= 1 - KEPT_FOR_OTHERS) throw new SqlFailure('not_sent', 'too_many_calls', `Your organisation has used ${Math.floor(this.used * 100)}% of the calls that Salesforce takes in 24 hours. The rest is left to your other programs, so nothing more is asked today.`)
+    if (!this.isCountedOutside && this.used >= 1 - KEPT_FOR_OTHERS / 100) throw new SqlFailure('not_sent', DAY_USED_UP, `Your organisation has used ${Math.floor(this.used * 100)}% of the calls that Salesforce takes in 24 hours. The rest is left to your other programs, so nothing more is asked today.`)
   }
 
   // --- what there is ---
@@ -133,9 +138,16 @@ export class Salesforce implements App {
   async *pages({ table, fields, where, top }: Wanted, signal: AbortSignal): AsyncIterable<Cell[][]> {
     const order = (top?.order ?? []).map(({ field, down, emptyFirst }) => `${field.name} ${down ? 'DESC' : 'ASC'} NULLS ${emptyFirst ? 'FIRST' : 'LAST'}`)
     const text = `SELECT ${fields.map(({ name }) => name).join(', ')} FROM ${table.name}${behind(where)}${order.length > 0 ? ` ORDER BY ${order.join(', ')}` : ''}${top ? ` LIMIT ${top.rows}` : ''}`
+    let given = 0
     for (let page = await this.query(text, signal); ; page = await this.next(page.nextRecordsUrl!, signal)) {
-      yield page.records.map((record) => fields.map((field) => cellOf(field, toldOf(record, field.name))))
-      if (page.done || page.nextRecordsUrl === undefined) return
+      given += page.records.length
+      if (given > page.totalSize) throw refused('bad_answer', `Salesforce says that ${page.totalSize} records of "${table.name}" fit, and gave more. Some of them would count twice, so there is no answer.`)
+      yield page.records.map((record) => fields.map((field) => cellOf(field, givenIn(TITLE, table.name, record, field.name))))
+      if (page.done || page.nextRecordsUrl === undefined) {
+        // in several pages one can have been deleted in the meantime, and the records are counted once more then
+        if (given < page.totalSize && given === page.records.length) throw refused('bad_answer', `Salesforce says that ${page.totalSize} records of "${table.name}" fit, and gave ${given}. What is worked out of a part of them would be wrong, so there is no answer.`)
+        return
+      }
     }
   }
 
@@ -148,7 +160,8 @@ export class Salesforce implements App {
       // there is no way to ask for the rest of them
       if (!done || records.length < totalSize) return null
       if (records.some((record) => !of.every((_, at) => Object.hasOwn(record, `nx${at}`)))) throw refused('bad_answer', 'Salesforce gave groups without the sums that it was asked for.')
-      return records.map((record) => [...by.map((field) => cellOf(field, toldOf(record, field.name))), ...of.map((one, at) => cellOf('field' in one && one.how !== 'filled' ? one.field : COUNTED, toldOf(record, `nx${at}`)))])
+      eachOnce(TITLE, table.name, records, names)
+      return records.map((record) => [...by.map((field) => cellOf(field, givenIn(TITLE, table.name, record, field.name))), ...of.map((one, at) => cellOf('field' in one && one.how !== 'filled' ? one.field : COUNTED, toldOf(record, `nx${at}`)))])
     } catch (error) {
       if (error instanceof SaidNo && error.own === 'EXCEEDED_ID_LIMIT') return null
       throw error
@@ -202,7 +215,7 @@ function fieldOf({ name, label, type, length, precision = 18, scale = 0, digits,
     ...(may.aggregatable === false || (type === 'currency' && hasCurrencies) ? ['sum' as const] : []),
   ])
   return {
-    name, type: own, said, about: about === '' ? null : about.slice(0, 1_000),
+    name, type: own, said, about: about === '' ? null : startOf(about, 1_000),
     // the digits are what people see, and a program can have written an amount with more of them
     ...(own === 'decimal' && { digits: [Math.min(38, precision - scale + Math.max(scale, MORE_DIGITS)), Math.max(scale, MORE_DIGITS)] as const }),
     ...((type === 'id' || type === 'reference' || may.caseSensitive === true) && { keepsCase: true }),
@@ -279,7 +292,7 @@ function failureOf(said: Said): SqlFailure | null {
     }
     case 'INVALID_SESSION_ID': case 'INVALID_LOGIN': case 'invalid_grant': return no('no_login', 'Salesforce does not take the sign-in of this connection any more.')
     case 'API_DISABLED_FOR_ORG': case 'INSUFFICIENT_ACCESS': case 'FUNCTIONALITY_NOT_ENABLED': return no('no_access', 'The account may not ask Salesforce over its API. It needs the right "API Enabled".')
-    case 'REQUEST_LIMIT_EXCEEDED': return new SqlFailure('not_sent', 'too_many_calls', 'Your organisation has used all the calls that Salesforce takes in 24 hours, so this question was not asked.')
+    case 'REQUEST_LIMIT_EXCEEDED': return new SqlFailure('not_sent', DAY_USED_UP, 'Your organisation has used all the calls that Salesforce takes in 24 hours, so this question was not asked.')
     case 'QUERY_TIMEOUT': return no('timeout', 'Salesforce stopped this question, because it took too long. Say more in WHERE, such as a shorter time.')
     case 'EXCEEDED_ID_LIMIT': return no('too_many_groups', 'This sum has more groups than Salesforce gives in one answer.')
     case 'OPERATION_TOO_LARGE': case 'QUERY_TOO_COMPLICATED': return no('needs_calls', 'Salesforce finds this question too large. Say more in WHERE, or ask for fewer fields.')

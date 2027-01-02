@@ -1,4 +1,5 @@
-/** Times of the page itself, by the clock of the browser. For moments of a run take `src/runs/times.ts`. */
+/** Times of the page itself, in the time zone of the browser. "Now" is what the clock of the Runtime shows (`@nexgile/ui/server-clock`). For moments of a run take `src/runs/times.ts`. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import type { Language } from '../i18n/index.ts'
 
 const tagOf = (language: Language): string => (language === 'en' ? 'en-GB' : 'de-DE')
@@ -52,7 +53,7 @@ export const isOnlyDay = (moment: string): boolean => /^\d{4}-\d{2}-\d{2}(T00:00
 export const shortDayIn = (language: Language, day: string): string => formatOf(tagOf(language), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(day))
 
 /** `4 Dec`, and of another year than now `4 Dec 2025`: in a sentence or a list, where nothing else says the year. */
-export const nearDayIn = (language: Language, day: string, today = new Date().toISOString()): string => (day.slice(0, 4) === today.slice(0, 4) ? shortDayIn : dayIn)(language, day)
+export const nearDayIn = (language: Language, day: string, today = dayOf(serverNow())): string => (day.slice(0, 4) === today.slice(0, 4) ? shortDayIn : dayIn)(language, day)
 
 /** `Monday` */
 export const weekdayIn = (language: Language, day: string): string => formatOf(tagOf(language), { weekday: 'long', timeZone: 'UTC' }).format(Date.parse(day))
@@ -84,8 +85,8 @@ function relativeIn(language: Language, ms: number, sign: 1 | -1): string {
 /** `2026-12-28`, the day of this moment in the time zone: what a field for a day takes. */
 export const dayOf = (at: number, timeZone?: string): string => formatOf('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(at)
 
-/** The last minute of a day, as the clocks of this time zone show it. Null: that is no day. */
-export const endOfDay = (day: string, timeZone?: string): number | null => (/^\d{4}-\d{2}-\d{2}$/.test(day) ? momentOfWall(`${day}T23:59`, timeZone) : null)
+/** The last minute of a day in this time zone, the one before the next day begins: in Chile the last hour of a day in April is there twice. Null: that is no day. */
+export const endOfDay = (day: string, timeZone?: string): number | null => (/^\d{4}-\d{2}-\d{2}$/.test(day) && momentOfWall(`${day}T12:00`, timeZone) !== null ? atWall(Date.parse(day) + DAY_MS, timeZone) - 60_000 : null)
 
 /** `2026-12-28T18:00`, what the clocks of this time zone show at a moment: what a field for a day with its time takes. */
 export function wallOf(at: number, timeZone?: string): string {
@@ -97,9 +98,18 @@ export function wallOf(at: number, timeZone?: string): string {
 export function momentOfWall(wall: string, timeZone?: string): number | null {
   const wanted = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wall) ? Date.parse(`${wall}:00Z`) : NaN
   // the 30th of February is the 2nd of March for a computer
-  if (Number.isNaN(wanted) || new Date(wanted).toISOString().slice(0, 16) !== wall) return null
-  // twice, because the clocks can change between the first guess and the moment itself
-  let at = wanted
-  for (let round = 0; round < 2; round++) at += wanted - Date.parse(`${wallOf(at, timeZone)}:00Z`)
-  return at
+  return Number.isNaN(wanted) || new Date(wanted).toISOString().slice(0, 16) !== wall ? null : atWall(wanted, timeZone)
+}
+
+const DAY_MS = 86_400_000
+/**
+ * The same, for what the clocks show as if it were UTC. As the schedules of the Runtime have it (`triggers/schedule.ts`): of a time that is there twice the
+ * first one, and for one that the clocks leave out as much later, so that 02:30 is 03:30 in that night.
+ */
+function atWall(wanted: number, timeZone?: string): number {
+  const ahead = (at: number): number => Date.parse(`${wallOf(at, timeZone)}:00Z`) - at
+  // the day after 31 December 9999 has no such text
+  const offsets = [ahead(wanted - DAY_MS), ahead(wanted + DAY_MS)].filter(Number.isFinite)
+  // the clocks that are further ahead show it first
+  return wanted - (offsets.toSorted((a, b) => b - a).find((offset) => ahead(wanted - offset) === offset) ?? offsets[0]!)
 }

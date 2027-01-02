@@ -80,6 +80,13 @@ Scopes, from `apps/platform-api/src/authz/scopes.ts` (`OAUTH_SCOPE_ACTIONS`):
   `threads:read` and `threads:write` under another name.
 - `cowork:approve` (CLI-2): say yes or no to what a thread asks to be allowed, as the person. First-party clients only: the program for the terminal
   asks for it on `/api`, together with the two above ([the cloud from the terminal](../terminal/cloud.md)). It is no API token scope.
+- `company_map:read`, `data:read` and `company_map:write` (USE-8): see what counts in the company map, ask the company's systems through it, and propose entries for it, at `/mcp`
+  ([Ask the company map from another AI tool](company-map-from-other-tools.md)). Every client may ask for them. They are the API token scopes of the same names. Each one is a right of its own: the page
+  lets a person leave out any of them. On `/api`, where only our own programs sign in, the one for the terminal asks for `data:read` alone (USE-2), to [ask in words](../terminal/data.md).
+
+Those three exist only while the switch `cloud.company_map` is on for anybody, and `data:read` only while `cloud.data_agent` is too, in the same way as the ones below. A person is asked for them when
+an organisation of theirs has the map and lets other AI tools in. Our own programs are no other AI tools: for them it is enough that an organisation has the map. The document of `/api` names `data:read` while both
+switches are on for anybody.
 
 `cowork:*` exist only while the switch `cloud.start_outside` is on for anybody: the metadata documents of `/mcp` and of the server name them then, and so does the
 401 of `/mcp` (`scope="…"`), because some clients ask for that alone. The document of `/api` names them and `cowork:approve` while
@@ -109,7 +116,8 @@ by PLT-04, so a person removed from an organisation loses access on the next cal
   - The answer is 201 with `client_id` (`ngc_` and 22 characters), no secret, and `/mcp` as the only resource. A
     refusal is 400 with the OAuth error body `{ error, error_description }`.
   - Limits: 200 registrations per hour from one address (429 with `Retry-After`), and 5,000 per day from everyone
-    together (429, logged `oauth_registration_flood`, OPS-04 ticket).
+    together (429, logged `oauth_registration_flood`, OPS-04 ticket). The first 20 a day of each address do not count for
+    all together, so whoever registers thousands does not keep the others out.
   - Each registration writes `oauth.client_registered` (actor `anonymous`, the caller's address in the audit row).
   - With the kill switch `specs.oauth_registration` off ([Controls](#controls)), registration answers 503
     `temporarily_unavailable` before any limit is counted (`oauth_registrations_total{result="disabled"}`, log
@@ -170,8 +178,9 @@ such a provider, the grant keeps the provider and the session's end (`identity_p
 and counts as that sign-in until then; the person signs the app in again afterwards. Allowed in another session, a grant
 keeps what it had.
 
-When the first-party client asks for nothing its live grant does not already cover, the request says `covered` and
-the page allows it without asking.
+Nobody is ever allowed without a press of the person, the first-party client neither, also when its live grant covers
+all that it asks for (RFC 8252 §8.6). Its id is no secret, and the answer goes to whoever listens at the port that was
+asked for: otherwise any program on the computer, such as a command of an agent, could open the page and get an access.
 
 ## Sign in with a code
 
@@ -216,6 +225,8 @@ characters (32 random bytes). Only their SHA-256 is stored. Logs redact these pr
   optional narrower `scope` (a wider one is `invalid_scope`). The refresh token rotates: the answer has a new one. A
   rotated token presented again within 10 seconds is only refused (two requests of the client racing); later it
   revokes the whole grant, audited `oauth.refresh_reuse` and `oauth.grant_revoked` (actor `system`).
+  Scopes that a newer release gave, and that this one does not know, stay with the new token: this release gives nothing
+  for them and does not name them, and they work again once the newer one is back.
 
 - `grant_type=urn:ietf:params:oauth:grant-type:device_code`: [Sign in with a code](#sign-in-with-a-code).
 

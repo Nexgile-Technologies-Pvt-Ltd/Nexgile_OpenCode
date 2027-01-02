@@ -5,11 +5,14 @@
  */
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SPEC_TERM_LANGUAGES, SPEC_TERM_LIMITS, type SpecTermLanguage } from '@nexgile/platform-client'
+import { SPEC_TERM_LANGUAGES, SPEC_TERM_LIMITS, type OnCompanyMap, type SpecTermLanguage } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { InMapNotice, KnownWord } from '../../shell/on-company-map'
+import { platform } from '../../shell/platform'
+import { isGroup, isText, keepUnsent, useUnsentForm } from '../../studio/unsent'
 import { NotRead, type Choices } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
-import { checkTerm, TERM_LANGUAGE_KEYS, type TermField, type TermProblem, type TermValues } from './terms-model'
+import { checkTerm, EMPTY_TERM, TERM_LANGUAGE_KEYS, type TermField, type TermProblem, type TermValues } from './terms-model'
 
 export const INPUT = 'min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const TEXTAREA = 'w-full min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -24,6 +27,11 @@ export interface TermFormProps {
   /** `add`, or the word being changed: for tests and the form's own ids. */
   name: string
   initial: TermValues
+  /** Where what is typed stays until it is sent or taken back (`forgetTermForm`): the search above the list hides the row, and another row takes its form. */
+  place: string
+  /** What became of it in the company map (CMP-6): a text that stands there is changed there. */
+  map?: OnCompanyMap | undefined
+  org: { orgId: string; slug: string }
   people: Choices<TermPerson>
   busy: boolean
   problem: TermProblem | null
@@ -32,14 +40,18 @@ export interface TermFormProps {
   onCancel(): void
 }
 
-export function TermForm({ name, initial, people, busy, problem, submitLabel, onSubmit, onCancel }: TermFormProps) {
+const isTermForm = (kept: unknown): kept is TermValues => isGroup(kept) && Object.entries(EMPTY_TERM).every(([field, empty]) => isText(kept[field]) || (empty === null && kept[field] === null))
+export const forgetTermForm = (place: string): void => keepUnsent(place, null)
+
+export function TermForm({ name, place, initial, map, org, people, busy, problem, submitLabel, onSubmit, onCancel }: TermFormProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState(initial)
+  const { form: values, change } = useUnsentForm(place, JSON.stringify(initial), initial, isTermForm)
   const [touched, setTouched] = useState(false)
   const form = useRef<HTMLFormElement>(null)
+  const inMap = map?.state === 'taken_over' ? map : null
+  const isSameWord = map !== undefined && values.term.trim() === initial.term
   const faults = touched ? checkTerm(values) : {}
-  const change = (next: Partial<TermValues>) => setValues((current) => ({ ...current, ...next }))
   const errorOf = (field: TermField): string | null => {
     const fault = faults[field]
     if (fault) return t(fault.key, fault.values)
@@ -85,9 +97,11 @@ export function TermForm({ name, initial, people, busy, problem, submitLabel, on
           </select>
           <p id={`${id}-language-hint`} className="text-label-sm text-foreground/70">{t('specs.terms.form.languageHint')}</p>
         </div>
+        {!isSameWord && <KnownWord client={platform} orgId={org.orgId} orgSlug={org.slug} word={values.term} className="@2xl:col-span-2" />}
         {field('meaning', t('specs.terms.form.meaning'), t('specs.terms.form.meaningHint'), (props) => (
-          <textarea {...props} rows={3} dir="auto" value={values.meaning} onChange={(event) => change({ meaning: event.target.value })} className={TEXTAREA} />
+          <textarea {...props} rows={3} dir="auto" readOnly={inMap !== null} value={values.meaning} onChange={(event) => change({ meaning: event.target.value })} className={`${TEXTAREA} read-only:bg-sunken`} />
         ), '@2xl:col-span-2')}
+        {inMap && <div className="@2xl:col-span-2"><InMapNotice map={inMap} orgSlug={org.slug} /></div>}
         {words('avoid', t('specs.terms.form.avoid'), t('specs.terms.form.avoidHint'))}
         {words('exceptions', t('specs.terms.form.exceptions'), t('specs.terms.form.exceptionsHint'))}
         {words('allowed', t('specs.terms.form.allowed'), t('specs.terms.form.allowedHint'))}

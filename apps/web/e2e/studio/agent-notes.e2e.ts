@@ -307,6 +307,34 @@ test('who may do what: whoever answers fills in what is missing, a reader only r
   })
 })
 
+test('whoever saves in a window and opens it again at once sees what was saved, also while the page has not heard it yet', async ({ page, org }) => {
+  await makeProject(page.request, org, 'Shop', shop)
+  await fix(page.request, org, { [SAP]: { kind: 'choice', choices: ['FI', 'HR'] } })
+  await openRegistry(page, org)
+  const field = dialog(page, 'registry-field')
+  const change = cards(page).locator(`[data-field="${SAP}"] [data-change-field]`)
+  await change.click()
+  await field.locator('[data-field-choices]').fill('FI\nHR\nCO')
+  const held = Promise.withResolvers<void>()
+  await page.route('**/studio/registry**', async (route) => {
+    if (route.request().method() === 'GET') await held.promise
+    await route.continue()
+  })
+  await send(field)
+  await expect(field).toHaveCount(0)
+  await change.click()
+  await expect(change).toHaveAttribute('aria-busy', 'true')
+  await expect(field).toHaveCount(0)
+  held.resolve()
+  await expect(field.locator('[data-field-choices]')).toHaveValue('FI\nHR\nCO')
+  // it goes out with what holds now, so nobody hears that "somebody else" was faster
+  await field.locator('[data-field-choices]').fill('FI\nHR\nCO\nMM')
+  await send(field)
+  await expect(field).toHaveCount(0)
+  await change.click()
+  await expect(field.locator('[data-field-choices]')).toHaveValue('FI\nHR\nCO\nMM')
+})
+
 test('two people at once, a note that is no note of every agent any more, and the part turned off meanwhile', async ({ page, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/40[349] \(/)
   await addMember(org, EDITOR, 'editor')

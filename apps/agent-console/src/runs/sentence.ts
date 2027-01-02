@@ -11,8 +11,8 @@ import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { nameOfClass } from '@nexgile/agent-spec/classes'
 import { isQuestionId, nameOfQuestion } from '@nexgile/agent-spec/content'
-import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
-import { answerInWords, titleOfQuestion } from '../inbox/own-question.ts'
+import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions/titles'
+import { answerInWords, titleOfQuestion } from '../inbox/own-title.ts'
 import { dollarsIn } from '../ui/dollars.ts'
 import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
@@ -26,6 +26,7 @@ import { sentenceFacts, sentencesText } from './sentenced.ts'
 import type { RunEventView, ValueState } from './types.ts'
 import { nameIn } from './types.ts'
 import { eachOnce } from './used.ts'
+import { whyNoAnswer } from './why-no-answer.ts'
 import { type Fact, placeOf, shortened, type Words } from './words.ts'
 
 export type Tone = 'plain' | 'good' | 'waiting' | 'bad'
@@ -96,6 +97,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
   const { event, actor } = view
   const { fact, facts, sentence } = bound(words)
   const say = (tone: Tone, text: string, ...more: Said): Sentence => ({ text, tone, facts: facts(...more) })
+  /** Does not compile when a type of an event, or a way in which one ends, has no sentence. Only a Runtime that was replaced while the page was open sends another one. */
+  const newer = (_: never): Sentence => say('plain', sentence('runs.story.newer', { type: event.type }))
   /** The tool that a request was about. An event can come without the request, when only a part of the record is there. */
   const toolOf = (requestKey: string): string => {
     const request = asked.action(requestKey)
@@ -115,7 +118,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'run.started': {
       const { kind, id } = event.startedBy
       const workflow = words.workflow(event.workflow)
-      const given = [fact('runs.fact.input', event.input), event.v === 2 ? fact('runs.fact.headers', event.headers) : null, event.v === 2 ? usedPackages(event.uses, words) : null]
+      const given = [fact('runs.fact.input', event.input), event.v === 1 ? null : fact('runs.fact.headers', event.headers), event.v === 1 ? null : usedPackages(event.uses, words)]
       switch (kind) {
         case 'person': return say('plain', sentence('runs.story.startedByPerson', { who: words.person(id), workflow }), ...given)
         case 'api': return say('plain', sentence('runs.story.startedByApi', { who: words.accessKey(id), workflow }), ...given)
@@ -129,7 +132,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
           return say('plain', sentence('runs.story.startedByPackage', { who: words.workflow(id, of), package: words.package(of), workflow }), ...given)
         }
       }
-      return missing(kind)
+      return newer(kind)
     }
     case 'file.given': {
       const { field, name, mediaType, size, lookedBy } = event
@@ -161,9 +164,21 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'file.taken_away':
       return say('plain', sentence('runs.story.fileTakenAway', { connection: words.quoted(event.connection) }), fact('runs.fact.there', event.there || null))
     case 'database.asked': {
-      const { connection, system, person, sql, values, tables, limits, example, partly } = event
-      const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables), fact('runs.fact.partly', partly ?? null), fact('runs.fact.example', example ?? null)]
+      const { connection, system, person, sql, values, tables, limits, example, partly, part } = event
+      const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables), fact('runs.fact.partly', partly ?? null), fact('runs.fact.example', example ?? null), fact('runs.fact.sourcePart', part ?? null)]
       return say('plain', sentence(system === 'tables' ? 'runs.story.filesAsked' : 'runs.story.databaseAsked', { connection: words.quoted(connection), who: words.person(person) }), ...about, fact('runs.fact.mostRead', limits.bytes === null ? null : sizeOf(words.texts.language, limits.bytes)))
+    }
+    case 'database.put_together': {
+      const { sources, rows, ms } = event
+      const { language } = words.texts
+      const number = new Intl.NumberFormat(language)
+      // what was asked only to count rows without a partner, or for a match, gave none of the rows
+      const gave = sources.filter(({ id }) => !/^[xm]/.test(id)).map(({ id, connection, title, rows: count, times, ms: own }) => (times === 0 ? words.t('runs.value.sourceNotAsked', { part: id, connection, title }) : words.t('runs.value.sourceGave', { part: id, connection, title, count, rows: number.format(count), time: lengthIn(language, own) })))
+      const values = { systems: words.list([...new Set(sources.map(({ connection }) => words.quoted(connection)))]), count: rows ?? 0, lines: number.format(rows ?? 0) }
+      const why = event.code === null ? null : fact('runs.fact.reason', whyNoAnswer(words, event.code))
+      // it was refused before a source was asked: nothing came from any of them
+      if (sources.every(({ times }) => times === 0)) return say('bad', sentence('runs.story.noSourceAsked'), why, fact('runs.fact.took', lengthIn(language, ms)))
+      return say(rows === null ? 'bad' : 'plain', sentence(rows === null ? 'runs.story.notPutTogether' : 'runs.story.putTogether', values), fact('runs.fact.sourcesGave', gave), why, fact('runs.fact.took', lengthIn(language, ms)))
     }
     case 'other_agent.told': {
       const values = { agent: words.quoted(event.agent), host: event.host, skill: words.quoted(event.skill) }
@@ -271,7 +286,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         case 'skipped': return say('plain', sentence('runs.story.stepSkipped', { step }))
         case 'canceled': return say('plain', sentence(goesBack(event) ? 'runs.story.stepBack' : 'runs.story.stepCanceled', { step }), words.problemFacts(event.problem))
       }
-      return missing(event)
+      return newer(event)
     }
     case 'helper.asked':
       return say('plain', sentence('runs.story.helperAsked', { agent: words.agent('id' in actor ? actor.id : ''), helper: words.agent(event.helper) }), fact('runs.fact.input', event.input), event.handsOver.length > 0 ? fact('runs.fact.handsOver', event.handsOver) : null, startedRun(event.step, words))
@@ -384,7 +399,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         case 'lost': return say('bad', sentence('runs.story.codeLost'), at)
         case 'refused': return say('bad', sentence('runs.story.codeRefused', { why: words.t(`runs.code.refusal.${event.refusal ?? 'no_box'}`) }))
       }
-      return missing(event)
+      return newer(event)
     }
     case 'computer.opened':
       return say('plain', sentence(event.times === 1 ? 'runs.story.computerOpened' : 'runs.story.computerAgain', { step: words.step(event.step) }), fact('runs.fact.sites', event.sites), fact('runs.fact.runsAt', event.place === undefined ? null : words.t('runs.value.outside', { place: placeName(event.place) })))
@@ -508,6 +523,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       }
       if (event.type === 'action.refused') return say('bad', sentence(read ? 'runs.story.readRefused' : 'runs.story.actionRefused', values), ...more)
       if (event.type === 'action.unknown') return say('bad', sentence(read ? 'runs.story.readUnknown' : 'runs.story.actionUnknown', values), ...more)
+      // a colleague has it open over there. The system changed nothing, and the run tries it again by itself
+      if (event.problem.code === 'in_use') return say('waiting', sentence(read ? 'runs.story.readInUse' : 'runs.story.actionInUse', values), ...more)
       // the system has answered, and what the run waits for is not over there: nothing has failed, and it asks again
       if (read && event.problem.code === 'still_at_work') return say('waiting', sentence('runs.story.readStillAtWork', values), ...more)
       if (!read && actor.kind === 'person' && isSeen(event.requestKey)) return say('bad', sentence('runs.story.actionFailedSeen', { who: words.person(actor.id), tool: values.tool }), ...more, fact('runs.fact.seen', event.saw))
@@ -540,7 +557,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         case 'over': return say('bad', sentence('runs.story.approvalOver', { tool }), said, rest)
         case 'withdrawn': return say('plain', sentence('runs.story.approvalWithdrawn', { tool }), said, rest)
       }
-      return missing(event)
+      return newer(event)
     }
     case 'question.asked': {
       // without any time for the first ones, the others were asked at the same moment: the owners of two pages that disagree
@@ -553,7 +570,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         case 'over': return say('bad', sentence('runs.story.questionOver'))
         case 'withdrawn': return say('plain', sentence('runs.story.questionWithdrawn'))
       }
-      return missing(event)
+      return newer(event)
     case 'outside.asked': {
       const who = words.person(`outside:${event.outsideId}`)
       const about = [fact('runs.fact.address', event.address), fact('runs.fact.group', event.v === 2 ? event.group : null)]
@@ -599,9 +616,14 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const isNone = event.decision === 'approved' && event.class === null
       return say(event.decision === 'rejected' ? 'bad' : 'plain', sentence(`runs.story.${event.file === null ? 'case' : 'file'}ClassDecided.${isNone ? 'approvedNone' : event.decision}`, values), fact('runs.fact.reason', event.note))
     }
-    case 'run.stopped':
-      return say(event.form === 'pause' ? 'waiting' : 'bad', sentence(event.form === 'pause' ? 'runs.story.runPaused' : 'runs.story.runEnded', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
+    case 'run.stopped': {
+      const values = { who: words.person(event.person), until: event.v === 1 ? '' : words.times.moment(event.until) }
+      const paused = event.v === 1 ? 'runs.story.runPaused' : event.planned ? 'runs.story.runPausedAsPlanned' : 'runs.story.runPausedUntil'
+      return say(event.form === 'pause' ? 'waiting' : 'bad', sentence(event.form === 'pause' ? paused : 'runs.story.runEnded', values), fact('runs.fact.reason', event.reason))
+    }
     case 'run.continued':
+      // its time was over, or the agent goes on without what is paused
+      if (event.person === 'system') return say('plain', sentence('runs.story.runContinuedByItself'))
       return say('plain', sentence('runs.story.runContinued', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
     case 'run.finished': {
       const output = fact('runs.fact.output', event.output)
@@ -612,18 +634,13 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         case 'canceled': return say('bad', sentence('runs.story.runCanceled'), problem, output)
         case 'overdue': return say('bad', sentence('runs.story.runOverdue'), problem, output)
       }
-      return missing(event)
+      return newer(event)
     }
-    // the program went back to an older version, or both run side by side: only that it happened can be said
-    case 'newer': return say('plain', sentence('runs.story.newer', { type: event.wrote.type }))
+    // the program went back to an older version, or both run side by side, or its bytes are lost: only that it happened can be said
+    case 'newer': return say('plain', sentence(view.values === 'lost' ? 'runs.story.lost' : 'runs.story.newer', { type: event.wrote.type }))
     default:
-      return missing(event)
+      return newer(event)
   }
-}
-
-/** Does not compile when a type of an event, or a way in which one ends, has no sentence. */
-function missing(event: never): never {
-  throw new Error(`There is no sentence for ${JSON.stringify(event)}`)
 }
 
 const filesFact = (label: TextKey, files: ReadonlyArray<{ name: string }>, words: Words): Fact | null => words.fact(label, files.length === 0 ? null : files.map(({ name }) => name))
@@ -875,8 +892,9 @@ type CheckOfRule = NonNullable<EventOf<'content.checked'>['checks']>[number]
 /** `“Promises a return” (high)` */
 const ruleOf = ({ check, judged }: CheckOfRule, words: Words): string =>
   words.t('runs.content.rule', { rule: judged?.question && isQuestionId(judged.question) ? nameOfQuestion(judged.question, words.texts.language) : check, severity: words.t(`severity.${judged?.severity ?? 'high'}`) })
-/** Each sentence that is against a rule, and why a model says so. */
-function judgedFact(judged: readonly CheckOfRule[], words: Words): Fact | null {
+/** Each sentence that is against a rule, and why a model says so. None stands there for somebody who may not read it, or after it was deleted. */
+function judgedFact(all: readonly CheckOfRule[], words: Words): Fact | null {
+  const judged = all.filter((one) => one.judged!.sentence !== '')
   if (judged.length === 0) return null
   return { label: words.t('runs.fact.againstRules'), values: judged.map((one) => ({ name: ruleOf(one, words), value: `${words.quoted(one.judged!.sentence)}${one.reason === null ? '' : ` ${one.reason}`}` })) }
 }

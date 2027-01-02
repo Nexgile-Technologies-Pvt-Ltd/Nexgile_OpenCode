@@ -3,10 +3,12 @@
  * with each kind of program; a login never comes back. Slack (DOR-5): the app is made there of a file that the platform writes, and a page of Slack asks whether it may come in.
  * Microsoft Teams (DOR-6): the bot is made at Microsoft with the address from here, and the file of its app is there once the bot is connected (`AppFile.tsx`).
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, ExternalLink } from 'lucide-react'
 import type { ChatProgram, ChatProgramField, ChatProgramList, ChatProgramRight, PreparedChatProgram } from '@nexgile/platform-client'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { safeLinkUrl } from '../../account/git-account-links'
 import { listFormat } from '../../format'
 import { GUIDES, guidePath, type GuideId } from '../../guides/guides'
@@ -36,7 +38,7 @@ export function Rights({ rights, name }: { rights: ReadonlyArray<ChatProgramRigh
       {rights.map((right) => (
         <li key={right.name} className="flex min-w-0 flex-col gap-0.5 px-3 py-2">
           <code className="font-mono text-caption font-medium wrap-anywhere">{right.name}</code>
-          <span className="text-secondary wrap-anywhere">{right.why}</span>
+          <span className="text-secondary wrap-anywhere">{builtIn(right.why)}</span>
           {right.where && right.where.length > 0 && <span className="wrap-anywhere" data-chat-right-where="">{t('web.chatPrograms.missingIn', { where: listFormat('conjunction').format([...right.where]) })}</span>}
         </li>
       ))}
@@ -62,13 +64,13 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 function LongField({ id, field: { name, label, hint, isSecret }, error, value, busy, onChange }: { id: string; field: ChatProgramField; error: string | null; value: string; busy: boolean; onChange(value: string): void }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="text-label-sm font-medium text-foreground">{label}</label>
+      <label htmlFor={id} className="text-label-sm font-medium text-foreground">{builtIn(label)}</label>
       <textarea
         id={id} rows={5} value={value} disabled={busy} autoComplete="off" spellCheck={false} autoCapitalize="none" maxLength={MOST} data-chat-field={name} data-is-secret={isSecret ? '' : undefined} aria-invalid={error ? true : undefined}
         aria-describedby={[hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined} onChange={(event) => onChange(event.target.value)}
-        className={`w-full rounded-md border bg-background px-3 py-2 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'}`}
+        className={`w-full rounded-md border bg-background px-3 py-2 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
       />
-      {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/65 wrap-anywhere">{hint}</p>}
+      {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/65 wrap-anywhere">{builtIn(hint)}</p>}
       {error && <p id={`${id}-error`} className="text-label-sm text-destructive wrap-anywhere">{error}</p>}
     </div>
   )
@@ -98,7 +100,7 @@ export function ConnectDialog({ orgId, kinds, again, onClose, onConnected }: { o
   const missing = keeps ? [] : way.fields.filter(({ name }) => !fields[name]?.trim()).map(({ name }) => name)
   // what the platform says of a field stands under it
   const wrong = fieldProblems(error)
-  const errorOf = (name: string): string | null => (isChecked && missing.includes(name) ? t('web.chatPrograms.connect.missing') : wrong[name] ?? null)
+  const errorOf = (name: string): string | null => (isChecked && missing.includes(name) ? t('web.chatPrograms.connect.missing') : builtIn(wrong[name]) ?? null)
   const firstWrong = way.fields.find(({ name }) => wrong[name] !== undefined)?.name
   useEffect(() => {
     if (firstWrong !== undefined) focusField(form.current, firstWrong)
@@ -147,7 +149,7 @@ export function ConnectDialog({ orgId, kinds, again, onClose, onConnected }: { o
         const enter = (value: string) => { clear(); setFields((last) => ({ ...last, [name]: value })) }
         return isLong ? <LongField key={`${kind.kind}:${way.way}:${name}`} {...all} field={field} busy={busy} onChange={enter} /> : (
           <TextField
-            key={`${kind.kind}:${way.way}:${name}`} {...all} label={label} hint={hint ?? undefined} disabled={busy} type={isSecret ? 'password' : 'text'} autoComplete="off" spellCheck={false} autoCapitalize="none"
+            key={`${kind.kind}:${way.way}:${name}`} {...all} label={label} hint={builtIn(hint ?? undefined)} disabled={busy} type={isSecret ? 'password' : 'text'} autoComplete="off" spellCheck={false} autoCapitalize="none" {...(isSecret && KEY_FIELD)}
             maxLength={MOST} enterKeyHint="go" className="w-full font-mono" data-chat-field={name} onChange={(event) => enter(event.target.value)}
           />
         )

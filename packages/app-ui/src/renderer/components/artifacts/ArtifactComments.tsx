@@ -116,7 +116,7 @@ function useAgo() {
 function pinColours(status: CommentRow['status'], onPage: boolean): string {
   if (status === 'held') return 'border-accent bg-background text-accent'
   if (status === 'resolved') return cn('bg-foreground/45 text-background', onPage ? 'border-background' : 'border-transparent')
-  return cn('bg-accent-solid text-on-accent', onPage ? 'border-background' : 'border-accent-solid')
+  return cn('text-on-accent', onPage ? 'border-background bg-accent-solid' : 'border-accent-solid bg-accent-solid')
 }
 
 // ============================================================
@@ -793,7 +793,7 @@ export function CommentComposerCard({ top, left, text, onText, busy, on, targetK
             }}
             placeholder={t('artifacts.comments.placeholder')}
             aria-label={t('artifacts.comments.input')}
-            className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[0.875rem] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-accent focus:bg-background"
+            className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-[color:var(--border-control)] bg-foreground/[0.05] px-3 py-2 text-[0.875rem] leading-[1.4] text-foreground transition-[background-color] placeholder:text-tertiary focus:bg-background focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-focus"
             data-testid="artifact-comment-input"
           />
           <div className="mx-0.5 mt-1.5 truncate text-[0.75rem] text-tertiary" data-testid="artifact-comment-on">
@@ -1007,7 +1007,7 @@ function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy, 
       className={cn(
         'group rounded-xl px-2.5 py-3 outline-none [&+&]:mt-0.5',
         // In All comments a row is chosen like a link; a pin's card is the comment itself
-        !onClose && 'cursor-pointer transition-colors hover:bg-fill-hover focus-visible:bg-fill-hover',
+        !onClose && 'cursor-pointer transition-colors hover:bg-fill-hover focus-visible:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',
         !onClose && focused && 'bg-fill-hover',
       )}
       tabIndex={onClose ? undefined : 0}
@@ -1117,7 +1117,6 @@ export function useArtifactWatchNotices(workspaceId: string | null | undefined):
           id: `artifact-watch-${event.id}-${event.version}`,
           description: read.version.changeNote || undefined,
           action: { label: t('artifacts.watch.open'), onClick: () => navigate(routes.view.artifacts(event.id)) },
-          duration: 12_000,
         })
       }).catch(() => {})
     })

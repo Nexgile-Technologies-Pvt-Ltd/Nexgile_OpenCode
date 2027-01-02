@@ -144,10 +144,17 @@ describe('the lists of the picker', () => {
     expect(names.query).toEqual({ limit: 20, query: 'Ünïcødé 名前 🚀' })
   })
 
+  test('says that more fit than were read, whichever of the lists goes on', async () => {
+    const LISTS = ['specs.knowledge.project.list', 'specs.knowledge.org.list', 'specs.search.query']
+    const isMore = async (goesOn: string | null, query: string) => (await loadPickableSources(fakeClient(Object.fromEntries(LISTS.map((route) => [route, { items: [], nextCursor: route === goesOn ? 'next' : null }]))).client, { orgId: ORG, projectId: PROJECT }, query)).isMore
+    for (const route of LISTS) expect(await isMore(route, 'rule')).toBe(true)
+    expect(await isMore(null, 'rule')).toBe(false)
+  })
+
   test('a list that fails leaves the others; when every one fails the picker says so', async () => {
     const refused = new Error('forbidden')
     const some = fakeClient({ 'specs.knowledge.org.list': refused, 'specs.knowledge.project.list': { items: [file(1)], nextCursor: null } })
-    expect(await loadPickableSources(some.client, { orgId: ORG, projectId: PROJECT }, '')).toEqual({ items: [expect.objectContaining({ id: id(1) })], incomplete: true })
+    expect(await loadPickableSources(some.client, { orgId: ORG, projectId: PROJECT }, '')).toEqual({ items: [expect.objectContaining({ id: id(1) })], incomplete: true, isMore: false })
     const searchOnly = fakeClient({ 'specs.knowledge.org.list': refused, 'specs.knowledge.project.list': refused, 'specs.search.query': { items: [hit({ documentId: id(50) })], nextCursor: null } })
     expect(await loadPickableSources(searchOnly.client, { orgId: ORG, projectId: PROJECT }, 'login')).toMatchObject({ items: [{ kind: 'document', id: id(50) }], incomplete: true })
     const none = fakeClient({ 'specs.knowledge.org.list': refused, 'specs.knowledge.project.list': refused, 'specs.search.query': refused })
@@ -191,6 +198,10 @@ describe('the picker', () => {
     expect(textOf(pickerView({ status: 'failed' }))).toContain('The sources could not be loaded. You can still start without them.')
     expect(textOf(pickerView({ query: 'zzz' }))).toContain('Nothing matches this search.')
     expect(textOf(pickerView())).toContain('No knowledge file is ready yet.')
+    // the lists are cut: said while there is something in them, and after what could not be loaded
+    expect(textOf(pickerView({ isMore: true, options: [src(1), src(2)] }))).toContain('The first 2 are shown. Type more words to find others.')
+    expect(textOf(pickerView({ isMore: true, incomplete: true, options: [src(1)] }))).toContain('so this list may be incomplete. The first 1 is shown.')
+    expect(textOf(pickerView({ options: [src(1)] }))).not.toContain('Type more words')
     // a list failed and the others answered: said with what was found, or with nothing found
     expect(textOf(pickerView({ incomplete: true, options: [src(1)] }))).toContain('Some sources could not be loaded, so this list may be incomplete.')
     expect(textOf(pickerView({ incomplete: true, query: 'zz' }))).toContain('Some sources could not be loaded, so this list may be incomplete. Nothing matches this search.')

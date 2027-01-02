@@ -47,7 +47,7 @@
     overflow-wrap: anywhere;
 
     &:hover { background: var(--fill-hover); }
-    &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
   }
   & > input { font: inherit; }
 }
@@ -70,14 +70,14 @@
   color: var(--text-secondary);
   font-family: var(--font-sans);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   white-space: nowrap;
 
   &[data-tone=accent] { background: var(--accent-tint); color: var(--accent-text); }
   &[data-tone=good] { background: var(--success-tint); color: var(--success-text); }
   &[data-tone=wait] { background: var(--info-tint); color: var(--info-text); }
   &[data-tone=bad] { background: var(--destructive-tint); color: var(--destructive-text); }
-  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
   @media (forced-colors: active) { border: 1px solid; }
 }
 select.item-state {
@@ -138,7 +138,7 @@ select.item-state {
   background: transparent;
   color: var(--foreground);
   font: inherit;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-align: start;
   overflow-wrap: anywhere;
 }
@@ -149,7 +149,7 @@ button.item-value, select.item-value {
   cursor: pointer;
 
   &:hover { background: var(--fill-hover); }
-  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
   @media (pointer: coarse) { min-height: 2.75rem; }
 }
 /* The arrow says that there is a list as soon as somebody is there */
@@ -167,7 +167,7 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
   color: var(--foreground);
   font-size: var(--fs-label-sm);
 
-  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
   &[aria-invalid=true] { border-color: var(--destructive); }
   @media (pointer: coarse) { height: 2.75rem; }
 }
@@ -185,7 +185,7 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
 
   & > svg { width: .875rem; height: .875rem; }
   &:hover { background: var(--fill-hover); color: var(--foreground); }
-  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
   &:disabled { opacity: .5; }
   @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
 }
@@ -193,7 +193,7 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
 .item-there { display: inline-flex; flex: none; color: var(--text-secondary); }
 .item-there > a { display: inline-grid; min-width: 1.5rem; min-height: 1.5rem; place-items: center; }
 
-.item-dependency { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: .125rem; padding: .25rem .375rem; font-weight: 500; }
+.item-dependency { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: .125rem; padding: .25rem .375rem; font-weight: var(--font-weight-medium, 500); }
 .item-dependency > .item-small { margin-block: -.125rem; }
 
 .item-add, .item-say {
@@ -207,7 +207,7 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
 
   & > svg { width: .875rem; height: .875rem; flex: none; }
   &:hover, &[data-state=open] { background: var(--fill-hover); color: var(--foreground); }
-  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
   @media (pointer: coarse) { min-height: 2.75rem; }
 }
 .item-say { width: 100%; padding-block: .5rem; border: 1px dashed var(--border-control); text-align: start; cursor: text; }
@@ -254,7 +254,7 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
 }
 button.item-tick {
   &:hover { background: var(--fill-hover); color: var(--foreground); }
-  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
   /* 24 pixels for a mouse, 40 for a finger, without room of its own */
   &::after { position: absolute; inset: -.125rem; content: ""; }
   @media (pointer: coarse) {
@@ -296,7 +296,7 @@ button.item-tick {
   background: var(--fill-pressed);
   color: var(--text-secondary);
   font-size: var(--fs-label-sm);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   line-height: 1.125rem;
   text-align: start;
 
@@ -305,7 +305,7 @@ button.item-tick {
   &[data-tone=missing] { background: var(--info-tint); color: var(--info-text); }
   &[data-waiting] { width: 3.25rem; opacity: .6; }
   &:is(button):hover { box-shadow: inset 0 0 0 1px currentColor; }
-  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
   @media (forced-colors: active) { border: 1px solid; }
   @media (pointer: coarse) { &:is(button) { min-height: 2.75rem; } }
 }
@@ -347,7 +347,7 @@ button.item-tick {
     text-align: start;
 
     &:hover { background: var(--fill-hover); }
-    &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     &[aria-disabled] { opacity: .5; }
     @media (pointer: coarse) { min-height: 2.75rem; }
   }
@@ -387,7 +387,7 @@ button.item-tick {
     text-align: start;
 
     &:hover { background: var(--fill-hover); }
-    &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     @media (pointer: coarse) { min-height: 2.75rem; }
   }
   & > :is(h2, h4) svg { transition: rotate .12s; }

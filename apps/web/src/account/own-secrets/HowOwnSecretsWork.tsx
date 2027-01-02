@@ -3,6 +3,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Clock3, ShieldCheck, TriangleAlert, UserRound } from 'lucide-react'
 import { SettingsCard } from '../../settings/components/SettingsCard'
+import { SettingsGuide } from '../../settings/components/SettingsGuide'
 
 const TOPICS = [
   { icon: UserRound, title: 'web.ownSecrets.how.whoTitle', text: 'web.ownSecrets.how.who' },
@@ -14,7 +15,7 @@ export function HowOwnSecretsWork() {
   const { t } = useTranslation()
   const id = useId()
   return (
-    <SettingsCard id={`${id}-title`} icon={ShieldCheck} title={t('web.ownSecrets.how.title')}>
+    <SettingsCard id={`${id}-title`} icon={ShieldCheck} title={t('web.ownSecrets.how.title')} subtitle={<SettingsGuide guide="company-control" section="secrets-of-your-own" />}>
       <div className="grid divide-y divide-border @3xl:grid-cols-3 @3xl:divide-x @3xl:divide-y-0">
         {TOPICS.map(({ icon: Icon, title, text }) => (
           <div key={title} className="min-w-0 py-4 first:pt-0 last:pb-0 @3xl:px-5 @3xl:py-0 @3xl:first:ps-0 @3xl:last:pe-0">

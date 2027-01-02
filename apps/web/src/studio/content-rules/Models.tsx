@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import { written } from '@nexgile/agent-spec/signs'
-import { formatList } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useGap } from '../gaps'
 import { FIELD, LABEL } from '../release/parts'
@@ -49,9 +49,9 @@ function ModelsDialog({ rules, edit, onClose }: { rules: Rules; edit: Edit; onCl
   const isOn = useGap('mdl', edit.orgId) || was.notFrom.length + was.notIn.length > 0
   const [allNames, allLabels, notFrom, notIn] = [linesOf(fields.names), linesOf(fields.labels), linesOf(fields.notFrom), linesOf(fields.notIn)]
   const wrongName = allNames.find((name) => /[\s\p{C}]/u.test(name) || name.length > 200)
-  const namesProblem = allNames.some((name) => /^\*+$/.test(name)) ? t('studio.contentRules.models.everyModel') : wrongName !== undefined ? t('studio.contentRules.models.nameWrong', { name: wrongName }) : allNames.length > NAMES_MOST ? t('studio.contentRules.words.tooMany', { most: NAMES_MOST, number: allNames.length }) : null
+  const namesProblem = allNames.some((name) => /^\*+$/.test(name)) ? t('studio.contentRules.models.everyModel') : wrongName !== undefined ? t('studio.contentRules.models.nameWrong', { name: wrongName }) : allNames.length > NAMES_MOST ? t('studio.contentRules.words.tooMany', { most: NAMES_MOST, number: formatNumber(allNames.length) }) : null
   const wrongLabel = allLabels.find((label) => !LABEL_WORD.test(label))
-  const labelsProblem = wrongLabel !== undefined ? t('studio.contentRules.models.labelWrong', { label: wrongLabel }) : allLabels.length > LABELS_MOST ? t('studio.contentRules.words.tooMany', { most: LABELS_MOST, number: allLabels.length }) : null
+  const labelsProblem = wrongLabel !== undefined ? t('studio.contentRules.models.labelWrong', { label: wrongLabel }) : allLabels.length > LABELS_MOST ? t('studio.contentRules.words.tooMany', { most: LABELS_MOST, number: formatNumber(allLabels.length) }) : null
   const field = (name: 'names' | 'labels', value: string, problem: string | null) => (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={`${id}-${name}`} className={LABEL}>{t(`studio.contentRules.models.${name}Label`)}</label>

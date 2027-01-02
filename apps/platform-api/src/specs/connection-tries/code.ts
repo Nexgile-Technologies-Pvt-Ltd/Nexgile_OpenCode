@@ -17,15 +17,15 @@ export interface TryCode {
 }
 
 export const TRY_CODE: Readonly<Record<TryPlace, TryCode>> = {
-  teams_meetings: { version: 3, files: ['meetings/teams.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: '0d77f02f597c8fde' },
-  zoom_meetings: { version: 2, files: ['meetings/zoom.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: '19c938f302cc5fe2' },
-  google_meet: { version: 3, files: ['meetings/meet.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: 'c05fb2ba56328ec1' },
+  teams_meetings: { version: 3, files: ['meetings/teams.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: '4e046c56943f7477' },
+  zoom_meetings: { version: 2, files: ['meetings/zoom.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: 'af065f68e2c9b4bb' },
+  google_meet: { version: 3, files: ['meetings/meet.ts', 'meetings/systems.ts', 'meetings/look.ts', 'systems/oauth.ts'], read: 'f211c504c70151e9' },
   recordings: { version: 2, files: ['recordings/audio.ts', 'recordings/engine.ts', 'recordings/model.ts', 'recordings/voices.ts', 'recordings/write-down.ts'], read: 'e268a099a611edab' },
-  mail: { version: 2, files: ['mail/receive.ts', 'mail/sender.ts'], read: '74d13e4af3fb4fbe' },
-  slack: { version: 1, files: ['threads/slack/calls.ts', 'threads/slack/connector.ts', 'threads/slack/dialog.ts', 'threads/slack/readers.ts', 'threads/slack/signature.ts', 'threads/slack/webhook.ts'], read: 'afa9b123665f905a' },
+  mail: { version: 2, files: ['mail/receive.ts', 'mail/sender.ts'], read: '2509a382ef62b99f' },
+  slack: { version: 1, files: ['threads/slack/calls.ts', 'threads/slack/connector.ts', 'threads/slack/dialog.ts', 'threads/slack/readers.ts', 'threads/slack/signature.ts', 'threads/slack/webhook.ts'], read: '4fc55fa5b2a383fb' },
   teams: { version: 1, files: ['threads/teams/calls.ts', 'threads/teams/connector.ts', 'threads/teams/dialog.ts', 'threads/teams/readers.ts', 'threads/teams/token.ts', 'threads/teams/webhook.ts'], read: '413ca339f45d5fad' },
   sharepoint: { version: 2, files: ['connectors/sharepoint.ts', 'packages/document-systems/src/graph-calls.ts', 'packages/document-systems/src/sharepoint.ts', 'packages/document-systems/src/sharepoint-lists.ts', 'packages/document-systems/src/sharepoint-list-text.ts', 'packages/document-systems/src/sharepoint-pages.ts', 'packages/document-systems/src/sharepoint-readers.ts'], read: 'e7289627f68eee01' },
-  google_drive: { version: 2, files: ['connectors/google-drive.ts', 'packages/document-systems/src/google-drive.ts', 'packages/document-systems/src/google-drive-readers.ts', 'packages/document-systems/src/google-drives.ts'], read: 'd7baa5e45c78ae15' },
+  google_drive: { version: 2, files: ['connectors/google-drive.ts', 'packages/document-systems/src/google-drive.ts', 'packages/document-systems/src/google-drive-readers.ts', 'packages/document-systems/src/google-drives.ts'], read: 'fbee92e23fc08663' },
   notion: { version: 2, files: ['connectors/notion.ts', 'packages/document-systems/src/notion.ts', 'packages/document-systems/src/notion-markdown.ts', 'packages/document-systems/src/notion-pages.ts', 'packages/document-systems/src/notion-values.ts'], read: '9048c5879fdaa37a' },
   confluence_cloud: { version: 2, files: ['connectors/confluence.ts', 'packages/document-systems/src/confluence-pages.ts', 'packages/document-systems/src/confluence-places.ts', 'packages/document-systems/src/confluence-reader.ts', 'packages/document-systems/src/confluence-readers.ts', 'packages/document-systems/src/confluence-settings.ts', 'packages/document-systems/src/confluence-storage.ts'], read: '1438863e735041b1' },
   confluence_datacenter: { version: 2, files: ['connectors/confluence.ts', 'packages/document-systems/src/confluence-pages.ts', 'packages/document-systems/src/confluence-places.ts', 'packages/document-systems/src/confluence-reader.ts', 'packages/document-systems/src/confluence-readers.ts', 'packages/document-systems/src/confluence-settings.ts', 'packages/document-systems/src/confluence-storage.ts'], read: '1438863e735041b1' },

@@ -6,6 +6,7 @@
  * The letters are drawn once for a case and kept with its values: they say nothing about the case.
  */
 
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { ContentKind } from '../contracts/index.ts'
 import { isWorkedOut } from './days/kept.ts'
 import { HAS_SPELLINGS, numberOfPerson, personOf } from './persons.ts'
@@ -33,6 +34,12 @@ const SHOWN = String.raw`(?:(?<=\[date[ \u00A0][\d.]{1,13}[ \u00A0][a-z]{${TAG_L
  * a backslash before the first one alone belongs to the text, as in the path of a file.
  */
 export const SIGN = new RegExp(String.raw`(?:\\(?=\[[^\]\\]{1,90}\\\]))?\[(${Object.values(LABELS).join('|')})[ \u00A0](\d{1,9}(?:\.\d{1,3})?)[ \u00A0]([${LETTERS}]{${TAG_LENGTH}})${SHOWN}\\?\]`, 'gi')
+const LETTERS_IN_SIGN = new RegExp(String.raw`(\[(?:${Object.values(LABELS).join('|')})[ \u00A0]\d{1,9}(?:\.\d{1,3})?[ \u00A0])[${LETTERS}]{${TAG_LENGTH}}`, 'gi')
+/**
+ * The text with the same letters in each sign, at the same places: for the small models. They read what stands around a word, and letters that were drawn for a case would
+ * decide now and then whether an `und` beside them is part of an address. So the same text gets the same answer in every case.
+ */
+export const withSameLetters = (text: string): string => (text.includes('[') ? text.replace(LETTERS_IN_SIGN, '$1kfzqt') : text)
 /** What a person or a program outside wrote to look like one. */
 const LIKE_A_SIGN = new RegExp(String.raw`\[\s{0,5}((?:${Object.values(LABELS).join('|')})\s{1,5}\d{1,9}(?:\.\d{1,3})?)(\s{1,5}[a-z]{${TAG_LENGTH}}(?:(?<=\[\s{0,5}date\s[^\]]{1,30})\s[^\[\]\\\n]{1,60})?)?\s{0,5}\\?\]`, 'gi')
 
@@ -45,7 +52,7 @@ export function signOf(kind: ContentKind, number: number, tag: string): string {
 
 const ONLY_YEARS = /^\d{4}(?:–\d{4})*$/
 /** `[date 1 kfzqt 21 April 2026]`: the sign of a day, with what a model may know of it. */
-export const withShown = (sign: string, shown: string | null): string => (shown === null || shown === '' || !/^\[date \d/.test(sign) ? sign : `${sign.slice(0, -1)} ${shown.replace(/[[\]\\\n]/g, ' ').slice(0, 60)}]`)
+export const withShown = (sign: string, shown: string | null): string => (shown === null || shown === '' || !/^\[date \d/.test(sign) ? sign : `${sign.slice(0, -1)} ${startOf(shown.replace(/[[\]\\\n]/g, ' '), 60)}]`)
 /** The text with the signs of its days as an area has them that shows less of a day now, or nothing. A day that a model worked out keeps it: without it nobody knows which one it was. */
 export const withoutShown = (text: string, shows: 'moved' | 'year' | 'whole'): string => {
   if (shows === 'moved' || !text.includes('[date ')) return text

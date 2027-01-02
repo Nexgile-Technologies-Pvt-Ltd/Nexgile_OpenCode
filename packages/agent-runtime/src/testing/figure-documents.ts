@@ -14,17 +14,34 @@ export interface FigureDocuments {
 }
 
 const MAP = figureMap()
-const typeOf = (table: FigureTable, name: string): { type: string; format?: string } => MAP.objects[table]!.fields[name] as { type: string; format?: string }
+interface FieldType { type: string; format?: string }
+const typeOf = (table: FigureTable, name: string): FieldType => MAP.objects[table]!.fields[name] as FieldType
+
+/** As a program should keep it. */
+export function flatValue({ type, format }: FieldType, of: FigureValue): unknown {
+  if (of === null) return null
+  if (type === 'integer') return new Int32(Number(of))
+  if (format === 'decimal') return Decimal128.fromString(String(of))
+  return format === 'date-time' || format === 'date' ? new Date(String(of)) : of
+}
+/** As it is kept after some years, in one of several ways each time. `undefined`: the field is not there. */
+export function grownValues(): (type: FieldType, of: FigureValue) => unknown {
+  let turn = 0
+  const next = (count: number): number => (turn = (turn * 31 + 7) % 9973) % count
+  return ({ type, format }, of) => {
+    if (of === null) return [null, undefined, '', ' '][next(format === undefined && type === 'string' ? 4 : 2)]
+    if (type === 'integer') return [new Int32(Number(of)), Long.fromNumber(Number(of)), new Double(Number(of)), String(of)][next(4)]
+    if (type === 'boolean') return [of, of ? new Int32(1) : new Int32(0)][next(2)]
+    if (format === 'decimal') return [Decimal128.fromString(String(of)), new Double(Number(of)), String(of), new Double(Number(of))][next(4)]
+    if (format === 'date') return [new Date(String(of)), String(of), `${String(of)}T00:00:00Z`][next(3)]
+    if (format === 'date-time') return [new Date(String(of)), new Date(String(of)), String(of), String(of).replace('Z', '+00:00')][next(4)]
+    return of
+  }
+}
 
 /** One collection for each table, and every value as a program should keep it. */
 export function flatDocuments(rows: ReturnType<typeof figureRows>): FigureDocuments {
-  const value = (table: FigureTable, name: string, of: FigureValue): unknown => {
-    if (of === null) return null
-    const { type, format } = typeOf(table, name)
-    if (type === 'integer') return new Int32(Number(of))
-    if (format === 'decimal') return Decimal128.fromString(String(of))
-    return format === 'date-time' || format === 'date' ? new Date(String(of)) : of
-  }
+  const value = (table: FigureTable, name: string, of: FigureValue): unknown => flatValue(typeOf(table, name), of)
   return {
     documents: Object.fromEntries(FIGURE_TABLES.map((table) => [`flat_${table}`, rows[table].map((row) => Object.fromEntries(Object.entries(row).map(([name, of]) => [name, value(table, name, of)])))])),
     places: Object.fromEntries(FIGURE_TABLES.map((table) => [table, { of: `flat_${table}`, keys: [['_id']] }])) as unknown as FigureDocuments['places'],
@@ -34,22 +51,11 @@ export function flatDocuments(rows: ReturnType<typeof figureRows>): FigureDocume
 
 /** As documents grow over the years: nested, with lists, and with several sorts of values in one field. */
 export function grownDocuments(rows: ReturnType<typeof figureRows>): FigureDocuments {
-  let turn = 0
-  const next = (count: number): number => (turn = (turn * 31 + 7) % 9973) % count
-  const value = (table: FigureTable, name: string, of: FigureValue): unknown => {
-    if (of === null) return [null, undefined, '', ' '][next(typeOf(table, name).format === undefined && typeOf(table, name).type === 'string' ? 4 : 2)]
-    const { type, format } = typeOf(table, name)
-    if (type === 'integer') return [new Int32(Number(of)), Long.fromNumber(Number(of)), new Double(Number(of)), String(of)][next(4)]
-    if (type === 'boolean') return [of, of ? new Int32(1) : new Int32(0)][next(2)]
-    if (format === 'decimal') return [Decimal128.fromString(String(of)), new Double(Number(of)), String(of), new Double(Number(of))][next(4)]
-    if (format === 'date') return [new Date(String(of)), String(of), `${String(of)}T00:00:00Z`][next(3)]
-    if (format === 'date-time') return [new Date(String(of)), new Date(String(of)), String(of), String(of).replace('Z', '+00:00')][next(4)]
-    return of
-  }
+  const kept = grownValues()
   const documentOf = (table: FigureTable, row: FigureRow, paths: Record<string, string>): Document => {
     const document: Document = {}
     for (const [name, of] of Object.entries(row)) {
-      const made = value(table, name, of)
+      const made = kept(typeOf(table, name), of)
       if (made === undefined) continue
       const [last, ...before] = (paths[name] ?? name).split('.').reverse() as [string, ...string[]]
       let inside = document

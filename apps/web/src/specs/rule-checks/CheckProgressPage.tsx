@@ -220,14 +220,15 @@ const codeDoubted = (item: CheckedRule): boolean => item.checks.some((c) => c.st
 /** A rule with everybody's answers. */
 export function CheckedRuleRow({ item, place }: { item: CheckedRule; place: ProgressPlace }) {
   const { t, i18n } = useTranslation()
+  const id = useId()
   const date = (iso: string) => formatDate(iso, { locale: i18n.language || 'en' })
   return (
     <li className="flex min-w-0 flex-col gap-2 p-4 text-label-sm" data-checked-rule={item.rule.ref ?? item.rule.id} data-checked-rule-confirmed={item.confirmed}>
-      <p className="min-w-0 text-label wrap-anywhere" dir="auto">{item.rule.ref && <span className="font-medium">{item.rule.ref} </span>}{item.rule.text}</p>
+      <p id={id} className="min-w-0 text-label wrap-anywhere" dir="auto">{item.rule.ref && <span className="font-medium">{item.rule.ref} </span>}{item.rule.text}</p>
       <p className="flex min-w-0 flex-wrap gap-x-3 text-foreground/70">
         <span className={item.confirmed ? 'font-medium text-foreground' : ''}>{t(item.confirmed ? 'specs.ruleChecks.rules.confirmed' : item.needed > 1 ? 'specs.ruleChecks.rules.needsTwo' : 'specs.ruleChecks.rules.notConfirmed')}</span>
         <ShellLink href={featurePath(place.orgSlug, place.projectKey, item.feature.name)} className="min-w-0 underline underline-offset-2 wrap-anywhere"><span dir="auto">{item.feature.title}</span></ShellLink>
-        {item.openPoint !== null && <ShellLink href={openPointPath(place.orgSlug, place.projectKey, item.openPoint)} className="underline underline-offset-2" data-checked-rule-point={item.openPoint}>{t(item.pointDecided ? 'specs.ruleChecks.rules.decided' : codeDoubted(item) ? 'specs.ruleChecks.rules.codePoint' : 'specs.ruleChecks.rules.disagree')}</ShellLink>}
+        {item.openPoint !== null && <ShellLink href={openPointPath(place.orgSlug, place.projectKey, item.openPoint)} aria-describedby={id} className="underline underline-offset-2" data-checked-rule-point={item.openPoint}>{t(item.pointDecided ? 'specs.ruleChecks.rules.decided' : codeDoubted(item) ? 'specs.ruleChecks.rules.codePoint' : 'specs.ruleChecks.rules.disagree')}</ShellLink>}
       </p>
       <ul role="list" className="flex min-w-0 flex-col gap-1.5">
         {item.checks.map((check) => {
@@ -367,7 +368,7 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
           </label>
           {progress && progress.rules > 0 && send}
         </div>
-        <p role="status" className="text-label-sm empty:sr-only" data-progress-said="">{said}</p>
+        <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-progress-said="">{said}</p>
         {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.ruleChecks.overview.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={checkProblem(state.error)} onRetry={reload} />}
         {progress && progress.rules === 0 && (

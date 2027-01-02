@@ -59,7 +59,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { navigate, routes } from '@/lib/navigate'
 import { isReadOnlySkill } from '@/lib/read-only-skills'
 import { closeSettings, openFileFromSettings, openReadOnlyFileInWorkbench } from '@/atoms/workbench'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { LibraryInstallList, libraryOrgId } from './LibraryInstallList'
@@ -68,7 +68,7 @@ import { useCustomModes } from '@/hooks/useCustomModes'
 import { useListedModes } from '@/hooks/useListedModes'
 import { useModeText } from '@/components/app-shell/input/mode-text'
 import { SKILL_MCP_STATE_LABEL_KEYS } from '@/components/mcp/SkillMcpServers'
-import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle } from '@/components/settings'
+import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle, useSettingOff } from '@/components/settings'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { unlessTypedOn, useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
@@ -159,6 +159,7 @@ const digitGroupSeparator = () => new Intl.NumberFormat(shownLocale()).formatToP
 
 function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: () => void }) {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   const [text, setText] = useState(view.listSize.setting === null ? '' : String(view.listSize.setting))
   useEffect(() => {
     setText(view.listSize.setting === null ? '' : String(view.listSize.setting))
@@ -188,6 +189,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
               className="w-44"
               inputMode="numeric"
               placeholder={t('settings.skills.listSize.automatic')}
+              readOnly={isOff}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onBlur={() => { void save() }}
@@ -377,15 +379,18 @@ function mcpLine(t: (key: string, options?: Record<string, unknown>) => string, 
 
 function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeName }: SkillRowProps) {
   const { t } = useTranslation()
-  const readOnly = isReadOnlySkill(row)
-  const viewLabel = row.source === 'builtin' ? t('settings.skills.builtin.view') : row.source === 'org' ? t('settings.skills.org.view') : t('settings.skills.editSkill')
+  const isOff = useSettingOff()
+  const mayWrite = useRoleAllows('skills:setModes')
+  const readOnly = isReadOnlySkill(row) || !mayWrite
+  const viewLabel = row.source === 'builtin' ? t('settings.skills.builtin.view') : row.source === 'org' ? t('settings.skills.org.view') : mayWrite ? t('settings.skills.editSkill') : t('agents.new.openFile')
   const offeredFor = pathsLine(t, row)
   const mcp = mcpLine(t, row)
   // In the cloud the computer belongs to this one workspace, so there is nothing to choose between
   const ownComputer = useHostCapabilities().kind === 'web'
   return (
-    <li className="flex items-start gap-3 px-3.5 py-2.5" data-skill-row={row.slug} data-skill-state={row.state}>
-      <div className="min-w-0 flex-1">
+    // on a phone the choice stands below the text: beside it only a few letters of a line have room
+    <li className="flex flex-wrap items-start gap-x-3 gap-y-2 px-3.5 py-2.5" data-skill-row={row.slug} data-skill-state={row.state}>
+      <div className="min-w-0 flex-1 basis-56">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-label font-medium text-primary">{row.name}</span>
           <span className="text-label-sm text-tertiary">/{row.slug}</span>
@@ -424,8 +429,8 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
           {t('settings.skills.usage.uses', { count: row.usesInWindow, days: windowDays })}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Select value={row.state} onValueChange={(state) => onChange(row, state as SkillOverrideState, row.scope)}>
+      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
+        <Select disabled={isOff} value={row.state} onValueChange={(state) => onChange(row, state as SkillOverrideState, row.scope)}>
           <SelectTrigger className="h-control-sm w-[220px] text-label-sm" aria-label={t('settings.skills.overrides.stateLabel', { name: row.slug })} data-skill-state-select={row.slug}>
             <SelectValue />
           </SelectTrigger>
@@ -437,7 +442,7 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
             ))}
           </SelectContent>
         </Select>
-        {!ownComputer && <Select value={row.scope} onValueChange={(scope) => onChange(row, row.state, scope as SkillOverrideScope)}>
+        {!ownComputer && <Select disabled={isOff} value={row.scope} onValueChange={(scope) => onChange(row, row.state, scope as SkillOverrideScope)}>
           <SelectTrigger className="h-control-sm w-[130px] text-label-sm" aria-label={t('settings.skills.overrides.scopeLabel', { name: row.slug })} data-skill-scope-select={row.slug}>
             <SelectValue />
           </SelectTrigger>
@@ -562,6 +567,7 @@ function namesLine(t: Translate, names: string[]): string {
 
 function OrgRepository({ repo, onRemove, onReload }: { repo: OrgSkillsRepositoryState; onRemove: (repo: OrgSkillsRepositoryState) => void; onReload: () => Promise<void> }) {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   // A Skills Library entry (SAG-03): its organisation, no branch or commit to show, and Install for me
   const library = repo.kind === 'library'
   const libraryOrg = library && repo.setBy === 'account' ? libraryOrgId(repo.id) : null
@@ -618,7 +624,7 @@ function OrgRepository({ repo, onRemove, onReload }: { repo: OrgSkillsRepository
         )}
         {libraryOrg && repo.status !== 'notAllowed' && <LibraryInstallList orgId={libraryOrg} orgName={repo.orgName ?? ''} onChanged={onReload} />}
       </div>
-      {repo.setBy === 'you' && (
+      {repo.setBy === 'you' && !isOff && (
         <IconButton
           aria-label={t('settings.skills.org.remove')}
           title={t('settings.skills.org.remove')}
@@ -632,6 +638,7 @@ function OrgRepository({ repo, onRemove, onReload }: { repo: OrgSkillsRepository
 
 function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkillsState; rows: SkillSettingsRow[]; onReload: () => Promise<void> } & Omit<SkillRowProps, 'row'>) {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   const [syncing, setSyncing] = useState(false)
   const [url, setUrl] = useState('')
   const [ref, setRef] = useState('')
@@ -696,7 +703,7 @@ function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkills
     <SettingsSection
       title={t('settings.skills.org.title')}
       description={org.policySetsList ? t('settings.skills.org.policySetsList') : undefined}
-      action={org.repositories.length > 0 ? (
+      action={org.repositories.length > 0 && !isOff ? (
         <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void syncNow() }} data-testid="org-skills-sync">
           {busy ? <Spinner className="size-3.5" /> : <RefreshCw className="size-4" />}
           {busy ? t('settings.skills.org.syncing') : t('settings.skills.org.syncNow')}
@@ -732,7 +739,7 @@ function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkills
           </ul>
         </SettingsCard>
       )}
-      {!org.policySetsList && (
+      {!org.policySetsList && !isOff && (
         <SettingsCard divided={false}>
           <form
             className="space-y-2 px-3.5 py-3"
@@ -843,7 +850,7 @@ function SkillModesDialog({ row, modes, onOpenChange, onSave }: {
             {listed.map(mode => (
               <label key={mode.slug} className="flex items-center gap-3 rounded-md p-1 text-label hover:bg-fill-selected">
                 <input type="checkbox" checked={selected.includes(mode.slug)} onChange={event => toggleMode(mode.slug, event.target.checked)} data-skill-mode-option={mode.slug} />
-                {mode.name}
+                <span translate="no">{mode.name}</span>
               </label>
             ))}
           </div>
@@ -1000,6 +1007,8 @@ function ConfirmDialog({ open, onOpenChange, title, description, confirm, destru
 
 export default function SkillsSettingsPage() {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
+  const mayCreate = useRoleAllows('skills:create')
   const ownComputer = useHostCapabilities().kind === 'web'
   const [showMarketplace, setShowMarketplace] = useState(false)
   const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
@@ -1142,10 +1151,12 @@ export default function SkillsSettingsPage() {
           <Store className="size-4" />
           {t('skillsMarketplace.browseButton')}
         </Button>
-        <Button size="md" onClick={() => setCreating(true)} disabled={!activeWorkspaceId}>
-          <Plus className="size-4" />
-          {t('settings.skills.addSkill')}
-        </Button>
+        {mayCreate && (
+          <Button size="md" onClick={() => setCreating(true)} disabled={!activeWorkspaceId}>
+            <Plus className="size-4" />
+            {t('settings.skills.addSkill')}
+          </Button>
+        )}
       </div>
 
       {/* The organisation's skills policy (SKL-04): what it turns off and keeps out */}
@@ -1180,9 +1191,11 @@ export default function SkillsSettingsPage() {
               </SelectContent>
             </Select>
             <div className="flex-1" />
-            <Button variant="secondary" size="sm" disabled={unusedNames.length === 0} onClick={() => setConfirmNameOnly(true)}>
-              {t('settings.skills.usage.nameOnly.button')}
-            </Button>
+            {!isOff && (
+              <Button variant="secondary" size="sm" disabled={unusedNames.length === 0} onClick={() => setConfirmNameOnly(true)}>
+                {t('settings.skills.usage.nameOnly.button')}
+              </Button>
+            )}
           </div>
           <div className="-mt-3 text-label-sm text-tertiary">{t(ownComputer ? 'settings.skills.overrides.helpCloud' : 'settings.skills.overrides.help')}</div>
 
@@ -1211,14 +1224,16 @@ export default function SkillsSettingsPage() {
                           })}
                         </div>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title={t('settings.skills.overrides.notInstalled.forgetTooltip', { name: entry.name })}
-                        onClick={() => { void setOverride(entry.name, null, entry.scope) }}
-                      >
-                        {t('settings.skills.overrides.notInstalled.forget')}
-                      </Button>
+                      {!isOff && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          title={t('settings.skills.overrides.notInstalled.forgetTooltip', { name: entry.name })}
+                          onClick={() => { void setOverride(entry.name, null, entry.scope) }}
+                        >
+                          {t('settings.skills.overrides.notInstalled.forget')}
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>

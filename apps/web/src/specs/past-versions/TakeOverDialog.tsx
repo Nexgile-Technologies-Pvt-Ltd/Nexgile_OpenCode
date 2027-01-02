@@ -11,6 +11,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next'
 import type { PastVersion, PastVersionFacts, PastVersionList } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { JobInLine, waitingJob } from '../../cloud/line/JobInLine'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -201,6 +202,7 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
     })
   async function take(entries: readonly PastVersion[], at: string) {
     const [one] = entries
+    if (entries.some((e) => saysHalfDate(area.current?.querySelector(`[data-past-proposal="${e.id}"]`)))) return
     if (entries.length === 1 && one && faultOf(one)) {
       setTried((s) => new Set(s).add(one.id))
       setOpen((s) => new Set(s).add(one.id))
@@ -239,7 +241,7 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
       actions={<SecondaryButton onClick={onClose} disabled={busy} data-past-versions-close="">{t('specs.pastVersions.dialog.close')}</SecondaryButton>}
     >
       <div ref={area} className="flex min-w-0 flex-col gap-4">
-        <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-past-versions-said="">{said ? t(said.key, said.values) : ''}</p>
+        <p role="status" data-press-result="" className={said ? 'text-label-sm' : 'sr-only'} data-past-versions-said="">{said ? t(said.key, said.values) : ''}</p>
         <SpecsProblemNotice problem={problemAt('list')} />
         {proposed.length > 0 && (
           <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${id}-review`} data-past-proposals={proposed.length}>
@@ -423,6 +425,7 @@ function HandWay({ client, orgId, projectId, documentId, madeOn, busy, problem, 
   const [url, setUrl] = useState('')
   const [file, setFile] = useState<FileChoice | null>(null)
   const [tried, setTried] = useState(false)
+  const at = useRef<HTMLDivElement>(null)
   const adding = useMemo(
     () => new Submitter((body: PastVersionFacts & { fileId: string | null; url: string | null }, idempotencyKey) => client.call('specs.pastVersions.add', { params: { orgId, documentId }, body }, { idempotencyKey })),
     [client, orgId, documentId],
@@ -434,6 +437,7 @@ function HandWay({ client, orgId, projectId, documentId, madeOn, busy, problem, 
   const proofFault: ReactNode = noProof ? t('specs.pastVersions.errors.proofMissing') : badLink ? t('specs.pastVersions.errors.linkInvalid') : null
 
   async function add() {
+    if (saysHalfDate(at.current)) return
     setTried(true)
     if (fault) return focus(`[data-past-hand] [data-past-field="${fault.field}"]`)
     if (proofFault) return focus('[data-past-hand-url]')
@@ -450,7 +454,7 @@ function HandWay({ client, orgId, projectId, documentId, madeOn, busy, problem, 
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-3" data-past-hand="">
+    <div ref={at} className="flex min-w-0 flex-col gap-3" data-past-hand="">
       <FactFields draft={draft} madeOn={madeOn} fault={tried && fault ? { field: fault.field, words: t(fault.key, fault.values) } : null} disabled={busy} change={(next) => setDraft((d) => ({ ...d, ...next }))} />
       <h4 className="text-label-sm font-medium">{t('specs.pastVersions.hand.proof')}</h4>
       <TextField

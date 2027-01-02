@@ -172,7 +172,7 @@ export function FieldsCard({ client, orgId, orgSlug, fields, mayDecide, onRead }
           </tbody>
         </table>
       )}
-      <SaidHere>{isDone && <p className="text-label-sm" data-fields-done="">{t('studio.registry.note.doneHere')}</p>}</SaidHere>
+      <SaidHere isResult>{isDone && <p className="text-label-sm" data-fields-done="">{t('studio.registry.note.doneHere')}</p>}</SaidHere>
       {dialog && 'form' in dialog && (dialog.form === null || field) && <FieldDialog client={client} orgId={orgId} field={field ?? null} onRead={onRead} onDone={() => setDone(true)} onClose={close} />}
       {dialog && 'deletes' in dialog && (
         <ConfirmDialog

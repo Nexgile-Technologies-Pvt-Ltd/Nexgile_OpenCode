@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CommandLauncher, LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
@@ -73,6 +73,37 @@ test('stop: it may put away what it has, nobody hears of it, and the next one of
   expect(ended).toEqual([])
 })
 
+test('links that somebody who came out of a phone left in its folder lead the runner nowhere', async () => {
+  made()
+  const other = join(folder, 'other')
+  mkdirSync(join(other, 'phone-1-android-15.avd'), { recursive: true })
+  for (const name of ['settings', 'phone-1-android-15.avd/config.ini']) writeFileSync(join(other, name), 'as it was')
+  const isAsItWas = () => {
+    expect(readdirSync(other).sort()).toEqual(['phone-1-android-15.avd', 'settings'])
+    for (const name of ['settings', 'phone-1-android-15.avd/config.ini']) expect(readFileSync(join(other, name), 'utf8')).toBe('as it was')
+  }
+  const home = join(folder, 'data/home')
+  const avd = join(home, 'avd/phone-1-android-15.avd')
+  mkdirSync(avd, { recursive: true })
+  const files = [join(avd, 'config.ini'), join(home, 'avd/phone-1-android-15.ini'), join(home, '.emulator_console_auth_token')]
+  for (const file of files) symlinkSync(join(other, 'settings'), file)
+  await programs.start('phone-1', 0, 'android-15')
+  for (const file of files) expect(lstatSync(file).isFile()).toBe(true)
+  isAsItWas()
+  programs.stop('phone-1')
+  rmSync(avd, { recursive: true })
+  symlinkSync(join(other, 'phone-1-android-15.avd'), avd)
+  await expect(programs.start('phone-1', 0, 'android-15')).rejects.toThrow()
+  isAsItWas()
+  // Emptied, it is a new one again
+  programs.forget('phone-1', 'android-15')
+  expect(existsSync(avd)).toBe(false)
+  rmSync(join(home, 'avd'), { recursive: true })
+  symlinkSync(other, join(home, 'avd'))
+  expect(() => programs.forget('phone-1', 'android-15')).toThrow()
+  isAsItWas()
+})
+
 test('one that ends by itself says so with its last words; without a phone the sandbox goes, and comes again', async () => {
   made({ emulator: 'echo "FATAL | no room"; exit 1' })
   await programs.start('phone-1', 0, 'android-15')
@@ -81,7 +112,7 @@ test('one that ends by itself says so with its last words; without a phone the s
   await programs.start('phone-1', 0, 'android-15')
   await until(() => ended.length === 2)
   expect(asked).toHaveLength(2)
-  expect(programs.open(5037)).rejects.toThrow('The phone went away.')
+  await expect(programs.open(5037)).rejects.toThrow('The phone went away.')
 })
 
 test('without virtualisation it is told to calculate the processor', async () => {
@@ -93,13 +124,21 @@ test('without virtualisation it is told to calculate the processor', async () =>
   expect(calls().find(one => one.startsWith('emulator'))).toContain('-accel off')
 })
 
-test('the emulator calls itself without the sandbox\'s proxy, by every name that it uses', async () => {
-  made({ emulator: `echo "near $no_proxy $NO_PROXY" >> $HERE/calls; ${STAYS}` })
-  await programs.start('phone-1', 0, 'android-15')
-  await until(() => calls().some(one => one.startsWith('near')))
-  const [, ...near] = calls().find(one => one.startsWith('near'))!.split(' ')
-  expect(near).toHaveLength(2)
-  for (const names of near) expect(names.split(',')).toEqual(expect.arrayContaining(['localhost', '127.0.0.1', '::1', '::']))
+test('the emulator hears nothing of the sandbox\'s proxy: it would take it for the phone\'s own way to the workspace', async () => {
+  const names = ['http_proxy', 'HTTP_PROXY', 'https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY']
+  const before = names.map(name => process.env[name])
+  for (const name of names) process.env[name] = 'http://127.0.0.1:3128'
+  try {
+    made({ emulator: `echo "knows $(env | grep -icE '^(https?|all)_proxy=')" >> $HERE/calls; ${STAYS}`, bridge: `echo "bridge $(env | grep -icE '^(https?|all)_proxy=')" >> $HERE/calls; ${STAYS}` })
+    await programs.start('phone-1', 0, 'android-15')
+    await until(() => calls().filter(one => /^(knows|bridge)/.test(one)).length === 2)
+    expect(calls().filter(one => /^(knows|bridge)/.test(one)).sort()).toEqual(['bridge 6', 'knows 0'])
+  } finally {
+    for (const [i, name] of names.entries()) {
+      if (before[i] === undefined) delete process.env[name]
+      else process.env[name] = before[i]
+    }
+  }
 })
 
 test('a bridge that does not stay up ends the phone with its words', async () => {

@@ -266,7 +266,7 @@ function serialize(node: SvgNode, inStyle = false): string {
 
 const number = (value: string | undefined): number | undefined => {
   if (!value) return undefined
-  const match = /^\s*([0-9]*\.?[0-9]+)\s*(px)?\s*$/i.exec(value)
+  const match = /^\s*([0-9]*\.[0-9]+|[0-9]+)\s*(?:(px)\s*)?$/i.exec(value)
   return match ? Number(match[1]) : undefined
 }
 

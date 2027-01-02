@@ -92,7 +92,7 @@ function usedIn(lines: readonly Line[], sql: boolean): { used: Used[]; queries: 
   return { used: out, queries }
 }
 
-const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/
+const HEADING_RE = /^\s{0,3}(#{1,6})\s+(?!\s)(.+?)(?<!\s)\s*(?:(?<!#)#+\s*)?$/
 /** Emphasis and code marks; the underscores inside a name (`customer_orders`) are part of it. */
 const MARKS_RE = /[*`]|(?<![\p{L}\p{N}_])_+|_+(?![\p{L}\p{N}_])/gu
 

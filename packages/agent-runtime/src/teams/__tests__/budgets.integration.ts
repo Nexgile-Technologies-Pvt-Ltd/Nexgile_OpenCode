@@ -78,5 +78,5 @@ test('another area does not see it', async () => {
   if (answer.kind !== 'taken') throw new Error('Not taken')
   await budgets.settle('sales', answer.id, { cost: 0, tokens: 0 })
   expect((await budgets.take({ areaId: 'finance', budgets: [budget], most: { cost: 1, tokens: 0 }, lastsMs: 1000 })).kind).toBe('wait')
-  expect(budgets.take({ areaId: 'sales', budgets: [budget], most: { cost: 1, tokens: 0 }, lastsMs: 1000 })).rejects.toThrow()
+  await expect(budgets.take({ areaId: 'sales', budgets: [budget], most: { cost: 1, tokens: 0 }, lastsMs: 1000 })).rejects.toThrow()
 })

@@ -5,7 +5,8 @@
  */
 
 import { join } from 'path'
-import { readFile, writeFile, mkdir } from 'fs/promises'
+import { readFile } from 'fs/promises'
+import { makeProjectFolder, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 // validateSpawnAttachmentPath removed — use shared validateFilePath from @nexgile/server-core/handlers
 
@@ -61,8 +62,8 @@ export async function savePiTurnAnchor(sessionPath: string, messageId: string, a
   index.anchors[messageId] = anchorId
 
   const filePath = getPiTurnAnchorsPath(sessionPath)
-  await mkdir(join(sessionPath, 'meta'), { recursive: true })
-  await writeFile(filePath, JSON.stringify(index), 'utf-8')
+  makeProjectFolder(join(sessionPath, 'meta'))
+  writeProjectFile(filePath, JSON.stringify(index))
 }
 
 /**
@@ -90,12 +91,8 @@ export async function copyPiTurnAnchorsForBranch(
     }
   }
   if (Object.keys(filtered).length === 0) return
-  await mkdir(join(branchSessionPath, 'meta'), { recursive: true })
-  await writeFile(
-    getPiTurnAnchorsPath(branchSessionPath),
-    JSON.stringify({ version: PI_TURN_ANCHORS_VERSION, anchors: filtered }),
-    'utf-8',
-  )
+  makeProjectFolder(join(branchSessionPath, 'meta'))
+  writeProjectFile(getPiTurnAnchorsPath(branchSessionPath), JSON.stringify({ version: PI_TURN_ANCHORS_VERSION, anchors: filtered }))
 }
 
 export const CLAUDE_TURN_ANCHORS_VERSION = 1
@@ -174,6 +171,6 @@ export async function saveClaudeTurnAnchor(
   }
 
   const filePath = getClaudeTurnAnchorsPath(sessionPath)
-  await mkdir(join(sessionPath, 'meta'), { recursive: true })
-  await writeFile(filePath, JSON.stringify(index), 'utf-8')
+  makeProjectFolder(join(sessionPath, 'meta'))
+  writeProjectFile(filePath, JSON.stringify(index))
 }

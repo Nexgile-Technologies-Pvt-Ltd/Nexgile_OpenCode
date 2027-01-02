@@ -8,6 +8,7 @@ import { createHash, createPrivateKey, createPublicKey, createSign, randomUUID }
 import { changingInSnowflake, snowflakeVersion, type SnowflakeGrant } from '@nexgile/agent-ontology/from-sql'
 import { digestOf, Kept } from '../../http/tokens.ts'
 import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
+import { saidNumberThere } from '../../../http/number-there.ts'
 import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooSlow } from '../guard.ts'
@@ -17,6 +18,7 @@ import { MOST_MEGABYTES, MOST_SECONDS, type SettingsOf } from '../settings.ts'
 import type { SimpleKind } from '../values.ts'
 import type { Words } from '../words.ts'
 import { afterSending, beforeAsking, bytesOf, endLater, keptFor, labelText, looked, tooManyBytes, wokenUp } from './asked.ts'
+import { shapeOf, strangeAnswer, tooManyRows } from './shape.ts'
 import { Caller, LostAnswer, type Said } from './caller.ts'
 import { baseOf, byOAuth, trusting } from './service.ts'
 import { SaidNo, type Answer, type Sending, type TableAt, type Warehouse, WarehouseSession } from './session.ts'
@@ -279,14 +281,15 @@ export class Snowflake implements Warehouse {
     }
   }
 
-  private async explained(made: Made, sending: Sending, signal: AbortSignal): Promise<number | null> {
+  /** Whoever takes the rows of a question takes none of a statement beside it. */
+  private async explained(made: Made, { into: _, ...sending }: Sending, signal: AbortSignal): Promise<number | null> {
     const { rows } = await this.run({ ...made, text: `explain using json ${made.text}` }, { ...sending, rows: 10, timeoutMs: OWN_MS }, signal)
     const plan = JSON.parse(rows[0]?.[0] ?? '{}') as { GlobalStats?: { bytesAssigned?: number } }
     return plan.GlobalStats?.bytesAssigned ?? null
   }
 
-  /** What it has read, for the record. The answer does not wait long for it. */
-  private async readBytes(handle: string, sending: Sending, signal: AbortSignal): Promise<number | null> {
+  /** What it has read, for the record. The answer does not wait long for it, and whoever takes the rows of the question does not take this one. */
+  private async readBytes(handle: string, { into: _, ...sending }: Sending, signal: AbortSignal): Promise<number | null> {
     try {
       const text = `select query_id, bytes_scanned from table(information_schema.query_history_by_user(result_limit => 1000)) where query_id = '${handle.replace(/[^\w-]/g, '')}'`
       const { rows } = await this.run({ text, values: [] }, { ...sending, rows: 1, timeoutMs: USE_WITHIN_MS }, AbortSignal.any([signal, AbortSignal.timeout(USE_WITHIN_MS)]))
@@ -304,7 +307,7 @@ export class Snowflake implements Warehouse {
   }
 
   /** Sends one statement and takes its answer. `isLong`: its number comes at once, and then somebody looks again and again, so that it can be ended soon. */
-  private async run({ text, values }: Made, { rows: limit, timeoutMs, label }: Sending, signal: AbortSignal, isLong = false): Promise<Omit<Answer, 'used'> & { handle: string }> {
+  private async run({ text, values }: Made, { rows: limit, timeoutMs, label, into }: Sending, signal: AbortSignal, isLong = false): Promise<Omit<Answer, 'used'> & { handle: string }> {
     const { database, schema, warehouse, role } = this.settings
     const requestId = randomUUID()
     const body = {
@@ -329,17 +332,24 @@ export class Snowflake implements Warehouse {
         }, signal)
       }
       if (said.status !== 200) throw failureOf(said, this.settings)
-      const answer = said.body as Body
-      const { rowType, partitionInfo, numRows } = answer.resultSetMetaData!
-      const cells = rowType.map(({ type }) => snowflakeCell(type.toLowerCase()))
-      const rows = new Rows(limit)
+      const answer = (said.body ?? {}) as Body
+      const { rowType, partitionInfo, numRows } = answer.resultSetMetaData ?? {}
+      if (!Array.isArray(rowType) || !Array.isArray(partitionInfo) || !Number.isSafeInteger(numRows)) throw strangeAnswer(TITLE)
+      const columns = rowType.map(columnOf)
+      const shaped = shapeOf(TITLE, columns, rowType.map(({ type }) => {
+        const made = snowflakeCell(type.toLowerCase())
+        return (cell: string | null) => (cell === null ? null : made(cell))
+      }))
+      const rows = new Rows(limit, into)
       take: for (const [part, { rowCount }] of partitionInfo.entries()) {
         const { data } = part === 0 ? answer : await this.part(handle!, part, rowCount, signal)
         if (data?.length !== rowCount) throw lostPart()
-        for (const row of data) if (!rows.add(row.map((cell, at) => (cell === null ? null : cells[at]!(cell))))) break take
+        for (const row of data) if (!rows.add(shaped(row))) break take
+        await rows.room
       }
-      if (rows.all.length < Math.min(numRows, limit + 1)) throw lostPart()
-      return { columns: rowType.map(columnOf), ...rows.answer, handle: handle! }
+      if (rows.count > numRows!) throw tooManyRows(TITLE, numRows!)
+      if (rows.count < Math.min(numRows!, limit + 1)) throw lostPart()
+      return { columns, ...rows.answer, handle: handle! }
     } catch (error) {
       // one that has ended takes this without a word
       if (!(error instanceof SaidNo)) endLater(async (late) => {
@@ -414,7 +424,7 @@ const ABOUT_THE_TEXT = new Set(['001003', '001044', '001104', '002040', '002049'
 const BAD_VALUE = new Set(['100035', '100037', '100038', '100039', '100040', '100046', '100048', '100058', '100071', '100078', '100096', '100097', '100108'])
 
 function failureOf({ status, body }: Said, { warehouse }: Settings): SqlFailure {
-  const { code = `HTTP ${status}`, message = '' } = (typeof body === 'object' && body !== null ? body : {}) as Body
+  const { code = `HTTP ${status}`, message = '', statementHandle = '' } = (typeof body === 'object' && body !== null ? body : {}) as Body
   const line = message.replace(/\s+/g, ' ').trim()
   const no = (own: string, words: string, kind: SqlFailure['kind'] = 'refused') => new SaidNo(kind, own, words, code)
   if (status === 401 || code.startsWith('3901') || code.startsWith('3903')) return no('no_login', `${TITLE} did not accept the account of the connection (${code}). Look at the account, the user, the role and the key.`)
@@ -428,6 +438,6 @@ function failureOf({ status, body }: Said, { warehouse }: Settings): SqlFailure 
   if (BAD_VALUE.has(code)) return no('bad_input', 'A value does not fit the column that it is compared with.')
   if (code === '391908') return no('too_large', 'The answer is larger than Snowflake gives in this way. Read fewer rows or fewer columns.')
   if (ABOUT_THE_TEXT.has(code) || /^SQL compilation error/i.test(line)) return no('bad_query', `The database cannot run this read: ${line}`)
-  // other errors can hold values in their words
-  return no('failed', `The database could not finish this read (error ${code}).`)
+  // other errors can hold values in their words. It stands under this number in "Query History", and Snowflake asks for it
+  return no('failed', `The database could not finish this read (error ${code}).${/^[\da-f-]{30,40}$/i.test(statementHandle) ? saidNumberThere(statementHandle, '') : ''}`)
 }

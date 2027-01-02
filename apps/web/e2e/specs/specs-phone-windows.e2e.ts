@@ -5,12 +5,13 @@
  * - It opens every menu of the header and of the pages, each line of a menu that opens a window (its words end with "…"), and the windows
  *   behind the buttons of `BUTTONS`. A new menu, or a new line in one, is so looked at without a line here.
  * - In each of them everything that can be pressed answers on 44 by 44 pixels, nothing stands beside the window, axe finds nothing serious in
- *   light and dark, and Escape closes it.
+ *   light and dark, and Escape closes it. With the keyboard of an iPhone over the lower half, each of its fields and its last button are in sight.
  * - The menu of the project closes by its X, and the agent makes way for the page that comes next.
  *
  * The pages themselves are looked at in `specs-every-page.e2e.ts`.
  */
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
+import { behindKeyboard, withKeyboardOver } from '@nexgile/ui/phone-keyboard'
 import { failingViolations, scanAccessibility } from '../support/axe.ts'
 import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
@@ -74,6 +75,7 @@ class Windows {
     await over.evaluate((one) => one.setAttribute('data-e2e-over', ''))
     for (const one of await missedByThumb(page, '[data-e2e-over]')) problems.push(`${what}: too small for a thumb: ${one}`)
     for (const one of await sideways(page)) problems.push(`${what}: wider than the window: ${one}`)
+    for (const one of await behindKeyboard(page)) problems.push(`${what}: with the keyboard open: ${one}`)
     for (const colorScheme of ['dark', 'light'] as const) {
       await page.emulateMedia({ colorScheme })
       await page.waitForFunction((isDark) => document.documentElement.classList.contains('dark') === isDark, colorScheme === 'dark')
@@ -108,7 +110,9 @@ class Windows {
 }
 
 async function onPhone(browser: Browser, shop: BigProject): Promise<BrowserContext> {
-  return browser.newContext({ storageState: await shop.team.owner.page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const context = await browser.newContext({ storageState: await shop.team.owner.page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  await withKeyboardOver(context)
+  return context
 }
 
 test('on a phone every menu and window is made for a thumb, stays in the window, is sound for axe and closes with Escape', async ({ browser, specsTeam }) => {

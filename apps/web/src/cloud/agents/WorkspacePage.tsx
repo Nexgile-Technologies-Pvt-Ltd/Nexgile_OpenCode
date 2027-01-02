@@ -68,7 +68,10 @@ import { hostOwnUse } from '../../budgets/OwnUse'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
 import { hostAllWork } from '../all-work/waiting'
+import { CoworkTours } from '../tours'
+import { hostOverviews } from './cowork-places'
 import { hostTalk, useMayTalk } from '../../talk/host'
+import { hostCompanyMap } from '../data/host-company-map'
 import { hostDatabases } from '../data/host-databases'
 import { hostComputers } from '../computers/host-computers'
 import { hostChatShares } from '../shared/host-chat-shares'
@@ -85,6 +88,7 @@ import { agentsGonePath, agentsPath, mayInWorkspace, workspacePath } from './age
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
 import { DiskFullNotice } from './DiskFullNotice'
+import { MachineEndsNotice } from './MachineEndsNotice'
 import { NewerEnvironmentNotice } from './WorkspaceEnvironment'
 import { TimeZoneNotice } from './TimeZoneNotice'
 import { mayKeepTimeZone } from './timezone-notice'
@@ -419,6 +423,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // WIS-4: the databases that its chats ask
   const mayAsk = memberAllows(org, 'data.ask')
   const databases = useMemo(() => hostDatabases({ client: platform, orgId: org.orgId, slug: org.slug, workspaceId, mayAsk }), [org.orgId, org.slug, workspaceId, mayAsk])
+  // USE-2: what a chat asked the company map on a computer, before it came here
+  const companyMap = useMemo(() => hostCompanyMap({ orgId: org.orgId, slug: org.slug, userId: memberId }), [memberId, org.orgId, org.slug])
   // SHW-4: one of its chats for people who have no place in it. In a personal space there is nobody to share with
   const mayShare = !org.personal && mayInWorkspace(knownWorkspace, 'cowork.threads.start')
   const chatShares = useMemo(() => hostChatShares({ client: platform, orgId: org.orgId, orgSlug: org.slug, orgName: org.name, workspaceId, mayShare }), [mayShare, org.orgId, org.name, org.slug, workspaceId])
@@ -426,6 +432,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const rules = useMemo(() => hostRules({ orgId: org.orgId, orgName: org.name, workspaceId }), [org.orgId, org.name, workspaceId])
   // CLI-8: the list of all chats and threads
   const allWork = useMemo(() => hostAllWork(org.orgId, org.slug), [org.orgId, org.slug])
+  // LST-6: the pages that go over all workspaces
+  const overviews = useMemo(() => hostOverviews(org), [org])
   // EVR-4: a talk about one of its chats
   const mayTalk = useMayTalk()
   const talk = useMemo(() => hostTalk(org.slug, workspaceId, mayTalk), [org.slug, workspaceId, mayTalk])
@@ -559,9 +567,11 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         computerEditor={creation ? undefined : computerEditor.host}
         sourceSignIns={sourceSignIns}
         databases={databases}
+        companyMap={companyMap}
         chatShares={chatShares}
         rules={rules}
         allWork={allWork}
+        overviews={overviews}
         talk={talk}
         ownComputers={ownComputers}
       />
@@ -570,6 +580,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
       <div className="relative flex h-full w-full flex-col">
         {access === 'viewer' && <ViewOnlyBanner />}
         <DiskFullNotice runner={startupRunner} />
+        {knownWorkspace && !creation && <MachineEndsNotice key={`ends-${knownWorkspace.id}`} workspace={knownWorkspace} orgId={org.orgId} />}
         {mayKeepTimeZone(access) && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
         {workspace && !creation && workspace.repositories.length > 0 && <NewerEnvironmentNotice key={workspace.id} workspace={workspace} orgId={org.orgId} orgSlug={org.slug} />}
         <div className="relative flex min-h-0 flex-1 flex-col" data-cowork-host="">
@@ -580,6 +591,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         </div>
         {knownWorkspace && !creation && <OnYourComputerQuestion editor={computerEditor} workspace={knownWorkspace} />}
         {overlay}
+        {memberId && !creation && !overlay && !pending && <CoworkTours orgId={org.orgId} userId={memberId} />}
       </div>
     )
   }

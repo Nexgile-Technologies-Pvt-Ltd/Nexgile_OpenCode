@@ -1,5 +1,5 @@
 /** The pages of the review of the map (ONT-6) without a browser: what each state of an entry shows, and to whom. In the browser: apps/web/e2e/studio/map.e2e.ts. */
-import { describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import type { ComponentProps, ReactNode } from 'react'
@@ -12,6 +12,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { IDS } from '../../../shell/__tests__/fake-fetch'
 import { platform } from '../../../shell/platform'
 import { ChangeForm } from '../ChangeForm'
+import { changeWords } from '../change-words'
 import { Decisions } from '../Decisions'
 import { daysProblem, missingIn } from '../DraftsStanding'
 import { CHECK_WORDS } from '../entry-words'
@@ -26,6 +27,8 @@ import { keyText, NO_FILTERS } from '../place'
 import { AT, DIGEST, entry, EXAMPLES, item, list } from './made-up'
 
 setupI18n()
+// the page shows an entry that differs from what counts when these are there (change-words.ts)
+beforeAll(() => changeWords.ask())
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
 const textOf = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
 const RAW = /studio\.(changes|words|map)|\{\{|\}\}|undefined|\[object|NaN/
@@ -41,7 +44,7 @@ const REFUND = (() => {
 
 const NO_CALLS = projectMap({ call: () => new Promise<never>(() => {}) }, { orgId: 'o', projectId: 'p' })
 const view = (one: StudioMapEntry, over: Partial<EntryViewProps> = {}) => html(<EntryView calls={NO_CALLS} entry={one} was={null} refused={null} busy={false} mayDecide uses={<Uses model={REFUND} entry={one} />} keptIn={<InFile entry={one} />} hrefOf={(key) => `/map/${keyText(key)}`} onDecide={() => {}} onSeen={() => {}} {...over} />)
-const decisions = (one: StudioMapEntry) => html(<Decisions entry={one} sending={null} calls={projectMap(platform, { orgId: IDS.acme, projectId: IDS.created })} client={platform} orgId={IDS.acme} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />)
+const decisions = (one: StudioMapEntry) => html(<Decisions formOf={null} entry={one} sending={null} calls={projectMap(platform, { orgId: IDS.acme, projectId: IDS.created })} client={platform} orgId={IDS.acme} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />)
 const buttonsOf = (markup: string) => [...markup.matchAll(/data-(?:decide|open)="([^"]+)"|data-(later)=""/g)].map(([, name, late]) => name ?? late)
 
 describe('what was decided about an entry', () => {
@@ -61,8 +64,8 @@ describe('an entry', () => {
     for (const { from, kind, content } of EXAMPLES) {
       const markup = view(entry({ kind, id: String(content.id), title: String(content.title), content }))
       expect(textOf(markup), from).not.toMatch(RAW)
-      // a variant says all of its table in one field, "own" (variants.test.tsx)
-      for (const field of kind === 'variant' ? ['values', 'own', 'owner'] : Object.keys(content)) if (field !== 'id' && field !== 'title') expect(markup, `${from} ${field}`).toContain(`data-entry-field="${field}"`)
+      // a variant says all of its table in one field, "own" (variants.test.tsx); that it is a copy of the company map has a part of its own (`company-map/FromMap.tsx`)
+      for (const field of kind === 'variant' ? ['values', 'own', 'owner'] : Object.keys(content)) if (!['id', 'title', 'company_map'].includes(field)) expect(markup, `${from} ${field}`).toContain(`data-entry-field="${field}"`)
     }
     const action = EXAMPLES.find(({ from }) => from === 'refund/book-refund.yaml')!
     const markup = view(entry({ kind: 'action', content: action.content }))
@@ -111,7 +114,7 @@ describe('an entry', () => {
     expect(names.length).toBeGreaterThan(14)
     // one check can have a row for each thing that it asks
     // and those of the company map (apps/platform-api/src/company-map/checks.ts)
-    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source', 'complete', 'names', 'tables', 'days'].toSorted())
+    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source', 'complete', 'names', 'tables', 'days', 'one name', 'joins', 'leads'].toSorted())
   })
 
   test('a rule with a table leads to its table, and nothing else does', () => {
@@ -197,6 +200,16 @@ describe('an entry', () => {
     expect(reader).not.toContain('data-entry-blocks')
     expect(textOf(reader)).toContain('Only owners, admins and Studio approvers can approve entries.')
     expect(reader).not.toMatch(/data-(decide|open)=/)
+  })
+
+  test('a person who is responsible has their name in what an entry says, and nobody reads an id', () => {
+    const owner = `person:${IDS.user}`
+    const base = entry()
+    const said = textOf(view(entry({ owner, ownerPerson: { id: IDS.user, name: 'Mia' }, content: { ...base.content, owner } })))
+    expect(said).toContain('Who is responsible Mia')
+    expect(said).not.toContain(IDS.user)
+    // somebody whose name this page does not know
+    expect(textOf(view(entry({ owner, ownerPerson: null, content: { ...base.content, owner } })))).toContain('Who is responsible a person who works here')
   })
 
   test('the approved version and what is different since, and what a program found, with what to do about it', () => {

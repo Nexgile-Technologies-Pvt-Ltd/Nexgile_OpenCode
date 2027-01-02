@@ -289,8 +289,8 @@ function whyNot(maker: MakerId, model: MadeUpModel, name: string, body: Loose): 
   const allowed = shape === 'vertex' ? GEMINI_FIELDS : shape === 'responses' ? RESPONSES_FIELDS : FIELDS[maker as keyof typeof FIELDS]
   const strange = Object.keys(body).find((field) => !allowed.includes(field))
   if (strange !== undefined) return shape === 'vertex' ? inGoogleForm(400, `Invalid JSON payload received. Unknown name "${strange}": Cannot find field.`, 'INVALID_ARGUMENT') : refusal(maker, maker === 'mistral' ? 422 : 400, `${strange}: Extra inputs are not permitted`)
-  // the rules that every vendor of this form has. It knows the models of OpenAI by their names, and these are others
-  const [fault] = vendorRefuses(shape, body, { model: 'made-up' })
+  // the rules that every vendor of this form has. It knows the models of OpenAI by their names, and these are others. Only OpenAI itself takes its mark for what it keeps
+  const [fault] = vendorRefuses(shape, body, { model: 'made-up', ...(maker === 'openai' && { marksOf: String(body.model) }) })
   if (fault !== undefined) return refusal(maker, 400, fault)
   const messages = listOf(body.messages)
   if (!model.sees && /"image_url"|"input_image"|"inlineData"/.test(JSON.stringify(body.messages ?? body.input ?? body.contents))) return refusal(maker, 400, 'unknown variant `image_url`, expected `text`: this model takes no images')

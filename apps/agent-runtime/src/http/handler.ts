@@ -2,7 +2,7 @@
 import { withTextsOf } from '@nexgile/agent-runtime/classes'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
-import { asViewer, getArea, noteRefusedRequest, unsaveableIn, type Viewer } from '@nexgile/agent-runtime/store'
+import { asViewer, getArea, hasLeft, noteRefusedRequest, unsaveableIn, type Viewer } from '@nexgile/agent-runtime/store'
 import type { z } from 'zod'
 import type { ConsoleFiles } from '../console.ts'
 import { hasFeature } from '../features.ts'
@@ -13,7 +13,10 @@ import { authorize, type Caller, hiddenFrom, noSuchArea, notedCaller, onCaller }
 import { hearsBreaks } from './downloads.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
+import { inForm } from './newer-words.ts'
+import { isDescribed, isDescribedType } from './openapi.ts'
 import { featuresOf, type Route, type RouteTable } from './routes.ts'
+import { theirNumbers } from './their-number.ts'
 
 /** Says who calls. Throws `not_signed_in` for an access key that does not hold; a session that is over is `nobody`. */
 export type Identify = (request: Request) => Promise<Caller>
@@ -23,6 +26,8 @@ const SAFE_HEADERS: Record<string, string> = {
   'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
+  // A Runtime that can be reached from outside is no page for a search engine: neither its sign-in, which names the company, nor an address that somebody has posted
+  'x-robots-tag': 'noindex',
 }
 
 /** The headers that every answer has, unless the route has set its own. `build`: only for a caller whom the Runtime knows. */
@@ -131,7 +136,10 @@ async function admitted(route: Route, runtime: Runtime, caller: Caller, area: st
   if (!isOn() && runtime.settings.areas.some(({ id }) => id === area)) await runtime.areaSettings.look().catch(() => {})
   if (isOn()) {
     authorize(route, caller, area)
-    if (route.who.kind === 'own' && !runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
+    if (route.who.kind !== 'own') return
+    if (!runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
+    // somebody whose role has ended still reads what is theirs. Somebody of whom an administrator has said that they have left does not
+    if (caller.kind === 'person' && !caller.areas.has(area) && (await runtime.store.asAdministrator((tx) => hasLeft(tx, area, caller.id), 'request.has_left'))) throw noSuchArea()
     return
   }
   authorize(route.who.kind === 'memory' && caller.kind === 'access_key' ? route : { ...route, who: { kind: 'any_role', ...('costsKey' in route.who && { costsKey: route.who.costsKey }), ...('guardKey' in route.who && { guardKey: route.who.guardKey }), ...('programKey' in route.who && { programKey: route.who.programKey }) } }, caller, area)
@@ -153,15 +161,23 @@ async function countRefusal({ store, clock, settings, log }: Runtime, caller: Ca
 }
 /** The page looks at the last quarter, beside the four weeks before it. */
 const KEPT_REFUSALS_DAYS = 400
+/** What the log says of an answer that the description of the API does not have. */
+export const NOT_DESCRIBED = 'answer_not_described'
 const NO_PIECES: AsyncIterable<Uint8Array> = { [Symbol.asyncIterator]: async function* () {} }
 
-async function answerRoute(route: Route, request: Request, runtime: Runtime, requestId: string, caller: Caller, rawParams: Record<string, string>, url: URL): Promise<Response> {
-  let decoded: Record<string, string>
+/** Null: a percent sign with no sign behind it. */
+function decodedOf(raw: Record<string, string>): Record<string, string> | null {
   try {
-    decoded = Object.fromEntries(Object.entries(rawParams).map(([name, value]) => [name, decodeURIComponent(value)]))
+    return Object.fromEntries(Object.entries(raw).map(([name, value]) => [name, decodeURIComponent(value)]))
   } catch {
-    throw new HttpError('bad_request', 'The path of the request is not valid.')
+    return null
   }
+}
+
+async function answerRoute(route: Route, request: Request, runtime: Runtime, requestId: string, caller: Caller, rawParams: Record<string, string>, url: URL): Promise<Response> {
+  const decoded = decodedOf(rawParams)
+  // a route without a schema for them hands them on as they came, and no database takes every sign
+  if (!decoded || (!route.params && unsaveableIn(decoded))) throw new HttpError('bad_request', 'The path of the request is not valid.')
   const area = decoded.area ?? ''
   await admit(route, runtime, caller, area)
   if (caller.kind === 'person' && route.method !== 'GET') assertOwnPage(request, runtime)
@@ -188,7 +204,7 @@ async function answerRoute(route: Route, request: Request, runtime: Runtime, req
     if (route.answer === null) return new Response(null, { status: 204 })
     if ('own' in route.answer) return result as Response
     // through the schema: a field that it does not name does not leave
-    return Response.json(route.answer.parse(result), { status: route.status ?? 200 })
+    return Response.json(await inForm(route.answer, result, runtime, { route: route.id, request: requestId }), { status: route.status ?? 200 })
   } finally {
     for (const end of places) end()
   }
@@ -199,6 +215,8 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
   return async (request) => {
     const began = performance.now()
     const requestId = Bun.randomUUIDv7()
+    /** What each line of the log about this request begins with. */
+    const numbers = { request: requestId, ...theirNumbers(request.headers) }
     let routeId = 'none'
     let caller: Caller = { kind: 'nobody' }
     // what the database shows to whoever asks. An answer in JSON is complete when it goes out; what still works then works for the Runtime
@@ -213,7 +231,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       wanted = `${path}${url.search}`
       const method = request.method === 'HEAD' ? 'GET' : request.method
       const found = table.find(method, path)
-      const page = found === null && method === 'GET' ? (consoleFiles?.answer(request, path) ?? null) : null
+      const page = found === null && method === 'GET' ? (consoleFiles?.answer(request, path) ?? (await consoleFiles?.answerOfOther(request, path)) ?? null) : null
       if (page) return finish(page, runtime, requestId, null)
       if (!found) throw nothingHere()
       if ('allow' in found) throw new HttpError('method_not_allowed', `This address takes ${found.allow.join(', ')}.`, { headers: { allow: found.allow.join(', ') } })
@@ -225,19 +243,25 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       onCaller(request, (who) => void (viewer.hidden = hiddenFrom(runtime, who)))
       assertSamePerson(request, route, caller)
       // whoever leaves in the middle breaks it off too, and nobody has to hear of that
-      const told = (err: unknown): void => void (request.signal.aborted || runtime.log.error('answer_broke_off', { request: requestId, route: route.id, ...errorWords(err) }))
+      const told = (err: unknown): void => void (request.signal.aborted || runtime.log.error('answer_broke_off', { ...numbers, route: route.id, ...errorWords(err) }))
       response = await hearsBreaks(told, () => asViewer(viewer, () => answerRoute(route, request, runtime, requestId, caller, params, url)))
       if (route.answer === null || !('own' in route.answer)) viewer.isOver = true
     } catch (err) {
-      const error = httpError(err)
-      if (error.code === 'internal' || error.code === 'unavailable' || error.more.reason === 'key_lost') runtime.log.error('request_failed', { request: requestId, route: routeId, ...errorWords(err) })
+      // a closed tab, a lost network: what was under way for this request was ended. Nothing of ours has failed, and nobody reads the answer
+      const hasLeft = request.signal.aborted && (err === request.signal.reason || (err instanceof Error && err.name === 'AbortError'))
+      const error = hasLeft ? new HttpError('bad_request', 'The connection was closed before the request was complete.') : httpError(err)
+      if (hasLeft) runtime.log.info('caller_gone', { ...numbers, route: routeId })
+      if (error.code === 'internal' || error.code === 'unavailable' || error.more.reason === 'key_lost') runtime.log.error('request_failed', { ...numbers, route: routeId, ...errorWords(err) })
       if (asked?.errorsAs === 'json-rpc') response = rpcErrorResponse(error, requestId)
       else response = isOpenedByPerson(request) ? errorPage(error, { request, requestId, base, wanted }) : errorResponse(error, requestId)
     }
+    // a defect of ours: the route lacks an error in `errors`. In the tests it is a mistake
+    if (asked !== null && !isDescribed(asked, response.status)) runtime.log.warn(NOT_DESCRIBED, { request: requestId, route: routeId, status: response.status })
+    else if (asked !== null && !isDescribedType(asked, response.status, response.headers.get('content-type'))) runtime.log.warn(NOT_DESCRIBED, { request: requestId, route: routeId, status: response.status, type: response.headers.get('content-type') })
     // a health check comes every few seconds, and says itself when it is bad
     if (!routeId.startsWith('health.')) {
       const who = notedCaller(request) ?? caller
-      runtime.log.info('request', { request: requestId, route: routeId, method: request.method, ...(over && { over }), status: response.status, ms: Math.round(performance.now() - began), caller: who.kind, ...(who.kind === 'nobody' ? {} : { callerId: who.id }) })
+      runtime.log.info('request', { ...numbers, route: routeId, method: request.method, ...(over && { over }), status: response.status, ms: Math.round(performance.now() - began), caller: who.kind, ...(who.kind === 'nobody' ? {} : { callerId: who.id }) })
     }
     return finish(response, runtime, requestId, caller.kind === 'nobody' ? null : build)
   }

@@ -5,6 +5,7 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 import { keepOnLocked } from '@nexgile/ui/focus-soon'
+import { LookFor } from '@nexgile/ui/look-for'
 import { LegalLinks } from '../legal/LegalLinks'
 
 const BUTTON = 'inline-flex items-center justify-center rounded-md px-4 py-1.5 text-label font-medium disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background'
@@ -77,23 +78,24 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   inputPrefix?: ReactNode
   hint?: string
   error?: string | null
+  /** In place of `onChange`, for a field that finds something in a long list on the page: its letters are there at once (`LookFor`). */
+  onLook?(words: string): void
 }
 
 /** A labelled input; its hint and error are linked by `aria-describedby`, the error marks it invalid. */
-export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField({ id, label, inputPrefix, hint, error, className = '', ...props }, ref) {
+export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField({ id, label, inputPrefix, hint, error, className = '', onLook, ...props }, ref) {
   const described = [inputPrefix ? `${id}-prefix` : null, hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined
-  const input = (
-    <input
-      ref={ref}
-      id={id}
-      // a name in Arabic is written from right to left; an address, a number and a date are not text
-      dir={props.type === undefined || props.type === 'text' ? 'auto' : undefined}
-      aria-invalid={error ? true : undefined}
-      aria-describedby={described}
-      className={`h-9 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'} ${inputPrefix ? 'prefixed-field min-w-0 flex-1 rounded-l-none' : ''} ${className}`}
-      {...props}
-    />
-  )
+  const given = {
+    ref,
+    id,
+    // a name in Arabic is written from right to left; an address, a number and a date are not text
+    dir: props.type === undefined || props.type === 'text' ? 'auto' : undefined,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': described,
+    className: `h-9 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-[color:var(--border-control)]'} ${inputPrefix ? 'prefixed-field min-w-0 flex-1 rounded-l-none' : ''} ${className}`,
+    ...props,
+  }
+  const input = onLook ? <LookFor {...given} value={String(props.value ?? '')} onLook={onLook} /> : <input {...given} />
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={id} className="text-label-sm font-medium text-foreground">{label}</label>
@@ -128,7 +130,9 @@ export function Notice({ tone = 'error', children, id }: { tone?: 'error' | 'inf
     <div
       id={id}
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`rounded-md border px-3 py-2 text-label-sm ${tone === 'error' ? 'border-destructive/40 bg-destructive/5 text-destructive' : 'border-border bg-foreground/[0.03] text-foreground'}`}
+      // what came of a press is brought into the window like why it was not done (`@nexgile/ui/answer-in-sight`)
+      data-press-result={tone === 'info' ? '' : undefined}
+      className={`wrap-anywhere rounded-md border px-3 py-2 text-label-sm ${tone === 'error' ? 'border-destructive/40 bg-destructive/5 text-destructive' : 'border-border bg-foreground/[0.03] text-foreground'}`}
     >
       {children}
     </div>

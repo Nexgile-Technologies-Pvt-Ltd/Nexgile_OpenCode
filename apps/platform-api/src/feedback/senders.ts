@@ -45,6 +45,8 @@ import { readOnlyRow } from '../specs/authz.ts'
 import { traceProject } from '../specs/http.ts'
 import { textArray } from '../specs/requirement-sources.ts'
 import { OPEN_STATUSES } from '../specs/work-items/rules.ts'
+import { withBoth } from '../specs/with-both.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import { feedbackActionsOn, feedbackProjectResource, feedbackSenderResource } from './authz.ts'
 import { FEEDBACK_READS, TRIAGE_WRITES } from './limits.ts'
 import { FEEDBACK_OWN_AUDIT } from './public-form.ts'
@@ -140,7 +142,7 @@ export async function openSender(tx: OrgTx, key: string, opts: { forUpdate?: boo
     select ${COLUMNS(tx)} from feedback_senders s
       join spec_projects p on p.org_id = s.org_id and p.id = s.project_id
       join organizations o on o.id = s.org_id
-    where s.org_id = ${tx.orgId} and s.public_key = ${key} and s.enabled and o.deleted_at is null and p.archived_at is null and not ${readOnlyRow(tx)}
+    where s.org_id = ${tx.orgId} and s.public_key = ${key} and s.enabled and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and p.archived_at is null and not ${readOnlyRow(tx)}
     ${opts.forUpdate ? tx.fragment`for no key update of s` : tx.fragment``}`
   return rows[0] ?? null
 }
@@ -291,7 +293,8 @@ export async function createSender(tx: OrgTx, env: FeedbackEnv, actor: FeedbackA
 export async function updateSender(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, id: string, input: UpdateFeedbackSenderBody): Promise<SenderRow> {
   const row = await lockSender(tx, id)
   const name = input.name ?? row.name
-  const addresses = input.addresses ? addressesOf(input.addresses) : row.addresses
+  refuseOverwriting<{ name: string | undefined }>({ name: row.name }, { name: input.name }, input.was && { name: input.was.name })
+  const addresses = input.addresses ? addressesOf(withBoth(row.addresses, addressesOf(input.addresses), input.was?.addresses)) : row.addresses
   const enabled = input.enabled ?? row.enabled
   const look = changedLook(lookOf(row), input.look ?? {})
   const fields = [

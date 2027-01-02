@@ -48,6 +48,8 @@ account:
 refusals:
   code: [errors, 0, extensions, code]
   codes: { ACCESS_DENIED: not_allowed, THROTTLED: too_many_calls }
+  # the whole store is locked, such as after a suspected fraud, and nobody is at work on one thing in it: https://shopify.dev/docs/api/usage/response-codes
+  statuses: { "423": not_possible }
   says_no: { at: [errors, 0], code: [extensions, code], codes: { ACCESS_DENIED: not_allowed, THROTTLED: too_many_calls, SHOP_INACTIVE: not_possible, MAX_COST_EXCEEDED: not_possible, INTERNAL_SERVER_ERROR: still_running, TIMEOUT: still_running }, words: message }
   details: [{ at: [errors, "*"], says: "{message}" }, { at: errors }]
 
@@ -513,6 +515,7 @@ starts:
       is: { at: admin_graphql_api_id, begins_with: "gid://shopify/Order/" }
       tells_only: true
     # how far the search is behind is written nowhere
+    circle: { of: [{ order: order }] }
     ask: { every: 5m, behind: 5m, code: orders-made, id: "{order}", time: at, answer: { list: entries } }
 
   order-cancelled:
@@ -526,6 +529,7 @@ starts:
     input: *only
     output: { type: object, properties: { <<: *order, at: *at }, required: *order_at }
     event: *event
+    circle: { of: [{ order: order }] }
     ask: { every: 5m, behind: 5m, code: orders-cancelled, id: "{order}", time: at, answer: { list: entries } }
 
   refund-made:
@@ -540,4 +544,5 @@ starts:
     input: *only
     output: { type: object, properties: { <<: *refund, at: *at }, required: [refund, order, orderName, currency, amount, byHand, state, items, madeAt, at] }
     event: { <<: *event, is: { at: admin_graphql_api_id, begins_with: "gid://shopify/Refund/" } }
+    circle: { of: [{ order: order }] }
     ask: { every: 5m, behind: 5m, code: refunds-made, id: "{refund}", time: at, answer: { list: entries } }

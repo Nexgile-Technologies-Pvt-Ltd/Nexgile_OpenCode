@@ -14,6 +14,20 @@ export interface AppStartWanted {
   chosen: JsonObject
 }
 
+/** What an action of ours has worked on in another system. */
+export interface DoneThere {
+  /** The same as `ThingHere.name` of an entry that is about it. It can hold the number of a customer: in the database stands only a digest. */
+  name: string
+  /** The action has made it. */
+  isMade: boolean
+}
+/** What an entry is about. */
+export interface ThingHere {
+  name: string
+  /** The entry is this thing itself. So when an action of ours has made it, the action has made the entry. */
+  isItself: boolean
+}
+
 /** Something that has happened there. */
 export interface AppEntry {
   /** The same each time that somebody hears of it. */
@@ -23,6 +37,8 @@ export interface AppEntry {
   output: JsonObject
   /** What of it says something about a person, by the word of the catalogue. */
   personal?: readonly PersonalWord[]
+  /** With these the Runtime sees that it is the answer to the work of a run. */
+  things?: readonly ThingHere[]
 }
 
 export interface AskForStart extends AppStartWanted {

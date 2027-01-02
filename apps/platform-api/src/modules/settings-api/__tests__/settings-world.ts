@@ -1,6 +1,6 @@
 /** What the tests of the settings API stand on (CLI-10): two organisations with their people, every switch on, and tokens of every kind. */
 import { afterAll, beforeAll, beforeEach } from 'bun:test'
-import { API_TOKEN_SCOPES, FLAG_KEYS, SETTINGS_AREAS, settingsScopes, SettingsItem, SettingsItems, type FlagKey, type OrgRole, type SettingsArea, type SettingsKind } from '@nexgile/platform-client'
+import { FLAG_KEYS, SETTINGS_AREAS, settingsScopes, SettingsItem, SettingsItems, type FlagKey, type OrgRole, type SettingsArea, type SettingsKind } from '@nexgile/platform-client'
 import type { DbObserver } from '@nexgile/db'
 import { orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
@@ -19,7 +19,7 @@ export let app: WorldApp
 export const A = () => ctx.orgA.id
 export const B = () => ctx.orgB.id
 export const FLAG = 'cloud.settings_api'
-export const ALL_SCOPES = API_TOKEN_SCOPES.filter((s) => s.scope.startsWith('settings_') && s.mostDays === undefined).map((s) => s.scope)
+export const ALL_SCOPES = SETTINGS_AREAS.flatMap((area) => Object.values(settingsScopes(area)))
 export const EVERYTHING = [...ALL_SCOPES, 'settings_protected:write']
 
 export async function turn(key: FlagKey, on: boolean, only?: string): Promise<void> {

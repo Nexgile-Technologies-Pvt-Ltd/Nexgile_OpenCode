@@ -6,6 +6,7 @@
  * (and start-template-build-v2, get-build-status), and for the program in the machine, which speaks the
  * protocol of Connect (https://connectrpc.com/docs/protocol), https://docs.e2b.dev/api-reference/process/start.md.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Fetch } from '../../http/index.ts'
 import { askPlace, awayOf, isObject, notAsDescribed, type PlaceAnswer, PlaceProblem, placeProblemOf, type PlaceRequest } from '../ask.ts'
 
@@ -126,7 +127,7 @@ export class E2bApi {
     const { status, reason, logEntries } = isObject(answer.json) ? answer.json : {}
     if (typeof status !== 'string') throw notAsDescribed(TITLE)
     const lines = (Array.isArray(logEntries) ? logEntries : []).flatMap((one) => (isObject(one) && typeof one.message === 'string' ? [one.message] : []))
-    return { state: status === 'ready' || status === 'error' ? status : 'building', why: isObject(reason) && typeof reason.message === 'string' ? reason.message.slice(0, 1_000) : null, lines }
+    return { state: status === 'ready' || status === 'error' ? status : 'building', why: isObject(reason) && typeof reason.message === 'string' ? startOf(reason.message, 1_000) : null, lines }
   }
 
   /** Begins a program as root and gives what it says, until it ends or `signal` does. Rejects with `PlaceProblem` when it did not begin. */
@@ -177,7 +178,7 @@ function problemOf({ status, json }: Pick<PlaceAnswer, 'status' | 'json'>, templ
 
 /** What is wrong with a template stands in the words of E2B alone: too much memory for the plan, or a name that is taken. They go to whoever makes it. */
 function templateProblem(answer: PlaceAnswer): PlaceProblem {
-  const said = answer.status === 400 && isObject(answer.json) && typeof answer.json.message === 'string' ? answer.json.message.replace(/\p{C}+/gu, ' ').slice(0, 500) : ''
+  const said = answer.status === 400 && isObject(answer.json) && typeof answer.json.message === 'string' ? startOf(answer.json.message.replace(/\p{C}+/gu, ' '), 500) : ''
   return said ? new PlaceProblem('refused', `E2B does not make this template (400): ${said}`, 400) : problemOf(answer)
 }
 

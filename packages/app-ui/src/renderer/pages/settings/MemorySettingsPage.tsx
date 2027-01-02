@@ -22,6 +22,7 @@ import type { MemoryEntry, MemoryMode, MemoryOverview, MemoryScope } from '@nexg
 import type { TidyView } from '@nexgile/shared/memory/tidy/types'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button, IconButton } from '@/components/ui/button'
+import { useRoleAllows } from '@/host'
 import { MemoryTidy } from '@/components/memory/MemoryTidy'
 import { rowKeys, useNoteList } from '@/components/memory/note-list'
 import { useDay, useUsed } from '@/components/memory/note-words'
@@ -69,6 +70,7 @@ const textOf = (entry: MemoryEntry): string => `${entry.title}\n${entry.content}
 /** One memory store's entries: type, text, where it came from, and a delete button. */
 function MemoryList({ entries, label, emptyText, onDelete, tidy, isLong = false }: MemoryListProps) {
   const { t } = useTranslation()
+  const mayDelete = useRoleAllows('memory:deleteEntry')
   const used = useUsed()
   const day = useDay()
   const { shown, search, more } = useNoteList(entries, textOf, isLong)
@@ -104,11 +106,13 @@ function MemoryList({ entries, label, emptyText, onDelete, tidy, isLong = false 
                 </div>
               )}
             </div>
-            <IconButton
-              aria-label={t('settings.memory.deleteEntry', { text: (entry.content || heading || '').slice(0, 60) })}
-              icon={<Trash2 className="size-4" />}
-              onClick={() => onDelete(entry)}
-            />
+            {mayDelete && (
+              <IconButton
+                aria-label={t('settings.memory.deleteEntry', { text: (entry.content || heading || '').slice(0, 60) })}
+                icon={<Trash2 className="size-4" />}
+                onClick={() => onDelete(entry)}
+              />
+            )}
           </li>
         )
       })}
@@ -213,7 +217,7 @@ export default function MemorySettingsPage() {
       </div>
 
       <SettingsSection title={t('settings.memory.modeTitle')} description={t('settings.memory.modeDesc')}>
-        <SettingsRadioGroup<MemoryMode> value={overview.settings.mode} onValueChange={(mode) => { void updateSettings({ mode }) }}>
+        <SettingsRadioGroup<MemoryMode> label={t('settings.memory.modeTitle')} value={overview.settings.mode} onValueChange={(mode) => { void updateSettings({ mode }) }}>
           <SettingsRadioCard value="learn" label={t('settings.memory.modes.learn')} description={t('settings.memory.modes.learnDesc')} />
           <SettingsRadioCard value="read" label={t('settings.memory.modes.read')} description={t('settings.memory.modes.readDesc')} />
           <SettingsRadioCard value="off" label={t('settings.memory.modes.off')} description={t('settings.memory.modes.offDesc')} />
@@ -263,6 +267,7 @@ export default function MemorySettingsPage() {
                 description={t('settings.memory.useAccountMemoryDesc')}
                 checked={project.useAccountMemory}
                 onCheckedChange={(enabled) => { void setUseAccountMemory(project.projectSlug, enabled) }}
+                changes="projects:update"
               />
               <MemoryList
                 entries={project.entries}

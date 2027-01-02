@@ -14,6 +14,7 @@ import { ALL_WORK_LIMITS, ALL_WORK_THREAD_WORDS, type AllWorkEntry, type AllWork
 import { whileAsleep } from '@nexgile/shared/all-work/list'
 import { needsTap, type TalkDeed as Tapped } from '@nexgile/shared/talk'
 import type { OwnTexts } from '../../modules/message-rules/own-texts.ts'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import type { WorkRepository } from '../chat/repositories.ts'
 import type { ReadEntry } from '../all-work/store.ts'
 
@@ -194,8 +195,8 @@ export class TalkDesk {
         return one ? { text: 'The link stands there. Say in a few words what the user finds there.', show: { workspaceId: one.workspace.id, kind: one.entry.kind, id: one.entry.id, projectId: one.entry.project?.id ?? null, title: one.entry.title } } : NOT_THERE
       }
       case 'list_repositories': {
-        const part = word('words').toLowerCase()
-        const found = this.o.repositories!.filter((r) => r.name.toLowerCase().includes(part))
+        const words = word('words')
+        const found = this.o.repositories!.filter((r) => wordsStandIn(words, r.name))
         return { text: found.length === 0 ? 'No repository has this in its name.' : `${found.slice(0, FOUND_REPOSITORIES).map((r) => r.name).join('\n')}${found.length > FOUND_REPOSITORIES ? `\nand ${found.length - FOUND_REPOSITORIES} more` : ''}` }
       }
       case 'propose_answer': return this.proposeAnswer(args, word('text', ALL_WORK_LIMITS.answer))

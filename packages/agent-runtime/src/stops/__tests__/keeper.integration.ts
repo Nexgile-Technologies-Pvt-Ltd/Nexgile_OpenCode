@@ -76,7 +76,7 @@ async function set(stop: Partial<NewStop> = {}, who = otto): Promise<string> {
 const wait = (runId: string, step: string, stopId: string) => t.store.inArea('finance', tx => putStoppedRun(tx, { runId, step, stopId, at: clock.now() }))
 const waiting = async () => ((await sql`select run_id, step, told_at from stopped_runs order by step`) as Array<{ step: string; told_at: Date | null }>).map(({ step, told_at }) => `${step} ${told_at ? 'told' : 'waits'}`)
 const lift = (stopId: string) => switches.lift('finance', stopId, 'Repaired.', otto)
-const nothing = { ended: 0, told: 0, reminded: 0 }
+const nothing = { ended: 0, told: 0, moved: 0, reminded: 0, begun: 0, over: 0 }
 
 describe('a round', () => {
   test('does nothing while a pause holds, tells each waiting place once when it is over, and never touches a place at another stop', async () => {

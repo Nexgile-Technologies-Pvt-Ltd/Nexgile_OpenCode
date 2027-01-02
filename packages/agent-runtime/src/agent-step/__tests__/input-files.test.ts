@@ -5,7 +5,7 @@ import { createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../
 import type { Json, RunEvent } from '../../contracts/index.ts'
 import { MemoryCaseFiles } from '../../testing/memory-files.ts'
 import { type CaseFiles, type FileOfCase, runAgentStep } from '../index.ts'
-import { filesOf, MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, mostOf, textOfFile } from '../input-files.ts'
+import { filesOf, MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, mostOf, onBench, textOfFile } from '../input-files.ts'
 import { calls, GOOD, KeptRecord, nothingKept, PlayedGateway, PlayedModel, ProcessStopped, readInvoice, says, services, stepRequest, TestContext } from './support.ts'
 
 const file = (text: string, more: Partial<Extract<FileOfCase, { kind: 'text' }>> = {}): FileOfCase => ({ name: 'letter.pdf', kind: 'text', parts: [{ place: 'Page 1', text }], notes: [], ...more })
@@ -61,6 +61,12 @@ describe('what stands in the message', () => {
     // one file of an archive gets no more than one that is alone
     expect(textOfFile(one, archive(['a.pdf', 50, 1_600], ['b.txt', 1, 100]), MOST_OF_ALL_FILES).text).toContain('The file "a.pdf" goes on here. The last 26 of its 50 parts')
     expect([mostOf(archive(['a.pdf', 1, 1]), 90_000), mostOf(archive(['a.pdf', 1, 1]), 30_000), mostOf(file('x'), 90_000), mostOf(file('x'), 30_000), mostOf(null, 90_000)]).toEqual([90_000, 30_000, MOST_OF_A_FILE, 30_000, MOST_OF_A_FILE])
+  })
+  test('with a workbench, an archive is unpacked there, and a PDF or an email with files says what it says', () => {
+    const files = [{ name: 'a.txt', parts: 1 }, { name: 'b.txt', parts: 1 }]
+    expect(onBench(one, file(LETTER, { name: 'claim.zip', files }))).toMatchObject({ text: expect.stringContaining('An archive with 2 files'), unread: true })
+    for (const name of ['tender.pdf', 'claim.eml', 'claim']) expect(onBench(one, file(LETTER, { name, files: [{ name: '', parts: 1 }, ...files] }))).toBeNull()
+    expect(onBench(one, file(LETTER))).toBeNull()
   })
   test('no file, no text, and lost: it says so, and nothing is to be made up', () => {
     expect(textOfFile(one, null, 100)).toEqual({ source: 'the file in "letter"', text: expect.stringContaining('This case has no such file'), unread: true })

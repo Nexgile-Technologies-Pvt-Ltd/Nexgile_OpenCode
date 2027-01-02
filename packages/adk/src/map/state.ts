@@ -17,7 +17,7 @@ import type { SignedApproval } from './approvals.ts'
 export const MAP_FILE = '.nexgile-map.json'
 const FORMAT = 'nexgile.agents-map/v1'
 
-const PARTS = { object: 'objects', link: 'links', thing: 'things', word: 'words', number: 'numbers', example: 'examples', read: 'reads', rule: 'rules', action: 'actions' } as const satisfies Record<FileKind, PartName>
+const PARTS = { object: 'objects', link: 'links', thing: 'things', word: 'words', number: 'numbers', example: 'examples', read: 'reads', rule: 'rules', action: 'actions', match: 'matches' } as const satisfies Record<FileKind, PartName>
 const KINDS = new Map<PartName, FileKind>(Object.entries(PARTS).map(([kind, part]) => [part, kind as FileKind]))
 /** The file in which an entry stands: that of its rule for a variant of a table. */
 export function pathOf(kind: EntryKind, id: string): string {
@@ -26,6 +26,12 @@ export function pathOf(kind: EntryKind, id: string): string {
 }
 /** The key under which the digest of the entry's file is kept (`MapOnDisk.written`). */
 export const writtenKeyOf = (kind: EntryKind, id: string): string => { const entry = fileEntryOf({ kind, id }); return entryKey(entry.kind, entry.id) }
+/** The path of a file as `object/invoice`. Null: there is no entry in it. */
+export function keyOfPath(path: string): string | null {
+  const place = partOfPath(path)
+  const kind = place && KINDS.get(place.part)
+  return kind && place.id !== undefined ? entryKey(kind, place.id) : null
+}
 /** `object/invoice` as the path of its file. */
 export const pathOfKey = (key: string): string => {
   const [kind = '', id = ''] = key.split('/')

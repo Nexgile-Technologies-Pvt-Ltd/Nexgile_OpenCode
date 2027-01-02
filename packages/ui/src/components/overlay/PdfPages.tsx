@@ -4,13 +4,14 @@
  * right size for every page, and draws only those on the screen and a screen's height above and below it.
  */
 import * as React from 'react'
+import { usePageSearch } from '../../lib/page-search'
 
 export interface PdfPageSize {
   width: number
   height: number
 }
 
-/** Up to here all pages are drawn, so the browser's own search finds a word on any of them. */
+/** Up to here all pages are drawn. Of more, those near the screen are, and the words of the others when somebody searches with the browser. */
 export const DRAWN_AT_ONCE = 25
 /** What is drawn before the screen has been measured */
 const FIRST_PAGES = 3
@@ -39,14 +40,18 @@ export interface PdfPagesProps {
   count: number
   /** The first page's size, which stands for the others until they are drawn */
   size?: PdfPageSize | null
-  /** Draws one page; `onSize` hears its own size, so its place keeps it when the page goes away */
-  renderPage(page: number, onSize: (size: PdfPageSize) => void): React.ReactNode
+  /**
+   * Draws one page; `onSize` hears its own size, so its place keeps it when the page goes away. `isText`: only its words, which cannot be seen: the
+   * browser's own search finds them there, and the picture of the page comes as soon as the search has scrolled to it
+   */
+  renderPage(page: number, onSize: (size: PdfPageSize) => void, isText: boolean): React.ReactNode
 }
 
 export function PdfPages({ count, size, renderPage }: PdfPagesProps) {
   const box = React.useRef<HTMLDivElement>(null)
   const isLong = count > DRAWN_AT_ONCE
   const [drawn, setDrawn] = React.useState<ReadonlySet<number>>(() => new Set(Array.from({ length: FIRST_PAGES }, (_, i) => i + 1)))
+  const isSearched = usePageSearch(isLong)
   const [sizes, setSizes] = React.useState<ReadonlyMap<number, PdfPageSize>>(() => new Map())
 
   React.useEffect(() => {
@@ -66,10 +71,10 @@ export function PdfPages({ count, size, renderPage }: PdfPagesProps) {
         const { width, height } = sizes.get(page) ?? size ?? UNKNOWN_SIZE
         return (
           <div key={page} data-pdf-page={page} className="mx-auto" style={isLong ? { minWidth: width, minHeight: height } : undefined}>
-            {(!isLong || drawn.has(page)) && renderPage(page, own => setSizes(known => {
+            {(!isLong || isSearched || drawn.has(page)) && renderPage(page, own => setSizes(known => {
               const before = known.get(page)
               return before?.width === own.width && before.height === own.height ? known : new Map(known).set(page, own)
-            }))}
+            }), isLong && !drawn.has(page))}
           </div>
         )
       })}

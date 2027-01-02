@@ -62,6 +62,11 @@ test('from an empty area to a policy that a program asks with, a second version,
   await main(page).getByRole('button', { name: 'Keep the policy' }).press('Enter')
   await expect(main(page).getByLabel('Value', { exact: true })).toBeFocused()
   await page.keyboard.type('amount')
+  // a thousand for one person, and one for another: nothing is saved before somebody has said which
+  await main(page).getByLabel('This number').fill('1.000')
+  await main(page).getByRole('button', { name: 'Keep the policy' }).press('Enter')
+  await expect(main(page).getByLabel('This number')).toBeFocused()
+  await expect(main(page).getByLabel('This number')).toHaveAccessibleDescription(/This can be read in two ways\./)
   await main(page).getByLabel('This number').fill('1000')
   await main(page).getByLabel('Sentence for the person').fill('More than 1,000 EUR.')
   await expectAccessible(page)
@@ -404,7 +409,7 @@ test('a policy whose sign-in ends in the middle, and whose answer takes five sec
   await expect(card(page, 'Versions').getByRole('row')).toHaveCount(2)
 })
 
-test('a thousand calls, a phone, German, and both themes', async ({ page, context, bench }) => {
+test('a thousand calls, a phone, German, and both themes', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Adam Admin', { pauldron: ['administrator'] })
   await page.goto(bench.address)
   const long = `${'Größenwahn 🧾 مراجعة <b>'.repeat(4)}`.slice(0, 100)

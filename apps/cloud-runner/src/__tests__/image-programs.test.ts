@@ -3,10 +3,11 @@
  * from GitHub where they are not, which a runner behind the egress gateway cannot do: the agent's Find tool then answered
  * "fd is not available and could not be downloaded".
  */
-import { describe, expect, test } from 'bun:test'
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { RUNNER_HEAP_GROWTH_ENV, RUNNER_HEAP_ROOM_ENV, TOOL_ENV_UNSET } from '../tool-env.ts'
 
 const ROOT = join(import.meta.dir, '../../../..')
 /** The Debian package of each program, and the name it installs it under. */
@@ -92,5 +93,57 @@ describe.skipIf(process.platform === 'win32')('the package managers of a workspa
   test('npm and yarn, which do not know the setting, do not get it', () => {
     expect(run('npm')).toBe('--silent --package npm@11 npm install||')
     expect(run('yarn')).toBe('--silent --package corepack@0 yarn install||')
+  })
+})
+
+/** Tests and a developer's computer have no /opt/node: on GitHub's Mac no terminal opened, since the runner starts its helper for them with the first `node` on PATH. */
+describe.skipIf(process.platform === 'win32' || existsSync('/opt/node/bin/node'))('the Node.js of a runner that works from its source code', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'image-node-'))
+  const [ours, theirs, empty] = ['ours', "it's theirs", 'empty'].map((name) => (mkdirSync(join(dir, name)), join(dir, name))) as [string, string, string]
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  copyFileSync(join(ROOT, 'infra/runner/bin/node'), join(ours, 'node'))
+  writeFileSync(join(theirs, 'node'), '#!/bin/sh\necho "$@"\nexit 3\n', { mode: 0o755 })
+  const run = (path: string) => {
+    const { stdout, stderr, exitCode } = Bun.spawnSync([join(ours, 'node'), '-e', 'a  b'], { env: { PATH: path } })
+    return [stdout.toString().trim(), stderr.toString().trim(), exitCode]
+  }
+
+  test('is the one of the computer', () => {
+    expect(run(`${ours}:${empty}::${theirs}:/usr/bin:/bin`)).toEqual(['--disable-warning=UNDICI-EHPA -e a  b', '', 3])
+  })
+
+  test('is missed in words where there is none, and the helper does not start itself', () => {
+    // `dirname` comes from a folder without a Node.js
+    symlinkSync(Bun.which('dirname')!, join(empty, 'dirname'))
+    symlinkSync('/bin/sh', join(empty, 'sh'))
+    expect(run(`${ours}:${ours}/:${empty}`)).toEqual(['', 'node: there is no Node.js on this computer', 127])
+  })
+})
+
+/** The long walk with a strict company (LST-3): fifty chats, and the kernel ended an app for want of memory that the runner held for nothing. */
+describe('the memory of the runner itself', () => {
+  const valueOf = (name: string) => new RegExp(`^ {4}${name}=([0-9.]+)(?: \\\\)?$`, 'm').exec(read('infra/Dockerfile.runner'))?.[1]
+  const [factor, room] = [valueOf(RUNNER_HEAP_GROWTH_ENV), valueOf(RUNNER_HEAP_ROOM_ENV)]
+  /** Bun does not start with a setting that it does not know: after a new version the runner would not either. */
+  const starts = (env: Record<string, string>) => Bun.spawnSync([process.execPath, '-e', '1'], { env: { PATH: process.env.PATH ?? '', ...env } }).exitCode === 0
+
+  test('is cleaned before it has doubled, with a setting that this Bun knows', () => {
+    expect(Number(factor)).toBeGreaterThan(1)
+    expect(Number(factor)).toBeLessThan(1.5)
+    expect([starts({ [RUNNER_HEAP_GROWTH_ENV]: factor! }), starts({ [`${RUNNER_HEAP_GROWTH_ENV}s`]: factor! })]).toEqual([true, false])
+  })
+
+  test('is mostly cleaned of what is new, and only now and then looked at as a whole', () => {
+    // After a whole cleaning `factor` times as much may be there. As long as more than the part `room` of that is free, only what is new is looked at; what stays of it makes the part smaller.
+    const grownBy = (Number(factor) - 1) / Number(room) - Number(factor)
+    // 0 and less: each cleaning is a whole one, which took half of the runner's time. Much more: what nobody needs any longer lies there for long
+    expect(grownBy).toBeGreaterThan(0.1)
+    expect(grownBy).toBeLessThan(0.4)
+    expect([starts({ [RUNNER_HEAP_ROOM_ENV]: room! }), starts({ [`${RUNNER_HEAP_ROOM_ENV}s`]: room! })]).toEqual([true, false])
+  })
+
+  test('is its own matter: nothing that it starts gets the settings', () => {
+    expect(TOOL_ENV_UNSET).toContain(RUNNER_HEAP_GROWTH_ENV)
+    expect(TOOL_ENV_UNSET).toContain(RUNNER_HEAP_ROOM_ENV)
   })
 })

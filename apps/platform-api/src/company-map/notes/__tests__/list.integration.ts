@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { createJobQueue } from '@nexgile/db'
 import { CompanyNotes } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { NOTES_DUE_JOB, notesEnv, orderReading, READ_NOTES_JOB, registerCompanyNoteJobs } from '../jobs.ts'
 import { JobRegistry } from '../../../jobs/registry.ts'
 import { modelThat, type NotesWorld, notesWorld } from './notes-world.ts'
@@ -13,7 +14,7 @@ beforeAll(async () => {
   sales = (await n.connect('Sales')).id
 }, 60_000)
 beforeEach(() => n.clear())
-afterAll(() => n?.close())
+afterAll(() => n?.close(), 60_000)
 
 test('the list has what is to be decided first, goes on page by page, and finds words', async () => {
   for (let at = 1; at <= 7; at++) await n.term(`word ${at}`, `The meaning of ${at}, within ${at} days.`)
@@ -78,6 +79,7 @@ test('while the switch is off every route says so, no job reads anything, and no
   } finally {
     await n.flag('cloud.company_map', true)
   }
+  await whileShut(n.w.t.admin, n.A, async () => expect(await orderReading(env)).toBe(0))
   // and with it on: one job at a time, however often somebody looks
   await run(NOTES_DUE_JOB, null)
   n.w.clock.now += 61_000
@@ -105,6 +107,12 @@ test('two programs at once, and a note that changes while a model thinks: each s
   const deletes = { ask: async (request: Parameters<typeof model.ask>[0]) => { await n.sql`delete from data_notes where id = ${gone.id}`; return model.ask(request) } }
   expect(await n.read(deletes)).toMatchObject({ read: 0, again: 1 })
   expect(await n.keys()).not.toContain('word/margin')
+  // the entry that it was compared with says something else by now: it is compared again
+  await n.approve('word/churn')
+  const term = await n.term('churn', 'Whoever has no contract any more.')
+  const changes = { ask: async (request: Parameters<typeof model.ask>[0]) => { const { revision, content } = await n.entry('word/churn'); await n.ok(n.app.call(n.P.admin, 'POST', n.at('/entries/word/churn'), { decision: 'change', revision, content: { ...content, description: 'Whoever has no contract any more.' } })); return model.ask(request) } }
+  expect(await n.read(changes)).toMatchObject({ read: 0, again: 1 })
+  expect(await n.became(term)).toBe('unread')
 })
 
 test('a model that is away, or that answers what nobody can read, keeps nothing from being read', async () => {

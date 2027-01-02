@@ -126,7 +126,7 @@ test('the newest test of a model counts, whichever is written last', async () =>
   expect(((await program().call(request())) as Answered).model.model).toBe('third')
   await tested('second', { at: at(11), nextAt: at(2000), leftOut: ['temperature', 'top_p'], byId: 'person-1', costUsd: null, version: null })
   expect((await list())[0]).toEqual(row('second', { at: at(11), nextAt: at(2000), leftOut: ['temperature', 'top_p'], byId: 'person-1', costUsd: null, version: null }))
-  await t.store.inArea('finance', (tx) => deleteOldModelTests(tx, at(1999)))
+  await t.store.inArea('finance', (tx) => deleteOldModelTests(tx, at(1999), []))
   expect((await list()).map(({ model }) => model)).toEqual(['second'])
 })
 

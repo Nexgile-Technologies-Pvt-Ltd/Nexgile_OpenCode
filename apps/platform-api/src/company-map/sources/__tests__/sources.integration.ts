@@ -1,6 +1,7 @@
 /** CMP-3 (#2435): the list of sources, its rights, and two ways to one source. Against a real PostgreSQL. */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { API_TOKEN_SCOPE_NAMES, type CompanySourceSide, type OrgRole } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { addMember } from '../../../../test/helpers/two-orgs.ts'
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
 import { openKeys } from '../store.ts'
@@ -299,6 +300,7 @@ describe('who sees what', () => {
     expect(n).toBe(0)
     // what was connected meanwhile comes in by itself when it is on
     await m.mapFlag(true)
+    await whileShut(m.w.t.admin, m.A, async () => expect(await m.lookWhatIsNew()).toBe(0))
     expect([await m.lookWhatIsNew(), await m.lookWhatIsNew()]).toEqual([1, 0])
     expect((await m.list()).items).toMatchObject([{ key: 'crm', name: 'CRM' }])
   })
@@ -358,8 +360,11 @@ describe('what happens to a way', () => {
       m.w.clock.now += 10_000
       expect((await m.ask(made.id, 'select count(*) as n from sales.orders')).reason).toBe('sign_in')
       expect((await m.get(made.id)).isChecking).toBe(true)
+      // the list says it at once, and not only when the check is through, which waits for the next try
+      expect(await m.source('shop')).toMatchObject({ state: 'not_ready', ways: [{ state: 'failing', share: { away: { since: expect.any(String) } } }] })
       // once, however many ask
       expect((await m.ask(made.id, 'select count(*) as n from sales.orders')).state).not.toBe('ok')
+      await m.x.halfAMinute()
       expect(await m.work()).toBe(1)
       expect(await m.source('shop')).toMatchObject({ state: 'not_ready', ways: [{ state: 'failing' }] })
       expect((await m.ask(made.id, 'select count(*) as n from sales.orders')).state).not.toBe('ok')

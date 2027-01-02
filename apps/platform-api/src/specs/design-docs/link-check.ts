@@ -67,7 +67,7 @@ import { releaseOfDocument } from './document-release.ts'
 import type { FollowInput } from './moved-links.ts'
 import { linkRepositoryOf } from './link-repository.ts'
 import { projectRepositories } from './project-repositories.ts'
-import { documentRepositoryOf } from './store.ts'
+import { documentRepositoryOf, rebuildDocumentLinks } from './store.ts'
 import { linksIntoSubmodules, submoduleFolderOf, submodulesOf, treeAt, withFoldersAbove, type LinkThroughSubmodule, type SubmoduleRepository, type SubmodulesEnv } from './submodules.ts'
 import { countLines, LINES_UNKNOWN, TreeCache, treeOf, type RepositoryTree } from './tree-cache.ts'
 import { keepsTrees, knownBlob, loadTree, readyCommit, TreeFailedError, TreeReadingError, type TreeStoreEnv } from './tree-store.ts'
@@ -306,28 +306,34 @@ interface CheckRecord {
   nextCheckAt?: Date | null
 }
 
-/** Records a try: the document's own repository's in `spec_document_link_checks`, another's in its own row beside it. */
-async function record(tx: OrgTx, documentId: string, r: CheckRecord): Promise<void> {
+/**
+ * Records a try: the document's own repository's in `spec_document_link_checks`, another's in its own row beside it. False when a check that began
+ * later has written there already (a push came while this one waited for the host): what this one found is older, and is left.
+ */
+async function record(tx: OrgTx, documentId: string, r: CheckRecord): Promise<boolean> {
   const done = r.done !== undefined
   const commit = r.done?.commitSha ?? null
   const checkedAt = r.done?.checkedAt ?? null
   if (r.own) {
-    await tx.named('specs.design_docs.check.record')`
+    const rows = await tx.named('specs.design_docs.check.record')`
       insert into spec_document_link_checks as c (org_id, document_id, repository_id, commit_sha, checked_at, attempted_at, next_check_at, error, github_status)
       values (${tx.orgId}, ${documentId}, ${r.repositoryId}, ${commit}, ${checkedAt}, ${r.attemptedAt}, ${r.nextCheckAt ?? null}, ${r.error ?? null}, ${r.githubStatus ?? null})
       on conflict (org_id, document_id) do update set repository_id = excluded.repository_id, attempted_at = excluded.attempted_at,
         commit_sha = case when ${done} then excluded.commit_sha else c.commit_sha end, checked_at = case when ${done} then excluded.checked_at else c.checked_at end,
-        next_check_at = excluded.next_check_at, error = excluded.error, github_status = excluded.github_status`
-    return
+        next_check_at = excluded.next_check_at, error = excluded.error, github_status = excluded.github_status
+      where c.attempted_at is null or c.attempted_at <= excluded.attempted_at returning 1`
+    return rows.length > 0
   }
   // a repository disconnected while it was read: its row went with the connection, and none is made again
-  await tx.named('specs.design_docs.check.record_repository')`
+  const rows = await tx.named('specs.design_docs.check.record_repository')`
     insert into spec_document_link_repository_checks as c (org_id, document_id, repository_id, commit_sha, checked_at, attempted_at, next_check_at, error, github_status)
     select ${tx.orgId}, ${documentId}, p.id, ${commit}, ${checkedAt}, ${r.attemptedAt}, ${r.nextCheckAt ?? null}, ${r.error ?? null}, ${r.githubStatus ?? null}
     from spec_project_repositories p where p.org_id = ${tx.orgId} and p.id = ${r.repositoryId}
     on conflict (org_id, document_id, repository_id) do update set attempted_at = excluded.attempted_at,
       commit_sha = case when ${done} then excluded.commit_sha else c.commit_sha end, checked_at = case when ${done} then excluded.checked_at else c.checked_at end,
-      next_check_at = excluded.next_check_at, error = excluded.error, github_status = excluded.github_status`
+      next_check_at = excluded.next_check_at, error = excluded.error, github_status = excluded.github_status
+    where c.attempted_at is null or c.attempted_at <= excluded.attempted_at returning 1`
+  return rows.length > 0
 }
 
 /** The error a failure records, whether the job tries again, and when. */
@@ -552,6 +558,7 @@ async function checkGroup(
       const [now] = await tx.named('specs.design_docs.check.release')<{ releaseId: string | null }>`
         select code_release_id as "releaseId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId} for key share`
       if ((now?.releaseId ?? null) !== (release?.id ?? null)) return
+      if (!(await record(tx, documentId, { repositoryId: repo.id, own: group.own, attemptedAt: at, done: { commitSha, checkedAt } }))) return
       if (rows.length > 0) {
         // a link whose repository changed meanwhile (connected, disconnected) is not this group's any more
         await tx.named('specs.design_docs.check.write')`
@@ -563,7 +570,6 @@ async function checkGroup(
           where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'code' and l.href = r.href
             and (l.link_repository_id = ${repo.id} or (${group.own} and l.link_repository is null))`
       }
-      await record(tx, documentId, { repositoryId: repo.id, own: group.own, attemptedAt: at, done: { commitSha, checkedAt } })
     },
     { name: 'specs.design_docs.check.write' },
   )
@@ -584,7 +590,15 @@ export async function checkDocumentLinks(
   opts: { retryAfterMs?: number } = {},
 ): Promise<LinkCheckOutcome> {
   const started = performance.now()
-  const target = await env.db.withOrg(orgId, (tx) => targetOf(tx, documentId), { name: 'specs.design_docs.check.read' })
+  const target = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      // what the links lead to, before the host is asked about those that lead to no document
+      await rebuildDocumentLinks(tx, documentId)
+      return targetOf(tx, documentId)
+    },
+    { name: 'specs.design_docs.check.read' },
+  )
   if (!target) return { result: 'skipped' }
   if (target.release && env.releases && !env.releases(orgId)) return { result: 'skipped' }
   const at = new Date(env.now())

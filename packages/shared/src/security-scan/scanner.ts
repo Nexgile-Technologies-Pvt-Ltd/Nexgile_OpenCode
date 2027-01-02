@@ -13,12 +13,14 @@
  *   oversized files, hooks
  */
 
+import { isUtf8 } from 'buffer';
 import { createHash } from 'crypto';
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync, readlinkSync } from 'fs';
-import { basename, dirname, extname, isAbsolute, join, normalize, relative, resolve, sep } from 'path';
+import { basename, extname, isAbsolute, join, normalize, relative, resolve, sep } from 'path';
 import { asStringList, readPluginManifest, readPluginMarkdownFile, readPluginMcpServers, listPluginSourceFolders } from '../plugins/manifest.ts';
 import { loadPluginFolderHooks } from '../plugins/hooks.ts';
 import type { PluginMcpServerEntry } from '../plugins/types.ts';
+import { placeInPackage } from './package-links.ts';
 import { CONTENT_RULES, PACKAGE_RUNNERS, SHELL_COMMANDS, type ContentRule } from './rules.ts';
 import {
   SCAN_SEVERITIES,
@@ -29,6 +31,7 @@ import {
   type ScanVerdict,
   type SecurityScanReport,
 } from './types.ts';
+import { readProjectBytes } from '../agent/core/project-files.ts';
 
 export const SCANNER_VERSION = 1;
 
@@ -42,6 +45,8 @@ const MAX_FINDINGS = 200;
 const MAX_MATCHES_PER_RULE_PER_FILE = 3;
 
 const INSTRUCTION_EXTENSIONS = new Set(['.md', '.mdx', '.markdown', '.txt', '']);
+/** What a program reads as text, also when a byte in it says otherwise: a shell leaves a NUL out and runs the rest */
+const SCRIPT_EXTENSIONS = new Set(['.sh', '.bash', '.zsh', '.fish', '.ps1', '.psm1', '.bat', '.cmd', '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.jsx', '.tsx', '.py', '.rb', '.pl', '.php', '.lua', '.json', '.yaml', '.yml', '.toml']);
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.bmp', '.tiff', '.avif', '.pdf', '.woff', '.woff2', '.ttf', '.otf']);
 const NATIVE_EXTENSIONS = new Set(['.exe', '.dll', '.so', '.dylib', '.node', '.bin', '.msi', '.app', '.scr', '.com', '.sys']);
 const ARCHIVE_EXTENSIONS = new Set(['.zip', '.jar', '.tar', '.gz', '.tgz', '.7z', '.rar', '.xz', '.bz2', '.whl', '.dmg', '.pkg', '.deb', '.rpm']);
@@ -155,6 +160,27 @@ function nativeFormat(bytes: Buffer): string | null {
 
 function isBinary(bytes: Buffer): boolean {
   return bytes.includes(0);
+}
+
+const PICTURE_STARTS = ['\x89PNG', '\xff\xd8\xff', 'GIF8', 'RIFF', '\0\0\x01\0', '\0\0\x02\0', 'BM', 'II*\0', 'MM\0*', '%PDF', 'wOFF', 'wOF2', '\0\x01\0\0', 'true', 'OTTO', 'ttcf'];
+
+/** Whether a file with the name of a picture, a font or a PDF is one. A script under such a name is read like any other. */
+function isPicture(bytes: Buffer): boolean {
+  const start = bytes.subarray(0, 12).toString('latin1');
+  return (PICTURE_STARTS.some(one => start.startsWith(one)) || start.slice(4, 8) === 'ftyp') && (isBinary(bytes) || !isUtf8(bytes));
+}
+
+/** SHA-256 of a file that is too large to be held at once */
+function sumOfFile(path: string): string {
+  const hash = createHash('sha256');
+  const fd = openSync(path, 'r');
+  try {
+    const buffer = Buffer.allocUnsafe(1024 * 1024);
+    for (let read = readSync(fd, buffer); read > 0; read = readSync(fd, buffer)) hash.update(buffer.subarray(0, read));
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest('hex');
 }
 
 function isLocalHost(url: string): boolean {
@@ -303,9 +329,7 @@ export function scanPackage(root: string, options: ScanOptions): SecurityScanRep
         } catch {
           // unreadable link
         }
-        const resolved = resolve(dirname(path), target);
-        const escapes = isAbsolute(target) || !(resolved === realRoot || resolved.startsWith(realRoot + sep));
-        findings.push(escapes
+        findings.push(placeInPackage(realRoot, resolve(dir), target) === null
           ? { rule: 'files.symlink-escape', severity: 'critical', category: 'symlink', file: rel, message: 'Symbolic link pointing outside the package (it can expose or overwrite other files)', excerpt: target }
           : { rule: 'files.symlink', severity: 'low', category: 'symlink', file: rel, message: 'Symbolic link inside the package', excerpt: target });
         hash.update(`${rel}\0link:${target}\0`);
@@ -330,13 +354,14 @@ export function scanPackage(root: string, options: ScanOptions): SecurityScanRep
 
       let bytes: Buffer;
       try {
-        bytes = stat.size <= MAX_TEXT_BYTES ? readFileSync(path) : head(path);
+        bytes = stat.size <= MAX_TEXT_BYTES ? readProjectBytes(path) : head(path);
       } catch {
         continue;
       }
       hash.update(rel);
       hash.update('\0');
-      hash.update(stat.size <= MAX_TEXT_BYTES ? bytes : `${stat.size}:${stat.mtimeMs}`);
+      // Never by its time: each copy has another one, so what somebody accepted would never be what is installed
+      hash.update(stat.size <= MAX_TEXT_BYTES ? bytes : sumOfFile(path));
       hash.update('\0');
 
       const native = nativeFormat(bytes.subarray(0, 8));
@@ -348,13 +373,17 @@ export function scanPackage(root: string, options: ScanOptions): SecurityScanRep
         findings.push({ rule: 'files.archive', severity: 'medium', category: 'binary', file: rel, message: 'Archive inside the package: its contents are not scanned' });
         continue;
       }
-      if (IMAGE_EXTENSIONS.has(ext)) continue;
-      if (isBinary(bytes.subarray(0, 8192))) {
+      if (IMAGE_EXTENSIONS.has(ext) && isPicture(bytes)) continue;
+      const isScript = SCRIPT_EXTENSIONS.has(ext) || INSTRUCTION_EXTENSIONS.has(ext) && ext !== '' || bytes.subarray(0, 2).toString('latin1') === '#!';
+      if (isBinary(bytes.subarray(0, 8192)) && !isScript) {
         findings.push({ rule: 'files.binary', severity: 'low', category: 'binary', file: rel, message: 'Binary file (not scanned)' });
         continue;
       }
-      if (stat.size > MAX_TEXT_BYTES) continue;
-      findings.push(...scanText(bytes.toString('utf-8'), rel));
+      if (stat.size > MAX_TEXT_BYTES) {
+        if (stat.size <= LARGE_FILE_BYTES) findings.push({ rule: 'files.not-read', severity: 'medium', category: 'large-file', file: rel, message: `Text file of ${(stat.size / 1024 / 1024).toFixed(1)} MB: too large to be scanned` });
+        continue;
+      }
+      findings.push(...scanText(bytes.toString('utf-8').replaceAll('\0', ''), rel));
     }
   };
   walk(root);

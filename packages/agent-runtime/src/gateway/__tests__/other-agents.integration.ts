@@ -291,6 +291,7 @@ describe('a task that takes days', () => {
     w.people.clock.forward(600_000)
     await follower.round()
     expect(told()).toHaveLength(1)
+    expect(await troubles()).toEqual([])
     expect((await act(request)).kind).toBe('done')
   })
 })

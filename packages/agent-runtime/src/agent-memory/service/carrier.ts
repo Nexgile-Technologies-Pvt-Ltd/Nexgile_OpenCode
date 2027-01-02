@@ -10,6 +10,7 @@ import { addAreaEvent } from '../../record/index.ts'
 import {
   type AreaTx, type Carried, clearMemoryOutside, countKeptOutside, countLeftOutside, countMemoryOutside, countKeptTalksOutside, countTalksOutside, doubtUnseenMemory, dropMemoryOutside, endMemoryService, fillMemoryOutside, getMemoryServices, hasTalksOutside, holdSettings, isAboutOutside, isMemoryMoved, isMemoryOnItsWay, leaveMemoryService, listLeftOutside, livingOutside, type MemoryEntryKey, newestOutside, noteCarried, noteMemoryServiceAway, noteTalksAway, type CarriedRow, type EntryToCarry, settleTroubles, type Store, takeMemoryToCarry, takeMemoryToDelete, useMemoryService,
 } from '../../store/index.ts'
+import { whereWaits } from '../../waiting/index.ts'
 import { forEachOf, forgetThere } from './forget.ts'
 import { HIDDEN, LONG } from '../memory.ts'
 import { keyOfEntry, type MemoryService, NoRoomThere, type OutsideEntry, ServiceProblem, type StandingEntry } from './service.ts'
@@ -127,7 +128,7 @@ export class MemoryCarrier {
 
   run(signal: AbortSignal): Promise<void> {
     const { areas, clock, onError } = this.parts
-    return this.rounds.run({ clock, everyMs: LOOK_EVERY_MS, areas }, (areaId) => this.round(areaId, signal).catch((error: unknown) => void (signal.aborted || onError(areaId, error))), signal)
+    return this.rounds.run({ clock, everyMs: LOOK_EVERY_MS, areas, where: whereWaits(this.parts, 'memory_service.where', ['memoryServices', 'memoryDeletions']) }, (areaId) => this.round(areaId, signal).catch((error: unknown) => void (signal.aborted || onError(areaId, error))), signal)
   }
 
   /** All that is due in this area, until there is nothing left or the services do not answer. One that is away does not hold up another one. */
@@ -407,6 +408,8 @@ export class MemoryCarrier {
     for (let some = 1; some > 0 && !signal.aborted; ) some = await store.inArea(areaId, (tx) => clearMemoryOutside(tx, row.id, CLEAR_AT_ONCE), 'memory_service.clear')
     if (signal.aborted) return true
     const isOver = await store.inArea(areaId, async (tx) => {
+      // before the service, as in `moved`
+      await holdSettings(tx)
       if (!(await endMemoryService(tx, row.id, { at: clock.now(), deleted: all, givenUp: null }))) return false
       await onOver(tx, row.kind)
       await addAreaEvent(tx, clock, { type: 'memory.moved_back', v: 1, actor: { kind: 'system' }, details: { service: row.kind, deleted: all, left: 0 } })

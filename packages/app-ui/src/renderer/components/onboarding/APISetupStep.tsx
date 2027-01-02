@@ -97,7 +97,7 @@ function OptionButton({
         "motion-press flex w-full items-start gap-3 rounded-md px-3 py-2.5 text-left",
         "transition-[background-color,box-shadow] duration-micro ease-out-subtle hover:duration-instant",
         isSelected
-          ? "ring-2 ring-inset ring-accent-solid bg-accent-tint"
+          ? "ring-2 ring-inset ring-accent bg-accent-tint"
           : "ring-1 ring-inset ring-border hover:bg-fill-hover"
       )}
     >

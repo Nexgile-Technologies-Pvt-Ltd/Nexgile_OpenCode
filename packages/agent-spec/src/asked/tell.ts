@@ -3,12 +3,19 @@
  * question. A company has more columns than a model reads, so the others stand there by their names, and the model can look one of them up. Everything here
  * comes out of approved entries of the package: no value of a row, and nothing that whoever asks has written.
  */
-import { rightsOf, splitsOf } from '../meanings/index.ts'
+import { startOf } from '../cut/index.ts'
+import { rightsOf, splitsOf, type TaxSaid } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import { sayHistory } from './histories.ts'
+import { columnsIn, type Meaning, type Meant } from './meant.ts'
+import { namesElsewhere, sayNames } from './names.ts'
 import { examplesText, fittingExamples, namedIn, type FittingExample } from './patterns.ts'
+import { speaksOfYear, tellYear } from './business-year.ts'
 import { PERIOD_HELP } from './periods.ts'
+import { whomItCounts } from './whom.ts'
 import { placeOf } from './things.ts'
+import { usualOf } from './usual.ts'
 import { fold, Question, wordsOf, type Term } from './words.ts'
 
 /** So many letters of meanings go to a model at once, about 5,000 tokens. What is more than that is chosen by the words of the question. */
@@ -23,15 +30,16 @@ const MOST_NAMES = 200
 const MOST_OF_NO_TABLE = 20
 
 export const QUERY_RULES = [
-  'You ask with one SELECT over the names below. A program holds it against the map of the company, puts in the rows that the person may see, and writes the query of the database. Nothing else can be asked, and what you write never changes anything.',
-  '- One SELECT with FROM, JOIN, WHERE, GROUP BY, HAVING, ORDER BY and LIMIT. No SELECT inside of another one, no WITH, no UNION, no window functions, and no *: name the columns.',
-  '- A number of the company is written as if it were a column: SELECT region, turnover FROM order GROUP BY region. It has its formula and its conditions already, so never write them again. Take it whenever it fits the question, and work out a sum of your own only when no number does.',
+  'You ask with one SELECT over the names below. A program holds it against the map of the company, puts in the rows that the person may see, and writes the query of the database. Nothing else can be asked or changed.',
+  '- One SELECT with FROM, JOIN, WHERE, GROUP BY, HAVING, ORDER BY and LIMIT. No UNION, and no *: name the columns. Another SELECT stands only behind FROM, as below.',
+  '- A number of the company is written as if it were a column: SELECT region, turnover FROM order GROUP BY region. It has its formula and its conditions already, so never write them again. Take it whenever it fits, and work out a sum of your own only when no number does.',
   '- Over many rows: sum, avg, min, max, count(*), count(DISTINCT x), each with FILTER (WHERE …), and round and + - * / between them. A part of a whole: 100 * sum(x) FILTER (WHERE …) / sum(x).',
-  "- For each row: + - * /, days_between(a, b), and CASE WHEN … THEN 'a text' … END for groups of your own. In conditions: = <> < > <= >=, AND, OR, NOT, IN (…), BETWEEN, IS NULL, LIKE, contains(x, 'text'), starts_with(x, 'text').",
-  `- Days: during('last month') is a condition over the day of the number that you ask for, during(shipped_day, 'last month') over another one. The program knows which day it is, so write the words and never a day that you have worked out. 'last year' is all of that year, and 'last year to date' only as much of it as this year has had: take that one to compare it with this year, and not when somebody asks for last year. The words are ${PERIOD_HELP}`,
-  "- Groups by time: date_trunc('month', order_day), also with day, week, quarter and year. year(…), quarter(…), month(…) and weekday(…) bring the same month of several years together.",
-  "- To compare two times, ask for both in one query, such as WHERE during('this year to date', 'last year to date') GROUP BY date_trunc('month', order_day). The answer then says the difference between them, so you never work it out yourself.",
-  '- JOIN only along the links below. After "show" a column can stand in the answer, after "group" one line for each of its values, after "add up" its sum. Everything else is refused. For "which customers bought the most", a number of the customer that may only be joined is no group: JOIN the table of the customers and group by their name.',
+  "- Of the lines: 100 * turnover / sum(turnover) OVER () is the share of each, sum(turnover) OVER (ORDER BY month) the sum so far. One number of all lines: SELECT avg(turnover) FROM (SELECT date_trunc('month', order_day) AS month, turnover FROM order GROUP BY 1), also sum, min, max, median. SELECT median(x) too.",
+  "- For each row: + - * /, days_between(a, b), hours_between(a, b) and minutes_between(a, b) for two columns with a time, and CASE WHEN … THEN 'a text' … END for groups of your own. In conditions: = <> < > <= >=, AND, OR, NOT, IN (…), BETWEEN, IS NULL, LIKE, contains(x, 'text'), starts_with(x, 'text').",
+  `- Days: during('last month') is a condition over the day of the number that you ask for, during(shipped_day, 'last month') over another one. The program knows which day it is, so write the words and never a day that you have worked out. 'last year' is all of that year, and 'last year to date' only as much of it as this year has had: take that one to compare it with this year, and not when somebody asks for last year. A number counts only the days that you name. When its line speaks of days that end with the one on which we count, such as an order in 90 days, name all of them, the first and the last one too: during('2026-10-03 to 2026-12-31') for 31 December. The words are ${PERIOD_HELP}`,
+  "- Groups by time: date_trunc('month', order_day), also with day, week, quarter and year. weekday(order_day) puts all Mondays together, as 1; month(…) and quarter(…) those of all years.",
+  "- To compare two times, ask for both in one query, such as WHERE during('this year to date', 'last year to date') GROUP BY date_trunc('month', order_day). The answer then says the difference, so you never work it out yourself.",
+  '- JOIN only along the links below. After "show" a column can stand in the answer (a price also as avg(x)), after "group" one line for each of its values, after "add up" its sum. For "which customers bought the most", a number of the customer that may only be joined is no group: JOIN the table of the customers and group by their name.',
   '- Rows that the person may not see are left out by the program. Never write a condition for that. When the answer comes with a note that they see only some rows of a table, say so beside the numbers.',
   '- When a query is refused, you are told why. Put it right and ask again, twice at most.',
   '- When a word of the person can mean two of these numbers or columns, and nothing said so far tells which, do not ask the tables. Ask the person back and name the two or three meanings.',
@@ -41,44 +49,63 @@ export const QUERY_RULES = [
 /** The same for tables that lie in several sources. */
 const ACROSS_RULES = [
   '- The tables lie in several systems, and one query may bring them together along the links. A program asks each system for its part. Where a table says that it brings several systems together, take it and not the table of one of them.',
-  "- When rows of another table only say which ones are meant, such as customers with an open complaint, write WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open'), with the link between the two and conditions about the tables inside. NOT EXISTS takes those that have none. A JOIN would make several lines of one customer. It is the only SELECT that may stand inside of the query, and it stands alone or with AND.",
+  "- When rows of another table only say which ones are meant, such as customers with an open complaint, write WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open'), with the link between the two and conditions about the tables inside. NOT EXISTS takes those that have none. A JOIN would make several lines of one customer. It stands alone or with AND.",
 ].join('\n')
-/** Only where the company has such numbers. */
+/** Only where the company has numbers that are made of several sources, or numbers of several tables. */
 const OVER_THINGS_RULES = [
-  '- Some numbers of the company are made of several systems, and their lines say so. Ask them alone, or beside other numbers of the company: SELECT region, claims_per_order, turnover FROM customer GROUP BY region. FROM and JOIN only name the tables by whose columns you split or choose: each number brings its own rows, and no row counts twice. Beside them there is no sum, count or average of your own, and no EXISTS.',
-  "- Each part of such a number has a day of its own. So write date_trunc('month') and during('last quarter') without a column. Two times beside each other: turnover FILTER (WHERE during('this year')) AS now, turnover FILTER (WHERE during('last year')) AS before, 100 * (now - before) / before AS growth.",
+  '- Numbers of the company may stand beside each other, also when they are of different tables or systems, or are made of several, as their lines say: SELECT region, claims_per_order, turnover FROM customer GROUP BY region. FROM and JOIN only name the tables by whose columns you split or choose: each number brings its own rows, and no row counts twice. EXISTS chooses which of these rows count, in WHERE and in FILTER: SELECT turnover FROM customer c WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = \'open\'). Beside them there is no sum, count or average of your own.',
+  "- Each of these numbers has a day of its own. So write date_trunc('month'), weekday() and during('last quarter') without a column. Two times beside each other: turnover FILTER (WHERE during('this year')) AS now, turnover FILTER (WHERE during('last year')) AS before, 100 * (now - before) / before AS growth. One without a day of its own counts all its rows, or those of a day that you name by its column, FILTER (WHERE during(that_column, 'last month')), with its table in FROM or JOIN. A time behind the FILTER of one number changes none of the others.",
   '- A line without a name holds what belongs to none of the others, such as the orders of a customer whom the other system does not know. Leave it in the answer, and say what it is.',
 ].join('\n')
-export const rulesFor = ({ isAcross, overThings }: Pick<Askable, 'isAcross' | 'overThings'>): string => (isAcross === true ? `${QUERY_RULES.replace('No SELECT inside of another one, no WITH', 'No SELECT inside of another one except behind EXISTS, no WITH')}\n${ACROSS_RULES}${overThings?.numbers.some(({ number }) => number !== null) ? `\n${OVER_THINGS_RULES}` : ''}` : QUERY_RULES)
+export const rulesFor = ({ isAcross, overThings, numbers }: Pick<Askable, 'isAcross' | 'overThings' | 'numbers'>): string => (isAcross === true ? `${QUERY_RULES.replace('only behind FROM, as below', 'only behind FROM and behind EXISTS, as below')}\n${ACROSS_RULES}${overThings && (overThings.numbers.some(({ number }) => number !== null) || new Set(numbers.map(({ table }) => table)).size > 1) ? `\n${OVER_THINGS_RULES}` : ''}` : QUERY_RULES)
 
 /** What stands in the instructions. */
 export interface TablesTold {
   text: string
+  /** So many letters at its beginning are the same whatever a person says: all tables in full, and their links. 0 where the words of the question choose them. */
+  always: number
+  /** The tables that are told in full. */
+  inFull: string[]
   /** The tables that are told by their names alone. */
   onlyNamed: string[]
   /** The ids of the examples that are told. */
   examples: string[]
 }
 
-/** `words`: what the person has said, the newest first. */
-export function tellTables(askable: Askable, words: readonly string[], most = MOST_TOLD): TablesTold {
+/** `words`: what the person has said, the newest first. `mostNamed`: so many of the other tables stand there by their names, those that fit best. A company can have thousands. `meant`: where somebody has looked already which words mean several things, and what they mean for this person (`meantBy`). */
+export function tellTables(askable: Askable, words: readonly string[], most = MOST_TOLD, mostNamed = Infinity, meant?: Pick<Meant, 'several' | 'settled' | 'clear'>): TablesTold {
   const question = new Question(words)
   const examples = fittingExamples(askable, question)
   const named = new Set(examples.flatMap(({ query }) => [...namedIn(query)]))
   const all = askable.tables.map((table) => ({ table, text: tellTable(askable, table, question, named) }))
   const isAll = all.reduce((sum, { text }) => sum + text.length, 0) <= most
-  const told = isAll ? all : chosen(askable, all, question, most, examples)
-  const onlyNamed = askable.tables.filter(({ id }) => !told.some(({ table }) => table.id === id))
+  const scores = isAll ? new Map<string, number>() : scoresOf(askable, question)
+  const told = isAll ? all : chosen(askable, all, scores, most, examples)
+  const isTold = new Set(told.map(({ table }) => table.id))
+  const others = askable.tables.filter(({ id }) => !isTold.has(id))
+  // where no word fits, those that have a number are the ones that people ask about
+  const counted = new Set([...askable.numbers, ...(askable.overThings?.numbers ?? [])].map(({ table }) => table))
+  const nearest = others.length <= mostNamed ? null : new Set(others.toSorted((a, b) => scores.get(b.id)! - scores.get(a.id)! || Number(counted.has(b.id)) - Number(counted.has(a.id))).slice(0, mostNamed))
+  const isStrange = !isAll && [...scores.values()].every((score) => score === 0)
+  const onlyNamed = nearest === null ? others : others.filter((table) => nearest.has(table))
   const links = askable.links.filter(({ from, to }) => told.some(({ table }) => table.id === from.table || table.id === to.table))
+  const isAlways = isAll && all.every(({ table, text }) => text === tellTable(askable, table, null, new Set()))
+  const first = [
+    ...told.map(({ text }) => text),
+    ...(links.length > 0 ? [`Links, the only ways to JOIN${links.some(({ keys }) => keys) ? '. The link makes its two sides alike, also where one is written with zeros or signs in front, so write them as they stand here' : ''}:\n${links.map((link) => `- ${tellLink(askable, link)}`).join('\n')}`] : []),
+  ].join('\n\n')
   return {
     text: [
-      ...told.map(({ text }) => text),
-      ...(links.length > 0 ? [`Links, the only ways to JOIN:\n${links.map((link) => `- ${tellLink(askable, link)}`).join('\n')}`] : []),
-      ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}`] : []),
+      first,
+      ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}${nearest === null ? '' : `\n- and ${others.length - onlyNamed.length} others${isStrange ? '. No word of the question stands in any of them: it may be written in another language than the map. Search with words of the language that you see here, such as the thing that is counted.' : ' that fit less. Search with other words to see them.'}`}`] : []),
       ...ofNoTable(askable, question),
+      ...codesIn(words, askable.tables),
+      ...(askable.businessYears || words.some(speaksOfYear) ? [tellYear(askable.businessYears)] : []),
       ...(examples.length > 0 ? [examplesText(examples)] : []),
-      ...doubts(askable, question),
-    ].join('\n\n'),
+      ...(meant ? [...settledInWords(meant.settled), ...clearInWords(meant.clear), ...askBack(meant.several.map(({ word, means }) => ({ word, means: means.map(meaningInWords) })))] : doubts(askable, question)),
+    ].filter((part) => part !== '').join('\n\n'),
+    always: isAlways ? first.length : 0,
+    inFull: told.map(({ table }) => table.name),
     onlyNamed: onlyNamed.map(({ name }) => name),
     examples: examples.map(({ id }) => id),
   }
@@ -93,9 +120,13 @@ export function tellNamed(askable: Askable, names: readonly string[]): { text: s
   return { text, unknown: names.filter((_, index) => found[index] === undefined) }
 }
 
-function chosen<T extends { table: AskableTable; text: string }>(askable: Askable, all: readonly T[], question: Question, most: number, examples: readonly FittingExample[]): T[] {
+/** How well each table fits the question, by its id. */
+function scoresOf(askable: Askable, question: Question): Map<string, number> {
   const fits = question.fits(askable.tables.map((table) => termsOf(askable, table)))
-  const scores = new Map(all.map(({ table }, index) => [table.id, fits[index]!]))
+  return new Map(askable.tables.map(({ id }, index) => [id, fits[index]!]))
+}
+
+function chosen<T extends { table: AskableTable; text: string }>(askable: Askable, all: readonly T[], scores: ReadonlyMap<string, number>, most: number, examples: readonly FittingExample[]): T[] {
   const told: T[] = []
   let left = most
   const take = (one: T): void => {
@@ -129,33 +160,38 @@ const quoted = (value: string): string => `'${value.replaceAll("'", "''")}'`
 
 function tellTable(askable: Askable, table: AskableTable, question: Question | null, named: ReadonlySet<string>): string {
   const names = openColumns(table)
-  const lines = names.map((name) => columnLine(name, table.fields[name]!))
+  const lines = names.map((name) => `${columnLine(name, table.fields[name]!)}${whereNames(askable, table, name)}`)
   const isLong = lines.reduce((sum, line) => sum + line.length, 0) > MOST_OF_TABLE
   // the key and what the numbers and links rest on is always there
   const needed = new Set([...table.key, ...askable.numbers.filter((one) => one.table === table.id).flatMap(({ day }) => day ?? []), ...askable.links.flatMap(({ from, to }) => [from, to].flatMap((side) => (side.table === table.id ? side.fields : [])))])
   const isTold = (name: string): boolean => !isLong || needed.has(name) || named.has(name.toLowerCase()) || (question !== null && question.fitsColumn(name, table.fields[name]!))
   const [full, short] = [names.filter(isTold), names.filter((name) => !isTold(name))]
   const numbers = askable.numbers.filter((one) => one.table === table.id)
+  const usual = usualOf(askable, table.id)
   return [
     `## ${table.name}: ${table.title}`,
-    `${sentence(table.description).trim()}${also(table.also)}${table.key.length > 0 ? ` One row for each ${table.key.join(', ')}.` : ' Its rows have no key.'}${hasTime(table) ? ` A day begins by the clock of ${table.zone ?? 'UTC'}.` : ''}${table.thing && table.thing.parts.length > 1 ? ` It brings together what ${andOf(table.thing.parts.map(({ name }) => name))} say about it.` : ''}`.trim(),
+    `${sentence(table.description).trim()}${also(table.also)}${table.key.length > 0 ? ` One row for each ${table.key.join(', ')}.` : ' Its rows have no key.'}${sayHistory(table)}${hasTime(table) ? ` A day begins by the clock of ${table.zone ?? 'UTC'}.` : ''}${table.thing && table.thing.parts.length > 1 ? ` It brings together what ${andOf(table.thing.parts.map(({ name }) => name))} say about it.` : ''}`.trim(),
     ...lines.filter((_, index) => full.includes(names[index]!)),
     ...(short.length > 0 ? [`More columns: ${short.slice(0, MOST_NAMES).join(', ')}${short.length > MOST_NAMES ? `, and ${short.length - MOST_NAMES} others` : ''}.`] : []),
     ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map(numberLine)] : []),
     ...acrossLines(askable, acrossOf(askable, table.id)),
+    ...(usual.length > 0 ? [`What counts here: most numbers of the company take only the rows with ${usual.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`] : []),
   ].join('\n')
 }
 const andOf = (names: readonly string[]): string => `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
 const hasTime = ({ fields }: AskableTable): boolean => Object.values(fields).some((field) => field.type === 'string' && field.format === 'date-time')
 
+const TAX_IN = { included: ', with the tax in it', excluded: ', without the tax', alone: ', the tax alone' } as const
+const taxIn = (tax: TaxSaid | null | undefined): string => (tax ? TAX_IN[tax] : '')
+
 function kindOf(field: ObjectField): string {
   if (field.type === 'string') {
     if (field.format === 'date') return 'day'
     if (field.format === 'date-time') return 'time, counted by its day'
-    if (field.format === 'decimal') return field.currency !== undefined ? `amount in ${field.currency}` : field.currency_field !== undefined ? `amount in the currency that ${field.currency_field} names` : 'number'
+    if (field.format === 'decimal') return `${field.currency !== undefined ? `amount in ${field.currency}` : field.currency_field !== undefined ? `amount in the currency that ${field.currency_field} names` : field.tax ? 'amount' : 'number'}${taxIn(field.tax)}`
     return 'text'
   }
-  return { integer: 'whole number', number: 'number', boolean: 'yes or no', object: 'several values', array: 'several values' }[field.type]
+  return { integer: 'whole number', number: 'number', boolean: 'TRUE or FALSE', object: 'several values', array: 'several values' }[field.type]
 }
 const RIGHTS: Readonly<Record<string, string>> = { show: 'show', group: 'group', add_up: 'add up', join: 'join' }
 
@@ -167,8 +203,18 @@ function columnLine(name: string, field: ObjectField): string {
   return `- ${name} (${kindOf(field)}; ${rights.join(', ')}): ${title}${sentence(field.description)}${also(field.also ?? [])}${values}${words.length > 0 ? ` ${words.join('. ')}.` : ''}`.replace(/: +/, ': ').replace(/: $/, '')
 }
 
-const numberLine = ({ name, title, description, unit, day, also: words, written: { formula, where } }: AskableNumber): string =>
-  `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}${day === null ? ', and it has no day of its own.' : `, by ${day}.`}`
+/** Where the names of a code or a number stand, when they do not stand beside it. */
+function whereNames(askable: Askable, table: AskableTable, name: string): string {
+  const field = table.fields[name]!
+  if ((field.value_words ?? []).length > 0) return ''
+  // "North" is no code, and "N" is one
+  if (field.type === 'string' && field.enum?.some((one) => String(one).length > 3)) return ''
+  const names = namesElsewhere(askable, table, name)
+  return names ? ` What people call each of them stands in ${names.table.name}: ${sayNames(names, table.name, name)}` : ''
+}
+
+const numberLine = ({ name, title, description, unit, tax, day, also: words, written: { formula, where } }: AskableNumber): string =>
+  `- ${name}${unit === null ? '' : ` (in ${unit}${taxIn(tax)})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}${day === null ? ', and it has no day of its own.' : `, by ${day}.`}`
 
 /** The numbers of a thing that are made of several sources. */
 const acrossOf = ({ overThings }: Askable, table: string | null): AskableAcross[] => (overThings?.numbers ?? []).filter((one) => one.table === table)
@@ -179,7 +225,7 @@ function acrossLines(askable: Askable, numbers: readonly AskableAcross[]): strin
   const counts = Map.groupBy(open, ({ splits }) => splits)
   const usual = [...counts].filter(([, all]) => all.length > 1).sort(([, a], [, b]) => b.length - a.length)[0]?.[0]
   return [
-    ...(open.length > 0 ? [`Numbers of the company that are made of several systems${usual === undefined ? ':' : `. ${usual}${open.some(({ splits }) => splits !== usual) ? ' Where a line says something else, that counts.' : ''}`}`, ...open.map(({ one, splits }) => `${acrossLine(one)}${splits === usual ? '' : ` ${splits}`}`)] : []),
+    ...(open.length > 0 ? [`Numbers of the company that are made of several systems${usual === undefined ? ':' : `. ${usual}${open.some(({ splits }) => splits !== usual) ? ' Where a line says something else, that counts.' : ''}`}`, ...open.map(({ one, splits }) => `${acrossLine(askable, one)}${splits === usual ? '' : ` ${splits}`}`)] : []),
     ...(closed.length > 0 ? [`Numbers of which the person who asks may not see every part, so that there is none for them: ${closed.map(({ name, title }) => `${name} (${title})`).join(', ')}. Say so when they ask for one, and give no part of it.`] : []),
   ]
 }
@@ -191,8 +237,20 @@ function ofNoTable(askable: Askable, question: Question): string[] {
   return lines.length === 0 ? [] : [lines.join('\n')]
 }
 
-const acrossLine = ({ name, title, description, unit, also: words, written: { formula, where } }: AskableAcross): string =>
-  `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.`
+/** Before the condition that takes only those whom such a number counts. */
+export const WHOM = 'Whoever it counts, as a condition of a question:'
+/** In the line of a number that looks back by itself. */
+export const COUNTS_BACK = 'up to the day that you ask for, by itself.'
+/** Whoever names its days by hand gets a number of other days, so its line says which day it wants. */
+const backLine = (askable: Askable, one: AskableAcross): string => {
+  const back = one.number?.parts.find((part) => part.number === one.id)?.looksBack
+  const those = back === undefined ? null : whomItCounts(askable, one)
+  return back === undefined ? '' : ` It counts over the ${back} ${COUNTS_BACK} So name that day alone, during('2026-12-31') for the end of 2026, and none when somebody asks how many there are now.${those === null ? '' : ` ${WHOM} ${those.condition}.`}`
+}
+function acrossLine(askable: Askable, one: AskableAcross): string {
+  const { name, title, description, unit, also: words, written: { formula, where } } = one
+  return `- ${name}${unit === null ? '' : ` (in ${unit}${taxIn(one.number?.tax)})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(askable, one)}`
+}
 
 /** By what it can be split. A number can mostly take every column of a table, so the name of the table says it. What a thing brings together is told of the thing alone. */
 function splitsLine({ tables, overThings }: Askable, { number }: AskableAcross): string {
@@ -220,10 +278,29 @@ function tellLink({ tables }: Askable, { from, to, many, when }: AskableLink): s
   return `${a} JOIN ${b} ON ${from.fields.map((field, index) => `${a}.${field} = ${b}.${to.fields[index]!}`).join(' AND ')}: ${MANY[many](a, b)}${when === null ? '' : `, where ${a}.${when.field} is ${typeof when.equals === 'string' ? quoted(when.equals) : String(when.equals)}`}`
 }
 
+/** `M-20`, `4711B`: letters and digits in one word. */
+const CODE = /(?<![\p{L}\p{N}])(?=[\p{L}\p{N}./-]*\d)(?=[\p{L}\p{N}./-]*\p{L})[\p{L}\p{N}]+(?:[./-][\p{L}\p{N}]+)*/gu
+const MOST_CODES = 4
+/**
+ * "How many pieces of M-20 did we sell?", where the map says of the product number that 000020 is the machine M-20. In a long text this is overlooked, and the code is then looked for among the names, one
+ * question after the other.
+ */
+function codesIn(said: readonly string[], tables: readonly AskableTable[]): string[] {
+  const codes = [...new Set(said.flatMap((text) => (startOf(text, 2_000).match(CODE) ?? [])))].slice(0, MOST_CODES)
+  const lines = codes.flatMap((code) => {
+    const word = new RegExp(`(?<![\\p{L}\\p{N}-])${RegExp.escape(code)}(?![\\p{L}\\p{N}-])`, 'iu')
+    return columnsIn(tables).filter(({ table, column }) => word.test(table.fields[column]!.description ?? ''))
+      // what names the rows of its own table says more than what points to them
+      .toSorted((a, b) => Number(b.table.key.includes(b.column)) - Number(a.table.key.includes(a.column))).slice(0, 2)
+      .map(({ table, column }) => `- "${code}": ${table.name}.${column} (${table.fields[column]!.title ?? column}): ${startOf(table.fields[column]!.description!, 300)}`)
+  })
+  return lines.length === 0 ? [] : [`What the map says of a code in the question. Compare this column, in the way that it is written there, and do not look for the code among names:\n${lines.join('\n')}`]
+}
+
 /** What is known of a table that is not told in full. */
 function nameLine(askable: Askable, { id, name, title, description, also: words }: AskableTable): string {
   const numbers = [...askable.numbers.filter((one) => one.table === id), ...acrossOf(askable, id)].map((one) => one.title)
-  const short = description === null ? '' : ` ${description.length > 160 ? `${description.slice(0, 157)}...` : description}`
+  const short = description === null ? '' : ` ${description.length > 160 ? `${startOf(description, 157)}...` : description}`
   return `${name}: ${title}.${short}${also(words)}${numbers.length > 0 ? ` Numbers: ${numbers.join(', ')}.` : ''}`
 }
 
@@ -237,16 +314,20 @@ function doubts(askable: Askable, question: Question): string[] {
     meanings.set(key, known)
   }
   for (const { name, title, also: words } of [...askable.numbers, ...(askable.overThings?.numbers ?? [])]) for (const word of new Set([title, ...words].map(fold))) add(word, `the number ${name} (${title})`)
-  for (const table of askable.tables) {
-    for (const column of openColumns(table)) {
-      const field = table.fields[column]!
-      // two tables may each have a "state": the question is about one of them. A number and a column of one name are two answers
-      for (const word of new Set([field.title ?? column.replaceAll('_', ' '), ...(field.also ?? [])].map(fold))) if (rightsOf(field).includes('add_up') || meanings.has(word)) add(word, `the column ${table.name}.${column} (${field.title ?? column})`)
-    }
+  for (const { table, column } of columnsIn(askable.tables)) {
+    const field = table.fields[column]!
+    // two tables may each have a "state": the question is about one of them. A number and a column of one name are two answers
+    for (const word of new Set([field.title ?? column.replaceAll('_', ' '), ...(field.also ?? [])].map(fold))) if (rightsOf(field).includes('add_up') || meanings.has(word)) add(word, `the column ${table.name}.${column} (${field.title ?? column})`)
   }
-  const found = [...meanings.values()].filter(({ word, means }) => means.size > 1 && question.has(word))
-  return found.length === 0 ? [] : [`Words of the question that mean more than one thing here. Unless the person has said which, ask back:\n${found.map(({ word, means }) => `- "${word}": ${[...means].join(' or ')}`).join('\n')}`]
+  return askBack([...meanings.values()].filter(({ word, means }) => means.size > 1 && question.has(word)).map(({ word, means }) => ({ word, means: [...means] })))
 }
+const askBack = (found: ReadonlyArray<{ word: string; means: readonly string[] }>): string[] =>
+  found.length === 0 ? [] : [`Words of the question that mean more than one thing here. Unless the person has said which, ask back:\n${found.map(({ word, means }) => `- "${word}": ${means.join(' or ')}`).join('\n')}`]
+const settledInWords = (settled: Meant['settled']): string[] =>
+  settled.length === 0 ? [] : [`This person has said before what they mean. Go by it, and do not ask them again:\n${settled.map(({ word, means }) => `- "${word}": ${meaningInWords(means)}`).join('\n')}`]
+const clearInWords = (clear: Meant['clear']): string[] =>
+  clear.length === 0 ? [] : [`Words that mean more than one thing here, and the question itself says which one. Go by it, and do not ask back:\n${clear.map(({ word, means }) => `- "${word}": ${meaningInWords(means)}`).join('\n')}`]
+export const meaningInWords = ({ kind, field, name, title }: Pick<Meaning, 'kind' | 'field' | 'name' | 'title'>): string => `the ${field !== null ? 'column' : kind === 'number' ? 'number' : 'table'} ${name} (${title})`
 
 const termsOfNumber = ({ title, also: words, description }: Pick<AskableNumber, 'title' | 'also' | 'description'>): Term[] => [
   ...[title, ...words].map((text) => ({ words: wordsOf(text), weight: 6 })), ...(description ? [{ words: wordsOf(description), weight: 1 }] : []),

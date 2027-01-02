@@ -3,9 +3,10 @@
  * `@nexgile/agent-ontology/numbers`. Here each of its questions becomes one of the map, and whoever calls this answers it as every other one: with the rights of the person, the limits and the record.
  */
 import { type AcrossQuestion, answerOf, type Ask, NoNumber, type NumbersAnswer, workOut } from '@nexgile/agent-ontology/numbers'
-import { type Askable, type AskableTable, type CheckedQuestion, objectsOf, objectsOfNumber } from '@nexgile/agent-spec/asked'
+import { type Askable, type AskableTable, type CheckedQuestion, objectsOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
 import type { AcrossNumber, MapForReach } from '@nexgile/agent-spec/meanings'
 import type { Row } from '../join/index.ts'
+import { apart, howMany, takenAway } from './apart.ts'
 import { type Around, questionOf, questionOfFirstDay, questionOfRates } from './question.ts'
 
 /** So many groups a sum has at the most. A split by something that each row has for itself is none. */
@@ -18,10 +19,10 @@ export interface NumbersAsked {
   today: string
   /**
    * Answers a question: plans it, asks the sources in the name of the person, and gives at most `limit` lines, and whether there are `more`. Several are asked at the same time, and all of them are one question
-   * of a person: one time, one line in the record. It rejects when a source does not answer, with an error whose words are for whoever asked. `tables`: the objects that the question names.
-   * A thing can have the id of one of them, and is not meant.
+   * of a person: one time, one line in the record. It rejects when a source does not answer, with an error whose words are for whoever asked. `tables`: what the question may name, as
+   * `tablesOfSums` gives it. A thing can have the id of an object, and has another one there. `fits`: of how many rows of an object it was counted that they fit, for its plan.
    */
-  run(question: CheckedQuestion, tables: readonly AskableTable[]): Promise<{ rows: readonly Row[]; more: boolean }>
+  run(question: CheckedQuestion, tables: readonly AskableTable[], fits?: ReadonlyMap<string, number>): Promise<{ rows: readonly Row[]; more: boolean }>
   limit?: number
 }
 
@@ -56,17 +57,40 @@ export async function answerNumbers(question: AcrossQuestion, { tables, overThin
   return { ...answer, notes: [...question.notes, ...answer.notes] }
 }
 
+/**
+ * What a question will ask of the sources as far as it is known before the first of them has answered, so that whoever asks can look at all of it first. What it asks then hangs on the answers:
+ * an amount is asked for by its currency and month only where there is more than one currency.
+ */
+export async function firstQuestions(question: AcrossQuestion, askable: Pick<Askable, 'tables' | 'overThings'>): Promise<CheckedQuestion[]> {
+  const all = new Map<string, CheckedQuestion>()
+  await answerNumbers(question, askable, async (one) => { all.set(JSON.stringify(one), one); return { rows: [], more: false } })
+  return [...all.values()]
+}
+
 export function asking({ map, tables, today, run, limit = MOST_GROUPS }: NumbersAsked): Ask {
   const around: Around = { map, tables: objectsOf(tables), today, limit }
-  const objects = [...around.tables.values()]
-  const all = async (question: CheckedQuestion, what: string): Promise<readonly Row[]> => {
-    const { rows, more } = await run(question, objects)
-    if (more || rows.length > limit) throw new NoNumber(`There are more than ${limit.toLocaleString('en-US')} ${what}, which is more than one answer puts together. Ask for a shorter time, or for fewer things to split by.`)
+  const named = tablesOfSums(tables)
+  const all = async (question: CheckedQuestion, what: string, fits?: ReadonlyMap<string, number>): Promise<readonly Row[]> => {
+    const { rows, more } = await run(question, named, fits)
+    if (more || rows.length > limit) throw new NoNumber(`There are more than ${limit.toLocaleString('en-US')} ${what}, which is more than one answer puts together. Ask for a shorter time, or for fewer things to split by.`, 'too_much')
     return rows
   }
+  const sizes = new Map<string, Promise<number | null>>()
+  const groupsOf = async (question: CheckedQuestion): Promise<readonly Row[]> => {
+    const two = apart(question, around.tables)
+    if (two === null) return all(question, 'groups')
+    const key = JSON.stringify(two.size)
+    const size = sizes.get(key) ?? all(two.size, 'groups').then(howMany)
+    sizes.set(key, size)
+    const out = await size
+    if (out === null) return all(question, 'groups')
+    const [every, without] = await Promise.all([all(two.all, 'groups'), out === 0 ? [] : all(two.out, 'groups', new Map([[two.other, out]]))])
+    return takenAway(every, without, question.keys.length)
+  }
   return {
+    today,
     async part(question) {
-      const rows = await all(questionOf(question, around), 'groups')
+      const rows = await groupsOf(questionOf(question, around))
       return rows.map((row) => ({ keys: row.slice(0, question.keys.length), values: row.slice(question.keys.length) }))
     },
     async rates(question) {

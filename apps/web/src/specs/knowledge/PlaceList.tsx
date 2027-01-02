@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { FileText, Folder, type LucideIcon } from 'lucide-react'
 import { FoundSaid } from '../components/FoundSaid'
 import { ListSearch, SEARCH_IN_WINDOW } from '../components/ListSearch'
+import { holdsWords } from '../../shell/find-words'
 
 /** One place: how far it stands to the right, where that is in words, and why it cannot be chosen. */
 export interface PlaceRow {
@@ -33,8 +34,8 @@ export function PlaceList({ places, top, label, searchLabel, value, busy, onChan
   const { t } = useTranslation()
   const id = useId()
   const [filter, setFilter] = useState('')
-  const words = filter.trim().toLowerCase()
-  const shown = words === '' ? places : places.filter(({ path }) => [path, path.replaceAll(' / ', ' ')].some((where) => where.toLowerCase().includes(words)))
+  const words = filter.trim()
+  const shown = places.filter(({ path }) => holdsWords(words, path))
   const option = (to: string | null, name: string, level: number, note: string | null, Icon: LucideIcon | null) => (
     <label key={to ?? 'top'} className={`flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-label-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${note ? 'opacity-60' : 'hover:bg-hover'}`} style={{ paddingInlineStart: `${level * 0.75}rem` }}>
       <input type="radio" name={`${id}-to`} checked={value === to} disabled={note !== null || busy} onChange={() => onChange(to)} data-knowledge-move-to={to ?? 'top'} />

@@ -24,9 +24,9 @@ export const RULE_TEST_LIMITS = {
   systemNameChars: 100,
   /** A limit as a case names it: `50 EUR`. */
   limitChars: 60,
-  /** The file of results: its size and its rows (a run holds at most 500 cases). */
+  /** The file of results: its size and its rows. A run holds at most 500 cases, and the table of its cases has a row for each of their 50 steps. */
   importBytes: 2 * 1024 * 1024,
-  importRows: 1000,
+  importRows: 25_000,
   /** Refused rows an answer lists; `refusedRows` counts them all. */
   refusedListed: 200,
   /** `list_test_cases` with a feature: the rules without all their cases that one answer names, the characters of each and its places in the code. */

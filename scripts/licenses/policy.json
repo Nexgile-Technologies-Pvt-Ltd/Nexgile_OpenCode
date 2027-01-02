@@ -1,5 +1,5 @@
 {
-  "status": "Partly approved (DSK-14 #441 on 2026-12-03, OPS-14 #475 on 2026-12-09): the owner approved bun, elkjs, filter-iterator, deep-freeze, identity-function and libheif-js (as its own file, never bundled), had curry replaced by the repository's own MIT version (packages/curry, root overrides), and approved the libvips and duck rows. The Claude Agent SDK and Copilot CLI rows wait for counsel (#580), and the row of sharp for Windows for the owner (#2294).",
+  "status": "Partly approved (DSK-14 #441 on 2026-12-03, OPS-14 #475 on 2026-12-09): the owner approved bun, elkjs, filter-iterator, deep-freeze, identity-function and libheif-js (as its own file, never bundled), had curry replaced by the repository's own MIT version (packages/curry, root overrides), and approved the libvips and duck rows. The Claude Agent SDK's row waits for counsel (#580), and the row of sharp for Windows for the owner (#2294).",
   "description": "Licences allowed in what Nexgile ships. A licence in \"deny\" fails the build; one that is in neither list is unknown and fails too. A package may ship anyway only with an exception that names it, the exact licence value it declares and a reason; release builds (scripts/build.ts --release) also need the owner's approval in \"approvedBy\" (who, and a link to the comment). How to add one: docs/release.md, \"Licences and notices\".",
   "allow": [
     "0BSD",
@@ -50,7 +50,7 @@
     {
       "package": "libheif-js",
       "licence": "LGPL-3.0",
-      "reason": "HEIC image decoding (heic-convert in server-core, heic-decode in text-recognition). In the desktop app it is its own file, dist/resources/libheif/libheif-bundle.js, copied unmodified with its licence and loaded by the main process's shim, never bundled into main.cjs (scripts/build/libheif.ts; the asset copy fails a build that bundles it), so a person can replace it as the LGPL requires. In the cloud images it is the installed package's own files.",
+      "reason": "HEIC image decoding (heic-convert in server-core, heic-decode in text-recognition). In the desktop app it is its own file, dist/resources/libheif/libheif-bundle.js, copied unmodified with its licence and loaded by the main process's shim, never bundled into main.cjs (scripts/build/libheif.ts; the asset copy fails a build that bundles it), so a person can replace it as the LGPL requires. In the cloud images it is the installed package's own files. The web app serves it in the same way, unmodified, as a file of its own that a worker loads (apps/web/src/host/files/photo-maker.ts; scripts/__tests__/libheif-separate-file.test.ts).",
       "approvedBy": "Aryan (owner), delegated to dev209 on #441: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/441#issuecomment-7363073411"
     },
     {
@@ -93,18 +93,6 @@
       "package": "@img/sharp-win32-*",
       "licence": "Apache-2.0 AND LGPL-3.0-or-later",
       "reason": "The same libvips as in the row above. For Windows sharp puts it into its own package, as files of its own beside its code (lib/libvips-42.dll and lib/libvips-cpp-*.dll, unmodified, replaceable), so the package names both licences. In the program for the terminal on Windows it lies in lib/node_modules/@img (CLI-1, #2370). Waits for the owner's word, as the approval of the row above names the packages of the other systems only.",
-      "approvedBy": ""
-    },
-    {
-      "package": "@github/copilot",
-      "licence": "SEE LICENSE IN LICENSE.md",
-      "reason": "The GitHub Copilot CLI, which the Copilot SDK (a root dependency) runs, in the cloud-runner image (OPS-14). Its LICENSE.md (shipped in the list) allows redistributing it unmodified as part of a service that does more than it; counsel confirms the hosted use (docs/legal/third-party-terms.md).",
-      "approvedBy": ""
-    },
-    {
-      "package": "@github/copilot-*",
-      "licence": "SEE LICENSE IN LICENSE.md",
-      "reason": "The Copilot CLI's program for each platform, under the same GitHub Copilot CLI License as @github/copilot (its LICENSE.md ships in the list), in the cloud-runner image (OPS-14).",
       "approvedBy": ""
     },
     {

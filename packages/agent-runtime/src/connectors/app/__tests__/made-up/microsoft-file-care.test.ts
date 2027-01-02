@@ -105,7 +105,7 @@ describe('checked out', () => {
     const words = new RegExp(`"Loan.txt" is checked out by ${ADAM}`)
     for (const [action, more] of Object.entries<JsonObject>({ 'check-out-file': {}, 'check-in-file': {}, 'undo-check-out': {}, 'rename-file': { name: 'x.txt' }, 'delete-file': {}, 'replace-file': { content: w.file('Loan.txt', 'new', 'text/plain') }, 'go-back-to-version': { version: '1.0' } })) {
       const outcome = await w.ask(action, { library, file, ...more })
-      if (action !== 'go-back-to-version') expect({ action, ...outcome }).toMatchObject({ action, code: 'bad_input', message: expect.stringMatching(words) })
+      if (action !== 'go-back-to-version') expect({ action, ...outcome }).toMatchObject({ action, code: ['check-in-file', 'undo-check-out'].includes(action) ? 'bad_input' : 'in_use', message: expect.stringMatching(words) })
       else expect(outcome.kind).not.toBe('done')
     }
     expect(there('Finance/Contracts')).toHaveLength(1)

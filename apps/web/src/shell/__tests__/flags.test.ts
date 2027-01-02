@@ -65,14 +65,24 @@ describe('FlagsStore', () => {
     expect(store.readOffByDefault(IDS.beta, 'studio.enabled')).toBe('off')
     expect(store.isOn(IDS.beta, 'specs.enabled')).toBe(false)
     expect(requests).toHaveLength(0)
+    // what came with the session is not all of it
+    expect(store.isWaiting(IDS.acme)).toBe(true)
     const stop = store.watch(IDS.acme)
     await settle()
+    expect(store.isWaiting(IDS.acme)).toBe(false)
     expect(store.isSetOn(IDS.acme, 'studio.enabled')).toBe(false)
     expect(store.isOn(IDS.acme, 'cloud.terminal')).toBe(false)
     stop()
     session.unauthorized(null)
     expect(store.hasAnswer(IDS.acme)).toBe(false)
     expect(store.hasAnswer(IDS.beta)).toBe(false)
+  })
+
+  test('nobody waits for the answer of an organisation that could not be asked', async () => {
+    const { store } = setup(() => ({ status: 503, body: {} }))
+    expect(store.isWaiting(IDS.acme)).toBe(true)
+    await store.load(IDS.acme)
+    expect([store.isWaiting(IDS.acme), store.hasAnswer(IDS.acme)]).toEqual([false, false])
   })
 
   test('a late refresh from a previous session cannot enable Studio in the next one', async () => {

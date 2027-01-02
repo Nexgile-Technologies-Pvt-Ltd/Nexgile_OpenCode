@@ -14,7 +14,7 @@ import { textArray } from '../../modules/oauth/clients.ts'
 import { areasOf } from '../../specs/areas/store.ts'
 import { listViewableProjects } from '../../specs/reads.ts'
 import { defineSpecsTool } from './define.ts'
-import { inOrg, noteScope, OrgRefused, organisationsOf, requireScope } from './lookup.ts'
+import { inOrg, leftOutOf, noteScope, OrgRefused, organisationsOf, requireScope } from './lookup.ts'
 
 async function repositoriesOf(tx: OrgTx, projects: string[]): Promise<Map<string, string[]>> {
   const rows = await tx.named('mcp.project_repositories')<{ id: string; names: string[] }>`
@@ -68,5 +68,5 @@ export const listProjectsTool = defineSpecsTool('list_projects', async (deps, in
     projects.length === 0
       ? 'You can view no spec projects here.'
       : [`${projects.length} project${projects.length === 1 ? '' : 's'}:`, ...projects.map((p) => `- **${p.key}** ${p.name} (${p.kind ? 'programme, ' : ''}${p.organisation}, ${roleIn(p)})${p.repositories?.length ? `: ${p.repositories.join(', ')}` : ''}`)].join('\n')
-  return { result: { projects }, text: [text, ...(notes.length > 0 ? ['', ...notes] : []), ...(refused.length > 0 ? ['', 'Left out:', ...refused.map((why) => `- ${why}`)] : [])].join('\n') }
+  return { result: { projects }, text: [[text, ...(notes.length > 0 ? ['', ...notes] : [])].join('\n'), ...leftOutOf(orgs, refused)].join('\n\n') }
 })

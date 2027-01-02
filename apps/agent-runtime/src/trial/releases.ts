@@ -45,12 +45,22 @@ export interface Sent {
 }
 export const NOTHING_SENT: Sent = { keys: [], packages: [] }
 
-/** Of all packages together. Where two have a connection of the same name, the one that was sent last says what is behind it. */
+/** Of all packages together. Where two have a connection of the same name, the one that was sent last says what is behind it, also that nothing is. */
 export function wantedOf({ packages }: Sent): { systems: WantedSystem[] } & Record<'leftOut' | 'roles' | 'models' | 'features', string[]> {
-  const all = (of: 'leftOut' | 'roles' | 'models' | 'features') => [...new Set(packages.flatMap((one) => one[of]))].sort()
+  const all = (of: 'roles' | 'models' | 'features') => [...new Set(packages.flatMap((one) => one[of]))].sort()
   const systems = new Map<string, WantedSystem>([['ledgerly', { name: 'ledgerly', system: 'ledgerly', begins: null }]])
-  for (const { systems: of } of packages.toReversed()) for (const one of of) systems.set(one.name, one)
-  return { systems: [...systems.values()], leftOut: all('leftOut').filter((name) => !systems.has(name)), roles: all('roles'), models: all('models'), features: all('features') }
+  const leftOut = new Set<string>()
+  for (const one of packages.toReversed()) {
+    for (const system of one.systems) {
+      systems.set(system.name, system)
+      leftOut.delete(system.name)
+    }
+    for (const name of one.leftOut) {
+      systems.delete(name)
+      leftOut.add(name)
+    }
+  }
+  return { systems: [...systems.values()], leftOut: [...leftOut].sort(), roles: all('roles'), models: all('models'), features: all('features') }
 }
 
 export function needsOf(pkg: AgentPackage): { needs: Needs; obstacles: TrialObstacle[] } {

@@ -303,7 +303,7 @@ People who told you about something hear once that it is there (FDB-3). In **Con
 **A theme is live** when every work item it is linked to is Done and each is in a [release](releases.md) that is out. A release with a
 date of its own is out on that day (UTC). A merged pull request alone does not count: the code is there, but nobody has it yet. Where a
 project has no releases, a person says it: **Mark as live**, in Connected, under the decision once its work is done, or in the menu of the theme, with the day
-and, if there is one, the version. **It is not live** takes that back.
+and, if there is one, the version. The day is the one it is where you are, and nothing later. **It is not live** takes that back.
 
 At the top then stands **Live since 12 January, with 4.12**, in the place of the question, and under it the message as a draft.
 Whoever looks after the theme gets a notice in Nexgile that it waits, unless the theme is open in front of them.
@@ -554,7 +554,9 @@ the charts, who is on duty and who is woken at night.
   without the numbers and times in them. `HTTP 503` and `HTTP 504`, or `Probe 7` and `Probe 8`, are two. An open page reads the numbers
   again each minute.
 - **Over**: when the tool says so, the item says "Over" and since when. It becomes **Done** by itself only while nobody worked on it: it is still New,
-  and in no theme, quoted nowhere and linked to nothing. Otherwise a person closes it.
+  and in no theme, quoted nowhere and linked to nothing. Otherwise a person closes it. A tool sends again what nobody answered, so "it began" may
+  come after "it is over". PagerDuty, Datadog and the metric alerts of Sentry say when each of the two was: then the item is over at once,
+  and one that is over already is not open again.
 - **Back again** within seven days, the same item opens again, also when somebody had set it to Done. Later than that it is a new item that
   names the old one. An item that you set to Declined or Duplicate stays so, and counts on.
 - **What was merged before**: "Began 12 minutes after pull request 219 was merged". It names up to five pull requests of the 24 hours before that
@@ -686,6 +688,8 @@ the row is there only when the service takes emails ([knowledge mail](knowledge.
   else is refused, and only a count and the reason are kept.
 - The subject is the title, without "Fwd:" and "Re:". The words are those of the email, without the pictures of a signature; an email address in them is cut to its domain. Up to 5 files come along; one that is
   too large or of another kind is left out, and the item says how many.
+- **Photos of a telephone** come along too. One of an iPhone (HEIC), and a JPEG of more than 10 MB, becomes a JPEG that every browser shows, upright and at most
+  4,096 dots on its longer side. Where a photo was taken, by whom and with what goes out of it, because everybody of the project sees the files of an item.
 - The same email again is one item. 50 emails a day for each person, together with those for Knowledge.
 - **Make a new address** ends the old one at once; **Remove the address** ends it without a new one. What came stays.
 

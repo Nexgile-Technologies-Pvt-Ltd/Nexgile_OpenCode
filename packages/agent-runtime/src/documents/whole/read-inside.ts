@@ -1,8 +1,9 @@
 /**
- * An archive, or an email with files, as one text (FIL-3): each file in it is read by its own reader, in a process that is not ours. One that brings
+ * An archive, or an email or a PDF with files, as one text (FIL-3): each file in it is read by its own reader, in a process that is not ours. One that brings
  * such a process down is named, and the others are read.
  */
-import { type Cutting, MOST_CHARACTERS, MOST_PARTS, type Part, type Unreadable, unreadable } from '@nexgile/agent-spec/documents'
+import { type Cutting, MOST_CHARACTERS, MOST_PARTS, type Part, type Unreadable, unreadable, WHY_UNREADABLE } from '@nexgile/agent-spec/documents'
+import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { isOldOfficeType, isMessageType } from '@nexgile/file-readers/file-types'
 import type { GivenBytes, OwnProcess } from '../../own-process/index.ts'
 import type { FilesInside, InsideOrder, Listed } from './look-inside.ts'
@@ -30,29 +31,46 @@ const GROUPS: ReadonlyArray<{ code: NoteCode; why: Unreadable | null; of: Readon
 
 const DAMAGED = GROUPS.find(({ code }) => code === 'files_damaged')!
 
-/** What is in it. Null: the process could not say it. */
-export async function filesInside(reader: OwnProcess, type: string, bytes: GivenBytes, signal?: AbortSignal): Promise<FilesInside | null> {
-  const answer = await reader.run(bytes, { args: ['list', type], ...(signal && { signal }) })
+/** What is in it. Null: the process could not say it. `mostMs`: so long the pages of a PDF are looked at for files. */
+export async function filesInside(reader: OwnProcess, type: string, bytes: GivenBytes, signal?: AbortSignal, mostMs?: number): Promise<FilesInside | null> {
+  const answer = await reader.run(bytes, { args: ['list', type, ...(mostMs === undefined ? [] : [String(mostMs)])], ...(signal && { signal }) })
   return answer.ok ? (JSON.parse(answer.said) as FilesInside) : null
 }
 
-/** Their papers, with the numbers that their pages have together. */
-export function papersIn(type: string, files: readonly Listed[], scans: (index: number) => readonly number[] = () => []): Paper[] {
-  let first = 1
-  return files.flatMap(({ name, at, form, pages, why }, index) => {
-    if (form === null || why !== null) return []
-    const paper: Paper = { name, inside: { type, at }, form, first, count: pages, scans: form === 'picture' ? Array.from({ length: pages }, (_, page) => page + 1) : scans(index) }
-    first += pages
-    return [paper]
-  })
+/**
+ * Their papers, with the numbers that their pages have together. `own`: of a PDF with files, how many pages it has itself, which are the first ones, and
+ * which of them are pictures.
+ */
+export function papersIn(type: string, files: readonly Listed[], scans: (index: number) => readonly number[] = () => [], own: { pages: number; scans: readonly number[] } = { pages: 0, scans: [] }): Paper[] {
+  const papers: Array<{ index: number; paper: Paper }> = own.pages === 0 ? [] : [{ index: -1, paper: { name: '', inside: null, form: 'pdf', first: 1, count: own.pages, scans: own.scans } }]
+  let first = own.pages + 1
+  const pdfs = new Set(files.filter(({ form }) => form === 'pdf').map(({ at }) => at.join('.')))
+  const isInPdf = (at: readonly number[]): boolean => at.some((_, step) => step > 0 && pdfs.has(at.slice(0, step).join('.')))
+  // what was read on a page is kept under its number. Those of the others stay as they were before anybody looked for files in a PDF
+  for (const isLater of [false, true]) {
+    for (const [index, { name, at, form, pages, why }] of files.entries()) {
+      if (form === null || why !== null || isInPdf(at) !== isLater) continue
+      papers.push({ index, paper: { name, inside: { type, at }, form, first, count: pages, scans: form === 'picture' ? Array.from({ length: pages }, (_, page) => page + 1) : scans(index) } })
+      first += pages
+    }
+  }
+  return papers.sort((a, b) => a.index - b.index).map(({ paper }) => paper)
 }
 
-/** `own`: what the file itself says, when it is an email. */
+/** The email or the PDF alone, and that nobody has read so many of its files. */
+function alone(own: WholeFile, count: number): WholeFile {
+  if (count <= 0) return own
+  const about: AboutFile = { ...own.about, noticed: [...own.about.noticed, { code: 'files_left_out', count }] }
+  return own.kind === 'text' ? { ...own, about, notes: [sentenceOf({ code: 'files_left_out', count, places: [] }), ...own.notes] } : { ...own, about }
+}
+
+/** `own`: what the file itself says, when it is an email or a PDF. */
 export async function readInside(reader: OwnProcess, type: string, bytes: GivenBytes, own: WholeFile | null, signal?: AbortSignal, cutting?: Cutting): Promise<WholeFile> {
   const list = await filesInside(reader, type, bytes, signal)
-  if (list === null) return own ?? not('too_much')
-  if ('refused' in list) return own && list.refused === 'damaged' ? own : not(list.refused)
-  if (list.files.length === 0) return own ?? not('empty')
+  const known = own?.about.holds.files ?? 0
+  if (list === null) return own ? alone(own, known) : not('too_much')
+  if ('refused' in list) return own ? alone(own, known) : not(list.refused)
+  if (list.files.length === 0) return own ? alone(own, known) : not('empty')
   const wanted = list.files.flatMap(({ why, reader: kind }, index) => (why === null && kind !== null ? [index] : []))
   const isOld = (index: number): boolean => isOldOfficeType(list.files[index]!.reader!)
   const reads = new Map<number, WholeFile>()
@@ -74,12 +92,12 @@ export async function readInside(reader: OwnProcess, type: string, bytes: GivenB
       if (said.length === 0) reads.set(rest[0]!, not(!answer.ok && answer.why === 'broken' ? 'damaged' : 'too_much')), next++
     }
   }
-  return together(type, list.files, reads, own)
+  return together(type, list, reads, own)
 }
 
 const lengthOf = (read: WholeFile): number => (read.kind === 'text' ? read.parts.reduce((sum, { text }) => sum + text.length, 0) : 0)
 
-function together(type: string, listed: readonly Listed[], reads: ReadonlyMap<number, WholeFile>, own: WholeFile | null): WholeFile {
+function together(type: string, { files: listed, pages }: Extract<FilesInside, { files: Listed[] }>, reads: ReadonlyMap<number, WholeFile>, own: WholeFile | null): WholeFile {
   const parts: Part[] = own?.kind === 'text' ? [...own.parts] : []
   const files = own ? [{ name: '', parts: parts.length }] : []
   const noticed = new Map<string, number>((own?.about.noticed ?? []).map(({ code, count }) => [code, count]))
@@ -103,17 +121,25 @@ function together(type: string, listed: readonly Listed[], reads: ReadonlyMap<nu
     const { code } = GROUPS.find(({ of }) => (of as readonly string[]).includes(reason)) ?? DAMAGED
     unread.set(code, [...(unread.get(code) ?? []), name])
   }
-  for (const [code, names] of unread) noticed.set(code, names.length)
-  const papers = papersIn(type, listed, (index) => reads.get(index)?.scans?.pages ?? [])
-  const about: AboutFile = { holds: { ...own?.about.holds, files: listed.length }, noticed: [...noticed].map(([code, count]) => ({ code: code as NoteCode, count })) }
+  // whoever read the PDF has seen more than were found again, such as on the last pages of a very long one
+  const lost = type === TYPES.pdf ? Math.max(0, (own?.about.holds.files ?? 0) - listed.filter(({ at }) => at.length === 1).length) : 0
+  if (lost > 0) unread.set('files_left_out', unread.get('files_left_out') ?? [])
+  const countOf = (code: NoteCode): number => unread.get(code)!.length + (code === 'files_left_out' ? lost : 0)
+  for (const code of unread.keys()) noticed.set(code, countOf(code as NoteCode))
+  const papers = papersIn(type, listed, (index) => reads.get(index)?.scans?.pages ?? [], { pages: pages ?? 0, scans: own?.scans?.pages ?? [] })
+  const about: AboutFile = { holds: { ...own?.about.holds, files: listed.length + lost }, noticed: [...noticed].map(([code, count]) => ({ code: code as NoteCode, count })) }
+  const isScan = own?.kind === 'unreadable' && own.why === 'scan'
+  // a PDF without a word, and nothing could be read of its files either
+  if (own?.kind === 'unreadable' && parts.length === 0 && !papers.some(({ scans }) => scans.length > 0)) return { ...unreadable(own.why), about }
   if (parts.length === 0 && papers.length === 0) {
     const group = GROUPS.find(({ code }) => unread.has(code))
     const refused = (listed.find(({ why }) => why !== null && group?.of.includes(why))?.why ?? 'empty') as Unreadable
     return { ...unreadable(group?.why ?? refused), about }
   }
   const notes = [
-    `${isMessageType(type) ? `With the email came ${plural(listed.length, 'file')}` : `This is an archive with ${plural(listed.length, 'file')}`}. The place of each part begins with the name of the file in which it stands.`,
-    ...GROUPS.flatMap(({ code }) => (unread.has(code) ? [sentenceOf({ code, count: unread.get(code)!.length, places: unread.get(code)! })] : [])),
+    `${saysWhat(type, listed.length + lost)}. ${type === TYPES.pdf ? 'The place of each part of such a file begins with the name of the file, and the other parts are those of the PDF' : 'The place of each part begins with the name of the file in which it stands'}.`,
+    ...GROUPS.flatMap(({ code }) => (unread.has(code) ? [sentenceOf({ code, count: countOf(code), places: unread.get(code)! })] : [])),
+    ...(own?.kind === 'unreadable' && !isScan ? [`Of the PDF itself, nothing is here. ${WHY_UNREADABLE[own.why]}`] : []),
     ...(own?.kind === 'text' ? own.notes : []),
     ...said.slice(0, MOST_SAID),
     ...(said.length > MOST_SAID ? [`There are ${said.length - MOST_SAID} more notes about single files, which are left out here.`] : []),
@@ -121,6 +147,9 @@ function together(type: string, listed: readonly Listed[], reads: ReadonlyMap<nu
   return { kind: 'text', parts, notes, about, files, papers }
 }
 
+/** `any.ts` knows the sentence by its begin. */
+const saysWhat = (type: string, count: number): string =>
+  isMessageType(type) ? `With the email came ${plural(count, 'file')}` : type === TYPES.pdf ? `Attached to this PDF ${count === 1 ? 'is' : 'are'} ${plural(count, 'file')}` : `This is an archive with ${plural(count, 'file')}`
 const plural = (count: number, one: string): string => `${count.toLocaleString('en-US')} ${count === 1 ? one : `${one}s`}`
 /** The names come from outside, and stay names. */
 const quoted = (name: string): string => `"${name.length > 120 ? `…${name.slice(-120).toWellFormed()}` : name}"`

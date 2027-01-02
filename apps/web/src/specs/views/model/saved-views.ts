@@ -12,6 +12,7 @@
 import { ViewLayout, type SavedView } from '@nexgile/platform-client'
 import { columnsOfLayout, layoutColumns, type ColumnChoice, type TableColumnId } from './columns'
 import { builtInState, filtersOf, parseViewQuery, URL_FILTER_KEYS, sameQuery, type ViewKind, type ViewState } from './query-url'
+import { compareNames } from '../../by-name'
 
 export interface OpenedView {
   state: ViewState
@@ -71,7 +72,7 @@ export function hasOwnQuery(search: string): boolean {
 
 /** The views the bar lists: the person's own (personal) ones, then the shared ones, each in their order. */
 export function viewGroups(views: readonly SavedView[]): { personal: SavedView[]; shared: SavedView[] } {
-  const byPlace = (a: SavedView, b: SavedView) => a.position - b.position || a.name.localeCompare(b.name)
+  const byPlace = (a: SavedView, b: SavedView) => a.position - b.position || compareNames(a.name, b.name)
   return { personal: views.filter((v) => !v.shared).sort(byPlace), shared: views.filter((v) => v.shared).sort(byPlace) }
 }
 

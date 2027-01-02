@@ -49,6 +49,8 @@ export const StudioLinkSource = z.object({
   /** As the settings of a connection write it: `postgresql`. */
   system: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/),
   state: z.enum(STUDIO_LINK_SOURCE_STATES),
+  /** So many questions each program of the Runtime asks it at the same time. Not there: it does not say it. */
+  atOnce: z.int().min(1).max(1_000).optional(),
   /**
    * Digests of system, machine and database under the secret of the organisation: `exact` with the whole name of the machine, `short` with its first part alone.
    * `isOnlyHere`: this name means something in its own network and nowhere else.
@@ -80,7 +82,7 @@ export const StudioLinkSourceTable = z.object({
   about: text(L.aboutChars).nullable(),
   /** As the database believes. */
   rows: Count.nullable(),
-  columns: z.array(z.object({ name: Name, type: text(L.nameChars), about: text(L.aboutChars).nullable() })).max(L.columns),
+  columns: z.array(z.object({ name: Name, type: text(L.nameChars), /** How the company calls a type of its own. */ named: text(L.nameChars).optional(), about: text(L.aboutChars).nullable() })).max(L.columns),
   /** Null: the database does not say its keys to this account. */
   primaryKey: z.array(Name).max(L.key).nullable(),
   references: z.array(z.object({ columns: Columns, to: z.object({ schema: Name, name: Name }), toColumns: z.array(Name).max(L.key) })).max(L.references).nullable(),

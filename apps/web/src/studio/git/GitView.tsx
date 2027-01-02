@@ -2,11 +2,12 @@
  * A project and its folder in the customer's own repository (STU-11, docs/agents/git.md): connecting it, how far the two are, and the
  * decision where a program cannot decide. The page looks again by itself, and has a version that somebody pushed as soon as it is there.
  */
-import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioGitConnect, StudioGitDecide } from '@nexgile/platform-client'
 import { lazyPart } from '@nexgile/ui/lazy-part'
 import { LoadingRows } from '../../shell/LoadingState'
+import { useReadAgain } from '../changes/use-read'
 import { CARD } from '../layout'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -32,6 +33,7 @@ export default function GitView({ project, version, read, files, findings, mayEd
   const org = useCurrentOrg()
   const store = useMemo(() => new GitStore(platform, org.orgId, project.id), [org.orgId, project.id])
   const { git, error } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const again = useReadAgain(useCallback(() => void store.read(), [store]), error)
   const [isChanging, setChanging] = useState(false)
   const press = usePress()
   const [isDisconnecting, setDisconnecting] = useState(false)
@@ -80,7 +82,7 @@ export default function GitView({ project, version, read, files, findings, mayEd
   const card = (
     <div className={CARD}>
       <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.git.title')}</h2>
-      {error !== null && <Problem error={error} onRetry={() => void store.read()} />}
+      {error !== null && <Problem error={error} onRetry={again} />}
       {!git && error === null && <LoadingRows label={t('studio.git.reading')} />}
       {git && !connection && (
         <>

@@ -5,8 +5,7 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type Answer, ApiError } from '../../api/client.ts'
 import { namesOfRequests } from '../../api/names-of-requests.ts'
-import type { TextKey } from '../../i18n/index.ts'
-import { withLateTexts } from '../../i18n/index.ts'
+import { plainWord, type TextKey, type TextValues, withLateTexts } from '../../i18n/index.ts'
 import type { InboxPlace } from '../../inbox/pages/parts.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -51,7 +50,7 @@ export interface WorkbenchViewProps {
 }
 
 /** Only when its agent waits for a person, and that person can say yes or no right here. */
-const ASKS = { path: 'runs/workbench/asks', load: async () => (await withLateTexts(import('./AsksOnBench.tsx'), 'content.kind', 'inbox.agent', 'inbox.change', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.when', 'runs.content', 'workbenches')).AsksOnBench }
+const ASKS = { path: 'runs/workbench/asks', load: async () => (await withLateTexts(import('./AsksOnBench.tsx'), 'content.kind', 'files', 'inbox.agent', 'inbox.ask', 'inbox.change', 'inbox.decide', 'inbox.done', 'inbox.files', 'inbox.hand', 'inbox.limit', 'inbox.no', 'inbox.problem', 'inbox.values', 'inbox.when', 'unsure', 'workbenches')).AsksOnBench }
 
 /** As often as it does something, about once a second. */
 const WATCHED_MS = 1000
@@ -99,12 +98,14 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
   const isMine = state === 'taken' && takenBy?.id === me.id
   // the clock goes on between two answers
   const clock = clockOf(workbench.activeMs + (state === 'works' && at !== null ? Math.max(0, now - at) : 0))
-  const [says, tone] = STATES[state]
+  const [says, tone] = Object.hasOwn(STATES, state) ? STATES[state] : [null, 'none' as const]
+  // a newer Runtime may have a state that this page does not know: its own word stands there
+  const inState = (values: TextValues): string => (says === null ? plainWord(state) : t(says, values))
   /** This person has just given it back, and nobody is asked for anything since then. */
   const wasMine = useRef(false)
   if (state !== 'works' && state !== 'waits') wasMine.current = isMine
   const isGiven = wasMine.current && !isMine
-  const stands = t(says, { who: visible(takenBy?.name ?? t('inbox.somebody')) })
+  const stands = inState({ who: visible(takenBy?.name ?? t('inbox.somebody')) })
   // also when the answer to their press got lost
   useHeard(() => (isMine ? t('workbenches.taken') : isGiven ? t('workbenches.given') : stands), { when: isMine ? 'mine' : isGiven ? 'given' : `${state} ${approval ?? ''}` })
   const memory = memoryWords({ language }, workbench.memory ?? 0, workbench.memoryMb)
@@ -153,10 +154,10 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
               <p className="mt-2"><Link to={areaPath(area.id, 'inbox', asked.id)} className="font-medium underline underline-offset-2">{t(workbench.mayDecide ? 'workbenches.asks.decide' : 'workbenches.asks.look')}</Link></p>
             </Notice>
           )}
-          <WorkFolder area={area.id} run={run} workbench={workbench} times={times} />
+          <WorkFolder of={id} area={area.id} run={run} workbench={workbench} times={times} />
         </div>
       </div>
-      <DoneOnIt area={area.id} run={run} files={workbench.files} times={times} {...done} />
+      <DoneOnIt of={id} area={area.id} run={run} files={workbench.files} times={times} {...done} />
     </section>
   )
 }

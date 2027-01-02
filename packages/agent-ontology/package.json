@@ -21,6 +21,7 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "fflate": "0.8.2"
+    "@guanmingchiu/sqlparser-ts": "0.64.0",
+    "fflate": "0.8.3"
   }
 }

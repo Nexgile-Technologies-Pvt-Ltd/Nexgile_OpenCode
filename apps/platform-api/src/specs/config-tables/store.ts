@@ -14,6 +14,8 @@ import type { OrgTx } from '@nexgile/db'
 import { CONFIG_TABLE_LIMITS, REQUIREMENT_SOURCE_LIMITS, type ConfigTable, type ConfigTableKind, type ConfigTableChange, type ConfigTableImport, type RequirementSourceConfigRow } from '@nexgile/platform-client'
 import { columnAt, rowKeyOf, sameValue, type TableContent, type TableDifference } from './compare.ts'
 import { foldName } from './file.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const L = CONFIG_TABLE_LIMITS
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -65,7 +67,7 @@ const TABLE_COLUMNS = (tx: OrgTx) => tx.fragment`
 export async function tablesOf(tx: OrgTx, projectId: string): Promise<TableRow[]> {
   return tx.named('specs.config_tables.list')<TableRow>`
     select ${TABLE_COLUMNS(tx)} from config_tables t join config_table_versions v on v.org_id = t.org_id and v.table_id = t.id and v.version = t.version left join users u on u.id = v.imported_by
-    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.removed_at is null order by lower(t.name), lower(coalesce(t.system, '')), t.id`
+    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.removed_at is null order by ${nameOrder(tx, tx.fragment`t.name`)}, lower(coalesce(t.system, '')), t.id`
 }
 
 /** One table of a project, by its id or by its name and system; one that was taken off the project only with `removed`. */
@@ -172,10 +174,9 @@ export async function importsOf(tx: OrgTx, tableId: string): Promise<ConfigTable
 
 /** One page of the rows that hold `search` in a cell, and how many do. */
 export async function rowsPage(tx: OrgTx, table: Pick<TableRow, 'id' | 'columns' | 'key'>, search: string, offset: number, limit: number): Promise<{ rows: Array<{ cells: string[]; sources: number }>; total: number }> {
-  const like = search === '' ? null : `%${search.replace(/[\\%_]/g, '\\$&')}%`
   const found = await tx.named('specs.config_tables.rows_page')<{ cells: string[]; total: number }>`
     select w.cells, (count(*) over ())::int as total from config_table_rows w
-    where w.org_id = ${tx.orgId} and w.table_id = ${table.id} and (${like}::text is null or exists (select 1 from jsonb_array_elements_text(w.cells) c where c ilike ${like}::text))
+    where w.org_id = ${tx.orgId} and w.table_id = ${table.id} and ${holdsWords(tx, tx.fragment`(select string_agg(c, ' ') from jsonb_array_elements_text(w.cells) c)`, search)}
     order by w.position limit ${limit} offset ${offset}`
   let total = found[0]?.total ?? 0
   if (found.length === 0 && offset > 0) total = (await rowsPage(tx, table, search, 0, 1)).total
@@ -221,6 +222,20 @@ export async function insertSourceCell(tx: OrgTx, sourceId: string, projectId: s
   if (table.version === cell.version || table.removed) return
   const found = await findTable(tx, projectId, { id: cell.tableId })
   if (found) await followSources(tx, found, await contentOf(tx, found), now, sourceId)
+}
+
+/** These sources count again after a while in which an import may have passed them by: each is held against its table as it is now. */
+export async function followCellsAgain(tx: OrgTx, projectId: string, sourceIds: readonly string[], now: Date): Promise<void> {
+  // an import that runs now is waited for
+  const rows = await tx.named('specs.config_tables.cells_again')<{ id: string; tableId: string }>`
+    select s.source_id as id, t.id as "tableId" from requirement_source_config_rows s join config_tables t on t.org_id = s.org_id and t.id = s.table_id
+    where s.org_id = ${tx.orgId} and s.source_id = any(${uuidArray(sourceIds)}::uuid[]) and t.removed_at is null and t.version <> coalesce(s.now_version, s.version) order by t.id, s.source_id for share of t`
+  for (const [tableId, group] of Map.groupBy(rows, (r) => r.tableId)) {
+    const table = await findTable(tx, projectId, { id: tableId })
+    if (!table) continue
+    const content = await contentOf(tx, table)
+    for (const { id } of group) await followSources(tx, table, content, now, id)
+  }
 }
 
 interface SourceState {

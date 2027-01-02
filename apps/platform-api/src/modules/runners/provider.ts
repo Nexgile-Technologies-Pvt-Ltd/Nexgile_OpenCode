@@ -111,6 +111,8 @@ export interface RunnerProvider {
   readonly runnerSecurity?: RunnerSecuritySpec
   /** False: its runners send no traces and metrics to us, because they stand in a customer's network (MCH-9). */
   readonly sendsTelemetry?: boolean
+  /** Its runners stand beside each other on one machine, with one user id: Linux counts the processes of all of them together, so each sandbox gets a limit of its own. */
+  readonly sharesMachine?: boolean
   ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }>
   create(spec: RunnerSpec): Promise<{ providerRef: string }>
   start(providerRef: string): Promise<void>

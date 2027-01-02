@@ -10,10 +10,11 @@ import type { FoundWork } from '@nexgile/shared/all-work/cloud'
 import { EVERYTHING, groupWork, hasWords, nextWaiting, startOfDay, waitsForMe, WORK_GROUPS, type WorkFilter, type WorkGroup, type WorkSide } from '@nexgile/shared/all-work/list'
 import type { WorkAnswer, WorkAnswerResult, WorkItem, WorkSource } from '@nexgile/shared/all-work/types'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { isPlain, OpenButton, WorkCard } from './WorkCard'
+import { isByKey, isPlain, OpenButton, WorkCard } from './WorkCard'
 import { ageWords, costWords, nowWords, placeWords, stateWords, titleOf } from './work-words'
 
 export interface OpenWork {
@@ -46,7 +47,7 @@ export interface AllWorkProps {
   heading: RefObject<HTMLHeadingElement>
   /** As the titles of the other pages of this app look. */
   headingLook: string
-  /** What to do first, while there is nothing. */
+  /** What to do first, while there is nothing; `null` for somebody who may only read, whom nothing invites to start a chat. */
   start: ReactNode
   /** Beside the title. */
   actions?: ReactNode
@@ -79,9 +80,9 @@ let left: Left | null = null
 export const forgetAllWork = (): void => { left = null }
 
 function useNow(): number {
-  const [now, setNow] = useState(Date.now)
+  const [now, setNow] = useState(hostNow)
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), NOW_EVERY_MS)
+    const timer = setInterval(() => setNow(hostNow()), NOW_EVERY_MS)
     return () => clearInterval(timer)
   }, [])
   return now
@@ -258,7 +259,7 @@ export function AllWork({ items, sources, hasComputer, host, heading, headingLoo
       {isEmpty ? (isStillReading ? <Reading /> : failed.length === 0 && (
         <div className="flex flex-col items-start gap-3 rounded-xl border border-border bg-raised p-5" data-testid="all-work-empty">
           <h2 className="text-label-lg font-semibold">{t('allWork.empty.title')}</h2>
-          <p className="max-w-prose text-label text-secondary">{t('allWork.empty.about')}</p>
+          <p className="max-w-prose text-label text-secondary">{t(start === null ? 'allWork.empty.aboutReader' : 'allWork.empty.about')}</p>
           {start}
         </div>
       )) : (
@@ -344,8 +345,7 @@ const Row = memo(function Row({ item, group, now, isChosen, isManyOrganisations,
   const onClick = (event: MouseEvent) => {
     if (!isPlain(event)) return
     event.preventDefault()
-    // A key has no detail
-    if (event.detail === 0) open()
+    if (isByKey(event)) open()
     else onChoose(item)
   }
   const props = {

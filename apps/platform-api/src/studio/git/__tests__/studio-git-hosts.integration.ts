@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { StudioFileInput } from '@nexgile/platform-client'
-import { azureUnderTest, bitbucketServerUnderTest, bitbucketUnderTest, gitlabUnderTest, type HostUnderTest } from '../../../../test/helpers/host-clients.ts'
+import { OTHER_HOSTS, type OtherHost } from '../../../../test/helpers/other-hosts.ts'
 import { gitWorld, hostWith, type GitWorld } from './git-world.ts'
 
 setDefaultTimeout(120_000)
@@ -15,37 +15,14 @@ beforeAll(async () => {
 }, 180_000)
 afterAll(() => g?.close(), 60_000)
 
-interface Under {
-  h: HostUnderTest
-  merge(number: number, squash?: boolean): void | Promise<void>
-  close(number: number): void | Promise<void>
-}
-const HOSTS: Record<string, () => Promise<Under>> = {
-  GitLab: async () => {
-    const h = await gitlabUnderTest()
-    return { h, merge: h.merge, close: h.close }
-  },
-  'Azure DevOps': async () => {
-    const h = await azureUnderTest()
-    return { h, merge: (number, squash = false) => void expect(h.repository.complete(number, { squash })).toBe(true), close: (number) => h.repository.abandon(number) }
-  },
-  'Bitbucket Cloud': async () => {
-    const h = await bitbucketUnderTest()
-    return { h, merge: (number, squash = false) => void expect(h.repository.merge(number, { squash })).toBe(true), close: (number) => h.repository.decline(number) }
-  },
-  'Bitbucket Data Center': async () => {
-    const h = await bitbucketServerUnderTest()
-    return { h, merge: (number, squash = false) => void expect(h.repository.merge(number, { squash })).toBe(true), close: (number) => h.repository.decline(number) }
-  },
-}
 const file = (path: string, content: string): StudioFileInput => ({ path, content })
 const flow = (read: string, pay: string): string => `# How it is paid\nid: pay\nsteps:\n  - id: read\n    title: ${read}\n    kind: agent\n  - id: pay\n    title: ${pay}\n    kind: agent\n`
 const FLOW = 'workflows/pay.yaml'
 
-for (const [name, start] of Object.entries(HOSTS)) {
+for (const [name, start] of Object.entries(OTHER_HOSTS)) {
   describe(name, () => {
     const provider = name.startsWith('Bitbucket') ? 'bitbucket' : name === 'GitLab' ? 'gitlab' : 'azure_devops'
-    let under: Under
+    let under: OtherHost
     let repositoryId = ''
     let before: GitWorld['env']['host']
     beforeAll(async () => {

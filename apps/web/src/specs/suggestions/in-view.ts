@@ -4,8 +4,10 @@
  */
 import { useEffect } from 'react'
 import type { Editor } from '@tiptap/core'
+import { suggestionsIn } from '@nexgile/spec-editor'
 import { onLinkWithin } from '../../shell/router'
 import { showSpecSidePanel } from '../editor/registries'
+import { keepInSight } from '../editor/reveal'
 import { suggestionOf } from '../paths'
 import { askForSuggestion } from './asked'
 import { showSuggestion } from './SuggestionsPanel'
@@ -26,6 +28,19 @@ export function whenThere(editor: Pick<Editor, 'on' | 'off' | 'isDestroyed'>, sh
   editor.on('update', look)
   look()
   return stop
+}
+
+/**
+ * Keeps a suggestion in sight while the page is still being opened. What comes above the text later moves it away, and in Safari the
+ * editor puts the text back where it was when that happens, which ends the slide to the suggestion on its way (see `change-view.ts`).
+ */
+function holdSuggestion(editor: Editor, id: string): void {
+  let [doc, at]: [Editor['state']['doc'] | null, number | null] = [null, null]
+  const placeOf = () => {
+    if (editor.state.doc !== doc) [doc, at] = [editor.state.doc, suggestionsIn(editor.state.doc, id).get(id)?.from ?? null]
+    return at
+  }
+  keepInSight(editor, undefined, { placeOf, isSliding: true })
 }
 
 /** How long the text may take before the list comes over it on a small page: a document without a word has nothing to tell. */
@@ -52,6 +67,7 @@ export function openSuggestion(editor: Editor | null, id: string): () => void {
   const stop = whenThere(editor, () => {
     if (showSuggestion(editor, id)) {
       clearTimeout(timer)
+      holdSuggestion(editor, id)
       if (isListShown) showSpecSidePanel('suggestions', { isBeside: true })
       return true
     }

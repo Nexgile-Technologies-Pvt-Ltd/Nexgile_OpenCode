@@ -1,5 +1,5 @@
 /** The whole graph as a table (KNW-5): everything that the picture has, for whoever does not see it, does not use a mouse, or wants to read. The same filters give the same numbers. */
-import { type ReactNode, useEffect, useId, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
@@ -27,7 +27,6 @@ export function WholeTable(of: OfWhole) {
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
-  const id = useId()
   const query = address.query()
   const [list, listed] = [listIn(query), listedIn(query)]
   /** Another list, or the same one with other words. */
@@ -36,13 +35,14 @@ export function WholeTable(of: OfWhole) {
     kinds: <Kinds {...of} />, relations: <Relations {...of} />, things: <Things {...of} listed={listed} go={go} />, facts: <Facts {...of} listed={listed} go={go} />,
   }
   return (
-    <section aria-labelledby={id} data-list={list} className="space-y-3">
-      <h2 id={id} className="sr-only">
+    // no part of its own: "Facts" is the name of the whole page as well
+    <div data-list={list} className="space-y-3">
+      <h2 className="sr-only">
         {t(`bases.whole.list.${list}`)}
       </h2>
       <Segments label={t('bases.whole.list')} field="list" options={LISTS.map((id) => ({ id, name: t(`bases.whole.list.${id}`) }))} chosen={list} onChoose={(next) => go(next)} />
       {parts[list]}
-    </section>
+    </div>
   )
 }
 

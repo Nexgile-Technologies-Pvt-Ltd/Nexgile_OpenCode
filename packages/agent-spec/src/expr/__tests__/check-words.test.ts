@@ -30,7 +30,7 @@ test.each<[string, string]>([
   ['${input.name} + 1', '"+" needs numbers, and this is a text. Texts are not added. Write decimal(…) around a text that holds a number.'],
   ['1 * ${input.name}', '"*" needs numbers, and this is a text. Write decimal(…) around a text that holds a number.'],
   ['${input.day} - 1', '"-" needs numbers, and this is a date. Use days_between(start, end).'],
-  ['${input.at} - 1', '"-" needs numbers, and this is a time. Use days_between(start, end).'],
+  ['${input.at} - 1', '"-" needs numbers, and this is a time. Use days_between(start, end), or minutes_between(start, end) for two times.'],
   ['${input.isOpen} - 1', '"-" needs numbers, and this is true or false.'],
   ['-${input.name}', 'A minus sign needs a number, and this is a text.'],
   ['${input.amount} * ${input.amount}', 'An amount cannot be multiplied by an amount.'],
@@ -41,7 +41,7 @@ test.each<[string, string]>([
   ['${input.count} and ${input.isOpen}', '"and" needs true or false, and this is a whole number. Compare it with something.'],
   ['${input.isOpen} or ${input.name}', '"or" needs true or false, and this is a text. Compare it with something.'],
   // functions
-  ['length(${input.name})', 'There is no function "length". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing.'],
+  ['length(${input.name})', 'There is no function "length". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing.'],
   ['trin(${input.name})', 'There is no function "trin". Did you mean trim?'],
   ['len()', 'Write len(text) or len(list). Nothing stands between its brackets.'],
   ['len(1, 2)', 'Write len(text) or len(list). 2 values stand between its brackets.'],

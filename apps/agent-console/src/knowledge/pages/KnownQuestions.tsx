@@ -15,6 +15,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { separatorFor } from '../../ui/spreadsheet.ts'
 import { dateIn } from '../../ui/time.ts'
+import { NOT_YET, useLastKnown } from '../../ui/use-last-known.ts'
 import { basePath, documentPath, questionsPath } from '../address.ts'
 import { draftingEnd } from '../known.ts'
 import type { Drafting, KnownQuestion } from '../testing.ts'
@@ -56,7 +57,7 @@ export function KnownQuestions({ area, base }: OfBase) {
     void act.run(() => (isGood ? client('knowledge_bases.set_question', { params: { ...params, question }, body: { isGood, seen: changedAt } }) : client('knowledge_bases.remove_questions', { params, body: { questions: [question] } })), {
       isDone: ({ questions }) => !questions.some(({ id }) => id === question), said: t(isGood ? 'bases.known.approved' : 'bases.known.removed'),
     })
-  const counts = data?.counts
+  const counts = useLastKnown(data?.counts, base.id)
   const isFull = counts !== undefined && counts.known + counts.drafts >= counts.most
   return (
     <section aria-labelledby={id}>
@@ -80,7 +81,7 @@ export function KnownQuestions({ area, base }: OfBase) {
       <div role="group" aria-label={t('bases.known.which')} className="mb-4 flex flex-wrap gap-2">
         {STATES.map((one) => (
           <Button key={one} aria-pressed={one === state} onClick={() => go({ state: one, search: '', after: '' })} className="aria-pressed:border-accent aria-pressed:bg-fill-selected">
-            {t(`bases.known.state.${one}`, { count: one === 'draft' ? (counts?.drafts ?? 0) : (counts?.known ?? 0) })}
+            {t(`bases.known.state.${one}`, { count: (one === 'draft' ? counts?.drafts : counts?.known) ?? NOT_YET })}
           </Button>
         ))}
       </div>

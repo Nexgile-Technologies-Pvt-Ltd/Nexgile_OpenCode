@@ -86,12 +86,15 @@ export function validBranch(name: string | null): string | null {
 
 const safeName = (name: string): string => branchSlug(name).slice(0, 100)
 
+export function isSafePath(path: string, system: NodeJS.Platform = process.platform): boolean {
+  const bad = path === '' || path.includes('\0') || path.includes('\\') && system === 'win32' || path.split('/').some(part =>
+    part === '' || part === '.' || part === '..' || /^\.git[ .]*$/i.test(part) || /^git~\d+$/i.test(part) || (system === 'win32' && part.includes(':')))
+  return !bad
+}
+
 /** A path of the other side, inside of the folder and never Git's own: `../x`, `C:x` and `.git/hooks/x` are refused. */
 export function assertSafePath(path: string): void {
-  const parts = path.split('/')
-  const bad = path === '' || path.includes('\0') || path.includes('\\') && process.platform === 'win32' || parts.some(part =>
-    part === '' || part === '.' || part === '..' || /^\.git[ .]*$/i.test(part) || /^git~\d+$/i.test(part) || (process.platform === 'win32' && part.includes(':')))
-  if (bad) throw new CannotTakeError('unsafe_path', `The chat names a file that can not be here: ${path.slice(0, 200)}`)
+  if (!isSafePath(path)) throw new CannotTakeError('unsafe_path', `The chat names a file that can not be here: ${path.slice(0, 200)}`)
 }
 
 /** Makes one folder at the place that was chosen for it. */

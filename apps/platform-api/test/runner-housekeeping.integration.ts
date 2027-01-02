@@ -675,6 +675,21 @@ describe('orphan clean-up (step 6)', () => {
     expect([...fake.workspaceResources]).toEqual([unknown])
   })
 
+  test('a workspace whose runner could not be made takes its egress resources along when it is deleted', async () => {
+    const { svc, fake } = runnerServices()
+    const org = await freshOrg()
+    const live = await running(svc, org)
+    fake.failAlways('create')
+    const id = await insert(org)
+    await settle(svc, org, id)
+    expect(await row(id)).toMatchObject({ state: 'failed', provider_ref: null })
+    for (const one of [live, id]) fake.workspaceResources.add(one)
+    await w.t.db.withOrg(org, (tx) => setDesiredState(tx, id, 'deleted', 'api_delete'))
+    await settle(svc, org, id)
+    expect((await row(id)).state).toBe('deleted')
+    expect([...fake.workspaceResources]).toEqual([live])
+  })
+
   test('an orphan that goes away and comes back starts its grace again', async () => {
     const { svc, fake } = runnerServices()
     const stray = { providerRef: 'fake-flaky', workspaceId: Bun.randomUUIDv7(), runnerInstanceId: Bun.randomUUIDv7() }

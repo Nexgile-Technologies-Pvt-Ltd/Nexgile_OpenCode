@@ -1,5 +1,5 @@
 /** Whether the record of a run is as it was written, and the ways to take it along: as a file for programs, and on paper for people. */
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import { addressOf } from '../../api/client.ts'
 import { areaPath } from '../../state/address.ts'
@@ -14,8 +14,17 @@ import { Said } from '../../ui/Voice.tsx'
 type Check = Answer<'runs.check'>
 type Checked = { kind: 'none' } | { kind: 'asking' } | { kind: 'done'; check: Check } | { kind: 'refused'; error: ApiError } | { kind: 'away' }
 
-export function Proof({ area, run, isPrint }: { area: string; run: string; isPrint: boolean }) {
+export interface ProofProps {
+  area: string
+  run: string
+  isPrint: boolean
+  /** It is one of several on a page for paper, which has the button for all of them, and waits until each was checked. `title`: the id of the heading with the name of the run. */
+  among?: { title: string; onChecked(): void }
+}
+
+export function Proof({ area, run, isPrint, among }: ProofProps) {
   const { t, language } = useTexts()
+  const title = useId()
   const { client, address } = useConsole()
   const [checked, setChecked] = useState<Checked>({ kind: 'none' })
   const check = async (): Promise<void> => {
@@ -25,6 +34,7 @@ export function Proof({ area, run, isPrint }: { area: string; run: string; isPri
     } catch (error) {
       setChecked(error instanceof ApiError ? { kind: 'refused', error } : { kind: 'away' })
     }
+    among?.onChecked()
   }
   useEffect(() => {
     if (isPrint) void check()
@@ -32,8 +42,8 @@ export function Proof({ area, run, isPrint }: { area: string; run: string; isPri
   }, [isPrint])
   return (
     // On paper a heading with nothing below it says nothing
-    <section aria-labelledby="proof" className={`mt-8 max-w-3xl ${checked.kind === 'none' ? 'print:hidden' : ''}`}>
-      <h2 id="proof" className="mb-2 text-label-lg font-semibold">
+    <section aria-labelledby={among ? `${title} ${among.title}` : title} className={`mt-8 max-w-3xl ${checked.kind === 'none' ? 'print:hidden' : ''}`}>
+      <h2 id={title} className="mb-2 text-label-lg font-semibold">
         {t('runs.proof.title')}
       </h2>
       <Said when={checked}>
@@ -43,7 +53,7 @@ export function Proof({ area, run, isPrint }: { area: string; run: string; isPri
         {checked.kind === 'asking' && <p className="text-label text-secondary">{t('runs.proof.asking')}</p>}
       </Said>
       <div className="mt-3 flex flex-wrap gap-3 print:hidden">
-        {isPrint ? (
+        {among ? null : isPrint ? (
           <Button look="main" onClick={() => window.print()}>
             {t('runs.proof.print')}
           </Button>

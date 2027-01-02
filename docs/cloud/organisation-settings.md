@@ -157,6 +157,9 @@ nobody's. The page says beside the button what is left out.
 What could be a secret in a text is replaced by `[REDACTED]`. The files, releases and test cases of Studio's projects are
 exactly as they are there ([taking everything along](../agents/projects.md#taking-everything-along)).
 
+Of Studio the folder `studio/` holds what other programs take as it is: each project as one file, its signed releases, its test sets, and the
+library. [Go on without our cloud service](leaving.md) says what takes which file. The page leads there (`/guides/leaving`).
+
 An organisation can start 5 exports a day. The list shows the recent exports, their state and who asked; only the
 person who asked for an export can download it, through a link that works for 24 hours. Each archive is deleted 7 days
 after it was made.

@@ -3,8 +3,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { COMPANY_MAP_KINDS } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { MapKind } from '../../studio/ontology/map-entry'
+import { textOf } from '../../studio/changes/sentences'
 import { EXAMPLES } from '../../studio/ontology/__tests__/made-up'
-import { fieldsOfOthers, namedIn, plainOf } from '../plain'
+import { changeLines } from '../../studio/ontology/entry-changes'
+import { fieldsOfOthers, isOnlyMeaning, namedIn, plainOf, titlesInNumber } from '../plain'
 
 setupI18n()
 const spoken = i18n.resolvedLanguage
@@ -77,6 +79,10 @@ describe('a number over a thing', () => {
     expect(ofOrder({ formula: '100 * count(state == "X") / count()' })).toEqual(['Turnover is 100 × (the number of “Order” where State is “cancelled” (X)) ÷ the number of “Order”. Each “Order” counts once.'])
     expect(ofOrder({ formula: 'sum(amount)' })).toEqual(['Turnover is the sum of Net amount. Each “Order” counts once.'])
   })
+  test('says how far it looks back', () =>
+    expect(ofOrder({ formula: 'count()', day: 'since', looks_back: '90 days' }).at(-1)).toBe('It looks back 90 days from the day that somebody asks for, and from today when nobody names one.'))
+  test('says whether the tax is in it', () =>
+    expect((['included', 'excluded', 'alone'] as const).map((tax) => ofOrder({ formula: 'count()', tax }).at(-1))).toEqual(['The tax is in it.', 'It is without the tax.', 'It is only the tax itself.']))
   test('says of which table a field is that has the name of one in front of it, in the condition and as the day too', () =>
     expect(ofOrder({ formula: 'sum(amount) - sum(order_line.pieces)', where: 'not one_of(state, "X", "N") and not buyer.is_test', day: 'buyer.since' })).toEqual([
       'Turnover is the sum of Net amount − the sum of Pieces of “Lines of orders”. It is about “Order”, and no row is added twice.',
@@ -106,12 +112,25 @@ describe('a link', () => {
       'They belong together where Customer and Order number of “Order” is the same as Customer number and Country of “Customer”.', 'This holds only where State of “Order” is “sent”.',
     ]))
 
+  test('of a table with itself: one record leads to another one of them', () => {
+    const merged = { from: { object: 'customer', fields: ['country'] }, to: { object: 'customer', fields: ['no'] }, many: 'from' }
+    expect(says('link', 'Merged into', merged)).toEqual(['One record of “Customer” can lead to another one of them: Country of the first is the same as Customer number of the second.'])
+  })
   test('of an object and a thing that lies in several sources', () => {
     const order = { object: 'order', fields: ['customer'], key_rule: { zeros: 'none' } }
     const sentence = 'They belong together where Customer of “Order” gives the common key of “Buyer”.'
     expect(says('link', 'Placed by', { from: order, to: { thing: 'buyer' } })).toEqual([sentence, 'The zeros in front go.'])
     expect(says('link', 'Placed by', { from: { thing: 'buyer' }, to: order })).toEqual([sentence, 'The zeros in front go.'])
     expect(says('link', 'Placed by', { from: { thing: 'buyer' }, to: { thing: 'buyer' } })).toEqual([])
+  })
+  test('of two things: a field of a thing is called by the title that its table gives it, whatever the thing calls it', () => {
+    const buyer = { title: 'Buyer', leading: 'crm', in: { crm: { object: 'customer', key: 'no', fields: { land: 'country' } } } }
+    const between = (field: string) => ({ from: { thing: 'buyer', fields: [field] }, to: { thing: 'buyer' } })
+    const withBuyer = new Map([...READ, ['thing/buyer', buyer] as const])
+    expect(says('link', 'Lives in', between('land'), withBuyer)).toEqual(['They belong together where Country of “Buyer” gives the common key of “Buyer”.'])
+    expect(says('link', 'Lives in', between('no'), withBuyer)).toEqual(['They belong together where Customer number of “Buyer” gives the common key of “Buyer”.'])
+    // not read yet, or not there: as it is written
+    expect(says('link', 'Lives in', between('land'))).toEqual(['They belong together where land of “Buyer” gives the common key of “Buyer”.'])
   })
   test('says nothing before both ends are there', () => expect(says('link', 'Placed by', { from: { object: 'order', fields: [''] }, to: { object: '', fields: [''] }, many: 'from' })).toEqual([]))
 })
@@ -138,13 +157,22 @@ describe('the other kinds', () => {
     'Customer is known in 2 places, and is the same in all of them: Customer and Order.', 'In crm: Customer, with the key Customer number and Country. “C-” is taken off the beginning. The zeros in front go. The fields are put together with “-” between them.',
     'In crm: Order, with the key Customer. Only the digits count.',
   ]))
+  test('a thing of which a source has several rows for one', () => {
+    const parts = { crm: { object: 'customer', key: 'no', strip: 'C-', moved_to: 'country', first_by: 'since' }, erp: { object: 'order', key: 'customer', first_by: 'paid' } }
+    expect(says('thing', 'Customer', { in: parts }).slice(1)).toEqual([
+      'In crm: Customer, with the key Customer number. “C-” is taken off the beginning. A row with something in “Country” belongs to that number, and does not count on its own. Of several rows with one key only the first one counts, by “since”.',
+      'In erp: Order, with the key Customer. Of several rows with one key only the first one counts, by “Paid”.',
+    ])
+  })
   test('a number over a thing has the names of its fields, each from the source that leads', () => {
     const read = new Map<string, Record<string, unknown>>([...READ, ['thing/buyer', { title: 'Buyer', in: { erp: { object: 'order', key: 'customer' }, crm: { object: 'customer', key: 'no', fields: { state: 'country' } } }, leading: 'crm' }]])
     expect(says('number', 'Buyers', { thing: 'buyer', formula: 'count()', where: 'state == "AT"', day: 'day' }, read)).toEqual(['Buyers is the number of “Buyer”. Each “Buyer” counts once.', 'Only those count where Country is “AT”.', 'For a month or a year, the day that counts is Order day.'])
   })
   test('a word that stands for a thing or a number, and one that only means something', () => {
-    expect(says('word', 'Client', { stands_for: { thing: 'buyer' } })).toEqual(['Whoever says “Client” means Buyer.'])
-    expect(says('word', 'Sales', { stands_for: { number: 'turnover' } })).toEqual(['Whoever says “Sales” means Turnover.'])
+    expect(says('word', 'Client', { stands_for: { thing: 'buyer' } })).toEqual(['Whoever says “Client” means the thing “Buyer”.'])
+    expect(says('word', 'Sales', { stands_for: { number: 'turnover' } })).toEqual(['Whoever says “Sales” means the number “Turnover”.'])
+    // the word is often called as its number is
+    expect(says('word', 'Turnover', { stands_for: { number: 'turnover' } })).toEqual(['Whoever says “Turnover” means the number “Turnover”.'])
     expect(says('word', 'Key account', { description: 'A customer with more than 100 orders a year.' })).toEqual(['“Key account” means: A customer with more than 100 orders a year.'])
   })
 })
@@ -164,8 +192,53 @@ describe('every entry of the examples', () => {
     expect(fieldsOfOthers('thing', { in: { crm: { object: 'customer', key: 'no' }, erp: { object: 'order', key: 'customer' } } })).toEqual(['object/customer', 'object/order'])
     expect(fieldsOfOthers('link', { from: { object: 'order' }, to: { object: 'order' } })).toEqual(['object/order'])
     expect(fieldsOfOthers('link', { from: { object: 'order' }, to: { thing: 'buyer' } })).toEqual(['object/order'])
+    // the end that is meant with its common key is not read, the one whose fields the link names is
+    expect(fieldsOfOthers('link', { from: { thing: 'claim', fields: ['order_ref'] }, to: { thing: 'order' } })).toEqual(['thing/claim'])
     expect(fieldsOfOthers('rule', { object: 'order' })).toEqual([])
   })
+})
+
+describe('for somebody who decides about many', () => {
+  const short = (kind: MapKind, title: string, content: Record<string, unknown>): string[] => plainOf(i18n.t, { kind, id: 'it', title, content }, namedIn({ names: NAMES }, READ), true)
+  test('a link says which columns hold the same, and its name says the rest', () => {
+    const link = { from: { object: 'order', fields: ['customer'] }, to: { object: 'customer', fields: ['no'] }, many: 'from' }
+    expect(short('link', 'Placed by', link)).toEqual(['Customer in Order = Customer number in Customer'])
+    // for which rows it holds can be wrong, so it stays
+    expect(short('link', 'Placed by', { ...link, when: { field: 'state', equals: 'sent' } })).toEqual(['Customer in Order = Customer number in Customer', 'This holds only where State of “Order” is “sent”.'])
+    expect(short('link', 'Placed by', { from: { object: 'order', fields: ['customer'], key_rule: { zeros: 'none' } }, to: { thing: 'buyer' }, many: 'from' })).toEqual(['Customer in Order gives the common key of Buyer.', 'The zeros in front go.'])
+  })
+  test('a thing says how each source writes its key', () =>
+    expect(short('thing', 'Customer', { leading: 'crm', in: { crm: { object: 'customer', key: 'no' }, erp: { object: 'order', key: 'customer', zeros: 'none' } } })).toEqual([
+      'In crm: Customer, with the key Customer number.', 'In erp: Order, with the key Customer. The zeros in front go.',
+    ]))
+  test('a word for the business year says when it begins and how it is called, beside what its description says (#2215)', () => {
+    const YEAR = { description: 'The twelve months by which we count.' }
+    expect(short('word', 'Fiscal year', { ...YEAR, business_year: { begins_in: 10, called_after: 'end' } })).toEqual(['“Fiscal year” is the business year of the company. It begins on October 1.', '“2026” is the one that ends in 2026.'])
+    expect(says('word', 'Fiscal year', { ...YEAR, business_year: { begins_in: 4, called_after: 'start' } })).toEqual(['“Fiscal year” is the business year of the company. It begins on April 1.', '“2026” is the one that begins in 2026.'])
+    expect(short('word', 'Fiscal year', { ...YEAR, business_year: { begins_in: 1, called_after: 'end' } })).toEqual(['“Fiscal year” is the business year of the company. It begins on January 1.'])
+    expect([{ business_year: { begins_in: 7 } }, { stands_for: { thing: 'buyer' } }, YEAR].map((content) => isOnlyMeaning('word', content))).toEqual([false, false, true])
+    expect(isOnlyMeaning('number', YEAR)).toBe(false)
+  })
+  test('a word says what it stands for, and not once more what its description says', () => {
+    expect(short('word', 'Client', { description: 'Who buys.', stands_for: { thing: 'buyer' } })).toEqual(['It means the thing “Buyer”.'])
+    expect(short('word', 'Sales', { description: 'What comes in.', stands_for: { number: 'turnover' } })).toEqual(['It means the number “Turnover”.'])
+    expect(short('word', 'Client', { description: 'Who buys.' })).toEqual([])
+  })
+  test('of a number nothing is left out that could be wrong', () =>
+    expect(short('number', 'Turnover', { object: 'order', formula: 'sum(net)', where: 'paid', day: 'day', rates: { object: 'customer' } })).toEqual([
+      'The sum of Net amount, over the rows of “Order”.', 'Only rows count where Paid is yes.', 'Other currencies are changed with the rates in Customer.', 'The day that counts is Order day.',
+    ]))
+})
+
+test('the comparison of two versions calls a column as the page of the number does', () => {
+  const number = (where: string, formula = 'sum(net)') => ({ id: 'turnover', title: 'Turnover', description: 'What we sold.', object: 'order', formula, where, unit: 'EUR' })
+  const [before, after] = [number('state != "cancelled"'), number('state == "sent" and paid', 'average(net)')]
+  const said = (titles?: ReturnType<typeof titlesInNumber>) => changeLines(i18n.t, 'number', before, after, null, titles).map((line) => (line.form === 'sentence' ? textOf(line.sentence) : line)).join('\n')
+  const named = namedIn({ names: NAMES }, READ)
+  expect(said(titlesInNumber(i18n.t, after, named))).toContain('It now counts only the rows where State is “sent” and Paid is yes. Before, it counted those where State is not “cancelled”.')
+  expect(said(titlesInNumber(i18n.t, after, named))).toContain('the average of Net amount')
+  // nobody knows the titles: the columns have the names of the table
+  expect(said()).toContain('where state is “sent” and paid is yes')
 })
 
 test('a title is shown as somebody wrote it, with signs that turn a line around taken out of their work', () => {

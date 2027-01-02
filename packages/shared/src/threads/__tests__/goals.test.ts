@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  bestValue, changeOf, dayIn, filesNamedBy, goalInputSchema, goalRoundText, goalSchema, goalWakeLine, honestReport, isNamedBy, isReached, middleOf, moneyPart, moreFor, nextRoundAt,
-  numberAt, outcomeNow, printedNumber, scriptsNamedBy, shownNumber, spentInWeek, stillRounds, verdictOf, weekAt, withUnit,
+  asksTheMap, bestValue, changeBetween, changeOf, dayIn, filesNamedBy, goalInputSchema, goalRoundText, goalSchema, goalWakeLine, honestReport, isAskedOnce, isNamedBy, isOfTime, isReached, jitterOf, measureWords, middleOf, moneyPart, moreFor, nextRoundAt,
+  notAfterCounting, numberAt, outcomeNow, printedNumber, scriptsNamedBy, shownNumber, spentInWeek, stillRounds, verdictOf, weekAt, withUnit,
   type Goal, type GoalFile, type GoalInput, type GoalRound, type GoalTry, type GoalValue,
 } from '../goals.ts'
 
@@ -71,6 +71,59 @@ describe('numbers', () => {
     expect(changeOf({ way: 'over' }, 0, 1)).toBe('better')
     expect(changeOf({ way: 'over' }, 0, 0)).toBe('nothing')
     expect(changeOf({ way: 'under' }, -10, -12)).toBe('better')
+  })
+
+  test('on a busy machine the measurements themselves say what is noise, and one that went astray says nothing', () => {
+    const under = { way: 'under' as const }
+    const of = (...all: [number, number, number]) => value([...all].sort((a, b) => a - b)[1]!, { all })
+    // 67, 68, 72 and 68, 70, 73: the same work, a little later
+    expect(changeBetween(under, of(67, 72, 66), of(70, 68, 73))).toBe('nothing')
+    expect(changeBetween(under, of(70, 68, 73), of(67, 72, 66))).toBe('nothing')
+    expect(changeBetween(under, of(67, 67, 67), of(70, 70, 70))).toBe('worse')
+    expect(changeBetween(under, of(98, 98, 140), of(67, 60, 99))).toBe('better')
+    expect(changeBetween(under, value(67), value(70))).toBe('worse')
+    expect(verdictOf(goal(), of(67, 72, 66), of(70, 68, 73)).verdict).toBe('nothing')
+    expect([jitterOf(value(5)), jitterOf(of(1, 5, 20)), jitterOf(value(5, { all: [5, 4, 9, 6, 5] }))]).toEqual([0, 4, 1])
+  })
+})
+
+describe('a number of the company map (#2470)', () => {
+  const NUMBER = { kind: 'map', number: 'on-time', title: 'Delivered on time', days: 7 } as const
+  test('is a measure with its days, or over everything; what is no number of days is refused', () => {
+    expect(goalInputSchema.parse({ ...INPUT, measure: NUMBER }).measure).toEqual(NUMBER)
+    expect(goalInputSchema.parse({ ...INPUT, measure: { kind: 'map', number: 'on-time', title: 'x' } }).measure).toMatchObject({ days: null })
+    for (const days of [0, 367, 1.5, '7']) expect(goalInputSchema.safeParse({ ...INPUT, measure: { ...NUMBER, days } }).success).toBe(false)
+    for (const wrong of [{ number: '' }, { title: ' ' }, { statement: 'select 1' }]) expect(goalInputSchema.safeParse({ ...INPUT, measure: { ...NUMBER, ...wrong } }).success).toBe(false)
+  })
+  test('is asked once, is another one each day, and stands in words', () => {
+    expect([isAskedOnce(NUMBER), isOfTime(NUMBER), asksTheMap(goal()), asksTheMap(goal({ measure: NUMBER }))]).toEqual([true, true, false, true])
+    expect([7, 1, null].map((days) => measureWords({ ...NUMBER, days }))).toEqual(['the number "Delivered on time" of the company map over the 7 days before', 'the number "Delivered on time" of the company map over the day before', 'the number "Delivered on time" of the company map'])
+  })
+  test('two values that do not mean the same are not compared', () => {
+    const [before, same, other] = [value(90, { meanings: { 'on-time': 'm1' } }), value(95, { meanings: { 'on-time': 'm1' } }), value(95, { meanings: { 'on-time': 'm2' }, not: { why: 'changed_meaning', numbers: ['Delivered on time'] } })]
+    expect(verdictOf({ way: 'over' }, before, same).verdict).toBe('better')
+    expect(verdictOf({ way: 'over' }, before, other)).toEqual({ before: 90, after: 95, verdict: 'unknown' })
+    expect(bestValue({ way: 'over' }, [before, other])?.value).toBe(90)
+    const text = goalRoundText({ file: file({ goal: goal({ measure: NUMBER, way: 'over' }), values: [before, other], tries: [piece({ verdict: 'unknown', before: 90, after: 95 })] }), round: round(2), spentUsd: 0, now: Date.parse('2026-12-01T08:00:00Z') } as never)
+    expect(text).toContain('nobody can tell, because a number of the company map means something else since then')
+    expect(text).toContain('"Delivered on time"')
+  })
+  test('once a person lets another meaning count, only what was measured with it counts', () => {
+    const [m1, m2] = [{ 'on-time': 'm1', other: 'a' }, { other: 'a', 'on-time': 'm2' }]
+    const changed: NonNullable<GoalValue['not']> = { why: 'changed_meaning', numbers: ['Delivered on time'] }
+    const last = value(5, { commit: 'c3', meanings: { 'on-time': 'm2', other: 'a' }, not: changed })
+    const names = (ids: string[]) => ids.map((id) => `name of ${id}`)
+    const after = (...[is, more]: Parameters<typeof value>) => notAfterCounting(value(is, more), last, names)?.why ?? 'counts'
+    expect(notAfterCounting(last, last, names)).toBeUndefined()
+    // of the old meaning, also of the same commit
+    expect(notAfterCounting(value(95, { commit: 'c3', meanings: m1 }), last, names)).toEqual({ why: 'changed_meaning', numbers: ['name of on-time'] })
+    expect(after(94, { commit: 'c3', meanings: m1, not: { why: 'guard', guard: 'tests' } })).toBe('guard')
+    // of the new one, also of an older commit, unless it broke something
+    expect(after(6, { commit: 'c1', meanings: m2, not: changed })).toBe('counts')
+    expect(after(6, { commit: 'c1', meanings: m2, not: changed, guards: [{ name: 'tests', value: 1, from: 0, isKept: false }] })).toBe('guard')
+    expect(after(6, { commit: 'c1', meanings: m2, not: { why: 'changed_measure', files: ['ci/count.sh'] } })).toBe('changed_measure')
+    // without a number of the map it goes by the commit, as it always did
+    expect([value(1, { commit: 'c3' }), value(2, { commit: 'c1' })].map((one) => notAfterCounting(one, value(3, { commit: 'c3' }), names)?.why)).toEqual([undefined, 'other_measure'])
   })
 })
 

@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, StudioPerson, StudioSaved } from './studio-projects.ts'
+import { STUDIO_RELEASE_LIMITS } from './studio-releases.ts'
 import { studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_MODEL_CHOICE_LIMITS = {
@@ -112,7 +113,7 @@ export type StudioModelHint = z.infer<typeof StudioModelHint>
 export const StudioModelChoice = z.strictObject({
   agent: z.strictObject({ id: Ref, title: z.string(), role: z.string().max(100) }),
   version: z.number().int().min(1),
-  places: z.array(StudioModelPlace).max(200),
+  places: z.array(StudioModelPlace).max(STUDIO_RELEASE_LIMITS.testPlaces),
   /** The one for which the rest is said. Null: no Runtime with an area for tests is connected. */
   place: z.strictObject({ runtimeId: Id, area: Area }).nullable(),
   /** All that the area has, also those that only work for the search. */
@@ -169,7 +170,7 @@ export const STUDIO_MODEL_CHOICE_ROUTES = {
   }),
   'studio.modelChoice.ask': defineRoute({ ...studioWrite, id: 'studio.modelChoice.ask', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MODEL}/ask`, params: ofAgent, body: StudioModelAsk, response: StudioModelChoice, idempotency: 'supported' }),
   'studio.modelChoice.try': defineRoute({ ...studioWrite, id: 'studio.modelChoice.try', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MODEL}/tries`, params: ofAgent, body: StudioModelTryNew, response: StudioModelChoice, idempotency: 'supported' }),
-  'studio.modelChoice.stop': defineRoute({ ...studioWrite, id: 'studio.modelChoice.stop', method: 'POST', path: `${MODEL}/tries/:setId/stop`, params: ofAgent.extend({ setId: Id }), response: z.undefined(), status: 204 }),
+  'studio.modelChoice.stop': defineRoute({ ...studioWrite, id: 'studio.modelChoice.stop', method: 'POST', repeatable: true, path: `${MODEL}/tries/:setId/stop`, params: ofAgent.extend({ setId: Id }), response: z.undefined(), status: 204 }),
   'studio.modelChoice.take': defineRoute({ ...studioWrite, id: 'studio.modelChoice.take', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MODEL}/take`, params: ofAgent, body: StudioModelTake, response: StudioSaved, idempotency: 'supported' }),
   'studio.modelChoice.hints': defineRoute({ ...studioRead, id: 'studio.modelChoice.hints', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROJECT}/model-hints`, params: ofProject, response: z.strictObject({ hints: z.array(StudioModelHint).max(100) }) }),
 } as const

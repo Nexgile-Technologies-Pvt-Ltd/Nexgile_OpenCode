@@ -122,6 +122,27 @@ describe('formatDay', () => {
   })
 })
 
+describe('formatLongDay', () => {
+  it('has its year when that is not the year where the person is: on New Year’s Eve in the west it is next year in UTC already', () => {
+    const now = Date.parse('2027-01-01T05:00:00Z')
+    const said = (TZ: string) => {
+      const run = Bun.spawnSync([process.execPath, '-e', `import { dayHere, formatLongDay } from ${JSON.stringify(join(import.meta.dir, '..', 'format.ts'))}; const today = dayHere(${now}); console.log([today, ...['2026-03-03T12:00:00Z', '2027-03-03T12:00:00Z'].map((at) => formatLongDay(at, today, { locale: 'en' }))].join(' | '))`], { env: { ...process.env, TZ } })
+      return run.stdout.toString().trim()
+    }
+    expect(said('America/Los_Angeles')).toBe('2026-12-31 | March 3 | March 3, 2027')
+    expect(said('Asia/Kolkata')).toBe('2027-01-01 | March 3, 2026 | March 3')
+  })
+
+  it('no page asks for it with the day in UTC, except where the day itself is one of UTC', () => {
+    const src = join(import.meta.dir, '..')
+    const said = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)]
+      .map(file => file.replaceAll('\\', '/'))
+      .filter(file => !file.split('/').includes('__tests__'))
+      .filter(file => /\bformatLongDay\(.*toISOString\(\)/.test(readFileSync(join(src, file), 'utf8')))
+    expect(said).toEqual(['specs/feedback/desk/live-model.ts'])
+  })
+})
+
 describe('the browser’s time zone', () => {
   it('is named by its current IANA name', () => {
     expect(currentZoneName('Asia/Calcutta')).toBe('Asia/Kolkata')

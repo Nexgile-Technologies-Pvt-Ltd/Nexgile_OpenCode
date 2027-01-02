@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DifferenceOverview, DifferenceOverviewQuery } from '@nexgile/platform-client'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { useMoreAgain } from '../../shell/kept-place'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { usePutCounts } from './counts'
@@ -81,5 +82,6 @@ export function useOverview(client: SpecsClient, orgId: string, projectId: strin
   useProjectEvents(orgId, projectId, () => void reload())
   usePeriodicRefresh(() => void reload(), REFRESH_MS)
   const { overview, problem, isReading, isReadingMore, readView, foundWith } = state
+  useMoreAgain('differences', state.readFor === of ? overview!.items.length : null, cursor && !isReading && !isReadingMore && problem === null ? () => void more() : null)
   return { overview, items: readView === view ? overview!.items : null, foundWith, problem, isReading, isReadingMore, reload, more }
 }

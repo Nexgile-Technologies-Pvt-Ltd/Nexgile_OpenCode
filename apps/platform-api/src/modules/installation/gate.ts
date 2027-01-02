@@ -12,7 +12,37 @@ export function setClosed(kinds: Iterable<OutgoingKind>): void {
   closed = new Set(kinds)
 }
 
+let isProxyAsked = false
+
+/** PLATFORM_PROXY_RESOLVES: no name outside is known here, so a name that is not found goes to the company's proxy as it is (http/safe-fetch.ts). */
+export function setProxyResolves(resolves: boolean): void {
+  isProxyAsked = resolves
+}
+
+export const proxyResolves = (): boolean => isProxyAsked
+
+let inside: Partial<Record<OutgoingKind, readonly string[]>> = {}
+
+/**
+ * The parts of the company's own network (CIDRs) where calls of a kind may go although the addresses are private, for a company that runs the product itself:
+ * PLATFORM_ALLOW_PRIVATE_DATA_HOSTS for the programs that people connect. A kind that is not named here calls no address inside.
+ */
+export function setAllowedInside(ranges: Partial<Record<OutgoingKind, readonly string[]>>): void {
+  inside = { ...ranges }
+}
+
+export const allowedInside = (kind: OutgoingKind): readonly string[] => inside[kind] ?? []
+
 export const isClosed = (kind: OutgoingKind): boolean => closed.has(kind)
+
+let tell: (host: string, why: string) => void = () => {}
+
+/** Who hears of a call that the proxy or the certificates of the company held back: whoever looks after the installation reads it in the log, and a person only that a host cannot be reached. */
+export function onHeldBack(hear: (host: string, why: string) => void): void {
+  tell = hear
+}
+
+export const tellHeldBack = (host: string, why: string): void => tell(host, why)
 
 /** The call did not leave. Nothing outside is at fault, so whoever tries again gets the same until somebody opens it. */
 export class OutgoingClosed extends Error {

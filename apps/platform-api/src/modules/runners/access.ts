@@ -60,18 +60,22 @@ interface RoleRow {
 /** A workspace that people open, or the machine of a thread of one. */
 const isOpenToPeople = (kind: MachineKind): boolean => kind === 'interactive' || kind === 'thread'
 
+/** The columns of `RoleRow` for the workspace `w` and the person `userId`. */
+const roleColumns = (tx: OrgTx) => tx.fragment`w.kind, a.role, case when m.user_id is not null then ${standingOfRow(tx)} end as who,
+      w.state = 'deleted' or coalesce(p.state = 'deleted', false) as is_deleted,
+      'deleted' in (w.desired_state, coalesce(p.desired_state, '')) or w.state in ('deleting', 'deleted') or coalesce(p.state in ('deleting', 'deleted'), false) as is_going`
+const roleJoins = (tx: OrgTx, userId: ReturnType<OrgTx['fragment']>) => tx.fragment`
+      left join workspaces p on p.id = w.thread_of
+      left join workspace_access a on a.workspace_id = case when w.thread_of is null then w.id else w.thread_of end and a.user_id = ${userId}
+      left join memberships m on m.org_id = w.org_id and m.user_id = ${userId} and ${isActiveRow(tx)}`
+
 async function roleRow(tx: OrgTx, workspaceId: string, userId: string): Promise<RoleRow | null> {
   const rows = await tx.named('runners.access_role')<RoleRow>`
-    select w.kind, a.role, case when m.user_id is not null then ${standingOfRow(tx)} end as who,
-      w.state = 'deleted' or coalesce(p.state = 'deleted', false) as is_deleted,
-      'deleted' in (w.desired_state, coalesce(p.desired_state, '')) or w.state in ('deleting', 'deleted') or coalesce(p.state in ('deleting', 'deleted'), false) as is_going
-    from workspaces w
-      left join workspaces p on p.id = w.thread_of
-      left join workspace_access a on a.workspace_id = coalesce(w.thread_of, w.id) and a.user_id = ${userId}
-      left join memberships m on m.org_id = w.org_id and m.user_id = ${userId} and ${isActiveRow(tx)}
-    where w.id = ${workspaceId}`
+    select ${roleColumns(tx)} from workspaces w ${roleJoins(tx, tx.fragment`${userId}::uuid`)} where w.id = ${workspaceId}`
   return rows[0] ?? null
 }
+
+const placeOf = (r: RoleRow | null): PersonPlace | null => (!r || !isOpenToPeople(r.kind) || r.is_going ? null : placeIn(r.role, r.who))
 
 /**
  * What `userId` is and may do in the workspace (PLT-08's claims): null when the workspace is unknown, deleted or
@@ -79,10 +83,26 @@ async function roleRow(tx: OrgTx, workspaceId: string, userId: string): Promise<
  * that works for somebody asks here too, and no sign-in stands before it).
  */
 export async function placeFor(tx: OrgTx, workspaceId: string, userId: string): Promise<PersonPlace | null> {
-  const r = await roleRow(tx, workspaceId, userId)
-  if (!r || !isOpenToPeople(r.kind) || r.is_going) return null
-  return placeIn(r.role, r.who)
+  return placeOf(await roleRow(tx, workspaceId, userId))
 }
+
+/** Somebody in a workspace. */
+export interface InWorkspace {
+  workspaceId: string
+  userId: string
+}
+
+/** Of these, whoever may not do this in that workspace: `mayThere(placeFor(…), right)` for thousands with one question. */
+export async function thoseWithout(tx: OrgTx, those: readonly InWorkspace[], right: CoworkRight): Promise<InWorkspace[]> {
+  if (those.length === 0) return []
+  const rows = await tx.named('runners.access_roles')<RoleRow & { n: number }>`
+    select l.n::int as n, ${roleColumns(tx)}
+    from unnest(${list(those.map((t) => t.workspaceId))}::uuid[], ${list(those.map((t) => t.userId))}::uuid[]) with ordinality l(workspace_id, user_id, n)
+      join workspaces w on w.id = l.workspace_id ${roleJoins(tx, tx.fragment`l.user_id`)}`
+  const may = new Set(rows.filter((r) => mayThere(placeOf(r), right)).map((r) => r.n))
+  return those.filter((_, i) => !may.has(i + 1))
+}
+const list = (ids: readonly string[]): string => `{${ids.join(',')}}`
 
 /**
  * Why somebody with this place may not do this there. An editor lacks the right itself, which no place in a workspace gives: they are told that, and not to
@@ -101,6 +121,14 @@ export async function workspacePeopleWho(tx: OrgTx, workspaceId: string, right: 
     where a.workspace_id = ${workspaceId} and a.org_id = ${tx.orgId} and ${isActiveRow(tx)}
     order by a.user_id`
   return rows.filter((r) => mayThere(placeIn(r.role, r.who), right)).map((r) => r.user_id)
+}
+
+/** Everybody who can read what stands in a workspace: the people on its list, who are in the organisation and not switched off. */
+export async function workspacePeople(tx: OrgTx, workspaceId: string): Promise<string[]> {
+  const rows = await tx.named('runners.access_readers')<{ user_id: string }>`
+    select a.user_id from workspace_access a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
+    where a.workspace_id = ${workspaceId} and a.org_id = ${tx.orgId} and ${isActiveRow(tx)} order by a.user_id`
+  return rows.map((row) => row.user_id)
 }
 
 /**
@@ -246,6 +274,11 @@ export async function putAccess(tx: OrgTx, a: { workspaceId: string; userId: str
     on conflict (workspace_id, user_id) do update set role = excluded.role, added_by = excluded.added_by`
 }
 
+/** Every row of `userId` in the organisation goes. */
+export async function deleteAccessOf(tx: OrgTx, userId: string): Promise<void> {
+  await tx.named('runners.access_delete_all')`delete from workspace_access where org_id = ${tx.orgId} and user_id = ${userId}`
+}
+
 /** Remove `userId`'s row; returns the role it had, or null when there was none. */
 export async function deleteAccess(tx: OrgTx, workspaceId: string, userId: string): Promise<WorkspaceRole | null> {
   const rows = await tx.named('runners.access_delete')<{ role: WorkspaceRole }>`
@@ -269,8 +302,13 @@ export async function setOwner(tx: OrgTx, workspaceId: string, toUserId: string,
     insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${workspaceId}, ${tx.orgId}, ${toUserId}, 'owner', ${addedBy}, ${at})`
 }
 
-/** What hears of a change of somebody's access, in the transaction of the change. */
-export type AccessListener = (tx: OrgTx, workspaceId: string, userId: string, role: WorkspaceRole | null) => Promise<void>
+/** Somebody's place in a workspace that changed. `role`: what it is now; null: they have none any more. */
+export interface AccessChange extends InWorkspace {
+  role: WorkspaceRole | null
+}
+
+/** What hears of changes of people's access, in the transaction of the change. They can be thousands (a Git server goes, CTL-5): ask for all of them at once. */
+export type AccessListener = (tx: OrgTx, changes: readonly AccessChange[]) => Promise<void>
 const accessListeners = new Map<string, AccessListener>()
 
 /** Adds a listener, once for each name; the answer takes it away again. */
@@ -285,9 +323,13 @@ export function onAccessChanged(name: string, listener: AccessListener): () => v
  * The `workspace_access` notifications for the workspace and the machines of its threads, sent when the transaction commits; what
  * listens here hears of the workspace at once.
  */
-export async function notifyAccess(tx: OrgTx, workspaceId: string, userId: string, role: WorkspaceRole | null): Promise<void> {
-  for (const listener of accessListeners.values()) await listener(tx, workspaceId, userId, role)
+export const notifyAccess = (tx: OrgTx, workspaceId: string, userId: string, role: WorkspaceRole | null): Promise<void> => notifyAccesses(tx, [{ workspaceId, userId, role }])
+
+export async function notifyAccesses(tx: OrgTx, changes: readonly AccessChange[]): Promise<void> {
+  if (changes.length === 0) return
+  for (const listener of accessListeners.values()) await listener(tx, changes)
   await tx.named('runners.access_notify')`
-    select pg_notify(${WORKSPACE_ACCESS_CHANNEL}, json_build_object('org_id', ${tx.orgId}::text, 'workspace_id', m.id, 'user_id', ${userId}::text, 'role', ${role}::text)::text)
-    from (select ${workspaceId}::text as id union select id::text from workspaces where org_id = ${tx.orgId} and thread_of = ${workspaceId} and state <> 'deleted') m`
+    select pg_notify(${WORKSPACE_ACCESS_CHANNEL}, json_build_object('org_id', ${tx.orgId}::text, 'workspace_id', m.id, 'user_id', l.user_id, 'role', l.role)::text)
+    from unnest(${list(changes.map((c) => c.workspaceId))}::uuid[], ${list(changes.map((c) => c.userId))}::uuid[], ${list(changes.map((c) => c.role ?? 'null'))}::text[]) l(workspace_id, user_id, role)
+      cross join lateral (select l.workspace_id as id union select w.id from workspaces w where w.org_id = ${tx.orgId} and w.thread_of = l.workspace_id and w.state <> 'deleted') m`
 }

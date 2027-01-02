@@ -570,6 +570,11 @@ test.describe('agent drafting with runner containers', () => {
     await ask.click()
     await expect(panel(editor).locator('[data-agent-selection]')).toHaveText('Sessions end after a period of inactivity.')
     await panel(editor).locator('#spec-agent-instruction').fill('Say how long the period is')
+    // the same button again, on the same passage: what stands in the box stays
+    await selectText(editor, 'Sessions end after a period of inactivity.')
+    await ask.click()
+    await expect(panel(editor).locator('#spec-agent-instruction')).toBeFocused()
+    await expect(panel(editor).locator('#spec-agent-instruction')).toHaveValue('Say how long the period is')
     await panel(editor).locator('[data-agent-submit]').click()
     await expect(status(editor)).toHaveText(statusLine('Refine', en('specs.agent.status.failed')), { timeout: 90_000 })
     await expect(panel(editor).locator('[data-agent-error="no_document"]')).toHaveText(en('specs.agent.errors.noDocument'))

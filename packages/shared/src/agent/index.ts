@@ -131,6 +131,7 @@ export {
   type ModeConfig,
   type PermissionModeChangedBy,
 } from './mode-manager.ts';
+export { noteToolsThatChange, saysItChanges } from './tools-that-change.ts';
 
 // Export plan types and permission mode messages
 export type { Plan, PlanStep, PlanState, PlanReviewRequest, PlanReviewResult } from './plan-types.ts';
@@ -163,8 +164,6 @@ export {
   parsePermissionsJson,
   validatePermissionsConfig,
   PermissionsConfigSchema,
-  // API endpoint checking
-  isApiEndpointAllowed,
   // Storage functions
   loadWorkspacePermissionsConfig,
   loadSourcePermissionsConfig,
@@ -203,6 +202,7 @@ export {
   type PermissionRuleDecision,
   permissionRuleBlockReason,
 } from './core/permission-rules.ts';
+export { protectedPathReason } from './core/always-ask.ts';
 
 // Export BaseAgent - shared abstract class for all agent backends
 export {

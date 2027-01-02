@@ -60,6 +60,16 @@ describe.each([['mysql', mysqlDialect, 'varchar', 'datetime'], ['oracle', oracle
     expect(made.text).toContain(system === 'mysql' ? '`Größe`' : '"Größe"')
   })
 
+  test('the order is that of an index, where no row can be without a value', () => {
+    const orderOf = (name: string, down: boolean, where: Extract<Question, { kind: 'table' }>['where'] = []) => tableText(dialect, { ...question, where, order: [{ column: name, down }] }, 5, described, 'UTC').text.split(' order by ')[1]!.replaceAll(`${dialect.quoted('odd "`name')}.`, '').replace(/ (?:limit|fetch) .*$/, '')
+    const [no, placed] = system === 'mysql' ? ['`NO`', '`placed`'] : ['"NO"', '"placed"']
+    expect([orderOf('no', true), orderOf('no', false)]).toEqual(system === 'mysql' ? [`${no} desc`, `${no} is null, ${no} asc`] : [`${no} desc nulls last`, `${no} asc nulls last`])
+    // a condition on the same column leaves out those without one
+    const since = [{ column: 'placed', is: 'at_least' as const, value: '2027-03-31' }]
+    expect([orderOf('placed', true, since), orderOf('placed', false, since)]).toEqual([`${placed} desc`, `${placed} asc`])
+    expect(orderOf('placed', false, [{ column: 'placed', is: 'not_equals', value: '2027-03-31' }])).toContain('null')
+  })
+
   test('a time that is finer than the column is compared with what the column can hold', () => {
     expect(made.values.map((value) => value.text).join(' ')).toContain('12:00:00.123')
     expect(made.values.map((value) => value.text).join(' ')).not.toContain('123456789')

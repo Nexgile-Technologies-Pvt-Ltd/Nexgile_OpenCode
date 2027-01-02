@@ -1,12 +1,14 @@
 /** What people see of how often their hosted Runtime was there, and whom they let hear of a break (RDY-8; `studio-hosted-watch.ts` of packages/platform-client). The numbers come from `settle.ts`, the doors from `help.ts`. */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { OrgTx, Tx } from '@nexgile/db'
 import {
-  STUDIO_HOSTED_CAUSES, STUDIO_HOSTED_MOST, STUDIO_HOSTED_SIZES, STUDIO_HOSTED_WATCH as W, type StudioHostedBreak, type StudioHostedBreaks, type StudioHostedNow, type StudioHostedSetTold, type StudioHostedState,
+  type AppLanguageCode, STUDIO_HOSTED_CAUSES, STUDIO_HOSTED_MOST, STUDIO_HOSTED_SIZES, STUDIO_HOSTED_WATCH as W, type StudioHostedBreak, type StudioHostedBreaks, type StudioHostedNow, type StudioHostedSetTold, type StudioHostedState,
   type StudioHostedUsed, type StudioHostedWatch,
 } from '@nexgile/platform-client'
 import { wasLastTellingNew } from '../../../audit/recorded.ts'
 import type { AuditSink } from '../../../audit/sink.ts'
 import { ApiError } from '../../../http/errors.ts'
+import { slugForFile } from '../../../modules/orgs/file-name.ts'
 import type { StudioActor } from '../../projects/service.ts'
 import type { KeyEnv } from '../keys.ts'
 import type { HostedConfig } from '../real/settings.ts'
@@ -85,11 +87,12 @@ export function readCursor(after: string | undefined): { at: string | null; id: 
 }
 
 /** The newest first. */
-export async function listBreaks(tx: Tx, config: Pick<HostedConfig, 'watch'>, orgId: string, hostedId: string, { find, after }: { find: string; after?: string | undefined }): Promise<StudioHostedBreaks> {
+export async function listBreaks(tx: Tx, config: Pick<HostedConfig, 'watch'>, orgId: string, hostedId: string, { find, language = 'en', timeZone = 'UTC', after }: { find?: string; language?: AppLanguageCode; timeZone?: string; after?: string | undefined }): Promise<StudioHostedBreaks> {
   const { at, id } = readCursor(after)
-  const like = `%${find.replace(/[\\%_]/g, '\\$&')}%`
-  const found = tx.fragment`org_id = ${orgId} and hosted_id = ${hostedId} and (${find === ''} or cause_text ilike ${like} or done_text ilike ${like} or to_char(began_at at time zone 'UTC', 'YYYY-MM-DD') like ${like}
-    or (cause_text is null and cause = any(array(select jsonb_array_elements_text(${JSON.stringify(find === '' ? [] : causesWith(find))}::text::jsonb)))))`
+  const isAll = !find
+  const looked = lookedForIn(find ?? '')
+  const found = tx.fragment`org_id = ${orgId} and hosted_id = ${hostedId} and (${isAll} or cause_text ~ ${looked} or done_text ~ ${looked} or to_char(began_at at time zone ${timeZone}, 'YYYY-MM-DD') ~ ${looked}
+    or (cause_text is null and cause = any(array(select jsonb_array_elements_text(${JSON.stringify(isAll ? [] : causesWith(find, language))}::text::jsonb)))))`
   const rows = await tx.named('studio.hosted.breaks')<FullBreak>`
     select ${breakWith(tx)} from studio_hosted_breaks where ${found} and (${id}::uuid is null or (began_at, id) < (${at}::timestamptz, ${id}::uuid)) order by began_at desc, id desc limit ${W.list + 1}`
   const [all] = await tx.named('studio.hosted.breaks_count')<{ n: number }>`select count(*)::int as n from studio_hosted_breaks where ${found}`
@@ -213,7 +216,7 @@ export async function measurementsOf({ now: clock }: Pick<WatchServiceEnv, 'now'
     return known === 60 ? one : { ...one, results: one.results.slice(0, known) + NOTHING.slice(known), ms: one.ms.map((ms, m) => (m < known ? ms : 0)) }
   })
   const spans = (await readWindows(tx, tx.orgId, row.id, from)).map(spanOf).filter((one) => one.from < until)
-  return { file: monthFile({ from: row.readyAt.getTime(), until: row.endedAt?.getTime() ?? null, spans, rows }), name: `measurements-${month}.csv` }
+  return { file: monthFile({ from: row.readyAt.getTime(), until: row.endedAt?.getTime() ?? null, spans, rows }), name: `${await slugForFile(tx)}-measurements-${month}.csv` }
 }
 
 // ── the customer's own address ───────────────────────────────────────────────

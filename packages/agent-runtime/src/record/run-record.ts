@@ -12,9 +12,9 @@ import type { Actor, Clock, JsonObject, KeptEvent, RunEvent, RunRecord, RunScope
 import { addCost, appendRunEvent, type AreaTx, getCaseKey, getRun, type Kept, listRunEvents, listRunEventsOf, listRunEventsWithin, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
 import { KeyNotHere, newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from './case-keys.ts'
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
-import { checkEvent, isKnownForm, joinPersonal, newerEvent, personalFieldsOf, splitPersonal } from './event-schemas.ts'
+import { checkEvent, hasPersonalPart, hasUnmarked, isKnownForm, joinPersonal, newerEvent, splitPersonal, withoutPersonal } from './event-schemas.ts'
 import { secretsHidden } from './hide-secrets.ts'
-import { closePrivate, isDeletedPart, openPrivate, sizeOfPrivate } from './private-part.ts'
+import { closePrivate, isDeletedPart, isLostValue, openPrivate, sizeOfPrivate } from './private-part.ts'
 
 const MAX_KEY_BYTES = 1000
 /** For `each`. */
@@ -46,6 +46,8 @@ export class NotRecorded extends Error {
 export interface PageEvent extends KeptEvent {
   /** Its personal fields are empty here, because they have so many bytes. */
   leftOutBytes?: number
+  /** Its personal fields are empty here, because the object store has lost their bytes. When it has lost the others too, the event says only which one it was, as a `NewerEvent` without fields. */
+  isLost?: true
 }
 
 /** How much a page may take from the memory of the Runtime, which works for every area meanwhile. */
@@ -155,7 +157,7 @@ export class StoredRunRecord implements RunRecord {
 
   /**
    * Events for somebody who looks at them, in their order and as many as fit into `size`: the first ones after a number, or the last ones before
-   * one. `isCut`: there are more on that side.
+   * one. `isCut`: there are more on that side. Only here, one whose values are lost stands between the others and says so.
    */
   async page({ areaId, runId, size, ...from }: { areaId: string; runId: string; size: PageSize; limit: number } & ({ after: number } | { before: number })): Promise<{ events: PageEvent[]; isCut: boolean }> {
     let isCut = false
@@ -170,7 +172,7 @@ export class StoredRunRecord implements RunRecord {
     let bytes = 0
     for (const row of isUp ? found.rows : found.rows.toReversed()) {
       if (bytes >= size.ofAll) break
-      const event = await this.openWithin(found, row, size.ofOne)
+      const event = await this.openOrLost(found, row, size.ofOne)
       bytes += sizeOf(row) - (event.leftOutBytes ?? 0)
       events.push(event)
     }
@@ -215,6 +217,26 @@ export class StoredRunRecord implements RunRecord {
     return { ...event, leftOutBytes: bytes }
   }
 
+  /** One value that is lost takes nobody the rest of the page. */
+  private async openOrLost(found: Parameters<StoredRunRecord['openWithin']>[0], row: RunEventRow, most: number): Promise<PageEvent> {
+    try {
+      return await this.openWithin(found, row, most)
+    } catch (err) {
+      if (!isLostValue(err)) throw err
+      // large values go with the personal data of the case, and somebody can have deleted that since the row was read
+      const { areaId, caseId } = found.scope
+      const key = found.caseKey && (await this.options.store.inArea(areaId, (tx) => getCaseKey(tx, caseId), 'record.read'))
+      if (key?.kind === 'destroyed') return this.openOrLost({ ...found, caseKey: null }, row, most)
+    }
+    const { private: _, ...without } = row
+    const { personalDataDeleted: __, ...event } = await this.open(found, without).catch((err: unknown): KeptEvent => {
+      if (!isLostValue(err)) throw err
+      const { number, actor, releaseDigest, previousDigest, digest } = row
+      return { ...found.scope, releaseDigest, number, at: row.at.toISOString(), actor, event: newerEvent({ type: row.type, v: row.v }, null), previousDigest, digest }
+    })
+    return { ...event, isLost: true }
+  }
+
   private async prepareWith(input: EventInput, caseKey: () => Promise<Uint8Array | null>): Promise<PreparedEvent> {
     const { store } = this.options
     const { scope, eventKey } = input
@@ -226,7 +248,7 @@ export class StoredRunRecord implements RunRecord {
     await turns.rest()
     const { clear: details, personal: hidden } = splitPersonal(event)
     // Without a key the personal data of the case was deleted. Nothing new is kept then.
-    const key = personalFieldsOf(event.type, event.v).length > 0 ? await caseKey() : null
+    const key = hasPersonalPart(event) ? await caseKey() : null
     return {
       input: { ...input, event },
       details: await store.keep(scope.areaId, `records/${scope.runId}`, details),
@@ -292,9 +314,12 @@ export function unwrapUnlessLost(keys: RuntimeKeys, scope: Pick<RunScope, 'areaI
 export async function openRow(store: Pick<Store, 'load' | 'objects'>, scope: Omit<RunScope, 'releaseDigest'>, row: RunEventRow, caseKey: Uint8Array | null): Promise<KeptEvent> {
   const details = row.details ? ((await store.load(scope.areaId, row.details)) as JsonObject) : {}
   const isKnown = isKnownForm(row)
-  const hasPersonal = isKnown ? personalFieldsOf(row.type, row.v).length > 0 : row.private !== undefined
+  const kept = { ...details, type: row.type, v: row.v }
+  const hasPersonal = isKnown ? hasPersonalPart(kept) : row.private !== undefined
   const hidden = row.private && !isDeletedPart(row.private) ? row.private : null
-  const isDeleted = hasPersonal && !(caseKey && hidden)
+  // what an older version has left in the other half stays in the record, and nobody reads it any more
+  const isLeft = isKnown && !caseKey && hasUnmarked(kept)
+  const isDeleted = isLeft || (hasPersonal && !(caseKey && hidden))
   const personal = caseKey && hidden ? await openPrivate(store.objects, scope, row.key, caseKey, hidden) : null
   return {
     ...scope,
@@ -302,7 +327,7 @@ export async function openRow(store: Pick<Store, 'load' | 'objects'>, scope: Omi
     number: row.number,
     at: row.at.toISOString(),
     actor: row.actor,
-    event: isKnown ? joinPersonal(details, personal) : newerEvent({ ...details, type: row.type, v: row.v }, personal),
+    event: !isKnown ? newerEvent(kept, personal) : isLeft ? withoutPersonal(joinPersonal(details, personal)) : joinPersonal(details, personal),
     previousDigest: row.previousDigest,
     digest: row.digest,
     ...(isDeleted ? { personalDataDeleted: true as const } : {}),

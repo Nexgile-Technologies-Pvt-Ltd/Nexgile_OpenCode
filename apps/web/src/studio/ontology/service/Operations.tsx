@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { TriangleAlert } from 'lucide-react'
 import type { Look, OperationToChoose } from '@nexgile/agent-ontology/from-openapi'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { useStable } from '../../../shell/use-stable'
@@ -26,10 +27,10 @@ function lookWords(t: TFunction, { code, value }: Look): string {
 
 /** Those in which each word of the search stands somewhere. */
 export function foundIn(operations: readonly OperationToChoose[], search: string): readonly OperationToChoose[] {
-  const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '')
+  const words = lookedFor(search).split(/\s+/).filter((word) => word !== '')
   if (words.length === 0) return operations
   return operations.filter(({ place, title, group }) => {
-    const text = `${place}\n${title}\n${group}`.toLowerCase()
+    const text = lookedFor(`${place}\n${title}\n${group}`)
     return words.every((word) => text.includes(word))
   })
 }
@@ -75,7 +76,7 @@ export function Operations({ operations, chosen, busy, onChoose, heading, childr
   const id = useId()
   const [search, setSearch] = useState('')
   const [onlyChosen, setOnlyChosen] = useState(false)
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   const words = useDeferredValue(search)
   const found = useMemo(() => foundIn(operations, words), [operations, words])
   const shown = onlyChosen ? found.filter(({ place }) => chosen.has(place)) : found
@@ -111,10 +112,12 @@ export function Operations({ operations, chosen, busy, onChoose, heading, childr
             <tr>
               <td>
                 {possible.length > 1 && (
-                  <input
-                    type="checkbox" ref={(box) => { if (box) box.indeterminate = chosenHere > 0 && chosenHere < possible.length }} checked={chosenHere === possible.length} aria-disabled={busy || undefined} aria-label={t('studio.map.service.choose.all', { count: possible.length, number: formatNumber(possible.length) })}
-                    onChange={({ target }) => { if (!busy) onChoose(possible.map(({ place }) => place), target.checked) }} className="size-4 accent-[var(--accent-solid)]" data-choose-all={possible.length}
-                  />
+                  <label className="inline-flex items-center justify-center pointer-coarse:min-w-6">
+                    <input
+                      type="checkbox" ref={(box) => { if (box) box.indeterminate = chosenHere > 0 && chosenHere < possible.length }} checked={chosenHere === possible.length} aria-disabled={busy || undefined} aria-label={t('studio.map.service.choose.all', { count: possible.length, number: formatNumber(possible.length) })}
+                      onChange={({ target }) => { if (!busy) onChoose(possible.map(({ place }) => place), target.checked) }} className="size-4 accent-[var(--accent-solid)]" data-choose-all={possible.length}
+                    />
+                  </label>
                 )}
               </td>
               <th scope="col">{t('studio.map.service.choose.operation')}</th>

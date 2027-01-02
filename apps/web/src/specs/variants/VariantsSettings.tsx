@@ -107,7 +107,7 @@ export function VariantsForm({ form, faults, disabled, onChange, onFocus }: Vari
           <ul className="flex min-w-0 flex-col gap-3" aria-label={t('specs.variants.list.variants')}>
             {d.variants.map((row, i) => (
               <li key={row.key} className="flex min-w-0 flex-col gap-1" data-variants-row={row.code}>
-                <div className="flex min-w-0 flex-wrap items-end gap-2">
+                <div role="group" aria-label={row.name.trim() || row.code.trim() || t('specs.variants.list.row', { number: i + 1 })} className="flex min-w-0 flex-wrap items-end gap-2">
                   <div className="flex w-28 min-w-0 flex-col gap-1">
                     <label htmlFor={`${id}-code-${row.key}`} className="text-label-sm">{t('specs.variants.list.code')}</label>
                     <input id={`${id}-code-${row.key}`} value={row.code} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(event) => putRow(d, row.key, { code: event.target.value })} className={`${SPECS_FIELD} font-mono`} data-variants-focus={`c${row.key}`} data-variants-code="" {...aria(`c${row.key}`)} />
@@ -333,7 +333,7 @@ export function VariantsSettings({ org, project, client, onNotAllowed }: { org: 
               <div className="flex min-w-0 flex-wrap items-center gap-3">
                 <PrimaryButton type="submit" disabled={isBusy || !isDirty} data-variants-save="">{t(isBusy ? 'specs.variants.saving' : 'specs.variants.save')}</PrimaryButton>
                 {isDirty && <SecondaryButton onClick={() => change(formOf(dimensions))} disabled={isBusy} data-variants-discard="">{t('specs.variants.discard')}</SecondaryButton>}
-                <span role="status" className="text-label-sm" data-variants-saved={isSaved}>{isSaved && t('specs.variants.saved')}</span>
+                <span role="status" data-press-result="" className="text-label-sm" data-variants-saved={isSaved}>{isSaved && t('specs.variants.saved')}</span>
               </div>
             </form>
           ) : dimensions.length === 0 ? (

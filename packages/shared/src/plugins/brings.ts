@@ -3,7 +3,7 @@
  * An administrator sees it before the plugin is allowed, and of a new version what is different. What a program in it does when it runs nobody can read from
  * here, so each file that runs is named.
  */
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync } from '../utils/guarded-fs.ts';
 import { join } from 'path';
 import type { PluginBrings } from '@nexgile/platform-client';
 import { collectShellCommands, commandBaseName, unwrapCommand } from '../agent/core/shell-commands.ts';

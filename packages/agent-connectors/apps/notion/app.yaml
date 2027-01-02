@@ -57,7 +57,7 @@ refusals:
     restricted_resource: not_allowed
     object_not_found: not_found
     # "Conflict occurred while saving. Please try again.": nothing was saved, and the same change is right a moment later
-    conflict_error: too_many_calls
+    conflict_error: in_use
     rate_limited: too_many_calls
   unless:
     # Notion has closed the way for this connection, and says itself that asking again does not help: https://developers.notion.com/reference/request-limits
@@ -1096,6 +1096,7 @@ starts:
       required: [database]
     output: { type: object, properties: *fields, required: *there }
     fields: *from
+    circle: { of: [{ page: page }] }
     ask: { every: 5m, id: "{page}", time: madeAt, open_end: true, whole_minutes: true, code: rows-made, answer: { list: rows } }
 
   row-changed:
@@ -1111,6 +1112,7 @@ starts:
     input: { type: object, properties: { database: *database, field: *only_field, value: *only_value, alsoOwn: *alsoOwn }, required: [database] }
     output: { type: object, properties: { <<: *fields, change: { type: string, title: Number of the change }, changedBy: { type: string, title: Number of whoever changed it } }, required: [page, title, link, madeAt, changedAt, change, changedBy] }
     fields: *from
+    circle: { of: [{ page: page }] }
     ask: { every: 5m, id: "{change}", time: changedAt, open_end: true, whole_minutes: true, code: rows-changed, answer: { list: changes } }
 
   comment-written:
@@ -1125,4 +1127,5 @@ starts:
     input: { type: object, properties: { page: *page, alsoOwn: *alsoOwn }, required: [page] }
     output: { type: object, properties: { page: *number, title: { type: string, title: Title of the page }, <<: *comment, link: *link }, required: [page, title, comment, thread, text, at, link] }
     fields: *comment_from
+    circle: { of: [{ page: page }] }
     ask: { every: 5m, id: "{comment}", time: at, open_end: true, whole_minutes: true, code: new-comments, answer: { list: comments } }

@@ -105,6 +105,13 @@ export function useRoleAllows(channel: string, args?: readonly unknown[]): boole
   return useOfMember(() => hostRoleAllows(peekAppHost(), channel, args))
 }
 
+/**
+ * Whether the person may change a chat: its name, status, labels, project, or put it away. "sessions:command" alone would say yes to whoever
+ * may only make one of its other calls, such as a comment.
+ */
+export const useMayChangeChat = (): boolean => useRoleAllows('sessions:command', CHANGE_A_CHAT)
+const CHANGE_A_CHAT = [undefined, { type: 'rename' }] as const
+
 /** `useRoleAllows` for a given host (null: none installed, as on desktop). */
 export function hostRoleAllows(host: Pick<AppHost, 'workspaceAccess' | 'workspaceRights' | 'minRoleOf'> | null, channel: string, args?: readonly unknown[]): boolean {
   const access = host?.workspaceAccess ?? 'owner'
@@ -257,6 +264,14 @@ export function databasesOfHost(): HostDatabases | undefined {
 export function useDatabasesOffered(): boolean {
   const useIsOffered = databasesOfHost()?.useIsOffered ?? neverOffered
   return useIsOffered()
+}
+
+const noMapSearch = (): null => null
+/** USE-1: finds what the company map has for typed words; null where there is no map, or nothing in it that this person may ask. */
+export function useMapSearch(): ReturnType<HostDatabases['useMapSearch']> {
+  const useSearch = databasesOfHost()?.useMapSearch ?? noMapSearch
+  const find = useSearch()
+  return useDatabasesOffered() ? find : null
 }
 
 /** SHW-4: what draws the sharing of one chat; undefined on desktop. The host is set once, before the app mounts. */

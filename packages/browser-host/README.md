@@ -185,7 +185,7 @@ native view). The limits are `BROWSER_LIVE_VIEW_LIMITS` and the runner's words
 The order of calls:
 
 1. `browser-pane:list` gives every browser of the runner (`BrowserInstanceInfo[]`). After it,
-   `browser-pane:state-changed` (one browser's state), `browser-pane:removed` (its id) and
+   `browser-pane:state-changed` (one browser's state), `browser-pane:removed` (its id, and `lost` when nobody closed it) and
    `browser-pane:interacted` go to every client of the runner. The state is the source of the URL,
    title, loading, who has the browser (`takeover.holder`: `sub` and display name), the agent's
    request or security check waiting for a member (`takeover` with no holder), Pause, the open page

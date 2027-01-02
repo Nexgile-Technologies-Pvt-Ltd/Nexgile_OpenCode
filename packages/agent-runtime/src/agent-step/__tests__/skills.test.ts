@@ -69,7 +69,7 @@ describe('what the model is offered', () => {
   test('a package whose skills are texts gives the same words as before there were files', () => {
     const pkg = claims((all) => { all.skillFiles = {} })
     const { agent, ...request } = requestOf(pkg)
-    const words = buildInstructions({ ...agent, ...request, skillTool: 'read-skill', programTool: null })
+    const { text: words } = buildInstructions({ ...agent, ...request, skillTool: 'read-skill', programTool: null })
     expect(words).toContain('# Know-how\n\nThe tool "read-skill" gives you the whole text. Read it before you do what it is about:\n\n- claim-letters: ')
     expect(words).not.toContain('run-skill-program')
     expect(words).not.toContain('never guess')

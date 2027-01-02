@@ -87,7 +87,7 @@ export function PluginsCard({ orgId, orgSlug, rules, here, market = null, onAllM
   return (
     <Frame isShort={isShort} which={<Which orgId={orgId} rules={rules} here={here} onSaid={setSaid} />}>
       <p className="text-label-sm text-secondary" data-plugins-which={rules.allowed}>{t(ALLOWED_KEYS[rules.allowed].hint)}</p>
-      <span role="status" className={said ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'} data-plugins-said="">{said}</span>
+      <span role="status" data-press-result="" className={said ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'} data-plugins-said="">{said}</span>
       {!isShort && <NotHeld workspaces={rules.workspaces} locale={locale} />}
       {!isShort && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -126,7 +126,7 @@ export function PluginsCard({ orgId, orgSlug, rules, here, market = null, onAllM
         </SecondaryButton>
       )}
       {snapshot.status === 'error' && snapshot.items.length > 0 && <LoadFailed error={snapshot.error} onRetry={() => void list.loadMore()} name="plugins-more" />}
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm">
+      <p className="flex flex-wrap gap-x-4 gap-y-2 text-label-sm">
         {wholeHref && <ShellLink href={wholeHref} className={LINK} data-plugins-whole="">{t('web.settings.plugins.whole', { count, number: formatNumber(count) })}</ShellLink>}
         <a href={guidePath('plugin-rules')} target="_blank" rel="noreferrer noopener" className={LINK} data-plugins-guide="">{t('web.settings.plugins.guide')}</a>
       </p>

@@ -9,8 +9,9 @@
  */
 
 import { execFile } from 'child_process'
-import { readFileSync, statSync } from 'fs'
+import { lstatSync } from '@nexgile/shared/utils/guarded-fs'
 import { join } from 'path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import {
   buildPromptCommandMessage,
   formatReviewChangeSet,
@@ -20,12 +21,14 @@ import {
   type ReviewTarget,
 } from '@nexgile/shared/slash-commands/prompt-commands'
 import { parseSlashCommandText } from '@nexgile/shared/slash-commands'
+import { gitProgramOf, gitRestsText } from '@nexgile/shared/git/own-programs'
 import { COMPUTER_USE_OFF_MESSAGE, computerUseSetupBlock, parseComputerUseCommandArgs } from '@nexgile/shared/slash-commands/computer-use-command'
 import { computerUsePlace, getComputerUseSettings } from '@nexgile/shared/computer-use'
 import { PLAIN_NAMES } from '../../services/git'
 import { resetSecurityScanCount } from './security-scan-tool'
 import { translated } from './project-usage'
 import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir } from '@nexgile/shared/skills'
+import { readAsInGit } from '@nexgile/shared/agent/project-files'
 
 /** Diff text the prompt carries at most; the agent runs the commands for the rest */
 export const REVIEW_DIFF_MAX = 60_000
@@ -52,8 +55,10 @@ export interface PromptCommandContext {
 interface GitResult { ok: boolean; stdout: string; stderr: string }
 
 function git(cwd: string, args: string[]): Promise<GitResult> {
+  const program = gitProgramOf(cwd, args)
+  if (program) return Promise.resolve({ ok: false, stdout: '', stderr: gitRestsText(program) })
   return new Promise(done => {
-    execFile('git', [...PLAIN_NAMES, ...args], { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+    execFile(programOnPath('git'), [...PLAIN_NAMES, ...args], { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
       done({ ok: !error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') })
     })
   })
@@ -83,15 +88,16 @@ function untrackedDiff(root: string, files: string[], budget: number): string {
     if (out.length >= budget) break
     try {
       const full = join(root, file)
-      const stat = statSync(full)
-      if (!stat.isFile() || stat.size > UNTRACKED_FILE_MAX) {
+      const stat = lstatSync(full)
+      if ((!stat.isFile() && !stat.isSymbolicLink()) || stat.size > UNTRACKED_FILE_MAX) {
         out += `diff --git a/${file} b/${file}\nnew file (${stat.size} bytes, not shown)\n`
         continue
       }
-      const text = readFileSync(full, 'utf-8')
+      const { mode, bytes } = readAsInGit(full)
+      const text = bytes.toString('utf-8')
       if (text.includes('\u0000')) continue
       const body = text.split('\n').map(line => `+${line}`).join('\n')
-      out += `diff --git a/${file} b/${file}\nnew file mode 100644\n--- /dev/null\n+++ b/${file}\n${body}\n`
+      out += `diff --git a/${file} b/${file}\nnew file mode ${mode}\n--- /dev/null\n+++ b/${file}\n${body}\n`
     } catch {
       // gone since git listed it
     }
@@ -113,6 +119,8 @@ export async function readChangeSet(root: string, target: ReviewTarget, ref?: st
   if (!inside.ok || firstLine(inside.stdout) !== 'true') {
     return empty([], 'the project folder is not a git repository')
   }
+  const program = gitProgramOf(root)
+  if (program) return empty([], gitRestsText(program))
   const hasHead = (await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD'])).ok
 
   switch (target) {

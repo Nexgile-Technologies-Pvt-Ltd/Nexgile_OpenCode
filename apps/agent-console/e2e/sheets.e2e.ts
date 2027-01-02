@@ -251,7 +251,7 @@ test('a person changes a cell, the name and a text by hand: the agent sees it, a
   await context.close()
 })
 
-test('a table of 5,000 lines: searched, filtered, sorted, and the agent knows which lines are left', async ({ bench, browser }) => {
+test('a table of 5,000 lines: searched, filtered, sorted, and the agent knows which lines are left', { tag: '@speed' }, async ({ bench, browser }) => {
   const context = await open(browser)
   const { page, write } = await begun(bench, context, 'sheet-five', {
     'List all lamps': [reads(), shows({ kind: 'table', title: 'All lamps', data: [{ source: 1, columns: [{ title: 'Month', field: 'month' }, { title: 'Lamp', field: 'product' }, { title: 'Turnover', field: 'amount', unit: 'EUR' }] }] }), 'All of them [source 1].'],
@@ -317,7 +317,7 @@ test('a table of 5,000 lines: searched, filtered, sorted, and the agent knows wh
   await context.close()
 })
 
-test('1,000 points are drawn in less than a second after the answer, and two sheets in one answer each have a card', async ({ bench, browser }) => {
+test('1,000 points are drawn in less than a second after the answer, and two sheets in one answer each have a card', { tag: '@speed' }, async ({ bench, browser }) => {
   const context = await open(browser)
   await context.addInitScript(() => {
     const seen: Record<string, number> = {}

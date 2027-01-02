@@ -11,7 +11,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { SpecsProblemNotice } from '../components/parts'
 import { CONTROL_STATE_KEYS, totalOf } from '../controls/model'
-import { fileNameOf } from '../demands/model'
+import { fileNameOf } from '../file-name'
 import { useOneAction } from '../hooks/useOneAction'
 import { spreadsheetQuery } from '../spreadsheet'
 import { releaseProblem } from './model'
@@ -59,7 +59,7 @@ function OneList({ orgId, releaseId, list, client, save }: { orgId: string; rele
           </SecondaryButton>
         ))}
       </div>
-      <p role="status" className={said ? 'wrap-anywhere' : 'sr-only'} data-release-controls-said="">{said}</p>
+      <p role="status" data-press-result="" className={said ? 'wrap-anywhere' : 'sr-only'} data-release-controls-said="">{said}</p>
       <SpecsProblemNotice problem={problem} />
     </li>
   )

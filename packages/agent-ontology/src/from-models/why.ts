@@ -4,6 +4,8 @@
  */
 
 /** What a person can do instead: write it here, ask it as a question, bring in another file, connect the source, look at it in its own program, or nothing. */
+import { startOf } from '@nexgile/agent-spec/cut'
+
 export const INSTEAD = ['write', 'ask', 'other_file', 'connect', 'view', 'nothing'] as const
 export type Instead = (typeof INSTEAD)[number]
 
@@ -44,7 +46,12 @@ export const REASONS = {
   does_not_fit: { text: 'Does not fit the table as it is here: {name}', instead: 'write' },
   own_words: { text: 'The map has words of its own for this already', instead: 'nothing' },
   closed_column: { text: 'Needs a column that is closed here: {name}', instead: 'nothing' },
+  not_in_map: { text: 'Uses a table that is not in the map: {name}', instead: 'connect' },
+  no_thing: { text: 'Needs several tables, and no thing of the map joins them: {name}', instead: 'write' },
+  currency_elsewhere: { text: 'The currency of this amount stands in another table: {name}', instead: 'write' },
+  rates_into: { text: 'Changes amounts with the rates of "{name}", and nothing says into which currency', instead: 'write' },
   too_large: { text: 'Is longer than a formula of the map can be', instead: 'view' },
+  text_closed: { text: 'The source does not say to this account how it is made', instead: 'connect' },
   parameter: { text: 'Depends on a value that is given with each question: {name}', instead: 'write' },
   switched_off: { text: 'Is switched off in the file', instead: 'nothing' },
   // what is no number
@@ -114,6 +121,8 @@ export interface Note {
   code: NoteCode
   name?: string
 }
+/** Those that hardly ever change a value. */
+export const NOTES_OF_LOW_RISK: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter', 'percent', 'by_calendar', 'hidden'])
 export const sayNote = ({ code, name }: Note): string => NOTES[code].replace('{name}', () => name ?? '')
 
 /** Something that the map cannot say. It ends the translation of one number, and never the reading of the file. */
@@ -123,6 +132,6 @@ export class Untold extends Error {
 
   constructor(code: WhyCode, name?: string) {
     super(name === undefined ? code : `${code}: ${name}`)
-    this.why = name === undefined ? { code } : { code, name: name.length > 200 ? `${name.slice(0, 199)}…` : name }
+    this.why = name === undefined ? { code } : { code, name: name.length > 200 ? `${startOf(name, 199)}…` : name }
   }
 }

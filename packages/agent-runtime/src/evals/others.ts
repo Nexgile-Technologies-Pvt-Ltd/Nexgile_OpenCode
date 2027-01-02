@@ -3,6 +3,7 @@
  * Else, or when the test says in `others` what comes back, the test answers itself: a release that has nothing but what is called stands in for the
  * other one. It runs like every release, in runs of its own, so all that the Runtime does around a call is tested too.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { example } from '@nexgile/agent-spec/make-tests'
 import { ASKED_STEP, askedAgentOf, askedWorkflowId, callsFrom, firstOf, isInRange, otherCalls, type OtherCall, whyNotTaken } from '@nexgile/agent-spec/others'
 import { type Agent, type AgentPackage, type DataSchema, durationMs, NOTHING_EXPECTED, type ObjectData, type OtherAnswer, type PackageTest, type Read, testedBy, walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
@@ -216,5 +217,5 @@ function together(shapes: readonly ObjectData[], side: 'input' | 'output'): Obje
 
 const short = (input: JsonObject): string => {
   const text = JSON.stringify(input)
-  return text.length > LONGEST_NOTE ? `${text.slice(0, LONGEST_NOTE)}…` : text
+  return text.length > LONGEST_NOTE ? `${startOf(text, LONGEST_NOTE)}…` : text
 }

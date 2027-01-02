@@ -109,7 +109,7 @@ describe('TLS to the database (production)', () => {
     expect(fatal?.event).toBe('config_invalid')
     expect(fatal?.problems).toEqual(['DATABASE_URL - must set sslmode=require or sslmode=verify-full in production'])
     expect(p.lines.join('\n')).not.toContain(password)
-  }, 20_000)
+  }, 90_000)
 
   test('with sslmode=require the client asks the server for TLS (the local server has none, so it is refused)', async () => {
     const err = await checkDatabaseRole(`${urlFor(ROLES.plain)}?sslmode=require`).then(

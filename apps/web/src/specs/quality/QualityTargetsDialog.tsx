@@ -127,7 +127,7 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, te
         </button>
       </div>
       {draft?.choice === 'target' && (
-        <div className="flex min-w-0 flex-col gap-3">
+        <div role="group" aria-labelledby={`${id}-name`} className="flex min-w-0 flex-col gap-3">
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             {entry.blanks.map((blank) => {
               const issue = ofBlank(blank.id)
@@ -180,7 +180,7 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, te
         </div>
       )}
       {draft?.choice === 'not_relevant' && (
-        <div className="flex min-w-0 flex-col gap-1">
+        <div role="group" aria-labelledby={`${id}-name`} className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-reason`} className="text-label-sm font-medium">{t('specs.quality.reason')}</label>
           <textarea
             id={`${id}-reason`}

@@ -69,9 +69,9 @@ export const ADDRESS_FORM: JsonObject = {
   required: ['address'],
 }
 
-export async function askQuestion(program: Program, { run, area = 'finance', role = 'approver', standIn = null, hours = 48, ...more }: { run?: string; area?: string; role?: string; standIn?: string | null; hours?: number } & Partial<Omit<QuestionRequest, 'scope' | 'people'>> = {}): Promise<string> {
+export async function askQuestion(program: Program, { run, area = 'finance', role = 'approver', standIn = null, hours = 48, ours, ...more }: { run?: string; area?: string; role?: string; standIn?: string | null; hours?: number; ours?: true } & Partial<Omit<QuestionRequest, 'scope' | 'people'>> = {}): Promise<string> {
   const scope = await scopeOf(program, run ?? (await openRun(program, { area })), area)
-  const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR) }
+  const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR), ...(ours && { ours }) }
   return (await program.runtime.questions.ask({ scope, requestKey: 'ask', title: 'Which address is right?', text: 'The letter of the customer has another address than the master data.', form: ADDRESS_FORM, people, ...more })).questionId
 }
 
@@ -96,10 +96,12 @@ export interface UnknownOptions {
   forPerson?: string
   /** A person said no, and it shows that it did happen. */
   loud?: boolean
+  /** What the system shows then. */
+  output?: JsonObject
 }
 
 /** A refund was sent, and nobody knows whether it happened. */
-export async function unknownResult(program: Program, { area = 'finance', run, action = 'book-refund', input = { invoice_id: 'INV-1', amount: '800.00' }, problem = { code: 'timeout', message: 'No answer for 60 seconds.' }, forPerson, loud = false }: UnknownOptions = {}): Promise<string> {
+export async function unknownResult(program: Program, { area = 'finance', run, action = 'book-refund', input = { invoice_id: 'INV-1', amount: '800.00' }, problem = { code: 'timeout', message: 'No answer for 60 seconds.' }, forPerson, loud = false, output = { refund: 'R-9' } }: UnknownOptions = {}): Promise<string> {
   const { ledger } = program.runtime
   const scope = await scopeOf(program, run ?? (await openRun(program, { area })), area)
   const claimed = await ledger.claim({ scope, requestKey: 'book', actionId: action, key: [crypto.randomUUID()], input, keyIsSent: true, limits: [] }, forPerson === undefined ? {} : { note: { by: { kind: 'system' }, forPerson } })
@@ -109,7 +111,7 @@ export async function unknownResult(program: Program, { area = 'finance', run, a
   await ledger.settle(area, attemptId, { state: 'unknown', problem })
   if (loud) {
     await ledger.answer(area, attemptId, { person: 'person-1', saw: 'not_happened', where: 'the list of refunds', words: 'It is not there.' })
-    await ledger.saw(area, attemptId, { saw: 'happened', output: { refund: 'R-9' } }, 'check')
+    await ledger.saw(area, attemptId, { saw: 'happened', output }, 'check')
   }
   return attemptId
 }

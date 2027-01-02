@@ -16,7 +16,7 @@ import { EmailPermanentError, EmailTransientError } from '../src/notifications/e
 import { MemoryEmailProvider } from '../src/notifications/email/providers/memory.ts'
 import { createSmtpProvider } from '../src/notifications/email/providers/smtp.ts'
 import { startFakeSmtp } from '../src/notifications/email/__tests__/fake-smtp.ts'
-import { createEmailSender, EMAIL_LIMITS, type EmailSenderOptions } from '../src/notifications/email/sender.ts'
+import { createEmailSender, EMAIL_LIMITS, type EmailSenderOptions, retryDelayMs } from '../src/notifications/email/sender.ts'
 import { addressHash } from '../src/notifications/email/suppressions.ts'
 import { runNotificationRetention } from '../src/notifications/jobs.ts'
 import { createNotificationMetrics } from '../src/notifications/metrics.ts'
@@ -139,7 +139,7 @@ describe('sending', () => {
     expect(msg.html).toContain('&lt;img src=x onerror=alert(1)&gt;')
     expect(msg.html).not.toContain('<img')
     expect(msg.html).toContain(`${w.config.publicUrl}/o/${ctx.orgA.slug}/agents/w/${ws}?route=projects%2Fproject%2Fweb-app`)
-    expect(msg.headers).toEqual({ 'X-Nexgile-Notification': 'thread.needs_you' })
+    expect(msg.headers).toEqual({ 'X-Nexgile-Notification': 'thread.needs_you', 'X-Nexgile-Organisation': ctx.orgA.slug })
     const [row] = await outbox()
     expect(row).toMatchObject({ status: 'sent', attempts: 1, data: null, data_encrypted: null, provider_message_id: 'memory:1', last_error: null })
     expect(msg.idempotencyKey).toBe(row!.id)
@@ -172,16 +172,34 @@ describe('sending', () => {
     expect(provider.attempts).toBe(3)
   })
 
-  test('8 transient failures end failed; a permanent rejection fails at once without suppressing', async () => {
+  test('a mail server that is away for a night loses nothing; after a day of tries the email ends failed. A permanent rejection fails at once without suppressing', async () => {
     const ws = await workspace(ctx.members.A.owner)
     await thread(ws, 'thread.failed')
-    provider.failWith(() => new EmailTransientError('down'), 8)
-    for (let i = 0; i < 8; i += 1) {
+    const night = 14 * 60
+    const before = w.clock.now
+    provider.failWith(() => new EmailTransientError('down'), EMAIL_LIMITS.maxAttempts)
+    for (let waited = 0; waited < night; waited += 5) {
+      await run()
+      minutes(5)
+    }
+    expect((await outbox())[0]).toMatchObject({ status: 'pending' })
+    provider.clear()
+    minutes(60)
+    expect((await run()).sent).toBe(1)
+    await w.t.admin`delete from email_outbox`
+
+    await thread(ws, 'thread.failed')
+    provider.failWith(() => new EmailTransientError('down'), EMAIL_LIMITS.maxAttempts)
+    for (let i = 0; i < EMAIL_LIMITS.maxAttempts; i += 1) {
       await run()
       minutes(61)
     }
     let [row] = await outbox()
-    expect(row).toMatchObject({ status: 'failed', attempts: 8, data: null })
+    expect(row).toMatchObject({ status: 'failed', attempts: EMAIL_LIMITS.maxAttempts, data: null })
+    const hours = Array.from({ length: EMAIL_LIMITS.maxAttempts - 1 }, (_, index) => retryDelayMs(index + 1)).reduce((sum, ms) => sum + ms, 0) / 3_600_000
+    expect(hours).toBeWithin(23, 27)
+    // the database writes its own time beside the rows of the tests that come after this one
+    w.clock.now = before
     await w.t.admin`delete from email_outbox`
     await thread(ws, 'thread.failed')
     provider.failWith(() => new EmailPermanentError('rejected', 'SMTP 554: refused'))
@@ -211,6 +229,44 @@ describe('sending', () => {
   })
 })
 
+describe('an email of a newer release', () => {
+  const ofNewer = (which: string) => w.t.admin`update email_outbox set template = 'of.tomorrow' where data->>'title' = ${which}`
+
+  test('waits for it a day, without a try that counts, and the release that knows it sends it', async () => {
+    await thread(await workspace(ctx.members.A.owner), 'thread.needs_you', 'Later')
+    await ofNewer('Later')
+    for (let at = 0; at < 3; at++) {
+      expect(await run()).toMatchObject({ claimed: 1, deferred: 1, failed: 0, sent: 0 })
+      expect((await run()).claimed).toBe(0)
+      minutes(5)
+    }
+    expect(await outbox()).toEqual([expect.objectContaining({ status: 'pending', attempts: 0, data: expect.objectContaining({ title: 'Later' }) })])
+    await w.t.admin`update email_outbox set template = 'thread.needs_you'`
+    expect((await run()).sent).toBe(1)
+    expect(provider.messages.map(({ subject }) => subject)).toEqual(['The agent needs you: Later'])
+  })
+
+  test('that nobody knows after a day ends as failed', async () => {
+    await thread(await workspace(ctx.members.A.owner), 'thread.needs_you', 'Never')
+    await ofNewer('Never')
+    await w.t.admin`update email_outbox set created_at = ${new Date(w.clock.now - 24 * 3_600_000)}`
+    expect(await run()).toMatchObject({ claimed: 1, deferred: 0, failed: 1 })
+    expect(await outbox()).toEqual([expect.objectContaining({ status: 'failed', last_error: 'unknown template of.tomorrow', data: null })])
+  })
+
+  test('is not lost in the digest of others', async () => {
+    const owner = ctx.members.A.owner
+    await emailOn(owner, 'thread.finished')
+    const ws = await workspace(owner)
+    for (const title of ['One', 'Two', 'Of tomorrow']) await thread(ws, 'thread.finished', title)
+    await ofNewer('Of tomorrow')
+    minutes(11)
+    expect(await run()).toMatchObject({ sent: 1, failed: 0, cancelled: 0 })
+    expect(provider.messages.map(({ subject }) => subject)).toEqual([`2 updates in ${ctx.orgA.name}`])
+    expect((await outbox()).filter((row) => row.status !== 'sent')).toEqual([expect.objectContaining({ template: 'of.tomorrow', status: 'pending', data: expect.objectContaining({ title: 'Of tomorrow' }) })])
+  })
+})
+
 describe("a person's personal space (ADR 0014)", () => {
   test('its email says "your personal space": not an organisation, and not the stored name', async () => {
     const owner = ctx.members.A.owner
@@ -235,6 +291,36 @@ describe("a person's personal space (ADR 0014)", () => {
     const theirs = provider.messages.find((m) => m.html.includes(`/o/${ctx.orgA.slug}/`))!
     expect(theirs.subject).toBe(`${ctx.orgA.name} has used 80% of its monthly runner time`)
     expect(theirs.text).toContain('Your organisation has used 80% of its monthly runner time for this period.')
+  })
+})
+
+describe('whoever works for several organisations', () => {
+  const member = () => ctx.members.A.editor
+  const say = async () => {
+    provider.clear()
+    await thread(await workspace(member()), 'thread.needs_you')
+    expect(await run()).toMatchObject({ sent: 1, failed: 0 })
+    return provider.messages[0]!.from
+  }
+  const several = () => `"${ctx.orgA.name} via Nexgile" <no-reply@nexgile.example>`
+
+  test('reads in the sender which one it is: as a member of both, and as a guest of one. Whoever has one, or one and a space of their own, gets the emails as before', async () => {
+    const [B, userId] = [ctx.orgB.id, member().userId]
+    expect(await say()).toBe(FROM)
+    expect((await w.call(member(), 'POST', '/api/v1/me/personal-space')).status).toBe(200)
+    expect(await say()).toBe(FROM)
+
+    await w.t.admin`insert into memberships (org_id, user_id, role) values (${B}, ${userId}, 'viewer')`
+    expect(await say()).toBe(several())
+    // it ended yesterday, and the clean-up has not been there yet
+    await w.t.admin`update memberships set ends_at = now() - interval '1 day' where org_id = ${B} and user_id = ${userId}`
+    expect(await say()).toBe(FROM)
+    await w.t.admin`delete from memberships where org_id = ${B} and user_id = ${userId}`
+
+    await w.t.admin`insert into org_guests (id, org_id, user_id, email_domain) values (${Bun.randomUUIDv7()}, ${B}, ${userId}, 'guests.test')`
+    expect(await say()).toBe(several())
+    await w.t.admin`delete from org_guests where org_id = ${B} and user_id = ${userId}`
+    expect(await say()).toBe(FROM)
   })
 })
 
@@ -427,6 +513,46 @@ describe('digests and limits', () => {
 })
 
 describe('the smtp provider through the job', () => {
+  test('a mail server that says yes after eleven seconds: one email, and not one more for each try', async () => {
+    const smtp = startFakeSmtp()
+    smtp.thinksMs = 11_000
+    const p = createSmtpProvider({ url: smtp.url, requireTls: false })
+    try {
+      await thread(await workspace(ctx.members.A.owner), 'thread.failed')
+      expect(await run({ provider: p })).toMatchObject({ claimed: 1, sent: 1, retried: 0 })
+      minutes(5)
+      await run({ provider: p })
+      expect(smtp.messages).toHaveLength(1)
+    } finally {
+      await p.close?.()
+      smtp.stop()
+    }
+  }, 30_000)
+
+  test('a slow mail server and two runs at once: what waits behind the slow ones goes out with the other run, and nobody gets an email twice', async () => {
+    const smtp = startFakeSmtp()
+    smtp.thinksMs = 120
+    const p = createSmtpProvider({ url: smtp.url, requireTls: false })
+    const began = performance.now()
+    const clock = { now: () => new Date(w.clock.now + performance.now() - began), limits: { leaseMs: 400, batch: 50 } }
+    try {
+      const ws = await workspace(ctx.members.A.owner)
+      for (let i = 0; i < 12; i += 1) await thread(ws, 'thread.failed')
+      const slow = run({ provider: p, ...clock })
+      await Bun.sleep(600)
+      const other = run({ provider: p, ...clock })
+      const [first, second] = await Promise.all([slow, other])
+      expect(first.sent + second.sent).toBe(12)
+      expect(second.sent).toBeGreaterThan(0)
+      const ids = smtp.messages.map(({ data }) => /Message-ID: <([^@]+)@/.exec(data)![1]!)
+      expect(ids.toSorted()).toEqual((await outbox()).map(({ id }) => id).toSorted())
+      expect((await outbox()).every(({ status }) => status === 'sent')).toBe(true)
+    } finally {
+      await p.close?.()
+      smtp.stop()
+    }
+  })
+
   test('an SMTP server answering 451 leads to a retry, one answering 550 to failed', async () => {
     const smtp = startFakeSmtp()
     const p = createSmtpProvider({ url: smtp.url, requireTls: false })

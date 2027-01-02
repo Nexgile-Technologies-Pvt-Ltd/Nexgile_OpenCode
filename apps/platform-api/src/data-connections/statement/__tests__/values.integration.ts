@@ -20,11 +20,25 @@ beforeAll(async () => {
   await sql.unsafe(`create temporary table "${NAME}" (no text)`)
   for (const no of ['C-0042', 'c-42', 'C-4\u200b2', '\u0664\u0662', 'C-43', 'C-00043']) await sql.unsafe(`insert into pg_temp."${NAME}" values ($1)`, [no])
 })
-afterAll(() => sql.close())
+afterAll(() => sql.close(), 60_000)
 
 test('each value is the same text', async () => {
   const asked = withValues('postgresql', `select ${VALUES.map((_, at) => `$${at + 1} as v${at}`).join(', ')}`, VALUES)
   expect(Object.values((await sql.unsafe(asked))[0] as Record<string, string>)).toEqual(VALUES)
+})
+
+test('a value stands in the same order as a text of the column, whatever order the column has', async () => {
+  const names = ["d'Or", 'dor', 'Dora', "O'Neil", 'kern', 'Zorn', 'anna', 'a\\b', 'Öz', 'a\u200bb']
+  await sql.unsafe('create temporary table ordered (usual text, bytes text collate "C", own text collate "de-x-icu")')
+  for (const name of names) await sql.unsafe('insert into pg_temp.ordered values ($1, $1, $1)', [name])
+  for (const column of ['usual', 'bytes', 'own']) {
+    const sorted = (await sql.unsafe(`select ${column} as name from pg_temp.ordered order by ${column}`)).map(({ name }: { name: string }) => name)
+    expect(sorted).toHaveLength(names.length)
+    for (const [at, name] of sorted.entries()) {
+      const { same, behind } = (await sql.unsafe(withValues('postgresql', `select count(*) filter (where ${column} in ($1, 'nobody'))::int as same, count(*) filter (where ${column} > $1)::int as behind from pg_temp.ordered`, [name])))[0]
+      expect({ column, name, same, behind }).toEqual({ column, name, same: 1, behind: names.length - 1 - at })
+    }
+  }
 })
 
 test('a key rule counts the same, with its texts beside the question and written into it, behind the statement check', async () => {

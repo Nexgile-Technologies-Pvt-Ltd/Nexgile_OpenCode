@@ -5,18 +5,19 @@
  * Nobody puts in something about a source that they may not ask: such a find is counted and not taken, as one about a source that nobody has.
  */
 import type { OrgTx } from '@nexgile/db'
-import { compareDrafts, diffContents, entryKey, keyOf, mergeDrafts, originOf, takeProposal, type BusinessMap, type Compared, type EntryContent, type Find, type MapEntry, type RemovedEntry, type Standing } from '@nexgile/agent-ontology/entry'
+import { addToEntry, compareDrafts, diffContents, entryKey, keyOf, mergeByName, mergeDrafts, originOf, takeProposal, type Added, type BusinessMap, type Compared, type EntryContent, type Find, type MapEntry, type RemovedEntry, type Standing } from '@nexgile/agent-ontology/entry'
 import { idProblem, type Source } from '@nexgile/agent-spec/schema'
 import { COMPANY_MAP_LIMITS as L, noBidiControls, type CompanyMapCompared, type CompanyMapDrafted, type CompanyMapKey } from '@nexgile/platform-client'
 import { digestOf } from '../studio/ontology/store.ts'
 import { changesJson } from '../studio/ontology/view.ts'
 import { ApiError } from '../http/errors.ts'
 import { isOpen, openSources, type OpenSources, type Viewer } from './access.ts'
-import { asNodes, nameOf, namesIn, ownNeeds, tablesOfNumber } from './needs.ts'
+import { asNodes, nameOf, namesIn, ownNeeds, tablesBehind } from './needs.ts'
+import { withoutPapers } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { memberNamed } from './people.ts'
 import { mapIsFull, record, type Doer, type MapEnv } from './service.ts'
-import { asEntry, beginWrite, endWrite, fromEntry, insertDecisions, lockMap, readEntries, stateOf, writeEntries, type CompanyEntry, type MapRow, type NewRow } from './store.ts'
+import { asEntry, beginWrite, endWrite, entriesNaming, fromEntry, insertDecisions, lockMap, readEntries, stateOf, writeEntries, type CompanyEntry, type MapRow, type NewRow } from './store.ts'
 
 /** One entry as a program found it. Its kind can be one of those that go across sources. */
 export type CompanyFind = Omit<Find, 'kind'> & { kind: CompanyEntry['kind']; area?: string | null }
@@ -43,6 +44,10 @@ export interface CompanyDrafts {
    * proposal when it came in before and waits there already, and null when it is new.
    */
   takes?: { at: ReadonlyMap<number, string | null>; userId: string }
+  /** Each find is the entry of its own id, and says all of it: it came out of this map as a file (`mergeByName` of the package). Then `standing`, `only` and `onto` say nothing. */
+  named?: boolean
+  /** DRF-3: what documents say about entries that are there already, by their names (`number/turnover`). One that this person does not see whole is left as it is. */
+  beside?: ReadonlyMap<string, Added>
 }
 
 /** What came in by hand has no `origin`, but it may name the same place as its source. */
@@ -93,11 +98,13 @@ interface Readable {
   places: number[]
   notReadable: number
   noSuchSource: number
+  /** What was left out, by its place, with the first entries that it names and that nobody has. */
+  left: Map<number, { why: 'not_readable' | 'no_such_source' } | { why: 'names'; names: readonly string[] }>
 }
 
 /** The finds that can be an entry, and that this person may write. `rows`: the whole map, to know what the finds name. */
 async function readable(finds: readonly CompanyFind[], open: OpenSources, rows: readonly MapRow[]): Promise<Readable> {
-  const result: Readable = { finds: [], places: [], notReadable: 0, noSuchSource: 0 }
+  const result: Readable = { finds: [], places: [], notReadable: 0, noSuchSource: 0, left: new Map() }
   const seen = asNodes(rows.filter(({ needs }) => isOpen(open, needs)).map(({ entry }) => entry))
   const wished = asNodes(finds.flatMap(({ kind, content }) => (typeof content.id === 'string' ? [{ kind, content: content as EntryContent }] : [])))
   const known = new Map([...seen, ...wished])
@@ -107,10 +114,10 @@ async function readable(finds: readonly CompanyFind[], open: OpenSources, rows: 
     const content = { ...(id !== undefined && idProblem(id) === null && { id }), ...words }
     // one that is too large, or has a sign that turns text around, is left out and counted like them, so that the others come in
     const written = JSON.stringify(content)
-    if (Buffer.byteLength(written) > FIND_BYTES || !noBidiControls(written) || !(await digestOf({ kind: find.kind as MapEntry['kind'], content: { ...content, id: 'x' } }))) { result.notReadable++; continue }
+    if (Buffer.byteLength(written) > FIND_BYTES || !noBidiControls(written) || !(await digestOf({ kind: find.kind as MapEntry['kind'], content: { ...content, id: 'x' } }))) { result.notReadable++; result.left.set(place, { why: 'not_readable' }); continue }
     const asked = { ...content, id: 'x' }
-    if (!isOpen(open, ownNeeds(find.kind, asked, seen))) { result.noSuchSource++; continue }
-    const named: CompanyMapKey[] = [...namesIn(find.kind, asked, known), ...(find.kind === 'number' && !open.all ? tablesOfNumber(asked, known) : [])]
+    if (!isOpen(open, ownNeeds(find.kind, asked, seen))) { result.noSuchSource++; result.left.set(place, { why: 'no_such_source' }); continue }
+    const named: CompanyMapKey[] = [...namesIn(find.kind, asked, known), ...(open.all ? [] : tablesBehind(find.kind, asked, known))]
     names.set(place, named.map(nameOf).filter((name) => !seen.has(name)))
     result.finds.push({ ...find, content } as Find)
     result.places.push(place)
@@ -119,7 +126,11 @@ async function readable(finds: readonly CompanyFind[], open: OpenSources, rows: 
   for (let before = -1; before !== result.finds.length;) {
     before = result.finds.length
     const coming = new Set(result.places.flatMap((place) => { const { kind, content } = finds[place]!; return typeof content.id === 'string' ? [nameOf({ kind, id: content.id })] : [] }))
-    const stays = result.places.map((place) => names.get(place)!.every((name) => coming.has(name)))
+    const stays = result.places.map((place) => {
+      const missing = names.get(place)!.filter((name) => !coming.has(name))
+      if (missing.length > 0) result.left.set(place, { why: 'names', names: missing })
+      return missing.length === 0
+    })
     result.finds = result.finds.filter((_, index) => stays[index])
     result.places = result.places.filter((_, index) => stays[index])
     result.noSuchSource += before - result.finds.length
@@ -129,6 +140,7 @@ async function readable(finds: readonly CompanyFind[], open: OpenSources, rows: 
 
 /** The whole map, and what somebody puts in, as they may see and write it. */
 export interface ReadDrafts {
+  open: OpenSources
   rows: readonly MapRow[]
   /** The entries that this person sees whole. */
   own: ReadonlySet<MapRow>
@@ -136,11 +148,16 @@ export interface ReadDrafts {
   taken: Readable
 }
 export async function readDrafts(tx: OrgTx, viewer: Viewer, finds: readonly CompanyFind[]): Promise<ReadDrafts> {
+  return draftsIn(await readWhole(tx, viewer), finds)
+}
+/** The whole map for somebody, and what they put in when they have looked at it first. */
+export interface WholeMap extends Pick<ReadDrafts, 'rows' | 'own'> { open: OpenSources }
+export async function readWhole(tx: OrgTx, viewer: Viewer): Promise<WholeMap> {
   const open = await openSources(tx, viewer)
   const rows = await readEntries(tx, null)
-  const own = await theirs(tx, open, rows)
-  return { rows, own, map: mapOf(rows, own), taken: await readable(finds, open, rows) }
+  return { open, rows, own: await theirs(tx, open, rows) }
 }
+export const draftsIn = async ({ open, rows, own }: WholeMap, finds: readonly CompanyFind[]): Promise<ReadDrafts> => ({ open, rows, own, map: mapOf(rows, own), taken: await readable(finds, open, rows) })
 /** From places in the list that came in to places among those that can be an entry. */
 const among = <T>({ places }: Readable, given: ReadonlyMap<number, T>): Map<number, T> => new Map(places.flatMap((place, index) => (given.has(place) ? [[index, given.get(place)!] as const] : [])))
 
@@ -150,13 +167,13 @@ export async function comparedBy(env: MapEnv, { map, taken }: ReadDrafts, from: 
   return new Map(compared.flatMap((one, index) => (one ? [[taken.places[index]!, { ...one, with: one.with.map((other) => taken.places[other]!) }] as const] : [])))
 }
 /** The same for a page. */
-export function comparedJson({ rows }: Pick<ReadDrafts, 'rows'>, finds: readonly CompanyFind[], compared: ReadonlyMap<number, Compared>): CompanyMapCompared['entries'] {
+export function comparedJson({ rows, open }: Pick<ReadDrafts, 'rows' | 'open'>, finds: readonly CompanyFind[], compared: ReadonlyMap<number, Compared>): CompanyMapCompared['entries'] {
   const byKey = new Map(rows.map((row) => [keyOf(asEntry(row.entry)), row]))
   return [...compared].map(([at, { becomes, id, before, content: next, with: brings }]) => {
     const { kind, content } = finds[at]!
     const row = byKey.get(entryKey(asEntry({ kind } as CompanyEntry).kind, id))
     // where it was found is no part of what the entry says
-    const changes = before && becomes !== 'unchanged' ? diffContents(before.content, next).filter(({ path }) => path[0] !== 'source') : []
+    const changes = before && becomes !== 'unchanged' ? diffContents(withoutPapers(before.content, open.closed), withoutPapers(next, open.closed)).filter(({ path }) => path[0] !== 'source') : []
     return { kind, id, at, title: before?.content.title || content.title, becomes, state: becomes === 'added' ? null : stateOf(row!), changes: changesJson(changes), brings }
   })
 }
@@ -168,7 +185,7 @@ export async function compareWith(env: MapEnv, tx: OrgTx, viewer: Viewer, { from
 }
 
 /** `person:` and the id of somebody who is here, or a role, for what a person says once for all drafts. */
-async function responsible(tx: OrgTx, owner: string | undefined): Promise<string | undefined> {
+export async function responsible(tx: OrgTx, owner: string | undefined): Promise<string | undefined> {
   if (owner === undefined || !owner.startsWith('person:')) return owner
   const person = await memberNamed(tx, owner)
   if (!person) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.owner', message: 'Nobody in this organisation is called that.' }] })
@@ -179,14 +196,17 @@ export const putDrafts = async (env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewe
 
 /** `read`: what `readDrafts` gave after the map was locked. `placed`: for each place in `finds`, the entry that it belongs to now (`number/turnover`), or null. */
 export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer, drafts: CompanyDrafts, read?: ReadDrafts): Promise<{ drafted: CompanyMapDrafted; placed: (string | null)[]; /** What is new in the map, or waits beside what was there. */ news: ReadonlySet<string> }> {
-  const { from, finds, documents, standing, only, writer, onto = new Map(), takes } = drafts
+  const { from, finds, documents, standing, only, writer, onto = new Map(), takes, named = false, beside = new Map() } = drafts
   const head = await lockMap(tx)
   const owner = await responsible(tx, standing?.owner)
-  const { rows, own, map: before, taken } = read ?? (await readDrafts(tx, viewer, finds))
+  const { rows, own, map: there, taken } = read ?? (await readDrafts(tx, viewer, finds))
+  // what was found before and turned down is no news when a program finds it again. A person who says now that it is right says something new
+  const again = new Set([...(takes?.at ?? [])].flatMap(([place, waits]) => (waits === null && onto.has(place) ? [onto.get(place)!] : [])))
+  const before = again.size === 0 ? there : { ...there, entries: there.entries.map((entry) => { const { lastFound: _lastFound, ...rest } = entry; return again.has(keyOf(entry)) ? rest : entry }) }
   const write = beginWrite(head, env.now())
   const at = write.at.toISOString()
   const chosen = only && new Set(only)
-  const { map, report } = await mergeDrafts(
+  const { map, report } = named ? await mergeByName(before, taken.finds, { kind: 'program', name: from }, at) : await mergeDrafts(
     before, taken.finds, { kind: 'program', name: from }, at, { ...standing, ...(owner !== undefined && { owner }) }, chosen && new Set(taken.places.flatMap((place, index) => (chosen.has(place) ? [index] : []))), among(taken, onto),
   )
   // finds for entries that are there already need no room: a map that is full is checked and kept up to date as before
@@ -198,8 +218,11 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
   // a person who compared the two says at once that the other one is right
   const taking = new Map(taken.places.flatMap((place, index) => { const waits = takes?.at.get(place); return waits === undefined ? [] : [[report.placed[index]!, waits] as const] }))
   const decided: Array<{ key: CompanyMapKey; before: MapRow; digestAfter: string }> = []
-  for (const merged of map.entries) {
-    const row = known.get(keyOf(merged))
+  for (const found of map.entries) {
+    const row = known.get(keyOf(found))
+    const said = beside.get(keyOf(found))
+    const { entry: merged, how } = said ? await addToEntry(found, said, { kind: 'program', name: from }, at) : { entry: found, how: 'unchanged' as const }
+    if (how !== 'unchanged' && !report.added.includes(keyOf(found))) report[how].push(keyOf(found))
     let entry = merged
     if (row && taking.has(keyOf(merged))) {
       const waited = new Set(row.entry.proposals?.map(({ digest }) => digest))
@@ -222,6 +245,7 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
       // who had put something in before stays, because the owner and the days that they said can stay in it
       ...(row?.writers || (isNews && by.length > 0) ? { writers: [...(row?.writers ?? []), ...(isNews ? by : [])] } : {}),
       ...(row?.putBy || (put.length > 0 && writer) ? { putBy: { ...row?.putBy, ...(writer && Object.fromEntries(put.map(({ digest }) => [digest, writer]))) } } : {}),
+      ...(row?.leaving && { leaving: row.leaving }), ...(row?.inCode && { inCode: row.inCode }),
       ...(isNews && { restart: true as const }),
     })
   }
@@ -229,7 +253,7 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
     const row = known.get(entryKey(gone.kind, gone.id))!
     if (!own.has(row)) continue
     if (gone.foundAgain === row.removed?.foundAgain && gone.lastFound === row.entry.lastFound) continue
-    const { revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, updatedAt: _updatedAt, ...rest } = row
+    const { revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, proposed: _proposed, updatedAt: _updatedAt, ...rest } = row
     written.push({ ...rest, entry: { ...row.entry, ...(gone.lastFound !== undefined && { lastFound: gone.lastFound }) }, removed: { ...row.removed!, ...(gone.foundAgain && { foundAgain: gone.foundAgain }) } })
   }
   if (written.length > 0) {
@@ -242,8 +266,40 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
   const counts = { added: added.length, updated: updated.length, proposed: proposed.length, unchanged: unchanged.length, stayRemoved: stayRemoved.length }
   await record(env, tx, act, 'company_map.drafts_put', { from, ...counts })
   for (const { key, before: row, digestAfter } of decided) await record(env, tx, act, 'company_map.entry_changed', { entry: nameOf(key), digest: row.digest, digestAfter, version: null })
-  const sameNames = report.sameNames.slice(0, 50).map(({ kind, name, ids }) => ({ kind: kind as CompanyMapKey['kind'], name, ids: ids.slice(0, 20) }))
+  // only what came in now: whoever brings a model in is not asked about two entries that somebody else has put there
+  const came = new Set(report.placed)
+  const sameNames = report.sameNames.filter(({ kind, ids }) => ids.some((id) => came.has(entryKey(kind, id)))).slice(0, 50).map(({ kind, name, ids }) => ({ kind: kind as CompanyMapKey['kind'], name, ids: ids.slice(0, 20) }))
   const placed = finds.map((): string | null => null)
   for (const [index, place] of taken.places.entries()) placed[place] = report.placed[index]!
   return { drafted: { ...counts, withoutSource, notReadable: taken.notReadable, noSuchSource: taken.noSuchSource, sameNames }, placed, news: new Set([...added, ...updated, ...proposed]) }
+}
+
+/**
+ * A program takes drafts of its own back, because it knows now that another entry says the same. Only what nobody has looked after: what a person wrote, changed, gave away, approved or decided on stays,
+ * and so does what another entry names. Gives the keys of those that went.
+ */
+export async function takeBack(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer, { from, keys, note }: { from: string; keys: readonly CompanyMapKey[]; note: string }): Promise<string[]> {
+  if (keys.length === 0) return []
+  const head = await lockMap(tx)
+  const names = keys.map(nameOf)
+  const decided = new Set((await tx.named('company_map.decided_ever')<{ kind: string; id: string }>`
+    select distinct d.kind, d.entry_id as id from company_map_decisions d join jsonb_to_recordset((${{ values: keys.map(({ kind, id }) => ({ kind, id })) }}::jsonb)->'values') as k(kind text, id text) on d.kind = k.kind and d.entry_id = k.id
+    where d.org_id = ${tx.orgId}`).map(({ kind, id }) => `${kind}/${id}`))
+  const named = new Set((await entriesNaming(tx, viewer, await openSources(tx, viewer), names)).flatMap(({ names: some }) => some))
+  const rows = (await readEntries(tx, keys)).filter((row) => {
+    const key = keyOf(asEntry(row.entry))
+    const { state, writtenBy, inUse, proposals } = row.entry
+    return !row.removed && state === 'draft' && inUse === undefined && writtenBy.kind === 'program' && writtenBy.name === from && !row.writers?.length && !proposals?.length && !decided.has(key) && !named.has(key)
+  })
+  if (rows.length === 0) return []
+  const write = beginWrite(head, env.now())
+  await writeEntries(tx, write, rows.map((row): NewRow => {
+    const { revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, proposed: _proposed, updatedAt: _updatedAt, ...rest } = row
+    return { ...rest, removed: { at: write.at.toISOString(), by: { kind: 'program', name: from } }, restart: true }
+  }))
+  const keyOfRow = ({ entry }: MapRow): CompanyMapKey => ({ kind: entry.kind, id: entry.content.id })
+  await insertDecisions(tx, write, rows.map((row) => ({ key: keyOfRow(row), decision: 'take_out' as const, digest: row.digest, digestAfter: null, revision: row.revision, personId: null, note })), null, new Map(rows.map((row) => [nameOf(keyOfRow(row)), row.needs])))
+  await endWrite(tx, write, { by: null, decision: 'take_out', entries: rows.length, note })
+  for (const row of rows) await record(env, tx, act, 'company_map.entry_taken_out', { entry: nameOf(keyOfRow(row)), digest: row.digest, digestAfter: null, version: null })
+  return rows.map((row) => nameOf(keyOfRow(row)))
 }

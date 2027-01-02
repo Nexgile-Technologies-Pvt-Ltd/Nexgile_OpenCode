@@ -1,7 +1,9 @@
 /** Who is responsible for an entry, or for all drafts of a file (ONT-6): a role, or one person who may approve. */
 import { useEffect, useId, useState, type RefObject } from 'react'
+import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
+import { toldApart } from '../../specs/people-order'
 import { isText, isTyped } from '../unsent'
 import { useMapText } from './map-text'
 import { FIELD, LABEL } from './parts'
@@ -27,7 +29,7 @@ function useApprovers(client: StudioClient, orgId: string, everyone: boolean): A
       return [items]
     }
     void (everyone ? readAll() : Promise.all([read('owner'), read('admin')])).then(
-      (lists) => { if (isHere) setPeople(lists.flat().flatMap(({ userId, email, displayName, accountDeleted }) => (accountDeleted || (!everyone && !email) ? [] : [{ ref: everyone ? userId : email!, email: email ?? null, name: displayName }]))) },
+      (lists) => { if (isHere) setPeople(toldApart(lists.flat()).flatMap(({ userId, email, displayName, accountDeleted }) => (accountDeleted || (!everyone && !email) ? [] : [{ ref: everyone ? userId : email!, email: email ?? null, name: displayName }]))) },
       () => { if (isHere) setPeople('failed') },
     )
     return () => { isHere = false }
@@ -96,6 +98,7 @@ export function OwnerChoice({ legend, value, onChange, problem, client, orgId, r
             <option value="">{people === null ? t('studio.map.loading') : t('studio.map.give.choose')}</option>
             {people?.filter(({ ref }) => `person:${ref}` !== except).map(({ ref, email, name }) => <option key={ref} value={ref}>{name && email ? t('studio.map.give.personOption', { name, email }) : (name ?? email ?? t('studio.map.somebody'))}</option>)}
           </select>
+          {people !== null && people.length >= MOST && <p className="text-label-sm text-secondary" data-more-people="">{t('studio.map.give.morePeople', { number: formatNumber(people.length) })}</p>}
         </div>
       )}
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}

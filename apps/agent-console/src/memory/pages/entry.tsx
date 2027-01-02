@@ -1,9 +1,11 @@
 /** What the pages of the memory share about one entry: its text, the way to put it right, and what stands there when that was not done. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useId, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { isGone } from '../../state/lost.ts'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -17,17 +19,6 @@ import { fromProgram, kindText } from '../words.ts'
 import { SetKind, type SetKindProps, WeightLines } from './Weight.tsx'
 
 const MOST_TEXT = 2000
-
-/** What was to be deleted is gone, whoever did it. `onLost`: no answer came, and it is gone then, or still there. */
-export async function isGone(work: Promise<unknown>, onLost: () => void): Promise<void> {
-  try {
-    await work
-  } catch (error) {
-    if (error instanceof ApiError && error.code === 'not_found') return
-    if (!(error instanceof ApiError)) onLost()
-    throw error
-  }
-}
 
 interface Version {
   version: number
@@ -84,18 +75,18 @@ export interface EntryCardProps {
   at: number | null
   refresh(): void
   /** No answer came to a deletion. */
-  onLost?(): void
+  onLeave?(isLeaving: boolean): void
   onDeleted(): void
 }
 
-export function EntryCard({ area, timeZone, number, versions, until, isHeld, weight = null, children, change, at, refresh, onLost = () => undefined, onDeleted }: EntryCardProps) {
+export function EntryCard({ area, timeZone, number, versions, until, isHeld, weight = null, children, change, at, refresh, onLeave = () => undefined, onDeleted }: EntryCardProps) {
   const { t, language } = useTexts()
   const id = useId()
   const [now, ...before] = versions as [OneText, ...OneText[]]
   const [seen, look] = useSeen<Version>(now)
   const failed = (failure: Failure): ReactNode => <NotDone failure={failure} />
   // it is only there for a legal case: no agent reads it any more
-  const isOver = isHeld && Date.parse(until) <= Date.now()
+  const isOver = isHeld && Date.parse(until) <= serverNow()
   return (
     <li aria-labelledby={id} className="rounded-lg border bg-paper px-4 py-3">
       <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -106,11 +97,11 @@ export function EntryCard({ area, timeZone, number, versions, until, isHeld, wei
       </div>
       {children}
       <OneVersion area={area} timeZone={timeZone} version={now} isNow />
-      {weight !== null && !isOver && <WeightLines weight={weight} isSaid={now.by === null && (now.program ?? null) !== null} timeZone={timeZone} />}
+      {weight !== null && !isOver && <WeightLines weight={weight} isSaid={now.by === null && (now.program ?? null) !== null} timeZone={timeZone} of={id} />}
       {(!isHeld || isOver) && <p className="mt-1 text-label text-secondary">{t(isOver ? 'memories.held.over' : 'memory.until', { at: momentIn(language, Date.parse(until), timeZone) })}</p>}
       {before.length > 0 && (
         <details className="mt-2">
-          <summary className="cursor-pointer text-label underline-offset-2 hover:underline">{t('memory.before', { count: before.length })}</summary>
+          <summary aria-describedby={id} className="cursor-pointer text-label underline-offset-2 hover:underline">{t('memory.before', { count: before.length })}</summary>
           <ul className="mt-2 space-y-3">
             {before.map((version) => (
               <li key={version.version}>
@@ -133,7 +124,7 @@ export function EntryCard({ area, timeZone, number, versions, until, isHeld, wei
               confirm={t('memory.delete.now')}
               reasonLabel={change.reasonLabel}
               onOpen={look}
-              send={(reason) => isGone(change.delete({ version: seen.version }, reason), onLost)}
+              send={(reason) => isGone(change.delete({ version: seen.version }, reason), onLeave)}
               failed={failed}
               refresh={refresh}
               at={at}
@@ -234,7 +225,7 @@ const REFUSED = { changed: 'memory.refused.changed', hidden: 'memory.refused.hid
 
 export function NotDone({ failure: { error, isHeard } }: { failure: Pick<Failure, 'error' | 'isHeard'> }) {
   const { t } = useTexts()
-  if (error === null) return <Notice kind="bad" title={t(isHeard ? 'shell.notDone' : 'documents.unsure')} />
+  if (error === null) return <Notice kind="bad" title={t(isHeard ? 'shell.notDone' : 'unsure.done')} />
   if (error.reason !== null && Object.hasOwn(REFUSED, error.reason)) return <Notice kind="bad" title={t(REFUSED[error.reason as keyof typeof REFUSED])} />
   return <ErrorWords error={error} />
 }

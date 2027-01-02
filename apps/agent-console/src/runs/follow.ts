@@ -23,6 +23,8 @@ export interface FollowOptions {
   ask(after: number): Promise<Page>
   /** Whether somebody looks at the page and the Runtime answers. */
   isAwake(): boolean
+  /** Nobody has touched the page for a while (`@nexgile/ui/last-use`): it asks as seldom as for a run that is over. */
+  isLeft?(): boolean
   /** How soon a new step shows: within two seconds. */
   everyMs?: number
   /** When the run is over. */
@@ -87,9 +89,9 @@ export class RunFollower {
     }
     this.isAsking = false
     if (this.isStopped) return
-    const { everyMs = 1500, restMs = 30_000 } = this.options
+    const { everyMs = 1500, restMs = 30_000, isLeft } = this.options
     const { state, isComplete, error } = this.known
-    this.timer = setTimeout(() => void this.askNow(), error || (isComplete && state !== null && OVER.has(state) && !this.isWanted) ? restMs : everyMs)
+    this.timer = setTimeout(() => void this.askNow(), error || (isLeft?.() && !this.isWanted) || (isComplete && state !== null && OVER.has(state) && !this.isWanted) ? restMs : everyMs)
   }
 
   /** The page behind what is here. When the Runtime does not have that any more, nothing is here, and it is the first one. */

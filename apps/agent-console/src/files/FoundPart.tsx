@@ -16,6 +16,7 @@ import { momentIn } from '../ui/time.ts'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said } from '../ui/Voice.tsx'
 import { type EverythingFound, isComing, piecesShown, type PieceView, sureIn } from './found.ts'
+import type { Level } from './PageViewer.tsx'
 import { PieceForm } from './PieceForm.tsx'
 import { PieceSays } from './PieceSays.tsx'
 import { Reader } from './Reader.tsx'
@@ -27,6 +28,7 @@ const FIRST = 25
 export type ReadingView = NonNullable<Answer<'files.pages'>['reading']>
 
 export interface FoundPartProps {
+  level: Level
   area: string
   file: { id: string; name: string }
   /** The page that is shown. */
@@ -40,7 +42,7 @@ export interface FoundPartProps {
   refresh(): Promise<void>
 }
 
-export function FoundPart({ area, file, view: page, at, sheet, reading, chosen, onChoose, refresh }: FoundPartProps) {
+export function FoundPart({ level: Title, area, file, view: page, at, sheet, reading, chosen, onChoose, refresh }: FoundPartProps) {
   const { t, language } = useTexts()
   const { voice } = useConsole()
   const [open, setOpen] = useState<number | null>(null)
@@ -62,9 +64,9 @@ export function FoundPart({ area, file, view: page, at, sheet, reading, chosen, 
   const columns = [{ id: 'part', name: t('pieces.column.part'), className: 'w-36' }, { id: 'says', name: t('pieces.column.says') }, { id: 'sure', name: t('pieces.column.sure'), className: 'w-24' }]
   return (
     <section aria-labelledby={`found-${sheet}`} className="@container space-y-3 rounded-xl border bg-paper p-4">
-      <h3 id={`found-${sheet}`} className="text-label-lg font-semibold">
+      <Title id={`found-${sheet}`} className="text-label-lg font-semibold">
         {t('pieces.title')}
-      </h3>
+      </Title>
       <Said className="text-label empty:hidden">{everything && <StateOf everything={everything} level={reading && (reading.level ?? reading.levelOfArea)} />}</Said>
       {everything === null ? (
         <p className="text-label text-secondary">{t('pieces.onlyWords')}</p>
@@ -72,12 +74,13 @@ export function FoundPart({ area, file, view: page, at, sheet, reading, chosen, 
         everything.state === 'read' && <p className="text-label text-secondary">{t('pieces.none')}</p>
       ) : (
         <>
+          <p id={`where-${sheet}`} className="text-label text-secondary">{t('pieces.show')}</p>
           <Table label={t('pieces.title')} columns={columns} look="short" isInCard>
             {shown.map((piece) => (
               <Row key={piece.number} isOpen={piece.number === chosen || piece.number === open}>
                 <RowName>
                   <button
-                    type="button" aria-pressed={piece.number === chosen} title={t('pieces.show')} onClick={() => onChoose(piece.number === chosen ? null : piece.number)}
+                    type="button" aria-pressed={piece.number === chosen} aria-describedby={`where-${sheet}`} onClick={() => onChoose(piece.number === chosen ? null : piece.number)}
                     className={`piece-word piece-${piece.content.kind} inline-flex min-h-6 max-w-full items-center rounded-full px-2.5 py-0.5 text-start text-label font-medium break-words pointer-coarse:min-h-11`}
                   >
                     {t(piece.content.kind === 'handwriting' && piece.content.isCrossedOut ? 'pieces.kind.crossed' : `pieces.kind.${piece.content.kind}`)}

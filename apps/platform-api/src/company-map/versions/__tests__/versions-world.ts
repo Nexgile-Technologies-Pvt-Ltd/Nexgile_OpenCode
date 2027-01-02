@@ -32,7 +32,8 @@ export interface VersionsWorld extends CompanyWorld {
 }
 
 let count = 0
-const LOOK = { question: 'How many?', unit: null, period: null, dataUntil: null, why: null, valueColumn: 'n', labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: null }
+/** How a kept answer is drawn. */
+export const LOOK = { question: 'How many?', unit: null, period: null, dataUntil: null, why: null, valueColumn: 'n', labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: null }
 
 /** Makes the places that can use an entry. */
 export function placesIn(m: CompanyWorld): VersionsWorld['place'] {

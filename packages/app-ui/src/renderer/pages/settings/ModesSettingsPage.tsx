@@ -48,7 +48,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { TypedTextTrans } from '@/components/ui/typed-text-trans'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { SettingsPage, SettingsSection } from '@/components/settings'
+import { SettingsPage, SettingsSection, useSettingOff } from '@/components/settings'
 import { SpecWorkflowSettings } from './SpecWorkflowSettings'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
@@ -72,11 +72,14 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message.re
 
 /** A field label row: bold title, optional Reset to default at the right. */
 function FieldHeader({ title, resetLabel, onReset, resetTestId }: { title: string; resetLabel?: string; onReset?: () => void; resetTestId?: string }) {
+  const isOff = useSettingOff()
+  const id = React.useId()
   return (
     <div className="mb-1 flex items-center justify-between">
-      <div className="text-label font-semibold">{title}</div>
-      {onReset && resetLabel && (
-        <Button variant="ghost" size="icon-sm" aria-label={resetLabel} title={resetLabel} onClick={onReset} data-testid={resetTestId}>
+      <div id={id} className="text-label font-semibold">{title}</div>
+      {onReset && resetLabel && !isOff && (
+        // Two fields have the same words on their buttons: the name says which field, too
+        <Button id={`${id}-reset`} variant="ghost" size="icon-sm" aria-label={resetLabel} aria-labelledby={`${id}-reset ${id}`} title={resetLabel} onClick={onReset} data-testid={resetTestId}>
           <RotateCcw aria-hidden />
         </Button>
       )}
@@ -86,6 +89,8 @@ function FieldHeader({ title, resetLabel, onReset, resetTestId }: { title: strin
 
 /** A file path in a sentence that opens (creating it if missing) when clicked. */
 function RulesLink({ onOpen, testId, children }: { onOpen: () => void; testId: string; children?: React.ReactNode }) {
+  const isOff = useSettingOff()
+  if (isOff) return <span className="font-mono">{children}</span>
   return (
     <button type="button" onClick={onOpen} data-testid={testId}
       className="inline cursor-pointer p-0 font-mono text-accent underline underline-offset-2 hover:text-foreground">
@@ -104,14 +109,26 @@ function CommitField({ value, onCommit, multiline, rows, testId, ariaLabel, plac
   ariaLabel: string
   placeholder?: string
 }) {
+  const isOff = useSettingOff()
   const [draft, setDraft] = React.useState(value)
-  React.useEffect(() => { setDraft(value) }, [value])
-  const commit = () => { if (draft !== value) onCommit(draft) }
+  // What was typed since stays when an earlier save comes back; what was saved stands as it was saved
+  const shown = React.useRef(value)
+  const sent = React.useRef(value)
+  React.useEffect(() => {
+    const settled = [shown.current, sent.current]
+    shown.current = value
+    setDraft(now => (settled.includes(now) ? value : now))
+  }, [value])
+  const commit = () => {
+    if (draft === value) return
+    sent.current = draft
+    onCommit(draft)
+  }
   return multiline ? (
-    <Textarea value={draft} rows={rows} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
+    <Textarea value={draft} rows={rows} readOnly={isOff} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
       onChange={event => setDraft(event.target.value)} onBlur={commit} className="min-h-0 text-label" />
   ) : (
-    <Input value={draft} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
+    <Input value={draft} readOnly={isOff} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
       onChange={event => setDraft(event.target.value)} onBlur={commit}
       enterKeyHint="done"
       onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
@@ -142,13 +159,18 @@ export default function ModesSettingsPage() {
   const workspaceId = activeWorkspaceId ?? undefined
   // A cloud workspace's runner keeps its own settings files to itself: only the folder's files open there
   const sharedWorkspace = useSharedWorkspace()
+  const isOff = useSettingOff()
   const { listing, customModes, refresh } = useCustomModes(workspaceId, workingDirectory)
 
   const [selected, setSelected] = React.useState<string>(() => session?.modeSlug || 'code')
   const allModes = React.useMemo(() => getAllModes(customModes), [customModes])
   const modes = useListedModes(customModes)
   const current = allModes.find(mode => mode.slug === selected) ?? allModes.find(mode => mode.slug === 'code')!
-  const customMode = listing?.customModes.find(mode => mode.slug === current.slug)
+  const slug = current.slug
+  const savedMode = listing?.customModes.find(mode => mode.slug === slug)
+  // A box that was ticked shows it at once, while it is saved, and the next one is ticked beside it
+  const [ticked, setTicked] = React.useState<{ slug: string; change: Pick<Partial<ModeConfig>, 'groups' | 'allowedMcpServers'> } | null>(null)
+  const customMode = savedMode && ticked?.slug === slug ? { ...savedMode, ...ticked.change } : savedMode
   const isCustom = !!customMode
 
   // Mode selector
@@ -185,8 +207,12 @@ export default function ModesSettingsPage() {
     window.electronAPI.getWorkspaceSettings(workspaceId).then(ws => setModeProfiles(normalizeModeProfiles(ws?.modeProfiles))).catch(console.error)
   }, [workspaceId])
 
+  // Saves go one after the other, and each changes what the one before has left: on a slow line a second one would else be made from a listing without the first
+  const newest = React.useRef(listing)
+  React.useEffect(() => { newest.current = listing }, [listing])
+  const lastSave = React.useRef<Promise<unknown>>(Promise.resolve())
   const changed = React.useCallback(async () => {
-    await refresh()
+    newest.current = await refresh() ?? newest.current
     notifyModesChanged()
   }, [refresh])
 
@@ -201,7 +227,21 @@ export default function ModesSettingsPage() {
     }
   }, [changed, t])
 
-  const saveCustom = (mode: ModeConfig) => run(() => window.electronAPI.saveCustomMode(workspaceId!, workingDirectory, mode.slug, mode))
+  const inTurn = (action: () => Promise<unknown>): Promise<boolean> => {
+    const saved = lastSave.current.then(() => run(action))
+    lastSave.current = saved
+    return saved
+  }
+  const saveCustom = (slug: string, change: Partial<ModeConfig>) => inTurn(async () => {
+    const mode = newest.current?.customModes.find(one => one.slug === slug)
+    if (mode) await window.electronAPI.saveCustomMode(workspaceId!, workingDirectory, slug, { ...mode, ...change })
+  })
+  const tick = async (change: NonNullable<typeof ticked>['change']) => {
+    const next = { slug, change: { ...(ticked?.slug === slug ? ticked.change : {}), ...change } }
+    setTicked(next)
+    await saveCustom(slug, change)
+    setTicked(now => (now === next ? null : now))
+  }
 
   // A text of the selected mode: custom modes are rewritten in their file, built-in ones stored as changes
   const saveField = (field: ModePromptField, value: string) => {
@@ -211,14 +251,13 @@ export default function ModesSettingsPage() {
         return
       }
       setRoleError('')
-      void saveCustom({ ...customMode, [field]: field === 'customInstructions' ? value : (value.trim() || undefined) })
+      void saveCustom(slug, { [field]: field === 'customInstructions' ? value : (value.trim() || undefined) })
     } else {
-      const existing = listing?.modePrompts[current.slug] ?? {}
-      void run(() => window.electronAPI.saveModePrompt(current.slug, { ...existing, [field]: value.trim() || undefined }))
+      void inTurn(() => window.electronAPI.saveModePrompt(slug, { ...newest.current?.modePrompts[slug], [field]: value.trim() || undefined }))
     }
   }
   const resetField = (field: ModePromptField) => {
-    void run(() => window.electronAPI.resetModePromptField(current.slug, field))
+    void inTurn(() => window.electronAPI.resetModePromptField(slug, field))
   }
 
   const startRename = () => {
@@ -238,7 +277,7 @@ export default function ModesSettingsPage() {
     const { name: limit } = modeLengthErrors({ slug: customMode.slug, name })
     if (limit && name !== customMode.name) return setRenameError(t('prompts.modes.tooLong', { max: limit }))
     const isNameOfThen = nameSince()
-    if (await saveCustom({ ...customMode, name }) && isNameOfThen()) setRenaming(false)
+    if (await saveCustom(slug, { name }) && isNameOfThen()) setRenaming(false)
   }
 
   const openCreate = () => {
@@ -387,7 +426,7 @@ export default function ModesSettingsPage() {
     const has = customMode.groups.some(entry => getGroupName(entry) === group)
     if (checked === has) return
     const groups = checked ? [...customMode.groups, group] : customMode.groups.filter(entry => getGroupName(entry) !== group)
-    void saveCustom({ ...customMode, groups })
+    void tick({ groups })
   }
 
   const groupLabel = (group: ToolGroup) => t(`prompts.tools.toolNames.${group}`)
@@ -404,7 +443,6 @@ export default function ModesSettingsPage() {
   const missingMcpServers = (customMode?.allowedMcpServers ?? []).filter(server => !mcpSources.some(source => source.config.slug === server))
 
   const sourceBadge = customMode ? t(customMode.source === 'project' ? 'prompts.modes.badge.folder' : 'prompts.modes.badge.global') : t('prompts.modes.badge.builtIn')
-  const slug = current.slug
   // Where a custom mode is defined (MSH-06): an agent file or another tool's modes file
   const definition = customMode ? listing?.definitions?.[customMode.slug] : undefined
 
@@ -433,7 +471,7 @@ export default function ModesSettingsPage() {
 
       <SettingsSection
         title={t('prompts.modes.modeLabel')}
-        action={(
+        action={!isOff && (
           <div className="flex items-center gap-1">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -483,7 +521,7 @@ export default function ModesSettingsPage() {
                 {/* A combobox is not named by its text: "Mode: Code (Built-in)" */}
                 <PopoverTrigger asChild>
                   <Button variant="secondary" role="combobox" aria-expanded={selectorOpen} aria-label={`${t('prompts.modes.modeLabel')}: ${current.name} (${sourceBadge})`} className="min-w-0 shrink grow justify-between" data-testid="mode-select-trigger">
-                    <span className="truncate">{current.name}</span>
+                    <span className="truncate" translate="no">{current.name}</span>
                     <span className="flex items-center gap-2">
                       <span className="text-caption text-tertiary">{sourceBadge}</span>
                       <ChevronDown className="opacity-50" aria-hidden />
@@ -503,16 +541,16 @@ export default function ModesSettingsPage() {
                       <button key={mode.slug} type="button" role="option" aria-selected={mode.slug === current.slug} data-testid={`mode-option-${mode.slug}`}
                         className={cn('flex w-full items-center justify-between gap-2 rounded-[6px] px-2 py-1.5 text-left text-label hover:bg-foreground/5', mode.slug === current.slug && 'bg-foreground/5')}
                         onClick={() => { setSelected(mode.slug); setSelectorOpen(false); setSearch('') }}>
-                        <span className="min-w-0 flex-[2] truncate">{mode.name}</span>
+                        <span className="min-w-0 flex-[2] truncate" translate="no">{mode.name}</span>
                         <span className="min-w-0 flex-1 truncate text-right text-caption text-tertiary">{mode.slug}</span>
                       </button>
                     ))}
                   </div>
                 </PopoverContent>
               </Popover>
-              <Button variant="ghost" size="icon" aria-label={t('prompts.modes.createNewMode')} title={t('prompts.modes.createNewMode')} onClick={openCreate} disabled={!workspaceId} data-testid="add-mode-button"><Plus aria-hidden /></Button>
-              <Button variant="ghost" size="icon" aria-label={t('prompts.modes.renameMode')} title={t('prompts.modes.renameMode')} onClick={startRename} disabled={!isCustom} data-testid="rename-mode-button"><Pencil aria-hidden /></Button>
-              <Button variant="ghost" size="icon" aria-label={t('prompts.createModeDialog.deleteMode')} title={t('prompts.createModeDialog.deleteMode')} onClick={() => void askDelete()} disabled={!isCustom} data-testid="delete-mode-button"><Trash2 aria-hidden /></Button>
+              {!isOff && <Button variant="ghost" size="icon" aria-label={t('prompts.modes.createNewMode')} title={t('prompts.modes.createNewMode')} onClick={openCreate} disabled={!workspaceId} data-testid="add-mode-button"><Plus aria-hidden /></Button>}
+              {!isOff && <Button variant="ghost" size="icon" aria-label={t('prompts.modes.renameMode')} title={t('prompts.modes.renameMode')} onClick={startRename} disabled={!isCustom} data-testid="rename-mode-button"><Pencil aria-hidden /></Button>}
+              {!isOff && <Button variant="ghost" size="icon" aria-label={t('prompts.createModeDialog.deleteMode')} title={t('prompts.createModeDialog.deleteMode')} onClick={() => void askDelete()} disabled={!isCustom} data-testid="delete-mode-button"><Trash2 aria-hidden /></Button>}
               <Button variant="ghost" size="icon" aria-label={t('prompts.exportMode.title')} title={t('prompts.exportMode.title')} onClick={() => void exportCurrent()} disabled={exporting || !workspaceId} data-testid="export-mode-toolbar-button"><Upload aria-hidden /></Button>
             </>
           )}
@@ -525,12 +563,13 @@ export default function ModesSettingsPage() {
         )}
       </SettingsSection>
 
-      <div className="space-y-5" data-testid="mode-fields" data-mode={slug}>
+      {/* Fields of their own for each mode: what somebody types in one never stands in the next */}
+      <div key={slug} className="space-y-5" data-testid="mode-fields" data-mode={slug}>
         <div>
           <FieldHeader title={t('prompts.apiConfiguration.title')} />
           <p className="m-0 mb-2 text-label-sm text-secondary">{t('prompts.apiConfiguration.select')}</p>
-          <select className="h-8 w-full rounded-[6px] border border-border bg-background px-2 text-label" value={modeProfiles[slug] ?? ''}
-            aria-label={t('prompts.apiConfiguration.title')} onChange={event => void setProfile(event.target.value)} data-testid="mode-api-configuration">
+          <select className="h-8 w-full rounded-[6px] border border-[color:var(--border-control)] bg-background px-2 text-label" value={modeProfiles[slug] ?? ''}
+            disabled={isOff} aria-label={t('prompts.apiConfiguration.title')} onChange={event => void setProfile(event.target.value)} data-testid="mode-api-configuration">
             <option value="">{t('prompts.apiConfiguration.notSet')}</option>
             {llmConnections.map(connection => <option key={connection.slug} value={connection.slug}>{connection.name}</option>)}
           </select>
@@ -558,7 +597,7 @@ export default function ModesSettingsPage() {
         <div data-testid="mode-tools">
           <div className="mb-1 flex items-center justify-between">
             <div className="text-label font-semibold">{t('prompts.tools.title')}</div>
-            {isCustom && (
+            {isCustom && !isOff && (
               <Button variant="ghost" size="icon-sm" aria-label={toolsEditing ? t('prompts.tools.doneEditing') : t('prompts.tools.editTools')} title={toolsEditing ? t('prompts.tools.doneEditing') : t('prompts.tools.editTools')}
                 onClick={() => setToolsEditing(!toolsEditing)} data-testid="edit-tools-button">
                 {toolsEditing ? <Check aria-hidden /> : <Pencil aria-hidden />}
@@ -587,7 +626,7 @@ export default function ModesSettingsPage() {
                 <div className="mt-3 rounded-[8px] border border-border/60 p-3" data-testid="mcp-server-restriction">
                   <label className="flex items-center gap-2 text-label">
                     <input type="checkbox" checked={customMode.allowedMcpServers !== undefined}
-                      onChange={event => void saveCustom({ ...customMode, allowedMcpServers: event.target.checked ? [] : undefined })} />
+                      onChange={event => void tick({ allowedMcpServers: event.target.checked ? [] : undefined })} />
                     {t('prompts.tools.restrictMcpServers')}
                   </label>
                   {customMode.allowedMcpServers !== undefined && (
@@ -598,7 +637,7 @@ export default function ModesSettingsPage() {
                           <input type="checkbox" checked={customMode.allowedMcpServers!.includes(source.config.slug)}
                             onChange={event => {
                               const list = customMode.allowedMcpServers ?? []
-                              void saveCustom({ ...customMode, allowedMcpServers: event.target.checked ? [...list, source.config.slug] : list.filter(s => s !== source.config.slug) })
+                              void tick({ allowedMcpServers: event.target.checked ? [...list, source.config.slug] : list.filter(s => s !== source.config.slug) })
                             }} />
                           {source.config.name}
                         </label>
@@ -643,7 +682,7 @@ export default function ModesSettingsPage() {
 
       <SettingsSection title={t('prompts.globalCustomInstructions.title')} description={t('prompts.globalCustomInstructions.description')}>
         <CommitField multiline rows={4} value={listing?.customInstructions ?? ''} ariaLabel={t('prompts.globalCustomInstructions.title')} testId="global-custom-instructions-textarea"
-          onCommit={value => void run(() => window.electronAPI.setGlobalModeInstructions(value))} />
+          onCommit={value => void inTurn(() => window.electronAPI.setGlobalModeInstructions(value))} />
         <p className="m-0 mt-1.5 text-caption text-tertiary" data-testid="global-rules-hint">
           <Trans
             i18nKey="prompts.globalCustomInstructions.loadFromFile"

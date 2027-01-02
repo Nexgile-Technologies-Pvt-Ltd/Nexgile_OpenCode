@@ -7,6 +7,7 @@ import type { z } from 'zod'
 import { RETIREMENT_LIMITS, type RetirementCase, type RetirementCode, type RetirementPart, type RetirementState, type RetirementWorkDecision, type WorkItemRefView } from '@nexgile/platform-client'
 import { evidenceOf } from '../impact/starts.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface RetirementRow {
   id: string
@@ -102,7 +103,7 @@ export async function retiredFeatures(tx: OrgTx, projectId: string): Promise<Ret
     select d.id, d.name, d.title, d.retired_at as "retiredAt", (select n.title from spec_documents n where n.org_id = d.org_id and n.id = r.replaced_by and n.deleted_at is null) as "replacedBy"
     from spec_documents d left join feature_retirements r on r.org_id = d.org_id and r.document_id = d.id and r.state = 'retired'
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is not null
-    order by d.retired_at desc, lower(d.title), d.id limit ${RETIREMENT_LIMITS.listed}`
+    order by d.retired_at desc, ${nameOrder(tx, tx.fragment`d.title`)}, d.id limit ${RETIREMENT_LIMITS.listed}`
   return [...rows]
 }
 
@@ -148,7 +149,7 @@ const OPEN_SPECS = (tx: OrgTx, documentId: string, but: string | null) => tx.fra
 /** The specs that change the feature and are not finished, but the one that retires it. */
 export async function openSpecs(tx: OrgTx, documentId: string, but: string | null, limit: number): Promise<{ specs: OpenSpecRow[]; total: number }> {
   const rows = await tx.named('specs.retirement.open_specs')<OpenSpecRow & { total: number }>`
-    select s.id, s.slug, s.title, count(*) over ()::int as total from ${OPEN_SPECS(tx, documentId, but)} order by lower(s.title), s.id limit ${limit}`
+    select s.id, s.slug, s.title, count(*) over ()::int as total from ${OPEN_SPECS(tx, documentId, but)} order by ${nameOrder(tx, tx.fragment`s.title`)}, s.id limit ${limit}`
   return { specs: rows.map(({ total: _t, ...r }) => r), total: rows[0]?.total ?? 0 }
 }
 

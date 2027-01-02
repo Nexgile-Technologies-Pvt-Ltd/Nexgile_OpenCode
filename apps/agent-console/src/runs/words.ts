@@ -1,8 +1,10 @@
 /** Names and values as they stand in a sentence. */
 import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-runtime/contracts'
 import { checkIn } from '@nexgile/agent-spec/content'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { channelName } from '../channels/kinds.ts'
 import { keyNamed, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
+import { visible } from '../ui/outside.ts'
 import type { Times } from './times.ts'
 import { nameIn, type RunNames } from './types.ts'
 
@@ -23,7 +25,7 @@ export interface Fact {
 
 const MAX_VALUES = 8
 const MAX_LENGTH = 300
-export const shortened = (text: string, longest = MAX_LENGTH): string => (text.length > longest ? `${text.slice(0, longest).trimEnd()}…` : text)
+export const shortened = (text: string, longest = MAX_LENGTH): string => (text.length > longest ? `${startOf(text, longest).trimEnd()}…` : text)
 
 /**
  * `book/2/3`: the step `book`, its places from the outside to the inside. `assess/credit/1`: the helper `credit` of the step `assess`.
@@ -86,7 +88,7 @@ export class Words {
   }
 
   quoted(text: string): string {
-    return this.t('runs.quoted', { text: text.replace(/\s+/g, ' ').trim() })
+    return this.t('runs.quoted', { text: visible(text.replace(/\s+/g, ' ').trim()) })
   }
 
   /** `of`: the other package that has it. */
@@ -105,7 +107,7 @@ export class Words {
     return at < 1 ? null : this.agent(id.slice(at + 1), id.slice(0, at))
   }
   /** Of somebody outside the company, the name is a value of the case. */
-  person = (id: string): string => nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.somebodyOutside') : id)
+  person = (id: string): string => visible(nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.somebodyOutside') : id))
   accessKey = (id: string): string => this.quoted(nameIn(this.names.keys, id) ?? id)
   tool = (ref: ToolRef): string => this.quoted(nameIn(this.names.tools, `${ref.kind}:${ref.id}`) ?? ref.id)
   /** A tool by the name that a model knows: its id, or its kind and its id when two have the same id. */

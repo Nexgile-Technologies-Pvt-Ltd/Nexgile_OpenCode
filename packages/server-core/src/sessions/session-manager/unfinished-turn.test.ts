@@ -129,6 +129,8 @@ describe('a turn cut off by a stop of the app or workspace', () => {
     expect(turnNeverBegan(chat({ unheard: undefined }))).toBe(false)
     expect(turnNeverBegan(chat({ unheard: { ids: ['m0'], pid: GONE } }))).toBe(false)
     expect(turnNeverBegan(chat({ unheard: { ids: ['m1'], ...thisProcess() } }))).toBe(false)
+    // The person stopped it, which the chat says
+    expect(turnNeverBegan(chat({ unheard: { ids: ['m1'], pid: GONE, stopped: ['m1'] } }))).toBe(false)
     expect(turnNeverBegan(chat({ isProcessing: true }))).toBe(false)
     expect(turnNeverBegan(chat({ turnInFlight: { startedAt: 1, pid: GONE } }))).toBe(false)
     expect(turnNeverBegan(chat({ messages: [user('m1'), { id: 'a1', role: 'assistant', content: 'Done', timestamp: 2 }] }))).toBe(false)

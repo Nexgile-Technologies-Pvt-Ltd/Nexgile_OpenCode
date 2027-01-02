@@ -10,7 +10,8 @@
  * flag is added here (with its desktop value) by the issue that needs it, never in a host only.
  * See packages/app-ui/README.md, "Hosts".
  */
-import type { AnswerCard } from '@nexgile/shared/databases/answer'
+import type { AnswerCard, CountedOnCard } from '@nexgile/shared/databases/answer'
+import type { MapOffer } from '@nexgile/shared/databases'
 import type { ComponentType, ReactNode } from 'react'
 import type { SourceSignInCard } from '@nexgile/core/types'
 import type { ElectronAPI } from '../../shared/types'
@@ -252,13 +253,19 @@ export interface HostTaskStarts {
   CameIn: ComponentType<{ taskId: string; onOpenRun(run: HostTaskRun): void }>
 }
 
+/** The screen of a thread's own machine beside its chat (MCH-7): whether it is shown, and the press that shows or hides it. */
+export interface HostThreadScreen {
+  isShown: boolean
+  toggle(): void
+}
+
 /**
  * MCH-1: the machine that a thread has for itself, drawn by the host that knows the machines (a cloud workspace on the web). Each draws nothing for a
  * thread that works where its workspace does.
  */
 export interface HostThreadMachines {
-  /** Above the thread's chat: its size, what of it is in use, how soon it was ready, what it cost, or why it waits. */
-  Card: ComponentType<{ threadId: string }>
+  /** Above the thread's chat: its size, what of it is in use, how soon it was ready, what it cost, or why it waits. `screen`: it has a screen, which stands beside the chat. */
+  Card: ComponentType<{ threadId: string; screen?: HostThreadScreen }>
   /** At the end of the thread's pane: what becomes of the machine and its disk when the thread is over. */
   End: ComponentType<{ threadId: string }>
 }
@@ -376,14 +383,33 @@ export interface HostDatabases {
   /** The same, as it is known. */
   useIsOffered(): boolean
   /** `isWorking`: the chat's agent works, so there can be a new question at any moment. */
-  Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
+  Panel: ComponentType<{
+    sessionId: string | undefined
+    isWorking: boolean
+    /** ACR-3: the answer over several sources whose way somebody asked for, and how often. Null: nobody did, so the panel shows the last one. */
+    worked: { id: string; turn: number } | null
+  }>
   /**
    * WIS-5: what can be done with an answer in a chat, in its card: keep it as a page, ask it by the clock, ask it again. `onKept` makes a creation of the page in this
    * workspace, and is not there for somebody who cannot make one. `chat`: where the answer stands.
    */
   AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null }>
+  /** USE-1: draws what an entry of the company map said when a number was worked out with it (`at`), and who approved it. Null: there is no map to read here. */
+  useMapEntry(): ComponentType<{ entry: CountedOnCard; at: string | null }> | null
+  /** USE-1: finds the numbers and things of the company map for what somebody types after `@`, only those that they may ask about. Null: there is no map to ask here. */
+  useMapSearch(): ((words: string) => Promise<readonly MapOffer[]>) | null
   /** WIS-5: a page that somebody kept, which asks the database with the rights of whoever reads it. */
   KeptPage: ComponentType<{ pageId: string; title: string }>
+}
+
+/**
+ * USE-2 (docs/desktop/company-map.md): a question to the company map that a chat on a computer asked. The chat keeps which question it was and nothing of its answer. The desktop app has the answer in its
+ * memory for a while; whoever opens the chat later, or in the web app, asks it again there.
+ */
+export interface HostCompanyMap {
+  Asked: ComponentType<{ id: string; organisation: string }>
+  /** A row of the settings of this computer's account at Nexgile Cloud: the way to the map, or the sign-in that it needs. Draws nothing where there is none. */
+  SettingsRow?: ComponentType
 }
 
 /**
@@ -404,6 +430,15 @@ export interface HostAllWork {
   useWaiting(): number | null
   /** `goesToNext`: to the next one that waits. */
   open(goesToNext: boolean): void
+}
+
+/**
+ * LST-6: the host's pages that go over all workspaces of the organisation, such as its pull requests and the wikis of its repositories. The side bar and the menu of a
+ * phone lead to them under one name. Not set on desktop, which has none.
+ */
+export interface HostOverviews {
+  /** A React hook: what is on in the organisation now, for this person. None: the side bar says nothing of them. */
+  useItems(): ReadonlyArray<{ id: string; title: string; Icon: ComponentType; open(): void }>
 }
 
 /** EVR-4: a talk with the agent by voice (docs/cloud/talk-with-the-agent.md), where the host has a page for it. */
@@ -550,6 +585,8 @@ export interface AppHost {
   useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
   /** What starts a scheduled task from outside (AUT-1). Not set on desktop: nobody can send a message to a computer from outside. */
   taskStarts?: HostTaskStarts
+  /** Where the guide says how the goal of a workstream works (AUT-7). Not set on desktop, which has no such goals. */
+  goalGuide?: string
   /** CTL-12: the person's own use beside the box and the costs. Not set on desktop, where nobody but the person pays. */
   ownUse?: HostOwnUse
   /** EVR-3: dictation in the person's language, everywhere one writes. Not set: the microphone of the message box as it was. */
@@ -574,6 +611,8 @@ export interface AppHost {
   sourceSignIns?: HostSourceSignIns
   /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
   databases?: HostDatabases
+  /** USE-2: the answers of the company map that a chat does not keep. */
+  companyMap?: HostCompanyMap
   /** SHW-4: sharing one of its chats. Not set on desktop, and not for a personal space, where there is nobody to share with. */
   chatShares?: HostChatShares
   /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
@@ -582,6 +621,8 @@ export interface AppHost {
   ownComputers?: HostOwnComputers
   /** CLI-8: the list of all work. Not set on desktop, which has its own. */
   allWork?: HostAllWork
+  /** LST-6: the pages that go over all workspaces. Not set on desktop. */
+  overviews?: HostOverviews
   /** EVR-4: a talk with the agent, by voice. Not set on desktop. */
   talk?: HostTalk
   /**

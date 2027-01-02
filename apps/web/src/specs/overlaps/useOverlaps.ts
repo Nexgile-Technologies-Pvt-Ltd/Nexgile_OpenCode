@@ -8,7 +8,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
  * null until the first answer. A read that fails keeps what is shown; `error` is there for whoever has to say so.
  * The page itself says nothing: it is about the spec.
  */
-export function useOverlaps(client: Pick<SpecsClient, 'call'>, orgId: string, specId: string, refreshKey: unknown): { list: SpecOverlapList | null; error: unknown; reload(): Promise<void> } {
+export function useOverlaps(client: Pick<SpecsClient, 'call'>, orgId: string, specId: string, refreshKey: unknown): { list: SpecOverlapList | null; error: unknown; isReading: boolean; reload(): Promise<void> } {
   const on = useFlag('specs.overlaps', orgId)
   const [list, setList] = useState<SpecOverlapList | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -33,5 +33,5 @@ export function useOverlaps(client: Pick<SpecsClient, 'call'>, orgId: string, sp
       running.current++
     }
   }, [reload, refreshKey])
-  return { list, error, reload }
+  return { list, error, isReading: on && list === null && error === null, reload }
 }

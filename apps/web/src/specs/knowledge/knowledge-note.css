@@ -38,7 +38,7 @@
     justify-content: center;
     gap: .375rem;
     min-height: 2.125rem;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
     color: var(--text-secondary);
   }
 
@@ -71,7 +71,7 @@
     min-height: 2.375rem;
     padding-inline: .75rem;
     border-radius: var(--radius-md);
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
   }
 
   & [data-editor-status] {
@@ -82,7 +82,7 @@
 
   & [data-collab-status] {
     padding: 0;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
   }
 
   & :is([data-collab-status="connecting"], [data-collab-status="connected"], [data-collab-status="saving"], [data-collab-status="synced"])::before {
@@ -102,7 +102,7 @@
   }
 
   & .spec-editor .spec-editor-content:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--accent-solid);
+    box-shadow: inset 0 0 0 2px var(--focus-ring);
   }
 
   & [data-side-panel] > [role=tablist] {

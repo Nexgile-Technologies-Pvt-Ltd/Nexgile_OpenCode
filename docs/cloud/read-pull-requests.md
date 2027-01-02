@@ -8,7 +8,7 @@ The switch is `cloud.pull_request_page`, off by default ([kill-switches.md](../r
 
 ## The list
 
-It stands under **Cowork**, **Pull requests**. It holds every open pull request of the connected repositories, with its repository, who opened it, its checks, its review and its size.
+It stands under **Cowork**, **Overviews**, **Pull requests**. It holds every open pull request of the connected repositories, with its repository, who opened it, its checks, its review and its size.
 
 | View | What it shows |
 | --- | --- |
@@ -16,6 +16,13 @@ It stands under **Cowork**, **Pull requests**. It holds every open pull request 
 | Wait for my review | where the person was asked to look, by name or through a team, and has not answered |
 | Mine | those the person opened, and those an agent opened for them |
 | By agents | those an agent of the organisation opened, with the person it worked for |
+
+Whom an agent worked for is known from the thread or the run that has the pull request. For a chat or a thread in a workspace it is known from the branch: when a program
+opened a pull request from a branch on which a chat of a workspace stood before, it is the work of the owner of that workspace. This is found while the
+[list of all work](all-work.md) is switched on, and it stays when the chat goes on with something else. Where agents work in the name of a person
+([whose name](github-app.md#whose-name-stands-on-commits)), the Git host names that person, and the workspace says that an agent opened it: it stands under "By agents" too, and under
+"Mine" of the person whose name it has. What was opened from a branch that no workspace told is shown as
+an agent's, without a person.
 
 It can be narrowed to a repository, to words of the title, to the checks and to the review, and put in order by the last change, by age or by size. The
 address of a pull request at its Git host, put into the search, opens its page.
@@ -56,7 +63,8 @@ answers `409` with `head_moved` to whoever asks for more of the older one.
 - **Keys**, while the focus is on the page and in no field, so that no letter that somebody types is taken as an order: `J` the next file, `K` the one
   before, `R` read or unread, and those with which a review is [written](review-pull-requests.md#with-the-keys-alone).
 - The address keeps the file and the lines (`#src%2Ftotal.ts:42-43`): it can be sent to somebody, and Back leads to the place before.
-- What the [automatic review](automatic-review.md) found stands at its lines.
+- What the [automatic review](automatic-review.md) found stands at its lines. **What to look at** names it once more and says how the review stands: what was read, that
+  nothing was found, that it is read now, or why it was left out. **Review again** there has it read once more.
 - The text of a pull request comes from outside: HTML in it is shown as letters, a picture in it is a link, and a link whose words name another
   address than its own says where it goes.
 

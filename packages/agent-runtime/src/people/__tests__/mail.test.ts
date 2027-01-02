@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileMailer, inboxLink, MailDelayed, MailRefused, smtpMailer } from '../index.ts'
+import { fileMailer, inboxLink, type Mail, MailDelayed, MailRefused, smtpMailer } from '../index.ts'
 import { baseLink, harmLink, pagesLink, sourcesLink, stopsLink } from '../mail/outbox.ts'
 import { mailText, type Line } from '../mail/texts.ts'
 import { startMailServer, type TestMailServer } from '../testing/index.ts'
@@ -10,6 +10,7 @@ import { startMailServer, type TestMailServer } from '../testing/index.ts'
 const line = (change: Partial<Line> = {}): Line => ({ about: 'approval', kind: 'asked', until: new Date('2027-01-06T09:00:00Z'), link: 'https://agents.example.com/areas/finance/inbox/a1', ...change })
 const area = { name: 'Finance', timeZone: 'Europe/Berlin' }
 const inbox = 'https://agents.example.com/areas/finance/inbox'
+const reply = { nobody: 'Nobody reads replies' }
 
 describe('the words', () => {
   test('one thing', () => {
@@ -22,7 +23,7 @@ describe('the words', () => {
         '',
         'Everything that waits for you: https://agents.example.com/areas/finance/inbox',
         '',
-        'This email was sent by a program. Answers to it are not read.',
+        'This email was sent by a program. Nobody reads a reply to it: what you decide, you decide on the page.',
         '',
       ].join('\n'),
     })
@@ -40,7 +41,7 @@ describe('the words', () => {
     const stop = line({ about: 'stop', kind: 'still_stopped', until: null, link: stopsLink('https://agents.example.com/', 'finance') })
     const { subject, text } = mailText({ area, lines: [stop], hasMore: false, inbox })
     expect(subject).toBe('Finance: a stop still holds')
-    expect(text.split('\n').slice(0, 3)).toEqual(['A stop still holds after one day. Let it go on, or leave it as it is.', 'https://agents.example.com/areas/finance/stops', ''])
+    expect(text.split('\n').slice(0, 3)).toEqual(['A stop still holds after one day. Let it go on, or leave it as it is.', 'https://agents.example.com/areas/finance/agents', ''])
     expect(mailText({ area, lines: [stop, line()], hasMore: false, inbox }).subject).toBe('Finance: 2 things wait')
   })
 
@@ -63,7 +64,7 @@ describe('the words', () => {
   test('runs that are stopped until an operator decides, because of a revoked key', () => {
     const { subject, text } = mailText({ area, lines: [line({ about: 'stop', kind: 'asked', until: null, link: stopsLink('https://agents.example.com', 'finance') })], hasMore: false, inbox })
     expect(subject).toBe('Finance: a stop waits')
-    expect(text.split('\n').slice(0, 2)).toEqual(['Runs are stopped until you decide. Let them go on, or end them.', 'https://agents.example.com/areas/finance/stops'])
+    expect(text.split('\n').slice(0, 2)).toEqual(['Runs are stopped until you decide. Let them go on, or end them.', 'https://agents.example.com/areas/finance/agents'])
   })
 
   test('approved documents with a new version: how many, and no name', () => {
@@ -167,11 +168,11 @@ test('a mailer that writes files, for a machine without a mail server', async ()
   const folder = await mkdtemp(join(tmpdir(), 'nexgile-mail-'))
   try {
     const mailer = fileMailer(join(folder, 'mail'))
-    for (let i = 0; i < 2; i++) await mailer.send({ id: 'one', to: 'mia@acme.test', subject: 'Hello', text: 'Text' })
+    for (let i = 0; i < 2; i++) await mailer.send({ id: 'one', to: 'mia@acme.test', subject: 'Hello', text: 'Text', reply })
     expect(await readdir(join(folder, 'mail'))).toEqual(['one.txt'])
-    expect(await readFile(join(folder, 'mail', 'one.txt'), 'utf8')).toBe('To: mia@acme.test\nSubject: Hello\n\nText')
+    expect(await readFile(join(folder, 'mail', 'one.txt'), 'utf8')).toBe('To: mia@acme.test\nSubject: Hello\nReply-To: Nobody reads replies\n\nText')
     // its files lie beside it, and a name is no way out of the folder
-    await mailer.send({ id: 'two', to: 'mia@acme.test', subject: 'Hello', text: 'Text', files: [{ name: '../../use.csv', type: 'text/csv', bytes: new TextEncoder().encode('a,b') }] })
+    await mailer.send({ id: 'two', to: 'mia@acme.test', subject: 'Hello', text: 'Text', reply, files: [{ name: '../../use.csv', type: 'text/csv', bytes: new TextEncoder().encode('a,b') }] })
     expect((await readdir(join(folder, 'mail'))).toSorted()).toEqual(['one.txt', 'two-use.csv', 'two.txt'])
     expect(await readFile(join(folder, 'mail', 'two-use.csv'), 'utf8')).toBe('a,b')
   } finally {
@@ -183,7 +184,7 @@ test('two programs write the same mail with its design at once: whoever reads th
   const folder = await mkdtemp(join(tmpdir(), 'nexgile-mail-'))
   try {
     // large enough that a file is not written in one go
-    const mail = { id: 'one', to: 'mia@acme.test', subject: 'Hello', text: 'x'.repeat(1_000_000), html: 'y'.repeat(1_000_000), pictures: [] }
+    const mail = { id: 'one', to: 'mia@acme.test', subject: 'Hello', text: 'x'.repeat(1_000_000), html: 'y'.repeat(1_000_000), pictures: [], reply }
     const senders = Promise.all([fileMailer(folder), fileMailer(folder)].map(async (mailer) => {
       for (let times = 0; times < 20; times++) await mailer.send(mail)
     }))
@@ -196,7 +197,7 @@ test('two programs write the same mail with its design at once: whoever reads th
       await Bun.sleep(1)
     }
     await senders
-    expect([...sizes]).toEqual([`To: mia@acme.test\nSubject: Hello\n\n`.length + 1_000_000])
+    expect([...sizes]).toEqual([`To: mia@acme.test\nSubject: Hello\nReply-To: Nobody reads replies\n\n`.length + 1_000_000])
     expect((await readdir(folder)).toSorted()).toEqual(['one.html', 'one.txt'])
   } finally {
     await rm(folder, { recursive: true })
@@ -214,7 +215,7 @@ describe('a mail server', () => {
   const send = async (requireTls = false, to = 'mia@acme.test') => {
     const mailer = mailerOf(requireTls)
     try {
-      await mailer.send({ id: 'n-1', to, subject: 'Finance: an approval waits', text: 'Grüße' })
+      await mailer.send({ id: 'n-1', to, subject: 'Finance: an approval waits', text: 'Grüße', reply })
     } finally {
       await mailer.close()
     }
@@ -231,12 +232,28 @@ describe('a mail server', () => {
     expect(received).not.toContain('text/html')
   })
 
+  test('says to whoever presses Reply that nobody reads it, or gets the answer to the one who does', async () => {
+    const mailer = smtpMailer({ url: server.url, from: 'agents@example.com', requireTls: false })
+    const replyTo = async (to: Mail['reply']): Promise<string | undefined> => {
+      server.reset()
+      await mailer.send({ id: 'n-3', to: 'mia@acme.test', subject: 'x', text: 'y', reply: to })
+      return /^Reply-To: (.*)$/m.exec(server.mails.join().replaceAll('\r', ''))?.[1]
+    }
+    try {
+      // the address is one of ours, because a reply has to go somewhere
+      expect(await replyTo({ nobody: 'Nobody reads replies' })).toMatch(/^"?Nobody reads replies"? <agents@example\.com>$/)
+      expect(await replyTo({ to: 'service@example.com' })).toBe('service@example.com')
+    } finally {
+      await mailer.close()
+    }
+  })
+
   test('takes a mail with files: each has its name, its kind and every byte', async () => {
     const bytes = Uint8Array.from({ length: 5000 }, (_, i) => (i * 31) % 256)
     const mailer = mailerOf()
     try {
       // a part of a larger buffer, as a file is that was cut out of one
-      await mailer.send({ id: 'n-2', to: 'mia@acme.test', subject: 'Use by agent', text: 'Its lines are in the file.', files: [
+      await mailer.send({ id: 'n-2', to: 'mia@acme.test', subject: 'Use by agent', text: 'Its lines are in the file.', reply, files: [
         { name: 'use of Köln.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', bytes: bytes.subarray(1000, 4000) }, { name: 'use.csv', type: 'text/csv; charset=utf-8', bytes: new TextEncoder().encode('a;ä\r\n') },
       ] })
     } finally {
@@ -328,7 +345,7 @@ describe('a mail server', () => {
       const slow = await startMailServer()
       slow.waitMs[when] = 11_000
       try {
-        await mailerOf(false, slow.url).send({ id: 'n-1', to: 'mia@acme.test', subject: 'x', text: 'y' })
+        await mailerOf(false, slow.url).send({ id: 'n-1', to: 'mia@acme.test', subject: 'x', text: 'y', reply })
         expect(slow.mails).toHaveLength(1)
       } finally {
         await slow.stop()
@@ -339,7 +356,7 @@ describe('a mail server', () => {
   test('is left at once when the program ends, also in the middle of a mail', async () => {
     server.waitMs.end = 60_000
     const mailer = mailerOf()
-    const sending = errorOf(mailer.send({ id: 'n-1', to: 'mia@acme.test', subject: 'x', text: 'y' }))
+    const sending = errorOf(mailer.send({ id: 'n-1', to: 'mia@acme.test', subject: 'x', text: 'y', reply }))
     while (server.mails.length === 0) await Bun.sleep(5)
     const at = performance.now()
     await mailer.close()
@@ -357,6 +374,38 @@ describe('a mail server', () => {
     server.answers.login = '535 no'
     expect(await check()).toMatchObject({ name: 'MailDelayed', code: '535' })
     expect(await check('smtp://127.0.0.1:1')).toMatchObject({ name: 'MailDelayed', code: 'ECONNREFUSED' })
+  })
+
+  test('that takes no password: says so for the one in the address, and takes a token in its place, which is asked for again when it is refused', async () => {
+    server.takes = (token) => token === 'second'
+    expect(await errorOf(send())).toMatchObject({ name: 'MailDelayed', code: '535_5_7_139' })
+    expect(server.logins).toEqual([{ user: 'agents', password: 'made-up' }])
+
+    const asked: Array<string | null> = []
+    const given = ['first', 'second', 'second', 'third', 'fourth']
+    const mailer = smtpMailer({ url: server.url.replace('agents:made-up@', ''), from: 'Agents <agents@example.com>', requireTls: false, token: { user: 'agents@example.com', get: async (refused) => (asked.push(refused), given.shift()!) } })
+    const mail = { to: 'mia@acme.test', subject: 'Finance: an approval waits', text: 'Grüße', reply }
+    server.logins.length = 0
+    await mailer.check()
+    expect(asked).toEqual([null, 'first'])
+    expect(server.logins).toEqual(['first', 'second'].map((token) => ({ user: 'agents@example.com', token })))
+    // each connection asks for one: whoever gives it knows whether the last one still holds
+    await mailer.send({ id: 'n-1', ...mail })
+    expect([asked.length, server.mails.length]).toEqual([3, 1])
+    // one that is refused twice is a fault of the settings, and the mail is kept
+    expect(await errorOf(mailer.send({ id: 'n-2', ...mail }))).toMatchObject({ name: 'MailDelayed', code: '535_5_7_3' })
+    expect([asked, server.mails.length]).toEqual([[null, 'first', 'first', 'first', 'third'], 1])
+    await mailer.close()
+  })
+
+  test('is not asked when there is no token to sign in with: the error says why, in the words of whoever gives it', async () => {
+    server.takes = () => true
+    const mailer = smtpMailer({ url: server.url.replace('agents:made-up@', ''), from: 'agents@example.com', requireTls: false, token: { user: 'agents@example.com', get: () => Promise.reject(new Error('The secret of the client has ended.')) } })
+    for (const work of [mailer.check(), mailer.send({ id: 'n-1', to: 'mia@acme.test', subject: 'x', text: 'y', reply })]) {
+      expect(await errorOf(work)).toMatchObject({ name: 'MailDelayed', code: 'no_token', message: 'no_token: The secret of the client has ended.', why: 'The secret of the client has ended.' })
+    }
+    expect([server.logins, server.mails]).toEqual([[], []])
+    await mailer.close()
   })
 
   test('that cannot encrypt gets nothing, when encryption is asked for, and the code says which mistake it is', async () => {

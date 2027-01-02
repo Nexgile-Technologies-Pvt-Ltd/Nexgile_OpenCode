@@ -32,7 +32,7 @@ import { HostAway } from '../git/person/hosts.ts'
 import type { PersonGit, Who } from '../git/person/service.ts'
 import { AccessRefused, askerOf, FEW, inTurns, type Asked, type Said } from './ask.ts'
 import { doorOf, namesRepositories, repositoryIdsIn, sharedChatIdIn, workspaceIdIn } from './door.ts'
-import { allowancesOf, closedJson, closedPlace, closedPlaces, readsAllOf, settlePlaces, whyNotIn, workspaceClosed, type At, type ClosedRow, type HeldRepository } from './places.ts'
+import { allowancesOf, closedJson, closedPlace, closedPlaces, readsAllOf, settlePlaces, whyNotIn, workspaceClosed, type At, type ClosedRow, type HeldRepository, type PlacesAfter, type Settled } from './places.ts'
 import { isByPerson, repositoryRightsOn } from './rule.ts'
 import { factsOf, forgetRights, hasNewSince, HOLDS_MS, looksOf, mayReadRow, serverOf, uuidList, whyNotRow, withServer, writeAnswer, writeProblem, type RepositoryFacts } from './store.ts'
 
@@ -595,7 +595,7 @@ export class RepositoryRights {
   // ── workspaces ─────────────────────────────────────────────────────────────
 
   /** Places that are closed or open again, by what is known now. */
-  async settleIn(tx: OrgTx, which: { userId?: string; workspaceId?: string }): Promise<{ held: number; back: number }> {
+  async settleIn(tx: OrgTx, which: { userId?: string; workspaceId?: string; after?: PlacesAfter }): Promise<Settled> {
     return settlePlaces(tx, this.deps.auditSink, which, (await isByPerson(tx)) ? this.since() : null, new Date(this.deps.now()), this.gitHubUrl())
   }
 
@@ -615,8 +615,17 @@ export class RepositoryRights {
     })
   }
 
-  settle(orgId: string, which: { userId?: string; workspaceId?: string } = {}): Promise<{ held: number; back: number }> {
-    return withEveryRepository(() => this.deps.db.withOrg(orgId, (tx) => this.settleIn(tx, which), { name: 'repository_rights.settle' }))
+  /** Everybody's places in as many transactions as they need, so that nobody waits long for the lock of a workspace. */
+  async settle(orgId: string, which: { userId?: string; workspaceId?: string } = {}): Promise<{ held: number; back: number }> {
+    const all = { held: 0, back: 0 }
+    for (let after: PlacesAfter | undefined, more = true; more; ) {
+      const done = await withEveryRepository(() => this.deps.db.withOrg(orgId, (tx) => this.settleIn(tx, { ...which, ...(after && { after }) }), { name: 'repository_rights.settle' }))
+      all.held += done.held
+      all.back += done.back
+      after = done.next ?? undefined
+      more = done.next !== null
+    }
+    return all
   }
 
   private read<T>(who: Who, fn: (tx: OrgTx) => Promise<T>): Promise<T> {

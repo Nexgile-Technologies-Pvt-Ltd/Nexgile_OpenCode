@@ -47,6 +47,25 @@ describe('the value of a number before and after a change', () => {
     expect(await m.asked()).toBe(before + 2)
   })
 
+  test('the known answer is held against the text that waits, for its own days, and against nothing that counted once', async () => {
+    const known = (is: string, more: object = {}) => ({ known: { from: '2027-02-01', to: '2027-02-28', is, ...more } })
+    const held = async (content: Record<string, unknown>) => (await m.values({ id: 'known', before: { at: LATER }, after: { revision: await m.change('number/known', content) } })).known
+    const EUR = (value: string | null) => ({ value, unit: 'EUR', why: null, message: null })
+    await m.add('number/known', { title: 'Known' })
+    expect(await held({ description: 'Nobody has said one.' })).toBeNull()
+    // as many digits as somebody wrote down have to be right
+    expect(await held(known('523.52'))).toEqual({ from: '2027-02-01', until: '2027-02-28', is: '523.52', comesTo: EUR('523.523'), isRight: true })
+    expect(await held({ where: "state != 'cancelled'" })).toEqual({ from: '2027-02-01', until: '2027-02-28', is: '523.52', comesTo: EUR('123.123'), isRight: false })
+    expect(await held({ where: "country == 'XX'" })).toMatchObject({ comesTo: EUR('0'), isRight: false })
+    expect(await held({ formula: 'sum(amount) / count()' })).toMatchObject({ comesTo: EUR(null), isRight: false })
+    expect(await held({ ...known('523.523'), formula: 'sum(nothing_like_it)', where: undefined })).toBeNull()
+    expect(await held({ formula: 'sum(amount)', known: { is: '8765524.863' } })).toMatchObject({ from: null, until: null, is: '8765524.863', isRight: true })
+    // only some of the rows: the check of the map asks for these
+    expect(await held(known('420.42', { where: "state == 'cancelled'" }))).toBeNull()
+    await m.change('number/known', known('1'))
+    expect((await m.values({ id: 'known', before: { at: LATER }, after: { at: await m.approve('number/known') } })).known).toBeNull()
+  })
+
   test('a day that the source keeps without a time is that day, whatever clock the company has', async () => {
     const object = await m.entry('object/invoice')
     const fields = object.content.fields as Record<string, object>
@@ -101,11 +120,11 @@ describe('where there is no value, it says why, and the other side still has its
     await m.approve('number/gaps')
   })
 
-  test('a text that is not complete, and one over several sources', async () => {
+  test('a text that is not complete, and a thing in two tables, whose number is asked once', async () => {
     expect(await both(await m.change('number/gaps', { formula: 'sum(nothing_like_it)' }))).toEqual(['523.523', 'not_complete', 'The formula does not fit the object "Invoice". This table has no column "nothing_like_it". It has no, amount, state, paid_at, country, paid_on.'])
     await m.add('object/posting', { title: 'Posting' })
     await m.add('thing/bill', { in: { crm: { object: 'invoice', key: 'no' }, second: { source: 'crm', object: 'posting', key: 'no', zeros: 'none' } } })
-    expect(await both(await over('bill'))).toEqual(['523.523', 'several_sources', 'This number is counted over several sources. Ask for it in a chat, which asks each of them.'])
+    expect(await both(await over('bill'))).toEqual(['523.523', null, null])
   })
 
   /** The number of this block, counted over a thing. */
@@ -121,9 +140,9 @@ describe('where there is no value, it says why, and the other side still has its
     expect(await m.short({ id: 'gaps', before: { at: LATER }, after: { revision: (await m.entry('number/gaps')).revision } })).toEqual(['month 2027-02-01..2027-02-28: 523.523 -> 523.523', 'year 2026-01-01..2026-12-31: 760000.76 -> 760000.76'])
     // the name that the table has for it is none of the thing
     expect((await both(await over('one-bill', 'sum(amount)'))).slice(0, 2)).toEqual(['523.523', 'not_complete'])
-    // a country has many invoices: each row would be counted as a country
+    // a country has many invoices, and is counted once
     await m.add('thing/place', { in: { crm: { object: 'invoice', key: 'country' } } })
-    expect(await both(await over('place', 'count()'))).toEqual(['523.523', 'other', 'In its source, one "Bill" can stand in several rows, and this page counts rows. Ask for the number in a chat.'])
+    expect(await m.short({ id: 'gaps', before: { at: LATER }, after: { revision: await over('place', 'count()') } })).toEqual(['month 2027-02-01..2027-02-28: 523.523 -> 2', 'year 2026-01-01..2026-12-31: 760000.76 -> 1'])
     await m.add('thing/away', { in: { crm: { object: 'posting', key: 'no' } } })
     expect(await both(await over('away'))).toEqual(['523.523', null, null])
     await m.approve('object/posting')
@@ -202,6 +221,7 @@ describe('where there is no value, it says why, and the other side still has its
     expect(away.flatMap(({ before, after }) => [before.why, after.why])).toEqual(['away', 'away', 'away', 'away'])
     expect(await m.asked()).toBe(askedBefore + 2)
     await m.shop.admin.query(`alter role ${m.shop.reader} connection limit -1`)
+    await m.x.halfAMinute()
     expect(await m.short({ id: 'turnover', before: { at: then }, after: { at: LATER } })).toEqual(['month 2027-02-01..2027-02-28: 523.523 -> 123.123', 'year 2026-01-01..2026-12-31: 760000.76 -> 60000.06'])
   }, 60_000)
 })
@@ -209,7 +229,7 @@ describe('where there is no value, it says why, and the other side still has its
 describe('the question itself, for whoever asks without this page', () => {
   const reader = (who: { userId: string } = m.admin, manages = true) => ({ orgId: m.x.A, userId: who.userId, manages })
   const asks = (statement: string, { id = m.db.id as string, signal = new AbortController().signal, isLate = false } = {}) =>
-    askNumber(m.env, reader(), { connection: { id, system: 'postgresql', name: 'CRM' }, statement, read: () => null }, { title: 'Made up', signal, isLate: () => isLate })
+    askNumber(m.env, reader(), { connection: { id, system: 'postgresql', name: 'CRM', settings: {} }, statement, read: () => null }, { title: 'Made up', signal, isLate: () => isLate })
       .catch((error: unknown) => (error instanceof NoNumber ? error.why : String(error)))
 
   test('each reason of a source has its own word', async () => {
@@ -250,6 +270,9 @@ describe('whose rights count', () => {
     const mine = await m.values({ id: 'turnover', before: { at: then }, after: { at: LATER } }, m.editor)
     // of the three in February only these two are from Austria
     expect([mine.isOwnRows, mine.periods[0]!.before.value, mine.periods[0]!.after.value]).toEqual([true, '403.403', '3.003'])
+    // their rows come to something else than the known answer of the company, and nothing is wrong with that
+    await m.add('number/own', { title: 'Own', known: { from: '2027-02-01', to: '2027-02-28', is: '523.523' } })
+    expect(await m.values({ id: 'own', before: { at: LATER }, after: { revision: 1 } }, m.editor)).toMatchObject({ isOwnRows: true, known: null })
     // nobody has said from which country the admin is, and a 0 would look like an answer
     const none = await m.values({ id: 'turnover', before: { at: then }, after: { at: LATER } })
     expect([none.isOwnRows, none.periods[0]!.after.value, none.periods[0]!.after.why]).toEqual([true, null, 'closed'])
@@ -283,5 +306,21 @@ describe('whose rights count', () => {
     const text = JSON.stringify(everywhere)
     expect(text).toContain('sales')
     for (const value of ['523.523', '123.123', '760000.76', '403.403']) expect([value, text.includes(value)]).toEqual([value, false])
+  })
+})
+
+describe('a connection that names its clock', () => {
+  test('a time that the source keeps without a zone is read by the clock that the connection names', async () => {
+    const { fields } = (await m.entry('object/invoice')).content as { fields: Record<string, object> }
+    await m.change('object/invoice', { fields: { ...fields, paid_then: { type: 'string', format: 'date-time', description: 'By the clock on the wall.', agents_may: ['show'] } } })
+    await m.approve('object/invoice')
+    const revision = await m.change('number/turnover', { day: 'paid_then', where: undefined })
+    const after = async () => (await m.short({ id: 'turnover', before: { at: then }, after: { revision } })).map((period) => period.split(' -> ')[1])
+    // taken as UTC, the last hour of a month in Berlin is in the next one
+    expect(await after()).toEqual(['123.123', '8060000.14'])
+    const { settings } = await m.x.get(m.db.id)
+    const { sign_in: _, ...place } = settings as Record<string, string | number>
+    await m.x.change(m.db.id, { place: { way: 'password', settings: { ...place, time_zone: 'Europe/Berlin' }, relaySystemId: null } })
+    expect(await after()).toEqual(['523.523', '760000.76'])
   })
 })

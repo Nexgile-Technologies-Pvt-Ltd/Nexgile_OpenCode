@@ -192,6 +192,13 @@ test('OLD-5: a goal, a sample, grades by two people and by keyboard, the figure 
   const atHandbook = await ruleId(expert)
   await expert.keyboard.press('4')
   await field.fill('It is meant as the handbook has it: after 14 working days.')
+  // a look at the answer from before, which stays as it is: what was begun here is there again
+  await expert.locator('[data-grade-change]').click()
+  await expect(expert.locator('[data-grade-before="wrong"]')).toBeVisible()
+  await expert.locator('[data-grade-keep]').click()
+  await expect(card(expert)).toHaveAttribute('data-grade-rule', atHandbook)
+  await expect(field).toHaveValue('It is meant as the handbook has it: after 14 working days.')
+  await field.focus()
   await expert.keyboard.press('Enter')
   await expect(card(expert)).not.toHaveAttribute('data-grade-rule', atHandbook)
   await expect(last(expert, 'handbook')).toHaveAttribute('data-grade-effect', 'point')

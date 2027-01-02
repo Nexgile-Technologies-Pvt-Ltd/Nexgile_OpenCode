@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react'
 import { codeSurfacesChanged } from '@nexgile/ui/code-surface'
 import { MotionPreferenceProvider, isMotionPreference, type MotionPreference } from '@nexgile/ui/motion'
+import { useKeptRead } from '@/hooks/useKeptRead'
 import * as storage from '@/lib/local-storage'
 import {
   resolveTheme,
@@ -189,18 +190,15 @@ export function ThemeProvider({
   const isDarkFromMode = resolvedMode === 'dark'
 
   // Load workspace theme override when workspace changes
+  const readWorkspaceTheme = useCallback(async (workspaceId: string, isCurrent: () => boolean) => {
+    const theme = await window.electronAPI?.getWorkspaceColorTheme?.(workspaceId)
+    if (isCurrent()) setWorkspaceColorThemeState(theme ?? null)
+  }, [])
+  const noWorkspaceTheme = useCallback(() => setWorkspaceColorThemeState(null), [])
   useEffect(() => {
-    if (!activeWorkspaceId) {
-      setWorkspaceColorThemeState(null)
-      return
-    }
-
-    window.electronAPI?.getWorkspaceColorTheme?.(activeWorkspaceId).then((theme) => {
-      setWorkspaceColorThemeState(theme)
-    }).catch(() => {
-      setWorkspaceColorThemeState(null)
-    })
-  }, [activeWorkspaceId])
+    if (!activeWorkspaceId) noWorkspaceTheme()
+  }, [activeWorkspaceId, noWorkspaceTheme])
+  useKeptRead(activeWorkspaceId, readWorkspaceTheme, noWorkspaceTheme)
 
   // Load preset theme when effectiveColorTheme changes (SINGLETON - only here, not in useTheme)
   useEffect(() => {

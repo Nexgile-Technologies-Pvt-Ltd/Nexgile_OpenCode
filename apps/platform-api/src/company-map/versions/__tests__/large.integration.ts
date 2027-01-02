@@ -48,7 +48,7 @@ beforeAll(async () => {
   await sql`update company_maps set version = ${VERSIONS}, version_at = ${at(VERSIONS)} where org_id = ${org}`
   await sql`analyze company_map_entries, company_map_texts, company_map_versions`
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const TIMES = 12
 async function p95(name: string, read: () => Promise<unknown>): Promise<number> {

@@ -2,7 +2,7 @@
  * The report as a table: a line for each agent, person or whatever somebody chose, which opens and shows what is in it by the second grouping. Where there is
  * no room for columns, such as on a phone, each line is a card. The roles say that it is a table all the same.
  */
-import { useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react'
+import { useDeferredValue, useId, useMemo, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Search } from 'lucide-react'
@@ -11,6 +11,7 @@ import { FIELD, LABEL } from '../release/parts'
 import { MoreButton } from '../changes/parts'
 import { daysWords, groupedWords, linesWith } from './words'
 import { useFindInAddress } from '../find-in-address'
+import { useKeptMost, useKeptTurned } from '../kept-place'
 
 /** Before somebody asks for the others. */
 const FIRST_LINES = 25
@@ -59,8 +60,8 @@ export function ReportTable<By extends string, Column extends string, Key, Sums>
   const grouped = groupedWords(t, report, byWords)
   const [search, setSearch] = useFindInAddress('row')
   const looked = useDeferredValue(search)
-  const [most, setMost] = useState(FIRST_LINES)
-  const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const [most, setMost] = useKeptMost('use', FIRST_LINES)
+  const [changed, setChanged] = useKeptTurned('use.open')
   const lines = useMemo(() => report.lines.filter(({ sums }) => isUsed(sums)), [report, isUsed])
   const found = useMemo(() => linesWith(lines, looked, (key) => nameOf(t, key)), [t, lines, looked, nameOf])
   const firstKey = lines[0] && nameOf(t, lines[0].key).id
@@ -113,9 +114,9 @@ interface Look<By extends string, Column extends string, Key, Sums> {
 /** A line, and what is in it. `isOpen` null: there is nothing in it. */
 function Group<By extends string, Column extends string, Key, Sums>({ line, isOpen, onOpen, ...look }: Look<By, Column, Key, Sums> & { line: ReportLine<Key, Sums>; isOpen: boolean | null; onOpen(): void }) {
   const { t } = useTranslation()
-  const [most, setMost] = useState(FIRST_LINES)
   const { nameOf, isUsed } = look.kind
   const named = nameOf(t, line.key)
+  const [most, setMost] = useKeptMost(`use.${named.id}`, FIRST_LINES)
   const within = isOpen ? line.lines.filter(({ sums }) => isUsed(sums)) : []
   return (
     <>

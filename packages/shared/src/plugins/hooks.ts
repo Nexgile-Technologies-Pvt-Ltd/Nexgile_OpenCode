@@ -14,7 +14,7 @@
  * a permission request. Disabling the plugin stops them, in running sessions too.
  */
 
-import { existsSync, readFileSync, statSync } from 'fs';
+import { existsSync, readFileSync, statSync } from '../utils/guarded-fs.ts';
 import { join, resolve } from 'path';
 import { HOOKS_JSON_MAX_BYTES, parseHooksJsonText, type HooksJsonIssue, type LoadedHooksJsonHook } from '../hooks/hooks-file.ts';
 import { isClaudeHooksDocument, parseClaudeHooksObject } from '../hooks/claude-format.ts';

@@ -78,7 +78,7 @@ export function createArchiveReader({ child = CHILD, atOnce = 1, mostMs = MOST_M
 export const readArchive: ArchiveReader = createArchiveReader()
 
 /** What a file of gzip says about itself. Nobody has checked it, but only the place where it is read depends on it. */
-function unpackedSize(archive: Uint8Array): number {
+export function unpackedSize(archive: Uint8Array): number {
   return archive.length < 4 ? 0 : new DataView(archive.buffer, archive.byteOffset + archive.length - 4, 4).getUint32(0, true)
 }
 

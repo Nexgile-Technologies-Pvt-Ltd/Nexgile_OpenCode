@@ -22,7 +22,7 @@ import type { PlatformApp } from './http/app.ts'
 import type { AppDeps } from './http/deps.ts'
 import { ApiError, toErrorResponse } from './http/errors.ts'
 import { resolveClientIp } from './http/middleware/client-ip.ts'
-import { edgeAllows } from './http/middleware/edge-secret.ts'
+import { edgeAllows, showsEdgeSecret } from './http/middleware/edge-secret.ts'
 import { resolveRequestId } from './http/middleware/request-id.ts'
 import { applySecurityHeaders } from './http/middleware/security-headers.ts'
 import { PERSON_PUSH_MAX_BYTES } from './modules/git/person/proxy.ts'
@@ -125,6 +125,26 @@ export class WebSocketRouteRegistry {
 
 /** The process-wide registry that `main()` serves. */
 export const defaultWebSocketRoutes = new WebSocketRouteRegistry()
+
+/** A listener that cannot open, in words for whoever has set its port or its host. */
+export class ListenerError extends Error {
+  override readonly name = 'ListenerError'
+  constructor(readonly setting: string, problem: string, cause: unknown) {
+    super(`${setting}: ${problem}`, { cause })
+  }
+}
+
+function opened<T>(names: { host: string; port: string }, at: { host: string; port: number }, serve: () => T): T {
+  try {
+    return serve()
+  } catch (error) {
+    const said = `${(error as { code?: unknown }).code ?? ''} ${error instanceof Error ? error.message : String(error)}`
+    if (/EADDRINUSE|\bin use\b/.test(said)) throw new ListenerError(names.port, `another program has port ${at.port} of ${at.host}`, error)
+    if (/EADDRNOTAVAIL/.test(said)) throw new ListenerError(names.host, `this machine has no address ${at.host}`, error)
+    if (/EACCES|permission denied/i.test(said)) throw new ListenerError(names.port, `this program may not open port ${at.port}; take one above 1023`, error)
+    throw error
+  }
+}
 
 /** Register a WebSocket endpoint of the public listener (PLT-08 `gateway`, SPC-02 `specs-collab`). */
 export function registerWebSocketRoute<D extends Record<string, unknown>>(route: WebSocketRoute<D>): void {
@@ -301,7 +321,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
 
   // RDY-6: the own names of customers, each with its certificate
   forHosted?.ownNames?.start()
-  const publicServer = Bun.serve<WebSocketData>({
+  const publicServer = opened({ host: 'PLATFORM_HOST', port: 'PLATFORM_PORT' }, { host: config.host, port: config.port }, () => Bun.serve<WebSocketData>({
     hostname: config.host,
     port: config.port,
     development: false,
@@ -313,6 +333,8 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
         // ADR 0015: before anything reads the request, so a WebSocket upgrade is held to it too
         if (!edgeAllows(req, config.edgeSecrets)) return refuseOutsideEdge(req, server)
         const allowSilence = (seconds: number) => server.timeout(req, seconds)
+        // What comes around the edge and may is a health check of the host (EDGE_EXEMPT_PATHS): the platform's own, whatever name it asks for
+        if (config.edgeSecrets.length > 0 && !showsEdgeSecret(req, config.edgeSecrets)) return finish(await publicApp.app.fetch(req, { socketIp: server.requestIP(req)?.address, allowSilence }))
         // SHW-1: nor have those of the previews. An answer of an app gets none of our headers.
         const preview = forPreviews?.nameOf(req) ?? null
         if (forPreviews && preview !== null) {
@@ -340,14 +362,14 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
       return toErrorResponse(new ApiError('internal'), Bun.randomUUIDv7())
     },
     websocket: { ...websocketOptions(config), ...handlersOf(webSockets) },
-  })
+  }))
   logger.info('Public listener started', { event: 'listening', listener: 'public', host: config.host, port: publicServer.port })
 
   let internalServer: Server<InternalSocket> | null = null
   if (internalApp) {
     // MCH-9: another copy of platform-api, for a machine whose connection is here
     const { peers } = deps.ownMachines
-    internalServer = Bun.serve<InternalSocket>({
+    internalServer = opened({ host: 'PLATFORM_INTERNAL_HOST', port: 'PLATFORM_INTERNAL_PORT' }, { host: config.internalHost, port: config.internalPort }, () => Bun.serve<InternalSocket>({
       hostname: config.internalHost,
       port: config.internalPort,
       // PLT-15 step 9: HTTPS when PLATFORM_INTERNAL_TLS_CERT and _KEY are set (config.ts checks production's rules).
@@ -365,7 +387,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
           if (new URL(req.url).pathname === COMPUTER_PEER_PATH) return finish(await deps.computers.hub.answer(req))
           const route = internalWebSockets.match(new URL(req.url))
           if (route) return await handleUpgrade(route, req, server as Server<WebSocketData>)
-          return finish(await internalApp.app.fetch(req, { socketIp: server.requestIP(req)?.address }))
+          return finish(await internalApp.app.fetch(req, { socketIp: server.requestIP(req)?.address, allowSilence: (seconds: number) => server.timeout(req, seconds) }))
         } finally {
           inFlight--
         }
@@ -376,7 +398,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
         return toErrorResponse(new ApiError('internal'), Bun.randomUUIDv7())
       },
       websocket: { ...INTERNAL_WEBSOCKET_OPTIONS, ...eitherOf(peers.handlers, handlersOf(internalWebSockets)) },
-    })
+    }))
     logger.info('Internal listener started', { event: 'listening', listener: 'internal', host: config.internalHost, port: internalServer.port, tls: config.internalTls !== null })
     deps.ownMachines.serve({ internal: internalApp, public: publicApp }, internalServer.port ?? config.internalPort)
     deps.hostedCode.copies.serve(internalServer.port ?? config.internalPort)

@@ -22,6 +22,7 @@ import { BetaBadge } from './BetaBadge'
 import './shell-header.css'
 import { ProductNav } from './ProductNav'
 import { dismissSelectOnScroll } from './menu-scroll'
+import { leaveCaretBehind } from './page-heading'
 import { productAreaOf } from './product-area'
 import { useShellPath } from './router'
 import { speakFor } from './voice'
@@ -40,6 +41,8 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
   useEffect(() => keepFocusIn(main.current!), [])
   // After "Show more" by keyboard it is on the first new line, not on the button that these pushed out of sight
   useEffect(() => focusNewLinesIn(main.current!), [])
+  // The heading of the next page is read out also to whoever wrote in this one
+  useEffect(leaveCaretBehind, [])
   // What became of a press comes after what is read out there
   useEffect(() => speakFor(main.current!), [])
   useEffect(() => {
@@ -89,7 +92,7 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
           <ProductNav />
           <div className="shell-tools" data-shell-header-end="">
             {/* EAS-5: the search of the product whose page shows, which puts it here itself (`specs/search/HeaderSearch.tsx`) */}
-            <div className="shell-search" data-shell-search="" />
+            <div className="shell-search" data-shell-search="" data-in-specs={area === 'specs' ? '' : undefined} />
             {headerEnd}
           </div>
         </div>

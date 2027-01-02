@@ -4,6 +4,9 @@ import { EXAMPLES, type NoAnswer } from './rows.ts'
 import { quote } from './say.ts'
 
 export type FindingCode =
+  | 'some_rows'
+  | 'masked'
+  | 'mask_there'
   | 'no_key'
   | 'key_twice'
   | 'key_empty'
@@ -16,19 +19,22 @@ export type FindingCode =
   | 'several_from'
   | 'keys_same'
   | 'key_lost'
+  | 'moved_nowhere'
+  | 'old_number'
   | 'no_answer'
   | 'unused_rows'
   | 'one_answer'
   | 'other_decision'
   | 'other_rule'
   | 'other_answer'
+  | 'not_added_up'
 
 /** Something about the data that a person should know, also when the check passed. */
 export interface Finding {
   code: FindingCode
   /** Fields of the object, of the object on the side "from" of a link, or of the output of a rule. Of a number, the field that is wrong. */
   fields: string[]
-  /** How many rows, of how many. For a rule, past cases, and for a number, answers. */
+  /** How many rows, of how many. For a rule, past cases, and for a number, answers. Both 0: the database says that it hides something, and not in how many rows. */
   count: number
   of: number
   text: string

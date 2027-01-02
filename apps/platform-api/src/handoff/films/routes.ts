@@ -132,6 +132,9 @@ export function filmHandlers(deps: AppDeps): Pick<Handlers<typeof HANDOFF_ROUTES
       rateLimit: PUBLIC_PICTURES,
       audit: null,
       async handle(ctx, { params }) {
+        // the kill switch of the runs shuts this door too: whoever looks has no session to end
+        const off = deps.flags.firstDisabled(['specs.enabled', 'specs.run_in_cloud'], { orgId: params.orgId })
+        if (off) throw new ApiError('feature_disabled', undefined, { details: { flag: off } })
         const object = await deps.db.withOrg(
           params.orgId,
           async (tx) => {

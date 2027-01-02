@@ -90,6 +90,20 @@ describe('going to a place in the text', () => {
     await Bun.sleep(150)
     expect(p.main.scrollTop).toBe(0)
   })
+
+  test('a slide to the place goes on; where it ends on its way, the place comes into sight all the same', async () => {
+    const p = page(200)
+    const at = heading(p.editor, 150)
+    keepInSight(p.editor as Parameters<typeof keepInSight>[0], 2_000, { placeOf: () => at.from, isSliding: true })
+    for (let n = 1; n <= 12; n++) {
+      p.main.scrollTop = n * 30
+      await Bun.sleep(25)
+    }
+    expect(p.main.scrollTop).toBe(360)
+    await Bun.sleep(300)
+    expect(Math.round(p.top(at.from))).toBe(Math.round(HEADER + (WINDOW - HEADER) / 3))
+    p.act()
+  })
 })
 
 describe('showing what stands at a place', () => {

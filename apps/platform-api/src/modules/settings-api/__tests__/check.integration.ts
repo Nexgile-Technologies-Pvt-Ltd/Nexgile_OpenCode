@@ -6,7 +6,9 @@ import { closeOutside, KEYS, OUTSIDE, outsideDeps } from './outside.ts'
 import { SAMPLES } from './samples.ts'
 import { areaToken, ask, change, create, ctx, events, every, everything, openSettingsWorld, read, token, turn, w, type Token } from './settings-world.ts'
 
-openSettingsWorld({ deps: outsideDeps })
+/** How often each question was asked of the database, by name. */
+const asked = new Map<string, number>()
+openSettingsWorld({ deps: outsideDeps, observer: { onQuery: (name) => void asked.set(name, (asked.get(name) ?? 0) + 1) } })
 afterAll(closeOutside)
 
 /** What every table holds, but for what a request leaves behind: when the token was used last, and its job. */
@@ -198,6 +200,40 @@ describe('what a set of settings would change', () => {
     expect(answer.settings[0]).toMatchObject({ kind: 'groups', id: keep.id, what: 'nothing' })
     expect(answer.settings.slice(1).map((s) => [s.kind, s.id, s.what]).sort()).toEqual(others.map((id) => ['groups', id, 'delete']).sort())
     expect(await allTables()).toEqual(before)
+  })
+
+  test('a group of the directory is none that a whole set could name: it stays, and is no problem', async () => {
+    const who = await everything()
+    const id = Bun.randomUUIDv7()
+    await w.t.admin`insert into org_directory_groups (id, org_id, external_id, display_name) values (${id}, ${ctx.orgA.id}, ${id}, 'From the directory')`
+    const mine = await create(who, 'groups', { name: 'From the DIRECTORY too', description: '', people: [] })
+    const { settings, problems } = await check([], ['groups'])
+    expect([settings.some((s) => s.id === id), settings.some((s) => s.id === mine.id && s.what === 'delete'), problems]).toEqual([false, true, 0])
+    // one that is named is refused as on the page, and a group of its name may be made beside it
+    const named = await check([{ kind: 'groups', id, gone: true }, { kind: 'groups', value: { name: 'From the directory', description: '', people: [] } }])
+    expect(named.settings.map((s) => [s.what, s.problem?.details ?? null])).toEqual([['delete', { reason: 'from_directory' }], ['create', null]])
+    await w.t.admin`delete from org_directory_groups where id = ${id}`
+  })
+
+  test('END-5: one of many is looked for by itself, and a list is read once while nothing is tried', async () => {
+    const who = await everything()
+    const groups = []
+    for (let i = 0; i < 12; i++) groups.push(await create(who, 'groups', { name: `One of many ${i}`, description: '', people: [] }))
+    const member = { kind: 'members', id: ctx.members.A.viewer.userId, value: { role: 'viewer' } }
+    asked.clear()
+    const { settings } = await check([...groups.map((g, i) => ({ kind: 'groups', id: g.id, value: { name: `One of many ${i}` } })), member])
+    expect(settings.map((s) => [s.what, s.problem])).toEqual(Array(13).fill(['nothing', null]))
+    expect([asked.get('studio.groups.list') ?? 0, asked.get('studio.groups.get'), asked.get('orgs.members_list')]).toEqual([0, 12, 1])
+
+    const roles = []
+    for (let i = 0; i < 4; i++) roles.push(await create(who, 'roles', { name: `Role of many ${i}`, description: '', madeFrom: 'viewer', rights: [] }))
+    const [first, second, third, fourth] = roles.map((r, i) => ({ kind: 'roles', id: r.id, value: { name: `Role of many ${i}` } }))
+    asked.clear()
+    expect((await check([first, second, third, fourth])).settings.map((s) => s.what)).toEqual(Array(4).fill('nothing'))
+    expect(asked.get('own_roles.list')).toBe(1)
+    // what was tried before counts for what comes after it
+    const taken = await check([first, { ...second, value: { name: 'Another name' } }, { ...third, value: { name: 'Another name' } }, fourth])
+    expect(taken.settings.map((s) => [s.what, s.problem === null])).toEqual([['nothing', true], ['change', true], ['change', false], ['nothing', true]])
   })
 
   test('what a refused one did before it was refused is taken back too, so the next one finds everything as it is', async () => {

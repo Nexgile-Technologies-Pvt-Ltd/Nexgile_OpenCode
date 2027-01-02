@@ -33,6 +33,12 @@ interface Follower {
   wake(): void
 }
 
+/** `of`: from now on they follow this run, which goes on with the work of the one before. */
+export interface Following {
+  of(run: string): void
+  close(): void
+}
+
 export class RunNews {
   private readonly followers = new Map<string, Set<Follower>>()
   /** How far those who follow in an area were woken. */
@@ -43,13 +49,13 @@ export class RunNews {
   constructor(private readonly deps: RunNewsDeps) {}
 
   /** Calls `wake` when there may be something new. Whoever follows looks for themselves what it is, and looks once after this. */
-  follow(areaId: string, run: string | null, wake: () => void): { close(): void } {
+  follow(areaId: string, run: string | null, wake: () => void): Following {
     const all = this.followers.get(areaId) ?? new Set()
     const one: Follower = { run, wake }
     if (all.size === 0) this.told.delete(areaId)
     this.followers.set(areaId, all.add(one))
     this.came.abort()
-    return { close: () => void all.delete(one) }
+    return { of: (next) => void (one.run = next), close: () => void all.delete(one) }
   }
 
   async run(signal: AbortSignal): Promise<void> {
@@ -85,7 +91,7 @@ export class RunNews {
         if (calls > 0) onCalls(areaId)
       }
       await this.wake(areaId)
-      await this.clean(areaId)
+      await this.cleanNowAndThen(areaId)
     }
     return isMore
   }
@@ -105,10 +111,16 @@ export class RunNews {
     for (const one of [...all]) if (one.run === null || !those || those.has(one.run)) one.wake()
   }
 
-  private async clean(areaId: string): Promise<void> {
+  private async cleanNowAndThen(areaId: string): Promise<void> {
     const now = this.deps.clock.now()
     if (now.getTime() - (this.cleanedAt.get(areaId) ?? 0) < CLEAN_MS) return
     this.cleanedAt.set(areaId, now.getTime())
+    await this.clean(areaId)
+  }
+
+  /** What nobody can follow any more, and the calls that went out long ago. Also in an area in which nobody follows runs now. */
+  async clean(areaId: string): Promise<void> {
+    const now = this.deps.clock.now()
     const before = new Date(now.getTime() - NEWS_KEPT_MS)
     await this.deps.store.inArea(areaId, async (tx) => {
       while ((await deleteOldRunNews(tx, before)) > 0);
@@ -126,6 +138,8 @@ function callsFor(areaId: string, news: readonly NumberedNews[], { runs, hear, o
   return news.flatMap((one) => {
     const run = byId.get(one.runId)
     if (!run || run.isTry) return []
+    // a new run goes on with its work, and its end is the one that counts
+    if (one.type === 'run.finished' && run.goesOn) return []
     const event = nameOf(one)
     const who = [
       ...hear.filter(({ events, workflows }) => events.includes(event) && (workflows === null || workflows.includes(`${run.package}.${run.workflow}`))).map(({ id }) => id),
@@ -135,7 +149,7 @@ function callsFor(areaId: string, news: readonly NumberedNews[], { runs, hear, o
     const call = { runId: one.runId, number: one.number, event, at: one.at }
     const idOf = (...of: string[]): string => `call_${sha256(JSON.stringify([areaId, ...of, one.digest])).slice(0, 40)}`
     // whoever has asked for a task hears of what waits in a run that it has started, and of the end of no other one than its own
-    const tasks = ofTasks.filter(({ of, taskRunId }) => of === one.runId && (taskRunId === one.runId || one.type !== 'run.finished'))
+    const tasks = ofTasks.filter(({ of, isItself }) => of === one.runId && (isItself || one.type !== 'run.finished'))
     return [
       ...who.map((webhookId) => ({ ...call, id: idOf(webhookId), webhookId })),
       ...tasks.map(({ taskRunId, id, webhookId }) => ({ ...call, id: idOf(webhookId, taskRunId, id), webhookId, task: { runId: taskRunId, callBack: id } })),

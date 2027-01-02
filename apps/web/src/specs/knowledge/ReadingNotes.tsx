@@ -24,6 +24,9 @@ const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo:
   struck_text: { said: 'specs.knowledge.reading.struckText', todo: 'specs.knowledge.reading.struckTextTodo' },
   open_changes: { said: 'specs.knowledge.reading.openChanges', todo: 'specs.knowledge.reading.openChangesTodo' },
   comments: { said: 'specs.knowledge.reading.comments', todo: 'specs.knowledge.reading.commentsTodo' },
+  form_answers: { said: 'specs.knowledge.reading.formAnswers', todo: 'specs.knowledge.reading.formAnswersTodo' },
+  signatures: { said: 'specs.knowledge.reading.signatures', todo: 'specs.knowledge.reading.signaturesTodo' },
+  put_on_top: { said: 'specs.knowledge.reading.putOnTop', todo: 'specs.knowledge.reading.putOnTopTodo' },
   hidden_sheets: { said: 'specs.knowledge.reading.hiddenSheets', todo: 'specs.knowledge.reading.hiddenSheetsTodo' },
   hidden_cells: { said: 'specs.knowledge.reading.hiddenCells', todo: 'specs.knowledge.reading.hiddenCellsTodo' },
   hidden_slides: { said: 'specs.knowledge.reading.hiddenSlides', todo: 'specs.knowledge.reading.hiddenSlidesTodo' },
@@ -42,6 +45,7 @@ const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo:
   corrections_dropped: { said: 'specs.knowledge.reading.correctionsDropped', todo: 'specs.knowledge.reading.correctionsDroppedTodo' },
   unsure_pages: { said: 'specs.knowledge.reading.unsurePages', todo: 'specs.knowledge.reading.unsurePagesTodo' },
   unread_pages: { said: 'specs.knowledge.reading.unreadPages', todo: 'specs.knowledge.reading.unreadPagesTodo' },
+  files_attached: { said: 'specs.knowledge.reading.filesAttached', todo: 'specs.knowledge.reading.filesAttachedTodo' },
   attachments_left_out: { said: 'specs.knowledge.reading.attachmentsLeftOut', todo: 'specs.knowledge.reading.attachmentsLeftOutTodo' },
   // DRD-14: a recorded meeting
   transcribed: { said: 'specs.knowledge.reading.transcribed', todo: 'specs.knowledge.reading.transcribedTodo' },

@@ -7,10 +7,12 @@ import {
 import { PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/mode-types'
 import { bothHosts, bothLists, SHARING_ORDER, SIZE_ORDER } from '@nexgile/shared/rule-sets'
 import type { z } from 'zod'
+import { formatNumber } from '../format'
 import { globListProblem, linesOf, linesText } from '../settings/ai-settings-org-model'
 import { BUILT_IN_HOSTS } from '../settings/pages/network-model'
 import { settingsProblem, type SettingsProblem } from '../settings/settings-errors'
-import { codeOf, invalidPaths, reasonOf } from '../shell/errors'
+import { codeOf, detailsOf, invalidPaths, reasonOf } from '../shell/errors'
+import { holdsWords } from '../shell/find-words'
 
 export const RULE_SETS_FLAG = 'cloud.rule_sets'
 /** What is looked for before a message goes to a model (CTL-13). */
@@ -175,7 +177,7 @@ export function problemsOf(form: SetForm, list: Pick<RuleSetList, 'items'>, setI
   }
   for (const kind of form.lists) {
     const lines = linesOf(kind === 'network' ? form.names.network.toLowerCase() : form.names[kind])
-    if (lines.length > RULE_SET_LIMITS.list) out[kind] = { key: 'web.settings.ruleSets.problem.tooMany', values: { max: RULE_SET_LIMITS.list, n: lines.length } }
+    if (lines.length > RULE_SET_LIMITS.list) out[kind] = { key: 'web.settings.ruleSets.problem.tooMany', values: { max: RULE_SET_LIMITS.list, n: formatNumber(lines.length) } }
     else if (kind === 'network') {
       const wrong = lines.find((line) => !RuleHost.safeParse(line).success)
       if (wrong !== undefined) out.network = { key: 'web.settings.ruleSets.problem.host', values: { host: wrong.slice(0, 80) } }
@@ -229,10 +231,7 @@ export function startOf(from: string, list: RuleSetList, t: (key: string) => str
 /** The ready sets that are not there yet. */
 export const readyLeft = (list: RuleSetList): ReadySet[] => (['strict', 'trying'] as const).filter((ready) => !list.items.some((set) => set.ready === ready))
 
-export const matches = (set: Pick<RuleSet, 'name' | 'description' | 'places'>, search: string): boolean => {
-  const words = wordOf(search)
-  return words === '' || [set.name, set.description, ...set.places.first.map(({ name }) => name)].some((one) => wordOf(one).includes(words))
-}
+export const matches = (set: Pick<RuleSet, 'name' | 'description' | 'places'>, search: string): boolean => holdsWords(search, set.name, set.description, ...set.places.first.map(({ name }) => name))
 
 // ── refusals ─────────────────────────────────────────────────────────────────
 
@@ -248,6 +247,8 @@ export function ruleSetProblem(error: unknown): RuleSetProblem {
   if (reason === 'name_taken') return { key: 'web.settings.ruleSets.problem.nameTaken', isName: true }
   if (reason === 'place_not_found') return { key: 'web.settings.ruleSets.problem.placeGone', gone: true }
   if (reason === 'place_gone') return { key: 'web.settings.ruleSets.problem.takenAlready', gone: true }
+  // what comes with the set besides its rules is for whoever may open that
+  if (reason === 'right_missing') return { key: (detailsOf(error).rights as unknown[] | undefined)?.includes('secrets.manage') ? 'web.settings.ruleSets.problem.opensAccounts' : 'web.settings.ruleSets.problem.opensSystems' }
   if (codeOf(error) === 'limit_reached') return { key: 'web.settings.ruleSets.full', values: { max: RULE_SET_LIMITS.sets } }
   if (codeOf(error) === 'feature_disabled') return { key: 'web.settings.ruleSets.switchedOff' }
   const problem = settingsProblem(error)

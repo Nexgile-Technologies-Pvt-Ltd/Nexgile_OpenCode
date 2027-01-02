@@ -47,12 +47,14 @@ export function askUserQuestion(this: SessionManager, managed: ManagedSession, q
         // An answer that names the mode the chat is in switches nothing: it is shown and taken without a mode
         const slug = s.mode && s.mode !== (managed.modeSlug || DEFAULT_MODE_SLUG) ? s.mode : undefined
         const mode = slug ? getModeBySlug(slug, modes) : undefined
-        return { answer: s.answer, ...(slug ? { mode: slug } : {}), ...(mode ? { modeName: mode.name } : {}) }
+        return { answer: s.answer, ...(slug ? { mode: slug } : {}), ...(mode ? { modeName: mode.name } : {}), ...(s.title !== undefined ? { title: s.title } : {}), ...(s.about !== undefined ? { about: s.about } : {}) }
       }),
       // Orchestrator decisions must wait for the person even if the model omits
       // approval (or sends null/false). Other modes retain their existing policy.
-      ...(question.approval === true || managed.modeSlug === 'orchestrator' ? { approval: true } : {}),
+      // what a word means is no decision to go ahead
+      ...(question.word === undefined && (question.approval === true || managed.modeSlug === 'orchestrator') ? { approval: true } : {}),
       ...(question.spec ? { spec: question.spec } : {}),
+      ...(question.word !== undefined ? { word: question.word } : {}),
     }
   } else {
     request = { requestId, sessionId: managed.id, kind: 'questions', questions: question.questions }
@@ -82,8 +84,8 @@ export function askUserQuestion(this: SessionManager, managed: ManagedSession, q
   })
 }
 
-/** Deliver the user's answer. False when no such question is waiting (answered, withdrawn). `note`: what the agent reads after it. */
-export function respondToUserQuestion(this: SessionManager, sessionId: string, requestId: string, answer: WireAnswer, note?: string): boolean {
+/** Deliver the user's answer. False when no such question is waiting (answered, withdrawn). `note`: what the agent reads after it. `by`: who answered, where the connection says it. */
+export function respondToUserQuestion(this: SessionManager, sessionId: string, requestId: string, answer: WireAnswer, note?: string, by?: string): boolean {
   const pending = this.pendingUserQuestions.get(requestId)
   if (!pending || pending.sessionId !== sessionId) return false
   const request = pending.request
@@ -98,7 +100,7 @@ export function respondToUserQuestion(this: SessionManager, sessionId: string, r
     if (!text?.trim()) return false
     // The mode comes from the suggestion picked, never from the answer alone
     const picked = request.suggestions.find(s => s.answer === text)
-    pending.resolve({ action: 'answer', text, ...(picked?.mode ? { mode: picked.mode } : {}), ...(note ? { note } : {}) })
+    pending.resolve({ action: 'answer', text, ...(picked?.mode ? { mode: picked.mode } : {}), ...(note ? { note } : {}), ...(by !== undefined ? { by } : {}) })
   } else if (text?.trim()) {
     pending.resolve({ action: 'answer', text, ...(note ? { note } : {}) })
   } else {

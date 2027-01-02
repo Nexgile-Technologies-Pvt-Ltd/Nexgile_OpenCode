@@ -80,6 +80,7 @@ export function WaitlistForm({ client = platform }: { client?: Parameters<typeof
           aria-required="true"
           maxLength={maxLengthOf('email')}
           value={input.email}
+          readOnly={sending}
           onChange={set('email')}
           error={errorOf('email')}
         />
@@ -92,6 +93,7 @@ export function WaitlistForm({ client = platform }: { client?: Parameters<typeof
           autoComplete="name"
           maxLength={maxLengthOf('name')}
           value={input.name}
+          readOnly={sending}
           onChange={set('name')}
           error={errorOf('name')}
         />
@@ -104,6 +106,7 @@ export function WaitlistForm({ client = platform }: { client?: Parameters<typeof
           autoComplete="organization"
           maxLength={maxLengthOf('company')}
           value={input.company}
+          readOnly={sending}
           onChange={set('company')}
           error={errorOf('company')}
         />
@@ -117,10 +120,11 @@ export function WaitlistForm({ client = platform }: { client?: Parameters<typeof
             rows={4}
             maxLength={maxLengthOf('useCase')}
             value={input.useCase}
+            readOnly={sending}
             onChange={set('useCase')}
             aria-invalid={useCaseError ? true : undefined}
             aria-describedby={useCaseError ? `${fieldId('useCase')}-error` : undefined}
-            className={`rounded-md border bg-background px-3 py-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${useCaseError ? 'border-destructive' : 'border-border'}`}
+            className={`rounded-md border bg-background px-3 py-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${useCaseError ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
           />
           {useCaseError && <p id={`${fieldId('useCase')}-error`} className="text-label-sm text-destructive">{useCaseError}</p>}
         </div>

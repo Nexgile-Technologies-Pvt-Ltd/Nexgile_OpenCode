@@ -3,12 +3,13 @@ import type { JsonObject, RunScope } from '../../contracts/index.ts'
 import { createContentChecks, parseContentPolicy, storedHiddenValues } from '../../content-checks/index.ts'
 import { MemoryDesk } from '../../agent-memory/index.ts'
 import { newMemoryId, writeEntry } from '../../agent-memory/memory.ts'
+import { type KeptMessage, sealMessage } from '../../event-addresses/kept.ts'
 import { KeptDesk, StoredKeptValues } from '../../kept-values/index.ts'
 import type { Asker } from '../../knowledge-bases/index.ts'
 import { ADA, AREA, type BasesWorld, basesWorld, DAY, EDDIE, KEYS, OLGA, RULES } from '../../knowledge-bases/__tests__/world.ts'
 import { finished } from '../../record/__tests__/db.ts'
 import { StoredRunRecord } from '../../record/index.ts'
-import { addMemoryProposal, getRun, holdMemory, listAreaEvents, sha256 } from '../../store/index.ts'
+import { addEventArrival, addEventMessage, addMemoryProposal, getRun, holdMemory, listAreaEvents, putTrigger, sha256 } from '../../store/index.ts'
 import { addTestRelease, addTestRun } from '../../store/testing/index.ts'
 import type { KeptValue } from '@nexgile/agent-spec/schema'
 import { documentKey, type NewRequest, RequestDesk, type RequestDeskOptions, RequestWork, type RequestWorkOptions, type ShownRequest, todayIn } from '../index.ts'
@@ -49,6 +50,8 @@ export interface RequestsWorld {
   addToList(scope: RunScope, entry: string): Promise<void>
   addDocument(base: string, key: string, text: string): Promise<void>
   addChannelPerson(id: string, name: string): Promise<void>
+  /** What another system has sent to the address `shop`, as the program keeps it. `began`: the run that came of it. */
+  addMessage(id: string, kept: Pick<KeptMessage, 'body' | 'text'> & Partial<KeptMessage>, began?: RunScope): Promise<void>
   events(): Promise<Array<{ type: string; actor: string; details: Record<string, unknown> }>>
   drop(): Promise<void>
 }
@@ -84,7 +87,7 @@ export async function requestsWorld(): Promise<RequestsWorld> {
     version: async (number) => (await desk.get(AREA, number))!.request.version,
     finds: async (number, asker = asAda) =>
       (await desk.finds(AREA, number, { place: null, state: null, after: null, limit: 1000 }, asker))!.map(({ place, state, why, about, owner }) => {
-        const what = about === null ? `of ${owner}` : about.in === 'case' ? about.where.join('+') : about.in === 'document' ? about.name : about.in === 'channel' ? about.name : about.in === 'memory' ? `entry ${about.entry}` : about.in === 'proposal' ? 'proposal' : about.in === 'question' ? about.question : about.in === 'entry' ? `${about.name}: ${about.entry}` : about.name
+        const what = about === null ? `of ${owner}` : about.in === 'case' ? about.where.join('+') : about.in === 'document' ? about.name : about.in === 'channel' ? about.name : about.in === 'memory' ? `entry ${about.entry}` : about.in === 'proposal' ? 'proposal' : about.in === 'message' ? about.address : about.in === 'question' ? about.question : about.in === 'entry' ? `${about.name}: ${about.entry}` : about.name
         return `${place} ${state}${why === null ? '' : ` ${why}`}: ${what}`
       }),
     async addCase(value, isOpen = false) {
@@ -124,6 +127,15 @@ export async function requestsWorld(): Promise<RequestsWorld> {
       await w.sql`insert into channels (area_id, kind, state_at) values (${AREA}, 'chat', now()) on conflict do nothing`
       await w.sql`insert into channel_people (area_id, id, kind, outside_id, name, first_at, last_at) values (${AREA}, ${id}, 'chat', ${`T1/${id}`}, ${name}, now(), now())`
     },
+    addMessage: (id, kept, began) => store.inArea(AREA, async (tx) => {
+      const at = w.clock.now()
+      await putTrigger(tx, { id: 'shop', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
+      await addEventMessage(tx, 'shop', { id, at, size: 9, ...sealMessage(KEYS, AREA, id, { headers: {}, type: 'application/json', ...kept }) })
+      await addEventArrival(tx, 'shop', {
+        id: `arrival-${id}`, at, messageId: id, part: 1, event: 'order.returned', eventId: `what the shop calls ${id}`, outcome: began ? 'started' : 'refused', why: began ? null : 'mapping', place: null, field: null,
+        status: began ? 202 : 422, times: 1, secret: 1, runId: began?.runId ?? null, againOf: null, by: null, isExample: false,
+      })
+    }),
     events: async () => (await store.inArea(AREA, (tx) => listAreaEvents(tx, { limit: 1000 }))).toReversed().map(({ type, actor, details }) => ({ type, actor: 'id' in actor ? actor.id : actor.kind, details: details as Record<string, unknown> })),
     drop: () => w.drop(),
   }

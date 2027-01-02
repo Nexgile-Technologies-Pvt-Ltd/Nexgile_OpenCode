@@ -3,6 +3,7 @@
  * docs/agents/asked-by-others.md names the versions of its documents.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { RawJson } from '@nexgile/agent-spec/json-text'
 
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -22,6 +23,9 @@ export interface Part {
   mediaType?: string
   metadata?: Record<string, unknown>
 }
+/** Of a question over JSON-RPC. A number with more digits than JavaScript holds stays as it was written. */
+export type RpcId = string | number | RawJson
+
 export interface Message {
   messageId: string
   contextId?: string
@@ -244,7 +248,7 @@ export class AskedError extends Error {
   }
 
   /** As JSON-RPC says it (9.5). */
-  toRpc(id: string | number | null): Response {
+  toRpc(id: RpcId | null): Response {
     const code = isOfProtocol(this.code) ? OF_PROTOCOL[this.code][0] : RPC_OF_HTTP
     const status = isOfProtocol(this.code) ? 200 : OF_HTTP[this.code][0]
     return Response.json({ jsonrpc: '2.0', id, error: { code, message: this.message, data: this.details() } }, { status, headers: this.more.headers })
@@ -259,6 +263,8 @@ export class AskedError extends Error {
 
 /** The type of a body over HTTP (14.1). */
 export const MEDIA_TYPE = 'application/a2a+json'
+/** What an answer is: one text, or for some methods also a line that stays open. */
+export const ANSWER_TYPES: { one: string; line: readonly string[]; rpc: readonly string[] } = { one: MEDIA_TYPE, line: [MEDIA_TYPE, 'text/event-stream'], rpc: ['application/json', 'text/event-stream'] }
 
 /** Refused, with each field that does not fit. */
 export const invalid = (violations: readonly Violation[], words?: string): AskedError =>

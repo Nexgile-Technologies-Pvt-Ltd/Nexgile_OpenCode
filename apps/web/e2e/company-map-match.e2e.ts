@@ -115,8 +115,10 @@ test('with the switch off there is no map and no route, and whoever may not ask 
   const routes = (by = client): Array<Promise<string>> => [
     answerOf(by.call('companyMap.match.get', { params })), answerOf(by.call('companyMap.match.pairs', { params, query: {} as never })), answerOf(by.call('companyMap.match.run', { params, body: {} })),
     answerOf(by.call('companyMap.match.stop', { params, body: { run: '0190a0a0-0000-7000-8000-000000000001' } })), answerOf(by.call('companyMap.match.keep', { params, body: { keep: true } })),
+    answerOf(by.call('companyMap.match.look', { params, body: {} as never })), answerOf(by.call('companyMap.match.answers', { params, query: {} as never })),
+    answerOf(by.call('companyMap.match.answer', { params, body: { from: ['1'], to: ['1'], answer: 'same' } as never })), answerOf(by.call('companyMap.match.back', { params: { ...params, answerId: '0190a0a0-0000-7000-8000-000000000001' }, body: {} })),
   ]
-  expect(await Promise.all(routes())).toEqual(Array.from({ length: 5 }, () => 'feature_disabled'))
+  expect(await Promise.all(routes())).toEqual(Array.from({ length: 9 }, () => 'feature_disabled'))
   await page.goto(pathOf(org, 'entry=match/clients'))
   await expect(page.locator('[data-company-entries]')).toHaveCount(0)
 

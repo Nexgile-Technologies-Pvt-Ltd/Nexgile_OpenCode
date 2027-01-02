@@ -6,6 +6,7 @@ import { TIMES_OF_USE, USE_BY, type UseKey, type UseLine, type UseSums } from '@
 import {
   CSV_LANGUAGES, CSV_SEPARATORS, MONTH, USE_BESIDE, USE_COLUMNS, USE_TIMES, useColumnsForPrograms, useCsv, type UsageTitles, USUAL_USE_COLUMNS,
 } from '@nexgile/agent-runtime/usage'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { route } from '../http/routes.ts'
@@ -130,7 +131,7 @@ const list = z.string().transform((text, ctx) => {
   const read = z.array(z.enum(USE_COLUMNS)).min(1).safeParse(names)
   if (read.success) return read.data
   const wrong = names.find((name) => !(USE_COLUMNS as readonly string[]).includes(name))
-  ctx.addIssue({ code: 'custom', message: wrong === undefined ? 'names no column' : `${JSON.stringify(wrong.slice(0, 40))} is no column. There are: ${USE_COLUMNS.join(', ')}` })
+  ctx.addIssue({ code: 'custom', message: wrong === undefined ? 'names no column' : `${JSON.stringify(startOf(wrong, 40))} is no column. There are: ${USE_COLUMNS.join(', ')}` })
   return z.NEVER
 })
 
@@ -211,9 +212,9 @@ export const useReportRoutes = [
       /** As in `usage.get`. */
       separator: z.enum(CSV_SEPARATORS).optional(),
     }),
-    errors: ['conflict'],
+    errors: ['conflict', 'unprocessable'],
     answer: {
-      own: `The report. With \`format=csv\` or \`xlsx\` a file with one line for each of the finest ones, without a line for the total. For programs it has these columns, for example by cost centre and then by agent: ${useColumnsForPrograms('cost_centre', 'agent').join(', ')}`,
+      own: `The report. With \`format=csv\` or \`xlsx\` a file with one line for each of the finest ones, without a line for the total. For programs it has these columns, for example by cost centre and then by agent: ${useColumnsForPrograms('cost_centre', 'agent').join(', ')}`, type: ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
       json: { 200: Report, 202: Making },
     },
     example: { answer: EXAMPLE },

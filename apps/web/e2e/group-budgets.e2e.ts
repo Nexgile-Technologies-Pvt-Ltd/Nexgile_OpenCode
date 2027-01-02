@@ -15,13 +15,15 @@ import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { budgetsOn, seedPeople, seedSpend } from './support/budgets.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { tabRound } from './support/keys.ts'
 import { localStack } from './support/notifications.ts'
 import { signedInRequestContext, signInEnds } from './support/people.ts'
 import { budgetCounts, percentile, pressToShown } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
-import { makeGroup } from './support/roles.ts'
+import { makeGroup, rolesOn } from './support/roles.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
+import { steady } from './support/waits.ts'
 
 test.skip(!localStack(), 'needs the local stack: its scripts set the switch and make up what people spent')
 
@@ -560,7 +562,7 @@ test('with the keyboard only, at a browser zoom of 200 %: give a group a budget,
   const tabTo = async (on: Page, wanted: Locator) => {
     for (let i = 0; i < 90; i++) {
       if (await wanted.evaluate(el => el === document.activeElement).catch(() => false)) break
-      await on.keyboard.press('Tab')
+      await tabRound(on)
     }
     await expect(wanted).toBeFocused()
     await expect(on.locator(':focus')).toBeInViewport()
@@ -609,6 +611,33 @@ test('with the keyboard only, at a browser zoom of 200 %: give a group a budget,
   await expect(page.locator('body')).not.toBeFocused()
 })
 
+test('the report shows the sum of the month that is chosen, also when the month chosen before answers last', async ({ page, org, addMember }) => {
+  await budgetsOn(org)
+  const mia = await addMember(org, 'member@acme.test', 'editor')
+  await seedSpend(org, [{ userId: mia, usd: 41.5 }])
+  await open(page, usagePage(org), report(page).locator('[data-report-total]'))
+  const total = () => report(page).locator('[data-report-total]').getAttribute('data-report-total').then(Number)
+  expect(await total()).toBeCloseTo(41.5, 6)
+
+  let letGo = () => {}
+  const held = new Promise<void>((done) => { letGo = done })
+  await page.route(/\/budgets\/report\?.*month=/, async (route) => {
+    await held
+    await route.continue()
+  })
+  const month = report(page).locator('[data-report-month]')
+  const asked = page.waitForRequest(/\/budgets\/report\?.*month=/)
+  await month.selectOption({ index: 1 })
+  await asked
+  await month.selectOption({ index: 0 })
+  await expect(report(page).locator('[data-report-line]')).toHaveCount(1)
+  const came = page.waitForResponse(/\/budgets\/report\?.*month=/)
+  letGo()
+  await came
+  await steady(total, 300)
+  expect(await total()).toBeCloseTo(41.5, 6)
+})
+
 test('a personal space has no groups and nobody to ask, and a report in its own words', async ({ signInAs, browser, org }) => {
   void org // the stack has an organisation beside it
   const context = await browser.newContext()
@@ -634,6 +663,8 @@ test('the switch off: no page and no route of it, and nothing asks for one', asy
   const asked: string[] = []
   page.on('request', (one) => { if (/^\/api\/.*\/budgets(\/|$)/.test(new URL(one.url()).pathname)) asked.push(one.url()) })
   const client = platformClient(page.request)
+  // a group is there for another part, which is on
+  await rolesOn(org)
   const group = await makeGroup(client, org, 'Mobile', [mia])
   await page.goto(usagePage(org))
   await expect(page.locator('[data-usage-meters]')).toBeVisible()

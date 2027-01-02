@@ -35,6 +35,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Cable, FileCheck, Globe, Images, ListTodo, Plus, ShieldCheck, Unplug } from 'lucide-react'
+import { formatNumber } from '../format'
 import { KnowledgeGuide } from '../cloud/KnowledgeGuide'
 import { SettingsCard } from './components/SettingsCard'
 import { ListCount, ListEmpty } from './components/SettingsList'
@@ -47,6 +48,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { useFlagOffByDefault } from '../shell/flags'
 import { platform } from '../shell/platform'
+import { useKnownSession } from '../shell/session'
 import { AgentHelpersPanel } from './AgentHelpersPanel'
 import { AgentLimitsPanel } from './AgentLimitsPanel'
 import { ConnectionDialog, ReplaceKeyDialog } from './AiConnectionDialog'
@@ -132,6 +134,7 @@ function AiSettings() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const fullDepth = useFlagOffByDefault('specs.full_depth', org.orgId)
+  const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
   const locale = i18n.language || 'en'
   const controls = aiPageControls(org)
   const presets = useMemo(() => orgPresetOptions(), [])
@@ -151,7 +154,7 @@ function AiSettings() {
   const atLimit = snapshot.status !== 'loading' && atConnectionLimit(connections.length, limit.current)
   const takenSlugs = useMemo(() => connections.map(c => c.slug), [connections])
 
-  const [readUsesAi, setUsesAi] = useUsesAi(org.orgId)
+  const [readUsesAi, setUsesAi, isAsked] = useUsesAi(org.orgId)
   // an organisation without AI sees its switch, and the connections that it may want to delete
   const usesAi = readUsesAi !== false
   const mayOpen = controls.manageConnections && snapshot.status === 'ready' && !atLimit && usesAi
@@ -207,7 +210,7 @@ function AiSettings() {
 
         cell: c => (c.models.length === 0
           ? <span className="text-tertiary">{t('web.settings.ai.providerModels')}</span>
-          : <span className="[overflow-wrap:anywhere] font-mono text-caption">{c.models.slice(0, 3).join(', ')}{c.models.length > 3 ? ` ${t('web.settings.ai.moreModels', { n: c.models.length - 3 })}` : ''}</span>),
+          : <span className="[overflow-wrap:anywhere] font-mono text-caption">{c.models.slice(0, 3).join(', ')}{c.models.length > 3 ? ` ${t('web.settings.ai.moreModels', { n: formatNumber(c.models.length - 3) })}` : ''}</span>),
       },
       {
         key: 'workspaces',
@@ -279,6 +282,7 @@ function AiSettings() {
           </PrimaryButton>
         )}
       </div>
+      {isAsked && <div data-answer-waits="" />}
       {readUsesAi !== null && <UsesAiPanel key={org.orgId} canEdit={controls.editPolicy} usesAi={usesAi} onChanged={setUsesAi} />}
 
       {(usesAi || connections.length > 0) && <SettingsCard
@@ -351,8 +355,9 @@ function AiSettings() {
           }}
           onSaved={(connection, mode, check) => {
             closeAdded()
+            const isNewPlace = isOwnInstallation && !!connection.baseUrl && !list.getSnapshot().items.some(c => c.baseUrl === connection.baseUrl)
             list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort((a, b) => a.name.localeCompare(b.name, shownLocale())))
-            const said = savedWords(t, connection.name, check, t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name }))
+            const said = savedWords(t, connection.name, check, t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name }), isNewPlace)
             setNotice(said)
             void list.refresh()
             if (mode !== 'add') return
@@ -360,7 +365,7 @@ function AiSettings() {
             setPolicyReads(n => n + 1)
             setHostedReads(n => n + 1)
             void platform.call('ai.policy.get', { params: { orgId: org.orgId } }).then(
-              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? savedWords(t, connection.name, check, t('web.settings.ai.addedAsDefault', { name: connection.name })) : now)) },
+              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? savedWords(t, connection.name, check, t('web.settings.ai.addedAsDefault', { name: connection.name }), isNewPlace) : now)) },
               () => undefined,
             )
           }}
@@ -452,7 +457,7 @@ function connectionName(slug: string | null, connections: readonly AiConnection[
 /** What a member who is not an admin sees. */
 function PolicyReadOnly({ policy, connections }: { policy: AiPolicy; connections: readonly AiConnection[] }) {
   const { t } = useTranslation()
-  const hasLookBack = useFlagOffByDefault('cloud.look_back', useCurrentOrg().orgId)
+  const hasLookBack = useFlagOffByDefault('cloud.look_back', useCurrentOrg().orgId) === 'on'
   const list = (values: string[] | null) => (values === null
     ? t('web.settings.ai.notManaged')
     : values.length === 0 ? t('web.settings.ai.noneAllowed') : values.join(', '))
@@ -485,7 +490,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
-  const hasLookBack = useFlagOffByDefault('cloud.look_back', org.orgId)
+  const hasLookBack = useFlagOffByDefault('cloud.look_back', org.orgId) === 'on'
   const [base, setBase] = useState(stored)
   const [form, setForm] = useState<PolicyForm>(() => policyFormOf(stored))
   const [touched, setTouched] = useState(false)
@@ -600,7 +605,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
                 spellCheck={false}
                 autoCapitalize="none"
                 onChange={event => setTestId(event.target.value)}
-                className={`h-9 w-64 max-w-full font-mono ${INPUT} border-border`}
+                className={`h-9 w-64 max-w-full font-mono ${INPUT} border-[color:var(--border-control)]`}
                 aria-describedby={`${id}-verdict`}
                 data-ai-test-model=""
               />
@@ -635,7 +640,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
             value={form.permissionMode}
             disabled={busy}
             onChange={event => change({ permissionMode: event.target.value as PolicyForm['permissionMode'] })}
-            className={`${SELECT} ${INPUT} ${fieldProblem('defaultPermissionMode') ? 'border-destructive' : 'border-border'}`}
+            className={`${SELECT} ${INPUT} ${fieldProblem('defaultPermissionMode') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             aria-describedby={`${id}-mode-hint${fieldProblem('defaultPermissionMode') ? ` ${id}-mode-error` : ''}`}
             data-ai-policy-field="defaultPermissionMode"
           >
@@ -652,7 +657,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
             value={form.defaultConnectionSlug}
             disabled={busy}
             onChange={event => change({ defaultConnectionSlug: event.target.value })}
-            className={`${SELECT} ${INPUT} ${fieldProblem('defaultConnectionSlug') ? 'border-destructive' : 'border-border'}`}
+            className={`${SELECT} ${INPUT} ${fieldProblem('defaultConnectionSlug') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             aria-describedby={`${id}-default-hint${fieldProblem('defaultConnectionSlug') ? ` ${id}-default-error` : ''}`}
             data-ai-policy-field="defaultConnectionSlug"
           >
@@ -756,7 +761,7 @@ function GlobList({ id, title, toggleLabel, hint, on, text, count, error, busy, 
             aria-invalid={error ? true : undefined}
             aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
             onChange={event => onText(event.target.value)}
-            className={`min-h-28 py-2 font-mono ${INPUT} ${error ? 'border-destructive' : 'border-border'}`}
+            className={`min-h-28 py-2 font-mono ${INPUT} ${error ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             data-ai-policy-text={name}
           />
           <p id={`${id}-hint`} className="text-label-sm text-tertiary">{hint}</p>

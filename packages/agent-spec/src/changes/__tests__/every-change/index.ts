@@ -2,8 +2,9 @@
 import { INFORMATION_CLASSES } from '../../../classes/schemes.ts'
 import { example } from '../../../files/__tests__/helpers.ts'
 import { readPackage } from '../../../files/index.ts'
-import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type Link, type MapThing, type MapWord, type PackageJudge, type PackageNumber, type PackageTest, type PartName, type ProtectInTest, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
+import { PACKAGE_PARTS, readPart, type AgentPackage, type Link, type MapThing, type MapWord, type PackageJudge, type PackageNumber, type PackageTest, type PartName, type ProtectInTest, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
 import type { Version } from '../../index.ts'
+import { canFit } from './fits.ts'
 
 type Path = (string | number)[]
 export interface OneChange {
@@ -13,7 +14,7 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, things: {}, words: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, things: {}, words: {}, matches: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
@@ -24,13 +25,18 @@ const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).pack
 models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
 // only its agent: what stands around it is in the others
 models.push({ name: 'v1/lamp-help', model: versionOf({ agents: readPackage(example('v1/lamp-help')).package.model.agents }).model as AgentPackage })
+models.push({ name: 'v1/client-by-name', model: versionOf({ matches: readPackage(example('v1/client-by-name')).package.model.matches }).model as AgentPackage })
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
   [/^\d+[smhd]$/, ['7s', '49h']],
   // where only whole days fit
   [/^90d$/, ['9d']],
+  [/^\d+ days$/, ['12 months']],
   [/^\d+(\.\d+)?$/, ['0.02', '9000.00']],
+  // from where on a pair is sure, and which field says when a record was changed
+  [/^0\.[5-9]\d*$/, ['0.7', '0.97']],
+  [/^(changed|updated)_on$/, ['other_day']],
   [/^\d{4}-\d\d-\d\d$/, ['2026-02-03', '2031-02-03']],
   [/^\d{4}-\d\d-\d\dT/, ['2027-01-01T10:00:00Z']],
   [/^[A-Z]{3}$/, ['JPY']],
@@ -81,7 +87,7 @@ const MORE: Record<string, unknown[]> = {
   description: ['More words.'], when: ['true'], title: ['Another title'], limit: [{ at_once: 3, per_hour: 9 }, { max: 'none', reason: 'Because.' }, [{ count_of: 'actions', max: 3, per: 'day', for: 'agent' }, { count_of: 'actions', max: 9, per: 'month', for: 'area' }]],
   approval: [{ when: 'never', reason: 'Because.' }, { when: 'always', by: 'role:a', deadline: '1h', stand_in: 'role:b', people: 2, own: { reason: 'Few people.' }, together: { max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }, give_up: '9h' }],
   give_up: ['400h'], stand_in: ['role:b'], retry: [{ attempts: 2, wait: '1s' }], timeout: ['3m'], after: [[]], on_failure: ['continue', { steps: [{ id: 'new-end', title: 'New', kind: 'end', result: 'x' }], then: 'continue' }], otherwise: [{ steps: [] }],
-  nullable: [true], enum: [['a', 'b']], minLength: [2], maxLength: [9], minItems: [1], maxItems: [9], sent_as: ['number'], personal: [true], ignore_changes: [true], column: ['COL'], format: ['decimal', 'date'], database: ['postgres', 'oracle'], currency_field: ['currency'], currency: ['EUR'], minimum: ['1.00', 1], maximum: ['9.00', 9],
+  nullable: [true], enum: [['a', 'b']], minLength: [2], maxLength: [9], minItems: [1], maxItems: [9], sent_as: ['number'], personal: [true], ignore_changes: [true], column: ['COL'], written: ['yyyymmdd', 'yyyy-mm-dd'], tax: ['included', 'excluded'], format: ['decimal', 'date'], database: ['postgres', 'oracle'], currency_field: ['currency'], currency: ['EUR'], minimum: ['1.00', 1], maximum: ['9.00', 9],
   public: [{ tools: [], texts: { en: { name: 'Help', greeting: 'Hello.', data: 'We keep it.' } } }], hand_over: [{ workflow: 'x', contact: 'c', message: 'm' }], look: [{ color: '#000000' }, { sign: 'A' }], color: ['#ffffff'], privacy: ['https://shop.example/data'], questions: [['How are you?']], closed: ['Come back tomorrow.'], other_way: ['Write to us.'],
   by: ['role:z'], sheets: [['chart'], ['chart', 'page']], late: ['1h'], with: [{ id: 'x' }], depends_on: [['status']], note: ['A note.'], fits: ['first'], tokens: [5], max_tool_calls: [3], knows: [['object:x', 'rule:y']], skills: [['s']], proof: ['access_key'], open_to: [['role:employee']], case_key: ['${input.other}'], time_zone: ['UTC'], when_missed: ['never'], input: [{ id: 'x' }, { type: 'object', properties: { extra: { type: 'array', items: { type: 'string' } } } }],
   about: ['other_id'], keep: ['5d'], output: [{ refund: '${input.x}' }, { type: 'object', properties: { extra: { type: 'string' } } }, ['true']], person: ['row_rules', { column: 'OWNER' }], where: [[{ column: 'A', is: 'equals', value: 1 }]], order: [[{ column: 'A', direction: 'up' }]], behind: ['5m'], headers: [{ 'X-A': 'b' }], query: [{ a: 'b' }], body: [{ a: 1 }], is_error: ['true'], record: ['${input.id}'],
@@ -138,12 +144,8 @@ function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: strin
   }
 }
 
-/** Whether the format allows it. The step that changed is read first: most changes are refused there, and reading a whole flow takes forty times as long. */
-function isAllowed(part: PartName, path: Path, next: unknown): boolean {
-  // the last step can be the one that is gone
-  const step = part === 'workflows' && path[0] === 'steps' && path.length > 1 ? (next as Workflow).steps[path[1] as number] : undefined
-  return (step === undefined || StepSchema.safeParse(step).success) && readPart(PACKAGE_PARTS[part].schema, next).ok
-}
+/** Whether the format allows it. */
+const isAllowed = (part: PartName, path: Path, next: unknown): boolean => canFit(PACKAGE_PARTS[part].schema, path, next) && readPart(PACKAGE_PARTS[part].schema, next).ok
 
 /** One text each, without fields: `largerChanges` has them. */
 const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript', 'skillFiles', 'templates', 'tables'])
@@ -365,14 +367,25 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('a match finds the partners, and no rule', part({ zeros: 'none' }), part({ match: 'debtor-account' }))
   yield pair('a rule finds the partners, and no match', part({ match: 'debtor-account' }), part({ zeros: 'none' }))
   yield pair('another match finds the partners', part({ match: 'debtor-account' }), part({ match: 'another-one' }))
+  yield pair('a row with a new number belongs to that one', part({}), part({ moved_to: 'l' }))
+  yield pair('the new number stands in another field', part({ moved_to: 'l' }), part({ moved_to: 'm' }))
+  yield pair('of several rows the first one counts', part({}), part({ first_by: 'd' }))
+  yield pair('another day says which row is the first', part({ first_by: 'd' }), part({ first_by: 'e' }))
+  yield pair('fewer rows without a partner are said beside a number', part({}), part({ missing: { beside: 10 } }))
+  yield pair('a number shows with more rows that have no partner', part({ missing: { no_number: 30 } }), part({ missing: { no_number: 60 } }))
   const link = (from: object, to: object) => versionOf({ links: { l: { id: 'l', title: 'L', from, to, many: 'from' } as unknown as Link } })
   const [object, ofThing] = [{ object: 'o', fields: ['a'] }, { thing: 't' }]
   yield pair('a link begins at a thing', link(object, object), link(ofThing, object))
   yield pair('a link ends at a thing', link(object, object), link(object, ofThing))
   yield pair('the key at the end of a link is read', link(ofThing, object), link(ofThing, { ...object, key_rule: { zeros: 'none' } }))
   const figure = (one: object) => versionOf({ numbers: { n: { id: 'n', title: 'N', formula: 'sum(a)', ...one } as unknown as PackageNumber } })
+  yield pair('somebody says that the tax is in a number', figure({ object: 'o' }), figure({ object: 'o', tax: 'included' }))
+  yield pair('the tax is no longer in a number', figure({ object: 'o', tax: 'included' }), figure({ object: 'o', tax: 'excluded' }))
   yield pair('a number over a thing in place of an object', figure({ object: 'o' }), figure({ thing: 't' }))
   yield pair('another day says which rate counts', figure({ thing: 't', rates: { object: 'r' } }), figure({ thing: 't', rates: { object: 'r', day: 'd' } }))
   yield pair('a word of another language', versionOf({ words: { w: word('en') } }), versionOf({ words: { w: word('de') } }))
+  const ofYear = (business_year?: object) => versionOf({ words: { w: { ...word('en'), ...(business_year && { business_year }) } as unknown as MapWord } })
+  yield pair('the business year begins in October', ofYear(), ofYear({ begins_in: 10 }))
+  yield pair('the business year begins in April, and is called after the year before', ofYear({ begins_in: 10, called_after: 'end' }), ofYear({ begins_in: 4, called_after: 'start' }))
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

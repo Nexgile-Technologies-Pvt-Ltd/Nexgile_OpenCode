@@ -11,6 +11,8 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { loadConfig, TEST_MASTER_KEY, type PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { setClosed } from '../installation/gate.ts'
+import { usualHosts } from '../installation/workspaces.ts'
+import { takenHosts } from '../../relay/systems/rules.ts'
 import {
   egressAllowList,
   egressHostsOf,
@@ -28,6 +30,7 @@ import {
 import { DockerRunnerProvider } from './providers/docker.ts'
 import { RESOURCE_CLASSES } from './provider.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
+import { OwnMachineRunnerProvider } from './providers/own-machines.ts'
 import type { WorkspaceRow } from './store.ts'
 
 const BASE: Record<string, string> = {
@@ -164,6 +167,11 @@ describe('runnerEnv (PLT-07 step 5)', () => {
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_EXTENSION_STORE_URL')
   })
 
+  test('NEXGILE_RUNNER_SHARES_MACHINE where workspaces stand beside each other on one machine: those of customers, and a developer\'s', () => {
+    expect(runnerEnv(loadConfig(BASE), Object.assign(new FakeRunnerProvider(), { sharesMachine: true }), ctx()).NEXGILE_RUNNER_SHARES_MACHINE).toBe('1')
+    expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_SHARES_MACHINE')
+  })
+
   test('NEXGILE_RUNNER_PHONES_ON_TRIAL only when RUNNER_PHONES_ON_TRIAL is set', () => {
     expect(runnerEnv(loadConfig({ ...BASE, RUNNER_PHONES_ON_TRIAL: 'made-up' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNER_PHONES_ON_TRIAL).toBe('made-up')
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_PHONES_ON_TRIAL')
@@ -297,6 +305,27 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
       expect(listOf({ ...own({ app }), singleOrg: false })[0]).toBeUndefined()
     })
 
+    test('what every workspace reaches is the same list wherever it is told: to rules, to the setup of a workspace, and to a relay, which takes no name of it', () => {
+      const ghe = own({ app, webUrl: 'https://ghe.acme.example', apiUrl: 'https://ghe.acme.example/api/v3' })
+      expect(usualHosts(ghe)).toEqual([...PACKAGE_HOSTS, 'ghe.acme.example'])
+      expect(usualHosts({ ...ghe, singleOrg: false })).toEqual(STARTING_EGRESS_HOSTS)
+      const isTaken = takenHosts(ghe)
+      expect(['ghe.acme.example', 'github.com', 'registry.npmjs.org', 'packages.acme.example'].map(isTaken)).toEqual([true, true, true, false])
+    })
+
+    test("the company's proxy is the way out of a workspace in its cluster; a machine of its own has its own settings, and our own proxy is no business of a workspace", () => {
+      const proxy = { url: 'http://proxy.acme.example:3128', direct: '.acme.example' }
+      const config = own()
+      const whole = { ...config, installation: { ...config.installation, network: { ...config.installation.network, proxy } } }
+      const of = (c: PlatformConfig, name?: string): Array<string | null> => {
+        const env = runnerEnv(c, name ? Object.assign(new FakeRunnerProvider(), { name }) : new FakeRunnerProvider(), ctx())
+        return [env.NEXGILE_EGRESS_UPSTREAM ?? null, env.NEXGILE_EGRESS_UPSTREAM_DIRECT ?? null]
+      }
+      expect(of(whole)).toEqual([proxy.url, proxy.direct])
+      expect(of(whole, 'own-machines')).toEqual([null, null])
+      expect(of(config)).toEqual([null, null])
+    })
+
     test('without a search page of the internet no workspace gets the reader of public pages; without monitoring none reports', () => {
       const config = own()
       const specs = () => Object.keys(runnerEnv({ ...config, runners: { ...config.runners, otlpEndpoint: 'https://otlp.acme.example' } }, new FakeRunnerProvider(), ctx({ workspace: workspace({ kind: 'specs_agent' }) })))
@@ -328,6 +357,26 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
     const list = (p: DockerRunnerProvider | FakeRunnerProvider) => runnerEnv(config, p, c).NEXGILE_EGRESS_ALLOWED_DOMAINS.split(',').slice(STARTING_EGRESS_HOSTS.length)
     expect(list(docker)).toEqual(['host.docker.internal:4111', 'gitlab.acme.example'])
     expect(list(fake)).toEqual(['localhost:4111', 'gitlab.acme.example'])
+  })
+
+  test('MCH-9: on a machine of a customer a list names this service by the one address that is known there, for what a thread pushes in a person\'s name', () => {
+    const machine = (serviceUrl: string, isLocal = false) => new OwnMachineRunnerProvider({ orgId: 'o', machineId: 'm' } as never, { serviceUrl, isLocal } as never)
+    const hosts = (serviceUrl: string, isLocal: boolean, c: RunnerEnvContext) => {
+      const remove = registerRunnerEgressHosts('interactive', () => egressHostsOf(serviceUrl))
+      try {
+        return runnerEnv(loadConfig(BASE), machine(serviceUrl, isLocal), c).NEXGILE_EGRESS_ALLOWED_DOMAINS!.split(',').slice(STARTING_EGRESS_HOSTS.length)
+      } finally {
+        remove()
+      }
+    }
+    for (const c of [ctx(), ctx({ workspace: workspace({ kind: 'thread' }) })]) {
+      expect(hosts('https://cowork.acme.test/mcp', false, c)).toEqual(['platform.machine.internal:4101'])
+      // a developer's computer, where this service is plain
+      expect(hosts('http://localhost:4100/mcp', true, c)).toEqual(['platform.machine.internal:4101'])
+    }
+    // what an organisation allows itself is no name of ours
+    expect(hosts('https://cowork.acme.test/mcp', false, ctx({ orgEgressHosts: ['git.acme.test'] }))).toEqual(['git.acme.test', 'platform.machine.internal:4101'])
+    expect(reachableHost(machine('https://cowork.acme.test/mcp'), 'cowork.acme.test:8443')).toBe('cowork.acme.test:8443')
   })
 
   test('the host of an address, as the list has it: with its port when that is not 443', () => {

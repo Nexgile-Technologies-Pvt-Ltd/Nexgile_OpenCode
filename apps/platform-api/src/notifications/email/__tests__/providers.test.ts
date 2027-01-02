@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createCapturingLogger } from '../../../observability/logger.ts'
-import { EmailPermanentError, EmailTransientError, errorText, fromNamed, nameOf, scrubAddresses, type EmailMessage } from '../provider.ts'
+import { EmailPermanentError, EmailTransientError, EmailUnansweredError, errorText, fromNamed, nameOf, scrubAddresses, sendForPage, type EmailMessage } from '../provider.ts'
 import { createLogProvider, mimeText } from '../providers/log.ts'
 import { MemoryEmailProvider } from '../providers/memory.ts'
 import { createSmtpProvider, domainOf, smtpError } from '../providers/smtp.ts'
@@ -173,6 +173,41 @@ describe('smtp provider', () => {
     const c = new AbortController()
     c.abort()
     await expect(p.send(msg(), c.signal)).rejects.toBeInstanceOf(Error)
+  })
+
+  test('a server that has the message and does not say yes yet: a page takes it for sent, and one that never said a word is not', async () => {
+    const s = start()
+    s.thinksMs = 400
+    const p = createSmtpProvider({ url: s.url, requireTls: false })
+    cleanups.push(() => void p.close?.())
+    expect(await p.send(msg(), AbortSignal.timeout(200)).then(() => null, (e) => e)).toBeInstanceOf(EmailUnansweredError)
+    await sendForPage(p, msg(), AbortSignal.timeout(200))
+    expect(s.messages).toHaveLength(2)
+    // with more time it hears the yes
+    expect((await p.send(msg(), signal())).providerMessageId).toContain(msg().idempotencyKey)
+
+    const silent = startFakeSmtp({ isSilent: true })
+    cleanups.push(() => silent.stop())
+    const q = createSmtpProvider({ url: silent.url, requireTls: false })
+    cleanups.push(() => void q.close?.())
+    const error = await sendForPage(q, msg(), AbortSignal.timeout(200)).then(() => null, (e) => e)
+    expect(error).toBeInstanceOf(EmailTransientError)
+    expect(error).not.toBeInstanceOf(EmailUnansweredError)
+    // a no is a no, whoever waits
+    s.thinksMs = 0
+    s.replyToData.push('554 5.7.1 message refused')
+    await expect(sendForPage(p, msg(), signal())).rejects.toBeInstanceOf(EmailPermanentError)
+  })
+
+  test('no mail program answers with "I am on holiday": every email says that a program has written it', async () => {
+    const s = start()
+    const p = createSmtpProvider({ url: s.url, requireTls: false })
+    cleanups.push(() => void p.close?.())
+    await p.send(msg(), signal())
+    for (const head of [s.messages[0]!.data, mimeText(msg(), 'x@y', new Date(0))].map((text) => text.split(/\r?\n\r?\n/)[0]!)) {
+      expect(head).toContain('Auto-Submitted: auto-generated')
+      expect(head).toContain('X-Auto-Response-Suppress: OOF, AutoReply')
+    }
   })
 
   test('error mapping and helpers', () => {

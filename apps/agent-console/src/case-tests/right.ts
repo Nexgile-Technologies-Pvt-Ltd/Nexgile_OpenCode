@@ -1,4 +1,5 @@
 /** What a person says would have been right in a case, as the form has it, and as the Runtime takes it. */
+import { readTypedNumber } from '@nexgile/ui/typed-number'
 import type { CallInput } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { type OpenCase, plainOf, type ShownField } from './words.ts'
@@ -82,8 +83,8 @@ export function rightOf(form: RightForm, { shown: { end, could } }: Pick<OpenCas
         const [name, value] = [nameOf(field), form.values[at]![nameOf(field)]!]
         if (value === String(field.plain)) continue
         const read = readAs(field.plain!, value)
-        if (read === undefined) wrong.set(placeOf(at, name), 'caseTests.right.value.number')
-        else given[name] = read
+        if ('problem' in read) wrong.set(placeOf(at, name), read.problem)
+        else given[name] = read.value
       }
       if (Object.keys(given).length === 0 && ![...wrong.keys()].some((place) => place.startsWith(placeOf(at, '')))) wrong.set(placeOf(at, nameOf(fields.find(mayType)!)), 'caseTests.right.value.same')
     }
@@ -96,11 +97,12 @@ export function rightOf(form: RightForm, { shown: { end, could } }: Pick<OpenCas
   return { right: { asItWas, text, ...(form.result !== '' && { result: form.result }), actions, unasked: [...unasked], ...(judge !== '' && { judge }) } }
 }
 
-/** As what stood there. Undefined: it is none. */
-function readAs(was: string | number | boolean, typed: string): string | number | boolean | undefined {
-  if (typeof was === 'string') return typed
-  if (typeof was === 'boolean') return typed === 'true'
-  return /^\s*-?\d+(?:\.\d+)?\s*$/.test(typed) ? Number(typed) : undefined
+/** As what stood there. */
+function readAs(was: string | number | boolean, typed: string): { value: string | number | boolean } | { problem: TextKey } {
+  if (typeof was === 'string') return { value: typed }
+  if (typeof was === 'boolean') return { value: typed === 'true' }
+  const read = readTypedNumber(typed)
+  return read.is === 'number' ? { value: read.value } : { problem: read.is === 'two_ways' ? 'unsure.number' : 'caseTests.right.value.number' }
 }
 
 /** The test has changed: a value was replaced by hand, or somebody has sent it back. What the person has typed stays, and the rest is as the test has it now. */

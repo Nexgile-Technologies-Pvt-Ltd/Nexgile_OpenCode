@@ -5,6 +5,7 @@
  * Whatever is not open is as if it were not there: an area that nobody has, a part that is off, an agent that is closed and a website that nobody has
  * named all get the same answer. A visitor is known by a secret that their browser has made, in the header `X-Visitor`. No cookie is set.
  */
+import { firstWords } from '@nexgile/agent-runtime/for-tests'
 import { isSiteOf, MOST_ASKS_IN_A_MINUTE, MOST_CONTACT, MOST_IN_A_MINUTE, MOST_LETTERS, networkOf, type NotTaken, type Visit, type VisitRefusal } from '@nexgile/agent-runtime/public-agents'
 import { asRuntime, type PublicDoor } from '@nexgile/agent-runtime/store'
 import { PUBLIC_LANGUAGES } from '@nexgile/agent-spec/public-agents'
@@ -65,6 +66,8 @@ const Face = z.object({
   takesTalk: z.boolean(),
   keepDays: z.int(),
   mostLetters: z.int(),
+  /** The area of the agent is there for tests, and its page says so. */
+  isForTests: z.literal(true).optional(),
 })
 const Taken = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('taken'), /** Its number for all other addresses here. */ talk: Id, turn: z.int(), /** False: the same message came before. */ isNew: z.boolean() }),
@@ -153,7 +156,7 @@ export const visitorRoutes = [
     params: z.object(Place),
     // whoever passes a link on often hangs something of theirs behind it
     query: z.object({ ...From, /** Of a window: the colours of the website around it. */ look: z.enum(['light', 'dark']).optional() }),
-    answer: { own: 'The page' },
+    answer: { own: 'The page', type: 'text/html' },
     errors: [...ERRORS],
     async handle(ctx) {
       const { runtime: { publicAgents: { visits }, visitorPages }, request, params } = ctx
@@ -164,7 +167,7 @@ export const visitorRoutes = [
         throw nothingOpen()
       }
       const { face } = found
-      return visitorPages!.talk(request, { settings: { api: `api/v1/public/${addressIn(params)}`, door: ctx.query.door, site: ctx.query.door === 'window' ? visit.site : null, face }, language: face.language, title: face.name })
+      return visitorPages!.talk(request, { settings: { api: `api/v1/public/${addressIn(params)}`, door: ctx.query.door, site: ctx.query.door === 'window' ? visit.site : null, face }, language: face.language, title: firstWords(face.isForTests, face.name) })
     },
   }),
   route({
@@ -174,7 +177,7 @@ export const visitorRoutes = [
     who: ANYONE,
     summary: 'The line of script for a website of the company: a button that opens the talk in a window.',
     params: z.object(Place),
-    answer: { own: 'A script' },
+    answer: { own: 'A script', type: 'text/javascript', or: { 304: 'It is still the one of `if-none-match`' } },
     errors: ['not_found'],
     async handle({ runtime, request, params }) {
       const { publicAgents: { windowOf, visits, limit }, visitorPages, settings } = runtime
@@ -260,7 +263,7 @@ export const visitorRoutes = [
     summary: 'Follows the answers of a talk while they are written, as text/event-stream.',
     params: TalkPath,
     query: z.strictObject({ ...From, /** `events` of the messages, or the number of the last event that came. */ after: z.coerce.number().int().min(0).optional() }),
-    answer: { own: 'A text/event-stream: each event has its type as its name, its number as its id, and as its data one of these without both.', json: { 200: Frame }, or: {} },
+    answer: { own: 'A text/event-stream: each event has its type as its name, its number as its id, and as its data one of these without both.', type: 'text/event-stream', json: { 200: Frame }, or: {} },
     errors: [...ERRORS],
     async handle(ctx) {
       const { runtime, request, query, params } = ctx

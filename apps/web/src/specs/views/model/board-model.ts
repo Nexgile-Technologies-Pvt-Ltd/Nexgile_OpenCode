@@ -24,6 +24,7 @@ import { setInJira } from '../../items/model'
 import { isStatusId, type StatusChoice } from '../../items/statuses'
 import type { Lanes } from './query-url'
 import { NONE, type Section } from './sections'
+import { compareNames } from '../../by-name'
 
 /** The fields the board's columns may follow (a label is not one place, so it is not a column). */
 export const BOARD_FIELDS = ['status', 'priority', 'type', 'assignee', 'phase'] as const satisfies readonly WorkItemGroupField[]
@@ -248,7 +249,7 @@ export function lanesOf(items: readonly WorkItemListItem[], lanes: Lanes, names:
     for (const p of names.phases) if (!seen.has(p.id)) out.push({ id: p.id, value: p.id, name: p.name })
     out = out.sort((a, b) => (place.get(a.id) ?? 1e9) - (place.get(b.id) ?? 1e9))
   } else {
-    out = out.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
+    out = out.sort((a, b) => compareNames(a.name, b.name))
   }
   if (none || out.length === 0) out.push({ id: NONE, value: null, name: null })
   return out

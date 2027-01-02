@@ -15,6 +15,7 @@ import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { refuseChangedSince } from '../changed-since.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -55,7 +56,7 @@ export async function listCategories(tx: OrgTx, projectId: string): Promise<Desi
            (select count(*)::int from spec_documents d where d.org_id = c.org_id and d.design_category_id = c.id and d.deleted_at is null) as documents
     from spec_design_categories c
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
-    order by lower(c.name), c.id
+    order by ${nameOrder(tx, tx.fragment`c.name`)}, c.id
     limit ${DESIGN_REGISTRY_LIMITS.categoriesPerProject}`
   return rows.map(json)
 }

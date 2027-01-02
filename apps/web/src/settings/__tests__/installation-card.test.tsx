@@ -1,6 +1,6 @@
 /**
  * CTL-10 (#2390): what the card "An installation of your own" says and offers, with the English sentences. With the real platform, in a browser:
- * `infra/single-customer/walk.ts`.
+ * `apps/web/e2e/walks/installation`.
  */
 import { describe, expect, test } from 'bun:test'
 import { Installation, type InstallationUpdate, OUTGOING_KINDS, type OutgoingLine, PlatformApiError } from '@nexgile/platform-client'

@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { focusFault } from '@nexgile/ui/refused-field'
 
 export interface FieldError {
   /** The id of the field's element, which the summary's link focuses */
@@ -35,9 +36,9 @@ export function ErrorSummary({ errors }: { errors: readonly FieldError[] }) {
               href={`#${error.id}`}
               onClick={(event) => {
                 event.preventDefault()
-                document.getElementById(error.id)?.focus()
+                focusFault(document.getElementById(error.id))
               }}
-              className="py-1 underline underline-offset-2"
+              className="block w-fit py-1 underline underline-offset-2 pointer-coarse:py-3"
             >
               {t('web.forms.errorItem', { label: error.label, message: error.message })}
             </a>
@@ -65,7 +66,7 @@ export function useErrorSummary(errors: readonly FieldError[]): { show(focusFirs
   useEffect(() => {
     if (!focusNext.current) return
     focusNext.current = false
-    if (first) document.getElementById(first)?.focus()
+    if (first) focusFault(document.getElementById(first))
   })
   return {
     show: (focusFirst = false) => {

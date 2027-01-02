@@ -22,7 +22,7 @@ import { spacedCode } from '../src/modules/identity/email-code-message.ts'
 import { ACCOUNTS_PER_IP_HOUR, EXHAUSTED_CODES_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from '../src/modules/identity/one-address.ts'
 import { OidcIdentityProvider, type IdentityProvider } from '../src/modules/identity/provider.ts'
 import { requireRecentAuth } from '../src/modules/identity/recent-auth.ts'
-import { EmailPermanentError, EmailTransientError } from '../src/notifications/email/provider.ts'
+import { EmailPermanentError, EmailTransientError, EmailUnansweredError } from '../src/notifications/email/provider.ts'
 import { MemoryEmailProvider } from '../src/notifications/email/providers/memory.ts'
 import { recordEmailEvent } from '../src/notifications/email/suppressions.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
@@ -395,7 +395,7 @@ describe('codes that are refused', () => {
       const res = await a.verify(code)
       expect([code, res.status, (await errorOf(res)).code]).toEqual([code, 400, 'validation_failed'])
     }
-    for (const email of ['', 'ada', 'ada@', `${'a'.repeat(250)}@acme.test`]) {
+    for (const email of ['', 'ada', 'ada@', `${'a'.repeat(250)}@acme.test`, `${'b'.repeat(65)}@acme.test`]) {
       const { res } = await a.start(email)
       expect([email.slice(0, 12), res.status, (await errorOf(res)).code]).toEqual([email.slice(0, 12), 400, 'validation_failed'])
     }
@@ -654,6 +654,16 @@ describe('limits, the suppression list and emails that cannot be sent', () => {
     expect(a.deps.metrics.authEmailCodes.get({ outcome: 'send_failed' })).toBe(2)
     // The next one goes out
     expect((await a.signInByEmail(email)).res.status).toBe(200)
+  })
+
+  test('a mail server that has the email and has not said yes yet: the page goes on, and the code that arrives signs in', async () => {
+    const a = app({ provider: null })
+    const email = person('slow')
+    a.mail.onAfterSend(() => {
+      throw new EmailUnansweredError('SMTP: no answer to the message yet')
+    })
+    expect((await a.signInByEmail(email)).res.status).toBe(200)
+    expect(a.deps.metrics.authEmailCodes.get({ outcome: 'send_failed' })).toBe(0)
   })
 
   test('newEmailCode gives 8 digits with leading zeros kept, and the codes differ', () => {

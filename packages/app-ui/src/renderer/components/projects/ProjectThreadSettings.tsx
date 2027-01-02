@@ -30,6 +30,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { SettingsMenuSelect, SettingsRadioGroup, SettingsRadioOption } from '@/components/settings'
 import { usePreviewsOffered } from '@/host'
 import { filesAreHere } from '@/lib/file-place'
+import { readUntilAnswered } from '@/lib/read-until-answered'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useThreadsSettings } from '@/hooks/useThreadsSettings'
 import { cn } from '@/lib/utils'
@@ -140,18 +141,30 @@ function useSettingsInfo(workspaceId: string, project: LoadedProject): ProjectTh
   const folder = project.config.workingDirectory
   const issuesOn = projectThreadSettings(project.config).issueThreads.on
   useEffect(() => {
-    let cancelled = false
+    let stop = () => {}
+    let isAsking = false
+    let hasChanged = false
     const load = () => {
-      window.electronAPI.threads.getSettingsInfo(workspaceId, project.config.slug)
-        .then(next => { if (!cancelled) setInfo(next) })
-        .catch((err: unknown) => console.warn('[ProjectThreadSettings] getSettingsInfo failed:', err))
+      // the threads may change more often than an answer comes: what is on its way counts, and is asked once more after it
+      if (isAsking) { hasChanged = true; return }
+      isAsking = true
+      hasChanged = false
+      stop = readUntilAnswered(
+        () => window.electronAPI.threads.getSettingsInfo(workspaceId, project.config.slug),
+        (next) => {
+          isAsking = false
+          setInfo(next)
+          if (hasChanged) load()
+        },
+        (err) => console.warn('[ProjectThreadSettings] getSettingsInfo failed:', err),
+      )
     }
     load()
     // Whether the repository's issues can be read is known a moment after New issues start threads is turned on
     const off = issuesOn
       ? window.electronAPI.threads.onChanged(event => { if (event.workspaceId === workspaceId && event.projectId === project.config.id) load() })
       : undefined
-    return () => { cancelled = true; off?.() }
+    return () => { stop(); off?.() }
   }, [workspaceId, project.config.slug, project.config.id, folder, issuesOn])
   return info
 }
@@ -207,6 +220,7 @@ function TextSetting({ label, hint, saved, placeholder, multiline, rows, problem
   const [busy, setBusy] = useState(false)
   useEffect(() => { setText(saved) }, [saved])
   const error = problem?.(text)
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   const changed = text !== saved
   const commit = async () => {
     if (!changed || error || busy) return
@@ -221,7 +235,7 @@ function TextSetting({ label, hint, saved, placeholder, multiline, rows, problem
     <div className="space-y-1.5 px-3.5 py-3" data-testid={testId}>
       <label htmlFor={id} className="block text-label font-medium text-foreground">{label}</label>
       {multiline ? (
-        <Textarea id={id} value={text} rows={rows ?? 3} placeholder={placeholder} onChange={(e) => setText(e.target.value)} aria-invalid={!!error} className="resize-y" />
+        <Textarea id={id} value={text} rows={rows ?? 3} placeholder={placeholder} onChange={(e) => setText(e.target.value)} aria-invalid={!!error} aria-describedby={describedBy} className="resize-y" />
       ) : (
         <Input
           id={id}
@@ -232,11 +246,12 @@ function TextSetting({ label, hint, saved, placeholder, multiline, rows, problem
           enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void commit() } }}
           aria-invalid={!!error}
+          aria-describedby={describedBy}
         />
       )}
-      {hint && <div className="text-label-sm text-tertiary">{hint}</div>}
+      {hint && <div id={`${id}-hint`} className="text-label-sm text-tertiary">{hint}</div>}
       {counter && <div className="text-label-sm text-tertiary">{counter(text)}</div>}
-      {error && <div className="text-label-sm text-destructive" role="alert">{error}</div>}
+      {error && <div id={`${id}-error`} className="text-label-sm text-destructive" role="alert">{error}</div>}
       <div className="flex items-center gap-2">
         <Button size="sm" variant="secondary" disabled={!changed || !!error || busy} onClick={() => { void commit() }}>
           {busy ? t('common.saving') : t('projectSettings.field.save')}
@@ -372,7 +387,7 @@ function CoordinatorSettings({ workspaceId, projectSlug, startPolicy, onSave }: 
   return (
     <>
       <Block label={t('projectSettings.coordinator.startPolicy')} testId="project-settings-start-policy">
-        <SettingsRadioGroup<ThreadStartPolicy> value={startPolicy} onValueChange={onSave}>
+        <SettingsRadioGroup<ThreadStartPolicy> label={t('projectSettings.coordinator.startPolicy')} value={startPolicy} onValueChange={onSave}>
           {THREAD_START_POLICIES.map(policy => (
             <SettingsRadioOption key={policy} value={policy} label={t(`projectSettings.coordinator.policy.${policy}`)} />
           ))}
@@ -411,7 +426,7 @@ function LandingSetting({ landing, landingPrompt, onSave }: {
         hint={`${t('projectSettings.landing.hint')} ${t('projectSettings.newThreadsOnly')}`}
         testId="project-settings-landing"
       >
-        <SettingsRadioGroup<ThreadLanding> value={landing} onValueChange={(next) => { void onSave({ landing: next }) }}>
+        <SettingsRadioGroup<ThreadLanding> label={t('projectSettings.landing.legend')} value={landing} onValueChange={(next) => { void onSave({ landing: next }) }}>
           {THREAD_LANDINGS.map(choice => (
             <SettingsRadioOption
               key={choice}
@@ -444,7 +459,7 @@ function StackUpdateSetting({ value, onChange }: { value: StackUpdate; onChange:
   const { t } = useTranslation()
   return (
     <Block label={t('projectSettings.stackUpdate.legend')} hint={t('projectSettings.stackUpdate.hint')} testId="project-settings-stack-update">
-      <SettingsRadioGroup<StackUpdate> value={value} onValueChange={onChange}>
+      <SettingsRadioGroup<StackUpdate> label={t('projectSettings.stackUpdate.legend')} value={value} onValueChange={onChange}>
         <SettingsRadioOption value="merge" label={t('projectSettings.stackUpdate.merge')} description={t('projectSettings.stackUpdate.mergeHint')} />
         <SettingsRadioOption value="rebase" label={t('projectSettings.stackUpdate.rebase')} description={t('projectSettings.stackUpdate.rebaseHint')} />
       </SettingsRadioGroup>
@@ -822,7 +837,7 @@ export function ProjectNotificationsSection({ workspaceId, project }: { workspac
           ))}
         </Group>
         <Block label={t('projectSettings.notifications.finished')} testId="project-notify-finished">
-          <SettingsRadioGroup<FinishedAlerts> value={notifications.finished} onValueChange={(finished) => { void store({ finished }) }}>
+          <SettingsRadioGroup<FinishedAlerts> label={t('projectSettings.notifications.finished')} value={notifications.finished} onValueChange={(finished) => { void store({ finished }) }}>
             {FINISHED_ALERTS.map(value => (
               <SettingsRadioOption key={value} value={value} label={t(`projectSettings.notifications.finishedWhen.${value}`)} />
             ))}

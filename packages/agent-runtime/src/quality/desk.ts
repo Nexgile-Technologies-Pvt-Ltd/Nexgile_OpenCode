@@ -15,10 +15,11 @@ import {
   takeWrongRuns, type WorkToJudge,
 } from '../store/index.ts'
 import { howOfJudge, judgeWork, PASSES } from './judge-work.ts'
+import type { ModelChange } from './model-changes.ts'
 import { DAYS_LOOKED_AT, isTogether, meanOf, type QualityWarning, round1, scoreOn, warningsOfLot } from './numbers.ts'
 import { NoMoneyLeft, PriceUnknown, Purse } from './purse.ts'
 import { closeWords, writerOf } from './reasons.ts'
-import { keyOfJudge, type LotOfSetting, lotsOf, type Quality, type QualityOfArea, twiceIn } from './setting.ts'
+import { keyOfJudge, type LotOfSetting, lotsOf, type JudgeOfSetting, type Quality, type QualityOfArea, twiceIn } from './setting.ts'
 import type { WordsOptions } from './words.ts'
 import { workOfAgent, type WorkOptions } from './work-of-run.ts'
 import { workOfTalk } from './work-of-talk.ts'
@@ -47,6 +48,8 @@ export interface QualityDeskOptions extends WorkOptions {
   code: CodeDesk
   models: Pick<ModelClient, 'call' | 'highestCost'>
   modelOf(areaId: string, role: string): string | null
+  /** On which days another model began to answer for an agent, or for its judges. Without it nobody knows it. */
+  modelChanges?(areaId: string): Promise<(of: AgentOfPackage, judges: readonly JudgeOfSetting[]) => ModelChange[]>
   /** The number of this program, so that another one does not take what it judges. */
   program: string
   leaseMs?: number
@@ -113,19 +116,19 @@ export class QualityDesk {
     for (const setting of settings) {
       const { package: name, agent } = setting
       const of = { package: name, agent }
-      const its = await store.inArea(areaId, async (tx) => {
-        const its: Sampled[] = []
-        for (const lot of lotsOf(setting)) {
-          const { kind } = lot
+      const its: Sampled[] = []
+      // Each lot for itself: it names conversations, or runs, and whoever deletes the data of a case holds the conversation before the runs
+      for (const lot of lotsOf(setting)) {
+        const { kind } = lot
+        const taken = await store.inArea(areaId, async (tx) => {
           const taken = await this.take(tx, of, yesterday, lot, now)
-          if (taken) {
-            its.push({ ...of, day: yesterday, kind, runs: taken.runs, chosen: taken.chosen })
-            if (taken.chosen > 0) await addAreaEvent(tx, clock, { type: 'quality.sampled', v: 1, actor: { kind: 'system' }, details: { package: name, agent, day: yesterday, runs: taken.runs, chosen: taken.chosen, ...(kind !== 'run' && { kind }) } })
-          }
           if (lot.covers.some((one) => one === 'run' || one === 'answer')) await takeWrongRuns(tx, of, { from: dayAfter(yesterday, -1), to: yesterday, most: MOST_WRONG, at: now, lot })
-        }
-        return its
-      }, 'quality.sample')
+          // the area is the last row that anybody asks for
+          if (taken && taken.chosen > 0) await addAreaEvent(tx, clock, { type: 'quality.sampled', v: 1, actor: { kind: 'system' }, details: { package: name, agent, day: yesterday, runs: taken.runs, chosen: taken.chosen, ...(kind !== 'run' && { kind }) } })
+          return taken
+        }, 'quality.sample')
+        if (taken) its.push({ ...of, day: yesterday, kind, runs: taken.runs, chosen: taken.chosen })
+      }
       sampled.push(...its)
       // the new day has new money
       if (its.length > 0) for (const key of [...this.rests.keys()]) if (key === restOf(areaId, of) || key.startsWith(`${restOf(areaId, of)} `)) this.rests.delete(key)
@@ -152,20 +155,21 @@ export class QualityDesk {
 
   private async warn(areaId: string, settings: readonly Quality[], yesterday: string, now: Date): Promise<Warned[]> {
     const { store, clock } = this.options
+    const lots = settings.flatMap((setting) => lotsOf(setting).map((lot) => ({ of: { package: setting.package, agent: setting.agent }, lot })))
+    const changesOf = lots.length === 0 ? undefined : await this.options.modelChanges?.(areaId)
     return store.inArea(areaId, async (tx) => {
       const span = { from: dayAfter(yesterday, -DAYS_LOOKED_AT), to: yesterday }
-      const lots = settings.flatMap((setting) => lotsOf(setting).map((lot) => ({ of: { package: setting.package, agent: setting.agent }, lot })))
       const together = lots.some(({ lot }) => isTogether(lot)) ? await listQualityDays(tx, span) : []
       const apart = lots.some(({ lot }) => !isTogether(lot)) ? await listKindDays(tx, span) : []
       const found = lots.flatMap(({ of, lot }) =>
-        warningsOfLot(lot, { together: together.filter((row) => nameOf(row) === nameOf(of)), apart: apart.filter((row) => nameOf(row) === nameOf(of)) })
+        warningsOfLot(lot, { together: together.filter((row) => nameOf(row) === nameOf(of)), apart: apart.filter((row) => nameOf(row) === nameOf(of)), changes: changesOf?.(of, lot.judges) ?? [] })
           .map(({ about, warning }) => ({ ...of, about, kind: lot.kind, ...(about.tool !== undefined && { tool: about.tool }), warning })))
       const warned: Warned[] = []
       // a day keeps one warning, and the release that made the work worse says more than the low score that followed
       for (const why of ['fell', 'under'] as const) {
         const its = found.filter(({ warning }) => warning.why === why).map((one) => {
           const { package: name, agent, about, warning } = one
-          return { ...one, trouble: { code: CODES[why], about: { package: name, agent, ...about, ...(why === 'fell' && { version: warning.version }) }, message: sentenceOf(one, warning) } }
+          return { ...one, trouble: { code: CODES[why], about: { package: name, agent, ...about, ...(warning.why === 'fell' && { version: warning.version, ...(warning.model && { model: warning.model.model, answers: warning.model.version }) }) }, message: sentenceOf(one, warning) } }
         })
         // it is told once as long as it lasts
         const isNew = new Set<object>()
@@ -175,7 +179,7 @@ export class QualityDesk {
           const { package: name, agent, about, kind, tool, warning } = one
           const of = { package: name, agent }
           await noteWarned(tx, { ...of, ...about, day: warning.day, version: warning.version }, why)
-          await addAreaEvent(tx, clock, { type: 'quality.warned', v: 1, actor: { kind: 'system' }, details: { ...of, ...about, why, day: warning.day, version: warning.version, average: round1(warning.average), judged: warning.judged, ...(warning.why === 'under' ? { limit: warning.limit } : { before: round1(warning.before) }) } })
+          await addAreaEvent(tx, clock, { type: 'quality.warned', v: 1, actor: { kind: 'system' }, details: { ...of, ...about, why, day: warning.day, version: warning.version, average: round1(warning.average), judged: warning.judged, ...(warning.why === 'under' ? { limit: warning.limit } : { before: round1(warning.before), ...(warning.model && { model: warning.model.model, answers: warning.model.version, answeredBefore: warning.model.before, judges: warning.model.judges }) }) } })
           warned.push({ ...of, kind, ...(tool !== undefined && { tool }), warning })
         }
       }
@@ -358,5 +362,8 @@ function sentenceOf({ package: name, agent, about }: AgentOfPackage & { about: {
   const { average, judged } = warning
   const what = WHAT[kind ?? 'run']
   if (warning.why === 'under') return `${who} ${isMany ? 'have' : 'has'} ${average.toFixed(1)} of 5 on average in the last ${warning.days} days, and ${warning.limit.toFixed(1)} is the limit. ${judged} ${what} were judged.`
+  const { model } = warning
+  if (model?.judges) return `The judges give ${whose} a lower score since ${warning.since}: ${average.toFixed(1)} of 5 on average${kind === undefined || kind === 'run' ? '' : ` for its ${what}`}, and ${warning.before.toFixed(1)} before. Since that day another model answers them behind the same name: "${model.model}" was "${model.before}", and is "${model.version}" now. So look first whether they judge more strictly, or whether the work is worse. ${judged} ${what} were judged since then.`
+  if (model) return `${who} got worse since ${warning.since}: ${average.toFixed(1)} of 5 on average, and ${warning.before.toFixed(1)} before. Since that day another model answers behind the same name: "${model.model}" was "${model.before}", and is "${model.version}" now. ${judged} ${what} were judged since then.`
   return `${who} got worse with release ${warning.version}: ${average.toFixed(1)} of 5 on average, and ${warning.before.toFixed(1)} before it. ${judged} ${what} were judged since then.`
 }

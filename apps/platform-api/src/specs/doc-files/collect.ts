@@ -28,9 +28,11 @@ import { commentAuthor } from '@nexgile/shared/specs/comment-author'
 import { commentKindLabel } from '@nexgile/shared/specs/comment-kind'
 import { kindOfLabel } from '@nexgile/spec-model/skills/review'
 import { ApiError } from '../../http/errors.ts'
+import { held, ourLine } from '../../languages/in-place.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { readApprovals } from '../approvals.ts'
 import type { PersonScopeCheck } from '../agent-jobs/person-scope.ts'
+import { documentPath } from '../document-path.ts'
 import { readableAttachment, type AttachmentRow } from '../attachments.ts'
 import { effectiveRole, findLiveDocumentProject, type SpecsCheck } from '../authz.ts'
 import { docOf, loadDocumentInTx } from '../collab/persistence.ts'
@@ -154,7 +156,7 @@ async function documentsOf(tx: OrgTx, check: SpecsCheck, userId: string, project
     const { specTitle, specSlug, flow, ...entry } = d
     if (entry.specId === null) return { project, parts: [{ spec: null, documents: [entry] }], title: combinedTitle(entry), name: entry.name ? savedName(entry.name, entry.title) : `${project.key.toLowerCase()}-${entry.kind}` }
     const spec = { id: entry.specId, title: specTitle ?? '', gated: flow !== null && isGatedFlow(flow) }
-    return { project, parts: [{ spec, documents: [entry] }], title: `${spec.title}: ${combinedTitle(entry)}`, name: `${savedName(specSlug!, spec.title)}-${entry.kind}` }
+    return { project, parts: [{ spec, documents: [entry] }], title: ourLine(`${held(spec.title)}: ${combinedTitle(entry)}`), name: `${savedName(specSlug!, spec.title)}-${entry.kind}` }
   }
   await check(tx, actor, 'document.read', { projectId })
   const { parts, folder }: { parts: CombinedPart[]; folder: ChosenFolder | null } = 'specId' in of
@@ -172,7 +174,7 @@ async function documentsOf(tx: OrgTx, check: SpecsCheck, userId: string, project
     return { project, parts, title: spec.title, name: savedName(row!.slug, spec.title) }
   }
   const words = { requirements: t('specs.docFiles.file.of.requirements'), specs: t('specs.docFiles.file.of.specs'), product: t('specs.docFiles.file.of.product'), design: t('specs.docFiles.file.of.design'), complete: t('specs.docFiles.file.of.complete') }
-  return { project, parts, title: combinedFileTitle(project.name, folder, words[of.module]), name: combinedFileStem(project.key, of.module, folder) }
+  return { project, parts, title: ourLine(combinedFileTitle(held(project.name), folder && { ...folder, name: held(folder.name) }, words[of.module])), name: combinedFileStem(project.key, of.module, folder) }
 }
 
 /** Fills `folder` for `maker.ts`; 404 and 422 as `resolveScope`. A parity plan's list: `parity.ts`. */
@@ -227,7 +229,7 @@ async function collectParts(env: CollectEnv, orgId: string, userId: string, proj
     content.pictures = attached.pictures
     content.videos = attached.videos
     content.links = await inOrg((tx) => linksOf(tx, env, scope.project, document.id, inFile))
-    const named = one ? null : spec ? `${spec.title}: ${combinedTitle(document)}` : combinedTitle(document)
+    const named = one ? null : spec ? ourLine(`${held(spec.title)}: ${combinedTitle(document)}`) : combinedTitle(document)
     const own = othersOf({ id: document.id, kind: document.kind, markdown }, today, t, day)
     if (own.length > 0) {
       content.remarks = remarksOf(own, markdown, document.kind, content.text, t)
@@ -277,6 +279,7 @@ async function collectParts(env: CollectEnv, orgId: string, userId: string, proj
       words: fileWords(t),
       appendices,
       ...(request.onePage ? { isOnePage: true, paper: request.onePage } : {}),
+      ...(await inOrg((tx) => hasAiWords(tx, [...inFile])) ? { hasAiWords: true } : {}),
     },
     items,
     template: null,
@@ -287,6 +290,21 @@ async function collectParts(env: CollectEnv, orgId: string, userId: string, proj
 
 /** What a part of a file is called: a spec, or a document of the project itself. */
 const titleOf = (part: CombinedPart): string => (part.spec ? part.spec.title : combinedTitle(part.documents[0]))
+
+const AGENTS = '{agent,automation,mcp}'
+/**
+ * Whether an agent wrote words of one of these: itself, in a run that began by itself, or as the program of a developer over MCP. Who changes a word
+ * afterwards does not make the others their own.
+ */
+async function hasAiWords(tx: OrgTx, documentIds: readonly string[]): Promise<boolean> {
+  const ids = `{${documentIds.join(',')}}`
+  // a version gathers who changed the text since the one before; the last changes are in no version yet, and then in no list (`authors.ts`)
+  const [row] = await tx.named('specs.document_files.ai_words')<{ has: boolean }>`
+    select exists (select 1 from spec_document_versions v where v.org_id = ${tx.orgId} and v.document_id = any(${ids}::uuid[]) and v.sources && ${AGENTS}::text[])
+      or exists (select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.id = any(${ids}::uuid[]) and (d.sources_since_version && ${AGENTS}::text[] or exists (
+        select 1 from spec_document_updates u where u.org_id = d.org_id and u.document_id = d.id and u.id > d.authors_upto_update_id and u.source = 'server' and u.source_ref ->> 'kind' = any(${AGENTS}::text[])))) as has`
+  return row!.has
+}
 
 // ── a document ──────────────────────────────────────────────────────────────
 
@@ -473,13 +491,10 @@ async function linksOf(tx: OrgTx, env: CollectEnv, project: Project, documentId:
   )
 }
 
-const PAGES: Record<string, string> = { product: 'product', steering: 'product', system_design: 'design', skill: 'skills', feature: 'features' }
-
 /** The page of a document in the web app; null for a kind without one. */
 export function documentAddress(publicUrl: string, project: Pick<Project, 'orgSlug' | 'key'>, d: { id: string; kind: string; name: string | null; specSlug: string | null }): string | null {
-  const home = `${publicUrl}/o/${project.orgSlug}/specs/${project.key}`
-  if (d.specSlug) return `${home}/s/${d.specSlug}/${d.kind === 'contract' ? `contract/${d.id}` : d.kind}`
-  return PAGES[d.kind] && d.name ? `${home}/${PAGES[d.kind]}/${encodeURIComponent(d.name)}` : null
+  const path = documentPath(project.key, d)
+  return path && `${publicUrl}/o/${project.orgSlug}${path}`
 }
 
 // ── approvals and sources ───────────────────────────────────────────────────

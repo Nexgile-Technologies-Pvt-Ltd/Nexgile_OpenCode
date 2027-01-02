@@ -63,6 +63,9 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { ProjectWorkspace } from '@/components/projects/workspace/ProjectWorkspace'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { THREADS_PROJECT_TABS, projectPageOpenTabsAtom, projectPageTabRequestAtom, type ProjectPageTab } from '@/atoms/project-page'
+import { useInOrder } from '@/hooks/useInOrder'
+import { useRoleAllows } from '@/host'
+import { FieldsForRole } from '@/components/ui/fields-for-role'
 
 interface ProjectInfoPageProps {
   projectSlug: string
@@ -116,6 +119,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   // after a save (any projects:changed broadcast) refreshes in place, so the page keeps its
   // scroll position and the section being edited stays mounted (THR-21).
   const shownSlug = useRef<string | null>(null)
+  const begin = useInOrder(`${workspaceId}/${projectSlug}`)
   const loadProject = useCallback(async () => {
     if (!workspaceId) return
     if (shownSlug.current !== projectSlug) {
@@ -124,8 +128,10 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     }
     setError(null)
     const isHere = stillHere()
+    const isToShow = begin()
     try {
       const result = await window.electronAPI.getProject(workspaceId, projectSlug)
+      if (!isToShow()) return
       if (!result) {
         setError(t('projectInfo.notFound'))
         setProject(null)
@@ -143,11 +149,11 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       shownSlug.current = projectSlug
     } catch (err) {
       console.error('[ProjectInfoPage] Failed to load project:', err)
-      setError(err instanceof Error ? err.message : String(err))
+      if (isToShow()) setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setLoading(false)
+      if (isToShow()) setLoading(false)
     }
-  }, [workspaceId, projectSlug, t])
+  }, [workspaceId, projectSlug, begin, t])
 
   useEffect(() => {
     loadProject()
@@ -201,6 +207,8 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     onDeleted: (_, goFromHere) => goFromHere(routes.view.projects()),
   })
   const archived = project ? isProjectArchived(project) : false
+  const mayStart = useRoleAllows('sessions:create')
+  const mayChange = useRoleAllows('projects:update')
 
   // Threads on: the project opens on its chat, as Claude's project view
   if (threadsEnabled && workspaceId && project && project.config.slug === projectSlug) {
@@ -242,7 +250,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
               </>
             ) : undefined}
             actions={
-              archived ? (
+              !projectActions.mayArchive ? undefined : archived ? (
                 <Button size="md" variant="secondary" onClick={() => void projectActions.unarchive(project)}>
                   <ArchiveRestore className="size-3.5" />
                   {t('projectArchive.unarchive')}
@@ -298,7 +306,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             <Info_Section
               title={t('projectInfo.tabSessions')}
               actions={
-                archived ? undefined : (
+                archived || !mayStart ? undefined : (
                   <Button size="md" variant="secondary" onClick={handleStartSession}>
                     <Plus className="size-3.5" />
                     {t('projectInfo.newSessionButton', { name: project.config.name })}
@@ -350,12 +358,14 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
 
           {/* Instructions tab (PRJ-02): stored as `details`, at most 16,000 characters */}
           {tab === 'instructions' && workspaceId && (
-            <ProjectInstructionsSection
-              workspaceId={workspaceId}
-              projectSlug={project.config.slug}
-              saved={project.config.details ?? ''}
-              readOnly={archived}
-            />
+            <FieldsForRole channel="projects:update" className="min-w-0 space-y-4">
+              <ProjectInstructionsSection
+                workspaceId={workspaceId}
+                projectSlug={project.config.slug}
+                saved={project.config.details ?? ''}
+                readOnly={archived}
+              />
+            </FieldsForRole>
           )}
 
           {/* Context tab: the Folder, Files (the project's Library, PRJ-05) and Links */}
@@ -364,7 +374,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             <Info_Section
               title={t('projectInfo.folderTitle')}
               description={t('newProject.folderHint')}
-              actions={
+              actions={mayChange &&
                 <Button size="md" variant="secondary" onClick={() => { void handleChooseFolder() }} disabled={archived}>
                   <FolderOpen className="size-3.5" />
                   {t('newProject.chooseFolder')}
@@ -402,12 +412,14 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
 
           {/* Memory tab: Use account memory, the project's memories, clear (PRJ-03) */}
           {tab === 'memory' && workspaceId && (
-            <ProjectMemorySection
-              workspaceId={workspaceId}
-              projectId={project.config.id}
-              projectSlug={project.config.slug}
-              projectName={project.config.name}
-            />
+            <FieldsForRole channel="projects:update" className="min-w-0 space-y-4">
+              <ProjectMemorySection
+                workspaceId={workspaceId}
+                projectId={project.config.id}
+                projectSlug={project.config.slug}
+                projectName={project.config.name}
+              />
+            </FieldsForRole>
           )}
 
           {/* Settings tab (THR-21): the reference's Project settings pages as sections, in its
@@ -418,39 +430,49 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             <ProjectSettingsNav threadsEnabled={threadsEnabled} />
             <ProjectSettingsAnchor id="general">
             <Info_Section title={t('projectSettings.general.tab')}>
-              {workspaceId && <ProjectGeneralSettings workspaceId={workspaceId} project={project} />}
-              {/* PRJ-09: what "New session in {project}" starts with */}
-              {workspaceId && !archived && <ProjectSessionDefaultsSetting workspaceId={workspaceId} project={project} />}
-              {/* ART-35: the project's own Create artifacts automatically */}
-              {workspaceId && !archived && <ProjectArtifactsAutoCreateSetting workspaceId={workspaceId} project={project} />}
+              {workspaceId && (
+                <FieldsForRole channel="projects:update" className="min-w-0">
+                  <ProjectGeneralSettings workspaceId={workspaceId} project={project} />
+                  {/* PRJ-09: what "New session in {project}" starts with */}
+                  {!archived && <ProjectSessionDefaultsSetting workspaceId={workspaceId} project={project} />}
+                  {/* ART-35: the project's own Create artifacts automatically */}
+                  {!archived && <ProjectArtifactsAutoCreateSetting workspaceId={workspaceId} project={project} />}
+                </FieldsForRole>
+              )}
               {/* THR-21: profiles and efforts, review, landing, keep awake, Threads at once, the coordinator */}
-              {threadsEnabled && workspaceId && <ProjectThreadGeneralSettings workspaceId={workspaceId} project={project} />}
+              {threadsEnabled && workspaceId && (
+                <FieldsForRole channel="threads:updateProjectSettings" className="min-w-0">
+                  <ProjectThreadGeneralSettings workspaceId={workspaceId} project={project} />
+                </FieldsForRole>
+              )}
               {/* Archive or delete (PRJ-04) */}
-              <div className="space-y-2 border-t border-separator px-3.5 py-3.5" data-testid="project-settings-archive">
-                <div className="text-label font-medium text-foreground">{t('projectSettings.archive.heading')}</div>
-                <div className="text-label-sm text-tertiary">{t('projectSettings.archive.hint')}</div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {archived ? (
-                    <Button size="sm" variant="secondary" onClick={() => void projectActions.unarchive(project)}>
-                      <ArchiveRestore className="size-3.5" />
-                      {t('projectArchive.unarchive')}
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="secondary" onClick={() => void projectActions.archive(project)}>
-                      <Archive className="size-3.5" />
-                      {t('projectSettings.archive.archive')}
-                    </Button>
-                  )}
-                  {canDeleteProject(project) ? (
-                    <Button size="sm" variant="danger" onClick={() => projectActions.requestDelete(project)}>
-                      <Trash2 className="size-3.5" />
-                      {t('projectInfo.deleteProject')}
-                    </Button>
-                  ) : (
-                    <span className="text-label-sm text-tertiary">{t('projectArchive.deleteNeedsUnarchive')}</span>
-                  )}
+              {(projectActions.mayArchive || projectActions.mayDelete) && (
+                <div className="space-y-2 border-t border-separator px-3.5 py-3.5" data-testid="project-settings-archive">
+                  <div className="text-label font-medium text-foreground">{t('projectSettings.archive.heading')}</div>
+                  <div className="text-label-sm text-tertiary">{t('projectSettings.archive.hint')}</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!projectActions.mayArchive ? null : archived ? (
+                      <Button size="sm" variant="secondary" onClick={() => void projectActions.unarchive(project)}>
+                        <ArchiveRestore className="size-3.5" />
+                        {t('projectArchive.unarchive')}
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="secondary" onClick={() => void projectActions.archive(project)}>
+                        <Archive className="size-3.5" />
+                        {t('projectSettings.archive.archive')}
+                      </Button>
+                    )}
+                    {!projectActions.mayDelete ? null : canDeleteProject(project) ? (
+                      <Button size="sm" variant="danger" onClick={() => projectActions.requestDelete(project)}>
+                        <Trash2 className="size-3.5" />
+                        {t('projectInfo.deleteProject')}
+                      </Button>
+                    ) : (
+                      <span className="text-label-sm text-tertiary">{t('projectArchive.deleteNeedsUnarchive')}</span>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </Info_Section>
             </ProjectSettingsAnchor>
             <ProjectSettingsAnchor id="instructions">
@@ -463,13 +485,15 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             </ProjectSettingsAnchor>
             {workspaceId && (
               <ProjectSettingsAnchor id="folders">
-                <ProjectFoldersSection
-                  workspaceId={workspaceId}
-                  project={project}
-                  threadsEnabled={threadsEnabled}
-                  readOnly={archived}
-                  onChooseFolder={() => { void handleChooseFolder() }}
-                />
+                <FieldsForRole channel="projects:update" className="min-w-0 space-y-4">
+                  <ProjectFoldersSection
+                    workspaceId={workspaceId}
+                    project={project}
+                    threadsEnabled={threadsEnabled}
+                    readOnly={archived}
+                    onChooseFolder={() => { void handleChooseFolder() }}
+                  />
+                </FieldsForRole>
               </ProjectSettingsAnchor>
             )}
             <ProjectSettingsAnchor id="memory">
@@ -483,7 +507,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             {/* Environment (PRJ-07): variables, secrets in the credential store, setup and run commands */}
             {workspaceId && (
               <ProjectSettingsAnchor id="environment">
-                <ProjectEnvironmentSection workspaceId={workspaceId} project={project} />
+                <FieldsForRole channel="projects:saveEnvironment" className="min-w-0 space-y-4">
+                  <ProjectEnvironmentSection workspaceId={workspaceId} project={project} />
+                </FieldsForRole>
               </ProjectSettingsAnchor>
             )}
             {/* MCH-6, MCH-5: the cloud workspace's databases, its Docker and its system packages; nothing on the desktop */}
@@ -492,12 +518,16 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             {/* Tools (PRJ-08): a change reaches new threads only (THR-21) */}
             {workspaceId && (
               <ProjectSettingsAnchor id="tools">
-                <ProjectToolsSection workspaceId={workspaceId} project={project} threadsEnabled={threadsEnabled} />
+                <FieldsForRole channel="projects:update" className="min-w-0 space-y-4">
+                  <ProjectToolsSection workspaceId={workspaceId} project={project} threadsEnabled={threadsEnabled} />
+                </FieldsForRole>
               </ProjectSettingsAnchor>
             )}
             {threadsEnabled && workspaceId && (
               <ProjectSettingsAnchor id="approvals">
-                <ProjectThreadApprovalsSection workspaceId={workspaceId} project={project} />
+                <FieldsForRole channel="threads:updateProjectSettings" className="min-w-0 space-y-4">
+                  <ProjectThreadApprovalsSection workspaceId={workspaceId} project={project} />
+                </FieldsForRole>
               </ProjectSettingsAnchor>
             )}
             {/* Usage and the cost limit (PRJ-10) */}
@@ -508,7 +538,9 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
             )}
             {threadsEnabled && workspaceId && (
               <ProjectSettingsAnchor id="notifications">
-                <ProjectNotificationsSection workspaceId={workspaceId} project={project} />
+                <FieldsForRole channel="threads:updateProjectSettings" className="min-w-0 space-y-4">
+                  <ProjectNotificationsSection workspaceId={workspaceId} project={project} />
+                </FieldsForRole>
               </ProjectSettingsAnchor>
             )}
             </>

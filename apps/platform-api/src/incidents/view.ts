@@ -13,6 +13,7 @@ import { TOOL_NAMES } from '../feedback/alarms/view.ts'
 import { placeFor } from '../modules/runners/access.ts'
 import type { OpenRepositories } from '../security/findings/access.ts'
 import { viewableProjectCondition } from '../specs/authz.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 import { isRepairable } from './begin.ts'
 import { cut, openLink, shownWords, withOpenLinks } from './clean.ts'
 import { alarmsOf, eventsOf, INCIDENT, messagesOf, type IncidentDbRow, uuidArray } from './store.ts'
@@ -63,12 +64,11 @@ export interface ListQuery {
 }
 /** The newest first. */
 export async function listIncidents(tx: OrgTx, reader: Reader, query: ListQuery): Promise<{ items: IncidentRow[]; next: number | null; total: number }> {
-  const words = query.q?.toLowerCase() ?? ''
   const asked = tx.fragment`
     i.org_id = ${tx.orgId} and ${isSeen(tx, reader)} ${query.state === 'all' ? tx.fragment`` : query.state === 'open' ? tx.fragment`and i.over_at is null` : tx.fragment`and i.over_at is not null`}
     ${query.project ? tx.fragment`and i.project_id = ${query.project}` : tx.fragment``}
     ${query.item ? tx.fragment`and exists (select 1 from incident_alarms k where k.org_id = i.org_id and k.incident_id = i.id and k.item_id = ${query.item})` : tx.fragment``}
-    ${words ? tx.fragment`and position(${words} in lower(concat_ws(' ', '#' || i.number, i.title, i.report ->> 'title', i.service, i.environment, i.report -> 'causes' -> 0 ->> 'what'))) > 0` : tx.fragment``}`
+    and ${holdsWords(tx, tx.fragment`concat_ws(' ', '#' || i.number, i.title, i.report ->> 'title', i.service, i.environment, i.report -> 'causes' -> 0 ->> 'what')`, query.q)}`
   const rows = await tx.named('incidents.list')<Listed>`select ${LISTED(tx)} from ${FROM(tx)} where ${asked} ${query.before === null ? tx.fragment`` : tx.fragment`and i.number < ${query.before}`} order by i.number desc limit ${query.limit + 1}`
   const [count] = await tx.named('incidents.count')<{ n: number }>`select count(*)::int as n from incidents i where ${asked}`
   const items = rows.slice(0, query.limit)

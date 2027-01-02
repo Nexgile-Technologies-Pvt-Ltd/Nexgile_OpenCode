@@ -1,6 +1,6 @@
 /** Reads what a Databricks says about itself. Only the tables of the catalogue that the connection names. The same answers as `postgres.ts`. */
-import { asNumber, asText, type SqlConnection, type SqlFailed, type WhyOf } from './connection.ts'
-import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type ForeignKey, type Found, type RowCount, type TableDescription, type TableListing, type TableName } from './describe.ts'
+import { asNumber, asText, orNothing, type SqlConnection, type SqlFailed, type WhyOf } from './connection.ts'
+import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type ForeignKey, type Found, type HiddenIn, type RowCount, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { countsOf, plainReader, tableIn, type Catalogue, type PlainSql } from './plain.ts'
 
 const KINDS: Record<string, ColumnKind> = {
@@ -76,6 +76,17 @@ export function databricksReader(connection: SqlConnection, name: string): Datab
     )
   const unknown: RowCount = { count: null, how: 'unknown' }
 
+  /** Only the chosen tables, whatever their columns are called in this view of the catalogue. */
+  const onlyOf = (chosen: readonly TableName[]) => (schema: string, table: string) => chosen.map((_, at) => `(${schema} = :p${at * 2 + 1} and ${table} = :p${at * 2 + 2})`).join(' or ')
+  /** The two name the function that hides something, and not what it does for this account. */
+  async function hidingIn(chosen: readonly TableName[]): Promise<{ masks: Record<string, unknown>[]; filters: Record<string, unknown>[] }> {
+    if (chosen.length === 0) return { masks: [], filters: [] }
+    const [only, values] = [onlyOf(chosen), chosen.flatMap((one) => [one.schema, one.name])]
+    const masks = await orNothing(() => connection.query(`select m.table_schema as \`schema\`, m.table_name as \`table\`, m.column_name as name from information_schema.column_masks m where ${only('m.table_schema', 'm.table_name')}`, values))
+    const filters = await orNothing(() => connection.query(`select f.table_schema as \`schema\`, f.table_name as \`table\` from information_schema.row_filters f where ${only('f.table_schema', 'f.table_name')}`, values))
+    return { masks, filters }
+  }
+
   const catalogue: Catalogue = {
     brokenView,
 
@@ -104,12 +115,17 @@ export function databricksReader(connection: SqlConnection, name: string): Datab
       })
     },
 
+    async hides(wanted) {
+      const { masks, filters } = await hidingIn(wanted)
+      const isOf = ({ schema, name: table }: TableName) => (row: Record<string, unknown>): boolean => row.schema === schema && row.table === table
+      return wanted.map((one) => ({ someRows: filters.some(isOf(one)), masked: masks.filter(isOf(one)).map((row) => ({ name: String(row.name), isText: false, masked: 'maybe' as const })) }))
+    },
+
     async describe(wanted) {
       const heads = new Map((await tables()).map((row) => [tableKey({ schema: String(row.schema), name: String(row.name) }), row]))
       const there = wanted.filter((one) => heads.has(tableKey(one)))
       const chosen = there.flatMap((one) => [one.schema, one.name])
-      /** Only the chosen tables, whatever their columns are called in this view of the catalogue. */
-      const only = (schema: string, table: string) => there.map((_, at) => `(${schema} = :p${at * 2 + 1} and ${table} = :p${at * 2 + 2})`).join(' or ')
+      const only = onlyOf(there)
       const about = (text: string) => (there.length === 0 ? Promise.resolve([]) : connection.query(text, chosen))
       const columns = await about(
         `select c.table_schema as \`schema\`, c.table_name as \`table\`, c.column_name as name, c.full_data_type as type, c.is_nullable as nullable, c.is_identity as counted, c.comment as comment
@@ -124,6 +140,7 @@ export function databricksReader(connection: SqlConnection, name: string): Datab
         left join information_schema.key_column_usage o on o.constraint_catalog = r.unique_constraint_catalog and o.constraint_schema = r.unique_constraint_schema and o.constraint_name = r.unique_constraint_name and o.ordinal_position = u.position_in_unique_constraint
         where ${only('k.table_schema', 'k.table_name')} order by k.table_schema, k.table_name, k.constraint_name, u.ordinal_position`,
       )
+      const { masks, filters } = await hidingIn(there)
       // the catalogue knows no number of rows. It answers "how many" out of what it keeps about the files of a table, without reading them
       const counted = await countsOf(connection, databricksSql, there.filter((one) => heads.get(tableKey(one))!.kind !== 'FOREIGN' && !isView(heads.get(tableKey(one))!)))
       const described = there.map((one): TableDescription => {
@@ -141,7 +158,8 @@ export function databricksReader(connection: SqlConnection, name: string): Datab
           ...(comment ? { comment } : {}),
           rows: counted.get(tableKey(one)) ?? unknown,
           readable: true,
-          columns: columns.filter(isOf).map(columnFrom),
+          ...(filters.some(isOf) ? { someRowsOnly: true as const } : {}),
+          columns: columns.filter(isOf).map(columnFrom).map((column) => (masks.some((row) => isOf(row) && row.name === column.name) ? { ...column, masked: 'maybe' as const } : column)),
           primaryKey: primary.length > 0 ? primary : null,
           uniqueKeys: [],
           foreignKeys: links,

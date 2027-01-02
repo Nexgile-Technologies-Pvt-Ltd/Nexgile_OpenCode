@@ -1,6 +1,6 @@
 /** The settings of a connection of the kind `sharepoint`: which sites are searched, where files are put, and how each person signs in. The secret of the client is no part of them. */
 import { z } from 'zod'
-import { addressSchema, encryptionProblem, PersonSignInSchema, problemIn, signInAddresses, TlsSchema } from '../settings.ts'
+import { addressSchema, encryptionProblem, PerDaySchema, PersonSignInSchema, problemIn, signInAddresses, TlsSchema } from '../settings.ts'
 import { Sites } from './sites.ts'
 
 const EXAMPLE = 'https://example.sharepoint.com/sites/handbook'
@@ -41,6 +41,8 @@ export const SharePointSettingsSchema = z
     at_once: z.int().min(1).max(200).optional(),
     /** Calls that begin within one second. Without it, as many as there are. */
     per_second: z.int().min(1).max(1000).optional(),
+    /** Calls of the Runtime in a day at most. */
+    per_day: PerDaySchema.optional(),
   })
   .superRefine(({ sites, url, sign_in, tls, files }, ctx) => {
     const addresses: Array<[string[], string]> = [...(files ? [[['files', 'folder'], files.folder] as [string[], string]] : []), ...sites.map((site, i): [string[], string] => [['sites', String(i)], site]), ...signInAddresses(sign_in), [['url'], url]]

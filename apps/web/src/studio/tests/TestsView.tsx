@@ -108,7 +108,7 @@ export default function TestsView({ project, version, files, read, findings, may
         {(place.set !== null || place.page !== null) && (
           <p><ShellLink href={hrefOf(back.to)} onClick={onMove} className={`${LINK} inline-flex items-center gap-1.5 rounded-lg py-1`} data-tests-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t(back.words)}</ShellLink></p>
         )}
-        <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-tests-done="">{done}</p>
+        <p role="status" data-press-result="" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-tests-done="">{done}</p>
         {error !== null && !isOfOthers && <Problem error={error} onRetry={again} />}
         {!tests && error === null && !isOfOthers && <LoadingRows label={t('studio.tests.reading')} />}
         {tests && place.set === null && place.page === null && <Overview {...shared} checkHref={checkHref} runHref={studioProjectPath(org.slug, project.id, 'releases')} tests={tests} mayEdit={mayEdit} hasQuality={hasQuality} classSteps={hasScores ? classSteps : 0} place={place} version={version} onChanged={again} onReload={onReload} />}

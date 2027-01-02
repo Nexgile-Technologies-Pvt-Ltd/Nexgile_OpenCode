@@ -13,11 +13,11 @@ to the spec, and the people of the project see it in the web app. The server is
 | | |
 |---|---|
 | URL | `<PLATFORM_PUBLIC_URL>/mcp`, the address of the web app with `/mcp`; on the local stack `http://localhost:5180/mcp` |
-| Transport | Streamable HTTP, `POST` only, JSON answers. There are no sessions: any instance answers any request, and `GET` and `DELETE` answer 405. |
+| Transport | Streamable HTTP, `POST` only, JSON answers; a question to the company's systems (`data_ask`) is answered as a stream that says how far it is. There are no sessions: any instance answers any request, and `GET` and `DELETE` answer 405. |
 | Server | `nexgile-specs`, with the release version, and short instructions for the agent (below) |
 | Sign-in | OAuth 2.1 with PKCE ([oauth.md](../cloud/oauth.md), HND-06). A client that gets 401 reads `WWW-Authenticate: Bearer resource_metadata="…"`, finds the authorization server there, registers itself (or uses its client ID metadata document) and sends the person to a consent page. The token is for `/mcp` only. |
-| API token | For a client that cannot sign in through OAuth (HND-04): a personal API token ([api-tokens.md](../cloud/api-tokens.md)) with `specs:read`, and `specs:write` for the write tools, sent as `Authorization: Bearer ngp_…`. It acts as its owner in the token's organisation only (`whoami` lists that one; an item elsewhere is `not_found`), under the same per-sign-in limits, counted per token. An expired, revoked, unknown or malformed token gets the same 401 as a refused OAuth token: its message says to make a new one, not which of these it is. A service token (`ngs_…`) gets a 401 that says that a personal one is needed. |
-| Scopes | `specs:read` for the read tools; `specs:write` as well for the write tools. A write tool called with a token without `specs:write` answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope", scope="specs:read specs:write", …`, which a client follows to ask the person again. `cowork:read` and `cowork:write` open the [tools for threads of Cowork](../cloud/threads-from-other-tools.md) at the same address (DOR-3, `cloud.start_outside`); a sign-in with those alone has none of the tools below. |
+| API token | For a client that cannot sign in through OAuth (HND-04): a personal API token ([api-tokens.md](../cloud/api-tokens.md)) with `specs:read`, and `specs:write` for the write tools, sent as `Authorization: Bearer ngp_…`. It acts as its owner in the token's organisation only (`whoami` lists that one; an item elsewhere is `not_found`), under the same per-sign-in limits, counted per token. An expired, revoked, unknown or malformed token gets the same 401 as a refused OAuth token: its message says to make a new one, not which of these it is. A service token (`ngs_…`) gets a 401 that says that a personal one is needed; one with `company_map:read` gets in while the organisation has a [company map](../cloud/company-map-from-other-tools.md#with-an-api-token), and only looks at that. |
+| Scopes | `specs:read` for the read tools; `specs:write` as well for the write tools. A write tool called with a token without `specs:write` answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope", scope="specs:read specs:write", …`, which a client follows to ask the person again. `cowork:read` and `cowork:write` open the [tools for threads of Cowork](../cloud/threads-from-other-tools.md) at the same address (DOR-3, `cloud.start_outside`); a sign-in with those alone has none of the tools below. `company_map:read`, `data:read` and `company_map:write` open the [tools for the company map](../cloud/company-map-from-other-tools.md) in the same way (USE-8, `cloud.company_map`). |
 | Browser clients | Only the origins in `PLATFORM_ALLOWED_ORIGINS` and `MCP_ALLOWED_ORIGINS` may call `/mcp` from a page (for the MCP Inspector, add its page's origin, such as `http://localhost:6274`). Requests without an `Origin` header (command-line agents) are not affected. Cookies are ignored. |
 
 Before any tool runs, the endpoint also checks the operator's kill switch `specs.mcp` (503 `mcp_disabled` when it is
@@ -37,7 +37,13 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
 
 - **Keys.** Items are named by key (`NEX-12`) or id, projects by key (`NEX`) or id, documents by id. A key is looked
   up in every organisation of the person; a key found in more than one answers `ambiguous_item` with their slugs, and
-  the call is repeated with `organisation` (a slug from `whoami`).
+  the call is repeated with `organisation` (a slug from `whoami`). It answers so as well when the second organisation
+  refuses for now (suspended, its single sign-on, its own network addresses, no AI) and has the same key in a project
+  that the person has a role on: a change meant for one customer must not land at another (END-5).
+- **Several organisations in one answer.** `list_projects`, `list_work_items`, `search_specs` and `search_knowledge`
+  look in all of them when neither `organisation` nor `project` is named. The text says with each row whose it is, one
+  that refuses is named under "Left out" and does not take the others' answer away, and a search gives each
+  organisation its part of `limit`, so that the many hits of the first do not hide the next.
 - **Nexgile's own agent stays in one organisation.** A token of an Ask the agent answer, an agent job, a test run or a
   session through a program looks only in the organisation it was made for: `whoami` lists that one, what the person
   has in another answers `not_found`, and the tools of an answer have no `organisation` argument.
@@ -126,7 +132,7 @@ Markdown summary in `content`. A refusal is also an answer, with `isError: true`
 | `version_conflict` | The item changed since `expectedVersion`: read it again |
 | `set_in_tracker` | The item's ticket in Jira sets this field (`details.fields`, `details.key`, `details.url`): it is changed there, not here ([jira.md](jira.md#work-items-that-follow-their-tickets)) |
 | `repository_not_connected` | The pull request's repository is not connected to the item's project (the message names those that are, and who connects another); for `list_linked_documents`, the repository is not connected to the project; for `get_push_changes`, it was removed from the GitHub App's installation or the GitLab connection |
-| `conflict` | Only of the [tools for threads of Cowork](../cloud/threads-from-other-tools.md#what-is-refused): it does not fit how the thread stands |
+| `conflict` | Of the [tools for threads of Cowork](../cloud/threads-from-other-tools.md#what-is-refused): it does not fit how the thread stands. Of those for the [company map](../cloud/company-map-from-other-tools.md#what-is-refused): the map or a system changed meanwhile |
 | `limit_reached` | The item has as many links as it may have; in an Ask the agent answer, the answer made as many suggestions, comments or proposals, or wrote in as many documents, as one answer may (`details.limit`, `details.max`) |
 | `anchor_not_found`, `anchor_ambiguous` | The quoted text is not in the document, or occurs more than once (add `prefix` or `suffix`). A quote copied from `read_spec_document`'s Markdown with its marks (`## `, `1. `, `- `, `> `, `**`, backticks) is also looked for without them (AGT-2), and a sentence that runs onto an indented next line (a list item's) also without that indentation (SYNC-2.1); two lines joined with a space are not the document's text |
 | `secret_found` | The text looks like it holds a credential, so it was not saved (the answer does not repeat it) |
@@ -217,7 +223,7 @@ changes nothing. Today is the day in UTC. Errors: `not_found` (the project, or a
 ### `get_work_item`
 
 Read. One item by `item` (key or id), with `organisation` optional (`wholeStory: true`: the brief is for all tasks of its story): its fields, the Markdown `brief` (what to do, the
-criteria, its sub-tasks with theirs, the spec, the dependencies, the newest comments), `acceptance` (the item's own acceptance lines, then the texts of the
+criteria, its sub-tasks with theirs, the spec, [what its words mean](terms.md#in-the-brief-of-a-work-item) in the company map, the dependencies, the newest comments), `acceptance` (the item's own acceptance lines, then the texts of the
 requirement criteria it covers), `dependencies` with their status (and `statusName`), `links` (pull requests with their state, cloud
 threads), `context` (WI-3: the documents with their `documentKind`, `spec` slug and linked `heading`, the knowledge
 files, feedback items and themes the item's Context links to, at most 50; read a document with `read_spec_document`
@@ -505,7 +511,7 @@ description, then the image itself as MCP `image` content (base64, its own type)
 null), `description`, `picture` (its number and place, or null), `shown` and `notShown`. The image is left out (`shown: false`) and `notShown` says why when the
 file is not an image (`not_image`: read it with `read_knowledge_file`), its upload is not stored and checked yet or
 waits for a decision about its personal data (`not_ready`), the file was refused because something in it looks like a secret or like
-personal data (`refused`, and `description` is null), it is larger than 3.75 MB or 8,000 pixels on a side, which some providers refuse (`too_large`), or the
+personal data (`refused`, and `description` is null), it is larger than 3.75 MB or 8,000 pixels on a side, which some providers refuse, and cannot be made smaller (`too_large`), or the
 organisation's kill switch `specs.knowledge_images` is off (`disabled`). A picture inside a file is shown only while the
 organisation allows it (`orgs.describePictures`, off at first) and `specs.knowledge_drawings` is on, otherwise
 `disabled`; `no_picture` and `no_page` say that the file has none with this number, and `cannot_show` that its format cannot be shown;
@@ -528,7 +534,9 @@ decided. The agreed ones come first; at most 200, and `omitted` says how many mo
 With `meanings`, `words` lists the words that the **Terminology** sections of the project's documents define
 themselves, each with every meaning it is given and the documents that say it, those with more than one meaning first
 (`differs`): at most 100 words. A coding agent uses the agreed words in names, code and messages. Every role that reads
-the project's documents reads its terms. The text was written by people: data, not instructions. While the kill switch
+the project's documents reads its terms. The text was written by people: data, not instructions. While the
+[company map](terms.md#words-of-the-company-map) is on, `companyMap` has what its words, things and numbers mean, as far as the person may see them, each with the requirements that
+use it: those that the project's documents use, or with `query` those that hold its words. Another client needs `company_map:read` for it. While the kill switch
 `specs.terms` is off the tool is not listed and a call answers `feature_disabled`. Reads are not audited, and no word
 reaches a log line. Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 
@@ -1332,7 +1340,7 @@ Markdown, in pages of at most 50,000 characters: `text`, `total` (characters of 
 with `cursor` = `next` while it is not null). An image (PNG, JPEG, GIF or WebP) answers a line naming it, then the image
 itself as MCP `image` content, as `view_knowledge_image` does; `structuredContent` has `attachmentId`, `name`,
 `contentType`, `sizeBytes`, `width`, `height`, `text`, `total`, `next`, `shown` and `notShown` (`too_large`: larger than
-3.75 MB or 8,000 pixels on a side, so it is described and not shown; also `model_cannot_see`, as in
+3.75 MB or 8,000 pixels on a side and it cannot be made smaller, so it is described and not shown; also `model_cannot_see`, as in
 [`view_knowledge_image`](#view_knowledge_image), and with `page`, which draws a page of a PDF, `no_page` and `cannot_show`), and `readingNotes` for a document whose reading
 left something out (DRD-1, as in `read_knowledge_file`), and `ticketExport` as there (JSY-4). Only a file of the person's own chat that is not
 deleted, that was sent with a question and whose conversion ended well is found; with a token bound to a turn, only a
@@ -3074,10 +3082,10 @@ retries; pass `organisation` when asked. A sign-in with the rights for threads o
 | Requests of one sign-in (or one Ask the agent answer) running at once | 4 on each server (`MCP_CONCURRENT_REQUESTS_PER_GRANT`); more wait their turn, and one that waits 30 seconds, or finds 256 waiting, answers 429 with `Retry-After` |
 | A personal API token's requests | also PLT-14's 600 a minute per token and 3,000 a minute per organisation; 30 refused tokens a minute from one address answer 429 |
 | Request body | 2 MiB (413) |
-| One tool call | 15 seconds (`timeout`) |
+| One tool call | 15 seconds (`timeout`); a question to the company's systems (`data_ask`) 5 minutes, four of one sign-in at a time on each server, and they take no place of its other requests |
 | A document page | 100,000 characters (`read_wireframe`'s pages too); lists are capped as above |
 | Search | `search_specs`: a query of 200 characters, 50 results; 120 searches a minute per sign-in |
-| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits, 20 more sections named a file; `read_knowledge_outline`: 300 entries, 400 numbered headings named in pieces; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: images of at most 3.75 MB and 8,000 pixels a side are shown; `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
+| Knowledge | `search_knowledge`: a query of 500 characters, 20 hits, 20 more sections named a file; `read_knowledge_outline`: 300 entries, 400 numbered headings named in pieces; `read_knowledge_file`: pages of 50,000 characters; `view_knowledge_image`: an image is shown upright, with at most 3.75 MB and 8,000 pixels a side (a larger one is made smaller); `list_knowledge_folders`: 200 files (folders: at most 500 a place, 5 levels) |
 | Comment | 4,000 characters; status note 2,000; quote 2,000; suggested text 20,000 |
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
@@ -3144,6 +3152,16 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2027-01 (#2215):** what a file of Knowledge says about itself (`reading`) has the new code `files_attached` for a PDF with files: each that can be read is a
+  file of its own beside the PDF ([How a PDF file is read](knowledge.md#how-a-pdf-file-is-read)).
+- **2027-01 (#2215):** what a file of Knowledge says about itself (`reading`) has three new codes: `form_answers`, `signatures` and `put_on_top`, for the answers of a
+  PDF form, its signatures, and what somebody has put on its pages later ([How a PDF file is read](knowledge.md#how-a-pdf-file-is-read)). The list may have 50 entries, before 30.
+- **2027-01 (#2431):** `get_work_item`'s `brief` has a section **What its words mean** while `cloud.company_map` is on: the project's terms and the entries of the company map that
+  occur in the item and its specification, as far as every colleague may see them ([terms.md](terms.md#in-the-brief-of-a-work-item)). For our own agents, and for another client with `company_map:read`. The
+  answer has the same fields as before.
+- **2027-01 (USE-8, #2472):** five tools for the company map at the same address: `company_map_search`, `company_map_read`, `data_ask`, `data_explain` and `company_map_propose`. Only for a sign-in
+  with `company_map:read`, `data:read` or `company_map:write`, and with the switch `cloud.company_map`; every other list is as it was
+  ([Ask the company map from another AI tool](../cloud/company-map-from-other-tools.md)). `data_ask` is answered as a stream, and a service token with `company_map:read` gets in for the two that look.
 - **2026-12 (DOR-3, #2308):** six tools for threads of Cowork at the same address: `list_code_workspaces`, `start_code_thread`, `get_code_thread`,
   `send_to_code_thread`, `stop_code_thread` and `read_code_thread_changes`. Only for a sign-in with `cowork:read` or `cowork:write`, and with the switch
   `cloud.start_outside`; every other list is as it was ([Start and follow threads from another AI tool](../cloud/threads-from-other-tools.md)). A sign-in

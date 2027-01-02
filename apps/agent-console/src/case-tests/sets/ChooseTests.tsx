@@ -1,4 +1,5 @@
 /** How many tests become of these runs, how they are drawn, and the button that makes them. In short it stands beside what judges said of a round, and whole on a page of its own (EVA-6). */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import type { ApiError } from '../../api/client.ts'
 import { newUuid } from '../../api/names-of-requests.ts'
@@ -95,7 +96,7 @@ function Choosing({ area, which, look, isOld, moreAt, usualName, onMade, onPacka
   const isWrong = most < 1 || most > MOST_RUNS
   const runs = isWrong ? all : Math.min(most, all)
   const number = (of: number): string => of.toLocaleString(tagOf(language))
-  const named = usualName ?? t('caseSets.name.usual', { at: momentIn(language, Date.now(), zone) })
+  const named = usualName ?? t('caseSets.name.usual', { at: momentIn(language, serverNow(), zone) })
   // only the answer got lost: whether the set is there, the Runtime says
   const lost = failure instanceof Lost ? failure : null
   const there = useAnswer('case_sets.get', { params: { area, set } }, { waits: lost === null, every: 5_000 })

@@ -1,6 +1,6 @@
 /** The words for roles: what one is called, since when somebody has it and through what, and why it ended. */
 import type { Answer } from '../api/client.ts'
-import type { Texts } from '../i18n/index.ts'
+import { plainWord, type Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 
 export type RoleTime = Answer<'people.role_times'>['times'][number]
@@ -25,6 +25,8 @@ export function endWords({ t }: Pick<Texts, 't'>, { end, takenBy }: Pick<RoleTim
     case 'settings': return t('access.times.settings')
     case 'away': return t('access.times.away')
     case 'closed': return t('access.times.closed')
+    case 'over': return t('access.times.over')
     case null: return null
+    default: return plainWord(end)
   }
 }

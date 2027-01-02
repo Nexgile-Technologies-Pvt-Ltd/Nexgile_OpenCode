@@ -104,8 +104,11 @@ function ownerCanWrite(owner: ClusterOwner, dir: string): boolean {
   return r.status === 0
 }
 
-/** Makes the cluster. `folderSetting` is the variable that names another folder, for the message. */
-export function makeCluster(cluster: Cluster, folderSetting: string): void {
+/**
+ * Makes the cluster. `folderSetting` is the variable that names another folder, for the message. With the locale `C` only
+ * the letters without marks have a capital: the tests of the cloud product need `C.UTF-8` (`bun run test:day`).
+ */
+export function makeCluster(cluster: Cluster, folderSetting: string, locale = 'C'): void {
   mkdirSync(cluster.dir, { recursive: true })
   if (cluster.owner) {
     chownSync(cluster.dir, cluster.owner.uid, cluster.owner.gid)
@@ -113,7 +116,7 @@ export function makeCluster(cluster: Cluster, folderSetting: string): void {
       throw new Error(`PostgreSQL does not run as root, and the user ${cluster.owner.name} cannot reach the folder ${cluster.dir}. Name a folder that it can reach: ${folderSetting}=/var/tmp/nexgile-agents-pg`)
     }
   }
-  const made = run(cluster, 'initdb', ['-D', cluster.dir, '-U', CLUSTER_USER, '--auth=trust', '-E', 'UTF8', '--locale=C'])
+  const made = run(cluster, 'initdb', ['-D', cluster.dir, '-U', CLUSTER_USER, '--auth=trust', '-E', 'UTF8', `--locale=${locale}`])
   if (made.code !== 0) throw new Error(`initdb failed: ${lastLines(made.out)}`)
   appendFileSync(join(cluster.dir, 'postgresql.conf'), "\n# Written by `bun run agents:dev`: this machine only, and no socket file\nlisten_addresses = '127.0.0.1'\nunix_socket_directories = ''\n")
 }

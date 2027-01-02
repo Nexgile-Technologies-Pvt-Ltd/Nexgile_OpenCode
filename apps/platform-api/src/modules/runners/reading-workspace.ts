@@ -12,8 +12,7 @@ import type { OrgTx } from '@nexgile/db'
 import { ApiError } from '../../http/errors.ts'
 import { hasAccount } from '../identity/has-account.ts'
 import { lockMembership } from './access.ts'
-import { AGENT_WORKSPACE_ACTOR, firstOwner, insertNew, ownerNotMember, retire, transferAgentWorkspace, type AgentWorkspaceDeps } from './agent-workspace.ts'
-import { runnerProviderNotConfigured } from './errors.ts'
+import { AGENT_WORKSPACE_ACTOR, firstOwner, insertNew, ownerNotMember, requirePlace, retire, transferAgentWorkspace, type AgentWorkspaceDeps } from './agent-workspace.ts'
 import { getWorkspace, lockOrgLimits, type WorkspaceRow } from './store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -32,8 +31,7 @@ const KINDS: Readonly<Record<ReadingKind, { name: string; off: string; unused: s
 /** The workspace that reads this repository; it is made when there is none. Refuses like `createAgentWorkspace`. */
 export async function createReadingWorkspace(deps: AgentWorkspaceDeps, kind: ReadingKind, orgId: string, repositoryId: string): Promise<WorkspaceRow> {
   if (!UUID.test(orgId) || !UUID.test(repositoryId)) throw new TypeError('createReadingWorkspace: orgId and repositoryId must be UUIDs')
-  if (!deps.provider) throw runnerProviderNotConfigured()
-  const provider = deps.provider
+  requirePlace(deps, orgId)
   const { ws, created, ownerLeft } = await deps.db.withOrg(
     orgId,
     async (tx) => {
@@ -50,7 +48,7 @@ export async function createReadingWorkspace(deps: AgentWorkspaceDeps, kind: Rea
         select full_name as "fullName", removed_at is not null as removed from repositories where org_id = ${tx.orgId} and id = ${repositoryId}`
       if (!repository) throw new ApiError('not_found', 'The repository of this work was not found.')
       if (repository.removed) throw new ApiError('conflict', 'The repository of this work is no longer reachable.', { details: { reason: 'repository_removed', repositoryId } })
-      const id = await insertNew(deps, provider, tx, {
+      const id = await insertNew(deps, tx, {
         name: `${KINDS[kind].name}: ${repository.fullName.split('/').at(-1)!.slice(0, NAME_ROOM)}`, ownerUserId, kind, specProjectId: null,
         resourceClass: 'small', idleStopMinutes: IDLE_STOP_MINUTES, timeZone: 'UTC', repositoryIds: [repositoryId],
       }, [repositoryId])

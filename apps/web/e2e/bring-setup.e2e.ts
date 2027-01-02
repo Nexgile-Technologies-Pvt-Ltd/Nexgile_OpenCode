@@ -265,7 +265,8 @@ test('on a phone, in both themes, with the keyboard alone, and with names of eve
   const readIt = hook.getByRole('button', { name: /^Read it/ })
   await readIt.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog', { name: b('read.title') })).toBeVisible()
+  // The dialog hears the keys from the moment it has the focus, which a busy machine reaches after it is drawn
+  await expect(page.getByRole('dialog', { name: b('read.title') }).locator(':focus')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: b('read.title') })).toHaveCount(0)
   await expect(readIt).toBeFocused()

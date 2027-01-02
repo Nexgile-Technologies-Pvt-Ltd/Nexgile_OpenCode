@@ -13,7 +13,7 @@ Automations allow you to trigger actions automatically when specific events occu
 
 ## automations.json Location
 
-Automations are configured in `automations.json` at the root of your workspace:
+Automations are configured in `automations.json` at the root of your workspace. People change the same file on the app's pages, so read it right before you write it, and keep every entry and every `id` that you were not asked to change:
 
 ```
 {workspace folder}/automations.json
@@ -55,6 +55,8 @@ Automations are configured in `automations.json` at the root of your workspace:
 | `SchedulerTick` | Runs every minute | Uses cron matching |
 
 > **Note:** `TodoStateChange` is a deprecated alias for `SessionStatusChange`. Existing configs using the old name will continue to work but will show a deprecation warning during validation.
+
+> **These events are about Nexgile Code itself.** `LabelAdd` is a label of a chat here, not of an issue or a pull request at a code host, and `SessionStatusChange` is no ticket's status. For "whenever an issue gets the label bug", "when a pull request is merged", "when an alarm comes in" or "when somebody writes in our channel" see [Start a Task When Something Happens](#start-a-task-when-something-happens-cloud-workspaces).
 
 > **Only these events run actions.** Agent hook events such as `PreToolUse`, `PostToolUse`, `UserPromptSubmit` or `Stop` are not automation triggers: `automations.json` still accepts them, but no action ever runs for them. Do not create automations on them.
 
@@ -203,7 +205,8 @@ Run a script that lives in the workspace. No session is created and no model is 
 **How a script runs:**
 - It is spawned directly with its arguments, never through a shell, so `$(...)`, pipes and redirects are not interpreted.
 - The working directory is the workspace root.
-- The environment contains only `HOME` (on Windows, the basic system variables such as `USERPROFILE` and `TEMP`), the folders of uv for Python (`UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR`, where they are set), the event's `NEXGILE_*` variables (see [Environment Variables](#environment-variables)), `NEXGILE_WORKSPACE_PATH`, and any `NEXGILE_*` variables exported in your shell profile. There is **no `PATH`** and no credentials, so call other programs by absolute path (e.g. `/usr/bin/osascript`).
+- In a cloud workspace it runs in the sandbox, as the agent's commands do: it reads the workspace's folder and writes only to `NEXGILE_SCRIPT_DATA_DIR` (and, for a page, to `NEXGILE_PAGE_DATA_DIR`), and it reaches the hosts that the workspace allows. Keep what a script writes in those folders, and it works in both places.
+- The environment contains only `HOME` (on Windows, the basic system variables such as `USERPROFILE` and `TEMP`), the folders of uv for Python (`UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR`, where they are set), the event's `NEXGILE_*` variables (see [Environment Variables](#environment-variables)), `NEXGILE_WORKSPACE_PATH`, `NEXGILE_SCRIPT_DATA_DIR` (the folder `script-data` of the workspace, for what scripts write), and any `NEXGILE_*` variables exported in your shell profile. There is **no `PATH`** and no credentials, so call other programs by absolute path (e.g. `/usr/bin/osascript`).
 - Runs of the same automation never overlap: if the previous run is still going, the new one is skipped and recorded as skipped in the history.
 - The exit code, stdout and stderr are recorded in the automation history (truncated).
 
@@ -215,7 +218,7 @@ import { join } from 'node:path';
 
 const session = process.env.NEXGILE_SESSION_NAME ?? process.env.NEXGILE_SESSION_ID;
 const line = `${new Date().toISOString()} ${process.env.NEXGILE_EVENT} ${process.env.NEXGILE_LABEL} (${session})\n`;
-appendFileSync(join(process.env.NEXGILE_WORKSPACE_PATH!, 'label-log.txt'), line);
+appendFileSync(join(process.env.NEXGILE_SCRIPT_DATA_DIR!, 'label-log.txt'), line);
 ```
 
 > **Page data on a schedule:** to refresh a Page's data, give the page a `refresh` spec (`refresh: { cron, script }`) instead of writing a `SchedulerTick` automation. See "Scheduled refresh" in [pages.md](./pages.md); it uses the same script runner.
@@ -365,6 +368,17 @@ A scheduled task can run inside a project. Add `projectId` (the `id` in the proj
 
 In the app, open the project and use **Scheduled → New scheduled task**. The tab lists the project's scheduled tasks, where you can pause or delete them; open one to see its runs. If the project is deleted, its scheduled tasks stop running and their history shows why. Scheduled tasks run while Nexgile Code is open or running in the background.
 
+### Start a Task When Something Happens (cloud workspaces)
+
+In a cloud workspace a scheduled task (`SchedulerTick`) can also start when something happens in the tools of a team: an issue of a repository gets a label, a pull request is opened or merged, checks fail, a ticket moves, an alarm comes in, a message is written in a channel. This needs no times: a `SchedulerTick` entry without `cron` runs only when something starts it. What starts it is added by the person who owns the workspace, on the task's page, where this is switched on. It cannot be written in `automations.json`.
+
+So when somebody asks you for such a task:
+
+1. Add the entry under `SchedulerTick`, without `cron`, with its `name` and the `prompt`. Name what came in as `{{event.title}}`, `{{event.link}}` and `{{event.text}}`.
+2. Say that nothing starts it yet, and what is left for them: open **Toolkit**, **Automations**, the task, and press **Add another start** under **When …**.
+
+Never make a `LabelAdd` or another event of the table above in its place: it would never run. The desktop app has no such starts.
+
 ### Start a Task From Outside (cloud workspaces)
 
 In a cloud workspace a scheduled task (`SchedulerTick`) can have an address. A build, a form, a monitor or a script sends a message to it, and the task runs with what the message said, also when the workspace slept. The person who owns the workspace makes the address on the task's page (**Automations**, open the task, **Make an address**) where this is switched on; it cannot be made in `automations.json`, and you never have it. It is shown once. The desktop app has no such address.
@@ -413,7 +427,8 @@ tell:
   when: on_failure
   image: curlimages/curl
   script:
-    - curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $CI_PIPELINE_ID"
+    - >-
+      curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $CI_PIPELINE_ID"
       --form-string "title=$CI_PROJECT_PATH failed on $CI_COMMIT_REF_NAME" --form-string "pipeline=$CI_PIPELINE_URL"
 ```
 

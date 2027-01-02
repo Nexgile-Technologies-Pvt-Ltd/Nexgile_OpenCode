@@ -117,6 +117,8 @@ export interface BookingOptions {
   pays?: boolean
   /** Another name for the action `book-refund`, wherever it stands. */
   action?: string
+  /** Another name for the agent `refund-booker`, wherever it stands. */
+  agent?: string
   /** How long the finance system may need until a read shows a refund, in place of 5 minutes. */
   late?: string
   /** The last day of everything in the business map. Without it nothing ends. */
@@ -130,7 +132,7 @@ export interface BookingOptions {
 }
 
 /** The example "refund", from today on, with `refund-booker` and its three workflows. */
-export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = 'Books refunds', connection, readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, late, until, personal = false, talks = false, byProgram = false }: BookingOptions = {}): Map<string, Uint8Array> {
+export function bookingFiles({ name = 'bookings', title = 'Bookings', booker = 'Books refunds', connection, readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, agent, late, until, personal = false, talks = false, byProgram = false }: BookingOptions = {}): Map<string, Uint8Array> {
   const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
   const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
   change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
@@ -152,8 +154,8 @@ ${Object.keys(looking).map((id) => `permit (principal == Workflow::"${id}", acti
 ${Object.keys(paying).map((id) => `permit (principal == Workflow::"${id}", action, resource);`).join('\n')}
 `)
   if (byProgram) change('workflows/mail.yaml', (text) => text.replace('triggers: [{ id: by-hand, kind: manual }]', 'triggers: [{ id: by-hand, kind: manual }, { id: by-program, kind: api }]'))
-  if (action === undefined && connection === undefined) return files
-  const renamed = (text: string) => text.replaceAll('book-refund', action ?? 'book-refund').replaceAll('ledgerly', connection ?? 'ledgerly')
+  if (action === undefined && connection === undefined && agent === undefined) return files
+  const renamed = (text: string) => text.replaceAll('book-refund', action ?? 'book-refund').replaceAll('ledgerly', connection ?? 'ledgerly').replaceAll('refund-booker', agent ?? 'refund-booker')
   return new Map([...files].map(([path, bytes]) => [renamed(path), encoder.encode(renamed(decoder.decode(bytes)))]))
 }
 
@@ -188,6 +190,8 @@ export interface OutsideOfBookings {
   modelRefuses: Map<string, number>
   /** While it is set, the finance system answers everything with this status, and books nothing. */
   says: number | null
+  /** And with these words. */
+  words: string
   stop(): Promise<void>
 }
 
@@ -204,9 +208,9 @@ export function startOutsideOfBookings(): OutsideOfBookings {
       if (pathname === '/v1/chat/completions') {
         const asked = (await request.json()) as { messages: Array<{ role: string; content: unknown }> }
         const refused = [...refuses, ...modelRefuses].find(([invoiceId]) => JSON.stringify(asked).includes(invoiceId))
-        return refused ? Response.json({ error: { message: 'made up' } }, { status: refused[1] }) : modelAnswer(asked)
+        return refused ? Response.json({ error: { message: 'made up' } }, { status: refused[1], ...(refused[1] === 429 && { headers: { 'retry-after': '30' } }) }) : modelAnswer(asked)
       }
-      if (outside.says !== null) return Response.json({ error: 'made up' }, { status: outside.says })
+      if (outside.says !== null) return Response.json({ error: outside.words }, { status: outside.says })
       if (pathname === '/ledgerly/refunds' && request.method === 'POST') {
         const { invoiceId, amount } = (await request.json()) as { invoiceId: string; amount: string }
         booked.set(invoiceId, amount)
@@ -221,7 +225,7 @@ export function startOutsideOfBookings(): OutsideOfBookings {
       return Response.json({ invoiceId, amount: '900.00', status: 'paid' })
     },
   })
-  const outside: OutsideOfBookings = { origin: server.url.origin, booked, holdAnswer: null, arrived: 0, refuses, modelRefuses, says: null, stop: () => server.stop(true) }
+  const outside: OutsideOfBookings = { origin: server.url.origin, booked, holdAnswer: null, arrived: 0, refuses, modelRefuses, says: null, words: 'made up', stop: () => server.stop(true) }
   return outside
 }
 

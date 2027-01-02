@@ -7,6 +7,8 @@ import { spawn } from 'node:child_process'
 import { getExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
 import type { SingleCommand } from '@nexgile/shared/environments'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
+import { shellOfThisSystem, wordsForWindowsBash } from '@nexgile/shared/terminal/windows-bash'
+import { endGroup } from '@nexgile/shared/utils/end-group'
 
 export interface CommandRun {
   exitCode: number | null
@@ -38,6 +40,8 @@ export function bashArgs(command: SingleCommand): string[] {
 }
 
 const KILL_AFTER_MS = 5_000
+/** On Windows, where a program that goes on may hold the output of a command that ended: how long what is on its way still comes. */
+const LAST_WORDS_MS = 500
 
 export function runCommand(command: SingleCommand, o: CommandOptions): RunningCommand {
   let end: ((why: 'timedOut' | 'stopped') => void) | null = null
@@ -46,7 +50,8 @@ export function runCommand(command: SingleCommand, o: CommandOptions): RunningCo
     const args = bashArgs(command)
     // The launcher gives a command the secrets that the description names. A runner without a sandbox has none, and the
     // command would do its work with an empty token
-    let plan: Pick<LaunchPlan, 'file' | 'args' | 'env'> = { file: '/bin/bash', args, env: { ...o.env, ...getExtraCommandEnv() } }
+    const bash = shellOfThisSystem('/bin/bash')
+    let plan: Pick<LaunchPlan, 'file' | 'args' | 'env'> = { file: bash, args: wordsForWindowsBash(bash, args), env: { ...o.env, ...getExtraCommandEnv() } }
     const launcher = getCommandLauncher()
     if (launcher) {
       try {
@@ -59,19 +64,12 @@ export function runCommand(command: SingleCommand, o: CommandOptions): RunningCo
     return await new Promise<CommandRun>((done) => {
       const child = spawn(plan.file, plan.args, { cwd: o.cwd, env: plan.env, stdio: ['ignore', 'pipe', 'pipe'], detached: true })
       const state = { timedOut: false, stopped: false }
-      const kill = (signal: NodeJS.Signals) => {
-        try {
-          process.kill(-child.pid!, signal)
-        } catch {
-          // It ended by itself in this moment
-        }
-      }
       let hard: ReturnType<typeof setTimeout> | null = null
       end = (why) => {
         if (state.timedOut || state.stopped) return
         state[why] = true
-        kill('SIGTERM')
-        hard = setTimeout(() => kill('SIGKILL'), KILL_AFTER_MS)
+        endGroup(child.pid, 'SIGTERM')
+        hard = setTimeout(() => endGroup(child.pid), KILL_AFTER_MS)
       }
       const timer = setTimeout(() => end?.('timedOut'), o.timeoutMs)
       let over = false
@@ -87,7 +85,14 @@ export function runCommand(command: SingleCommand, o: CommandOptions): RunningCo
       child.stderr.on('data', o.onOutput)
       child.on('error', (error) => finish({ exitCode: null, problem: error.message }))
       // What it left behind in its group goes too; without a sandbox that would live on and hold the output open
-      child.on('exit', () => setTimeout(() => kill('SIGKILL'), 50).unref())
+      child.on('exit', (code) => {
+        if (process.platform !== 'win32') return void setTimeout(() => endGroup(child.pid), 50).unref()
+        // Windows does not know any more what it started: that lives on, and nobody hears it
+        setTimeout(() => {
+          for (const output of [child.stdout, child.stderr]) output.destroy()
+          finish({ exitCode: code })
+        }, LAST_WORDS_MS).unref()
+      })
       child.on('close', (code) => finish({ exitCode: code }))
     })
   })()

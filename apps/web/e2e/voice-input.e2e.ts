@@ -69,7 +69,7 @@ async function speechService() {
 async function toneAsMicrophone(page: Page): Promise<void> {
   await page.addInitScript(() => {
     if (!navigator.mediaDevices) return // a frame that is no secure context
-    navigator.mediaDevices.getUserMedia = async () => {
+    MediaDevices.prototype.getUserMedia = async () => {
       const context = new AudioContext()
       const tone = context.createOscillator()
       const out = context.createMediaStreamDestination()
@@ -103,6 +103,8 @@ async function dictate(page: Page): Promise<void> {
 
 test.describe('Voice input in a workspace', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  // The mic without a choice of languages; the one with it is in `dictation.e2e.ts`
+  test.use({ partsOff: ['cloud.dictation_languages'] })
 
   test.afterEach(async ({ page, org }) => {
     await page.goto('about:blank')
@@ -124,6 +126,14 @@ test.describe('Voice input in a workspace', () => {
       // The words come after what is typed
       const first = await newChat(page, openChat(page))
       await page.keyboard.type('Note:')
+      // Safari records, but WebKit for Linux does not: then the box says so, and what is typed stays. There is nothing more to try in it
+      if (await page.evaluate(() => typeof MediaRecorder === 'undefined')) {
+        await page.getByRole('button', { name: en('voice.dictate'), exact: true }).click()
+        await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('voice.errorUnavailable') })).toBeVisible({ timeout: 30_000 })
+        await expect(page.getByRole('group', { name: en('voice.recording') })).toHaveCount(0)
+        await expect(composer(page)).toHaveText('Note:')
+        return
+      }
       speech.answers({ body: { text: ' Zug 4711 fährt um neun 🚆 ' } })
       await dictate(page)
       await expect(composer(page)).toHaveText('Note: Zug 4711 fährt um neun 🚆', { timeout: 30_000 })

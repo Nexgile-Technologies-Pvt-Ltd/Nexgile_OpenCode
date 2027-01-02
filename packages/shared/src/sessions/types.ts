@@ -256,7 +256,7 @@ export interface SessionConfig {
   /** CLI-5: its moves to another computer and from there, the oldest first. */
   moves?: ChatMoveMark[];
   /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
-  unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
+  unheard?: { ids: string[]; pid: number; born?: number; joined?: number; stopped?: string[] };
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -448,7 +448,7 @@ export interface SessionHeader {
   /** CLI-5: its moves to another computer and from there, the oldest first. */
   moves?: ChatMoveMark[];
   /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
-  unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
+  unheard?: { ids: string[]; pid: number; born?: number; joined?: number; stopped?: string[] };
   /**
    * Pending plan execution state - tracks "Accept & Compact" flow.
    * When set, indicates a plan needs to be executed after compaction completes.
@@ -613,7 +613,7 @@ export interface SessionMetadata {
   /** CLI-5: its moves to another computer and from there, the oldest first. */
   moves?: ChatMoveMark[];
   /** The user messages that the process `pid` was giving the agent, by id; still there after a start means the agent may never have read them. */
-  unheard?: { ids: string[]; pid: number; born?: number; joined?: number };
+  unheard?: { ids: string[]; pid: number; born?: number; joined?: number; stopped?: string[] };
   /** ID of last message user has read - for unread detection */
   lastReadMessageId?: string;
   /** ID of the last final (non-intermediate) assistant message - for unread detection */

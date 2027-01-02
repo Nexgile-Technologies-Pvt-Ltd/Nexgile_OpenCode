@@ -107,7 +107,7 @@ export function ThreadDoorsCard() {
           {doors.filter(({ door, isOpen }) => door !== 'cli' || hasTerminal || !isOpen).map(door => <DoorRow key={door.door} door={door} busy={busy !== null} onPress={isOpen => void press(door.door, isOpen)} />)}
         </ul>
       )}
-      <p role="status" className={told ? 'text-label-sm text-secondary' : 'sr-only'} data-thread-door-told="">{told}</p>
+      <p role="status" data-press-result="" className={told ? 'text-label-sm text-secondary' : 'sr-only'} data-thread-door-told="">{told}</p>
       {elsewhere.length > 0 && (
         <p className="text-label-sm text-secondary" data-thread-doors-elsewhere="">
           {t('web.settings.apiTokens.doors.elsewhere')}{' '}

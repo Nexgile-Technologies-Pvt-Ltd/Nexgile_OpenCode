@@ -14,7 +14,7 @@ import { makeTranslator, translatorFor } from '../texts.ts'
 
 const context = (language: AppLanguageCode, over: Partial<RenderContext> = {}): RenderContext => ({
   ...inLanguage(language), publicUrl: SAMPLE_PUBLIC_URL, orgName: SAMPLE_ORG.name, orgSlug: SAMPLE_ORG.slug, personal: false, detail: 'full',
-  preferencesPath: '/account/notifications', unsubscribeUrl: '/unsubscribe#t=1', unsubscribeAllUrl: '/unsubscribe#t=2', ...over,
+  replyTo: null, preferencesPath: '/account/notifications', unsubscribeUrl: '/unsubscribe#t=1', unsubscribeAllUrl: '/unsubscribe#t=2', ...over,
 })
 const TYPES = Object.keys(SAMPLE_PAYLOADS) as NotificationType[]
 
@@ -49,9 +49,9 @@ describe('an email in another language', () => {
   })
 
   it('writes its dates and amounts as the language does, and the next English one as before', () => {
-    const german = renderAccountDeleted({ requestedAt: new Date('2027-03-02T10:00:00Z'), hardDeleteAfter: new Date('2027-03-09T10:00:00Z') }, SAMPLE_PUBLIC_URL, 'de')
+    const german = renderAccountDeleted({ requestedAt: new Date('2027-03-02T10:00:00Z'), hardDeleteAfter: new Date('2027-03-09T10:00:00Z') }, { publicUrl: SAMPLE_PUBLIC_URL, replyTo: null }, 'de')
     expect(german.text).toContain('2. März 2027 (UTC)')
-    expect(renderAccountDeleted({ requestedAt: new Date('2027-03-02T10:00:00Z'), hardDeleteAfter: new Date('2027-03-09T10:00:00Z') }, SAMPLE_PUBLIC_URL).text).toContain('2 March 2027 (UTC)')
+    expect(renderAccountDeleted({ requestedAt: new Date('2027-03-02T10:00:00Z'), hardDeleteAfter: new Date('2027-03-09T10:00:00Z') }, { publicUrl: SAMPLE_PUBLIC_URL, replyTo: null }).text).toContain('2 March 2027 (UTC)')
     const guest = { ...SAMPLE_PAYLOADS['guest.invitation_received'], endsOn: '2027-03-12' }
     expect(renderEmail('guest.invitation_received', guest, context('ja')).text).toContain('2027年3月12日')
     expect(renderEmail('guest.invitation_received', guest, context('en')).text).toContain('12 March 2027')

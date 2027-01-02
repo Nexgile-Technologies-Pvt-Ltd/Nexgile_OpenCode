@@ -2,6 +2,7 @@
  * References as other tools write them: `{{input.letter}}`, `{input.letter}`, `$input.letter`, `$(input.letter)`, `<%= input.letter %>`, or
  * the bare name. Here only `${input.letter}` is one. Everything else stays in the text as it is, and an agent or a business system gets it.
  */
+import { startOf } from '../cut/index.ts'
 import { checkExpression } from './check.ts'
 import { functionOf } from './functions.ts'
 import type { ExprProblem } from './problem.ts'
@@ -61,5 +62,5 @@ export function whyNotCalculated(text: string): string | null {
 export const notationWarnings = (text: string, types: ExprTypes): ExprProblem[] =>
   [...otherNotations(text), ...bareName(text, types)].map(({ text: found, reference, from, to }) => ({
     code: 'other_notation', from, to,
-    message: `Nothing is filled in here, and "${found.slice(0, 100)}" stays in the text. Write "${reference}".`,
+    message: `Nothing is filled in here, and "${startOf(found, 100)}" stays in the text. Write "${reference}".`,
   }))

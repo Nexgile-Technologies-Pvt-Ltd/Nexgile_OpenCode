@@ -149,6 +149,33 @@ test('the decisions of a meeting with every criterion: two questions are answere
   })
 })
 
+test('two people answer a question of a meeting at the same moment: the second one is told the answer, keeps their own words, and may put them in its place (#2523)', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { shop, file, address } = await deepMeeting(team, { [EDITOR]: 'editor' })
+  const { page, consoleGuard } = team.people[EDITOR]!
+  consoleGuard.allow('the server responded with a status of 409')
+  await page.setViewportSize(DESK)
+  await openShown(page, team, address, panelOf(page))
+  const question = questionOf(page, OFTEN.text)
+  await question.locator('[data-meeting-other]').click()
+  const own = question.getByLabel(needs('yourAnswer'))
+  await own.fill('twice, after five minutes')
+  const asked = (await meetingOf(shop, file)).points.flatMap((p) => p.questions).find((q) => q.text === OFTEN.text)!
+  const answerNow = async () => (await meetingOf(shop, file)).points.flatMap((p) => p.questions).find((q) => q.id === asked.id)?.answer
+  await clientOf(team).call('specs.meetings.answer', { params: { orgId: team.orgId, projectId: shop.project.id, fileId: file, questionId: asked.id }, body: { answer: 'other', words: 'never again' } })
+  await own.press('Enter')
+  const told = panelOf(page).getByText(needs('answeredMeanwhile', { words: 'never again' }))
+  await expect(told).toBeInViewport({ ratio: 1 })
+  await expect(own).toHaveValue('twice, after five minutes')
+  expect(await answerNow()).toBe('never again')
+  await expectNoSeriousViolations(page)
+  await own.press('Enter')
+  await expect.poll(answerNow).toBe('twice, after five minutes')
+  await expect(own).toHaveCount(0)
+  await expect(told).toHaveCount(0)
+})
+
 test('one decision alone, an answer that comes later, and questions that go to people', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])

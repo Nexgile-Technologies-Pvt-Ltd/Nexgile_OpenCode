@@ -4,12 +4,13 @@
  * `CloudRunPanel` draw it; `cloud-run-model.test.ts` checks it.
  */
 import { CLOUD_RUN_ERRORS, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, isActiveCloudRunStatus, type CloudRun, type CloudRunHeldBy, type CloudRunOptions, type CloudRunStatus, type CreateCloudRunBody, type WorkItem, type WorkItemStatus } from '@nexgile/platform-client'
+import { readAmount, twoWays } from '../typed-numbers'
 import { budgetWords } from '../../budgets/refusal'
 import { codeOf, invalidFields, retryAfterOf, statusOf } from '../../shell/errors'
 import { newWorkspacePath, workspacePath } from '../../cloud/agents/agents-model'
 import { confirmIn, keepStart, keptStart } from '../new-workspace'
 import { workItemPath } from '../paths'
-import { formatDollars, typedNumber } from '../../format'
+import { formatDollars } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** How often the panel reads an active run again (the item's own events also read it). */
@@ -125,10 +126,12 @@ export function workspaceAfterRepository(options: Pick<CloudRunOptions, 'workspa
 
 /** The budget as typed: a number above 0 and at most `max` (USD), else the words saying so. */
 export function parseBudget(text: string, max: number): { value: number } | { problem: SpecsProblem } {
-  const typed = Number(typedNumber(text).replace(',', '.'))
+  const two = twoWays(text)
+  if (two) return { problem: two }
+  const typed = readAmount(text) ?? Number.NaN
   // In cents, before it is checked: less than half a cent is no budget
   const value = Math.round(typed * 100) / 100
-  if (text.trim() === '' || !Number.isFinite(value) || value <= 0 || typed > max) return { problem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max } } }
+  if (!Number.isFinite(value) || value <= 0 || typed > max) return { problem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max } } }
   return { value }
 }
 

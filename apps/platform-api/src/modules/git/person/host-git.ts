@@ -49,25 +49,52 @@ export interface PushCommand {
 }
 
 /**
- * The commands at the beginning of a `git-receive-pack` request (gitprotocol-pack, "Reference Update Request and Packfile
- * Transfer"). `more`: they are not all there yet. Null: this is no push that we read, such as a signed one.
+ * What stands before the pack of a `git-receive-pack` request (gitprotocol-pack, "Reference Update Request and Packfile Transfer"): the
+ * commands, and after them the options of the push, when the line of a command says that there are some. `more`: they are not all there
+ * yet. Null: this is no push that we read, such as a signed one.
  */
-export function readCommands(bytes: Uint8Array): { commands: PushCommand[] } | 'more' | null {
+export function readCommands(bytes: Uint8Array): { commands: PushCommand[]; options: string[] } | 'more' | null {
   const all = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const commands: PushCommand[] = []
+  const options: string[] = []
+  let hasOptions = false
+  let isAfterCommands = false
   for (let at = 0; ; ) {
     if (at + 4 > all.length) return 'more'
     const head = all.toString('latin1', at, at + 4)
     const length = /^[0-9a-f]{4}$/i.test(head) ? Number.parseInt(head, 16) : -1
-    if (length === 0) return { commands }
+    if (length === 0) {
+      if (isAfterCommands || !hasOptions) return { commands, options }
+      isAfterCommands = true
+      at += 4
+      continue
+    }
     if (length < 5) return null
     if (at + length > all.length) return 'more'
     const line = all.toString('utf8', at + 4, at + length)
     at += length
+    if (isAfterCommands) {
+      options.push(line.replace(/\n$/, ''))
+      continue
+    }
     // which commits a shallow clone ends at
     if (/^shallow [0-9a-f]{40,64}\n?$/.test(line)) continue
     const found = LINE.exec(line)
     if (!found) return null
+    // after its name the line says what the program of the other side can do and wants
+    if (line.slice(found[0].length).includes('push-options')) hasOptions = true
     commands.push({ ref: found[3]!, isNew: ZERO.test(found[1]!), isGone: ZERO.test(found[2]!) })
   }
+}
+
+/** Options that leave the checks of a server out of a push, and do nothing else there (https://docs.gitlab.com/topics/git/commit/#push-options). */
+const KNOWN_OPTIONS: ReadonlySet<string> = new Set(['ci.skip', 'ci.no_pipeline', 'integrations.skip_ci'])
+
+/**
+ * The first option of a push that is not passed on, as it can be shown. With one a server does more than a push: GitLab opens a merge request, merges it by
+ * itself once its checks pass, or lets a secret through that it would have stopped, all in the name of whoever pushes.
+ */
+export function optionNotPassedOn(options: readonly string[]): string | null {
+  const option = options.find((one) => !KNOWN_OPTIONS.has(one))
+  return option === undefined ? null : option.split('=', 1)[0]!.replace(/[^\x20-\x7e]/g, ' ').trim().slice(0, 80)
 }

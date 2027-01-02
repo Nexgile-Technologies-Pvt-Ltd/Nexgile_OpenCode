@@ -7,11 +7,13 @@ import { bytesOfDraft, valueOfFile, type PackageFiles } from '@nexgile/agent-spe
 import { formAt } from '@nexgile/agent-spec/forms'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { goodFromOf, JUDGE_SEES, PACKAGE_LIMITS as P, rangeOfScale, USUAL_SCRIPT_LIMITS, type Json, type JudgeScale, type StepPath } from '@nexgile/agent-spec/schema'
+import { UNREADABLE } from '@nexgile/ui/typed-number'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
+import { NumberField, NumberInput } from '../../shell/NumberInput'
 import { FOCUS } from '../changes/parts'
 import { FieldForm } from '../form/FieldForm'
-import { ableWork, badScaleOf, problemsOf, realWorkOf, withLines, withRealWork, withScale, withSeverity, type Draft, type Example } from './fields'
+import { ableWork, badScaleOf, problemsOf, problemWords, realWorkOf, withLines, withRealWork, withScale, withSeverity, type Draft, type Example } from './fields'
 import { Lines } from './Lines'
 import { FIELD, LABEL, Labelled, saidOf } from './parts'
 import { severityProblem } from './severity-fields'
@@ -41,7 +43,7 @@ export function JudgeForm({ draft, onChange, isSent, refused, disabled, roles }:
   const found = useMemo(() => problemsOf(draft), [draft])
   const problemAt = (path: string): string | undefined => {
     const own = isSent ? found.get(path) : undefined
-    return own ? ('key' in own ? t(own.key) : own.text) : refused.get(path)
+    return own ? problemWords(t, own) : refused.get(path)
   }
   // The first field that is wrong gets the focus, also after a refusal of the service
   useEffect(() => {
@@ -103,11 +105,11 @@ export function ScaleFields({ id, draft, disabled, problemAt, onChange }: PartPr
             <option value="percent">{t('studio.judges.form.scales.percent')}</option>
           </select>
         </Labelled>
-        <Labelled id={`${id}-good`} label={t('studio.judges.form.goodFrom')} problem={wrongFrom}>
+        <Labelled id={`${id}-good`} label={t('studio.judges.form.goodFrom')} problem={kind === 'percent' ? undefined : wrongFrom}>
           {kind === 'percent' ? (
-            <input
-              {...saidOf(`${id}-good`, false, wrongFrom)} type="number" inputMode="numeric" min={1} max={100} step={1} value={draft.good_from ?? ''} disabled={disabled} className={`${FIELD} h-9 w-full`} data-judge-good-from=""
-              onChange={(event) => { const { good_from: _, ...rest } = draft; onChange(event.target.value === '' ? rest : { ...rest, good_from: Math.trunc(event.target.valueAsNumber) }) }}
+            <NumberInput
+              id={`${id}-good`} error={wrongFrom} isWhole least={1} most={100} value={draft.good_from} disabled={disabled} className={`${FIELD} h-9 w-full`} data-judge-good-from=""
+              onChange={(from) => { const { good_from: _, ...rest } = draft; onChange(from === undefined ? rest : { ...rest, good_from: from }) }}
             />
           ) : (
             <select {...saidOf(`${id}-good`, false, wrongFrom)} value={goodFrom} disabled={disabled || kind === 'yes_no'} onChange={(event) => onChange(withSeverity({ ...draft, good_from: Number(event.target.value) }))} className={`${FIELD} select-long-label h-9 w-full truncate`} data-judge-good-from="">
@@ -174,9 +176,9 @@ function Model({ id, draft, disabled, roles, problemAt, onChange }: PartProps & 
 /** What a program of one's own gets, how it counts, and what it may use (EVA-5). The program itself and its values stand on the page. */
 function OwnProgram({ id, draft, code, disabled, problemAt, onChange }: PartProps & { code: NonNullable<Draft['code']> }) {
   const { t } = useTranslation()
-  const limit = (name: 'seconds' | 'memory_mb', typed: string) => {
+  const limit = (name: 'seconds' | 'memory_mb', most: number | undefined) => {
     const { [name]: _, ...others } = code.limits ?? {}
-    onChange({ ...draft, code: { ...code, limits: typed === '' ? others : { ...others, [name]: Math.trunc(Number(typed)) } } })
+    onChange({ ...draft, code: { ...code, limits: most === undefined ? others : { ...others, [name]: most } } })
   }
   return (
     <>
@@ -187,13 +189,13 @@ function OwnProgram({ id, draft, code, disabled, problemAt, onChange }: PartProp
       />
       <SeesField draft={draft} disabled={disabled} onChange={onChange} />
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <TextField
+        <NumberField
           id={`${id}-seconds`} label={t('studio.judges.program.seconds')} hint={t('studio.judges.program.usual', { number: formatNumber(USUAL_SCRIPT_LIMITS.seconds) })} error={problemAt('code.limits.seconds') ?? null} disabled={disabled}
-          type="number" inputMode="numeric" min={1} max={P.judgeSeconds} step={1} value={code.limits?.seconds ?? ''} onChange={(event) => limit('seconds', event.target.value)}
+          isWhole least={1} most={P.judgeSeconds} value={code.limits?.seconds} onChange={(most) => limit('seconds', most)}
         />
-        <TextField
+        <NumberField
           id={`${id}-memory`} label={t('studio.judges.program.memory')} hint={t('studio.judges.program.usual', { number: formatNumber(USUAL_SCRIPT_LIMITS.memory_mb) })} error={problemAt('code.limits.memory_mb') ?? null} disabled={disabled}
-          type="number" inputMode="numeric" min={P.scriptLeastMemoryMb} max={P.scriptMemoryMb} step={1} value={code.limits?.memory_mb ?? ''} onChange={(event) => limit('memory_mb', event.target.value)}
+          isWhole least={P.scriptLeastMemoryMb} most={P.scriptMemoryMb} value={code.limits?.memory_mb} onChange={(most) => limit('memory_mb', most)}
         />
       </div>
     </>
@@ -248,14 +250,16 @@ export function Check({ label, isOn, onChange, name, isWrong = false }: { label:
 }
 
 /** A result on the scale: a choice, or a number for percent. */
-export function ResultInput({ scale, value, onChange, ...props }: { scale: JudgeScale; value: number; onChange(result: number): void; id: string; disabled: boolean }) {
+function ResultInput({ id, label, scale, value, problem, disabled, onChange }: { id: string; label: string; scale: JudgeScale; value: number; problem: string | undefined; disabled: boolean; onChange(result: number): void }) {
   const { t } = useTranslation()
   const { least, most } = rangeOfScale(scale)
-  if (scale === 'percent') return <input {...props} type="number" inputMode="numeric" min={least} max={most} value={value} onChange={(event) => { if (event.target.value !== '') onChange(Math.min(most, Math.max(least, Math.trunc(event.target.valueAsNumber)))) }} className={`${FIELD} h-9 w-full`} />
+  if (scale === 'percent') return <Labelled id={id} label={label}><NumberInput id={id} disabled={disabled} error={problem} isWhole least={least} most={most} value={value} onChange={(result) => onChange(result ?? UNREADABLE)} className={`${FIELD} h-9 w-full`} /></Labelled>
   return (
-    <select {...props} value={value} onChange={(event) => onChange(Number(event.target.value))} className={`${FIELD} select-long-label h-9 w-full truncate`}>
-      {range(least, most).map((one) => <option key={one} value={one}>{resultWords(t, { kind: kindOfScale(scale) }, one)}</option>)}
-    </select>
+    <Labelled id={id} label={label} problem={problem}>
+      <select {...saidOf(id, false, problem)} disabled={disabled} value={value} onChange={(event) => onChange(Number(event.target.value))} className={`${FIELD} select-long-label h-9 w-full truncate`}>
+        {range(least, most).map((one) => <option key={one} value={one}>{resultWords(t, { kind: kindOfScale(scale) }, one)}</option>)}
+      </select>
+    </Labelled>
   )
 }
 
@@ -285,7 +289,7 @@ function Examples({ examples, scale, disabled, problemAt, onChange }: { examples
               ><X aria-hidden="true" className="size-4" /></button>
             </div>
             <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-              <Labelled id={`${id}-${index}-result`} label={t('studio.judges.form.exampleResult')} problem={wrongResult}><ResultInput id={`${id}-${index}-result`} scale={scale} value={result} disabled={disabled} onChange={(next) => put(index, { result: next })} /></Labelled>
+              <ResultInput id={`${id}-${index}-result`} label={t('studio.judges.form.exampleResult')} problem={wrongResult} scale={scale} value={result} disabled={disabled} onChange={(next) => put(index, { result: next })} />
               <Labelled id={`${id}-${index}-because`} label={t('studio.judges.form.exampleBecause')}><input id={`${id}-${index}-because`} dir="auto" value={because} maxLength={P.judgeLine} onChange={(event) => put(index, { because: event.target.value })} className={`${FIELD} h-9 w-full`} /></Labelled>
             </div>
           </div>

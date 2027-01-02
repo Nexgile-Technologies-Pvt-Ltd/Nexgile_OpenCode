@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   CLOUD_RUN_LIMITS,
+  CHAT_DATA_LIMITS,
   CHAT_PROGRAM_LIMITS,
   COWORK_THREAD_API_LIMITS,
   COWORK_THREAD_LIMITS,
@@ -23,7 +24,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, MAP_QUALITY_LIMITS,
+  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_HOME_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, NUMBER_WATCH_LIMITS, MAP_QUALITY_LIMITS, MAP_WRONG_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -243,6 +244,7 @@ import {
   STUDIO_CASE_TEST_LIMITS,
   STUDIO_TREND_LIMITS,
   STUDIO_CLASS_LIMITS,
+  STUDIO_COMPANY_MAP_LIMITS,
   STUDIO_DECISION_TABLE_LIMITS,
   STUDIO_MAIL_DESIGN_LIMITS,
   STUDIO_JUDGE_LIMITS,
@@ -301,6 +303,7 @@ import { CODE_RELEASE_LIMITS } from '../../packages/protocol/src/code-releases.t
 import { DESCRIBE_CHAPTERS_MAX, DESCRIBE_CHAPTERS_TEXT_CHARS } from '../../packages/shared/src/specs/describe-chapters.ts'
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
 import { agentLimitBounds } from '../../apps/platform-api/src/agent-limits/limits.ts'
+import { ATTACHED_TO_PDF_MAX_BYTES } from '../../apps/platform-api/src/knowledge/attached-files.ts'
 import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts'
 import { REVIEW_MAX_FINDINGS } from '../../packages/spec-model/src/agent-jobs-review.ts'
 import { REVIEW_LIMITS } from '../../apps/platform-api/src/review/env.ts'
@@ -319,6 +322,7 @@ import { ASK_LIMITS } from '../../apps/platform-api/src/pull-requests/ask/questi
 import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/explain/question.ts'
 import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
 import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
+import { MOST_READERS } from '../../apps/platform-api/src/cowork/chat/data/audience.ts'
 import { TOO_OLD_MS as CHAT_TOO_OLD_MS } from '../../apps/platform-api/src/cowork/chat/desk.ts'
 import { MAP_ASK_SECONDS } from '../../apps/platform-api/src/company-map/ask/answer.ts'
 import { TALK_DAYS_KEPT } from '../../apps/platform-api/src/cowork/talk/minutes.ts'
@@ -327,6 +331,7 @@ import { TURN_WAIT_MS } from '../../apps/platform-api/src/handoff/turns.ts'
 import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
 import { EVENTS_AT_ONCE as COMPANY_MAP_EVENTS_AT_ONCE } from '../../apps/platform-api/src/company-map/events.ts'
+import { TEACHES_EVERY } from '../../packages/data-across/src/match/teach.ts'
 import { MOST_QUESTIONS as MATCH_QUESTIONS } from '../../apps/platform-api/src/company-map/matches/lists.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
 import { bytesInWords } from '../../packages/shared/src/databases/index.ts'
@@ -510,6 +515,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.get', 'PLT-03'],
   ['me.update', 'PLT-03'],
   ['me.sessions.*', 'PLT-03'],
+  ['me.broken_page', 'END-5'],
   ['me.currentOrg.*', 'PLT-04'],
   ['me.personalSpace.*', 'PLT-04'],
   ['me.company.*', 'PLT-04'],
@@ -546,15 +552,25 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['installation.*', 'CTL-10'],
   ['companyMap.ask', 'USE-10'],
   ['companyMap.ask.*', 'USE-10'],
+  ['companyMap.leads.*', 'ONE-5'],
+  ['companyMap.match.look', 'ONE-4'],
+  ['companyMap.match.answer', 'ONE-4'],
+  ['companyMap.match.answers', 'ONE-4'],
+  ['companyMap.match.back', 'ONE-4'],
   ['companyMap.match.*', 'ONE-3'],
   ['companyMap.quality.*', 'PRV-2'],
+  ['companyMap.wrong.*', 'DRF-5'],
   ['data.notes', 'WIS-5'],
   ['data.addNote', 'WIS-5'],
   ['data.updateNote', 'WIS-5'],
   ['data.deleteNote', 'WIS-5'],
   ['companySources.*', 'CMP-3'],
+  ['data.across.*', 'ACR-3'],
   ['data.*', 'WIS-4'],
   ['companyMap.*', 'CMP-1'],
+  ['companyMapGraph.find', 'GRF-5'],
+  ['companyMapGraph.here', 'GRF-5'],
+  ['companyMapGraph.parts', 'GRF-5'],
   ['companyMapGraph.texts', 'GRF-2'],
   ['companyMapGraph.tryLink', 'GRF-2'],
   ['companyMapGraph.save', 'GRF-2'],
@@ -562,6 +578,13 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companyMapModels.*', 'DRF-4'],
   ['companyMapNotes.*', 'CMP-6'],
   ['companyMapVersions.*', 'CMP-7'],
+  ['companyMapNumbers.*', 'USE-9'],
+  ['companyMapWatched.*', 'USE-6'],
+  ['companyMapFiles.*', 'USE-9'],
+  ['companyMapHome.*', 'USE-9'],
+  ['companyMapTours.*', 'PRV-5'],
+  ['companyMapWords.*', 'USE-1'],
+  ['coworkTours.*', 'LST-6'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
   ['threadDoors.*', 'DOR'],
@@ -834,6 +857,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.testReports.*', 'QUA-6'],
   ['studio.judges.*', 'QUA-1'],
   ['studio.decisionTables.*', 'FLW-4'],
+  ['studio.companyMap.*', 'CMP-5'],
   ['studio.mailDesigns.*', 'STP-3'],
   ['studio.rounds.*', 'QUA-4'],
   ['studio.improve.*', 'QUA-5'],
@@ -1107,6 +1131,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.data', 'WIS-4'],
   ['runner.dataAsk', 'WIS-4'],
   ['runner.dataNote', 'WIS-5'],
+  ['runner.dataMap', 'ACR-3'],
+  ['runner.dataMapWords', 'USE-1'],
+  ['runner.dataAskAcross', 'ACR-3'],
   ['runner.tunnels', 'CLI-4'],
   ['usage.containers', 'MCH-5'],
   ['usage.*', 'PLT-11'],
@@ -1210,7 +1237,7 @@ function routeArea(routes: readonly RouteLimits[]): LimitArea {
       limits.push({
         what,
         key: rule.callers ? `${KEY_NAMES[rule.key]}, ${CALLER_NAMES[rule.callers]}` : KEY_NAMES[rule.key],
-        limit: num(rule.limit),
+        limit: rule.eachAddress ? `${num(rule.limit)}, and ${num(rule.eachAddress)} of each IP address that do not count` : num(rule.limit),
         window: duration(rule.windowSeconds),
         over: r.countedBy === 'gateway' ? `${RATE_LIMITED}, before the upgrade` : RATE_LIMITED,
         owner: owned(r.id),
@@ -1221,7 +1248,8 @@ function routeArea(routes: readonly RouteLimits[]): LimitArea {
     title: 'Every route',
     intro:
       'The rules each route declares (PLT-13; the binder refuses a route without one). Counted in a sliding window per ' +
-      'key; a person signed in through an API token is counted as that person. The WebSocket route is counted by the ' +
+      'key; a person signed in through an API token is counted as that person. What is refused for a rule of one address or ' +
+      'person does not count for an organisation or for all callers together. The WebSocket route is counted by the ' +
       'gateway before the upgrade. In development and test only, `PLATFORM_RATE_LIMIT_FACTOR` multiplies these limits ' +
       'and the next table\'s (the local stack sets 100 for the end-to-end suites).',
     limits,
@@ -2382,7 +2410,7 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Converting one knowledge file, or one page of a PDF or part of a long Word file or text (DRD-12)', 'file or part', duration(k.extractTimeoutMs / 1000), 'KNOWLEDGE_EXTRACT_TIMEOUT_MS', '—', `${failed('timeout')}; a page or part is left out, and past ${num(STOPPED_MAX)} of them the file fails`),
     row('Text of one knowledge file, or of one page or part', 'file or part', `${num(k.extractMaxChars)} characters`, 'KNOWLEDGE_EXTRACT_MAX_CHARS', '—', failed('too_large')),
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
-    { ...row('Reading one page of a scan', 'page', `${num(k.ocrPageTimeoutMs / 1000)} s`, 'KNOWLEDGE_OCR_PAGE_TIMEOUT_MS', '—', 'it is read once more, then not at all; the others are'), owner: 'DRD-5' },
+    { ...row('Reading one page of a scan', 'page', `${num(k.ocrPageTimeoutMs / 1000)} s`, 'KNOWLEDGE_OCR_PAGE_TIMEOUT_MS', '—', 'it is read once more, with three times as long, then not at all; the others are'), owner: 'DRD-5' },
     { ...row('Scanned pages that are read', 'file', num(k.ocrMaxPages), 'KNOWLEDGE_OCR_MAX_PAGES', '—', 'the pages after them are not read, and the file says so'), owner: 'DRD-5' },
     { ...row('One recording of a meeting', 'file', bytes(k.recordingMaxBytes), 'KNOWLEDGE_RECORDING_MAX_BYTES', '—', '413 `payload_too_large`'), owner: 'DRD-14' },
     { ...row('Length of one recording', 'file', `${num(k.recordingMaxMinutes)} minutes`, 'KNOWLEDGE_RECORDING_MAX_MINUTES', '—', unheard('too_long')), owner: 'DRD-14' },
@@ -2401,8 +2429,9 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Groups of similar knowledge files on a page', key: 'request', limit: num(KNOWLEDGE_COPY_GROUPS_MAX), window: '—', over: 'the page says how many there are; the others follow once these are decided', owner: 'REG-2' },
     { what: 'Similar knowledge files a decision names, and a group shows', key: 'request', limit: num(KNOWLEDGE_COPY_FILES_MAX), window: '—', over: '400 `validation_failed`; a longer group says how much of it is shown', owner: 'REG-2' },
     { what: 'Text compared of each of two similar files', key: 'request', limit: `${num(KNOWLEDGE_COMPARE_MAX_CHARS)} characters`, window: '—', over: 'the text after them is not compared, and the page says so', owner: 'REG-2' },
-    { what: 'Files attached to a saved email that become knowledge files', key: 'email', limit: num(KNOWLEDGE_ATTACHMENTS_MAX), window: '—', over: 'the others stay in the email, whose note `attachments_left_out` counts them', owner: 'DRD-11' },
-    { what: 'Emails attached to an email, one inside the other', key: 'email', limit: num(KNOWLEDGE_ATTACHMENTS_DEPTH), window: '—', over: 'what is attached to the last one stays in it, counted in its note', owner: 'DRD-11' },
+    { what: 'Files attached to a saved email or a PDF that become knowledge files', key: 'file', limit: num(KNOWLEDGE_ATTACHMENTS_MAX), window: '—', over: 'the others stay in it, and its note `attachments_left_out` counts them', owner: 'DRD-11' },
+    { what: 'Files of one PDF that become knowledge files, unpacked', key: 'file', limit: bytesInWords(ATTACHED_TO_PDF_MAX_BYTES), window: '—', over: 'the same; a smaller one after them still becomes a file', owner: '#2215' },
+    { what: 'Emails and PDFs attached to one another, one inside the other', key: 'file', limit: num(KNOWLEDGE_ATTACHMENTS_DEPTH), window: '—', over: 'what is attached to the last one stays in it, counted in its note', owner: 'DRD-11' },
     { what: 'Pictures of a knowledge file that people and the agent can describe', key: 'file', limit: num(KNOWLEDGE_PICTURES_MAX), window: '—', over: 'the pictures after them are counted in the file\'s note, without a mark in its text', owner: 'DRD-8' },
     { what: 'Pictures one Describe the drawings looks at', key: 'agent job', limit: num(DESCRIBE_DRAWINGS_MAX_PICTURES), window: '—', over: 'the others wait for the next time someone presses the button', owner: 'DRD-8' },
     {
@@ -2821,8 +2850,13 @@ function companyMapArea(): LimitArea {
       row('Decisions of the past in one answer', 'request', num(m.history), 'the answer says that there are more'),
       row('Open pages that hear what changes', 'person and instance', num(m.streams), '429 `limit_reached` (`details.limit`: `company_map_streams`)'),
       row('Changes that an open page is told one by one', 'moment', num(COMPANY_MAP_EVENTS_AT_ONCE), 'it is told to read the map again'),
+      { ...row('Files that changed in the home of the map since the last look', 'commit', num(COMPANY_MAP_HOME_LIMITS.files), 'nothing of it comes in, and the page says so (`too_many`): bring the map in as an archive first'), owner: 'USE-9' },
+      { ...row('Time between two looks at the home of the map, when nobody tells of a push', 'organisation', `${COMPANY_MAP_HOME_LIMITS.lookMinutes} min`, '**Look now** on its page'), owner: 'USE-9' },
       row('The length of a reason, of the name of an area and of a search', 'request', `${num(m.note)}, ${num(m.areaChars)} and ${num(m.searchChars)} characters`, invalid),
       { ...row('Boxes of the graph that are moved at once', 'request', num(COMPANY_MAP_GRAPH_LIMITS.places), invalid), owner: 'GRF-1' },
+      { ...row('Entries of which the graph says at once what is in them', 'request', num(COMPANY_MAP_GRAPH_LIMITS.whole), 'with more it comes short, and `…/graph/parts` says it of the ones that are asked for'), owner: 'GRF-5' },
+      { ...row('Entries that are asked for in `…/graph/parts`, and those of one answer', 'request', `${num(COMPANY_MAP_GRAPH_LIMITS.textsOf)} and ${num(COMPANY_MAP_GRAPH_LIMITS.near)}`, '400 `validation_failed`; `more`: read the graph'), owner: 'GRF-5' },
+      { ...row('People who look at the graph at the same time and are named, and entries that one of them has open', 'organisation', `${num(COMPANY_MAP_GRAPH_LIMITS.lookers)} and ${num(COMPANY_MAP_GRAPH_LIMITS.opened)}`, 'the rest is counted'), owner: 'GRF-5' },
       { ...row('Entries that somebody changed in the graph and saves at once', 'request', num(m.saved), invalid), owner: 'GRF-2' },
       { ...row('What hangs on an entry that somebody changes in the graph', 'request', `${num(COMPANY_MAP_GRAPH_LIMITS.texts)} entries and ${bytes(COMPANY_MAP_GRAPH_LIMITS.textBytes)}`, '422 `limit_reached` (`details.limit`: `company_map_texts`)'), owner: 'GRF-2' },
     ],
@@ -2864,7 +2898,7 @@ function companyModelArea(): LimitArea {
 /** ONE-3: lists without a common number that are matched (docs/agents/matching.md). */
 function mapMatchArea(): LimitArea {
   const m = MAP_MATCH_LIMITS
-  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'ONE-3' })
+  const row = (what: string, key: string, limit: string, over: string, owner = 'ONE-3'): Limit => ({ what, key, limit, window: '—', over, owner })
   const says = 'the match ends and says so, with what to do'
   return {
     title: 'Matches of the company map',
@@ -2874,7 +2908,45 @@ function mapMatchArea(): LimitArea {
       row('Records of each list, when its pairs are kept', 'match', num(m.rowsKept), says),
       row('Questions to one source for one list', 'match', num(MATCH_QUESTIONS), says),
       row('Pairs on one page', 'request', num(m.pairs), 'the next page has the others'),
+      row('Doubtful pairs that are read from both sources at once', 'request', num(m.looks), 'the next request has the others', 'ONE-4'),
+      row('Answers after which the program learns from them', 'match', num(TEACHES_EVERY), 'the next ones are counted from 0', 'ONE-4'),
       row('How long the numbers of a match are kept', 'match', `${num(m.keptDays)} days`, 'they are deleted'),
+    ],
+  }
+}
+
+/** DRF-5: answers that somebody called wrong (docs/cloud/company-map-wrong-answers.md). */
+function mapWrongArea(): LimitArea {
+  const w = MAP_WRONG_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'DRF-5' })
+  return {
+    title: 'Answers that somebody called wrong',
+    intro: 'DRF-5 ([company-map-wrong-answers.md](company-map-wrong-answers.md)): "This is wrong" of an answer about data. The agent looks why with the rights and the limits of whoever said it, as with any other question.',
+    limits: [
+      row('Answers that one person called wrong and that nobody has looked at yet', 'person', num(w.ofPerson), '422 `limit_reached` (`details.limit`: `company_wrong_answers_person`)'),
+      row('The same of an organisation', 'organisation', num(w.open), '422 `limit_reached` (`details.limit`: `company_wrong_answers`)'),
+      row('The length of what somebody writes', 'request', `${num(w.saidChars)} characters`, '400 `validation_failed`'),
+      row('Changes of the map that the agent tries for one', 'answer', '40 by the program and 10 by the model', 'it says that it found nothing'),
+      row('What the model may cost for one', 'answer', 'US$0.50', 'it ends with what it has'),
+      row('How long it is kept after it ended', 'answer', `${num(w.keptDays)} days`, 'it is deleted, with what people wrote'),
+    ],
+  }
+}
+
+/** USE-6: numbers that somebody watches (docs/cloud/company-map-watched-numbers.md). */
+function watchedNumbersArea(): LimitArea {
+  const n = NUMBER_WATCH_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'USE-6' })
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'Numbers that somebody watches',
+    intro: 'USE-6 ([company-map-watched-numbers.md](company-map-watched-numbers.md)): each look asks its number like any other question to the company map, with the rights and the limits of whoever made the watch.',
+    limits: [
+      row('Watches of one person', 'organisation', num(n.ofPerson), '422 `limit_reached` (`details.limit`: `watched_numbers`)'),
+      row('Other people and channels that hear it', 'watch', `${num(n.people)} and ${num(n.rooms)}`, invalid),
+      row('The days that its value is over, and the days of silence after it was told', 'watch', `${num(n.days)} and ${num(n.quietDays)}`, invalid),
+      row('How long it is tried again when a source is away', 'look', '12 hours, and never into the next look', 'the look is left out, and whoever made the watch is told once'),
+      row('How long a look with its value is kept', 'look', `${num(n.looksKeptDays)} days`, 'it is deleted'),
     ],
   }
 }
@@ -2934,6 +3006,9 @@ function threadsArea(c: PlatformConfig): LimitArea {
       row('How late a message to the bot may arrive', 'message', duration(CHAT_TOO_OLD_MS / 1000), '—', 'nothing is done, and the bot says so', 'DOR-4'),
       row('A link that connects an account in a chat program', 'account', '10 minutes; 5 tries of its number', '—', 'the bot sends a new one, after wrong numbers only an hour later', 'DOR-4'),
       row('People that are named for a channel', 'channel', num(CHAT_PROGRAM_LIMITS.named), '—', invalid, 'DOR-4'),
+      row('Questions for a number', 'channel', num(CHAT_DATA_LIMITS.roomDay), '24 hours', 'the bot says so, once an hour to each person', 'USE-4'),
+      row('Questions for a number in chat programs', 'person', num(CHAT_DATA_LIMITS.personDay), '24 hours', 'the bot says so, once an hour', 'USE-4'),
+      row('People in a channel whose rights are looked at for an answer', 'channel', num(MOST_READERS), '—', 'the answer goes to the person who asked, alone', 'USE-4'),
     ],
   }
 }
@@ -3060,6 +3135,8 @@ function studioArea(): LimitArea {
       { what: 'Measurements of the scores of a step that are kept', key: 'step', limit: num(STUDIO_CLASS_LIMITS.measurements), window: '—', over: 'the oldest measurement goes', owner: 'FLW-6' },
       { what: 'Decision tables in the library', key: 'organisation', limit: num(STUDIO_DECISION_TABLE_LIMITS.tables), window: '—', over: reached('studio_decision_tables'), owner: 'FLW-4' },
       { what: 'Versions of a decision table that are kept', key: 'table', limit: num(STUDIO_DECISION_TABLE_LIMITS.versions), window: '—', over: 'the oldest one goes, but not the one that projects can take, and none that a project has', owner: 'FLW-4' },
+      { what: 'Entries that a project takes from the company map or gives to it in one step, without those that come along', key: 'request', limit: num(STUDIO_COMPANY_MAP_LIMITS.chosen), window: '—', over: '400 `validation_failed`', owner: 'CMP-5' },
+      { what: 'Places that both the project and the company map changed, about which a person decides in one step', key: 'request', limit: num(STUDIO_COMPANY_MAP_LIMITS.decisions), window: '—', over: '400 `validation_failed`', owner: 'CMP-5' },
       { what: 'Designs of emails', key: 'organisation', limit: num(STUDIO_MAIL_DESIGN_LIMITS.designs), window: '—', over: reached('studio_mail_designs'), owner: 'STP-3' },
       { what: 'Versions of a design of emails that are kept', key: 'design', limit: num(STUDIO_MAIL_DESIGN_LIMITS.versions), window: '—', over: 'the oldest one goes', owner: 'STP-3' },
       { what: 'Pages that may stand in front of the page for people outside', key: 'organisation', limit: num(STUDIO_MAIL_DESIGN_LIMITS.fronts), window: '—', over: reached('studio_mail_fronts'), owner: 'STP-3' },
@@ -3791,6 +3868,8 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     companyNoteArea(),
     mapMatchArea(),
     mapQualityArea(),
+    watchedNumbersArea(),
+    mapWrongArea(),
     threadsArea(config),
     studioArea(),
   ]

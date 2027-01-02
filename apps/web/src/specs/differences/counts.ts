@@ -11,6 +11,8 @@ export type Counts = Pick<DifferenceCounts, 'mine' | 'waiting' | 'decided' | 'go
 
 interface Store {
   counts: Counts | null
+  /** The first question has its answer, or it failed. */
+  isAnswered: boolean
   listeners: Set<() => void>
   /** Counts whichever was asked for last: an older answer that comes later is not shown. */
   asked: number
@@ -23,7 +25,7 @@ function storeOf(key: string): Store {
   let store = stores.get(key)
   if (store) return store
   if (stores.size >= KEPT_MAX) for (const [old, { listeners }] of stores) if (listeners.size === 0) { stores.delete(old); break }
-  stores.set(key, (store = { counts: null, listeners: new Set(), asked: 0 }))
+  stores.set(key, (store = { counts: null, isAnswered: false, listeners: new Set(), asked: 0 }))
   return store
 }
 const isSame = (a: Counts | null, b: Counts): boolean => a !== null && a.mine === b.mine && a.waiting === b.waiting && a.decided === b.decided && a.gone === b.gone
@@ -31,8 +33,13 @@ const isSame = (a: Counts | null, b: Counts): boolean => a !== null && a.mine ==
 function put(key: string, { mine, waiting, decided, gone }: Counts): void {
   const store = storeOf(key)
   const counts = { mine, waiting, decided, gone }
-  if (isSame(store.counts, counts)) return
+  const isNews = !store.isAnswered || !isSame(store.counts, counts)
+  store.isAnswered = true
+  if (!isNews) return
   store.counts = counts
+  tell(store)
+}
+function tell(store: Store): void {
   for (const listener of [...store.listeners]) listener()
 }
 
@@ -63,11 +70,24 @@ export function useDifferenceCounts(client: SpecsClient, orgId: string, projectI
     client.call('specs.differences.counts', { params: { orgId, projectId } }).then(
       (counts) => mine === store.asked && put(key, counts),
       // the number of before stays; without one the place says none
-      () => {},
+      () => {
+        if (store.isAnswered) return
+        store.isAnswered = true
+        tell(store)
+      },
     )
   }, [client, key, orgId, projectId])
   useEffect(read, [read])
   useProjectEvents(orgId, projectId, read, undefined, undefined, isOnlySums)
+  return useStore(key, (store) => store?.counts ?? null)
+}
+
+/** Whether they are still asked for, for a place that says something only when it is not none. It does not ask itself. */
+export function useIsCounting(orgId: string, projectId: string): boolean {
+  return useStore(useKey(orgId, projectId), (store) => !store?.isAnswered)
+}
+
+function useStore<T>(key: string | null, of: (store: Store | undefined) => T): T {
   const subscribe = useCallback(
     (listener: () => void) => {
       if (key === null) return () => {}
@@ -77,6 +97,6 @@ export function useDifferenceCounts(client: SpecsClient, orgId: string, projectI
     },
     [key],
   )
-  const get = () => (key === null ? null : (stores.get(key)?.counts ?? null))
+  const get = () => of(key === null ? undefined : stores.get(key))
   return useSyncExternalStore(subscribe, get, get)
 }

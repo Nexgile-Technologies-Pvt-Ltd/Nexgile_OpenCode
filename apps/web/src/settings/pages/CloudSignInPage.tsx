@@ -78,7 +78,7 @@ function Cards({ orgId, list, onList, onRefresh }: { orgId: string; list: CloudS
 
   return (
     <>
-      <span role="status" className={said ? 'rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm' : 'sr-only'} data-sign-ins-said="">{said}</span>
+      <span role="status" data-press-result="" className={said ? 'rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm' : 'sr-only'} data-sign-ins-said="">{said}</span>
       {!list.isPublic && <Notice tone="info"><span data-not-public="">{t('web.settings.cloudSignIn.notPublic', { address: list.issuer })}</span></Notice>}
       {list.items.length > 0 && (
         <SignInsCard

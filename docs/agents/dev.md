@@ -176,7 +176,7 @@ connections:
 - **It gets** the variables that every program needs, such as `PATH` and `HOME`, those for a proxy, and those that `env` names. It does not get the key of your model.
 - **Both versions of the protocol work.** `dev` finds out which one it is. An older server gets a process of its own for each session.
 - **Digests and lines for the package**: with `features: [mcp, settings]`, open **Connections** in the Console, then the server, then [**For a package**](mcp.md#add-a-server-on-the-page).
-- **On Windows**, `npx` is a script of the command prompt: write `[cmd, /c, npx, -y, …]`.
+- **The same command works on Windows**, macOS and Linux, so a team can share the file. `npx` is a script of the command prompt on Windows, and `dev` starts it as one. Write a path of Windows between single quotes, or with `/`: `'C:\tools\server.exe'`.
 - **Only `nexgile-agents dev` does this.** `nexgile-agents test` refuses such a connection, and the Runtime itself cannot start a program: for it, `dev` has an address on this machine. Where people work, use the address that the maker of the server offers, or [put the program behind one](mcp.md#a-server-that-is-a-program).
 
 ### Scripts

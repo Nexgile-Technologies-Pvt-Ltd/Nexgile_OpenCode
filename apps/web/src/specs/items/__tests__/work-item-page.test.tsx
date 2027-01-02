@@ -38,7 +38,7 @@ function page(overrides: Partial<ItemScreenProps> = {}): string {
       run={null}
       toStart={null}
       onPropose={null}
-      lineTests={{ state: null, onDraft: null, find: async () => [] }}
+      lineTests={{ state: null, onDraft: null, find: async () => ({ items: [], isMore: false }) }}
       onTick={async () => {}}
       onFits={async () => {}}
       onAttach={noop}

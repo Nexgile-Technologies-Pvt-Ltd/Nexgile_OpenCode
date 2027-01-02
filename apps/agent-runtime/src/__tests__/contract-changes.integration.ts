@@ -10,6 +10,7 @@ import { CardWriter } from '../inbox/cards/values.ts'
 import { call } from './callers.ts'
 import { AREA, ChangesDesk, HIDDEN, SITE } from './changes-desk.ts'
 import { everyRow } from './killed-letters.ts'
+import { withoutIds } from './without-ids.ts'
 
 setDefaultTimeout(90_000)
 
@@ -84,6 +85,20 @@ test('the archive says no at the end: what was put into the folder and beside th
   expect(gone).toEqual(placed!)
 })
 
+test('what a colleague has written into the comparison meanwhile is not taken away with it, and the record says why it stays', async () => {
+  await supplierWith('Eastsea')
+  desk.sftp.fault('OPEN', 'no_right')
+  const runId = await desk.begin('Eastsea', paper('Eastsea delivers.'), { ticket: 'INC0010007' })
+  const path = 'Comparisons Eastsea/Comparison Eastsea.docx'
+  // it is in the folder while the ticket waits for a yes
+  const run = await desk.toTheEnd(runId, async () => void (await desk.put(path, paper('With the notes of Olivia.'))))
+  expect(run.state).toBe('failed')
+  expect(desk.inSharePoint().get(path)).toMatchObject({ sha256: sha256(paper('With the notes of Olivia.')), by: 'olivia' })
+  // beside the ticket nobody has changed it
+  expect(desk.atTicket().filter(({ name }) => name.includes('Eastsea'))).toEqual([])
+  expect(await desk.whyFailed(runId)).toContain('data_changed: The file "Comparison Eastsea.docx" of the system "contracts" has changed since this run put it there. It was not taken away.')
+})
+
 test('a name that is there already, and one with signs that the systems do not take', async () => {
   const supplier = 'Grüße & Söhne: 100% #1'
   // the folder of a supplier has no colon in SharePoint, so somebody has put it there with another sign
@@ -124,7 +139,7 @@ test('a contract with something in it that the area hides waits for an operator,
   expect(asked).toMatchObject({ action: 'hand-to-archive', role: 'operator', inFiles: [{ name: 'New contract.pdf', found: [{ kind: 'iban', by: null, count: 1 }], isUnread: false }] })
   expect(cards[0]).toContain('In the file "New contract.pdf" stands something that the rules of this area hide or ask about. A file goes out as it is, with that in it.')
   expect(cards[1]).toContain('In der Datei „New contract.pdf“ steht etwas, das die Regeln dieses Bereichs verbergen oder nach dem sie fragen. Eine Datei geht hinaus, wie sie ist, samt dem.')
-  expect(JSON.stringify([asked, cards])).not.toContain('3704')
+  expect(withoutIds([asked, cards])).not.toContain('3704')
   expect(sha256(desk.inArchive('Southwind.pdf')!)).toBe(sha256(mine))
 })
 

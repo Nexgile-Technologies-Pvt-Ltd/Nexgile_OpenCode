@@ -1,11 +1,16 @@
 /** A question in the middle of a conversation, with its form. It is the same one as in the inbox: the first answer that fits counts, wherever it was given. */
-import { Answered, Connect } from '../../inbox/pages/Answered.tsx'
+import { useId } from 'react'
+import { ANSWERED, CONNECT } from '../../inbox/after-answer.ts'
+import type { AnsweredProps } from '../../inbox/pages/Answered.tsx'
+import type { ConnectProps } from '../../inbox/pages/Connect.tsx'
 import { AskedText } from '../../inbox/pages/AskedText.tsx'
 import { QuestionForm } from '../../inbox/pages/AnswerForm.tsx'
 import { TrueValues, Until } from '../../inbox/pages/parts.tsx'
 import type { Question } from '../../inbox/words.ts'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
-import { isAskedOfSentences, titleOfQuestion, wordsOfQuestion } from '../../inbox/own-question.ts'
+import { isAskedOfSentences, wordsOfQuestion } from '../../inbox/own-question.ts'
+import { titleOfQuestion } from '../../inbox/own-title.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, useNow, useTexts, type Shown } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -16,14 +21,15 @@ import { Card } from './Card.tsx'
 
 export function QuestionCard({ place, asked, times }: CardProps<'question'>) {
   const texts = useTexts()
+  const told = useId()
   return (
-    <Card title={titleOfQuestion(texts, asked.title ?? '') || texts.t('inbox.question')} standing={standingOf(texts, asked)} isMine={asked.state === 'open' && asked.you?.may === true}>
-      {asked.you?.sees === 'shown' ? <Known place={place} asked={asked} times={times} /> : <Asked place={place} asked={asked} times={times} />}
+    <Card of={told} title={titleOfQuestion(texts, asked.title ?? '') || texts.t('inbox.question')} standing={standingOf(texts, asked)} isMine={asked.state === 'open' && asked.you?.may === true}>
+      {asked.you?.sees === 'shown' ? <Known told={told} place={place} asked={asked} times={times} /> : <Asked place={place} asked={asked} times={times} />}
     </Card>
   )
 }
 
-function Known({ place, asked, times }: CardProps<'question'>) {
+function Known({ told, place, asked, times }: CardProps<'question'> & { told: string }) {
   const texts = useTexts()
   const { t } = texts
   const known = useAnswer('questions.get', { params: { area: place.area.id, question: asked.id } })
@@ -35,16 +41,16 @@ function Known({ place, asked, times }: CardProps<'question'>) {
   const words = wordsOfQuestion(texts, view)
   return (
     <div className="space-y-3">
-      {view.connects !== null && view.state === 'open' && <Connect area={place.area.id} connection={view.connects} />}
+      {view.connects !== null && view.state === 'open' && <OpenPage<ConnectProps> page={CONNECT} area={place.area.id} connection={view.connects} />}
       {view.sentences ? (
         <Sentences view={view.sentences} isOver={view.state !== 'open'} />
       ) : (
         // whoever has an account there needs the way to it no more, and what waits next stands below
-        !(words.own?.kind === 'account' && view.state === 'answered') && <AskedText view={view} own={words.own} />
+        !(words.own?.kind === 'account' && view.state === 'answered') && <div id={told} className="empty:hidden"><AskedText view={view} own={words.own} /></div>
       )}
       <TrueValues kinds={view.trueValues} />
       <Form place={place} view={view} known={known} />
-      {view.state === 'answered' && view.values === 'shown' && <Answered view={view} fields={words.fields} times={times} />}
+      {view.state === 'answered' && view.values === 'shown' && <OpenPage<AnsweredProps> page={ANSWERED} isQuiet view={view} fields={words.fields} times={times} />}
       {view.state === 'open' ? (
         <p className="text-label text-secondary">
           <Until until={view.until} times={times} now={now} />

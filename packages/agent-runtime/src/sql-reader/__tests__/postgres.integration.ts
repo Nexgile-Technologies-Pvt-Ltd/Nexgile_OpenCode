@@ -123,6 +123,40 @@ describe('the description of a table', () => {
     await admin.unsafe('drop table sales.moves')
   })
 
+  test('goes by the rules that hold for this account: those for others, those that let everything through, and those behind a view', async () => {
+    const group = `group_${suffix}`
+    await admin.unsafe(`create role ${group}; grant ${group} to ${reads}; create schema ruled; grant usage on schema ruled to ${reads}`)
+    /** What the account gets of 10 rows, of which 5 are even. `more`: what stands over the table. */
+    const places: Record<string, { rules: string[]; seen: number; more?: string }> = {
+      for_me: { rules: [`for select to ${reads} using (id % 2 = 0)`], seen: 5 },
+      for_all: { rules: ['using (id % 2 = 0)'], seen: 5 },
+      for_my_group: { rules: [`for select to ${group} using (id % 2 = 0)`], seen: 5 },
+      for_others: { rules: [`for select to ${writes} using (true)`], seen: 0 },
+      none: { rules: [], seen: 0 },
+      open: { rules: [`for select to ${reads} using (true)`], seen: 10 },
+      open_or: { rules: ['using (id % 2 = 0)', `for select to ${reads} using (true)`], seen: 10 },
+      open_and: { rules: ['using (true)', `as restrictive for select to ${reads} using (id % 2 = 0)`], seen: 5 },
+      only_writes: { rules: ['for insert with check (id > 5)', 'for select using (true)'], seen: 10 },
+      base: { rules: ['using (id % 2 = 0)'], seen: 5 },
+      by_owner: { rules: [], seen: 10, more: 'create view ruled.by_owner as select * from ruled.base' },
+      by_asker: { rules: [], seen: 5, more: 'create view ruled.by_asker with (security_invoker = true) as select * from ruled.base' },
+      owner_over_asker: { rules: [], seen: 5, more: 'create view ruled.owner_over_asker as select * from ruled.by_asker' },
+      asker_over_owner: { rules: [], seen: 10, more: 'create view ruled.asker_over_owner with (security_invoker = true) as select * from ruled.by_owner' },
+    }
+    for (const [name, { rules, more }] of Object.entries(places)) {
+      await admin.unsafe(more ?? `create table ruled.${name} (id integer primary key); insert into ruled.${name} select generate_series(1, 10); alter table ruled.${name} enable row level security; ${rules.map((rule, at) => `create policy p${at} on ruled.${name} ${rule}`).join('; ')}`)
+    }
+    await admin.unsafe(`grant select on all tables in schema ruled to ${reads}`)
+    const names = Object.keys(places)
+    const { tables } = await reader.describe(names.map((name) => ({ schema: 'ruled', name })))
+    const seen = Object.fromEntries(await Promise.all(names.map(async (name) => [name, Number((await connection.query(`select count(*) as n from ruled.${name}`, []))[0]!.n)])))
+    expect(seen).toEqual(Object.fromEntries(Object.entries(places).map(([name, one]) => [name, one.seen])))
+    expect(Object.fromEntries(tables.map(({ name, someRowsOnly = false }) => [name, someRowsOnly]))).toEqual(Object.fromEntries(Object.entries(places).map(([name, one]) => [name, one.seen < 10])))
+    // and the same without a look at anything else of the tables
+    expect(await reader.hides!([...names, 'never'].map((name) => ({ schema: 'ruled', name })))).toEqual([...names.map((name) => ({ someRows: places[name]!.seen < 10, masked: [] })), { someRows: false, masked: [] }])
+    await admin.unsafe(`drop schema ruled cascade; drop role ${group}`)
+  })
+
   test('of nothing is nothing', async () => {
     expect(await reader.describe([])).toEqual({ tables: [], notRead: [] })
   })

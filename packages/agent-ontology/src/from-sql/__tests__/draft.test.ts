@@ -416,7 +416,7 @@ describe('a connection that breaks', () => {
       let saved = JSON.stringify(emptyProgress())
       const save = (progress: DraftProgress) => { saved = JSON.stringify(progress) }
       const broken = memoryDatabase(tables, { failAfter, error: () => new ConnectionLost('gone') })
-      expect(draftFromDatabase({ reader: broken, tables, exampleValues: true, save, atOnce: 1 })).rejects.toThrow(ConnectionLost)
+      await expect(draftFromDatabase({ reader: broken, tables, exampleValues: true, save, atOnce: 1 })).rejects.toThrow(ConnectionLost)
       const again = memoryDatabase(tables)
       const { map } = await run(again, tables, { exampleValues: true, save, progress: JSON.parse(saved) as DraftProgress })
       expect(map).toEqual(expected.map)
@@ -436,7 +436,7 @@ describe('a connection that breaks', () => {
     const tables = shop()
     const stop = new AbortController()
     const reader = memoryDatabase(tables)
-    expect(draftFromDatabase({ reader, tables, signal: stop.signal, save: () => { stop.abort() } })).rejects.toThrow('abort')
+    await expect(draftFromDatabase({ reader, tables, signal: stop.signal, save: () => { stop.abort() } })).rejects.toThrow('abort')
     await Bun.sleep(1)
     expect(reader.asked.length).toBeLessThan(12)
   })

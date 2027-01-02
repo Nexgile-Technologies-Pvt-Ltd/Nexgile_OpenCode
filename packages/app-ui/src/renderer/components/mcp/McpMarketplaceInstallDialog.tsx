@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { Spinner, usePlatform } from '@nexgile/ui'
 import { openSettingsFile } from '@/lib/settings-file'
 import { useRegisterModal } from '@/context/ModalContext'
@@ -30,6 +31,7 @@ import { cn } from '@/lib/utils'
 import { useRoleAllows } from '@/host'
 import { EgressRefusedNotice, hostOf, useEgressCheck } from '@/components/sources/SourceSignIn'
 import type { McpInstallInfo, McpInstallScope, McpInstallSummary } from '@nexgile/shared/catalog/types'
+import { writtenOut } from '@nexgile/shared/utils/written-out'
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
 
@@ -150,7 +152,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
                 {local ? t('mcpInstall.localRuns') : t('mcpInstall.remoteConnects')}
               </div>
               <code className="mt-1.5 block break-all font-mono text-mono-ui text-foreground" data-testid="mcp-marketplace-install-target">
-                {local ? [entry.mcp.command, ...(entry.mcp.args ?? [])].join(' ') : entry.mcp.url}
+                {writtenOut((local ? [entry.mcp.command, ...(entry.mcp.args ?? [])].join(' ') : entry.mcp.url) ?? '')}
               </code>
               <EgressRefusedNotice refused={refused} className="mt-1.5 flex flex-col gap-1 text-label-sm text-info" />
             </div>
@@ -247,7 +249,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
                     <Input
                       type={input.isSecret ? 'password' : 'text'}
                       autoComplete="off"
-                      spellCheck={false}
+                      spellCheck={false} {...(input.isSecret && KEY_FIELD)}
                       aria-label={input.name}
                       placeholder={input.default && !input.isSecret ? input.default : undefined}
                       value={values[input.name] ?? ''}

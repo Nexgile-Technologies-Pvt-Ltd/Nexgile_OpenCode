@@ -34,9 +34,9 @@ export function SystemSignInNotes({ said, onStartOver, endings = {} }: { said: S
   const { t } = useTranslation()
   if (!said || said.at === 'opening' || said.at === 'leaving') return null
   if (said.at === 'failed') return <SpecsProblemNotice problem={said.problem} />
-  if (said.at === 'ended') return <div data-system-sign-in-ended={said.result}><Notice tone={said.result === 'ok' ? 'info' : 'error'}>{endings[said.result] ?? t(SYSTEM_SIGN_IN_WORDS[said.result].text)}</Notice></div>
+  if (said.at === 'ended') return <div data-press-result="" data-system-sign-in-ended={said.result}><Notice tone={said.result === 'ok' ? 'info' : 'error'}>{endings[said.result] ?? t(SYSTEM_SIGN_IN_WORDS[said.result].text)}</Notice></div>
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-system-sign-in-waits={said.at}>
+    <div role="status" data-press-result="" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-system-sign-in-waits={said.at}>
       <span className="min-w-0 flex-1 basis-56">{t(said.at === 'blocked' ? 'web.systemSignIn.blocked' : 'web.systemSignIn.waiting')}</span>
       {said.at === 'blocked'
         ? <a href={said.url} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline underline-offset-2">{t('web.systemSignIn.continue')}</a>

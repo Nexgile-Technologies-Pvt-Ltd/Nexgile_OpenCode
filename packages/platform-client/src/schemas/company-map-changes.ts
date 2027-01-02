@@ -4,6 +4,7 @@
  * GET  /api/v1/orgs/:orgId/company-map/source-changes                 companyMap.sourceChanges   company_map.read
  * POST /api/v1/orgs/:orgId/company-map/source-changes/:source         companyMap.answerChanges   company_map.approve   "it is the same", "it is right as it is", "use it again"
  * POST /api/v1/orgs/:orgId/company-map/source-changes/:source/look    companyMap.lookAgain       company_map.write     has the source read again
+ * POST /api/v1/orgs/:orgId/company-map/source-changes/:source/repair  companyMap.askRepair       company_map.write     asks the agent for the new name of what is gone
  *
  * Everybody sees the changes of the sources that they may ask, with the entries that they may see. Names of tables and columns with their types, never a row.
  */
@@ -35,8 +36,11 @@ const SourceKey = z.string().min(1).max(300)
 export const CompanyMapTableName = z.strictObject({ schema: Name, name: Name })
 export type CompanyMapTableName = z.infer<typeof CompanyMapTableName>
 
-/** `gone`: it is not there any more. `other_sort`: it holds something else now, such as a text where a number was. `type`: a type that means something else, or that nobody knows. */
-export const COMPANY_MAP_CHANGE_CODES = ['gone', 'other_sort', 'type'] as const
+/**
+ * `gone`: it is not there any more. `other_sort`: it holds something else now, such as a text where a number was. `type`: a type that means something else, or that nobody knows. `partners`: fewer of
+ * its keys than before find their partner in another source. `word`: no row has the word `was` any more, by which numbers choose their rows.
+ */
+export const COMPANY_MAP_CHANGE_CODES = ['gone', 'other_sort', 'type', 'partners', 'word'] as const
 /**
  * `waiting`: a whole table is missing, and a second look decides. `asked`: nobody knows whether the entries are still right; they stay in use until `until`. `stopped`: nobody gets an answer out of
  * them. `back`: the source is as it was, and one press makes them count again.
@@ -47,8 +51,11 @@ export type CompanyMapChangeState = (typeof COMPANY_MAP_CHANGE_STATES)[number]
 export const COMPANY_MAP_CHANGE_ANSWERS = ['same', 'right', 'again'] as const
 export type CompanyMapChangeAnswer = (typeof COMPANY_MAP_CHANGE_ANSWERS)[number]
 
-/** What could have taken the place of something that is gone. */
-export const CompanyMapFit = z.strictObject({ table: CompanyMapTableName, column: Name.nullable(), isAtSamePlace: z.boolean(), isSameType: z.boolean() })
+/** Why the agent holds something for the new name: it says the same in another `language`, one of the two is `short` for the other, it says the same in other `words`, or a table has the same `columns`. */
+export const COMPANY_MAP_FIT_SIGNS = ['language', 'short', 'words', 'columns'] as const
+export type CompanyMapFitSign = (typeof COMPANY_MAP_FIT_SIGNS)[number]
+/** What could have taken the place of something that is gone. `because`: the agent found it, and why. Null: a program did, by the place and the type. */
+export const CompanyMapFit = z.strictObject({ table: CompanyMapTableName, column: Name.nullable(), isAtSamePlace: z.boolean(), isSameType: z.boolean(), because: z.enum(COMPANY_MAP_FIT_SIGNS).nullable() })
 export type CompanyMapFit = z.infer<typeof CompanyMapFit>
 
 const ChangeId = z.string().min(1).max(64)
@@ -58,27 +65,35 @@ export const CompanyMapSourceChange = z.strictObject({
   table: CompanyMapTableName,
   /** Null: the whole table. */
   column: Name.nullable(),
-  /** The type that it had and has, as the database writes it. Null: nobody knows it, or it is not there. */
+  /** The type that it had and has, as the database writes it. Null: nobody knows it, or it is not there. For `word` the word, as the map has it. */
   was: Type.nullable(),
   is: Type.nullable(),
-  /** The best first. Exactly one fits in every way when `isLikely`; it is still a person who says that it is the same. */
+  /** The best first, and what the agent found before all others. Exactly one fits when `isLikely`; it is still a person who says that it is the same. */
   fits: z.array(CompanyMapFit).max(MOST_FITS),
   isLikely: z.boolean(),
   /** It is there, and the account of the connection may not read it. */
   isForbidden: z.boolean(),
+  /**
+   * For `partners`: the other source, which share of the keys finds a partner there now and did when the entry was right, from 0 to 1, and how many keys were looked at. Null for every other change,
+   * and for somebody who may not ask both sources or gets only some of their rows.
+   */
+  partners: z.strictObject({ source: SourceKey, name: z.string().max(200), is: z.number().min(0).max(1), was: z.number().min(0).max(1), keys: Count }).nullable(),
   state: z.enum(COMPANY_MAP_CHANGE_STATES),
   until: Timestamp.nullable(),
   /**
    * The entries that need it, the tables first. `others`: how many more name one of these, and give no answer while it is stopped. `kinds`: how many there are of each kind, both together.
-   * `uses`: the places that the caller sees and that work with one of them, such as two agents and a kept answer.
+   * `uses`: the places that the caller sees and that work with one of them, such as two agents and a kept answer. `byHand`: how many rest on a query that a person wrote, in which nobody but a
+   * person changes a name.
    */
   hits: z.strictObject({
-    total: Count, entries: z.array(CompanyMapKey.extend({ title: z.string().max(400) })).max(L.hits), others: Count,
+    total: Count, entries: z.array(CompanyMapKey.extend({ title: z.string().max(400) })).max(L.hits), others: Count, byHand: Count,
     kinds: z.array(z.strictObject({ kind: z.enum(COMPANY_MAP_KINDS), count: Count })).max(COMPANY_MAP_KINDS.length),
     uses: z.array(z.strictObject({ part: z.enum(COMPANY_MAP_USE_PARTS), count: Count })).max(COMPANY_MAP_USE_PARTS.length),
   }),
   /** What the caller can answer now. */
   answers: z.array(z.enum(COMPANY_MAP_CHANGE_ANSWERS)).max(COMPANY_MAP_CHANGE_ANSWERS.length),
+  /** The caller can ask the agent for its new name. */
+  isForAgent: z.boolean(),
 })
 export type CompanyMapSourceChange = z.infer<typeof CompanyMapSourceChange>
 
@@ -130,6 +145,15 @@ export const CompanyMapChangesAnswered = z.strictObject({
 })
 export type CompanyMapChangesAnswered = z.infer<typeof CompanyMapChangesAnswered>
 
+export const CompanyMapRepairAsked = z.strictObject({
+  /** The source as it is now. What the agent found stands among the `fits`. Null: nothing is left to say about it. */
+  source: CompanyMapSourceChanges.nullable(),
+  /** About so many changes it was asked. None: nothing is there that could be the new name. */
+  asked: Count,
+  found: Count,
+})
+export type CompanyMapRepairAsked = z.infer<typeof CompanyMapRepairAsked>
+
 const at = '/api/v1/orgs/:orgId/company-map/source-changes'
 const ofOrg = z.strictObject({ orgId: Id })
 const ofSource = z.strictObject({ orgId: Id, source: SourceKey })
@@ -143,4 +167,6 @@ export const COMPANY_MAP_CHANGE_ROUTES = {
   'companyMap.answerChanges': defineRoute({ ...people, id: 'companyMap.answerChanges', method: 'POST', path: `${at}/:source`, params: ofSource, body: CompanyMapAnswerChanges, response: CompanyMapChangesAnswered, idempotency: 'supported' }),
   /** `isOrdered` false: it is being read already, or nobody can read it now. */
   'companyMap.lookAgain': defineRoute({ ...people, id: 'companyMap.lookAgain', method: 'POST', path: `${at}/:source/look`, params: ofSource, body: z.strictObject({}), response: z.strictObject({ isOrdered: z.boolean() }) }),
+  /** Nothing in the map changes by it: what the agent finds is a guess, until somebody who may approve answers `same`. */
+  'companyMap.askRepair': defineRoute({ ...people, id: 'companyMap.askRepair', method: 'POST', path: `${at}/:source/repair`, params: ofSource, body: z.strictObject({}), response: CompanyMapRepairAsked, answerSeconds: 110 }),
 } as const

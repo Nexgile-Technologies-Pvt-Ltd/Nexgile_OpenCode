@@ -54,13 +54,14 @@ function Checkbox({ checked, onChange, disabled, children, testId, title }: {
   )
 }
 
-function TextField({ id, value, onChange, placeholder, disabled, type = 'text', testId, invalid }: {
+function TextField({ id, value, onChange, placeholder, disabled, type = 'text', inputMode, testId, invalid }: {
   id: string
   value: string
   onChange: (value: string) => void
   placeholder?: string
   disabled?: boolean
   type?: string
+  inputMode?: 'numeric'
   testId?: string
   invalid?: boolean
 }) {
@@ -69,6 +70,7 @@ function TextField({ id, value, onChange, placeholder, disabled, type = 'text', 
       <Input
         id={id}
         type={type}
+        inputMode={inputMode}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
@@ -368,7 +370,7 @@ export function OllamaNumCtxField({ value, onChange, disabled, error }: {
       </Label>
       <TextField
         id="ollama-num-ctx"
-        type="number"
+        inputMode="numeric"
         value={value}
         onChange={onChange}
         placeholder="e.g. 32768"

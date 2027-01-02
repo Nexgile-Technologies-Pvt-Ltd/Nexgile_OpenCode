@@ -10,7 +10,7 @@ import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.t
 import { Button } from '../../ui/Button.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { visible } from '../../ui/outside.ts'
-import { fromWhom } from '../words.ts'
+import { fromWhom } from '../file-words.ts'
 
 const NUMBER = /\bfile-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g
 /** Of one text. Whoever writes a thousand of them wants a thousand questions to the Runtime. */
@@ -59,11 +59,11 @@ export function GivenFiles({ text, hasPages = false }: { text: string; hasPages?
 
 /** Loaded when somebody looks at the pages of a file: most decisions are made without. */
 export const PAGES = { path: 'inbox/pages-of-file', load: async () => (await withLateTexts(import('./PagesOfFile.tsx'), 'paper')).PagesOfFile }
-/** Of a question: no values are looked for on the pages. */
+/** Of a question, which stands right below the title of the page: no values are looked for on the pages. */
 const NOTHING_DONE = { input: {}, inputFields: { titles: {}, forms: {} } }
 
 /** What a step or an agent has written: its pages, its versions, and what is different between them. */
-export const WRITTEN = { path: 'inbox/written-file', load: async () => (await withLateTexts(import('../../files/WrittenLook.tsx'), 'inbox.problem', 'made', 'paper', 'written')).WrittenLook }
+export const WRITTEN = { path: 'inbox/written-file', load: async () => (await withLateTexts(import('../../files/WrittenLook.tsx'), 'files', 'inbox.files', 'made', 'paper', 'written')).WrittenLook }
 
 /** A button, and what it shows. */
 export function Shown({ name, isOpen, setOpen, children }: { /** Of the file. */ name: string; isOpen: boolean; setOpen(to: boolean): void; children: ReactNode }) {
@@ -112,7 +112,7 @@ function GivenFile({ area, id, hasPages }: { area: string; id: string; hasPages:
     <div>
       {about}
       <Shown name={file.name} isOpen={isOpen} setOpen={setOpen}>
-        {file.written ? <OpenPage page={WRITTEN} area={area} file={file} /> : <OpenPage page={PAGES} area={area} file={file} action={NOTHING_DONE} />}
+        {file.written ? <OpenPage page={WRITTEN} area={area} file={file} /> : <OpenPage page={PAGES} area={area} file={file} action={NOTHING_DONE} level="h2" />}
       </Shown>
     </div>
   )

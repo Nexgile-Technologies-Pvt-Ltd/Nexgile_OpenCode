@@ -1,11 +1,12 @@
 /** CTL-13 (#2393): what Nexgile and the engine say to a model themselves stays whole under every rule, and the texts of a customer between it are looked at. */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureConfigDir } from '@nexgile/shared/config'
 import { DEFAULT_MODES } from '@nexgile/shared/modes'
 import { getSystemPrompt } from '@nexgile/shared/prompts'
+import { type EnvironmentFacts, environmentPromptSection } from '@nexgile/shared/prompts/environment-section'
 import { getToolDefsAsJsonSchema } from '@nexgile/session-tools-core'
 import type { MessageRulesHere } from '../../rules/index.ts'
 import { MessageBook } from '../book.ts'
@@ -15,7 +16,9 @@ import { MESSAGE_FOUND_KINDS } from '@nexgile/platform-client'
 
 // the instructions read what is set by default from the (temporary) folder of the settings
 ensureConfigDir()
-const dir = mkdtempSync(join(tmpdir(), 'nx-own-'))
+// numbers alone: the end that `mkdtemp` makes up, such as "Pj", can look like the initials of a person, and the folder stands in the instructions
+const dir = join(tmpdir(), `nx-own-${process.pid}`)
+mkdirSync(dir)
 const checker = new MessageChecker({ secret: 'x'.repeat(43) })
 afterAll(() => {
   checker.close()
@@ -50,6 +53,20 @@ describe('what Nexgile says to a model itself', () => {
     const { body, hits } = await sent({ system: prompts.map((text) => ({ type: 'text', text })) })
     expect(hits).toEqual([])
     expect(body.system.map(({ text }) => text)).toEqual(prompts)
+  }, 60_000)
+
+  test('so does what it says about the system that a workspace runs on, and the hosts that an organisation has added are looked at', async () => {
+    const machine = { docker: true, packages: true, databases: [], phones: null } as unknown as EnvironmentFacts['cloudMachine']
+    const on = (platform: NodeJS.Platform, release: string, more: Partial<EnvironmentFacts> = {}) =>
+      environmentPromptSection({ platform, release, arch: 'arm64', profile: null, sandboxEnabled: true, cloudHosts: ['registry.npmjs.org'], cloudFolders: { home: '/home/runner', config: '/workspace/.config' }, cloudMemoryMb: 8192, cloudMachine: machine, ...more })
+    const sections = [
+      on('linux', '6.12.1'), on('darwin', '25.6.0', { ownSystem: 'macos', cloudMachine: undefined }),
+      on('win32', '10.0.26100', { version: 'Windows Server 2025 Standard', ownSystem: 'windows', cloudMachine: undefined }),
+    ]
+    expect(await sent({ system: sections.join('\n') })).toEqual({ body: { system: sections.join('\n') }, hits: [] })
+    const { body, hits } = await sent({ system: on('darwin', '25.6.0', { cloudHosts: ['registry.npmjs.org', 'anna.keller@files.example.com'] }) })
+    expect(body.system).toMatch(/only these hosts: registry\.npmjs\.org, \[email \d+ [a-z]+\]\./)
+    expect(hits.map(({ kind }) => kind)).toEqual(['email'])
   }, 60_000)
 
   test('so do the descriptions of its tools and of the engine’s own, in the form of every provider', async () => {

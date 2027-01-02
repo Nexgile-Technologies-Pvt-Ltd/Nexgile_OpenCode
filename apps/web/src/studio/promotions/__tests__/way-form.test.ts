@@ -26,7 +26,7 @@ describe('a new way', () => {
 
 test('one that is there goes into the form and out of it again without a change', () => {
   const way = StudioWay.parse({
-    id: id(1), name: 'Finance', isDefault: true, version: 4, projects: 2, changed: { at: '2026-12-30T10:00:00.000Z', by: { id: id(9), name: 'Olivia Owner' } },
+    id: id(1), name: 'Finance', isDefault: true, version: 4, projects: 2, unseen: 1, changed: { at: '2026-12-30T10:00:00.000Z', by: { id: id(9), name: 'Olivia Owner' } },
     steps: [
       { id: id(2), name: 'Build', branch: { kind: 'others' }, needs: { tests: false, second: false, title: null, judge: null, people: [], gone: 0 }, places: [{ runtimeId: id(5), area: 'finance test', name: 'Berlin', isThere: true, isTest: true }] },
       { id: id(3), name: 'Live', branch: { kind: 'named', name: 'release/live' }, needs: { tests: true, second: false, title: 'Head of finance', judge: 4.25, people: [{ id: id(9), name: 'Olivia Owner' }], gone: 1 }, places: [] },

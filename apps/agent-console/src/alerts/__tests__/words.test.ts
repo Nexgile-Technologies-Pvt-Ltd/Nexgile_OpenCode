@@ -1,5 +1,5 @@
 /** What the pages say about alerts, in both languages, and in the time zone of the area. */
-import { expect, test } from 'bun:test'
+import { afterEach, expect, setSystemTime, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import { againWords, between, foundMore, foundTitle, lasting, type Message, placeOf, reachedOf, type Rule, stateOfTold, tellWords, type Told, type Way, type When, whenIn, whenMore, whenTitle } from '../words.ts'
 import { whyWords } from '../shared.ts'
@@ -44,6 +44,7 @@ test('what each kind asks, in one sentence and what stands below it', () => {
   expect(both(rule({ kind: 'queue_long', runs: 100 }, { forMinutes: 15 }))[0]).toBe('More than 100 runs wait for their turn | for 15 minutes')
   expect(both(rule({ kind: 'ends_soon', days: 14 }))).toEqual(['A certificate, a secret, a key or a model ends soon | 14 days before', 'Ein Zertifikat, ein Geheimnis, ein Schlüssel oder ein Modell endet bald | 14 Tage vorher'])
   expect(both(rule({ kind: 'action_unknown' }, { forMinutes: 10 }))[0]).toBe('Nobody can say whether an action happened | for 10 minutes')
+  expect(both(rule({ kind: 'model_changed' }))).toEqual(['Another model answers behind the same name', 'Hinter demselben Namen antwortet ein anderes Modell'])
   expect(both(rule({ kind: 'tries_over' }))).toEqual(['A run failed at its last try', 'Ein Lauf ist beim letzten Versuch fehlgeschlagen'])
   expect(both(rule({ kind: 'schedule_late' }, { forMinutes: 15, quiet: { from: '22:00', to: '07:00', weekends: true } }))[0]).toBe('A schedule did not start its run | 15 minutes late · quiet from 22:00 to 07:00 · quiet on Saturday and Sunday')
 })
@@ -64,7 +65,11 @@ const told = (when: When, about: Record<string, string>, found: Record<string, u
   id: 't1', alert: 'one', about, titles: {}, asked: { when: when as unknown as Record<string, unknown>, forMinutes: 0 }, found, since: '2026-12-28T07:31:00Z', openedAt: '2026-12-28T07:41:00Z', taken: null, overAt: null, overWhy: null, againAt: null, messages: [], ...more,
 })
 
+afterEach(() => { setSystemTime() })
+
 test('what was wrong, with its number and never with a text of a case', () => {
+  // a day of this year is named without it
+  setSystemTime(new Date('2027-01-02T10:00:00Z'))
   const say = (one: Told): string[] => [en, de].map((texts) => plain(foundTitle(texts, one, VIENNA)))
   expect(say(told({ kind: 'runs_failed', percent: 5, withinMinutes: 60, atLeast: 3 }, {}, { percent: 6.1, failed: 4, ended: 66 }))).toEqual(['6.1 % of the runs failed', '6,1 % der Läufe sind fehlgeschlagen'])
   expect(say(told({ kind: 'runs_failed', percent: 5, package: 'refunds' }, { package: 'refunds' }, { percent: 6.1 }, { titles: { package: 'Refunds' } }))[0]).toBe('Package Refunds: 6.1 % of the runs failed')
@@ -87,13 +92,25 @@ test('what was wrong, with its number and never with a text of a case', () => {
     'large does not answer', 'large is too slow', 'large takes no more requests for now', 'large does not take our key', 'large is not there any more', 'large does not answer',
   ])
   expect(ofModel('refused')[1]).toBe('large nimmt unseren Schlüssel nicht an')
+  const changed = told({ kind: 'model_changed' }, { connection: 'main', model: 'large', version: 'large-2026-12-01' }, { before: 'large-2026-08-01' })
+  expect(say(changed)).toEqual(['Another model answers behind the name large: large-2026-12-01', 'Hinter dem Namen large antwortet ein anderes Modell: large-2026-12-01'])
+  expect(foundMore(en, changed, VIENNA, NOW)).toEqual([{ name: 'alerts.fact.before', text: 'large-2026-08-01' }])
   expect(say(told({ kind: 'approval_waits' }, { role: 'finance-lead' }, { waiting: 1, oldest: '2026-12-27T07:41:00Z' }))[0]).toBe('1 approval for finance-lead waits')
   expect(say(told({ kind: 'schedule_late' }, { schedule: 'nightly' }, { due: '2026-12-28T07:00:00Z' }))[0]).toBe('The schedule nightly did not start its run')
   expect(say(told({ kind: 'queue_long', runs: 100 }, {}, { runs: 1240 }))).toEqual(['1,240 runs wait for their turn', '1.240 Läufe warten, bis sie an der Reihe sind'])
   expect(say(told({ kind: 'action_unknown' }, {}, { actions: 2 }))[0]).toBe('Nobody can say whether 2 actions happened')
   // the last second of the day before in Vienna
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'secret', connection: 'orders' }, { until: '2027-01-04T22:59:59Z' }))).toEqual(['The secret of orders ends on 4 Jan', 'Das Geheimnis von orders endet am 4. Jan.'])
+  // the last evening of the year in Vienna, when it is still the old one in UTC: the day is one of the new year, and now too
+  setSystemTime(new Date('2026-12-31T23:30:00Z'))
+  expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'secret', connection: 'orders' }, { until: '2027-01-04T22:59:59Z' }))[0]).toBe('The secret of orders ends on 4 Jan')
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'release_key', name: 'acme-2026' }, { until: null }))[0]).toBe('The release key acme-2026 ends soon')
+  for (const [about, thing] of [
+    [{ what: 'bot_certificate', channel: 'teams' }, 'The certificate of the bot of teams'],
+    [{ what: 'model_certificate', connection: 'azure' }, 'The certificate of azure, a connection to models,'],
+    [{ what: 'sender_certificate', trigger: 'loans.orders', certificate: 'shop.example' }, 'The certificate shop.example of an event address'],
+    [{ what: 'setting', setting: 'signIn.clientSecret', days: '7' }, 'The time of signIn.clientSecret of the settings file'],
+  ] as const) expect(say(told({ kind: 'ends_soon', days: 14 }, about, { until: null }))[0]).toBe(`${thing} ends soon`)
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'agent', package: 'refunds', agent: 'clerk' }, { until: '2027-01-04T22:59:59Z' }))[0]).toBe('The time of the agent clerk ends on 4 Jan')
   // a kind that a later version of the Runtime adds
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'something.new', name: 'x' }, { until: null }))[0]).toBe('Something of x ends soon')
@@ -182,6 +199,7 @@ test('where somebody looks after it', () => {
   expect(place(told({ kind: 'connection_away' }, { connection: 'orders' }, {}))).toBe('connections/all/orders')
   expect(place(told({ kind: 'connection_away' }, { several: 'yes' }, {}))).toBe('connections')
   expect(place(told({ kind: 'model_away' }, { connection: 'main', model: 'large' }, {}))).toBe('problems')
+  expect(place(told({ kind: 'model_changed' }, { connection: 'main', model: 'large', version: 'x' }, {}))).toBe('models')
   expect(place(told({ kind: 'score', under: 4 }, { package: 'refunds', agent: 'clerk' }, {}))).toBe('quality/refunds/clerk')
   expect(place(told({ kind: 'budget', percent: 80 }, { budget: 'area-day' }, {}))).toBe('limits')
 })

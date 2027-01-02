@@ -1,5 +1,5 @@
 /** What agents remember from one case for the next one (docs/agents/memory.md): who looks into it, puts an entry right and deletes one. */
-import { type BegunDeletion, deleteOnward, ENTRY_KINDS, FADING, IMPORTANCE, MOST_TEXT, type MemoryDeed, type OwnEntry, ownAsMarkdown, type ShownListed } from '@nexgile/agent-runtime/agent-memory'
+import { type BegunDeletion, deleteOnward, ENTRY_KINDS, FADING, IMPORTANCE, MOST_ENTRIES, MOST_OWNER, MOST_TEXT, type MemoryDeed, type NotMoved, type OwnEntry, ownAsMarkdown, type ShownListed } from '@nexgile/agent-runtime/agent-memory'
 import { EXPORT_LANGUAGES } from '@nexgile/agent-runtime/conversations'
 import { orLater } from '@nexgile/agent-runtime/engine'
 import { MOST_DELETED } from '@nexgile/agent-runtime/store'
@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, GivenTime, Id, reason, Search, Time } from '../http/fields.ts'
+import { inForm } from '../http/newer-words.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { About, aboutOf, assertHere, CHANGERS, EntryCursor, entryCursor, FEATURE, FoundBy, FromProgram, fromProgram, HELD, Memory, OnlyWords, OWN, ownPerson, peopleOf, READERS, viewerOf, WeightNow, weightNow, zoneOf } from './memory-shared.ts'
@@ -27,6 +28,15 @@ const KindName = z.string().trim().min(1).max(60)
 /** The version that the person had before them. */
 const version = z.number().int().min(1).max(1_000_000_000)
 export const Reason = reason('says nothing: write why, for the record')
+
+const NOT_MOVED: Record<Exclude<NotMoved, 'gone'>, string> = {
+  held: HELD,
+  same: 'It is about this one already.',
+  full: `Together they are more than the ${MOST_ENTRIES} entries that one memory can have. Delete what nobody needs first.`,
+  objected: 'This person has said that nothing may be remembered about them.',
+  no_owner: 'This memory is not about a customer or a person, so it cannot be brought to another one.',
+  wrong: 'Nobody can have this address. Write it with one @.',
+}
 
 function assertDone(deed: MemoryDeed): void {
   if (deed === 'gone') throw new HttpError('not_found', 'This is not remembered any more.')
@@ -394,6 +404,40 @@ export const memoryRoutes = [
     },
   }),
   route({
+    id: 'memory.move',
+    method: 'POST',
+    path: '/api/v1/areas/:area/memory/:memory/move',
+    who: CHANGERS,
+    feature: FEATURE,
+    summary:
+      'Brings everything that any agent and any program of the area remembers about the subject of this memory to another one: a system has made two records of one customer into one. Every entry keeps its text, its history and its age. All of it goes, or nothing.',
+    params,
+    body: z.strictObject({
+      /** The number or the name of the one that is left, as the cases of today write it. */
+      to: z.string().trim().min(1, 'is empty').max(MOST_OWNER, `is longer than ${MOST_OWNER} characters`).regex(/^[^\0\p{Cc}\p{Cs}]*$/u, 'has signs in it that nobody can see'),
+      reason: Reason,
+    }),
+    errors: ['conflict'],
+    answer: z.object({
+      /** The memory of the other one in which the entries of this one stand now. */
+      memory: z.string(),
+      /** Of how many agents and programs something went. */
+      memories: z.number(),
+      entries: z.number(),
+      /** How many proposals went too, which nobody has answered. */
+      proposals: z.number(),
+    }),
+    async handle({ runtime, area, caller, params: { memory: id }, body }) {
+      const actor = personOf(caller)
+      const moved = await runtime.memory.moveSubject(area, id, body, actor)
+      if (moved === 'gone') throw new HttpError('not_found', 'This is not remembered any more.')
+      if (typeof moved === 'string') throw new HttpError('conflict', NOT_MOVED[moved], { reason: moved })
+      runtime.memoryServices.ring(area)
+      runtime.log.info('memory_moved', { area, memory: id, to: moved.memory, memories: moved.memories, entries: moved.entries, by: actor.id })
+      return moved
+    },
+  }),
+  route({
     id: 'memory.hold',
     method: 'POST',
     path: '/api/v1/areas/:area/memory/:memory/hold',
@@ -560,17 +604,18 @@ export const memoryRoutes = [
     feature: FEATURE,
     summary: 'Everything that `my_memory.list` shows on all of its pages, as a file to take along: as JSON for programs, or as Markdown to read.',
     query: z.object({ format: z.enum(['json', 'markdown']).default('json'), /** Of the words around the entries in Markdown. */ language: z.enum(EXPORT_LANGUAGES).default('en') }),
-    answer: { own: 'A file: JSON as below, or in Markdown a text with a heading for each agent.', json: { 200: OwnFile } },
-    async handle({ runtime, area, caller, query }) {
+    answer: { own: 'A file: JSON as below, or in Markdown a text with a heading for each agent.', type: 'text/markdown', json: { 200: OwnFile } },
+    async handle({ runtime, requestId, area, caller, query }) {
       const person = ownPerson(caller)
       const [entries, waiting, { objectedAt }] = await Promise.all([runtime.ownMemory.all(area, person), runtime.ownMemory.waiting(area, person), runtime.ownMemory.count(area, person)])
       if (entries.length + waiting.length === 0 && objectedAt === null) assertHere(caller, area)
       const names = await namesIn(runtime, area, peopleIn(entries))
       const found = entries.map((one) => ownOf(one, names))
       const proposals = waiting.map(proposalOf)
-      const file = (type: string, ending: string): Record<string, string> => ({ 'content-type': type, 'content-disposition': `attachment; filename="memory-about-me.${ending}"` })
+      const file = (type: string, ending: string): Record<string, string> => ({ 'content-type': type, 'content-disposition': `attachment; filename="memory-about-me-${area}.${ending}"` })
       if (query.format === 'markdown') return new Response(ownAsMarkdown(found, proposals, { language: query.language, timeZone: zoneOf(runtime, area), objectedAt }), { headers: file('text/markdown; charset=utf-8', 'md') })
-      return new Response(`${JSON.stringify(OwnFile.parse({ format: 'nexgile.my-memory/v1', objectedAt, entries: found, proposals }), null, 2)}\n`, { headers: file('application/json', 'json') })
+      const own = await inForm(OwnFile, { format: 'nexgile.my-memory/v1', objectedAt, entries: found, proposals }, runtime, { route: 'my_memory.export', request: requestId })
+      return new Response(`${JSON.stringify(own, null, 2)}\n`, { headers: file('application/json', 'json') })
     },
   }),
   route({

@@ -36,11 +36,11 @@ const resize = async (browser: Browser, timeout?: number) =>
 const SIZE = '(width: 320px) and (height: 800px)'
 
 describe('withSizeShown', () => {
-  it('comes back once the page has the size, in the other browsers without a picture of it', async () => {
+  it('comes back once the page has the size and is laid out at it', async () => {
     for (const name of ['chromium', 'firefox']) {
       const { browser, did } = browserOf(name, undefined, 2)
       await resize(browser)
-      expect([name, did]).toEqual([name, ['{"locale":"de"}', '320 x 800', SIZE, SIZE, SIZE]])
+      expect([name, did]).toEqual([name, ['{"locale":"de"}', '320 x 800', SIZE, SIZE, SIZE, 'asked', 'drawn']])
     }
   })
 

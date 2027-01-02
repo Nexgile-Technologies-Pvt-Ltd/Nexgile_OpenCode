@@ -4,6 +4,7 @@
  * engine has worked out the answer, and then it is gone.
  */
 import { type AppService, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import type { AccountReport, Around, Column, Question, RawAnswer, ReadRequest, Session, TablePath, Taken } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge } from '../guard.ts'
@@ -44,7 +45,7 @@ interface Known { at: number; table: Promise<AppTable | null> }
 interface Step {
   scan: Scan
   /** Several with keys of another table, or one. */
-  parts: Array<{ where: string | null; records: number | null }>
+  parts: Array<{ where: string | null; /** So many are read at the most. */ records: number | null; /** So many there are, when the system was asked for it and says it. */ counted?: number | null }>
 }
 interface Planned { reading: Reading; steps: Step[]; links: Map<Scan, Link>; /** So many calls in all, with those that it took until now. */ needs: number }
 
@@ -74,7 +75,7 @@ export class AppSession implements Session {
 
   // --- a question ---
 
-  async read({ question, limit, person, timeoutMs, taken }: ReadRequest, signal: AbortSignal): Promise<RawAnswer> {
+  async read({ question, limit, person, timeoutMs, taken, into }: ReadRequest, signal: AbortSignal): Promise<RawAnswer> {
     const { app, options: { workOut, zone, mostCalls = MOST_CALLS } } = this
     if (person?.hasRowRules) throw refused('no_row_rules', `${app.title} does not know for whom it is read, so its rules about rows cannot be used. Name the field with the person in the call ("person: { column: … }"), or connect it with each person's own sign-in.`)
     const begun = performance.now()
@@ -94,11 +95,12 @@ export class AppSession implements Session {
       const left = Math.max(1_000, timeoutMs - (performance.now() - begun))
       const { columns, rows, more } = await workOut({ sql: planned.reading.sql, tables, limit, zone, timeoutMs: left }, inTime)
       if (question.kind === 'query' && !question.isRead) checkNames(columns.map(({ name }) => name))
-      const given = new Rows(limit)
+      const given = new Rows(limit, into)
       for (const row of rows) given.add(row)
+      const answer = given.answer
       return {
         columns: question.kind === 'table' ? this.named(question, columns) : columns,
-        rows: given.answer.rows, more: more || given.answer.more, behindSeconds: null,
+        rows: answer.rows, more: more || answer.more, behindSeconds: null,
         notes: [`${app.title} was asked ${calls === 1 ? 'once' : `${number(calls)} times`} and gave ${records === 1 ? 'one row' : `${number(records)} rows`} for this answer.`, ...(app.client.notes ?? [])],
         used: { statedBytes: null, readBytes: bytes, ms: Math.round(performance.now() - begun), calls },
       }
@@ -183,7 +185,7 @@ export class AppSession implements Session {
       // the first ones are so many at the most, and for a single call nobody has to count them
       if (scan.top && app.callsFor(scan.table, scan.top.rows) <= 1) return { scan, parts: [{ where, records: scan.top.rows }] }
       const records = await this.count(scan.table, where, signal)
-      return { scan, parts: [{ where, records: scan.top && (records === null || records > scan.top.rows) ? scan.top.rows : records }] }
+      return { scan, parts: [{ where, records: scan.top && (records === null || records > scan.top.rows) ? scan.top.rows : records, counted: records }] }
     })
     const links = new Map<Scan, Link>()
     const needed = app.client.calls + steps.reduce((sum, step) => sum + this.callsOf(step), 0)
@@ -267,7 +269,8 @@ export class AppSession implements Session {
       const groups = Array.from({ length: Math.ceil(keys.length / app.keysAtOnce) }, (_, index) => keys.slice(index * app.keysAtOnce, (index + 1) * app.keysAtOnce))
       const parts = await eachOf(groups, async (values) => {
         const where = this.whereOf(scan, both(scan.test, { field: to.field, is: 'in', values }))
-        return { where, records: await this.count(scan.table, where, signal) }
+        const records = await this.count(scan.table, where, signal)
+        return { where, records, counted: records }
       })
       const step: Step = { scan, parts }
       const calls = app.client.calls + this.callsOf(step)
@@ -281,7 +284,7 @@ export class AppSession implements Session {
   private async fetched(steps: readonly Step[], signal: AbortSignal): Promise<Cell[][]> {
     const all: Cell[][] = []
     for (const { scan, parts } of steps) {
-      for (const { where, records } of parts) {
+      for (const { where, records, counted = null } of parts) {
         if (records === 0) continue
         const wanted: Wanted = { table: scan.table, where, top: scan.top, fields: fieldsOf(scan) }
         const before = all.length
@@ -292,18 +295,21 @@ export class AppSession implements Session {
           if (all.length > this.mostRecords) throw this.tooMuch(this.app.client.calls, [{ scan, parts: [{ where, records: all.length }] }])
           if (this.app.client.bytes > MOST_BYTES) throw tooLarge()
         }
-        if (scan.top === null && records !== null && this.app.countsHidden !== true) await this.isAll(scan.table, where, all.length - before, records, signal)
+        if (counted !== null && this.app.countsHidden !== true) await this.isAll({ table: scan.table, where, most: scan.top?.rows ?? Number.POSITIVE_INFINITY }, all.length - before, counted, signal)
       }
     }
     return all
   }
 
-  /** A service that stops in the middle and says nothing of it would make each sum too small. */
-  private async isAll(table: AppTable, where: string | null, given: number, counted: number, signal: AbortSignal): Promise<void> {
-    if (given >= counted) return
+  /** A service that stops in the middle and says nothing of it would make each sum too small, and one that gives a record twice too large. */
+  private async isAll({ table, where, most }: { table: AppTable; where: string | null; most: number }, given: number, counted: number, signal: AbortSignal): Promise<void> {
+    if (given === counted || (given >= most && given < counted)) return
     this.counted.delete(countedAs(table, where))
     const now = await this.count(table, where, signal)
-    if (now !== null && given < now) throw refused('bad_answer', `${this.app.title} says that ${number(now)} records of "${table.name}" fit, and gave ${number(given)}. What is worked out of a part of them would be wrong, so there is no answer. Say more in WHERE, so that fewer fit.`)
+    if (now === null) return
+    // some can have come or gone in the meantime, so what it gave is between the two counts
+    if (given > Math.max(counted, now)) throw refused('bad_answer', `${this.app.title} says that ${number(Math.max(counted, now))} records of "${table.name}" fit, and gave ${number(given)}. Some of them would count twice, so there is no answer.`)
+    if (given < Math.min(counted, now, most)) throw refused('bad_answer', `${this.app.title} says that ${number(Math.min(counted, now))} records of "${table.name}" fit, and gave ${number(given)}. What is worked out of a part of them would be wrong, so there is no answer. Say more in WHERE, so that fewer fit.`)
   }
 
   /** What is no value of its field would be in the words of a mistake of the engine, and a number of it in none. */
@@ -354,7 +360,7 @@ export class AppSession implements Session {
   async whoAmI(signal: AbortSignal): Promise<string | null> {
     const { app, options: { readMs } } = this
     const name = await this.within(signal, readMs, (inTime) => { app.client.begin(); return app.whoAmI?.(inTime) ?? Promise.resolve(null) }).catch((error: unknown) => { signal.throwIfAborted(); if (error instanceof SqlFailure) return null; throw error })
-    return name?.trim().slice(0, 300) || null
+    return startOfMaybe(name?.trim(), 300) || null
   }
 
   /** Nothing here can write, so nothing is tried. What the account may do is said by the system (`account`). */

@@ -243,7 +243,7 @@ describe('answers that cannot be read, and a break in the middle', () => {
     const model = careful(answer([]))
     expect(estimateDocuments(pages(900), null).modelQuestions).toBeLessThanOrEqual(1_000)
     expect(() => estimateDocuments(pages(1_200), null)).toThrow(/^These documents would need 1\d\d\d questions to the model, and 1000 are possible at once\./)
-    expect(draft(pages(1_200), model)).rejects.toBeInstanceOf(TooMuchText)
+    await expect(draft(pages(1_200), model)).rejects.toBeInstanceOf(TooMuchText)
     await Bun.sleep(0)
     expect(model.asked).toEqual([])
   })
@@ -252,7 +252,7 @@ describe('answers that cannot be read, and a break in the middle', () => {
     const estimate = estimateDocuments(documents, null)
     let saved: string | null = null
     const failing = modelThat((request, number) => { if (number === 13) throw new Error('The line is dead'); return reader(request) })
-    expect(draft(documents, failing, { save: (progress) => { saved = JSON.stringify(progress) }, atOnce: 3 })).rejects.toThrow('The line is dead')
+    await expect(draft(documents, failing, { save: (progress) => { saved = JSON.stringify(progress) }, atOnce: 3 })).rejects.toThrow('The line is dead')
     await Bun.sleep(0)
     while (failing.asked.length < 14) await Bun.sleep(1)
     await Bun.sleep(5)
@@ -297,14 +297,14 @@ describe('answers that cannot be read, and a break in the middle', () => {
   test('a stop is obeyed before the next question', async () => {
     const stop = new AbortController()
     const model = modelThat((request) => { stop.abort(new Error('stopped')); return readsAll(request.text) })
-    expect(draft([book()], model, { signal: stop.signal, atOnce: 1 })).rejects.toThrow('stopped')
+    await expect(draft([book()], model, { signal: stop.signal, atOnce: 1 })).rejects.toThrow('stopped')
     await Bun.sleep(20)
     expect(model.asked).toHaveLength(1)
   })
   test('too many pages are refused before a question is asked', async () => {
     const model = all()
     const huge = { name: 'all.txt', text: Array.from({ length: 101_000 }, (_, index) => `Line ${index} of a very long text that somebody gave by mistake, and it goes on and on and on.`).join('\n\n') }
-    expect(draft([huge], model)).rejects.toThrow('Give fewer of them.')
+    await expect(draft([huge], model)).rejects.toThrow('Give fewer of them.')
     expect(model.asked).toEqual([])
   })
 })

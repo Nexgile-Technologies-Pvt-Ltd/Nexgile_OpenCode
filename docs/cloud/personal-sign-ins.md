@@ -44,6 +44,7 @@ When you ask an agent for something and have not signed in yet, a card in the ch
 on by itself, for you. You can press **Go on without** instead: then the agent works without the source. Others in the chat see for whom it waits.
 
 - It waits for seven days. After that, press **Sign in** on the card again, or write a message.
+- Work that was begun without the source, such as a thread from Slack, a ticket or a script, has it from then on, unless the project switched it off.
 - A workspace that went to sleep goes on when somebody opens it again. A thread of a paused project goes on after **Resume**.
 - A button on a page that the agent made uses the account of whoever pressed it.
 

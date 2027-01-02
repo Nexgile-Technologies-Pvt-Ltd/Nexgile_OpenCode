@@ -6,13 +6,21 @@ import { randomUUID } from 'node:crypto'
 import { DEFAULT_APPROVAL_POLICY } from '@nexgile/platform-client'
 import type { Page } from '@playwright/test'
 import { en } from '../support/session-checks.ts'
+import { map, named, sheet, show } from './support/design-map.ts'
+import { designShop } from './support/design-shop.ts'
 import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { openNewSpec } from './support/new-spec.ts'
 import { tool } from './support/own-bar.ts'
-import { openPanel } from './support/side-panel.ts'
-import { clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
+import { openDocument } from './support/spec-editor.ts'
+import { newAddress } from './support/specs-guests.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const KEY = 'PICK'
+const ADMIN = 'admin@acme.test'
+const EDITOR = 'editor@acme.test'
+const MEMBERS = /\/spec-projects\/[^/]+\/members(\?|$)/
+const SPECS = /\/spec-projects\/[^/]+\/specs(\?|$)/
 const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
 const dialog = (page: Page) => page.locator('dialog[open]')
 const isUnread = (key: string) => `[data-specs-problem="specs.project.notRead.${key}"]`
@@ -163,7 +171,7 @@ test('a new spec, the file of an API contract and the filter of the runs: what c
 
 test('a new item, a new design document, a theme and the parts of the design: what could not be read is named, and Retry brings it', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(180_000)
-  const team = await specsTeam(browser, [])
+  const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }])
   const { page } = team.owner
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Shop', key: KEY })
@@ -195,6 +203,18 @@ test('a new item, a new design document, a theme and the parts of the design: wh
   await screen.locator(isUnread('features')).getByRole('button', { name: en('specs.project.retry'), exact: true }).click()
   await expect(page.locator('[data-theme-set="feature"] option', { hasText: 'Basket' })).toBeAttached()
   await expect(screen.locator(isUnread('features'))).toHaveCount(0)
+
+  // who can look after it: an Admin of the organisation who is not in the project is known only from the organisation's list
+  const people = await refuse(team, page, /\/orgs\/[^/]+\/members(\?|$)/)
+  await openShown(page, team, `${base}/feedback/themes/THM-${theme.number}`, page.locator('[data-desk-more-toggle]'))
+  await page.locator('[data-desk-more-toggle]').click()
+  const ada = page.locator(`[data-theme-set="assignee"] option[value="${team.people[ADMIN]!.userId}"]`)
+  await expect(screen.locator(isUnread('people'))).toBeVisible()
+  await expect(ada).toHaveCount(0)
+  await people()
+  await screen.locator(isUnread('people')).getByRole('button', { name: en('specs.project.retry'), exact: true }).click()
+  await expect(ada).toBeAttached()
+  await expect(screen.locator(isUnread('people'))).toHaveCount(0)
 
   const ends = [await refuse(team, page, /\/feature-designs(\?|$)/), await refuse(team, page, /\/design-categories(\?|$)/), await refuse(team, page, /\/spec-projects\/[^/]+\/repositories(\?|$)/), await refuse(team, page, /\/design-components(\?|$)/)]
   const parts = page.locator('[data-design-components]')
@@ -272,8 +292,13 @@ test('a term, a change request, an oddity and folders: what could not be read is
     await openShown(page, team, `${base}/requirements`, page.locator('#main h1').first())
     const ends = [await refuse(team, page, /\/features\/tree(\?|$)/), await refuse(team, page, /\/spec-projects\/[^/]+\/repositories(\?|$)/)]
     await (await tool(page, '[data-set-up-folders]')).first().click()
+    const none = ['features', 'repositories'].map((of) => en(`specs.contents.setUp.${of}.none`))
+    await expect(anywhere(page, 'repositories')).toBeVisible()
+    for (const words of none) await expect(dialog(page)).not.toContainText(words)
     await bring(page, 'features', ends[0]!)
     await bring(page, 'repositories', ends[1]!)
+    // now it is known: no spec names a feature, and no design a place in the code
+    for (const words of none) await expect(dialog(page)).toContainText(words)
     await page.keyboard.press('Escape')
   })
 })
@@ -337,6 +362,87 @@ test('an approval policy, a message, a list of demands, a source and an automati
   })
 })
 
+test('an address for alarms, the release that a page is about, and the search for a feature: none is offered or denied before it was read', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const { page } = team.owner
+  const client = clientOf(team)
+  const project = await createProject(team, { name: 'Shop', key: KEY })
+  const at = { orgId: team.orgId, projectId: project.id }
+  const base = specsPaths.project(team.orgSlug, KEY)
+  await test.step('alarms: whoever has an address already is not offered to make the first one', async () => {
+    const { address } = await client.call('specs.feedbackAlarms.make', { params: at, body: { madeAt: null } })
+    const end = await refuse(team, page, /\/feedback-alarms(\?|$)/)
+    await openShown(page, team, `${base}/feedback/connect`, page.locator('[data-connect-open="alarms"]'))
+    await page.locator('[data-connect-open="alarms"]').click()
+    const panel = page.locator('[data-connect-panel="alarms"]')
+    await expect(panel.locator(isUnread('alarmAddress'))).toBeVisible()
+    await expect(panel.locator('[data-connect-alarms-make]')).toHaveCount(0)
+    await bring(page, 'alarmAddress', end)
+    await expect(panel).toContainText(address!.ends)
+    await expect(panel.locator('[data-connect-alarms-switch]')).toBeVisible()
+  })
+  await test.step('a page of the design and the code it describes: the releases', async () => {
+    const [repository] = (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories
+    const connected = await client.call('specs.repositories.connect', { params: at, body: { gitRepositoryId: repository!.id } })
+    await client.call('specs.releases.create', { params: at, body: { name: 'Release 5', kind: 'release', freeze: true, repositories: [{ repositoryId: connected.id, refType: 'branch', ref: 'main' }] } }, { idempotencyKey: randomUUID() })
+    await client.call('specs.projectDocs.create', { params: at, body: { kind: 'system_design', name: 'sessions', title: 'Sessions', scope: 'service' } })
+    const releases = /\/spec-projects\/[^/]+\/releases(\?|$)/
+    await openShown(page, team, `${base}/design/sessions`, page.locator('[data-editor-ready="true"]'))
+    let end = await refuse(team, page, releases)
+    await openPanel(page, 'design-docs.links')
+    await bring(page, 'releases', end)
+    await expect(page.getByRole('combobox', { name: en('specs.designDocs.release.label') }).getByRole('option', { name: 'Release 5' })).toBeAttached()
+    end = await refuse(team, page, releases)
+    await openShown(page, team, `${base}/design?view=text`, page.locator('[data-code-coverage]'))
+    await bring(page, 'releases', end)
+    await expect(page.locator('[data-coverage-release] option', { hasText: 'Release 5' })).toBeAttached()
+  })
+  await test.step('the old system beside the new one: a search of which one half failed says so', async () => {
+    const old = await createProject(team, { name: 'Old shop', key: 'OLDS' })
+    await client.call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: old.id }, body: { kind: 'feature', name: 'shipping', title: 'Shipping costs' } })
+    const plan = await client.call('specs.parity.create', { params: at, body: { name: 'Old to new', old: { projectId: old.id } } })
+    await openShown(page, team, `${base}/parity?plan=${plan.id}&view=runs`, page.locator('[data-runs-import]').first())
+    await page.locator('[data-runs-import]').first().click()
+    await page.locator('[data-runs-day]').fill('2026-12-01')
+    await page.locator('[data-runs-cases]').fill('10')
+    await page.locator('[data-runs-file]').setInputFiles({ name: 'night.csv', mimeType: 'text/csv', buffer: Buffer.from('case,field,old,new,group\n1,Shipping,4.90,0.00,AT') })
+    await page.locator('[data-runs-save]').click()
+    await page.locator('[data-runs-add-rule]').click()
+    const [form, search] = [dialog(page), dialog(page).locator('[data-runs-item-search]')]
+    const end = await refuse(team, page, /\/items\?.*level=rule/)
+    await search.fill('shipping')
+    await expect(form.locator('[data-runs-items="1"]')).toContainText('Shipping costs')
+    await expect(form).toContainText(en('specs.project.notRead.searchPart'))
+    await search.fill('xylophone')
+    await expect(form).toContainText(en('specs.project.notRead.search'))
+    await expect(form).not.toContainText(en('specs.parityRuns.rule.itemNone'))
+    await end()
+    await search.fill('xylophones')
+    await expect(form).toContainText(en('specs.parityRuns.rule.itemNone'))
+    await search.fill('shipping costs')
+    await expect(form.locator('[data-runs-items="1"]')).toBeVisible()
+    await expect(form).not.toContainText(en('specs.project.notRead.searchPart'))
+  })
+})
+
+test('the code of a part on the design map: a place is not taken for found while nobody knows', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const { page } = team.owner
+  const shop = await designShop(team, fakeGithub, KEY)
+  const gone = en('specs.designMap.box.notThere')
+  const end = await refuse(team, page, /\/documents\/[^/]+\/links(\?|$)/)
+  await openShown(page, team, shop.url(`?part=${shop.ids['checkout-service']}`), map(page))
+  await named(page, 'Clearing job').click()
+  await show(page, 'code').click()
+  const place = sheet(page).locator('[data-box-place="services/checkout/src/clearing.ts"]')
+  await expect(place).toBeVisible()
+  await expect(place).not.toContainText(gone)
+  await bring(page, 'codePlaces', end)
+  await expect(place).toContainText(gone)
+})
+
 test('the window in which one approves says which of its warnings could not be read', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])
@@ -362,4 +468,160 @@ test('the window in which one approves says which of its warnings could not be r
     await retry(page, key)
     await expect(approve.locator(isUnread(key)), key).toHaveCount(0)
   }
+})
+
+test('the people and the specs of a project: a window that offers them says that they could not be read, also when the page under it had asked for them', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { page } = team.owner
+  const client = clientOf(team)
+  const project = await createProject(team, { name: 'Shop', key: KEY })
+  const at = { orgId: team.orgId, projectId: project.id }
+  const base = specsPaths.project(team.orgSlug, KEY)
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await createSpec(team, project.id, { name: 'Checkout', type: 'feature' })
+  const eddie = (select: string) => page.locator(`${select} option`, { hasText: 'Eddie' })
+
+  await test.step('an open point: its owner and its spec, which the page asked for', async () => {
+    await openShown(page, team, `${base}/open-points`, page.locator('[data-point-add]'))
+    const ends = [await refuse(team, page, MEMBERS), await refuse(team, page, SPECS)]
+    await page.reload()
+    await page.locator('[data-point-add]').click()
+    await bring(page, 'people', ends[0]!)
+    await expect(eddie('dialog [data-point-owner-select]')).toBeAttached()
+    await bring(page, 'specs', ends[1]!)
+    await expect(dialog(page).locator('[data-point-spec-select] option', { hasText: 'Checkout' })).toBeAttached()
+    // the page offers them as well now
+    await expect(eddie('[data-point-filter-owner]')).toBeAttached()
+    await page.keyboard.press('Escape')
+  })
+  await test.step('an open point about a topic, whose window asks for them', async () => {
+    const add = page.locator('[data-topic-action="point"]').first()
+    await openShown(page, team, `${base}/topics`, add)
+    await page.reload()
+    const end = await refuse(team, page, MEMBERS)
+    await add.click()
+    await bring(page, 'people', end)
+    await expect(eddie('dialog [data-point-owner-select]')).toBeAttached()
+    await page.keyboard.press('Escape')
+  })
+  await test.step('the history: whose work is shown', async () => {
+    const end = await refuse(team, page, MEMBERS)
+    const filters = page.locator('[data-filters-open]')
+    await openShown(page, team, `${base}/history`, filters)
+    await page.reload()
+    await filters.click()
+    await expect(anywhere(page, 'people')).toBeVisible()
+    await expect(eddie('[data-history-filter="by"]')).toHaveCount(0)
+    await bring(page, 'people', end)
+    await expect(eddie('[data-history-filter="by"]')).toBeAttached()
+  })
+  await test.step('the link of a message to a spec: never "there are none"', async () => {
+    const { item } = await client.call('specs.feedback.submit', { params: at, body: { title: 'The voucher is refused', body: 'It happened on my telephone.' } })
+    const end = await refuse(team, page, SPECS)
+    await openShown(page, team, `${base}/feedback/${item.key}`, page.locator('[data-feedback-link-add]'))
+    await page.reload()
+    const form = page.locator('[data-feedback-link-add]')
+    await form.getByLabel(en('specs.feedback.links.kind')).selectOption('spec')
+    await expect(anywhere(page, 'specs')).toBeVisible()
+    await expect(form).not.toContainText(en('specs.feedback.links.noSpecs'))
+    await bring(page, 'specs', end)
+    await expect(form.locator('option', { hasText: 'Checkout' })).toBeAttached()
+  })
+  await test.step('a parity plan: the projects, which are no longer on their way', async () => {
+    const start = page.locator('[data-parity-start]').first()
+    await openShown(page, team, `${base}/parity`, start)
+    const end = await refuse(team, page, /\/spec-projects(\?|$)/)
+    await start.click()
+    const form = dialog(page)
+    await expect(form.getByRole('button', { name: en('specs.project.retry'), exact: true })).toBeVisible()
+    await expect(form).not.toContainText(en('specs.parity.form.reading'))
+    await end()
+    await form.getByRole('button', { name: en('specs.project.retry'), exact: true }).click()
+    await expect(form.locator('option', { hasText: en('specs.parity.form.thisProject', { name: 'Shop' }) })).toBeAttached()
+    await page.keyboard.press('Escape')
+  })
+  await test.step('a feature that is deleted: who loses access', async () => {
+    await client.call('specs.projectDocs.create', { params: at, body: { kind: 'feature', name: 'payments', title: 'Payments' } })
+    const row = page.locator('[data-feature-row="payments"]')
+    await openShown(page, team, `${base}/features`, row)
+    const end = await refuse(team, page, /\/area-readers\?/)
+    await row.getByRole('button', { name: en('specs.features.depth.detailsOf', { title: 'Payments' }) }).click()
+    await page.locator('[data-feature-about] [data-feature-delete]').click()
+    await bring(page, 'readers', end)
+    await page.keyboard.press('Escape')
+  })
+})
+
+test('a comment, a repository that goes and a feature that is taken off a spec: what the person is warned of is not passed over when it could not be read', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { page } = team.owner
+  const client = clientOf(team)
+  const project = await createProject(team, { name: 'Shop', key: KEY })
+  const at = { orgId: team.orgId, projectId: project.id }
+  const base = specsPaths.project(team.orgSlug, KEY)
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const feature = await client.call('specs.projectDocs.create', { params: at, body: { kind: 'feature', name: 'payments', title: 'Payments' } })
+  const spec = await createSpec(team, project.id, { name: 'Checkout', type: 'feature' })
+  await client.call('specs.features.setForSpec', { params: { orgId: team.orgId, specId: spec.id }, body: { documentIds: [feature.id] } })
+  const [repository] = (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories
+  await client.call('specs.repositories.connect', { params: at, body: { gitRepositoryId: repository!.id } })
+
+  await test.step('a comment: whom it can mention, and that guests read it', async () => {
+    const requirements = spec.documents.find((d) => d.kind === 'requirements')!.id
+    await client.call('specs.guests.invite', { params: at, body: { email: newAddress('guest'), documentIds: [requirements], role: 'commenter' } })
+    const end = await refuse(team, page, MEMBERS)
+    await openDocument(page, team, { project, spec }, 'requirements')
+    await page.keyboard.press('Control+Alt+KeyM')
+    const form = page.locator('[data-new-comment]')
+    await expect(form.locator(isUnread('audience'))).toBeVisible()
+    await expect(form.locator('[data-new-comment-audience]')).toHaveCount(0)
+    await bring(page, 'audience', end)
+    await expect(form.locator('[data-new-comment-audience="all"]')).toBeVisible()
+    await form.locator('[data-comment-input]').fill('')
+    await form.locator('[data-comment-input]').pressSequentially('@Edd')
+    await expect(page.getByRole('option', { name: /Eddie/ })).toBeVisible()
+  })
+  await test.step('a feature that is taken off: the links that go with it', async () => {
+    const end = await refuse(team, page, /\/rule-changes(\?|$)/)
+    await openDocument(page, team, { project, spec }, 'requirements')
+    await showTab(page, 'connections')
+    await page.locator('[data-spec-features-edit]').click()
+    const box = dialog(page).locator('[data-feature-choice="payments"]')
+    await expect(box).toBeChecked()
+    await expect(dialog(page).locator(isUnread('ruleLinks'))).toHaveCount(0)
+    await box.uncheck()
+    await bring(page, 'ruleLinks', end)
+    await page.keyboard.press('Escape')
+  })
+  await test.step('a repository that is disconnected: what goes with it', async () => {
+    const end = await refuse(team, page, /\/forks(\?|$)/)
+    const disconnect = page.getByRole('button', { name: `Disconnect ${repository!.fullName}` })
+    await openShown(page, team, `${base}/settings/repositories`, disconnect)
+    await disconnect.click()
+    await bring(page, 'forks', end)
+    await page.keyboard.press('Escape')
+  })
+})
+
+test('the people of a project that no server answered for are there once one does, without a press', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { page } = team.owner
+  const project = await createProject(team, { name: 'Shop', key: KEY })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const base = specsPaths.project(team.orgSlug, KEY)
+  team.owner.consoleGuard.allow('net::ERR_FAILED')
+  let refused = 0
+  await page.route(MEMBERS, (route) => {
+    refused += 1
+    return route.abort('failed')
+  })
+  const owners = page.locator('[data-point-filter-owner]')
+  await openShown(page, team, `${base}/open-points`, page.locator('[data-point-add]'))
+  await expect.poll(() => refused).toBeGreaterThan(0)
+  await expect(owners.locator('option', { hasText: 'Eddie' })).toHaveCount(0)
+  await page.unroute(MEMBERS)
+  await expect(owners.locator('option', { hasText: 'Eddie' })).toBeAttached({ timeout: 30_000 })
 })

@@ -10,12 +10,12 @@ class Capture extends AudioWorkletProcessor {
   }
 
   process([channels]) {
-    if (!channels || channels.length === 0) return true
-    const length = channels[0].length
+    // Firefox hands over no channel while the microphone is muted or gives nothing. That is silence too: without it a sentence would never end
+    const length = channels.length === 0 ? 128 : channels[0].length
     for (let i = 0; i < length; i++) {
       let sum = 0
       for (const channel of channels) sum += channel[i]
-      this.held[this.count++] = sum / channels.length
+      this.held[this.count++] = channels.length === 0 ? 0 : sum / channels.length
       if (this.count === this.held.length) {
         this.port.postMessage(this.held, [this.held.buffer])
         this.held = new Float32Array(this.count)

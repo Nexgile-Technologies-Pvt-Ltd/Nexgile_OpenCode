@@ -10,14 +10,14 @@
  * - `threadsWatchSummary`: the watched pull requests, the GitHub event triggers and the earliest retry wait, for
  *   the heartbeat (PLT-07 wakes a stopped runner at its `nextWakeAt`).
  * - `appClosedThreadsOf` and `resumeThreads`: the threads a runner stop cut off, and Resume on them.
- * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake).
+ * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake); `readChangedPullRequests`: those that the platform names.
  * - `scheduledMatchers`: every workspace's scheduled tasks (`SchedulerTick` matchers), for `nextWakeAt` and the
  *   runs missed while the runner was stopped.
  * - `startableTasks`: the same tasks as the platform knows them, so that something from outside can start one (AUT-1).
  * - `localTimeZone` and `runScheduleTool`: the zone the coordinator's `schedule_task` stores and the tool itself
  *   (the runner's time zone check).
  */
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from '@nexgile/shared/utils/guarded-fs'
 import { join } from 'node:path'
 import { loadAutomationsConfigLenient, resolveAutomationsConfigPath } from '@nexgile/shared/automations'
 import { getThreadsSettings, getWorkspaces } from '@nexgile/shared/config'
@@ -144,6 +144,8 @@ export function goalsSwitched(): void {
 
 /** CTL-7: a chat that waited for a sign-in goes on with these words. False: it is no thread, and goes on by itself. */
 export const takeNotice = (...notice: Parameters<ThreadsService['takeNotice']>): boolean => getThreadsService().takeNotice(...notice)
+/** The places of the project that such a thread goes on in, which it shares with those that somebody started meanwhile. Null: it is no thread. */
+export const noticePlaces = (...chat: Parameters<ThreadsService['placesOf']>): ReturnType<ThreadsService['placesOf']> => getThreadsService().placesOf(...chat)
 
 /** Threads whose turn runs on this machine (their record says `running`, and they do not wait for money), and coordinator turns and rounds of goals that run, in every project. */
 export function threadsActivity(projects: BackgroundProject[] = threadsProjects()): { threadsWorking: number; coordinatorTurns: number } {
@@ -238,6 +240,12 @@ export function resumeThreads(workspaceId: string, projectId: string, threadIds:
 export async function readWatchedPullRequestsNow(): Promise<void> {
   if (!threadsServiceStarted()) return
   await getThreadsService().prWatcher.readAllNow()
+}
+
+/** LST-6: reads the PRs to which something happened, as the platform says it. Does nothing while Threads has not started. */
+export async function readChangedPullRequests(changed: ReadonlyArray<{ repo: string; number: number }>): Promise<void> {
+  if (!threadsServiceStarted()) return
+  await getThreadsService().prWatcher.readNow(changed)
 }
 
 /** A thread's title, for its notification (undefined when the thread or its workspace is not found). */

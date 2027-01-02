@@ -7,6 +7,7 @@ import { answerOf, type FormField, type Written } from '@nexgile/agent-spec/answ
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
+import { NoRealWork } from '../../ui/ForTests.tsx'
 import { Field, fieldProblem } from '../../ui/FormField.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { Notice } from '../../ui/Notice.tsx'
@@ -109,7 +110,7 @@ export function QuestionForm({ title, fields: all, isShown, begins = {}, given, 
     const { answer: body, unclear } = answerOf(fields, { ...written, ...Object.fromEntries(Object.entries(files).map(([name, { id }]) => [name, id])) })
     setSaid(null)
     setSentFile(null)
-    if (unclear.length > 0) return show(Object.fromEntries(unclear.map((name) => [name, t('inbox.field.unclear')])))
+    if (unclear.length > 0) return show(Object.fromEntries(unclear.map((name) => [name, t('unsure.number')])))
     await sendAnswer(() => ask(body), false)
   }
   const sendAnswer = async (how: () => Promise<Outcome>, isDeclined: boolean): Promise<void> => {
@@ -172,6 +173,7 @@ export function QuestionForm({ title, fields: all, isShown, begins = {}, given, 
         />
       ))}
       <p className="text-label">{forGood ?? t('inbox.question.forGood')}</p>
+      {forGood === undefined && <NoRealWork />}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" look="main" disabled={isOff}>
           {t('inbox.question.send')}

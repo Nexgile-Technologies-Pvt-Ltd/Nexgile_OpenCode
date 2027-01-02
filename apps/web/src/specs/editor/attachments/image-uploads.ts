@@ -27,15 +27,17 @@ import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/p
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { insertPoint } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import { ATTACHMENT_IMAGE_TYPES, ATTACHMENT_LIMITS, attachmentContentType, createIdempotencyKey, isAttachmentImageType, type AttachmentSummary } from '@nexgile/platform-client'
+import { ATTACHMENT_IMAGE_TYPES, ATTACHMENT_LIMITS, createIdempotencyKey, isAttachmentImageType, type AttachmentSummary } from '@nexgile/platform-client'
 import { N } from '@nexgile/spec-editor'
 import { htmlHasText } from '@nexgile/ui/copied-files'
+import { photoEndings } from '../../../host/files/photos'
 import type { UploadFile } from '../../../host/files/signed-request'
 import type { Translate } from '../nodes/SpecTaskItemView'
 import { clipboardOf } from '../our-page'
 import { holdUntil } from '../../hooks/useUnsaved'
 import { isSuggesting } from '../../suggestions/suggest-remote'
 import { documentFilesOf, insertEmbedAt, isEmbedFile } from './embed-files'
+import { pickedType } from './picked'
 import { attachmentFailureKey, AttachmentUploadError, uploadAttachment, uploadFailureKey, waitUntilReady, type AttachmentUploadDeps, type UploadProgressEvent } from './upload'
 
 export interface ImageUploadsSetup {
@@ -67,14 +69,14 @@ type Meta = { add: Placed[] } | { remove: string; move?: Placed[] }
 export const imageUploadsKey = new PluginKey<DecorationSet>('specImageUploads')
 
 /** The types an image upload takes, for the file picker's `accept`. */
-export const IMAGE_ACCEPT = ATTACHMENT_IMAGE_TYPES.join(',')
+export const IMAGE_ACCEPT = `${ATTACHMENT_IMAGE_TYPES.join(',')}${photoEndings()}`
 
 /** The image files among `files` (by their type or, without one, their name) and whether any other file was there. */
 export function imageFilesOf(files: ArrayLike<UploadFile> | null | undefined): { images: UploadFile[]; others: number } {
   const images: UploadFile[] = []
   let others = 0
   for (const file of Array.from(files ?? [])) {
-    if (isAttachmentImageType(attachmentContentType(file.name, file.type ?? ''))) images.push(file)
+    if (isAttachmentImageType(pickedType(file))) images.push(file)
     else others += 1
   }
   return { images, others }

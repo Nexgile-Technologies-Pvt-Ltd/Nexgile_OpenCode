@@ -44,7 +44,7 @@ export function MarketplacesCard({ orgId, marketplaces, here, onShow, onAdd }: {
   const asked = ask && { ...ask, one: marketplaces.find(({ id }) => id === ask.one.id) ?? ask.one }
   return (
     <SettingsCard id="settings-marketplaces" icon={Store} title={t('web.settings.plugins.market.title')} subtitle={t('web.settings.plugins.market.hint')}>
-      <span role="status" className={said ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'} data-markets-said="">{said}</span>
+      <span role="status" data-press-result="" className={said ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'} data-markets-said="">{said}</span>
       {marketplaces.length === 0 && <p className="text-label-sm text-secondary" data-markets={0}>{t('web.settings.plugins.market.empty')}</p>}
       {marketplaces.length > 0 && (
         <ul aria-label={t('web.settings.plugins.market.title')} className="flex min-w-0 flex-col divide-y divide-border" data-markets={marketplaces.length}>

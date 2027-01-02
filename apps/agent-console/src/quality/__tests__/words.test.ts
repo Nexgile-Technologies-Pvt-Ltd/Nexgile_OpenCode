@@ -2,14 +2,15 @@ import { describe, expect, test } from 'bun:test'
 import { PROPOSAL_REASONS } from '@nexgile/agent-spec/judges'
 import { textsOf } from '../../i18n/all.ts'
 import { shareOfDay } from '../pages/ScoreChart.tsx'
-import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, hiddenAbove, hiddenText, howBad, isLowResult, namesOf, newlyCritical, placeOfLimit, problemText, resultText, type ScoreDay, type ScoreDays, scoreIn, severityWords, spanIn, type Warning, warningText, whyText, worstFirst } from '../words.ts'
+import { isLowResult, problemText, resultText, scoreIn, worstFirst } from '../results.ts'
+import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, hiddenAbove, hiddenText, howBad, namesOf, newlyCritical, placeOfLimit, type ScoreDay, type ScoreDays, severityWords, spanIn, type Warning, warningText, whyText } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
 /** 2026-12-28 is a Monday. */
 const TODAY = '2026-12-28'
 const under: Warning = { why: 'under', day: '2026-12-27', days: 2, limit: 4, average: 3.6, judged: 40, tool: null, toolTitle: null }
-const fell: Warning = { why: 'fell', day: '2026-12-27', version: '1.8.0', since: '2026-12-22', average: 3.9, judged: 40, before: 4.4, tool: null, toolTitle: null }
+const fell: Warning = { why: 'fell', day: '2026-12-27', version: '1.8.0', since: '2026-12-22', average: 3.9, judged: 40, before: 4.4, model: null, tool: null, toolTitle: null }
 const agent = (more: Partial<AgentScore>): AgentScore => ({ package: 'service', packageTitle: 'Customer service', agent: 'help-desk', agentTitle: 'Help desk', warnings: [], critical: 0, isUnsure: false, change: null, setting: { warnUnder: 4 }, ...more }) as unknown as AgentScore
 const day = (name: string, more: Partial<ScoreDay> = {}): ScoreDay => ({ day: name, chosen: 5, judged: 5, waits: 0, problem: null, warned: null, ...more }) as ScoreDay
 
@@ -68,6 +69,10 @@ test('a warning says why, and the morning on which somebody was told', () => {
   expect(warningText(en, under, days, at)).toBe('Warning sent on 26 Dec: 3.6 in the last 2 days, under 4.0')
   expect(warningText(en, fell, days, at)).toBe('Warning sent on 24 Dec: −0.5 since release 1.8.0')
   expect(warningText(de, { ...under, days: 5 } as Warning, days, at)).toBe('Warnung am 26. Dez. gesendet: 3,6 in den letzten 5 Tagen, unter 4,0')
+  // nobody has released anything: the maker of the model has
+  const model = { model: 'large', version: 'large-2026-12-22', before: 'large-2026-08-01', judges: false }
+  expect(warningText(en, { ...fell, model } as Warning, days, at)).toBe('Warning sent on 24 Dec: −0.5 since large-2026-12-22 answers behind the name large')
+  expect(warningText(de, { ...fell, model: { ...model, judges: true } } as Warning, days, at)).toBe('Warnung am 24. Dez. gesendet: −0,5, seit large-2026-12-22 hinter dem Namen large urteilt')
   // longer ago than the days that are shown
   expect(warningText(en, fell, [day('2026-12-27')])).toBe('Warning: −0.5 since release 1.8.0')
   // what a package calls its release does not turn the line around

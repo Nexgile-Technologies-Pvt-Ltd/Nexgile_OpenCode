@@ -476,6 +476,9 @@ address):
 2. `createWebHost` (`src/host/create-web-host.ts`) builds the client API the desktop preload builds, `buildClientApi` over
    `CHANNEL_MAP` on a `WsRpcClient` (`mode: 'remote'`, reconnecting, advertising the five client capabilities the tab answers),
    with every method given its web behaviour by `src/host/method-dispositions.ts` (see "Desktop-only methods" below).
+   What a page only reads is asked again when the connection broke before its answer came (`src/host/reads-again.ts`): the page
+   waits up to 15 seconds for the connection and then gets its answer, or the failure. A call that does something fails at once,
+   because it may have been done.
 3. `connectRunner` waits for the handshake. A refused token or an unreachable server shows the error screen with Retry.
 4. The workspace is the address's `?ws=<slug>`, else the first one; with none, the shared app shows its own workspace creation.
    `switchWorkspace` tells the runner (`window:switchWorkspace`).
@@ -544,7 +547,9 @@ The policy (`src/browser-support/policy.ts`, `SUPPORTED_BROWSERS`) and what happ
 - **The fallback notice, the one string outside `en.json`.** A browser that cannot parse the ES2022 bundle never runs
   `main.tsx`, so no translation can load. `src/index.html` holds a short English notice (`#_unsupported`) inside `#root`
   after the loader, hidden until a CSS animation shows it after 15 seconds (no script, so the policy of WEB-10 needs no
-  new hash). React replaces it with the loader when the app renders. Like the loader, it is not translated.
+  new hash). React replaces it with the loader when the app renders. Like the loader, it is not translated. When the
+  program or its style sheet gets lost on the way, the lines of `firstFiles()` (`vite.config.ts`, packages/ui) ask for
+  it again and write another sentence there; `build/csp-plugin.ts` adds their hash by itself.
 - **Optional features.** A browser without `field-sizing: content` still grows the message boxes:
   `useFieldSizingFallback` (`packages/app-ui/src/renderer/hooks/`) in `ComposerTextarea`, the shared `Textarea` and the
   task board's two boxes. Desktop builds (Chromium) have the property, so the hook does nothing there.

@@ -1,7 +1,7 @@
 /** Personal data in an area (SAF-3): what happens with each kind, what stays readable, and what a person reads who decides about a letter that a model wrote with signs. */
 import type { Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { expect, test } from './support/bench.ts'
+import { ALL_ON, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 import { walkTo } from './support/walk.ts'
@@ -132,10 +132,10 @@ test('each role sees what it may, its routes give no more, and the other area do
     await bench.signInAs(context, `One ${role}`, { clinic: [role] })
     const page = await context.newPage()
     await page.goto(`${bench.address}/areas/clinic/overview`)
-    // a role that only a package knows has no overview
+    // a role that only a package knows has no overview. Where the area has the chat they work on the pages for employees, and read nothing of pages for others
     const isOffered = role !== 'head-nurse'
     if (isOffered) await expect(page.getByRole('table', { name: 'Personal data' }).getByRole('row')).toHaveCount(6)
-    else await expect(page.getByRole('heading', { name: 'There is no such page' })).toBeVisible()
+    else await expect(page.getByRole('heading', { name: ALL_ON ? 'There is no such page' : 'Your role does not show this page' })).toBeVisible()
     expect([role, (await context.request.get(at)).status()]).toEqual([role, isOffered ? 200 : 403])
 
     const answer = await context.request.get(`${at}/approvals/${id}`)
@@ -214,7 +214,7 @@ test('the whole way with the keyboard, with the same letter in two tabs: one yes
   }
 })
 
-test('the page with 1,000 entries stands within a second', async ({ context, page, bench }) => {
+test('the page with 1,000 entries stands within a second', { tag: '@speed' }, async ({ context, page, bench }) => {
   await bench.signInAs(context, 'Ada', { clinic: ['builder'] })
   const took: number[] = []
   for (let i = 0; i < 20; i++) {

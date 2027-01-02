@@ -113,7 +113,8 @@ export class TelegramChannel implements Channel {
     const cannotTake = SPOKEN.some((kind) => kind in now) ? 'voice' : files.length === 0 && OTHER.some((kind) => kind in now) ? 'other' : undefined
     if (text === null && files.length === 0 && cannotTake === undefined) return { kind: 'nothing' }
     return eventOf(now, objectIn(now.from), {
-      ...(isEdited ? { kind: 'changed', key: `${key}:${number}`, about: key } : { key }), text: text ?? '', files, ...writtenAt(isEdited ? now.edit_date : now.date),
+      // photos that were sent as one are kept as one, so that none of them is known by its own number
+      ...(isEdited ? { kind: 'changed', key: `${key}:${number}`, about: key, ...(now.media_group_id === undefined && isTime(now.date) && { saidAt: timeOf(now.date) }) } : { key }), text: text ?? '', files, ...writtenAt(isEdited ? now.edit_date : now.date),
       ...(cannotTake && { cannotTake }), ...(!isEdited && now.media_group_id !== undefined && { together: String(now.media_group_id) }),
     })
   }
@@ -190,7 +191,9 @@ function problemOf(status: number, waitS = Number.NaN): ChannelProblem {
   return new ChannelProblem(code, `http_${status}`, Number.isFinite(waitS) ? waitS * SECOND : null)
 }
 
-const writtenAt = (seconds: unknown): Pick<ChannelEvent, 'writtenAt'> => (typeof seconds === 'number' && seconds > 0 && seconds < 1e10 ? { writtenAt: new Date(seconds * SECOND).toISOString() } : {})
+const isTime = (seconds: unknown): seconds is number => typeof seconds === 'number' && seconds > 0 && seconds < 1e10
+const timeOf = (seconds: number): string => new Date(seconds * SECOND).toISOString()
+const writtenAt = (seconds: unknown): Pick<ChannelEvent, 'writtenAt'> => (isTime(seconds) ? { writtenAt: timeOf(seconds) } : {})
 const languageOf = ({ language_code: code }: Json): 'en' | 'de' => (/^de\b/i.test(wordIn(code)) ? 'de' : 'en')
 
 /** Nothing is heard in a group, and no other bot. */

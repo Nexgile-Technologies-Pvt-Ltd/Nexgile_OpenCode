@@ -197,7 +197,7 @@ test('a renamed column stops the refunds of three workflows at the next look, pe
 
   // the owner has one email that names the column, the entry and the workflows
   const mail = await until('the email to the owner', async () => (await mails()).find((text) => text.startsWith(`To: ${head.id}@`)), 10_000)
-  expect(mail).toContain('Subject: Finance: entries of the business map need you\n')
+  expect(mail).toContain('Subject: Test: Finance: entries of the business map need you\n')
   expect(mail).toContain(`- "Invoice" (object/invoice): ${reason} Used by the workflows "Book a refund again", "Book a late refund", "Book a refund now".`)
   expect(mail).toContain('https://tools.example.com/agents/areas/finance/sources\n')
   const known = { package: 'refund', entry: { kind: 'object', id: 'invoice' }, title: 'Invoice', owner: 'finance-head' }

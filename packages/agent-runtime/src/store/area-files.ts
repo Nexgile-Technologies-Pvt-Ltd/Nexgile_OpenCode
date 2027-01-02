@@ -3,14 +3,17 @@
  * (`question_files`). Here is also what deletes some of them after their case is over, and what a hold on a case keeps from every deletion.
  */
 import { type KindWord, KIND_WORDS, typesOfWord } from '@nexgile/agent-spec/file-kinds'
+import type { AiShare } from '@nexgile/agent-spec/ai-mark'
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { CONTENT_SHAPES, type ContentKind } from '../contracts/index.ts'
-import { holdConversationOfCase } from './conversations.ts'
+import { spelled } from '../ledger/key.ts'
+import { isCalled } from './called.ts'
 import type { FileGiver, FileState } from './files.ts'
+import { holdWorkOfCase } from './inbox.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { isElsewhere } from './linked-files.ts'
 import type { LegalHold } from './memory-seen.ts'
 import { OUTSIDE } from './outside.ts'
-import { forgetPiecesOfFiles } from './page-pieces.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
 
 /** What somebody looks for. Everything that is not there counts for nothing. */
@@ -26,6 +29,10 @@ export interface AreaFilesFilter {
   before?: Date
   /** `held`: its case has to stay for a legal case. `personal`: an agent has read it, and the checks of the content found personal data in it. `bank`: the same with numbers of accounts and cards. */
   only?: 'held' | 'personal' | 'bank'
+  /** The SHA-256 of its bytes: somebody has a file in their hand and asks where it is here. */
+  digest?: string
+  /** What a file says about itself (`AiMark.file`): every version of the one that it names, for a copy that was changed since. docs/agents/written-by-ai.md */
+  mark?: string
 }
 
 /** The kinds of the checks that say something about somebody's money. */
@@ -58,6 +65,8 @@ export interface AreaFile {
   template: string | null
   /** A picture that a model has made for an agent (FIL-6). */
   isDrawn: boolean
+  /** What the file says about itself (`AiMark`): words of a model stand in it. Null: it says nothing. */
+  aiWords: AiShare | null
   /** Its bytes are not here: how people call the system in which it lies. */
   staysIn: string | null
   runId: string | null
@@ -94,15 +103,18 @@ const beginnings = (types: readonly string[]): string[] => types.filter((type) =
 /** Two tables with the same names of columns, so far as somebody can look for them. Each way of the search finds the newest of a page by itself. */
 function waysTo(tx: AreaTx, filter: AreaFilesFilter, after: AreaFilesAfter | null, table: 'files' | 'answers') {
   const part = partOf(tx)
-  const { ids, search, kind, origin, before, only } = filter
-  const types = kind === undefined ? null : kind === 'other' ? NAMED_TYPES : typesOfWord(kind)
-  const isOfTypes = types && part`(f.type = any(array(select jsonb_array_elements_text(${JSON.stringify(exact(types))}::text::jsonb))) or exists (select 1 from jsonb_array_elements_text(${JSON.stringify(beginnings(types))}::text::jsonb) b (start) where f.type ^@ b.start))`
+  const { ids, search, kind, origin, before, only, digest, mark } = filter
+  const isOne = (types: readonly string[]) => part`(f.type = any(array(select jsonb_array_elements_text(${JSON.stringify(exact(types))}::text::jsonb))) or exists (select 1 from jsonb_array_elements_text(${JSON.stringify(beginnings(types))}::text::jsonb) b (start) where f.type ^@ b.start))`
+  // as `wordOfType` says it: a type of text that has no word of its own, such as text/calendar, is a text
+  const isOfKind = kind === undefined ? null : kind === 'other' ? part`not ${isOne([...NAMED_TYPES, 'text/*'])}` : kind === 'text' ? part`(${isOne(typesOfWord(kind))} or (f.type ^@ 'text/' and not ${isOne(NAMED_TYPES)}))` : isOne(typesOfWord(kind))
   const isFile = table === 'files'
   const fit = part`f.area_id = ${tx.area}
     ${ids ? part`and f.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))` : part``}
     ${after ? part`and (f.added_at, f.id) < (${after.addedAt}, ${after.id})` : part``}
     ${before ? part`and f.added_at < ${before}` : part``}
-    ${isOfTypes ? (kind === 'other' ? part`and not ${isOfTypes}` : part`and ${isOfTypes}`) : part``}
+    ${digest ? part`and f.digest = ${digest}` : part``}
+    ${mark ? (isFile ? part`and f.ai_mark = ${mark}` : part`and false`) : part``}
+    ${isOfKind ? part`and ${isOfKind}` : part``}
     ${origin === undefined ? part`` : isFile ? (origin === 'written' ? part`and f.given_as in ('agent', 'workflow')` : part`and f.given_as not in ('agent', 'workflow')`) : origin === 'written' ? part`and false` : part``}
     ${only === 'personal' ? part`and f.personal is not null` : only === 'bank' ? part`and f.personal && ${`{${BANK_KINDS.join(',')}}`}::text[]` : part``}`
   // what somebody has only put into the form of an answer belongs to nobody else yet
@@ -110,16 +122,16 @@ function waysTo(tx: AreaTx, filter: AreaFilesFilter, after: AreaFilesAfter | nul
   const caseOf = isFile ? part`f.case_id` : part`r.case_id`
   const held = only === 'held' ? part`and ${caseOf} = any(array(select target from legal_holds where area_id = ${tx.area} and kind = 'case' and ended_at is null))` : part``
   if (search === undefined) return [part`from ${from} where ${fit} ${held}`]
-  const text = search.normalize('NFC')
-  const like = `%${text.replace(/[\\%_]/g, '\\$&')}%`
+  const text = spelled(search)
+  const looked = lookedForIn(search)
   const person = isFile ? part`f.given_as = 'person' and f.given_by` : part`f.person_id <> ${OUTSIDE} and f.person_id`
   return [
-    part`from ${from} where ${fit} ${held} and strpos(f.search_name, lower(${text})) > 0`,
+    part`from ${from} where ${fit} ${held} and f.search_name ~ ${looked}`,
     part`from ${from} join cases c on c.area_id = f.area_id and c.id = ${caseOf} where ${fit} ${held} and c.search_key ^@ lower(${text})`,
     isFile
       ? part`from files f join runs s on s.area_id = f.area_id and s.id = f.run_id where ${fit} ${held} and s.search_subject ^@ lower(${text})`
       : part`from ${from} where ${fit} ${held} and r.search_subject ^@ lower(${text})`,
-    part`from ${from} where ${fit} ${held} and ${person} = any(array(select id from people where lower(name) like lower(${like}) limit 1000))`,
+    part`from ${from} where ${fit} ${held} and ${person} = any(array(select p.id from people p where ${isCalled(tx, search, { byAddress: false })} limit 1000))`,
   ]
 }
 
@@ -161,14 +173,14 @@ export async function getAreaFiles(tx: AreaTx, ids: readonly string[]): Promise<
   const sql = sqlOf(tx)
   const rows = await sql<Row>`
     with wanted as materialized (select id, place from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb) with ordinality as w (id, place)), found as materialized (
-      select w.place, f.id, null as question, f.state, f.name, f.type, f.size, f.digest, f.added_at, f.given_as, f.given_by, false as is_outside, f.field, f.step, f.template, f.drawn is not null as is_drawn, f.run_id, f.case_id, f.base_id, f.until, f.personal
+      select w.place, f.id, null as question, f.state, f.name, f.type, f.size, f.digest, f.added_at, f.given_as, f.given_by, false as is_outside, f.field, f.step, f.template, f.drawn is not null as is_drawn, f.ai_words, f.run_id, f.case_id, f.base_id, f.until, f.personal
       from wanted w join files f on f.area_id = ${tx.area} and f.id = w.id
       union all
-      select w.place, f.id, f.question_id, f.state, f.name, f.type, f.size, f.digest, f.added_at, 'person', f.person_id, f.outside_id is not null, f.field, null, null, false, q.run_id, r.case_id, null, null, f.personal
+      select w.place, f.id, f.question_id, f.state, f.name, f.type, f.size, f.digest, f.added_at, 'person', f.person_id, f.outside_id is not null, f.field, null, null, false, null, q.run_id, r.case_id, null, null, f.personal
       from wanted w join question_files f on f.area_id = ${tx.area} and f.id = w.id join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
     )
     select f.id, f.question, f.state, case when f.name <> '[deleted]' or f.state <> 'gone' then f.name end as name, f.type, f.size::float8 as size, f.added_at as "addedAt", f.given_as as "givenAs", f.given_by as giver, f.is_outside as "isOutside",
-      f.field, f.step, f.template, f.is_drawn as "isDrawn", (select k.title from linked_files k where k.area_id = ${tx.area} and k.file_id = f.id and k.stays) as "staysIn", f.run_id as "runId", f.case_id as "caseId", case when c.data_key_destroyed_at is null then c.key end as "caseKey", r.package, r.workflow, coalesce(c.is_try, false) as "isTry", f.base_id as "baseId", b.title as "baseTitle",
+      f.field, f.step, f.template, f.is_drawn as "isDrawn", f.ai_words as "aiWords", (select k.title from linked_files k where k.area_id = ${tx.area} and k.file_id = f.id and k.stays) as "staysIn", f.run_id as "runId", f.case_id as "caseId", case when c.data_key_destroyed_at is null then c.key end as "caseKey", r.package, r.workflow, coalesce(c.is_try, false) as "isTry", f.base_id as "baseId", b.title as "baseTitle",
       f.until, ends.at as "endedAt", r.ended_at as "runEndedAt", l.keep_files_days as "packageDays", f.case_id is not null and case_is_held(${tx.area}, f.case_id) as "isHeld", to_jsonb(f.personal)::text as personal, twins.count::int as "sameElsewhere"
     from found f
       left join runs r on r.area_id = ${tx.area} and r.id = f.run_id
@@ -203,17 +215,18 @@ export async function noteFoundInFile(tx: AreaTx, id: string, kinds: readonly Co
  */
 export async function holdCaseToDelete(tx: AreaTx, caseId: string): Promise<{ state: 'free' | 'open' | 'held' | 'try' | 'forgotten'; endedAt: Date | null }> {
   const sql = sqlOf(tx)
-  // in the order in which everybody takes them who deletes something of a case: `forgetCase`
-  await holdConversationOfCase(tx, caseId)
-  await sql`select id from action_attempts where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
-  await sql`select id from runs where area_id = ${tx.area} and case_id = ${caseId} order by id for update`
-  await sql`select id from cases where area_id = ${tx.area} and id = ${caseId} for update`
+  // in the order in which everybody takes them who deletes something of a case: `forgetCase`. Nothing is held when a run is not over, and then it is open, also when that run ends in this moment
+  const isOver = await holdWorkOfCase(tx, caseId)
+  if (isOver) {
+    await sql`select id from runs where area_id = ${tx.area} and case_id = ${caseId} order by id for update`
+    await sql`select id from cases where area_id = ${tx.area} and id = ${caseId} for update`
+  }
   const row = one(await sql<{ isForgotten: boolean; isTry: boolean; isHeld: boolean; isOpen: boolean; endedAt: Date | null }>`
     select data_key_destroyed_at is not null as "isForgotten", is_try as "isTry", case_is_held(area_id, id) as "isHeld", (select max(ended_at) from runs r where r.area_id = c.area_id and r.case_id = c.id) as "endedAt",
       exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.id and r.ended_at is null)
         or exists (select 1 from runs r join action_attempts a on a.area_id = r.area_id and a.run_id = r.id where r.area_id = c.area_id and r.case_id = c.id and a.ended_at is null) as "isOpen"
     from cases c where area_id = ${tx.area} and id = ${caseId}`)
-  const state = !row || row.isForgotten ? 'forgotten' : row.isHeld ? 'held' : row.isTry ? 'try' : row.isOpen ? 'open' : 'free'
+  const state = !row || row.isForgotten ? 'forgotten' : row.isHeld ? 'held' : row.isTry ? 'try' : row.isOpen || !isOver ? 'open' : 'free'
   return { state, endedAt: row?.endedAt ?? null }
 }
 
@@ -247,8 +260,6 @@ export async function dropFilesOfCase(tx: AreaTx, caseId: string, ids: readonly 
     returning f.id, q.run_id as "runId", f.name, f.size::float8 as size, null::text as "with"`)
   const gone = [...files, ...answers].sort((a, b) => (a.runId === b.runId ? (a.id < b.id ? -1 : 1) : a.runId < b.runId ? -1 : 1))
   if (gone.length === 0) return []
-  await sql`delete from read_pages where area_id = ${tx.area} and file_id = any(array(select jsonb_array_elements_text(${JSON.stringify(gone.map(({ id }) => id))}::text::jsonb)))`
-  await forgetPiecesOfFiles(tx, gone.map(({ id }) => id))
   await sql`delete from file_links where area_id = ${tx.area} and file_id = any(array(select jsonb_array_elements_text(${JSON.stringify(gone.map(({ id }) => id))}::text::jsonb)))`
   // what went to a worker and came back from it stays there for an hour
   await sql`delete from worker_calls where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId}))`

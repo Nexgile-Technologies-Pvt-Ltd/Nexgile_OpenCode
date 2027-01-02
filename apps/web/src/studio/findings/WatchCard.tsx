@@ -18,7 +18,8 @@ import { CARD, SECTION_TITLE } from '../layout'
 import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
-import { useSeen } from '../seen'
+import { useHolds, useSeen } from '../seen'
+import { isUnanswered } from '../studio-errors'
 import { agentName, amounts, nextLookWords, PROPOSE_FROM, PROPOSES, rhythmKey, rhythms, rhythmWords, WATCH_PROBLEMS } from './words'
 
 interface Set extends Pick<StudioWatch, 'every' | 'afterLow' | 'monthUsd' | 'proposeFrom'> {
@@ -27,6 +28,7 @@ interface Set extends Pick<StudioWatch, 'every' | 'afterLow' | 'monthUsd' | 'pro
 }
 const setOf = ({ every, afterLow, monthUsd, proposeFrom, shared }: StudioWatch): Set => ({ every, afterLow, monthUsd, proposeFrom, isShared: shared !== null })
 const isSame = (a: Set, b: Set): boolean => rhythmKey(a) === rhythmKey(b) && a.isShared === b.isShared && (a.isShared || Number(a.monthUsd) === Number(b.monthUsd)) && a.proposeFrom === b.proposeFrom
+type Said = 'on' | 'off' | 'saved'
 /** In the list of amounts: the one that it shares. */
 const SHARED = 'shared'
 
@@ -47,17 +49,28 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
   /** What the person has chosen otherwise, and nothing else: what somebody else sets meanwhile shows in the rest. */
   const [typed, setTyped] = useState<Partial<Set> | null>(null)
   const [seen, orTold] = useSeen(watch, (one) => JSON.stringify([one.isOn, setOf(one)]), typed !== null)
-  const [said, setSaid] = useState<'on' | 'off' | 'saved' | null>(null)
+  const [said, setSaid] = useState<Said | null>(null)
+  const [asked, setAsked] = useState<{ isOn: boolean; set: Set; says: Said } | null>(null)
   const once = useOnce()
-  const { busy, error, run } = useStep(onChanged, findingsProblem)
+  const untilHolds = useHolds(watch)
+  const { busy, error, run, isDone } = useStep(onChanged, findingsProblem)
   const now = { ...setOf(watch), ...typed }
   const isChanged = !isSame(now, setOf(watch))
+  // no answer came, and what was read after that says that it is done
+  if (asked && isUnanswered(error) && watch.isOn === asked.isOn && isSame(asked.set, setOf(watch))) {
+    isDone()
+    setAsked(null)
+    setSaid(asked.says)
+    if (!isChanged) setTyped(null)
+  }
   const change = (over: Partial<Set>) => {
     setSaid(null)
     setTyped({ ...typed, ...over })
   }
   const save = (isOn: boolean) => void run(isOn === watch.isOn ? 'save' : 'switch', async () => {
     setSaid(null)
+    const says = isOn === watch.isOn ? 'saved' : isOn ? 'on' : 'off'
+    setAsked({ isOn, set: now, says })
     const { runtime, area, agent } = watch
     const { version } = seen
     const { isShared, ...set } = now
@@ -65,9 +78,9 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
     const timeZone = version === 0 ? (browserTimeZone() ?? watch.timeZone) : watch.timeZone
     const body = { runtimeId: runtime.id, area, agent, isOn, ...set, timeZone, version, ...(isShared && { staysShared: true as const }) }
     await orTold(once({ isOn, now }, (idempotencyKey, sent) => client.call('studio.watches.set', { params, body: sent }, { idempotencyKey }), body))
+    await untilHolds(onChanged)
     setTyped(null)
-    setSaid(isOn === watch.isOn ? 'saved' : isOn ? 'on' : 'off')
-    onChanged()
+    setSaid(says)
   })
   const usd = (amount: string) => formatDollars(Number(amount), { short: true })
   const { shared } = watch
@@ -120,7 +133,7 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
             </div>
           )}
           <Refused error={error} />
-          <SaidHere>{said && <p className="text-label-sm" data-watch-said={said}>{t(said === 'on' ? 'studio.findings.watch.did.on' : said === 'off' ? 'studio.findings.watch.did.off' : 'studio.findings.watch.did.saved')}</p>}</SaidHere>
+          <SaidHere isResult>{said && <p className="text-label-sm" data-watch-said={said}>{t(said === 'on' ? 'studio.findings.watch.did.on' : said === 'off' ? 'studio.findings.watch.did.off' : 'studio.findings.watch.did.saved')}</p>}</SaidHere>
         </>
       ) : (
         <>

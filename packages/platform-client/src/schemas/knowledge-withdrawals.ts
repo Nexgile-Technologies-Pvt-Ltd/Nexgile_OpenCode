@@ -49,5 +49,7 @@ export const KnowledgeMarkWithdrawnBody = z.strictObject({
       note: z.string().trim().min(1).max(KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS).optional(),
     })
     .nullable(),
+  /** What the person saw (null: no mark). When somebody else said something else since, nothing changes: 409 `conflict`, reason `changed_meanwhile`, and what they said as `now`. */
+  was: z.strictObject({ withdrawn: z.strictObject({ reason: z.string().max(40).nullable(), note: z.string().max(KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS * 4).nullable() }).nullable() }).optional(),
 })
 export type KnowledgeMarkWithdrawnBody = z.infer<typeof KnowledgeMarkWithdrawnBody>

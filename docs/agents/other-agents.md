@@ -68,6 +68,8 @@ connections:
 | `skills` | Which skills may be used, each with `reads` or `changes`. A read of a package can only name one that reads, an action only one that changes |
 | `seconds`, `days` | How long a question stays on the line, 5 to 600, and how long a run waits at most, 1 to 90 |
 | `a_minute`, `at_once`, `per_second` | How much goes to this agent. More waits, and a call that waits too long is refused before anything has left |
+| `per_day` | [So many calls in a day](connections.md#the-calls-of-a-day) at most. What comes after that waits for the next day |
+| `number_header` | A header in which the other agent hears [our number of the call](http.md#our-number-in-their-log), such as `X-Correlation-ID`. Without it, nothing of it goes along |
 | `hide` | Kinds of values from the [content checks](content-checks.md) that leave as a sign, such as `[PERSON_1]`. When the sign comes back in the answer, the value stands there again for our run. What the area hides from its own models is hidden here too |
 | `call_back` | The Runtime gives the other agent an address, `/api/v1/agent-calls/…` below `address:` of the settings, and a word that belongs to one task. A call makes the Runtime look at once, and what stands in it is not read. The other company has to reach that address. Without it, the Runtime asks from time to time |
 

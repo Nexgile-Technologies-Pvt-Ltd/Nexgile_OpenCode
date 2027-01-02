@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Undo2 } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_PROMOTION_LIMITS as L, type StudioPromotion, type StudioPromotionDecision, type StudioPromotionDetails, type StudioPromotionLook } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -37,6 +38,7 @@ const LATER_MS = 12_000
 const NOTHING: StudioPromotionDecision[] = []
 
 export function One({ id, ...props }: PanelProps & { id: string }) {
+  useDrawnEachMinute()
   const { client, params, orgSlug, here, list, onDone } = props
   const { t } = useTranslation()
   const read = useCallback((signal: AbortSignal) => client.call('studio.promotions.get', { params: { ...params, promotionId: id } }, { signal }), [client, params, id])
@@ -71,7 +73,7 @@ export function One({ id, ...props }: PanelProps & { id: string }) {
     <>
       <section className={CARD} aria-label={t('studio.promotions.title', { source: p.source.name, target: p.target.name })} data-one={id} data-state={standing} data-ready="">
         <PanelHead title={t('studio.promotions.title', { source: p.source.name, target: p.target.name })} orgSlug={orgSlug} projectId={params.projectId} />
-        <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm" role="status"><span className={`${BADGE} ${look}`}>{t(label)}</span><span dir="auto" className="min-w-0 text-secondary wrap-anywhere" title={formatDateTime(p.asked.at)}>{t('studio.promotions.askedBy', { name: whoWords(t, p.asked.by, t('studio.releases.somebody')), when: formatRelative(p.asked.at), version: p.source.version })}</span></p>
+        <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm" role="status"><span className={`${BADGE} ${look}`}>{t(label)}</span><span dir="auto" className="min-w-0 text-secondary wrap-anywhere">{t('studio.promotions.askedBy', { name: whoWords(t, p.asked.by, t('studio.releases.somebody')), when: formatRelative(p.asked.at), version: p.source.version })} · {formatDateTime(p.asked.at)}</span></p>
         {p.message && <p dir="auto" className="text-label whitespace-pre-line wrap-anywhere" data-message="">{written(p.message)}</p>}
         {error !== null && <Problem error={error} onRetry={again} reading={reading} />}
         {waits ? <Waits {...props} details={details} again={again} /> : <Ended {...props} details={details} here={here} again={again} newest={list.branches.find((branch) => branch.id === p.target.id)?.version ?? null} />}
@@ -83,12 +85,13 @@ export function One({ id, ...props }: PanelProps & { id: string }) {
 
 /** Who said yes or no, with their words. */
 function Answers({ answers }: Pick<StudioPromotion, 'answers'>) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-1.5">
       {answers.map(({ by, said, note, at }) => (
-        <li key={by.id} dir="auto" className="min-w-0 wrap-anywhere" data-answer={said} title={formatDateTime(at)}>
-          {t(said === 'yes' ? 'studio.promotions.answer.saidYes' : 'studio.promotions.answer.saidNo', { name: whoWords(t, by, t('studio.releases.somebody')), when: formatRelative(at) })}
+        <li key={by.id} dir="auto" className="min-w-0 wrap-anywhere" data-answer={said}>
+          {t(said === 'yes' ? 'studio.promotions.answer.saidYes' : 'studio.promotions.answer.saidNo', { name: whoWords(t, by, t('studio.releases.somebody')), when: formatRelative(at) })} <span className="text-secondary">{formatDateTime(at)}</span>
           {note && <span className="block text-secondary">“{written(note)}”</span>}
         </li>
       ))}

@@ -69,7 +69,7 @@ export async function tryLink(env: DataEnv, reader: Reader, { from, to, chosen }
       const there = (names: readonly string[]) => names.flatMap((name) => (table.columns.some((column) => column.name === name) ? [name] : columns.get(name.toLowerCase()) ?? []))
       const key = there(place.key)
       const rule = rules.get(place)
-      return { source, table, columns: there(place.columns), key: key.length === place.key.length ? key : [], ...(rule && { rule }) }
+      return { source, table, columns: there(place.columns), key: key.length === place.key.length ? key : [], ...(rule && { rule }), ...(place.isFirst && { isFirst: true }) }
     })
     // the part that leads says which ones there are, so without it there is nothing to hold a key against
     const seen = places.filter((place) => typeof place !== 'string')

@@ -16,6 +16,7 @@ import {
   type UsageList,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { codeUrl } from '../agent-chat/citations.ts'
 import type { ConnectedCode } from '../code-uses/machine.ts'
@@ -78,11 +79,7 @@ export async function page(tx: OrgTx, projectId: string, repo: (ConnectedCode & 
   const counts: UnusedCode['counts'] = { probably_unused: 0, candidate: 0, not_seen: 0, used: 0, kept: 0 }
   for (const of of known?.all ?? []) counts[viewOf(of)]++
   const left = filesLeftOut(known?.all ?? [])
-  const words = query.search.toLowerCase().split(/\s+/).filter((word) => word !== '')
-  const has = ({ thing }: Classified) => {
-    const text = `${thing.in ?? ''}.${thing.name} ${thing.file}`.toLowerCase()
-    return words.every((word) => text.includes(word))
-  }
+  const has = ({ thing }: Classified) => wordsStandIn(query.search, `${thing.in ?? ''}.${thing.name}`, thing.file)
   const found = (known?.all ?? []).filter((of) => viewOf(of) === query.view && has(of)).sort(byPlace)
   const commit = known?.look.commit ?? null
   const url = (file: string, line: number) => codeUrl(repo!, file, line, commit)

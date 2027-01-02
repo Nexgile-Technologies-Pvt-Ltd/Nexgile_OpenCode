@@ -40,10 +40,12 @@ test('from the letter of a person to the answer: noted, proven, found, deleted, 
   await main(page).getByRole('link', { name: 'Note a request' }).click()
 
   // the form says what is missing, and by when the answer is due before anybody notes it
+  await settled(page)
   await main(page).getByRole('button', { name: 'Note the request' }).click()
   await expect(main(page)).toContainText('Write the name, up to 200 characters.')
   await expect(main(page)).toContainText('Choose what the person asks.')
-  await expect(page.getByLabel('Name of the person')).toBeFocused()
+  // the first question of the page, and not the first one that the form had looked at (#2526)
+  await expect(main(page).getByRole('radio', { name: 'See what is there' })).toBeFocused()
   await page.getByLabel('Name of the person').fill('Rosa Beispiel')
   await page.getByLabel(/^Where the answer goes/).fill('rosa@beispiel.test')
   await expect(page.getByLabel('What to look for')).toHaveValue('Rosa Beispiel\nrosa@beispiel.test')
@@ -79,7 +81,7 @@ test('from the letter of a person to the answer: noted, proven, found, deleted, 
 
   // everything that was found, for whoever wants to read it
   const [download] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('link', { name: 'Save what was found' }).click()])
-  expect(download.suggestedFilename()).toBe('request-1.jsonl')
+  expect(download.suggestedFilename()).toBe(`request-${AREA}-1.jsonl`)
   expect(await readFile(await download.path(), 'utf8')).toContain('Wants letters without a salutation')
 
   // "done" is not true yet, and the page says why before anybody presses
@@ -267,7 +269,7 @@ test('an auditor reads and changes nothing, and whoever has another role has no 
   for (const { context } of people) await context.close()
 })
 
-test('a thousand requests, the longest name, the keyboard alone, and the same request in two tabs', async ({ browser, bench }) => {
+test('a thousand requests, the longest name, the keyboard alone, and the same request in two tabs', { tag: '@speed' }, async ({ browser, bench }) => {
   test.setTimeout(180_000)
   const context = await browser.newContext(ENGLISH)
   await bench.signInAs(context, 'Max Bauer', { [MANY]: ['operator'] })

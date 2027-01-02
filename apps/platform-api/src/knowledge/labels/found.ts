@@ -17,6 +17,7 @@ import type { InsideLabel } from './inside.ts'
 import { asksByName, speaksOfConfidentiality } from './names.ts'
 import { NO_COPY_LABELS, RULE_OF } from './read.ts'
 import { labelsOn } from './switch.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 /** Labels of one original that are looked at. */
 const LABELS_OF_ONE_MAX = 50
@@ -52,7 +53,7 @@ export function countingLabels(counting: Counting, said: readonly SourceLabel[] 
     out.set(`${label.origin}:${name.toLowerCase()}`, { origin: label.origin, name })
     if (out.size === LABELS_OF_ONE_MAX) break
   }
-  return [...out.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  return [...out.values()].sort((a, b) => compareNames(a.name, b.name))
 }
 
 /** The row of a label that is new here; the row for all others once there are too many. */

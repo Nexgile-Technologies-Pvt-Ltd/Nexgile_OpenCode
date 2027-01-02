@@ -9,7 +9,7 @@
  * of the name is used instead.
  */
 
-import { existsSync, statSync } from 'fs';
+import { existsSync, statSync } from '../utils/guarded-fs.ts';
 import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { COWORK_SPECS_SERVER } from '../specs/cowork-specs.ts';
 import { getBundledAssetsDir } from '../utils/paths.ts';

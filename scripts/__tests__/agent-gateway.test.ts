@@ -18,13 +18,14 @@ const WAYS: Record<string, Array<{ methods: string[]; by: string[] }>> = {
   Systems: [
     { methods: ['read', 'write', 'look', 'document'], by: [`${RUNTIME}/gateway/gateway.ts`, `${RUNTIME}/gateway/systems.ts`] },
     // No run stands behind the check of a ready connection (RDY-3), so of-check.ts asks before each call what the gateway asks for a run
-    // and of-proof.ts before each question to a database, an index, a model or a service that looks at texts (RDY-4)
-    { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`, `${RUNTIME}/gateway/of-proof.ts`] },
+    // and of-proof.ts before each question to a database, an index, a model or a service that looks at texts (RDY-4),
+    // and of-documents.ts before each question whether the source has a record that a document names, with the rights of the person whose list it is (USE-11). Only reads
+    { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`, `${RUNTIME}/gateway/of-proof.ts`, `${RUNTIME}/gateway/of-documents.ts`] },
   ],
   Gateway: [{ methods: ['forCheck'], by: [`${RUNTIME}/connection-checks/checker.ts`] }, { methods: ['forProof'], by: [`${RUNTIME}/connection-proofs/prover.ts`] }],
   // What the gateway hands to the ledger, to repeat a call or to look
   AttemptTools: [{ methods: ['call', 'look'], by: [`${RUNTIME}/ledger/resolve.ts`, `${RUNTIME}/gateway/gateway.ts`] }],
-  ConnectorSource: [{ methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`, `${RUNTIME}/gateway/of-proof.ts`] }, { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`] }],
+  ConnectorSource: [{ methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`, `${RUNTIME}/gateway/of-proof.ts`, `${RUNTIME}/gateway/of-documents.ts`] }, { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`] }],
   // A statement that changes a database: the check of a database makes and takes away a schema of its own (RDY-4), with a login that no agent has
   Session: [{ methods: ['change'], by: [`${RUNTIME}/connectors/sql/proof/place.ts`] }],
 }
@@ -46,9 +47,11 @@ function callsOf(files: string[], options: ts.CompilerOptions, host?: ts.Compile
   const program = ts.createProgram(files, options, host)
   const checker = program.getTypeChecker()
   const found: string[] = []
+  // the compiler writes `/` between the folders on every system
+  const asked = new Set(files.map(posixPath))
   for (const source of program.getSourceFiles()) {
     const path = posixPath(relative(ROOT, source.fileName))
-    if (!files.includes(source.fileName) || isTest(path) || path.startsWith(`${RUNTIME}/testing/`)) continue
+    if (!asked.has(source.fileName) || isTest(path) || path.startsWith(`${RUNTIME}/testing/`)) continue
     const visit = (node: ts.Node): void => {
       const name = ts.isPropertyAccessExpression(node) ? node.name : ts.isElementAccessExpression(node) ? node.argumentExpression : ts.isBindingElement(node) ? (node.propertyName ?? node.name) : null
       if (name && (ts.isElementAccessExpression(node) && ts.isIdentifier(name) || mayLead(name))) {
@@ -129,7 +132,7 @@ describe('no way around the gateway', () => {
     `
     const host = ts.createCompilerHost({})
     const known = host.getSourceFile.bind(host)
-    host.getSourceFile = (name, version) => (name === file ? ts.createSourceFile(name, text, version, true) : known(name, version))
+    host.getSourceFile = (name, version) => (name === posixPath(file) ? ts.createSourceFile(name, text, version, true) : known(name, version))
     const calls = callsOf([file], { strict: true, target: ts.ScriptTarget.ES2022, types: [] }, host)
     const line = (n: number, method: string) => `${RUNTIME}/agent-step/made-up.ts:${n} ToolConnector.${method}`
     expect(calls).toEqual([line(4, 'write'), line(5, 'read'), line(5, 'write'), line(6, 'write'), line(7, 'write')])

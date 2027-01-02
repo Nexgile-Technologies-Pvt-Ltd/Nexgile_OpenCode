@@ -7,6 +7,7 @@
  * whatever ends in the middle, the step goes on with the folder as it was after the last finished command, and no finished one is done again. When the box
  * itself has ended in the middle of a command, the agent hears that, and decides.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { packageNameProblem, type PackagesFrom, USUAL_WORKBENCH, type Workbench } from '@nexgile/agent-spec/schema'
 import { markAsData } from '../agent-step/data-text.ts'
 import type { WroteFile } from '../agent-step/write-step.ts'
@@ -17,7 +18,7 @@ import { type ContentNote, noteEvent, saysSomething } from '../content-checks/no
 import { markOf } from '../content-checks/opened.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import {
-  type Actor, type Approvals, type AskedPeople, type BenchAnswer, type BenchCall, type Benches, type BenchLook, type BenchNet, type ContentChecks, type ContentShape, type DurableEngine, isHiddenFromAgents, type Json, type JsonObject, KINDS_FOR_AGENTS, type Observations, type PackageSource, type Problem, type RunEvent, type RunScope, type Stop, type StopPlace, type Stops, type WorkbenchDoes, type WorkbenchEnd, type WhyNotTo,
+  type Actor, type Approvals, type AskedPeople, type BenchAnswer, type BenchCall, type Benches, type BenchLook, type BenchNet, type ContentChecks, type ContentShape, type DurableEngine, isHiddenFromAgents, type Json, type JsonObject, KINDS_FOR_AGENTS, type Observations, type PackageSource, type Problem, type RunEvent, type RunScope, type RunsTime, type Stop, type StopPlace, type Stops, type WorkbenchDoes, type WorkbenchEnd, type WhyNotTo,
 } from '../contracts/index.ts'
 import { fileName, type Files, MOST_OF_A_MADE_FILE } from '../files/index.ts'
 import { startersOf } from '../gateway/facts.ts'
@@ -30,6 +31,7 @@ import { canonicalJson } from '../ledger/key.ts'
 import { askedOf } from '../people/change.ts'
 import { approvalDigest, mayDecide, mayDecideNow, type RecordInTx, sightOfApproval, whoOf, whyNotGiven } from '../people/index.ts'
 import { personIn } from '../people/testers.ts'
+import { answerUntil } from '../work-time/index.ts'
 import { digestOf } from '../record/digest.ts'
 import { CannotDecrypt, decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import type { Recoveries } from '../recovery/index.ts'
@@ -645,7 +647,7 @@ export class StoredWorkbenches {
     for (const [nth, id] of numbers.entries()) {
       const file = found.get(id)
       if (!file) {
-        left.push(`There is no file with the number ${id.slice(0, 100)} in this case.`)
+        left.push(`There is no file with the number ${startOf(id, 100)} in this case.`)
         continue
       }
       if (isHiddenFromAgents(file)) {
@@ -771,7 +773,7 @@ export class StoredWorkbenches {
     if (work.ask === null) return refuse('In this step nobody can be asked. Go on without it.')
     const excluded = await store.inArea(areaId, async (tx) => [...new Set([...(await startersOf(tx, runId)), ...(row.forPerson === null ? [] : [row.forPerson])])], 'workbenches.starters')
     const asked = await approvals.ask({
-      scope, requestKey: key, digest, actionId, input, title: titleOfAsked(row.title, from, name), amount: null, effect: 'final', observationIds: [], askedBy: actionId, excluded, twoPeople: false, people: peopleOf(work.ask, clock.now()),
+      scope, requestKey: key, digest, actionId, input, title: titleOfAsked(row.title, from, name), amount: null, effect: 'final', observationIds: [], askedBy: actionId, excluded, twoPeople: false, people: peopleOf(work.ask, approvals, areaId, clock.now()),
       workbench: { step: at.step, from, name, why },
     })
     await this.finish(doing, { act, on, with: why, end: 'asks', says: null, isKept: false, approvalId: asked.approvalId, waitsFor: asked.approvalId })
@@ -1074,7 +1076,7 @@ export class StoredWorkbenches {
         const says = texts?.[String(one.number)] ?? (why === null ? `${one.repository} lies in /work/${one.folder}.` : `${one.repository} could not be fetched.`)
         // it holds the last words of Git, and those of the server in them
         told.push(why === null ? says : `${one.repository} could not be fetched. What was said about it:\n${markAsData('Git', says)}`)
-        await keepRepository(tx, at, why === null ? one : { ...one, why: texts === null ? 'It could not be fetched.' : says.slice(0, 1_000) }, caseKey)
+        await keepRepository(tx, at, why === null ? one : { ...one, why: texts === null ? 'It could not be fetched.' : startOf(says, 1_000) }, caseKey)
         now.acts++
         await this.write(tx, scope, `workbench.did:${at.step}:fetch:${times}:${one.number}`, SYSTEM, {
           type: 'workbench.did', v: 1, step: at.step, number: now.acts, act: 'fetch_repository', on: one.repository, with: null, folder: `/work/${one.folder}`, end: why === null ? 'done' : 'failed', code: null, says, output: null, outputBytes: 0, receipt: null,
@@ -1594,8 +1596,8 @@ const workOf = ({ work }: Pick<WorkbenchRow, 'work'>): WorkOnBench => work as un
 const sends = ({ sites, packages }: BenchRules): boolean => sites.length > 0 || packages.some(({ only }) => only === null)
 const mbOf = ({ memory_mb, disk_mb }: Workbench): { memory: number; disk: number } => ({ memory: memory_mb ?? USUAL_WORKBENCH.memory_mb, disk: disk_mb ?? USUAL_WORKBENCH.disk_mb })
 const idOf = ({ areaId, runId, step }: BenchPlace, restore: string | null): string => digestOf(new TextEncoder().encode(canonicalJson(['workbench', areaId, runId, step, restore])))
-const peopleOf = ({ to, stand_in, deadlineMs, endMs }: NonNullable<WorkOnBench['ask']>, now: Date): AskedPeople => ({
-  role: to, standInRole: stand_in ?? null, deadline: new Date(now.getTime() + deadlineMs).toISOString(), end: new Date(now.getTime() + endMs).toISOString(),
+const peopleOf = ({ to, stand_in, ...lengths }: NonNullable<WorkOnBench['ask']>, asks: RunsTime, areaId: string, now: Date): AskedPeople => ({
+  role: to, standInRole: stand_in ?? null, ...answerUntil(asks, areaId, now, lengths),
 })
 /** Two files with the same name lie beside each other. */
 function ownName(name: string, taken: Set<string>): string {
@@ -1617,7 +1619,7 @@ function netWords(net: readonly BenchNet[]): { reached: string[]; refused: Array
     if (one.kind === 'repository_refused') refused.set(one.repository, one.why)
   }
   const loaded = new Map(net.flatMap((one) => (one.kind === 'package' ? [[`${one.of} ${one.name} ${one.version}`, { from: one.of, name: one.name, version: one.version, digest: one.digest, bytes: one.bytes, because: one.because }] as const] : [])))
-  const all = [...refused].slice(0, MOST_NAMED).map(([what, why]) => ({ what: what.slice(0, 300), why: why.slice(0, 300) }))
+  const all = [...refused].slice(0, MOST_NAMED).map(([what, why]) => ({ what: startOf(what, 300), why: startOf(why, 300) }))
   return {
     reached, refused: all, loaded: [...loaded.values()],
     sentences: [

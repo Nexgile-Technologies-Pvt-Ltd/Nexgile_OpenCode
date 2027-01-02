@@ -13,9 +13,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { GitCredentialsResponse, RunnerRepository } from '@nexgile/platform-client/internal'
 import { startFakeGitLab, type FakeGitLab } from '../../../../platform-api/test/fakes/fake-gitlab.ts'
+import { lineIn } from '../../__tests__/helpers/line-in.ts'
 import { clearSecretValues, setLogWriters } from '../../log.ts'
 import type { PlatformApi } from '../../platform-api.ts'
 import { Checkouts, classifyGitError, repositoryKey, validateRepository } from '../../github/checkouts.ts'
@@ -25,7 +26,6 @@ import { readGitHubHost, type GitHubHost } from '../../github/host.ts'
 import { GitHostTokens } from '../host-tokens.ts'
 
 const HELPERS = resolve(import.meta.dir, '../../../../../infra/runner/bin')
-const UNIX_SOCKETS = process.platform !== 'win32'
 const hostOf = (url: string): GitHubHost => readGitHubHost(n => ({ GITHUB_API_URL: url, GITHUB_WEB_URL: url } as Record<string, string>)[n], 'test', []).github
 const GITHUB = 'http://127.0.0.1:4110'
 const PLT06_INVALID = (host: string) => `The access token of the Git connection to ${host} is not valid: an owner or admin must replace it.`
@@ -77,8 +77,8 @@ beforeAll(async () => {
     allows: () => false,
     refused: () => false,
   }
-  const sock = UNIX_SOCKETS ? join(mkdtempSync('/tmp/cogl-'), 'git.sock') : ''
-  if (UNIX_SOCKETS) socket = await startCredentialSocket({ path: sock, broker, host: hostOf(GITHUB), allowHttp: true, hostTokens })
+  const sock = lineIn(mkdtempSync('/tmp/cogl-'), 'git.sock')
+  socket = await startCredentialSocket({ path: sock, broker, host: hostOf(GITHUB), allowHttp: true, hostTokens })
   env = { ...process.env, HOME: join(dir, 'home'), NEXGILE_GIT_CREDENTIAL_SOCKET: sock, GIT_CONFIG_NOSYSTEM: '1', http_proxy: '', HTTP_PROXY: '', https_proxy: '', HTTPS_PROXY: '' }
 }, 60_000)
 
@@ -115,7 +115,7 @@ function make(root: string, over: Partial<ConstructorParameters<typeof Checkouts
     runnerId: 'runner-1',
     host: hostOf(GITHUB),
     broker: { get: async () => { brokerCalls++; throw new Error('no GitHub here') }, current: () => null } as never,
-    stateFile: join(dir, `${root.split('/').slice(-2, -1)[0]}-state.json`),
+    stateFile: join(dir, `${basename(dirname(root))}-state.json`),
     helpersDir: HELPERS,
     allowHttp: true,
     env: () => env,
@@ -258,7 +258,7 @@ describe('validateRepository: GitLab and generic entries', () => {
   })
 })
 
-describe.skipIf(!UNIX_SOCKETS)('Checkouts: GitLab repositories against the fake GitLab', () => {
+describe('Checkouts: GitLab repositories against the fake GitLab', () => {
   test('clones a subgroup project under a sub-path with no token in .git/config and the bot as committer, then fetches; GitHub is never asked', async () => {
     const root = freshRoot('clone')
     const { checkouts, connectedHosts } = make(root)
@@ -284,6 +284,29 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts: GitLab repositories against the fake 
     expect(gitIn(path, ['log', '-1', '--format=%s', 'origin/main'])).toBe('later')
     expect(lines.filter(l => l.includes('github.checkout') && l.includes('"result":"ok"')).map(l => /"action":"(\w+)"/.exec(l)?.[1])).toEqual(['clone', 'fetch'])
     expect(lines.join('\n')).not.toContain(TOKEN_A)
+  }, 60_000)
+
+  test('the host does not say who the connection is: commits have a name all the same, and the right one as soon as it is known', async () => {
+    const root = freshRoot('nobody')
+    const guess = { name: 'Nexgile Cloud', email: 'oauth2@noreply.127.0.0.1', isGuess: true }
+    let said: typeof guess | { name: string; email: string } = guess
+    const { checkouts } = make(root, { identityFor: async () => said })
+    checkouts.setRepositories([glRepo('acme/platform/api', root)], '1')
+    await checkouts.sync()
+    const path = join(root, 'acme', 'platform', 'api')
+    const author = () => {
+      // as in a workspace without a GitHub connection: nothing but the checkout itself says who commits
+      execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'x'], { cwd: path, env: { ...env, HOME: dir, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } })
+      return gitIn(path, ['log', '-1', '--format=%an <%ae>'])
+    }
+    expect(author()).toBe('Nexgile Cloud <oauth2@noreply.127.0.0.1>')
+    said = { name: 'Shop bot', email: 'bot@contoso.test' }
+    await checkouts.sync()
+    expect(author()).toBe('Shop bot <bot@contoso.test>')
+    // the host is away again: what is known stays
+    said = guess
+    await checkouts.sync()
+    expect(author()).toBe('Shop bot <bot@contoso.test>')
   }, 60_000)
 
   test('a connection PLT-06 marked invalid and a repository without a token fail with their text, and Git is not run', async () => {

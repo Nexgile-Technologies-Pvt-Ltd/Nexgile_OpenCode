@@ -26,6 +26,10 @@ spec:
       app.kubernetes.io/component: migrate
   policyTypes: [Ingress, Egress]
   egress: {{- include "agents.egress" . | nindent 4 }}
+{{- if .Values.network.cilium }}
+---
+{{ include "agents.cilium" (dict "root" . "name" $name "parts" (list "migrate") "annotations" (merge (dict "helm.sh/hook-weight" "-10") $hook)) }}
+{{- end }}
 {{- end }}
 ---
 apiVersion: batch/v1

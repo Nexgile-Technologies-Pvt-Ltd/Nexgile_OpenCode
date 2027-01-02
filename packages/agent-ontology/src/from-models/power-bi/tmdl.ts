@@ -5,6 +5,7 @@
  * What belongs to what is said by the spaces in front. An object is `type name`, a property is `name: value`, and what stands behind `=` is a formula that
  * is taken as it is, in one line or in the lines below it that are further in.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Group } from '../values.ts'
 
 /** The list in which the JSON of a model holds the objects of a type. */
@@ -73,7 +74,7 @@ class Reader {
         const inside: Group = {}
         this.group(line.in, inside, depth + 1)
         this.put(into, line.text, Object.keys(inside).length > 0 ? inside : true)
-      } else this.mistakes.push({ line: line.at, message: `"${line.text.slice(0, 60)}" is no object and no property` })
+      } else this.mistakes.push({ line: line.at, message: `"${startOf(line.text, 60)}" is no object and no property` })
       description = []
     }
   }

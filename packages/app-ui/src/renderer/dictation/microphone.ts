@@ -13,10 +13,16 @@ export interface CaptureEvents {
   onMuted?: (isMuted: boolean) => void
 }
 
-/** Why there is no microphone. `denied`: somebody, or the browser's settings, said no. */
-export type MicrophoneProblem = 'denied' | 'missing' | 'busy' | 'unavailable'
+/** Why there is no microphone. `denied`: somebody, or the browser's settings, said no. `asleep`: the browser does not begin with the sound of the page. */
+export type MicrophoneProblem = 'denied' | 'missing' | 'busy' | 'asleep' | 'unavailable'
+
+/** The sound of the page does not begin, so nothing of the microphone would be heard. */
+export class SoundAsleep extends Error {
+  override name = 'SoundAsleep'
+}
 
 export function microphoneProblem(error: unknown): MicrophoneProblem {
+  if (error instanceof SoundAsleep) return 'asleep'
   const name = error instanceof DOMException || error instanceof Error ? error.name : ''
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'denied'
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'missing'

@@ -10,7 +10,7 @@ The code is in `packages/agent-ontology/src/checks`, and for reads and actions i
 
 | Entry | Check | It fails when |
 | --- | --- | --- |
-| An object | `table` | the table or a column is not there, or a column holds something of another sort than the field |
+| An object | `table` | the table or a column is not there, or a column holds something of another sort than the field. Or the database [hides a value](databases.md#what-the-database-hides-from-the-login) from this login that agents may use: a number, a day, a part of the key, or a text by which they may group |
 | | `key` | two rows have the same key, a part of the key is empty, or there is no key |
 | | `fields` | a field is empty that the entry says always holds something |
 | | `age` | never. It says when the newest row is older than a year |
@@ -21,6 +21,7 @@ The code is in `packages/agent-ontology/src/checks`, and for reads and actions i
 | | `partners` | not one key of a part is in the part that leads |
 | A [number](questions.md#a-number-with-one-meaning) | `formula` | it cannot be worked out: a column that is not there, a sum of texts, or the database refuses it |
 | | `known answer` | the database gives another answer than the entry says for these days |
+| | `second way` | it is made of several sources, and the sum of its groups is not the whole |
 | An [example](questions.md#examples-of-right-answers) | `query` | it cannot be asked over the tables, links and numbers of the map as they are now. This needs no database |
 | A rule | `rule` | it cannot be evaluated, because a field, an expression or a row of its table is wrong |
 | | `cases` | a past case gets no answer: no row of its table fits, several do, or an expression cannot be worked out |
@@ -36,10 +37,13 @@ The code is in `packages/agent-ontology/src/checks`, and for reads and actions i
 A check that passes can still say something. These are for the person who reads the entry:
 
 - a field that is empty in 90% of the rows or more;
+- rules for the rows of a table, by which the login sees only some of them, a text that the database hides, and a mask of which it does not say whether it hides something from this login;
 - two fields that say the same in every row;
 - the rows of a link that find no partner, when they are 10% or fewer. Then the link is right, and these rows are wrong;
 - the keys of a part that are not in the leading part. The support knows somebody whom the CRM has deleted, and that is no mistake of the map;
-- two rows of a part that become one key: `C 4711` and `c4711` in a list that people type are one customer. In the leading part they never are;
+- two rows of a part that become one key: `C 4711` and `c4711` in a list that people type are one customer. In the leading part they never are, unless the map says [which of several rows counts](package-format.md#things) (`first_by`);
+- rows that got a new number (`moved_to`) which no row has, or whose row got another number itself. Above 10% of the new numbers the check fails;
+- the values of a link that are old numbers of rows with a new one. Nothing is found under an old number from another table, so somebody has to write the new one there;
 - rows without a key, which belong to nobody in an answer;
 - what a number without a known answer comes to over all rows, because nobody notices when that changes;
 - a table without a new row for more than a year. An archive is old on purpose, so nothing is said about it;
@@ -63,7 +67,7 @@ Each part lies in a database of its own, so each one gets its name: the name of 
 - A part whose database nobody named, or whose database is away, is not known, and then the whole thing is `not_run`. The other parts are looked at all the same.
 - Documents of MongoDB and records of a service cannot be looked at yet.
 - **A link that leads to a thing** is checked when the databases of both of its sides are named. The values of its fields are held against the key of the part that leads, or against the `fields` that the link names, by the key rules of both sides. `partner` fails when more than one in ten of them lead to nothing, and `how many` when one of them leads to several rows. A condition (`when`) holds here too.
-- A number that names a thing is still `not_run`.
+- **A number over a thing** is checked when the databases of all its tables are named, by the command of the Runtime: [Numbers that are made of several sources](#numbers-that-are-made-of-several-sources).
 - `--time-zone erp=Europe/Berlin` is the clock of one of the databases. Without a name it is the clock of all of them.
 
 ## A number and its known answer
@@ -80,6 +84,23 @@ When they differ, the formula is wrong, or the system books something in another
 - The rows of a role count for a question, and not here: the known answer is one for all rows.
 - A number goes through the whole table once. A query that takes longer than the time limit is `not_run`.
 - For a number out of [MongoDB](questions.md#documents-of-mongodb) the limit of a question holds too: when it would read more than `most_megabytes` of the connection, it is `not_run` with both numbers.
+
+### Numbers that are made of several sources
+
+```sh
+bun run apps/agent-runtime/src/main.ts check-map shop --from-sql crm=CRM_URL --from-sql erp=ERP_URL --entry number/turnover
+```
+
+A [number over a thing](questions.md#a-number-over-several-sources) is worked out as Cowork would do it: each of its sums in its own database, and what has to meet, meets in a [closed process](questions-across.md). Only the Runtime brings that process, so `nexgile-agents map check` says `not_run` and names this command.
+
+It is then worked out **a second time, as the sum of its groups**. The turnover of all regions together, and of no region, has to be the turnover. When the groups do not add up to the whole, a row is counted twice or left out on the way from one table to the next, and a number that looks right in total is wrong in each answer that is split.
+
+- It is split by a field that lies as far from its rows as possible, of those by one with few values, and by the next one when there are more than 50,000 groups. At most three are tried.
+- An average, a share and a number of different things are not the sum of their groups. In them each sum and each count is added up by itself. A number that has none of both, such as the highest amount, has no `second way`.
+- When the two differ, the whole is counted once more. If somebody has written into a source in between, the result is `not_run` and not a mistake.
+- A database that is needed for the number, and that nobody named or that is away, is named, and the number is `not_run`. One that is only needed to split it is left out.
+- A reason that holds a value of a row, such as a currency without a rate, is only said where examples may stand.
+- All questions of one number together get the 30 seconds of an entry. What is known by then stays: when only its groups take too long, the `second way` is `not_run`, and the value and the known answer are there.
 
 ## The past cases of a rule
 

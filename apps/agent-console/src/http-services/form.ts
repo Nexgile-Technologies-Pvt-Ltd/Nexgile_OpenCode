@@ -4,8 +4,10 @@
  * The page for agents of other platforms (`../other-agents`) has a form of the same kind, and so has the one for a database (`../databases`). There the
  * way to sign in is one word, and what it asks stands beside the other fields.
  */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { partsOfKind, wayOfDatabase, wayOfDocuments } from '@nexgile/agent-connectors/secrets'
 import type { Answer } from '../api/client.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 
 type Forms = Answer<'connections.forms'>
 export type Kind = Forms['forms'][number]['kind']
@@ -101,7 +103,7 @@ const CLAIMS = 'claims'
 /** A claim can be a number, yes or no, or a list. It is typed as JSON then, and a text that would read like one stands in quotes. */
 export function claimOf(text: string): unknown {
   try {
-    return JSON.parse(text)
+    return parseJson(text)
   } catch {
     return text
   }
@@ -131,7 +133,7 @@ function valueOf(field: FormField, place: string, draft: Draft): unknown {
   }
   if (field.type === 'choice') return chosenOf(field, text) || undefined
   if (text === undefined || text.trim() === '') return undefined
-  if (field.type === 'number') return /^\s*\d{1,9}\s*$/.test(text) ? Number(text) : text
+  if (field.type === 'number') return wholeNumberOf(text) ?? text
   return field.type === 'long_text' ? text : text.trim()
 }
 /** Those that somebody has begun to fill in. */

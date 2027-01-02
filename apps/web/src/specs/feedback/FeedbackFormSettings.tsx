@@ -12,12 +12,15 @@ import { useTranslation } from 'react-i18next'
 import { checkFormIntro, FEEDBACK_LIMITS, type FeedbackFormSettings as FormSettings, type SpecProjectDetail } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
+import { writtenMeanwhile } from '../../shell/opened'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useStable } from '../../shell/use-stable'
 import { copyText } from '../components/copy-text'
 import { SkeletonRows } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
-import { BothChanged } from '../components/SavedMeanwhile'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
+import { dropSecondClick } from '../../settings/components/second-click'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
@@ -68,8 +71,8 @@ function Switch({ id, on, label, hint, disabled, onChange, name }: { id: string;
           data-form-setting={name}
           className="group inline-flex shrink-0 items-center focus-visible:outline-none disabled:opacity-60 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         >
-          <span aria-hidden="true" className={`inline-flex h-5 w-9 items-center rounded-full border transition-colors group-focus-visible:ring-2 group-focus-visible:ring-accent ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}>
-            <span className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          <span aria-hidden="true" className={`inline-flex h-5 w-9 items-center rounded-full border transition-colors group-focus-visible:ring-2 group-focus-visible:ring-accent ${on ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)]'}`}>
+            <span className={`inline-block size-3.5 rounded-full shadow transition-transform ${on ? 'translate-x-4 bg-background' : 'translate-x-0.5 bg-[color:var(--border-control)]'}`} />
           </span>
         </button>
         <span id={`${id}-label`} className="text-label-sm font-medium">{label}</span>
@@ -104,6 +107,8 @@ export function FormSettingsView(props: FormSettingsViewProps) {
           rows={4}
           maxLength={FEEDBACK_LIMITS.formIntroChars + 100}
           value={props.intro}
+          // the answer takes its place: what is added meanwhile would go with it
+          readOnly={props.busy === 'intro'}
           aria-invalid={introError ? true : undefined}
           aria-describedby={`${id}-intro-hint${introError ? ` ${id}-intro-error` : ''}`}
           onChange={(event) => props.onIntro(event.target.value)}
@@ -123,7 +128,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
           <input ref={field} id={`${id}-link`} readOnly value={link} className="h-9 min-w-0 flex-1 basis-40 pointer-coarse:h-11 rounded-lg border border-border bg-background px-3 font-mono text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onFocus={(event) => event.target.select()} data-form-link="" />
           <SecondaryButton onClick={() => props.onCopy(field.current)} className={FINGER} data-form-copy="">{props.copied === 'yes' ? t('specs.feedback.formSettings.copied') : t('specs.feedback.formSettings.copy')}</SecondaryButton>
         </div>
-        <p role="status" className={props.copied === 'byHand' ? 'text-label-sm text-foreground/70' : 'sr-only'} data-form-copied={props.copied ?? undefined}>
+        <p role="status" data-press-result="" className={props.copied === 'byHand' ? 'text-label-sm text-foreground/70' : 'sr-only'} data-form-copied={props.copied ?? undefined}>
           {props.copied === 'byHand' ? t('specs.feedback.connect.copy.byHand') : props.copied ? t('specs.feedback.formSettings.copied') : ''}
         </p>
         {!settings.enabled && <p className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.offNote')}</p>}
@@ -151,6 +156,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
 export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellNotAllowed, onChanged, isPart = false }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void; /** What the server has now. */ onChanged?(settings: FormSettings): void; isPart?: boolean }) {
   const onNotAllowed = useStable(tellNotAllowed)
   const [settings, setSettings] = useState<FormSettings | null>(null)
+  const order = useAnswerOrder()
   const [loadProblem, setLoadProblem] = useState<FeedbackProblem | null>(null)
   const [intro, setIntro] = useState('')
   const [isIntroOfBoth, setIntroOfBoth] = useState(false)
@@ -163,9 +169,11 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
   useUnsavedSettings(settings !== null && intro !== (settings.intro ?? '') && busy !== 'intro')
 
   const load = useCallback(async () => {
+    const counts = order.ask()
     setLoadProblem(null)
     try {
       const answer = await client.call('specs.feedback.form', { params: { orgId: org.orgId, projectId: project.id } })
+      if (!counts()) return
       setSettings(answer)
       setIntro(answer.intro ?? '')
     } catch (error) {
@@ -173,7 +181,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
       if (found.notAllowed) onNotAllowed()
       setLoadProblem(found)
     }
-  }, [client, onNotAllowed, org.orgId, project.id])
+  }, [client, onNotAllowed, order, org.orgId, project.id])
 
   useEffect(() => {
     void load()
@@ -182,15 +190,15 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
   // somebody else changed it: the switches and the link follow, and an intro that this person is writing stays
   useChangedSettings(org.orgId, project.id, ['specs.feedback.form_changed', 'specs.feedback.form_rotated'], () => {
     const before = settings
-    if (!before) return
+    // the first answer is still on its way, and can be from before the change
+    if (!before) return void load()
+    const counts = order.ask()
     client.call('specs.feedback.form', { params }).then(
       (now) => {
+        if (!counts()) return
         setSettings(now)
         onChanged?.(now)
-        const was = before.intro ?? ''
-        const theirs = now.intro ?? ''
-        setIntro((mine) => (mine === was ? theirs : mine))
-        if (intro !== was && theirs !== was) setIntroOfBoth(true)
+        followIntro(before, now)
         // the link that was copied is not the one of the form any more
         if (now.token !== before.token) setCopied(null)
       },
@@ -202,22 +210,37 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
 
   if (!settings) return loadProblem ? <FeedbackProblemNotice problem={loadProblem} onRetry={() => void load()} /> : <SkeletonRows rows={3} />
 
+  /** The intro of `now` comes into the field, unless this person is writing another one: then the form says what somebody else wrote. */
+  function followIntro(before: FormSettings, now: FormSettings) {
+    const was = before.intro ?? ''
+    const theirs = now.intro ?? ''
+    setIntro((mine) => (mine === was ? theirs : mine))
+    if (intro !== was && theirs !== was) setIntroOfBoth(true)
+  }
+
   async function save(what: string, call: () => Promise<FormSettings>, before?: FormSettings) {
     setBusy(what)
     setProblem(null)
     setSaved(false)
     try {
       const answer = await call()
+      order.changed()
       setSettings(answer)
       onChanged?.(answer)
       if (what === 'intro') {
         setIntro(answer.intro ?? '')
         setIntroOfBoth(false)
-      }
+      } else if (settings) followIntro(settings, answer)
       setSaved(true)
     } catch (error) {
       if (before) setSettings(before)
-      const found: FeedbackProblem = reasonOf(error) === 'not_told_before' ? { key: 'specs.feedback.formSettings.tellByItselfStopped' } : feedbackProblem(error)
+      const now = writtenMeanwhile(error)
+      if (now && settings) {
+        dropSecondClick(window)
+        setSettings({ ...settings, ...now })
+        setIntroOfBoth(true)
+      }
+      const found: FeedbackProblem = reasonOf(error) === 'not_told_before' ? { key: 'specs.feedback.formSettings.tellByItselfStopped' } : now ? CHANGED_MEANWHILE : feedbackProblem(error)
       if (found.notAllowed) onNotAllowed()
       setProblem(found.field ? { ...found, field: 'intro' } : found)
     } finally {
@@ -251,7 +274,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
       onSaveIntro={() => {
         const found = checkFormIntro(intro)
         if (found) return setProblem({ ...fieldProblem(found), field: 'intro' })
-        void save('intro', () => client.call('specs.feedback.updateForm', { params, body: { intro: intro.trim() ? intro : null } }))
+        void save('intro', () => client.call('specs.feedback.updateForm', { params, body: { intro: intro.trim() ? intro : null, was: { intro: current.intro } } }))
       }}
       onCopy={(field) => {
         const link = `${window.location.origin}${publicFormPath(org.orgId, current.token)}`

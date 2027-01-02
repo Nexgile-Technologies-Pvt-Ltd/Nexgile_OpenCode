@@ -114,8 +114,12 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   await expect(enabled).toHaveAttribute('aria-checked', 'true')
   await expect(owner.locator('[data-form-setting="allowAnonymous"]')).toHaveAttribute('aria-checked', 'true')
   await owner.locator('[data-form-intro]').fill(`Tell us what to fix. ${MARKUP}`)
+  // the sentence stands at the end of the form: in a low window it comes to whoever presses further up
+  const size = owner.viewportSize()!
+  await owner.setViewportSize({ ...size, height: 480 })
   await owner.locator('[data-form-intro-save]').click()
-  await expect(owner.locator('[data-feedback-form-settings]')).toContainText(en('specs.feedback.formSettings.saved'))
+  await expect(owner.locator('[data-feedback-form-settings]').getByText(en('specs.feedback.formSettings.saved'), { exact: true })).toBeInViewport()
+  await owner.setViewportSize(size)
   const link = new URL(await owner.locator('[data-form-link]').inputValue())
   expect(link.pathname).toMatch(new RegExp(`^/f/${team.orgId}/[A-Za-z0-9_-]{43}$`))
   await expectNoSeriousViolations(owner)
@@ -214,7 +218,12 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
 
   // A13: Rotate link; the old link is not found from then on
   await owner.goto(formSettings(team, project.key))
-  await owner.locator('[data-form-rotate-start]').click()
+  let rotated = 0
+  owner.on('request', (one) => { if (one.method() === 'POST' && new URL(one.url()).pathname.endsWith('/feedback-form/rotate')) rotated++ })
+  // the question comes up under the pointer: the second half of a double click does not answer it
+  await owner.locator('[data-form-rotate-start]').dblclick()
+  await expect(owner.locator('[data-form-rotate-confirm]')).toBeEnabled()
+  expect(rotated, 'a double click on "Rotate link" rotates nothing').toBe(0)
   await owner.locator('[data-form-rotate-confirm]').click()
   await expect(owner.locator('[data-form-link]')).not.toHaveValue(link.toString())
   const later = await browser.newContext()

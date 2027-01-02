@@ -4,7 +4,11 @@
  * With a deadline of 48 hours: the reminder after 24, the stand-in is asked after 48 and reminded after 72, and after 96 hours it ends
  * without an answer. The end is `give_up` of the package, or twice the deadline. Without a stand-in whoever was asked has all of this time,
  * with one reminder in its middle. No answer is never a yes.
+ *
+ * `times` says which part of the time counts: every hour, or only while people of the area work.
  */
+
+import { ALL_TIME, type AnswerClock, type AnswerTimes } from '../work-time/index.ts'
 
 /** What comes next for an open request. */
 export type DueStep = 'remind' | 'stand_in' | 'remind_stand_in' | 'end'
@@ -18,21 +22,19 @@ export interface Plan {
   endsAt: Date
 }
 
-const middle = (from: Date, to: Date) => new Date(from.getTime() + Math.floor((to.getTime() - from.getTime()) / 2))
-
 /** The reminders are at half of the time that each side has. */
-export function planOf(askedAt: Date, people: { deadline: Date; end: Date; hasStandIn: boolean }): Plan {
+export function planOf(askedAt: Date, people: { deadline: Date; end: Date; hasStandIn: boolean }, times: AnswerTimes = ALL_TIME): Plan {
   const { deadline, end, hasStandIn } = people
   if (Number.isNaN(deadline.getTime()) || Number.isNaN(end.getTime())) throw new RangeError('a deadline is not a time')
   if (end < deadline) throw new RangeError('the last end comes before the deadline')
   const until = hasStandIn ? deadline : end
-  return { remindAt: middle(askedAt, until), deadlineAt: until, remindStandInAt: hasStandIn ? middle(deadline, end) : null, endsAt: end }
+  return { remindAt: times.middle(askedAt, until), deadlineAt: until, remindStandInAt: hasStandIn ? times.middle(deadline, end) : null, endsAt: end }
 }
 
 /** The plan after the stand-in was asked before the deadline, by the person who handed it over: the last end stays. */
-export function planHandedOver(plan: Plan, now: Date): Plan {
+export function planHandedOver(plan: Plan, now: Date, times: AnswerTimes = ALL_TIME): Plan {
   if (plan.remindStandInAt === null || now >= plan.deadlineAt) return plan
-  return { ...plan, deadlineAt: now, remindStandInAt: middle(now, plan.endsAt) }
+  return { ...plan, deadlineAt: now, remindStandInAt: times.middle(now, plan.endsAt) }
 }
 
 /** The steps of a plan in their order. Two at the same moment stay in this order. */
@@ -68,10 +70,10 @@ export function dueNow(plan: Plan, last: DueStep | null, now: Date): DueStep | n
 }
 
 /** The plan once the stand-in is asked at `now`: moved only when more than half of their time went by while nothing ran. */
-export function planAskedLate(plan: Plan, now: Date): Plan {
+export function planAskedLate(plan: Plan, now: Date, times: AnswerTimes = ALL_TIME): Plan {
   if (plan.remindStandInAt === null || now < plan.remindStandInAt) return plan
-  const endsAt = new Date(now.getTime() + plan.endsAt.getTime() - plan.deadlineAt.getTime())
-  return { ...plan, remindStandInAt: middle(now, endsAt), endsAt }
+  const endsAt = times.later(now, times.between(plan.deadlineAt, plan.endsAt))
+  return { ...plan, remindStandInAt: times.middle(now, endsAt), endsAt }
 }
 
 /** The columns of an open approval or question that the clockwork moves. */
@@ -82,16 +84,17 @@ export interface Moving {
   endsAt: Date
   lastStep: DueStep | null
   standInAskedAt: Date | null
+  clock?: AnswerClock | null
 }
 
 /**
  * The due step of an open approval or question, and its columns after it; null when nothing is due. The clockwork uses it, and so does a
- * decision: one that comes after the last end does not count because the clockwork was a second late.
+ * decision: one that comes after the last end does not count because the clockwork was a second late. `timesOf`: how the time of this row runs.
  */
-export function stepDue<R extends Moving>(row: R, now: Date): { step: DueStep; row: R; nextAt: Date | null } | null {
+export function stepDue<R extends Moving>(row: R, now: Date, timesOf: (clock: AnswerClock | null | undefined) => AnswerTimes): { step: DueStep; row: R; nextAt: Date | null } | null {
   const step = dueNow(row, row.lastStep, now)
   if (step === null) return null
-  const plan = step === 'stand_in' ? planAskedLate(row, now) : row
+  const plan = step === 'stand_in' ? planAskedLate(row, now, timesOf(row.clock)) : row
   return {
     step,
     row: { ...row, lastStep: step, remindStandInAt: plan.remindStandInAt, endsAt: plan.endsAt, standInAskedAt: step === 'stand_in' ? now : row.standInAskedAt },

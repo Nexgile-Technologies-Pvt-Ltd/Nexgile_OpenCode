@@ -516,6 +516,9 @@ test('an answer that fails or is slow says so; a line that is cut and a sign-in 
   // on the first day of a month nothing of it is known yet, and the page says so in place of the numbers
   await expect(value(page, 'merged').or(page.locator('[data-benefit-empty]'))).not.toHaveText(String(SHOP.merged))
   await page.unrouteAll({ behavior: 'ignoreErrors' })
+  // the file is of the time that is chosen: of one in which something is known, also on the first day of a month
+  await page.locator('[data-benefit-time]').selectOption('3m')
+  await expect(value(page, 'merged')).toHaveText(String(SHOP.merged), { timeout: 20_000 })
 
   // the file does not come
   await page.route(csv, (r) => r.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Not now.', requestId: 'r-2' } } }))
@@ -553,9 +556,21 @@ test('nothing there yet, exactly one, and names of every kind', async ({ page, o
   await benefitOn(org)
   await open(page, pagePath(org))
   // an organisation of today: the numbers come by themselves
-  await expect(page.locator('main')).toContainText(new RegExp(`${w('firstTime.title')}|${w('empty.title')}`))
+  await expect(page.locator('main')).toContainText(new RegExp(`${w('firstTime.title')}|${w('firstDay.title')}|${w('empty.title')}`))
   await expectNoSeriousViolations(page)
   await shot(page, 'first')
+  // counted, and its first day is not over: it does not say "up to half an hour" any more
+  const report = (url: URL) => url.pathname.endsWith(`/orgs/${org.id}/benefit`)
+  await page.route(report, async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...((await answer.json()) as BenefitReport), isCounting: false, countedAt: new Date().toISOString(), countedUntil: null, firstMonth: null } })
+  })
+  await page.reload()
+  await expect(page.locator('[data-benefit-first-day]')).toContainText(w('firstDay.title'))
+  await expect(page.locator('main')).not.toContainText(w('firstTime.text'))
+  await expectNoSeriousViolations(page)
+  await shot(page, 'first-day')
+  await page.unroute(report)
   const yesterday = Math.floor(Date.now() / DAY) * DAY - DAY
   await seedPast(org, { repositories: ['acme-shop/web'] })
   await page.reload()
@@ -659,15 +674,20 @@ test('@speed a year of 300 people opens in under a second and a half', async ({ 
   const times = await pressed(page, org, 'tr[data-benefit-line], [data-benefit-tile], [data-benefit-chart]', 15)
   const shown = page.locator('[data-benefit]')
   const year: number[] = []
+  await page.locator('[data-benefit-time]').selectOption('3m')
+  await expect(page.locator('[data-benefit-time]')).toHaveValue('3m')
+  await expect(shown).toHaveAttribute('aria-busy', 'false')
+  const quarter = (await shown.getAttribute('data-benefit'))!
   for (let i = 0; i < 20; i++) {
-    await page.locator('[data-benefit-time]').selectOption('3m')
-    await expect(shown).toHaveAttribute('aria-busy', 'false')
-    const before = (await shown.getAttribute('data-benefit'))!
     const from = Date.now()
     await page.locator('[data-benefit-time]').selectOption('12m')
-    await expect(shown).not.toHaveAttribute('data-benefit', before, { timeout: 5_000 })
+    await expect(shown).not.toHaveAttribute('data-benefit', quarter, { timeout: 5_000 })
     await expect(shown).toHaveAttribute('aria-busy', 'false')
     year.push(Date.now() - from)
+    // right after the choice the page still shows the year, and is not busy yet
+    await page.locator('[data-benefit-time]').selectOption('3m')
+    await expect(shown).toHaveAttribute('data-benefit', quarter)
+    await expect(shown).toHaveAttribute('aria-busy', 'false')
   }
   console.log(`[benefit] a year of 300 people: the page p50 ${percentile(times, 0.5)} ms, p95 ${percentile(times, 0.95)} ms; from the choice of 12 months to its numbers p50 ${percentile(year, 0.5)} ms, p95 ${percentile(year, 0.95)} ms`)
   if (await budgetCounts(page)) {

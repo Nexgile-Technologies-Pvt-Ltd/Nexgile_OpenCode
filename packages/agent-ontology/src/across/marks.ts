@@ -1,3 +1,5 @@
+import { plainForm } from '@nexgile/agent-spec/writing'
+
 /**
  * What a row holds, as marks: numbers that are the same when two texts are the same, and say nothing else. A value becomes one as soon as it comes out of the database, so that
  * names, addresses and amounts are in no message, no log and no answer, whatever happens afterwards.
@@ -35,7 +37,7 @@ function numberFor(text: string): number {
 }
 
 /** The words of a text in small letters, without accents and signs: `Café "Müller" S.A.` is `cafe`, `muller` and `sa`. */
-const wordsIn = (text: string): string[] => text.toLowerCase().replace(/(?<=(?:^|[^\p{L}])\p{L})\.(?=\p{L}(?:$|[^\p{L}]))/gu, '').replaceAll('ß', 'ss').normalize('NFKD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
+const wordsIn = (text: string): string[] => plainForm(text.replace(/(?<=(?:^|[^\p{L}])\p{L})\.(?=\p{L}(?:$|[^\p{L}]))/gu, '')).split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => word !== '')
 
 export function markOf(raw: string | null): Mark | null {
   const value = raw?.trim() ?? ''
@@ -52,10 +54,13 @@ export function markOf(raw: string | null): Mark | null {
   }
 }
 
+/** The same words in the same order, the same number, or the same phone number. */
+export const isSameText = (left: Mark, right: Mark): boolean => left.text === right.text || (left.number !== undefined && left.number === right.number) || (left.tail !== undefined && left.tail === right.tail)
+
 /** Of two texts with several words most of them have to be there on both sides, in any order. */
 const MOST_OF_THE_WORDS = 0.6
 export function isSame(left: Mark, right: Mark): boolean {
-  if (left.text === right.text || (left.number !== undefined && left.number === right.number) || (left.tail !== undefined && left.tail === right.tail)) return true
+  if (isSameText(left, right)) return true
   if (left.words.length < 2 && right.words.length < 2) return false
   const both = left.words.filter((word) => right.words.includes(word)).length
   return both / (left.words.length + right.words.length - both) >= MOST_OF_THE_WORDS

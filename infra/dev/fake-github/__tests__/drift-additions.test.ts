@@ -164,7 +164,8 @@ describe('a check run that an App writes through the REST API', () => {
     const res = await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/${path}`, { method, headers: { authorization: `token ${await token()}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })
     return { status: res.status, body: (await res.json()) as { id: number } }
   }
-  const told = () => received.filter((r) => r.event === 'check_run').map((r) => [r.body.action, r.body.check_run.name, r.body.check_run.pull_requests.map((p: { number: number }) => p.number)])
+  // news of the test before this one can arrive late
+  const told = () => received.filter((r) => r.event === 'check_run' && r.body.check_run.name !== 'Nexgile drift check').map((r) => [r.body.action, r.body.check_run.name, r.body.check_run.pull_requests.map((p: { number: number }) => p.number)])
   const until = async (n: number) => {
     for (const end = Date.now() + 5_000; told().length < n && Date.now() < end; ) await Bun.sleep(5)
     await Bun.sleep(50)

@@ -9,6 +9,7 @@
  * - A protected branch (https://docs.gitlab.com/user/project/repository/branches/protected/) takes a push from whom its rule names.
  *   A person can be one of them, an agent is not: nothing is pushed there in a person's name.
  */
+import { withoutDecidingActions } from '@nexgile/shared/threads/quick-actions'
 import type { FetchRules } from '../gitlab.ts'
 import { commitEmail, commitName, HostAway, type PersonWork, type RegisteredHost } from './hosts.ts'
 import { askAs, askForAccess, kept, knowsUs, listOf, objectIn, openedOr, readPerson, sendForm, textOf, type SignInParts } from './oauth.ts'
@@ -85,7 +86,7 @@ export function gitLabWork(rules: FetchRules): PersonWork {
     async openPull({ repository, token, login, signal }, { title, body, head, base, draft }) {
       const res = await askAs(rules, `${gitLabProjectApi(repository)}/merge_requests`, {
         name: NAME, token, signal, method: 'POST',
-        json: { source_branch: head, target_branch: base, title: draft ? `Draft: ${title}`.slice(0, 255) : title.slice(0, 255), description: body, remove_source_branch: false },
+        json: { source_branch: head, target_branch: base, title: draft ? `Draft: ${title}`.slice(0, 255) : title.slice(0, 255), description: withoutDecidingActions(body), remove_source_branch: false },
       })
       const made = openedOr(res, NAME, gitLabWords)
       const url = textOf(made.web_url, 2_048)

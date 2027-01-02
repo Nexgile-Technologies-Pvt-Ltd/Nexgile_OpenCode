@@ -11,6 +11,7 @@ import { CONFIG_TABLE_LIMITS, type BatchJobs, type ListBatchJobsQuery } from '@n
 import { clockIn, lateJobs, plannedJobs, planOf, type JobChain, type JobInPlan, type JobPlan, type PlannedJob } from '@nexgile/spec-model/job-plan'
 import { ApiError } from '../../http/errors.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import { measuredJobs } from './jobs-measured.ts'
 import { contentOf, type TableRow } from './store.ts'
 
@@ -70,10 +71,9 @@ export async function jobsPage(tx: OrgTx, table: TableRow, { view, chain, search
   const plan = planOf(jobs)
   const late = new Map(lateJobs(plan).map(({ job, minutes }) => [job.place, minutes]))
   const toLookAt = plan.jobs.filter((job) => job.inCircle || job.unknownJobs.length > 0 || late.has(job.place))
-  const words = search.trim().toLowerCase()
-  const holds = (job: JobInPlan) => [job.name, job.runs, job.group, job.owner, job.remarks, ...job.waitsForJobs, ...job.waitsForFiles].some((text) => text.toLowerCase().includes(words))
+  const holds = (job: JobInPlan) => wordsStandIn(search, job.name, job.runs, job.group, job.owner, job.remarks, ...job.waitsForJobs, ...job.waitsForFiles)
   const document = await mapOf(tx, table)
-  const found = (view === 'look' ? toLookAt : plan.jobs).filter((job) => (chain === undefined || job.chain === chain) && (words === '' || holds(job)))
+  const found = (view === 'look' ? toLookAt : plan.jobs).filter((job) => (chain === undefined || job.chain === chain) && holds(job))
   return {
     version: table.version,
     items: found.slice(offset, offset + L.jobsPage).map((job) => ({

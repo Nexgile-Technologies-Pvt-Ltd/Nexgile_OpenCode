@@ -3,7 +3,8 @@
  * the case was taken, and every step begins after it. So the run is over first: the stand-in is never asked, and what should happen without
  * an answer never does. A test with a quick answer passes all the same.
  */
-import { durationMs, filePath, listsInside, stepsBefore, type AgentStep, type AskStep, type ComputerStep, type KeepStep, type PlanStep, type Step, type StepPath, type WaitStep, type Workbench, type Workflow } from '../schema/index.ts'
+import { type AnswerClock, durationMs, filePath, listsInside, stepsBefore, type AgentStep, type AskStep, type ComputerStep, type KeepStep, type PlanStep, type Step, type StepPath, type WaitStep, type Workbench, type Workflow } from '../schema/index.ts'
+import { overWeekendMs } from '../work-times/index.ts'
 import type { Add } from './finding.ts'
 import type { Known } from './known.ts'
 import type { BrokenOrder } from './order.ts'
@@ -112,7 +113,7 @@ class Times {
   }
 
   private ask(step: AskStep, path: StepPath, begin: number): void {
-    this.person({ deadline: step.deadline, giveUp: step.give_up, standIn: step.stand_in, saysMore: saysMore(step) }, `The step "${step.id}"`, begin, {
+    this.person({ deadline: step.deadline, giveUp: step.give_up, clock: step.clock, standIn: step.stand_in, saysMore: saysMore(step) }, `The step "${step.id}"`, begin, {
       deadline: [[...path, 'deadline'], 'Write a shorter "deadline" {here}'],
       giveUp: [[...path, step.give_up === undefined ? 'deadline' : 'give_up'], `Write a shorter "${step.give_up === undefined ? 'deadline' : 'give_up'}" {here}`],
     })
@@ -122,7 +123,7 @@ class Times {
     const approval = this.known.action(id)?.approval
     if (approval === undefined || approval.when === 'never' || !('deadline' in approval)) return
     const shorter = (field: string) => `Write a shorter "${field}" into "approval" in ${filePath('actions', id)}`
-    this.person({ deadline: approval.deadline, giveUp: approval.give_up, standIn: approval.stand_in, saysMore: saysMoreOfNobody }, `${who} needs an approval for "${id}". It`, begin, {
+    this.person({ deadline: approval.deadline, giveUp: approval.give_up, clock: approval.clock, standIn: approval.stand_in, saysMore: saysMoreOfNobody }, `${who} needs an approval for "${id}". It`, begin, {
       deadline: [path, shorter('deadline')],
       giveUp: [path, shorter(approval.give_up === undefined ? 'deadline' : 'give_up')],
     })
@@ -134,7 +135,7 @@ class Times {
     if (approval) {
       const at = [...path, 'approval']
       const last = approval.give_up === undefined ? 'deadline' : 'give_up'
-      this.person({ deadline: approval.deadline, giveUp: approval.give_up, standIn: approval.stand_in, saysMore: saysMore(step) }, `The step "${step.id}" shows its plan to a person. It`, begin, {
+      this.person({ deadline: approval.deadline, giveUp: approval.give_up, clock: approval.clock, standIn: approval.stand_in, saysMore: saysMore(step) }, `The step "${step.id}" shows its plan to a person. It`, begin, {
         deadline: [[...at, 'deadline'], 'Write a shorter "deadline" {here}'],
         giveUp: [[...at, last], `Write a shorter "${last}" {here}`],
       })
@@ -148,7 +149,7 @@ class Times {
     if (ask) {
       const at = [...path, 'ask']
       const last = ask.give_up === undefined ? 'deadline' : 'give_up'
-      this.person({ deadline: ask.deadline, giveUp: ask.give_up, standIn: ask.stand_in, saysMore: false }, `The step "${step.id}" asks a person before it sends something. It`, begin, {
+      this.person({ deadline: ask.deadline, giveUp: ask.give_up, clock: ask.clock, standIn: ask.stand_in, saysMore: false }, `The step "${step.id}" asks a person before it sends something. It`, begin, {
         deadline: [[...at, 'deadline'], 'Write a shorter "deadline" {here}'],
         giveUp: [[...at, last], `Write a shorter "${last}" {here}`],
       })
@@ -161,7 +162,7 @@ class Times {
     if (!ask) return
     const last = ask.give_up === undefined ? 'deadline' : 'give_up'
     const place = (field: string): [StepPath, string] => [at.own ? [...at.path, 'ask', field] : at.path, `Write a shorter "${field}" ${at.in}`]
-    this.person({ deadline: ask.deadline, giveUp: ask.give_up, standIn: ask.stand_in, saysMore: false }, `${who} asks a person when it needs a package that is not named. It`, begin, { deadline: place('deadline'), giveUp: place(last) })
+    this.person({ deadline: ask.deadline, giveUp: ask.give_up, clock: ask.clock, standIn: ask.stand_in, saysMore: false }, `${who} asks a person when it needs a package that is not named. It`, begin, { deadline: place('deadline'), giveUp: place(last) })
   }
 
   /** An agent, or a helper that it asks, can wait for an approval too. */
@@ -173,15 +174,18 @@ class Times {
     for (const { id, workbench } of this.known.teamOf(agent)) if (workbench) this.workbench(`The agent "${id}"`, workbench, { path: [...path, 'agent'], own: false, in: `into "workbench" in ${filePath('agents', id)}` }, begin)
   }
 
-  private person(time: { deadline: string; giveUp: string | undefined; standIn: string | undefined; saysMore: boolean }, who: string, begin: number, places: { deadline: [StepPath, string]; giveUp: [StepPath, string] }): void {
+  private person(time: { deadline: string; giveUp: string | undefined; clock: AnswerClock | undefined; standIn: string | undefined; saysMore: boolean }, who: string, begin: number, places: { deadline: [StepPath, string]; giveUp: [StepPath, string] }): void {
     const deadline = durationMs(time.deadline) ?? 0
-    if (time.standIn !== undefined && begin + deadline >= this.whole) {
-      this.say(places.deadline[0], `${who} asks "${time.standIn}" when nobody has answered after ${time.deadline}${this.from(begin)}`, 'The stand-in is never asked.', places.deadline[1])
+    /** So long it takes at most in a usual week. Only the nights and the weekends in between are more than the package says. */
+    const most = (ms: number): number => overWeekendMs(ms, time.clock)
+    const over = (ms: number): string => (time.clock === undefined || begin + ms >= this.whole ? '' : `. Only ${time.clock === 'working_days' ? 'working days' : 'working hours'} count, so with a weekend in between it takes ${sayTime(most(ms))}`)
+    if (time.standIn !== undefined && begin + most(deadline) >= this.whole) {
+      this.say(places.deadline[0], `${who} asks "${time.standIn}" when nobody has answered after ${time.deadline}${this.from(begin)}${over(deadline)}`, 'The stand-in is never asked.', places.deadline[1])
       return
     }
     const giveUp = time.giveUp === undefined ? 2 * deadline : (durationMs(time.giveUp) ?? 0)
-    if (time.saysMore && begin + giveUp >= this.whole) {
-      this.say(places.giveUp[0], `${who} gives up after ${time.giveUp ?? `${sayTime(giveUp)} without an answer, twice the "deadline"`}${this.from(begin)}`, 'What "on_failure" says for a case without an answer is never done.', places.giveUp[1])
+    if (time.saysMore && begin + most(giveUp) >= this.whole) {
+      this.say(places.giveUp[0], `${who} gives up after ${time.giveUp ?? `${sayTime(giveUp)} without an answer, twice the "deadline"`}${this.from(begin)}${over(giveUp)}`, 'What "on_failure" says for a case without an answer is never done.', places.giveUp[1])
     }
   }
 

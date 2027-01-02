@@ -37,6 +37,7 @@ import { FIRST_PARTY_CLIENT_ID, type OAuthScope, WorkItemComment, WorkItemEvent 
 import {
   SPECS_MCP_AGENT_ONLY_TOOLS,
   SPECS_MCP_CHAT_ONLY_TOOLS,
+  SPECS_MCP_LIMITS,
   SPECS_MCP_PROGRAM_ONLY_TOOLS,
   SPECS_MCP_STUDIO_ONLY_TOOLS,
   SPECS_MCP_READ_TOOLS,
@@ -59,6 +60,8 @@ import { readItem as readFeedbackItem, readTheme } from '../src/feedback/store.t
 import { createLegalGate } from '../src/legal/acceptance.ts'
 import { isLearningTool, OPENED_FOR_A_TURN, SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
+import { turnOf } from '@nexgile/shared/utils/photo'
+import { madeUpPhoto, SECRET, seenOf } from '@nexgile/shared/utils/photo-testing'
 import { FIRST_PARTY_SEED } from '../src/modules/oauth/clients.ts'
 import { applyServerChange, startCollab, type CollabService } from '../src/specs/collab/index.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
@@ -94,7 +97,7 @@ let dana: Person
 let acme: { id: string; slug: string; name: string }
 
 beforeAll(async () => {
-  w = await orgsWorld()
+  w = await orgsWorld({ closed: ['cloud.company_map'] }) // its tools have tests of their own (src/mcp/company-map/__tests__)
   dana = await w.signIn(uniqueEmail('dana'))
   const slug = `acme-mcp-${Date.now().toString(36)}`
   acme = await createOrg(w, dana, 'Acme MCP', slug)
@@ -986,6 +989,7 @@ describe('knowledge images (KB-1)', () => {
   let whiteboard = ''
   let pdf = ''
   let big = ''
+  let photo = ''
   let wide = ''
   let pending = ''
   /** An organisation member of A with no role on the private project NEX. */
@@ -1033,6 +1037,7 @@ describe('knowledge images (KB-1)', () => {
     whiteboard = await upload('whiteboard.jpg', fixture('whiteboard.jpg'), 'image/jpeg')
     pdf = await upload('rate-limits.pdf', fixture('rate-limits.pdf'), 'application/pdf')
     big = await upload('huge-photo.png', syntheticPng(2000, 1500, 4_000_000), 'image/png')
+    photo = await upload('IMG_0006.JPG', await madeUpPhoto({ width: 3024, height: 4032, turn: 6, tells: true, bytes: 4_300_000 }), 'image/jpeg')
     wide = await upload('wide-banner.png', syntheticPng(9000, 300, 1000), 'image/png')
     pending = await upload('still-uploading.png', screen, 'image/png', { complete: false })
     const id = Bun.randomUUIDv7()
@@ -1094,6 +1099,22 @@ describe('knowledge images (KB-1)', () => {
       expect(wideWhy).toBe('too_large')
       expect((await call(c, 'view_knowledge_image', { fileId: wide })).structuredContent).toMatchObject({ width: 9000, height: 300 })
       expect((await notShown(pending))[0]).toBe('not_ready')
+    })
+  })
+
+  test('a photo from a telephone, which lies on its side and has 4.3 MB: the agent is shown it upright and small enough, and hears so', async () => {
+    await withClient(await clientOf(P.dana), async (c) => {
+      const r = (await call(c, 'view_knowledge_image', { fileId: photo })) as ToolResult & { content: Array<{ type: string; text?: string; data?: string; mimeType?: string }> }
+      expect(r.structuredContent).toMatchObject({ contentType: 'image/jpeg', shown: true, notShown: null })
+      expect(r.structuredContent.sizeBytes).toBeGreaterThan(SPECS_MCP_LIMITS.imageModelBytes)
+      expect(r.content[0]!.text).toContain('It is shown upright, as 1932 × 2576 pixels.')
+      const sent = new Uint8Array(Buffer.from(r.content[1]!.data!, 'base64'))
+      expect(r.content[1]!.mimeType).toBe('image/jpeg')
+      expect(sent.byteLength).toBeLessThan(SPECS_MCP_LIMITS.imageModelBytes)
+      // nothing of it says any more which way up it is: the dots themselves are upright
+      expect(turnOf(sent)).toBe(1)
+      expect(await seenOf(sent)).toEqual({ width: 1932, height: 2576, red: 'above left' })
+      expect(Buffer.from(sent).includes(SECRET)).toBe(false)
     })
   })
 

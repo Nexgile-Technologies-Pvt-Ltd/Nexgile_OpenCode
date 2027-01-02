@@ -9,11 +9,12 @@
  * - A record that the account may not read is in no answer, and nothing says so. A column that it may not read comes empty, so such a column is not shown at all.
  * - A time has parts of a second that it does not show.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { AccountReport, Around } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
 import { SaidNo } from '../warehouse/session.ts'
-import { ALWAYS, type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, type FieldType, NEVER, type Sums, type Test, type Wanted, type Worded, wordedBy } from './app.ts'
+import { ALWAYS, type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, eachOnce, type FieldType, NEVER, type Sums, type Test, toldOf, type Wanted, type Worded, wordedBy } from './app.ts'
 import { Client, type ClientOptions, queryOf } from './client.ts'
 
 export const TITLE = 'Dynamics 365'
@@ -157,7 +158,7 @@ export class Dynamics implements App {
     const label = wordsOf(said.DisplayName)
     const about = [label !== null && label !== name ? `${label}.` : '', wordsOf(said.Description) ?? '', said.IsRetentionEnabled === true ? 'Old records that were moved to the store for long times are not in it.' : '', hidden > 0 ? `${hidden === 1 ? 'One secured column' : `${hidden} secured columns`} of it may not be read by this account.` : ''].filter((part) => part !== '').join(' ')
     return {
-      schema: this.schema, name, set: said.EntitySetName, about: about === '' ? null : about.slice(0, 1_000), fields, key: [said.PrimaryIdAttribute],
+      schema: this.schema, name, set: said.EntitySetName, about: about === '' ? null : startOf(about, 1_000), fields, key: [said.PrimaryIdAttribute],
       kind: said.TableType === 'Virtual' || said.TableType === 'Elastic' ? said.TableType : 'Standard',
       hasOneCurrency: fields.some(({ kind }) => kind === 'MoneyType') && (await this.hasOneCurrency(signal)),
     }
@@ -267,7 +268,7 @@ export class Dynamics implements App {
     const table = of as DyTable
     if (table.kind === 'Virtual') return null
     const { body } = await this.client.get(this.address(table.set, { $select: this.propertyOf(table, table.key[0]!), $filter: where ?? undefined, $count: 'true' }), signal, { ...HEADERS, prefer: `odata.maxpagesize=1,odata.include-annotations="${MORE_THAN_COUNTED}"` })
-    const said = body as Row
+    const said = (body ?? {}) as Row
     const count = Number(said['@odata.count'] ?? Number.NaN)
     if (!Number.isSafeInteger(count) || count < 0) throw refused('bad_answer', `Dynamics 365 does not say how many records "${table.name}" has.`)
     if (count < pageOf(table) || said[`@${MORE_THAN_COUNTED}`] === false) return count
@@ -376,7 +377,10 @@ export class Dynamics implements App {
       // a group without a value is left out of its row. Under another name it would look like one
       if (next !== null || rows.length >= PAGE || rows.some((row) => Object.keys(row).some((name) => !name.includes('@') && !names.has(name)))) return null
       if (groups.length === 0 && rows.length !== 1) return rows.length === 0 ? [of.map(({ how }) => (how === 'records' || how === 'filled' ? '0' : null))] : null
-      return rows.map((row) => [...groups.map((field) => cellOf(table, field, row[field.property] ?? null)), ...of.map((one, at) => ('field' in one && one.how !== 'filled' ? cellOf(table, one.field as DyField, row[`nx${at}`] ?? null) : String(row[`nx${at}`] ?? 0)))])
+      eachOnce(TITLE, table.name, rows, groups.map(({ property }) => property))
+      // a sum of nothing is left out as well, but what was counted is always there
+      if (rows.some((row) => of.some(({ how }, at) => (how === 'records' || how === 'filled') && toldOf(row, `nx${at}`) === undefined))) throw refused('bad_answer', `Dynamics 365 gave groups of "${table.name}" without the count that it was asked for.`)
+      return rows.map((row) => [...groups.map((field) => cellOf(table, field, row[field.property] ?? null)), ...of.map((one, at) => ('field' in one && one.how !== 'filled' ? cellOf(table, one.field as DyField, row[`nx${at}`] ?? null) : String(row[`nx${at}`])))])
     } catch (error) {
       if (error instanceof SaidNo && error.code === 'too_many_to_add') return 'too_many'
       if (error instanceof SaidNo && error.code === 'bad_query') return null
@@ -469,7 +473,7 @@ function fieldOf({ LogicalName: name, AttributeTypeName: of, DisplayName, Descri
   const short = kind.replace(/Type$/, '')
   return {
     name, kind, type, property: isLink ? `_${name}_value` : name,
-    said: isLink && leads.length > 0 ? `${short}(${leads.join(', ')})` : type === 'text' && most ? `${short}(${most})` : isTime ? `DateTime(${behavior?.Value ?? 'UserLocal'})` : short, about: about === '' ? null : about.slice(0, 1_000),
+    said: isLink && leads.length > 0 ? `${short}(${leads.join(', ')})` : type === 'text' && most ? `${short}(${most})` : isTime ? `DateTime(${behavior?.Value ?? 'UserLocal'})` : short, about: about === '' ? null : startOf(about, 1_000),
     ...(type === 'decimal' && { digits: DIGITS[kind]! }),
     ...(kind !== 'MultiSelectPicklistType' && choices.length > 0 && choices.length <= MOST_CHOICES && { choices: choices.map(({ Value: value }) => String(value)) }),
     ...(isLink && leads.length > 0 && { to: leads.map((table) => ({ table, field: `${table}id` })) }),
@@ -481,6 +485,7 @@ function fieldOf({ LogicalName: name, AttributeTypeName: of, DisplayName, Descri
 function cellOf({ name: table }: AppTable, { name, type }: DyField, value: unknown): Cell {
   if (value === undefined) throw refused('no_column', `Dynamics 365 did not give "${name}" of "${table}", although it was asked for. Leave it out of the question.`)
   if (value === null || value === '') return null
+  if (typeof value === 'object') throw refused('bad_answer', `Dynamics 365 gave something in "${name}" of "${table}" that is no single value.`)
   const text = String(value)
   if (FORMS[type]?.test(text) === false) throw refused('bad_answer', `Dynamics 365 gave something in "${name}" of "${table}" that is no ${{ whole: 'whole number', yes_no: 'yes or no', day: 'day' }[type as string] ?? (type === 'moment' || type === 'local' ? 'time' : 'number')}.`)
   return type === 'local' ? text.replace(/Z$/, '') : text

@@ -212,6 +212,10 @@ describe('an address for events', () => {
     await make('signing', SIGNING[0])
     expect(await api('POST', '/secrets/signing/use', { place: PLACE, ...why })).toMatchObject({ status: 200, proposal: null })
     expect(await usesOf('signing')).toMatchObject([{ id: PLACE, of: 'event_address', page: BY_SHOP, takesOld: true }])
+    // the page calls the address by its title, and the search finds the secret by what the page says
+    const [{ title }] = await usesOf('signing')
+    expect(title).not.toContain('shop_returns_shop')
+    expect((await api('GET', `/secrets?search=${encodeURIComponent(title.toUpperCase())}`)).secrets.map(({ name }: { name: string }) => name)).toEqual(['signing'])
     expect(await send(SIGNING[0])).toBe(202)
     expect(await send(SIGNING[1])).toBe(401)
     expect((await tried('signing', 'too-short')).said).toEqual([`${PLACE}: refused`])

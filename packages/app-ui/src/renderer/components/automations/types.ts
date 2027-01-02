@@ -13,6 +13,7 @@
 import { computeNextRuns, describeCron } from './utils'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { githubTriggerSchema, type GitHubTrigger } from '@nexgile/shared/threads/github-events'
+import { startOf } from '../../../shared/start-of'
 import type { PermissionMode } from '../../../shared/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { AUTOMATIONS_LOAD_ISSUES_KEY, type AutomationLoadIssue } from '@nexgile/shared/protocol'
@@ -446,19 +447,19 @@ function deriveAutomationName(event: string, matcher: AutomationsConfigMatcher):
 
   if (firstAction.type === 'webhook') {
     const label = i18n.t('automations.events.webhook', { DEFAULT_WEBHOOK_METHOD: firstAction.method ?? DEFAULT_WEBHOOK_METHOD, url: firstAction.url })
-    return label.length > 40 ? label.slice(0, 40) + '...' : label
+    return label.length > 40 ? startOf(label, 40) + '...' : label
   }
 
   if (firstAction.type === 'script') {
     const label = i18n.t('automations.events.script', { script: firstAction.script })
-    return label.length > 40 ? label.slice(0, 40) + '...' : label
+    return label.length > 40 ? startOf(label, 40) + '...' : label
   }
 
   // Extract @skill mentions or use first ~40 chars
   const mentionMatch = firstAction.prompt.match(/@(\S+)/)
   if (mentionMatch) return `${mentionMatch[1]} prompt`
   return firstAction.prompt.length > 40
-    ? firstAction.prompt.slice(0, 40) + '...'
+    ? startOf(firstAction.prompt, 40) + '...'
     : firstAction.prompt
 }
 

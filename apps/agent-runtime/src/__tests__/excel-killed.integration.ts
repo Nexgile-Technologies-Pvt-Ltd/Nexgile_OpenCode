@@ -113,7 +113,7 @@ afterAll(async () => {
 })
 
 test(`two programs are killed ${KILLS} times while 54 runs work in the same workbooks: every row, sheet and chart is there once`, async () => {
-  const soon = () => Bun.sleep(Math.random() * KILLS * 550)
+  const soon = () => programs.amongTheFalls(KILLS)
   // the start has to know which rows were there before a colleague types new ones
   await programs.start()
   await untilSame('the first look', () => programs.t.owner`select remembered is not null as "isKnown" from app_starts`, [{ isKnown: true }])

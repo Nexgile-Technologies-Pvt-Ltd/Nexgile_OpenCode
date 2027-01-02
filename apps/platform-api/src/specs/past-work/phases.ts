@@ -5,6 +5,7 @@
  */
 import type { PastWorkSection } from '@nexgile/spec-model/past-work'
 import { cut } from './sources.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export interface PhaseItem {
   id: string
@@ -156,7 +157,7 @@ const lastOf = (items: readonly PhaseItem[]) => items.slice(-1).map((i) => i.at)
 const featuresOf = (items: readonly PhaseItem[]) => {
   const of = new Map<string, number>()
   for (const { feature } of items) if (feature !== null) of.set(feature, (of.get(feature) ?? 0) + 1)
-  return [...of].map(([name, n]) => ({ name, items: n })).sort((a, b) => b.items - a.items || (a.name < b.name ? -1 : 1))
+  return [...of].map(([name, n]) => ({ name, items: n })).sort((a, b) => b.items - a.items || compareNames(a.name, b.name))
 }
 const day = (at: number) => new Date(at).toISOString().slice(0, 10)
 

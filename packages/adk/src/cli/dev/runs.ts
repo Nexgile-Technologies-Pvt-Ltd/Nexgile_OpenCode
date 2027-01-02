@@ -232,10 +232,11 @@ export class Runs {
       const end = until === null ? '' : `, at the latest until ${time(until)}`
       const words =
         about === 'event' ? `waits for the event ${name}${key === null ? '' : ` with the key ${key}`}${end}`
-        : about === 'time' ? `goes on by itself at ${time(until!)}`
+        : about === 'time' ? (key === null ? `goes on by itself at ${time(until!)}` : `waits, and is tried again by itself: ${key}`)
         : about === 'worker' ? `waits for a worker of the connection ${name} that can do ${key}${end}`
         : null
-      const known = `${about} ${id} ${until}`
+      // a call that is made again every minute is told once
+      const known = `${about} ${id} ${about === 'time' && key !== null ? key : until}`
       if (words === null || run.waits.has(known)) continue
       run.waits.add(known)
       this.tell(`${about === 'worker' ? run.name : `${run.name} ${id}`}: ${words}`)
@@ -327,6 +328,12 @@ export class Runs {
       case 'database.asked': {
         const { connection, sql, values } = event as unknown as { connection: string; sql: string; values: string[] }
         return `asks the database ${connection}: ${sql}${values.length === 0 ? '' : `, with ${values.join(', ')}`}`
+      }
+      case 'database.put_together': {
+        const { sources, rows, ms } = event as unknown as { sources: Array<{ id: string; connection: string; title: string; rows: number; times: number }>; rows: number | null; ms: number }
+        // the others were asked only to count which rows have no partner, and the notes of the answer say that
+        const gave = sources.filter(({ id }) => !id.startsWith('x')).map(({ connection, title, rows: count, times }) => `${title} in ${connection} ${times === 0 ? 'was not asked' : `gave ${count} ${count === 1 ? 'row' : 'rows'}`}`).join(', ')
+        return rows === null ? `cannot put the rows of several sources together: ${gave}` : `puts the rows of several sources together and forgets them: ${gave}. The answer has ${rows} ${rows === 1 ? 'line' : 'lines'}, after ${ms} ms`
       }
       case 'other_agent.told': {
         const { agent, host, text, data } = event as unknown as { agent: string; host: string; text: string | null; data: unknown }

@@ -304,7 +304,7 @@ function BackgroundTaskCard({ task, sessionId, onStop, onDismiss, onOpenOutput, 
   }
 
   return (
-    <div className="flex max-h-[min(520px,70vh)] flex-col">
+    <div className="flex max-h-[min(520px,70vh,var(--radix-popover-content-available-height,70vh))] flex-col">
       <header className="flex gap-2.5 px-3.5 pt-3 pb-2.5">
         <TypeIcon className="mt-0.5 size-4 shrink-0 text-tertiary" aria-hidden />
         <div className="min-w-0 flex-1">

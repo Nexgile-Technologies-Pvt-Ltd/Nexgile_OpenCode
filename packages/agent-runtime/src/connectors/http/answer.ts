@@ -1,9 +1,11 @@
 /** From what a system answered over HTTP to what is known about the call. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { answerOf, type DataSchema, type HttpAnswer } from '@nexgile/agent-spec/schema'
 import { readingXml, readXml, valueOfXml, type XmlElement } from '@nexgile/agent-spec/xml'
 import { inTurns, Turns } from '../../clock/index.ts'
-import { type CameAlong, DAY_USED_UP, type Json, placeOfFile, SYSTEM_AWAY, TOO_MANY_CALLS, type ToolCall } from '../../contracts/index.ts'
+import { type CameAlong, DAY_USED_UP, IN_USE, type Json, placeOfFile, SYSTEM_AWAY, TOO_MANY_CALLS, type ToolCall } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
+import { numberThere, saidNumberThere } from '../../http/number-there.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { answerWithFile, arriving, placeOfOneFile } from '../coming-files.ts'
@@ -61,7 +63,7 @@ export async function failureIn(response: Response, system: string, now: Date, s
   const fault = root && faultOf(root)
   const json = root ? undefined : readJson(text)
   // some systems refuse with a line of text. Whoever knows the system can tell what it says
-  const line = fault ? { fault: fault.codes } : json === undefined && isPlainText(headers) && text.trim() !== '' ? text.trim().slice(0, MOST_WORDS) : json
+  const line = fault ? { fault: fault.codes } : json === undefined && isPlainText(headers) && text.trim() !== '' ? startOf(text.trim(), MOST_WORDS) : json
   const { as: meant, words: more, waitMs } = means?.(line, status, headers, now) ?? { as: null, words: null }
   const words = (more !== null ? quoted(more, secrets) : fault ? quoted(fault.words, secrets) : root ? quoted(saidInXml(root), secrets) : saidBy(json, secrets)) || (isPage(headers) ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
   if (meant === DAY_USED_UP) return usedUp(system, words)
@@ -80,6 +82,8 @@ const A_PAGE = ', but a page. Often this is a page to sign in'
 /** What a status means. `words`: what the system says about it, as `saidBy` gives it. `said`: how a person hears of the status. */
 export function failureOf(status: number, { system, headers, now, words, said: http, waitMs = null }: { system: string; headers: Headers; now: Date; words: string; said: string; waitMs?: number | null | undefined }): CallFailure {
   const refused = (code: string, message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('refused', code, message + words, mayPass, waitMs)
+  /** For what nobody here can put right: whoever runs the system asks for it. */
+  const number = saidNumberThere(numberThere(headers), words)
   if (status < 400) {
     // these two say that the call was not done here
     if (status === 307 || status === 308) return refused('redirected', `${system} sends the call to another address ${http}. Write the right address into the settings of the connection.`)
@@ -88,20 +92,22 @@ export function failureOf(status: number, { system, headers, now, words, said: h
   }
   switch (status) {
     case 401: return refused('sign_in_needed', `${system} does not accept the sign-in of the connection ${http}.`)
-    case 403: return refused('not_allowed', `The account of the connection may not do this in ${system} ${http}.`)
+    case 403: return new CallFailure('refused', 'not_allowed', `The account of the connection may not do this in ${system} ${http}.${words}${words === '' ? number : ''}`)
     case 404: return refused('not_found', `${system} does not have this ${http}.`)
     // it comes from the way there, not from the system
     case 407: return proxyRefused(headers, system)
     case 412: return refused(VERSION_CHANGED, `The record in ${system} has changed since it was read ${http}.`)
+    case 423: return refused(IN_USE, `Somebody else is at work on this in ${system} at the moment, so it cannot be changed now ${http}.`, true, retryAfterOf(headers, now) ?? waitMs)
     case 429: return refused(TOO_MANY_CALLS, `${system} takes no more calls for now ${http}.`, true, retryAfterOf(headers, now) ?? waitMs)
     case 408:
-    case 425: return new CallFailure('not_known', 'server_error', `${system} did not wait for the whole call ${http}.`, true)
+    case 425: return new CallFailure('not_known', 'server_error', `${system} did not wait for the whole call ${http}.${number}`, true)
   }
-  if (status < 500) return refused('server_refused', `${system} refused the call ${http}.`)
-  if (status === 502 || status === 503 || status === 504) return new CallFailure('not_known', SYSTEM_AWAY, `${system} is away ${http}.${words}`, true, retryAfterOf(headers, now))
+  // without a word of why, only the other side can say it
+  if (status < 500) return new CallFailure('refused', 'server_refused', `${system} refused the call ${http}.${words}${words === '' ? number : ''}`)
+  if (status === 502 || status === 503 || status === 504) return new CallFailure('not_known', SYSTEM_AWAY, `${system} is away ${http}.${words}${number}`, true, retryAfterOf(headers, now))
   // the same read ends in the same way when a system cannot do it at all
   const mayPass = status !== 501 && status !== 505
-  return new CallFailure('not_known', 'server_error', `${system} answered with a failure of its own ${http}.${words}`, mayPass, retryAfterOf(headers, now))
+  return new CallFailure('not_known', 'server_error', `${system} answered with a failure of its own ${http}.${words}${number}`, mayPass, retryAfterOf(headers, now))
 }
 
 export interface Answer {

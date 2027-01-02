@@ -2,7 +2,7 @@
 import type { Asked } from '@nexgile/agent-ontology/from-sql'
 import type { WrittenPipeline } from '@nexgile/agent-ontology/questions'
 import type { Socket } from 'node:net'
-import type { ReadUse } from '../../contracts/index.ts'
+import type { ReadUse, RowsInto } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { Allowed } from './stated.ts'
 import type { ColumnKind } from './values.ts'
@@ -13,6 +13,9 @@ export type Condition =
   | { column: string; is: 'one_of'; values: Scalar[] }
   | { column: string; is: 'is_empty' | 'is_not_empty' }
 export type Scalar = string | number | boolean
+
+/** A condition leaves out the rows with nothing in this column. So an order by it has no such rows to put at the end, and an index of the table has the same order. */
+export const isAlwaysThere = (where: readonly Condition[], name: string): boolean => where.some(({ column, is }) => column === name && is !== 'not_equals' && is !== 'is_empty')
 
 /** What a read asks for, with every value beside the text and never in it. */
 export type Question =
@@ -31,11 +34,13 @@ export type Question =
       values: ReadonlyMap<string, Scalar | Scalar[] | null>
       /** A program has read it with a parser of this SQL and has written it anew, so nobody looks at its words here once more (WIS-4). Such an answer can have two columns with one name. */
       isRead?: true
+      /** Each table of it stands in a list that the database works out first. Then no index helps to find the partner of a row, and looking through the whole list for each row can take hours. */
+      isInLists?: true
     }
 
 /** A question of a model to a database of documents. A program of ours has made it of steps that only read (`writePipeline` of `agent-ontology`). */
 export type PipelineQuestion = Pick<WrittenPipeline, 'collection' | 'stages' | 'first' | 'others' | 'names'>
-export interface PipelineRequest extends Pick<ReadRequest, 'limit' | 'label' | 'timeoutMs'> {
+export interface PipelineRequest extends Pick<ReadRequest, 'limit' | 'label' | 'timeoutMs' | 'into'> {
   question: PipelineQuestion
   /** So many bytes of documents may be looked at. */
   mostBytes: number
@@ -69,6 +74,8 @@ export interface Taken {
 
 export interface ReadRequest {
   question: Question
+  /** Only for a query: its rows go on as they come, and the answer holds none of them. Without it, all rows stand in the answer. */
+  into?: RowsInto
   /** What was taken for this question before, and what is added to it. Without it each read is a question of its own. */
   taken?: Taken | undefined
   /** The most rows of the answer. */
@@ -99,6 +106,8 @@ export interface RawAnswer {
   kinds?: ColumnKind[][]
   /** What a reader has to know about this answer, in the words of the system. */
   notes?: string[]
+  /** Of a system that says it after each question: whether rules left rows out, and whether something else stood in the place of a value (a mask). Undefined: it does not say. */
+  hides?: { rows: boolean; values: boolean }
   /** There were more rows than the limit. */
   more: boolean
   /** What the question took over there, from a system that says it. */
@@ -116,6 +125,8 @@ export interface Around {
   kept: Map<string, unknown>
   /** Whose connection it is. */
   area: string
+  /** Of a system that takes so many calls in a day for the whole company: each call is counted before it leaves, and rejects with a `SqlFailure` when none is left for us. */
+  day?: { begin(): Promise<void>; said(headers: Headers): void }
   /**
    * An open line to a machine, for a database that is not asked over HTTPS. Without it, this program goes there by itself. Whoever serves many companies looks at the
    * address first, or goes through the relay of the company. Rejects with an error that has the code of the network (`ECONNREFUSED`), or with a `SqlFailure`.
@@ -170,6 +181,8 @@ export interface Session {
   destroy(): void
   /** False when the connection cannot be used for another read. */
   readonly usable: boolean
+  /** After a read that was stopped: whether the server has ended it, once it said so. False: it did not, so the read goes on there until its time is over. Absent: the system does not say it. */
+  readonly isOver?: Promise<boolean> | null
 }
 
 export interface AccountReport {
@@ -189,5 +202,7 @@ export interface AccountReport {
 export const MAX_ANSWER_BYTES = 4 * 1024 * 1024
 /** The longest time that a database works on one read. */
 export const MAX_READ_MS = 5_000
+/** The same for a part of a question over several sources, which gives rows and not only lines for a person. Such a question has to get them from each source in one go. */
+export const MAX_PART_MS = 20_000
 /** 100,000 rows of the check are written in one statement. */
 export const MAX_CHANGE_MS = 120_000

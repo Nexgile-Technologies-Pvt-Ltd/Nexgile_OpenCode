@@ -155,6 +155,13 @@ export interface TicketQuery {
   outside?: readonly string[]
 }
 
+/** Labels that a change put on a ticket, and whose account did it (sync/labeled.ts). Here, since a browser test reads this file's types, and none of the server comes with them. */
+export interface LabelsPutOn {
+  /** The account as `tracker_people` has it; null: the tracker has to be asked. */
+  account: string | null
+  labels: string[]
+}
+
 export interface TrackerClient {
   /** The copy can hold tickets that no list of the project names: the epics of a GitLab group, which are above its issues. */
   outside?: true
@@ -175,6 +182,8 @@ export interface TrackerClient {
   ids(project: string, after: string | null, outside?: readonly string[]): Promise<{ ids: string[]; next: string | null }>
   /** These tickets of the project; one that is not there is left out. */
   some(ids: readonly string[], query: Pick<TicketQuery, 'project' | 'fields' | 'epicField' | 'sprintField' | 'comments'>): Promise<ReadTicket[]>
+  /** Who put labels on a ticket of the project, by its history and oldest first, where no message can be believed about that (sync/labeled.ts). */
+  labelsPut?(project: string, ticket: string): Promise<LabelsPutOn[]>
   /** The bytes of a file attached to the ticket with this key; null: it is not there, or not for this account. */
   file(file: Pick<ReadFile, 'externalId' | 'name'> & { ticket: string }, maxBytes: number): Promise<Uint8Array | null>
 }

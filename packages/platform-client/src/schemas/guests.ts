@@ -41,11 +41,12 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Email, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { GUEST_ORGS_ROUTES } from './guest-orgs.ts'
 import { TokenBody } from './invitations.ts'
 import { EvidenceCheck, EvidenceCheckQuery } from './specs-evidence.ts'
 import { APPROVAL_LIMITS, ApprovalStepId, ApproveContract, EARLIER_APPROVALS, SpecPhaseSchema } from './specs-approvals.ts'
+import { SpecMapWordsOfDocument } from './specs-map-words.ts'
 import { SignatureRule } from './specs-signature-parts.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
@@ -157,6 +158,8 @@ export const GuestEntry = z.strictObject({
   since: Timestamp,
   /** An open invitation: until when its link works. */
   invitationExpiresAt: Timestamp.nullable(),
+  /** An open invitation whose newest email did not go out, or came back. */
+  notArrived: z.literal(true).optional(),
   lastSeenAt: Timestamp.nullable(),
   endedAt: Timestamp.nullable(),
   end: z.enum(['ended', 'expired', 'member']).nullable(),
@@ -180,7 +183,7 @@ export const ProjectGuestsQuery = z.strictObject({ specId: Id.optional(), docume
 
 export const InviteGuestBody = z
   .strictObject({
-    email: z.email().max(320),
+    email: Email,
     /** A spec with its documents (those added later too), or chosen documents. */
     specId: Id.optional(),
     documentIds: z
@@ -377,6 +380,8 @@ export const GuestDocumentDetail = GuestDocument.extend({
   lock: SpecDocumentLockSchema,
   /** PGE-7: it is a one-page summary: the links behind its statements are its sources. Absent for every other document. */
   onePage: z.literal(true).optional(),
+  /** USE-5: what the words of the company map in it mean. Absent when the project does not show them to its guests, or none stands in it. */
+  mapWords: SpecMapWordsOfDocument.optional(),
   /** What the guest may do here: `document.read`, and `document.comment` for a Commenter or an Approver. */
   allowed: z.array(SpecsActionSchema),
   /** For an Approver of a phase's text. */

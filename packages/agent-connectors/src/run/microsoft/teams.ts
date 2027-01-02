@@ -5,6 +5,7 @@
  * A team is not there at once: Graph takes the order, and says later how it went. The number of the order is written down, so another try asks how far it
  * is and orders nothing twice. When the answer to the order was lost, the new team is found among those of the account.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, NotDone, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, instant, isAddress, isSameJson, sent } from '../asking.ts'
@@ -359,7 +360,7 @@ const makeChat: AppFunction = async (parts) => {
 
 async function personIn(parts: Asks, input: JsonObject): Promise<User> {
   const mail = String(input.person).trim()
-  if (!isAddress(mail)) throw new BadInput(`"${mail.slice(0, 100)}" is no mail address.`)
+  if (!isAddress(mail)) throw new BadInput(`"${startOf(mail, 100)}" is no mail address.`)
   return (await peopleWith(parts, [mail]))[0]!
 }
 const addMember: AppFunction = async (parts) => {

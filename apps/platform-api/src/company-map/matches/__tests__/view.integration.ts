@@ -5,7 +5,7 @@ import { ApiError } from '../../../http/errors.ts'
 import { digestOf } from '../resolve.ts'
 import type { MatchOf } from '../run.ts'
 import * as store from '../store.ts'
-import { keepMatch, matchView, pairsView, startMatch, stopMatch, type Viewer } from '../view.ts'
+import { answerPair, keepMatch, lookView, matchView, pairsView, startMatch, stopMatch, takeAnswerBack, type Viewer } from '../view.ts'
 import { NoMatch } from '../why.ts'
 import { MATCH_JOB, type MatchEnv, workOnMatch } from '../work.ts'
 import { type ListsWorld, listsWorld } from './lists-world.ts'
@@ -57,7 +57,7 @@ const audited = async () => ((await w.x.w.t.admin`select action, actor_id as who
 
 describe('the match on the page', () => {
   test('from nothing to its numbers, which never name a record', async () => {
-    expect(await view()).toEqual({ entryId: ENTRY, borders: { sure: 0.92, look: 0.6 }, counts: true, why: null, runs: [], kept: null, may: { run: true, keep: false } })
+    expect(await view()).toEqual({ entryId: ENTRY, borders: { sure: 0.92, look: 0.6 }, counts: true, why: null, runs: [], kept: null, answers: null, may: { run: true, keep: false, decide: false } })
     await start()
     const [waits] = (await view()).runs
     expect(waits).toMatchObject({ state: 'waiting', by: 'person', person: { id: w.editor.userId }, isOfNow: true, numbers: null, why: null })
@@ -83,7 +83,7 @@ describe('the match on the page', () => {
   }, 30_000)
 
   test('whoever reads alone sees the numbers and may press nothing', async () => {
-    expect((await view({ ...eddie, write: false })).may).toEqual({ run: false, keep: false })
+    expect((await view({ ...eddie, write: false })).may).toEqual({ run: false, keep: false, decide: false })
   })
 
   test('one that nobody has is not there', async () => {
@@ -93,7 +93,7 @@ describe('the match on the page', () => {
 
   test('one that does not fit the map says why, and nothing begins', async () => {
     map.now = new NoMatch('closed_field', { list: 'Clients of Support', field: 'phone' })
-    expect(await view()).toEqual({ entryId: ENTRY, borders: null, counts: true, why: { reason: 'closed_field', details: { list: 'Clients of Support', field: 'phone' } }, runs: [], kept: null, may: { run: false, keep: false } })
+    expect(await view()).toEqual({ entryId: ENTRY, borders: null, counts: true, why: { reason: 'closed_field', details: { list: 'Clients of Support', field: 'phone' } }, runs: [], kept: null, answers: null, may: { run: false, keep: false, decide: false } })
     expect(await refused(start())).toMatchObject({ code: 'conflict', message: expect.stringContaining('“phone”') as unknown as string, details: { reason: 'no_match', why: 'closed_field' } })
     expect(await work()).toEqual([])
     // the approved one beside it is kept: whoever may can always forget
@@ -154,6 +154,31 @@ describe('who gets only some rows of a list (ACR-5)', () => {
     } finally {
       await w.bindRows(null)
     }
+  }, 30_000)
+})
+
+describe('a draft that names other lists', () => {
+  test('opens no pair of the approved match for somebody who may not ask its lists as a whole (ONE-4)', async () => {
+    await keep(true)
+    await work()
+    const { pairs: found } = await pairs({ result: 'look' }, adam)
+    const { from, to } = found[0]!
+    const never = new AbortController().signal
+    const each = () => [
+      () => pairs({ result: 'look' }, adam), () => lookView(env, adam, ENTRY, { has: [], later: false }, never),
+      () => inOrg((tx) => answerPair(env, tx, adam, ENTRY, { from, to, answer: 'same', instead: null, waits: [] }, BY)), () => inOrg((tx) => takeAnswerBack(env, tx, adam, ENTRY, Bun.randomUUIDv7(), BY)),
+    ]
+    // whoever wrote the draft could choose two lists that everybody sees
+    map = { counts: w.match, now: { ...w.match, to: { ...w.match.from, title: 'Clients again' } } }
+    await w.bindRows(['DE'])
+    try {
+      for (const what of each()) expect(await refused(what())).toMatchObject({ code: 'conflict', details: { reason: 'not_kept' } })
+      expect((await w.x.w.t.admin`select count(*)::int as n from company_match_answers`)[0]).toEqual({ n: 0 })
+    } finally {
+      await w.bindRows(null)
+    }
+    for (const what of each()) await what()
+    await keep(false)
   }, 30_000)
 })
 

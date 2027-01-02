@@ -271,6 +271,7 @@ const EXPECTED_ADRS = [
   '0056-matching-records.md',
   '0057-own-readers-for-models-of-other-programs.md',
   '0058-the-closed-process-of-duckdb.md',
+  '0059-the-claude-program-reads-nothing-of-a-repository.md',
 ]
 
 /** FND-01 step 3: the issues that wait on each decision. */
@@ -333,6 +334,7 @@ const UNBLOCKS: Record<string, string[]> = {
   D56: ['ONE-4'],
   D57: ['DRF-4'],
   D58: ['ACR-3', 'ACR-4', 'ACR-8'],
+  D59: ['LST'],
 }
 
 /** The "Default until decided" column of the FND epic (#368), word for word (D13 to D57 came after the epic: each ADR's own default). */
@@ -395,6 +397,7 @@ const EPIC_DEFAULTS: Record<string, string> = {
   D56: 'Nothing waits: the choice is made.',
   D57: 'Nothing waits: the choice is made.',
   D58: 'Nothing waits: the choice is made',
+  D59: 'Nothing waits: the choice is made',
 }
 
 function readAdrs(): { files: AdrFile[]; index: string } {

@@ -68,11 +68,20 @@ because most workspaces wait most of the time. A machine with 16 processors and 
 **The disk.** Count for each workspace what the table says, for the image of the workspaces 20 GB (it is there twice for a moment when a new one comes), and for snapshots as much
 again as the disks hold. Put Docker's folder (`/var/lib/docker`) and `/var/lib/nexgile-machine` on one disk that nothing else uses, and which is not the system's: Docker on a machine
 cannot stop one workspace from filling it. A machine whose disk is 95 % full, or has not room for the size that was asked for, gets no new workspace.
+Who wants one there reads that the disk has too little room, and not that the machine is full: then stopping another workspace does not help, and a smaller size may.
+
+**Programs that watch files.** Development servers, tests that wait for changes and editors each watch the files of a project. Linux counts them for all workspaces of a machine together, and most systems
+begin with 128. That is enough for about eight workspaces at work. With more memory than that needs, `nexgile-machine check` says so, and what to write:
+
+```sh
+echo fs.inotify.max_user_instances=512 | sudo tee /etc/sysctl.d/60-nexgile.conf && sudo sysctl --system
+```
 
 ## Set it up
 
-An Owner or Admin opens **Settings, Your own machines** and presses **Pair a machine**. The page makes a key, which works once, for an hour, and looks like
-`NXM-7F2K-9QWD-3MXA-V8TR`, and shows the commands below with the key in them. It says so as soon as the machine is there.
+An Owner or Admin opens **Settings, Machines** and presses **Pair a machine**. The page makes a key, which works once, for an hour, and looks like
+`NXM-7F2K-9QWD-3MXA-V8TR`, and shows the commands below with the key in them. Where the installation has no program to download, it shows only the last one and says so: then you bring
+`nexgile-machine` to the machine yourself. As soon as the machine is there, the page shows it.
 
 ### As a service of Linux
 
@@ -134,7 +143,7 @@ change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everyth
 
 | Setting | What it says |
 | --- | --- |
-| `server` | Nexgile, as people open it. |
+| `server` | Nexgile, as people open it. When the installation gets another address, write the new one here: it stays the same machine, with its workspaces. |
 | `name` | For the first pairing. Afterwards the page says how the machine is called. |
 | `labels` | Words by which your organisation tells machines apart: letters, digits, `.`, `-`, `_`. |
 | `proxy`, `noProxy` | The company's proxy, and what is reached without it. Without them `HTTPS_PROXY` and `NO_PROXY` of the service's environment count (`/etc/nexgile-machine/environment`). |
@@ -143,10 +152,12 @@ change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everyth
 | `limits` | How many processors and how much memory all workspaces together get, for a machine that also does something else. Without it the whole machine. |
 | `network.only` | Of the hosts that your organisation allows, workspaces here reach these only: `host`, `*.domain`, `host:port`. |
 | `network.reach` | The parts of your own network in which an allowed host may stand. Without it none is reached. |
+| `network.windows` | Only for [a computer with Windows](own-machines-windows-macos.md#the-settings-of-both). |
+| `network.macos` | Only for [a Mac](own-machines-windows-macos.md#the-settings-of-both). |
 | `updates` | Whether new versions come by themselves, and in which hours by this machine's clock. `releaseKeys`: more keys whose releases count. |
 | `graphics` | Which [graphics cards](#graphics-cards) workspaces get, and an image with more libraries for them. |
 | `phones` | `true`: workspaces from the size `large` on may use the processor's virtualisation, without which no [phone](phone-apps.md#a-machine-for-it) starts in them. Off by default. |
-| `image` | An image of your own for the workspaces, made from ours, that Docker on this machine has. |
+| `image` | An image of your own for the workspaces, made from ours, that Docker on this machine has. Without it the one that `NEXGILE_MACHINE_IMAGE` of the program's environment names, if somebody put the program and the image in place together, and otherwise the one of our release. |
 
 `nexgile-machine check` looks at the file, at Docker, at the disk, at the sandbox of a workspace and at the way to Nexgile, and says what is wrong in words.
 
@@ -194,7 +205,8 @@ The image of the workspaces comes over the same way. When a release names an ima
 
 **Between a workspace and the machine.** A workspace runs in a container with the same profile as our own ([runner-hosting.md](runner-hosting.md)): no root, no right of the kernel,
 a file system that is only read, a filter for system calls, the profile of AppArmor where the machine has it, limits for processes, memory and processors; and inside of it each
-command of the agent in a sandbox once more. Before the machine takes work, the program starts a container from the image with exactly these limits and looks whether the sandbox
+command of the agent in a sandbox once more. A command that starts processes without end is held in its sandbox: its workspace goes on, and the others on the machine do
+not notice it (before Linux 5.14 it can end the runner of its own workspace, which starts again). Before the machine takes work, the program starts a container from the image with exactly these limits and looks whether the sandbox
 works. A machine where it does not gets no work, and `status` says why.
 
 **A small virtual machine for each workspace.** With `"isolation": "microvm"` Docker starts each one with another runtime, [Kata Containers](https://katacontainers.io/) by default
@@ -230,14 +242,18 @@ opened, and nothing reaches the machine from outside. Everything goes through th
   is refused, and the page says that there is a copy.
 - **After a cut** the program connects again within two seconds of the network being back.
 - **A removed machine** is refused at once, and so is every program that shows its certificate.
+- **Git goes through it too**, for what a thread pushes in a person's name, for imported code and for a server behind a relay. Inside the
+  machine that is plain HTTP to one address, `platform.machine.internal`, which exists only in the closed network of a workspace. Git
+  there speaks plain HTTP to no other address, and the connection to us is encrypted.
 
 Every key, pairing, refusal, change and removal is in the [audit log](audit-log.md).
 
 ## Workspaces on a machine
 
 Whoever makes a workspace chooses between our cloud and the machines of the organisation, never one of the machines: the one with the most
-room gets it, and it stays there with its disk. Where an installation has no cloud, every workspace runs on the organisation's machines. A
-person's own workspace of Cowork and the workspaces of agents of a project run in our cloud, unless [a pool](#pools) says otherwise.
+room gets it, and it stays there with its disk. A person's own workspace of Cowork and the workspaces of agents (of a project, of a review, of
+a search) run in our cloud, unless [a pool](#pools) says otherwise. Where an installation has no cloud, every workspace runs on the
+organisation's machines, these too.
 
 - **The machine is away.** A running workspace goes on there and is reached again when the machine is back. One that starts waits
   for the machine, up to the time that every start has, and then says why it did not start. Stopping and deleting do not wait: what
@@ -290,12 +306,17 @@ them, is refused at once. A pool with no machine yet, or whose machines are all 
 **Changing a pool, taking a machine out, removing a pool.** When a workspace could not start any more after the change, the page names each one and asks. What runs goes on until it stops. A workspace that waits for a pool that
 was removed never started, holds nothing, and can only be deleted. Over the API the answer is 409 `affects_workspaces` with the list; the same request with `"accepted": true` does it.
 
-**Emptying a machine**, before it is switched off or repaired: **Empty the machine** pauses it and stops what runs there. The disks stay, and the workspaces start again when the pause ends. A workspace
+**Emptying a machine**, before it is switched off, repaired or removed: **Empty the machine** pauses it and stops what runs there. The disks stay, and the workspaces start again when the pause ends. A workspace
 does not move to another machine, because its disk does not.
+
+While somebody works there, the page asks when it stops: in 10, 30 or 60 minutes, or now. With minutes, whoever may change files in one of its workspaces is told at once, above the open workspace, in the app and
+by email, and can push until then. The machine takes no new workspace meanwhile. **Resume** calls it off, and another time takes the place of the first. The workspace of a project's agent
+stops with the others and works again after **Resume**; nobody is told of it, because it holds only copies of what is in Git. **Remove** asks for the same first when somebody works there, because a workspace of a
+machine that was removed cannot start any more.
 
 A pool is not a border between people: whoever may use a machine is set on the machine (**trusted people only**), and the rule of the pool and that list both have to fit.
 
-Over the API: `POST`, `PUT` and `DELETE` on `/api/v1/orgs/{orgId}/machine-pools`, `poolId` of `PATCH …/machines/{machineId}`, `POST …/machines/{machineId}/empty`, and `poolId` of
+Over the API: `POST`, `PUT` and `DELETE` on `/api/v1/orgs/{orgId}/machine-pools`, `poolId` of `PATCH …/machines/{machineId}`, `POST …/machines/{machineId}/empty` (with `{"inMinutes": 10}` in so many minutes, up to a day; without a body at once), and `poolId` of
 `POST /api/v1/orgs/{orgId}/workspaces`. `GET …/workspace-places?repositoryIds=…&size=…` says for these repositories which places there are, which one is the usual one, and what is in the way of each now.
 
 Two things are simpler than they could be. Where `specs.full_depth` is off, the work of an agent for a full pool is not kept in the line of the project; it is refused with a sentence and can be started again. And an agent that is
@@ -378,6 +399,7 @@ keys, tokens or anything that a workspace wrote.
 | Its certificate ended, after 30 days away | Make a key for this machine again. It keeps its name and its workspaces. |
 | It is gone for good | Remove it on the page. Its workspaces say so and can be deleted. What was pushed is on your Git server. |
 | No workspace gets a graphics card | The page of the machine, `status` and `check` say why. Mostly: Docker does not know the card yet, or only root may open its devices ([above](#graphics-cards)). |
+| A development server says `too many open files` or `EMFILE` | All workspaces of the machine together have more programs that watch files than Linux allows ([above](#what-the-machine-needs)). It takes effect at once, without a restart. |
 | `Docker here has no image`, `The sandbox … does not start` | The words after it say why. Until it is right the machine gets no work. |
 
 **You are told without looking at the page.** Whoever may look after the machines gets a notice in the app and an email, which they can switch off under their notifications, when nothing was heard of a
@@ -402,7 +424,8 @@ disks until somebody types `remove`.
 - The disk has no limit of its own; the table above is what the platform counts with.
 - Snapshots lie on the machine, and a disk that breaks takes them along. Nothing is copied to another region.
 - We see no figures and no logs of its runner beyond its state.
-- A person's own workspace of Cowork runs in our cloud, and the workspaces of agents do unless a pool wants them.
+- A person's own workspace of Cowork runs in our cloud, and the workspaces of agents do unless a pool wants them. In an installation without a
+  cloud they run here too, on the machine with the most room.
 - Systems inside your network that a relay names ([inner-systems.md](inner-systems.md)) are not reached through us: `network.reach` and `network.only` of the machine say what is, and nothing goes around
   them.
 

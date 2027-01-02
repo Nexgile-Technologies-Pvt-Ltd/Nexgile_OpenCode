@@ -25,12 +25,14 @@ import type { TreeFolder } from '@nexgile/spec-model/knowledge-tree'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import { ApiError } from '../http/errors.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import { changeActor, changeAuditActor, everyFile, lockKnowledge, updateFile, type KnowledgeActor, type KnowledgeContext, type SourceActor } from './files.ts'
 import { hiddenFolders, unreadFolders } from './readers/folders.ts'
 import { readersMayDiffer } from './readers/moved.ts'
 import { freeFolderName } from './tree/page-folder.ts'
 import { allowed } from './tree/refusals.ts'
 import { placeTree } from './tree/store.ts'
+import { compareNames } from '../text-search/name-order.ts'
 
 interface FolderRow {
   id: string
@@ -72,7 +74,7 @@ async function placeFolders(tx: OrgTx, projectId: string | null, only?: string):
     where k.org_id = ${tx.orgId} and k.project_id is not distinct from ${projectId}::uuid and (${only ?? null}::uuid is null or k.id = ${only ?? null}::uuid)`
 }
 
-const byName = (a: { name: string; id: string }, b: { name: string; id: string }) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+const byName = (a: { name: string; id: string }, b: { name: string; id: string }) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /** Parents before their folders, each level by name (what a tree draws from the top). */
 function treeOrder(rows: FolderRow[]): FolderRow[] {
@@ -229,9 +231,10 @@ async function checkFolderMove(tx: OrgTx, projectId: string | null, folderId: st
  * null). The same name and parent change nothing and record nothing. KNW-2: the folder of a page has the page's name, so a new name is
  * the page's, and moving the folder moves the page with everything below it.
  */
-export async function updateFolder(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, folderId: string, body: { name?: string | undefined; parentId?: string | null | undefined }): Promise<KnowledgeFolder> {
+export async function updateFolder(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, folderId: string, body: { name?: string | undefined; parentId?: string | null | undefined; was?: { name: string } | undefined }): Promise<KnowledgeFolder> {
   await lockKnowledge(tx)
   let folder = await requireFolder(tx, folderId, { lock: true })
+  refuseOverwriting<{ name: string | undefined }>({ name: folder.name }, { name: body.name }, body.was)
   if (folder.pageId !== null && body.name !== undefined && body.name !== folder.name) {
     await updateFile(tx, ctx, actor, folder.pageId, { name: body.name })
     folder = await requireFolder(tx, folderId)

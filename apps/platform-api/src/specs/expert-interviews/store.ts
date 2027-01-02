@@ -17,7 +17,7 @@ export const STEP = 10
 /** Of the last question: after every other. */
 export const LAST_POSITION = 100_000
 
-export const uuids = (tx: OrgTx, ids: readonly string[]) => tx.fragment`(select value::uuid from jsonb_array_elements_text((${{ v: [...ids] }}::jsonb) -> 'v'))`
+export const uuids = (tx: OrgTx, ids: readonly string[]) => tx.fragment`array(select value::uuid from jsonb_array_elements_text((${{ v: [...ids] }}::jsonb) -> 'v'))`
 
 export interface InterviewRow {
   id: string
@@ -149,7 +149,7 @@ const QUESTION = (tx: OrgTx) => tx.fragment`
 
 export async function questionsOf(tx: OrgTx, interviewIds: readonly string[]): Promise<QuestionRow[]> {
   if (interviewIds.length === 0) return []
-  return tx.named('specs.expert_interviews.questions')<QuestionRow>`${QUESTION(tx)} where q.org_id = ${tx.orgId} and q.interview_id in ${uuids(tx, interviewIds)} order by q.interview_id, q.position, q.created_at, q.id`
+  return tx.named('specs.expert_interviews.questions')<QuestionRow>`${QUESTION(tx)} where q.org_id = ${tx.orgId} and q.interview_id = any(${uuids(tx, interviewIds)}) order by q.interview_id, q.position, q.created_at, q.id`
 }
 
 /** Where a question belongs; null when there is none in the project. */
@@ -213,7 +213,7 @@ export async function changeQuestion(tx: OrgTx, questionId: string, q: Required<
 }
 
 export async function dropQuestions(tx: OrgTx, questionIds: readonly string[]): Promise<void> {
-  if (questionIds.length > 0) await tx.named('specs.expert_interviews.drop')`delete from expert_questions where org_id = ${tx.orgId} and id in ${uuids(tx, questionIds)}`
+  if (questionIds.length > 0) await tx.named('specs.expert_interviews.drop')`delete from expert_questions where org_id = ${tx.orgId} and id = any(${uuids(tx, questionIds)})`
 }
 
 /** Somebody else is asked in the person's place: one that still waited does not wait for this person any more. */
@@ -272,7 +272,7 @@ const STATEMENT = (tx: OrgTx) => tx.fragment`
 
 export async function statementsOf(tx: OrgTx, interviewIds: readonly string[]): Promise<StatementRow[]> {
   if (interviewIds.length === 0) return []
-  return tx.named('specs.expert_interviews.statements')<StatementRow>`${STATEMENT(tx)} where s.org_id = ${tx.orgId} and s.interview_id in ${uuids(tx, interviewIds)} order by s.interview_id, s.position, s.id`
+  return tx.named('specs.expert_interviews.statements')<StatementRow>`${STATEMENT(tx)} where s.org_id = ${tx.orgId} and s.interview_id = any(${uuids(tx, interviewIds)}) order by s.interview_id, s.position, s.id`
 }
 
 export async function readStatement(tx: OrgTx, projectId: string, id: string): Promise<StatementRow | null> {

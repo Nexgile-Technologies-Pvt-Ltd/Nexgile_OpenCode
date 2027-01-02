@@ -11,7 +11,7 @@ beforeAll(async () => {
   await m.source('CRM')
   await m.source('ERP', [])
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 const open: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of open.splice(0)) await close() })
 
@@ -47,10 +47,10 @@ async function marked(pages: readonly Page[]): Promise<void> {
   const before = pages.map(({ events }) => events.length)
   const mark = `mark-${crypto.randomUUID().slice(0, 8)}`
   await m.addApproved(`object/${mark}`, { source: from('crm', mark) })
-  await until(() => pages.every((page, index) => page.isOver || page.events.slice(before[index]).some((event) => event.type === 'map' || (event.id === mark && event.change === 'decided'))))
-  for (const page of pages) page.events = page.events.filter((event) => event.type === 'map' || event.id !== mark)
+  await until(() => pages.every((page, index) => page.isOver || page.events.slice(before[index]).some((event) => event.type === 'map' || (event.type === 'entry' && event.id === mark && event.change === 'decided'))))
+  for (const page of pages) page.events = page.events.filter((event) => event.type !== 'entry' || event.id !== mark)
 }
-const names = (page: Page) => page.events.map((event) => (event.type === 'map' ? 'map' : `${event.change} ${event.kind}/${event.id}`))
+const names = (page: Page) => page.events.map((event) => (event.type !== 'entry' ? event.type : `${event.change} ${event.kind}/${event.id}`))
 
 test('each page hears in under a second what its person sees, and by whom', async () => {
   const [admin, editor, viewer] = [await listen(m.admin), await listen(m.editor), await listen(m.viewer)]
@@ -161,6 +161,21 @@ test('somebody can have only so many windows open, also when they come at once; 
   await open.shift()!()
   await until(() => true)
   expect((await listen(m.editor)).status).toBe(200)
+})
+
+test('the database comes back from a backup under open pages: they read everything again, and hear of what is written from then on', async () => {
+  const [admin, editor] = [await listen(m.admin), await listen(m.editor)]
+  for (const id of ['late-1', 'late-2', 'late-3']) await m.add(`object/${id}`, { source: from('crm', id) })
+  await until(() => admin.events.length === 3 && editor.events.length === 3)
+  for (const page of [admin, editor]) page.events.length = 0
+  // the map of before these three: its counter has gone back
+  await m.w.t.admin`update company_maps set changes = changes - 3 where org_id = ${m.c.orgA.id}`
+  await m.w.t.admin`select pg_notify('company_map_changed', ${m.c.orgA.id})`
+  await until(() => names(admin).includes('map') && names(editor).includes('map'))
+  for (const page of [admin, editor]) { expect(names(page)).toEqual(['map']); page.events.length = 0 }
+  await m.add('object/after-the-backup', { source: from('crm', 'after') })
+  // (the three stand here still, with the numbers of the time after the backup)
+  await until(() => [admin, editor].every((page) => names(page).includes('written object/after-the-backup')))
 })
 
 test('a hundred entries at once are one word, and the newest state is never missed while it reads', async () => {

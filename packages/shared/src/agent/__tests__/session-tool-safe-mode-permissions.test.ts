@@ -2,6 +2,7 @@
  * Regression tests for metadata-driven session tool safe-mode classification.
  */
 import { describe, it, expect } from 'bun:test';
+import { CODING_ONLY_TOOLS, SESSION_TOOL_DEFS } from '@nexgile/session-tools-core';
 import { shouldAllowToolInMode } from '../../agent/mode-manager.ts';
 
 describe('session tool safe-mode classification', () => {
@@ -20,6 +21,12 @@ describe('session tool safe-mode classification', () => {
       const result = shouldAllowToolInMode(toolName, {}, 'safe');
       expect(result.allowed).toBe(true);
     }
+  });
+
+  // One that is forgotten there asks the person each time in Auto (USE-2: a chat waited for a Yes before each question to the company map)
+  it('each tool that says it is safe is, whatever a host has to offer before it is listed', () => {
+    const asks = SESSION_TOOL_DEFS.filter((def) => def.safeMode === 'allow' && !shouldAllowToolInMode(`mcp__session__${def.name}`, {}, 'safe').allowed).map((def) => def.name);
+    expect(asks.filter((name) => name !== 'send_developer_feedback' && !CODING_ONLY_TOOLS.has(name))).toEqual([]);
   });
 
   it('blocks mutating/auth session tools in safe mode', () => {

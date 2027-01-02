@@ -1,9 +1,11 @@
 /** "Worth a look" (SEE-6): what is unusual in the record of the area, each with why, and who has seen it. It never says that somebody did wrong. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useRef, useState } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { type Times, timesIn } from '../../runs/times.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import type { Answer } from '../../api/client.ts'
 import { useActWith } from '../../ui/act.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -32,11 +34,11 @@ export const useLooks = (area: string, asked: Asked) => useAnswer('changes.looks
 export function WorthALook({ area, me, asked, known, onList }: { area: AreaOfMe; me: string; asked: Asked; known: Shown<Looks>; /** The list below is asked for something. */ onList(): void }) {
   const texts = useTexts()
   const { t, language } = texts
-  const [isLong, setLong] = useState(false)
+  const [isLong, setLong] = useOpened('looks', false)
   const heading = useRef<HTMLHeadingElement>(null)
   const { data } = known
   const looks = data?.looks ?? []
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const times = timesIn(language, data?.timeZone ?? 'UTC', looks.reduce((first, { at }) => (at < first ? at : first), now), now)
   const isCut = data !== undefined && asked.from === '' && asked.days !== '7' && asked.days !== '30' && asked.days !== '90'
   return (
@@ -142,8 +144,9 @@ function OneLook({ area, me, asked, look, times, known, onList, toHeading }: One
           </ReasonDialog>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <p className="min-w-0 rounded-lg bg-fill-selected px-2.5 py-1 text-label wrap-anywhere" title={times.moment(seen.at)}>
+            <p className="min-w-0 rounded-lg bg-fill-selected px-2.5 py-1 text-label wrap-anywhere">
               {t('changes.over.look.seenBy', { name: seen.by ? actorIn(texts, seen.by) : t('shell.somebody'), note: visible(seen.note) })}
+              <span className="block text-label-sm text-secondary">{times.moment(seen.at)}</span>
             </p>
             {mayUnsee && (
               <Button

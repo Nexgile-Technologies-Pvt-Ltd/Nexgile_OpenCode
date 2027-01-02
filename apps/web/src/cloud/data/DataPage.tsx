@@ -25,10 +25,12 @@ import { LINK } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
 import { AppsCard } from './AppsCard'
+import { BudgetCard } from './BudgetCard'
 import { CheckCard } from './CheckCard'
 import { CallsCard } from './CallsCard'
 import { ConnectDialog } from './ConnectDialog'
-import { keptPagesPath } from './kept'
+import { CostsCard } from './CostsCard'
+import { keptPagesPath } from './kept-path'
 import { KnownCard } from './KnownCard'
 import { LimitsCard } from './LimitsCard'
 import { NotesCard } from './NotesCard'
@@ -41,6 +43,7 @@ import { RowsCard } from './RowsCard'
 import { SeenCard } from './SeenCard'
 import { TryCard } from './TryCard'
 import { DATABASE_PART, dataProblem, stateOf, systemTitle } from './words'
+import { holdsWords } from '../../shell/find-words'
 
 /** A check runs, and shows by itself when it is over. */
 const CHECKING_MS = 2_000
@@ -86,8 +89,8 @@ function Connections({ slug, onOff }: PartProps) {
   const { value } = read
   const items = value?.items ?? []
   usePeriodicRefresh(read.again, items.some(({ isChecking }) => isChecking) ? CHECKING_MS : REREAD_MS)
-  const words = text.trim().toLowerCase()
-  const found = words === '' ? items : items.filter((one) => `${one.name} ${one.about} ${systemTitle(one)}`.toLowerCase().includes(words))
+  const words = text.trim()
+  const found = items.filter((one) => holdsWords(words, one.name, one.about, systemTitle(one)))
   const manages = value?.may.manage ?? false
   const isMapOn = useSetFlag(MAP_FLAG, orgId)
   return (
@@ -213,17 +216,19 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       {manages && state === 'choose' && catalogue && <Notice tone="info">{t('web.data.one.chooseNow')}</Notice>}
       <SettingsCard id="data-facts" title={t('web.data.one.title')} icon={Database}><Facts connection={connection} /></SettingsCard>
       {manages && <CheckCard connection={connection} onCheck={async () => read.put((await platform.call('data.check', { params })).connection)} onConfirm={() => change({ confirmsReading: true })} />}
-      <SeenCard connection={connection} onSave={change} onOld={read.again} />
+      <SeenCard connection={connection} isReading={read.reading} onSave={change} onOld={read.again} />
       {connection.rows.by === 'own_account' && <OwnAccountCard connection={connection} onChanged={read.put} />}
       {manages && ((isMapOn && !personal) || hasRule(connection)) && (
         <>
-          <RowsCard connection={connection} onSave={change} onOld={read.again} />
+          <RowsCard connection={connection} isReading={read.reading} onSave={change} onOld={read.again} />
           {list.value && <TryCard connection={connection} connections={list.value.items} />}
         </>
       )}
       {connection.calls ? <CallsCard connection={connection} calls={connection.calls} onSave={change} /> : <LimitsCard connection={connection} onSave={change} />}
       {manages && !personal && <PeopleCard connection={connection} onSave={change} />}
-      <NotesCard place={{ client: platform, orgId }} connection={connection} Frame={NotesFrame} />
+      {connection.budget && <BudgetCard connection={connection} budget={connection.budget} onSave={change} />}
+      <NotesCard place={{ client: platform, orgId, slug }} connection={connection} Frame={NotesFrame} />
+      {connection.budget && <CostsCard key={connection.id} connection={connection} />}
       <RecordCard connection={connection} />
       {dialog === 'place' && list.value && <ConnectDialog before={connection} hasApps={isDataApp(connection.system)} mayBePlain={list.value.mayBePlain} onClose={() => setDialog(null)} onConnect={async () => {}} onChange={async (body) => { await save(body); setDialog(null) }} />}
       {dialog === 'delete' && (

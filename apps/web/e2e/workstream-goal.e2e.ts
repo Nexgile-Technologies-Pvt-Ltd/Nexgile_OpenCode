@@ -84,6 +84,24 @@ test('eight weeks: the line with its pull requests, what was tried, what is plan
   await expect(page.locator('[data-chat-kind="suggested-threads"], [data-entry-id]').filter({ hasText: 'Type check only what changed' }).first()).toBeVisible()
 })
 
+test('a model without a known price: the page says that the cost is not known and what holds the work, instead of 0.00', async ({ page, goals }, testInfo) => {
+  const slug = await begin(page, goals, 'Cost not known')
+  const goal = goalOf(EIGHT_WEEKS, {})
+  const now = new Date().toISOString()
+  goal.rounds[goal.rounds.length - 1] = { ...goal.rounds.at(-1)!, at: now, doneAt: now, asked: 1, usd: 0 }
+  writeGoal(goals.workspace.id, slug, goal, [])
+  await page.goto(goalAddress(goals, slug))
+  await expect(at(page, 'goal-spent')).toHaveText(en('projectGoal.week.notKnown'), { timeout: 60_000 })
+  await expect(at(page, 'goal-without-price')).toHaveText(en('projectGoal.week.withoutPrice', { most: '20' }))
+  await expect(page.getByRole('progressbar', { name: en('projectGoal.week.money') })).toHaveCount(0)
+  await at(page, 'goal-week').screenshot({ path: testInfo.outputPath('cost-not-known.png') })
+  // A part is known: both are said
+  writeGoal(goals.workspace.id, slug, { ...goal, week: { ...goal.week!, rounds: 3 } }, [])
+  await page.reload()
+  await expect(at(page, 'goal-spent')).toHaveText('Spent 3.00 of 20 US dollars a week', { timeout: 60_000 })
+  await expect(at(page, 'goal-without-price')).toBeVisible()
+})
+
 test('from nothing to a goal that is reached: try the measurement, set it once, the first round, pause, another target, the report, and the next goal', async ({ page, goals }) => {
   goals.script(reports('The build takes 18.4 minutes. I suggest to look at the packages first. We are at 9 minutes already.'))
   const slug = await begin(page, goals, 'Goal from nothing')
@@ -447,7 +465,10 @@ test('with the keyboard only: open the page, set a goal, look at the values and 
   await tabTo(page.getByRole('button', { name: en('projectGoal.end.confirm') }))
   await page.keyboard.press('Enter')
   await expect(at(page, 'goal-state')).toHaveText(en('projectGoal.over.ended'))
-  expect(await page.evaluate(() => document.activeElement !== document.body), 'the focus is not lost with the button').toBe(true)
+  // The button went with its goal: what comes of it has the focus, and keeps it once the question is off the page
+  await expect(at(page, 'goal-title')).toBeFocused()
+  await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).toHaveCount(0)
+  await expect(at(page, 'goal-title')).toBeFocused()
 })
 
 test('with the switch off there is no goal: no button, no page, and nobody can ask for one or set it', async ({ browser }, testInfo) => {

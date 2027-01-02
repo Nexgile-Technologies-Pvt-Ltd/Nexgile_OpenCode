@@ -258,6 +258,64 @@ describe('a change of a skill', () => {
     expect((await x.versionsOf(start.id)).map((v) => v.id)).not.toContain(lost)
   })
 
+  /** Runs `press`; just before its transaction `name` begins, `other` happens, more than a minute later. */
+  async function stoodStill(press: () => Promise<Answer>, name: string, other: () => Promise<unknown>): Promise<Answer> {
+    const db = x.w.t.db
+    const withOrg = db.withOrg
+    let begun = false
+    db.withOrg = (async (...args: Parameters<typeof withOrg>) => {
+      if (!begun && args[2]?.name === name) {
+        begun = true
+        x.w.clock.now += 61_000
+        await other()
+      }
+      return withOrg.apply(db, args)
+    }) as typeof withOrg
+    try {
+      return await press()
+    } finally {
+      db.withOrg = withOrg
+      expect(begun).toBe(true)
+    }
+  }
+
+  test('a server that stood still for longer than a minute writes over nobody who decided since', async () => {
+    const { p, ids } = await x.withProposals(lineAdded, (p) => x.addsALine(p, 'Write the unit behind each value.'), (p) => x.addsALine(p, 'Link the decision it rests on.'))
+    const [a, b, c] = ids as [string, string, string]
+    const start = await x.skillOf(p)
+    // before it changed the text: somebody else accepts it, and what they accepted still goes back in one press
+    const late = await stoodStill(() => x.accept(p, a), 'specs.versions.restore.prepare', async () => expect((await x.accept(p, a, x.P.admin)).status).toBe(200))
+    expect(late.status).toBeGreaterThanOrEqual(400)
+    const kept = await x.proposal(p, a)
+    expect([kept.state, kept.decidedBy?.id, kept.goBackUntil]).toEqual(['accepted', x.P.admin.userId, expect.any(String)])
+    expect((await x.goBack(p, a, x.P.admin)).status).toBe(200)
+    expect((await x.skillOf(p)).markdown).toBe(start.markdown)
+    // after it changed the text: somebody else finds that it is there, and takes it back
+    const undone = await stoodStill(() => x.accept(p, b), 'specs.skill_proposals.accept.done', async () => {
+      expect((await x.accept(p, b, x.P.admin)).body).toMatchObject({ state: 'accepted', decidedBy: { id: x.P.admin.userId } })
+      expect((await x.goBack(p, b, x.P.admin)).status).toBe(200)
+    })
+    expect([undone.status, undone.body.state, undone.body.decidedBy.id]).toEqual([200, 'taken_back', x.P.admin.userId])
+    expect((await x.skillOf(p)).markdown).toBe(start.markdown)
+    // and while it takes one back
+    expect((await x.accept(p, c)).status).toBe(200)
+    const back = await stoodStill(() => x.goBack(p, c), 'specs.versions.restore.prepare', async () => expect((await x.goBack(p, c, x.P.admin)).status).toBe(200))
+    expect(back.status).toBeGreaterThanOrEqual(400)
+    expect(await x.proposal(p, c)).toMatchObject({ state: 'taken_back', decidedBy: { id: x.P.admin.userId } })
+    expect((await x.skillOf(p)).markdown).toBe(start.markdown)
+  })
+
+  test('the server went away after the text was changed: a rejection says that it was accepted, by whom, and it goes back in one press', async () => {
+    const { p, ids } = await x.withProposals(lineAdded)
+    const start = await x.skillOf(p)
+    expect((await x.accept(p, ids[0]!)).status).toBe(200)
+    await x.w.t.admin`update skill_proposals set state = 'waits', decided_by = null, decided_at = null, before_version_id = null, applying_at = ${new Date(x.w.clock.now - 61_000)} where id = ${ids[0]!}`
+    const answer = await x.reject(p, ids[0]!, { reason: REASON }, x.P.admin)
+    expect([answer.status, answer.body.state, answer.body.decidedBy.id, answer.body.reason]).toEqual([200, 'accepted', x.P.editor.userId, null])
+    expect((await x.goBack(p, ids[0]!, x.P.admin)).status).toBe(200)
+    expect((await x.skillOf(p)).markdown).toBe(start.markdown)
+  })
+
   test('the change cannot be made: nothing is left of it, and it can be tried again', async () => {
     const { p, ids } = await x.withProposals(lineAdded)
     const skill = await x.skillOf(p)

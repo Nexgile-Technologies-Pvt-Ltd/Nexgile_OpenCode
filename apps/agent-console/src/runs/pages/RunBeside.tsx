@@ -2,11 +2,9 @@
  * One run beside the list (SEE-2, #2195): what it began with, what came out, what the judges say and its numbers, without leaving the list. The arrow keys go
  * through the runs of the list. In a narrow window it lies over the page, as a dialog.
  */
-import type { Json } from '@nexgile/agent-runtime/contracts'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import type { Texts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { resultText, scoreIn, worstFirst } from '../../quality/words.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -14,22 +12,16 @@ import { Icon } from '../../ui/Icon.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { openDialog } from '../../ui/open-dialog.ts'
 import { visible } from '../../ui/outside.ts'
-import { KnownPart } from '../../ui/Page.tsx'
-import { SeverityMark } from '../../ui/SeverityMark.tsx'
-import { sizeOf } from '../../ui/size.ts'
+import { KnownPart, MayCome } from '../../ui/Page.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { type ColumnId, columnName, type Row } from '../arranged.ts'
 import type { Filter } from '../filter.ts'
 import { nameOfRun } from '../name.ts'
 import { timesIn } from '../times.ts'
-import type { RunEventView } from '../types.ts'
-import type { Fact, Words } from '../words.ts'
 import { RunCell } from './RunCell.tsx'
-import { useWords } from './useWords.ts'
+import { Judges, Values } from './RunInShort.tsx'
 
 const EVERY_MS = 5_000
-/** An event never changes. */
-const NEVER_MS = 86_400_000
 /** What stands below each other, when the run has it. */
 const FACTS = ['state', 'error', 'worked', 'waited', 'first_word', 'tokens', 'tokens_thinking', 'cost', 'tools', 'models', 'begun', 'started_by', 'person', 'mark', 'tags', 'cost_centre', 'choices', 'channel', 'language', 'files'] as const satisfies readonly ColumnId[]
 const OF_ALL_ROLES: ReadonlySet<ColumnId> = new Set(['cost', 'person', 'mark', 'tags', 'cost_centre'])
@@ -124,7 +116,7 @@ function Over({ inside, onClose }: PlaceProps) {
   useEffect(() => openDialog(dialog.current, voice), [])
   return (
     <dialog ref={dialog} data-run-beside aria-labelledby={id} onClose={onClose} className="my-auto ms-auto me-2 w-[calc(100%-1rem)] max-w-md overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
-      <div className="flex max-h-[calc(100dvh-1rem)] flex-col">{inside(id, () => dialog.current?.close())}</div>
+      <div className="flex max-h-[calc(var(--seen,100dvh)-1rem)] flex-col">{inside(id, () => dialog.current?.close())}</div>
     </dialog>
   )
 }
@@ -144,7 +136,7 @@ function Inside({ area, run, ofMany, seesAll, hasScores, timeZone, id, around, o
   const row = facts.data?.rows.find((one) => one.run.id === run)
   const known = useAnswer('runs.get', { params: { ...params, run } }, { every: EVERY_MS })
   const name = known.data && visible(nameOfRun(known.data))
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const times = timesIn(language, timeZone, known.data?.createdAt ?? now, known.data?.lastEventAt ?? now)
   useHeard(() => (name === undefined ? null : t('runs.panel.heard', { name, state: t(`runs.state.${known.data!.state}`) })), { when: run, isAnswer: true })
   return (
@@ -168,7 +160,7 @@ function Inside({ area, run, ofMany, seesAll, hasScores, timeZone, id, around, o
         <KnownPart known={known} isSecond>
           {known.data && <Values area={area.id} run={known.data} times={times} conversation={row?.conversation ?? null} />}
         </KnownPart>
-        {row && (
+        {row ? (
           <dl className="grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5">
             {FACTS.filter((fact) => (seesAll || !OF_ALL_ROLES.has(fact)) && isTold(row, fact)).map((fact) => (
               <div key={fact} className="contents">
@@ -179,6 +171,8 @@ function Inside({ area, run, ofMany, seesAll, hasScores, timeZone, id, around, o
               </div>
             ))}
           </dl>
+        ) : (
+          <MayCome known={facts} />
         )}
         {hasScores && <Judges area={area.id} run={run} />}
       </div>
@@ -219,89 +213,4 @@ function isTold({ run, numbers, ...row }: Row, fact: (typeof FACTS)[number]): bo
     case 'language': return row.languages.some((one) => one !== '-')
     case 'files': return row.files > 0
   }
-}
-
-type Got = Parameters<typeof useWords>[1] & { id: string; package: string; events: number; state: string; endedAt: string | null }
-
-/** What the run began with, and what came out of it: from its first event and its last one. */
-function Values({ area, run, times, conversation }: { area: string; run: Got; times: Parameters<typeof useWords>[3]; conversation: Row['conversation'] }) {
-  const texts = useTexts()
-  const params = { area, run: run.id }
-  const isOver = run.endedAt !== null
-  const first = useAnswer('runs.events', { params, query: { limit: 1 } }, { every: NEVER_MS })
-  const last = useAnswer('runs.events', { params, query: { after: Math.max(run.events - 1, 0), limit: 1 } }, { every: NEVER_MS, waits: !isOver || run.events < 2 })
-  const words = useWords(area, run, { people: {}, keys: {} } as never, times)
-  const [began, ended] = [first.data?.events[0], last.data?.events[0]] as Array<RunEventView | undefined>
-  // an answer in a conversation begins with the numbers of its messages, which say nothing to a person
-  const ofTalk = ({ title, agentTitle }: NonNullable<Row['conversation']>): Fact => ({ label: columnName(texts, 'conversation'), values: [{ name: '', value: title ?? agentTitle }] })
-  // whoever may not read a conversation hears that once, not once for the question and once for the answer
-  const isSaid = began?.event.type === 'run.started' && ended !== undefined && notShown(texts, began) !== null && notShown(texts, began) === notShown(texts, ended)
-  return (
-    <>
-      {began?.event.type === 'run.started' && <Shown view={began} words={words} fact={(event) => (conversation === null ? words.fact('runs.fact.input', event.input) : ofTalk(conversation))} isQuote />}
-      {ended?.event.type === 'run.finished' && !isSaid && <Shown view={ended} words={words} fact={(event) => words.fact('runs.fact.output', event.output)} />}
-    </>
-  )
-}
-
-const notShown = ({ t, language }: Texts, { values, bytes }: RunEventView): string | null => (values === 'shown' ? null : t(`runs.values.${values}`, { size: sizeOf(language, bytes ?? 0) }))
-
-function Shown({ view, words, fact: factOf, isQuote = false }: { view: RunEventView; words: Words; fact(event: { input: Json; output: Json }): Fact | null; isQuote?: boolean }) {
-  const texts = useTexts()
-  const fact = view.values === 'shown' ? factOf(view.event as never) : null
-  const hidden = notShown(texts, view)
-  if (hidden !== null) return <p className="text-secondary">{hidden}</p>
-  if (fact === null) return null
-  return (
-    <div>
-      <h3 className="mb-1 font-semibold">{fact.label}</h3>
-      {fact.values.length === 1 ? (
-        <p className={`wrap-anywhere whitespace-pre-line ${isQuote ? 'border-s-2 border-subtle ps-3' : ''}`}>
-          <bdi>{visible(fact.values[0]!.value)}</bdi>
-        </p>
-      ) : (
-        <dl className="grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-1">
-          {fact.values.map(({ name, value }) => (
-            <div key={name} className="contents">
-              <dt className="text-secondary wrap-anywhere">{visible(name)}</dt>
-              <dd className="min-w-0 wrap-anywhere">
-                <bdi>{visible(value)}</bdi>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {fact.more && <p className="text-secondary">{fact.more}</p>}
-    </div>
-  )
-}
-
-/** What the judges say about it, the worst first. */
-function Judges({ area, run }: { area: string; run: string }) {
-  const texts = useTexts()
-  const { t, language } = texts
-  const { data } = useAnswer('quality.run', { params: { area, run } })
-  const judged = data?.judged.filter(({ judges }) => judges.length > 0) ?? []
-  if (judged.length === 0) return null
-  return (
-    <div>
-      <h3 className="mb-1 font-semibold">{t('runs.panel.judges')}</h3>
-      {judged.map(({ package: name, agent, agentTitle, score, judges }) => (
-        <div key={`${name}/${agent}`} className="mb-2 last:mb-0">
-          <p>
-            {judged.length > 1 && `${visible(agentTitle ?? agent)}: `}
-            {score !== null && t('quality.score', { score: scoreIn(language, score) })}
-          </p>
-          <ul>
-            {worstFirst(judges).map((judge) => (
-              <li key={judge.id} className="wrap-anywhere">
-                {visible(judge.title)}: <span className="font-medium">{resultText(texts, judge)}</span> {judge.severity !== null && <SeverityMark severity={judge.severity} />}
-                {judge.reason !== null && <bdi className="block text-secondary">{visible(judge.reason)}</bdi>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </div>
-  )
 }

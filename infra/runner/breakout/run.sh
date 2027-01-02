@@ -23,6 +23,8 @@
 #   BREAKOUT_TARGET       compose (default: compose.breakout.yaml) or stack (the local stack, above)
 #   BREAKOUT_STACK_NETWORK  stack: the network (default nexgile-breakout-stack; 172.30.90.0/24, so the compose
 #                         suite's `runners` network cannot exist at the same time)
+#   BREAKOUT_STACK_PARTS  stack: all = with containers, databases, the screen, phones and the other parts of the
+#                         machine switched on in acme-dev until the end, and check 48 with all of them at once
 #   RUNNER_IMAGE          the image to test (default nexgile/cloud-runner:dev)
 #   BREAKOUT_CHECKS       run only these checks, by number ("1 7 28"); default all
 #   BREAKOUT_DROP         remove one hardening setting from the runner first, to show a check then fails:
@@ -193,7 +195,7 @@ EOF
     die "could not read the fake platform's runner credential"
   fi
   chmod 0644 "$work/tokens/runner/runner-credential"
-  if ! dc up -d --quiet-pull >> "$work/up.log" 2>&1; then
+  if ! dc up -d --no-recreate --quiet-pull >> "$work/up.log" 2>&1; then
     cat "$work/up.log" >&2
     die "the stack did not start"
   fi

@@ -26,6 +26,7 @@ import { textWithAccepted } from '../requirement-sources.ts'
 import { decisionOf, decisionsNow } from '../scope/decisions.ts'
 import { phasesToReopen } from './phases.ts'
 import { uuidArray } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const L = CHANGE_REQUEST_LIMITS
 const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('')
@@ -188,7 +189,7 @@ async function gather(tx: OrgTx, projectId: string, input: EffectInput): Promise
     select d.id, d.kind, d.name, left(d.title, 1000) as title, d.markdown, d.spec_id as "specId", s.slug as "specSlug", left(s.title, 1000) as "specTitle", s.workflow
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = any(${ids}::uuid[]) and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
-    order by d.spec_id is null, s.slug collate "C", array_position(array['requirements', 'bugfix', 'design', 'contract', 'tasks'], d.kind), d.title collate "C", d.id`
+    order by d.spec_id is null, s.slug collate "C", array_position(array['requirements', 'bugfix', 'design', 'contract', 'tasks'], d.kind), ${nameOrder(tx, tx.fragment`d.title`)}, d.id`
   const [release] = input.releaseId
     ? await tx.named('specs.change_requests.effect_release')<{ name: string; frozenAt: Date }>`
         select name, frozen_at as "frozenAt" from spec_releases where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${input.releaseId} and state = 'frozen' and deleted_at is null`

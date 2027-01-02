@@ -197,8 +197,11 @@ export function openLine(person: Person, orgId: string, workspaceId: string): Pr
       if (message.type === 'handshake_ack') {
         clearTimeout(timer)
         done(line)
-      } else if (message.type === 'event' && message.channel) line.events.push({ channel: message.channel, args: message.args ?? [] })
-      else if (message.id && waiting.has(message.id)) {
+      } else if (message.type === 'event' && message.channel) {
+        line.events.push({ channel: message.channel, args: message.args ?? [] })
+        // nobody looks for what came long ago
+        if (line.events.length > 20_000) line.events.splice(0, 10_000)
+      } else if (message.id && waiting.has(message.id)) {
         const one = waiting.get(message.id)!
         waiting.delete(message.id)
         if (message.type === 'response' && !message.error) one.done(message.result)
@@ -272,18 +275,22 @@ export async function plantPlugin(line: Line, engine: string): Promise<void> {
   if (!done.success) throw new Error(`the plugin was not installed: ${done.error}`)
 }
 
+/** What an agent has to read before it uses the tools of the ticket desk. */
+const DESK_GUIDE = '/data/config/workspaces/cloud/.nexgile/sources/ticket-desk/guide.md'
+
 /**
  * The model does what the last "Do the walk <label>" in its messages asks for: what is before the first dash says which things it tries. It reads the guide of the
  * ticket desk first, as the app wants it.
  */
 export function walkingModel(triesOf: (label: string) => readonly Try[]) {
   const rounds = new Map<number, Round>()
-  /** Every text that a model got, with the time. */
+  /** Every text that a model got in the last quarter of an hour, with the time: a walk of an hour asks it thousands of times with long texts. */
   const heard: Array<{ at: number; text: string }> = []
   let last = 0
   const respond = (body: unknown): FakeTurn | undefined => {
     const text = allMessagesText(body)
     heard.push({ at: Date.now(), text })
+    while (heard[0]!.at < Date.now() - 15 * 60_000) heard.shift()
     const who = askedBy(body)
     if (who === 'reviewer') return { content: autoModeVerdict('allow') }
     if (!hasTools(body)) return { text: 'A walk' }
@@ -304,7 +311,7 @@ export function walkingModel(triesOf: (label: string) => readonly Try[]) {
       const search = offeredToolName(body, /^tool_search$/)
       return {
         toolCalls: [
-          { name: bash, arguments: { command: `echo round-${round.n}; cat /data/config/workspaces/*/.nexgile/sources/ticket-desk/guide.md 2>/dev/null; true` } },
+          { name: bash, arguments: { command: `echo round-${round.n}; cat ${DESK_GUIDE} 2>/dev/null; true` } },
           ...(search && tries.includes('desk') ? [{ name: search, arguments: { query: 'find tickets at the desk', limit: 5 } }] : []),
         ],
       }
@@ -328,12 +335,25 @@ export function walkingModel(triesOf: (label: string) => readonly Try[]) {
       const answer = answers.get(id)
       if (what && answer !== undefined) round.results[what] = answer
     }
+    // when the memory of a small workspace is used up, its biggest command goes and the agent reads so: like any agent, this one tries that again
+    const killed = tries.filter((one) => /exited with code 137/.test(round.results[one] ?? '') && mine.filter(({ input }) => input.includes(`try-${n} ${one}`)).length < 3)
+    if (killed.length > 0) {
+      for (const one of killed) delete round.results[one]
+      return { toolCalls: killed.flatMap((one) => mine.find(({ input }) => input.includes(`try-${n} ${one}`)) ?? []).map(({ name, input }) => ({ name, arguments: JSON.parse(input) as Record<string, unknown> })) }
+    }
     // whoever has just signed in: the tools of the desk are there with the next turn, which begins by itself when this one ends
     if (/are there with your next turn/.test(round.results.desk ?? '')) {
       delete round.results.desk
       const find = offeredToolName(body, /find_tickets$/)
       if (find) return { toolCalls: [{ name: find, arguments: { words: `try-${n}` } }] }
       return { text: 'The desk is there in a moment.' }
+    }
+    // a chat that gave its memory back, or that could not read the guide before its person was signed in: as the answer says, read it and try again
+    if (/must read the source guide/.test(round.results.desk ?? '') && mine.filter(({ name }) => /find_tickets$/.test(name)).length < 3) {
+      delete round.results.desk
+      const find = offeredToolName(body, /find_tickets$/)
+      const readLast = mine.at(-1)?.input.includes(`again-${n}`)
+      return { toolCalls: [readLast && find ? { name: find, arguments: { words: `try-${n}` } } : { name: bash, arguments: { command: `: again-${n}; cat ${DESK_GUIDE}` } }] }
     }
     round.done = tries.every((one) => round.results[one] !== undefined)
     return ends(body, label)

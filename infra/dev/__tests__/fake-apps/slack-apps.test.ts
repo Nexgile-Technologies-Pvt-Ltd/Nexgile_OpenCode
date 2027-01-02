@@ -137,7 +137,7 @@ describe('what people do to channels and to the app', () => {
     const [own, eli] = [(await call('users.info', { user: user('mia') })).body.user, await info('eli')]
     expect(eli.team_id).not.toBe(own.team_id)
     expect((await call('auth.test')).body.enterprise_id).toMatch(/^E/)
-    expect(apps.do('slack', 'person', { key: 'greta', name: 'Once more' })).rejects.toThrow('is there already')
+    await expect(apps.do('slack', 'person', { key: 'greta', name: 'Once more' })).rejects.toThrow('is there already')
   })
 
   it('somebody presses a button that the message had until it was changed', async () => {
@@ -148,7 +148,7 @@ describe('what people do to channels and to the app', () => {
     const { ts } = (await post('chat.postMessage', { channel: id, text: 'Works', blocks })).body
     await post('chat.update', { channel: id, ts, text: 'Finished', blocks: [{ type: 'section', text: { type: 'mrkdwn', text: 'Finished' } }] })
     const press = (more: object) => apps.do('slack', 'press', { person: 'mia', channel: 'orders', ts, action_id: 'stop', ...more })
-    expect(press({})).rejects.toThrow()
+    await expect(press({})).rejects.toThrow()
     app.seen.length = 0
     await press({ before: true })
     expect(app.seen.filter((s) => s.text.startsWith('payload='))).toHaveLength(1)

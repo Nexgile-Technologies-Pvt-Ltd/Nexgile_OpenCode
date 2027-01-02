@@ -363,7 +363,7 @@ describe('voiding', () => {
   })
   test('is refused while somebody else has it open, and for whoever did not send it', async () => {
     await w.tell('lock', { envelope: OPEN, person: 'olivia' })
-    expect(await w.ask('void-envelope', { envelope: id(OPEN) })).toMatchObject(refused('locked by another user', 'server_refused'))
+    expect(await w.ask('void-envelope', { envelope: id(OPEN) })).toMatchObject(refused('locked by another user', 'in_use'))
     await w.tell('lock', { envelope: OPEN })
     w.as(EDDIE)
     expect(await w.ask('void-envelope', { envelope: id(OPEN) })).toMatchObject({ code: 'not_allowed' })

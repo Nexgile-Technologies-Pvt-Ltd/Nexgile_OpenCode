@@ -1,8 +1,11 @@
 /** `areas/<area>/changes/print`: the overview for paper or a PDF (SEE-6), with who made it, when, for which area and which time. It has every number in words. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import type { ReactNode } from 'react'
+import { inWords } from '../../i18n/in-words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { timesIn } from '../../runs/times.ts'
 import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { nameInList } from '../../ui/ForTests.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -58,7 +61,7 @@ export function Paper({ area, me }: { area: AreaOfMe; me: { name: string } }) {
           <Button look="main" disabled={!isReady} onClick={() => window.print()}>{t('changes.over.paper.print')}</Button>
           <LinkButton to={pathToChanges(area.id, asked)}>{t('changes.over.paper.toPage')}</LinkButton>
         </div>
-        {error ? <Failed error={error} refresh={numbers.refresh} isPage /> : isReady ? <Sheet area={area} me={me} numbers={numbers.data!} looks={looks.data!} seal={seal.data!} filters={filters.map(({ words }) => words).join(', ')} at={momentIn(language, Date.now(), numbers.data!.timeZone)} /> : <Waiting label={t('changes.over.paper.waits')} isLost={[numbers, looks, seal].some(({ isLost }) => isLost)} />}
+        {error ? <Failed error={error} refresh={numbers.refresh} isPage /> : isReady ? <Sheet area={area} me={me} numbers={numbers.data!} looks={looks.data!} seal={seal.data!} filters={filters.map(({ words }) => words).join(', ')} at={momentIn(language, serverNow(), numbers.data!.timeZone)} /> : <Waiting label={t('changes.over.paper.waits')} isLost={[numbers, looks, seal].some(({ isLost }) => isLost)} />}
       </div>
     </Page>
   )
@@ -80,14 +83,14 @@ function Sheet({ area, me, numbers, looks, seal, filters, at }: SheetProps): Rea
   const { t, language } = texts
   const { timeZone, from, to, before, times, step, sums, results, names, otherNames } = numbers
   const tiles = useTiles(numbers)
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const moments = timesIn(language, timeZone, looks.looks.reduce((first, one) => (one.at < first ? one.at : first), now), now)
   const number = (value: number): string => numberIn(texts, value)
   const share = (name: string, count: number): string[] => [name, number(count), shareIn(texts, count, sums.all)]
   const { title, lines } = sealWords(texts, seal, timeZone, momentIn(language, Date.parse(seal.checkedAt), timeZone))
   return (
     <div data-paper="">
-      <p className="text-title">{visible(area.name)}</p>
+      <p className="text-title">{visible(nameInList(t, area))}</p>
       <p>{t('changes.over.paper.time', { span: daysIn(texts, from, to), zone: timeZone })}</p>
       {filters !== '' && <p>{t('changes.over.paper.only', { filters })}</p>}
       <p className="text-secondary">{t('runs.printed', { who: visible(me.name), at })}</p>
@@ -103,7 +106,7 @@ function Sheet({ area, me, numbers, looks, seal, filters, at }: SheetProps): Rea
             head={[t('changes.over.paper.when'), t('changes.over.paper.count'), t('changes.over.paper.notDone')]}
             rows={times.filter(({ all }) => all > 0).map((one) => [daysIn(texts, one.from, one.to), number(one.all), number(one.notDone)])}
           />
-          <Lines title={t('changes.over.byResult')} head={[t('changes.over.result'), t('changes.over.paper.count'), t('changes.over.paper.share')]} rows={results.map(({ result, count }) => share(t(RESULT_NAMES[result]), count))} />
+          <Lines title={t('changes.over.byResult')} head={[t('changes.over.result'), t('changes.over.paper.count'), t('changes.over.paper.share')]} rows={results.map(({ result, count }) => share(inWords(t, RESULT_NAMES, result), count))} />
           <Lines
             title={t('changes.over.byName')}
             head={[t('changes.setting'), t('changes.over.paper.count'), t('changes.over.paper.share')]}

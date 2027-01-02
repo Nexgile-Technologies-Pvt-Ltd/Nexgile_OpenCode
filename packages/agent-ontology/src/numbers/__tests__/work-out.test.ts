@@ -36,16 +36,74 @@ describe('a number over several sources', () => {
     expect((await of('turnover', { by: ['customer.region'] })).values).toEqual({ North: '330.10', South: '160.00', '': '7.77' })
     expect((await of('turnover', { by: ['customer.region', 'order.channel'], day: 'month' })).values).toEqual({ 'North|web|2026-10': '100.10', 'North|shop|2026-10': '180.00', 'South|web|2026-11': '160.00', 'North|web|2026-11': '50.00', '|shop|2026-12': '7.77' })
   })
+  test('adds the lines of orders up in one currency, which only the order of each line names', async () => {
+    const map = withNumber('sold', { title: 'Sold', thing: 'product', formula: 'sum(order_line.net_amount)', where: 'order.state != "cancelled"', unit: 'EUR', day: 'order.ordered_on', rates: { object: 'rate' } })
+    // desk: 80.10 + 200 * 0.90 + 50, floor: 20 + 200 * 0.80
+    const { values, changed } = await of('sold', { map, by: ['product.group'] })
+    expect([values, changed]).toEqual([{ desk: '310.10', floor: '180.00' }, [{ number: 'sold', from: ['USD'], into: 'EUR', with: 'rate' }]])
+    expect((await of('sold', { map })).values).toEqual({ '': '490.10' })
+    // the order of a line is gone: nobody knows its currency
+    const own = rows()
+    own.order = own.order!.filter(({ order_no }) => order_no !== '101')
+    expect(await fails('sold', { map: withNumber('sold', { title: 'Sold', thing: 'product', formula: 'sum(order_line.net_amount)', unit: 'EUR', day: 'order.ordered_on', rates: { object: 'rate' } }), rows: own })).toContain('have no currency')
+  })
   test('has the days that somebody asks for, and every span of them', async () => {
     expect((await of('turnover', { days: ['2026-10-31', '2026-11-01'] })).values).toEqual({ '': '340.00' })
     expect((await of('turnover', { days: ['2030-01-01', '2030-12-31'] })).values).toEqual({ '': '0.00' })
     const spans = await Promise.all((['year', 'quarter', 'month', 'week', 'day'] as const).map(async (day) => Object.keys((await of('turnover', { day })).values)))
     expect(spans).toEqual([['2026'], ['2026-Q4'], ['2026-10', '2026-11', '2026-12'], ['2026-W41', '2026-W44', '2026-W47', '2026-W52'], ['2026-10-05', '2026-10-31', '2026-11-01', '2026-11-20', '2026-12-24'].sort()].map((all) => all.sort()) as string[][])
   })
+  test('has the days of the week, and the months, the quarters and the days of a month of every year together', async () => {
+    const own = rows()
+    // a Monday and a Saturday of the year before, and the months of both years count together
+    own.order = [...own.order!, order('901', '1', '2025-10-06', 'done', 'web', 'EUR', '1000'), order('902', '1', '2025-11-01', 'done', 'web', 'EUR', '2000')]
+    const by = async (day: WantedOf['day']) => (await of('turnover', { day, rows: own })).values
+    expect(await by('weekday')).toEqual({ 1: '1100.10', 4: '7.77', 5: '50.00', 6: '2180.00', 7: '160.00' })
+    expect(await by('month_of_year')).toEqual({ 10: '1280.10', 11: '2210.00', 12: '7.77' })
+    expect(await by('quarter_of_year')).toEqual({ 4: '3497.87' })
+    expect(await by('day_of_month')).toEqual({ 1: '2160.00', 5: '100.10', 6: '1000.00', 20: '50.00', 24: '7.77', 31: '180.00' })
+  })
+  test('has no days where the map knows of none that all of it share, whoever asks for them, and no source hears of it', async () => {
+    const map = company()
+    const memory = new Memory(map, rows())
+    const own = { ...checked(map, 'claims-per-thousand'), noDays: 'The sources go by two clocks.' }
+    for (const wanted of [{ ...WHOLE, day: 'month' as const }, { ...WHOLE, days: [{ from: '2026-10-01', to: '2026-10-31' }] }]) await expect(workOut([own], [wanted], memory)).rejects.toThrow('The sources go by two clocks.')
+    expect(memory.asked).toEqual([])
+    expect((await workOut([own], [WHOLE], memory)).lines).toHaveLength(1)
+  })
   test('counts every row of its own table once, and a claim of three letters once', async () => {
     expect((await of('claims', { digits: 0 })).values).toEqual({ '': '3' })
     // in each month in which a letter of it came
     expect((await of('claims', { digits: 0, day: 'month' })).values).toEqual({ '2026-10': '1', '2026-11': '2', '2026-12': '1' })
+  })
+  test('counts a claim once, on the day of its first letter, where the map says so', async () => {
+    const map = withNumber('stars', { title: 'Stars', thing: 'claim', formula: 'average(stars)', where: 'not is_missing(stars)', day: 'written_at' })
+    map.things.claim!.in.support!.first_by = 'written_at'
+    const own = rows()
+    // the second letter has the stars, and it is no claim of its own. One without a number is none either
+    own.letter = [letter('9', '70', '2', 'late', '2026-11-30 10:00', '1'), ...own.letter!, { ...letter('8', '', '1', 'late', '2026-10-01 10:00', '3'), claim_no: null }]
+    expect((await of('claims', { map, rows: own, digits: 0, day: 'month' })).values).toEqual({ '2026-10': '1', '2026-11': '1', '2026-12': '1' })
+    expect((await of('claims', { map, rows: own, digits: 0, by: ['claim.reason'] })).values).toEqual({ broken: '1', late: '2' })
+    // the customer of a claim is the one of its first letter
+    expect((await of('claims', { map, rows: own, digits: 0, by: ['customer.region'] })).values).toEqual({ North: '1', '': '2' })
+    expect((await of('stars', { map, rows: own })).values).toEqual({ '': '3.25' })
+    expect((await of('claims', { rows: own, digits: 0, day: 'month' })).values).toEqual({ '2026-10': '1', '2026-11': '2', '2026-12': '1' })
+  })
+  test('finds the customer of an order under an old number, and counts one that was typed in twice once', async () => {
+    const map = withNumber('customers', { title: 'Customers', thing: 'customer', formula: 'count()', unit: 'customers' })
+    for (const [id, field] of [['account', 'note'], ['buyer', 'changed_on']] as const) map.objects[id]!.fields[field] = { type: 'string', nullable: true, title: 'New number', agents_may: ['show', 'join'] }
+    map.things.customer!.in.crm!.moved_to = 'note'
+    map.things.customer!.in.erp!.moved_to = 'changed_on'
+    const own = rows()
+    // 3 has the number 2 by now, in both systems, and 9 is 4 in the ERP alone
+    own.account![2]!.note = '2'
+    own.buyer![2]!.changed_on = '2'
+    own.buyer![3]!.changed_on = '4'
+    expect((await of('customers', { map, rows: own, digits: 0 })).values).toEqual({ '': '3' })
+    expect((await of('turnover', { map, rows: own, by: ['customer.region'] })).values).toEqual({ North: '280.10', South: '210.00', '': '7.77' })
+    // the country is the one that the ERP has for the number that counts. Of a number that has no row of its own there, the old row stands for it
+    expect((await of('turnover', { map, rows: own, by: ['customer.country'] })).values).toEqual({ DE: '280.10', AT: '210.00', IT: '7.77' })
+    expect((await of('turnover', { rows: own, by: ['customer.region'] })).values).toEqual({ North: '330.10', South: '160.00', '': '7.77' })
   })
   test('puts a line beside each other where one of them has none, and never a made-up number', async () => {
     const { values } = await of('claims-per-thousand', { by: ['customer.region'] })
@@ -118,6 +176,27 @@ describe('amounts in several currencies', () => {
     own.rate = []
     const { values, memory, changed } = await of('turnover', { rows: own })
     expect([values, memory.askedRates, changed]).toEqual([{ '': '157.87' }, [], []])
+  })
+  test('are looked for in the rows of the amounts alone, so that no other source has to give a row for each of them', async () => {
+    const map = withNumber('real', { thing: 'order', formula: 'sum(net_amount)', where: 'state != "cancelled" and not customer.is_test', unit: 'EUR', day: 'ordered_on', rates: { object: 'rate' } })
+    map.things.order!.in.erp!.first_by = 'ordered_on'
+    const { values, memory } = await of('real', { map, by: ['customer.region'], days: ['2026-10-01', '2026-11-30'] })
+    expect(values).toEqual({ North: '280.10', South: '160.00' })
+    const [first, second] = memory.asked
+    expect([[...first!.ways.keys()], first!.once, first!.days?.spans, first!.keys.map(({ field }) => field.field)]).toEqual([[], undefined, [{ from: '2026-10-01', to: '2026-11-30' }], ['currency', 'ordered_on']])
+    expect(JSON.stringify(first!.where)).toContain('cancelled')
+    expect(JSON.stringify(first!.where)).not.toContain('is_test')
+    expect([[...second!.ways.keys()].sort(), second!.once]).toEqual([['account'], 'order'])
+  })
+  test('that only stand in rows which do not count change nothing, and the answer does not name them', async () => {
+    const map = withNumber('real', { thing: 'order', formula: 'sum(net_amount)', where: 'state != "cancelled" and not customer.is_test', unit: 'EUR', day: 'ordered_on', rates: { object: 'rate' } })
+    const own = rows()
+    own.order = [order('1', '1', '2026-10-05', 'done', 'web', 'EUR', '100.10'), order('2', '3', '2026-10-05', 'done', 'web', 'USD', '5'), order('3', '3', '2026-10-05', 'done', 'web', 'GBP', '5'), order('4', '3', '2026-10-05', 'done', 'web', null, '5')]
+    const { values, changed } = await of('real', { map, rows: own })
+    // for pounds there is no rate, and one amount has no currency at all: both are of a test account
+    expect([values, changed]).toEqual([{ '': '100.10' }, []])
+    own.order.push(order('5', '2', '2026-10-05', 'done', 'web', 'USD', '10'))
+    expect(await of('real', { map, rows: own })).toMatchObject({ values: { '': '109.10' }, changed: [{ number: 'real', from: ['USD'], into: 'EUR', with: 'rate' }] })
   })
   test('say which ones were changed, and ask only for those', async () => {
     const { memory, changed } = await of('turnover', { by: ['customer.region'] })
@@ -203,7 +282,7 @@ describe('amounts in several currencies', () => {
     const own = rows()
     own.order = own.order!.map((one) => ({ ...one, currency: `${one.currency}  ` }))
     const memory = new Memory(company(), own)
-    const padded = { part: memory.part.bind(memory), firstDay: memory.firstDay.bind(memory), rates: async (question: Parameters<Memory['rates']>[0]) => (await memory.rates(question)).map((one) => ({ ...one, currency: `${one.currency}  ` })) }
+    const padded = { today: memory.today, part: memory.part.bind(memory), firstDay: memory.firstDay.bind(memory), rates: async (question: Parameters<Memory['rates']>[0]) => (await memory.rates(question)).map((one) => ({ ...one, currency: `${one.currency}  ` })) }
     const { lines } = await workOut([checked(company(), 'turnover')], [WHOLE], padded)
     expect(writtenWith(lines[0]!.values[0]!.value!, 2)).toBe('497.87')
   })
@@ -214,9 +293,22 @@ describe('amounts in several currencies', () => {
     const { values, memory } = await of('turnover', { rows: own })
     expect([values, memory.askedRates[0]!.to]).toEqual([{ '': '2.50' }, '2028-02-29'])
   })
+  test('have the rate of their day beside amounts of the first and of the last day that there is', async () => {
+    // what systems write for "no day" and for "without an end"
+    const own = rows()
+    own.order = [order('1', '1', '2026-11-03', 'done', 'web', 'USD', '10'), order('2', '1', '9999-12-31', 'done', 'web', 'USD', '100')]
+    own.rate = [rate('1999-01-01', '0.5'), rate('2026-11-01', '0.25')]
+    const late = await of('turnover', { rows: own })
+    expect([late.values, late.memory.askedRates.map(({ from, to }) => [from, to])]).toEqual([{ '': '27.50' }, [['2025-11-01', '9999-12-31']]])
+    own.order!.push(order('3', '1', '0001-01-01', 'done', 'web', 'USD', '1000'))
+    expect(await fails('turnover', { rows: own })).toContain('no rate from USD on 0001-01 into EUR')
+    own.rate.push(rate('0001-01-01', '0.1'))
+    const both = await of('turnover', { rows: own })
+    expect([both.values, both.memory.askedRates.map(({ from, to }) => [from, to])]).toEqual([{ '': '127.50' }, [[null, '9999-12-31']]])
+  })
   test('are refused when a source answers with no number', async () => {
     const memory = new Memory(company(), rows())
-    const broken = { part: async () => [{ keys: [], values: ['many'] }], rates: memory.rates.bind(memory), firstDay: memory.firstDay.bind(memory) }
+    const broken = { today: memory.today, part: async () => [{ keys: [], values: ['many'] }], rates: memory.rates.bind(memory), firstDay: memory.firstDay.bind(memory) }
     await expect(workOut([checked(company(), 'orders')], [WHOLE], broken)).rejects.toThrow('A source has answered "many" where a number should be.')
   })
 })
@@ -272,6 +364,12 @@ describe('before a source begins', () => {
     // and a table without any row has begun nowhere: 0 is 0
     expect(await one(['2026-10-01', '2026-10-31'], { ...rows(), order: [] })).toMatchObject({ value: { why: null }, begins: [], first: ['order.ordered_on'] })
   })
+  test('all Mondays together have no last day, so nothing is said to come before the first row of a source', async () => {
+    const own = rows()
+    own.order = [order('1', '1', '2026-01-05', 'done', 'web', 'EUR', '1'), order('2', '1', '2026-01-06', 'done', 'web', 'EUR', '1')]
+    own.letter = [letter('1', '1', '1', 'late', '2026-03-02 10:00')]
+    expect((await all({ day: 'weekday', rows: own })).lines).toEqual({ 1: '1000', 2: '0' })
+  })
   test('the last day of every week is the one of the calendar', async () => {
     for (const first of ['2020-12-28', '2024-12-30', '2026-12-28', '2027-01-04', '2032-12-27']) {
       const own = rows()
@@ -294,6 +392,7 @@ describe('the second way to a number', () => {
     const memory = new Memory(map, rows())
     const [groups, whole] = [await workOut([turnover], [wanted], memory), await workOut([turnover], [wholeOf(wanted)], memory)]
     expect(notAddedUp(turnover, groups.lines.map(({ sums }) => sums[0]!), whole.lines[0]!.sums[0]!)).toEqual([])
+    for (const day of ['weekday', 'month_of_year', 'quarter_of_year', 'day_of_month'] as const) expect([day, notAddedUp(turnover, (await workOut([turnover], [{ ...wanted, day }], memory)).lines.map(({ sums }) => sums[0]!), whole.lines[0]!.sums[0]!)]).toEqual([day, []])
     groups.lines.pop()
     expect(notAddedUp(turnover, groups.lines.map(({ sums }) => sums[0]!), whole.lines[0]!.sums[0]!)).toEqual([{ sum: 'p0.0', groups: exactOf('490.10')!, whole: exactOf('497.87')! }])
   })

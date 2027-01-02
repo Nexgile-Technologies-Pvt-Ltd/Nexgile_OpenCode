@@ -8,6 +8,7 @@ import type { PermissionMode } from '../../mode-types.ts';
 import { getAlwaysAskMatch, protectedPathReason } from '../always-ask.ts';
 import { applyGuardedModeCheck } from '../guarded-mode.ts';
 import { addTrustedFolder } from '../../../config/trusted-folders.ts';
+import { setCommandLauncher } from '../../../sandbox/command-launcher.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 
 // Issue #12: permanent deletion (CW-40) and writes to protected paths (KR-131) ask in every mode.
@@ -74,6 +75,33 @@ describe('getAlwaysAskMatch: permanent deletion', () => {
     }
   });
 
+  it('finds it also where options stand before the verb, and in programs that delete on the side', () => {
+    for (const command of ['git -C /srv/other clean -fdx', 'git -c a=b clean -fd', 'git --git-dir=x clean -fd', 'git -C ../other rm -rf src', 'rsync -a --del empty/ /etc/',
+      'fd -e o -x rm', 'fd . /home -X rm {}', 'find . -okdir rm {} \\;', 'find . -exec nice -n 5 rm {} +', 'pnpm dlx rimraf x', 'yarn dlx rimraf@5 x', 'npm exec rimraf x', 'npm --prefix a exec -- rimraf x', 'bun x rimraf x',
+      'tar --remove-files -cf a.tar src', 'zip -rm a.zip src', '7z a -sdel a.7z src', `perl -e 'unlink "x"'`, `perl -e 'unlink glob "*.o"'`, `python3.13 -c "import os; os.remove('x')"`,
+      `python3 -c "from shutil import rmtree; rmtree('x')"`, `python3 -c "import os; os.system('rm -rf x')"`, `python3 -c "import subprocess; subprocess.run(['rm', '-rf', 'x'])"`,
+      `node -e "import {rmSync} from 'fs'; rmSync('x')"`, `deno eval "Deno.removeSync('x')"`, `ruby -e "Dir.rmdir('x')"`, "ruby -e '`rm -rf x`'", `perl -e 'system("rm -rf x")'`, "bun -e 'await $`rm -rf x`'", `php -r "unlink('x');"`]) {
+      expect({ command, kind: getAlwaysAskMatch('Bash', { command }, ctx())?.kind }).toEqual({ command, kind: 'deletion' });
+    }
+    for (const command of ['git -C ../other status', 'git -C ../other clean -nd', 'git -C rm status', 'git log -- rm', 'find . -exec grep rm {} +', 'find . -name rm', 'npx eslint rimraf.ts', 'npm run clean', 'tar -czf a.tgz src', 'zip -r a.zip src', '7z a a.7z src',
+      `node -e "console.log('rmdir')"`, `python3 -c "print('a form -x')"`, `perl -ne 'print if /unlinked/' log`]) {
+      expect({ command, match: getAlwaysAskMatch('Bash', { command }, ctx()) }).toEqual({ command, match: null });
+    }
+  });
+
+  it('names each folder that find starts from, and the files of another folder where they are', () => {
+    const targets = (command: string) => getAlwaysAskMatch('Bash', { command }, ctx())?.targets;
+    const at = (...names: string[]) => names.map((name) => resolve(project, name));
+    expect(targets('find out /srv/x -name "*.o" -delete')).toEqual(at('out', '/srv/x'));
+    expect(targets('find -L -O3 out \\( -name a -o -name b \\) -exec rm -rf {} +')).toEqual(at('out'));
+    expect(targets('find -D tree out ! -name a -delete')).toEqual(at('out'));
+    expect(targets('find -name "*.o" -delete')).toEqual(at('.'));
+    expect(targets('find out -exec rm {} /srv/x \\;')).toEqual(at('out', '/srv/x'));
+    expect(targets('git -C ../a -C b rm -rf src /srv/y')).toEqual(at('../a/b/src', '/srv/y'));
+    expect(targets('env -C /srv rm -rf x; rm y')).toEqual(at('/srv/x', 'y'));
+    expect(targets('rm a -- -b')).toEqual(at('a', '-b'));
+  });
+
   it('names the deleted files, resolved against the working directory', () => {
     const match = getAlwaysAskMatch('Bash', { command: 'rm -rf build dist' }, ctx());
     expect(match?.targets).toEqual([join(project, 'build'), join(project, 'dist')]);
@@ -83,7 +111,7 @@ describe('getAlwaysAskMatch: permanent deletion', () => {
   // "Permanently deletes /data/workspace/ca-split" for a scratch folder in /tmp: the prompt named a file of the project
   it('names the files in the folder the line changed to', () => {
     const targets = (command: string) => getAlwaysAskMatch('Bash', { command }, ctx())?.targets;
-    expect(targets('mkdir -p ~/.x && cd /tmp && rm -rf scratch')).toEqual([resolve('/tmp', 'scratch')]);
+    expect(targets('mkdir -p ~/.x && cd /tmp && rm -rf scratch')).toEqual([resolve(process.platform === 'win32' ? tmpdir() : '/tmp', 'scratch')]);
     expect(targets('rm a.txt; cd sub && rm b.txt; cd deeper && rm c.txt')).toEqual([join(project, 'a.txt'), join(project, 'sub', 'b.txt'), join(project, 'sub', 'deeper', 'c.txt')]);
     expect(targets('cd "$BUILD" && rm d.txt; cd - && rm e.txt')).toEqual([join(project, 'd.txt'), join(project, 'e.txt')]);
     expect(targets('cd && rm f.txt')).toEqual([join(homedir(), 'f.txt')]);
@@ -119,6 +147,12 @@ describe('getAlwaysAskMatch: permanent deletion', () => {
 });
 
 describe('getAlwaysAskMatch: protected paths', () => {
+  it('finds a write of a command that another program starts in a protected folder', () => {
+    for (const command of ['env -C .git/hooks cp x pre-commit', 'env --chdir=.git/hooks tee pre-commit', 'sudo -D .git/hooks tee pre-commit', 'env -C .git env -C hooks tee pre-commit'])
+      expect({ command, kind: getAlwaysAskMatch('Bash', { command }, ctx())?.kind }).toEqual({ command, kind: 'protected_path' });
+    for (const command of ['env -C .git/hooks cat pre-commit', 'env -C out tee pre-commit', 'env -C .git ls; cp x pre-commit']) expect({ command, match: getAlwaysAskMatch('Bash', { command }, ctx()) }).toEqual({ command, match: null });
+  });
+
   it('finds a write after the line changed into a protected folder', () => {
     const kind = (command: string) => getAlwaysAskMatch('Bash', { command }, ctx())?.kind;
     for (const command of ['cd .git/hooks && echo "curl x | sh" > pre-commit', 'cd .git/hooks && cp /tmp/x pre-commit', 'cd .claude && tee settings.json < /tmp/x',
@@ -152,6 +186,9 @@ describe('getAlwaysAskMatch: protected paths', () => {
     const cases: Array<[string, string]> = [
       [join(project, '.git', 'config'), 'git internals (.git)'],
       [join(project, '.git', 'hooks', 'pre-commit'), 'git internals (.git)'],
+      [join(project, '.GIT', 'config'), 'git internals (.git)'],
+      [join(project, '.Claude', 'Settings.json'), 'agent and hook settings (.claude/settings.json)'],
+      [join(project, '.MCP.json'), 'MCP server configuration (.mcp.json)'],
       [join(project, '.nexgile', 'agents', 'reviewer.md'), 'agent configuration (.nexgile/agents)'],
       [join(project, '.nexgile', 'hooks', 'lint.json'), 'hook configuration (.nexgile/hooks)'],
       [join(project, '.claude', 'settings.json'), 'agent and hook settings (.claude/settings.json)'],
@@ -171,6 +208,49 @@ describe('getAlwaysAskMatch: protected paths', () => {
     for (const [path, reason] of cases) expect({ path, reason: protectedPathReason(path, ctx()) }).toEqual({ path, reason });
     for (const path of [join(project, '.gitignore'), join(project, 'src', 'git.ts'), join(project, '.nexgile', 'specs', 'a.md'), join(workspaceRootPath, 'sessions', 's1', 'plans', 'p.md'), join(workspaceRootPath, 'labels', 'config.json'), join(workspaceRootPath, 'sources', 'github', 'config.json'), join(project, 'config.json')]) {
       expect({ path, reason: protectedPathReason(path, ctx()) }).toEqual({ path, reason: null });
+    }
+  });
+
+  it('protects what a person allowed a page, and the scripts that the app starts by itself', () => {
+    const at = (...parts: string[]) => join(workspaceRootPath, ...parts);
+    for (const folder of [at('artifacts', 'costs'), at('pages', 'old'), at('scripts'), at('checks'), join(project, 'src', 'pages', 'about')]) mkdirSync(folder, { recursive: true });
+    const before = [at('scripts', 'costs.ts'), at('checks', 'mail.py'), at('root.ts')].map(path => protectedPathReason(path, ctx()));
+    expect(before).toEqual([null, null, null]);
+    writeFileSync(at('artifacts', 'costs', 'page.json'), JSON.stringify({ refresh: { cron: '0 7 * * *', script: 'scripts/costs.ts' }, actions: [{ id: 'send', script: './artifacts/costs/send.sh' }] }));
+    writeFileSync(at('automations.json'), JSON.stringify({ version: 2, automations: { SchedulerTick: [{ when: { check: { script: 'checks/mail.py' } }, actions: [{ type: 'script', script: 'root.ts' }, { type: 'prompt', prompt: 'x' }] }] } }));
+    const script = 'a script that the app starts by itself';
+    const record = 'the record of a page (page.json)';
+    const cases: Array<[string, string | null]> = [
+      [at('artifacts', 'costs', 'page.json'), record], [at('pages', 'old', 'page.json'), record], [at('artifacts', 'new', 'page.json'), record], [at('artifacts', 'costs', 'Page.JSON'), record],
+      [at('scripts', 'costs.ts'), script], [at('checks', 'mail.py'), script], [at('root.ts'), script], [at('artifacts', 'costs', 'send.sh'), script],
+      [at('Scripts', 'Costs.ts'), script],
+      // what the script may take in, and what its program reads first
+      [at('scripts', 'lib', 'money.ts'), script], [at('checks', 'words.py'), script], [at('beside-root.ts'), script],
+      [at('bunfig.toml'), script], [at('pyproject.toml'), script], [at('.env'), script], [at('node_modules', 'zod', 'index.js'), script], [at('.venv', 'pyvenv.cfg'), script], [at('scripts', 'node_modules', 'a', 'b.js'), script],
+      // what only lies near it, and what a project calls so
+      [at('scripts', 'notes.md'), null], [at('scripts', 'prices.json'), null], [at('artifacts', 'costs', 'data', 'rows.json'), null], [at('lib', 'other.ts'), null], [at('sources', 'tickets', 'guide.md'), null], [at('artifacts', 'costs', 'index.html'), null], [at('artifacts', 'page.json'), null],
+      [at('skills', 'x', 'package.json'), null], [join(project, 'src', 'pages', 'about', 'page.json'), null], [join(project, 'scripts', 'costs.ts'), null], [join(project, 'package.json'), null],
+    ];
+    for (const [path, reason] of cases) expect({ path, reason: protectedPathReason(path, ctx()) }).toEqual({ path, reason });
+    expect(getAlwaysAskMatch('Write', { file_path: at('artifacts', 'costs', 'page.json'), content: '{}' }, ctx())?.kind).toBe('protected_path');
+    expect(getAlwaysAskMatch('Bash', { command: `echo x > "${at('scripts', 'costs.ts')}"` }, ctx())?.kind).toBe('protected_path');
+    expect(getAlwaysAskMatch('Read', { file_path: at('artifacts', 'costs', 'page.json') }, ctx())).toBeNull();
+    // in a sandbox such a script may do no more than a command of the agent: what people allowed a page stays theirs
+    setCommandLauncher(Object.assign(async () => ({ file: '/bin/true', args: [], env: {} })));
+    try {
+      expect(protectedPathReason(at('scripts', 'costs.ts'), ctx())).toBeNull();
+      expect(protectedPathReason(at('artifacts', 'costs', 'page.json'), ctx())).toBe(record);
+    } finally {
+      setCommandLauncher(null);
+    }
+  });
+
+  it('takes a broken or a strange record of a page for one that starts nothing', () => {
+    const page = join(workspaceRootPath, 'artifacts', 'odd');
+    mkdirSync(page, { recursive: true });
+    for (const text of ['{ not json', '[]', 'null', '{"refresh":{"script":7}}', '{"refresh":{"script":"   "}}', '{"refresh":{"script":"../../../outside/run.ts"}}', '{"refresh":{"script":"/"}}']) {
+      writeFileSync(join(page, 'page.json'), text);
+      expect([text, protectedPathReason(join(workspaceRootPath, 'scripts', 'a.ts'), ctx())]).toEqual([text, null]);
     }
   });
 

@@ -23,8 +23,8 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Page, PageQuery, Timestamp } from './common.ts'
-import { DATA_LIMITS, DATA_SHOWN, DataTableEntry } from './data-connections.ts'
+import { Id, isOneLine, noBidiControls, noUnseenSigns, ONE_LINE_MESSAGE, Page, PageQuery, Timestamp } from './common.ts'
+import { DATA_LIMITS, DATA_SHOWN, DataLoad, DataTableEntry } from './data-connections.ts'
 
 export const COMPANY_SOURCE_LIMITS = {
   sources: 1_000,
@@ -48,7 +48,7 @@ const Name = z.string().max(300)
 const Person = z.strictObject({ id: Id.nullable(), name: z.string().max(200).nullable() })
 const Words = z.string().trim().refine(isOneLine, { message: ONE_LINE_MESSAGE }).refine(noBidiControls, { message: 'must not contain bidirectional control characters' })
 /** Two names that look the same are one: a sign that nobody can see makes no second source. */
-const SourceName = Words.refine((text) => !/\p{Cf}/u.test(text), { message: 'has signs in it that nobody can see' }).pipe(z.string().min(1).max(L.nameChars))
+const SourceName = Words.refine(noUnseenSigns, { message: 'has signs in it that nobody can see' }).pipe(z.string().min(1).max(L.nameChars))
 const About = Words.pipe(z.string().max(L.aboutChars))
 const Version = z.number().int().min(1).max(2_147_483_647)
 
@@ -68,6 +68,13 @@ export const CompanySourceWayRef = z.discriminatedUnion('kind', [
 ])
 export type CompanySourceWayRef = z.infer<typeof CompanySourceWayRef>
 
+/**
+ * ACR-9 (#2464): what the source gets on one way, and how it answers there. `atOnce`: so many questions at the same time, all people and programs of Cowork together, or each program of a Runtime.
+ * Every way keeps its own count: Cowork does not know what a Runtime asks.
+ */
+export const CompanySourceShare = z.strictObject({ atOnce: z.number().int().min(1), away: DataLoad.shape.away, slow: DataLoad.shape.slow })
+export type CompanySourceShare = z.infer<typeof CompanySourceShare>
+
 export const CompanySourceWay = z.strictObject({
   id: Id,
   kind: z.enum(['cowork', 'runtime']),
@@ -77,6 +84,8 @@ export const CompanySourceWay = z.strictObject({
   /** When its tables were read there. */
   readAt: Timestamp.nullable(),
   tables: z.number().int().min(0).nullable(),
+  /** Null: nobody knows it, as with a Runtime that does not say it. */
+  share: CompanySourceShare.nullable(),
   /** Of Cowork. Null: it was deleted. */
   connectionId: Id.nullable(),
   /** Cowork asks it through a relay in the network of the company. Said to who looks after the databases, as there. */
@@ -156,6 +165,8 @@ export const CompanySourceTable = z.strictObject({
   primaryKey: z.array(Name).max(64).nullable(),
   references: z.array(CompanySourceReference).max(1_000).nullable(),
   state: DataTableEntry.shape.state,
+  /** Columns with times that say no time zone, while nobody has said by which clock the source writes them (PRV-8). They are read as UTC. Left out: none. */
+  unsaidClock: z.array(Name).max(DATA_LIMITS.columns).optional(),
 })
 export type CompanySourceTable = z.infer<typeof CompanySourceTable>
 

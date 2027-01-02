@@ -39,6 +39,7 @@ import { registerTestDataJobs, testDataEnv } from '../routes.ts'
 import { removeSet, sweepTestData, workOnSet } from '../service.ts'
 import { requireSet } from '../store.ts'
 import { readTable } from '../table-csv.ts'
+import { doWork } from '../work.ts'
 
 setDefaultTimeout(60_000)
 
@@ -598,6 +599,56 @@ describe('files that cannot be used', () => {
     await workOnSet(slow, A, id, set.version + 1, jobCtx())
     expect((await w.call(P.editor, 'GET', at(id))).status).toBe(404)
     expect(await objectsLeft(id)).toBe(0)
+  })
+})
+
+describe('another name while the files are at work', () => {
+  const rename = async (id: string, name: string) => ok(await w.call(P.editor, 'PATCH', at(id), { version: (await get(id)).version, name }))
+
+  test('before the job begins: the files are read and made harmless once, and the name stays', async () => {
+    const files = BOTH()
+    const { set, uploads } = CreatedTestData.parse(ok(await create(P.editor, await aProject(), bodyOf(files)), 201).body)
+    for (const [i, u] of uploads.entries()) await send(P.editor, u.objectId, files[i]!.bytes)
+    expect(await get(set.id)).toMatchObject({ state: 'reading' })
+    await rename(set.id, 'Customers of June')
+    await runJobs(set.id)
+    const read = await get(set.id)
+    expect(read).toMatchObject({ state: 'deciding', name: 'Customers of June' })
+    ok(await w.call(P.editor, 'PUT', at(set.id, '/decisions'), { version: read.version, decisions: decisionsOf(read) }))
+    await rename(set.id, 'Customers of July')
+    await runJobs(set.id)
+    expect(await get(set.id)).toMatchObject({ state: 'checked', name: 'Customers of July' })
+    // two files and two tables: what a job did in vain is nowhere
+    expect(await objectsLeft(set.id)).toBe(4)
+  })
+
+  test('while the job reads, and while it makes them harmless: its answer counts, and the job of the new name finds the work done', async () => {
+    const files = BOTH()
+    const { set, uploads } = CreatedTestData.parse(ok(await create(P.editor, await aProject(), bodyOf(files)), 201).body)
+    for (const [i, u] of uploads.entries()) await send(P.editor, u.objectId, files[i]!.bytes)
+    let runs = 0
+    const inTheMiddle = (name: string) => testDataEnv(w.deps, undefined, { run: async (work) => (runs++, await rename(set.id, name), doWork(work)) })
+    await workOnSet(inTheMiddle('Customers of June'), A, set.id, 2, jobCtx())
+    const read = await get(set.id)
+    expect(read).toMatchObject({ state: 'deciding', name: 'Customers of June' })
+    const { version } = TestDataSetDetail.parse(ok(await w.call(P.editor, 'PUT', at(set.id, '/decisions'), { version: read.version, decisions: decisionsOf(read) })).body)
+    await workOnSet(inTheMiddle('Customers of July'), A, set.id, version, jobCtx())
+    const done = await get(set.id)
+    expect(done).toMatchObject({ state: 'checked', name: 'Customers of July' })
+    await runJobs(set.id)
+    expect(await get(set.id)).toEqual(done)
+    expect([runs, await objectsLeft(set.id)]).toEqual([2, 4])
+  })
+
+  test('while a job fails for the last time: the job of the new name does the work', async () => {
+    const files = BOTH()
+    const { set, uploads } = CreatedTestData.parse(ok(await create(P.editor, await aProject(), bodyOf(files)), 201).body)
+    for (const [i, u] of uploads.entries()) await send(P.editor, u.objectId, files[i]!.bytes)
+    const broken = testDataEnv(w.deps, undefined, { run: async () => (await rename(set.id, 'Customers of June'), Promise.reject(new Error('no memory'))) })
+    await workOnSet(broken, A, set.id, 2, jobCtx({ attempt: 3 }))
+    expect(await get(set.id)).toMatchObject({ state: 'reading' })
+    await runJobs(set.id)
+    expect(await get(set.id)).toMatchObject({ state: 'deciding', name: 'Customers of June' })
   })
 })
 

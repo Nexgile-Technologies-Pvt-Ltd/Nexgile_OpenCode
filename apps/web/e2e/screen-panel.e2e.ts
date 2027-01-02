@@ -212,6 +212,7 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
         await expect(picture(member.page)).toHaveAttribute('data-live-state', 'live', { timeout: 30_000 })
       }
       await button(mia.page, 'cloud.screen.takeOver').click()
+      await expect(picture(mia.page)).toHaveAttribute('data-interactive', '')
       const text = await placeOf(page, folder, 'text')
       await click(mia.page, text)
       await mia.page.keyboard.type('Tea')
@@ -238,6 +239,7 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
       expect(await runnerCall(mia.page, target, 'screen:input', [[{ kind: 'text', text: 'zz' }]])).toMatchObject({ kind: 'result', result: { accepted: false, reason: 'not-holder' } })
       expect((await tillLog(page, folder)).at(-1)).toBe('sold Tea')
     } finally {
+      for (const member of [mia, victor]) member.guard.rest()
       for (const member of [mia, victor]) await member.context.close()
       for (const member of [mia, victor]) member.guard.check()
     }
@@ -361,6 +363,8 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
 
 test.describe('with cloud.desktop_screen off', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  // With phones the panel has a choice of views of its own
+  test.use({ partsOff: ['cloud.phone_emulator'] })
   test.afterEach(async ({ org }) => {
     await deleteWorkspaces(org)
   })

@@ -2,15 +2,18 @@
  * One Android phone (MCH-8), as the panel and the agents use it. Its picture, touches, keys, clipboard and place go through the emulator's own service
  * (`grpc.ts`), and the rest through the Android Debug Bridge (`adb.ts`).
  */
-import { createReadStream, statSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
 import type { BrowserPanelInput, PhoneAction } from '@nexgile/shared/protocol'
+import { openReal } from '@nexgile/shared/utils/open-real'
 import type { ScreenPixels } from '../screen/picture.ts'
 import type { SurfaceDriver } from '../screen/surface.ts'
 import { AdbError, quoted, type Adb } from './adb.ts'
 import type { EmulatorService } from './grpc.ts'
 import type { InstalledApp, PhoneDevice } from './device.ts'
+import type { Message } from './protobuf.ts'
 import { screenOf, type PhoneScreen } from './tree.ts'
+import { asHeld, onGlass } from './turned.ts'
 
 /** The proxy of the sandbox as the phone sees it: `10.0.2.2` is the computer that a phone runs on. */
 const WAY_OUT = '10.0.2.2:3128'
@@ -25,6 +28,7 @@ const INSTALL_LIMIT_MS = 180_000
 const LOG_LINES = 2_000
 /** Of what an app that crashed said: the error, and where it was. */
 const CRASH_LINES = 14
+/** A picture as large as the screen: a size that is asked for holds however the phone is held, so on its side 720 x 1280 would give one of 720 x 405. */
 const RGBA = 1
 /** How many times longer Android waits for itself on a slow computer. */
 const PATIENCE = 50
@@ -35,6 +39,18 @@ const KEYS: Readonly<Record<string, number>> = {
 }
 /** How long Android's services may take to start again. Without the help of the processor it is minutes. */
 const RESTART_LIMIT_MS = 15 * 60_000
+/** A real phone has its network some seconds later than it says that it has started, or that flight mode is off. */
+const NETWORK_LIMIT_MS = 20_000
+/**
+ * Android joins the Wi-Fi inside an emulator by itself, when it has been told of it: a program of Google's does that once, as soon as a new phone has started.
+ * When its Wi-Fi is not on at that moment yet, the phone knows the network and holds it for switched off, at every later start too (`dumpsys wifi` says
+ * "NETWORK_SELECTION_DISABLED_BY_WIFI_MANAGER"), and when it ends right after it, the phone does not know it at all. To be told to join puts both right.
+ */
+const JOIN_WIFI = 'cmd wifi connect-network AndroidWifi open'
+/** For one that is in it and has no way out all the same: on a busy machine Android asks for its ways before the Wi-Fi is there, and never again. */
+const LEAVE_WIFI = 'cmd wifi set-wifi-enabled disabled; cmd wifi set-wifi-enabled enabled'
+/** So long a phone may look by itself: whoever tells it while it is joining makes it begin again. */
+const JOINS_ITSELF_MS = 5_000
 
 const BUTTON = { back: 4, home: 3, recents: 187, paste: 279 } as const
 
@@ -66,20 +82,40 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   private told = -1
   private pictures: { stop: () => void } | null = null
   private pressed: { x: number; y: number } | null = null
-  /** Its natural size, and how it is held: quarter turns from upright. */
+  /** How it is held: quarter turns to the left from upright, as Android and its emulator count them. */
   private quarters = 0
+  private pictureCount = 0
   private installed = new Map<string, { at: string; folder: string }>()
+  /** Of fields, by the app and their id. */
+  private readonly hints = new Map<string, string>()
 
   constructor(
     private readonly adb: Adb,
     private readonly service: EmulatorService,
     readonly natural: { width: number; height: number },
     private readonly onTurned: () => void = () => undefined,
+    /** How many times longer it may look for its network: more without the help of the processor, less in a test. */
+    private readonly pace = 1,
   ) {}
 
   get size(): { width: number; height: number } {
     const { width, height } = this.natural
     return this.quarters % 2 === 0 ? { width, height } : { width: height, height: width }
+  }
+
+  /** Whether an app on it reaches anything; waits for that up to `limitMs`, and tells a phone to join that does not by itself. */
+  async isConnected(limitMs = NETWORK_LIMIT_MS * Math.max(1, this.pace)): Promise<boolean> {
+    let tellAt = performance.now() + JOINS_ITSELF_MS * this.pace
+    for (const until = performance.now() + limitMs; ;) {
+      if ((await this.adb.shell(`ip route get ${WAY_OUT.split(':')[0]}`, { limitMs: 30_000 })).code === 0) return true
+      if (performance.now() >= until) return false
+      if (performance.now() >= tellAt) {
+        const isInIt = /^Wifi is connected to /m.test((await this.adb.shell('cmd wifi status', { limitMs: 30_000 })).out)
+        await this.adb.shell(isInIt ? `${LEAVE_WIFI}; ${JOIN_WIFI}` : JOIN_WIFI, { limitMs: 30_000 })
+        tellAt = performance.now() + JOINS_ITSELF_MS * 2 * this.pace
+      }
+      await pause(300)
+    }
   }
 
   // -- Its start -----------------------------------------------------------------------
@@ -115,7 +151,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     const mine = { stop: () => undefined as void }
     this.pictures = mine
     try {
-      const stream = await this.service.stream('streamScreenshot', { 1: RGBA, 3: this.natural.width, 4: this.natural.height }, message => this.keep(message), () => { if (this.pictures === mine) this.pictures = null })
+      const stream = await this.service.stream('streamScreenshot', { 1: RGBA }, message => this.followed(message), () => { if (this.pictures === mine) this.pictures = null })
       if (this.pictures === mine) mine.stop = stream.stop
       else stream.stop()
     } catch {
@@ -123,21 +159,27 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     }
   }
 
-  private keep(message: Awaited<ReturnType<EmulatorService['call']>>): ScreenPixels | null {
+  /**
+   * It sends one when the screen changed, and a turn is no change for an app that does not turn: the picture from before a turn can come long after it. So one that
+   * is held in another way than the newest only says that it is time to ask.
+   */
+  private followed(message: Message): void {
+    if (message.message(1).message(2).number(1) === this.quarters) this.keep(message)
+    else void this.picture().catch(() => undefined)
+  }
+
+  private keep(message: Message): ScreenPixels | null {
     const format = message.message(1)
     const rgba = message.data(4)
     const [width, height] = [format.number(3), format.number(4)]
     if (width * height === 0 || rgba.length !== width * height * 4) return null
-    this.newest = { rgba, width, height, seq: message.number(5) }
-    this.noteTurn(width > height)
+    this.newest = { rgba, width, height, seq: ++this.pictureCount }
+    const quarters = format.message(2).number(1)
+    if (quarters !== this.quarters) {
+      this.quarters = quarters
+      this.onTurned()
+    }
     return this.newest
-  }
-
-  private noteTurn(isWide: boolean): void {
-    const isTurned = this.quarters % 2 !== 0
-    if (isWide === isTurned) return
-    this.quarters = isWide ? 1 : 0
-    this.onTurned()
   }
 
   watched(isWatched: boolean): void {
@@ -161,16 +203,17 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   }
 
   async picture(): Promise<ScreenPixels> {
-    const pixels = this.keep(await this.service.call('getScreenshot', { 1: RGBA, 3: this.natural.width, 4: this.natural.height }))
+    const pixels = this.keep(await this.service.call('getScreenshot', { 1: RGBA }))
     if (!pixels) throw new Error('The phone has no picture yet.')
     return pixels
   }
 
   // -- Touches and keys --------------------------------------------------------------------
 
-  /** One finger, at a place of the picture as it is held; `down` false takes it away. */
+  /** One finger, at a place of the picture as it is held; `isDown` false takes it away. The emulator asks for the place on the glass, which does not turn. */
   private async touch(x: number, y: number, isDown: boolean): Promise<void> {
-    await this.service.call('sendTouch', { 1: { 1: Math.round(x), 2: Math.round(y), 4: isDown ? TOUCH.pressure : 0, 5: TOUCH.contact, 6: TOUCH.contact } })
+    const at = onGlass({ x: Math.round(x), y: Math.round(y) }, this.quarters, this.natural)
+    await this.service.call('sendTouch', { 1: { 1: at.x, 2: at.y, 4: isDown ? TOUCH.pressure : 0, 5: TOUCH.contact, 6: TOUCH.contact } })
   }
 
   async tap(x: number, y: number, how: { isLong?: boolean; times?: number } = {}): Promise<void> {
@@ -253,7 +296,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
 
   // -- What it can do beside ------------------------------------------------------------------
 
-  async act(action: PhoneAction): Promise<void> {
+  async act(action: PhoneAction): Promise<string | void> {
     switch (action.do) {
       case 'back': case 'home': case 'recents':
         await this.adb.run(`input keyevent ${BUTTON[action.do]}`)
@@ -263,6 +306,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
         return
       case 'network':
         await this.adb.run(`cmd connectivity airplane-mode ${action.on ? 'disable' : 'enable'}`)
+        if (action.on && !(await this.isConnected())) return 'Flight mode is off, and the phone still looks for its network. Give it a moment before an app needs it.'
         return
       case 'dark':
         await this.adb.run(`cmd uimode night ${action.on ? 'yes' : 'no'}`)
@@ -281,7 +325,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     next.forEach((value, i) => data.writeFloatLE(value, i * 4))
     const { quarters } = this
     await this.service.call('setPhysicalModel', { 1: PHYSICAL_ROTATION, 3: { 1: data } })
-    // Its picture says whether the app in front turned with it: some stay upright
+    // Its picture turns with it at once, and the app in front a moment later, unless it is one that stays upright
     for (const until = Date.now() + TURN_LIMIT_MS; this.quarters === quarters && Date.now() < until;) {
       await this.picture()
       if (this.quarters === quarters) await pause(100)
@@ -296,12 +340,14 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   private async speak(language: string): Promise<void> {
     const { app, language: spoken } = await this.settings()
     if (spoken === language) return
+    this.hints.clear()
     // Android writes that it has started once more, and does not take it back by itself when only its services end
     const words = `settings put system system_locales ${quoted(language)}; setprop persist.sys.locale ${quoted(language)} && setprop sys.boot_completed 0 && setprop ctl.restart zygote`
     await this.adb.run(`su 0 sh -c ${quoted(words)}`, { limitMs: 60_000 })
     for (const until = performance.now() + RESTART_LIMIT_MS; performance.now() < until;) {
       await pause(250)
       if (!(await hasStarted(this.adb).catch(() => false)) || !(await this.prepare().then(() => this.settings()).then(() => true, () => false))) continue
+      if ((await this.settings()).hasNetwork) await this.isConnected()
       // Who changes the language wants to see the app in it
       if (app && (await this.packages()).has(app)) await this.open(app)
       return
@@ -313,13 +359,17 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
 
   async screen(): Promise<PhoneScreen> {
     let said = ''
+    // It writes to a file alone: without a terminal Android has no /dev/tty
+    const file = `/data/local/tmp/nexgile-screen-${randomUUID()}.xml`
     // It says no while something still moves
     for (let tries = 0; tries < 3; tries++) {
-      said = (await this.adb.shell('uiautomator dump /dev/tty', { limitMs: 60_000 })).out
-      if (said.includes('<hierarchy')) {
-        const screen = screenOf(said)
-        this.noteTurn(screen.quarters % 2 !== 0)
-        return screen
+      const { out, error } = await this.adb.shell(`uiautomator dump ${file}; cat ${file}; rm -f ${file}; dumpsys input_method | grep -aE 'hintText=|packageName='`, { limitMs: 60_000 })
+      said = `${error} ${out}`
+      if (out.includes('<hierarchy')) {
+        const [xml = '', keyboard] = out.split('</hierarchy>')
+        const screen = screenOf(xml, keyboard, this.hints)
+        if (screen.quarters !== this.quarters) await this.picture().catch(() => undefined)
+        return asHeld(screen, this.quarters, this.natural)
       }
       await pause(500)
     }
@@ -329,13 +379,21 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   // -- Apps -----------------------------------------------------------------------------------------
 
   async install(path: string): Promise<InstalledApp> {
-    const before = await this.packages()
-    const { size } = statSync(path)
-    const said = await this.adb.feed(`cmd package install -r -t -S ${size}`, createReadStream(path), INSTALL_LIMIT_MS)
-    if (!/^Success/m.test(said)) throw new Error(whyNotInstalled(said))
-    const now = await this.packages()
-    const app = [...now].find(([name, at]) => before.get(name) !== at)?.[0]
-    return app ? { app } : {}
+    // Open before anything is asked of the phone: a command hears that, and could put a link to another file in its place. What goes to a phone any command can read
+    const file = await openReal(path)
+    if (!file) throw new Error('This file went, or became another one, while it was looked at. Nothing was installed.')
+    try {
+      const before = await this.packages()
+      this.hints.clear()
+      const { size } = await file.stat()
+      const said = await this.adb.feed(`cmd package install -r -t -S ${size}`, file.createReadStream({ autoClose: false }), INSTALL_LIMIT_MS)
+      if (!/^Success/m.test(said)) throw new Error(whyNotInstalled(said))
+      const now = await this.packages()
+      const app = [...now].find(([name, at]) => before.get(name) !== at)?.[0]
+      return app ? { app } : {}
+    } finally {
+      await file.close()
+    }
   }
 
   /**

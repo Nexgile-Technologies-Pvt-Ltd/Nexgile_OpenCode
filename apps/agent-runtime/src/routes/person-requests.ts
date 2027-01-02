@@ -100,14 +100,16 @@ const Find = z.object({
   id: z.string(),
   /** Null: it is a document that this person may not see. Somebody with the role `owner` has to decide about it. */
   what: z.object({
-    kind: z.enum(['case', 'memory', 'proposal', 'kept', 'entry', 'document', 'question', 'channel']),
+    kind: z.enum(['case', 'memory', 'proposal', 'kept', 'entry', 'document', 'question', 'channel', 'message']),
     /** What it is called: the key of a case, the title of a document, the name of a value. Null: a memory has none. */
     name: z.string().nullable(),
     package: z.string().nullable(),
     /** The workflow or the agent, or the knowledge base. */
     of: z.string().nullable(),
-    /** For the address of its page: the memory, the value or the knowledge base. */
+    /** For the address of its page: the memory, the value, the knowledge base, or the address for events. */
     id: z.string().nullable(),
+    /** Of a message: its line in what arrived at the address. */
+    arrival: z.string().nullable(),
     /** Since when it is there, or when it was used last. */
     at: Time.nullable(),
     /** A run of the case is not over. */
@@ -126,7 +128,7 @@ const Find = z.object({
   changedAt: Time,
 })
 function whatOf(about: About): NonNullable<z.input<typeof Find>['what']> {
-  const none = { name: null, package: null, of: null, id: null, at: null, isOpen: false, isAbout: false, where: [] }
+  const none = { name: null, package: null, of: null, id: null, arrival: null, at: null, isOpen: false, isAbout: false, where: [] }
   switch (about.in) {
     case 'case': return { ...none, kind: 'case', name: about.key, package: about.package, of: about.workflow, at: new Date(about.to), isOpen: about.openRuns > 0, where: about.where }
     case 'memory': return { ...none, kind: 'memory', package: about.package, of: about.agent, id: about.memory, at: new Date(about.at), isAbout: about.isSubject }
@@ -136,6 +138,7 @@ function whatOf(about: About): NonNullable<z.input<typeof Find>['what']> {
     case 'document': return { ...none, kind: 'document', name: about.title || about.name, of: about.baseTitle, id: about.base }
     case 'question': return { ...none, kind: 'question', name: about.question, of: about.baseTitle, id: about.base }
     case 'channel': return { ...none, kind: 'channel', name: about.name, of: about.kind, at: new Date(about.at) }
+    case 'message': return { ...none, kind: 'message', name: about.address, id: about.address, arrival: about.arrival, at: new Date(about.at) }
   }
 }
 const findOf = ({ about, by, changedAt, ...rest }: ShownFind, names: ReadonlyMap<string, string>) => ({ ...rest, what: about && whatOf(about), by: by === null ? null : { id: by, name: names.get(by) ?? null }, changedAt })
@@ -388,7 +391,7 @@ export const personRequestRoutes = [
     summary: 'Everything that was found of the person, one JSON object on each line, without what somebody has called the data of another person. Read it before it goes out: a case can hold something of others, too.',
     params,
     errors: ['conflict'],
-    answer: { own: 'A file with one JSON object on each line' },
+    answer: { own: 'A file with one JSON object on each line', type: 'application/jsonl' },
     async handle({ runtime, area, caller, params: { request: number } }) {
       const [asker, actor] = [askerOf(caller, area), personOf(caller)]
       // what is refused is refused before the file begins
@@ -407,7 +410,7 @@ export const personRequestRoutes = [
       await asked(begun.promise)
       // from here on nobody can be told otherwise
       work.catch(told)
-      return new Response(lines.readable, { headers: { 'content-type': 'application/jsonl; charset=utf-8', 'content-disposition': `attachment; filename="request-${number}.jsonl"` } })
+      return new Response(lines.readable, { headers: { 'content-type': 'application/jsonl; charset=utf-8', 'content-disposition': `attachment; filename="request-${area}-${number}.jsonl"` } })
     },
   }),
 ]

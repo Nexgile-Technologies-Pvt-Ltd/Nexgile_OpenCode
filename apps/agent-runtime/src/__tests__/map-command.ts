@@ -33,7 +33,7 @@ export async function buildMapCommand(): Promise<MapCommand> {
     folder,
     program,
     call,
-    files: () => Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name)).sort().map((path) => [path.slice(folder.length + 1), readFileSync(path, 'utf8')])),
+    files: () => Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name)).sort().map((path) => [path.slice(folder.length + 1).replaceAll('\\', '/'), readFileSync(path, 'utf8')])),
     remove: () => rmSync(root, { recursive: true, force: true }),
   }
 }

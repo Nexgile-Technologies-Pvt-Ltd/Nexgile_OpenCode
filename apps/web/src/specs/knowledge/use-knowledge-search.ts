@@ -3,13 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KnowledgeHit, PlatformClient } from '@nexgile/platform-client'
 import type { SpecsProblem } from '../specs-errors'
 import { knowledgeProblem } from './model'
-import { askedName } from './SearchHits'
+import { askNames, type NamedAnswer } from './SearchHits'
 import { useFindFiles } from './useFileActions'
 
 export type KnowledgeSearch =
   | { state: 'searching' }
   | { state: 'failed'; problem: SpecsProblem }
-  | { state: 'done'; query: string; hits: readonly KnowledgeHit[]; named: ReadonlyArray<{ id: string; name: string }>; notChecked: readonly string[] }
+  | { state: 'done'; query: string; hits: readonly KnowledgeHit[]; named: NamedAnswer; notChecked: readonly string[] }
 
 /** `text` null: nothing is searched. */
 export function useKnowledgeSearch(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, text: string | null): { search: KnowledgeSearch; again(): void } {
@@ -22,11 +22,9 @@ export function useKnowledgeSearch(client: Pick<PlatformClient, 'call'>, orgId: 
     const show = (search: KnowledgeSearch) => mine === turn.current && setHeld({ text, search })
     show({ state: 'searching' })
     try {
-      const name = askedName(text)
       const [answer, named] = await Promise.all([
         client.call('specs.knowledge.search', { params: { orgId, projectId }, query: { q: text } }),
-        // the passages are the answer: without the names it is still one
-        name ? findFiles(name).catch(() => []) : [],
+        askNames(findFiles, text),
       ])
       show({ state: 'done', query: text, hits: answer.hits, named, notChecked: answer.notChecked ?? [] })
     } catch (error) {

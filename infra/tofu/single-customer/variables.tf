@@ -30,6 +30,18 @@ variable "customer" {
     # never be able to read a cookie of the product.
     domain        = string
     frames_domain = string
+    # Previews of apps (docs/cloud/previews.md) have their names below one more
+    # registered domain with nothing else on it, because there runs the code of
+    # whoever wrote the app. Null: this installation has no previews.
+    previews_domain = optional(string)
+    # Azure alone: the certificate for *.<previews_domain>, which Front Door does
+    # not make for a name with a star: the id of a Key Vault of the same
+    # subscription that holds nothing else, and the certificate's name in it.
+    # Front Door takes a newer version of it by itself.
+    previews_certificate = optional(object({
+      key_vault_id = string
+      name         = string
+    }))
 
     # How many people: small up to 50, medium up to 250, large up to 1,000
     # (local.sizes). Single numbers are set over it with sizes.
@@ -134,6 +146,25 @@ variable "customer" {
     error_message = "customer.frames_domain is on a registered domain of its own, never the product's domain or a name beside or under it (WEB-13)."
   }
   validation {
+    condition = var.customer.previews_domain == null || !contains([
+      for d in [var.customer.domain, var.customer.frames_domain] :
+      try(regex("[^.]+\\.(?:ac|co|com|edu|go|gov|ne|net|or|org)\\.[a-z]{2}$", d), regex("[^.]+\\.[^.]+$", d))
+      ], try(
+      regex("[^.]+\\.(?:ac|co|com|edu|go|gov|ne|net|or|org)\\.[a-z]{2}$", coalesce(var.customer.previews_domain, "-")),
+      regex("[^.]+\\.[^.]+$", coalesce(var.customer.previews_domain, "-")),
+      "-"
+    ))
+    error_message = "customer.previews_domain is on a registered domain of its own: neither the product's domain nor the frames', and no name beside or under them, because there runs the code of whoever wrote an app (SHW-1)."
+  }
+  validation {
+    condition     = var.customer.previews_domain == null || can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", coalesce(var.customer.previews_domain, "-")))
+    error_message = "customer.previews_domain is a lowercase domain without a star, for example shop-previews.example: the previews have their names below it."
+  }
+  validation {
+    condition     = (var.customer.previews_certificate != null) == (var.cloud == "azure" && var.customer.previews_domain != null)
+    error_message = "customer.previews_certificate goes with customer.previews_domain on Azure, which needs a certificate of yours for every name below it. AWS makes it by itself."
+  }
+  validation {
     condition     = contains(["small", "medium", "large"], var.customer.size)
     error_message = "customer.size is small, medium or large."
   }
@@ -166,8 +197,8 @@ variable "customer" {
     error_message = "customer.telemetry_endpoint is an address that begins with https://."
   }
   validation {
-    condition     = length(setintersection(toset(keys(var.customer.settings)), toset(["PLATFORM_SINGLE_ORG", "NEXGILE_CLOUD", "PLATFORM_PUBLIC_URL", "PLATFORM_ALLOWED_ORIGINS"]))) == 0
-    error_message = "customer.settings does not set what makes the installation one for a single customer (PLATFORM_SINGLE_ORG) or where it answers."
+    condition     = length(setintersection(toset(keys(var.customer.settings)), toset(["PLATFORM_SINGLE_ORG", "NEXGILE_CLOUD", "PLATFORM_PUBLIC_URL", "PLATFORM_ALLOWED_ORIGINS", "PLATFORM_PREVIEWS_ADDRESS"]))) == 0
+    error_message = "customer.settings does not set what makes the installation one for a single customer (PLATFORM_SINGLE_ORG) or where it answers (customer.domain and customer.previews_domain do)."
   }
   validation {
     condition     = alltrue([for s in var.customer.secrets : can(regex("^[A-Z][A-Z0-9_]{2,60}$", s))])

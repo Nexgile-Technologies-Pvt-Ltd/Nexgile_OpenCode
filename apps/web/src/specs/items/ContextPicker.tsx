@@ -64,7 +64,7 @@ export function ContextPickerView(props: ContextPickerViewProps) {
           </SecondaryButton>
         </p>
       ) : props.results === null ? (
-        <p role="status" className="text-label-sm text-foreground/70">
+        <p role="status" className="text-label-sm text-foreground/70" data-answer-waits="">
           {t('specs.workItems.context.picker.loading')}
         </p>
       ) : results.length === 0 ? (

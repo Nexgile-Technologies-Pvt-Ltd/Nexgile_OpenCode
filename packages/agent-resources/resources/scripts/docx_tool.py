@@ -18,6 +18,7 @@ from pathlib import Path
 
 import click
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt
 
 
@@ -30,13 +31,33 @@ def write_output(text: str, output_path: str | None) -> None:
         click.echo(text)
 
 
-def markdown_to_docx(md_text: str, doc: Document) -> None:
+# What the lines of a paragraph can be followed by: a list, a fence, a heading, a quote, a page break or a table
+_OTHER_BLOCK = re.compile(r"^(?:[-*+] |\d{1,9}[.)] |```|~~~|#{1,6}\s|>|(?:---|\*\*\*|___)$|\|)")
+
+
+def _join_lines(lines: list[str], at: int) -> tuple[str, int]:
+    """The paragraph that begins at `at`, as Markdown shows it, and the line behind it.
+
+    A line that ends there only for the eye goes on with a space. Two spaces or a \\ at its end break it.
+    """
+    text = lines[at].strip()
+    breaks = re.search(r"(?: {2,}|\\)$", lines[at]) is not None
+    at += 1
+    while at < len(lines) and lines[at].strip() and not _OTHER_BLOCK.match(lines[at].strip()):
+        text = f"{text.removesuffix(chr(92)) if breaks else text}{chr(10) if breaks else ' '}{lines[at].strip()}"
+        breaks = re.search(r"(?: {2,}|\\)$", lines[at]) is not None
+        at += 1
+    return text, at
+
+
+def markdown_to_docx(md_text: str, doc: Document, wrapped: bool = False, rtl: bool = False) -> None:
     """Convert simple markdown text to docx paragraphs.
 
     Supports: # headings (h1-h6, as Word's Heading styles), **bold**, *italic*, `code`,
     [links](url), - bullet lists and 1. numbered lists with lists inside them (each numbered
     list counts from its own first number), > quotes, ``` fenced code blocks, | pipe | tables |,
-    blank lines as paragraph breaks, and --- as page breaks.
+    blank lines as paragraph breaks, and --- as page breaks. Each line is a paragraph of its own,
+    unless `wrapped` says that lines below each other belong together, as Markdown is shown.
     """
     lines = md_text.split("\n")
     # The lists that are open at this line, outermost first: the indent of their items, and the
@@ -49,8 +70,12 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
 
         item = LIST_ITEM.match(line.expandtabs(4))
         if item:
+            if wrapped:
+                text, i = _join_lines(lines, i)
+                item = LIST_ITEM.match(line[:len(line) - len(line.lstrip())].expandtabs(4) + text) or item
+            else:
+                i += 1
             _add_list_item(doc, item, lists)
-            i += 1
             continue
         if stripped and not line[:1].isspace():
             lists.clear()
@@ -67,7 +92,7 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
             i += 1  # the closing fence
             p = doc.add_paragraph()
             run = p.add_run("\n".join(code))
-            run.font.name = "Consolas"
+            run.font.name = CODE_FONT
             run.font.size = Pt(9.5)
             continue
 
@@ -80,6 +105,8 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
                 # A | that belongs to a cell's text is written \|, also inside `code`
                 return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", row)]
             header = cells(stripped)
+            # a column of amounts stands at the right: |---:|. In a page that reads from the right, Word means the other side by it
+            sides = [] if rtl else [mark.replace(" ", "") for mark in cells(lines[i + 1].strip())]
             rows: list[list[str]] = []
             i += 2
             while i < len(lines) and lines[i].strip().startswith("|"):
@@ -94,6 +121,8 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
                 for c in range(len(header)):
                     cell_paragraph = table.rows[r].cells[c].paragraphs[0]
                     _apply_inline_formatting(cell_paragraph, values[c] if c < len(values) else "")
+                    if c < len(sides) and sides[c].endswith(":"):
+                        cell_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER if sides[c].startswith(":") else WD_ALIGN_PARAGRAPH.RIGHT
                     if r == 0:
                         for run in cell_paragraph.runs:
                             run.bold = True
@@ -116,9 +145,18 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
         # Quote
         quote_match = re.match(r"^>\s?(.*)$", stripped)
         if quote_match:
-            p = doc.add_paragraph(style="Quote")
-            _apply_inline_formatting(p, quote_match.group(1))
+            inner = [re.sub(r"^\s*>\s?", "", line)]
             i += 1
+            while wrapped and i < len(lines) and re.match(r"^\s*>", lines[i]):
+                inner.append(re.sub(r"^\s*>\s?", "", lines[i]))
+                i += 1
+            at = 0
+            while at < len(inner):
+                if wrapped and not inner[at].strip():
+                    at += 1
+                    continue
+                said, at = _join_lines(inner, at) if wrapped else (inner[at], at + 1)
+                _apply_inline_formatting(doc.add_paragraph(style="Quote"), said)
             continue
 
         # Empty line - skip
@@ -128,11 +166,15 @@ def markdown_to_docx(md_text: str, doc: Document) -> None:
 
         # Regular paragraph
         p = doc.add_paragraph()
+        if wrapped:
+            stripped, i = _join_lines(lines, i)
+        else:
+            i += 1
         _apply_inline_formatting(p, stripped)
-        i += 1
 
 
-LIST_ITEM = re.compile(r"^(?P<indent> *)(?P<mark>[-*+]|(?P<number>\d{1,9})[.)]) +(?P<text>.+)$")
+CODE_FONT = "Consolas"
+LIST_ITEM = re.compile(r"^(?P<indent> *)(?P<mark>[-*+]|(?P<number>\d{1,9})[.)]) +(?P<text>.+)$", re.S)
 
 
 def _add_list_item(doc: Document, item: re.Match, lists: list[tuple[int, str, int | None]]) -> None:
@@ -188,12 +230,14 @@ def _apply_inline_formatting(paragraph, text: str) -> None:
 
 
 def _add_inline(paragraph, text: str, bold: bool = False, italic: bool = False) -> None:
-    """Add `text` as runs. Links read as "text (url)"; inline code, escapes and &lt; lose their marks."""
-    def run(value: str) -> None:
+    """Add `text` as runs. Links read as "text (url)"; escapes and &lt; lose their marks, and inline code has the font of code."""
+    def run(value: str, is_code: bool = False) -> None:
         if value:
             added = paragraph.add_run(value)
             added.bold = bold or None
             added.italic = italic or None
+            if is_code:
+                added.font.name = CODE_FONT
 
     plain = ""
     at = 0
@@ -201,7 +245,11 @@ def _add_inline(paragraph, text: str, bold: bool = False, italic: bool = False) 
         plain += unescape(text[at:match.start()])
         at = match.end()
         if match.group("code") is not None:
-            plain += match.group("code")
+            run(plain)
+            plain = ""
+            code = match.group("code")
+            # the spaces that keep a ` inside apart from the signs around it are none of the code
+            run(code[1:-1] if len(code) > 2 and code[0] == code[-1] == " " and code.strip() else code, is_code=True)
         elif match.group("escaped") is not None:
             plain += match.group("escaped")
         elif match.group("href") is not None:
@@ -233,8 +281,9 @@ def cli() -> None:
 @click.option("--title", type=str, default=None, help="Document title.")
 @click.option("--font-size", type=float, default=11, help="Base font size in points (default: 11).")
 @click.option("--rtl", is_flag=True, default=False, help="Right-to-left document (Arabic, Hebrew): paragraphs, runs and tables read from the right.")
+@click.option("--wrapped", is_flag=True, default=False, help="Lines below each other are one paragraph, as Markdown is shown. Without it, each line is its own.")
 @click.option("-o", "--output", type=click.Path(), required=True, help="Output .docx file path.")
-def create(from_file: str | None, text: str | None, title: str | None, font_size: float, output: str, rtl: bool = False) -> None:
+def create(from_file: str | None, text: str | None, title: str | None, font_size: float, output: str, rtl: bool = False, wrapped: bool = False) -> None:
     """Create a new Word document from text or markdown.
 
     Provide content via --from-file (reads a .txt/.md file) or --text (inline string).
@@ -259,7 +308,7 @@ def create(from_file: str | None, text: str | None, title: str | None, font_size
         else:
             content = text or ""
 
-        markdown_to_docx(content, doc)
+        markdown_to_docx(content, doc, wrapped, rtl)
         if rtl:
             _make_rtl(doc)
 

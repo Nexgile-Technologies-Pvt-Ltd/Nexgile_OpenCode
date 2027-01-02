@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
 import { OrgRoleSchema, roleAllows, type OrgRole } from './roles.ts'
+import { SetupHandoverStep } from './setup-handovers.ts'
 import { canWorkInWorkspaces } from './workspace-place.ts'
 
 export const MemberItem = z.strictObject({
@@ -55,6 +56,8 @@ export const MembersQuery = z.strictObject({
   q: z.string().max(200).optional(),
   /** Only members with this role. */
   role: OrgRoleSchema.optional(),
+  /** Only this person: an organisation can have thousands of members. */
+  userId: Id.optional(),
 })
 
 export const MembersPage = Page(MemberItem)
@@ -78,8 +81,9 @@ export type Member = z.infer<typeof MemberItem>
  * LST-5 (#2419): the org-scoped things a member created that outlive their membership, so an admin can see them at
  * removal time and withdraw them. None is the member's own elevated access (that is revoked when they leave); each is
  * org-scoped and keeps working with whoever's rights made it, which is why it is a deliberate choice, not a silent
- * revocation. Task-start addresses (`nxs_`), still-open invitations the member sent, and feedback-alarm addresses
- * (`nfa_`) the member made and that still accept posts.
+ * revocation. Task-start addresses (`nxs_`), still-open invitations the member sent, feedback-alarm addresses
+ * (`nfa_`) the member made and that still accept posts, and steps of the setup that they handed to somebody
+ * (docs/cloud/setup.md), which open the sign-in, Git or the limits to a person who is no member.
  */
 /** A cowork task id is free text (not a UUID), as `cowork_tasks.task_id` is. */
 const TaskId = z.string().min(1).max(100)
@@ -94,6 +98,10 @@ export const MemberCreatedAccess = z.strictObject({
   alarms: z
     .array(z.strictObject({ projectId: Id, projectName: z.string().max(200).nullable(), ends: z.string().length(4), madeAt: Timestamp, lastHeardAt: Timestamp.nullable() }))
     .max(1000),
+  handovers: z
+    .array(z.strictObject({ id: Id, step: SetupHandoverStep, email: z.string().max(320), createdAt: Timestamp, expiresAt: Timestamp }))
+    .max(1000)
+    .default([]),
 })
 export type MemberCreatedAccess = z.infer<typeof MemberCreatedAccess>
 
@@ -105,6 +113,7 @@ export const WithdrawCreatedAccessBody = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('task_start'), workspaceId: Id, taskId: TaskId }),
   z.strictObject({ kind: z.literal('invitation'), invitationId: Id }),
   z.strictObject({ kind: z.literal('alarm'), projectId: Id }),
+  z.strictObject({ kind: z.literal('handover'), handoverId: Id }),
 ])
 export type WithdrawCreatedAccessBody = z.infer<typeof WithdrawCreatedAccessBody>
 

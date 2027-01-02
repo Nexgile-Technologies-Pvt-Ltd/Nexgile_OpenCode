@@ -38,8 +38,17 @@ function withSaid(now: Group, before: Group): Group {
     const { value_words: _words, examples: _examples, ...rest } = now
     return { ...rest, ...given({ personal: before.personal, agents_may: before.agents_may, also: now.also ?? before.also }) }
   }
-  if (before.type !== now.type || before.format !== now.format) return now
-  return { ...now, ...given({ agents_may: before.agents_may, also: now.also ?? before.also, value_words: now.value_words ?? before.value_words }) }
+  const found = withSaidDays(now, before)
+  if (before.type !== found.type || before.format !== found.format) return now
+  return { ...found, ...given({ agents_may: before.agents_may, tax: before.tax ?? now.tax, also: now.also ?? before.also, value_words: now.value_words ?? before.value_words }) }
+}
+
+/** Somebody has said that digits are days, and whoever reads the database again found only digits, as in a table with a few rows. */
+function withSaidDays(now: Group, before: Group): Group {
+  const isDigits = now.type === 'integer' || (now.type === 'string' && (now.format === undefined || now.format === 'decimal'))
+  if (before.written === undefined || !isDigits) return now
+  const { type: _type, format: _format, enum: _enum, minimum: _minimum, maximum: _maximum, currency: _currency, currency_field: _field, examples: _examples, value_words: _words, ...rest } = now
+  return { ...rest, ...given({ type: before.type, format: before.format, nullable: before.nullable, written: before.written }) }
 }
 
 const given = (fields: Group): Group => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))

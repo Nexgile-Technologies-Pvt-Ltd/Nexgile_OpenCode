@@ -16,6 +16,7 @@ import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { connectShop, readWiki, setWikis, shareWikiModel, writeWiki } from './support/wikis.ts'
+import { takeModelBack } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -165,7 +166,8 @@ test('answers that take long, a save that is lost, and a sign-in that ends while
   await page.setViewportSize({ width: 1440, height: 900 })
   await shareWikiModel(org)
   const shop = await connectShop(page.request, org, fakeGithub)
-  const { pages: [first] } = await writeWiki(page.request, org, shop.id)
+  const { pages } = await writeWiki(page.request, org, shop.id)
+  const [first] = pages
 
   // every answer about the wiki takes a while: something says that it is read
   await page.route('**/wiki/**', async (route) => { await new Promise((done) => setTimeout(done, 3_000)); await route.continue().catch(() => {}) })
@@ -173,6 +175,16 @@ test('answers that take long, a save that is lost, and a sign-in that ends while
   await expect(page.locator('[data-wiki-area]').getByRole('status').or(page.locator('[data-wiki-area] [aria-busy="true"]')).first()).toBeVisible()
   await expect(heading(page, first!.title)).toBeVisible({ timeout: 20_000 })
   await page.unroute('**/wiki/**')
+  // the text of a page comes before the wiki around it: the part that the address names still has the focus and stands in sight
+  const fit = pages.find(({ slug }) => slug === 'how-the-parts-fit')!
+  await page.route('**/wiki', async (route) => { await new Promise((done) => setTimeout(done, 2_000)); await route.continue().catch(() => {}) })
+  await page.goto(pathOf(org, `/${shop.id}/${fit.slug}#payments`))
+  const payments = page.locator('[data-part="payments"]').getByRole('heading', { level: 2 })
+  await expect(payments).toBeFocused({ timeout: 20_000 })
+  await expect(payments).toBeInViewport()
+  await page.unroute('**/wiki')
+  await page.goto(pathOf(org, `/${shop.id}`))
+  await expect(heading(page, first!.title)).toBeVisible()
 
   await page.locator('[data-change]').click()
   const before = await text(page).inputValue()
@@ -234,6 +246,7 @@ test('a personal space: one person has the whole of it, and no word is about an 
     // it goes with its rows, so that the next run begins with none
     await platformClient(page.request).call('wiki.delete', { params: { orgId: space.id, repositoryId: shop.id } })
   } finally {
+    await takeModelBack(space)
     await setWikis(page.request, space, false)
     await context.close()
   }

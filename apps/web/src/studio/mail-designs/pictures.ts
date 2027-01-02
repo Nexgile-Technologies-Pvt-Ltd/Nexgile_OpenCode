@@ -1,8 +1,11 @@
 /** A picture that somebody chooses, as an email can hold it: a PNG, a JPEG or a GIF, not wider than it is shown on a sharp screen, and small enough. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { bytesOfBase64, type DesignPicture, MAIL_DESIGN_LIMITS, pictureTypeOf } from '@nexgile/agent-spec/mail-designs'
+import { turnOf } from '@nexgile/shared/utils/photo'
+import { photoEndings, photoToSend } from '../../host/files/photos'
 
 /** What a browser can draw, and so be turned into one that mail programs show. */
-export const CHOSEN_TYPES = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml'
+export const CHOSEN_TYPES = `image/png,image/jpeg,image/gif,image/webp,image/svg+xml${photoEndings()}`
 /** Larger files are no logo, and a browser would need a long time to draw them. */
 const MOST_BYTES = 10_000_000
 const LOGO_WIDTH = 160
@@ -47,15 +50,20 @@ function smaller(image: HTMLImageElement, width: number, type: 'image/png' | 'im
 }
 
 /** `room`: the bytes that are left for it. */
-export async function pictureOf(file: File, { alt, isLogo, room }: { alt: string; isLogo: boolean; room: number }): Promise<DesignPicture | NoPicture> {
+export async function pictureOf(chosen: File, { alt, isLogo, room }: { alt: string; isLogo: boolean; room: number }): Promise<DesignPicture | NoPicture> {
+  // the photo of a telephone: small enough, and without the place where it was taken
+  const file = await photoToSend(chosen, { bytes: MOST_BYTES }).catch(() => null)
+  if (file === null) return 'no_picture'
   if (file.size > MOST_BYTES) return 'too_large'
   const image = await drawn(file.type === '' && /\.svg$/i.test(file.name) ? new Blob([file], { type: 'image/svg+xml' }) : file)
   if (image === null) return 'no_picture'
   const shown = Math.max(16, Math.min(isLogo ? LOGO_WIDTH : WIDTH, Math.round(image.naturalWidth || (isLogo ? LOGO_WIDTH : WIDTH))))
-  const words = { alt: alt.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim().slice(0, MAIL_DESIGN_LIMITS.header), width: shown }
-  const data = base64Of(new Uint8Array(await file.arrayBuffer()))
+  const words = { alt: startOf(alt.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim(), MAIL_DESIGN_LIMITS.header), width: shown }
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const data = base64Of(bytes)
   const type = pictureTypeOf(data)
-  if (type !== null && bytesOfBase64(data) <= room) return { type, data, ...words }
+  // some mail programs show a photo as the camera lay, whatever it says about which way is up
+  if (type !== null && turnOf(bytes) === 1 && bytesOfBase64(data) <= room) return { type, data, ...words }
   // twice as wide as it is shown is sharp on every screen. What is still too large gets smaller step by step
   for (const part of [2, 1.5, 1]) {
     const width = Math.min(shown * part, image.naturalWidth || shown * part)

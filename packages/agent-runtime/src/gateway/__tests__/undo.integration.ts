@@ -276,6 +276,14 @@ describe('undo', () => {
     expect(w.finance.writes).toHaveLength(2)
   })
 
+  test('somebody has it open there: whoever presses the button hears it at once, and can press it again when it is closed', async () => {
+    const receipt = await receiptOf(book(scope))
+    w.finance.next = ['is_open', 'is_open']
+    for (let time = 0; time < 2; time++) expect(await undo(receipt)).toEqual({ kind: 'failed', code: 'in_use', message: expect.stringContaining('Opened by') })
+    expect(await undo(receipt)).toMatchObject({ kind: 'done' })
+    expect(w.finance.writes).toHaveLength(4)
+  })
+
   test('a call of an undo that is lost is unknown, and a second one does not send it again', async () => {
     const receipt = await receiptOf(book(scope))
     w.finance.next = ['loses_call']
@@ -295,7 +303,7 @@ describe('undo', () => {
   })
 
   test('a run cannot ask for an undo with a key of its own making', async () => {
-    expect(w.gateway.act(book(scope, { requestKey: 'undo:attempt-1' }))).rejects.toThrow('`undo`')
+    await expect(w.gateway.act(book(scope, { requestKey: 'undo:attempt-1' }))).rejects.toThrow('`undo`')
   })
 })
 

@@ -12,12 +12,13 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { ShieldAlert, Users } from 'lucide-react'
-import { SECURITY_FINDING_STATES, type SecurityFindingState, type SecurityFindingSummary, type SpecProjectDetail } from '@nexgile/platform-client'
+import { SECURITY_FINDING_STATES, type SecurityFindingState, type SecurityFindingSummary, type SecurityFindingsPage as FindingsAnswer, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDateTime } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
-import { usePagedList } from '../../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -97,7 +98,7 @@ export function FindingsView({ orgSlug, projectKey, list, contact, state, now, o
                 <td className={cell}><SeverityBadge severity={finding.severity} /></td>
                 <td className={cell}><StateBadge state={finding.state} /></td>
                 <td className={cell}>{finding.workItem && <ShellLink href={workItemPath(orgSlug, projectKey, finding.workItem.key)} className="font-mono underline-offset-2 hover:underline">{finding.workItem.key}</ShellLink>}</td>
-                <td className={`${cell} whitespace-nowrap`}><time dateTime={finding.createdAt} title={finding.createdAt}>{relativeTime(finding.createdAt, now, i18n.language) ?? ''}</time></td>
+                <td className={`${cell} whitespace-nowrap`}><time dateTime={finding.createdAt} title={formatDateTime(finding.createdAt)}>{relativeTime(finding.createdAt, now, i18n.language) ?? ''}</time></td>
               </tr>
             ))}
           </tbody>
@@ -117,12 +118,10 @@ export function findingsInBar(t: TFunction, contactsPath: string): OwnInBar {
 function Findings({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const [state, setState] = useInAddress(stateFilterOf, stateFilterSearch)
-  const [contact, setContact] = useState(false)
-  const [list, pages] = usePagedList<SecurityFindingSummary>(`security-findings:${org.orgId}:${project.id}:${state ?? ''}`, async cursor => {
-    const page = await client.call('specs.findings.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 50, ...(state ? { state } : {}), ...(cursor ? { cursor } : {}) } })
-    setContact(page.contact)
-    return page
-  })
+  const [list, pages] = usePagedList<SecurityFindingSummary, FindingsAnswer>(`security-findings:${org.orgId}:${project.id}:${state ?? ''}`, cursor =>
+    client.call('specs.findings.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 50, ...(state ? { state } : {}), ...(cursor ? { cursor } : {}) } }),
+  )
+  const contact = useSaidBeside(list)?.contact ?? false
 
   return (
     <ProjectFrame

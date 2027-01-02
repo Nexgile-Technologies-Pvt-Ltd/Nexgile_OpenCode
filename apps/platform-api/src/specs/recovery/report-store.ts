@@ -179,6 +179,6 @@ export async function peopleOfFiles(tx: OrgTx, ids: readonly string[]): Promise<
   const wanted = [...new Set(ids)]
   if (wanted.length === 0) return new Map()
   const rows = await tx.named('specs.recovery.report_file_people')<{ id: string; userId: string }>`
-    select f.id, m.user_id as "userId" from knowledge_files f join memberships m on m.org_id = f.org_id and m.user_id = coalesce(f.owner_user_id, f.created_by) where f.org_id = ${tx.orgId} and f.id = any(${uuidArray(wanted)}::uuid[])`
+    select f.id, m.user_id as "userId" from knowledge_files f join memberships m on m.org_id = f.org_id and m.user_id = case when f.owner_user_id is null then f.created_by else f.owner_user_id end where f.org_id = ${tx.orgId} and f.id = any(${uuidArray(wanted)}::uuid[])`
   return new Map(rows.map((r) => [r.id, r.userId]))
 }

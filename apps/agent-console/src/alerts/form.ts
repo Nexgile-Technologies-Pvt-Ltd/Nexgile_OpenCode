@@ -4,6 +4,7 @@ import type { Severity } from '@nexgile/agent-spec/severity'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { decimalIn } from '@nexgile/agent-spec/values'
 import type { TextKey, Texts } from '../i18n/index.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import { EMAIL, listOf } from './addresses.ts'
 import { type Alert, type Kind, ruleOf, type Rule, TIMED, type Way, type When } from './words.ts'
 
@@ -104,13 +105,13 @@ export const isKept = (way: DraftWay): boolean => way.was?.isKept === true && wa
 export const emptyDraft = (kind: Kind, sendsMail: boolean): AlertDraft => ({
   kind, of: '', percent: String(NUMBERS.failed.percent), within: spanOfMinutes(NUMBERS.failed.withinMinutes), atLeast: kind === 'rule_found' ? '1' : String(NUMBERS.failed.atLeast), slow: { count: String(NUMBERS.slowSeconds), unit: 'seconds' }, usd: '', per: 'day', budget: '',
   budgetPercent: String(NUMBERS.budgetPercent), under: String(NUMBERS.scoreUnder), from: kind === 'rule_found' ? 'high' : 'low', rule: '', work: '', connection: '', role: '', runs: String(NUMBERS.queue.runs), days: String(NUMBERS.endsInDays), lasts: spanOfMinutes(LASTS[kind] ?? 0),
-  ways: WAY_KINDS.map((one) => newWay(one, { isOn: one === 'email' && sendsMail })), again: kind === 'rule_found' ? '' : '240', quietFrom: '', quietTo: '', weekends: false, on: true,
+  ways: WAY_KINDS.map((one) => newWay(one, { isOn: one === 'email' && sendsMail })), again: kind === 'rule_found' || kind === 'model_changed' ? '' : '240', quietFrom: '', quietTo: '', weekends: false, on: true,
 })
 /** What stands for another number, where the rules for texts are asked about. */
 const pickOf = ({ atLeast, from, again }: AlertDraft): Pick<AlertDraft, 'atLeast' | 'from' | 'again'> => ({ atLeast, from, again })
 /** Another question: its time is the one that is proposed for it. What stands there for the other questions stays. */
 export const withKind = (draft: AlertDraft, kind: Kind): AlertDraft => ({
-  ...draft, kind, lasts: spanOfMinutes(LASTS[kind] ?? 0), ...((kind === 'tries_over' || kind === 'calls_wrong') && { again: '' }), ...(kind === 'rule_found' || draft.kind === 'rule_found' ? pickOf(emptyDraft(kind, false)) : {}), ways: kind === 'approval_waits' ? draft.ways : draft.ways.map((way) => ({ ...way, group: false })),
+  ...draft, kind, lasts: spanOfMinutes(LASTS[kind] ?? 0), ...(draft.kind === 'model_changed' && { again: '240' }), ...((kind === 'tries_over' || kind === 'calls_wrong' || kind === 'model_changed') && { again: '' }), ...(kind === 'rule_found' || draft.kind === 'rule_found' ? pickOf(emptyDraft(kind, false)) : {}), ways: kind === 'approval_waits' ? draft.ways : draft.ways.map((way) => ({ ...way, group: false })),
 })
 
 const wayOf = (way: Way, place: number, secret: Alert['secrets'][number]): DraftWay => {
@@ -157,10 +158,10 @@ const withoutGroups = (text: string): string => (/^\d{1,3}(?:\.\d{3})+,\d+$/.tes
 function numberIn(text: string, { from, to, isWhole }: { from: number; to: number; isWhole: boolean }): number | TextKey {
   const written = withoutGroups(text.replaceAll(/\s/g, ''))
   if (written === '') return 'alerts.form.number.missing'
-  if (isUnclear(written)) return 'inbox.field.unclear'
-  const value = decimalOf(written)
+  if (!isWhole && isUnclear(written)) return 'unsure.number'
+  const value = isWhole ? String(wholeNumberOf(text) ?? '') : decimalOf(written)
   const number = Number(value)
-  return /^\d{1,9}(?:\.\d{1,4})?$/.test(value) && (!isWhole || Number.isInteger(number)) && number >= from && number <= to ? number : isWhole ? 'alerts.form.number.whole' : 'alerts.form.number.wrong'
+  return /^\d{1,9}(?:\.\d{1,4})?$/.test(value) && number >= from && number <= to ? number : isWhole ? 'alerts.form.number.whole' : 'alerts.form.number.wrong'
 }
 
 /** One way as the settings write it, with what it still lacks. */
@@ -224,6 +225,7 @@ function whenOf(draft: AlertDraft, problems: Map<string, TextKey>): When {
     case 'queue_long': return { kind, runs: read('runs', draft.runs, { from: 1, to: 1_000_000, isWhole: true }) }
     case 'ends_soon': return { kind, days: read('days', draft.days, { from: 1, to: NUMBERS.endsInDays, isWhole: true }) }
     case 'model_away':
+    case 'model_changed':
     case 'schedule_late':
     case 'tries_over':
     case 'calls_wrong':
@@ -236,7 +238,7 @@ export function valueOf(draft: AlertDraft): { value: AlertValue } | { problems: 
   const when = whenOf(draft, problems)
   const count = draft.lasts.count.trim()
   let forMinutes = 0
-  if (draft.kind === 'finding' || draft.kind === 'rule_found') forMinutes = 0
+  if (draft.kind === 'finding' || draft.kind === 'rule_found' || draft.kind === 'model_changed') forMinutes = 0
   else if (count === '' || count === '0') {
     if (TIMED.has(draft.kind)) problems.set('lasts', 'alerts.form.number.missing')
   } else {
@@ -277,7 +279,7 @@ export function isSame(a: AlertDraft, b: AlertDraft): boolean {
 }
 
 const NAMES: Readonly<Record<Kind, string>> = {
-  runs_failed: 'runs-fail', run_slow: 'run-slow', cost: 'cost', budget: 'budget-nearly-used', score: 'score-falls', finding: 'bad-finding', rule_found: 'rule-found', connection_away: 'connection-away', model_away: 'model-away', approval_waits: 'approval-waits', schedule_late: 'schedule-late', queue_long: 'queue-long', ends_soon: 'ends-soon',
+  runs_failed: 'runs-fail', run_slow: 'run-slow', cost: 'cost', budget: 'budget-nearly-used', score: 'score-falls', finding: 'bad-finding', rule_found: 'rule-found', connection_away: 'connection-away', model_away: 'model-away', model_changed: 'model-changes', approval_waits: 'approval-waits', schedule_late: 'schedule-late', queue_long: 'queue-long', ends_soon: 'ends-soon',
   action_unknown: 'action-unknown', tries_over: 'tries-over', calls_wrong: 'calls-go-wrong',
 }
 /** The name of a new alert says what it is, because the settings file, the record and a message have it. `taken`: names that an alert has or had. */

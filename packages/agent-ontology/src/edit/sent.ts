@@ -1,11 +1,12 @@
 /** What is sent when somebody saves (GRF-2): one line for each entry that says something else than before all steps, whatever they did in between. */
-import type { MapKind, MapText } from './types.ts'
+import type { FileKind } from '../kinds.ts'
+import type { MapText } from './types.ts'
 import type { Net } from './work.ts'
 
 export type Sent =
-  | { do: 'make'; kind: MapKind; id: string; content: Record<string, unknown>; area?: string }
-  | { do: 'change'; kind: MapKind; id: string; revision: number; content: Record<string, unknown> }
-  | { do: 'take_out'; kind: MapKind; id: string; revision: number }
+  | { do: 'make'; kind: FileKind; id: string; content: Record<string, unknown>; area?: string }
+  | { do: 'change'; kind: FileKind; id: string; revision: number; content: Record<string, unknown> }
+  | { do: 'take_out'; kind: FileKind; id: string; revision: number }
 
 /** `revisionOf`: which text of an entry the person had in front of them. */
 export function sentOf(nets: readonly Net[], revisionOf: (key: string) => number): Sent[] {

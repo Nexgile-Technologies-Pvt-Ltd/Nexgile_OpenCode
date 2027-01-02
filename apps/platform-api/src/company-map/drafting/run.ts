@@ -12,7 +12,8 @@
  * Each source is asked in the name of the person who started the run, the one way that every question goes (across/source.ts). What they may do is read again before each step.
  */
 import { proposeThings, type Proposals } from '@nexgile/agent-ontology/across'
-import { type Decisions, type Double, type DraftSource, type Inside, linksInstead, lookInside, noDecisions, objectsIn, type Outcome, partsOfRef, Pool, type Ref, refOf, type Selection, without } from '@nexgile/agent-ontology/drafting'
+import { type Decisions, type Double, type DraftSource, type Inside, linksInstead, lookInside, noDecisions, objectsIn, type Outcome, type Part, partsOfRef, Pool, type Ref, refOf, type Selection, without } from '@nexgile/agent-ontology/drafting'
+import type { Standing } from '@nexgile/agent-ontology/entry'
 import { type DraftProgress, linkName, placeOf } from '@nexgile/agent-ontology/from-sql'
 import { type OrgTx, throughOutage } from '@nexgile/db'
 import { type CompanyMapDraftLeftOut, type CompanyMapDraftPoint, type CompanyMapDraftStep, type CompanyMapDraftWhy, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
@@ -20,12 +21,23 @@ import { askerOf, type Viewer } from '../access.ts'
 import { namesOf, viewerNow } from '../across/propose.ts'
 import { type PersonSource, sourceOfPerson } from '../across/source.ts'
 import { type CompanyFind, mapSeenBy, putFinds } from '../drafts.ts'
+import { memberNamed } from '../people.ts'
 import { sourceByKey } from '../sources/store.ts'
 import { waysTo } from '../sources/ways.ts'
 import { lockMap } from '../store.ts'
-import type { DraftEnv } from './env.ts'
+import { unsaidClocks } from '../unsaid-clocks.ts'
+import { type DraftEnv, enqueueDraft } from './env.ts'
+import type { DraftNumbers } from './numbers/numbers.ts'
+import { viewsThatCount } from './numbers/places.ts'
+import type { DraftPapers } from './papers.ts'
 import * as store from './store.ts'
 
+/** The agent and the reader of documents (DRF-3), when a run has them, and whoever looks for numbers (DRF-2). */
+export interface Helpers {
+  numbers: (work: DraftWork) => DraftNumbers
+  agent: ((work: DraftWork) => Promise<'again' | 'over'>) | null
+  papers: DraftPapers | null
+}
 /** The agent, as the map names it beside what it wrote. */
 export const DRAFTER = 'agent'
 /** What stands in the record of questions of each source. */
@@ -39,6 +51,7 @@ export const ANSWER_MS = 14 * 86_400_000
 const OUTAGE_MS = 60_000
 /** Tables of one source that are written in one go, without a model. */
 const IN_A_GROUP = 40
+const rowOf = (part: Part) => ({ part: part.id, title: [...part.title].slice(0, 200).join(''), place: part.place })
 /** So long a worker has a run after it was last seen. */
 export const HELD_MS = 60_000
 
@@ -59,6 +72,8 @@ export interface AgentState {
   rounds: number
   /** `finished`: it said so itself. `ended`: it may not go on. */
   state: 'works' | 'finished' | 'ended'
+  /** Why it may not go on. */
+  why?: CompanyMapDraftWhy
   /** Tables with its words. */
   named: number
   /** Questions that it asked a person. */
@@ -75,8 +90,10 @@ export class DraftWork {
   agent: AgentState = { rounds: 0, state: 'works', named: 0, asked: 0, odd: 0 }
   pool!: Pool
   questions: store.QuestionRow[] = []
-  sources: DraftSource[] = []
+  sources: Array<DraftSource & Pick<PersonSource, 'ownRows' | 'connectionId' | 'counts'>> = []
   readonly signal: AbortSignal
+  /** What the questions to the model that are on their way cost at most. */
+  onTheWay = 0
   private readonly stop = new AbortController()
   private readonly insides = new Map<string, Inside>()
   private known: Record<string, string[]> = {}
@@ -97,6 +114,8 @@ export class DraftWork {
 
   // ── what it holds ──────────────────────────────────────────────────────────
 
+  /** Questions to a source that went another way than through `sources`. */
+  counts(questions: number): void { this.asked += questions }
   /** What was worked and asked since the last time. */
   private counted(): { ms: number; sources: number } {
     const now = performance.now()
@@ -112,6 +131,8 @@ export class DraftWork {
       if (!(await this.env.db.withOrg(this.orgId, (tx) => store.goesOn(tx, this.run.id, this.holder, until, counted, this.steps), { name: 'company_map.draft_seen' }))) this.stop.abort(new Lost())
     } catch { /* the database of the platform is away for a moment: the work goes on */ }
   }
+  /** The source of this run with this connection, by its key. */
+  keyOf(connectionId: string | null): string | null { return this.sources.find((source) => source.connectionId === connectionId)?.connection ?? null }
   /** A step that is done: what it wrote, and that it is done. Nothing of it is there when another worker has the run. */
   async save<T>(name: string, write: (tx: OrgTx) => Promise<T>, counted: Partial<store.Counted> | (() => Partial<store.Counted>) = {}): Promise<T> {
     this.signal.throwIfAborted()
@@ -144,10 +165,26 @@ export class DraftWork {
 
   // ── the way ────────────────────────────────────────────────────────────────
 
-  async go(agent: ((work: DraftWork) => Promise<'again' | 'over'>) | null): Promise<'asking' | 'done'> {
+  async go({ agent, papers, numbers: numbersOf }: Helpers): Promise<'asking' | 'done'> {
     await this.open()
+    await papers?.read()
+    const numbers = numbersOf(this)
+    if (this.sources.length > 0) {
+      await this.draftSources(agent, papers)
+      await numbers.propose()
+    }
+    // while nobody has said which one of two tables or numbers counts, the thing or the number is not there, and a sentence about it would become a word beside it
+    this.withoutEntry = (await papers?.place({ isLast: this.waiting.size === 0 && !numbers.isAsking, belongs: numbers.belongs })) ?? 0
+    return this.end()
+  }
+  /** Sentences of documents about tables that the map does not have. */
+  private withoutEntry = 0
+  /** What was kept of this part when the worker took the run. */
+  kept(part: string): unknown { return this.works.get(part) }
+
+  private async draftSources(agent: Helpers['agent'], papers: Helpers['papers']): Promise<void> {
     await this.lookInside()
-    await this.askAboutDoubles()
+    await this.askAboutDoubles(papers)
     for (;;) {
       await this.takeAnswers()
       await this.compare()
@@ -156,7 +193,6 @@ export class DraftWork {
       if ((await agent(this)) === 'over') break
     }
     await this.writeTheRest()
-    return this.end()
   }
 
   private async open(): Promise<void> {
@@ -184,13 +220,15 @@ export class DraftWork {
     const names = namesOf(found.sources)
     const title = DRAFT_TITLE
     for (const { key, about, connectionId } of found.sources) {
-      const source: PersonSource = await sourceOfPerson(env, { orgId, userId, manages: found.manages }, connectionId, {
+      const source: PersonSource = await sourceOfPerson(env, { orgId, userId, manages: found.manages, isProgram: true }, connectionId, {
         title, signal: this.signal, onAsked: () => { this.asked++ }, onRefused: (why, isAway) => { if (why === 'day' || isAway) this.awayOf = { source: key, why: why === 'day' ? 'day' : 'source' }; if (why === 'day') this.stop.abort(new NoDraft('day', key)) },
       })
       this.sources.push({ ...source, name: names.get(key)!, connection: key, ...(about && { about }) })
+      this.sources.at(-1)!.counting = await viewsThatCount(this.sources.at(-1)!)
     }
     const tables = this.sources.flatMap((source) => source.tables)
-    this.step('read', { isDone: true, sources: this.sources.length, tables: tables.length, columns: tables.reduce((sum, { columns }) => sum + columns.length, 0) })
+    const partly = this.sources.reduce((sum, { ownRows }) => sum + ownRows, 0)
+    if (tables.length + this.sources.length > 0) this.step('read', { isDone: true, sources: this.sources.length, tables: tables.length, columns: tables.reduce((sum, { columns }) => sum + columns.length, 0), ...(partly > 0 && { partly }) })
     const known = this.works.get('known') as Record<string, string[]> | undefined
     this.known = known ?? Object.fromEntries(this.sources.map(({ connection, tables: all }) => [connection, [...objectsIn(found.map, connection, all).keys()]]))
     this.map = found.map
@@ -234,7 +272,7 @@ export class DraftWork {
     }
     return inside
   }
-  private get today(): string { return new Date(this.run.createdAt).toISOString().slice(0, 10) }
+  get today(): string { return new Date(this.run.createdAt).toISOString().slice(0, 10) }
 
   private async lookInside(): Promise<void> {
     const tried = new Map<string, number>()
@@ -242,22 +280,26 @@ export class DraftWork {
     if (!this.steps.some((step) => step.do === 'found')) this.step('found', { isDone: false, things: 0, several: 0 })
     const results = await Promise.allSettled(this.sources.map(async (source) => { this.insides.set(source.connection, await this.inside(source, (links) => { tried.set(source.connection, links); says() })) }))
     for (const result of results) if (result.status === 'rejected') throw result.reason
+    // in the order of the sources, whichever answered first, so that the same draft reads the same each time
+    const found = new Map(this.insides)
+    this.insides.clear()
+    for (const { connection } of this.sources) this.insides.set(connection, found.get(connection)!)
     this.signal.throwIfAborted()
   }
 
-  private async askAboutDoubles(): Promise<void> {
+  private async askAboutDoubles(papers: Helpers['papers']): Promise<void> {
     const doubles = [...this.insides].flatMap(([connection, { doubles: open }]) => open.map((double) => ({ connection, double })))
     const isAsked = (source: string, first: string, other: string) => this.questions.some(({ question }) => question.source === source && question.first === first && question.other === other)
-    const news = doubles.flatMap(({ connection, double: { first, other, leads } }) => {
+    const news = (await Promise.all(doubles.map(async ({ connection, double: { first, other, leads } }) => {
       const [one, two] = [placeOf(first), placeOf(other)]
       if (isAsked(connection, one, two) || refOf(connection, one) in this.decisions.out || refOf(connection, two) in this.decisions.out) return []
       const name = this.sources.find((source) => source.connection === connection)!.name
       const question: store.AskedQuestion = {
         text: `${name} has two tables of the same things, ${first.name} and ${other.name}. Which one counts?`, because: '', options: [{ id: '1', text: first.schema === other.schema ? first.name : one }, { id: '2', text: first.schema === other.schema ? other.name : two }],
-        source: connection, first: one, other: two, reasons: leads,
+        source: connection, first: one, other: two, reasons: leads, ...(papers && { papers: await papers.quotesAbout([one, two, first.name, other.name]) }),
       }
       return [{ id: Bun.randomUUIDv7(), asks: 'which_table' as const, question, at: new Date(this.env.now()) }]
-    })
+    }))).flat()
     if (news.length === 0) return
     this.questions = await this.save('ask', async (tx) => {
       for (const one of news.slice(0, L.questions - this.questions.length)) await store.putQuestion(tx, this.run.id, one)
@@ -290,17 +332,17 @@ export class DraftWork {
         const own = (this.decisions.inside[question.source!] ??= [])
         own.push(...moved.filter((link) => !own.some((one) => linkName(one) === linkName(link))))
         told.push(said === MAP_DRAFT_UNKNOWN
-          ? `Nobody knows which one of ${first} and ${other} in ${question.source} counts. ${first} looks better, so you can write it now, and ${other} stays out.`
-          : `A person said that in ${question.source} the table ${counts} counts. You can write it now, and ${not} stays out.`)
-      } else told.push(said === MAP_DRAFT_UNKNOWN ? `To your question "${question.text}" a person said that they do not know. Write with note what stays open.` : `To your question "${question.text}" a person answered: "${question.options.find(({ id }) => id === said)?.text ?? said}".`)
+          ? `Nobody knows which one of ${first} and ${other} in ${question.source} counts. ${first} looks better, so write it now with write_tables, and ${other} stays out.`
+          : `A person said that in ${question.source} the table ${counts} counts. Write it now with write_tables, and ${not} stays out.`)
+      } else if (asks === 'agent') told.push(said === MAP_DRAFT_UNKNOWN ? `To your question "${question.text}" a person said that they do not know. Write with note what stays open.` : `To your question "${question.text}" a person answered: "${question.options.find(({ id }) => id === said)?.text ?? said}".`)
     }
     // somebody has to write what was waiting
-    if (this.agent.state === 'finished') this.agent.state = 'works'
+    if (this.agent.state === 'finished' && told.length > 0) this.agent.state = 'works'
     await this.save('answered', async (tx) => {
       await store.answersAreUsed(tx, this.run.id, news.map(({ id }) => id))
       await store.putWork(tx, this.run.id, 'decisions', this.decisions)
       await store.putWork(tx, this.run.id, 'agent', this.agent)
-      return this.talk !== null && this.agent.state === 'works' ? this.talk.tell(tx, told.join('\n')) : null
+      return this.talk !== null && this.agent.state === 'works' && told.length > 0 ? this.talk.tell(tx, told.join('\n')) : null
     }).then((isTold) => isTold?.())
     for (const one of news) one.isUsed = true
   }
@@ -321,14 +363,14 @@ export class DraftWork {
     }
     const gone = new Set(out)
     const own = this.sources.map((source) => without(source, this.insides.get(source.connection)!, new Set([...gone].flatMap((ref) => { const one = partsOfRef(ref); return one.connection === source.connection ? [one.place] : [] }))))
-    const proposals = own.length < 2 ? { things: [], links: [], not: [], notLooked: [], tried: { tables: 0, looked: 0, pairs: 0, links: 0, questions: 0, milliseconds: 0, inTime: true } } : await proposeThings(own, { today: this.today, atOnce: AT_ONCE, time: ACROSS_MS })
+    const proposals = own.length < 2 ? { things: [], links: [], not: [], notLooked: [], unheard: [], tried: { tables: 0, looked: 0, pairs: 0, links: 0, questions: 0, milliseconds: 0, inTime: true } } : await proposeThings(own, { today: this.today, atOnce: AT_ONCE, time: ACROSS_MS })
     this.signal.throwIfAborted()
     this.comparison = { without: out, proposals }
     this.newPool()
     this.count()
     await this.save('compared', (tx) => store.putWork(tx, this.run.id, 'comparison', this.comparison))
   }
-  private newPool(): void { this.pool = new Pool(this.sources, this.insides, this.comparison!.proposals, this.decisions, this.waiting, this.map) }
+  private newPool(): void { this.pool = new Pool(this.sources, this.insides, this.comparison!.proposals, this.decisions, this.waiting, this.map, this.run.about.language) }
   /** For the agent, which takes in tables that were left out. */
   async bringIn(connection: string): Promise<Pool> {
     const source = this.sources.find((one) => one.connection === connection)!
@@ -343,7 +385,9 @@ export class DraftWork {
     const out = new Set(pool.leftOut.map(({ connection, table }) => refOf(connection, table)))
     const tables = [...this.insides].flatMap(([connection, { drafts }]) => drafts.tables.map((table) => refOf(connection, placeOf(table)))).filter((ref) => !out.has(ref) && !(this.waiting.has(ref) && !pool.thingWith(ref) && this.questions.some(({ question, isUsed }) => !isUsed && question.source && refOf(question.source, question.other!) === ref)))
     const things = pool.things
-    this.step('found', { isDone: true, things: tables.length - things.reduce((sum, { parts }) => sum + parts.length - 1, 0), several: things.length })
+    // a comparison that was kept before there was this list has none
+    const unheard = (this.comparison!.proposals as Partial<Proposals>).unheard?.length ?? 0
+    this.step('found', { isDone: true, things: tables.length - things.reduce((sum, { parts }) => sum + parts.length - 1, 0), several: things.length, ...(unheard > 0 && { unheard }) })
     const drafts = [...this.insides.values()].map((inside) => inside.drafts)
     const hold = drafts.reduce((sum, { links }) => sum + links.length, 0) + this.comparison!.proposals.links.length + Object.values(decisions.inside).reduce((sum, links) => sum + links.length, 0) + decisions.across.length
     const dropped = drafts.reduce((sum, one) => sum + one.dropped.length, 0) + Math.max(0, this.comparison!.proposals.tried.links - this.comparison!.proposals.links.length) + Math.max(0, decisions.tried - Object.values(decisions.inside).flat().length - decisions.across.length)
@@ -360,16 +404,32 @@ export class DraftWork {
     this.map = await mapSeenBy(tx, viewer)
     this.pool.knows(this.map)
     const at = new Date(env.now())
-    const { finds } = this.pool.finds(selection, at.toISOString())
+    const { finds, opened } = this.pool.finds(selection, at.toISOString())
     if (finds.length === 0) return { tables: 0, links: 0, things: 0 }
     const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
-    const { placed, news } = await putFinds(env, tx, act, viewer, { from: DRAFTER, finds: finds.map(({ find }) => find as CompanyFind), writer: null })
-    const written = finds.flatMap(({ part }, index) => { const key = placed[index]; return key && news.has(key) ? [{ kind: key.slice(0, key.indexOf('/')) as store.WrittenEntry['kind'], id: key.slice(key.indexOf('/') + 1), part: part.id, title: [...part.title].slice(0, 200).join(''), place: part.place }] : [] })
+    const standing = await this.standing(tx)
+    const { placed, news } = await putFinds(env, tx, act, viewer, { from: DRAFTER, finds: finds.map(({ find }) => find as CompanyFind), standing, writer: null })
+    // these say all of a table that the map has: a draft gets it at once, and beside a table that somebody has approved it waits for them
+    if (opened.length > 0) await putFinds(env, tx, act, viewer, { from: DRAFTER, finds: opened as CompanyFind[], writer: null, named: true })
+    const written = finds.flatMap(({ part }, index) => { const key = placed[index]; return key && news.has(key) ? [{ kind: key.slice(0, key.indexOf('/')) as store.WrittenEntry['kind'], id: key.slice(key.indexOf('/') + 1), ...rowOf(part) }] : [] })
     await store.putEntries(tx, run.id, written, at)
     this.map = await mapSeenBy(tx, viewer)
     this.pool.knows(this.map)
     const of = (kind: string) => written.filter((one) => one.kind === kind).length
     return { tables: of('object'), links: of('link'), things: of('thing') }
+  }
+
+  /** Who is responsible for what it writes, and from when on that holds. Whoever was responsible may have left since the start: then it is the person in whose name the sources are asked. */
+  async standing(tx: OrgTx): Promise<Standing> {
+    const { standing: { owner, valid }, timeZone } = this.run.about
+    return { owner: owner.startsWith('person:') && !(await memberNamed(tx, owner)) ? `person:${this.userId}` : owner, valid, ...(timeZone !== undefined && { time_zone: timeZone }) }
+  }
+
+  /** Tables are written before anybody says what the things are called, or that two of them are no thing together. */
+  private async regroup(tx: OrgTx): Promise<void> {
+    const entries = await store.entriesOfRun(tx, this.run.id)
+    const now = this.pool.partsNow(entries.map(({ kind, id }) => `${kind}/${id}`))
+    await store.regroup(tx, this.run.id, entries.flatMap((entry) => { const part = now.get(`${entry.kind}/${entry.id}`); return part && (part.id !== entry.part || rowOf(part).title !== entry.title) ? [{ ...entry, ...rowOf(part) }] : [] }))
   }
 
   /** What no agent wrote and nobody left out, in the order in which a person decides: first what several sources know. */
@@ -400,8 +460,20 @@ export class DraftWork {
     return [...all, ...areas].slice(0, L.leftOut)
   }
   private openPoints(): CompanyMapDraftPoint[] {
-    const points: CompanyMapDraftPoint[] = this.decisions.notes.map(({ text, source, of }) => ({ why: 'said', source, of, count: null, said: text }))
+    // which of two tables counts is decided by now, so what the model wondered about the other one is over
+    const decided = Object.entries(this.decisions.out).filter(([, { why }]) => why === 'same_as').map(([ref]) => partsOfRef(ref).place)
+    const points: CompanyMapDraftPoint[] = this.decisions.notes.filter(({ text, of }) => !decided.some((place) => place === of || text.includes(place.slice(place.lastIndexOf('.') + 1)))).map(({ text, source, of }) => ({ why: 'said', source, of, count: null, said: text }))
+    // which tables a document names is for who may open it, so only their number is said
+    if (this.withoutEntry > 0) points.push({ why: 'no_entry', source: null, of: null, count: this.withoutEntry, said: null })
+    if (this.run.about.morePapers) points.push({ why: 'later', source: null, of: null, count: this.run.about.morePapers, said: null })
     const isLate = this.agent.state === 'ended' && this.run.about.areas.length > 0
+    // what the draft found in such a table it found in a part of it
+    for (const [source, { drafts }] of this.insides) {
+      const inMap = drafts.tables.filter((table) => this.pool.stateOf(refOf(source, placeOf(table))) === 'in_map')
+      const columns = (is: (masked: string) => boolean): string[] => inMap.flatMap((table) => table.columns.flatMap(({ name, masked }) => (masked !== undefined && is(masked) ? [`${placeOf(table)}.${name}`] : [])))
+      const all = { some_rows: inMap.flatMap((table) => (table.someRowsOnly ? [placeOf(table)] : [])), masked: columns((masked) => masked !== 'maybe'), maybe_masked: columns((masked) => masked === 'maybe') }
+      for (const why of ['some_rows', 'masked', 'maybe_masked'] as const) points.push(...(all[why].length > 3 ? [{ why, source, of: null, count: all[why].length, said: null }] : all[why].map((of) => ({ why, source, of, count: null, said: null }))))
+    }
     for (const [connection, { drafts, later }] of this.insides) {
       const isHere = (table: { schema: string; name: string }) => ['in_map', 'free'].includes(this.pool.stateOf(refOf(connection, placeOf(table))))
       // one that an answer of a person decides is no open point
@@ -415,16 +487,26 @@ export class DraftWork {
     return points.slice(0, L.openPoints)
   }
 
+  /** PRV-8: of each source the tables in this draft that have times without a time zone, while nobody has said by which clock the source writes them. They come first: with one answer all of them are right. */
+  private async unsaidClocks(): Promise<CompanyMapDraftPoint[]> {
+    const tables = [...this.insides].flatMap(([source, { drafts }]) => drafts.tables.flatMap((table) => (this.pool.stateOf(refOf(source, placeOf(table))) === 'in_map' ? [{ source, table: placeOf(table) }] : [])))
+    const found = Map.groupBy(await this.read('clocks', (tx) => unsaidClocks(tx, tables)), ({ source }) => source)
+    return [...found].map(([source, all]) => ({ why: 'clock_unsaid', source, of: null, count: all.length, said: null }))
+  }
+
   private async end(): Promise<'asking' | 'done'> {
-    this.count()
-    const [leftOut, openPoints] = [this.leftOut(), this.openPoints()]
+    const hasSources = this.sources.length > 0
+    if (hasSources) this.count()
+    const [leftOut, openPoints] = [hasSources ? this.leftOut() : [], [...(hasSources ? await this.unsaidClocks() : []), ...this.openPoints()].slice(0, L.openPoints)]
     this.step('rest', { isDone: true, points: openPoints.length })
     return this.save('end', async (tx) => {
+      if (hasSources) await this.regroup(tx)
       // somebody may have answered since
       const questions = await store.questionsOf(tx, this.run.id)
       const at = new Date(this.env.now())
       await store.change(tx, this.run.id, { leftOut, openPoints, steps: this.steps })
-      if (questions.some((one) => one.answer !== null && !one.isUsed)) { await store.waits(tx, this.run.id, at); return 'asking' }
+      const late = questions.find((one) => one.answer !== null && !one.isUsed)
+      if (late) { await store.waits(tx, this.run.id, at); await enqueueDraft(this.env, tx, this.run.id, `late:${late.id}`); return 'asking' }
       if (questions.some((one) => one.answer === null && !one.isUsed)) { await store.asks(tx, this.run.id); return 'asking' }
       await store.ends(tx, this.run.id, { state: 'done', why: null }, at)
       return 'done'

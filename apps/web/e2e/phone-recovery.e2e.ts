@@ -64,6 +64,7 @@ test('a connection that is away for a minute, an emulator that breaks, a runner 
 
   // Away for a minute while a person drives: nothing is sent, and what they typed meanwhile never arrives
   await button(page, 'cloud.screen.takeOver').click()
+  await expect(picture(page)).toHaveAttribute('data-interactive', '')
   await touch(page, (await part(page, folder, 'email')).middle)
   await page.keyboard.type('mia')
   await expect.poll(async () => (await part(page, folder, 'email')).text).toBe('mia')

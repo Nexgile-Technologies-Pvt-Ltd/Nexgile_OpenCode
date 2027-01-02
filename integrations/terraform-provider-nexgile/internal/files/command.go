@@ -26,6 +26,8 @@ for each setting, and an import block that takes it over.
   --dir DIR    where the files go (here: nexgile)
   --only LIST  only these, such as budget,secret
   --managed    only what is kept in code already
+  --for OTHER  the files set up this organisation like ORG,
+               and take nothing over
   --force      write over files that are there
   --json       say what was done as JSON
 
@@ -66,6 +68,7 @@ func Run(ctx context.Context, args []string, env Env) int {
 	dir := flags.String("dir", "nexgile", "")
 	only := flags.String("only", "", "")
 	managed := flags.Bool("managed", false, "")
+	other := flags.String("for", "", "")
 	force := flags.Bool("force", false, "")
 	asJSON := flags.Bool("json", false, "")
 	err := flags.Parse(args)
@@ -107,10 +110,12 @@ func Run(ctx context.Context, args []string, env Env) int {
 		return wrong("The organisation is missing: --org or NEXGILE_ORG.")
 	case env.Get("NEXGILE_TOKEN") == "":
 		return wrong("The token is missing: NEXGILE_TOKEN in the environment.")
+	case *other != "" && *other == *org:
+		return wrong("--for names the organisation that is read. Name another one, or leave --for out.")
 	case *dir == "":
 		return wrong("The folder is missing: --dir.")
 	}
-	options := Options{Managed: *managed, URL: strings.TrimRight(*url, "/"), Org: *org, Version: env.Version}
+	options := Options{Managed: *managed, URL: strings.TrimRight(*url, "/"), Org: *org, For: *other, Version: env.Version}
 	for _, name := range strings.Split(*only, ",") {
 		if name = strings.TrimSpace(name); name != "" {
 			options.Only = append(options.Only, name)
@@ -152,7 +157,11 @@ func Run(ctx context.Context, args []string, env Env) int {
 		if whole, err := filepath.Abs(where); err == nil {
 			where = whole
 		}
-		fmt.Fprintf(env.Out, "\n%d settings are in\n%s\n\n%s", count, where, Wrap("Look at them, then: terraform init, terraform plan. A plan with nothing but imports says that the files are right.", 60))
+		next := "Look at them, then: terraform init, terraform plan. A plan with nothing but imports says that the files are right."
+		if *other != "" {
+			next = "Look at them and add the secrets, then, with a token of " + *other + ": terraform init, terraform plan, terraform apply."
+		}
+		fmt.Fprintf(env.Out, "\n%d settings are in\n%s\n\n%s", count, where, Wrap(next, 60))
 		for _, kind := range notRead {
 			fmt.Fprint(env.Err, "\n"+Wrap("Not read: "+kind.Kind+". "+kind.Why, 60))
 		}

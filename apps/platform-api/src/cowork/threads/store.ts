@@ -22,8 +22,9 @@ import {
   type CoworkThreadWorkspaceChoice,
   type IncidentReport,
 } from '@nexgile/platform-client'
+import type { InWorkspace } from '../../modules/runners/access.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
-import { textArray } from '../../modules/oauth/clients.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** Starts the threads that wait for a place, as soon as there is one. */
 export const ROOM_JOB = 'cowork_threads.room'
@@ -300,6 +301,7 @@ export interface MessageRow {
   sentBy: string | null
   sentByName: string | null
   isService: boolean
+  tokenId: string | null
   fromName: string | null
   /** Null once the thread has it. */
   text: string | null
@@ -311,13 +313,20 @@ export interface MessageRow {
 }
 
 const MESSAGE = (tx: OrgTx) => tx.fragment`
-  m.id, m.thread_id as "threadId", m.n, m.door, m.sent_by as "sentBy", u.display_name as "sentByName", m.is_service as "isService", m.from_name as "fromName", m.text, m.state, m.how,
+  m.id, m.thread_id as "threadId", m.n, m.door, m.sent_by as "sentBy", u.display_name as "sentByName", m.is_service as "isService", m.token_id as "tokenId", m.from_name as "fromName", m.text, m.state, m.how,
   m.error_code as "errorCode", m.created_at as "createdAt", m.taken_at as "takenAt"`
 
 export async function messageOfKey(tx: OrgTx, threadId: string, door: string, key: string): Promise<MessageRow | null> {
   const rows = await tx.named('cowork.threads.message_of_key')<MessageRow>`
     select ${MESSAGE(tx)} from cowork_thread_messages m left join users u on u.id = m.sent_by where m.org_id = ${tx.orgId} and m.thread_id = ${threadId} and m.door = ${door} and m.door_key = ${key}`
   return rows[0] ?? null
+}
+
+/** A token is revoked because somebody else may have it, so nothing begins any more that it asked for. One that came to its end was nobody else's. */
+export async function isTokenRevoked(tx: OrgTx, tokenId: string | null): Promise<boolean> {
+  if (!tokenId) return false
+  const [token] = await tx.named('cowork.threads.token_revoked')<{ isRevoked: boolean }>`select revoked_at is not null as "isRevoked" from api_tokens where org_id = ${tx.orgId} and id = ${tokenId}`
+  return token?.isRevoked === true
 }
 
 /** The messages that the thread does not have yet, the first one first. */
@@ -356,8 +365,8 @@ export interface ThreadFilter {
   tokenId?: string
   /** What it is in its workspace: the `thread` of the address of its page. */
   runnerThreadId?: string
-  /** Its title has every one of them, in small letters. */
-  titleWords?: readonly string[]
+  /** Its title has every one of these words. */
+  titleWords?: string
   /** The first and the last id that are meant. */
   ids?: readonly [string, string]
   createdAfter?: Date
@@ -385,7 +394,7 @@ export async function listThreadRows(tx: OrgTx, userId: string, f: ThreadFilter,
       and (${f.actsFor ?? null}::uuid is null or t.acts_for = ${f.actsFor ?? null}::uuid)
       and (${f.tokenId ?? null}::uuid is null or t.token_id = ${f.tokenId ?? null}::uuid)
       and (${f.runnerThreadId ?? null}::text is null or t.runner_thread_id = ${f.runnerThreadId ?? null})
-      and (${f.titleWords ? textArray(f.titleWords) : null}::text[] is null or not exists (select 1 from unnest(${f.titleWords ? textArray(f.titleWords) : null}::text[]) word where position(word in lower(t.title)) = 0))
+      and ${holdsWords(tx, tx.fragment`t.title`, f.titleWords)}
       and (${f.ids?.[0] ?? null}::uuid is null or t.id between ${f.ids?.[0] ?? null}::uuid and ${f.ids?.[1] ?? null}::uuid)
       and (${f.createdAfter ?? null}::timestamptz is null or t.created_at > ${f.createdAfter ?? null}::timestamptz)
       and (${f.createdBefore ?? null}::timestamptz is null or t.created_at < ${f.createdBefore ?? null}::timestamptz)
@@ -426,6 +435,16 @@ export async function followedOf(tx: OrgTx, userIds: readonly string[]): Promise
   return tx.named('cowork.threads.followed_of')<{ userId: string; workspaceId: string }>`
     select distinct acts_for::text as "userId", workspace_id::text as "workspaceId" from cowork_threads
     where org_id = ${tx.orgId} and acts_for = any(${uuidArray(userIds)}::uuid[]) and workspace_id is not null and (is_followed or state in ('queued', 'starting', 'working', 'needs_you')) order by 1, 2`
+}
+
+/** Of these, whoever has such threads in that workspace. */
+export async function followedAt(tx: OrgTx, those: readonly InWorkspace[]): Promise<InWorkspace[]> {
+  if (those.length === 0) return []
+  return tx.named('cowork.threads.followed_at')<InWorkspace>`
+    select distinct t.acts_for::text as "userId", t.workspace_id::text as "workspaceId"
+    from unnest(${uuidArray(those.map((o) => o.workspaceId))}::uuid[], ${uuidArray(those.map((o) => o.userId))}::uuid[]) l(workspace_id, user_id)
+      join cowork_threads t on t.org_id = ${tx.orgId} and t.workspace_id = l.workspace_id and t.acts_for = l.user_id
+    where t.is_followed or t.state in ('queued', 'starting', 'working', 'needs_you') order by 1, 2`
 }
 
 /** The threads in a workspace that have not ended. */

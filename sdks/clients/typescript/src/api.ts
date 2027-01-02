@@ -10,6 +10,7 @@ connections.get GET /api/v1/areas/{area}/connections/{connection}
 connections.test POST /api/v1/areas/{area}/connections/{connection}/test
 connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
 connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+connections.calls GET /api/v1/areas/{area}/connections/{connection}/calls
 connection_choices.list GET /api/v1/areas/{area}/connection-choices
 secrets.list GET /api/v1/areas/{area}/secrets
 secrets.make POST /api/v1/areas/{area}/secrets
@@ -41,11 +42,13 @@ channels.app_file GET /api/v1/areas/{area}/channels/{channel}/app-file
 people.list GET /api/v1/areas/{area}/people
 people.roles GET /api/v1/areas/{area}/roles
 people.role_times GET /api/v1/areas/{area}/role-times
+people.leavers GET /api/v1/areas/{area}/people-who-left
 access_keys.list GET /api/v1/areas/{area}/access-keys
 identities.list GET /api/v1/areas/{area}/identities
 agents.list GET /api/v1/areas/{area}/agents
 agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
 costs.list GET /api/v1/areas/{area}/costs
+costs.beside_runs GET /api/v1/areas/{area}/costs/beside-runs
 budgets.list GET /api/v1/areas/{area}/budgets
 alerts.list GET /api/v1/areas/{area}/alerts
 alerts.told GET /api/v1/areas/{area}/told-alerts
@@ -88,6 +91,7 @@ releases.install POST /api/v1/areas/{area}/releases
 releases.get GET /api/v1/areas/{area}/releases/{release}
 releases.report GET /api/v1/areas/{area}/releases/{release}/report
 releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
+releases.stands_still GET /api/v1/areas/{area}/releases/{release}/stands-still
 releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
 releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
 releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
@@ -108,7 +112,12 @@ runs.stop_tries POST /api/v1/areas/{area}/runs/{run}/tries/stop
 troubles.list GET /api/v1/areas/{area}/troubles
 stops.list GET /api/v1/areas/{area}/stops
 stops.set POST /api/v1/areas/{area}/stops
+stops.until PUT /api/v1/areas/{area}/stops/{stop}/until
 stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
+planned_pauses.list GET /api/v1/areas/{area}/planned-pauses
+planned_pauses.add POST /api/v1/areas/{area}/planned-pauses
+planned_pauses.delete DELETE /api/v1/areas/{area}/planned-pauses/{plan}
+stops.cases GET /api/v1/areas/{area}/stops/{stop}/cases
 recovery.get GET /api/v1/areas/{area}/recovery
 organization_rules.get GET /api/v1/areas/{area}/organization-rules
 evidence.get GET /api/v1/areas/{area}/evidence
@@ -155,6 +164,8 @@ knowledge_bases.days GET /api/v1/areas/{area}/knowledge-bases/{base}/days
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+knowledge_records.view GET /api/v1/areas/{area}/knowledge-bases/{base}/records
+knowledge_records.remove DELETE /api/v1/areas/{area}/knowledge-bases/{base}/records/{kind}
 knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
 knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
 knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
@@ -321,16 +332,26 @@ runs.export GET /api/v1/areas/{area}/runs/{run}/export
 runs.numbers GET /api/v1/areas/{area}/runs/numbers
 runs.uses GET /api/v1/areas/{area}/runs/uses
 runs.choices GET /api/v1/areas/{area}/runs/choices
+rechecks.list GET /api/v1/areas/{area}/rechecks
+rechecks.of_run GET /api/v1/areas/{area}/runs/{run}/rechecks
+rechecks.get GET /api/v1/areas/{area}/rechecks/{recheck}
+rechecks.runs GET /api/v1/areas/{area}/rechecks/{recheck}/runs
+rechecks.look_more GET /api/v1/areas/{area}/rechecks/{recheck}/more
+rechecks.file GET /api/v1/areas/{area}/rechecks/{recheck}/file
+approvals.asked_often GET /api/v1/areas/{area}/asked-often
 runs.rows GET /api/v1/areas/{area}/runs/rows
 run_files.list GET /api/v1/areas/{area}/run-files
 run_files.make POST /api/v1/areas/{area}/run-files
 run_files.get GET /api/v1/areas/{area}/run-files/{file}
 run_files.delete DELETE /api/v1/areas/{area}/run-files/{file}
 run_files.content GET /api/v1/areas/{area}/run-files/{file}/content
+run_files.drawn GET /api/v1/areas/{area}/run-files/{file}/drawn
+run_files.records GET /api/v1/areas/{area}/run-files/{file}/records
 runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
 runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
 runs.times GET /api/v1/areas/{area}/runs/{run}/times
 models.times GET /api/v1/areas/{area}/models/times
+actions.find GET /api/v1/areas/{area}/actions
 runs.decision GET /api/v1/areas/{area}/runs/{run}/decision
 runs.decision_page GET /api/v1/areas/{area}/runs/{run}/decision/page
 outside_rules.get GET /api/v1/areas/{area}/outside
@@ -372,14 +393,24 @@ export interface MeAreasClasses {
 }
 
 /** Of `me.get`. */
+export interface MeAreasAbsence {
+  firstDay: string
+  lastDay: string
+  isNow: boolean
+  saidBy: 'self' | 'administrator' | (string & {})
+}
+
+/** Of `me.get`. */
 export interface MeAreas {
   id: string
   name: string
   roles: Array<string>
   sees: MeAreasSees
-  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'app_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  features?: Array<'a2a' | 'across' | 'alerts' | 'answer_sources' | 'app_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
   classes?: Array<MeAreasClasses>
   isCheck?: unknown
+  isForTests?: unknown
+  absence?: MeAreasAbsence
 }
 
 /** Of `me.get`. */
@@ -698,6 +729,13 @@ export interface Starts {
 }
 
 /** Of `starts.form`. */
+export interface StartFormStopped {
+  form: 'pause' | 'end' | (string & {})
+  since: string
+  until: string | null
+}
+
+/** Of `starts.form`. */
 export interface StartFormNeedsPersonConnections {
   id: string
   title: string
@@ -805,12 +843,14 @@ export interface StartForm {
   workflowTitle: string
   description: string | null
   input: Record<string, unknown>
+  stopped: StartFormStopped | null
   needsPerson: StartFormNeedsPerson | null
   isInYourName: boolean
   files: StartFormFiles | null
   examples: Array<StartFormExamples>
   connections: Array<StartFormConnections>
   classes: Array<StartFormClasses>
+  realSystems: Array<string>
 }
 
 /** Of `runs.start`. */
@@ -1119,7 +1159,7 @@ export interface RunRowWaitsForPages {
 
 /** Of `runs.list`. */
 export interface RunRowWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | 'model' | (string & {})
   id: string
   role: string | null
   people: Array<string>
@@ -1205,7 +1245,7 @@ export interface RunInfoWaitsForPages {
 
 /** Of `runs.get`. */
 export interface RunInfoWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | 'model' | (string & {})
   id: string
   role: string | null
   people: Array<string>
@@ -1375,6 +1415,7 @@ export interface RunInfoNames {
   undo: Array<string>
   rules: Record<string, RunInfoNamesRules>
   agents: Record<string, string>
+  connections?: Record<string, string>
   others?: Record<string, RunInfoNamesOthers>
 }
 
@@ -1464,6 +1505,7 @@ export interface RunInfo {
   release: RunInfoRelease
   parentRunId: string | null
   children: Array<RunInfoChildren>
+  moreChildren?: number
   others?: RunInfoOthers
   error: RunInfoError | null
   goesOnFrom: RunInfoGoesOnFrom | null
@@ -1480,6 +1522,7 @@ export interface RunInfo {
   hasDecisionRecord: boolean
   names: RunInfoNames
   searches?: Record<string, string>
+  bases?: Record<string, string>
   knowledge?: Array<RunInfoKnowledge>
   facts?: RunInfoFacts | null
   budget?: RunInfoBudget | null

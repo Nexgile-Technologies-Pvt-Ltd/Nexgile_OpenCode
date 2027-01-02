@@ -12,6 +12,8 @@ export type MacPhonesOptions = Pick<PhonesOptions, 'homeDir' | 'timeScale' | 'fi
   made?: Partial<Omit<SimulatorsOptions, 'folder' | 'onEnded' | 'onReason'>>
 }
 
+const WAITS_MS = 3_000
+
 const nobody = (): never => { throw new Error('There is no Android on a Mac.') }
 
 export async function macPhones({ folder, made, ...options }: MacPhonesOptions): Promise<WorkspacePhones> {
@@ -25,6 +27,10 @@ export async function macPhones({ folder, made, ...options }: MacPhonesOptions):
       folder, onEnded, onReason, startHands: () => startHands('macos', folder), ...(options.timeScale !== undefined ? { timeScale: options.timeScale } : {}), ...made,
     })),
   })
-  await simulators!.look()
+  // usually it knows at once; the workspace does not wait for a Mac that was just started, whose Xcode needs minutes for its first answer
+  const soon = Promise.withResolvers<void>()
+  const timer = setTimeout(soon.resolve, WAITS_MS)
+  await Promise.race([simulators!.look(), soon.promise])
+  clearTimeout(timer)
   return phones
 }

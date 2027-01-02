@@ -10,7 +10,7 @@
  *   is on the Change tab, whose documents follow it.
  * - Tests have no template: their tab says what decides how test cases are written, and opens it.
  */
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { Fragment, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TemplateGroupName, TemplateTypeName } from '@nexgile/platform-client'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -142,11 +142,12 @@ export function TemplateTabs({ org, project, client, onNotAllowed }: TemplatesSe
                 <CasesCard org={org} project={project} client={client} scope={scope} onNotAllowed={onNotAllowed} />
               </div>
             ) : (
-              <>
+              // what one tab shows is new in the next one: below what waits there nobody has seen it
+              <Fragment key={tab}>
                 <TemplatePlaceholders withPrefix={tab === 'change'} />
                 {template.list.status === 'error' && <SpecsProblemNotice problem={template.list.problem} onRetry={() => void template.loadList()} />}
                 <TemplateList template={template} selected={selected!} onSelect={type => setOpened(all => ({ ...all, [tab]: type }))} shows={[kind!.group]} />
-              </>
+              </Fragment>
             )}
             {tab === 'product' && <WordTemplateSettings org={org} client={client} />}
           </>

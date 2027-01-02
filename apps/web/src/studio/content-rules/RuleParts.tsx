@@ -1,5 +1,5 @@
 /** What somebody does about one rule of a ready set (SAF-8, GRD-1): answer its question, repair a setting, or say what holds for them. The page of a set and the page "Laws and standards" use the same. */
-import { useId, useState, type ReactNode } from 'react'
+import { startTransition, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type AreaFactId, asksPerson, findLawSet, isOlderEdition, type LawRule, type LawSetId, mayNotApply, nameOfArea, SET_ANSWERS, SET_LIMITS, type SetAnswer, type SetAnswerWord, type SetRuleState, wantedOf, wordsOfBound, wordsOfRepair, wordsOfRule,
@@ -13,7 +13,9 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ShellLink } from '../../shell/ShellLink'
 import { consolePath } from '../all-runtimes/words'
 import { LINK } from '../changes/parts'
+import { localDay } from '../findings/words'
 import { BADGE } from '../judges/parts'
+import { useKeptOpen } from '../kept-place'
 import { studioContentRulesPath, studioProjectPath, studioRuntimesPath } from '../paths'
 import { LABEL, WordsField } from '../release/parts'
 import { useUnsentFields } from '../unsent'
@@ -33,7 +35,8 @@ export const State = ({ state }: { state: SetRuleState | 'outside' }) => {
 }
 
 type Edit = NonNullable<CardProps['edit']>
-const today = (): string => new Date(serverNow()).toISOString().slice(0, 10)
+/** Where the person is: an answer of this morning is none that is still to come, also in Auckland. */
+export const today = (): string => localDay(serverNow())
 
 /** One choice of a few, with what it says under it. */
 export const Radio = ({ name, value, isOn, onChoose, children, mark }: { name: string; value: string; isOn: boolean; onChoose(): void; children: ReactNode; mark: string }) => (
@@ -204,8 +207,8 @@ function How({ id, line: { rule, why, where }, rules, seen, slug, onSwitchOn }: 
     case 'for_ever': return say('ends')
     case 'no_project': return say('noProject')
     case 'different': case 'not_compared': {
-      const those = (seen?.projects ?? []).filter(({ title }) => where.includes(title)).slice(0, AREAS_SHOWN)
-      return <>{say('different')}{those.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1">{those.map((project) => <li key={project.id} dir="auto" className="wrap-anywhere">{link(studioProjectPath(slug, project.id), project.title)}</li>)}</ul>}</>
+      const those = (seen?.projects ?? []).filter(({ title }) => where.includes(title))
+      return <>{say('different')}{those.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1">{those.slice(0, AREAS_SHOWN).map((project) => <li key={project.id} dir="auto" className="wrap-anywhere">{link(studioProjectPath(slug, project.id), project.title)}</li>)}{those.length > AREAS_SHOWN && <li>{t('studio.asFile.more', { count: those.length - AREAS_SHOWN, number: formatNumber(those.length - AREAS_SHOWN) })}</li>}</ul>}</>
     }
     default: {
       const wanted = wantedOf(rule, set?.answers)
@@ -219,7 +222,7 @@ function How({ id, line: { rule, why, where }, rules, seen, slug, onSwitchOn }: 
 
 function Areas({ fact, areas }: { fact: AreaFactId; areas: readonly AreaNow[] }) {
   const { t } = useTranslation()
-  const [showsAll, setShowsAll] = useState(false)
+  const [showsAll, setShowsAll] = useKeptOpen(`areas ${fact}`)
   const page = consolePageOf(fact)
   const head = 'px-2.5 py-2 text-start font-normal'
   return (
@@ -256,7 +259,7 @@ function Areas({ fact, areas }: { fact: AreaFactId; areas: readonly AreaNow[] })
           </tbody>
         </table>
       </div>
-      {areas.length > AREAS_SHOWN && <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)} className={`${LINK} min-h-9 self-start`} data-set-all-areas="">{t(showsAll ? 'studio.contentRules.sets.fewerAreas' : 'studio.contentRules.sets.allAreas', { number: formatNumber(areas.length) })}</button>}
+      {areas.length > AREAS_SHOWN && <button type="button" aria-expanded={showsAll} onClick={() => startTransition(() => setShowsAll(!showsAll))} className={`${LINK} min-h-9 self-start`} data-set-all-areas="">{t(showsAll ? 'studio.contentRules.sets.fewerAreas' : 'studio.contentRules.sets.allAreas', { number: formatNumber(areas.length) })}</button>}
     </div>
   )
 }

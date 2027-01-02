@@ -39,6 +39,10 @@ describe('an approval', () => {
   it('offers "do not ask again" only where the engine would remember it', () => {
     const { of } = place()
     expect(labels(of(permission({ command: 'npm test' })))).toHaveLength(3)
+    // The call of an API says which one it is
+    const api = words(of(permission({ type: 'api_mutation', toolName: 'mcp__shop__api_shop', command: 'POST /refunds/7', description: 'API: shop POST /refunds/7' })), 60)
+    expect(api).toContain('Allow api_shop (shop)?')
+    expect(api.split('/refunds/7')).toHaveLength(2)
     expect(labels(of(permission({ command: 'npm test', canRemember: false })))).toEqual(['Yes', 'No, and say what to do instead'])
     expect(labels(of(permission({ command: 'npm test', alwaysAsk: 'rules' })))).toEqual(['Yes', 'No, and say what to do instead'])
     expect(labels(of(permission({ command: 'npm test', offerAcceptEdits: true, offerAutoMode: true })))).toHaveLength(5)
@@ -56,7 +60,7 @@ describe('an approval', () => {
   it('shows a change as the lines that it changes, with the path inside the folder', () => {
     const { of } = place()
     const text = words(of(permission({ toolName: 'Edit', command: '/work/shop/src/tax.ts', change: { lines: [{ kind: 'same', text: 'const tax = (' }, { kind: 'removed', text: 'net * RATE' }, { kind: 'added', text: '(net - off) * RATE' }], added: 1, removed: 1 } })))
-    expect(text).toContain('Allow this change?  src/tax.ts')
+    expect(text).toContain(`Allow this change?  ${join('src', 'tax.ts')}`)
     expect(text).toContain('- net * RATE')
     expect(text).toContain('+ (net - off) * RATE')
   })

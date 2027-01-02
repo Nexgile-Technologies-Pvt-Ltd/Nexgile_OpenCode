@@ -206,7 +206,8 @@ mounted folder as `path`:
 mount -t cifs //files.contoso.com/engineering /mnt/engineering -o ro,cifsacl,credentials=/etc/nexgile-relay/share.txt
 ```
 
-A file of 0 bytes, a shortcut and a link are not copied.
+A file of 0 bytes, a shortcut and a link are not copied. A file that somebody is still writing, such as a large one on its way to the
+share, is not copied half: it is left for the next run, and the copy from before stays until then.
 
 ## 4. Who can read the copies
 

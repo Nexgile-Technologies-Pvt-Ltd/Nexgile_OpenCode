@@ -10,6 +10,7 @@ import { dearestOf, dollarsFor, everyModel, type ModelsOfArea, mostTokensOf, pri
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import type { StudioLinkLimit } from '@nexgile/agent-spec/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
@@ -100,10 +101,12 @@ export async function createBudgets({ settings, areaSettings, store, releases, o
 
   const stopped = new AbortController()
   let loop = Promise.resolve()
+  const where = whereWaits({ store, clock }, 'budgets.where', ['budgetRests'])
   const run = async (): Promise<void> => {
     while (!stopped.signal.aborted) {
-      for (const { id: area } of settings.areas) {
-        if (!isOn(area)) continue
+      // whoever has a budget is looked at each time: it can be used up
+      for (const area of await where.among(settings.areas.map(({ id }) => id).filter(isOn), (one) => Object.keys(budgetsOf(one)).length > 0)) {
+        if (stopped.signal.aborted) break
         // what goes wrong in one area does not stop the others
         try {
           for (const { budget, mark, limit, used } of await budgets.round(area)) log.info('budget_reached', { area, budget, mark, limit, used })

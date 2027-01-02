@@ -32,7 +32,7 @@ export const WORDS: Record<CsvLanguage, FileWords> = {
       lists: 'Signed lists over the record', sign_ins: 'Sign-ins of people', requests: 'Requests of people about their data, noted and answered',
     },
     changes: {
-      setting: 'Setting changed', settings_file: 'Started with another settings file', rules: 'Rules of the organization taken in', rules_ended: 'Rules of the organization ended', role_given: 'Role given', role_taken: 'Role taken',
+      setting: 'Setting changed', settings_file: 'Started with another settings file', rules: 'Rules of the organization taken in', rules_ended: 'Rules of the organization ended', role_given: 'Role given', role_taken: 'Role taken', person_back: 'Somebody who had left is here again', person_away: 'Said of somebody that they are away for some days', person_here_again: 'Said of somebody who was away that they are here again',
       key_made: 'Access key made', key_ended: 'Access key ended', secret_given: 'Password or key given', secret_removed: 'Password or key removed', old_secret_ended: 'Old password or key ended', encryption_key: 'Another key encrypts',
       release: 'Release in use',
       help_opened: 'Support of Nexgile let in', help_refused: 'Support of Nexgile refused', help_ended: 'Look of the support over', help_looked: 'Support of Nexgile looked at',
@@ -80,7 +80,7 @@ export const WORDS: Record<CsvLanguage, FileWords> = {
       lists: 'Signierte Listen über das Protokoll', sign_ins: 'Anmeldungen von Personen', requests: 'Anfragen von Personen zu ihren Daten: eingetragen und beantwortet',
     },
     changes: {
-      setting: 'Einstellung geändert', settings_file: 'Start mit einer anderen Einstellungsdatei', rules: 'Regeln der Organisation übernommen', rules_ended: 'Regeln der Organisation beendet', role_given: 'Rolle vergeben', role_taken: 'Rolle zurückgenommen',
+      setting: 'Einstellung geändert', settings_file: 'Start mit einer anderen Einstellungsdatei', rules: 'Regeln der Organisation übernommen', rules_ended: 'Regeln der Organisation beendet', role_given: 'Rolle vergeben', role_taken: 'Rolle zurückgenommen', person_back: 'Jemand ist nach dem Ausscheiden wieder da', person_away: 'Jemand für einige Tage als abwesend gemeldet', person_here_again: 'Jemand nach einer Abwesenheit als wieder da gemeldet',
       key_made: 'Zugangsschlüssel erstellt', key_ended: 'Zugangsschlüssel beendet', secret_given: 'Passwort oder Schlüssel eingetragen', secret_removed: 'Passwort oder Schlüssel entfernt', old_secret_ended: 'Altes Passwort oder alter Schlüssel beendet',
       encryption_key: 'Ein anderer Schlüssel verschlüsselt', release: 'Version in Gebrauch',
       help_opened: 'Support von Nexgile hereingelassen', help_refused: 'Support von Nexgile abgelehnt', help_ended: 'Einblick des Supports beendet', help_looked: 'Support von Nexgile hat angesehen',

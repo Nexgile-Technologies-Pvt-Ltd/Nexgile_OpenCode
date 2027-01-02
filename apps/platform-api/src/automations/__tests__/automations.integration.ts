@@ -227,6 +227,9 @@ describe('create and read', () => {
       expect({ path, status, code }).toEqual({ path, status: 400, code: 'validation_failed' })
       expect(details).toContain(path)
     }
+    // which limit stands in the way, for the form to say it (#2524)
+    const most = async (over: Record<string, unknown>) => (await createAs(P.admin, p.id, { ...over, restrictions: { maxCostUsdPerRun: 1_000 } })).body.error.details
+    expect(await most({})).toEqual([expect.objectContaining({ path: 'body.restrictions.maxCostUsdPerRun', max: 1, of: 'agent_job' })])
     const draft = await createAs(P.admin, p.id, { action: { type: 'agent_job', kind: 'draft' } })
     expect([...errorOf(draft), draft.body.error.details]).toEqual([422, 'invalid_action', { path: 'body.action.kind', kind: 'draft' }])
     const unknown = await createAs(P.admin, p.id, { action: { type: 'agent_job', kind: 'make_coffee' } })

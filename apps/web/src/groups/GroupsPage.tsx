@@ -5,12 +5,13 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Building2, Plus } from 'lucide-react'
+import { Building2, Group, Plus } from 'lucide-react'
 import type { StudioGroup, StudioGroupPerson } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { LoadFailed } from '../settings/components/LoadFailed'
-import { ListSearch } from '../settings/components/SettingsList'
+import { SettingsGuide } from '../settings/components/SettingsGuide'
+import { ListEmpty, ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../settings/components/SettingsPageHeading'
 import { usePagedList } from '../settings/components/use-paged-list'
@@ -98,16 +99,16 @@ function Loaded() {
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SettingsPageHeading title={t('web.groups.title')}>{t('web.groups.description')}</SettingsPageHeading>
+        <div className="min-w-0 flex-1 basis-64"><SettingsPageHeading title={t('web.groups.title')}>{t('web.groups.description')} <SettingsGuide guide="company-control" section="groups" /></SettingsPageHeading></div>
         {snapshot.status === 'ready' && (
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => setOpen({ kind: 'new' })} data-group-new=""><Plus aria-hidden="true" className="size-4" />{t('web.groups.new')}</PrimaryButton>
         )}
       </div>
-      <p ref={place} tabIndex={-1} role="status" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-groups-said="">{said}</p>
+      <p ref={place} tabIndex={-1} role="status" data-press-result="" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-groups-said="">{said}</p>
       {wanted !== null && wanted === gone && <Notice tone="info">{t('web.groups.gone')}</Notice>}
       {snapshot.status === 'loading' && <SettingsLoading />}
       {snapshot.status === 'error' && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} name="groups" />}
-      {isEmpty && <p role="status" className="text-label-sm text-secondary" data-groups-none="">{t('web.groups.none')}</p>}
+      {isEmpty && <div role="status" data-groups-none=""><ListEmpty icon={Group} title={t('web.groups.none')} /></div>}
       {(groups.length > 0 || asked !== '' || search !== '') && (
         <div className="@container min-w-0">
           <div className="grid min-w-0 items-start gap-4 @2xl:grid-cols-[14rem_minmax(0,1fr)]" data-groups={total?.all ?? ''}>

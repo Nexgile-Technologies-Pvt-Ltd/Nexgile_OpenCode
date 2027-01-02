@@ -7,23 +7,70 @@
  * - Nor what closes because they left it: a title in its place is stored when its field is left, with Tab, with the keyboard of a phone or for
  *   another window, and closes then (`left`). A form that still stands a moment later (`LEFT_MS`) was only left.
  * - A press that the server refused counts for nothing (`refused`): "Somebody was faster" is said, and the form is gone for the same reason.
+ * - A form can go before the answer to its press is there, when the page hears first what the colleague did. Its words wait for the answer (`unanswered`).
+ * - A form that kept what its person had typed shows it when it opens again. That is theirs as well, though they typed nothing this time (`claim`).
+ * - What is typed after the press, until its answer closes the form, was not sent with it. The card then says that the words from before are stored
+ *   (`saved`), and a second press of a button that waits for the first one is none.
  * - A form that is drawn anew with the same words lost nothing, nor one whose words stand on the page now, as in a card that says itself
  *   what was not sent, so the page has a moment (`SETTLED_MS`) to show them. A page that is gone and a side sheet of something that is gone
  *   show the words themselves (`wasTold`).
  */
-import { dialogOf, heldBefore, isForKeeping, KEPT_FROM_CHARS, labelOf, PAGES, queryOf, readKeptTyping, storage, typedGone, wasTold, writeKeptTyping, type KeptField, type KeptTyping, type StorageLike } from './kept-typing'
-import { answerListeners } from './refused-request'
+import { STUDIO_UNSENT_PREFIX } from '../security/clear-browser-data'
+import { dialogOf, heldBefore, isForKeeping, isOwnFromBefore, KEPT_FROM_CHARS, labelOf, PAGES, queryOf, readKeptTyping, storage, typedFields, typedGone, wasTold, wasTyped, writeKeptTyping, type KeptField, type KeptTyping, type StorageLike } from './kept-typing'
+import { answerListeners, underWay, type Asked } from './refused-request'
 
 export const SETTLED_MS = 500
 export const LEFT_MS = 100
 
 type Field = HTMLInputElement | HTMLTextAreaElement
 let last: 'typed' | 'pressed' | 'refused' | 'left' = 'pressed'
+/** What stood in the fields of a form when its button was pressed, or Enter in it. They are stored once the server took it. */
+let sent = new Map<Field, string>()
+let isStored = false
+let sentAt = 0
+/** What was sent with a press whose answer is still to come, when its form went meanwhile. */
+let unanswered: { asked: Set<Asked>; give(): void } | null = null
 
-function onAnswer(status: number): void {
+const OFF = 'button:disabled, [aria-disabled="true"]'
+const FORM = 'form, dialog, [role="dialog"], [role="alertdialog"], section'
+function onSend(from: Element): void {
+  const form = from.closest(FORM)
+  sent = new Map(typedFields().filter((field) => form?.contains(field)).map((field) => [field, field.value]))
+  isStored = false
+  sentAt = performance.now()
+}
+
+function onAnswer(status: number, asked: Asked | null): void {
+  if (asked && unanswered?.asked.delete(asked)) {
+    if (status >= 400 && status !== 401) unanswered.give()
+    unanswered = null
+  }
+  isStored ||= status < 400
   if (status >= 400 && status < 500 && status !== 401) last = last === 'pressed' ? 'refused' : last
   // the page tried again by itself, and it went well
   else if (status < 400 && last === 'refused') last = 'pressed'
+}
+
+/** What a form keeps of a text or of several (`studio/unsent.ts`): those that are not as they were before the person typed. */
+function ownOf(kept: unknown): string[] {
+  if (typeof kept === 'string') return [kept]
+  if (typeof kept !== 'object' || kept === null) return []
+  const { was, is } = kept as { was?: unknown; is?: unknown }
+  if (is === undefined) return Object.values(kept).flatMap(ownOf)
+  if (typeof is !== 'object' || is === null) return is === was ? [] : ownOf(is)
+  return Object.entries(is).flatMap(([name, text]) => (text === (was as Record<string, unknown> | undefined)?.[name] ? [] : ownOf(text)))
+}
+function unsentWords(userId: string, store: StorageLike | null): ReadonlySet<string> {
+  const words = new Set<string>()
+  try {
+    for (let at = 0; at < (store?.length ?? 0); at++) {
+      const key = store?.key(at)
+      if (key?.startsWith(`${STUDIO_UNSENT_PREFIX}${userId}.`)) for (const text of ownOf(JSON.parse(store?.getItem(key) ?? 'null'))) words.add(text)
+    }
+  } catch {
+    // Storage refused, or not what a form wrote: then only what is typed now counts
+  }
+  return words
 }
 
 const isFieldOf = (target: EventTarget | null): boolean => target instanceof Element && target.closest('input, textarea, label') !== null
@@ -41,19 +88,44 @@ export function giveBack(page: string, fields: KeptField[]): void {
   if (worth.length > 0) show?.(page, worth)
 }
 
-/** `onGone`: the words, and the page that they were typed on. Returns the way out. */
-export function watchClosed(onGone: Gone, where: Document = document): () => void {
+/** `onGone`: the words, and the page that they were typed on. `userId`: whose unsent words the forms keep. Returns the way out. */
+export function watchClosed(onGone: Gone, userId = '', where: Document = document): () => void {
   const view = where.defaultView!
   /** The name of a field, read while it stands on the page. */
   const names = new WeakMap<Field, Pick<KeptField, 'dialog' | 'label'> & { path: string }>()
   const timers = new Set<ReturnType<typeof setTimeout>>()
+  const know = (field: Field) => {
+    if (!names.has(field)) names.set(field, { dialog: dialogOf(field), label: labelOf(field), path: view.location.pathname })
+  }
   const onInput = (event: Event) => {
     last = 'typed'
     const field = event.target as Field
-    if (isFieldOf(field) && !names.has(field)) names.set(field, { dialog: dialogOf(field), label: labelOf(field), path: view.location.pathname })
+    if (isFieldOf(field)) know(field)
   }
-  const onPress = (event: Event) => {
-    if (!isFieldOf(event.target)) last = 'pressed'
+  /** What the form of this element shows from before and its person did not send. Says whether there is some. */
+  const claim = (from: EventTarget | null): boolean => {
+    const form = from instanceof Element ? from.closest(FORM) : null
+    const waiting = [...(form?.querySelectorAll<Field>('textarea, input') ?? [])].filter((field) => field.value.trim().length >= KEPT_FROM_CHARS && !wasTyped(field))
+    if (waiting.length === 0) return false
+    const own = unsentWords(userId, storage())
+    const theirs = waiting.filter((field) => own.has(field.value))
+    for (const field of theirs) {
+      isOwnFromBefore(field)
+      know(field)
+    }
+    return theirs.length > 0
+  }
+  const onFocus = ({ target }: FocusEvent) => {
+    // the press that opened the form is over: who stands in their words again is in the middle of them
+    if (isFieldOf(target) && claim(target)) last = 'typed'
+  }
+  const onPress = ({ target }: Event) => {
+    if (isFieldOf(target) || (target instanceof Element && target.closest(OFF))) return
+    last = 'pressed'
+    if (target instanceof Element && target.closest('button')) {
+      claim(target)
+      onSend(target)
+    }
   }
   const onLeave = () => {
     if (last !== 'typed') return
@@ -75,26 +147,40 @@ export function watchClosed(onGone: Gone, where: Document = document): () => voi
   }
   const onKey = (event: KeyboardEvent) => {
     if (event.key === 'Tab') onLeave()
-    else if (event.key === 'Enter' || event.key === 'Escape' || event.ctrlKey || event.metaKey || event.altKey || !isFieldOf(event.target)) last = 'pressed'
+    else if (event.key === 'Enter' || event.key === 'Escape' || event.ctrlKey || event.metaKey || event.altKey || !isFieldOf(event.target)) {
+      last = 'pressed'
+      const isNewLine = event.target instanceof HTMLTextAreaElement && !event.ctrlKey && !event.metaKey
+      if (event.key === 'Enter' && event.target instanceof Element && !isNewLine && !event.target.closest(OFF)) {
+        claim(event.target)
+        onSend(event.target)
+      }
+    }
   }
   const onBack = () => { last = 'pressed' }
   const look = new MutationObserver(() => {
     // Asked every time: what the person closed themselves is not found later, when they type in something else
     const closed = typedGone()
-    if (last === 'pressed' || last === 'left') return
+    const asked = last === 'pressed' ? [...underWay].filter(({ at }) => at >= sentAt) : []
+    if ((last === 'pressed' && asked.length === 0) || last === 'left') return
     // What is locked is on its way: it was sent. After a refusal it only waited for the page
-    const gone = closed.filter((field) => names.has(field) && !wasTold(field) && (last === 'refused' || (!field.readOnly && !field.disabled)) && isForKeeping(field, true) && field.value.trim() !== '' && field.value !== heldBefore(field))
+    const gone = closed.filter((field) => names.has(field) && !wasTold(field) && (last === 'pressed' ? sent.has(field) : last === 'refused' || (!field.readOnly && !field.disabled)) && isForKeeping(field, true) && field.value.trim() !== '' && field.value !== heldBefore(field))
     if (!gone.some((field) => field.value.trim().length >= KEPT_FROM_CHARS)) return
-    const found = gone.map((field) => ({ page: `${names.get(field)!.path}${queryOf(field)}`, dialog: names.get(field)!.dialog, label: names.get(field)!.label, text: field.value }))
-    const timer = setTimeout(() => {
-      timers.delete(timer)
-      const fields = found.filter(({ page, text }) => PAGES.test(page) && !standsSomewhere(text))
-      if (fields.length > 0) onGone(fields[0]!.page, fields.map(({ dialog, label, text }) => ({ dialog, label, text })))
-    }, SETTLED_MS)
-    timers.add(timer)
+    const savedOf = (field: Field) => (isStored && last === 'typed' && sent.get(field)?.trim() ? { saved: sent.get(field)! } : {})
+    const found = gone.map((field) => ({ page: `${names.get(field)!.path}${queryOf(field)}`, dialog: names.get(field)!.dialog, label: names.get(field)!.label, text: field.value, ...savedOf(field) }))
+    const give = () => {
+      const timer = setTimeout(() => {
+        timers.delete(timer)
+        const fields = found.filter(({ page, text }) => PAGES.test(page) && !standsSomewhere(text))
+        if (fields.length > 0) onGone(fields[0]!.page, fields.map(({ page: _, ...field }) => field))
+      }, SETTLED_MS)
+      timers.add(timer)
+    }
+    if (asked.length > 0) unanswered = { asked: new Set(asked), give }
+    else give()
   })
   // Before the page hears of them, as `watchTyping` does
   where.addEventListener('input', onInput, true)
+  where.addEventListener('focusin', onFocus, true)
   where.addEventListener('pointerdown', onPress, true)
   where.addEventListener('click', onPress, true)
   where.addEventListener('keydown', onKey, true)
@@ -109,12 +195,14 @@ export function watchClosed(onGone: Gone, where: Document = document): () => voi
     look.disconnect()
     for (const timer of timers) clearTimeout(timer)
     where.removeEventListener('input', onInput, true)
+    where.removeEventListener('focusin', onFocus, true)
     where.removeEventListener('pointerdown', onPress, true)
     where.removeEventListener('click', onPress, true)
     where.removeEventListener('keydown', onKey, true)
     where.removeEventListener('focusout', onFocusOut, true)
     view.removeEventListener('popstate', onBack, true)
     last = 'pressed'
+    unanswered = null
   }
 }
 

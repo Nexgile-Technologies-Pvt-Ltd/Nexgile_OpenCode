@@ -29,7 +29,7 @@
  *   the key of its words (`text_key`), which evidence, conclusions and confirmations are compared with.
  * - The kill switch `specs.rule_states` gates the routes; the callers of the other functions check it.
  */
-import { wholeProject, type Db, type OrgTx, type SpecRow } from '@nexgile/db'
+import { onlyReads, wholeProject, type Db, type OrgTx, type SpecRow } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, type CreateRuleChangeBody, type FeatureRuleChange, type FeatureRuleList, type FeatureRuleView, type RuleCertaintyCounts, type RuleSpec, type SPECS_FEATURE_RULE_ROUTES, type SpecRuleChange, type SpecRuleChangeList, type UpdateRuleChangeBody } from '@nexgile/platform-client'
 import { isTouchUp, kindOfRule, matchFeatureRules, ruleKey, ruleSimilarity, saysWording, specRuleState, wordingLanded, type FeatureRule, type FeatureRuleKind, type FeatureRuleSection, type RuleMatchInput, type RuleChangeAction, type SpecRuleState } from '@nexgile/spec-model/feature-rules'
 import { writtenRuleId } from '@nexgile/spec-model/feature-rule-ids'
@@ -42,6 +42,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { Principal } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import type { FlagKey } from '../flags/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import { allowedTestsActions } from '../testing/authz.ts'
@@ -68,6 +69,7 @@ import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } fr
 import { movedTo, movedWords } from './word-changes/moved.ts'
 import { uuidArray } from './work-items/rules.ts'
 import { ofToday } from './past-work/today.ts'
+import { nameOrder } from '../text-search/name-order.ts'
 
 export const FEATURE_RULES_FLAG = 'specs.rule_states'
 export const FEATURE_RULES_HANDLER = 'features.rules'
@@ -381,7 +383,8 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
     from spec_documents d where org_id = ${tx.orgId} and id = ${documentId} and kind = 'feature' and spec_id is null and deleted_at is null`
   if (!seen) return null
   const doc: FeatureDocumentRow = { id: seen.id, projectId: seen.projectId, name: seen.name, title: seen.title }
-  if (!seen.behind && !opts.force) return doc
+  // while the database takes no changes, a page shows the rules as they were read last
+  if ((!seen.behind || (await onlyReads(tx))) && !opts.force) return doc
   const [locked] = await tx.named('specs.feature_rules.lock')<{ markdown: string; revision: string; behind: boolean; createdAt: Date; isSameText: boolean }>`
     select markdown, revision::text as revision, ${BEHIND(tx)} as behind, created_at as "createdAt", rules_revision is null or rules_revision = revision as "isSameText"
     from spec_documents d where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null for no key update`
@@ -838,6 +841,7 @@ export async function updateRuleChange(tx: OrgTx, ctx: SpecsContext, actor: Spec
   if (!row) throw noChange()
   const action = body.action ?? row.action
   const reason = body.reason === undefined ? row.reason : body.reason
+  refuseOverwriting({ action: row.action, reason: row.reason }, { action, reason }, body.was)
   if (action === 'remove' && !reason) throw invalid('body.reason', 'is needed when a rule is removed')
   const accept = body.status === 'active' && row.status === 'proposed'
   const fields = [...(action !== row.action ? ['action' as const] : []), ...(reason !== row.reason ? ['reason' as const] : []), ...(accept ? ['status' as const] : [])]
@@ -890,7 +894,7 @@ export async function rulesForDrafting(tx: OrgTx, specId: string, at: Date, max:
   const documents = await tx.named('specs.rule_changes.features')<{ id: string; title: string }>`
     select d.id, d.title from spec_feature_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
-    where l.org_id = ${tx.orgId} and l.spec_id = ${specId} order by lower(d.title), d.id`
+    where l.org_id = ${tx.orgId} and l.spec_id = ${specId} order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id`
   const out: PromptRule[] = []
   await syncRulesOf(tx, documents.map((d) => d.id), at)
   for (const d of documents) {

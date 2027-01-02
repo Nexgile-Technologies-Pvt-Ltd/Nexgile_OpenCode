@@ -38,7 +38,7 @@ import { keepKeys, keysAreOn } from './keys'
 import { ANSWER_WORDS, checkProblem, storedWords, tookProposal } from './model'
 import { ProgressBar } from './ProgressBar'
 import type { Queue, QueueNote } from './queue'
-import { RuleCard } from './RuleCard'
+import { RuleCard, type Draft } from './RuleCard'
 import { RuleCode } from './RuleCode'
 import { useRuleQueue } from './useRuleQueue'
 
@@ -141,9 +141,9 @@ export function SamplesToGrade({ samples, place }: { samples: MyRuleChecks['samp
         <li key={s.sampleId} className="flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between" data-rule-checks-sample={s.waiting}>
           <div className="flex min-w-0 flex-col gap-1">
             <h2 className="text-label font-semibold">{t(s.size !== undefined && s.size > s.waiting ? 'specs.ruleSamples.waiting.titleOf' : 'specs.ruleSamples.waiting.title', { count: s.waiting, number: formatNumber(s.waiting, { locale: i18n.language || 'en' }), size: formatNumber(s.size ?? 0, { locale: i18n.language || 'en' }) })}</h2>
-            <p className="text-label-sm text-foreground/70 wrap-anywhere">{t('specs.ruleSamples.waiting.how', { name: s.systemName })}</p>
+            <p id={`sample-${s.sampleId}`} className="text-label-sm text-foreground/70 wrap-anywhere">{t('specs.ruleSamples.waiting.how', { name: s.systemName })}</p>
           </div>
-          <ShellLink href={oldSystemStepPath(place.orgSlug, place.projectKey, s.systemId, 'experts')} className={`${SECONDARY_BUTTON_CLASS} w-fit shrink-0`} data-rule-checks-grade="">{t('specs.ruleSamples.waiting.go')}</ShellLink>
+          <ShellLink href={oldSystemStepPath(place.orgSlug, place.projectKey, s.systemId, 'experts')} className={`${SECONDARY_BUTTON_CLASS} w-fit shrink-0`} aria-describedby={`sample-${s.sampleId}`} data-rule-checks-grade="">{t('specs.ruleSamples.waiting.go')}</ShellLink>
         </li>
       ))}
     </ul>
@@ -249,6 +249,14 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const onWriting = useCallback((now: boolean) => {
     writing.current = now
   }, [])
+  /** What was begun for a rule, by its id: it is there again after a look at **Answered** or at the questions. */
+  const begun = useRef(new Map<string, Draft>())
+  const checkId = check?.id
+  const onDraft = useCallback((draft: Draft | null) => {
+    if (checkId === undefined) return
+    if (draft) begun.current.set(checkId, draft)
+    else begun.current.delete(checkId)
+  }, [checkId])
 
   const nothing = status === 'ready' && !check
   useEffect(() => {
@@ -324,8 +332,11 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
                   </>
                 }
                 focus={focus}
+                begun={begun.current.get(check.id)}
+                onDraft={onDraft}
                 onAnswer={(body) => {
                   acted.current = true
+                  begun.current.delete(check.id)
                   answer(check, body)
                 }}
                 onWriting={onWriting}

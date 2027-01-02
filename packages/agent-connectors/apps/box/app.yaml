@@ -65,11 +65,11 @@ refusals:
     sync_state_precondition_failed: version_changed
     rate_limit_exceeded: too_many_calls
     # the folder is just being moved, copied or deleted
-    operation_blocked_temporary: too_many_calls
+    operation_blocked_temporary: in_use
     # another request with this name is on its way, and it can be ours
     name_temporarily_reserved: still_running
     # what no right helps against
-    access_denied_item_locked: not_possible
+    access_denied_item_locked: in_use
     file_size_limit_exceeded: not_possible
     storage_limit_exceeded: not_possible
     forbidden_by_policy: not_possible

@@ -1,7 +1,10 @@
 /** Why a match found nothing. Each reason has one sentence that says what to do, and holds names of the map and numbers, never a value of a source. */
+import type { DataReason } from '@nexgile/platform-client'
 import { bytesInWords } from '@nexgile/shared/databases'
 
 export interface NoMatchDetails {
+  /** The match, or an object that it names, has gaps or words that the format does not know: nobody can approve it, and it cannot be made. `entry`: its name. */
+  not_complete: { entry: string }
   /** An object of the map is not there, or this person may not see it. */
   no_object: { object: string }
   no_field: { list: string; field: string }
@@ -35,6 +38,7 @@ export type NoMatchReason = keyof NoMatchDetails
 
 const many = (rows: number): string => rows.toLocaleString('en-US')
 const SENTENCES: { [R in NoMatchReason]: (details: NoMatchDetails[R]) => string } = {
+  not_complete: ({ entry }) => `Something is missing or wrong in “${entry}”, so the match cannot be made yet. The entry itself says what it is.`,
   no_object: ({ object }) => `The map has no object “${object}” any more, or you may not see it.`,
   no_field: ({ list, field }) => `“${list}” has no field “${field}” any more.`,
   closed_field: ({ list, field }) => `Two lists may not be joined by the field “${field}” of “${list}”, so it cannot be compared. Say in the map that it may, with “join”, or take it out of the match.`,
@@ -58,9 +62,12 @@ const SENTENCES: { [R in NoMatchReason]: (details: NoMatchDetails[R]) => string 
 
 export class NoMatch<R extends NoMatchReason = NoMatchReason> extends Error {
   override readonly name = 'NoMatch'
-  constructor(readonly reason: R, readonly details: NoMatchDetails[R]) {
+  /** `at`: the connection whose database gave no answer, and its own reason. */
+  constructor(readonly reason: R, readonly details: NoMatchDetails[R], readonly at: { connectionId: string; reason: DataReason | null } | null = null) {
     super(SENTENCES[reason](details))
   }
 }
 /** A little later the same can work. */
 export const isForLater = (reason: NoMatchReason): boolean => reason === 'away' || reason === 'moves' || reason === 'no_room'
+/** Only at this moment: a source broke, its list moved, or the machine had no room or lost the closed process. Nothing in the map or in a right says so, and the same match works a moment later. */
+export const isOfThisMoment = (reason: NoMatchReason): boolean => isForLater(reason) || reason === 'broken'

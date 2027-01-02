@@ -8,6 +8,7 @@
  * The address of the connection is the one of the index, so what is an index elsewhere is a namespace here. There are two kinds: one answers at the
  * addresses for vectors, the other at the ones for documents, and each refuses the other's.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { JsonObject } from '../../contracts/index.ts'
 import { type BothWays, bothWays, type Filter, written } from './filter.ts'
 import { type FieldKind, flat, type HttpLine, type IndexField, type IndexHit, type IndexLook, type IndexPlace, type IndexStore, inRange, kindOf, listOf, loose, mayRead, type Measure, numberOf, numbers, sameKind, StoreProblem, textOf, theList, wanted } from './store.ts'
@@ -128,7 +129,7 @@ export const pinecone: IndexStore<HttpLine> = {
     async make(line, namespace, size, signal) {
       const { dimension, metric, namespaces } = await stats(line, signal)
       if (numberOf(dimension) !== size) throw new StoreProblem('cannot', `The index of ${TITLE} takes vectors with ${numberOf(dimension) ?? 'an unknown number of'} numbers, and the model of this knowledge base makes ${size}. Make an index there that takes ${size}.`)
-      if (metric !== undefined && metric !== 'cosine') throw new StoreProblem('cannot', `The index of ${TITLE} compares vectors by "${String(metric).slice(0, 40)}". The Runtime writes only into one that compares them by "cosine".`)
+      if (metric !== undefined && metric !== 'cosine') throw new StoreProblem('cannot', `The index of ${TITLE} compares vectors by "${startOf(String(metric), 40)}". The Runtime writes only into one that compares them by "cosine".`)
       return (numberOf(loose(loose(namespaces)[namespace]).vectorCount) ?? 0) > 0 ? 'there' : 'made'
     },
     async put(line, namespace, parts, signal) {

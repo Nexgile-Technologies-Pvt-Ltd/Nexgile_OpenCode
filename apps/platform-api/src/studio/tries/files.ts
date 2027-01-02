@@ -3,6 +3,7 @@
  * `studio_try_file` that belongs to the project, and nothing else is written of it: the storage deletes it after 30 days. A try names it, with
  * its size and its digest, and only a Runtime that has such an order fetches it (`fileForRuntime`).
  */
+import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { OrgTx } from '@nexgile/db'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import type { StudioLinkFile } from '@nexgile/agent-spec/studio-link'
@@ -10,6 +11,8 @@ import { STUDIO_TRY_FILE_LIMITS as L, type StudioKeptFile, type StudioTryFile } 
 import { ApiError } from '../../http/errors.ts'
 import type { KnowledgeExtractor } from '../../knowledge/extractor.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
+import type { AuditSink } from '../../audit/sink.ts'
+import type { StudioActor } from '../projects/service.ts'
 import { isPlain, nameOfFile, plainText, readGivenFile } from '../documents/given-file.ts'
 import { person } from '../projects/store.ts'
 import { usableRuntime } from '../runtimes/store.ts'
@@ -42,11 +45,13 @@ export const keptFiles = async (tx: OrgTx, projectId: string): Promise<StudioKep
 const over = (limit: string, max: number, message: string) => new ApiError('limit_reached', message, { details: { limit, max } })
 const gone = () => new ApiError('not_found', `There is no such file. A file is deleted after ${L.days} days.`)
 
+export interface KeepEnv { objects: ObjectsService; audit: AuditSink }
+
 /** Keeps a file. `mayAdd` runs in the transaction that writes it down. */
-export async function addKeptFile(objects: ObjectsService, { orgId, projectId, userId, name: given, body }: { orgId: string; projectId: string; userId: string; name: string; body: ReadableStream<Uint8Array> }, mayAdd: (tx: OrgTx) => Promise<unknown>): Promise<StudioKeptFile> {
+export async function addKeptFile({ objects, audit }: KeepEnv, by: StudioActor & { userId: string }, { orgId, projectId, name: given, body }: { orgId: string; projectId: string; name: string; body: ReadableStream<Uint8Array> }, mayAdd: (tx: OrgTx) => Promise<unknown>): Promise<StudioKeptFile> {
   let kept: StudioKeptFile | undefined
   // the files of an organisation are written down one after the other, because each takes from its storage
-  await objects.putFromServer({ orgId, class: STUDIO_TRY_FILE_CLASS, fileName: nameOfFile(given), contentType: 'application/octet-stream', body, createdBy: userId, ownerRef: ownerOf(projectId) }, async (tx, { id, sizeBytes }) => {
+  await objects.putFromServer({ orgId, class: STUDIO_TRY_FILE_CLASS, fileName: nameOfFile(given), contentType: 'application/octet-stream', body, createdBy: by.userId, ownerRef: ownerOf(projectId) }, async (tx, { id, sizeBytes }) => {
     await mayAdd(tx)
     if (sizeBytes === 0) throw new ApiError('validation_failed', 'This file is empty. Choose the file again.', { details: [{ path: 'body', message: 'is empty' }] })
     const [used] = await tx.named('studio.try_files.used')<{ files: number; bytes: string }>`
@@ -55,6 +60,7 @@ export async function addKeptFile(objects: ObjectsService, { orgId, projectId, u
     if (used!.files > L.files) throw over('studio_try_files', L.files, `A project has at most ${L.files} files to try with. Delete those that nobody needs.`)
     if (Number(used!.bytes) > L.bytes) throw over('studio_try_file_bytes', L.bytes, `The files to try with can have at most ${L.bytes / 1024 / 1024} MB in a project. Delete those that nobody needs.`)
     kept = json((await rows(tx, projectId)).find((row) => row.id === id)!)
+    await audit.record({ orgId, actor: by.audit, action: 'studio.try_file.added', target: { type: 'studio_project', id: projectId }, outcome: 'success', ...by.meta, details: { fileId: id, sizeBytes } }, tx)
   })
   return kept!
 }
@@ -70,9 +76,11 @@ export async function findKept(tx: OrgTx, projectId: string, id: string): Promis
 export const isKept = async (tx: OrgTx, id: string): Promise<boolean> =>
   (await tx.named('studio.try_files.is_kept')`select 1 from objects where org_id = ${tx.orgId} and id = ${id} and class = ${STUDIO_TRY_FILE_CLASS} and state = 'ready'`).length > 0
 
-export async function deleteKeptFile(objects: ObjectsService, tx: OrgTx, projectId: string, id: string): Promise<void> {
+/** The storage writes that the file is deleted, and only here is known who did it, and in which project. */
+export async function deleteKeptFile({ objects, audit }: KeepEnv, tx: OrgTx, by: StudioActor, projectId: string, id: string): Promise<void> {
   await findKept(tx, projectId, id)
   await objects.delete(tx, tx.orgId, id)
+  await audit.record({ orgId: tx.orgId, actor: by.audit, action: 'studio.try_file.deleted', target: { type: 'studio_project', id: projectId }, outcome: 'success', ...by.meta, details: { fileId: id } }, tx)
 }
 
 const tooLong = () => over('studio_try_file_chars', L.textChars, `The text of this file is too long for a test: it can have at most ${L.textChars} characters.`)
@@ -97,7 +105,7 @@ export async function filesForOrder(tx: OrgTx, projectId: string, files: readonl
   if (!files?.length) return undefined
   const runtime = await usableRuntime(tx, runtimeId)
   const said = runtime && 'areas' in runtime.said ? runtime.said.areas.find(({ id }) => id === area) : undefined
-  if (said?.isTest && !said.files) throw refused('files_not_taken', `The area "${area}" does not take files. Whoever runs the Runtime can add "files" to "features" of the area in its settings, after an update when it is an older one.`)
+  if (said?.isTest && !said.files) throw refused('files_not_taken', `The area "${area}" does not take files. ${howToTurnOn(['files'])}`)
   const kept = files.some(({ file }) => file !== undefined) ? new Map((await rows(tx, projectId)).map((row) => [row.id, row])) : null
   return files.map(({ path, name, text, file }) => {
     if (file === undefined) return { path, name, ...(text !== undefined && { text }) }

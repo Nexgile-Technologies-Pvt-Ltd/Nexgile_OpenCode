@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { API_TOKEN_SCOPES, CreatePersonalTokenBody, CreateServiceTokenBody, STUDIO_SCOPES, type ApiToken } from '@nexgile/platform-client'
+import en from '../../../../../packages/shared/src/i18n/locales/en.json'
 import { createWebPlatformClient } from '../../shell/platform'
 import { fakeFetch, IDS } from '../../shell/__tests__/fake-fetch'
 import { fakeApiTokens } from '../tokens/__fixtures__/fake-api-tokens'
@@ -80,6 +81,9 @@ describe('the form', () => {
     for (const other of [null, undefined, 'CI', [], {}, { name: 'CI' }, { name: 'CI', scopes: 'studio:read', expiry: { kind: 'days', days: 30 } }, { name: 'CI', scopes: [1], expiry: { kind: 'days', days: 30 } }, { name: 'CI', scopes: [], expiry: { kind: 'days' } }, { name: 1, scopes: [], expiry: { kind: 'days', days: 30 } }, { name: 'CI', scopes: [] }]) {
       expect(isTokenForm(other)).toBe(false)
     }
+    const form = { name: 'Price board', scopes: ['company_map:ask'], expiry: { kind: 'days', days: 30 } }
+    for (const numbers of [[], [{ id: 'turnover', by: [] }], [{ id: 'turnover', by: ['order.region'] }]]) expect(isTokenForm({ ...form, numbers })).toBe(true)
+    for (const numbers of ['turnover', {}, null, [null], ['turnover'], [{ id: 1, by: [] }], [{ id: 'turnover' }], [{ id: 'turnover', by: [1] }]]) expect(isTokenForm({ ...form, numbers })).toBe(false)
   })
 
   test('starts empty with 90 days; offers 7, 30, 90, 180 and 366 days', () => {
@@ -152,22 +156,42 @@ describe('the form', () => {
   })
 
   test('the scopes of own machines are offered while the organisation has these (MCH-9)', () => {
-    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: false, threads: true, settings: true }).map(({ scope }) => scope)
+    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: false, threads: true, settings: true, map: true }).map(({ scope }) => scope)
     expect(API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => !names.includes(scope))).toEqual(['machines:read', 'machines:write'])
   })
 
   test('the scopes of threads are offered while threads can be started from outside the app (DOR-2)', () => {
-    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: false, settings: true }).map(({ scope }) => scope)
+    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: false, settings: true, map: true }).map(({ scope }) => scope)
     const gone = API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => !names.includes(scope))
     expect(gone).toEqual(['threads:read', 'threads:write'])
     expect(API_TOKEN_SCOPES.filter(({ scope }) => isForThreads({ scopes: [scope] })).map(({ scope }) => scope)).toEqual(gone)
   })
 
   test('the scopes of the settings are offered while a program may keep them (CLI-10)', () => {
-    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true, settings: false }).map(({ scope }) => scope)
+    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true, settings: false, map: true }).map(({ scope }) => scope)
     const gone = API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => !names.includes(scope))
     expect(gone.length).toBe(19)
     expect(gone.every(scope => scope.startsWith('settings_'))).toBe(true)
+  })
+
+  test('the scopes of the company map are offered while it is on, and the one for its numbers needs a number (USE-9)', () => {
+    const names = offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true, settings: true, map: false }).map(({ scope }) => scope)
+    expect(API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => !names.includes(scope))).toEqual(API_TOKEN_SCOPES.map(({ scope }) => scope).filter(scope => scope.startsWith('company_map:')))
+    expect(names).not.toContain('company_map:ask')
+    // and no other right speaks of a map that nobody has here
+    const said = (map: boolean) => offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true, settings: true, map }).filter(({ descriptionKey }) => /company map/i.test((en as Record<string, string>)[descriptionKey]!)).map(({ scope }) => scope)
+    expect([said(true), said(false)]).toEqual([['data:read', 'company_map:read', 'company_map:write', 'company_map:ask'], []])
+
+    const form: TokenFormValues = { name: 'Price board', scopes: ['company_map:ask'], expiry: { kind: 'days', days: 30 } }
+    expect(tokenFormProblems(form, { role: 'editor' }, NOW)).toEqual({ numbers: 'web.apiTokens.numbers.required' })
+    expect(createTokenBody({ ...form, numbers: [] }, { role: 'editor' }, NOW)).toBeNull()
+    const numbers = [{ id: 'turnover', by: ['order.region'] }]
+    expect(tokenFormProblems({ ...form, numbers }, { role: 'editor' }, NOW)).toEqual({})
+    expect(createTokenBody({ ...form, numbers }, { role: 'editor' }, NOW)).toEqual({ name: 'Price board', scopes: ['company_map:ask'], expiresInDays: 30, numbers })
+    // numbers that were chosen before the permission was taken out again stay here: the server refuses numbers without it
+    expect(createTokenBody({ ...form, scopes: ['org:read'], numbers }, { role: 'editor' }, NOW)).toEqual({ name: 'Price board', scopes: ['org:read'], expiresInDays: 30 })
+    // a role that may not ask has no such permission, so nothing asks it for numbers
+    expect(tokenFormProblems(form, { role: 'viewer' }, NOW)).toEqual({ scopes: 'web.apiTokens.create.scopesRequired' })
   })
 
   test('a permission that a token has for a day at most leaves one day to choose, and the usual days come back without it (CLI-10)', () => {
@@ -193,14 +217,16 @@ describe('the form', () => {
 
   test("Studio's scopes are offered while Studio takes tokens, and never for a service token, which belongs to nobody (OPN-1)", () => {
     const names = (scopes: typeof API_TOKEN_SCOPES) => scopes.map(({ scope }) => scope)
-    expect(names(offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true, settings: true }))).toEqual(names(API_TOKEN_SCOPES))
-    const without = names(offeredScopes(API_TOKEN_SCOPES, { studio: false, machines: true, threads: true, settings: true }))
+    expect(names(offeredScopes(API_TOKEN_SCOPES, { studio: true, machines: true, threads: true, settings: true, map: true }))).toEqual(names(API_TOKEN_SCOPES))
+    const without = names(offeredScopes(API_TOKEN_SCOPES, { studio: false, machines: true, threads: true, settings: true, map: true }))
     expect(names(API_TOKEN_SCOPES).filter(scope => !without.includes(scope))).toEqual([...STUDIO_SCOPES])
     expect(names(SERVICE_TOKEN_SCOPES)).toEqual(without)
     for (const scope of STUDIO_SCOPES) expect(CreateServiceTokenBody.safeParse({ name: 'x', scopes: [scope], role: 'admin' }).success).toBe(false)
     expect(CreateServiceTokenBody.safeParse({ name: 'x', scopes: without.slice(0, 5), role: 'admin' }).success).toBe(true)
     // turned off while the dialog was open
     expect(tokenProblem({ status: 403, code: 'feature_disabled' })).toEqual({ key: 'web.apiTokens.error.studioOff', field: 'scopes' })
+    expect(tokenProblem({ status: 403, code: 'feature_disabled', details: { flag: 'cloud.company_map' } })).toEqual({ key: 'web.apiTokens.error.mapOff', field: 'scopes' })
+    expect(tokenProblem({ status: 400, code: 'validation_failed', details: { errors: [{ path: 'numbers.0.by', message: 'x' }] } })).toEqual({ key: 'web.apiTokens.numbers.changed', field: 'numbers' })
     expect(tokenProblem({ status: 403, code: 'forbidden' })).toEqual({ key: 'web.apiTokens.error.notAllowed' })
   })
 })

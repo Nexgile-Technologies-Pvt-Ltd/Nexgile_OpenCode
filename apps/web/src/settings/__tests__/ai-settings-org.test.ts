@@ -237,6 +237,8 @@ describe('each refusal of the acceptance criterion shows in the form before any 
       expect(baseUrlKeysOf(presetId), presetId).toEqual({ label: 'web.settings.ai.baseUrl', hint: 'web.settings.ai.baseUrlHint' })
       expect(connectionProblems(withPreset(form({ baseUrl: '', models: 'm' }), presetId), { mode: 'add' }).baseUrl?.key, presetId).toBe('web.settings.ai.baseUrlRequired')
     }
+    // an installation of one organisation runs no workspace on our servers (CTL-10)
+    expect(baseUrlKeysOf('custom', true).hint).toBe('web.settings.ai.baseUrlHintOwn')
     for (const presetId of ['openai', 'anthropic', 'deepseek', 'sambanova']) {
       expect(baseUrlKeysOf(presetId), presetId).toEqual({ label: 'web.settings.ai.baseUrlOptional', hint: 'web.settings.ai.baseUrlOptionalHint' })
       expect(connectionProblems(withPreset(form({ baseUrl: '', models: 'm' }), presetId), { mode: 'add' }).baseUrl, presetId).toBeUndefined()
@@ -275,7 +277,7 @@ describe('each refusal of the acceptance criterion shows in the form before any 
   test('101 globs and a 201-character glob are refused; 100 globs of 200 characters pass, as PUT ai-policy takes them', () => {
     const globs = (n: number, length = 10) => Array.from({ length: n }, (_, i) => `${String(i).padStart(3, '0')}${'x'.repeat(length - 3)}`).join('\n')
     const on = (models: string) => ({ ...policyFormOf(policy()), limitModels: true, models })
-    expect(policyProblems(on(globs(AI_POLICY_LIST_MAX + 1)), []).allowedModels).toEqual({ key: 'web.settings.ai.tooManyGlobs', values: { max: 100, n: 101 } })
+    expect(policyProblems(on(globs(AI_POLICY_LIST_MAX + 1)), []).allowedModels).toEqual({ key: 'web.settings.ai.tooManyGlobs', values: { max: 100, n: '101' } })
     expect(policyProblems(on(`gpt-*\n${'g'.repeat(AI_POLICY_GLOB_MAX + 1)}`), []).allowedModels).toEqual({ key: 'web.settings.ai.globTooLong', values: { line: 2, max: 200 } })
     const ok = on(globs(AI_POLICY_LIST_MAX, AI_POLICY_GLOB_MAX))
     expect(policyProblems(ok, [])).toEqual({})
@@ -289,7 +291,7 @@ describe('each refusal of the acceptance criterion shows in the form before any 
 
   test('every key the form or the server names has English words', () => {
     const keys = [
-      'web.settings.ai.notShareable', 'web.settings.ai.baseUrl', 'web.settings.ai.baseUrlHint', 'web.settings.ai.baseUrlOptional', 'web.settings.ai.baseUrlOptionalHint', 'web.settings.ai.baseUrlRequired', 'web.settings.ai.providerTypeMismatch', 'web.settings.ai.defaultModelNotListed', 'web.settings.ai.modelRequired',
+      'web.settings.ai.notShareable', 'web.settings.ai.baseUrl', 'web.settings.ai.baseUrlHint', 'web.settings.ai.baseUrlHintOwn', 'web.settings.ai.baseUrlOptional', 'web.settings.ai.baseUrlOptionalHint', 'web.settings.ai.baseUrlRequired', 'web.settings.ai.providerTypeMismatch', 'web.settings.ai.defaultModelNotListed', 'web.settings.ai.modelRequired',
       'web.settings.ai.workspaceUnknown', 'web.settings.ai.chooseWorkspaces', 'web.settings.ai.defaultConnectionUnknown', 'web.settings.ai.changedElsewhere',
       'web.settings.ai.limitReached', 'cloud.ai.orgConnection', 'cloud.enterprise.source', 'cloud.ai.orgPolicy.managed', 'cloud.ai.orgPolicy.workspaceConnectionsOff',
     ]

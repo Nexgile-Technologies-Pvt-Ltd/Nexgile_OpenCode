@@ -12,6 +12,7 @@ import { pause } from '../clock/index.ts'
 import type { Clock, LeftCall, ModelAnswer, ModelFailure, ModelRequest, ModelTry, PassedOver, PassedOverReason, Stops } from '../contracts/index.ts'
 import { type Chosen, type NextChosen, placeOf } from './chosen.ts'
 import { sum } from './decimal.ts'
+import type { MyTurn, Turn } from './pace.ts'
 import { nameOfPlace, type ModelState, type ModelStates, type Refusal } from './states.ts'
 import type { StepInReason } from './settings.ts'
 
@@ -29,8 +30,10 @@ export interface AboutCall {
   said: string
   /** Somebody has got the first words of the answer. */
   isHeard: boolean
+  /** It was not sent: while it was on its way out, the maker has refused another question, and this one has to ask for its turn again. */
+  isLate: boolean
 }
-export const aboutCall = (): AboutCall => ({ isSilent: false, isSlow: false, forOperators: '', said: '', isHeard: false })
+export const aboutCall = (): AboutCall => ({ isSilent: false, isSlow: false, forOperators: '', said: '', isHeard: false, isLate: false })
 
 /** A model of the list that has not answered for a while, for the operators. */
 export interface AwayOfList {
@@ -43,7 +46,15 @@ export interface InTurnParts {
   stops: Stops
   states: ModelStates
   /** One request to one vendor. After `slowAfter` seconds without a first piece, it is given up. */
-  ask(chosen: Chosen, tries: ModelTry[], about: AboutCall, slowAfter?: number): Promise<ModelAnswer>
+  ask(chosen: Chosen, tries: ModelTry[], about: AboutCall, slowAfter: number | undefined, mine: MyTurn): Promise<ModelAnswer>
+  /** Waits for its turn where the vendor takes only so many questions in a minute. `hasOther`: another model can answer at once, so it waits for none. */
+  turn(chosen: Chosen, hasOther: boolean): Promise<Turn>
+  /** The vendor takes the questions of others. */
+  takesSome(chosen: Chosen): boolean
+  /** The failure, when it takes nothing now. */
+  takesNothing(chosen: Chosen, turn: Extract<Turn, { kind: 'shut' }>, tries: ModelTry[]): Failed
+  /** What whoever asks hears when it has to come back for its turn. */
+  inLine(chosen: Chosen, ms: number, tries: ModelTry[]): Promise<Failed>
   failed(code: ModelFailure, chosen: Chosen, said: string, tries: ModelTry[]): Failed
   /** The answer when nobody wants one any more. */
   endedEarly(chosen: Chosen, tries: ModelTry[]): ModelAnswer
@@ -60,6 +71,9 @@ export interface InTurnParts {
 const LONGEST_SECOND_LOOK_MS = 1_500
 /** A call that tries a model again has so long beyond the time for its first word, before another one may try it too. */
 const TRY_ENDS_MS = 5_000
+
+/** One question that is refused so often, while its vendor takes those of others, is too much for the account by itself. */
+const MOST_REFUSED = 6
 
 /** What a stand-in says no with, that asking the next one can still help. The first model has to be repaired for these: its agent was built for it. */
 const NOT_THIS_ONE: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['not_allowed', 'model_gone', 'not_set_up', 'bad_request', 'too_long'])
@@ -150,14 +164,33 @@ export async function askInTurn(parts: InTurnParts, request: ModelRequest, first
     }
 
     let isSecondLook = false
+    let refused = 0
     for (;;) {
       if (isCut()) return withBefore(parts.failed('canceled', chosen, '', tries))
       if (enough?.aborted) return end(parts.endedEarly(chosen, tries), null)
+      const hasOther = after.some((one) => one.when.includes('limit') && isReady(one))
+      const turn = await parts.turn(chosen, hasOther && !isTry)
+      if (turn.kind === 'left') {
+        if (!isCut() && !enough?.aborted) signal?.throwIfAborted()
+        continue
+      }
+      if (turn.kind !== 'goes') {
+        // as many as it takes, it gets. The next one of the list has the rest
+        failures.push(turn.kind === 'waits' ? await parts.inLine(chosen, turn.ms, tries) : parts.takesNothing(chosen, turn, tries))
+        reasons.add('limit')
+        passOver(chosen, 'limit')
+        const at = new Date(clock.now().getTime() + turn.ms)
+        if (nextTryAt === null || at < nextTryAt) nextTryAt = at
+        break
+      }
       const about = aboutCall()
       const begun = clock.now()
-      const answer = await parts.ask(chosen, tries, about, longest < chosen.connection.firstAnswerWithin ? longest : undefined)
+      const answer = await parts.ask(chosen, tries, about, longest < chosen.connection.firstAnswerWithin ? longest : undefined, turn.mine)
+      if (about.isLate) continue
       if (answer.kind === 'failed' && answer.code === 'canceled') return withBefore(answer)
       const reason = answer.kind === 'failed' ? reasonOf(answer.code, about) : null
+      // it takes the questions of others: nothing is wrong with it. The next round finds out whether the turn of this one comes soon, or whether another model answers
+      if (reason === 'limit' && !isTry && parts.takesSome(chosen) && ++refused < MOST_REFUSED) continue
       if (answer.kind === 'answer' || reason === null) {
         // it was asked to find this out, so all others hear of it at once
         if (isTry && !saysNothing(answer) && refusalOf(answer) === null) await states.answered(areaId, place)
@@ -193,7 +226,7 @@ export async function askInTurn(parts: InTurnParts, request: ModelRequest, first
   }
 
   // Nobody answers. What waits for a person comes last: a model that is away may be back before a stopped one is allowed again
-  const answer = failures.find(({ code }) => code !== 'stopped') ?? failures[0]!
+  const answer = failures.find(({ inLine }) => inLine) ?? failures.find(({ code }) => code !== 'stopped') ?? failures[0]!
   const retryAfterMs = nextTryAt === null ? answer.retryAfterMs : Math.max(1_000, (nextTryAt as Date).getTime() - clock.now().getTime())
   const others = passedOver.length - 1
   const message = others <= 0 ? answer.message : `${answer.message} ${others === 1 ? 'The other model of the list does' : `The ${others} other models of the list do`} not answer in its place.`

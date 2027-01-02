@@ -12,7 +12,7 @@ what happens then, and a name. The name is what people read when a rule stops th
 | --- | --- |
 | **Keys and passwords** | By their shape: keys of cloud providers and of some 40 other services, tokens, private keys. By the name before them: `DB_PASSWORD=`, `"clientSecret":`, `--password`, "the password is", and passwords in addresses |
 | **Personal data** | 20 kinds that you pick, such as names, dates of birth, bank accounts and tax numbers. A number with a check digit is found only when the digit is right |
-| **Own words** | Words that you list, one to a line. Capital letters and accents make no difference, and a word is found only as a whole |
+| **Own words** | Words that you list, one to a line. Capital letters and accents make no difference, and a word is found only as a whole. A name of several words is found over the end of a line too, also in a comment and in a file that an agent reads with numbers in front of its lines |
 | **Own pattern** | A regular expression, for numbers of your own such as `K-[0-9]{6}` |
 | **A subject** | You say in a sentence what a text must not be about. A model reads each text and says whether it is |
 | **Files by their name** | `*.pem`, `customers*.csv`, `secrets/**`. What is in the file does not matter. Their lines are also left out where a search, a diff or `head` prints them |
@@ -21,7 +21,7 @@ what happens then, and a name. The name is what people read when a rule stops th
 | What happens then | |
 | --- | --- |
 | **Write down** | The text goes on as it is. The record says what was found |
-| **Hide** | A sign goes on in its place. In the chat people see it as `[hidden: bank account]` |
+| **Hide** | A sign goes on in its place. In the chat people see it as `[hidden: bank account]`, and as `[hidden: own word]` where words or a pattern of your own found it |
 | **Ask the person** | The person says whether it goes on as it is. Without a yes it is hidden, and also where nobody is there to answer: in automations, in threads that work by themselves and in tasks of the cloud |
 | **Refuse** | A message does not go on. The person reads which rule it was and whom to ask. Of a file or a result only a sentence goes on that says why it is missing |
 

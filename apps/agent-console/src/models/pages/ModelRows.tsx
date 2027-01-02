@@ -1,14 +1,15 @@
 /** The models of a role in the order in which they step in. The order changes with the pointer, with the arrow keys, and with a choice in the details. */
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as Pointer } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as Pointer } from 'react'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { visible } from '../../ui/outside.ts'
 import { agoIn, clockIn, dayOf, momentIn } from '../../ui/time.ts'
-import { type Connection, type Draft, keyOf, moved } from '../draft.ts'
+import { type Connection, type Draft, keyOf, moved, underName, withModel } from '../draft.ts'
 import { type Line, toneOf } from '../standing.ts'
 import { notAllowedText } from '../not-allowed.ts'
 import { namesIn, numberIn, priceText, problemText, secondsIn, whenText, whereOf } from '../words.ts'
+import { AnswersAs } from './AnswersAs.tsx'
 import { EditModel } from './ModelDialog.tsx'
 import { TestLines } from './TestLines.tsx'
 
@@ -38,6 +39,7 @@ export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen
   const texts = useTexts()
   const { t } = texts
   const { voice } = useConsole()
+  const id = useId()
   const list = useRef<HTMLOListElement>(null)
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
   const [details, setDetails] = useState<string | null>(null)
@@ -59,6 +61,15 @@ export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen
     change(moved(draft, from, to))
     voice.say(t('models.moved', { model: visible(draft.models[from]!.model), place: to + 1, count }), { from: list })
   }
+
+  /** The button goes away with the name that was there, so the focus goes to the handle of the row. */
+  const takeName = (index: number, name: string): void => {
+    const one = draft.models[index]!
+    focusOn.current = index
+    change(withModel(draft, index, underName(one, name)))
+    voice.say(t('models.moves.taken', { model: visible(one.model), stays: visible(name) }), { from: list })
+  }
+  const isFree = ({ one: { connection }, known }: Line): boolean => typeof known?.moves?.stays === 'string' && !draft.models.some((other) => keyOf(other) === keyOf({ connection, model: known.moves!.stays! }))
 
   const onKeyDown = (event: KeyboardEvent, index: number): void => {
     const to = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : null
@@ -113,11 +124,11 @@ export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen
                 {index + 1}
               </span>
               <div className="min-w-0 ps-6 pe-12 sm:p-0">
-                <Name line={line} connection={connections.find(({ name }) => name === one.connection)} timeZone={timeZone} listDay={listDay} />
+                <Name id={`${id}-${index}`} line={line} connection={connections.find(({ name }) => name === one.connection)} timeZone={timeZone} listDay={listDay} />
               </div>
               <Cell name={names[1]}>{whenText(texts, index, one.when)}</Cell>
               <Cell name={names[2]}>
-                <LastTest line={line} index={index} timeZone={timeZone} writes={writes} connection={connections.find(({ name }) => name === one.connection)} />
+                <LastTest of={`${id}-${index}`} line={line} index={index} timeZone={timeZone} writes={writes} connection={connections.find(({ name }) => name === one.connection)} />
               </Cell>
               {isOpen && (
                 <span className="absolute end-0 top-1 sm:static">
@@ -154,6 +165,11 @@ export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen
                   )}
                 </span>
               )}
+              {line.known && (line.known.version || line.known.moves) && (
+                <div className="mt-1 min-w-0 ps-6 sm:col-span-3 sm:col-start-2 sm:p-0">
+                  <AnswersAs known={line.known} timeZone={timeZone} take={isOpen && isFree(line) ? (name) => takeName(index, name) : undefined} />
+                </div>
+              )}
             </li>
           )
         })}
@@ -170,21 +186,23 @@ const Cell = ({ name, children }: { name: string; children: React.ReactNode }) =
   </div>
 )
 
-function Name({ line: { one, price, reads, source, onlyTries }, connection, timeZone, listDay }: { line: Line; connection: Connection | undefined } & Pick<RowsProps, 'timeZone' | 'listDay'>) {
+function Name({ id, line: { one, price, reads, source, onlyTries }, connection, timeZone, listDay }: { id: string; line: Line; connection: Connection | undefined } & Pick<RowsProps, 'timeZone' | 'listDay'>) {
   const texts = useTexts()
   const today = dayOf(useNow(), timeZone)
   const more = [whereOf(texts, connection), price && priceText(texts, price, source?.day ?? listDay, timeZone, today), reads !== null && texts.t('models.limits.reads', { count: reads, reads: numberIn(texts.language, reads) }), onlyTries && texts.t('models.onlyTries.of'), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
   return (
     <>
       <p className="wrap-anywhere">
-        <strong className="font-semibold">{visible(one.model)}</strong> <span aria-hidden>·</span> <span>{visible(one.connection)}</span>
+        <strong id={id} className="font-semibold">
+          {visible(one.model)}
+        </strong> <span aria-hidden>·</span> <span>{visible(one.connection)}</span>
       </p>
       <p className="text-label text-secondary wrap-anywhere">{more.join(' · ')}</p>
     </>
   )
 }
 
-function LastTest({ line, index, timeZone, writes, connection }: { line: Line; index: number; timeZone: string; writes: boolean; connection: Connection | undefined }) {
+function LastTest({ of, line, index, timeZone, writes, connection }: { of: string; line: Line; index: number; timeZone: string; writes: boolean; connection: Connection | undefined }) {
   const texts = useTexts()
   const { t, language } = texts
   const now = useNow()
@@ -206,16 +224,17 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
       <p className="flex items-baseline gap-2">
         <Dot tone={toneOf(line, index)} />
         <span className="min-w-0">
-          {said}
+          <span data-press-result="">{said}</span>
           {at !== null && !isTesting && (
-            <span className="text-label text-secondary" title={`${clockIn(language, at, timeZone)}${test?.by ? `, ${visible(test.by.name ?? test.by.id)}` : ''}`}>
+            <span className="text-label text-secondary">
               {' '}
-              {agoIn(language, now - at)}
+              <time dateTime={test!.at} title={clockIn(language, at, timeZone)}>{agoIn(language, now - at)}</time>
+              {test?.by && `, ${visible(test.by.name ?? test.by.id)}`}
             </span>
           )}
         </span>
       </p>
-      {test !== null && !isTesting && test.lines.length > 0 && <TestLines test={test} timeZone={timeZone} />}
+      {test !== null && !isTesting && test.lines.length > 0 && <TestLines test={test} timeZone={timeZone} of={of} />}
       {known?.notAllowed && <p className="text-label font-medium text-destructive wrap-anywhere">{notAllowedText(texts, known.notAllowed, 'role')}</p>}
       {staysOut === 'no_price' && <p className={`text-label font-medium${isNext ? '' : ' text-destructive'}`}>{t(isNext ? 'models.noPrice' : 'models.noPrice.first')}</p>}
       {known?.stopped && <p className="text-label font-medium text-destructive wrap-anywhere">{t('models.stopped', { who: visible(known.stopped.by ?? t('shell.somebody')), reason: visible(known.stopped.reason) })}</p>}

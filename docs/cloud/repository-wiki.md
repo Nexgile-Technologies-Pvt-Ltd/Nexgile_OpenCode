@@ -9,7 +9,7 @@ The wiki belongs to the repository, not to a project of Specs. The documents of 
 
 The switch is `cloud.repository_wiki`, off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudrepository_wiki)).
 
-It is read under **Cowork**, **Wikis**, at `/o/<organisation>/agents/wiki/<number of the repository>`. Each page and each heading has an address of its
+It is read under **Cowork**, **Overviews**, **Wikis**, at `/o/<organisation>/agents/wiki/<number of the repository>`. Each page and each heading has an address of its
 own that can be sent: `…/wiki/<number>/<page>#<heading>`, and the sign beside a heading is the link to it. **Search the wiki** finds words in all
 pages of the repository. On the list of all wikis, **Find a repository** finds one by its name.
 
@@ -142,7 +142,8 @@ What `.gitignore` and `.nexgileignore` leave out, libraries that were copied in,
 
 **Into the repository** opens a pull request with one Markdown file for each page and a `README.md` that lists them, in `docs/wiki/`. Nobody merges it
 but a person. While it is open and nobody else pushed to its branch, the next time is a commit on the same one. The files are not material for the
-wiki itself, and a page that says the same as its file is not written again.
+wiki itself, and a page that says the same as its file is not written again. When the answer of the host is lost, press again: the branch and the
+pull request that it made are found and used, and there is no second one.
 
 ## Large and unusual repositories
 

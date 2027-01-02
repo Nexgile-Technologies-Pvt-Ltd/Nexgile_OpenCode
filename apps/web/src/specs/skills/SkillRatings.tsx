@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import type { SkillRatings } from '@nexgile/platform-client'
 import { ChartColumn, ChevronLeft, ChevronRight, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { formatMonth, formatNumber } from '../../format'
+import { serverNow } from '../../server-clock'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -102,7 +103,7 @@ export function SkillRatingsTable({ state, month, locale, onRetry }: { state: Ra
 }
 
 /** The section: its heading, the month with its buttons, and the table. Reads the month again when it changes. */
-export function SkillRatingsSection({ client, orgId, projectId, now = Date.now }: { client: SpecsClient; orgId: string; projectId: string; now?: () => number }) {
+export function SkillRatingsSection({ client, orgId, projectId, now = serverNow }: { client: SpecsClient; orgId: string; projectId: string; now?: () => number }) {
   const { t, i18n } = useTranslation()
   const headingId = useId()
   const current = monthOf(now())

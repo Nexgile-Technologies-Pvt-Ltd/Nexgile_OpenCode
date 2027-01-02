@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioPromotion, StudioPromotionList, StudioPromotionsQuery } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { TextField } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -32,6 +33,7 @@ const ENDS = {
 } as const
 
 function Entry({ promotion: p, orgSlug, projectId, host, isOpen }: { promotion: StudioPromotion; orgSlug: string; projectId: string; host: string; isOpen: boolean }) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const standing = standingOf(p)
   const { label, look } = STANDINGS[standing]
@@ -46,7 +48,7 @@ function Entry({ promotion: p, orgSlug, projectId, host, isOpen }: { promotion: 
         {p.message && <span dir="auto" className="line-clamp-2 text-secondary wrap-anywhere">{written(p.message)}</span>}
       </span>
       <span className="@max-2xl:col-start-2 @max-2xl:row-start-1"><span className={`${BADGE} ${look}`}>{t(label)}</span></span>
-      <span dir="auto" className="min-w-0 text-secondary wrap-anywhere @max-2xl:col-span-2" title={formatDateTime((end ?? p.asked).at)}>
+      <span dir="auto" className="min-w-0 text-secondary wrap-anywhere @max-2xl:col-span-2" title={formatDateTime((end ?? p.asked).at)} data-more-inside="">
         {t('studio.promotions.history.asked', { name: whoWords(t, p.asked.by, nobody), when: formatRelative(p.asked.at) })}
         {end && ` ${t(ENDS[how], { host, name: whoWords(t, end.by, nobody), when: formatRelative(end.at) })}`}
       </span>

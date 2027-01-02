@@ -1,9 +1,9 @@
 /** What stands in a query for a condition and a formula. Which rows come out of it: packages/agent-runtime/src/ontology-checks, on real servers. */
 import { describe, expect, test } from 'bun:test'
-import { parseExpression, type Expr } from '@nexgile/agent-spec/expr'
+import { parseDay, parseExpression, type Expr, writeDay } from '@nexgile/agent-spec/expr'
 import { checkNumber, type Columns } from '@nexgile/agent-spec/meanings'
 import { table } from '../../from-sql/__tests__/memory-database.ts'
-import { beginOf, shiftsOf, shiftsWithin } from '../clock.ts'
+import { beginOf, minuteInYear, shiftsOf, shiftsWithin, summersOf } from '../clock.ts'
 import { exactOf, isAsWritten, minus, NotWritten, QUESTION_SQL, RowsWriter, written, writeNumber, writtenWith, type AskedRows, type Asking } from '../index.ts'
 
 const fields = {
@@ -41,11 +41,66 @@ describe('a condition in a query', () => {
   })
 
   test('says what is wrong with a column that the database keeps as something else', () => {
-    expect(() => where('old_day > 2027-01-01')).toThrow('The database keeps the column "old_day" as a text, and the entry says that it is a day. Let the database give it as a day, for example in a view.')
+    expect(() => where('old_day > 2027-01-01')).toThrow('The database keeps the column "old_day" as a text, and the entry says that it is a day. If it stands there as 20261104, say so in the entry with "written: yyyymmdd". Else let the database give it as a day, for example in a view.')
     expect(() => where('paid')).toThrow('nobody knows which of its values means yes')
     expect(() => where('state == ${person.email}')).toThrow('Nobody knows the email address of the person who asks.')
     expect(() => new RowsWriter(QUESTION_SQL.mysql, ROWS, { today: '2027-03-31' }).condition(parsed('state == ${person.id}'))).toThrow(NotWritten)
     expect(where('state == ${person.id}').values).toEqual(['u-1'])
+  })
+})
+
+describe('a day that the database keeps in digits', () => {
+  const day = (written?: string) => ({ type: 'string', format: 'date', agents_may: ['show'], ...(written && { written }) })
+  const of = { ...fields, whole: day('yyyymmdd'), exact: day('yyyymmdd'), letters: day('yyyymmdd'), lined: day('yyyy-mm-dd'), real: day('yyyymmdd'), odd: day('yyyy-mm-dd'), flag: day('yyyymmdd'), number: { type: 'integer' } } as unknown as Columns
+  const SORTS = table('sales.orders', { state: 'text', day: 'date', whole: 'integer', exact: 'decimal', letters: 'text', lined: 'text', real: 'date', odd: 'integer', flag: 'boolean', number: 'integer' })
+  const KEPT: AskedRows = { ...ROWS, fields: of, table: { ...SORTS, columns: SORTS.columns.map((column) => (column.kind === 'text' ? { ...column, type: 'character varying(20)' } : column)) } }
+  const kept = (text: string, engine: keyof typeof QUESTION_SQL = 'postgresql') => new RowsWriter(QUESTION_SQL[engine], KEPT, ASKING).condition(parsed(text))
+
+  test('stays as it is beside the digits of a day, so that its index is used, in every system', () => {
+    for (const engine of Object.keys(QUESTION_SQL) as (keyof typeof QUESTION_SQL)[]) {
+      const name = (column: string): string => `f.${QUESTION_SQL[engine].quoted(column)}`
+      expect([engine, kept('whole >= 2026-11-01', engine)]).toEqual([engine, expect.stringContaining(`(${name('whole')} >= 20261101 and case when `)])
+      expect([engine, kept('letters < 2026-11-01', engine)]).toEqual([engine, expect.stringContaining(`(${name('letters')} < '20261101' and case when `)])
+      expect([engine, kept('lined == 2026-11-04', engine)]).toEqual([engine, expect.stringMatching(/^.{9} = '2026-11-04' and .*(?:lined|binary)/i)])
+      // a whole month has only days, and of a longer time somebody has to ask the calendar
+      expect([engine, kept('whole >= 2026-11-01 and whole < 2026-12-01', engine)]).toEqual([engine, `${name('whole')} >= 20261101 and ${name('whole')} <= 20261130`])
+      expect([engine, kept('whole > 2026-10-31 and whole <= 2026-12-01', engine)]).toEqual([engine, expect.stringMatching(/>= 20261101 and .* <= 20261201 and case when .* is not null$/s)])
+    }
+  })
+
+  test('its first and its last day belong together, in whatever order they are written, and no other condition is lost', () => {
+    const month = `f."whole" >= 20261110 and f."whole" <= 20261130`
+    for (const text of ['whole >= 2026-11-10 and whole < 2026-12-01', '2026-12-01 > whole and 2026-11-10 <= whole', 'whole <= 2026-11-30 and whole >= 2026-10-01 and whole > 2026-11-09 and whole < 2027-01-01']) expect(kept(text)).toBe(month)
+    expect(kept('state == "x" and whole >= 2026-11-10 and day == 2026-11-11 and whole <= 2026-11-30')).toBe(`(f."state" = $1 and ${month} and f."day" = date '2026-11-11')`)
+    // amounts can have something behind the point, and texts other signs
+    expect(kept('exact >= 2026-11-10 and exact <= 2026-11-30')).toEndWith(' <= 20261130 and f."exact" between 10000101 and 99991231 and f."exact" = floor(f."exact")')
+    expect(kept('letters >= 2026-11-10 and letters <= 2026-11-30')).toEndWith(` <= '20261130' and translate(f."letters", '0123456789', '##########') = '########'`)
+    // what is no day fits "not", so nothing of it may be taken together
+    expect(kept('whole >= 2026-11-01 and not whole > 2026-11-30')).toContain('f."whole" >= 20261101 and case when ')
+    expect(kept('whole >= 2026-11-01 or whole <= 2026-11-30')).toMatch(/^\(\(f."whole" >= 20261101 and case .* or \(f."whole" <= 20261130 and case /s)
+  })
+
+  test('a real day counts as one by now, and a column that cannot hold such digits says so', () => {
+    expect(kept('real >= 2026-11-01')).toBe(`f."real" >= date '2026-11-01'`)
+    expect(() => kept('odd >= 2026-11-01')).toThrow('The database keeps the column "odd" as a whole number, and the entry says that a day stands there as 2026-11-04. Correct "written" in the entry.')
+    expect(() => kept('flag >= 2026-11-01')).toThrow('the entry says that a day stands there as 20261104.')
+  })
+
+  test('joins what is the same thing: digits with digits as they stand there, and a day with a day', () => {
+    const joined = (left: string, right: string) => new RowsWriter(QUESTION_SQL.postgresql, KEPT, ASKING).joined(left, right)
+    const isDay = ' and case when .+ end is not null'
+    expect(joined('whole', 'whole')).toMatch(new RegExp(`^f\\."whole" = f\\."whole"${isDay}$`, 's'))
+    // the other side is a whole number of which nobody said that it is a day: 0 and 20261131 join nothing either
+    for (const [left, right] of [['whole', 'number'], ['number', 'whole']] as const) expect(joined(left, right)).toMatch(new RegExp(`^f\\."${left}" = f\\."${right}"${isDay}$`, 's'))
+    expect(joined('letters', 'state')).toMatch(new RegExp(`^f\\."letters" = f\\."state"${isDay}$`, 's'))
+    expect(joined('letters', 'number')).toMatch(/^f\."letters" = .*f\."number".* and case when /s)
+    expect(joined('whole', 'day')).toMatch(/^case when .+ end = f\."day"$/s)
+    expect(joined('whole', 'lined')).toMatch(/^case when .+ end = case when .+ end$/s)
+  })
+
+  test('behind the last day of a database comes none', () => {
+    for (const engine of ['oracle', 'sqlserver', 'postgresql'] as const) for (const sign of ['==', '<=', '>', '>=', '<']) expect([engine, sign, where(`sent ${sign} 9999-12-31`, engine).text]).toEqual([engine, sign, expect.not.stringContaining('10000-')])
+    expect([where('sent <= 9999-12-31').text, where('sent > 9999-12-31').text]).toEqual(['f."sent" is not null', '1 = 0'])
   })
 })
 
@@ -65,6 +120,9 @@ test('a number: its functions in one row, over the rows that always count, those
 test('numbers are fractions: nothing is lost, and what somebody wrote is compared up to its last digit', () => {
   expect(['.5', '-.5', '1.2E+3', '12e-2', '007', '4812330.10'].map((text) => written(exactOf(text)!, 6))).toEqual(['0.5', '-0.5', '1200', '0.12', '7', '4812330.1'])
   expect(['', '.', 'NaN', '1,5', '1.2.3', 'Infinity'].map(exactOf)).toEqual([null, null, null, null, null, null])
+  // whole numbers and amounts go a shorter way, to the same text
+  const plain = (text: string, most: number): string => { const all = writtenWith(exactOf(text)!, most); return most === 0 ? all : all.replace(/\.?0+$/, '') }
+  for (const text of ['0', '-0', '7', '-100', '100', '1e3', '0.10', '-0.05', '4812330.10', '12.345678', '-12.5', '0.999', '-0.004', '99999999999999999999999999999999999.99', '1.50e-2', '10.000']) for (const most of [0, 1, 2, 3, 6, 10, 38]) expect([text, most, written(exactOf(text)!, most)]).toEqual([text, most, plain(text, most)])
   const third = { over: 1n, under: 3n }
   expect([writtenWith(third, 2), writtenWith({ over: -2n, under: 3n }, 0), writtenWith({ over: -1n, under: 1000n }, 2)]).toEqual(['0.33', '-1', '0.00'])
   expect([isAsWritten(third, '0.33'), isAsWritten(third, '0.34'), isAsWritten(third, '0'), isAsWritten(exactOf('2.5')!, '3'), isAsWritten(exactOf('2.5')!, '2'), isAsWritten(exactOf('2.51')!, '2')]).toEqual([true, false, true, true, true, false])
@@ -78,11 +136,22 @@ describe('the clock of the company', () => {
   })
   test('knows when the difference changes, the newest time first, and that two clocks can always be the same', () => {
     const shifts = shiftsOf({ from: 'UTC', to: 'Europe/Berlin' }, '2027-03-31')
-    expect(shifts.slice(0, 3)).toEqual([{ since: '2029-10-28 01:00:00', minutes: 60 }, { since: '2029-03-25 01:00:00', minutes: 120 }, { since: '2028-10-29 01:00:00', minutes: 60 }])
+    expect(shifts.slice(1, 4)).toEqual([{ since: '2036-10-26 01:00:00', minutes: 60 }, { since: '2036-03-30 01:00:00', minutes: 120 }, { since: '2035-10-28 01:00:00', minutes: 60 }])
+    // what comes later goes by its month. March and October have both, and the larger one keeps a midnight on its day
+    expect(shifts[0]).toEqual({ since: '2037-01-01 00:00:00', minutes: 60, months: [60, 60, 120, 120, 120, 120, 120, 120, 120, 120, 60, 60] })
     expect(shifts.at(-1)).toEqual({ since: null, minutes: 60 })
-    expect([shiftsOf({ from: 'UTC', to: 'UTC' }, '2027-03-31'), shiftsOf({ from: 'UTC', to: 'Asia/Kolkata' }, '2027-03-31')]).toEqual([[{ since: null, minutes: 0 }], [{ since: null, minutes: 330 }]])
+    expect([shiftsOf({ from: 'UTC', to: 'UTC' }, '2027-03-31'), shiftsOf({ from: 'UTC', to: 'Asia/Kolkata' }, '2027-03-31')]).toEqual([[{ since: null, minutes: 0 }], expect.arrayContaining([{ since: '1945-10-14 17:30:00', minutes: 330 }])])
+    expect(shiftsOf({ from: 'UTC', to: 'America/Panama' }, '2027-03-31')).toEqual([{ since: null, minutes: -300 }])
     // the clocks of New York and Berlin change on other days, so for some weeks the difference is another one
     expect(new Set(shiftsOf({ from: 'America/New_York', to: 'Europe/Berlin' }, '2027-03-31').map(({ minutes }) => minutes))).toEqual(new Set([300, 360, 420]))
+  })
+  test('two clocks that change on the same day, or in the same week, change twice', () => {
+    const during = (from: string, to: string, days: string) => shiftsOf({ from, to }, '2027-03-31').filter(({ since }) => since?.startsWith(days)).map(({ since, minutes }) => [since, minutes])
+    // until 2006 both were put back on the last Sunday of October, and that of New York five hours later
+    expect(during('America/New_York', 'Europe/Berlin', '2006-10')).toEqual([['2006-10-29 01:00:00', 360], ['2006-10-28 21:00:00', 300]])
+    expect(during('Europe/London', 'Australia/Sydney', '2026-0')).toEqual([['2026-04-04 17:00:00', 540], ['2026-03-29 02:00:00', 600]])
+    // and these two change at the same moment, so they never differ in another way
+    expect(shiftsOf({ from: 'Europe/London', to: 'Europe/Berlin' }, '2027-03-31').filter(({ since }) => since === null || since > '1997')).toEqual([{ since: null, minutes: 60 }])
   })
   test('needs only the changes between the first and the last day that somebody asks for', () => {
     const clocks = { from: 'UTC', to: 'Europe/Berlin' }
@@ -94,6 +163,39 @@ describe('the clock of the company', () => {
     expect(within('2026-03-29', '2026-03-29')).toEqual([{ since: '2026-03-29 01:00:00', minutes: 120 }, { since: null, minutes: 60 }])
     expect([within('2026-03-28', '2026-03-28'), within('2026-03-30', '2026-03-30'), within('2026-02-01', '2026-01-01')]).toEqual([[{ since: null, minutes: 60 }], [{ since: null, minutes: 120 }], [{ since: null, minutes: 0 }]])
     expect(within('0001-01-01', '9999-12-31')).toEqual(all)
-    expect(within('2027-01-01', '9999-12-31').length).toBe(7)
+    expect(within('2027-01-01', '9999-12-31').length).toBe(22)
+    expect(within('2050-01-01', '2050-12-31')).toEqual([{ ...all[0]!, since: null }])
+  })
+  test('the years of one rule stand together, and what does not fit stays as it is', () => {
+    const shifts = shiftsOf({ from: 'UTC', to: 'Europe/London' }, '2027-03-31')
+    const all = summersOf(shifts)
+    expect([shifts.length > 230, all.length < 20]).toEqual([true, true])
+    const [ahead, newest, winter, allSummer] = all as [(typeof all)[0], Extract<(typeof all)[0], { years: unknown }>, (typeof all)[0], (typeof all)[0]]
+    expect(ahead).toBe(shifts[0]!)
+    expect({ ...newest, years: [newest.years[0], newest.years.at(-1)] }).toEqual({
+      since: '1972-01-01 00:00:00', minutes: 0, other: 60, years: [{ year: 2036, spans: [[minuteInYear(3, 30, 1, 0), minuteInYear(10, 26, 0, 59)]] }, { year: 1972, spans: [[minuteInYear(3, 19, 2, 0), minuteInYear(10, 29, 1, 59)]] }],
+    })
+    // from February 1968 to October 1971 it was summer there
+    expect([winter, allSummer]).toEqual([{ since: '1971-10-31 02:00:00', minutes: 0 }, { since: '1968-02-18 02:00:00', minutes: 60 }])
+    // the winter of the south lies in the middle of the year, and two clocks can differ in two parts of it
+    expect(summersOf(shiftsOf({ from: 'UTC', to: 'Australia/Sydney' }, '2027-03-31'))[1]).toMatchObject({ minutes: 660, other: 600 })
+    expect(summersOf(shiftsOf({ from: 'America/New_York', to: 'Europe/Berlin' }, '2027-03-31')).slice(1).find((one) => 'years' in one)).toMatchObject({ minutes: 360, other: 300, years: expect.arrayContaining([{ year: 2026, spans: [expect.anything(), expect.anything()] }]) })
+  })
+  test('a midnight that somebody kept as a moment stays on its day, whenever and wherever it was', () => {
+    // each of these clocks has a history of its own: two summers in one year, a war, a day that was left out, parts of a minute, a summer that goes by the moon
+    for (const zone of ['Europe/Berlin', 'America/New_York', 'Europe/London', 'Europe/Lisbon', 'Europe/Moscow', 'Europe/Amsterdam', 'Africa/Casablanca', 'Africa/Cairo', 'Asia/Kolkata', 'Asia/Tokyo', 'Australia/Lord_Howe', 'America/St_Johns', 'Pacific/Apia', 'Pacific/Kiritimati', 'Pacific/Kwajalein']) {
+      const clocks = { from: 'UTC', to: zone }
+      const all = summersOf(shiftsOf(clocks, '2027-03-31'))
+      for (let day = parseDay('1916-01-03')!; day < parseDay('2100-01-01')!; day += 11) {
+        const begin = beginOf(writeDay(day), clocks)
+        const [year, month, date, hour, minute] = begin.split(/\D/).map(Number) as [number, number, number, number, number]
+        const one = all.find(({ since }) => since === null || begin >= since)!
+        const at = minuteInYear(month, date, hour, minute)
+        const minutes = 'years' in one ? (one.years.find((each) => each.year === year)?.spans.some(([from, to]) => at >= from && at <= to) ? one.other : one.minutes) : one.months ? one.months[month - 1]! : one.minutes
+        const there = new Date(Date.parse(`${begin.replace(' ', 'T')}Z`) + minutes * 60_000).toISOString().slice(0, 16).replace('T', ' ')
+        // and until ten years from now it is midnight there, but where a clock went forward at midnight
+        if (there.slice(0, 10) !== writeDay(day) || (year < 2036 && !/ 0[01]:0[01]$/.test(there))) throw new Error(`${zone}: ${writeDay(day)} began at ${begin}, and that is ${there}`)
+      }
+    }
   })
 })

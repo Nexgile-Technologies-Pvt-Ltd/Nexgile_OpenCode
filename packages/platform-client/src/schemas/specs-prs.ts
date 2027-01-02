@@ -57,10 +57,20 @@ export const PrSyncRepository = z.strictObject({
 })
 export type PrSyncRepository = z.infer<typeof PrSyncRepository>
 
+/** USE-5: the company map in a project (docs/specs/guests.md#words-of-the-company-map). */
+export const MapInProjectSettings = z.strictObject({
+  /** Guests of the project read what a word of the map means, where it stands in a document that they may read. Never a source, a formula or a value. */
+  guests: z.boolean(),
+})
+export type MapInProjectSettings = z.infer<typeof MapInProjectSettings>
+export const MAP_IN_PROJECT_DEFAULTS: MapInProjectSettings = { guests: false }
+
 export const ProjectSettings = z.strictObject({
   prSync: PrSyncSettings,
   /** CWK-5: the videos of its cloud runs. Absent from an older server. */
   runVideos: RunVideoSettings.optional(),
+  /** USE-5: what the project does with the company map. Absent while `cloud.company_map` is off. */
+  companyMap: MapInProjectSettings.optional(),
   pullRequests: z.strictObject({
     /** The last webhook delivery applied for one of the project's repositories (kept 7 days). */
     lastDeliveryAt: Timestamp.nullable(),
@@ -77,8 +87,9 @@ export const UpdateProjectSettingsBody = z
   .strictObject({
     prSync: PrSyncSettings.partial().refine(oneAtLeast, ONE_AT_LEAST).optional(),
     runVideos: RunVideoSettings.partial().refine(oneAtLeast, ONE_AT_LEAST).optional(),
+    companyMap: MapInProjectSettings.partial().refine(oneAtLeast, ONE_AT_LEAST).optional(),
   })
-  .refine((s) => s.prSync !== undefined || s.runVideos !== undefined, ONE_AT_LEAST)
+  .refine((s) => s.prSync !== undefined || s.runVideos !== undefined || s.companyMap !== undefined, ONE_AT_LEAST)
 export type UpdateProjectSettingsBody = z.infer<typeof UpdateProjectSettingsBody>
 
 export const RescanResult = z.strictObject({

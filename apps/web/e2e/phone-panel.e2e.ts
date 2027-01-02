@@ -76,7 +76,7 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
     await page.goto(`/o/${org.slug}/settings/workspaces`)
     const card = page.locator('section', { has: page.locator('#settings-workspaces-phones') }).last()
     await expect(card).toContainText(en('web.settings.workspaces.phones.whereIphone'))
-    await expect(card.getByRole('link')).toHaveAttribute('href', 'https://developer.android.com/studio/terms')
+    await expect(card.getByRole('link').and(page.locator('a:not([data-settings-guide])'))).toHaveAttribute('href', 'https://developer.android.com/studio/terms')
     const accept = card.getByRole('button', { name: en('web.settings.workspaces.phones.accept') })
     await expect(accept).toBeDisabled()
     await card.getByRole('checkbox').check()
@@ -229,6 +229,7 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
         await isLive(member.page)
       }
       await button(mia.page, 'cloud.screen.takeOver').click()
+      await expect(picture(mia.page)).toHaveAttribute('data-interactive', '')
       await touch(mia.page, (await part(page, folder, 'email')).middle)
       await mia.page.keyboard.type('mia')
       await expect.poll(async () => (await part(page, folder, 'email')).text).toBe('mia')
@@ -257,6 +258,7 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
       await signInAs(grace, 'owner@globex.test')
       expect((await runnerCall(grace, target, 'phone:state')).kind).not.toBe('result')
     } finally {
+      for (const member of [mia, victor]) member.guard.rest()
       for (const other of [mia.context, victor.context, context]) await other.close()
       for (const member of [mia, victor]) member.guard.check()
     }
@@ -285,7 +287,7 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
       switch (did.length) {
         case 0: return on('start')
         case 1: return on(`install build/notes.apk; open ${APP}; start-film; snapshot`)
-        case 2: return on(`fill ${ref('Email')} mia@notes.test; fill ${ref('Password')} notes-2026; snapshot`)
+        case 2: return on(`fill ${ref('Email')} mia@notes.test; fill ${ref('#password')} notes-2026; snapshot`)
         case 3: return { ...on(`click ${ref('Sign inn')}; wait text "Your notes"; snapshot`), holdUntil: taken.promise }
         case 4: return on(`turn; click ${ref('New note')}; snapshot`)
         case 5: return on(`network-state offline; fill ${ref('Title')} Milk; snapshot`)

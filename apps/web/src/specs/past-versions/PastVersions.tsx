@@ -70,7 +70,7 @@ export function PastVersionItem({ orgId, entry, onRemove }: { orgId: string; ent
         )}
       </span>
       <details className="min-w-0 text-foreground/70">
-        <summary className="w-fit cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.pastVersions.entry.more')}</summary>
+        <summary className="w-fit cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.pastVersions.entry.moreOf', { entry: name })}>{t('specs.pastVersions.entry.more')}</summary>
         <dl className="mt-1 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5" data-past-version-more="">
           <dt>{t('specs.pastVersions.entry.takenBy')}</dt>
           <dd className="min-w-0 break-words" dir="auto">{entry.takenOverByName ?? t('specs.pastVersions.entry.nobody')}</dd>
@@ -142,7 +142,7 @@ export interface PastVersionsViewProps {
 export function PastVersionsView({ orgId, data, problem, onRetry, onOpen, onRemove }: PastVersionsViewProps) {
   const { t } = useTranslation()
   if (problem) return <SpecsProblemNotice problem={problem} onRetry={onRetry} />
-  if (!data) return null
+  if (!data) return <div data-answer-waits="" />
   const { items, proposed, manage } = data
   const offers = manage?.enabled === true
   if (items.length === 0 && !offers) return null

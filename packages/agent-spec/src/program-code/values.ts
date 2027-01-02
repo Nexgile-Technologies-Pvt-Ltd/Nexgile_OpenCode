@@ -1,4 +1,5 @@
 /** The values of an example (TLK-3): what has to be there is filled with something that fits its kind, and what can be left out is kept as a remark. They come from the shape alone, or from what a person has typed for the example, and never from a case. */
+import { startOf } from '../cut/index.ts'
 import type { DataSchema, ObjectData, TextData } from '../schema/index.ts'
 import { type FileBytes, madeUpFile } from './files.ts'
 
@@ -152,7 +153,7 @@ export function sampleText(schema: TextData, name: string, isCurrency = false): 
       const text = isCurrency || /^currency$/i.test(name) ? 'EUR' : stem !== null ? `${stem}-1001` : `Example ${wordsOf(name).join(' ')}`
       const [least, most] = [schema.minLength ?? 0, schema.maxLength ?? Infinity]
       const long = text.length >= least ? text : `${text} `.repeat(Math.ceil(least / (text.length + 1))).slice(0, least).replace(/\s$/, '.')
-      return long.length <= most ? long : long.slice(0, most).replace(/[\s-]$/, 's')
+      return long.length <= most ? long : startOf(long, most).replace(/[\s-]$/, 's')
     }
   }
 }

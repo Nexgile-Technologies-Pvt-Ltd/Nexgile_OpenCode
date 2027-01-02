@@ -7,7 +7,7 @@ import { isKnowledgeImageType } from '../limits.ts'
 import { imageInfo } from '@nexgile/file-readers/image-info'
 import { encodePng } from '@nexgile/file-readers/png'
 import type { PageImage } from './engine.ts'
-import { exifOrientation } from './exif.ts'
+import { turnOf } from '@nexgile/shared/utils/photo'
 
 export const DOTS_PER_INCH = 300
 export const PAGE_MAX_PIXELS = 25_000_000
@@ -36,7 +36,7 @@ async function openPdf(bytes: Uint8Array): Promise<PageSource> {
         const { originalWidth, originalHeight } = page.getOriginalSize()
         if (!(originalWidth > 0 && originalHeight > 0)) throw new Error('the page has no size')
         const dotsPerInch = dotsPerInchFor(originalWidth, originalHeight)
-        const { data, width, height } = await page.render({ scale: dotsPerInch / POINTS_PER_INCH, colorSpace: 'Gray', render: 'bitmap' })
+        const { data, width, height } = await page.render({ scale: dotsPerInch / POINTS_PER_INCH, colorSpace: 'Gray', render: 'bitmap', renderFormFields: true })
         return { grey: data, width, height, dotsPerInch }
       } finally {
         page.close()
@@ -57,7 +57,7 @@ export async function pagePicture(bytes: Uint8Array, number: number, maxBytes: n
   try {
     const { originalWidth, originalHeight } = page.getOriginalSize()
     if (!(originalWidth > 0 && originalHeight > 0)) return null
-    const { data, width, height } = await page.render({ scale: SHOWN_SIDE / Math.max(originalWidth, originalHeight), colorSpace: 'RGBA', render: 'bitmap' })
+    const { data, width, height } = await page.render({ scale: SHOWN_SIDE / Math.max(originalWidth, originalHeight), colorSpace: 'RGBA', render: 'bitmap', renderFormFields: true })
     return encodePng({ width, height, kind: RGBA, data }, maxBytes)
   } finally {
     page.close()
@@ -74,7 +74,7 @@ function openImage(bytes: Uint8Array): PageSource {
     draw(number) {
       if (number !== 1) return Promise.reject(new Error('an image has one page'))
       if ((info.width ?? 0) * (info.height ?? 0) > PAGE_MAX_PIXELS) return Promise.reject(new Error('the image is too large'))
-      return Promise.resolve({ file: bytes, exif: exifOrientation(bytes) })
+      return Promise.resolve({ file: bytes, exif: turnOf(bytes) })
     },
   }
 }

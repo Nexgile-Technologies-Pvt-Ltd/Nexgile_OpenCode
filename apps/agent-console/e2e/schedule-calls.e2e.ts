@@ -328,7 +328,7 @@ test('where two people have to agree, the second one sees what will be called be
   await second.close()
 })
 
-test('a thousand calls of the settings file and a year of answers are there within a second', async ({ context, bench }) => {
+test('a thousand calls of the settings file and a year of answers are there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   const { page, api, stock } = await open(bench, context, 'ticker')
   await expect(main(page)).toContainText('Counter number 1')
   const id = await make(api, 'manycall', { method: 'GET', body: undefined })

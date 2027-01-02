@@ -1,6 +1,7 @@
 /** One field for a workspace or a repository (CTL-6): what is typed is looked for in both, and what is chosen stays in the field until another one is. */
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { RulePlaceCandidate } from '@nexgile/platform-client'
+import { useListRoom } from '@nexgile/ui/use-list-room'
 import { useLoaded } from '../settings/components/use-loaded'
 import { useSettled } from '../settings/components/use-settled'
 import { nameProps } from '../shell/display'
@@ -27,6 +28,8 @@ export function PlaceInput({ orgId, words, value, onChange }: { orgId: string; w
   if (state.status === 'ready' && state.data) before.current = state.data
   const found = before.current
   const chosen = found[active]
+  const list = useRef<HTMLUListElement>(null)
+  useListRoom(list, isOpen, active)
 
   function choose(place: ChosenPlace) {
     onChange({ kind: place.kind, id: place.id, name: place.name })
@@ -79,7 +82,7 @@ export function PlaceInput({ orgId, words, value, onChange }: { orgId: string; w
           className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11"
           data-rule-here-place={value?.id ?? ''}
         />
-        <ul id={`${id}-list`} role="listbox" aria-label={t('web.settings.ruleSets.here.place')} hidden={!isOpen || found.length === 0} className="absolute inset-x-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-md border border-border bg-background py-1 shadow-modal-small">
+        <ul ref={list} id={`${id}-list`} role="listbox" aria-label={t('web.settings.ruleSets.here.place')} hidden={!isOpen || found.length === 0} className="absolute inset-x-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-md border border-border bg-background py-1 shadow-modal-small">
           {found.map((place, at) => {
             const Icon = PLACE_ICONS[place.kind]
             return (
@@ -88,7 +91,8 @@ export function PlaceInput({ orgId, words, value, onChange }: { orgId: string; w
                 id={`${id}-${place.id}`}
                 role="option"
                 aria-selected={at === active}
-                onMouseDown={(event) => { event.preventDefault(); choose(place) }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(place)}
                 className={`flex min-h-9 cursor-pointer items-center gap-2 px-3 py-1.5 text-label-sm max-sm:min-h-11 ${at === active ? 'bg-foreground/[0.08]' : ''}`}
                 data-rule-here-option={`${place.kind}:${place.id}`}
               >

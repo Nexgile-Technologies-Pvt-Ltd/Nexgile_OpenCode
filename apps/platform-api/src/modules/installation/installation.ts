@@ -13,12 +13,14 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { fetchOut, OutgoingClosed, setClosed } from './gate.ts'
+import { fetchOut, onHeldBack, OutgoingClosed, setAllowedInside, setClosed, setProxyResolves } from './gate.ts'
 import { OUTGOING, SWITCHED } from './outgoing.ts'
 import { databaseNow, INSTALLATION_CHANNEL, readAllSwitched, readLook, readSwitched, type Switched, writeLook, writeSwitched } from './store.ts'
 import { byName, firstOnTheWay, isSupported, KNOWN_VERSIONS, type NamedVersion, runningOf, shown, together, VersionList } from './versions.ts'
 
 export const REFRESH_MS = 10_000
+const TELL_AGAIN_MS = 10 * 60_000
+const MOST_TOLD = 1_000
 const ASK_MS = 10_000
 const LIST_BYTES = 256 * 1024
 
@@ -61,6 +63,7 @@ export class Installation {
   private unlisten: { unlisten(): Promise<void> } | null = null
   private reading: Promise<void> | null = null
   private isFailing = false
+  private readonly toldOf = new Map<string, number>()
 
   constructor(private readonly o: InstallationOptions) {
     this.known = o.known ?? KNOWN_VERSIONS
@@ -76,7 +79,10 @@ export class Installation {
   async start(): Promise<void> {
     const { config, db, logger } = this.o
     setClosed(closedKinds(config, null))
+    setProxyResolves(config.installation.network.proxyResolves)
+    setAllowedInside({ sources: config.dataHosts.allowPrivateAddresses })
     if (!this.isOwn) return
+    onHeldBack((host, why) => this.tellOfHeldBack(host, why))
     await this.refresh()
     this.timer = setInterval(() => void this.refresh(), REFRESH_MS)
     this.timer.unref?.()
@@ -85,6 +91,16 @@ export class Installation {
     } catch (err) {
       logger.warn('What an administrator switches cannot be listened for; it counts from the next reading on', { event: 'installation_listen_failed', err })
     }
+  }
+
+  /** Each host and reason once in ten minutes: a job that asks again and again would fill the log. */
+  private tellOfHeldBack(host: string, why: string): void {
+    const at = this.o.now()
+    for (const [one, when] of this.toldOf) if (at - when >= TELL_AGAIN_MS) this.toldOf.delete(one)
+    const one = `${why} ${host}`
+    if (this.toldOf.has(one) || this.toldOf.size >= MOST_TOLD) return
+    this.toldOf.set(one, at)
+    this.o.logger.warn('The network here held back a call', { event: 'installation_call_held_back', host, why })
   }
 
   async stop(): Promise<void> {

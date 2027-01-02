@@ -831,6 +831,7 @@ describe('a sentence without a place', () => {
     expect((await suggestions(s.doc)).map((x) => [x.author, x.after.includes('REQ-BIL-004: Stock is counted by hand.'), x.note?.startsWith('Said by Anna Arndt on ')])).toEqual([[P.editor.userId, true, true]])
     expect(answered(await place(counted!.id, { leave: true }))).toEqual([409, 'conflict', 'state'])
     expect((await ok(place(nobody!.id, { leave: true }), ExpertInterview)).statements[1]!.outcome).toEqual({ kind: 'waiting', problem: 'left' })
+    expect((await w.t.admin`select actor_id from audit_events where action = 'specs.expert_interview.left' and target_id = ${i.id}`) as unknown[]).toEqual([{ actor_id: P.editor.userId }])
     expect((await listed(s))[0]!.counts.attention).toBe(0)
     await accept((await suggestions(s.doc))[0]!.id)
     await until(() => rules(s.doc), (r) => r[3]?.[3] === 'Anna Arndt')

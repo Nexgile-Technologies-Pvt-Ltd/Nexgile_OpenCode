@@ -333,6 +333,23 @@ describe('what is deleted here', () => {
     expect(await eventsOf('conversation.deleted_there')).toEqual([{ service: 'vertex', conversations: 1, left: 0 }])
   })
 
+  test('a person deletes their conversation at the moment in which the service is changed: nobody waits for the other one', async () => {
+    await s.connect()
+    const { conversation } = await said('One.')
+    await s.round()
+    const { removed } = await t.w.sql.begin(async (tx) => {
+      await tx`select 1 from areas where id = 'finance' for no key update`
+      const removed = t.talks.remove('finance', MIA.id, conversation)
+      while ((await tx`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+      // what stands there, as the end of a service changes it
+      await tx`select 1 from talks_outside where conversation_id = ${conversation} for update`
+      return { removed }
+    })
+    expect(await removed).toBe(true)
+    await s.round()
+    expect(s.there()).toEqual([])
+  })
+
   test('one that was never there leaves no trace, and one of which nobody knows is asked for', async () => {
     await s.connect()
     const first = await said('One.')
@@ -421,6 +438,23 @@ describe('what is deleted here', () => {
     expect(await s.desk.giveUp('finance', 'vertex', 'The contract is over.', { kind: 'person', id: 'adam' })).toEqual({ left: 0, conversations: 1 })
     expect(await eventsOf('memory.service_given_up')).toEqual([expect.objectContaining({ conversations: 1 })])
     expect(await s.state()).toBeNull()
+  })
+
+  test('somebody gives it up at the moment in which an administrator changes its setting: nobody waits for the other one', async () => {
+    await s.connect()
+    await said('One.')
+    await s.round()
+    s.does.deletesLateMs = Infinity
+    await s.leave()
+    const { given } = await t.w.sql.begin(async (tx) => {
+      // the area first, and then the service, as a change of the settings does it
+      await tx`select 1 from areas where id = 'finance' for no key update`
+      const given = s.desk.giveUp('finance', 'vertex', 'The contract is over.', { kind: 'person', id: 'adam' })
+      while ((await tx`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+      await tx`select 1 from memory_services where area_id = 'finance' for update`
+      return { given }
+    })
+    expect(await given).toMatchObject({ conversations: 1 })
   })
 })
 

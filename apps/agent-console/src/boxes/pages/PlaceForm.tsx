@@ -5,6 +5,7 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { type SettingButtonProps, useSending, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
+import { MayCome } from '../../ui/Page.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Tick } from '../../ui/Tick.tsx'
@@ -29,7 +30,7 @@ export function PlaceButtons({ me, ...props }: PlaceButtonsProps) {
   const { t } = useTexts()
   const { area, known, place } = props
   const { known: list, settings, shared } = useSettings(area, me, () => void known.refresh())
-  if (!list.data) return null
+  if (!list.data) return <MayCome known={list} />
   const name = `outsidePlaces.${place.id}`
   const setting = settings.find((one) => one.name === name) ?? { name, value: null, from: 'nothing', file: null, may: 'free', second: 'looser', forRuns: 'at_once', change: null, problem: null }
   if (setting.may === 'locked') return <p className="text-secondary">{t('reads.service.locked')}</p>

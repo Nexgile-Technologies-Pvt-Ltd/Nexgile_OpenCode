@@ -62,12 +62,12 @@ export async function expectOwnLine(settings: SqlSettings, secret: DatabaseSecre
 
   // whoever opens the line says why not, and its words come through
   const closed = () => Promise.reject(new SqlFailure('not_sent', 'inner_address', 'This address lies inside a network.'))
-  expect(withSession(away, secret, { connect: closed }, read)).rejects.toMatchObject({ kind: 'not_sent', code: 'inner_address', message: 'This address lies inside a network.' })
+  await expect(withSession(away, secret, { connect: closed }, read)).rejects.toMatchObject({ kind: 'not_sent', code: 'inner_address', message: 'This address lies inside a network.' })
   expect(await said(closed)).toMatchObject({ reached: 'no inner_address This address lies inside a network.' })
   const nobody = () => Promise.reject(Object.assign(new Error('connect ECONNREFUSED 10.0.0.7:4711'), { code: 'ECONNREFUSED' }))
-  expect(withSession(away, secret, { connect: nobody }, read)).rejects.toMatchObject({ kind: 'not_sent', code: 'not_reachable' })
+  await expect(withSession(away, secret, { connect: nobody }, read)).rejects.toMatchObject({ kind: 'not_sent', code: 'not_reachable' })
   expect(await said(nobody)).toMatchObject({ reached: 'no not_reachable The server does not answer (ECONNREFUSED).' })
 
   // the certificate is still looked at by the name of the machine
-  expect(withSession({ ...away, tls: 'verify' } as SqlSettings, secret, { connect: line }, read)).rejects.toMatchObject({ kind: 'not_sent', code: expect.stringMatching(/^not_(trusted|encrypted)$/) })
+  await expect(withSession({ ...away, tls: 'verify' } as SqlSettings, secret, { connect: line }, read)).rejects.toMatchObject({ kind: 'not_sent', code: expect.stringMatching(/^not_(trusted|encrypted)$/) })
 }

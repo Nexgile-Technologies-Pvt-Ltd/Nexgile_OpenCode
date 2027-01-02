@@ -131,7 +131,7 @@ export function drawingHandlers(deps: AppDeps): Handlers<typeof SPECS_DRAWING_RO
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        await renameDrawing(tx, specsContext(deps, ctx), actorOf(ctx), params.drawingId, body.title)
+        await renameDrawing(tx, specsContext(deps, ctx), actorOf(ctx), params.drawingId, body.title, body.was)
         return answer(ctx, tx, params.drawingId)
       },
     },

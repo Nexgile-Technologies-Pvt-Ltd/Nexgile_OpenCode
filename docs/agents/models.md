@@ -288,7 +288,7 @@ models:
 | --- | --- |
 | `away` | No connection, an error of the server (5xx), or an answer that breaks off |
 | `slow` | No first word after `slowAfter` seconds. The call that is given up may cost something, and the record keeps it |
-| `limit` | Its vendor takes no more requests for now (429) |
+| `limit` | Its vendor takes no more requests for now (429), or others [wait for their turn](#so-many-questions-in-a-minute) there |
 
 Never because an answer is bad: the [tests](test-report.md) are for that. When a person [stopped](stops.md) a model, the next one answers only when the person allowed it with the stop. A wrong key, a model that does not exist any more or a request that a vendor refuses is a mistake to repair, and at the first model nobody steps in for it. When the second one has such a mistake, the third one is asked.
 
@@ -304,7 +304,7 @@ Never because an answer is bad: the [tests](test-report.md) are for that. When a
 
 **Within a step** the change happens at the beginning of a call of a model, and never in the middle of an answer. The next call of the same step begins at the top of the list again. When nobody can step in, the step [waits](agent-step.md#a-model-that-is-away) as it does with one model.
 
-**Who answered and why** stands in the story of the run, in its [traces](telemetry.md#traces) (`nexgile.model.passed_over`) and in the event `model.called` of the [record](record.md), with the models before it, the reason of each one and since when it has not answered. The page **Runs** shows cost and calls by model. When a model has been away for five minutes, the operators get an entry (`model.away`), which says who does its work.
+**Who answered and why** stands in the story of the run, in its [traces](telemetry.md#traces) (`nexgile.model.passed_over`) and in the event `model.called` of the [record](record.md), with the models before it, the reason of each one and since when it has not answered. The page **Runs** shows cost and calls by model. When a model has been away for five minutes, the operators get an entry (`model.away`), which says who does its work. It goes away by itself when the model answers again.
 
 **The names in the settings.** `next` holds at most nine models, and no two of them on the same connection with the same name. They get the `thinking`, `temperature` and `topP` of the first one. Where `main` has a `next`, the role `reserve` is not asked any more. A package cannot make the list longer: it names roles, and the list stands in the settings of the area. An administrator can change it [in the Console](#the-page-models), and a run goes on with the settings that it began with.
 
@@ -318,6 +318,7 @@ A person who [reads an answer while it is written](conversations.md#while-the-an
 - **An administrator changes the list** when the area has the part [`settings`](area-settings.md) too: the order, with the handle at the end of a row, its arrow keys, or the place in its details; when a model steps in, its price, and how many tokens it reads and writes at most; for a deployment in Azure `knownAs`, the vendor's own name of the model, which gives it the price of the list; whether it [takes pictures](#pictures); other models of the connections in the settings file; the values. Nothing holds before it is saved, with a reason. When another administrator was faster, the page says who and why, and saves nothing over it without a second look.
 - **The providers** stand beside the roles: the connections of this area, and what each one can do now. An administrator [adds and changes them there](#providers-on-the-page).
 - **Choose a model** beside them has the first models of the [catalogue](#choose-a-model), and the way to all of them. A model that is in use and ends soon stands above the roles, with the days that are left.
+- **Which model answers** behind a name stands below it, as its maker calls it: since when, which one it was before, and [whether another one can come there](#another-model-behind-the-same-name) without a change here.
 - **How long the models take** stands below the roles, for each model and each day ([what is measured](#how-long-a-model-takes)).
 - Each change stands under **Changes** with its reason, and there is the way back.
 
@@ -520,6 +521,35 @@ Vendors switch models off on a day that they say months before. From then on the
 - **"Works at least until"** is a promise of the vendor and no end. The catalogue shows it, and nobody is warned.
 - **Another model needs its tests first:** [whose tests have to run again](#whose-tests-have-to-run-again).
 
+### Another model behind the same name
+
+Nobody here has changed a setting, and still another model answers: its maker has put a newer one behind the name, or the cloud has put another version behind a deployment. The answers can be different from one hour to the next, and the tests of your releases say nothing about it.
+
+**Each answer says which model wrote it**, and the record of the run has that name (`version`). The Runtime compares it with the one that answered before. When it is another one:
+
+- **The operators get an entry** (`model.other_version`) on the page Problems: the name in the settings, since when, what answered before and what answers now, and which active releases ran their tests with the one before. It goes away by itself when no role has the name any more. Whoever wants to hear of it by email or in a chat makes [an alert](alerts.md) of the kind `model_changed`.
+- **The page “Models”** shows it below the name, for a role and for its models for easy and hard requests. Below the role stands **Used by**, and there [the tests have to run again](#whose-tests-have-to-run-again).
+- **The page “Quality”** marks the day in the chart. When the work of an agent became worse since then, [the warning](quality.md#when-the-model-changes-by-itself) names the model and no release.
+- **Nothing stops.** What is active goes on working with the model that answers now.
+
+While a maker changes over, two versions can answer in turns for some hours. Then it is told once, and the page names both. A server that gives every answer another name tells nothing with it: no more than six new ones a day are kept for a model. A server that only says the name that was asked for, as most programs in your own network do, says nothing either, and nobody can see a change there. In the table `model_versions` stand the names and the times, and no word of a case. They are deleted 400 days after the last answer.
+
+#### Which names move on
+
+Beside a name that can move on, the page says so. Where the maker has a name that always means the model that answers now, **Use …** puts it into the list, and it holds when you save. The price, the limits and the tests of your releases go on counting: a report that was made under the short name says which version it was. A name that stays can [end earlier](#when-a-model-ends) than the short one, so look at its day.
+
+What the makers write themselves (read on 2 January 2027):
+
+| Maker | Names that move on | Names that stay |
+| --- | --- | --- |
+| OpenAI | A name without a day, such as `chat-latest`, which was moved six times from May to November 2026 ([changelog](https://developers.openai.com/api/docs/changelog.md)) | A snapshot, with its day at the end ([models](https://developers.openai.com/api/docs/models/gpt-5.4)) |
+| Azure | A deployment whose “Version update policy” (`versionUpgradeOption`) is not `NoAutoUpgrade`: it goes to the next version when that becomes the default, or when its own ends ([deployments](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/working-with-models)) | There is no such name. Choose the policy at the deployment |
+| Anthropic | The short names of the models 4.5, such as `claude-sonnet-4-5` ([names](https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions.md)) | Every other name, and those with a day |
+| Google (Gemini) | A name that ends in `-latest` ([models](https://ai.google.dev/gemini-api/docs/models)) | A stable name, as a rule |
+| Mistral | `…-latest`, and a name with only its first number ([models](https://docs.mistral.ai/inference/model-lifecycle.md)) | A name with both numbers |
+
+The Runtime asks none of these pages. It goes by what a model calls itself in its answers, so it says that a name can move on only after the first answer, or at once when it ends in `latest`.
+
 ### The test of a model
 
 A model steps in only when its last test was good. What counts for that is one small question, "Call the tool “note” with the word “ready”", with the connection, the key and the values that the model has in its role. No word of a case and nothing of a package is in it, and it costs what a few hundred tokens cost.
@@ -566,7 +596,7 @@ An agent that reads, acts, asks a rule or another agent, remembers, opens a skil
 
 ### Whose tests have to run again
 
-A release has a [test report](test-report.md), and the report counts for the models and the values with which its tests ran. Below each role stands **Used by**: the active releases whose agents or steps work with it, these agents, the day on which the tests ran, and whether they ran with the model that the role has now. When it is another model, or the same one with other values, their tests have to run again. So they do when the role has a [cheaper model for easy requests](#easy-requests-go-to-a-cheaper-model) that was not in these tests: until then it answers nothing. **What is active goes on working.** The next release of this package does not get in without tests with the model of now.
+A release has a [test report](test-report.md), and the report counts for the models and the values with which its tests ran. Below each role stands **Used by**: the active releases whose agents or steps work with it, these agents, the day on which the tests ran, and whether they ran with the model that the role has now. When it is another model, or the same one with other values, their tests have to run again. So they do when [another model answers behind the same name](#another-model-behind-the-same-name) than in the tests. So they do when the role has a [cheaper model for easy requests](#easy-requests-go-to-a-cheaper-model) that was not in these tests: until then it answers nothing. **What is active goes on working.** The next release of this package does not get in without tests with the model of now.
 
 An operator or an administrator starts them there with **Run the tests again**:
 
@@ -724,17 +754,29 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 - **The vendor sends no numbers, or an answer breaks off:** the highest possible number counts, and the record marks it as an estimate.
 - **The numbers cannot be true,** such as less than nothing, a part of a token or more than 100 million in one call: they count as no numbers. Some programs in front of a model send such numbers.
 
+### What a vendor keeps
+
+An agent asks its model again after each answer of a tool, and a conversation goes on for many messages. Each question holds all of the one before. So vendors keep what they have read for some minutes, and the next question that **begins word for word the same** costs a tenth of the price or less for that part, and is answered sooner. Nothing has to be set for that. The Runtime does its part:
+
+- **What stays the same comes first:** the tools, then the instructions, then the conversation in its order, and each file below the message with which it came. What changes with each message, such as the sheets that are open beside it, stands at the end.
+- **It marks where the same ends,** for the vendors that want to be told: Claude at Anthropic, on Azure, on Google Vertex, on Amazon Bedrock and at OpenRouter, and the models of OpenAI since GPT-5.6 at OpenAI, since GPT-6 also on Azure. The marks are behind the part of the instructions that is the same for every question to the agent, behind all of them, behind the question before, and behind the newest one.
+- **An agent that asks tables** reads those that fit the question. Of a small map it reads all, and the vendor keeps them too. Of a large one it reads others with each question, and the vendor keeps what stands before them.
+- **Google, and most servers of other makers,** find the same beginning by themselves. They get no mark.
+
+What a vendor has kept stands as [Tokens from the cache](#how-long-a-model-takes) beside each run and on the page of cost. It is 0 when a question is too short (at Claude under 512 to 4,096 tokens, at OpenAI under 1,024), when the last one was too long ago (5 minutes at Claude, 30 at OpenAI), and when two are asked at the same moment. To write something down costs a quarter more once at both.
+
 ## When a model does not answer
 
 | What happens | What the Runtime does |
 | --- | --- |
-| No connection, 429, or an error of the server (5xx, or no answer in time) | Asks up to three times, after about 1 and 4 seconds, or after the time that the vendor names, up to 20 seconds. A vendor that said nothing at all until its time was over is asked once. Then the reserve, if it may. In a role with a [list](#models-in-their-order), the first call that gets no answer asks once more after a second, and then the next model. All other calls go to the next model at once. Else the step [waits and tries again later](agent-step.md#a-model-that-is-away), if need be for hours. After five minutes without an answer, `away`: an entry for the operators, also when the reserve does the work. Whoever wants to hear of it by mail or in a chat makes [an alert](alerts.md#what-an-alert-can-ask) (`model_away`) |
+| No connection, or an error of the server (5xx, or no answer in time) | Asks up to three times, after about 1 and 4 seconds, or after the time that the vendor names, up to 20 seconds. A vendor that said nothing at all until its time was over is asked once. Then the reserve, if it may. In a role with a [list](#models-in-their-order), the first call that gets no answer asks once more after a second, and then the next model. All other calls go to the next model at once. Else the step [waits and tries again later](agent-step.md#a-model-that-is-away), if need be for hours. After five minutes without an answer, `away`: an entry for the operators, also when the reserve does the work. Whoever wants to hear of it by mail or in a chat makes [an alert](alerts.md#what-an-alert-can-ask) (`model_away`) |
+| 429: no more questions for now | While the vendor takes others, each question [waits for its turn](#so-many-questions-in-a-minute). When it has taken none for two minutes, or when its account has no money left, it is treated as a model that is away |
 | The answer breaks off in the middle | Is not repeated here, because it may have cost something. The step decides |
 | The answer does not end | Is cut off after 10 MB and 1,000 bytes for each token that the model may write, and counts as one that broke off. The library of AWS reads the answers of Amazon Bedrock by itself, without this limit |
 | 401, 403, or an error of the sign-in of AWS, Azure or Google | `not_allowed`, and an entry for the operators. The step [waits](agent-step.md#a-model-that-is-away) for a key that is taken, and asks again after 10 seconds, a minute, and then every 5 to 30 minutes. So it does for the next two |
 | The vendor does not have the model any more | `model_gone`, and an entry for the operators |
 | The role has no model in this area | `not_set_up`, and an entry for the operators |
-| The text is too long, the vendor's filter refuses, or the request is wrong | `too_long`, `filtered` or `bad_request`. Never the reserve |
+| The text is too long, the vendor's filter refuses, or the request is wrong | `too_long`, `filtered` or `bad_request`. Never the reserve. A 429 that says that this one question is larger than what the account takes in a minute is `too_long`, because it would never come through |
 | A person [stopped](stops.md) the model or its connection | `stopped`, and the step waits. The reserve or the next model answers only when the person allowed it with the stop |
 | The first model lacks a [label](#labels) that the agent asks for, or [the rules of the organization](content-rules.md) do not allow it | `not_for_agent`, and an entry for the operators. Nothing was sent, and the step waits |
 
@@ -745,6 +787,33 @@ Every request that was sent is in the record with its model, also the ones that 
 **An answer in pieces.** Every vendor sends its answer piece by piece, and the Runtime waits for the whole one. Only where a [person reads along](conversations.md#while-the-answer-is-written) does it pass the pieces on as they come. A reader can also say that it has read enough: the call ends then, what came is counted by its length, and the record has it as an answer that was ended. A call of which something was shown is not made again by itself.
 
 An entry for the operators is one row in the table `troubles` for each connection and model. When the same happens again, the row counts it. An operator takes note of it; when it happens after that, it is new again. [runtime.md](runtime.md#what-an-operator-has-to-repair) has the routes.
+
+## So many questions in a minute
+
+Every vendor takes only so many questions, and so many tokens, in a minute, and refuses the rest with 429. How many, depends on the account, and the vendor may change it without a word. So nobody writes it down here: the Runtime finds it out.
+
+- **Until the first 429, nothing waits.** After it, the questions to this model go out one after the other, no faster than the account takes them. The Runtime begins with the speed of the last minute, goes up fast until the next 429, and then slowly. A few questions are still refused now and then, and that is how it notices that the account takes more or less than before. An hour after the last 429 nothing waits any more.
+- **Who waits for an answer in front of a screen is first:** a conversation, or a question about a run. After four of these, one question of the other work goes, so that this does not stand still.
+- **Of the other work, each workflow has its turn,** and in each of them the oldest run goes first. So 5,000 letters do not hold up three refunds.
+- **A run that waits for its turn holds nothing:** no place of a run at work, no budget, and no time of its step. Only the `deadline` of its workflow goes on. It is not a failure either, so no `on_failure` and no `retry` begins for it.
+- **Nobody in front of a screen waits longer than 20 seconds** for a turn. Then they hear that the model takes no more questions now, and can ask again.
+- **With a [list](#models-in-their-order) or a reserve** nobody waits long: the next model of the list answers at once when its `when` has `limit`, and the reserve after 5 seconds.
+
+| Where you see it | What it says |
+| --- | --- |
+| The page of a run, the list of runs, and [`waitsFor`](console.md#runs) in the interface | "Waits since 9:05 for its turn to ask a model". In the interface: `about: "model"` |
+| **Problems**, when questions have waited for five minutes without a break | `model.takes_turns`: about how many questions the account takes in a minute, and how many wait. Nothing is broken. When it comes often, ask the vendor for a higher limit, put a second model in the list, or let the work that has time begin at night |
+
+Each program of the Runtime counts for itself. Three copies with the same account find out together what it takes, because each one is refused when all of them are too fast. That takes some more refused questions, and the turns of people and workflows hold within one copy.
+
+Measured against a made-up vendor that takes 60 questions in a minute. 1,000 cases with three questions each began at the same time, which needs 49 minutes whatever anybody does, and somebody in a conversation asked a question every two minutes:
+
+| | Each question for itself, as it was before | With turns |
+| --- | --- | --- |
+| The last case is done after | 101 to 104 minutes | 50 minutes |
+| Questions that the vendor refused | 27,000 | 145 |
+| The person in the conversation | No answer to 5 of 30 questions, and to the others after 1 to 23 seconds | Each answer after 1 to 2.5 seconds |
+| Of 300 cases whose step has an `on_failure` | 196 took that way, though the vendor was there | None |
 
 ## What a vendor would refuse
 
@@ -793,7 +862,21 @@ Every call of the Runtime goes through one network part, which knows the custome
 
 **A cache on the way answers nothing.** A proxy may keep the answer of a business system that says nothing about caches, and give it out for days. The Runtime sends `Cache-Control: no-cache, no-store` with each read, so the look right before a payment sees what is there now. The functions of your own [action workers](workers.md) ask your systems themselves: send the same header there.
 
+**What is no HTTP goes straight.** A proxy passes on no line to a [database](databases.md), to a server for files (SFTP) or to your mail server. The Runtime opens these itself, so your firewall has to let them through to their addresses and ports.
+
 A proxy needs an address with `http://` or `https://`. SOCKS and automatic configuration files (PAC) are not supported. The login is a name with a password (Basic). A proxy that takes only the sign-in of a Windows machine (Negotiate, Kerberos, NTLM) needs a rule that lets the machine of the Runtime through.
+
+**When the network holds a call back,** nothing was sent, and whoever asked says which part of the network it was. A person reads it at the test of a connection, in a run and on the page Problems:
+
+| What it says | Where it is repaired |
+| --- | --- |
+| "… is no host that this Runtime may call" | `network.only` in the settings has a list, and the host is not in it. Add it and start the Runtime again |
+| "The proxy opens no way to … (HTTP 403)" | The proxy does not let this address through. Whoever looks after the proxy adds it to its list |
+| "The proxy on the way to … does not accept the login of the Runtime" | `network.proxyLogin`. Often its password was changed. It is read at the start |
+| "The proxy on the way to … cannot be reached" | The proxy is down, or `network.proxy` has a wrong address. What the Runtime asks for waits and goes on by itself |
+| "The certificate of … is not trusted" | The proxy opens TLS, and its authority is not in `network.certificates`. Or the system has a certificate of its own: add its authority there |
+
+Without encryption (`http://`) a proxy answers such a call in the place of the system. The Runtime takes a 407, and a 403 that says that it comes from a proxy (`X-Squid-Error`, `Proxy-Status`), for the word of the proxy. A 403 that does not say so counts as the answer of the system.
 
 ## For developers
 

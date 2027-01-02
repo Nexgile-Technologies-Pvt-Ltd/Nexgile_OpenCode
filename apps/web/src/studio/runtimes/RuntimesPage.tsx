@@ -13,7 +13,7 @@ import { memberAllows, type StudioRuntime, type StudioRuntimeList } from '@nexgi
 import { PrimaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
-import { flagsStore } from '../../shell/flags'
+import { flagsStore, useFlagOffByDefault } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -44,15 +44,15 @@ export interface RuntimesViewProps {
   offersTrial: boolean
   /** Nexgile runs one for real work (RDY-6), or offers to. */
   offersHosted?: boolean
-  /** The list of everything that a Runtime sends here (FIN-3). */
-  saysWhatIsSent?: boolean
+  /** The list of everything that a Runtime sends here (FIN-3), behind its switch. */
+  whatIsSent?: 'wait' | 'on' | 'off'
   now: number
   onRetry(): void
   onConnect(): void
   onAction(runtime: StudioRuntime, action: RuntimeAction): void
 }
 
-export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, offersTrial, offersHosted = false, saysWhatIsSent = false, now, onRetry, onConnect, onAction }: RuntimesViewProps) {
+export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, offersTrial, offersHosted = false, whatIsSent = 'off', now, onRetry, onConnect, onAction }: RuntimesViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   useShellTitle('studio.runtimes.title')
@@ -77,7 +77,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, o
           </div>
           {list && list.runtimes.length > 0 && (connect || byUs) && <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">{byUs}{connect}</div>}
         </div>
-        {saysWhatIsSent && <div className="mt-4"><WhatIsSent /></div>}
+        {whatIsSent !== 'off' && <div className="mt-4" data-answer-waits={whatIsSent === 'wait' ? '' : undefined}>{whatIsSent === 'on' && <WhatIsSent />}</div>}
       </header>
       {error !== null && <Problem error={error} onRetry={onRetry} />}
       {!list && error === null && <LoadingRows label={t('studio.runtimes.loading')} />}
@@ -114,7 +114,7 @@ function useByUs(client: StudioClient, orgId: string): { trial: boolean; hosted:
 function Runtimes({ client }: { client: StudioClient }) {
   const org = useCurrentOrg()
   const { trial: offersTrial, hosted: offersHosted } = useByUs(client, org.orgId)
-  const saysWhatIsSent = useGap('org', org.orgId)
+  const whatIsSent = useFlagOffByDefault('studio.gaps.org', org.orgId)
   const read = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
   const { value, error, reading, again } = useRead(read)
   // What was read last stays while the list is read again, and when that fails
@@ -136,7 +136,7 @@ function Runtimes({ client }: { client: StudioClient }) {
   return (
     <>
       <RuntimesView
-        {...kept} {...common} orgSlug={org.slug} mayManage={memberAllows(org, 'studio.runtime.manage')} offersTrial={offersTrial} offersHosted={offersHosted} saysWhatIsSent={saysWhatIsSent} now={kept.at} onRetry={again}
+        {...kept} {...common} orgSlug={org.slug} mayManage={memberAllows(org, 'studio.runtime.manage')} offersTrial={offersTrial} offersHosted={offersHosted} whatIsSent={whatIsSent} now={kept.at} onRetry={again}
         onConnect={() => setOpen('connect')} onAction={(runtime, action) => setOpen({ runtime, action })}
       />
       {open === 'connect' && <ConnectDialog {...common} runtimes={kept.list?.runtimes ?? []} />}

@@ -7,6 +7,7 @@
  * Docs takes no key for them. So what this account has written there before is written down first, and after a lost answer only something new is ours, and
  * only where this one was to stand: another run with the same account may have written something there meanwhile.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotDone } from '../../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../../json.ts'
 import { isAddress, sent } from '../../asking.ts'
@@ -91,7 +92,7 @@ const writeComment: AppFunction = async (parts) => {
   const { input } = parts
   const text = wordsFor(input.text)
   const mail = isText(input.for) ? input.for.trim() : null
-  if (mail !== null && !isAddress(mail)) throw new BadInput(`"${mail.slice(0, 100)}" is no mail address.`)
+  if (mail !== null && !isAddress(mail)) throw new BadInput(`"${startOf(mail, 100)}" is no mail address.`)
   /** The words that it is about. */
   const about = (now: Seen) => {
     const spot = now.find(input.block)
@@ -100,7 +101,7 @@ const writeComment: AppFunction = async (parts) => {
     if (isText(input.words)) {
       const words = findOf(input.words)
       const { hits } = hitsOf(now, words, { spot })
-      if (hits.length === 0) throw new BadInput(`"${words.slice(0, 100)}" does not stand in block ${spot.name}. Nothing was written.`)
+      if (hits.length === 0) throw new BadInput(`"${startOf(words, 100)}" does not stand in block ${spot.name}. Nothing was written.`)
       // the first of several: a comment has one place
       const units = unitsOf(hits[0]!.paragraph)
       range = [units[hits[0]!.from]!.at, units[hits[0]!.to - 1]!.end]
@@ -226,7 +227,7 @@ const proposeChange: AppFunction = async (parts) => {
     const words = findOf(input.find)
     const spot = isText(input.block) ? now.find(input.block) : undefined
     const { hits } = hitsOf(now, words, { ...(spot && { spot }), anyCase: input.anyCase === true })
-    if (hits.length === 0) throw new BadInput(`"${words.slice(0, 120)}" does not stand ${spot ? `in block ${spot.name}` : 'in the document'}. Nothing was proposed.`)
+    if (hits.length === 0) throw new BadInput(`"${startOf(words, 120)}" does not stand ${spot ? `in block ${spot.name}` : 'in the document'}. Nothing was proposed.`)
     return hits
   }
   const { made, seen } = await writeBeside(parts, {

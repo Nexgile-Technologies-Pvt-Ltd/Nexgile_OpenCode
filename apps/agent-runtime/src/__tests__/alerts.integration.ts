@@ -80,7 +80,7 @@ describe('an administrator', () => {
     const fresh = await listed()
     expect(fresh).toMatchObject({ seesAll: true, sendsMail: true, canChange: true, locked: false, twoPeople: false, alerts: [] })
     expect(fresh.proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'budget-nearly-used', 'bad-finding', 'score-falls', 'connection-away', 'approval-waits'])
-    expect(fresh.kinds).toHaveLength(ALL_ON ? 16 : 13)
+    expect(fresh.kinds).toHaveLength(ALL_ON ? 17 : 14)
     const pressed = await Promise.all([ada, max, ada].map((who) => ask('POST', '/alert-proposals', { reason: 'We want to know' }, who)))
     expect(pressed.map(({ status }) => status)).toEqual([200, 200, 200])
     const seven = ['approval-waits', 'bad-finding', 'budget-nearly-used', 'connection-away', 'model-away', 'runs-fail', 'score-falls']
@@ -100,8 +100,8 @@ describe('an administrator', () => {
 
   test('in an area with fewer parts is proposed others, and can ask only what these parts know', async () => {
     const { proposals, kinds } = await listed(ada, 'sales')
-    expect(proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'approval-waits', 'action-unknown', 'schedule-late', 'ends-soon', 'queue-long'])
-    expect(kinds).toEqual(['runs_failed', 'run_slow', 'rule_found', 'model_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown'])
+    expect(proposals.map(({ alert }: { alert: string }) => alert)).toEqual(['runs-fail', 'model-away', 'approval-waits', 'action-unknown', 'schedule-late', 'model-changes', 'ends-soon'])
+    expect(kinds).toEqual(['runs_failed', 'run_slow', 'rule_found', 'model_away', 'model_changed', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown'])
     for (const [when, part] of [[{ kind: 'budget', percent: 80 }, 'budgets'], [{ kind: 'score', under: 4 }, 'quality'], [{ kind: 'finding', from: 'high' }, 'quality'], [{ kind: 'cost', usd: '5', per: 'day' }, 'usage'], [{ kind: 'connection_away' }, 'connections']] as const) {
       const { status, body } = await ask('PUT', '/alerts/not-here', { rule: { when, forMinutes: when.kind === 'finding' ? 0 : 10, tell: [MAIL] }, replaces: null, reason: 'We want to know' }, ada, 'sales')
       expect([part, status, body.error.fields]).toEqual([part, 400, [{ field: 'rule.when.kind', message: expect.stringContaining(`features: [${part}]`) }]])
@@ -135,6 +135,28 @@ describe('an administrator', () => {
     const answers = JSON.stringify([await listed(), await told(), (await ask('GET', '/settings')).body, (await ask('GET', '/settings/changes')).body, w.t.lines])
     for (const secret of [SECRET, SECRET.slice(6), 'the-secret-of-the-chat', 'the-secret-of-slack']) expect([secret, answers.includes(secret), await tablesWith(secret)]).toEqual([secret, false, []])
     expect(((await w.t.owner`select details from area_events where area_id = 'finance' and type = 'alert.secret_stored' order by number desc limit 3`) as Array<{ details: { by: string } }>).map(({ details }) => details.by).toSorted()).toEqual(['slack', 'teams', 'webhook'])
+  })
+
+  test('takes a secret while somebody changes the same alert: neither waits for the other, and two secrets at the same moment are two', async () => {
+    const rule = { when: FAILED, tell: [HOOK()] }
+    const secret = (n: number): string => `whsec_${Buffer.from(`secret number ${n} of the tests, long`).toString('base64')}`
+    expect(await save('runs-fail', rule, { 0: secret(0) })).toMatchObject({ status: 200 })
+    // the settings hold the area first, and then end the secrets of the ways that are gone
+    const held = Promise.withResolvers<void>()
+    const goOn = Promise.withResolvers<void>()
+    const change = w.t.owner.begin(async (sql) => {
+      await sql`select 1 from areas where id = 'finance' for no key update`
+      held.resolve()
+      await goOn.promise
+      await sql`update alert_secrets set good_until = now() + interval '1 day' where area_id = 'finance' and alert = 'runs-fail'`
+    })
+    await held.promise
+    const all = [1, 2, 3].map((n) => save('runs-fail', rule, { 0: secret(n) }))
+    await until('they wait', async () => ((await w.t.owner`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }])[0].n >= 3)
+    goOn.resolve()
+    await change
+    expect((await Promise.all(all)).map(({ status }) => status)).toEqual([200, 200, 200])
+    expect(((await w.t.owner`select number from alert_secrets where area_id = 'finance' and good_until is null`) as Array<{ number: number }>).map(({ number }) => number)).toEqual([4])
   })
 
   test('changes a secret alone: the new one signs at once, and the one before it for a day more', async () => {

@@ -20,8 +20,7 @@ import { emlFile, msgFile } from '@nexgile/file-readers/testing/message-file'
 import { comment, commentHere, heading, p, run, table, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { convertTranscript } from '@nexgile/file-readers/transcript'
 import { convertXlsx } from '@nexgile/file-readers/xlsx'
-import { packFiles, unpackFiles, type AttachedFile } from '../attached-files.ts'
-import { attachedName } from '../attachments.ts'
+import { attachedName, packFiles, unpackFiles, type AttachedFile } from '../attached-files.ts'
 import { chunkMarkdown } from '../chunker.ts'
 import { INGEST_WORKER_PATH, processExtractor } from '../extractor.ts'
 import { convertFile } from '../ingest-worker.ts'
@@ -103,6 +102,8 @@ describe('the attached files between two processes', () => {
     const files = [file('a.txt', 'one\ntwo'), file('ü b.txt', 'three')]
     expect(unpackFiles(packFiles(files))).toEqual(files)
     expect(unpackFiles(packFiles([]))).toEqual([])
+    // one that is attached and cannot be read
+    expect(unpackFiles(packFiles([file('a.txt', ''), file('b.txt', 'two')]))?.map(({ bytes }) => bytes.byteLength)).toEqual([0, 3])
   })
 
   test('a list that is damaged or does not fit its bytes is none', () => {
@@ -111,7 +112,7 @@ describe('the attached files between two processes', () => {
     const bad: Uint8Array[] = [
       packed([one], 'ab'),
       packed([one], 'abcd'),
-      packed([{ ...one, size: 0 }], ''),
+      packed([{ ...one, size: -1 }], ''),
       packed([{ ...one, size: 1.5 }], 'abc'),
       packed([{ ...one, name: 'a/b.txt' }], 'abc'),
       packed([{ ...one, contentType: 'application/x-msdownload' }], 'abc'),

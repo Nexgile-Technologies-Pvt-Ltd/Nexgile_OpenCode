@@ -8,7 +8,7 @@ import { DATA_ACROSS_LIMITS, DATA_LIMITS, type DataRows } from '@nexgile/platfor
 import type { Asked } from '../../../data-connections/ask.ts'
 import type { ConnectionRow, QuestionRow } from '../../../data-connections/store.ts'
 import { ENTRIES } from './across-world.ts'
-import { type AskOfPart, NoPart, partsSource, type Place, recordOf } from '../parts.ts'
+import { type AskOfPart, linesAtOnce, NoPart, partsSource, type Place, recordOf } from '../parts.ts'
 import { describeTable } from '../source.ts'
 
 const HEAD = { description: 'Made up.', source: { kind: 'person', ref: 'Adam' }, state: 'approved', owner: 'role:finance-lead', valid: { from: '2026-01-01', until: null } }
@@ -20,26 +20,28 @@ const tables = askable.tables.map((table) => ({ ...table, seen: { where: null } 
 
 const COLUMNS: Record<string, Array<[string, string]>> = { accounts: [['account_no', 'text'], ['name', 'text'], ['region', 'text'], ['email', 'text']], invoices: [['no', 'int'], ['customer_no', 'text'], ['amount', 'numeric(20,2)'], ['sent_on', 'date']] }
 const describe_ = (name: string) => describeTable({ schema: 'sales', name, kind: 'table', columns: COLUMNS[name]!.map(([column, type]) => ({ name: column, type, about: null, isNullable: true })), hidden: {}, primaryKey: null, references: [], isPartOf: '', about: null, rows: null } as never, 'postgresql')!
-const connection = (name: string, rows: number): ConnectionRow => ({ id: name, name: name.toUpperCase(), system: 'postgresql', limits: { rows } }) as unknown as ConnectionRow
+const connection = (name: string, rows: number): ConnectionRow => ({ id: name, name: name.toUpperCase(), system: 'postgresql', settings: {}, limits: { rows } }) as unknown as ConnectionRow
+
+const AT = new Date('2026-12-31T08:12:00Z')
 
 interface Answers { rows?: number; no?: Partial<QuestionRow>; isCut?: boolean; notes?: string[] }
 /** The part of the invoices, whose keys come from the accounts, and a source that answers as `says` tells. */
-function world(question: string, { rows = 1_000, says }: { rows?: number; says: (asks: AskOfPart, count: number) => Answers }) {
+function world(question: string, { rows = 1_000, atOnce = rows, says }: { rows?: number; atOnce?: number | null; says: (asks: AskOfPart, count: number) => Answers }) {
   const checked = checkQuestion(question, { ...askable, tables }, { today: () => '2026-12-31', limit: 1_000 })
   if (!checked.ok) throw new Error(checked.problems.map(({ message }) => message).join(' '))
   const planned = planQuestion({ question: checked.question, tables, rowsOf: (object) => (object === 'invoice' ? 1_000_000 : 400) })
   if (!planned.ok) throw new Error(planned.message)
   const places = new Map<string, Place>([['crm', { row: connection('crm', rows), tables: new Map([['account', describe_('accounts')]]) }], ['erp', { row: connection('erp', rows), tables: new Map([['invoice', describe_('invoices')]]) }]])
   const part = planned.plan.parts.find((one) => one.connection === 'erp')!
-  const records = new Map(planned.plan.parts.map((one) => [one.id, recordOf(one, places)]))
+  const records = new Map(planned.plan.parts.map((one) => [one.id, recordOf(one, places, planned.plan.parts)]))
   const sent: AskOfPart[] = []
   let changes = 0
   const source = partsSource({
-    places, records, person: { id: 'p', email: null }, onChange: () => { changes++ },
+    env: atOnce === null ? {} : { linesAtOnce: atOnce }, places, records, person: { id: 'p', email: null }, onChange: () => { changes++ },
     ask: async (asks) => {
       sent.push(asks)
       const { rows: count = 0, no, isCut = false, notes = [] } = says(asks, sent.length)
-      const row = { state: 'ok', reason: null, message: null, rows: count, statedBytes: 10, readBytes: 7, usd: null, calls: null, ms: 3, ownRows: false, ...no } as unknown as QuestionRow
+      const row = { state: 'ok', reason: null, message: null, rows: count, statedBytes: 10, readBytes: 7, usd: null, calls: null, ms: 3, ownRows: false, at: AT, ...no } as unknown as QuestionRow
       const width = Math.max(1, asks.statement.split('\nfrom (')[0]!.split(' as "').length - 1)
       return { question: row, answer: no ? null : { columns: [], rows: Array.from({ length: count }, (_, at) => Array.from({ length: width }, () => String(at).padStart(10, '0'))), isCut, notes, tables: [], hidden: [] } as unknown as DataRows } satisfies Asked
     },
@@ -50,7 +52,7 @@ function world(question: string, { rows = 1_000, says }: { rows?: number; says: 
     for await (const piece of source.ask(part_, keys && { columns: pair!.columns, rule: pair!.rule, keys }, new AbortController().signal)) got.push(...piece)
     return got
   }
-  return { part, source, sent, record: records.get(part.id)!, all, changes: () => changes }
+  return { part, parts: planned.plan.parts, places, source, sent, record: records.get(part.id)!, all, changes: () => changes }
 }
 const BY_NAME = 'select a.name, sum(i.amount) as total from invoice i join account a on a.account_no = i.customer_no group by a.name'
 /** Only what belongs to some of the accounts. */
@@ -58,6 +60,14 @@ const NARROW = BY_NAME.replace(' group by', " where a.region = 'North' group by"
 const keys = (count: number, long = 6): string[] => Array.from({ length: count }, (_, at) => String(at).padStart(long, '0'))
 
 describe('the keys of a part', () => {
+  test('are called what people call the fields that they come from, and never what a column is called', () => {
+    const { part, parts, places, record } = world(NARROW, { says: () => ({}) })
+    const first = parts.find(({ keys: waits }) => waits === null)!
+    expect([record.waitsFor, record.by]).toEqual([first.id, 'account_no'])
+    const named = parts.map((one) => (one.id === record.waitsFor ? { ...one, fields: { ...one.fields, account_no: { ...one.fields.account_no!, title: 'Number of the customer' } } } : one))
+    expect(recordOf(part, places, named).by).toBe('Number of the customer')
+    expect(recordOf(first, places, parts).by).toBeNull()
+  })
   test('go into one question as long as it is not too long, and into more of them when it is, each key once', async () => {
     const few = world(NARROW, { says: () => ({ rows: 1 }) })
     await few.all(few.part, keys(1_500))
@@ -68,7 +78,7 @@ describe('the keys of a part', () => {
     for (const { statement } of many.sent) expect(statement.length).toBeLessThanOrEqual(DATA_LIMITS.statementChars)
     const asked = many.sent.flatMap(({ statement }) => statement.match(/\d{200}/g) ?? [])
     expect(asked.toSorted()).toEqual(keys(1_500, 200))
-    expect(many.record).toMatchObject({ keys: 1_500, questions: many.sent.length, rows: many.sent.length, statedBytes: 10 * many.sent.length, readBytes: 7 * many.sent.length, ms: 3 * many.sent.length, usd: null })
+    expect(many.record).toMatchObject({ at: AT.toISOString(), keys: 1_500, questions: many.sent.length, rows: many.sent.length, statedBytes: 10 * many.sent.length, readBytes: 7 * many.sent.length, ms: 3 * many.sent.length, usd: null })
   })
   test('are in what goes to the source and not in what is written down', async () => {
     const one = world(NARROW, { says: () => ({ rows: 1 }) })
@@ -95,12 +105,35 @@ describe('a source', () => {
     expect(never.record).toMatchObject({ state: 'over_limit', reason: 'too_large' })
   })
   test('is asked 60 times for a part and not once more', async () => {
-    const one = world(BY_NAME, { rows: 2, says: () => ({ rows: 3 }) })
+    const one = world(BY_NAME, { rows: 1_000, atOnce: 2, says: () => ({ rows: 3 }) })
     const no = await one.all(one.part, null).catch((error: unknown) => error)
     expect(no).toBeInstanceOf(NoPart)
-    expect(no).toMatchObject({ state: 'over_limit', reason: null, message: expect.stringContaining(`more than ${DATA_ACROSS_LIMITS.questionsOfPart} questions, because this source gives 2 rows at once`) })
+    expect(no).toMatchObject({ state: 'over_limit', reason: null, message: expect.stringContaining(`needs more than ${DATA_ACROSS_LIMITS.questionsOfPart} questions. Ask for a shorter time`) })
     expect(one.sent.length).toBe(DATA_ACROSS_LIMITS.questionsOfPart)
     expect(one.source.why()).toBe(no as NoPart)
+  })
+  // ACR (#2504): a source that adds up reads its whole table for each portion
+  test('gives 10,000 lines at once, however few rows an answer may have, and is told so', async () => {
+    const portionOf = (statement: string) => Number(/limit (\d+)\s*$/.exec(statement)![1]) - 1
+    const one = world(BY_NAME, { atOnce: null, says: ({ statement }, count) => ({ rows: count < 3 ? portionOf(statement) : 400, isCut: count < 3 }) })
+    expect((await one.all(one.part, null)).length).toBe(20_400)
+    expect(one.sent.map(({ statement, lines }) => [portionOf(statement), lines])).toEqual([[10_000, 10_000], [10_000, 10_000], [10_000, 10_000]])
+    expect([linesAtOnce({ limits: { rows: 1_000 } } as never, {}), linesAtOnce({ limits: { rows: 10_000 } } as never, {}), linesAtOnce({ limits: { rows: 5 } } as never, {})]).toEqual([10_000, 10_000, 300])
+  })
+  test('gives all portions of a part together as many lines as 60 answers and not one more', async () => {
+    const portionOf = (statement: string) => Number(/limit (\d+)\s*$/.exec(statement)![1]) - 1
+    const all = (lines: number) => world(BY_NAME, { rows: 5, atOnce: 200, says: ({ statement, lines: most }, count) => { const left = lines - (count - 1) * 200; return { rows: Math.min(left, most!), isCut: left > portionOf(statement) } } })
+    const fits = all(300)
+    expect((await fits.all(fits.part, null)).length).toBe(300)
+    expect(fits.sent.map(({ lines }) => lines)).toEqual([200, 100])
+    const no = all(301)
+    expect(await no.all(no.part, null).catch((error: unknown) => error)).toMatchObject({ state: 'over_limit', reason: null, message: expect.stringContaining('has more than 300 lines for this question, which is 60 times the rows that this connection gives in one answer') })
+    expect(no.sent.length).toBe(2)
+  })
+  test('that answers alone gives the rows of an answer and no more', async () => {
+    const one = world(BY_NAME, { atOnce: 10_000, says: () => ({ rows: 1 }) })
+    await one.source.alone(one.part, new AbortController().signal)
+    expect(one.sent[0]!.lines).toBeUndefined()
   })
   test('that has no answer gives its own word, and one that was lost without a word says that', async () => {
     const one = world(BY_NAME, { says: () => ({ no: { state: 'refused', reason: 'hidden_column', message: 'The column "email" is hidden.' } as never }) })

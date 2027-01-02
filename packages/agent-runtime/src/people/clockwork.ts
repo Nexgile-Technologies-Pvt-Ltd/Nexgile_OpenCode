@@ -1,5 +1,5 @@
 /**
- * The clockwork of the inbox: reminders, stand-ins, last ends, people who come and go, the signals that a run has not heard yet, and the
+ * The clockwork of the inbox: reminders, stand-ins, last ends, people who come and go or are away, the signals that a run has not heard yet, and the
  * emails.
  *
  * Everything it does is written in the rows, and each row is held while it is changed. So it does not matter how many programs run it, or
@@ -8,13 +8,15 @@
  */
 import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import { deleteOldNotices, getApproval, getQuestion, listAreas, listDue, listOutsideDue, listSignalsDue, type InboxKind } from '../store/index.ts'
-import { stepApproval, stepQuestion } from './change.ts'
-import { lookAtRoles, type RolesSeen } from './changed-roles.ts'
+import { areasWithRolesOver, deleteOldNotices, endAbsencesOver, getApproval, getQuestion, listAreas, listDue, listOutsideDue, listSignalsDue, rolesMarks, type InboxKind } from '../store/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
+import { passOnIfAway, stepApproval, stepQuestion } from './change.ts'
+import { type GoesOn, lookAtRoles, type RolesSeen } from './changed-roles.ts'
 import type { PeopleDeps } from './deps.ts'
 import { sendAgain, sendNext, type OutboxOptions } from './mail/outbox.ts'
 import { sendNextOutside } from './outside/outbox.ts'
 import { hold, stepOutside } from './outside/steps.ts'
+import { takeRolesOver } from './roles-over.ts'
 import { tellRun } from './signals.ts'
 
 const DAY = 24 * 3_600_000
@@ -43,11 +45,16 @@ type Done = 'done' | 'nothing' | 'failed'
 export class InboxClockwork {
   private cleanedAt = 0
   private readonly rolesSeen = new Map<string, RolesSeen>()
+  private readonly where: WhereWaits
+  private readonly whereMails: WhereWaits
 
   constructor(
     private readonly deps: PeopleDeps & { clock: Pick<Clock, 'now' | 'waitUntil'> },
     private readonly options: ClockworkOptions,
-  ) {}
+  ) {
+    this.where = whereWaits(deps, 'inbox.where', ['inbox', 'answered'])
+    this.whereMails = whereWaits(deps, 'inbox.where_mails', ['emails'])
+  }
 
   /**
    * Works until `signal` is aborted. A round that fails is logged, and the next one begins after the pause. The emails have rounds of their
@@ -64,7 +71,7 @@ export class InboxClockwork {
         await pause(this.deps.clock, this.options.pauseMs ?? PAUSE_MS, signal).catch(() => {})
       }
     }
-    await Promise.all([again(() => this.look(signal)), this.options.mail !== null && again(() => this.send(signal))])
+    await Promise.all([again(() => this.look(signal, this.where)), this.options.mail !== null && again(() => this.send(signal, this.whereMails))])
   }
 
   /**
@@ -80,24 +87,48 @@ export class InboxClockwork {
     }
   }
 
-  /** Does what is due now in every area, and then sends the emails. */
+  /** Does what is due now in every area, without asking first where there is something, and then sends the emails. */
   async round(signal?: AbortSignal): Promise<Round> {
     return { ...(await this.look(signal)), mails: await this.send(signal) }
   }
 
   private readonly areas = () => this.deps.store.asAdministrator(tx => listAreas(tx), 'inbox.areas')
 
-  private async look(signal?: AbortSignal): Promise<Omit<Round, 'mails'>> {
+  private async look(signal?: AbortSignal, where?: WhereWaits): Promise<Omit<Round, 'mails'>> {
     const done = { steps: 0, signals: 0 }
     const isCleaning = this.deps.clock.now().getTime() - this.cleanedAt > DAY / 24
-    for (const { id } of await this.areas()) {
+    const areas = (await this.areas()).map(({ id }) => id)
+    const due = new Set(where ? await where.among(areas) : areas)
+    // these first: who has lost a role by that is seen in this round
+    for (const id of await this.deps.store.asAdministrator((tx) => areasWithRolesOver(tx, this.deps.clock.now()), 'inbox.roles_over')) {
+      await takeRolesOver(this.deps, id).catch((error: unknown) => this.failed('people.roles_failed', error, { area: id }))
+    }
+    // read before anything else of this round: who changes after it is seen in the next one
+    const marks = await this.deps.store.asAdministrator((tx) => rolesMarks(tx, this.deps.clock.now()), 'inbox.marks')
+    for (const id of areas) {
+      if (signal?.aborted) return done
       // What goes wrong in one area does not stop the others
       try {
-        const { steps, signals } = await this.lookAt(id, signal)
-        done.steps += steps
-        done.signals += signals
-        this.rolesSeen.set(id, await this.deps.store.inArea(id, tx => lookAtRoles(this.deps, tx, this.rolesSeen.get(id), this.deps.clock.now()), 'inbox.roles'))
-        if (isCleaning) await this.deps.store.inArea(id, tx => deleteOldNotices(tx, new Date(this.deps.clock.now().getTime() - KEEP_NOTICES_MS)), 'notices.clean')
+        if (due.has(id)) {
+          const { steps, signals } = await this.lookAt(id, signal)
+          done.steps += steps
+          done.signals += signals
+        }
+        const seen = this.rolesSeen.get(id)
+        if (!seen?.isSure || seen.mark !== (marks.get(id) ?? '')) {
+          const { goesOn, ...now } = await this.deps.store.inArea(id, tx => lookAtRoles(this.deps, tx, seen, this.deps.clock.now()), 'inbox.roles')
+          const passed = await this.passOn(id, goesOn, signal)
+          done.steps += passed
+          // somebody was at one of them in this moment: everything is looked at once more
+          this.rolesSeen.set(id, { ...now, isSure: now.isSure && passed === goesOn.length })
+        }
+        if (isCleaning) {
+          await this.deps.store.inArea(id, async tx => {
+            await deleteOldNotices(tx, new Date(this.deps.clock.now().getTime() - KEEP_NOTICES_MS))
+            // of those who have no role here any more: no look asks for them
+            await endAbsencesOver(tx, this.deps.clock.now())
+          }, 'notices.clean')
+        }
       } catch (error) {
         this.failed('people.area_failed', error, { area: id })
       }
@@ -106,10 +137,11 @@ export class InboxClockwork {
     return done
   }
 
-  private async send(signal?: AbortSignal): Promise<number> {
+  private async send(signal?: AbortSignal, where?: WhereWaits): Promise<number> {
     if (this.options.mail === null) return 0
     let sent = 0
-    for (const { id } of await this.areas()) sent += await this.mails(id, this.options.mail, signal)
+    const areas = (await this.areas()).map(({ id }) => id)
+    for (const id of where ? await where.among(areas) : areas) sent += await this.mails(id, this.options.mail, signal)
     return sent
   }
 
@@ -137,6 +169,21 @@ export class InboxClockwork {
         return row !== null && (await stepQuestion(this.deps, tx, row, now)) !== row ? 'done' : 'nothing'
       }, 'inbox.step')
     })
+  }
+
+  /** Those who are asked first are away: the stand-in is asked now. Gives how many of these are done, by this program or by another one. */
+  private async passOn(areaId: string, goesOn: GoesOn, signal?: AbortSignal): Promise<number> {
+    let done = 0
+    for (const { kind, id } of goesOn) {
+      if (signal?.aborted) break
+      const isDone = await this.deps.store.inArea(areaId, async (tx) => {
+        const row = kind === 'approval' ? await getApproval(tx, id, 'skip') : await getQuestion(tx, { id }, 'skip')
+        if (row !== null) await passOnIfAway(this.deps, tx, kind, row, this.deps.clock.now())
+        return row !== null
+      }, 'inbox.pass_on')
+      if (isDone) done++
+    }
+    return done
   }
 
   private async signals(areaId: string, signal?: AbortSignal): Promise<number> {

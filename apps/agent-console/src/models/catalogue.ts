@@ -1,5 +1,8 @@
 /** The catalogue of models (MDL-4): what a person asks of a model, which ones have it, and what stands beside each. What the area does not know is never taken for a no. */
+import { startOf } from '@nexgile/agent-spec/cut'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Answer } from '../api/client.ts'
+import { amountIn } from './price.ts'
 import { tokensIn } from './tokens.ts'
 
 export type Catalogue = Answer<'models.catalogue'>
@@ -22,7 +25,7 @@ export const MOST_COMPARED = 4
 export const NOTHING_ASKED = { search: '', agent: '', connection: '', price: '', reads: '', tools: '', pictures: '', streams: '', kind: '', sort: '' }
 export type Asked = Record<keyof typeof NOTHING_ASKED, string>
 export function askedIn(query: URLSearchParams): Asked {
-  return Object.fromEntries(Object.keys(NOTHING_ASKED).map((name) => [name, (query.get(name) ?? '').slice(0, 200)])) as Asked
+  return Object.fromEntries(Object.keys(NOTHING_ASKED).map((name) => [name, startOf(query.get(name) ?? '', 200)])) as Asked
 }
 
 /** `azure-eu/large`. The name of a connection has no slash, and the one of a model can have some. */
@@ -53,12 +56,6 @@ export function pricesOf({ usedIn, price }: Pick<ModelOfCatalogue, 'usedIn' | 'p
   return others.length === 0 ? [{ ...first, roles: [] }] : [first, ...others]
 }
 
-/** `2.50`, `2,50` and `1.000`: what one million tokens may cost. Null: nothing stands there. NaN: that is no amount. */
-export function amountIn(text: string): number | null {
-  const said = text.trim().replace(',', '.')
-  return said === '' ? null : /^\d{1,9}(?:\.\d{1,9})?$/.test(said) ? Number(said) : NaN
-}
-
 /** `open`: somebody has to say or to test it first. */
 export type Fits = 'yes' | 'no' | 'open'
 type Wants = { asked: Asked; words: readonly string[]; most: number | null; least: number | null; agent: AgentToChooseFor | null; connections: ReadonlyMap<string, ConnectionOfCatalogue> }
@@ -72,7 +69,7 @@ function fits(one: ModelOfCatalogue, { asked, words, most, least, agent, connect
   const labels = connections.get(one.connection)?.labels ?? []
   if (kindOf(one) !== asked.kind || (asked.connection !== '' && one.connection !== asked.connection)) return 'no'
   if (words.length > 0) {
-    const text = [one.model, one.knownAs, one.title, one.connection, ...labels, ...one.usedIn.map(({ role }) => role)].join(' ').toLowerCase()
+    const text = lookedFor([one.model, one.knownAs, one.title, one.connection, ...labels, ...one.usedIn.map(({ role }) => role)].join(' '))
     if (!words.every((word) => text.includes(word))) return 'no'
   }
   const answers: Fits[] = CAN.filter((can) => asked[can] !== '' || (can === 'tools' && agent?.tools)).map((can) => of(one[can]?.yes ?? null))
@@ -92,7 +89,7 @@ export function foundIn({ models, agents, connections }: Pick<Catalogue, 'models
   const [most, least] = [amountIn(asked.price), readsIn(asked.reads)]
   const agent = agents.find((one) => agentKey(one) === asked.agent) ?? null
   const wants: Wants = {
-    asked, agent, connections: new Map(connections.map((one) => [one.name, one])), words: asked.search.toLowerCase().split(/\s+/).filter((word) => word !== ''),
+    asked, agent, connections: new Map(connections.map((one) => [one.name, one])), words: lookedFor(asked.search).split(/\s+/).filter((word) => word !== ''),
     most: Number.isNaN(most) ? null : most, least: Number.isNaN(least) ? null : least,
   }
   const groups = Map.groupBy(models, (one) => fits(one, wants))

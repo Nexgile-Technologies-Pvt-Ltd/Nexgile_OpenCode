@@ -60,12 +60,14 @@ export function pageOf({ tried, phases, read, at }: { tried: readonly Tried[]; p
   })
   const wrong = [...through.map((one) => ['came through', one] as const), ...refused.map((one) => ['was refused by mistake', one] as const)]
   const more = '.doors th[scope=row]{color:var(--text);font-size:15px;white-space:nowrap}.doors td,.doors thead th{text-align:center;padding-right:12px}.none{color:var(--quiet)}'
+  /** As wide as the page: several columns of words. */
+  const wide = (section: string) => section.replace('<section', '<section class="wide"')
   const parts = [
     `<section class="wide"><h2>Forbidden things, through each door</h2>${fields}<p>A filled tick was tried in this run, in workspaces that ran. The other ticks are tests of the platform. A new door without its fields fails.</p></section>`,
     part('What came of it', sum),
     part('Who was refused what, as administrators read it', read.length === 0 ? '<p>Nobody.</p>' : table(['Person', 'In the audit log', 'Times'], counted(read.map(({ who, row }) => `${who}\n${row}`)).sort(([a], [b]) => a.localeCompare(b)).map(([one, times]) => [...one.split('\n'), `${times}`]))),
-    part('Step by step', table(['Step', 'Forbidden', 'Came through', 'Allowed', 'Refused by mistake', 'Took'], steps)),
-    ...(wrong.length > 0 ? [part('What is wrong', table(['Step', 'Who', 'Rule', 'Door', 'What'], wrong.map(([what, { phase, who, as, rule, door }]) => [phase, as ? `${who}, ${as}` : who, RULES[rule].title, DOORS[door].title, what])))] : []),
+    wide(part('Step by step', table(['Step', 'Forbidden', 'Came through', 'Allowed', 'Refused by mistake', 'Took'], steps))),
+    ...(wrong.length > 0 ? [wide(part('What is wrong', table(['Step', 'Who', 'Rule', 'Door', 'What'], wrong.map(([what, { phase, who, as, rule, door }]) => [phase, as ? `${who}, ${as}` : who, RULES[rule].title, DOORS[door].title, what]))))] : []),
   ]
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>The long walks: forbidden things, through each door</title><style>${STYLE}${more}</style></head><body>
 <header><h1>The long walks</h1><p>page that the test program writes, run of ${safe(at.toISOString().slice(0, 16).replace('T', ', '))} UTC</p></header><main>${parts.join('\n')}</main></body></html>\n`

@@ -3,13 +3,14 @@
  * of the type "markdown". Everything else goes in as `rich_text` or `plain_text`, in which no sign means anything: what somebody has typed is shown as
  * it was typed.
  *
- * Read on 28 December 2026: https://docs.slack.dev/reference/block-kit/blocks, .../blocks/markdown-block and
+ * Read on 28 December 2026: https://docs.slack.dev/reference/block-kit/blocks, .../blocks/markdown-block, on 1 January 2027 .../blocks/data-visualization-block, and
  * https://docs.slack.dev/messaging/formatting-message-text
  */
 import { createHash } from 'node:crypto'
 import { forSlack } from '@nexgile/agent-connectors/messages'
 import { fieldId } from '../calls.ts'
 import type { AskCard, Button, CardField, HomePage, Message } from '../channel.ts'
+import { type Chart, drawable } from '../chart.ts'
 import { addressIn, elsewhere, markdownLinks, namedIn, plainText } from '../markdown.ts'
 import { say } from '../words.ts'
 
@@ -111,12 +112,23 @@ function askBlocks({ title, asked, text, rows, notes, problem, fields }: AskCard
   ]
 }
 
+/** Slack draws it. Every point names one of the categories, and each series has one for all of them. */
+function chartOf(chart: Chart): Block[] {
+  const drawn = drawable(chart)
+  if (!drawn) return []
+  const { title, isLine, labels, series } = drawn
+  return [{
+    type: 'data_visualization', title,
+    chart: { type: isLine ? 'line' : 'bar', series: series.map(({ name, values }) => ({ name, data: labels.map((label, i) => ({ label, value: values[i]! })) })), axis_config: { categories: [...labels] } },
+  }]
+}
+
 /** `id`: a block has it, so that the message can be found again. A Markdown block keeps none. */
-export function blocksOf({ text, agent, sources = [], buttons = [], card }: Message, id: string): Block[] {
+export function blocksOf({ text, agent, sources = [], buttons = [], card, chart }: Message, id: string): Block[] {
   if (card) return askBlocks(card, buttons, id)
   if (agent === undefined) return [rich([words(plainText(text) || '…')], id), ...buttonsOf(buttons)]
   const rests = listed(text, sources)
-  return [...(text.trim() === '' ? [] : [{ type: 'markdown', text: markdownOf(text) }]), ...(rests.length > 0 ? [rich(rests)] : []), small(agent, id), ...buttonsOf(buttons)]
+  return [...(text.trim() === '' ? [] : [{ type: 'markdown', text: markdownOf(text) }]), ...(chart ? chartOf(chart) : []), ...(rests.length > 0 ? [rich(rests)] : []), small(agent, id), ...buttonsOf(buttons)]
 }
 
 /** For the notice about the message, and for when Slack does not take the blocks: then the addresses of the buttons stand in it too. */

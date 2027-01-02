@@ -19,14 +19,15 @@ import { ReauthScreen } from '@/components/onboarding/ReauthScreen'
 import { ResetConfirmationDialog } from '@/components/ResetConfirmationDialog'
 import { SplashScreen } from '@/components/SplashScreen'
 import { TooltipProvider } from '@nexgile/ui'
-import { undelivered, type FailedSend } from '@/lib/failed-sends'
+import { sendsOverReload, undelivered, type FailedSend } from '@/lib/failed-sends'
 import { fileErrorText, isConnectionLoss, isNeverSent } from '@/lib/file-error'
-import { gotNoAnswer } from '@/lib/kept-read'
+import { gotNoAnswer, keepReadUntilAnswered, type KeptReadOptions } from '@/lib/kept-read'
 import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
 import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
 import { DismissibleLayerProvider } from '@/context/DismissibleLayerContext'
 import { useInputSettings } from '@/hooks/useInputSettings'
+import { useKeptRead } from '@/hooks/useKeptRead'
 import { useWindowCloseHandler } from '@/hooks/useWindowCloseHandler'
 import { FolderDialogHost } from '@/components/ui/folder-dialog'
 import { useOnboarding } from '@/hooks/useOnboarding'
@@ -114,6 +115,7 @@ import {
   type ImageContextSource,
   type FileLinkClick,
 } from '@nexgile/ui'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { DeliverablePreviewOverlay } from '@/components/deliverables/DeliverablePreviewOverlay'
 import { useLinkInterceptor, type FilePreviewState } from '@/hooks/useLinkInterceptor'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
@@ -128,6 +130,7 @@ import {
 import { attachmentsNotSentText } from '@/lib/attachments-not-sent'
 import { askSetupNeeds, rememberAiSetupSkipped, stateAtStart } from '@/lib/ai-setup-skip'
 import { filesAreHere, showFileLabel } from '@/lib/file-place'
+import { placed } from '@/lib/local-storage'
 import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
@@ -463,6 +466,9 @@ export default function App() {
   /** What the server could not be told before the page goes, by chat; and `schedulePersistDraft`, for what the page before left */
   const [overReload] = useState(() => draftsOverReload(() => peekAppHost()?.memberId))
   const untoldDraftsRef = useRef<Map<string, SessionDraft>>(new Map())
+  /** Messages between the box and the answer of the server, with their chat. */
+  const sendsUnderWayRef = useRef<Map<FailedSend, string>>(new Map())
+  const [sendsKept] = useState(() => sendsOverReload(() => peekAppHost()?.memberId))
   const schedulePersistDraftRef = useRef<((sessionId: string) => void) | null>(null)
   /** Whether the kept drafts have arrived: until then nobody knows that a chat holds none */
   const draftsArrivedRef = useRef(false)
@@ -621,7 +627,8 @@ export default function App() {
     }
   }, [clearStreamingState, replaceLoadedSession, syncSessionOptionsFromSession, reconcilePermissionModeState, store])
 
-  const loadSessionsFromServer = useCallback(async () => {
+  /** What went wrong, or null. */
+  const loadSessionsFromServer = useCallback(async (): Promise<unknown> => {
     setSessionLoadError(null)
 
     try {
@@ -664,12 +671,14 @@ export default function App() {
         console.error('[App] Treating session load failure as transport fallback:', transportState)
         setSessionsLoaded(true)
         setSessionLoadError(null)
-        return
+        return err
       }
 
       setSessionLoadError(formatSessionLoadFailure(err))
       setSessionsLoaded(true)
+      return err
     }
+    return null
   }, [initializeSessions, initialSessionId, reconcilePermissionModeStates, windowWorkspaceId])
 
   const refreshSessionListMetadataFromServer = useCallback(async (options: SessionListRefreshOptions = {}): Promise<Map<string, SessionMeta> | null> => {
@@ -750,17 +759,26 @@ export default function App() {
     return connections.find(c => c.isDefault)?.slug ?? connections[0]?.slug
   }, [])
 
-  // Refresh LLM connections from config (called on workspace change and after connection updates)
-  const refreshLlmConnections = useCallback(async () => {
+  // The AI connections, and which one the workspace starts with: read when the workspace changes, and tried again while
+  // the server does not answer. A connection that broke here left a chat without any model until the next reload.
+  const readLlmConnections = useCallback(async (workspaceId: string | null, isCurrent: () => boolean) => {
     const connections = await window.electronAPI.listLlmConnectionsWithStatus()
+    if (!isCurrent()) return
     setLlmConnections(connections)
     setDefaultLlmConnectionSlug(resolveDefaultConnectionSlug(connections))
-    // Also refresh workspace default
-    if (windowWorkspaceId) {
-      const settings = await window.electronAPI.getWorkspaceSettings(windowWorkspaceId)
-      setWorkspaceDefaultLlmConnection(settings?.defaultLlmConnection)
-    }
-  }, [resolveDefaultConnectionSlug, windowWorkspaceId])
+    if (!workspaceId) return
+    const settings = await window.electronAPI.getWorkspaceSettings(workspaceId)
+    if (isCurrent()) setWorkspaceDefaultLlmConnection(settings?.defaultLlmConnection)
+  }, [resolveDefaultConnectionSlug])
+  const llmConnectionsRefused = useCallback((error: unknown, willRetry: boolean) => {
+    if (!willRetry) console.error('[App] Failed to read the AI connections:', error)
+  }, [])
+  const refreshOfWorkspace = useKeptRead(windowWorkspaceId, readLlmConnections, llmConnectionsRefused)
+  // Called after connection updates too, also in the setup, before there is a workspace
+  const refreshLlmConnections = useCallback(
+    () => windowWorkspaceId ? refreshOfWorkspace() : readLlmConnections(null, () => true).catch(error => llmConnectionsRefused(error, false)),
+    [llmConnectionsRefused, readLlmConnections, refreshOfWorkspace, windowWorkspaceId],
+  )
 
   // Handle onboarding completion
   const handleOnboardingComplete = useCallback(async () => {
@@ -867,7 +885,22 @@ export default function App() {
   useEffect(() => {
     if (appState !== 'ready') return
 
-    window.electronAPI.getWorkspaces().then(setWorkspaces)
+    // The connection to a workspace in the cloud may break while the page opens: what got no answer is asked for again
+    const stops: Array<() => void> = []
+    const readAtStart = (what: string, read: KeptReadOptions['read']): Promise<void> => {
+      const kept = keepReadUntilAnswered({
+        read,
+        onNothing: (error, willRetry) => { if (!willRetry) console.error(`[App] Failed to read the ${what}:`, error) },
+        onReconnected: window.electronAPI.onReconnected?.bind(window.electronAPI),
+      })
+      stops.push(kept.stop)
+      return kept.refresh()
+    }
+
+    void readAtStart('workspaces', async (isCurrent) => {
+      const all = await window.electronAPI.getWorkspaces()
+      if (isCurrent()) setWorkspaces(all)
+    })
     window.electronAPI.getNotificationsEnabled().then(setNotificationsEnabled).catch(() => {})
 
     // Show actionable toast for missing system dependencies (Windows only)
@@ -883,16 +916,18 @@ export default function App() {
         })
       }
     }).catch(() => { /* non-fatal startup check */ })
-    void loadSessionsFromServer()
-    // Load LLM connections with authentication status
-    window.electronAPI.listLlmConnectionsWithStatus().then((connections) => {
-      setLlmConnections(connections)
-      setDefaultLlmConnectionSlug(resolveDefaultConnectionSlug(connections))
+    const sessionsListed = readAtStart('chats', async () => {
+      const problem = await loadSessionsFromServer()
+      if (problem) throw problem
     })
+    // With a workspace they are read already (refreshOfWorkspace)
+    if (!windowWorkspaceId) void refreshLlmConnections()
     // Load persisted input drafts into ref (no re-render needed).
     // Attachment files are not read here — hydration happens lazily when the session
     // is opened so app startup isn't delayed by reading potentially large files.
-    window.electronAPI.getAllDrafts().then((drafts) => {
+    void readAtStart('drafts', async (isCurrent) => {
+      const drafts = await window.electronAPI.getAllDrafts()
+      if (!isCurrent()) return
       draftsArrivedRef.current = true
       // What the page before could not tell the server is newer than what the server has, and what was typed while they were on their way is newer still
       const untold = overReload.take()
@@ -901,23 +936,21 @@ export default function App() {
         Object.keys(untold).forEach(sessionId => schedulePersistDraftRef.current?.(sessionId))
         window.dispatchEvent(new CustomEvent(DRAFTS_LOADED_EVENT))
       }
+      // Messages that were on their way when the page before went: the chat as the server has it tells whether they arrived. Without an answer now, the reconnect asks again
+      const onTheirWay = sendsKept.take()
+      for (const [sessionId, sends] of onTheirWay) failedSendsRef.current.set(sessionId, [...sends, ...(failedSendsRef.current.get(sessionId) ?? [])])
+      if (onTheirWay.length > 0) void sessionsListed.then(() => { for (const [sessionId] of onTheirWay) void refreshSessionFromServer(sessionId) })
     })
-  }, [appState, loadSessionsFromServer, overReload, resolveDefaultConnectionSlug])
+    return () => stops.forEach(stop => stop())
+  }, [appState, loadSessionsFromServer, overReload, refreshLlmConnections, refreshSessionFromServer, sendsKept, windowWorkspaceId])
 
   // Subscribe to LLM connections change events (live updates when models are fetched)
   useEffect(() => {
     const cleanup = window.electronAPI.onLlmConnectionsChanged(() => {
-      refreshLlmConnections()
+      void refreshLlmConnections()
     })
     return () => { cleanup() }
   }, [refreshLlmConnections])
-
-  // Refresh LLM connections and workspace default when workspace changes
-  useEffect(() => {
-    if (windowWorkspaceId) {
-      refreshLlmConnections()
-    }
-  }, [windowWorkspaceId, refreshLlmConnections])
 
   // Listen for session events - uses centralized event processor for consistent state transitions
   //
@@ -1076,7 +1109,7 @@ export default function App() {
             break
           }
           case 'toast_error': {
-            toast.error(effect.message, { duration: 5000 })
+            toast.error(effect.message)
             break
           }
           case 'refresh_session': {
@@ -1468,7 +1501,7 @@ export default function App() {
   }, [changeSession])
 
   const handleArchiveSession = useCallback((sessionId: string) => {
-    changeSession(sessionId, { isArchived: true, archivedAt: Date.now() }, { type: 'archive' })
+    changeSession(sessionId, { isArchived: true, archivedAt: hostNow() }, { type: 'archive' })
   }, [changeSession])
 
   const handleUnarchiveSession = useCallback((sessionId: string) => {
@@ -1546,6 +1579,8 @@ export default function App() {
     // What was handed to the connection; before that, nothing of the message can have left
     let handedOver: string | null = null
     let wasProcessing = false
+    const underWay: FailedSend = { messageId: '', content: rawMessage, text: rawMessage, attachments, replyTo }
+    sendsUnderWayRef.current.set(underWay, sessionId)
     try {
       // Step 0: Attach chat context — editor selections added with Cmd/Ctrl+L and `#code`,
       // `#current`… tokens — as collapsed `<context>` blocks at the end of the message.
@@ -1699,8 +1734,8 @@ export default function App() {
         id: generateMessageId(),
         role: 'user',
         content: message,
-        timestamp: Date.now(),
-        seenAt: Date.now(),
+        timestamp: hostNow(),
+        seenAt: hostNow(),
         attachments: storedAttachments,
         badges: badges.length > 0 ? badges : undefined,
         isPending: true,  // Optimistic - will be confirmed by backend
@@ -1713,12 +1748,13 @@ export default function App() {
       updateSessionById(sessionId, (s) => ({
         messages: [...s.messages, { ...userMessage, timestamp: timestampAtEnd(s.messages) }],
         isProcessing: true,
-        lastMessageAt: Date.now()
+        lastMessageAt: hostNow()
       }))
 
       // Step 6: Send to Claude with processed attachments + stored attachments for persistence
       const openArtifact = lookingAtArtifact(store.get(artifactPanelBySessionAtom)[sessionId])
       handedOver = message
+      Object.assign(underWay, { messageId: userMessage.id, content: message })
       await window.electronAPI.sendMessage(sessionId, message, processedAttachments, storedAttachments, {
         skillSlugs,
         badges: badges.length > 0 ? badges : undefined,
@@ -1742,7 +1778,7 @@ export default function App() {
       console.error('Failed to send message:', error)
       // also when nobody answered in time: the service hung, and the chat that comes with the reconnect tells whether it arrived
       if (gotNoAnswer(error)) {
-        const send: FailedSend = { messageId: optimisticId ?? '', content: handedOver ?? rawMessage, text: rawMessage, attachments, replyTo }
+        const send: FailedSend = { ...underWay, messageId: optimisticId ?? '' }
         if (handedOver === null || isNeverSent(error)) {
           updateSessionById(sessionId, (s) => ({ isProcessing: wasProcessing, messages: s.messages.filter(m => m.id !== optimisticId) }))
           takeBackSendsRef.current?.(sessionId, [send])
@@ -1762,6 +1798,8 @@ export default function App() {
           }
         ]
       }))
+    } finally {
+      sendsUnderWayRef.current.delete(underWay)
     }
   }, [sessionOptions, updateSessionById, skills, sources, windowWorkspaceId, t])
   // Between the box and the answer of the server the words are nowhere else: the page does not load again by itself meanwhile
@@ -1829,6 +1867,8 @@ export default function App() {
       saves.forEach(save => save.flush())
       // The answer to these may come too late, or never: the connection may be gone
       overReload.keep(untoldDraftsRef.current)
+      const underWay = [...sendsUnderWayRef.current].map(([send, sessionId]) => [sessionId, [send]] as const)
+      sendsKept.keep([...failedSendsRef.current, ...underWay], sessionId => store.get(sessionAtomFamily(sessionId))?.messages ?? [])
     })
     // The app's own page load (a changed role) waits until the kept drafts have arrived, also what a message left that could not be sent
     const stopKeeping = keepBeforeLeaving(async () => {
@@ -1841,7 +1881,7 @@ export default function App() {
       saves.forEach(save => save.cancel())
       saves.clear()
     }
-  }, [overReload])
+  }, [overReload, sendsKept, store])
 
   // Getter for draft text - reads from ref without triggering re-renders
   const getDraft = useCallback((sessionId: string): string => {
@@ -2421,6 +2461,7 @@ export default function App() {
   const { sendMessageKey } = useInputSettings()
   const platformActions = useMemo(() => ({
     sendMessageKey,
+    placed,
     onOpenFile: handleOpenFile,
     onOpenImages: linkInterceptor.handleOpenImages,
     onOpenUrl: handleOpenUrl,

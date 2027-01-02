@@ -5,7 +5,7 @@ import { TERM_LANGUAGES, TERM_LIMITS } from '@nexgile/spec-model/terms'
 
 test('the languages and the limits of a term are the same in the client and the model', () => {
   expect([...SPEC_TERM_LANGUAGES]).toEqual([...TERM_LANGUAGES])
-  const { promptTerms: _terms, promptChars: _chars, promptMeaningChars: _meaning, ...limits } = TERM_LIMITS
+  const { promptTerms: _terms, promptChars: _chars, promptMeaningChars: _meaning, promptMapWords: _mapWords, promptMapChars: _mapChars, ...limits } = TERM_LIMITS
   expect(SPEC_TERM_LIMITS).toMatchObject(limits)
 })
 

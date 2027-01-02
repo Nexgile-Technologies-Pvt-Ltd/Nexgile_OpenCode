@@ -381,7 +381,7 @@ test.describe('Settings, Previews', () => {
       }
       return taken
     })
-    const p95 = percentile(times, 95)
+    const p95 = percentile(times, 0.95)
     test.info().annotations.push({ type: 'the page with 1,000 previews (p95)', description: `${Math.round(p95)} ms` })
     if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   })
@@ -454,7 +454,8 @@ test.describe('Settings, Previews', () => {
     await other.goto(settingsPage(org))
     await expect(rule(other)).toBeVisible()
     let puts = 0
-    page.on('request', (request) => { if (request.method() === 'PUT') puts += 1 })
+    // the app itself writes down in which organisation somebody is
+    page.on('request', (request) => { if (request.method() === 'PUT' && request.url().includes('/preview-rules')) puts += 1 })
     // Further: nothing ends by it, so nothing is asked
     await rule(page).selectOption('public')
     await save(page).dblclick()

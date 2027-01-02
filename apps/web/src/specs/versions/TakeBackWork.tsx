@@ -93,7 +93,7 @@ export function TakeBackWork({ client, orgId, projectId, entryId, nameOf, onClos
         </>
       }
     >
-      {!work && !problem && <p role="status" className="text-label-sm text-muted-foreground">{t('specs.workItems.programWork.loading')}</p>}
+      {!work && !problem && <p role="status" className="text-label-sm text-muted-foreground" data-answer-waits="">{t('specs.workItems.programWork.loading')}</p>}
       {work && back.length === 0 && <p className="text-label-sm" data-program-work-nothing="">{t(stay.length > 0 ? 'specs.workItems.programWork.onlyStays' : 'specs.workItems.programWork.nothing')}</p>}
       {work?.more && <Notice tone="info">{t('specs.workItems.programWork.more', { max: PROGRAM_WORK_LIMITS.items })}</Notice>}
       <Items name="back" title={t('specs.workItems.programWork.back', { count: back.length })} items={back} words={words} locale={i18n.language} />

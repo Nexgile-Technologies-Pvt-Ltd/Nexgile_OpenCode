@@ -12,10 +12,12 @@ import { fitted, outputSchemaOf } from '../output.ts'
 import { USUAL_PARTS } from '../../search/settings.ts'
 import { operationOf, questionOf } from '../search.ts'
 import { KNOWLEDGE, numberOfDocument } from './account.ts'
+import { recordsBeside } from './records.ts'
 import { conditionsOf, newerFirst, whichDocuments } from './where.ts'
 
 /** Nobody has to approve them: whoever tries a draft wants to see what it does with an approved text. */
 const AS_LONG_AS = '9999-12-31'
+const NONE = { named: [], open: [] }
 
 export function createStandIn({ base, isOneOfMany = false, documents, owner }: { base: string; /** The connection names several, and these documents stand for all of them. */ isOneOfMany?: boolean; documents: readonly PackageDocument[]; /** A role that stands for them. */ owner: string }): ToolConnector {
   const system = `the documents that stand in for ${isOneOfMany ? 'the knowledge bases of this connection' : `the knowledge base "${base}"`} in a try`
@@ -46,17 +48,19 @@ export function createStandIn({ base, isOneOfMany = false, documents, owner }: {
         const dayOf = ({ page, changedAt }: Pick<Document, 'page' | 'changedAt'>): string | null => (age!.day === 'field' ? dayOfField(valuesOfField(fields.get(page)!, age!.field!), today) : age!.day === 'changed' ? dayAt(changedAt ?? '') : null)
         const words = searchWords(questionOf(search, call))
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
+        // nobody compares them with a source: whoever asks for the documents of one customer hears that, and not that there are none
+        const beside = await recordsBeside({ records: undefined, call, bases: [], ends: 0, signal }).then(({ of }) => of([]))
         const telling = tellingWords(words)
         const question = telling.join(' ')
         const fits = await fitting(telling, readable().filter(({ page }) => fitsAll(fields.get(page)!, only)), signal)
         // a search that was ended has looked at a part of them, and must not say that it found nothing
         signal.throwIfAborted()
         const isForDecision = call.onlyPages !== undefined
-        const found = await answerOf(question, fits, limit, schema, { isForDecision, signal, ...(age && { weighs: (one) => weightAt(dayOf(one), today, age) }) })
+        const found = await answerOf(question, fits, limit, schema, { isForDecision, signal, ...(beside.of && { about: NONE }), ...(age && { weighs: (one) => weightAt(dayOf(one), today, age) }) })
         const told = await Promise.all((isForDecision ? fits : [...found.shown]).map(async (one) => ({ ...foundOf(one, found.shown.has(one) ? null : 'no_room', isForDecision ? await bestParts(question, one as ReadDocument, signal) : [], found), approved })))
         return {
           kind: 'done', at, version: null, output: fitted(schema, found.output, system), more: found.more, documents: told,
-          notes: [`Read in ${system}.`, ...notesOf(`Nothing was found in ${system}.`, by, null, found), ...whichDocuments(where.map(({ field }) => field), system), ...(found.shown.size > 0 ? newerFirst([age]) : [])],
+          notes: [`Read in ${system}.`, ...beside.notes, ...notesOf(`Nothing was found in ${system}.`, by, null, found), ...whichDocuments(where.map(({ field }) => field), system), ...(found.shown.size > 0 ? newerFirst([age]) : [])],
         }
       } catch (error) {
         if (error instanceof CallFailure) return outcomeOf(error, 'read')

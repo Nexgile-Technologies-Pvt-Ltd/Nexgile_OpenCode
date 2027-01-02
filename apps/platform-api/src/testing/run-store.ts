@@ -29,7 +29,7 @@ import {
   type TestSystem,
 } from '@nexgile/platform-client'
 import { decodeOffset, encodeOffset, uuidArray } from './store.ts'
-import { likeWords } from '../text-search/like-words.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const iso = (d: Date | string): string => new Date(d).toISOString()
@@ -141,13 +141,12 @@ export async function listRuns(tx: OrgTx, projectId: string, q: TestRunListQuery
   const offset = decodeOffset(q.cursor)
   if (q.owner === 'me' && !viewerId) return { items: [], nextCursor: null, total: 0 }
   const owner = q.owner === 'me' ? viewerId : (q.owner ?? null)
-  const like = q.q ? likeWords(q.q) : null
   const where = tx.fragment`
     r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.deleted_at is null
       and (${q.status ?? null}::text is null or r.status = ${q.status ?? null}::text)
       and (${q.system ?? null}::text is null or coalesce(r.system, 'new') = ${q.system ?? null}::text)
       and (${owner}::uuid is null or r.owner_id = ${owner}::uuid)
-      and (${like}::text[] is null or r.name ilike all(${like}::text[]))
+      and ${holdsWords(tx, tx.fragment`r.name`, q.q)}
       and (${q.createdAfter ?? null}::timestamptz is null or r.created_at >= ${q.createdAfter ?? null}::timestamptz)
       and (${q.createdBefore ?? null}::timestamptz is null or r.created_at < ${q.createdBefore ?? null}::timestamptz)`
   const rows = await tx.named('tests.run_list')<RunRow>`
@@ -280,7 +279,7 @@ interface ExecutionFilters {
   result: TestResult | null
   tester: string | null
   noTester: boolean
-  like: string | null
+  words: string | null
   keyNumber: number | null
 }
 
@@ -290,7 +289,7 @@ function executionWhere(tx: OrgTx, runId: string, f: ExecutionFilters) {
       and (${f.result}::text is null or e.result = ${f.result}::text)
       and (${f.tester}::uuid is null or e.tester_id = ${f.tester}::uuid)
       and (not ${f.noTester}::boolean or e.tester_id is null)
-      and (${f.like}::text[] is null or e.case_title ilike all(${f.like}::text[]))
+      and ${holdsWords(tx, tx.fragment`e.case_title`, f.words)}
       and (${f.keyNumber}::int is null or e.case_number = ${f.keyNumber}::int)`
 }
 
@@ -334,7 +333,7 @@ export async function listExecutions(
     result: q.result ?? null,
     tester: q.tester === 'me' ? viewerId : q.tester && q.tester !== 'none' ? q.tester : null,
     noTester: q.tester === 'none',
-    like: q.q && !keyed ? likeWords(q.q) : null,
+    words: keyed ? null : (q.q ?? null),
     keyNumber: keyed ? Number(keyed[1]) : null,
   }
   const where = executionWhere(tx, runId, f)

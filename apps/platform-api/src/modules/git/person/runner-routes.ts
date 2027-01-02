@@ -20,6 +20,7 @@ import type { HandlerDef } from '../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
+import { openedByChat } from '../../../pull-requests/chats.ts'
 import { runnerPrincipal, runnerRoute } from '../../runners/control-handlers.ts'
 import { HostAway } from './hosts.ts'
 import { openPull } from './pulls.ts'
@@ -128,7 +129,7 @@ export function personGitRunnerHandlers(deps: AppDeps): {
       authz: runnerRoute,
       rateLimit: { key: 'runner', limit: 120, windowSeconds: 3600 },
       audit: { none: 'the handler writes git.person_pull_request once the Git server opened it' },
-      async handle(ctx, { body: { userId, repositoryId, ...pull } }): Promise<RunnerPersonPull> {
+      async handle(ctx, { body: { userId, repositoryId, isByChat, ...pull } }): Promise<RunnerPersonPull> {
         const who = workerOf(ctx, userId)
         const repository = await placeOf(who, repositoryId)
         let opened: RunnerPersonPull
@@ -139,10 +140,13 @@ export function personGitRunnerHandlers(deps: AppDeps): {
         }
         await db.withOrg(
           who.orgId,
-          (tx) => deps.auditSink.record({
-            action: 'git.person_pull_request', orgId: tx.orgId, actor: { type: 'user', id: who.userId }, target: { type: 'repository', id: repository.id }, outcome: 'success',
-            details: { provider: repository.provider, workspace_id: who.workspaceId, number: opened.number }, requestId: ctx.requestId,
-          }, tx),
+          async (tx) => {
+            if (isByChat) await openedByChat(tx, { workspaceId: who.workspaceId, repositoryId: repository.id, ...pull, ...opened }, new Date(deps.now()))
+            await deps.auditSink.record({
+              action: 'git.person_pull_request', orgId: tx.orgId, actor: { type: 'user', id: who.userId }, target: { type: 'repository', id: repository.id }, outcome: 'success',
+              details: { provider: repository.provider, workspace_id: who.workspaceId, number: opened.number }, requestId: ctx.requestId,
+            }, tx)
+          },
           { userId: who.userId, name: 'git.person.pull_audit' },
         )
         ctx.log.info('Pull request opened in the name of a person', { event: 'git.person_pull_opened', org_id: who.orgId, workspace_id: who.workspaceId, user_id: who.userId, provider: repository.provider })

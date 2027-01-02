@@ -5,6 +5,7 @@
  * A model reads what anybody wrote, so its answer decides nothing by itself: it names ids that it was given, words that stand in the text, and a formula that a program checks. What a program
  * found to differ stays different whatever a model says, because a text may try to talk it out of that.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { checkNumber } from '@nexgile/agent-spec/meanings'
 import { PACKAGE_PARTS, readPart, type BusinessObject, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { idFrom } from '../entry/map.ts'
@@ -76,7 +77,7 @@ Be careful in both directions. Look at each condition of the first text and ask 
 ${DATA_IS_DATA}`
 const COMPARED = closed(['pairs'], { pairs: { type: 'array', items: closed(['id', 'says', 'by'], { id: text(10), says: { type: 'string', enum: ['same', 'other', 'both', 'not_sure'] }, by: text(200) }) } })
 
-const shownText = (value: string): string => (commentForModel(value.slice(0, TEXT_LENGTH)) ?? '').trim()
+const shownText = (value: string): string => (commentForModel(startOf(value, TEXT_LENGTH)) ?? '').trim()
 
 export interface ToSort { id: string; saying: Saying }
 /** One question about these sayings. `words`: everything that they could be the same as. `tables`: the objects of the map, by their ids. */

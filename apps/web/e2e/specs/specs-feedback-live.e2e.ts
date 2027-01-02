@@ -46,7 +46,8 @@ const field = (page: Page, name: 'subject' | 'words') => page.locator(`[data-des
 const send = (page: Page) => page.locator('[data-desk-send]')
 const said = (page: Page, key: string) => page.locator(`[data-desk-report="${key}"]`)
 const today = () => new Date().toISOString().slice(0, 10)
-const longDay = (iso: string) => new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
+/** As the page says a day: with its year when that is another one than now. */
+const longDay = (iso: string) => new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', ...(iso.slice(0, 4) !== today().slice(0, 4) && { year: 'numeric' }), timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
 
 interface Shop {
   team: SpecsTeam
@@ -380,6 +381,33 @@ test('FDB-3: "Mark as live" by hand, a wrong day and a wrong version, taken back
     await expect(page.locator('[data-desk-nobody]')).toBeVisible()
     await expect(send(page)).toHaveCount(0)
   } finally {
+    await s.dispose()
+  }
+})
+
+test('"Mark as live" names the day it is where the person is, also when it is another day in UTC (#2536)', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const s = await shop(team, 'LIT', { [EDITOR]: 'editor' })
+  // a day ahead (UTC+14) from 10:00 UTC, a day behind (UTC-11) before 11:00
+  const timeZone = new Date().getUTCHours() >= 10 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago'
+  const here = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date())
+  expect(here).not.toBe(today())
+  const context = await browser.newContext({ timezoneId: timeZone, storageState: await team.people[EDITOR]!.page.context().storageState() })
+  try {
+    const theme = await s.theme('The day it is here')
+    await s.work(theme, 'Name the day')
+    const page = await context.newPage()
+    await openShown(page, team, s.path(`/themes/${theme.key}`), page.locator('[data-desk-mark]'))
+    await page.locator('[data-desk-mark]').click()
+    const day = page.locator('[data-desk-mark-day]')
+    await expect(day).toHaveValue(here)
+    await expect(day).toHaveAttribute('max', here)
+    await page.locator('[data-desk-mark-give]').click()
+    await expect(box(page)).toContainText(en('specs.feedback.desk.live.since', { day: longDay(here) }))
+    expect((await s.themeOf(theme)).live.now!.since.slice(0, 10)).toBe(here)
+  } finally {
+    await context.close()
     await s.dispose()
   }
 })

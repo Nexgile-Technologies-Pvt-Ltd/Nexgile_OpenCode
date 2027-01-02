@@ -42,6 +42,11 @@ export function countsOf(span: Span, count: (name: string, labels: Attributes, v
       count(NUMBERS.codeDuration, ofCode, Number(has[OUR.codeTook]), true)
       count(NUMBERS.codeStart, ofCode, Number(has[OUR.codeWaited]) + Number(has[OUR.codeStarted]), true)
     }
+  } else if (OUR.acrossSources in has) {
+    const ofQuestion = pick(OUR.package)
+    count(NUMBERS.acrossQuestions, { ...ofQuestion, ...pick(OUR.result) }, 1)
+    if (has[OUR.result] === 'done') count(NUMBERS.acrossDuration, ofQuestion, seconds, true)
+    else count(NUMBERS.acrossRefusals, { ...ofQuestion, [LABELS.code]: has[ERROR_TYPE] }, 1)
   } else if (AI.requestModel in has) {
     const ofModel = pick(OUR.package, AI.provider, AI.requestModel)
     count(NUMBERS.modelCalls, { ...ofModel, ...pick(ERROR_TYPE) }, 1)
@@ -91,7 +96,7 @@ export function eventCounter(store: Store): Receiver {
   }
 }
 
-export interface MetricsSenderOptions extends Pick<FollowerOptions, 'store' | 'clock' | 'onAway' | 'onBack' | 'onError'> {
+export interface MetricsSenderOptions extends Pick<FollowerOptions, 'store' | 'clock' | 'onAway' | 'onBack' | 'onWorks' | 'onError'> {
   target: Target
   version: string
   /** The one that counts: the program that has it sends. */

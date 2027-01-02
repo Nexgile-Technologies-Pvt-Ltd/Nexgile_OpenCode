@@ -33,6 +33,7 @@ import { SYSTEM_KEYS } from '../quality/labels'
 import { spreadsheetOf } from '../spreadsheet'
 import { askAboutMeasurements, useMeasurementsAgent } from './ask-agent'
 import { ImportDialog, TargetsDialog } from './dialogs'
+import { MapTargets } from './MapTargets'
 import { canHaveTarget, measurementsProblem, openPlaces, periodWords, valueWords } from './model'
 import { ChangeBadge, NoMonthEnd, SeriesFacts } from './parts'
 
@@ -46,6 +47,7 @@ interface Place {
 /** A requirement that was set from a measurement, with what the newest values say about it. */
 function PlaceRow({ place, measurement, at }: { place: MeasuredPlace; measurement: Measurement; at: Place }) {
   const { t } = useTranslation()
+  const id = useId()
   const { series } = measurement
   const name = place.specTitle ?? t('specs.measurements.places.document')
   const href = place.specSlug ? placeHref(specPath(at.orgSlug, at.projectKey, place.specSlug, 'requirements'), place.anchor) : null
@@ -56,7 +58,7 @@ function PlaceRow({ place, measurement, at }: { place: MeasuredPlace; measuremen
       {place.proposed && <span className={`${TAG} border-border`}>{t('specs.measurements.places.proposed')}</span>}
       {place.beyond && <span className={`${TAG} border-destructive/40 bg-destructive/10`} data-measured-beyond="">{t('specs.measurements.places.beyond')}</span>}
       {place.changed && (
-        <ShellLink href={sourcesToCheckPath(at.orgSlug, at.projectKey, place.documentId)} className={LINK} data-measured-look="">
+        <ShellLink href={sourcesToCheckPath(at.orgSlug, at.projectKey, place.documentId)} aria-describedby={id} className={LINK} data-measured-look="">
           {t('specs.measurements.places.look')}
         </ShellLink>
       )}
@@ -231,7 +233,7 @@ function MeasurementsOf({ org, project, client }: { org: CurrentOrg; project: Sp
             </div>
           )}
         </div>
-        <div role="status" className="empty:hidden">
+        <div role="status" data-press-result="" className="empty:hidden">
           {said && (
             <p ref={saidLine} tabIndex={-1} className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-measurements-said="">
               {said.text}
@@ -245,6 +247,7 @@ function MeasurementsOf({ org, project, client }: { org: CurrentOrg; project: Sp
           <>
             {!value.enabled && <Notice tone="info">{t('specs.measurements.off')}</Notice>}
             <MeasurementList value={value} at={at} />
+            <MapTargets org={org} projectId={project.id} projectKey={project.key} client={client} />
             {value.enabled && value.mayEdit && <WhatToMeasure system={system} onSystem={setSystem} onTemplate={(s) => saveBlobAs(new Blob([spreadsheetOf(measurementTemplate(s))], { type: 'text/csv' }), 'measurements.csv')} />}
             <ImportList imports={value.imports} total={value.importsInAll} mayEdit={value.mayEdit} onDelete={(one) => setDialog({ kind: 'delete', one })} />
           </>

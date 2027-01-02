@@ -145,6 +145,13 @@ export interface WsRpcClientOptions {
   autoReconnect?: boolean
   /** Handshake/connect timeout in ms. Default: 10_000 */
   connectTimeout?: number
+  /**
+   * How long, in ms, a call waits for a connection that is not there and comes back by itself. For a server on the same
+   * computer: its first connection can fail once (seen on Windows), and whoever presses a button in the second until the
+   * next attempt got "WebSocket error during connection setup". Nothing was sent by then, so waiting does nothing twice.
+   * Default: 0, the call fails at once and its caller decides.
+   */
+  waitForConnection?: number
   /** Capabilities to advertise on handshake. Handlers must be registered via handleCapability(). */
   clientCapabilities?: string[]
   /** Runtime mode — local embedded or remote thin-client connection. */
@@ -213,6 +220,7 @@ export class WsRpcClient implements RpcClient {
   private readonly maxReconnectDelay: number
   private readonly autoReconnect: boolean
   private readonly connectTimeout: number
+  private readonly waitForConnection: number
   private readonly mode: TransportMode
   private readonly tlsRejectUnauthorized: boolean
   private readonly tlsCa: string | undefined
@@ -231,6 +239,7 @@ export class WsRpcClient implements RpcClient {
     this.maxReconnectDelay = opts?.maxReconnectDelay ?? 30_000
     this.autoReconnect = opts?.autoReconnect ?? true
     this.connectTimeout = opts?.connectTimeout ?? 10_000
+    this.waitForConnection = opts?.waitForConnection ?? 0
     this.mode = opts?.mode ?? this.inferMode(url)
     this.tlsRejectUnauthorized = opts?.tlsRejectUnauthorized ?? true
     this.tlsCa = opts?.tlsCa
@@ -554,7 +563,13 @@ export class WsRpcClient implements RpcClient {
 
     ws.onmessage = (event) => {
       if (this.ws !== ws) return // stale socket — ignore
-      this.onMessage(typeof event.data === 'string' ? event.data : event.data.toString())
+      try {
+        this.onMessage(typeof event.data === 'string' ? event.data : event.data.toString())
+      } catch (error) {
+        // Nobody catches what a listener of a socket throws: in a service that calls the servers of many it would end all of them
+        console.warn(`[WsRpc] A message could not be handled: ${error instanceof Error ? error.message : 'unknown'}`)
+        if (!this.connected) ws.close()
+      }
     }
 
     ws.onclose = (event) => {
@@ -1025,6 +1040,39 @@ export class WsRpcClient implements RpcClient {
   }
 
   private async ensureConnected(channel: string): Promise<void> {
+    const until = Date.now() + this.waitForConnection
+    for (;;) {
+      try {
+        return await this.connectedNow(channel)
+      } catch (error) {
+        const left = until - Date.now()
+        if (left <= 0 || !this.comesBackByItself(error)) throw error
+        await this.nextConnection(left)
+      }
+    }
+  }
+
+  /** Whether the next attempt can end differently: not for a refused token, and not once nobody tries any more. */
+  private comesBackByItself(error: unknown): boolean {
+    const kind = (error as { kind?: TransportConnectionErrorKind }).kind
+    return this.autoReconnect && !this.destroyed && !this.permanentlyClosed && (!kind || kind === 'network' || kind === 'timeout')
+  }
+
+  /** Until the connection stands or nobody tries any more, at most `ms`. */
+  private async nextConnection(ms: number): Promise<void> {
+    let stop = (): void => {}
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, ms)
+      stop = this.onConnectionStateChanged(() => {
+        if (this.connected || this.destroyed || this.permanentlyClosed) resolve()
+      })
+    })
+    clearTimeout(timer)
+    stop()
+  }
+
+  private async connectedNow(channel: string): Promise<void> {
     if (this.destroyed) {
       throw new Error(`Client destroyed (channel: ${channel})`)
     }

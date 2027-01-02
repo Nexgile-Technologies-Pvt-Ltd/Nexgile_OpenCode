@@ -39,3 +39,109 @@ dcaaa2505c37fd42d07e851a0bfdf83346b5f2d2:scripts/__tests__/cloudflare-site-worke
 a2f4eaa9fb2e224293c6df6c122bd93e116e7c76:packages/platform-client/test/mcp-tools.test.ts:generic-api-key:313
 # Made-up secrets that the drafted test cases' secret check must catch.
 e9d65bef1754c135b140ecf35f7097158e045233:packages/spec-model/src/__tests__/draft-test-cases.test.ts:generic-api-key:159
+# 30 December to 1 January (plans #2293, #2112 and #2215), found by the nightly scan: every line carries gitleaks:allow
+# since, or went. First what never was a key, then test values that somebody made up for the test they stand in.
+# Names of folders in the list of the platform tests, a storage key's name of the web app, the expression that finds
+# an OpenSSH key's first and last line, and the public half of the key that a release check signs with.
+0c6c6a525f2749752513aef85224f7348976018f:apps/agent-runtime/src/hosted/check-release.ts:generic-api-key:4
+93fdf6b8006647f3a1dc90027952d08c0f70f7a4:apps/web/src/cloud/agents/workspace-environment.ts:generic-api-key:152
+a6e7256b9d0cb8909ee14a17002dd549714f8e11:packages/shared/src/git/ssh-signature.ts:private-key:167
+4d40e4c71b97840f094bb72db0b24464417fb857:scripts/__tests__/run-platform-integration-tests.test.ts:generic-api-key:20
+7d07f6124a2876fb0d784fb4d2dc498b0923ffa7:scripts/__tests__/run-platform-integration-tests.test.ts:generic-api-key:20
+61721f424d47b44a569854787e196af5160b66b2:scripts/run-platform-integration-tests.ts:generic-api-key:41
+a7fcbdf143ed81f6229d70c8b4a2184104fbe6dc:scripts/run-platform-integration-tests.ts:generic-api-key:41
+# Test values: made-up keys, tokens, passwords and key files of tests, each in the file it is named with.
+491d7e797f993d0ed6b38cfb087ddc12af4c3a6d:apps/agent-console/src/runs/__tests__/name.test.ts:generic-api-key:19
+f183702f5291c908852c4073e773b61cb7c4de9d:apps/agent-runtime/src/__tests__/visitors.integration.ts:generic-api-key:237
+f183702f5291c908852c4073e773b61cb7c4de9d:apps/agent-runtime/src/__tests__/visitors.integration.ts:generic-api-key:253
+5a082d30b7091406faa7d779e5a328bc2755822f:apps/cloud-runner/src/__tests__/all-work.test.ts:generic-api-key:219
+d39f4a0cb18db0c7811f4446511dd7929c420eb1:apps/cloud-runner/src/environment/__tests__/build.test.ts:generic-api-key:18
+3f34bf33fa2d9a4b0320d91ca125fbd11fae5484:apps/cloud-runner/src/environment/__tests__/log-and-reasons.test.ts:generic-api-key:57
+d39f4a0cb18db0c7811f4446511dd7929c420eb1:apps/cloud-runner/src/environment/__tests__/secret-search.test.ts:private-key:12
+5536f3b9b907686b6dda0e65647d179bfae913ab:apps/cloud-runner/src/system/__tests__/system-program.test.ts:generic-api-key:181
+d39f4a0cb18db0c7811f4446511dd7929c420eb1:apps/cloud-runner/test/environment-build.integration.test.ts:generic-api-key:35
+416228813af432aed5ad83c3f2e7c5c2fdc7b02c:apps/platform-api/src/modules/installation/__tests__/outgoing.test.ts:private-key:174
+b298db49ef3b53195e90ab66f4881b22b2b21ca6:apps/platform-api/src/notifications/push/__tests__/web-push.test.ts:generic-api-key:31
+6996796c0bd0fd2e3d8081dafc259a050c676c9a:apps/platform-api/src/review/__tests__/findings.test.ts:generic-api-key:73
+b7693f50959f398ab36ad4d7f69c70b02e4451f3:apps/platform-api/src/security/attack-tests/__tests__/proof.test.ts:generic-api-key:7
+0c6c6a525f2749752513aef85224f7348976018f:apps/platform-api/src/specs/agent-chat/__tests__/with-text.integration.ts:generic-api-key:51
+0c6c6a525f2749752513aef85224f7348976018f:apps/platform-api/src/specs/design-map/__tests__/small-shop.ts:stripe-access-token:11
+0c6c6a525f2749752513aef85224f7348976018f:apps/platform-api/src/specs/design-map/__tests__/small-shop.ts:stripe-access-token:36
+011280e841cd934095380e78405067676181160a:apps/platform-api/src/wiki/__tests__/plan.test.ts:private-key:172
+011280e841cd934095380e78405067676181160a:apps/platform-api/src/wiki/__tests__/run.integration.ts:stripe-access-token:97
+011280e841cd934095380e78405067676181160a:apps/platform-api/src/wiki/__tests__/run.integration.ts:stripe-access-token:99
+93fdf6b8006647f3a1dc90027952d08c0f70f7a4:apps/platform-api/test/environments-proposals.integration.ts:generic-api-key:332
+3ae1e4ab7e93ed35c76d491836f1b07fe96acbfd:apps/platform-api/test/web-editor.integration.ts:github-pat:375
+17af3436b1205e807c421bb4e1119646d6f0f17a:apps/terminal/test/key-store.test.ts:generic-api-key:36
+78e61432351987d2f7ab41ebb63928348403cf82:apps/web/e2e/machines.e2e.ts:generic-api-key:259
+f3eed17e2b9a65384c39febbc14ae18a01ad8262:apps/web/e2e/task-starts.e2e.ts:github-pat:149
+3f1ce9469d66414138c0825e00eef2bc5b0fb714:apps/web/src/settings/__tests__/machines-model.test.ts:generic-api-key:17
+3f1ce9469d66414138c0825e00eef2bc5b0fb714:apps/web/src/settings/__tests__/machines-page.test.tsx:generic-api-key:10
+4529d15d0176a8d698c66edb22709e6147190518:infra/observability/__tests__/collector-config.test.ts:generic-api-key:113
+56075e426eefbf68875c45ea5f1e9375f226947a:infra/tests/hosted-measure.test.ts:generic-api-key:10
+fe1780d3bd96decbecc3b2abd2b4ea59ea17aa90:integrations/terraform-provider-nexgile/internal/provider/check_rules_test.go:generic-api-key:114
+f18830b955aae8fdd5257bd827134fb2d9418092:integrations/terraform-provider-nexgile/internal/provider/check_test.go:generic-api-key:206
+2a84ded2d033c97399bc3466bfc6e55a0b935d9b:packages/agent-ontology/src/better-texts/__tests__/ask.test.ts:stripe-access-token:26
+dfb9f8d9632947859f17048a664f31355f1e7686:packages/agent-ontology/src/better-texts/__tests__/ask.test.ts:stripe-access-token:51
+dfb9f8d9632947859f17048a664f31355f1e7686:packages/agent-ontology/src/better-texts/__tests__/ask.test.ts:stripe-access-token:87
+dfb9f8d9632947859f17048a664f31355f1e7686:packages/agent-ontology/src/better-texts/__tests__/shop-api.yaml:stripe-access-token:392
+0c6c6a525f2749752513aef85224f7348976018f:packages/agent-runtime/src/knowledge-bases/__tests__/own-index-files.integration.ts:generic-api-key:109
+0c6c6a525f2749752513aef85224f7348976018f:packages/agent-runtime/src/knowledge-bases/__tests__/own-index-texts.integration.ts:generic-api-key:90
+b3a39f414d3fdc4e9bb79c2d96cd37a5148bc0bf:packages/agent-runtime/src/store/__tests__/areas.integration.ts:generic-api-key:2923
+b3a39f414d3fdc4e9bb79c2d96cd37a5148bc0bf:packages/agent-runtime/src/store/__tests__/areas.integration.ts:generic-api-key:3691
+c4e1d86f578fa0d2f3cee4212653805c64117ded:packages/browser-host/src/__tests__/shared-sign-ins-helpers.ts:generic-api-key:8
+167f5349fbc56d468b1d0500d95e1fbea2e88617:packages/protect/src/__tests__/protect.test.ts:private-key:347
+167f5349fbc56d468b1d0500d95e1fbea2e88617:packages/protect/src/__tests__/protect.test.ts:private-key:348
+5a082d30b7091406faa7d779e5a328bc2755822f:packages/server-core/src/all-work/__tests__/here.test.ts:generic-api-key:254
+a86f17eccb77494267315fe972e73773d6b236cd:packages/shared/src/agent/__tests__/session-limits.test.ts:generic-api-key:22
+a86f17eccb77494267315fe972e73773d6b236cd:packages/shared/src/agent/__tests__/session-limits.test.ts:generic-api-key:28
+a6e7256b9d0cb8909ee14a17002dd549714f8e11:packages/shared/src/git/__tests__/ssh-signature.test.ts:private-key:46
+a6e7256b9d0cb8909ee14a17002dd549714f8e11:packages/shared/src/git/__tests__/ssh-signature.test.ts:private-key:80
+09799688bce455b65faa019c2ccfd9359e0d3a5e:packages/shared/src/threads/__tests__/check-logs.test.ts:private-key:89
+0c6c6a525f2749752513aef85224f7348976018f:scripts/connection-prove/__tests__/report.test.ts:generic-api-key:12
+# 26 December to 1 January (plans #2293, #2112 and #2215), by a scan of the last eight days of main in a clone that has them
+# all: a clone that is cut off names other commits. Each line was looked at. Made-up keys, tokens, passwords and key files of
+# tests and of the copies of other services, ids that are no secret, the names of folders, services and types, the key and
+# the token that RFC 7515 and the provider's own guide print, and the public half of the key of the release check.
+0d7441f7e1a4bfd2752966987f1b722dcc6bd42b:apps/agent-console/e2e/problems.e2e.ts:generic-api-key:123
+b55cb88db5a1207c1072c792b6ae203642b050e3:apps/agent-console/src/outside/__tests__/link.test.ts:generic-api-key:5
+9f84474a0956cdd110ddb8c2e35359791fe58430:apps/agent-runtime/src/__tests__/area-settings.integration.ts:generic-api-key:356
+9f84474a0956cdd110ddb8c2e35359791fe58430:apps/agent-runtime/src/__tests__/area-settings.integration.ts:generic-api-key:367
+3c0c6d9f208ae5c2fe0fde796ed48125d1570cc6:apps/agent-runtime/src/__tests__/card-values.test.ts:generic-api-key:71
+25227086febb1ec9c40bc32df30fadfe1de4fee5:apps/agent-runtime/src/__tests__/connection-scenarios.integration.ts:generic-api-key:188
+976b1aab1c42593731a271af1aa4a8418087f457:apps/agent-runtime/src/__tests__/keys.integration.ts:generic-api-key:105
+976b1aab1c42593731a271af1aa4a8418087f457:apps/agent-runtime/src/__tests__/keys.integration.ts:generic-api-key:109
+85d523ecc2b854b58ef435f3ea199a4595050446:apps/agent-runtime/src/hosted/check-release.ts:generic-api-key:4
+6e0c372d54249a60d2fdfa8e27621a632df76483:apps/platform-api/src/feedback/alarms/__tests__/alarms.integration.ts:generic-api-key:380
+c03607e323d583b3e20b6a9a12e86fc54d38d66b:apps/platform-api/src/knowledge/tree/__tests__/exporting.integration.ts:generic-api-key:287
+c03607e323d583b3e20b6a9a12e86fc54d38d66b:apps/platform-api/src/knowledge/tree/__tests__/exporting.integration.ts:generic-api-key:389
+c8137de24f032e59d8d200521863feebf5da621a:apps/platform-api/src/specs/agent-chat/__tests__/with-text.integration.ts:generic-api-key:51
+ba1d3b7795c1682d6f80d67eb2a160865dc825d3:apps/platform-api/src/specs/design-map/__tests__/small-shop.ts:stripe-access-token:11
+ba1d3b7795c1682d6f80d67eb2a160865dc825d3:apps/platform-api/src/specs/design-map/__tests__/small-shop.ts:stripe-access-token:36
+ec3742045ca1a17cb5943c379ff9369e020e0eee:apps/platform-api/src/specs/meetings/__tests__/meetings.integration.ts:github-pat:709
+ec3742045ca1a17cb5943c379ff9369e020e0eee:apps/platform-api/src/specs/meetings/__tests__/meetings.integration.ts:github-pat:713
+d61ca38d299cf88cb831dc983050b2008dbbad47:apps/platform-api/src/specs/rule-verdicts/__tests__/code.test.ts:aws-access-token:12
+d61ca38d299cf88cb831dc983050b2008dbbad47:apps/platform-api/src/specs/rule-verdicts/__tests__/code.test.ts:aws-access-token:50
+96450745c98677020ffa702c8a1f11b518f17f1a:apps/platform-api/src/studio/content-rules/__tests__/tries.integration.ts:generic-api-key:247
+0e68d34af7e0c170c0440d65120e40c8220ce427:apps/platform-api/src/studio/decision-tables/__tests__/library.integration.ts:generic-api-key:106
+dd40f5e4416ff9d983aa772890dbef7379bc0535:apps/web/src/studio/ontology/service/__tests__/made-up.ts:curl-auth-header:18
+62c77de545026126b66ef6b31b1377576d64f46b:infra/dev/fake-apps.ts:linkedin-client-id:117
+5ca96c8eb461199472e4eb143b71ebb01feca08b:infra/dev/fake-apps/zendesk.ts:generic-api-key:19
+4917b4e877d730406821dde6ca06aada64bd66a0:infra/dev/fake-web/portal.ts:generic-api-key:11
+f0172a2b959abd932261e50fb5829b6670187dc9:infra/studio-scenarios/scenarios/git.ts:generic-api-key:114
+45d6e260b853df4c784686f166f988e06b9d3d9d:infra/studio-scenarios/scenarios/store.ts:generic-api-key:225
+af935874b97ba674d5047766457a4be3ffd875a3:infra/studio-scenarios/scenarios/texts.ts:generic-api-key:121
+eca9f037e16965736e73d2505189dcc0c32434fd:infra/tofu/modules/previews/aws/tests/aws.tftest.hcl:generic-api-key:22
+8c92f1cec8c7baa69eb3a6a001a8844aa603f714:packages/agent-connectors/src/run/__tests__/shopify.test.ts:generic-api-key:10
+1c2559708cf1b76122566f2b0441bcf766bcba91:packages/agent-ontology/src/from-openapi/__tests__/curl.test.ts:generic-api-key:148
+202765b48496cb003449f8e2f138d073fce1803b:packages/agent-ontology/src/from-openapi/__tests__/wsdl.test.ts:generic-api-key:320
+d8e78247fdc6ddfa9235d496b2afb8e6834c1047:packages/agent-runtime/src/area-settings/__tests__/area-settings.integration.ts:generic-api-key:219
+b0f1ceee57e938cdc5bd4f571f6b016f07b8f3fd:packages/agent-runtime/src/connectors/app/__tests__/gateway.integration.ts:generic-api-key:192
+4803e5fe77177373414e436fd7b3e55e27512431:packages/agent-runtime/src/connectors/document-systems/sign-in.ts:generic-api-key:9
+5ddac979a52c4b4777ca9b5fc7f0b48336ce5a6f:packages/agent-runtime/src/connectors/http/sign-ins/__tests__/rfc-7515.ts:jwt:3
+ed5e22b12129220b93c2ffb461d3f1177ab446c2:packages/agent-runtime/src/content-checks/__tests__/settled.test.ts:private-key:59
+ce50d968bf52657d9fd6241cd345abf3ee568466:packages/agent-runtime/src/event-addresses/__tests__/forms.test.ts:generic-api-key:61
+f9a987a0ebb6185ac1d4ad54c6e854fa9aa72dde:packages/agent-runtime/src/knowledge-bases/__tests__/own-index-files.integration.ts:generic-api-key:109
+fb877477cf512d95711d3509dc6962cca8bf1485:packages/agent-runtime/src/knowledge-bases/__tests__/own-index-texts.integration.ts:generic-api-key:90
+b40e96c95831537fb96e9043710b8e8bae341c9f:packages/agent-runtime/src/ledger/__tests__/window.test.ts:generic-api-key:20
+38bb11937483437d22cf5de9529dd4caeb960475:scripts/connection-prove/__tests__/report.test.ts:generic-api-key:12

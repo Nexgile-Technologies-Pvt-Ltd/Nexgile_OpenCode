@@ -6,7 +6,7 @@ import { EVERY_SITE, isOfSites, packageNameProblem, PACKAGES_FROM, type Packages
 import { z } from 'zod'
 import { CONTENT_SHAPES, type ContentShape } from '../../contracts/index.ts'
 import type { HttpSettings } from '../http/settings.ts'
-import { addressSchema, encryptionProblem, problemIn, TlsSchema } from '../settings.ts'
+import { addressSchema, encryptionProblem, PerDaySchema, problemIn, TlsSchema } from '../settings.ts'
 
 /** Three services that search, and the search of two providers of models. */
 export const SEARCHES = ['brave', 'tavily', 'perplexity', 'anthropic', 'openai'] as const
@@ -105,6 +105,8 @@ export const WebSettingsSchema = z
     at_once: z.int().min(1).max(200).optional(),
     /** Searches that begin within one second. Without it, as many as there are. */
     per_second: z.int().min(1).max(1000).optional(),
+    /** Searches in a day, on the clock of the area. What comes after that waits for the next day. */
+    per_day: PerDaySchema.optional(),
   })
   .superRefine(({ search, model, url, tls, sites, never = [], inside = [], browser, forms = [], sign_ins: signIns = {}, programs, packages }, ctx) => {
     const issue = (path: Array<string | number>, message: string) => ctx.addIssue({ code: 'custom', message, path })

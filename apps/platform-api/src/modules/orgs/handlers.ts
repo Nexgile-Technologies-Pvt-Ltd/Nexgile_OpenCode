@@ -73,6 +73,7 @@ import { checkInvitationStart, invitationStarts, letIntoStart } from './invitati
 import { findOpenInvitation as findGuestInvitation } from '../../specs/guests/service.ts'
 import { actorOf as specsActorOf, specsContext } from '../../specs/http.ts'
 import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
+import { notArrived } from '../../notifications/email/not-arrived.ts'
 import { requireMayStart } from '../company/store.ts'
 import { notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notifications/producers.ts'
 import { findFirstOwnerLink } from '../installation/first-owner.ts'
@@ -517,7 +518,7 @@ export function orgHandlers(
         const { tx } = orgScope(ctx)
         const caller = orgScope(ctx).standing
         const byEmail = memberAllows(caller, 'member.role.update')
-        const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor), text: foldedName(query.q ?? ''), byEmail, role: query.role ?? null })
+        const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor), text: foldedName(query.q ?? ''), byEmail, role: query.role ?? null, userId: query.userId ?? null })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const own = await rolesOfPeople(tx, page.items.map((m) => m.userId))
         return { items: page.items.map((m) => memberJson(m, caller, actorOf(ctx).userId, own.get(m.userId))), nextCursor: page.nextCursor }
@@ -569,7 +570,7 @@ export function orgHandlers(
         const { tx } = orgScope(ctx)
         const left = await store.listMemberCreatedAccess(tx, params.userId)
         // Somebody who has gone is known here by what they left. Of an id of another organisation, or one that nobody has, there is nothing to say (#2422)
-        const isNothing = left.taskStarts.length + left.invitations.length + left.alarms.length === 0
+        const isNothing = Object.values(left).every((kind) => kind.length === 0)
         if (isNothing && (await store.member(tx, params.userId)) === null) throw new ApiError('not_found')
         return left
       },
@@ -626,7 +627,8 @@ export function orgHandlers(
         const page = await store.listInvitations(orgScope(ctx).tx, { limit: query.limit, cursor: decodeCursor(query.cursor) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const now = deps.now()
-        return { items: page.items.map((i) => invitationJson(i, now)), nextCursor: page.nextCursor }
+        const lost = await notArrived(orgScope(ctx).tx, 'invitation.received', page.items)
+        return { items: page.items.map((i) => invitationJson(i, now, lost)), nextCursor: page.nextCursor }
       },
     },
 

@@ -16,13 +16,17 @@ import { SettingsCard } from '../components/SettingsCard'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { EGRESS_MAX_HOSTS } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { useFlag, useSetFlag } from '../../shell/flags'
+import { useFlag, useFlagOffByDefault, useSetFlag } from '../../shell/flags'
+import { useKnownSession } from '../../shell/session'
+import { ShellLink } from '../../shell/ShellLink'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { settingsPath } from '../registry'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import {
   addPreset,
@@ -51,7 +55,9 @@ export default function NetworkAccessPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const controls = networkControls(org)
-  const hasSystems = useFlag(PRIVATE_NETWORK_FLAG, org.orgId) && controls.canEdit
+  const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
+  const ownNetwork = useFlagOffByDefault(PRIVATE_NETWORK_FLAG, org.orgId)
+  const hasSystems = ownNetwork === 'on' && controls.canEdit
   const [saved, setSaved] = useState<string[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
 
@@ -69,6 +75,7 @@ export default function NetworkAccessPage() {
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.network.title')}>{t(hasSystems ? 'web.settings.network.descriptionSystems' : 'web.settings.network.description')}</SettingsPageHeading>
+      {ownNetwork === 'wait' && controls.canEdit && <div data-answer-waits="" />}
       {hasSystems && <PrivateNetworkCard key={org.orgId} />}
       <SettingsCard icon={Globe} id="settings-network-allowed" title={t('web.settings.network.allowedTitle')}>
         {loadProblem && <ProblemNotice problem={loadProblem} inline />}
@@ -78,15 +85,31 @@ export default function NetworkAccessPage() {
           : <HostsReadOnly hosts={saved} />)}
       </SettingsCard>
       <SettingsCard icon={ShieldCheck} id="settings-network-built-in" title={t('web.settings.network.builtInTitle')}>
-        <p className="text-label-sm text-secondary">{t('web.settings.network.builtInDescription')}</p>
-        <details className="rounded-md border border-border bg-sunken px-4 py-3" data-network-built-in="">
-          <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: BUILT_IN_HOSTS.length })}</summary>
-          <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-border pt-3 font-mono text-label-sm text-secondary sm:grid-cols-2 xl:grid-cols-3">
-            {BUILT_IN_HOSTS.map(host => <li key={host} className="break-all">{host}</li>)}
-          </ul>
-        </details>
+        <AlwaysReached isOwnInstallation={isOwnInstallation} slug={org.slug} />
       </SettingsCard>
     </SettingsColumn>
+  )
+}
+
+/** An installation of one organisation says itself whom its workspaces reach (CTL-10), on the card that lists everybody. */
+export function AlwaysReached({ isOwnInstallation, slug }: { isOwnInstallation: boolean; slug: string }) {
+  const { t } = useTranslation()
+  if (isOwnInstallation) return (
+    <p className="text-label-sm text-secondary" data-network-own="">
+      {t('web.settings.network.builtInOwn')}{' '}
+      <ShellLink href={settingsPath(slug, 'sign-in-data')} className="font-medium text-accent hover:underline">{t('web.settings.signInData.title')}</ShellLink>
+    </p>
+  )
+  return (
+    <>
+      <p className="text-label-sm text-secondary">{t('web.settings.network.builtInDescription')}</p>
+      <details className="rounded-md border border-border bg-sunken px-4 py-3" data-network-built-in="">
+        <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: formatNumber(BUILT_IN_HOSTS.length) })}</summary>
+        <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-border pt-3 font-mono text-label-sm text-secondary sm:grid-cols-2 xl:grid-cols-3">
+          {BUILT_IN_HOSTS.map(host => <li key={host} className="break-all">{host}</li>)}
+        </ul>
+      </details>
+    </>
   )
 }
 
@@ -182,7 +205,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <label htmlFor={`${id}-hosts`} className="text-label-sm font-medium">{t('web.settings.network.hostsLabel')}</label>
-          <span className="text-label-sm tabular-nums text-secondary" aria-live="polite">{t('web.settings.network.count', { n: entries.length, max: EGRESS_MAX_HOSTS })}</span>
+          <span className="text-label-sm tabular-nums text-secondary" aria-live="polite">{t('web.settings.network.count', { n: formatNumber(entries.length), max: EGRESS_MAX_HOSTS })}</span>
         </div>
         <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('web.settings.network.hostsHint')}</p>
         <div className="@container">
@@ -196,6 +219,8 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
             autoCapitalize="none"
             autoComplete="off"
             value={text}
+            // the answer takes the place of the list: what is added meanwhile would go with it
+            readOnly={busy}
             aria-invalid={blocked || serverFaults.length > 0 || listRefused ? true : undefined}
             aria-describedby={`${id}-hint${blocked || serverFaults.length > 0 || listRefused ? ` ${faultsId}` : ''}`}
             onChange={(event) => {
@@ -203,7 +228,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
               setJustSaved(false)
               setProblem(null)
             }}
-            className="relative block min-h-32 w-full resize-y rounded-t-lg border border-border bg-background px-4 py-3 font-mono text-label-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent aria-invalid:border-destructive"
+            className="relative block min-h-32 w-full resize-y rounded-t-lg border border-[color:var(--border-control)] bg-background px-4 py-3 font-mono text-label-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent aria-invalid:border-destructive"
             data-network-hosts=""
           />
           <div className="flex flex-col gap-3 rounded-b-lg border border-t-0 border-border bg-sunken p-3 @min-[27rem]:px-4">
@@ -218,7 +243,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
                         key={preset.id}
                         className="gap-1.5 !px-2 !text-label-sm disabled:border-accent/25 disabled:bg-accent-tint disabled:!text-accent disabled:!opacity-100 @min-[27rem]:!px-3 @max-[27rem]:flex-auto"
                         disabled={listed}
-                        onClick={() => { setText(current => addPreset(current, preset)); setJustSaved(false) }}
+                        onClick={() => { if (busy) return; setText(current => addPreset(current, preset)); setJustSaved(false) }}
                         title={preset.hosts.join(', ')}
                         data-network-preset={preset.id}
                       >

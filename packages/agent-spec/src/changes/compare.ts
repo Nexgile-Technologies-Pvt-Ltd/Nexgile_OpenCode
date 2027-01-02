@@ -79,20 +79,24 @@ function noteValue(out: Sink, at: At, key: string, rule: RiskRule, before: Json 
 /** All fields that a thing of this form has, without those that it shares with other shapes. */
 function fieldsOf(shape: Shape, form: string | undefined): { key: string; name: string; field: Field }[] {
   const own = (of: Shape) => Object.entries(of.fields).map(([name, field]) => ({ key: keyOf(of, name, field), name, field }))
-  return form === undefined ? own(shape) : [...own(shape), ...own(shape.forms!.shapes[form]!)]
+  if (form === undefined) return own(shape)
+  const of = shape.forms!.shapes[form]!
+  // a form can have less of a field than the others, such as the limit of a trigger: its own line counts
+  return [...own(shape).filter(({ name }) => !Object.hasOwn(of.fields, name)), ...own(of)]
 }
 /** The fields that make the form: what a rule says when it becomes a table, and not its title. */
 function formOf(shape: Shape, form: string, value: JsonObject): JsonObject {
-  const names = ['kind', ...Object.keys(shape.forms!.shapes[form]!.fields)]
+  const names = ['kind', ...Object.keys(shape.forms!.shapes[form]!.fields).filter((name) => !Object.hasOwn(shape.fields, name))]
   return Object.fromEntries(names.filter((name) => value[name] !== undefined).map((name) => [name, value[name]!]))
 }
 
-export function compareFields(out: Sink, at: At, shape: Shape, before: JsonObject, after: JsonObject): void {
+/** `over`: shapes that share the fields of this one. What one of them says about a field counts, so that one change is told once. */
+export function compareFields(out: Sink, at: At, shape: Shape, before: JsonObject, after: JsonObject, over: readonly Shape[] = []): void {
   if (shape === DATA) return compareData(out, at, before, after)
   const [was, is] = [shape.forms?.of(before), shape.forms?.of(after)]
   if (was !== is) note(out, at, `${shape.name}.kind`, 'changed', shape.forms!.risk(before, after, at.around), formOf(shape, was!, before), formOf(shape, is!, after))
-  for (const { key, name, field } of fieldsOf(shape, was === is ? was : undefined)) compareField(out, at, key, name, field, before, after)
-  if (shape.and) compareFields(out, at, shape.and, before, after)
+  for (const { key, name, field } of fieldsOf(shape, was === is ? was : undefined)) if (!over.some(({ fields }) => Object.hasOwn(fields, name))) compareField(out, at, key, name, field, before, after)
+  if (shape.and) compareFields(out, at, shape.and, before, after, [shape, ...over])
 }
 
 function compareField(out: Sink, at: At, key: string, name: string, field: Field, before: JsonObject, after: JsonObject): void {

@@ -2,13 +2,15 @@
  * Somebody asks an agent about the database that they have before them. It is a conversation as every other one: with the rights of the person, the limits
  * and the record of the agent, and with the way to say whether an answer was right. What `/work` shows of it is one link away.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { EXAMPLE } from '../../chat/example.ts'
 import { Composer, draftOfNew } from '../../chat/pages/Composer.tsx'
 import { useChoiceOfTalk } from '../../choices/for-talk.tsx'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { ForNow } from '../../stopped/ForNow.tsx'
+import { OF_A_MESSAGE } from '../../stopped/of-a-message.ts'
 import { CARD } from '../../ui/card.ts'
 import { FIELD } from '../../ui/field.ts'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
@@ -31,7 +33,12 @@ export function AskHere({ area, me, connection, database, given, onUsed }: OfDat
   const [wanted, setWanted] = useState<{ text: string } | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const talk = address.query().get('talk')
+  const begun = useRef<string | null>(null)
   const go = (id: string | null): void => address.go(openedAt(questionsPath(area.id, connection), address.query(), { talk: id }), { replace: true })
+  const begin = (id: string): void => {
+    begun.current = id
+    go(id)
+  }
   // a file begins a conversation of its own
   useEffect(() => {
     if (given && talk !== null) go(null)
@@ -45,7 +52,7 @@ export function AskHere({ area, me, connection, database, given, onUsed }: OfDat
   return (
     <section aria-label={t('asking.ask')} data-ask className={`${CARD} space-y-3`}>
       {!hasTalks ? <Notice>{t('asking.ask.off')}</Notice>
-        : talk !== null ? <AnswersHere key={talk} place={{ area, me }} id={talk} files={known?.files ?? null} onNew={() => go(null)} />
+        : talk !== null ? <AnswersHere key={talk} place={{ area, me }} id={talk} isBegun={begun.current === talk} files={known?.files ?? null} onNew={() => go(null)} />
           : error ? <ErrorNotice error={error} />
             : known === undefined ? <Waiting isLost={isLost} />
               : agent === null ? (
@@ -72,7 +79,7 @@ export function AskHere({ area, me, connection, database, given, onUsed }: OfDat
                       ))}
                     </ul>
                   )}
-                  <FirstQuestion key={agent.key} area={area.id} agent={agent} files={known.files} wanted={wanted} given={given} onUsed={onUsed} onBegun={go} onRefused={() => void refresh()} />
+                  <FirstQuestion key={agent.key} area={area.id} agent={agent} files={known.files} wanted={wanted} given={given} onUsed={onUsed} onBegun={begin} onRefused={() => void refresh()} />
                 </>
               )}
     </section>
@@ -94,6 +101,7 @@ function FirstQuestion({ area, agent, files, wanted, given, onUsed, onBegun, onR
   const choice = useChoiceOfTalk(agent.own.connections)
   return (
     <>
+      <ForNow stopped={agent.own.stopped} words={OF_A_MESSAGE} />
       {choice.field}
       <Composer
         area={area}

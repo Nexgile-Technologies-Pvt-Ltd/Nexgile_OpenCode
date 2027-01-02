@@ -4,8 +4,9 @@
  * tickets become work items. Presentation only: `SyncPage.tsx` reads and saves. A person who may not change it reads the
  * same rows with the choice as words. Names come from the tracker: they are shown as text.
  */
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo } from 'react'
 import { trackerOwnersOf, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerFieldOwner, type TrackerSync, type WorkItemPriority, type WorkItemTicketField } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
@@ -13,6 +14,7 @@ import { FIELD_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { Choice, Row, Section } from './parts'
 import { isUsual, labelsProblem, nobodyYet, sameNames, sharedNames, USUAL_OWNERS, type Member, type SyncDraft } from './sync-model'
 import { useTrackerWords } from './words'
+import { compareNames } from '../by-name'
 
 /** People shown at first, and with each press of the button below them. */
 export const PEOPLE_STEP = 25
@@ -91,7 +93,7 @@ export function SyncOwners({ view, draft, busy, onChange }: Pick<SyncFormProps, 
 
 export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncFormProps) {
   const { t } = useTrackerWords(view.tracker.kind)
-  const [shown, setShown] = useState(PEOPLE_STEP)
+  const [shown, setShown] = useMoreLines(PEOPLE_STEP)
   const editable = isEditable(view)
   const tickets = (count: number) => t('specs.trackers.tickets', { count, number: formatNumber(count, { locale }) })
   const choice = (label: string, value: string, options: ReadonlyArray<readonly [value: string, label: string]>, pick: (value: string) => void) =>
@@ -107,8 +109,8 @@ export function SyncForm({ view, draft, members, busy, locale, onChange }: SyncF
     const byId = new Map(members.map((m) => [m.userId, m.displayName]))
     // somebody who was chosen and is not in the list any more stays readable
     for (const { user } of view.people) if (user && !byId.has(user.userId)) byId.set(user.userId, user.displayName)
-    return [...byId].map(([id, name]) => [id, name ?? t('specs.workItems.formerMember')] as const).sort((a, b) => a[1].localeCompare(b[1], locale) || a[0].localeCompare(b[0]))
-  }, [locale, members, t, view.people])
+    return [...byId].map(([id, name]) => [id, name ?? t('specs.workItems.formerMember')] as const).sort((a, b) => compareNames(a[1], b[1]) || a[0].localeCompare(b[0]))
+  }, [members, t, view.people])
   const nobody = nobodyYet(view, draft)
   const same = editable ? sameNames(view, draft, members) : {}
   const sameCount = Object.keys(same).length

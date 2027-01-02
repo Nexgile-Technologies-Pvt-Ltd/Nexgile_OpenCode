@@ -50,6 +50,10 @@ describe('groups of the organisation', () => {
     // the same name twice, in any case
     expect(reasonOf(await s.call(adam, 'POST', '/groups', { name: 'ACCOUNTS PAYABLE' }))).toEqual([409, 'name_taken'])
     await s.ok(adam, 'POST', '/groups', { name: 'Purchasing' })
+    // the same letters are the same name, and who looks for it needs no "ü" on the keyboard
+    await s.ok(adam, 'POST', '/groups', { name: 'Prüfung Straße' })
+    expect(reasonOf(await s.call(adam, 'POST', '/groups', { name: 'Pru\u0308fung Straße' }))).toEqual([409, 'name_taken'])
+    for (const q of ['prüfung', 'PRU\u0308FUNG', 'prufung strasse']) expect([q, StudioGroupList.parse(await s.ok(adam, 'GET', `/groups?q=${encodeURIComponent(q)}`)).groups.map(({ name }) => name)]).toEqual([q, ['Prüfung Straße']])
     expect(reasonOf(await s.call(adam, 'PATCH', `/groups/${id}`, { name: 'purchasing' }))).toEqual([409, 'name_taken'])
     expect(StudioGroup.parse(await s.ok(adam, 'PATCH', `/groups/${id}`, { name: 'Payables' }))).toMatchObject({ name: 'Payables', description: 'Pays the bills.' })
     // two of them write at the same moment: the second one is told what stands there now
@@ -209,5 +213,30 @@ describe("groups of the company's directory", () => {
     await s.w.t.admin`delete from org_directory_groups where id = ${group}`
     expect(await mayOf(id, victor)).toBe(404)
     expect((await s.access(id)).entries).toHaveLength(1)
+  })
+
+  test('1,000 people of a directory that has just arrived: in pages, by name, and a search answers in a moment', async () => {
+    const { id: group } = await s.directoryGroup('Everybody', [])
+    const mine = s.w.t.admin`u.primary_email like 'many%@directory.test'`
+    await s.w.t.admin`with made as (insert into users (id, primary_email, email_verified, display_name) select gen_random_uuid(), 'many' || n || '@directory.test', true, 'Many ' || lpad(n::text, 4, '0') from generate_series(1, 1000) as n returning id)
+      insert into memberships (org_id, user_id, role) select ${s.A}, id, 'viewer' from made`
+    await s.w.t.admin`insert into org_directory_people (id, org_id, external_id, user_name, email, active, user_id) select u.id, ${s.A}, u.id, u.primary_email, u.primary_email, u.primary_email <> 'many5@directory.test', u.id from users u where ${mine}`
+    await s.w.t.admin`insert into org_directory_members (org_id, group_id, person_id) select ${s.A}, ${group}, u.id from users u where ${mine}`
+    // somebody of the directory who is in no organisation here is not one of its people
+    await s.w.t.admin`insert into org_directory_people (id, org_id, external_id, user_name, active) select gen_random_uuid(), ${s.A}, 'nobody', 'nobody', true`
+    await s.w.t.admin`insert into org_directory_members (org_id, group_id, person_id) select ${s.A}, ${group}, id from org_directory_people where org_id = ${s.A} and external_id = 'nobody'`
+    const first = await detail(group)
+    expect([first.total, first.people.length, first.people[0]!.name, first.people[4]!.name]).toEqual([999, L.page, 'Many 0001', 'Many 0006'])
+    expect((await detail(group, '?offset=990')).people.map(({ name }) => name)).toEqual(Array.from({ length: 9 }, (_, n) => `Many 0${992 + n}`.replace('01000', '1000')))
+    const began = performance.now()
+    const found = await detail(group, '?q=many%200777')
+    const took = performance.now() - began
+    expect([found.total, found.people.map(({ name }) => name)]).toEqual([1, ['Many 0777']])
+    expect((await detail(group, '?q=MANY77@')).people.map(({ email }) => email)).toEqual(['many77@directory.test'])
+    // without statistics the database compared everybody with everybody: up to 15 seconds
+    expect(took).toBeLessThan(1_000)
+    await s.w.t.admin`delete from org_directory_groups where id = ${group}`
+    await s.w.t.admin`delete from org_directory_people where org_id = ${s.A} and (email like 'many%@directory.test' or external_id = 'nobody')`
+    await s.w.t.admin`delete from users u where ${mine}`
   })
 })

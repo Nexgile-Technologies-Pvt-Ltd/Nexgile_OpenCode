@@ -68,7 +68,11 @@ export const KnowledgeSourceAskList = z.strictObject({
 })
 export type KnowledgeSourceAskList = z.infer<typeof KnowledgeSourceAskList>
 /** Asking again replaces the words of the ask that is open. The Owners and Admins are told of one ask of a project a day. */
-export const KnowledgeSourceAskBody = z.strictObject({ note: z.string().trim().min(1).max(KNOWLEDGE_SOURCE_ASK_MAX_CHARS) })
+export const KnowledgeSourceAskBody = z.strictObject({
+  note: z.string().trim().min(1).max(KNOWLEDGE_SOURCE_ASK_MAX_CHARS),
+  /** The ask that the person saw, null for none: 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`, when somebody else asked since. */
+  was: z.strictObject({ note: z.string().max(10_000).nullable() }).optional(),
+})
 export type KnowledgeSourceAskBody = z.infer<typeof KnowledgeSourceAskBody>
 export const KnowledgeSourceAskResult = z.strictObject({ ask: KnowledgeSourceAsk })
 

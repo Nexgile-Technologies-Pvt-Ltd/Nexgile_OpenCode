@@ -1,6 +1,7 @@
+import { startOf } from '@nexgile/agent-spec/cut'
 import { basename, join, resolve } from 'node:path'
 import { existsSync } from 'node:fs'
-import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { GIT_ATTRIBUTES, type PackageFiles } from '@nexgile/agent-spec/files'
 import { idProblem } from '@nexgile/agent-spec/schema'
 import { isTemplateId, newPackage, TEMPLATE_IDS, templateFiles, TEMPLATES } from '@nexgile/agent-spec/templates'
 import type { Command } from '../command.ts'
@@ -19,11 +20,12 @@ const nameFrom = (folder: string): string =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
 
-/** The files of a new package, by their paths in it. */
+/** The files of a new package, by their paths in it, with the two that Git reads. */
 async function filesOf(template: string | undefined, name: string): Promise<PackageFiles> {
-  if (template === undefined) return newPackage(AGENT_TEMPLATE, '{{name}}', name)
-  if (!isTemplateId(template)) throw wrongUse(`There is no template "${template.slice(0, 80)}". Choose one of these: ${TEMPLATE_IDS.join(', ')}.`)
-  return new Map(await templateFiles(template, name)).set('.gitignore', new TextEncoder().encode(AGENT_TEMPLATE['.gitignore']))
+  if (template !== undefined && !isTemplateId(template)) throw wrongUse(`There is no template "${startOf(template, 80)}". Choose one of these: ${TEMPLATE_IDS.join(', ')}.`)
+  const files = new Map(template === undefined ? newPackage(AGENT_TEMPLATE, '{{name}}', name) : await templateFiles(template, name))
+  for (const [path, text] of [['.gitignore', AGENT_TEMPLATE['.gitignore']!], [GIT_ATTRIBUTES.path, GIT_ATTRIBUTES.text]] as const) files.set(path, new TextEncoder().encode(text))
+  return files
 }
 
 export const init: Command = {
@@ -51,7 +53,7 @@ docs/agents/templates.md explains them, and when not to take them.`,
     let name = options.name ?? nameFrom(folder)
     if (options.name === undefined && ask) name = (await ask(`Name of the package [${name}]: `)).trim() || name
     const problem = idProblem(name)
-    if (problem) throw wrongUse(`"${name.slice(0, 80)}" cannot be the name of a package. ${problem} Give one with --name.`)
+    if (problem) throw wrongUse(`"${startOf(name, 80)}" cannot be the name of a package. ${problem} Give one with --name.`)
     const inPackage = await filesOf(options.template, name)
     const files = [...inPackage].map(([path, bytes]) => ({ path: join(folder, path), bytes }))
     const there = files.find(({ path }) => existsSync(path))

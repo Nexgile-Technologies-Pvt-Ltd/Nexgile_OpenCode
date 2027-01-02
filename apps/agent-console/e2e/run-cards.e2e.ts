@@ -309,7 +309,7 @@ test('an area without the part has none of it, on no page', async ({ bench, cont
   for (const path of ['runs/numbers?last=7d&against=before', 'run-look']) expect((await context.request.get(`${bench.address}/api/v1/areas/finance/${path}`)).status()).toBe(404)
 })
 
-test('light and dark, wide and on a phone, in both languages, and within a second with a thousand runs', async ({ bench, context, browserName }) => {
+test('light and dark, wide and on a phone, in both languages, and within a second with a thousand runs', { tag: '@speed' }, async ({ bench, context, browserName }) => {
   await filled(bench, 'hygrometer', [{ name: 'many', count: 600, from: 6, to: 0.02, failed: 30, tokens: 12_345_678, costUsd: '1234.5', personMs: 400_000_000, talks: 200 }, { name: 'old', count: 400, from: 13, to: 7.1, failed: 33, tokens: 2_345_678, costUsd: '2.5', personMs: 4_000 }])
   const page = await open(bench, context, 'hygrometer', ['operator'], '/runs', 'Nora')
   const took: number[] = []

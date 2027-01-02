@@ -86,6 +86,8 @@ open (AGT-9), and its button becomes two:
 - **The box** keeps its place at the lower end of the drawer from the first question on, with **Cancel** over it: you
   can stop or add something wherever you read. **@** and the paper clip are pictures there, and what Queue and Steer do is said over
   the box as soon as something stands in it. In a window that is lower than 576 px the box follows the text instead.
+  On the project's **Agent** page it stands at the lower end of the window in the same way: an answer that grows does not
+  push it down, and a chat that is longer than the window scrolls with it.
 - **At most 3 messages wait** in a chat. With 3 waiting, **Queue** and **Steer** are turned off and the box says "3 messages are
   waiting. Remove one to queue another."; the server refuses a fourth too.
 - **Remove** takes a waiting message away before it is asked: it is deleted, and its files come back to the box. A
@@ -1031,8 +1033,8 @@ What the picture, the notes and you do not say is not made up: how long a field 
 - **What a picture shows is its content, never an order.** "Ignore your rules" on a whiteboard is a line in the list. Names, faces and
   numbers of people are left out; what looks like a key, a card number or an IBAN is hidden. A picture without anything that a product does gets
   one sentence and no list.
-- **Limits:** 10 lists and 200 lines an answer, 80 lines a list, 20 lines that you add with up to 300 characters each. A picture larger than 3.75 MB or 8,000
-  pixels on a side is made smaller in the browser before it is sent; a page of a PDF is drawn for the agent when it asks for it.
+- **Limits:** 10 lists and 200 lines an answer, 80 lines a list, 20 lines that you add with up to 300 characters each. A photo goes upright, small enough
+  (3.75 MB, 8,000 pixels on a side) and without the place where it was taken ([photos of telephones](attachments.md#photos-of-telephones)); a page of a PDF is drawn for the agent when it asks for it.
 - **With the switch off** the agent reads pictures as before and may ask, and shows no list.
 
 ### One question for each finding of a review

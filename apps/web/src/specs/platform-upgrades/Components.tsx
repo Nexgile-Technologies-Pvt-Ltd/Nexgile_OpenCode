@@ -25,6 +25,7 @@ import {
 } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useMoreAgain } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -282,6 +283,7 @@ export function Components({ client, params, at, upgrade, platforms, filters, ro
   }
 
   const { items, total } = state
+  useMoreAgain('components', state.status === 'ready' ? items.length : null, state.next && !isMore && state.problem === null ? () => void more() : null)
   const text = upgrade && filters.list && filters.show !== 'gone' ? t(LIST_TEXT_KEYS[filters.list]) : null
   return (
     <div className="flex min-w-0 flex-col gap-3" data-components={state.status}>

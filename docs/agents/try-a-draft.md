@@ -63,7 +63,7 @@ are here.
 When you make a test of the try, a made-up file goes along with its name and its text. Of one from your computer, a test holds no bytes: you say that it is made
 up, and its text is read into the test, or it stays out of it.
 
-The area needs `features: [files]` in the settings of the Runtime ([switches](new-parts.md)). Without it, the page shows a field for text in the place of the
+The area needs the part **Files**: an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings file of the Runtime has `features: [files]`. Without it, the page shows a field for text in the place of the
 file, as an older Runtime needs it: the agent gets the words in the field, and the test made from the try gives them as a file, `letter.txt` for the field `letter`. A question
 that needs a file cannot be answered in such an area.
 
@@ -344,7 +344,7 @@ The files of a draft stay in the object store of the Runtime. A draft stands in 
   After a restart it hears all of them again, and what was done is not done twice.
 - **Pinned answers.** `pins` of the order has them (`TryPins` in `packages/agent-spec/src/studio-link/pins.ts`, link version 5), and `problemOfPin` there says for the
   page, the server and the Runtime alike what cannot be pinned. Studio keeps them in `studio_try_pins`, with
-  `GET`, `POST` and `DELETE …/try-pins` (`apps/platform-api/src/studio/tries/pins.ts`). Whoever starts a try names the pins that it takes (`pins` of
+  `GET` and `POST …/try-pins`, and `DELETE …/try-pins/:pinId` (`apps/platform-api/src/studio/tries/pins.ts`). Whoever starts a try names the pins that it takes (`pins` of
   `POST …/tries`): one that is gone by then is refused (`pin_gone`), so no try quietly asks for what the person thought was pinned.
 - **A message of a chat** is an order `try` with `chat` for each model: the text, its files, the role of the person and the order of the message before (`TryChat`). The answer comes as the step `answer` with
   `talk`, and what the model was given once for each call under the key `answer@told`. Studio keeps no conversation of its own: `studio_tries.chat_id` and `chat_turn` say which tries belong together

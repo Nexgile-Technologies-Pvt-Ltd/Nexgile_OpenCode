@@ -20,6 +20,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { NotRead } from '../components/choices'
+import { SpecsNotRead } from '../components/lists-not-read'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { pasteMarkdown } from '../markdown-paste'
@@ -222,7 +223,12 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
         values={values}
         features={features}
         product={product.items ?? undefined}
-        productMissing={<NotRead choices={product} />}
+        productMissing={(
+          <>
+            {!first?.documentId && <SpecsNotRead client={client} orgId={org.orgId} projectId={project.id} />}
+            <NotRead choices={product} />
+          </>
+        )}
         rule={values.documentId && (
           <RuleOfFeature
             key={values.documentId}

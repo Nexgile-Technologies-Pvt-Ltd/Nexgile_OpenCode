@@ -4,7 +4,7 @@ import { LoaderCircle } from 'lucide-react'
 /** Reserve space for list content, with one localised announcement for the whole list. The clear borders are what a contrast theme draws. */
 export function LoadingRows({ label, rows = 3, ...props }: { label: string; rows?: number } & HTMLAttributes<HTMLDivElement>) {
   return (
-    <div role="status" {...props}>
+    <div role="status" data-answer-waits="" {...props}>
       <span className="sr-only">{label}</span>
       <div aria-hidden="true" className="min-w-0 divide-y divide-border overflow-hidden rounded-lg border border-border bg-raised">
         {Array.from({ length: rows }, (_, index) => (
@@ -24,9 +24,22 @@ export function LoadingRows({ label, rows = 3, ...props }: { label: string; rows
 /** Keep the specific action visible when only a part of the page is waiting. */
 export function LoadingStatus({ children, ...props }: HTMLAttributes<HTMLParagraphElement>) {
   return (
-    <p role="status" className="flex min-w-0 items-center gap-2 py-2 text-label-sm text-muted-foreground wrap-anywhere" {...props}>
+    <p role="status" data-answer-waits="" className="flex min-w-0 items-center gap-2 py-2 text-label-sm text-muted-foreground wrap-anywhere" {...props}>
       <LoaderCircle aria-hidden="true" className="size-4 shrink-0 text-accent motion-safe:animate-spin" />
       {children}
     </p>
   )
+}
+
+/**
+ * In a line, before what would move to the side when an answer brings something beside it: a button, or the number of a chip. What stands after it in the line is not
+ * seen until the answer is there, for two seconds at most (`@nexgile/ui/from-above`).
+ */
+export function WaitsBeside() {
+  return <span aria-hidden="true" className="absolute size-0" data-answer-waits="beside" />
+}
+
+/** In the place of a button whose code is on its way. With it the line may get a second row, so what stands below the line waits as well as what stands after it. */
+export function ButtonWaits() {
+  return <><WaitsBeside /><span aria-hidden="true" className="absolute size-0" data-answer-waits="" /></>
 }

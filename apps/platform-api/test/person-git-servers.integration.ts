@@ -4,8 +4,8 @@
  * `git` and `git lfs` go through the platform's own address over HTTP (src/modules/git/person/, docs/security/person-git-tokens.md).
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { GitSignIns, GitSignInServer } from '@nexgile/platform-client'
@@ -15,6 +15,7 @@ import type { RunnerPrincipal } from '../src/http/context.ts'
 import { ApiError } from '../src/http/errors.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { watching } from '../src/modules/git/person/proxy.ts'
+import { HostAway } from '../src/modules/git/person/hosts.ts'
 import { mayConnectionPush, mayPersonPush } from '../src/modules/git/person/may-push.ts'
 import { commandRepository } from '../src/cowork/commands/store.ts'
 import { PERSON_ACCOUNTS_SWEEP_JOB, registerPersonGitHooks, registerPersonGitJobs } from '../src/modules/git/person/jobs.ts'
@@ -162,6 +163,30 @@ async function clone(who: Person, at: PeopleServer): Promise<string> {
   await run(dir, 'commit', '-q', '-m', `change ${clones}`)
   return dir
 }
+const MB = 1024 * 1024
+/** What the server says to the first question of a push, instead of its own answer, while `work` goes on. Nobody waits longer than a moment. */
+async function saying<T>(answer: (init: RequestInit) => Promise<Response>, work: () => Promise<T>): Promise<T> {
+  const rules = s.gitTokens.fetchRules!
+  const real = rules.fetch!
+  rules.fetch = (url, init) => (url.includes('/info/refs') ? answer(init) : real(url, init))
+  const { timeout } = AbortSignal
+  const sooner = spyOn(AbortSignal, 'timeout').mockImplementation((ms) => timeout.call(AbortSignal, ms === 20_000 || ms === 30_000 ? 300 : ms))
+  try {
+    return await work()
+  } finally {
+    sooner.mockRestore()
+    rules.fetch = real
+  }
+}
+/** What Git is told here, when the server says that. */
+const firstAnswer = (at: PeopleServer, token: string, answer: (init: RequestInit) => Promise<Response>): Promise<[status: number, said: string]> =>
+  saying(answer, async () => {
+    const res = await fetch(`${addressOf(at, 'push')}/info/refs?service=git-receive-pack`, { headers: { authorization: `Basic ${btoa(`nexgile-person:${token}`)}` } })
+    return [res.status, (await res.text()).trim()]
+  })
+const AWAY = expect.stringMatching(/^[\w ]+ does not answer now\. Nothing was pushed; try again in a minute\.$/)
+/** Takes the question, and says nothing for as long as somebody waits. */
+const silent = (init: RequestInit) => new Promise<Response>((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))
 const headOf = (dir: string) => git(['rev-parse', 'HEAD'], { cwd: dir }).stdout.trim()
 const push = async (dir: string, at: PeopleServer, token: string, ref: string) => run(dir, 'push', addressOf(at, 'push', token), `HEAD:${ref}`)
 let earlier: string[] = []
@@ -418,6 +443,37 @@ describe.each(SERVER_NAMES.map((name) => [name] as const))('%s', (name) => {
     expect(branchAt(at, `${branch}-2`)).toBeNull()
   })
 
+  test('a server that never comes to an end is told as one that is away, and fills no memory', async () => {
+    const at = it()
+    await register(at)
+    await link(olivia, at)
+    const token = await accessFor(olivia, at, 'push')
+    let sent = 0
+    const endless = (status: number, type: string) => () => {
+      sent = 0
+      const body = new ReadableStream<Uint8Array>({
+        pull(line) {
+          sent += MB
+          // so that a reader without a limit fails here and does not fill the machine
+          if (sent > 200 * MB) return line.close()
+          line.enqueue(new Uint8Array(MB).fill(0x20))
+        },
+      })
+      return Promise.resolve(new Response(body, { status, headers: { 'content-type': type } }))
+    }
+    expect(await firstAnswer(at, token, endless(200, 'application/x-git-receive-pack-advertisement'))).toEqual([503, AWAY])
+    expect(sent).toBeLessThan(70 * MB)
+    // of a no, and of a page of somebody else, the first words are enough
+    expect((await firstAnswer(at, token, endless(404, 'text/html')))[0]).toBe(403)
+    expect(sent).toBeLessThan(4 * MB)
+    expect(await firstAnswer(at, token, endless(500, 'text/html'))).toEqual([503, AWAY])
+    expect(sent).toBeLessThan(4 * MB)
+    expect(await firstAnswer(at, token, silent)).toEqual([503, AWAY])
+    // and then everything is as before
+    const dir = await clone(olivia, at)
+    expect((await push(dir, at, token, `refs/heads/work/no-end-${clones}`)).code).toBe(0)
+  })
+
   test('nothing is pushed to a branch that the person could pass by the rules of', async () => {
     const at = it()
     await register(at)
@@ -455,6 +511,11 @@ describe.each(SERVER_NAMES.map((name) => [name] as const))('%s', (name) => {
     const before = git(['for-each-ref'], { cwd: at.gitDir() }).stdout
     expect([await asked(olivia), await asked(rita), await asked(victor)]).toEqual([true, false, { needs: 'not_linked' }])
     expect(await mayConnectionPush(app.deps, org.id, repository)).toBe(true)
+    // a server that says nothing is away, and nobody is told that something went wrong here
+    for (const ask of [() => asked(olivia), () => mayConnectionPush(app.deps, org.id, repository)]) {
+      const problem = await saying(silent, () => ask().then(() => null, (err: unknown) => err))
+      expect(problem).toBeInstanceOf(HostAway)
+    }
     // the server ended the access of a person in the meantime: they are asked to link again
     at.oauth.endAll(at.olivia.login)
     expect(await asked(olivia)).toEqual({ needs: 'ended' })
@@ -481,6 +542,7 @@ describe.each(SERVER_NAMES.map((name) => [name] as const))('%s', (name) => {
       const dir = await clone(olivia, at)
       expect((await push(dir, at, RunnerPersonPush.parse(may.body).token, 'refs/heads/work/our-bot')).code).toBe(0)
       expect(branchAt(at, 'work/our-bot')).toBe(headOf(dir))
+      expect(await firstAnswer(at, RunnerPersonPush.parse(may.body).token, silent)).toEqual([503, AWAY])
       // not their name is on it at the server, but the access of the organisation
       expect(await audits('git.person_push')).toEqual([])
       expect((await audits('git.bot_push')).at(-1)).toMatchObject({ actor_id: olivia.userId, target_id: connected[name].repositoryId, details: { provider: at.provider, refs: 1, people: 1 } })
@@ -585,6 +647,41 @@ describe('at a GitLab', () => {
       expect((await push(dir, at, await accessFor(olivia, at, 'push'), `refs/tags/try-${clones}`)).code).toBe(0)
     } finally {
       person.roles.set(70, 'developer')
+    }
+  })
+
+  test('a push has it merge nothing and open nothing: an option that does more than a push is refused, whoever pushes', async () => {
+    const at = s.all.GitLab
+    await register(at)
+    await link(olivia, at)
+    // what the server was told with a push, as its own programs hear it
+    const heard = join(work, 'heard')
+    const hook = join(at.gitDir(), 'hooks', 'post-receive')
+    writeFileSync(hook, `#!/bin/sh\nprintf '%s %s' "$GIT_PUSH_OPTION_COUNT" "$GIT_PUSH_OPTION_0" > '${heard}'\n`, { mode: 0o755 })
+    git(['config', 'receive.advertisePushOptions', 'true'], { cwd: at.gitDir() })
+    try {
+      const dir = await clone(olivia, at)
+      const withOptions = async (branch: string, ...args: string[]) => run(dir, ...args, addressOf(at, 'push', await accessFor(olivia, at, 'push')), `HEAD:refs/heads/${branch}`)
+      const asked = [
+        ['push', '-o', 'merge_request.create', '-o', 'merge_request.target=main', '-o', 'merge_request.auto_merge'],
+        ['push', '-o', 'ci.skip', '-o', 'merge_request.merge_when_pipeline_succeeds'],
+        ['push', '-o', 'secret_push_protection.skip_all'],
+        // from the settings of Git, where the line of the command shows nothing
+        ['-c', 'push.pushOption=merge_request.auto_merge', 'push'],
+      ]
+      for (const [n, args] of asked.entries()) {
+        const { code, said } = await withOptions(`work/option-${n}`, ...args)
+        expect([args, code === 0, said.replace(/\nremote: /g, ' ')]).toEqual([args, false, expect.stringMatching(/A push from here changes branches and tags and does nothing else at .*GitLab.*so its option "[a-z_.]+" is not passed on\. Nothing was pushed/)])
+        expect(branchAt(at, `work/option-${n}`)).toBeNull()
+      }
+      expect(existsSync(heard)).toBe(false)
+      expect(await audits('git.person_push')).toEqual(asked.map(() => ({ details: { provider: 'gitlab', workspace_id: expect.any(String), refs: 1, reason: 'push_option' }, actor_type: 'user', actor_id: olivia.userId, target_id: connected.GitLab.repositoryId })))
+      // one that only leaves out the checks goes on as it came
+      expect((await withOptions('work/quiet', 'push', '-o', 'ci.skip')).code).toBe(0)
+      expect([branchAt(at, 'work/quiet'), readFileSync(heard, 'utf8')]).toEqual([headOf(dir), '1 ci.skip'])
+    } finally {
+      rmSync(hook, { force: true })
+      git(['config', '--unset', 'receive.advertisePushOptions'], { cwd: at.gitDir() })
     }
   })
 
@@ -749,6 +846,32 @@ describe('when a connection, a person or the switch goes', () => {
       expect((await admin()`select base_url from git_person_apps where org_id = ${org.id}`) as unknown[]).toEqual([{ base_url: gitlab.baseUrl }])
       expect((await audits('git.sign_in_removed')).map((a) => a.details)).toEqual([{ provider: 'bitbucket', host: 'bitbucket.contoso.test', reason: 'detached', accounts_unlinked: 1 }])
     } finally {
+      connected[server.name] = await s.connect(app, adam, org.id, server.name)
+      workspaces.clear()
+    }
+  })
+
+  test('3,000 people have an account at a server whose last connection goes: one look for all of them, and an entry in the log for each', async () => {
+    const server = s.all['Bitbucket Data Center']
+    await register(server)
+    await link(olivia, server)
+    const at = new Date(w.clock.now)
+    await admin()`
+      with them as (insert into users (id, primary_email, email_verified, display_name, created_at) select gen_random_uuid(), 'many-' || n || '@people.test', true, 'Person ' || n, ${at} from generate_series(1, 3000) n returning id)
+      insert into memberships (org_id, user_id, role, created_at) select ${org.id}, id, 'editor', ${at} from them`
+    await admin()`
+      insert into person_git_accounts (org_id, id, user_id, provider, base_url, host_user_id, login, display_name, commit_email, state, linked_at, updated_at)
+      select m.org_id, gen_random_uuid(), m.user_id, 'bitbucket', ${server.baseUrl}, 'many-' || u.primary_email, u.primary_email, u.display_name, u.primary_email, 'identity', ${at}, ${at} from memberships m join users u on u.id = m.user_id where m.org_id = ${org.id} and u.primary_email like 'many-%'`
+    const { installationId } = connected[server.name]
+    const [{ confirm }] = (await admin()`select account_login as confirm from git_installations where id = ${installationId}`) as [{ confirm: string }]
+    try {
+      expect((await call(adam, 'DELETE', `/api/v1/orgs/${org.id}/git/installations/${installationId}`, { confirm })).status).toBe(200)
+      expect((await admin()`select 1 from person_git_accounts where org_id = ${org.id} and base_url = ${server.baseUrl}`) as unknown[]).toEqual([])
+      const gone = await audits('user.git_account_unlinked')
+      expect([gone.length, gone.every((a) => a.details.provider === 'bitbucket' && a.details.reason === 'sign_in')]).toEqual([3001, true])
+      expect((await audits('git.sign_in_removed')).map((a) => a.details.accounts_unlinked)).toEqual([3001])
+    } finally {
+      await admin()`delete from users where primary_email like 'many-%@people.test'`
       connected[server.name] = await s.connect(app, adam, org.id, server.name)
       workspaces.clear()
     }

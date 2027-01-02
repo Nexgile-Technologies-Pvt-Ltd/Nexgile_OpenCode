@@ -235,6 +235,10 @@ test('whoever lost their role, and an address that is no longer there: the page 
   expect((await mails()).filter(({ to }) => to === 'bob@acme.test')).toEqual([])
   expect(await one('figures')).toMatchObject({ isFailing: true, last: { sent: 0, failed: 1, others: [{ person: null, state: 'failed', tries: 1, code: 'answer', problem: 'the other side answered 404' }] } })
   expect(await one('figures', otto)).toMatchObject({ isFailing: true, last: { failed: 1, others: [] } })
+  // also among very many newer problems of other things
+  await t.owner`insert into troubles (area_id, id, code, about, message, first_at, last_at) select 'finance', encode(sha256(n::text::bytea), 'hex'), 'test.other', '{}', 'Another problem', now() + interval '1 year', now() + interval '1 year' from generate_series(1, 300) n`
+  expect(await one('figures')).toMatchObject({ isFailing: true })
+  await t.owner`delete from troubles where code = 'test.other'`
   const problems = async () => (await ask('GET', '/troubles')).troubles.filter(({ code }: { code: string }) => code === 'report.not_sent').map(({ about }: { about: { report: string } }) => about.report).toSorted()
   expect(await problems()).toEqual(['figures', 'named'])
   receiver.says = 200

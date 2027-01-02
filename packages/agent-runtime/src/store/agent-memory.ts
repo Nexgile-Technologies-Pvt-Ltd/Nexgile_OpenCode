@@ -4,6 +4,7 @@
  * one that people are deleting together with others. Triggers keep the row of an entry in `agent_memory_state`, and they pass over an entry that
  * has to stay for a legal case, whoever deletes (migration `memory_seen`). `memory-seen.ts` has what people see of all this.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { forgetRunsOfCalls, noteMemoryCalls } from './memory-calls.ts'
@@ -85,6 +86,11 @@ export interface NewMemoryEntry {
   kind?: string
   /** A word in the text has said the kind, and not whoever wrote it. */
   isByRule?: boolean
+}
+
+/** Whoever changes something at entries of several memories holds these first, as everybody does who writes or deletes entries. */
+export async function holdMemories(tx: AreaTx, ids: readonly string[]): Promise<void> {
+  await sqlOf(tx)`select id from agent_memories where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify([...new Set(ids)])}::text::jsonb)) order by id for no key update`
 }
 
 /** The memory, held until the end of the transaction: two runs that write do it one after the other. Without `id`, one that is not there is not made. */
@@ -177,11 +183,9 @@ export interface MemorySearch {
   limit?: number
 }
 
-const pattern = (text: string): string => `%${text.replace(/[\\%_]/g, (sign) => `\\${sign}`)}%`
-
 /** The memories with something in them, without those of tries, the one that changed last first. Only those of the page are counted. */
 export async function listMemories(tx: AreaTx, now: Date, { text = null, subjects = [], onlySubjects = false, without = [], package: name = null, agent = null, after = null, limit }: MemorySearch = {}): Promise<MemoryListed[]> {
-  const like = text === null || text === '' ? null : pattern(text)
+  const looked = text === null || text === '' ? null : lookedForIn(text)
   const asked = JSON.stringify(subjects)
   return all(await sqlOf(tx)<MemoryListed>`
     select m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject, e.entries, m.changed_at as "changedAt"
@@ -189,9 +193,9 @@ export async function listMemories(tx: AreaTx, now: Date, { text = null, subject
       select count(*)::int as entries from agent_memory_state s where s.area_id = m.area_id and s.memory_id = m.id and (s.until > ${now} or memory_is_held(s.area_id, s.memory_id, s.number)) and s.deletion_id is null
     ) e on e.entries > 0
     where m.area_id = ${tx.area} and m.changed_at is not null and (${name}::text is null or m.package = ${name}) and (${agent}::text is null or m.agent = ${agent})
-      and (${like}::text is null or (m.subject ilike ${like} and m.subject !~ '^(hidden|sha256):') or m.subject in (select jsonb_array_elements_text(${asked}::text::jsonb))
+      and (${looked}::text is null or (m.subject ~ ${looked} and m.subject !~ '^(hidden|sha256):') or m.subject in (select jsonb_array_elements_text(${asked}::text::jsonb))
         or not ${onlySubjects} and exists (select from agent_memory_state s join agent_memory_entries v on v.area_id = s.area_id and v.memory_id = s.memory_id and v.number = s.number and v.version = s.version
-          where s.area_id = m.area_id and s.memory_id = m.id and s.until > ${now} and s.deletion_id is null and v.text ilike ${like} and (s.kind is null or s.kind not in (select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb)))))
+          where s.area_id = m.area_id and s.memory_id = m.id and s.until > ${now} and s.deletion_id is null and v.text ~ ${looked} and (s.kind is null or s.kind not in (select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb)))))
       and (${after?.id ?? null}::text is null or (m.changed_at, m.id) < (${after?.changedAt ?? null}::timestamptz, ${after?.id ?? null}::text))
     order by m.changed_at desc, m.id desc limit ${pageSize(limit)}`)
 }
@@ -208,17 +212,55 @@ export async function listAgentsWithMemory(tx: AreaTx): Promise<Array<{ package:
 
 /** An entry with its history. False: it was not there, or it has to stay (`listHeldMemory`). */
 export async function deleteMemoryEntry(tx: AreaTx, memoryId: string, number: number): Promise<boolean> {
+  await holdMemories(tx, [memoryId])
   return (await sqlOf(tx)`delete from agent_memory_entries where area_id = ${tx.area} and memory_id = ${memoryId} and number = ${number} returning version`).length > 0
 }
 
 /** The whole memory, with what waits for an answer there. Gives how many entries went, and how many have to stay for a legal case. */
 export async function deleteMemory(tx: AreaTx, memoryId: string): Promise<{ entries: number; held: number }> {
   const sql = sqlOf(tx)
+  await sql`select 1 from agent_memories where area_id = ${tx.area} and id = ${memoryId} for update`
   await deleteMemoryProposals(tx, [memoryId])
   const gone = all(await sql<{ number: number }>`delete from agent_memory_entries where area_id = ${tx.area} and memory_id = ${memoryId} returning number`)
   const row = one(await sql<{ held: number }>`select count(distinct number)::int as held from agent_memory_entries where area_id = ${tx.area} and memory_id = ${memoryId}`)
   await sql`delete from agent_memories where area_id = ${tx.area} and id = ${memoryId} and ${row!.held} = 0`
   return { entries: new Set(gone.map(({ number }) => number)).size, held: row!.held }
+}
+
+/**
+ * Puts what stands in one memory behind what stands in another one: each entry with its history, its times and what people have said about it, so that nobody takes
+ * it for new, and what waits for a person with it. What is being deleted, or is past its time, stays behind and goes as it would have gone. Who calls this
+ * holds both, and has looked whether something has to stay. The search reads the entries again: `moved` says which ones. Null: one of the two is not there any more.
+ */
+export async function moveMemory(tx: AreaTx, from: string, to: string, now: Date): Promise<{ moved: Array<{ number: number; version: number; text: string }>; proposals: number } | null> {
+  const sql = sqlOf(tx)
+  const goes = JSON.stringify(all(await sql<{ number: number }>`
+    select number, first_at as "firstAt", used_at as "usedAt", idle_since as "idleSince", kind, kind_by as "kindBy", importance, fades from agent_memory_state
+    where area_id = ${tx.area} and memory_id = ${from} and deletion_id is null and until > ${now} order by number for update`))
+  const place = one(await sql<{ after: number }>`
+    update agent_memories t set last_number = t.last_number + f.last_number from agent_memories f
+    where t.area_id = ${tx.area} and t.id = ${to} and f.area_id = ${tx.area} and f.id = ${from} returning t.last_number - f.last_number as after`)
+  if (!place) return null
+  const { after } = place
+  // before the entries go: with them, a program would hear that somebody has deleted what it has sent
+  await sql`update agent_memory_sent set memory_id = ${to}, number = number + ${after} where area_id = ${tx.area} and memory_id = ${from} and number in (select g.number from jsonb_to_recordset(${goes}::text::jsonb) as g(number int))`
+  const proposals = all(await sql<{ waits: boolean }>`
+    update agent_memory_proposals set memory_id = ${to}, against_number = against_number + ${after} where area_id = ${tx.area} and memory_id = ${from} returning decision is null as waits`)
+  // in one statement, because the same call of a run stands only once
+  await sql`
+    with gone as (delete from agent_memory_entries where area_id = ${tx.area} and memory_id = ${from} and number in (select g.number from jsonb_to_recordset(${goes}::text::jsonb) as g(number int))
+      returning number, version, text, person, reason, run_id, request_key, written_at, until, agreed_by, access_key, source, said_at, kind, kind_by)
+    insert into agent_memory_entries (area_id, memory_id, number, version, text, person, reason, run_id, request_key, written_at, until, agreed_by, access_key, source, said_at, kind, kind_by)
+      select ${tx.area}, ${to}, number + ${after}, version, text, person, reason, run_id, request_key, written_at, until, agreed_by, access_key, source, said_at, kind, kind_by from gone order by number, version`
+  const moved = all(await sql<{ number: number; version: number; text: string }>`
+    with had as (
+      update agent_memory_state s set first_at = g."firstAt", used_at = g."usedAt", idle_since = g."idleSince", kind = g.kind, kind_by = g."kindBy", importance = g.importance, fades = g.fades
+      from jsonb_to_recordset(${goes}::text::jsonb) as g(number int, "firstAt" timestamptz, "usedAt" timestamptz, "idleSince" timestamptz, kind text, "kindBy" text, importance text, fades text)
+      where s.area_id = ${tx.area} and s.memory_id = ${to} and s.number = g.number + ${after} returning s.number, s.version
+    )
+    select h.number, h.version, e.text from had h join agent_memory_entries e on e.area_id = ${tx.area} and e.memory_id = ${to} and e.number = h.number and e.version = h.version order by h.number`)
+  await sql`delete from agent_memories m where area_id = ${tx.area} and id = ${from} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)`
+  return { moved, proposals: proposals.filter(({ waits }) => waits).length }
 }
 
 /** Entries that are past their time, with their history, proposals that nobody has answered in time, and memories in which nothing stands or waits. Gives how many entries. */
@@ -242,9 +284,13 @@ export async function deleteOldMemory(tx: AreaTx, now: Date, { isNoted = false }
   await sql`delete from agent_memory_proposals where area_id = ${tx.area} and expires_at <= ${now} and not proposal_is_held(area_id, memory_id, case_id)`
   // what a program has sent and somebody has deleted could come back from now on: it would be over by itself. The row of an entry that is there stays with it
   await sql`delete from agent_memory_sent where area_id = ${tx.area} and until <= ${now} and memory_id is null`
-  await sql`
-    delete from agent_memories m where m.area_id = ${tx.area} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)
-      and not exists (select from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id)`
+  // held by a statement of its own: one that waits here for somebody who writes an entry down would delete it with the memory. Who is writing in one now is left alone: it is not empty
+  const empty = JSON.stringify(all(await sql<{ id: string }>`
+    select m.id from agent_memories m where m.area_id = ${tx.area} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)
+      and not exists (select from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id) order by m.id for update skip locked`).map(({ id }) => id))
+  if (empty !== '[]') await sql`
+    delete from agent_memories m where m.area_id = ${tx.area} and m.id in (select jsonb_array_elements_text(${empty}::text::jsonb))
+      and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id) and not exists (select from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id)`
   return gone.length
 }
 
@@ -256,6 +302,13 @@ export async function deleteOldMemory(tx: AreaTx, now: Date, { isNoted = false }
 export async function forgetMemoryOf(tx: AreaTx, caseId: string, runIds: readonly string[], { caseKey = null, at = null }: { caseKey?: string | null; at?: Date | null } = {}): Promise<void> {
   const sql = sqlOf(tx)
   const runs = JSON.stringify(runIds)
+  // the memories first, in one order, as everybody who deletes in several of them
+  await sql`
+    select id from agent_memories where area_id = ${tx.area} and id in (
+      select id from agent_memories where area_id = ${tx.area} and try_case = ${caseId}
+      union select id from agent_memories where area_id = ${tx.area} and package = '' and agent = '' and try_case = '' and field = ${OF_CASE} and subject = ${caseKey === null ? null : spelled(caseKey)}
+      union select memory_id from agent_memory_entries where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${runs}::text::jsonb))
+      union select memory_id from agent_memory_proposals where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${runs}::text::jsonb))) order by id for update`
   await sql`delete from agent_memories where area_id = ${tx.area} and try_case = ${caseId}`
   if (caseKey !== null) {
     // the case of another workflow with the same key goes on, and what a program has written is about both
@@ -290,16 +343,50 @@ async function noteGone(tx: AreaTx, memories: readonly string[], why: 'over' | '
   })), at)
 }
 
+/** With these the Runtime itself ended a read, so an agent has heard nothing of the system. */
+const ENDED_BY_US = ['approval_refused', 'key_reused', 'needs_proof', 'no_login', 'no_person', 'no_person_access', 'not_approved', 'not_named', 'over_limit', 'sign_in_needed', 'stopped', 'unavailable']
+
 /**
  * Whether what a run knows can come from the own access of a person: with one of `reads`, which use such an access. Of its own reads those in
  * `observationIds` count, and of the other runs of the case all, because no run says which of them its input rests on.
+ *
+ * A system that refuses a read, or breaks, says why, and the agent hears it ("there is no invoice of Mia Berg"). Such a read has no observation, so the
+ * step where it happened stands for it: whoever has used what came of this step names everything that it has read. `during`: the key of a call that an
+ * agent does just now, whose step is not over yet.
  */
-export async function restsOnPerson(tx: AreaTx, { runId, caseId }: { runId: string; caseId: string }, reads: readonly string[], observationIds: readonly string[]): Promise<boolean> {
+export async function restsOnPerson(
+  tx: AreaTx, { runId, caseId }: { runId: string; caseId: string }, reads: readonly string[], observationIds: readonly string[], during: string | null = null,
+): Promise<boolean> {
   if (reads.length === 0) return false
-  const rows = await sqlOf(tx)`
+  const sql = sqlOf(tx)
+  const rows = await sql`
     select 1 from observations o join runs r on r.area_id = o.area_id and r.id = o.run_id
     where o.area_id = ${tx.area} and r.case_id = ${caseId} and o.for_person is not null and o.tool_kind = 'read'
       and o.tool in (select jsonb_array_elements_text(${JSON.stringify(reads)}::text::jsonb))
       and (o.run_id <> ${runId} or o.id in (select jsonb_array_elements_text(${JSON.stringify(observationIds)}::text::jsonb))) limit 1`
-  return rows.length > 0
+  if (rows.length > 0) return true
+  const heard = await sql`
+    with heard as (
+      select a.run_id, a.details->>'step' as step, e.number from runs r
+        join run_events a on a.area_id = r.area_id and a.run_id = r.id and a.type = 'action.asked' and a.details->'tool'->>'kind' = 'read'
+          and a.details->>'agentId' is not null and a.details->>'forPerson' is not null
+          and a.details->'tool'->>'id' in (select jsonb_array_elements_text(${JSON.stringify(reads)}::text::jsonb))
+        join run_events e on e.area_id = a.area_id and e.run_id = a.run_id and e.number > a.number and e.type in ('action.refused', 'action.failed')
+          and e.details->>'requestKey' = a.details->>'requestKey'
+          and e.details->'problem'->>'code' not in (select jsonb_array_elements_text(${JSON.stringify(ENDED_BY_US)}::text::jsonb))
+      where r.area_id = ${tx.area} and r.case_id = ${caseId}
+    ), ended as (
+      select h.step, f.details as how from heard h
+        join run_events f on f.area_id = ${tx.area} and f.run_id = h.run_id and f.type = 'step.finished' and f.number > h.number
+          and (f.details->>'step' = h.step or starts_with(h.step, (f.details->>'step') || '/'))
+      where h.run_id = ${runId}
+    )
+    select 1 from heard h where h.run_id <> ${runId}
+      or exists (
+        select 1 from ended f where f.step = h.step and f.how->>'result' = 'done' and not exists (
+          select 1 from jsonb_array_elements_text(coalesce(f.how->'observationIds', '[]')) one
+            where one not in (select jsonb_array_elements_text(${JSON.stringify(observationIds)}::text::jsonb))))
+      or (split_part(h.step, '/', 1) = split_part(${during ?? ''}::text, '/', 1) and not exists (select 1 from ended f where f.step = h.step))
+    limit 1`
+  return heard.length > 0
 }

@@ -8,11 +8,12 @@
  * - No address of an answer is followed. The next page is what stands behind the last key of the page before, so a list that grows while it is read has each record once.
  * - Version 4 adds up where a service says that it can. Version 2 never does: what one of its sets for reports gives for some of the fields is no record.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { AccountReport, Around } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
 import { SaidNo } from '../warehouse/session.ts'
-import { ALWAYS, type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, hasForm, NEVER, strangeCell, type Sums, type Test, toldOf, type Wanted, wordedBy } from './app.ts'
+import { ALWAYS, type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, eachOnce, givenIn, hasForm, NEVER, strangeCell, type Sums, type Test, toldOf, type Wanted, wordedBy } from './app.ts'
 import { Client, type ClientOptions, queryOf } from './client.ts'
 import { MOST_FIELDS, type ODataField, type ODataService, type ODataSet, readMetadata, TooManyFields } from './odata-metadata.ts'
 import { isService, serviceName } from './service-path.ts'
@@ -188,7 +189,7 @@ export class Sap implements App {
       const filter = behind === null ? where : where === null ? behind : `${where} and ${behind}`
       const { body } = await this.client.get(this.address(`${path}/${set.name}`, { $filter: filter ?? undefined, $select: wanted.map(({ name }) => name).join(','), $orderby: order || undefined, ...(set.canPage && { $top: asked, $skip: !isSeeking && given > 0 ? given : undefined }) }), signal, { accept: accepted(isNew), ...(isNew && { prefer: `odata.maxpagesize=${PAGE}` }) })
       const { rows, hasMore } = answerOf(body, isNew, set.name)
-      const cells = rows.map((row) => wanted.map((field) => cellOf(field, toldOf(row, field.name), isNew)))
+      const cells = rows.map((row) => wanted.map((field) => cellOf(field, givenIn(TITLE, set.name, row, field.name), isNew)))
       if (isSorted && cells.length > 0) {
         const key = JSON.stringify(keys.map((field) => cells[0]![wanted.indexOf(field)] ?? null))
         // the same page again and again would never end
@@ -219,7 +220,8 @@ export class Sap implements App {
     const { rows, hasMore } = answerOf(body, true, set.name)
     if (hasMore) return null
     if (rows.some((row) => !of.every((_, at) => Object.hasOwn(row, `nx${at}`)))) throw refused('bad_answer', `SAP gave groups of "${set.name}" without the sums that it was asked for.`)
-    return rows.map((row) => [...by.map((field) => cellOf(field as SapField, toldOf(row, field.name), true)), ...of.map((one, at) => ('field' in one && one.how !== 'filled' ? cellOf(one.field as SapField, toldOf(row, `nx${at}`), true) : String(toldOf(row, `nx${at}`))))])
+    eachOnce(TITLE, set.name, rows, names)
+    return rows.map((row) => [...by.map((field) => cellOf(field as SapField, givenIn(TITLE, set.name, row, field.name), true)), ...of.map((one, at) => ('field' in one && one.how !== 'filled' ? cellOf(one.field as SapField, toldOf(row, `nx${at}`), true) : String(toldOf(row, `nx${at}`))))])
   }
 
   private address(path: string, query: Record<string, string | number | undefined>): string {
@@ -260,7 +262,7 @@ function tableOf(service: Service, set: ODataSet): SapTable {
     const about = [label !== null && label !== name ? `${label}.` : '', hint !== null && hint !== label ? `${hint}.` : '', unit !== null && named.has(unit) ? `Its unit or currency is in ${unit}.` : '', words !== null && named.has(words) ? `In words it is in ${words}.` : '', type === 'local' ? 'SAP says no zone with this time.' : ''].filter((part) => part !== '').join(' ')
     const to = (links.get(name) ?? []).map((link) => ({ table: link.set, field: link.to }))
     return [{
-      name, type, said, about: about === '' ? null : about.slice(0, 1_000), odata,
+      name, type, said, about: about === '' ? null : startOf(about, 1_000), odata,
       ...(type === 'decimal' && { digits: [all, behind] as const }),
       ...((!canBeNull && type !== 'text' && type !== 'day' && type !== 'moment' && type !== 'local') || (!service.isNew && (NUMBERS.has(type) || type === 'yes_no')) ? { isFilled: true as const } : {}),
       ...(to.length > 0 && { to }),
@@ -347,7 +349,7 @@ function roundTime({ field, is, value }: Leaf & { is: Comparison; value: string 
   const written = (fraction: string): string => `${before}${/[1-9]/.test(fraction) ? `.${fraction}` : ''}${zone}`
   if (behind.length <= most) return { field, is, value: written(behind) }
   if (is === '=') return 'never'
-  return is === '<>' ? { field, is: 'not_empty' } : { field, is: is.startsWith('<') ? '<=' : '>', value: written(behind.slice(0, most)) }
+  return is === '<>' ? { field, is: 'not_empty' } : { field, is: is.startsWith('<') ? '<=' : '>', value: written(startOf(behind, most)) }
 }
 
 function leaf(test: Leaf, isNew: boolean): { text: string; isExact: boolean } | null {

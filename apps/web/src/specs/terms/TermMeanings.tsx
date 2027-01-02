@@ -10,6 +10,7 @@ import type { SpecProjectDetail, SpecTerm, SpecTermMeanings, SpecTermWord } from
 import { meaningKey } from '@nexgile/spec-model/terms'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useKeptOpen } from '../../shell/kept-place'
 import { documentPath } from '../agent/chat/answer-changes'
 import { standardOf } from '../checks/id-style'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -37,7 +38,7 @@ export function TermMeanings({ org, project, client, items, editable, busy, refr
   const { t } = useTranslation()
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; value: SpecTermMeanings } | { status: 'error'; error: unknown }>({ status: 'loading' })
   const [problem, setProblem] = useState<{ word: string; problem: TermProblem } | null>(null)
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen('term-meanings')
   const round = useRef(0)
 
   const load = useCallback(async () => {

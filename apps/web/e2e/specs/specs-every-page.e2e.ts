@@ -10,11 +10,15 @@
  * - On a phone (390 and 320 pixels, with a finger) everything that can be pressed answers on 44 by 44 pixels (`support/thumb.ts`).
  * - Made larger by 200 and 400 percent (a window of 640 by 450 and of 320 by 256 pixels) and with letters twice as large, no page scrolls
  *   sideways, and the bars above the page leave it most of the window, also the list of the documents beside a text.
+ * - In a low window (a laptop that draws everything at 125 percent, a phone on its side) each button, field and link can be reached, and what
+ *   stays in its place leaves room for the page (`@nexgile/ui/low-window`).
  * - Light and dark, on a phone and on a computer, axe finds nothing serious or critical.
  * - No two buttons or fields of a page say the same (`support/same-names.ts`).
  * - In the built app a page looks the same whichever of the style files was loaded last (`support/style-order.ts`).
  * - On paper (Ctrl+P) each page says its name, fits the sheet and cuts nothing off (`support/on-paper.ts`).
  * - With a contrast theme of the system nothing is lost that a colour, a background or a shadow says (`support/high-contrast.ts`).
+ * - What has no words can be seen (WCAG 1.4.11, `@nexgile/ui/pale-parts`): the edge of a field, a box to tick, the sign on a button and the
+ *   line of the focus, in light and dark.
  * - For who asked the system for less motion (the Editor) all of this holds too, and nothing slides, turns or goes round for ever, from
  *   the first moment of a page on (`support/less-motion.ts`).
  * - As Owner, Editor, Viewer and as a guest with the whole project: each link leads to a page that is there, and nothing a page asks for is
@@ -30,6 +34,8 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
+import { lostInLowWindow } from '@nexgile/ui/low-window'
+import { palePartsOf } from '@nexgile/ui/pale-parts'
 import { failingViolations, scanAccessibility } from '../support/axe.ts'
 import { loadUntilShown } from '../support/load.ts'
 import { signInNew } from '../support/people.ts'
@@ -56,6 +62,8 @@ import { typedIsLost } from './support/typed-stays.ts'
 const lanes = () => (test.info().config.workers === 1 ? 4 : 2)
 /** So many pages of one kind, such as the items of a list, are looked at. */
 const OF_A_KIND = 3
+/** With so many presses of Tab on each page the line of the focus is looked at. */
+const STOPS = 25
 /** Under these the next part of the address is the name of a thing. */
 const NAMED = /^(s|features|design|product|skills|knowledge)$/
 const VIEWER = 'viewer@acme.test'
@@ -99,7 +107,7 @@ interface Windows {
   /** The first is the one that axe reads. */
   sizes: readonly Size[]
   /** `widths`: only whether it fits. */
-  look: 'phone' | 'computer' | 'axe' | 'widths' | 'zoomed' | 'writing' | 'styles'
+  look: 'phone' | 'computer' | 'axe' | 'widths' | 'zoomed' | 'low' | 'writing' | 'styles'
   /** What axe says of these pages is a test of its own, whose `look` is `axe`. */
   isAxeElsewhere?: true
   /** For a person who asked the system for less motion. */
@@ -122,6 +130,8 @@ const SHORT: readonly Windows[] = [onPhone(390), onComputer(1280)]
 const CALM: readonly Windows[] = [{ ...onPhone(390, 320), isCalm: true }, { ...onComputer(1280), isCalm: true }]
 /** 1280 by 900 at 200 percent, 1280 by 1024 at 400 percent, and letters of 32 pixels on a computer and on a phone. */
 const ZOOMED: readonly Windows[] = [{ sizes: [{ width: 640, height: 450, room: 0.4 }, { width: 320, height: 256, room: 0.9 }, { width: 1280, height: 900, letters: 200 }, { width: 390, height: 844, letters: 200 }], look: 'zoomed' }]
+/** An office laptop that draws everything at 125 percent, and a phone on its side. */
+const LOW: readonly Windows[] = [{ sizes: [{ width: 1093, height: 500 }, { width: 844, height: 390 }], look: 'low' }]
 
 const WRITING: readonly Windows[] = [{ sizes: [{ width: 1280, height: 900 }], look: 'writing' }]
 const STYLES: readonly Windows[] = [{ sizes: [{ width: 1280, height: 900 }], look: 'styles' }, { sizes: [{ width: 390, height: 844 }], look: 'styles', isPhone: true }]
@@ -251,10 +261,11 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         say(size, 'wider than the window', await sideways(page))
         if (look === 'phone') say(size, 'too small for a thumb', await missedByThumb(page))
         if (look === 'computer' || look === 'widths') say(size, 'one over the other', await liesOver(page))
+        if (look === 'low') say(size, 'lost in a low window', await lostInLowWindow(page))
         if (size.room) say(size, 'has little room', await littleRoom(page, size.room))
       }
       say(first, 'moves', await moved())
-      if (look === 'widths') return
+      if (look === 'widths' || look === 'low') return
       if (look === 'zoomed') {
         // on a phone's width the list of the documents stands in the place of the text
         const low = sizes.find((size) => size.height < 300)!
@@ -277,6 +288,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         await page.waitForFunction((isDark) => document.documentElement.classList.contains('dark') === isDark, colorScheme === 'dark')
         const serious = failingViolations(await scanAccessibility(page))
         say(first, `axe, ${colorScheme}`, serious.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} (${n.failureSummary?.split('\n').at(1)?.trim()})`).join(' | ')}`))
+        say(first, `too pale, ${colorScheme}`, await palePartsOf(page, { stops: look === 'phone' ? 0 : STOPS, chosen: true }))
       }
     } catch (error) {
       say(first, 'does not open', [String(error).split('\n')[0]!, ...errors])
@@ -328,6 +340,13 @@ test('made larger by 200 and 400 percent, and with letters twice as large, every
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam)
   expect((await walkAs(browser, shop, 'the Owner, made larger', shop.team.owner.page, ZOOMED, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
+})
+
+test('in a low window each button and field of every page can be reached, and what stays in its place leaves room', async ({ browser, browserName, specsTeam }) => {
+  test.skip(browserName !== 'chromium', 'one browser says it for all')
+  test.setTimeout(900_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  expect((await walkAs(browser, shop, 'the Owner, in a low window', shop.team.owner.page, LOW, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
 })
 
 // `@perf`: the tests of the built app

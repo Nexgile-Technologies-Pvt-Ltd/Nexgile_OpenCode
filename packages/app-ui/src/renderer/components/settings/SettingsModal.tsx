@@ -90,10 +90,10 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
         <div className="shrink-0 px-3 pt-3 pb-2">
           <div
             className={cn(
-              'group flex h-9 items-center gap-3 rounded-lg border border-transparent bg-fill-hover px-[9px]',
-              'transition-[background-color,border-color] duration-micro hover:bg-fill-selected',
-              // Focus: a thin 1px border in the focus colour (a 3px halo read as a thick border)
-              'focus-within:border-focus focus-within:bg-floating focus-within:hover:bg-floating',
+              'group flex h-9 items-center gap-3 rounded-lg border border-[color:var(--border-control)] bg-fill-hover px-[9px]',
+              'transition-[background-color] duration-micro hover:bg-fill-selected',
+              // Focus: a line of two pixels on the border, as around the box of a message (COMPOSER_SURFACE)
+              'focus-within:bg-floating focus-within:hover:bg-floating has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-focus',
             )}
           >
             <Search className="mx-px size-4 shrink-0 text-tertiary transition-colors duration-micro group-focus-within:text-secondary" aria-hidden="true" />

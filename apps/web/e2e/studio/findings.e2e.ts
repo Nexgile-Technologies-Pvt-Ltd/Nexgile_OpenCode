@@ -18,7 +18,7 @@ import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { AREA, card, connectFor, findingOf, findingPath, findingsPath, isListed, isOpen, LINE, listed, look, mistake, refunds, repairs, runsOf, state, watchBody, WHOLE_INVOICE } from './support/findings.ts'
 import { type ImproveRuntime, improvePath, isShown, missingState, row, way } from './support/improve.ts'
-import { serverAway } from './support/lost-answers.ts'
+import { loseAnswers, serverAway, slowAnswer } from './support/lost-answers.ts'
 import { makeProject } from './support/projects.ts'
 import { ADMIN, as, filesOf } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, pressTab, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
@@ -165,6 +165,42 @@ test('a finding from new to repaired and back: read it, let a change be tried, t
     await inBothThemes(page)
     await shot(page, 'back')
   })
+})
+
+test('answers get lost: the switch and what is chosen say by themselves that they are saved, and nobody else has changed it then', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/net::ERR_FAILED/)
+  const project = await makeProject(page.request, org, 'Refund desk', refunds())
+  await connectFor(page.request, org)
+  await page.goto(improvePath(org, project))
+  await isShown(page)
+  const one = page.locator('[data-improve-part="by-itself"] details', { has: page.locator('[data-watch-agent="refunds"]') }).first()
+  await one.locator('summary').click()
+  const mine = one.locator('[data-watch-agent="refunds"]')
+  const says = async (words: string) => {
+    await expect(mine.locator('[data-watch-said]')).toHaveText(words)
+    await expect(mine.getByRole('alert')).toHaveCount(0)
+  }
+  const answers = await loseAnswers(page, /\/improve\/watches$/)
+  await mine.getByRole('switch').click()
+  await says('It is on. The first look begins within a minute.')
+  await mine.locator('[data-watch-usd]').selectOption('50')
+  await mine.locator('[data-watch-save]').click()
+  await says('Saved.')
+  expect(answers.lost()).toBeGreaterThanOrEqual(2)
+  await answers.arrive()
+  await mine.locator('[data-watch-often]').selectOption('hour -')
+  await expect(mine.getByRole('alert'), 'the line of before is not said again').toHaveCount(0)
+  // saved, and the page has not read yet what holds: the lists show what was sent, and nobody changes them on top of what was there before
+  const later = await slowAnswer(page, /\/improve\/watches$/, { method: 'GET' })
+  await mine.locator('[data-watch-save]').click()
+  await later.reached
+  await expect(mine.locator('[data-watch-often]')).toHaveValue('hour -')
+  await expect(mine.locator('[data-watch-often]')).toBeDisabled()
+  await later.arrive()
+  await says('Saved.')
+  await expect(mine.locator('[data-watch-often]')).toHaveValue('hour -')
+  const { watches } = await platformClient(page.request).call('studio.watches.list', { params: { orgId: org.id, projectId: project.id } })
+  expect(watches.filter(({ agent }) => agent === 'refunds')).toMatchObject([{ isOn: true, every: 'hour', monthUsd: '50', version: 3 }])
 })
 
 test('a look that is turned on begins by itself, and so does the change for what it finds', async ({ page, org }) => {
@@ -517,6 +553,17 @@ test('@speed 1,000 findings: on the page within a second, searched, filtered, an
   await expect(page.locator('[data-finding]')).toHaveCount(50)
   await press(page, 'findings-more').click()
   await expect(page.locator('[data-finding]')).toHaveCount(100)
+  // whoever looks at one of them and goes back finds as many, and stands where they stood
+  const one = page.locator('[data-finding]').nth(80).getByRole('link').first()
+  const name = await one.innerText()
+  await one.click()
+  await expect(page.locator('[data-finding]')).toHaveCount(0)
+  await page.goBack()
+  await isListed(page)
+  await expect(page.locator('[data-finding]')).toHaveCount(100)
+  await expect(one).toHaveText(name)
+  await expect(one).toBeInViewport()
+  await expect(one).toBeFocused()
   await press(page, 'findings-search').fill('mistake 77')
   await expect(press(page, 'findings')).toHaveAttribute('data-findings', '11')
   await page.locator('[data-findings-filter="kind"]').selectOption('tone')
@@ -531,7 +578,8 @@ test('@speed 1,000 findings: on the page within a second, searched, filtered, an
 })
 
 test('nothing there yet, and a service that is slow or away: a waiting state, one sentence with a way to try again, and what was typed stays', async ({ page, org, consoleGuard }) => {
-  consoleGuard.allow(/status of 502/)
+  // 409: what was pressed while the service was away is from before the page said "seen", and goes out once more as it is now
+  consoleGuard.allow(/status of (409|502)/)
   await page.goto(findingsPath(org))
   await isListed(page)
   await expect(press(page, 'findings-never')).toContainText('No look has found a mistake that comes again and again.')

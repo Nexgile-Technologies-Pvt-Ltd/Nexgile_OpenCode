@@ -71,7 +71,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/platform-api/src/specs/demands/export.ts': { count: 1, why: 'a column of a file' },
   'apps/platform-api/src/studio/ontology/view.ts': { count: 1, why: 'a field of an entry, no role' },
   'apps/platform-api/src/modules/git/github/install.ts': { count: 1, why: 'a role at the code host' },
-  'apps/platform-api/src/drift/command.ts': { count: 1, why: 'a role at the code host' },
+  'apps/platform-api/src/drift/strangers.ts': { count: 1, why: 'a role at the code host' },
   'apps/platform-api/src/drift/differences/asked-too.ts': { count: 2, why: 'why somebody is asked, no role' },
   'apps/platform-api/src/modules/runners/threads/line-routes.ts': { count: 1, why: PLACE },
   'packages/platform-client/src/schemas/roles.ts': { count: 7, why: `${POLICY}, and its questions "an Owner?" and "a Viewer?"` },
@@ -93,9 +93,11 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'packages/app-ui/src/renderer/pages/settings/ai-settings-roles.ts': { count: 3, why: PLACE },
   'packages/app-ui/src/renderer/components/app-shell/AppShell.tsx': { count: 3, why: 'the editor of files, a part of the window' },
   'packages/shared/src/artifacts/frame-policy.ts': { count: 1, why: 'who made the scripts of a page' },
+  'packages/shared/src/mcp/mcp-pool.ts': { count: 1, why: 'who brought a server along: a skill, or the editor in which the chat is open' },
   'packages/shared/src/slash-commands/command-names.ts': { count: 1, why: 'a reserved name of a command' },
   'packages/ui/src/components/artifacts/renderers/slides-and-data.tsx': { count: 1, why: 'where slides are shown' },
   'apps/web/src/host/shared-app-host.ts': { count: 1, why: PLACE },
+  'apps/web/src/host/reads-again.ts': { count: 1, why: 'what somebody who just looks may call does nothing, so it may be asked twice; no right' },
   'apps/web/src/host/role-refusal.ts': { count: 1, why: PLACE },
   'apps/web/src/host/connectors/platform.ts': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/WorkspacePage.tsx': { count: 1, why: PLACE },
@@ -103,6 +105,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/cloud/agents/AgentsHomePage.tsx': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/agents-model.ts': { count: 4, why: PLACE },
   'apps/web/src/cloud/agents/first-message.ts': { count: 1, why: PLACE },
+  'apps/web/src/company-map/watched/tasks.ts': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/personal-workspace.ts': { count: 1, why: PLACE },
   'apps/web/src/cloud/agents/repository-search.ts': { count: 1, why: PLACE },
   'apps/web/src/settings/pages/WorkspacesPage.tsx': { count: 3, why: PLACE },
@@ -129,13 +132,16 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/studio/agents/register/RegistryPage.tsx': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/filter-words.ts': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/registry-words.ts': { count: 1, why: OWNER_OF },
+  'apps/platform-api/src/company-map/store.ts': { count: 1, why: 'the filter by who is responsible for an entry, no role' },
   'apps/web/src/company-map/graph/words.ts': { count: 1, why: OWNER_OF },
+  'apps/web/src/studio/ontology/entry-changes.ts': { count: 1, why: OWNER_OF },
 }
 
 test('no code asks for the name of a role where it means a right', async () => {
   const found = new Map<string, string[]>()
   for (const folder of FOLDERS) {
-    for await (const file of new Glob('**/*.{ts,tsx}').scan(ROOT + folder)) {
+    for await (const place of new Glob('**/*.{ts,tsx}').scan(ROOT + folder)) {
+      const file = place.replaceAll('\\', '/')
       if (/__tests__|\.(?:test|integration|isolated|fixtures?)\.tsx?$|(?:^|\/)(?:node_modules|dist|generated)\//.test(file)) continue
       const lines = (await Bun.file(`${ROOT}${folder}/${file}`).text()).split('\n')
       const hits = lines.flatMap((line, i) => {

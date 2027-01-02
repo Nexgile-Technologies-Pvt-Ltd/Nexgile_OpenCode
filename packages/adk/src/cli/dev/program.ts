@@ -1,4 +1,5 @@
 /** The Runtime of a folder: a program of this machine that Bun runs, or an image of Docker. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { closeSync, existsSync, openSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { request } from 'node:http'
@@ -126,7 +127,7 @@ export function openProgram(launcher: Launcher, place: Place): Program {
     })
     const last = events.findLast(({ level }) => level === 'error')
     const words = last ? [last.event, last.message ?? last.code].filter(Boolean).join(': ') : lastWords(text)
-    return `The Runtime ended by itself${exit === null ? '' : ` with ${exit}`}${words === '' ? '' : `: ${words.slice(0, 500)}`}. All of its log is in ${place.show(LOG)}.`
+    return `The Runtime ended by itself${exit === null ? '' : ` with ${exit}`}${words === '' ? '' : `: ${startOf(words, 500)}`}. All of its log is in ${place.show(LOG)}.`
   }
 
   return {

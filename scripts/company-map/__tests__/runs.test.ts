@@ -1,8 +1,9 @@
 /** The file with every measurement, and the guide that is made of it (PRV-2, #2477). */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'bun:test'
+import { readUnanswerable, wordsIn } from '../../../infra/dev/company/questions.ts'
 import { answered, type Result } from '../count.ts'
-import { GUIDE, guideWith, mistakesIn, mistakesOf, proposalsOf, readRuns, tableOf, type Run } from '../runs.ts'
+import { GUIDE, guideWith, knewOf, mistakesIn, mistakesOf, proposalsOf, readRuns, tableOf, type Run } from '../runs.ts'
 
 const run = (more: Partial<Run> = {}): Run => ({
   at: '2027-01-02 10:00', commit: 'abc', model: 'scripted', way: 'tables', run: 1, number: 7,
@@ -21,16 +22,20 @@ test('no run is left out: each measurement has its first run, and the next ones 
   const runs = readRuns()
   expect(runs.length).toBeGreaterThan(0)
   const last = new Map<string, number>()
-  for (const { model, way, run: n, at } of runs) {
-    const key = `${model} ${way}`
+  for (const { model, run: n, at, ...knew } of runs) {
+    const key = `${model} ${knewOf(knew)}`
     expect({ at, key, n }).toEqual({ at, key, n: n === 1 ? 1 : (last.get(key) ?? 0) + 1 })
     last.set(key, n)
   }
 })
 test('a run in the file is a whole one, and its counts fit together', () => {
-  for (const { at, counts, mistakes, only, seconds, model, usd } of readRuns()) {
-    expect({ at, only, of: [answered(counts).of, counts.refusal.of] }).toEqual({ at, only: undefined, of: [100, 20] })
-    const bad = 120 - answered(counts).right - counts.refusal.right
+  const nobodyKnows = new Set(readUnanswerable().map(({ id }) => id))
+  // in another language those that somebody has written in it
+  const wholeOf = (language: Run['language']): [number, number] => { const ids = language ? [...wordsIn(language).keys()] : null; const open = ids?.filter((id) => nobodyKnows.has(id)).length ?? 20; return [(ids?.length ?? 120) - open, open] }
+  for (const { at, counts, mistakes, only, seconds, model, usd, language } of readRuns()) {
+    const whole = wholeOf(language)
+    expect({ at, only, of: [answered(counts).of, counts.refusal.of] }).toEqual({ at, only: undefined, of: whole })
+    const bad = whole[0] + whole[1] - answered(counts).right - counts.refusal.right
     expect({
       at, verdicts: counts.wrongSilent + counts.wrongWarned + counts.open + counts.failed, whys: Object.values(counts.whys).reduce((sum, n) => sum + n, 0), listed: Object.values(mistakes).flat().filter((id) => !id.includes('(')).length,
     }).toEqual({ at, verdicts: bad, whys: bad, listed: bad })
@@ -48,6 +53,13 @@ test('the table has the newest first, and says when nobody asked with fewer righ
   expect(lines[2]).toBe('| 2027-01-03 | `abc` | `scripted` | tables | 1 | 9 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 1 | 0 | 90 | 0 | not asked | 0.2 s | 0.00 |')
   expect(lines[3]).toContain('| 4 of 5, 1 saw too much |')
   expect(new Set(lines.map((line) => line.split('|').length)).size).toBe(1)
+})
+test('a run in another language says so in the table, and its mistakes stand by themselves', () => {
+  const all = [run({ way: 'map', mistakes: { 'open, plan': ['in-english'] } }), run({ way: 'map', language: 'de', mistakes: { 'open, plan': ['in-german'] } }), run({ way: 'map', language: 'ja', mistakes: {} })]
+  expect(tableOf(all).split('\n').slice(2).map((line) => line.split(' | ')[3])).toEqual(['map, asked in Japanese', 'map, asked in German', 'map'])
+  const text = mistakesOf(all)
+  for (const head of ['### `scripted`, map, 2027-01-02', '### `scripted`, map, asked in German, 2027-01-02', '### `scripted`, map, asked in Japanese, 2027-01-02']) expect(text).toContain(head)
+  for (const id of ['`in-english`', '`in-german`']) expect(text).toContain(id)
 })
 test('mistakes come together by their reason, with the runs in which they came', () => {
   const owner = 'owner@acme.test'

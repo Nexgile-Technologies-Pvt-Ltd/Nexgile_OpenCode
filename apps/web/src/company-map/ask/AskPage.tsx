@@ -2,7 +2,7 @@
  * Ask, `/o/:orgSlug/map/ask` (USE-10, docs/cloud/company-map-ask.md): one line for everybody, without a workspace. A question stands in the address by its id alone, so
  * Back, Forward and a page that was loaded again show it, counted again with the numbers of now.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MapAskStart } from '@nexgile/platform-client'
 import { canCreateWorkspace } from '../../cloud/agents/agents-model'
@@ -10,7 +10,7 @@ import { NotRead } from '../../cloud/data/parts'
 import { dataSettingsPath } from '../../cloud/data/paths'
 import { CARD, LINK } from '../../cloud/looks'
 import { useAnswer } from '../../cloud/use-answer'
-import { formatList } from '../../format'
+import { activeLanguage, formatList } from '../../format'
 import { takeDraft } from '../../home/draft'
 import { Notice } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -24,12 +24,15 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
+import { MapWords } from '../../studio/ontology/map-text'
+import { ChosenWords } from '../chat/ChosenWords'
 import type { MapTabProps } from '../tabs'
+import { COMPANY_WORDS } from '../words'
 import { AskedAnswer } from './AskedAnswer'
 import { AskedBefore } from './AskedBefore'
 import { AskLine } from './AskLine'
 import { askBookFor } from './ask-books'
-import { askedIn, askPath, exampleLabel, exampleQuestion, numberWords } from './ask-words'
+import { askedIn, askPath, exampleLabel, exampleQuestion, saidOf, wordsIn } from './ask-words'
 import { askInCowork, goOnInCowork } from './go-on'
 
 const REREAD_MS = 60_000
@@ -45,6 +48,7 @@ export default function AskPage({ rest }: MapTabProps) {
   const book = askBookFor(userId, orgId)
   const asked = useSyncExternalStore(book.subscribe, book.snapshot)
   const { id, isWrong } = askedIn(useShellSearch())
+  const [linked] = useState(() => ({ id, words: wordsIn(window.location.hash) }))
   const [isOff, setOff] = useState(false)
   const line = useRef<HTMLTextAreaElement>(null)
   const thread = useRef<HTMLDivElement>(null)
@@ -65,13 +69,16 @@ export default function AskPage({ rest }: MapTabProps) {
     const draft = takeDraft('map', slug)
     if (draft !== null && draft.text.trim() !== '') return navigateShell(askPath(slug, book.ask(draft.text)), { replace: true })
     if (id === null && !isWrong && book.last !== null) navigateShell(askPath(slug, book.last), { replace: true })
-  }, [id, isWrong, book, slug])
+    // its words are read, and stay in no history
+    else if (linked.words !== null) navigateShell(`${window.location.pathname}${window.location.search}`, { replace: true })
+  }, [id, isWrong, book, slug, linked])
   const mayAsk = start.value !== null && start.value.waits !== 'right' && start.value.waits !== 'off'
-  useEffect(() => {
+  // before the page is drawn: what stands below the question waits for its answer then, and is not pushed away by it
+  useLayoutEffect(() => {
     if (id === null) return
     book.last = id
-    if (mayAsk) book.open(id)
-  }, [id, book, mayAsk])
+    if (mayAsk) book.open(id, id === linked.id ? linked.words : null)
+  }, [id, book, mayAsk, linked])
 
   const chain = book.chain(id)
   const last = chain.at(-1)
@@ -96,7 +103,7 @@ export default function AskPage({ rest }: MapTabProps) {
             <>
               <AskLine isBig field={line} typed={{ in: book.typed, of: '' }} label={t('companyMap.ask.title')} placeholder={t('companyMap.ask.placeholder')} onAsk={ask} />
               {value.examples.length > 0 && (
-                <ul role="list" aria-label={t('companyMap.ask.examples')} className="flex min-w-0 flex-wrap justify-center gap-2" data-examples={value.examples.length}>
+                <ul role="list" aria-label={t('companyMap.ask.examples')} className="flex min-w-0 flex-wrap justify-center gap-2" data-examples={value.examples.length} data-print-hide="">
                   {value.examples.map((example) => <li key={`${example.kind} ${example.connection} ${example.text}`} className="max-w-full min-w-0"><button type="button" className={CHIP} title={exampleQuestion(example, t)} onClick={() => ask(exampleQuestion(example, t))} data-example={example.kind}><bdi className="line-clamp-2">{exampleLabel(example, t)}</bdi></button></li>)}
                 </ul>
               )}
@@ -112,32 +119,28 @@ export default function AskPage({ rest }: MapTabProps) {
             {last?.state === 'done' && value.waits === null && <AskLine key={last.id} typed={{ in: book.typed, of: last.id }} label={t('companyMap.ask.after')} placeholder={t('companyMap.ask.afterPlaceholder')} onAsk={(question) => ask(question, last.id)} />}
           </div>
         )}
-        <p role="status" className="sr-only" data-answer-read="">{last?.state === 'done' ? saidOf(last.answer, t) : ''}</p>
+        <p role="status" className="sr-only" data-answer-read="">{last?.state === 'done' && last.answer ? saidOf(last.answer, t, activeLanguage()) : ''}</p>
       </div>
       {value.waits !== 'right' && (
-        <aside className="mx-auto flex w-full max-w-[54rem] min-w-0 flex-col gap-3" aria-label={t('companyMap.ask.beside')}>
+        // not for paper: an answer goes to a meeting, and what somebody asked before is theirs alone
+        <aside className="mx-auto flex w-full max-w-[54rem] min-w-0 flex-col gap-3" aria-label={t('companyMap.ask.beside')} data-print-hide="">
           {value.waits !== 'off' && (
             <AskedBefore
               orgId={orgId} slug={slug} shown={id} stamp={ends}
-              onForgotten={(ids) => {
+              onForgotten={(one) => {
+                const ids = one === 'all' ? one : book.withTheWordsOf(one)
                 const isShown = id !== null && (ids === 'all' || ids.includes(id))
                 book.forget(ids)
                 if (isShown) leadOn(askPath(slug), { replace: true })
               }}
             />
           )}
+          <MapWords.Provider value={COMPANY_WORDS}><ChosenWords client={platform} orgId={orgId} stamp="" className={`${CARD} flex min-w-0 flex-col gap-2 p-4`} /></MapWords.Provider>
           <MaySee sources={value.sources} />
         </aside>
       )}
     </div>
   )
-}
-
-/** The answer in one sentence, for who does not see it come. */
-function saidOf(answer: NonNullable<ReturnType<ReturnType<typeof askBookFor>['chain']>[number]['answer']> | null, t: ReturnType<typeof useTranslation>['t']): string {
-  if (!answer) return ''
-  const number = answer.card ? numberWords(answer.card) : null
-  return number !== null ? t('companyMap.ask.said.number', { number }) : t(answer.card ? 'companyMap.ask.said.rows' : 'companyMap.ask.said.none')
 }
 
 /** Before the first question: whose rights count, and who reads what was asked. */

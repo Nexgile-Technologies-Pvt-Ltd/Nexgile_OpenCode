@@ -3,6 +3,7 @@
  * and in the list, and shows all again when it is pressed once more. A part says its number in words, so nothing is said by length or colour alone.
  */
 import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
+import { inWords } from '../../i18n/in-words.ts'
 import { useTexts } from '../../state/console.tsx'
 import { CARD } from '../../ui/card.ts'
 import { settingName } from '../words.ts'
@@ -137,7 +138,7 @@ export function Charts({ overview, asked, onFilter }: ChartsProps) {
       <div className="grid min-w-0 lg:max-xl:col-span-2"><Steps overview={overview} asked={asked} onFilter={onFilter} /></div>
       <Parts
         name="results" title={t('changes.over.byResult')} all={sums.all}
-        parts={results.map(({ result, count }) => ({ key: `result ${result}`, name: t(RESULT_NAMES[result]), count, isAlone: asked.result === result, choose: () => onFilter({ result: asked.result === result ? '' : result }) }))}
+        parts={results.map(({ result, count }) => ({ key: `result ${result}`, name: inWords(t, RESULT_NAMES, result), count, isAlone: asked.result === result, choose: () => onFilter({ result: asked.result === result ? '' : result }) }))}
       />
       <Parts
         name="names" title={t('changes.over.byName')} all={sums.all}

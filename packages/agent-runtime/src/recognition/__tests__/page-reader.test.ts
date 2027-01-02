@@ -57,6 +57,11 @@ describe('the real one', () => {
     expect(linesIn(await reader.read(pdf, order('pdf', 2)))).toEqual(expect.arrayContaining(['Position | Article | Ordered | Delivered', '3 | Pump P-20 | 4 | 3']))
   }, 60_000)
 
+  test('reads a photo of 48 million dots, as newer phones take them, in the memory that the process has', async () => {
+    const answer = await reader.read(await madeUpPicture('photo-48.heic').bytes(), order())
+    expect(linesIn(answer).join('\n')).toMatch(/KESTREL BAKERY[^]*Receipt 20931[^]*12\.40[^]*TOTAL EUR \|? ?34\.00/)
+  }, 60_000)
+
   test('reads the same photo in an archive (FIL-3)', async () => {
     const table = await madeUpPicture('table.webp').bytes()
     const answer = await reader.read(zipFile([{ name: 'a.txt', bytes: 'x' }, { name: 'in/table.webp', bytes: table }]), { ...order(), inside: { type: 'application/zip', at: [1] } })

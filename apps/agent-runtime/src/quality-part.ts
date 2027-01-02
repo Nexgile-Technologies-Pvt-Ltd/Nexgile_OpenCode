@@ -13,11 +13,13 @@ import { type AgentNow, QualityDesk, ROUND_AT_ONCE, RoundDesk } from '@nexgile/a
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store, WorkInRun } from '@nexgile/agent-runtime/store'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import { agentsInUse, agentsWithin } from './agents/in-use.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { judgingPrices } from './judging-prices.ts'
 import { errorWords, type Log } from './log.ts'
+import { modelChangesIn } from './model-versions.ts'
 import { workWhereOn } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -64,6 +66,7 @@ export function createQuality({ settings, areaSettings, store, record, releases,
   }
   const quality = new QualityDesk({
     ...base, ...(leaseMs !== undefined && { leaseMs }),
+    modelChanges: (area) => modelChangesIn({ areaSettings, store, releases }, area),
     qualityOf: (area) => (isOn(area) ? areaSettings.of(area, 'quality') : null),
     onError: (error, { areaId, runId, agent }) => log.warn('quality_not_judged', { area: areaId, run: runId, agent, ...errorWords(error) }),
   })
@@ -95,10 +98,11 @@ export function createQuality({ settings, areaSettings, store, record, releases,
       await pause(clock, everyMs, signal).catch(() => {})
     }
   }
+  const where = whereWaits({ store, clock }, 'quality.where', ['qualityRounds'])
   /** What people have asked for is judged beside the sample, and does not wait for it. */
   const runRounds = async (area: string, signal: AbortSignal): Promise<void> => {
     while (!signal.aborted) {
-      const became = await classes.openOnly([area], () => rounds.work(area, signal)).catch((error: unknown) => void (signal.aborted || log.warn('quality_rounds_wait', { area, ...errorWords(error) })))
+      const became = (await where.isIn(area)) && await classes.openOnly([area], () => rounds.work(area, signal)).catch((error: unknown) => void (signal.aborted || log.warn('quality_rounds_wait', { area, ...errorWords(error) })))
       if (became !== 'worked') await rounds.waitFor(area, roundEveryMs, signal)
     }
   }

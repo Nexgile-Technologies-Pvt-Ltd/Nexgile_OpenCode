@@ -38,12 +38,14 @@ import type { PlatformApi } from '../platform-api.ts'
 import { bootstrapCloudWorkspace, type BootstrapResult } from './bootstrap-workspace.ts'
 import { Checkouts, runnerGitTransportArgs, startRepositoryRefresh, type CheckoutsOptions } from './checkouts.ts'
 import { pushCloudWorkspaceStatus, setCloudWorkspaceService } from './cloud-workspace.ts'
+import { commitIdentityOf } from './commit-identity.ts'
 import { ReadingRepositories, type ReadingIndex } from './reading.ts'
 import { ReleaseCheckouts, type ReleaseCode } from './releases.ts'
 import { startCredentialSocket, type CredentialSocket } from './credential-socket.ts'
 import { LargeFiles } from './large-files.ts'
 import { SUBMODULES_FEATURE } from './submodules.ts'
 import { writeRunnerGitConfig } from './gitconfig.ts'
+import { plainHttpFor } from './plain-http.ts'
 import { GitHubTokenBroker, type GitHubAccess } from './token-broker.ts'
 import { egressRefusal } from './egress-probe.ts'
 import { GitHostTokens, webPortsOf, type HostToken } from '../gitlab/host-tokens.ts'
@@ -53,10 +55,10 @@ import { watchedPrOf } from '../gitlab/map.ts'
 import { ThreadGitLab } from '../gitlab/thread-gitlab.ts'
 import { AzureDevOpsClient } from '../azure-devops/client.ts'
 import { AzurePullRequests } from '../azure-devops/pull-requests.ts'
-import { BITBUCKET_GIT_USERNAME, BitbucketRest } from '../bitbucket/client.ts'
+import { BitbucketRest } from '../bitbucket/client.ts'
 import { BitbucketCloudClient } from '../bitbucket/cloud-client.ts'
 import { BitbucketPullRequests } from '../bitbucket/pull-requests.ts'
-import { BitbucketServerClient, serverPerson } from '../bitbucket/server-client.ts'
+import { BitbucketServerClient } from '../bitbucket/server-client.ts'
 import { ThreadPullRequests } from '../host-pull-requests.ts'
 import { BITBUCKET_SSH_PORT } from '../person-git/addresses.ts'
 import { ownGitSocketOf } from '../sandbox-launcher.ts'
@@ -166,7 +168,7 @@ export function defaultSocketPath(cfg: RunnerConfig): string {
 export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitHubAccessHandle> {
   const { cfg, registration } = opts
   const env = opts.env ?? process.env
-  const allowHttp = cfg.environment === 'development' || cfg.environment === 'test'
+  const allowHttp = plainHttpFor(cfg)
   const socketPath = defaultSocketPath(cfg)
 
   // Every child process (agent commands, MCP servers, the engine's own git and gh) finds the socket and the
@@ -215,32 +217,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     return entry && { token: entry.token, authScheme: entry.authScheme }
   }, { onRefused: () => hostTokens.invalidate() })
   const bitbucket = new BitbucketRest(async r => (await hostTokens.forApi('bitbucket', r.apiBase, r.fullName))?.token ?? null, { onRefused: () => hostTokens.invalidate() })
-  /** Who a connection signs in as (GitLab's bot, Azure DevOps' app), by API base and token, so a replaced token is asked again. */
-  const bots = new Map<string, Promise<{ name: string; email: string } | null>>()
-  const identityFor = async (repo: RunnerRepository): Promise<{ name: string; email: string } | null> => {
-    const host = new URL(repo.cloneUrl).host.toLowerCase()
-    const found = await hostTokens.forRepository(host, repo.fullName, repo.cloneUrl)
-    if (!found.ok) return null
-    const entry = found.entry
-    const hostname = sshHostOf(entry)
-    const nobody = { name: 'Nexgile Cloud', email: `${entry.username}@noreply.${hostname}` }
-    // the account of an access token of Bitbucket has no name that the token may read; only a person's token on their own server has one
-    if (entry.provider === 'generic' || !entry.apiBase || (entry.provider === 'bitbucket' && entry.username === BITBUCKET_GIT_USERNAME)) return nobody
-    const key = `${entry.apiBase}\n${entry.token}`
-    let bot = bots.get(key)
-    if (!bot) {
-      // An Entra token is a new one every hour
-      if (bots.size >= 100) bots.clear()
-      bot = entry.provider === 'bitbucket' ? serverPerson(bitbucket, { product: 'data_center', apiBase: entry.apiBase, webBase: entry.webBase, fullName: repo.fullName }, entry.username).then(u => u ?? nobody, () => null) : entry.provider === 'azure_devops' ? azureDevOps.currentUser(entry.webBase).then(u => ({ name: u.name, email: u.email ?? `${u.id}@noreply.${hostname}` }), () => null) : gitLab.currentUser(entry.apiBase).then(
-        // GitLab's bots have no public address; this is the one GitLab gives them (`<username>@noreply.<host>`)
-        u => ({ name: u.name, email: u.email ?? `${u.username}@noreply.${hostname}` }),
-        () => null,
-      )
-      bots.set(key, bot)
-      void bot.then(v => { if (!v) bots.delete(key) })
-    }
-    return bot
-  }
+  const identityFor = commitIdentityOf({ hostTokens, gitLab, azureDevOps, bitbucket })
 
   const smaller = (use: 'read' | 'talk') => new GitHubTokenBroker({ api: opts.api, sessionToken: opts.sessionToken, host: cfg.github, use })
   const smallerBrokers = { read: smaller('read'), talk: smaller('talk') }

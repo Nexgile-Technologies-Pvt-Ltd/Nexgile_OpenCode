@@ -156,9 +156,9 @@ describe('the limits of Salesforce', () => {
     await w.world.do('salesforce', 'day', { calls: 9_000 })
     const session = of(w.app)
     const failure = await no(ask(session, 'select Name from Opportunity').then(() => ask(session, 'select StageName from Opportunity')))
-    expect([failure.kind, failure.code, failure.message]).toEqual(['not_sent', 'too_many_calls', 'Your organisation has used 91% of the calls that Salesforce takes in 24 hours. The rest is left to your other programs, so nothing more is asked today.'])
+    expect([failure.kind, failure.code, failure.message]).toEqual(['not_sent', 'day_used_up', 'Your organisation has used 91% of the calls that Salesforce takes in 24 hours. The rest is left to your other programs, so nothing more is asked today.'])
     await w.world.do('salesforce', 'day', { calls: 0 })
-    expect((await no(ask(of(w.another()), 'select Name from Opportunity'))).code).toBe('too_many_calls')
+    expect((await no(ask(of(w.another()), 'select Name from Opportunity'))).code).toBe('day_used_up')
   })
 
   test('"too many at the same time" passes, and the question goes on', async () => {

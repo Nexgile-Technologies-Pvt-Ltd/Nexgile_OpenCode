@@ -23,6 +23,7 @@ import { MISSING_KEYS as CODE_MISSING_KEYS } from '../impact/model'
 import { usesProblem } from '../code-uses/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { FileGone, TABLE_FILE_KEYS } from '../table-file'
+import { holdsWords } from '../../shell/find-words'
 
 const L = API_CALLER_LIMITS
 
@@ -68,11 +69,7 @@ export interface ShownRoute {
 
 /** The routes of a filter that hold every word: as the API lists them, those that nobody called for longest first under `quiet`. */
 export function shownRoutes(routes: readonly ApiCallerRoute[], filter: CallersFilter, query: string): ShownRoute[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const shown = routes.flatMap((route, at) => {
-    const text = routeWords(route).toLowerCase()
-    return FITS[filter](route) && words.every((word) => text.includes(word)) ? [{ route, at }] : []
-  })
+  const shown = routes.flatMap((route, at) => (FITS[filter](route) && holdsWords(query, routeWords(route)) ? [{ route, at }] : []))
   return filter === 'quiet' ? shown.sort((a, b) => b.route.quietMonths! - a.route.quietMonths! || a.at - b.at) : shown
 }
 

@@ -8,6 +8,7 @@
 import { expect, test } from 'bun:test'
 import type { SettingsKind } from '@nexgile/platform-client'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
+import { wordOf } from './samples.ts'
 import { A, change, create, ctx, everything, member, openSettingsWorld, read, tryChange, w, type Token } from './settings-world.ts'
 
 openSettingsWorld()
@@ -27,6 +28,17 @@ interface Case {
 const spend = (tx: Sql) => tx`select pg_advisory_xact_lock(hashtext(${`spend:${A()}`}))`
 const knowledge = (tx: Sql) => tx`select pg_advisory_xact_lock(hashtextextended(${`knowledge:${A()}`}, 0))`
 
+/** Somebody approves another text of the word on its page. */
+async function approvedByHand(tx: Sql): Promise<void> {
+  const of = tx`org_id = ${A()} and kind = 'word' and entry_id = 'races'`
+  await tx`select 1 from company_maps where org_id = ${A()} for update`
+  await tx`update company_map_entries set state = 'approved', counts = true, title = 'By a person', content = jsonb_set(content::jsonb, '{title}', '"By a person"')::json, digest = ${`sha256:${'b'.repeat(64)}`}, about = (about::jsonb - 'inCode')::json where ${of}`
+  await tx`
+    insert into company_map_texts (org_id, kind, entry_id, from_version, state, revision, content, digest, about, title, owner, area, risk, rank, alone, sources, words, names, own, needs, changed, updated_at)
+    select org_id, kind, entry_id, 1, state, revision, content, digest, '{"approved": {"by": {"kind": "person", "id": "person:x", "roles": []}, "at": "2027-01-01T00:00:00.000Z", "digest": "x"}}', title, owner, area, risk, rank, alone, sources, words, names, own, needs, changed, updated_at
+    from company_map_entries where ${of}`
+}
+
 const CASES: Case[] = [
   { kind: 'organization', asks: { name: 'By a program' }, page: (tx) => tx`update organizations set name = 'By a person' where id = ${A()}`, stays: { name: 'By a person' } },
   { kind: 'members', make: async () => (await member('races')).userId, asks: { role: 'editor' }, page: (tx, id) => tx`update memberships set role = 'admin' where org_id = ${A()} and user_id = ${id}`, stays: { role: 'admin' } },
@@ -39,6 +51,7 @@ const CASES: Case[] = [
   { kind: 'labels', make: async (who) => (await create(who, 'labels', { name: 'Races', origin: 'own', rule: 'search_only' })).id, asks: { name: 'By a program' }, page: async (tx, id) => (await knowledge(tx), tx`update knowledge_labels set name = 'By a person' where id = ${id}`), stays: { name: 'By a person' } },
   { kind: 'label-defaults', asks: { defaultRule: 'allow' }, page: async (tx) => (await knowledge(tx), tx`insert into knowledge_label_settings (org_id, default_rule) values (${A()}, 'no_copy') on conflict (org_id) do update set default_rule = 'no_copy'`), stays: { defaultRule: 'no_copy' } },
   { kind: 'skills-library', asks: { reviewRequired: false }, page: (tx) => tx`insert into library_settings (org_id, scan_level) values (${A()}, 'warn') on conflict (org_id) do update set scan_level = 'warn'`, stays: { scanLevel: 'warn', reviewRequired: true } },
+  { kind: 'company-map-entries', make: async (who) => (await create(who, 'company-map-entries', { kind: 'word', content: wordOf('races') })).id, asks: { content: wordOf('races', 'By a program') }, page: approvedByHand, stays: { content: { title: 'By a person' } } },
 ]
 
 const waitsForLock = async () => {

@@ -24,7 +24,7 @@ const OWN_WORD = 4
 const [WORDS_BY_CHANCE, GIVEN_BY_CHANCE] = [300, 60]
 
 const isOwnWord = ({ written }: Word, { words }: Counts): boolean => isGivenName(written) || words.of(written) >= OWN_WORD
-const bitsOf = ({ written }: Word, { words, named }: Counts): number => Math.log2((named + (isGivenName(written) ? GIVEN_BY_CHANCE : WORDS_BY_CHANCE)) / Math.max(1, Math.min(words.of(written), named)))
+const bitsOf = ({ written }: Word, { words, named, lone }: Counts): number => Math.log2((named + (isGivenName(written) ? GIVEN_BY_CHANCE : WORDS_BY_CHANCE)) / Math.max(1, Math.min(words.of(written), named))) + (words.isLone(written) ? lone : 0)
 
 /** Letters that stand beside each other without a space, as in Chinese. */
 const WITHOUT_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u
@@ -154,10 +154,8 @@ function compareDays(a: string | null, b: string | null): number {
 
 /** `c4971` and `4971` are one number: somebody left the letters in front out. */
 const isWithout = (short: string, long: string): boolean => long.length > short.length && long.endsWith(short) && /^\d+$/.test(short) && /^[a-z]+$/.test(long.slice(0, -short.length))
-function compareNumbers(a: string | null, b: string | null): number {
-  if (a === null || b === null) return NUMBER.none
-  return a === b || isWithout(a, b) || isWithout(b, a) ? NUMBER.same : NUMBER.other
-}
+export const isSameNumber = (a: string, b: string): boolean => a === b || isWithout(a, b) || isWithout(b, a)
+const compareNumbers = (a: string | null, b: string | null): number => (a === null || b === null ? NUMBER.none : isSameNumber(a, b) ? NUMBER.same : NUMBER.other)
 
 const levels: number[] = []
 /** How two records came out, as one number (`fields.ts`). */

@@ -8,7 +8,7 @@ import { versionsWorld, type VersionsWorld } from './versions-world.ts'
 
 const worlds: VersionsWorld[] = []
 const world = async (tag: string) => { const m = await versionsWorld(tag); worlds.push(m); return m }
-afterAll(async () => { for (const m of worlds) await m.w.close() })
+afterAll(async () => { for (const m of worlds) await m.w.close() }, 60_000)
 
 describe('going back', () => {
   let m: VersionsWorld
@@ -70,7 +70,7 @@ describe('going back', () => {
 
   test('when everything is as it was then, nothing happens', async () => {
     const before = (await m.versions()).versions.length
-    expect(await m.back({ to: then, seen: await m.now() })).toEqual({ version: null, total: { new: 0, changed: 0, outdated: 0, gone: 0 } })
+    expect(await m.back({ to: then, seen: await m.now() })).toEqual({ version: null, waits: false, total: { new: 0, changed: 0, outdated: 0, gone: 0 } })
     expect((await m.versions()).versions.length).toBe(before)
   })
 

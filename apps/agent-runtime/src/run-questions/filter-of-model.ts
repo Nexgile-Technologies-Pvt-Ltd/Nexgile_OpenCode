@@ -5,6 +5,7 @@
 import { dayOf, startOfDay } from '@nexgile/agent-runtime/ledger'
 import type { FilterWords } from '@nexgile/agent-runtime/run-questions'
 import { ANY_MODEL, type RunChoices } from '@nexgile/agent-runtime/store'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { LAST, timesOf } from '../runs/finder.ts'
 import type { titlesIn } from '../runs/workflow-titles.ts'
 
@@ -52,7 +53,7 @@ export function timeWords(text: string, timeZone: string): string {
   const said = text.trim()
   if (isDay(said)) return said
   const [, day, hour, minute, isUtc] = MOMENT.exec(said) ?? []
-  if (day === undefined || !isDay(day) || Number(hour) > 23 || Number(minute) > 59) throw new WrongFilter(`"${said.slice(0, 40)}" is not a time. Write a day such as 2026-12-25, or a time such as 2026-12-25 09:30.`)
+  if (day === undefined || !isDay(day) || Number(hour) > 23 || Number(minute) > 59) throw new WrongFilter(`"${startOf(said, 40)}" is not a time. Write a day such as 2026-12-25, or a time such as 2026-12-25 09:30.`)
   if (isUtc) return new Date(said.replace(' ', 'T')).toISOString()
   const [year, month, date] = day.split('-').map(Number) as [number, number, number]
   const wanted = Number(hour) * 60 + Number(minute)
@@ -100,7 +101,7 @@ export function filterOfModel(given: unknown, known: Known, { timeZone, now }: {
   if (typeof given !== 'object' || Array.isArray(given)) throw new WrongFilter('"filter" is an object.')
   const asked = Object.fromEntries(Object.entries(given as Record<string, unknown>).filter(([, value]) => value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)))
   const strange = Object.keys(asked).filter((field) => !FIELDS.includes(field))
-  if (strange.length > 0) throw new WrongFilter(`"filter" has no field ${list(strange.map((field) => `"${field.slice(0, 40)}"`))}. It has: ${FIELDS.join(', ')}.`)
+  if (strange.length > 0) throw new WrongFilter(`"filter" has no field ${list(strange.map((field) => `"${startOf(field, 40)}"`))}. It has: ${FIELDS.join(', ')}.`)
   const textOf = (field: string): string | undefined => {
     const value = asked[field]
     if (value === undefined) return undefined
@@ -119,7 +120,7 @@ export function filterOfModel(given: unknown, known: Known, { timeZone, now }: {
   const wanted = textOf('package')
   if (wanted !== undefined) {
     const found = known.packages().find((id) => id === wanted) ?? known.packages().find((id) => titleOf.package(id)?.toLowerCase() === wanted.toLowerCase())
-    if (found === undefined) throw new WrongFilter(`There is no package "${wanted.slice(0, 60)}" in these runs. There are: ${list(known.packages())}.`)
+    if (found === undefined) throw new WrongFilter(`There is no package "${startOf(wanted, 60)}" in these runs. There are: ${list(known.packages())}.`)
     // no run is of two packages
     if (onePackage() !== found) for (const field of ['workflow', 'agent', 'tool', 'release']) delete kept[field]
     words.package = found
@@ -131,7 +132,7 @@ export function filterOfModel(given: unknown, known: Known, { timeZone, now }: {
     const byId = here.filter(({ id }) => id === name)
     const found = byId.length > 0 ? byId : here.filter(({ title }) => title?.toLowerCase() === name.toLowerCase())
     const packages = [...new Set(found.map((one) => one.package))]
-    if (packages.length === 0) throw new WrongFilter(`There is no ${field} "${name.slice(0, 60)}" in these runs. There are: ${list(here.map(({ id }) => id))}.`)
+    if (packages.length === 0) throw new WrongFilter(`There is no ${field} "${startOf(name, 60)}" in these runs. There are: ${list(here.map(({ id }) => id))}.`)
     if (packages.length > 1) throw new WrongFilter(`The packages ${list(packages)} all have a ${field} "${name}". Say in "package" which one is meant.`)
     words.package = packages[0]!
     words[field] = found[0]!.id
@@ -143,14 +144,14 @@ export function filterOfModel(given: unknown, known: Known, { timeZone, now }: {
   const release = textOf('release')
   if (release !== undefined) {
     const ids = known.releaseIds(release).filter((id) => onePackage() === undefined || choices.releases.some((one) => one.id === id && one.package === onePackage()))
-    if (ids.length !== 1) throw new WrongFilter(`${ids.length === 0 ? `There is no release "${release.slice(0, 60)}" in these runs` : `Several packages have a release "${release}"`}. There are: ${list(choices.releases.map(({ id }) => known.release(id)))}.`)
+    if (ids.length !== 1) throw new WrongFilter(`${ids.length === 0 ? `There is no release "${startOf(release, 60)}" in these runs` : `Several packages have a release "${release}"`}. There are: ${list(choices.releases.map(({ id }) => known.release(id)))}.`)
     words.release = ids[0]!
   }
   const oneOf = (field: string, to: string, all: readonly string[]): void => {
     const name = textOf(field)
     if (name === undefined) return
     const found = all.find((one) => one === name) ?? all.find((one) => one.toLowerCase() === name.toLowerCase() || one.slice(one.indexOf('/') + 1).toLowerCase() === name.toLowerCase())
-    if (found === undefined) throw new WrongFilter(`There is no ${field.replace('_', ' ')} "${name.slice(0, 60)}" in these runs. There are: ${list(all)}.`)
+    if (found === undefined) throw new WrongFilter(`There is no ${field.replace('_', ' ')} "${startOf(name, 60)}" in these runs. There are: ${list(all)}.`)
     words[to] = found
   }
   // no matter which, as the page Cost asks for the runs behind its numbers
@@ -164,7 +165,7 @@ export function filterOfModel(given: unknown, known: Known, { timeZone, now }: {
     words.state = STATES[state] ?? state
   }
   const search = textOf('search')
-  if (search !== undefined) words.search = search.slice(0, 200)
+  if (search !== undefined) words.search = startOf(search, 200)
   if (asked.longer_than_seconds !== undefined) words.longerThanMs = String(Math.round(numberOf('longer_than_seconds', asked.longer_than_seconds, 1e9) * 1000))
   if (asked.dearer_than_usd !== undefined) words.dearerThanUsd = numberOf('dearer_than_usd', asked.dearer_than_usd, 1e6).toFixed(9).replace(/\.?0+$/, '')
 

@@ -117,14 +117,35 @@ export interface OtherModel {
   /** It is the same model: what is different between its values, as `otherValues` says it. */
   values: string[]
 }
+/** The name that is asked for, whoever passes the question on, and however it writes the day: `openai/gpt-x@20260101` and `gpt-x-20260101`. */
+const bareName = (name: string): string => name.toLowerCase().split('/').at(-1)!.replace('@', '-')
+/** A maker that answers with the name that it was asked for says nothing about which model stands behind it. */
+export const isOwnName = (name: string, version: string): boolean => bareName(name) === bareName(version)
+/** What the tests say about a model here: they ran with this name, or the maker said of each answer that it came from this very model, whatever name was asked for. */
+export const ranWith = (tested: ReportPart['models'][string] | undefined, here: string | undefined): boolean => tested !== undefined && here !== undefined && (tested.name === here || tested.version === here)
+/** Which model answered in the tests behind a name of a role. */
+export interface TestedVersion {
+  role: string
+  name: string
+  version: string
+}
+/** Only where the maker said more than the name that it was asked for. */
+export const versionsIn = (tested: ReportPart['models']): TestedVersion[] =>
+  Object.entries(tested).flatMap(([role, { name, version }]) => (!version || isOwnName(name, version) ? [] : [{ role, name, version }]))
+/** The same of the whole report, also of the models that step in and of those for easy and hard requests. */
+export const testedVersions = ({ parts, levels = [] }: Pick<TestReportFile, 'parts' | 'levels'>): TestedVersion[] => [
+  ...parts.flatMap(({ reserve_for, models }) => versionsIn(models).filter(({ role }) => reserve_for === null || role === reserve_for)),
+  ...levels.flatMap(({ role, models }) => Object.values(models).flatMap((one) => (one ? versionsIn({ [role]: one }) : []))),
+]
+
 /** The roles whose agents work with another model here, or with other values, than in the tests. A role without a model here is none: it cannot work at all. */
 export function otherModels(tested: ReportPart['models'], pkg: Pick<AgentPackage, 'agents' | 'workflows' | 'judges'>, models: Readonly<Record<string, ModelHere>>): OtherModel[] {
   return rolesAtWork(pkg).flatMap((role): OtherModel[] => {
     const [here, there] = [nameOf(models[role]), tested[role]?.name ?? null]
     if (here === undefined) return []
-    if (here !== there) return [{ role, here, there, values: [] }]
+    if (!ranWith(tested[role], here)) return [{ role, here, there, values: [] }]
     const values = otherValues(pkg, role, valuesOf(models[role]), tested[role]!.values)
-    return values.length > 0 ? [{ role, here, there, values }] : []
+    return values.length > 0 ? [{ role, here, there: here, values }] : []
   })
 }
 
@@ -192,4 +213,4 @@ const essence = ({ result, rules }: ReportPart['decision']) => [result, ...rules
  * for. `orFirst`: it may be the model that has the role in the report too, because the same one can stand at another place.
  */
 export const passedWithReserve = (report: TestReportFile, role: string, model: ModelHere, pkg: Pick<AgentPackage, 'agents'> = { agents: {} }, orFirst = false): boolean =>
-  withDecisions(report).parts.some(({ reserve_for, models, decision }) => (reserve_for === role || (orFirst && reserve_for === null)) && models[role]?.name === nameOf(model) && otherValues(pkg, role, valuesOf(model), models[role]!.values).length === 0 && decision.result === 'passed')
+  withDecisions(report).parts.some(({ reserve_for, models, decision }) => (reserve_for === role || (orFirst && reserve_for === null)) && ranWith(models[role], nameOf(model)) && otherValues(pkg, role, valuesOf(model), models[role]!.values).length === 0 && decision.result === 'passed')

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { EDITOR_TEXTS } from '@nexgile/shared/agent/editor'
+import { EDITOR_TEXTS, type ShownCommand } from '@nexgile/shared/agent/editor'
 import { getSessionPath } from '@nexgile/shared/sessions'
 import { editorCallbacks, endTurnInEditor, setSessionEditor, takeSessionEditor } from './session-manager/editor'
 import type { ManagedSession } from './session-manager/managed-session'
@@ -35,6 +35,37 @@ describe('the editor of a chat', () => {
     takeSessionEditor.call(manager, 'nobody', second)
     expect(callbacks.editorFilesFn()).toBeNull()
     expect(managed.editor).toBeUndefined()
+  })
+
+  it('shows the commands of its own time: their terminals end with the turn, and with the editor', async () => {
+    const { managed, manager, callbacks } = make()
+    const shown: ShownCommand[] = []
+    const editor = { show: (one: ShownCommand) => { shown.push(one) } }
+    setSessionEditor.call(manager, 'chat', { text: { read: async () => null } })
+    expect(callbacks.editorTerminalsFn()).toBeNull()
+    setSessionEditor.call(manager, 'chat', editor)
+    expect(callbacks.editorFilesFn()).toBeNull()
+    const isOver = (one: ShownCommand) => existsSync(join(one.folder, 'code'))
+    callbacks.editorTerminalsFn()!.begin('first', 'npm test', root)
+    endTurnInEditor(managed)
+    expect(shown.map(isOver)).toEqual([true])
+    const begin = (id: string) => {
+      const terminals = callbacks.editorTerminalsFn()!
+      writeFileSync(join(terminals.begin(id, 'npm start', root)!, 'pid'), String(process.pid))
+      terminals.end(id, true)
+    }
+    begin('second')
+    endTurnInEditor(managed)
+    expect(shown.map(isOver)).toEqual([true, false])
+    // Another one that came meanwhile
+    setSessionEditor.call(manager, 'chat', editor)
+    expect(shown.map(isOver)).toEqual([true, true])
+    begin('third')
+    takeSessionEditor.call(manager, 'chat', editor)
+    expect(shown.map(isOver)).toEqual([true, true, true])
+    expect(shown.map((one) => one.callId)).toEqual(['first', 'second', 'third'])
+    // They go by themselves a few seconds later, which is longer than this test
+    for (const { folder } of shown) rmSync(folder, { recursive: true })
   })
 
   it('leaves no copy of a text that is not saved after the turn', async () => {

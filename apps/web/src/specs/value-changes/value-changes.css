@@ -12,7 +12,7 @@
     outline: none;
     overflow-wrap: anywhere;
 
-    &:focus-visible { border-radius: .25rem; outline: 2px solid var(--accent); outline-offset: 2px; }
+    &:focus-visible { border-radius: .25rem; outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   }
 }
 
@@ -60,7 +60,7 @@
     & > bdi { min-width: 0; overflow-wrap: anywhere; }
     & > span { flex: none; color: var(--text-secondary); }
     &:hover { background: var(--fill-hover); }
-    &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     @media (pointer: coarse) { min-height: 2.75rem; }
   }
 }

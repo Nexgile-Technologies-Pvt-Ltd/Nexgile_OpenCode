@@ -38,7 +38,7 @@ import { TASK_COMPLETED_ACK } from '../../modes/completion/index.ts'
 import { mcpResultImagesFor } from '../../mcp/mcp-pool.ts'
 import { fileChangePreview } from '../core/file-change-preview.ts'
 import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
-import { beforeCallInEditor, copyFromEditor, isForEditor } from '../editor/index.ts'
+import { beforeCallInEditor, copyFromEditor, isForEditor, shownInEditor, writesInEditor } from '../editor/index.ts'
 
 /**
  * Handle a pre_tool_use_request from the subprocess.
@@ -120,7 +120,10 @@ export async function handlePreToolUseRequest(
     hooksJsonContext = hooksJson.context;
     hooksJsonAsk = hooksJson.ask;
     if (hooksJson.updatedInput) {
-      input = hooksJson.updatedInput;
+      const given = hooksJson.updatedInput;
+      // A change to a file has its name twice, as `path` and as `file_path`. A hook that put another file there may know one of them alone
+      const isOld = given.file_path === undefined || (given.file_path === input.file_path && given.path !== input.path);
+      input = typeof input.file_path === 'string' && typeof given.path === 'string' && isOld ? { ...given, file_path: given.path } : given;
       hooksJsonRewrote = true;
     }
     if (toolCallId) {
@@ -340,7 +343,12 @@ export async function handlePreToolUseRequest(
   const run = async (response: { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'modify'; input?: Record<string, unknown> }) => {
     const own = await callWithValues(sessionId, toolName, response.input ?? input, this.callsBeginAt());
     if (own && 'refusal' in own) this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: own.refusal });
-    else this.send(own ? { ...response, action: 'modify', input: own.input } : response as Parameters<typeof this.send>[0]);
+    else {
+      // An editor shows in a terminal what a command writes, while it runs (CLI-3). Values that have to be hidden are taken out before it is written there
+      const call = { sessionId, toolName, callId: toolCallId, input: response.input ?? input, cwd: this.resolvedCwd() };
+      const showsIn = shownInEditor(call);
+      this.send({ ...response, ...(own ? { action: 'modify', input: own.input } : {}), ...(showsIn ? { showsIn } : {}), ...(writesInEditor(call) ? { writesInEditor: true } : {}) } as Parameters<typeof this.send>[0]);
+    }
   };
 
   // The subprocess still holds the model's arguments: a rewritten call goes back as `modify`

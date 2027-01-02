@@ -3,24 +3,25 @@
  * judge. UTF-8 with a byte order mark and CRLF, each cell through `csvCell`, as the other exports.
  */
 import type { StudioTrendReport } from '@nexgile/platform-client'
-import { csvFile, csvNumber, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { csvFile, csvNumber, type CsvSeparator, csvTimeHead, csvTimes } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../../specs/work-items/export-csv.ts'
 
 const COLUMNS = ['version', 'release', 'testedAt', 'addedAt', 'source', 'counts', 'result', 'tests', 'right', 'rightPercent', 'runs', 'rightRuns', 'costUsd', 'ms', 'since', 'testsChanged', 'fell', 'rose', 'names', 'id'] as const
 type Column = (typeof COLUMNS)[number]
+const TIMES: readonly string[] = ['testedAt', 'addedAt']
 /** Judges that have columns: those of the newest reports. A project has a handful. */
 const JUDGES = 50
 
 const text = (value: number | null | undefined): string => (value === null || value === undefined ? '' : String(value))
 
-function cellsOf({ id, version, release, source, addedAt, counts, read }: StudioTrendReport, words: Words, number: (value: number | string) => string): Record<Column, string> {
+function cellsOf({ id, version, release, source, addedAt, counts, read }: StudioTrendReport, words: Words, number: (value: number | string) => string, time: (at: string | null | undefined) => string): Record<Column, string> {
   const word = (key: string): string => words(`studio.trend.${key}`)
   const numbers = read?.numbers
   const changes = read?.changes
   return {
-    id, version: String(version), addedAt,
+    id, version: String(version), addedAt: time(addedAt),
     release: release === null ? '' : release.takenBack ? word('csv.takenBack').replace('{{version}}', () => release.version) : release.version,
-    testedAt: read?.testedAt ?? '',
+    testedAt: time(read?.testedAt),
     source: word(`source.${source}`),
     counts: word(counts ? 'csv.yes' : 'csv.no'),
     result: word(read ? `result.${read.result}` : 'csv.notRead'),
@@ -34,14 +35,15 @@ function cellsOf({ id, version, release, source, addedAt, counts, read }: Studio
 /** The same judge over its versions is one column: by its file, or by its title when it stands in a test. */
 const keyOf = ({ file, title }: { file: string | null; title: string }): string => (file === null ? `title ${title}` : `file ${file}`)
 
-export function trendCsv(reports: readonly StudioTrendReport[], separator?: CsvSeparator, words: Words = englishWords): string {
+export function trendCsv(reports: readonly StudioTrendReport[], { separator, timeZone }: { separator?: CsvSeparator; timeZone?: string } = {}, words: Words = englishWords): string {
   // the newest report first: its title is the one that the judge has now
   const judges = new Map<string, string>()
   for (const { read } of reports.toReversed()) for (const judge of read?.numbers.judges ?? []) if (judges.size < JUDGES && !judges.has(keyOf(judge))) judges.set(keyOf(judge), judge.title)
   const number = (value: number | string): string => csvNumber(value, separator)
-  const lines = [[...COLUMNS.map((column) => words(`studio.trend.csv.${column}`)), ...[...judges.values()].flatMap((title) => ['average', 'good'].map((what) => words(`studio.trend.csv.${what}`).replace('{{judge}}', () => title)))]]
+  const lines = [[...COLUMNS.map((column) => csvTimeHead(words(`studio.trend.csv.${column}`), TIMES.includes(column) ? timeZone : undefined)), ...[...judges.values()].flatMap((title) => ['average', 'good'].map((what) => words(`studio.trend.csv.${what}`).replace('{{judge}}', () => title)))]]
+  const time = csvTimes(timeZone)
   for (const report of reports) {
-    const cells = cellsOf(report, words, number)
+    const cells = cellsOf(report, words, number, time)
     const judged = new Map((report.read?.numbers.judges ?? []).map((judge) => [keyOf(judge), judge]))
     lines.push([
       ...COLUMNS.map((column) => cells[column]),

@@ -1,7 +1,9 @@
 /** Links that no name says: a few telling values, tables that belong to the same things, and a number that is no key where it lives. */
 import { describe, expect, test } from 'bun:test'
 import { EMPTY_MAP, type BusinessMap } from '../../entry/index.ts'
-import { decideLinks, draftFromDatabase, emptyProgress, placeDrafts, type DraftOptions, type LinkGuess } from '../index.ts'
+import { decideLinks, draftFromDatabase, emptyProgress, mayGiveExamples, placeDrafts, type DraftOptions, type LinkGuess } from '../index.ts'
+import { Names } from '../names.ts'
+import { objectDraft } from '../objects.ts'
 import { memoryDatabase, rows, table, type MadeTable } from './memory-database.ts'
 
 async function draft(tables: MadeTable[], more: Partial<DraftOptions> = {}) {
@@ -24,7 +26,7 @@ describe('a few values without a name', () => {
     const codes = ['WH-01', 'WH-02', 'WH-03']
     const { map } = await draft([stores([...codes, 'WH-04']), places(codes)])
     expect(linksOf(map)).toEqual(['xq.lgort → store.id (from)'])
-    expect(linkAt(map, 'lgort')!.open).toEqual([{ kind: 'guess', code: 'guessed_link', risk: 'high', text: 'The database does not declare this link. Does "lgort" hold the number of "Store"?', reason: 'No name speaks for it, only the values. All 3 different values that were looked at are there.' }])
+    expect(linkAt(map, 'lgort')!.open).toEqual([{ kind: 'guess', code: 'guessed_link', risk: 'high', text: 'The database does not declare this link. Does "lgort" hold the number of "Store"?', reason: 'No name speaks for it, only the values. All 3 different values that were looked at are there.', evidence: { sure: 0.5, keys: { found: 3, of: 3 } } }])
   })
   test.each([
     ['two codes', ['WH-01', 'WH-02'], ['WH-01', 'WH-02', 'WH-03']],
@@ -106,6 +108,45 @@ describe('tables that belong to the same things', () => {
     const returns = table('s.returns', { nr: 'integer', billing_store: 'text', sku: 'text' }, { primaryKey: ['nr'], data: rows(30, (n) => ({ nr: n, billing_store: pair(n).store_id, sku: pair(n).sku })) })
     expect(linksOf((await draft([warehouses, products, levels, returns])).map).filter((link) => link.startsWith('return'))).toEqual(['return.billing_store → store.id (from)', 'return.sku → product.sku (from)'])
   })
+})
+
+describe('the number that people know, beside a key that nobody writes down', () => {
+  const no = (n: number) => `SW-${100_000 + n}`
+  const members = (numbers: (string | null)[], more: Partial<MadeTable> = {}) => ({ ...table('s.member', { member_id: 'integer', member_no: 'text?', town: 'text' }, { primaryKey: ['member_id'], data: numbers.map((member_no, n) => ({ member_id: n + 1, member_no, town: 'Ulm' })) }), ...more })
+  const calls = table('s.calls', { call_id: 'integer', member_no: 'text', minutes: 'integer' }, { primaryKey: ['call_id'], data: rows(60, (n) => ({ call_id: n, member_no: no(n % 20), minutes: n })) })
+  const all = Array.from({ length: 20 }, (_, n) => no(n))
+  const counted = async (tables: MadeTable[]) => { const { map, reader } = await draft(tables); return { links: linksOf(map), counted: reader.asked.filter((one) => one.method === 'isKey').map(({ about }) => about) } }
+  const ASKED = ['{"name":{"schema":"s","name":"member"},"names":["member_no"]}']
+
+  test('is found by other tables, although nothing says that it is unique', async () => {
+    expect(await counted([members(all), calls])).toEqual({ links: ['call.member_no → member.member_no (from)'], counted: ASKED })
+    // somebody who only asked has no number yet
+    expect(await counted([members([...all, null, null]), calls])).toEqual({ links: ['call.member_no → member.member_no (from)'], counted: ASKED })
+  })
+  test('is none when two rows have the same one, or none has one', async () => {
+    expect(await counted([members([...all, no(3)]), calls])).toEqual({ links: [], counted: ASKED })
+    expect(await counted([members([null, null]), calls])).toEqual({ links: [], counted: ASKED })
+  })
+  test('is counted only where another table holds it, and where the database does not say it', async () => {
+    const byKey = table('s.visits', { visit_id: 'integer', member_id: 'integer' }, { primaryKey: ['visit_id'], data: rows(40, (n) => ({ visit_id: n, member_id: (n % 20) + 1 })) })
+    expect(await counted([members(all), byKey])).toEqual({ links: ['visit.member_id → member.member_id (from)'], counted: [] })
+    expect(await counted([members(all, { uniqueKeys: [['member_no']] }), calls])).toEqual({ links: ['call.member_no → member.member_no (from)'], counted: [] })
+  })
+  test('is counted once, also when the drafting goes on after a break', async () => {
+    const progress = emptyProgress()
+    const first = await draft([members(all), calls], { progress })
+    const again = await draft([members(all), calls], { progress: JSON.parse(JSON.stringify(progress)) as typeof progress })
+    expect(again.reader.asked).toEqual([])
+    expect(again.map).toEqual(first.map)
+  })
+})
+
+test('the type of a job beside the number of that job is the type of the job, and no question', async () => {
+  const jobs = (more: Partial<MadeTable>) => ({ ...table('s.job', { job_no: 'integer', job_type: 'text', done: 'boolean' }, { data: rows(30, (n) => ({ job_no: n, job_type: ['meter', 'repair'][n % 2], done: true })) }), ...more })
+  expect((await draft([jobs({ primaryKey: ['job_no'] })])).drafts.questions).toEqual([])
+  // in a list of what was written about jobs, each number stands several times, and nobody knows what of
+  const notes = table('s.note', { note_id: 'integer', job_no: 'integer', job_type: 'text' }, { primaryKey: ['note_id'], data: rows(30, (n) => ({ note_id: n, job_no: n % 7, job_type: ['meter', 'repair'][n % 2] })) })
+  expect((await draft([notes])).drafts.questions).toMatchObject([{ code: 'two_meanings', place: 's.note.job_no' }])
 })
 
 describe('a part of a key', () => {
@@ -190,8 +231,22 @@ describe('a whole number under the name of a thing', () => {
 test('a table of which the account sees only some rows says so', async () => {
   const moves = table('s.moves', { id: 'integer' }, { primaryKey: ['id'], someRowsOnly: true })
   const { drafts, map } = await draft([moves, table('s.stores', { id: 'text' }, { primaryKey: ['id'] })])
-  expect(drafts.questions).toEqual([{ code: 'some_rows_only', table: { schema: 's', name: 'moves' }, place: 's.moves', text: '"s.moves" has rules for its rows, and this account sees only some of them, or none. What was found here is about those. Does an agent need the others?' }])
+  expect(drafts.questions).toEqual([{ code: 'some_rows_only', table: { schema: 's', name: 'moves' }, place: 's.moves', text: '"s.moves" has rules for its rows, and the database shows this account only those that they let through. What was found here is about those. Does an agent need the others?' }])
   expect(map.entries.find((one) => one.content.id === 'move')!.open!.map((point) => point.code)).toEqual(['some_rows_only'])
+})
+
+test('a column in whose place the database shows something else is asked about, and no agent hears of it', async () => {
+  const pay = table('s.pay', { id: 'integer', amount: 'decimal', grade: 'text', bonus: 'decimal' }, { primaryKey: ['id'], data: rows(30, (n) => ({ id: n, amount: 0, grade: 'x', bonus: n })) })
+  for (const column of pay.columns) { if (column.name === 'amount') column.masked = 'shown'; if (column.name === 'grade') column.masked = 'everywhere'; if (column.name === 'bonus') column.masked = 'maybe' }
+  const { drafts, map } = await draft([pay], { questions: true, exampleValues: true })
+  expect(drafts.questions.map(({ code, place, text }) => [code, place, text])).toEqual([
+    ['masked', 's.pay', 'The database does not show this account what stands in "amount" and "grade" of "s.pay": it gives something else in its place, such as 0 or "xxxx" (a mask). Does an agent need it? Then somebody has to give the account the right to see it.'],
+    ['masked', 's.pay', 'The database has a mask for "bonus" of "s.pay", and does not say whether this account gets the real value. Look at a few rows with this account: is it the real one?'],
+  ])
+  const { fields } = objectDraft(memoryDatabase([pay]), new Names([pay]), pay, { key: null, linked: new Set(), at: '2026-12-25T00:00:00Z', ask: 'shop' }).content as unknown as { fields: Record<string, { agents_may?: unknown; examples?: unknown }> }
+  expect(Object.fromEntries(Object.entries(fields).map(([name, { agents_may }]) => [name, agents_may]))).toEqual({ id: ['show'], amount: 'never', grade: 'never', bonus: ['show', 'add_up'] })
+  expect(map.entries.find((one) => one.content.id === 'pay')!.open!.filter(({ code }) => code === 'masked').length).toBe(2)
+  expect(pay.columns.filter((column) => mayGiveExamples(pay, column)).map(({ name }) => name)).toEqual(['id'])
 })
 
 test('a text is not compared with whole numbers because its name could be a short form of the table', async () => {
@@ -201,4 +256,27 @@ test('a text is not compared with whole numbers because its name could be a shor
   for (const name of ['big', 'big_no']) expect(linksOf((await draft([big, articles(name)])).map)).toEqual([`article.${name} → big.id (from)`])
   // Short, and it says that it is a number
   expect(linksOf((await draft([{ ...big, name: 'customers' }, articles('cust_no')])).map)).toEqual(['article.cust_no → customer.id (from)'])
+})
+
+describe('names in several languages', () => {
+  const groups = ['LG-01', 'LG-02', 'LG-03']
+  const products = (of = groups, more: Partial<MadeTable> = {}) => table('s.MARA', { MATNR: 'text', MATKL: 'text?' }, { primaryKey: ['MATNR'], data: rows(40, (n) => ({ MATNR: `M${1000 + n}`, MATKL: of[n % of.length] })), ...more })
+  const texts = (language = 'SPRAS', more: Partial<MadeTable> = {}) => table('s.T023T', { [language]: 'text', MATKL: 'text', WGBEZ: 'text' }, { primaryKey: [language, 'MATKL'], data: ['D', 'E'].flatMap((each) => groups.map((group) => ({ [language]: each, MATKL: group, WGBEZ: `${group} in ${each}` }))), ...more })
+
+  test.each(['SPRAS', 'language', 'lang_code', 'Sprache'])('are found by the number that is the other part of their key, and the link says that one language has to be chosen: %s', async (language) => {
+    const { map, drafts } = await draft([products(), texts(language)])
+    expect(linksOf(map)).toEqual(['mara.MATKL → t-023-t.MATKL (both)'])
+    expect(linkAt(map, 'MATKL')!.content).toMatchObject({ description: 'There is one row for each language. Choose one of them.' })
+    expect(linkAt(map, 'MATKL')!.open).toEqual([expect.objectContaining({ risk: 'middle', reason: 'The other table has one row for each language, and "MATKL" is the other part of its key. All 3 different values that were looked at are there.' })])
+    expect(drafts.questions).toEqual([])
+  })
+  test.each<[string, MadeTable[]]>([
+    ['some of the numbers have no name', [products([...groups, 'LG-99']), texts()]],
+    ['the other part of the key is no language', [products(), texts('WERKS')]],
+    ['the key has a third part', [products(), { ...texts(), primaryKey: ['SPRAS', 'MATKL', 'WGBEZ'] }]],
+    ['a table has the number as its own key', [products(), texts(), table('s.T023', { MATKL: 'text', BKLAS: 'text' }, { primaryKey: ['MATKL'], data: groups.map((MATKL) => ({ MATKL, BKLAS: 'x' })) })]],
+  ])('have no link of their own when %s', async (_, tables) => {
+    const { map } = await draft(tables)
+    expect(linksOf(map).filter((link) => link.startsWith('mara.') && link.includes('t-023-t'))).toEqual([])
+  })
 })

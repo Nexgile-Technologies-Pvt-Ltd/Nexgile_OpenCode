@@ -14,7 +14,7 @@ import { Problem, SaidHere } from '../changes/parts'
 import { CARD } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
 import { useOnce } from '../once'
-import { useUnsentForm } from '../unsent'
+import { isGroup, isText, useUnsentForm } from '../unsent'
 import { GoThrough } from './GoThrough'
 import { Look } from './Look'
 import { placeOf, type Around } from './decide'
@@ -29,7 +29,9 @@ export interface Unsent {
   decisions: StudioPromotionDecision[]
 }
 const EMPTY: Unsent = { way: null, message: '', decisions: [] }
-const isUnsent = (kept: unknown): kept is Unsent => typeof kept === 'object' && kept !== null && 'message' in kept && typeof kept.message === 'string' && 'decisions' in kept && Array.isArray(kept.decisions) && 'way' in kept
+/** A tab that is open since before an update may have kept it in another form. */
+const isDecision = (one: unknown): boolean => isGroup(one) && isText(one.file) && Array.isArray(one.path) && isText(one.what) && isText(one.take)
+const isUnsent = (kept: unknown): kept is Unsent => isGroup(kept) && isText(kept.message) && Array.isArray(kept.decisions) && kept.decisions.every(isDecision) && (kept.way === null || isText(kept.way))
 export const TEXTAREA = 'w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 export const SELECT = 'h-8 max-w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 

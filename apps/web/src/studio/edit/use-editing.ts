@@ -24,7 +24,7 @@ import type { Company } from '../ready/company-fields'
 import { useSystems } from '../ready/systems'
 import type { StudioClient } from '../home-store'
 import { useLockEnd } from '../locks/SaveCopy'
-import { readFiles } from '../project/check'
+import { readFiles } from '../project/read'
 import { EditStore, type EditSnapshot, type UndoHistory } from './edit-store'
 
 export type Done = Extract<Edited, { ok: true }>

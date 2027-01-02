@@ -3,10 +3,9 @@
  * to do harm. Such a process has no secret in its environment, and it is ended when it takes too much time or memory. The Runtime goes on
  * meanwhile, with every other run, the inbox and the health check.
  */
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import type { Readable } from '@nexgile/agent-spec/file-kinds'
+import { type FolderForNow, folderForNow } from '@nexgile/file-readers/folders'
 import { isDiskFull } from '@nexgile/file-readers/office-run'
 import type { FileSink } from 'bun'
 import { BLOCK, BLOCK_FROM_AWAY, FILE_BLOCK, FILE_BYTES } from './asked.ts'
@@ -16,7 +15,9 @@ import { atWork, type AtWork, look, MOST_WITH_WAITING_MS, placesFor, TOLD_TO_STO
 
 export { NoRoomOnDisk } from './disk.ts'
 export { roomInContainer } from './memory.ts'
+export { tidiesInTime, type TidyOptions } from './tidy.ts'
 export { talkingProcess, type Talk, type TalkAnswer, type TalkingProcess, type TalkOptions } from './talk.ts'
+export { placesFor } from './watch.ts'
 
 export interface OwnProcessOptions {
   /** The program. It gets the bytes over its standard input, and answers over its standard output. */
@@ -47,7 +48,7 @@ export const isAskedFor = (bytes: GivenBytes): bytes is Readable => !(bytes inst
 export interface FromAway extends Readable {
   isAway: true
 }
-const isFromAway = (bytes: GivenBytes): bytes is FromAway => 'isAway' in bytes && bytes.isAway === true
+export const isFromAway = (bytes: GivenBytes): bytes is FromAway => 'isAway' in bytes && bytes.isAway === true
 /** All of it, for whoever cannot do with less. */
 export const allOf = async (bytes: GivenBytes): Promise<Uint8Array> => (isAskedFor(bytes) ? bytes.read(0, bytes.size) : bytes)
 /** Something that stands before a file, and the file behind it, as one. */
@@ -89,9 +90,13 @@ export interface RunOptions {
 /** A group of processes is how all that one has started can be ended at once. Windows has none. */
 const HAS_GROUPS = process.platform !== 'win32'
 
-function noFolder(error: unknown): null {
-  if (isDiskFull(error)) throw new NoRoomOnDisk()
-  return null
+function folderOrNone(): FolderForNow | null {
+  try {
+    return folderForNow('own')
+  } catch (error) {
+    if (isDiskFull(error)) throw new NoRoomOnDisk()
+    return null
+  }
 }
 
 /** A line of the answer never begins so: it is JSON, or a number. */
@@ -161,11 +166,11 @@ export function ownProcess({ child, atOnce, largeOnes, mostMs, mostMemory, room 
   async function start(bytes: GivenBytes, { args = [], signal, startsOthers = false, env = {} }: RunOptions): Promise<OwnProcessAnswer | 'told_to_stop'> {
     signal?.throwIfAborted()
     // a machine on which nobody may write has none, and then it starts nothing
-    const folder = startsOthers ? await mkdtemp(join(tmpdir(), 'nexgile-own-')).catch(noFolder) : null
+    const folder = startsOthers ? folderOrNone() : null
     const process = Bun.spawn([globalThis.process.execPath, child, ...args], {
       // away from the settings of the program for Bun, and without anything that the program knows
       cwd: dirname(child),
-      env: { ...env, ...(isAskedFor(bytes) && { [FILE_BYTES]: String(bytes.size) }), ...(isFromAway(bytes) && { [FILE_BLOCK]: String(BLOCK_FROM_AWAY) }), BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(globalThis.process.env.SystemRoot ? { SystemRoot: globalThis.process.env.SystemRoot } : {}), ...(folder && { PATH: globalThis.process.env.PATH ?? '/usr/bin:/bin', TMPDIR: folder }) },
+      env: { ...env, ...(isAskedFor(bytes) && { [FILE_BYTES]: String(bytes.size) }), ...(isFromAway(bytes) && { [FILE_BLOCK]: String(BLOCK_FROM_AWAY) }), BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(globalThis.process.env.SystemRoot ? { SystemRoot: globalThis.process.env.SystemRoot } : {}), ...(folder && { PATH: globalThis.process.env.PATH ?? '/usr/bin:/bin', TMPDIR: folder.path }) },
       stdin: bytes instanceof Uint8Array ? bytes : 'pipe', stdout: 'pipe', stderr: 'ignore', detached: startsOthers && HAS_GROUPS,
     })
     const kill = () => {
@@ -215,7 +220,7 @@ export function ownProcess({ child, atOnce, largeOnes, mostMs, mostMemory, room 
       signal?.removeEventListener('abort', cancel)
       // also what one that ended by itself has left behind
       if (startsOthers) kill()
-      if (folder) await rm(folder, { recursive: true, force: true }).catch(() => {})
+      await folder?.away().catch(() => {})
     }
   }
 

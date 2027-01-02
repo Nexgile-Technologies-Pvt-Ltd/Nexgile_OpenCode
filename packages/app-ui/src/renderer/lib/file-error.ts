@@ -37,11 +37,18 @@ export function wordConnectionLoss(error: unknown, message: string): void {
   Object.assign(error, { neverSent: isNeverSent(error), connectionLoss: true, message })
 }
 
+const IS_FULL_DISK = /\b(?:ENOSPC|EDQUOT): /
+
+/** The same for a disk without room: "ENOSPC: no space left on device, mkdir '/data/…'" names a folder that no person knows. */
+export function wordFullDisk(error: unknown, message: string): void {
+  if (error instanceof Error && IS_FULL_DISK.test(error.message)) error.message = message
+}
+
 export function fileErrorText(t: TFunction, error: unknown, path: string): string {
   if (isConnectionLoss(error)) return t('workbench.fileError.connection')
   const message = ipcErrorMessage(error)
   if (/\bENOENT: no such file or directory\b/.test(message)) return t('preview.fileMissing.at', { path })
   if (/\b(?:EACCES|EPERM): /.test(message)) return t('workbench.fileError.notAllowed', { path })
-  if (/\bENOSPC: /.test(message)) return t('workbench.fileError.diskFull')
+  if (IS_FULL_DISK.test(message)) return t('workbench.fileError.diskFull')
   return message
 }

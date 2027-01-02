@@ -70,10 +70,10 @@ describe('how the area looks', () => {
 
 test('an agent says with which questions people can begin, and for how long its conversations stay', async () => {
   const { body } = await mia.ask('GET', '/chat-agents')
-  expect(body.agents).toEqual([{ package: 'helpdesk', agent: 'refunds', title: expect.any(String), description: expect.any(String), examples: expect.any(Array), keepMs: expect.any(Number) }])
+  expect(body.agents).toEqual([{ package: 'helpdesk', agent: 'refunds', title: expect.any(String), description: expect.any(String), examples: expect.any(Array), keepMs: expect.any(Number), stopped: null }])
   expect(body.agents[0].examples).toHaveLength(3)
   // the role of an administrator opens none of them
-  expect((await ada.ask('GET', '/chat-agents')).body).toEqual({ agents: [], files: ALL_ON ? { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null } : null })
+  expect((await ada.ask('GET', '/chat-agents')).body).toEqual({ agents: [], files: ALL_ON ? { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null, links: [] } : null })
 })
 
 describe('a word in the conversations', () => {

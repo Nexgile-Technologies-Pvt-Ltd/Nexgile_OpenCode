@@ -115,7 +115,8 @@ export interface IBrowserPanelHost<TWindow = unknown> extends IBrowserPaneManage
   /** `browser-empty-state:launch`; the cloud has no web contents and passes null. */
   handleEmptyStateLaunchFromRenderer(senderWebContentsId: number | null, payload: BrowserEmptyStateLaunchPayload, caller?: BrowserPanelCaller): Promise<BrowserEmptyStateLaunchResult>
   onStateChange(callback: (info: BrowserInstanceInfo) => void): void
-  onRemoved(callback: (id: string) => void): void
+  /** `lost`: nobody closed it, its page or the browser process ended by itself. */
+  onRemoved(callback: (id: string, end?: 'lost') => void): void
   onInteracted(callback: (id: string) => void): void
   /**
    * Whether the caller may use this browser through `channel` (cloud only; the desktop has one person and

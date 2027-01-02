@@ -6,11 +6,13 @@ import { type ProtectWay, WAY_NAMES } from '@nexgile/agent-spec/protect'
 import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, KEEPING_WAYS, nameOfHelper, QuestionOutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, USUAL_TRIES_OF_CHECKS, USUAL_WAIT_FOR_CHECKS, USUAL_WORKBENCH, wayOfWriting, type WriteFileStep, WRITING_WAYS, type WritingWay, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { formatLanguageName, formatList, formatNumber } from '../../format'
-import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideRule, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
+import { apart } from '../../shell/display'
+import { answerTime, approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideRule, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import { reshapeFact } from '../reshape/words'
 import { calculates, classOfStep, columnsOf, count as counted, megabytes, money, packagesOf, repositoryOf, scoredBy, scriptLanguage, scriptLimits, setRight, sourcesOfAnswer, type Speaker, word } from '../changes/values'
 import { block, pageRules, writes } from '../changes/written'
-import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
+import { speakerOf } from '../changes/phrase'
+import { formLine, limitLines, resultWords, shapeLines } from '../data-words'
 
 /** What the words need beside the step. */
 export interface Context {
@@ -105,7 +107,7 @@ export function whatWords(context: Context, step: PictureStep): string {
       return t('studio.canvas.what.action', { object: usedTitle(context, 'objects', action.object), system: action.connection })
     }
     case 'ask': {
-      const [role, standIn, time] = [roleWords(given('to')), roleWords(field('stand_in')), durationWords(t, given('deadline'))]
+      const [role, standIn, time] = [roleWords(given('to')), roleWords(field('stand_in')), answerTime(t, given('deadline'), value.clock)]
       const who = isFields(value.outside) ? t('studio.canvas.what.andOutside', { who: role }) : role
       return standIn ? t('studio.canvas.what.askStandIn', { who, time, standIn }) : t('studio.canvas.what.ask', { who, time })
     }
@@ -128,7 +130,7 @@ export function whatWords(context: Context, step: PictureStep): string {
     case 'workflow': {
       if (!isOfOther(step)) return usedTitle(context, 'workflows', given('workflow'))
       const other = context.others?.(field('package'), field('release'))
-      return other ? [`${other.title} ${other.version ?? field('release')}`.trim(), other.unit].filter(Boolean).join(' · ') : `${field('package')}/${given('workflow')}`
+      return other ? [`${apart(other.title)} ${other.version ?? field('release')}`.trim(), other.unit].filter(Boolean).join(' · ') : `${field('package')}/${given('workflow')}`
     }
     case 'end': return value.state === 'failed' ? t('studio.canvas.what.endFailed', { result: given('result') }) : t('studio.canvas.what.end', { result: given('result') })
   }
@@ -304,7 +306,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   const { value } = step
   const rows: Row[] = []
   const saying = speakerOf(t, titles)
-  const said = new Set(['id', 'title', 'description', 'kind', 'steps', 'branches', 'otherwise', 'deadline', 'stand_in', 'to'])
+  const said = new Set(['id', 'title', 'description', 'kind', 'steps', 'branches', 'otherwise', 'deadline', 'clock', 'stand_in', 'to'])
   const say = (field: string, label: string, text: string | string[] | null | undefined) => {
     said.add(field)
     if (text && text.length > 0) rows.push({ label, text })
@@ -482,7 +484,7 @@ function planRows({ t, titles }: Context, { value }: PictureStep, say: (field: s
   say('worker', t('studio.canvas.row.worker'), ofWorker.filter((one) => typeof one === 'string' && one !== '') as string[])
   say('approval', t('studio.canvas.row.planApproval'), approval === null ? t('studio.canvas.plan.nobody') : [
     t(textOf(approval.stand_in) ? 'studio.canvas.what.askStandIn' : 'studio.canvas.what.ask', {
-      who: roleWords(textOf(approval.to) || '…'), time: durationWords(t, textOf(approval.deadline) || '…'), standIn: roleWords(textOf(approval.stand_in)),
+      who: roleWords(textOf(approval.to) || '…'), time: answerTime(t, textOf(approval.deadline) || '…', approval.clock), standIn: roleWords(textOf(approval.stand_in)),
     }),
     textOf(approval.give_up) && t('studio.canvas.plan.giveUp', { time: durationWords(t, textOf(approval.give_up)) }),
   ].filter(Boolean))
@@ -507,7 +509,7 @@ function computerRows(context: Context, { value }: PictureStep, say: (field: str
   if (isFields(value.commands)) say('commands', t('studio.canvas.row.commands'), calculates(value.commands as Json, saying))
   say('ask', t('studio.canvas.row.computerAsk'), ask === null ? t('studio.canvas.computer.nobody') : [
     t(textOf(ask.stand_in) ? 'studio.canvas.what.askStandIn' : 'studio.canvas.what.ask', {
-      who: roleWords(textOf(ask.to) || '…'), time: durationWords(t, textOf(ask.deadline) || '…'), standIn: roleWords(textOf(ask.stand_in)),
+      who: roleWords(textOf(ask.to) || '…'), time: answerTime(t, textOf(ask.deadline) || '…', ask.clock), standIn: roleWords(textOf(ask.stand_in)),
     }),
     textOf(ask.give_up) && t('studio.canvas.computer.giveUp', { time: durationWords(t, textOf(ask.give_up)) }),
   ].filter(Boolean))
@@ -545,7 +547,7 @@ function benchRows({ t }: Context, { image, network, commands, command_seconds: 
     { label: t('studio.canvas.row.workbench.keep'), text: textOf(keep) ? durationWords(t, textOf(keep)) : '…' },
     { label: t('studio.canvas.row.workbench.ask'), text: asked === null ? t('studio.canvas.workbench.nobody') : [
       t(textOf(asked.stand_in) ? 'studio.canvas.what.askStandIn' : 'studio.canvas.what.ask', {
-        who: roleWords(textOf(asked.to) || '…'), time: durationWords(t, textOf(asked.deadline) || '…'), standIn: roleWords(textOf(asked.stand_in)),
+        who: roleWords(textOf(asked.to) || '…'), time: answerTime(t, textOf(asked.deadline) || '…', asked.clock), standIn: roleWords(textOf(asked.stand_in)),
       }),
       ...(textOf(asked.give_up) ? [t('studio.canvas.workbench.giveUp', { time: durationWords(t, textOf(asked.give_up)) })] : []),
     ] },
@@ -560,4 +562,4 @@ const FACT_FIELDS: Readonly<Record<string, readonly string[]>> = {
 
 /** What the search looks at. */
 export const searchText = (context: Context, step: PictureStep): string =>
-  [step.id, step.title, kindWord(context.t, step), ...factsInWords(context, step).map(({ text }) => text)].join('\n').toLowerCase()
+  [step.id, step.title, kindWord(context.t, step), ...factsInWords(context, step).map(({ text }) => text)].join('\n')

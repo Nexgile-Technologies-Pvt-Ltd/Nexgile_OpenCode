@@ -41,8 +41,12 @@ export function toolBinBase(resourcesBase: string, repoRoot: string): string {
   return existsSync(join(resourcesBase, 'resources', 'bin')) ? resourcesBase : join(repoRoot, 'apps', 'electron')
 }
 
-/** Variables the runner removes because the desktop's values point at packages that do not exist here. */
-export const TOOL_ENV_UNSET = ['NEXGILE_COMMANDS_ENTRY', 'NEXGILE_CLI_ENTRY', 'NEXGILE_COMMANDS_DOC_PATH', 'NEXGILE_CLI_DOC_PATH'] as const
+/** How much more memory the runner's own process takes before it is cleaned (`infra/Dockerfile.runner`); read at its start, and meant for it alone. */
+export const RUNNER_HEAP_GROWTH_ENV = 'BUN_JSC_smallHeapGrowthFactor'
+/** Which part of its memory has to be free for what is new; with less, every cleaning looks at all of it and not at the new things alone. */
+export const RUNNER_HEAP_ROOM_ENV = 'BUN_JSC_minEdenToOldGenerationRatio'
+/** Variables the runner removes: the desktop's values point at packages that do not exist here, and two are for the runner alone. */
+export const TOOL_ENV_UNSET = ['NEXGILE_COMMANDS_ENTRY', 'NEXGILE_CLI_ENTRY', 'NEXGILE_COMMANDS_DOC_PATH', 'NEXGILE_CLI_DOC_PATH', RUNNER_HEAP_GROWTH_ENV, RUNNER_HEAP_ROOM_ENV] as const
 
 export function buildToolEnv(
   base: ToolEnvBase,

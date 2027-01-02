@@ -149,8 +149,8 @@ describe('what somebody writes freely', () => {
     expect(xml).toContain('<w:jc w:val="center"/>')
     expect(xml).toContain('[Picture: a photo]')
     expect(xml).toContain('a page</w:t></w:r><w:r><w:rPr><w:color w:val="112233"/></w:rPr><w:t xml:space="preserve"> (https://x.test/y)')
-    expect(Object.values(parts).join('')).not.toMatch(/evil\.test\/x|TargetMode/)
-    expect(xml).toContain('&lt;img src=&quot;http://evil.test/z.png&quot;&gt;')
+    expect(Object.values(parts).join('')).not.toMatch(/evil\.test|TargetMode/)
+    expect(xml).toContain('[Picture]')
   })
 
   test('uses the headings of the file, whatever their names are, and the lists that are there keep theirs', () => {
@@ -213,8 +213,11 @@ describe('what is wrong with a template is said at its place', () => {
   test('a place in a part of the file that nobody fills', () => {
     const file = wordFile(p('x'))
     file.add('word/charts/chart1.xml', '<c:chartSpace>{{total}}</c:chartSpace>', { type: 'drawingml.chart+xml', kind: 'chart', of: 'word/document.xml' })
-    file.add('word/comments.xml', '<w:comments>{{at}}</w:comments>', { type: 'wordprocessingml.comments+xml', kind: 'comments', of: 'word/document.xml' })
-    expect(problemsOf('docx', file)).toEqual([' | {{total}} stands in a part of the file in which no place is filled: a chart. Write it into the text.', ' | {{at}} stands in a part of the file in which no place is filled: a comment. Write it into the text.'])
+    file.add('word/diagrams/data1.xml', '<dgm:dataModel>{{at}}</dgm:dataModel>', { type: 'drawingml.diagramData+xml', kind: 'diagramData', of: 'word/document.xml' })
+    expect(problemsOf('docx', file)).toEqual([
+      ' | {{total}} stands in a part of the file in which no place is filled: the numbers of a chart or their names. Only the titles of a chart and of its axes can have places.',
+      ' | {{at}} stands in a part of the file in which no place is filled: a SmartArt drawing. Write it into the text.',
+    ])
   })
 
   test('a program in the file, and something that it loads from elsewhere', () => {

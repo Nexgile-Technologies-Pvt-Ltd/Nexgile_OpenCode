@@ -7,6 +7,8 @@
  * pages.
  */
 
+import { startOf } from '@nexgile/agent-spec/cut'
+
 export interface WrittenDocument {
   /** The name of the file. The drafts name it as their source. */
   name: string
@@ -115,8 +117,8 @@ function withoutRunningLines(pages: readonly string[]): string[] {
   })
 }
 
-/** The marks of Studio's converter for Word files, "[deleted: 5 days]", and the ones that `pandoc --track-changes=all` writes. */
-const OPENINGS = /~~|\[(deleted|inserted|moved away from here|moved here|Comment \d+|Reply to comment \d+): |<span class="(deletion|insertion|comment-start|comment-end|paragraph-deletion|paragraph-insertion)"[^<>]*>|\\(?=[^\w\s]|_)/g
+/** The marks of Studio's converter for Word files, "[deleted: 5 days]", the ones that `pandoc --track-changes=all` writes, and a comment of Markdown, which no page shows. */
+const OPENINGS = /~~|<!--|\[(deleted|inserted|moved away from here|moved here|Comment \d+|Reply to comment \d+): |<span class="(deletion|insertion|comment-start|comment-end|paragraph-deletion|paragraph-insertion)"[^<>]*>|\\(?=[^\w\s]|_)/g
 const SPANS: Record<string, string> = { deletion: 'deleted', insertion: 'inserted', 'comment-start': 'comment' }
 const FOLLOWING_WORDS = /^(?:\[inserted: | ?<span class="insertion")/
 /** A bracket that nobody closed within so many characters is a bracket and no mark. */
@@ -165,6 +167,14 @@ function takeApart(raw: string): Pick<ReadDocument, 'text' | 'changes' | 'struck
     if (!found) return { text, changes, struck, comments }
     at = found.index + found[0].length
     if (found[0] === '\\') continue
+    // no page shows it, and somebody can have written a whole order into it
+    if (found[0] === '<!--') {
+      const end = raw.indexOf('-->', at)
+      if (end === -1) { text += found[0]; continue }
+      comments.push({ at: text.length, text: plain(raw.slice(at, end)) })
+      skipTo(end + 3)
+      continue
+    }
     if (found[0] === '~~') {
       const end = raw.indexOf('~~', at)
       if (end === -1 || end - at > LONGEST_MARK || end === at) { text += '~~'; continue }
@@ -329,9 +339,10 @@ function cutLine(line: Line): Line[] {
   if (line.text.length <= LONGEST_BLOCK) return [line]
   const parts: Line[] = []
   for (let from = 0; from < line.text.length; ) {
-    const piece = line.text.slice(from, from + LONGEST_BLOCK)
-    const last = piece.length < LONGEST_BLOCK ? piece.length : Math.max(piece.lastIndexOf('. ') + 1, piece.lastIndexOf('。') + 1)
-    const length = last > LONGEST_BLOCK / 2 || piece.length < LONGEST_BLOCK ? last : piece.lastIndexOf(' ') > 0 ? piece.lastIndexOf(' ') : piece.length
+    const piece = startOf(line.text.slice(from, from + LONGEST_BLOCK + 1), LONGEST_BLOCK)
+    const isLast = from + piece.length === line.text.length
+    const last = isLast ? piece.length : Math.max(piece.lastIndexOf('. ') + 1, piece.lastIndexOf('。') + 1)
+    const length = last > LONGEST_BLOCK / 2 || isLast ? last : piece.lastIndexOf(' ') > 0 ? piece.lastIndexOf(' ') : piece.length
     parts.push({ from: line.from + from, to: line.from + from + length, text: line.text.slice(from, from + length) })
     from += length
   }
@@ -372,7 +383,7 @@ export function placeOf(document: ReadDocument, from: number, to: number): strin
   const path = block.kind === 'heading' ? [...block.headings, block.text.replace(/^[\s#]+|(?<![\s#])[\s#]+$/g, '')] : block.headings
   // The title of the document says nothing about the place
   const named = path.length > 1 ? path.slice(1) : path
-  return named.length > 0 ? named.join(', ').replace(/\s+/g, ' ').slice(0, 300) : `paragraph ${block.id}`
+  return named.length > 0 ? startOf(named.join(', ').replace(/\s+/g, ' '), 300) : `paragraph ${block.id}`
 }
 
 /** The block that holds this place, or the next one after it. */

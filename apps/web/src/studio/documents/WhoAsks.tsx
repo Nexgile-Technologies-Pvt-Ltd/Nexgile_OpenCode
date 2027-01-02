@@ -6,7 +6,7 @@ import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
-import { today } from '../edit/new-things'
+import { startsOn } from '../edit/new-things'
 import type { Editing } from '../edit/use-editing'
 import { CARD, SECTION_TITLE } from '../layout'
 import { studioProjectPath } from '../paths'
@@ -26,7 +26,7 @@ export function WhoAsks({ asking, projectId, files, model, editing }: { asking: 
   const words = WORDS[asking]
   const turn = (id: string, asks: boolean) => {
     const { agent } = askers.find((one) => one.agent.id === id)!
-    if (asks) editing!.run(letAsk(t, files, model, asking, agent, today()), t(words.searches, { agent: agent.title }))
+    if (asks) editing!.run(letAsk(t, files, model, asking, agent, startsOn(files)), t(words.searches, { agent: agent.title }))
     else editing!.run(stopAsking(model, asking, agent), t(words.stopped, { agent: agent.title }))
   }
   return (

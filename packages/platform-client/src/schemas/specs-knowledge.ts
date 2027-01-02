@@ -117,7 +117,8 @@ import { KNOWLEDGE_RECORDING_CONTENT_TYPES, KNOWLEDGE_RECORDING_REASONS, Knowled
 import { KnowledgeText, KnowledgeTextQuery } from './knowledge-text.ts'
 import { KnowledgeFileWithdrawn, KnowledgeMarkWithdrawnBody, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
 import { ObjectCompleted } from './objects.ts'
-import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
+import { AgentJob, AgentJobAnswer } from './specs-agent-jobs.ts'
+import { AgentReadiness } from './specs-agent-readiness.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 import { VersionCompareHunk, VersionCompareStats } from './specs-versions.ts'
 import { WorkItemRef } from './specs-work-items.ts'
@@ -150,7 +151,7 @@ export type KnowledgeOldOfficeContentType = (typeof KNOWLEDGE_OLD_OFFICE_CONTENT
 /** DRD-11: saved emails, `.msg` of Outlook and `.eml`. What is attached to one becomes files of their own. */
 export const KNOWLEDGE_MESSAGE_CONTENT_TYPES = ['application/vnd.ms-outlook', 'message/rfc822'] as const
 export type KnowledgeMessageContentType = (typeof KNOWLEDGE_MESSAGE_CONTENT_TYPES)[number]
-/** Attached files of one message that become files; the note `attachments_left_out` names the others. */
+/** Files attached to one message or one PDF that become files; the note `attachments_left_out` names the others. */
 export const KNOWLEDGE_ATTACHMENTS_MAX = 50
 /** A message attached to a message attached to a message: the files of one deeper than this stay in it. */
 export const KNOWLEDGE_ATTACHMENTS_DEPTH = 3
@@ -375,17 +376,21 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  * - `little_text`: a PDF with fewer than `KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE` letters and digits a page on average;
  * - `pages_left_out`: pages of a PDF, or parts of a long Word file or text, that are not here: they could not be read, or the
  *   file has more text than is kept of one (DRD-12); the places name them, `page 57` or `pages 801 to 900`;
- * - `struck_text`: passages of a Word file, a presentation, a web page or a Confluence page that are struck through; they read `~~text~~ (removed)`;
+ * - `struck_text`: passages of a Word file, a presentation, a PDF, a web page or a Confluence page that are struck through; they read `~~text~~ (removed)`;
  * - `open_changes`: tracked changes of a Word file that nobody accepted or rejected yet; both texts are there, marked;
- * - `comments`: comments of a Word file, each written after its paragraph, notes and comments on the cells of a workbook, or comments on the slides of a presentation;
+ * - `comments`: comments of a Word file, each written after its paragraph, notes and comments on the cells of a workbook, comments on the slides of a presentation, or notes on a PDF;
+ * - `form_answers`: fields of a PDF form with an answer, and its boxes that are ticked; each stands behind its question as `[filled in: …]`, or as `☒` before its words;
+ * - `signatures`: digital signatures of a PDF, which nobody has checked; they read `[signed: …]`;
+ * - `put_on_top`: words, stamps and drawings that somebody has put on a page of a PDF later; they read `[added: …]`, `[stamp: …]` and `[drawn by hand]`;
  * - `hidden_sheets`, `hidden_cells`: sheets, rows and columns of a workbook that Excel does not show, marked in the text;
  * - `hidden_slides`: slides of a presentation that are not shown, marked in the text; the places are their numbers;
- * - `hidden_text`: parts of a web page or boxes on a slide that nobody who opens the file sees; they are left out of the text;
+ * - `hidden_text`: parts of a web page, boxes on a slide, or fields and notes of a PDF that nobody who opens the file sees; they are left out of the text;
  * - `macros`: Confluence macros whose content is not in the page (tickets, a drawing, another page): one for each name, with the names as places;
  * - `encoding_guessed`: a text file does not say its encoding and is not UTF-8; the place is the name of the likeliest one;
  * - `cells_left_out`: a workbook or a CSV file is larger than can be read; one for each sheet that is not whole, with the row where reading stopped;
  * - `formulas_left_out`: a workbook has more formulas, named ranges or rules for what may be entered than can be read; the places are the sheets where some are missing;
- * - `attachments_left_out`: files attached to a saved email that did not become files of their own; the places are their names;
+ * - `files_attached`: files attached to a PDF that Knowledge reads, each as a file of its own beside it; the places are their names;
+ * - `attachments_left_out`: files attached to a saved email or a PDF that did not become files of their own; the places are their names;
  * - `hidden_lines`: lines that look like a password or a key, each hidden in the text as `[line hidden: looks like a secret]` (DRD-9); the places are the lines and what they look like, never what they say;
  * - `pictures`: pictures stand in the file whose content is not in its text, each marked there as `[Picture 2: not read]`; the places say where they are, `picture 2 on slide 5`;
  * - `waiting_pages`: scanned pages, or an image file, whose text is still to be read in the background (DRD-5);
@@ -400,11 +405,11 @@ export const knowledgePasswordAsked = (file: { status: string; failedReason: str
  *   the kinds; hidden ones are not in the text the agent reads, and the file itself was not kept;
  * - `addresses_ai`: words that speak to an AI, or that nobody who opens the file sees (SRC-16). The agent gets a placeholder instead; the places are the lines.
  */
-export const KNOWLEDGE_READING_NOTES = ['hidden_lines', 'no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden', 'addresses_ai', 'transcribed'] as const
+export const KNOWLEDGE_READING_NOTES = ['hidden_lines', 'no_text', 'little_text', 'pages_left_out', 'struck_text', 'open_changes', 'comments', 'form_answers', 'signatures', 'put_on_top', 'hidden_sheets', 'hidden_cells', 'hidden_slides', 'hidden_text', 'macros', 'encoding_guessed', 'cells_left_out', 'formulas_left_out', 'files_attached', 'attachments_left_out', 'pictures', 'waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages', 'corrections_dropped', 'reconvert_failed', 'personal_data', 'personal_data_hidden', 'addresses_ai', 'transcribed'] as const
 export type KnowledgeReadingNoteCode = (typeof KNOWLEDGE_READING_NOTES)[number]
 export const KNOWLEDGE_LITTLE_TEXT_CHARS_PER_PAGE = 40
 /** Notes of one report, at most: each code is there once. Above the codes there are now, so that a new code changes no schema. */
-export const KNOWLEDGE_READING_NOTES_MAX = 30
+export const KNOWLEDGE_READING_NOTES_MAX = 50
 /** Places one note names; `count` says how many there are in all. */
 export const KNOWLEDGE_READING_PLACES_MAX = 20
 export const KNOWLEDGE_READING_PLACE_MAX_CHARS = 200
@@ -532,6 +537,8 @@ export const KnowledgeFolderUpdateBody = z
     name: KnowledgeFolderName.optional(),
     /** Another folder of the same place (not itself or one inside it), or null for the top. */
     parentId: Id.nullable().optional(),
+    /** What the person saw: when somebody else wrote something else since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+    was: z.strictObject({ name: z.string().max(1000) }).optional(),
   })
   .refine((b) => b.name !== undefined || b.parentId !== undefined, { message: 'name or parentId is required' })
 export type KnowledgeFolderUpdateBody = z.infer<typeof KnowledgeFolderUpdateBody>
@@ -668,13 +675,13 @@ export const KnowledgeFile = z.strictObject({
   folderId: Id.nullable(),
   /** SRC-1: where it comes from, or null for a file a person added. */
   source: KnowledgeFileSource.nullable(),
-  /** SRC-11: only the text of the current version is kept. The file is at its source, or in the email there it was attached to, at `url`. */
+  /** SRC-11: only the text of the current version is kept. The file is at its source, or in the email or PDF there it was attached to, at `url`. */
   atSource: z.strictObject({ url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable() }).optional(),
   /** DSI-6: the personal data found in the current version, or null: none was found, or nobody looked yet. */
   personalData: KnowledgePersonalDataSummary.nullable(),
-  /** DRD-11: the saved email it was attached to, while that is in Knowledge. */
+  /** DRD-11: the saved email or the PDF it was attached to, while that is in Knowledge. */
   attachedTo: KnowledgeFileRef.nullable(),
-  /** DRD-11: how many files that were attached to it are here, when it is a saved email (`specs.knowledge.get` names them). */
+  /** DRD-11: how many files that were attached to it are here, when it is a saved email or a PDF (`specs.knowledge.get` names them). */
   attachedFiles: z.number().int().min(0),
   /** REG-2: the file a person said counts instead of this one, while that can be found; null: it counts itself. */
   replacedBy: KnowledgeFileRef.nullable(),
@@ -959,7 +966,7 @@ export type KnowledgeVersion = z.infer<typeof KnowledgeVersion>
 
 export const KnowledgeFileDetail = z.strictObject({
   file: KnowledgeFile,
-  /** DRD-11: the files that were attached to it, when it is a saved email. */
+  /** DRD-11: the files that were attached to it, when it is a saved email or a PDF. */
   attachments: z.array(KnowledgeFileRef).max(200),
   /** SRC-6 */
   readers: KnowledgeFileReaders.nullable(),
@@ -1188,6 +1195,14 @@ export const KnowledgeUpdateBody = z
     folderId: Id.nullable().optional(),
     /** LNG-2: the language the search reads the file in, or null for the languages found; new versions keep it. */
     language: KnowledgeLanguageSchema.nullable().optional(),
+    /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    was: z
+      .strictObject({
+        name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS * 4).optional(),
+        description: z.string().max(KNOWLEDGE_DESCRIPTION_MAX_CHARS * 4).nullable().optional(),
+        language: KnowledgeLanguageSchema.nullable().optional(),
+      })
+      .optional(),
   })
   .refine((b) => b.name !== undefined || b.projectId !== undefined || b.description !== undefined || b.folderId !== undefined || b.language !== undefined, {
     message: 'name, projectId, description, folderId or language is required',
@@ -1486,7 +1501,11 @@ export const KnowledgePictures = z.strictObject({
 export type KnowledgePictures = z.infer<typeof KnowledgePictures>
 
 /** The words of a description: what the agent proposed, as it is or corrected, or a person's own. */
-export const KnowledgePictureBody = z.strictObject({ text: z.string().trim().min(1).max(KNOWLEDGE_DESCRIPTION_MAX_CHARS) })
+export const KnowledgePictureBody = z.strictObject({
+  text: z.string().trim().min(1).max(KNOWLEDGE_DESCRIPTION_MAX_CHARS),
+  /** The words that a person had confirmed when this one began, null when nobody had. When somebody else has confirmed other words since, nothing happens: 409 `changed_meanwhile`, with the words `now`. */
+  was: z.strictObject({ text: z.string().max(KNOWLEDGE_DESCRIPTION_MAX_CHARS * 4).nullable() }).optional(),
+})
 
 /** DRD-5: the characters a corrected page may have. */
 export const KNOWLEDGE_PAGE_TEXT_MAX_CHARS = 100_000

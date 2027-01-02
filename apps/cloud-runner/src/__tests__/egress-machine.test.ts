@@ -58,7 +58,7 @@ describe('the networks of the company', () => {
 
   it('never hold a metadata service, this machine, its neighbours on the cable, or the containers beside the gateway', () => {
     const rules = rulesOf({ NEXGILE_EGRESS_MACHINE_NETWORKS: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fc00::/7' }, ['172.18.0.5/16', '127.0.0.1/8'])
-    for (const address of ['169.254.169.254', '100.100.100.200', 'fd00:ec2::254']) expect(refusal(rules, address), address).toBe('metadata')
+    for (const address of ['169.254.169.254', '100.100.100.200', '168.63.129.16', 'fd00:ec2::254', 'fd20:ce::254']) expect(refusal(rules, address), address).toBe('metadata')
     for (const address of ['127.0.0.1', '::1', '0.0.0.0', '169.254.9.9', 'fe80::1', '224.0.0.1', '255.255.255.255', '172.18.0.1', '172.18.9.9', '64:ff9b::a14:304']) expect(refusal(rules, address), address).toBe('private_address')
     expect(refusal(rules, '172.19.0.1')).toBeNull()
   })
@@ -214,6 +214,38 @@ describe('the gateway on a machine', () => {
     expect(company.hits).toEqual([])
   })
 
+  it('without a container, leads the platform\'s name to its door on this machine: past every list, limit and proxy, and without a line in the log', async () => {
+    const seen: string[] = []
+    const door = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      async fetch(request) {
+        seen.push(`${request.method} ${new URL(request.url).pathname} ${request.headers.get('host')} ${await request.text()}`)
+        return new Response('the platform')
+      },
+    })
+    try {
+      const { port } = await start({ NEXGILE_EGRESS_PLATFORM: `platform.machine.internal:4101=${door.port}`, NEXGILE_EGRESS_MACHINE_ONLY: '', NEXGILE_EGRESS_UPSTREAM: upstream(), NEXGILE_EGRESS_MAX_NEW_PER_SECOND: '1' })
+      const through = (url: string, init: RequestInit = {}) => fetch(url, { ...init, proxy: `http://127.0.0.1:${port}` } as RequestInit)
+      for (const body of ['a', 'b', 'c']) expect(await (await through('http://platform.machine.internal:4101/internal/v1/x', { method: 'POST', body })).text()).toBe('the platform')
+      expect(seen).toEqual(['a', 'b', 'c'].map(body => `POST /internal/v1/x platform.machine.internal:4101 ${body}`))
+      expect(await ask(port, tunnelled('platform.machine.internal:4101'))).toContain('the platform')
+      expect([company.hits, lines]).toEqual([[], []])
+      // another port of that name, the name below it, and the door's own address are as any other
+      for (const other of ['platform.machine.internal', 'a.platform.machine.internal:4101', `127.0.0.1:${door.port}`]) expect(await ask(port, plain(`http://${other}/`))).toStartWith('HTTP/1.1 403')
+      await door.stop(true)
+      expect((await through('http://platform.machine.internal:4101/internal/v1/x')).status).toBe(502)
+    } finally {
+      await door.stop(true)
+    }
+  })
+
+  it('takes a door only as the name of a closed network and a port of this machine', () => {
+    for (const wrong of ['platform.machine.internal=1', 'api.github.com:443=4101', 'platform.machine.internal:4101=10.0.0.1:4101', 'platform.machine.internal:0=4101', 'platform.machine.internal:4101=70000']) {
+      expect(readGatewayConfig({ NEXGILE_ENV: 'production', NEXGILE_EGRESS_PLATFORM: wrong }).problems).toEqual(['NEXGILE_EGRESS_PLATFORM must be <host>.internal:<port>=<port of this computer>'])
+    }
+  })
+
   it('takes a proxy only as http://, and never prints it', () => {
     for (const url of ['https://u:secret@proxy.test:3128', 'socks5://u:secret@proxy.test', 'u:secret@proxy.test']) {
       const { problems } = readGatewayConfig({ NEXGILE_ENV: 'production', NEXGILE_EGRESS_UPSTREAM: url })
@@ -221,7 +253,8 @@ describe('the gateway on a machine', () => {
     }
   })
 
-  it('leads a port to a Unix socket, and to one that is made anew', async () => {
+  // The gateway runs in containers alone, and those are Linux
+  it.skipIf(process.platform === 'win32')('leads a port to a Unix socket, and to one that is made anew', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'egress-'))
     const path = join(folder, 'platform.sock')
     try {

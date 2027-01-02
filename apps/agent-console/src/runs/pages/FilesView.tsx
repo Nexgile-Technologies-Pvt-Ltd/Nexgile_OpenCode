@@ -1,4 +1,5 @@
 /** The files of the case to which a run belongs: what came in, what the agents made, and beside it the one that is chosen, with the places that the agents used. `files/<file>/<page>` in the address. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { addressOf, type Answer } from '../../api/client.ts'
@@ -15,7 +16,7 @@ import type { FileOfCase, Value } from '../../files/recognised.ts'
 import { aboutFileOfCase, standingOf } from '../../files/holds.ts'
 import { iconOf, isArchive, kindName } from '../../files/words.ts'
 import { FileLink } from '../../inbox/pages/GivenFiles.tsx'
-import { fromWhom } from '../../inbox/words.ts'
+import { fromWhom } from '../../inbox/file-words.ts'
 import { FIELD } from '../../ui/field.ts'
 import { sizeOf } from '../../ui/size.ts'
 import { Icon } from '../../ui/Icon.tsx'
@@ -106,8 +107,8 @@ function AllFiles({ area, run, files, hidden, chosen }: { area: string; run: str
   const { t } = useTexts()
   const [looked, setLooked] = useState('')
   const isLong = useIsLong(files.length > MANY)
-  const letters = looked.trim().toLocaleLowerCase()
-  const shown = letters === '' ? files : files.filter(({ name }) => name.toLocaleLowerCase().includes(letters))
+  const letters = lookedFor(looked.trim())
+  const shown = letters === '' ? files : files.filter(({ name }) => lookedFor(name).includes(letters))
   const [all, found] = [files, shown].map((some) => Object.groupBy(some, ({ madeBy }) => (madeBy === null ? 'came' : 'made'))) as [Lists, Lists]
   const groups = (['came', 'made'] as const).filter((group) => all[group])
   const finder = (
@@ -239,6 +240,7 @@ function Chosen({ area, run, file, version, onVersion, page, events, values, wor
           area={area}
           file={file}
           title={title}
+          level="h3"
           about={(id) => (
             <>
               {id === file.id ? <Facts file={file} words={words} times={times} /> : <FactsOfVersion key={id} area={area} version={id} words={words} times={times} />}

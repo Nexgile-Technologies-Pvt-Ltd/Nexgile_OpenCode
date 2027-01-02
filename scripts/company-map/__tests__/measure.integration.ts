@@ -59,10 +59,9 @@ test('the programs make no mistake with the questions that need one source, and 
   expect(first.seconds.all).toBeLessThan(300)
 })
 
-/** What the product cannot do yet, by the issue that brings it. Whoever closes one of them takes its line out here, and measures again. */
 test('what is not there yet is known, and nothing else is missing', () => {
   const { 'open, plan': open, ...rest } = first.mistakes
-  // ACR-1 and ACR-3 (#2456, #2458): no question asks several sources yet
+  // without the map no question asks several sources: that is measured in measure-map.integration.ts
   expect(open!.filter((id) => !id.includes('('))).toHaveLength(90)
   expect(rest).toEqual({})
 })
@@ -80,5 +79,5 @@ test('a planted mistake in the meaning, in the plan and in the agent is found, e
 
 test('the newest scripted run in the file says what the programs do today', () => {
   const said = ({ counts, mistakes, proposals }: Run) => ({ counts, mistakes, proposals: { ...proposals, seconds: 0 } })
-  expect(said(readRuns().findLast(({ model }) => model === 'scripted')!)).toEqual(said(first))
+  expect(said(readRuns().findLast(({ model, way }) => model === 'scripted' && way === 'tables')!)).toEqual(said(first))
 })

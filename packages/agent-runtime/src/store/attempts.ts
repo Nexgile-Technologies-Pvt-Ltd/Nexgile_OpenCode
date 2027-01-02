@@ -388,6 +388,17 @@ export async function endAttempt(tx: AreaTx, attempt: { id: string; runId: strin
   )
 }
 
+/**
+ * The numbers in an answer that does not lie in its row: what PostgreSQL picks by itself from the others (`numbers_of`, 0286_action_numbers). `head` is its beginning
+ * (`headOf`). An attempt whose values were deleted gets none.
+ */
+export async function addNumbersOf(tx: AreaTx, attemptId: string, head: Json): Promise<void> {
+  await sqlOf(tx)`
+    insert into action_numbers (area_id, number, run_id, attempt_id)
+    select a.area_id, n, a.run_id, a.id from action_attempts a cross join lateral numbers_of('[]', ${JSON.stringify(head)}::text::jsonb) n where a.area_id = ${tx.area} and a.id = ${attemptId} and a.input_canonical <> ''
+    on conflict do nothing`
+}
+
 /** Writes a loud entry. An older one that somebody noted is replaced. */
 export async function contradictAttempt(tx: AreaTx, id: string, contradiction: Json): Promise<AttemptRow | null> {
   return attemptOf(
@@ -428,6 +439,14 @@ export async function noteAttempt(tx: AreaTx, id: string, by: string, at: Date):
 
 /** `run`: all of one run, however they ended. `runs`: the same of several. `open`: not over. `due`: a look is due at `at`. `never_sent`: claimed before `at`. `loud`: nobody took note of it. The oldest first. */
 export type AttemptList = { list: 'run'; runId: string } | { list: 'runs'; runIds: readonly string[] } | { list: 'open' } | { list: 'unknown' } | { list: 'loud' } | { list: 'due'; at: Date } | { list: 'never_sent'; at: Date }
+
+/** How many wait for a word of a person: nobody knows whether they happened, or what was seen later does not fit and nobody took note of it. */
+export async function countAttemptsForPeople(tx: AreaTx): Promise<number> {
+  const rows = await sqlOf(tx)<{ count: number }>`
+    select ((select count(*) from action_attempts where area_id = ${tx.area} and state = 'unknown')
+      + (select count(*) from action_attempts where area_id = ${tx.area} and contradiction is not null and noted_by is null and state <> 'unknown'))::int as count`
+  return rows[0]!.count
+}
 
 export async function listAttempts(tx: AreaTx, which: AttemptList, limit?: number): Promise<AttemptRow[]> {
   const sql = sqlOf(tx)

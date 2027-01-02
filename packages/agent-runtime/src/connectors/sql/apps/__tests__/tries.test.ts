@@ -142,9 +142,11 @@ describe('a system that lies about its names', () => {
     }
   })
 
-  test('fields that are called like what every object of this program has are empty when nothing was told', async () => {
-    const { session } = salesforce({ A: { rows: [SF_ROW], fields: [...SF_FIELDS, sf('constructor', 'string'), sf('__proto__', 'string'), sf('toString', 'string')] } })
+  test('fields that are called like what every object of this program has are empty when they have no value, and no answer when nothing was told', async () => {
+    const fields = [...SF_FIELDS, sf('constructor', 'string'), sf('__proto__', 'string'), sf('toString', 'string')]
+    const { session } = salesforce({ A: { rows: [{ ...SF_ROW, ...(JSON.parse('{"constructor":null,"__proto__":null,"toString":null}') as object) }], fields } })
     expect((await ask(session, 'select constructor, __proto__, "toString" from A where length(Note) > 0')).rows).toEqual([[null, null, null]])
+    for (const name of ['constructor', '__proto__', '"toString"']) expect([name, (await no(ask(salesforce({ A: { rows: [SF_ROW], fields } }).session, `select ${name} from A where length(Note) > 0`))).code]).toEqual([name, 'no_column'])
   })
 
   test('a field that has to be in each condition has no pattern in its name', async () => {
@@ -189,6 +191,14 @@ describe('a system that lies about its records', () => {
     let counts = 0
     const moving = sap(meta(2, set('Os'), ORDERS), (address) => (address.includes('$count') ? json(String(counts++ === 0 ? 3 : 2)) : given(made(2, (at) => ({ ...SAP_ROW, Nr: String(at) })))(address)))
     expect((await ask(moving.session, 'select sum(Amount) from Os')).rows).toEqual([['2.00']])
+  })
+
+  test('a set that gives a part of its records, and has no way to count them or to ask for the rest, gives no answer', async () => {
+    const closed = `<EntitySet Name="Os" EntityType="Z.O" sap:pageable="false" sap:countable="false"/>`
+    const rows = made(3, (at) => ({ ...SAP_ROW, Nr: String(at) }))
+    const part = sap(meta(2, closed, ORDERS), () => json({ d: { results: rows, __next: 'https://sap.test/Os?$skiptoken=3' } }))
+    expect(await no(ask(part.session, 'select sum(Amount) from Os'))).toMatchObject({ code: 'needs_calls', message: expect.stringContaining('SAP gives only a part of "Os"') })
+    expect((await ask(sap(meta(2, closed, ORDERS), () => json({ d: { results: rows } })).session, 'select sum(Amount) from Os')).rows).toEqual([['3.00']])
   })
 
   test('sums that are not all there are not the sums, and a number below zero counts nothing', async () => {

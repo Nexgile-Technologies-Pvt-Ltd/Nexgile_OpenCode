@@ -9,6 +9,7 @@ import type { SigningKey, SigningPlace } from '@nexgile/platform-client'
 import { dateTimeFormat } from '../../format'
 import { guidePath } from '../../guides/guides'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { apart } from '../../shell/display'
 import { Choice, TextArea, useLine } from '../components/form-fields'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -182,7 +183,7 @@ export function NewKeyDialog({ what, help, onSend, onStop, onClose, onStale }: {
 }) {
   const { t } = useTranslation()
   const isFirst = what.key === null
-  const [now] = useState(() => new Date())
+  const [now] = useState(() => new Date(serverNow()))
   const state = useCheckedForm<NewKeyForm, NewKeyField, SigningRefusal>({
     initial: newKeyForm(now),
     check: form => newKeyProblems(what, form, now),

@@ -1,0 +1,12 @@
+/* =============================================================================
+   What a language needs besides its words (EVR-5). Imported by apps/web and by the Console.
+
+   Korean has spaces between its words, but a browser ends a line behind any syllable, as it does in Japanese and Chinese, which have none.
+   So a line ends behind a word, as in every other language with spaces; only a word that is longer than its line breaks.
+   ============================================================================= */
+@layer base {
+  html:lang(ko) {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+}

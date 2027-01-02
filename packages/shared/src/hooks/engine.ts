@@ -26,8 +26,9 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
 import { getCommandLauncher, type LaunchPlan } from '../sandbox/command-launcher.ts';
 import { maskTexts, sessionSecretMask } from '../agent/secret-output.ts';
-import { statSync } from 'node:fs';
+import { statSync } from '../utils/guarded-fs.ts';
 import { basename, isAbsolute, resolve } from 'node:path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { appendOutputLog } from '../output-logs/store.ts';
 import { HOOK_OUTPUT_NOT_LOGGED_NOTE, isHookVerboseLogging } from './settings.ts';
 import { matchesAnyGlob } from '../utils/glob-match.ts';
@@ -43,6 +44,7 @@ import {
 import { isOpenCodeRuntimeHook, type LoadedHooksJsonHook } from './hooks-file.ts';
 import { escapeHookAgentText } from './contract.ts';
 import { lastWords } from './last-words.ts';
+import { wordsForWindowsBash } from '../terminal/windows-bash.ts';
 import { normalizeModeSlug } from '../modes/builtin.ts';
 
 /** Exit code that means "block" (Claude Code's and the Coding Agent's). */
@@ -277,7 +279,7 @@ function killTree(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined || child.exitCode !== null) return;
   if (process.platform === 'win32') {
     try {
-      spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+      spawnSync(programOnPath('taskkill'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
     } catch {
       child.kill(signal);
     }
@@ -339,11 +341,12 @@ function spawnHookCommand(spec: HookCommandSpec, plan?: LaunchPlan): Promise<Hoo
     const executable = resolveHookExecutable(spec.command, spec.cwd);
     // Windows runs .cmd / .bat files only through cmd.exe
     const viaShell = !plan && process.platform === 'win32' && /\.(cmd|bat)$/i.test(executable);
-    const verbatim = viaShell || plan ? undefined : cmdExeVerbatimArgs(executable, spec.args);
+    const args = wordsForWindowsBash(executable, spec.args);
+    const verbatim = viaShell || plan ? undefined : cmdExeVerbatimArgs(executable, args);
     // Through the cloud runner's process limits when it set them (RUN-09; never on Windows), or as its launcher says (RUN-16)
     const launch = plan
       ? { command: plan.file, args: plan.args }
-      : verbatim || viaShell ? { command: executable, args: verbatim ?? spec.args } : wrapChildCommand(executable, spec.args);
+      : verbatim || viaShell ? { command: executable, args: verbatim ?? args } : wrapChildCommand(executable, args);
     try {
       child = spawn(launch.command, launch.args, {
         cwd: spec.cwd,
@@ -365,10 +368,10 @@ function spawnHookCommand(spec: HookCommandSpec, plan?: LaunchPlan): Promise<Hoo
     let aborted = false;
     let settled = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
-    const capture = (current: string, chunk: Buffer) =>
-      current.length >= HOOK_STDOUT_MAX_BYTES ? current : (current + chunk.toString('utf-8')).slice(0, HOOK_STDOUT_MAX_BYTES);
-    child.stdout?.on('data', (chunk: Buffer) => { stdout = capture(stdout, chunk); });
-    child.stderr?.on('data', (chunk: Buffer) => { stderr = capture(stderr, chunk); });
+    const capture = (current: string, text: string) =>
+      current.length >= HOOK_STDOUT_MAX_BYTES ? current : (current + text).slice(0, HOOK_STDOUT_MAX_BYTES);
+    child.stdout?.setEncoding('utf8').on('data', (text: string) => { stdout = capture(stdout, text); });
+    child.stderr?.setEncoding('utf8').on('data', (text: string) => { stderr = capture(stderr, text); });
     child.stdin?.on('error', () => { /* a hook that does not read stdin closes it early */ });
     if (spec.stdin !== undefined) child.stdin?.end(spec.stdin);
     else child.stdin?.end();

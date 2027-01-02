@@ -5,9 +5,11 @@
  *   the key, a try, a chat and the Runtimes. It follows when the person goes on, and when the project gets another name.
  * - A link to a workflow or a step that this version does not have says so, and opens no step of another workflow.
  * - A link that was cut off says that it leads nowhere, beside what the view shows.
+ * - A link to a project, or to an agent of it, that only some people see: the page says whom to ask and as whom somebody is signed in, and nothing of the project. Once
+ *   they are on its list, Retry opens it.
  */
 import type { Page } from '@playwright/test'
-import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
+import { expect, signedInRequestContext, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
@@ -16,7 +18,7 @@ import { mapPath } from './support/map.ts'
 import { shareModel } from './support/model.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
 import { filesOf, releasesPath } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, studioPaths } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, studioPaths } from './support/studio.ts'
 import { tablesPath } from './support/tables.ts'
 import { openCases, testsPath } from './support/tests.ts'
 import { triesPath, TryRuntime } from './support/tries.ts'
@@ -140,6 +142,34 @@ test('the title of the tab names what is open, the view and the project', async 
   })
 })
 
+test('on the pages outside of a project the title names the entry first: an agent, its code, a ready skill, a group, a unit, a text and a person', async ({ page, org }) => {
+  await openStudio(page.request, org, { every: true })
+  const project = await makeProject(page.request, org, NAME, example('helpdesk'))
+  const client = platformClient(page.request)
+  const params = { orgId: org.id }
+  const { skills } = await client.call('studio.readySkills.list', { params })
+  const { group } = await client.call('studio.groups.create', { params, body: { name: 'Payables' } })
+  const { unit } = await client.call('studio.units.create', { params, body: { name: 'Nordic', parentId: null } })
+  const { text } = await client.call('studio.texts.create', { params, body: { title: 'How we write', description: 'For letters.', body: 'Write politely.' } })
+  const { person } = await client.call('studio.access.person', { params: { ...params, userId: org.owner.userId } })
+  const studio = studioPaths.home(org.slug)
+  for (const [path, name, what] of [
+    [`agents/${project.id}/refunds`, 'Refunds', 'studio.registry.page.title'],
+    [`projects/${project.id}/program/agent/refunds`, 'Refunds', 'studio.useIt.title'],
+    [`skills/ready/${skills[0]!.id}`, skills[0]!.words.en.title, 'studio.skills.ready.title'],
+    [`access/groups/${group.id}`, 'Payables', 'studio.access.groups.title'],
+    [`units/${unit.id}`, 'Nordic', 'studio.unit.title'],
+    [`texts/${text.id}`, 'How we write', 'studio.skills.title'],
+    [`access/people/${person.id}`, person.name, 'studio.access.org.title'],
+  ] as const) {
+    await page.goto(`${studio}/${path}`)
+    await titled(page, org, name, en(what))
+  }
+  // the list itself is no entry
+  await page.goto(`${studio}/skills/ready`)
+  await titled(page, org, en('studio.skills.ready.title'))
+})
+
 test('a link to a workflow or a step that is gone says so, and opens no step of another workflow', async ({ page, org, addMember }) => {
   test.slow()
   const project = await makeProject(page.request, org, NAME, [...example('refund'), SECOND])
@@ -213,4 +243,35 @@ test('a link that was cut off says that it leads nowhere, beside what the view s
     await signInAs(page, VIEWER, testsPath(org, project, { set, page: other }))
     await expect(page.getByText(en('studio.errors.notAllowed'))).toBeVisible()
   }
+})
+
+test('a link to a project that only some people see says whom to ask and as whom somebody is signed in, and Retry opens it once they are on its list', async ({ page, org, addMember, consoleGuard }) => {
+  // what is not theirs is not there
+  consoleGuard.allow(/status of 404/)
+  for (const group of ['org', 'lib'] as const) await setGaps(page.request, org, group, true)
+  const client = platformClient(page.request)
+  const project = await makeProject(page.request, org, NAME, example('refund'))
+  const params = { orgId: org.id, projectId: project.id }
+  await client.call('studio.access.open', { params, body: { access: 'people', was: 'everyone' } })
+  const viewer = await addMember(org, VIEWER, 'viewer')
+  const main = page.locator('main')
+  for (const [address, heading] of [[`/o/${org.slug}/studio/agents/${project.id}/letter-reader`, en('studio.registry.page.title')], [testsPath(org, project), en('studio.project.notOpen')]] as const) {
+    await signInAs(page, VIEWER, address, { fresh: true })
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading)
+    await expect(main).toContainText(en('web.shell.notFound.description'))
+    await expect(page.locator('[data-other-account]')).toContainText(en('web.invite.signedInAs', { email: VIEWER }))
+    await expect(page.getByRole('button', { name: en('web.invite.useAnotherAccount') })).toBeVisible()
+    await expect(page.locator('body')).not.toContainText(NAME)
+  }
+  await page.setViewportSize({ width: 320, height: 720 })
+  await expectNoSidewaysScroll(page, 'a project that is not theirs')
+
+  // the colleague puts them on the list
+  const colleague = await signedInRequestContext(org.owner.email)
+  await platformClient(colleague.request).call('studio.access.add', { params, body: { kind: 'person', id: viewer, may: 'look' } })
+  await page.getByRole('button', { name: en('common.retry') }).click()
+  await expect(page.locator('[data-tests-view]')).toBeVisible()
+  await expect(page.locator('[data-other-account]')).toHaveCount(0)
+  for (const group of ['org', 'lib'] as const) await setGaps(colleague.request, org, group, false)
+  await colleague.request.dispose()
 })

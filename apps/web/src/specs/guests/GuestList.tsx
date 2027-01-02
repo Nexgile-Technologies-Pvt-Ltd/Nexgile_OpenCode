@@ -63,6 +63,7 @@ export function GuestIdentity({ entry, allowedDomains = [] }: { entry: GuestEntr
         {entry.state === 'invited' && entry.invitationExpiresAt && ` · ${t('specs.guests.linkUntil', { date: formatDate(entry.invitationExpiresAt, { locale }) })}`}
         {entry.state === 'active' && ` · ${entry.lastSeenAt ? t('specs.guests.lastSeen', { date: formatDate(entry.lastSeenAt, { locale }) }) : t('specs.guests.neverSeen')}`}
       </p>
+      {entry.notArrived && entry.state === 'invited' && <p className="break-words text-label-sm text-destructive" data-guest-not-arrived="">{t('specs.guests.notArrived')}</p>}
       {entry.accountDeleted && <p className="break-words text-label-sm text-foreground/70" data-guest-account-deleted="">{t('web.settings.members.accountDeleted', { days: DELETION_GRACE_DAYS })}</p>}
       {domainShutOut(entry, allowedDomains) && <p className="break-words text-label-sm text-destructive" data-guest-shut-out="">{t('specs.guests.domainShutOut', { domain: entry.domain })}</p>}
     </div>
@@ -116,7 +117,7 @@ function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd, onConfirm
       {fixed ? (
         <span className="text-foreground/70">{t(grant.questions ? 'specs.guests.grant.answers' : GUEST_ROLE_KEYS[grant.role])} · {grant.over ? t('specs.guests.grant.over', { date }) : t('specs.guests.grant.until', { date })}</span>
       ) : (
-        <span className="flex flex-wrap items-center gap-2">
+        <span role="group" aria-label={title} className="flex flex-wrap items-center gap-2">
           <select value={grant.role} disabled={busy || grant.over} aria-label={t('specs.guests.grant.roleOf', { name, title })} onChange={event => onRole(event.target.value as GuestGrantRole)} className={CONTROL} data-guest-grant-role={grant.role}>
             {rolesOf(grant).map(role => <option key={role} value={role}>{t(GUEST_ROLE_KEYS[role])}</option>)}
           </select>

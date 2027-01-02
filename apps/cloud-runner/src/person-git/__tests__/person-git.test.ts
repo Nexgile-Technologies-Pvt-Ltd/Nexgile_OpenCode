@@ -57,6 +57,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
   let more: RunnerPersonGit['servers']
   let pushRefusal: PlatformApiError | null
   let pulls: RunnerPersonPullRequest[]
+  let takesByChat: boolean
   let asked: string[]
   let firsts: number
   let git: PersonGitSessions
@@ -95,7 +96,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       }
       const { userId } = body as { userId: string | null }
       const account = userId ? accounts.get(userId) ?? { person: null, needs: 'not_linked' as const } : { person: null, needs: null }
-      return schema!.parse({ ...choice, isHere: userId !== null, pushBase: PUSH_BASE, accountsPage: PAGE, servers: choice.identity === 'bot' && !checks ? [] : [{ provider: 'github', host: 'github.com', repositories: [{ id: SHOP, fullName: 'acme/shop' }, { id: SHOP_WEB, fullName: 'acme/shop-web' }], ...account, ...(checks && { checksPushes: true }) }, ...more.map((server) => (userId ? server : { ...server, person: null, needs: null }))] })
+      return schema!.parse({ ...choice, ...(takesByChat && { takesByChat }), isHere: userId !== null, pushBase: PUSH_BASE, accountsPage: PAGE, servers: choice.identity === 'bot' && !checks ? [] : [{ provider: 'github', host: 'github.com', repositories: [{ id: SHOP, fullName: 'acme/shop' }, { id: SHOP_WEB, fullName: 'acme/shop-web' }], ...account, ...(checks && { checksPushes: true }) }, ...more.map((server) => (userId ? server : { ...server, person: null, needs: null }))] })
     },
   }
   const broker = (token: string) => ({ get: async () => ({ token, expiresAt: Date.now() + 3_600_000, repositories: ['acme/shop'], installations: [{ token, repositories: ['acme/shop'] }], botLogin: 'nexgile[bot]', commitIdentity: { name: 'nexgile[bot]', email: 'bot@users.noreply.github.com' } }), allows: (name: string) => name.toLowerCase() === 'acme/shop', refused: () => false }) as unknown as GitHubTokenBroker
@@ -196,6 +197,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     more = []
     pushRefusal = null
     pulls = []
+    takesByChat = true
     asked = []
     firsts = 0
     told = []
@@ -368,6 +370,19 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(FULL)
     }
     expect(asks).toEqual([])
+  })
+
+  test('says that the agent of a chat opens a pull request, and never of a button; an older platform hears nothing of it', async () => {
+    const pull = { title: 'Fix the total', body: '', head: 'fix/total', base: 'main', draft: false }
+    await session('s1', person(OLIVIA))
+    await git.openPull({ sessionId: 's1' }, 'https://github.com/acme/shop.git', pull)
+    await git.openPull({ personId: OLIVIA }, 'https://github.com/acme/shop.git', pull)
+    takesByChat = false
+    clock += 3_600_000
+    await session('s1', person(OLIVIA))
+    await git.openPull({ sessionId: 's1' }, 'https://github.com/acme/shop.git', pull)
+    const sent = { ...pull, userId: OLIVIA, repositoryId: SHOP }
+    expect(pulls).toEqual([{ ...sent, isByChat: true }, sent, sent])
   })
 
   test('knows whose name a pull request has, for its card', async () => {
@@ -584,7 +599,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     // goes to the socket of the session on this machine, never over a network
     // nosemgrep: react-insecure-request
     expect(await fetch('http://api.github.com/repos/acme/shop/pulls', { unix: join(folder, 'github.sock'), method: 'POST', body: JSON.stringify({ title: 'T', head: 'acme:fix', base: 'main' }) }).then((r) => r.json())).toMatchObject({ number: 7, html_url: 'https://github.com/acme/shop/pull/7' })
-    expect(pulls).toEqual([{ title: 'T', body: '', head: 'fix', base: 'main', draft: false, userId: OLIVIA, repositoryId: SHOP }])
+    expect(pulls).toEqual([{ title: 'T', body: '', head: 'fix', base: 'main', draft: false, isByChat: true, userId: OLIVIA, repositoryId: SHOP }])
   })
 
   test('a merge through the socket of gh asks first whether whoever works now may merge; nothing is sent then (CTL-3)', async () => {
@@ -709,6 +724,21 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       await session('s2', person(EDDIE))
       expect((await session('s1', person(OLIVIA)))[0]).toHaveProperty('hasAccount', true)
       expect((await credential('s1', PUSH)).password).toBe(BOT_TOKEN)
+    })
+
+    test('the rule is chosen a moment after a turn: it holds for the next message, a shell and a button of the same person', async () => {
+      checks = false
+      await session('s1', person(OLIVIA))
+      checks = true
+      clock += 3_000
+      expect((await session('s1', person(OLIVIA)))[0]).toHaveProperty('hasAccount', true)
+      expect((await credential('s1', PUSH)).password).toBe(BOT_TOKEN)
+      for (const begins of [() => git.shellOpened('s1', OLIVIA), () => git.handsOf(OLIVIA)]) {
+        asked.length = 0
+        clock += 3_000
+        await begins()
+        expect(asked).toEqual(['person-git'])
+      }
     })
 
     test('the organisation goes back to the list: what waited goes on, and our bot pushes straight to the Git server', async () => {

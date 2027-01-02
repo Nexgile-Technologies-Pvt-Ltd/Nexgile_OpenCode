@@ -25,6 +25,7 @@ import { LoadFailed } from '../components/LoadFailed'
 import type { PagedListSnapshot } from '../components/paged-list'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
+import { SettingsGuide } from '../components/SettingsGuide'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { SettingsTableSkeleton } from '../components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
@@ -33,6 +34,7 @@ import { useLoaded } from '../components/use-loaded'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import type { SettingsProblem } from '../settings-errors'
 import { useAffected } from './AffectedWorkspaces'
+import { formatShortDateTime } from '../format'
 import { EmptyMachineDialog, MachineDetails, RemoveMachineDialog } from './MachineDetails'
 import { LoadBar } from './MachineLoad'
 import {
@@ -215,7 +217,7 @@ export default function MachinesPage() {
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SettingsPageHeading title={t('web.settings.machines.heading')}>{t('web.settings.machines.description')}</SettingsPageHeading>
+        <SettingsPageHeading title={t('web.settings.machines.heading')}>{t('web.settings.machines.description')} <SettingsGuide guide="workspace-machines" section="your-own-machines" /></SettingsPageHeading>
         {answer && (
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={isMaking} onClick={() => void makeKey(null)} data-machine-pair="">
             <Plus aria-hidden="true" className="size-4" />
@@ -269,11 +271,11 @@ export default function MachinesPage() {
                 const again = key.machineId ? items.find((m) => m.id === key.machineId) : null
                 return (
                   <li key={key.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-label-sm" data-machine-key={key.id}>
-                    <span className="min-w-0 flex-1 basis-60 wrap-anywhere">
+                    <span id={`machine-key-${key.id}`} className="min-w-0 flex-1 basis-60 wrap-anywhere">
                       {again ? t('web.settings.machines.keys.again', { name: again.name }) : t('web.settings.machines.keys.new')}
                       <span className="text-secondary"> · {[key.madeBy?.displayName, t('web.settings.machines.keys.ends', { count: Math.max(1, minutesLeft(key.expiresAt, now)) })].filter(Boolean).join(' · ')}</span>
                     </span>
-                    <SecondaryButton className={SMALL} onClick={() => { start(); setWithdrawing(key.id) }} aria-haspopup="dialog" data-machine-key-withdraw="">{t('web.settings.machines.keys.withdraw')}</SecondaryButton>
+                    <SecondaryButton className={SMALL} aria-describedby={`machine-key-${key.id}`} onClick={() => { start(); setWithdrawing(key.id) }} aria-haspopup="dialog" data-machine-key-withdraw="">{t('web.settings.machines.keys.withdraw')}</SecondaryButton>
                   </li>
                 )
               })}
@@ -298,6 +300,10 @@ export default function MachinesPage() {
         <RemoveMachineDialog
           machine={removing}
           onClose={() => setRemoving(null)}
+          onEmptyFirst={() => {
+            setEmptying(removing)
+            setRemoving(null)
+          }}
           onRemoved={() => {
             setNotice(t('web.settings.machines.removed', { name: removing.name }))
             if (answer) list.set({ ...answer, items: items.filter((m) => m.id !== removing.id) })
@@ -312,7 +318,7 @@ export default function MachinesPage() {
           machine={emptying}
           onClose={() => setEmptying(null)}
           onEmptied={(machine) => {
-            setNotice(t('web.settings.machines.empty.done', { name: machine.name }))
+            setNotice(machine.emptiesAt ? t('web.settings.machines.empty.doneLater', { name: machine.name, when: formatShortDateTime(machine.emptiesAt, locale) ?? '' }) : t('web.settings.machines.empty.done', { name: machine.name }))
             put(machine)
             setEmptying(null)
           }}

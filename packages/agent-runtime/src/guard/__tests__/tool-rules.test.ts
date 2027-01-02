@@ -6,6 +6,26 @@ import { heldByRules } from '../tool-rules.ts'
 const rule = (written: Partial<ToolRule>): ToolRule => toolRuleSchema.parse({ tool: 'pay', then: 'ask', ...written })
 const held = (values: Json, ...rules: Array<Partial<ToolRule>>) => heldByRules({ name: 'pay', values }, rules.map(rule)).map(({ path, unreadable }) => (unreadable ? `${path}?` : path))
 
+describe.each([['a space without a width', '\u{200B}'], ['a hyphen that only shows at the end of a line', '\u{AD}'], ['a sign for the look of an emoji', '\u{FE0F}'], ['a joiner', '\u{2060}']])('%s in a value or in the rule', (_, sign) => {
+  test('an amount is more than it looks to a program that ends the number there', () => {
+    for (const amount of [`9${sign}000`, `EUR 9${sign}000.00`, `9000${sign}`, `${sign}9000`]) expect(held({ amount }, { value: 'amount', moreThan: '1000' })).toEqual(['/amount'])
+    expect(held({ amount: `9${sign}000` }, { value: 'amount', lessThan: '10' })).toEqual(['/amount'])
+  })
+  test('the number of an account is the same one', () => {
+    expect(held({ iban: `DE8937${sign}0400440532013000` }, { value: 'iban', is: ['DE89 3704 0044 0532 0130 00'] })).toEqual(['/iban'])
+    expect(held({ iban: 'DE89370400440532013000' }, { value: 'iban', is: [`DE8937${sign}0400440532013000`] })).toEqual(['/iban'])
+  })
+  test('what is allowed has to be written as it is, also where the rule was pasted with such a sign', () => {
+    expect(held({ to: 'shop' }, { value: 'to', isNot: [`sh${sign}op`] })).toEqual([])
+    expect(held({ to: `sh${sign}op` }, { value: 'to', isNot: ['shop'] })).toEqual(['/to'])
+  })
+  test('the name of a server', () => {
+    for (const to of [`ev${sign}il.example`, `mia@ev${sign}il.example`, `https://ev${sign}il.example/x`]) expect(held({ to }, { to: ['evil.example'] })).toHaveLength(1)
+    for (const name of [`ev${sign}il.example`, `*.ev${sign}il.example`]) expect(held({ to: 'https://a.evil.example/x, https://evil.example' }, { to: [name] })).toEqual(['/to'])
+    expect(held({ to: 'https://good.example' }, { notTo: [`go${sign}od.example`] })).toEqual([])
+  })
+})
+
 describe('a limit of a number', () => {
   const more = { value: 'amount', moreThan: '1000' }
   test.each([

@@ -83,6 +83,9 @@ for (const colorScheme of ['dark', 'light'] as const) {
 
     await openShown(page, team, `${base}/s/${specs[0]!.slug}/requirements`, page.locator('[data-change-card]').first())
     await look('a change in a document')
+    await editorContent(page).locator('[data-comment-marker]').first().click()
+    await expect(editorContent(page).locator('[data-comment-marker][aria-pressed="true"]')).toHaveCount(1)
+    await look('an open comment beside a document')
     await editorContent(page).locator('p', { hasText: 'Customers find their basket' }).first().dblclick({ position: { x: 40, y: 10 } })
     await expect(page.locator('[data-selection-menu]').first()).toBeVisible()
     await look('the bar at chosen words')

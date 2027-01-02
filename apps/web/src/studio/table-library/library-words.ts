@@ -2,9 +2,9 @@
 import type { TFunction } from 'i18next'
 import { differenceOf } from '@nexgile/agent-spec/library'
 import type { Rule } from '@nexgile/agent-spec/schema'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import type { StudioDecisionTableInfo } from '@nexgile/platform-client'
-import { formatNumber, lowerCase } from '../../format'
+import { formatNumber } from '../../format'
 import { codeOf, detailNumber, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
 
@@ -39,9 +39,8 @@ export function differenceWords(t: TFunction, before: Rule, after: Rule): string
 
 /** Every word must be there: in the title, the name, the description or the name of who answers for it. */
 export function finds(words: string, { title, name, about, owner }: StudioDecisionTableInfo): boolean {
-  const plain = (text: string) => lowerCase(text.normalize('NFKC'))
-  const all = plain([title, name, about, owner === null ? '' : 'role' in owner ? owner.role : (owner.person.name ?? '')].join(' '))
-  return plain(words).split(/\s+/).every((word) => all.includes(word))
+  const all = lookedFor([title, name, about, owner === null ? '' : 'role' in owner ? owner.role : (owner.person.name ?? '')].join(' '))
+  return lookedFor(words).split(/\s+/).every((word) => all.includes(word))
 }
 
 export interface LibraryProblem extends StudioProblem {

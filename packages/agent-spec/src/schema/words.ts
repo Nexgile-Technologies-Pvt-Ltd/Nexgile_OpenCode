@@ -3,7 +3,7 @@
  * The title is the word.
  */
 import { z } from 'zod'
-import { entryFields, entryHead } from './entry.ts'
+import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { otherWords, sameWord } from './questions.ts'
 import { DescriptionSchema, IdSchema } from './text.ts'
 
@@ -27,9 +27,18 @@ export const MapWordSchema = z
       })
       .describe('What of the map it stands for. Without it the word only has a meaning.')
       .optional(),
+    business_year: z
+      .strictObject({
+        begins_in: z.int().min(1).max(12).describe('The month in which it begins, on its first day: 10 is October.'),
+        called_after: z.enum(['start', 'end']).describe('Which one people mean by "business year 2026": the one that begins in 2026 (`start`), or the one that ends in it (`end`). Without it the year has to be named with both numbers, "2025/26".').optional(),
+      })
+      .describe('Only for the word of the company for its business year, such as "Fiscal year" or "Geschäftsjahr". With it a program knows the days of each of these years and of its quarters. An older Runtime does not know this field, and refuses a package that has it.')
+      .optional(),
+    ...fromCompanyMap,
     ...entryFields,
   })
   .superRefine((word, ctx) => {
+    if (word.business_year && word.stands_for) ctx.addIssue({ code: 'custom', message: 'A word for the business year stands for no thing and for no number. Take "stands_for" out.', path: ['stands_for'] })
     const said = new Map([word.title, ...(word.also ?? [])].map((one) => [sameWord(one), one]))
     const title = sameWord(word.title)
     word.also?.forEach((one, index) => {

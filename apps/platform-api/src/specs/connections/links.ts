@@ -378,7 +378,7 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
       from n join work_item_links l on l.org_id = ${org} and l.item_id = n.id and l.kind = 'pull_request' and l.unlinked_at is null and l.ref ->> 'takesBack' is null where n.k = 'work_item' and n.w in ('start', 'down')` },
     { part: 'work', from: ['pull_request'], ways: START, sql: tx.fragment`
       select pr.r, 'work_item:' || l.item_id, 'built_by', 'up', null::text, null::text, l.ref
-      from pr join work_item_links l on l.org_id = ${org} and l.project_id = ${c.projectId} and lower(l.ref ->> 'repo') = pr.repository and l.ref ->> 'number' = pr.number and coalesce(l.ref ->> 'provider', 'github') = pr.host and l.kind = 'pull_request' and l.unlinked_at is null and l.ref ->> 'takesBack' is null` },
+      from pr cross join lateral links_of_pull_request(pr.repository, pr.number) as known (id) join work_item_links l on l.org_id = ${org} and l.id = known.id and l.project_id = ${c.projectId} and coalesce(l.ref ->> 'provider', 'github') = pr.host and l.kind = 'pull_request' and l.unlinked_at is null and l.ref ->> 'takesBack' is null` },
     { part: 'work', from: DOCUMENTS, ways: START, sql: tx.fragment`
       select o.r, 'work_item:' || i.id, 'refers_to', 'out', ${none}
       from own o join spec_document_mentions m on m.org_id = ${org} and m.document_id = o.id and m.target_kind = 'work_item'

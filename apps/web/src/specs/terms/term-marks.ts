@@ -10,6 +10,8 @@
  *   row of the same stop. The meaning is the underline's accessible description too.
  * - The word with the focus keeps it when its paragraph is drawn again (a check's underline, a colleague's change).
  * - The card can be pointed at, stays until the pointer or the focus leaves, and Escape closes it (WCAG 1.4.13).
+ * - USE-5: a word that stands in the company map has a card with more in it: its sources, its value on a press, the way to its entry (`MapWordCards.tsx` draws it, in the element this hands out). It
+ *   is a small dialog and no tooltip. Enter goes from the word into it, Escape back to the word. Once somebody works in it, it stays until they leave it.
  * - Only the part of the document on screen, and a margin, is searched and drawn (as the checks' underlines are), and
  *   what was found in a paragraph is kept with it, so an edit elsewhere searches nothing again.
  */
@@ -21,8 +23,23 @@ import { visibleRange, windowFor } from '../checks/CheckDecorations'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
+/** A card that somebody else draws: of this term, in this element, with the text that the word stands in. */
+export interface OpenCard {
+  term: Term
+  host: HTMLElement
+  text: string
+  from: number
+  to: number
+}
+/** Which terms have one, and who draws it. Null: the card was closed. */
+export interface DrawnCards {
+  has(term: Term): boolean
+  show(card: OpenCard | null): void
+}
+
 export interface TermMarksState {
   terms: readonly Term[]
+  drawn: DrawnCards | null
   byId: ReadonlyMap<string, Term>
   /** The places of the terms in a textblock, kept per textblock (they never change). */
   placesOf: (block: ProseMirrorNode) => readonly TermPlace[]
@@ -31,7 +48,7 @@ export interface TermMarksState {
   decorations: DecorationSet
 }
 
-type TermMarksMeta = { terms: readonly Term[] } | { window: { from: number; to: number } }
+type TermMarksMeta = { terms: readonly Term[]; drawn: DrawnCards | null } | { window: { from: number; to: number } }
 
 export const termMarksKey = new PluginKey<TermMarksState>('specTermMarks')
 
@@ -59,7 +76,7 @@ function finder(terms: readonly Term[]): TermMarksState['placesOf'] {
   }
 }
 
-function draw(state: Pick<TermMarksState, 'placesOf' | 'byId' | 'window'>, doc: ProseMirrorNode): DecorationSet {
+function draw(state: Pick<TermMarksState, 'placesOf' | 'byId' | 'window' | 'drawn'>, doc: ProseMirrorNode): DecorationSet {
   if (!state.window || state.byId.size === 0) return DecorationSet.empty
   const decos: Decoration[] = []
   let seen = new Set<string>()
@@ -72,13 +89,16 @@ function draw(state: Pick<TermMarksState, 'placesOf' | 'byId' | 'window'>, doc: 
       if (!term) continue
       const first = !seen.has(term.id)
       seen.add(term.id)
+      const isDrawn = state.drawn?.has(term) === true
       decos.push(
         Decoration.inline(pos + 1 + place.from, pos + 1 + place.to, {
           nodeName: 'span',
-          class: 'spec-term',
+          class: isDrawn ? 'spec-term spec-term-map' : 'spec-term',
           'data-term': term.id,
           'aria-description': term.meaning,
-          ...(first ? { tabindex: '0' } : {}),
+          // whoever closes the card with Escape goes back to its word, also where that is no stop of Tab
+          ...(first ? { tabindex: '0' } : isDrawn ? { tabindex: '-1' } : {}),
+          ...(first && isDrawn ? { role: 'button', 'aria-haspopup': 'dialog' } : {}),
         }),
       )
     }
@@ -92,15 +112,15 @@ function apply(tr: Transaction, value: TermMarksState, state: EditorState): Term
   if (!meta && !tr.docChanged) return value
   let next = value
   if (tr.docChanged && value.window) next = { ...next, window: { from: tr.mapping.map(value.window.from, -1), to: tr.mapping.map(value.window.to, 1) } }
-  if (meta && 'terms' in meta) next = { ...next, terms: meta.terms, byId: new Map(meta.terms.map((term) => [term.id, term])), placesOf: finder(meta.terms) }
+  if (meta && 'terms' in meta) next = { ...next, terms: meta.terms, drawn: meta.drawn, byId: new Map(meta.terms.map((term) => [term.id, term])), placesOf: finder(meta.terms) }
   if (meta && 'window' in meta) next = { ...next, window: meta.window }
   if (next.terms.length === 0) return next === value ? value : { ...next, decorations: DecorationSet.empty }
   return { ...next, decorations: draw(next, state.doc) }
 }
 
 /** The transaction that underlines `terms` (none: takes the underlines away). */
-export function setTermMarks(tr: Transaction, terms: readonly Term[]): Transaction {
-  return tr.setMeta(termMarksKey, { terms } satisfies TermMarksMeta).setMeta('addToHistory', false)
+export function setTermMarks(tr: Transaction, terms: readonly Term[], drawn: DrawnCards | null = null): Transaction {
+  return tr.setMeta(termMarksKey, { terms, drawn } satisfies TermMarksMeta).setMeta('addToHistory', false)
 }
 
 /** The transaction that says which part of the document is on screen. */
@@ -128,6 +148,28 @@ export function termCard(term: Term, t: Translate, doc: Document = document): HT
   return card
 }
 
+/** The element of a card that somebody else draws. */
+function drawnCard(term: Term, doc: Document): HTMLElement {
+  const card = doc.createElement('div')
+  card.className = 'spec-term-card spec-term-card-drawn'
+  card.setAttribute('role', 'dialog')
+  card.setAttribute('aria-label', term.shown ?? term.term)
+  card.setAttribute('data-term-card', term.id)
+  card.tabIndex = -1
+  return card
+}
+const CONTROLS = 'a[href], button:not([disabled])'
+
+/** Where what stands in `el` can be seen: the bars above and below the text that scrolls cover the rest of the screen. */
+function partThatIsSeen(el: Element): { top: number; bottom: number } {
+  for (let at: Element | null = el; at; at = at.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(at).overflowY) || at.scrollHeight <= at.clientHeight) continue
+    const { top, bottom } = at.getBoundingClientRect()
+    return { top: Math.max(0, top), bottom: Math.min(window.innerHeight, bottom) }
+  }
+  return { top: 0, bottom: window.innerHeight }
+}
+
 /** How long the card stays after the pointer left, so it can be reached. */
 export const CARD_LEAVE_MS = 200
 
@@ -139,6 +181,11 @@ class TermCards {
   /** The word with the focus: its element, its term, and which of the term's Tab stops it is. */
   private focused: { el: HTMLElement; term: string | undefined; nth: number } | null = null
   private refocusing = false
+  /** Who draws the card that is open. */
+  private drawn: DrawnCards | null = null
+  /** Somebody works in the card: it stays when the pointer goes. */
+  private held = false
+  private sizes: ResizeObserver | null = null
 
   constructor(
     private readonly view: EditorView,
@@ -151,6 +198,7 @@ class TermCards {
     dom.addEventListener('focusout', this.leave)
     dom.addEventListener('click', this.enter)
     dom.ownerDocument.addEventListener('keydown', this.key, true)
+    dom.ownerDocument.addEventListener('pointerdown', this.elsewhere, true)
   }
 
   private termOf(target: EventTarget | null): HTMLElement | null {
@@ -164,7 +212,7 @@ class TermCards {
     if (el && !this.refocusing) this.show(el)
   }
 
-  /** The Tab stops of a term, in the document's order. */
+  /** The places of a term that can have the focus, in the document's order. */
   private stopsOf(term: string | undefined): HTMLElement[] {
     return [...this.view.dom.querySelectorAll<HTMLElement>('[data-term][tabindex]')].filter((stop) => stop.dataset.term === term)
   }
@@ -185,13 +233,42 @@ class TermCards {
   }
 
   private key = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || !this.card) return
-    // Escape closes the card only: a drawer or a dialog behind it stays
-    event.stopPropagation()
-    this.hide()
+    const { card, anchor } = this
+    if (!card) return
+    const isInside = event.target instanceof Node && card.contains(event.target)
+    if (event.key === 'Escape') {
+      // Escape closes the card only: a drawer or a dialog behind it stays
+      event.stopPropagation()
+      if (isInside) this.back()
+      this.hide()
+    } else if (event.key === 'Enter' && this.drawn && event.target === anchor) {
+      event.preventDefault()
+      this.held = true
+      ;(card.querySelector<HTMLElement>(CONTROLS) ?? card).focus()
+    } else if (event.key === 'Tab' && isInside) {
+      // the card stands at the end of the document: whoever leaves it goes on from its word
+      const controls = [...card.querySelectorAll<HTMLElement>(CONTROLS)]
+      if (controls.length > 0 && event.target !== (event.shiftKey ? controls[0] : controls.at(-1)) && event.target !== card) return
+      if (event.shiftKey) event.preventDefault()
+      this.back()
+      if (!event.shiftKey) this.hide()
+    }
+  }
+
+  /** The focus goes back to the word of the card. */
+  private back() {
+    this.refocusing = true
+    this.anchor?.focus({ preventScroll: true })
+    this.refocusing = false
+  }
+
+  private elsewhere = (event: Event) => {
+    const { target } = event
+    if (this.card && target instanceof Node && !this.card.contains(target) && !this.anchor?.contains(target)) this.hide()
   }
 
   private later() {
+    if (this.held) return
     if (this.timer !== null) clearTimeout(this.timer)
     this.timer = setTimeout(() => this.hide(), CARD_LEAVE_MS)
   }
@@ -204,20 +281,51 @@ class TermCards {
   private show(anchor: HTMLElement) {
     this.keep()
     if (this.anchor === anchor && this.card) return
-    const term = termMarksKey.getState(this.view.state)?.byId.get(anchor.getAttribute('data-term') ?? '')
+    // whoever works in a card is not taken out of it by the pointer on its way over another word
+    if (this.held && this.card?.contains(this.view.dom.ownerDocument.activeElement)) return
+    const state = termMarksKey.getState(this.view.state)
+    const term = state?.byId.get(anchor.getAttribute('data-term') ?? '')
     const host = this.view.dom.parentElement
-    if (!term || !host) return
+    if (!state || !term || !host) return
     this.hide()
-    const card = termCard(term, this.t, this.view.dom.ownerDocument)
+    const drawn = state.drawn?.has(term) ? state.drawn : null
+    const card = drawn ? drawnCard(term, this.view.dom.ownerDocument) : termCard(term, this.t, this.view.dom.ownerDocument)
     card.addEventListener('pointerenter', this.keep)
     card.addEventListener('pointerleave', () => this.later())
     host.appendChild(card)
     this.card = card
     this.anchor = anchor
     this.place()
+    if (!drawn) return
+    this.drawn = drawn
+    card.addEventListener('focusin', () => {
+      this.keep()
+      this.held = true
+    })
+    card.addEventListener('pointerdown', () => {
+      this.held = true
+    })
+    card.addEventListener('focusout', (event) => {
+      // to nowhere: a button that went while it worked, or another window
+      if (!(event.relatedTarget instanceof Node) || card.contains(event.relatedTarget) || event.relatedTarget === this.anchor) return
+      this.held = false
+      this.later()
+    })
+    drawn.show({ term, host: card, ...this.textAround(anchor) })
+    if (typeof ResizeObserver === 'function') (this.sizes = new ResizeObserver(() => this.place())).observe(card)
   }
 
-  /** Under the word, inside the editor's width; above it when there is no room below on the screen. */
+  /** The text of the paragraph that the word stands in, and where in it. */
+  private textAround(anchor: HTMLElement): { text: string; from: number; to: number } {
+    try {
+      const at = this.view.state.doc.resolve(this.view.posAtDOM(anchor, 0))
+      return { text: readableText(at.parent), from: at.parentOffset, to: at.parentOffset + (anchor.textContent ?? '').length }
+    } catch {
+      return { text: '', from: 0, to: 0 }
+    }
+  }
+
+  /** Under the word, inside the editor's width; above it when there is room there and none below. */
   private place() {
     const { card, anchor } = this
     const host = card?.offsetParent
@@ -226,7 +334,8 @@ class TermCards {
     const word = anchor.getClientRects()[0] ?? anchor.getBoundingClientRect()
     const box = host.getBoundingClientRect()
     const left = Math.max(0, Math.min(word.left - box.left, box.width - card.offsetWidth))
-    const below = word.bottom + card.offsetHeight + 8 <= window.innerHeight || word.top - card.offsetHeight - 8 < 0
+    const seen = partThatIsSeen(host)
+    const below = word.bottom + card.offsetHeight + 8 <= seen.bottom || word.top - card.offsetHeight - 8 < seen.top
     card.style.left = `${left}px`
     card.style.top = `${below ? word.bottom - box.top + 4 : word.top - box.top - card.offsetHeight - 4}px`
   }
@@ -243,7 +352,13 @@ class TermCards {
       if (nth >= 0) focused.nth = nth
       else this.refocus(focused)
     }
-    if (this.anchor && (!this.anchor.isConnected || this.termOf(this.anchor) !== this.anchor)) this.hide()
+    if (this.anchor && (!this.anchor.isConnected || this.termOf(this.anchor) !== this.anchor)) {
+      // somebody works in the card while the text around its word is drawn anew
+      const next = this.held ? this.stopsOf(this.card?.getAttribute('data-term-card') ?? undefined)[0] : undefined
+      if (!next) return this.hide()
+      this.anchor = next
+      this.place()
+    }
   }
 
   private refocus({ el, term, nth }: { el: HTMLElement; term: string | undefined; nth: number }) {
@@ -265,9 +380,15 @@ class TermCards {
 
   hide() {
     this.keep()
-    this.card?.remove()
+    this.sizes?.disconnect()
+    this.sizes = null
+    const { card, drawn } = this
     this.card = null
     this.anchor = null
+    this.drawn = null
+    this.held = false
+    drawn?.show(null)
+    card?.remove()
   }
 
   destroy() {
@@ -279,6 +400,7 @@ class TermCards {
     dom.removeEventListener('focusout', this.leave)
     dom.removeEventListener('click', this.enter)
     dom.ownerDocument.removeEventListener('keydown', this.key, true)
+    dom.ownerDocument.removeEventListener('pointerdown', this.elsewhere, true)
   }
 }
 
@@ -286,7 +408,7 @@ export function termMarksPlugin(t: Translate): Plugin<TermMarksState> {
   return new Plugin<TermMarksState>({
     key: termMarksKey,
     state: {
-      init: () => ({ terms: [], byId: new Map(), placesOf: () => [], window: null, decorations: DecorationSet.empty }),
+      init: () => ({ terms: [], drawn: null, byId: new Map(), placesOf: () => [], window: null, decorations: DecorationSet.empty }),
       apply: (tr, value, _old, state) => apply(tr, value, state),
     },
     props: {

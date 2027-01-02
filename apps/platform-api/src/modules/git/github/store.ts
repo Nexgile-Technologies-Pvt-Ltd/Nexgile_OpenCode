@@ -9,6 +9,7 @@ import type { GitEvent } from '../event-bus.ts'
 import type { ReadLimit } from '../../repository-rights/service.ts'
 import { askToReadAgain } from '../read-again-queue.ts'
 import { tellRenamed, type EarlierName } from '../renamed.ts'
+import { holdsWords } from '../../../text-search/looked-for.ts'
 
 export type GitProviderName = 'github'
 
@@ -282,7 +283,6 @@ export interface RepositoryListOptions {
 
 /** Repositories of Git hosts, not removed (an import is listed by its project only, DBR-1.2, RPO-17), newest push first (never-pushed ones last), then by id. One more than `limit` is read. */
 export async function listRepositories(tx: OrgTx, opts: RepositoryListOptions): Promise<RepositoryRow[]> {
-  const pattern = opts.query ? `%${opts.query.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null
   const afterTime = opts.after ? (opts.after.pushedAt ?? '-infinity') : null
   const afterId = opts.after?.id ?? null
   const rows = await tx.named('git.repositories.list')`
@@ -290,7 +290,7 @@ export async function listRepositories(tx: OrgTx, opts: RepositoryListOptions): 
     where removed_at is null and provider <> 'import' ${opts.readable ? tx.fragment`and ${opts.readable.mayRead(tx)}` : tx.fragment``}
       and (${opts.installationId ?? null}::uuid is null or installation_id = ${opts.installationId ?? null}::uuid)
       and (${opts.provider ?? null}::text is null or provider = ${opts.provider ?? null}::text)
-      and (${pattern}::text is null or full_name ilike ${pattern}::text)
+      and ${holdsWords(tx, tx.fragment`full_name`, opts.query)}
       and (${afterTime}::timestamptz is null
            or (coalesce(pushed_at, '-infinity'::timestamptz), id) < (${afterTime}::timestamptz, ${afterId}::uuid))
     order by coalesce(pushed_at, '-infinity'::timestamptz) desc, id desc
@@ -307,7 +307,7 @@ export async function getRepository(tx: OrgTx, id: string): Promise<RepositoryRo
 export async function repositoriesByIds(tx: OrgTx, ids: readonly string[]): Promise<RepositoryRow[]> {
   if (ids.length === 0) return []
   const rows = await tx.named('git.repositories.by_ids')`
-    select r.* from repositories r join jsonb_array_elements_text((${{ ids }}::jsonb)->'ids') as x(id) on r.id = x.id::uuid`
+    select r.* from repositories r where r.id = any(array(select distinct x.id::uuid from jsonb_array_elements_text((${{ ids }}::jsonb)->'ids') as x(id)))`
   return rows.map(repositoryOf)
 }
 

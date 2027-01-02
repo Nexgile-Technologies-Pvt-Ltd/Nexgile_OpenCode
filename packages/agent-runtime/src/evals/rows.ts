@@ -5,6 +5,7 @@
  * The rows go the way of a table that came as a file: the same check of the query, the same rows for each role, the same engine. So a test needs no
  * database, and no question in it can reach one.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { cellFields, fileOfRows, isWanted, madeUpRows } from '@nexgile/agent-spec/own-tables'
 import { type AgentPackage, type BusinessObject, connectionsOfRead, type PackageTest, type Read, type RowsBack, sourceOfPart } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
@@ -102,7 +103,7 @@ export function differenceOfRows({ rows: wanted, in_order: inOrder }: { rows: Ro
 const MOST_SHOWN = 5
 const LONGEST_CELL = 60
 const shown = (rows: ReadonlyArray<readonly Cell[]>): string => {
-  const cell = (value: Cell): string => { const text = value === null ? null : String(value); return text === null ? 'nothing' : text.length > LONGEST_CELL ? `${text.slice(0, LONGEST_CELL)}…` : text }
+  const cell = (value: Cell): string => { const text = value === null ? null : String(value); return text === null ? 'nothing' : text.length > LONGEST_CELL ? `${startOf(text, LONGEST_CELL)}…` : text }
   return `${rows.slice(0, MOST_SHOWN).map((row) => `(${row.map(cell).join(', ')})`).join(', ')}${rows.length > MOST_SHOWN ? ` and ${rows.length - MOST_SHOWN} more` : ''}`
 }
 

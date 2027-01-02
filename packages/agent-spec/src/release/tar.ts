@@ -62,6 +62,7 @@ export const gzip = (bytes: Uint8Array): Uint8Array => gzipSync(bytes, { level: 
 
 const KINDS: Record<string, string> = { 1: 'a link', 2: 'a link', 3: 'a device', 4: 'a device', 5: 'a folder', 6: 'a pipe' }
 const NOT_OURS = 'Pack the folder again with this program.'
+const MADE_ELSEWHERE = `This archive is damaged, or another program has made it. ${NOT_OURS}`
 
 /** What a header says, or null for the block of zeros at the end. */
 function readHeader(header: Uint8Array): { path: string; size: number } | null {
@@ -78,7 +79,7 @@ function readHeader(header: Uint8Array): { path: string; size: number } | null {
   if (kind !== '0' && kind !== '\0') throw new ArchiveError(`This is ${KINDS[kind] ?? 'no plain file'}. An archive of a package holds files only. ${NOT_OURS}`, path)
   const size = textOf(header.subarray(124, 135)) ?? ''
   // Everything else is fixed, so the header is right when it is the one that this program writes
-  if (!/^[0-7]{11}$/.test(size) || !sameBytes(header, headerOf(path, Number.parseInt(size, 8)))) throw new ArchiveError(`This archive is damaged, or another program has made it. ${NOT_OURS}`, path)
+  if (!/^[0-7]{11}$/.test(size) || !sameBytes(header, headerOf(path, Number.parseInt(size, 8)))) throw new ArchiveError(MADE_ELSEWHERE, path)
   return { path, size: Number.parseInt(size, 8) }
 }
 
@@ -88,7 +89,11 @@ const GZIP_HEAD = gzip(new Uint8Array(0)).slice(0, 10)
 /** The unpacked bytes, piece by piece. Only gzip as this program writes it: another head is refused before anything is unpacked. */
 function* unzip(archive: Uint8Array): Generator<Uint8Array> {
   try {
-    if (!sameBytes(archive.subarray(0, GZIP_HEAD.length), GZIP_HEAD)) throw new DamagedGzip()
+    if (!sameBytes(archive.subarray(0, GZIP_HEAD.length), GZIP_HEAD)) {
+      // the `tar` of a Mac writes a time there, and `gzip` a name: it is gzip, and whoever made it gets told what to do
+      if (archive.length > GZIP_HEAD.length && sameBytes(archive.subarray(0, 3), GZIP_HEAD.subarray(0, 3))) throw new ArchiveError(MADE_ELSEWHERE)
+      throw new DamagedGzip()
+    }
     yield* gunzip(archive, GZIP_HEAD.length)
   } catch (error) {
     throw error instanceof DamagedGzip ? new ArchiveError('This file is no archive of a package, or a part of it is missing or damaged.') : error
@@ -167,9 +172,9 @@ export function* entriesOf(archive: Uint8Array, { beside }: ReadLimits): Generat
     const bytes = size === 0 ? new Uint8Array(0) : source.take(size)
     const zeros = padding(size) === 0 ? new Uint8Array(0) : source.take(padding(size))
     if (bytes === null || zeros === null) throw new ArchiveError('The end of this archive is missing.')
-    if (zeros.some((byte) => byte !== 0)) throw new ArchiveError(`This archive is damaged, or another program has made it. ${NOT_OURS}`, path)
+    if (zeros.some((byte) => byte !== 0)) throw new ArchiveError(MADE_ELSEWHERE, path)
     yield { path, bytes }
   }
   const end = source.take(BLOCK)
-  if (end === null || end.some((byte) => byte !== 0) || !source.isEmpty()) throw new ArchiveError(`This archive is damaged, or another program has made it. ${NOT_OURS}`)
+  if (end === null || end.some((byte) => byte !== 0) || !source.isEmpty()) throw new ArchiveError(MADE_ELSEWHERE)
 }

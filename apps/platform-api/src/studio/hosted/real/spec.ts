@@ -8,7 +8,7 @@ import { bucketOf } from './buckets.ts'
 import type { CopiesPlace } from './copies/place.ts'
 import type { HostedCopyKeys, HostedSecrets } from './keys.ts'
 import type { HostedRegion } from './settings.ts'
-import type { HostedRow } from './store.ts'
+import type { FormerSignIn, HostedRow } from './store.ts'
 
 /** What an OpenID Connect service is asked for when it did not say what it knows. */
 const USUAL_SCOPES = ['openid', 'profile', 'email']
@@ -20,7 +20,7 @@ export interface HostedSpec {
   seed: string
   encryptionKeys: Array<{ id: string; key: string }>
   bucket: HostedBucketAt | null
-  signIn: { issuer: string; clientId: string; clientSecret: string | null; groupsClaim: string; scopes: string[] } | null
+  signIn: { issuer: string; clientId: string; clientSecret: string | null; groupsClaim: string; scopes: string[]; trustAddresses: boolean; formerly: FormerSignIn[] | null } | null
   studio: { address: string; code: string | null; keys: Array<{ name: string; publicKey: string }> }
   settings: string
   secrets: Record<string, string>
@@ -61,7 +61,7 @@ type OfRow = Pick<HostedRow, 'id' | 'generation' | 'signIn' | 'settings' | 'trus
 /** What every machine of this Runtime is told, the one that works and those beside it. */
 const shared = (row: OfRow, secrets: HostedSecrets, { address, studioAddress }: SpecOf) => ({
   address, seed: secrets.seed, encryptionKeys: secrets.keys.map(({ id, key }) => ({ id, key })),
-  signIn: row.signIn && { issuer: row.signIn.issuer, clientId: row.signIn.clientId, clientSecret: secrets.signIn, groupsClaim: row.signIn.groupsClaim, scopes: row.signIn.scopes ?? USUAL_SCOPES },
+  signIn: row.signIn && { issuer: row.signIn.issuer, clientId: row.signIn.clientId, clientSecret: secrets.signIn, groupsClaim: row.signIn.groupsClaim, scopes: row.signIn.scopes ?? USUAL_SCOPES, trustAddresses: row.signIn.trustAddresses ?? false, formerly: row.signIn.formerly ?? null },
   settings: row.settings, secrets: secrets.settings, studio: { address: studioAddress, code: null, keys: row.trusted },
 })
 const filesAt = ({ buckets }: SpecOf['region'], id: string, access: Access | null): HostedSpec['bucket'] => (buckets && access ? { endpoint: buckets.address, region: buckets.region, name: bucketOf(id), ...access } : null)

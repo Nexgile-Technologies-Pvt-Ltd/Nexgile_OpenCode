@@ -16,11 +16,13 @@
  *   a workspace's tab closes the tab (`onWorkspaceGone`); anything else keeps the dialog open with the typed value and
  *   names the `requestId`.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useId, useReducer, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SecretKind, SecretMeta } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -67,7 +69,7 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
   const [state, dispatch] = useReducer(secretFormReducer, replacing, initialSecretForm)
   const running = useRef(false)
   const wait = useCountdown()
-  const now = new Date()
+  const now = new Date(serverNow())
   const checks = secretFormChecks(state, { mode, kind, taken, now })
   const busy = state.step === 'saving'
   const canSave = checks.valid && !busy && wait.left === 0
@@ -179,7 +181,7 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
                   data-secret-field="name"
                   onChange={event => dispatch({ type: 'name', text: event.target.value, kind })}
                   onBlur={() => dispatch({ type: 'touch', field: 'name' })}
-                  className={`h-9 font-mono ${INPUT_CLASS} ${checks.name ? 'border-destructive' : 'border-border'}`}
+                  className={`h-9 font-mono ${INPUT_CLASS} ${checks.name ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
                 />
               )}
             </Field>
@@ -206,10 +208,10 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
                 'data-is-secret': '',
                 onBlur: () => dispatch({ type: 'touch', field: 'value' }),
               } as const
-              const border = checks.value ? 'border-destructive' : 'border-border'
+              const border = checks.value ? 'border-destructive' : 'border-[color:var(--border-control)]'
               return state.multiline
                 ? <textarea {...common} rows={6} onChange={event => dispatch({ type: 'value', value: event.target.value })} className={`py-2 font-mono ${INPUT_CLASS} ${border}`} />
-                : <input {...common} type="password" onChange={event => dispatch({ type: 'value', value: event.target.value })} className={`h-9 font-mono ${INPUT_CLASS} ${border}`} />
+                : <input {...common} type="password" {...KEY_FIELD} onChange={event => dispatch({ type: 'value', value: event.target.value })} className={`h-9 font-mono ${INPUT_CLASS} ${border}`} />
             }}
           </Field>
           {/* Like Cancel, keep the target still until the click completes when blur would insert a field error. */}
@@ -262,7 +264,7 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
                 data-secret-field="expires"
                 onChange={event => dispatch({ type: 'expires', date: event.target.value })}
                 onBlur={() => dispatch({ type: 'touch', field: 'expires' })}
-                className={`h-9 w-fit ${INPUT_CLASS} ${checks.expires ? 'border-destructive' : 'border-border'}`}
+                className={`h-9 w-fit ${INPUT_CLASS} ${checks.expires ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
               />
             )}
           </Field>

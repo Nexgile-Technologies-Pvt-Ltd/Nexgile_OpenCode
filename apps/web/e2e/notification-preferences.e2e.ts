@@ -23,7 +23,8 @@ import { en } from './support/session-checks.ts'
 import { holds } from './support/waits.ts'
 import { createSettledWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
-test.use({ orgOwner: freshOwner('prefs') })
+// Where people have a budget of their own, its tab stands beside the one of these tests
+test.use({ orgOwner: freshOwner('prefs'), partsOff: ['cloud.person_budgets'] })
 test.skip(!localStack(), NEEDS_LOCAL_STACK)
 
 const tab = (page: Page) => page.locator('[data-preferences]')
@@ -144,6 +145,20 @@ test('api_token.expiring: the email switch is on and disabled with the reason; a
   await expect(toggle(page, 'api_token.expiring', 'email')).toBeDisabled()
 })
 
+test('two kinds with the same title: whoever hears the page is told by each switch what its kind is about', async ({ page, org }) => {
+  await openTab(page, org)
+  const switches = await tab(page).getByRole('switch').evaluateAll(all => all.map(one => ({
+    of: one.getAttribute('data-preference-switch')!,
+    name: one.getAttribute('aria-label')!,
+    description: (one.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' '),
+  })))
+  const name = (type: string) => switches.find(one => one.of === `${type}:email`)
+  expect(name('guest.invitation_received')!.name).toBe(name('specs.document.shared')!.name)
+  const said = switches.map(one => `${one.name} ${one.description}`)
+  expect(said.filter((one, i) => said.indexOf(one) !== i)).toEqual([])
+  expect(switches.filter(one => !one.description.trim())).toEqual([])
+})
+
 test('one organisation\'s own settings: a change there says so, and "Reset to my default" removes them', async ({ page, org }) => {
   await openTab(page, org)
   await chooseScope(page, org.name)
@@ -178,6 +193,44 @@ test('a failed save puts the switch back and says so', async ({ page, org, conso
   await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('web.notifications.preferences.saveFailed') })).toBeVisible()
   await expect(emailSwitch).toHaveAttribute('aria-checked', 'true')
   expect((await preferences(page)).length).toBe(0)
+})
+
+test('emails to the person do not arrive: the bell leads to the settings, and a press there sends them again (#2215)', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 429/)
+  // what the platform says after an email came back. Everything else of its answers is real
+  let isHeldBack = true
+  const patch = (pattern: string, more: Record<string, unknown>) => page.route(pattern, async (route) => {
+    if (route.request().method() !== 'GET' || !isHeldBack) return route.fallback()
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), ...more } })
+  })
+  await patch('**/api/v1/me/notifications?*', { emailIsHeldBack: true })
+  await patch('**/api/v1/me/notification-preferences', { heldBackAddress: 'prefs@acme.test' })
+  let isTooOften = true
+  await page.route('**/api/v1/me/notification-preferences/email-again', async (route) => {
+    if (isTooOften) return await route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { code: 'rate_limited', message: 'Too many', requestId: 'req_e2e' } }) })
+    isHeldBack = false
+    await route.fallback()
+  })
+  await page.goto(`/o/${org.slug}/home`)
+  const bell = page.locator('[data-notification-bell]')
+  await bell.click()
+  await page.getByRole('menuitem', { name: en('web.notifications.bell.heldBack') }).click()
+  await expect(page).toHaveURL(/\/account\/notifications$/)
+  const notice = page.locator('[data-preferences-held-back]')
+  await expect(notice).toContainText(en('web.notifications.preferences.heldBack.title', { email: 'prefs@acme.test' }))
+  await expectNoSeriousViolations(page)
+
+  const again = page.getByRole('button', { name: en('web.notifications.preferences.heldBack.again') })
+  await again.click()
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('web.notifications.preferences.heldBack.failed') })).toBeVisible()
+  await expect(notice).toBeVisible()
+  isTooOften = false
+  await again.click()
+  await expect(page.getByText(en('web.notifications.preferences.heldBack.done', { email: 'prefs@acme.test' }))).toBeVisible()
+  await expect(notice).toHaveCount(0)
+  await bell.click()
+  await expect(page.locator('[data-notification-held-back]')).toHaveCount(0)
 })
 
 test('with the keyboard only, and at 390 px: tabs by arrow keys, a switch by Space', async ({ page, org }) => {

@@ -2,6 +2,7 @@
  * Where events of other systems come in. The sender has to show who it is before anything of the event is read: with a signature, or with an
  * access key of the area. Whoever cannot is told nothing, not even whether there is such a start. The operators of the area are told.
  */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import type { Clock, Json } from '../contracts/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import { addTrouble, getTrigger, type Store } from '../store/index.ts'
@@ -93,7 +94,7 @@ export class EventDoor {
     const from = { areaId, trigger, ...(proof.kind === 'signature' ? { id: proof.id, accessKey: null } : { id: proof.eventId, accessKey: proof.keyId, ...(headers && { headers }) }) }
     let input: Json
     try {
-      input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)) as Json
+      input = parseJson(new TextDecoder('utf-8', { fatal: true }).decode(body))
     } catch {
       return starts.refuseEvent(from, 'no_json', 'The body of the event is not JSON in UTF-8.')
     }

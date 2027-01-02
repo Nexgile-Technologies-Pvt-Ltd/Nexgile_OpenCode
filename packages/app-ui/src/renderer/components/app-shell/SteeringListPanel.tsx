@@ -40,6 +40,8 @@ import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import type { SteeringFile, SteeringInclusion, SteeringListResult, SteeringScope } from '../../../shared/types'
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
+import { useInOrder } from '@/hooks/useInOrder'
+import { useRoleAllows } from '@/host'
 
 export const STEERING_INCLUSIONS: SteeringInclusion[] = ['always', 'fileMatch', 'manual', 'auto']
 
@@ -69,16 +71,19 @@ export function useSteeringList(workspaceId: string | null | undefined, workingD
   const [result, setResult] = React.useState<SteeringListResult | null>(null)
   const [error, setError] = React.useState<string | null>(null)
 
+  const begin = useInOrder(`${workspaceId}/${workingDirectory}`)
   const reload = React.useCallback(async () => {
     if (!workspaceId) return
+    const isToShow = begin()
     try {
       const loaded = await window.electronAPI.listSteering(workspaceId, workingDirectory ?? null)
+      if (!isToShow()) return
       setResult(loaded)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (isToShow()) setError(err instanceof Error ? err.message : String(err))
     }
-  }, [workspaceId, workingDirectory])
+  }, [workspaceId, workingDirectory, begin])
 
   React.useEffect(() => {
     void reload()
@@ -126,7 +131,7 @@ export function SteeringListPanel({ workspaceId, workingDirectory, selected, cla
       groups={groups}
       getKey={steeringKey}
       className={className}
-      containerProps={{ 'data-list-role': 'steering', role: 'list', 'aria-label': t('steering.listLabel') }}
+      containerProps={{ 'data-list-role': 'steering', role: 'group', 'aria-label': t('steering.listLabel') }}
       emptyState={result ? (
         <EntityListEmptyScreen
           icon={<Compass />}
@@ -151,7 +156,6 @@ export function SteeringListPanel({ workspaceId, workingDirectory, selected, cla
             subtitle={subtitle}
             isSelected={selectedKey === steeringKey(file).toLowerCase()}
             onClick={() => navigate(routes.view.steering({ scope: file.scope, name: file.name }))}
-            buttonProps={{ 'aria-label': t('steering.rowLabel', { name: file.name, scope: t(`steering.scope.${file.scope}`), inclusion: inclusionLabel(file.inclusion) }) }}
             dataAttributes={{ 'data-steering-scope': file.scope, 'data-steering-name': file.name }}
           />
         )
@@ -175,6 +179,8 @@ export function NewSteeringFileButton({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
+  const mayWrite = useRoleAllows('steering:create')
+  if (!mayWrite) return null
   return (
     <>
       {variant === 'icon' ? (
@@ -205,6 +211,7 @@ function NewSteeringFileDialog({
   const { t } = useTranslation()
   const inclusionLabel = useInclusionLabel()
   const [scope, setScope] = React.useState<Exclude<SteeringScope, 'team'>>('workspace')
+  const id = React.useId()
   const [name, setName] = React.useState('')
   const [inclusion, setInclusion] = React.useState<SteeringInclusion>('always')
   const [pattern, setPattern] = React.useState('')
@@ -283,10 +290,11 @@ function NewSteeringFileDialog({
               placeholder="api-style"
               aria-label={t('steering.field.name')}
               aria-invalid={nameInvalid || nameDevice || undefined}
+              aria-describedby={nameInvalid || nameDevice ? `${id}-problem` : undefined}
               autoFocus
             />
-            {nameInvalid && <span className="text-destructive">{t('steering.invalidName')}</span>}
-            {nameDevice && <span className="text-destructive">{t('steering.nameDevice', { name: trimmedName })}</span>}
+            {nameInvalid && <span id={`${id}-problem`} className="text-destructive">{t('steering.invalidName')}</span>}
+            {nameDevice && <span id={`${id}-problem`} className="text-destructive">{t('steering.nameDevice', { name: trimmedName })}</span>}
           </label>
           <label className="flex flex-col gap-1 text-label-sm text-secondary">
             {t('steering.field.inclusion')}
@@ -359,6 +367,8 @@ export function GenerateSteeringDocsButton({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
+  const mayWrite = useRoleAllows('steeringDocs:generate')
+  if (!mayWrite) return null
   return (
     <>
       {variant === 'icon' ? (

@@ -12,7 +12,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/pag
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { nameProps } from '../../../shell/display'
 import { SpecsProblemNotice } from '../../components/parts'
-import { SavedMeanwhile, useOpenedWith } from '../../components/SavedMeanwhile'
+import { BothChanged, SavedMeanwhile, useOpenedWith } from '../../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
 import { useEditVersion } from '../../edit-version'
 import { sendUnlessSo } from '../../hooks/already-so'
@@ -23,6 +23,7 @@ import { PlaceChecks } from '../../places/parts'
 import { describedBy, Field } from '../parts'
 import type { ParityProblem } from '../model'
 import { laterSteps, OWNER_KEYS, placeOf, SHARE_KEYS, transitionProblem, USE_KEYS, withBelow } from './model'
+import { holdsWords } from '../../../shell/find-words'
 
 const AREA = `${SPECS_FIELD} min-h-16 py-2`
 export interface TransitionParams {
@@ -254,8 +255,7 @@ function FeatureChecks({ legend, features, chosen, busy, onChange }: { legend: s
   const { t } = useTranslation()
   const id = useId()
   const [q, setQ] = useState('')
-  const words = q.trim().toLowerCase()
-  const shown = features.filter((f) => words === '' || chosen.has(f.itemId) || f.name.toLowerCase().includes(words))
+  const shown = features.filter((f) => chosen.has(f.itemId) || holdsWords(q, f.name))
   const all = shown.length > 0 && shown.every((f) => chosen.has(f.itemId))
   const put = (ids: readonly string[], on: boolean) => {
     const next = new Set(chosen)
@@ -351,7 +351,13 @@ export function UseDialog({ client, params, step, features, item, now, onClose, 
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
+  const { send, isTold } = useOpenedWith(step.features)
+  const [first] = useState(step.features)
   const one = item ? features.find((f) => f.itemId === item) : undefined
+  const saysOf = (of: TransitionStep['features'], itemId: string) => {
+    const rule = of.find((f) => f.itemId === itemId)
+    return rule ? [t(USE_KEYS[rule.use]), rule.groups].filter(Boolean).join(': ') : t('specs.transition.asBefore')
+  }
   const family = item ? withBelow(features, item) : []
   const [below, setBelow] = useState(false)
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
@@ -373,7 +379,10 @@ export function UseDialog({ client, params, step, features, item, now, onClose, 
         setTouched(true)
         if (fault) return document.getElementById(`${id}-groups`)?.focus()
         if (use === null || items.length === 0 || tooMany) return
-        void run(async () => onSaved(await client.call('specs.transition.set', { params: { ...params, stepId: step.id }, body: { features: { items, use: use === 'before' ? null : use, ...(use === 'both' ? { groups: groups.trim() } : {}) } } })))
+        const said = { items, use: use === 'before' ? null : use, ...(use === 'both' ? { groups: groups.trim() } : {}) }
+        void run(async () =>
+          onSaved(await send((seen) => client.call('specs.transition.set', { params: { ...params, stepId: step.id }, body: { features: { ...said, was: seen.filter((f) => items.includes(f.itemId)).map(({ itemId, use, groups }) => ({ itemId, use, groups })) } } }))),
+        )
       }}
       actions={<Buttons busy={busy} disabled={use === null || items.length === 0 || tooMany} onClose={onClose} save={t('specs.parity.form.save')} />}
     >
@@ -396,6 +405,14 @@ export function UseDialog({ client, params, step, features, item, now, onClose, 
       {!item && <FeatureChecks legend={t('specs.transition.features')} features={features} chosen={chosen} busy={busy} onChange={setChosen} />}
       {tooMany && <p role="alert" className="text-label-sm text-destructive">{t('specs.transition.tooMany', { max: TRANSITION_LIMITS.perRequest })}</p>}
       <SpecsProblemNotice problem={problem} />
+      {isTold && (
+        <BothChanged
+          fields={features.filter((f) => items.includes(f.itemId)).map((f) => {
+            const now = saysOf(step.features, f.itemId)
+            return now !== saysOf(first, f.itemId) && [f.name, now]
+          })}
+        />
+      )}
     </SettingsDialog>
   )
 }

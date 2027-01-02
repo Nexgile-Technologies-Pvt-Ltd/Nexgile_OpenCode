@@ -6,7 +6,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, CircleCheck, ServerCog } from 'lucide-react'
 import type { Installation, InstallationUpdate, OutgoingKind, OutgoingLine } from '@nexgile/platform-client'
-import { formatDate } from '../../../format'
+import { formatDate, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { platform } from '../../../shell/platform'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -70,7 +70,7 @@ export function Card({ orgId, installation, onInstallation }: { orgId: string; i
       subtitle={t('web.settings.installation.about')}
       toolbar={<span className="inline-block rounded-full bg-sunken px-2.5 py-1 text-caption font-medium text-secondary">{t('web.settings.installation.one')}</span>}
     >
-      <span role="status" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-installation-said="">{said}</span>
+      <span role="status" data-press-result="" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-installation-said="">{said}</span>
       <ProblemNotice problem={problem} inline />
       <table className="w-full border-collapse text-start text-label" data-installation-lines={installation.outgoing.length}>
         <caption className="sr-only">{t('web.settings.installation.caption')}</caption>
@@ -115,7 +115,7 @@ function Line({ line, isBusy, onChange }: { line: OutgoingLine; isBusy: boolean;
     <tr data-outgoing={kind} data-state={state}>
       <th scope="row" className={`${CELL} pe-3 text-start font-normal`}>
         <span id={id} className="block break-words">{toOf(kind, t)}</span>
-        {hosts.length > 0 && <span className="block break-all font-mono text-caption text-secondary" title={hosts.join(', ')}>{hosts.length > 2 ? t('web.settings.installation.line.hosts', { host: hosts[0], n: hosts.length - 1 }) : hosts.join(', ')}</span>}
+        {hosts.length > 0 && <span className="block break-all font-mono text-caption text-secondary" title={hosts.join(', ')}>{hosts.length > 2 ? t('web.settings.installation.line.hosts', { host: hosts[0], n: formatNumber(hosts.length - 1) }) : hosts.join(', ')}</span>}
       </th>
       <td className={`${CELL} pe-3`}>
         <span className="block break-words">{whatOf(line, t)}</span>

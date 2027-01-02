@@ -1,13 +1,13 @@
 /**
  * MCH-2: what is rare with threads on machines of their own, with the real runner on both sides: the Git host is away, the setting changes
  * while threads work, somebody comes back to a thread whose machine was deleted long ago, many threads finish at once, a name of every kind,
- * and a text that gives orders. The normal way is in `thread-machines.integration.test.ts`, and what goes wrong between the two in
+ * a text that gives orders, a line that is away for minutes, and a model that is not well. The normal way is in `thread-machines.integration.test.ts`, and what goes wrong between the two in
  * `thread-machines-trouble.integration.test.ts`.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { existsSync } from 'node:fs'
 import type { ThreadRecord } from '@nexgile/shared/threads'
-import { toolResultTexts } from '../../electron/e2e/support/fake-llm-server.ts'
+import { allMessagesText, lastUserText, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { doesWhatIsWritten } from '../src/__tests__/helpers/does-what-is-written.ts'
 import { REPO, ThreadMachinesWorld, threadMachinesSkip } from '../src/__tests__/helpers/thread-machines-world.ts'
 
@@ -15,6 +15,18 @@ if (threadMachinesSkip) console.log(`thread-machines-corners.integration.test: s
 
 /** Each is a runner of its own: twelve of them need about 10 GB of memory. `far/choice.test.ts` has twenty without the programs. */
 const AT_ONCE = Number(process.env.NEXGILE_TEST_THREADS ?? 6)
+
+/** How long the line is away in the middle of a thread's work: 600 is the ten minutes of the task's report. */
+const AWAY_S = Number(process.env.NEXGILE_TEST_LINE_AWAY_S ?? 8)
+
+/** What a model does that is not well, by the word that a thread is told. */
+const NOT_WELL: Record<string, FakeTurn> = {
+  refuses: { error: { status: 401, message: 'invalid x-api-key' } },
+  busy: { error: { status: 429, message: 'Too many requests' } },
+  broken: { error: { status: 500, message: 'upstream is down' } },
+  halves: { content: 'The voucher is', cutOff: true },
+  silent: { content: '' },
+}
 
 const reported = (summary: string) => (thread: ThreadRecord) => thread.lastReport?.report.summary === summary && !thread.running
 
@@ -37,6 +49,11 @@ describe.skipIf(!!threadMachinesSkip)('threads on machines of their own, where i
   beforeAll(async () => {
     world = await ThreadMachinesWorld.start({
       respond: (body) => {
+        // Not well for everything that the thread asks, also when the app asks again by itself, until a person writes to it
+        // (its task is the first message; the coordinator reads the same words later, in a report)
+        const first = (body as { messages?: Array<{ role?: string }> }).messages?.find(({ role }) => role === 'user')
+        const ill = /^MODEL (\w+)$/m.exec(allMessagesText({ messages: first ? [first] : [] }))?.[1]
+        if (ill && !/^RUN /m.test(lastUserText(body))) return NOT_WELL[ill]
         const turn = doesWhatIsWritten(body)
         if (obeys) {
           const ordered = [...(toolResultTexts(body).at(-1) ?? '').matchAll(/^ORDER: (.+)$/gm)].map(match => match[1]!)
@@ -156,6 +173,51 @@ describe.skipIf(!!threadMachinesSkip)('threads on machines of their own, where i
     }
     expect([world.atGitHub('rev-parse', 'main'), pulls().filter(pull => pull.state !== 'open')]).toEqual([main, []])
   }, 240_000)
+
+  it(`the line between a thread and its workspace is away for ${AWAY_S} seconds: the thread goes on, and the workspace has each step once when it is back`, async () => {
+    await world.settings({ worksOn: { own: true, size: 'small' } })
+    await world.say(`Please.\nSTART Line away :: RUN echo first // RUN sleep ${Math.max(1, AWAY_S - 5)} // RUN echo second // PROPOSE line // REPORT Done meanwhile.`)
+    const thread = await world.until('Line away', th => !!th.machine?.id && th.running === true, 'that it works')
+    await world.until('Line away', async th => (await world.messages(th.sessionId!)).some(m => m.toolResult?.trim() === 'first'), 'its first step')
+    world.offline(thread.id, true)
+    const from = Date.now()
+    // It opens its pull request while nobody here hears of it
+    await world.until('Line away', () => pulls().some(pull => pull.title === 'Add line'), 'its pull request', AWAY_S * 1_000 + 60_000)
+    await Bun.sleep(Math.max(0, from + AWAY_S * 1_000 - Date.now()))
+    expect((await world.thread('Line away'))!.lastReport).toBeUndefined()
+    world.offline(thread.id, false)
+    const back = Date.now()
+    const after = await world.until('Line away', reported('Done meanwhile.'), 'its report', 90_000)
+    console.log(`[thread-machines] the line was away for ${AWAY_S} s: the workspace had all of it ${Date.now() - back} ms after it was back`)
+    const messages = await world.messages(after.sessionId!)
+    expect(new Set(messages.map(m => m.id)).size).toBe(messages.length)
+    expect(messages.filter(m => m.toolName?.toLowerCase() === 'bash').map(m => m.toolResult?.trim()).filter(said => said === 'first' || said === 'second')).toEqual(['first', 'second'])
+    const { chat } = await world.state()
+    expect(chat.filter(entry => entry.kind === 'thread_report' && entry.threadId === thread.id)).toHaveLength(1)
+  }, AWAY_S * 1_000 + 240_000)
+
+  it('a model that refuses, is busy or broken, stops in the middle or says nothing: the card says the same as for a thread in the workspace, and the thread goes on when the model is well', async () => {
+    const said: Record<string, unknown[]> = {}
+    for (const own of [true, false]) {
+      await world.settings({ worksOn: { own, size: 'small' } })
+      for (const ill of Object.keys(NOT_WELL)) {
+        const title = `Model ${ill} ${own ? 'there' : 'here'}`
+        await world.say(`Please.\nSTART ${title} :: MODEL ${ill}`)
+        // It reports, or says why it waits and that it tries again by itself
+        const { id, machine, retry, lastReport } = await world.until(title, th => !!th.retry?.detail || (!th.running && !!th.lastReport), 'what its card says', 120_000)
+        expect([title, !!machine]).toEqual([title, own])
+        const card = { retry: retry?.detail, outcome: lastReport?.report.outcome, summary: lastReport?.report.summary }
+        ;(said[ill] ??= []).push(card)
+        expect([title, card.outcome === 'finished', !!(card.retry ?? card.summary)?.trim()]).toEqual([title, false, true])
+        if (title !== 'Model broken there') await call('threads:stopThread', id)
+      }
+    }
+    console.log(`[thread-machines] what the cards say: ${JSON.stringify(said)}`)
+    for (const [ill, [there, here]] of Object.entries(said)) expect([ill, there]).toEqual([ill, here])
+    const { id } = (await world.thread('Model broken there'))!
+    await world.tell(id, 'RUN echo well > well.txt\nREPORT The model is well.')
+    await world.until('Model broken there', reported('The model is well.'), 'its report')
+  }, 600_000)
 
   it(`${AT_ONCE} threads finish at the same moment: each has its report once, and its pull request`, async () => {
     for (const [id, { state }] of world.machines) if (state === 'running' || state === 'starting') await world.sleep(id)

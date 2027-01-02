@@ -7,7 +7,7 @@
  */
 import { BLACK, hexColour, isSameColour, SMALLEST_POINTS, type Colour } from './unseen.ts'
 import { UNSEEN_END, UNSEEN_START } from './marks.ts'
-import { allOf, hasWords, isWord, onOff, runsOf, runText, textRun } from './word-xml.ts'
+import { allOf, hasWords, isWord, MOST_BASED_ON, onOff, runsOf, runText, textRun } from './word-xml.ts'
 import { attribute, child, children, descendants, type XmlDocument, type XmlElement, type XmlNode } from './xml.ts'
 
 /** The colours of `w:highlight`. */
@@ -69,7 +69,7 @@ export class WordLooks {
     let chain = this.#chains.get(id)
     if (!chain) {
       const found = new Set<XmlElement>()
-      for (let style = this.#styles.get(id); style && !found.has(style); style = this.#styles.get(attribute(child(style, 'basedOn'), 'val'))) found.add(style)
+      for (let style = this.#styles.get(id); style && !found.has(style) && found.size < MOST_BASED_ON; style = this.#styles.get(attribute(child(style, 'basedOn'), 'val'))) found.add(style)
       this.#chains.set(id, (chain = [...found]))
     }
     return chain

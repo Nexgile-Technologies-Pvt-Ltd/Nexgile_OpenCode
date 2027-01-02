@@ -1,10 +1,13 @@
 /** PRV-2 (#2477): questions with known answers and their measurements in the database of the platform (migration 0806_company_map_quality.sql says what the rows mean). */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { MapKnownAnswer, MapVerdictWhy } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textList } from '../../studio/lists.ts'
+import { textArray } from '../../text-search/like-words.ts'
 import { isVisibleHere, type OpenSources } from '../access.ts'
 import type { Plan } from '../ask/store.ts'
 import type { Judged } from './judge.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const json = (value: unknown): string => JSON.stringify(value)
 /** Without a page: the answer itself. With `page`: that one is counted again each time. */
@@ -16,6 +19,8 @@ export interface LastRow extends Judged {
   at: string
   revision: number
   hasPlan: boolean
+  /** It was right with what counted before. */
+  isWorse: boolean
 }
 export interface QuestionRow {
   id: string
@@ -32,17 +37,17 @@ export interface QuestionRow {
 }
 
 /** A question is there for whoever may ask all its sources. */
-const isSeen = (tx: OrgTx, open: OpenSources): SqlFragment => isVisibleHere(tx, open, tx.fragment`q.needs`)
+export const isSeen = (tx: OrgTx, open: OpenSources): SqlFragment => isVisibleHere(tx, open, tx.fragment`q.needs`)
 /** The newest result of a question, `l`. */
 const lastOf = (tx: OrgTx): SqlFragment => tx.fragment`
   left join lateral (
-    select m.verdict, m.is_warned, m.why, m.measured_at, m.question_revision, m.connection_id, m.plan from company_map_measured m
+    select m.verdict, m.is_warned, m.why, m.measured_at, m.question_revision, m.connection_id, m.plan, m.is_worse from company_map_measured m
     where m.org_id = q.org_id and m.question_id = q.id and m.verdict is not null order by m.measured_at desc, m.measure_id desc limit 1
   ) l on true`
 const columns = (tx: OrgTx): SqlFragment => tx.fragment`
   q.id, q.question, q.known, (select jsonb_build_object('id', p.id, 'title', p.title) from data_pages p where p.org_id = q.org_id and p.id = q.page_id) as page, q.needs, q.revision,
   case when q.added_by is null then null else jsonb_build_object('id', q.added_by, 'name', (select u.display_name from users u where u.id = q.added_by)) end as "addedBy", q.added_at as "addedAt", q.changed_at as "changedAt",
-  case when l.verdict is null then null else jsonb_build_object('verdict', l.verdict, 'isWarned', l.is_warned, 'why', l.why, 'at', to_char(l.measured_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'revision', l.question_revision, 'hasPlan', l.plan is not null) end as last`
+  case when l.verdict is null then null else jsonb_build_object('verdict', l.verdict, 'isWarned', l.is_warned, 'why', l.why, 'at', to_char(l.measured_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'revision', l.question_revision, 'hasPlan', l.plan is not null, 'isWorse', l.is_worse) end as last`
 
 /** Null: there is none, or it is not for them, which is the same for them. */
 export async function questionById(tx: OrgTx, id: string, open: OpenSources, { lock = false } = {}): Promise<QuestionRow | null> {
@@ -56,14 +61,12 @@ export interface QuestionsPage {
   after?: { at: string; id: string } | undefined
   limit: number
 }
-const like = (word: string): string => `%${word.replace(/[\\%_]/g, '\\$&')}%`
 /** The newest first. */
 export async function pageOfQuestions(tx: OrgTx, open: OpenSources, { query, only, after, limit }: QuestionsPage): Promise<QuestionRow[]> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('map_quality.questions')<QuestionRow>`
     select ${columns(tx)} from company_map_questions q ${lastOf(tx)}
-    where q.org_id = ${tx.orgId} and ${isSeen(tx, open)} and q.question ilike all (${textList(tx, words)})
-      and (${only ?? null}::text is null or ${only ?? null}::text = coalesce(l.verdict, 'not_measured'))
+    where q.org_id = ${tx.orgId} and ${isSeen(tx, open)} and ${holdsWords(tx, tx.fragment`q.question`, query)}
+      and (${only ?? null}::text is null or ${only ?? null}::text = coalesce(l.verdict, 'not_measured') or (${only ?? null}::text = 'worse' and l.is_worse))
       and (${after?.at ?? null}::timestamptz is null or (q.added_at, q.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by q.added_at desc, q.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))
@@ -84,6 +87,16 @@ export async function countQuestions(tx: OrgTx, open: OpenSources): Promise<Coun
 export const lockQuestions = (tx: OrgTx) => tx.named('map_quality.lock')`select pg_advisory_xact_lock(hashtextextended(${`map-quality:${tx.orgId}`}, 0))`
 export const countAll = async (tx: OrgTx): Promise<number> => (await tx.named('map_quality.count_all')<{ n: number }>`select count(*)::int as n from company_map_questions where org_id = ${tx.orgId}`)[0]!.n
 export const isThere = async (tx: OrgTx, id: string): Promise<boolean> => (await tx.named('map_quality.is_there')`select 1 from company_map_questions where org_id = ${tx.orgId} and id = ${id}`).length > 0
+/** Which of these are there, by their id or by their words, for whoever may see them. */
+export async function knownAmong(tx: OrgTx, open: OpenSources, asked: ReadonlyArray<{ id: string; question: string }>): Promise<Set<string>> {
+  const words = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase()
+  if (asked.length === 0) return new Set()
+  const rows = await tx.named('map_quality.known_among')<{ id: string; question: string }>`
+    select q.id, q.question from company_map_questions q
+    where q.org_id = ${tx.orgId} and (q.id::text = any(${textList(tx, asked.map(({ id }) => id))}) or lower(q.question) = any(${textList(tx, asked.map(({ question }) => words(question)))})) and ${isSeen(tx, open)}`
+  const there = new Set(rows.flatMap(({ id, question }) => [id, words(question)]))
+  return new Set(asked.filter(({ id, question }) => there.has(id) || there.has(words(question))).map(({ id }) => id))
+}
 
 export interface QuestionText { question: string; known: KeptKnown; pageId: string | null; needs: readonly string[] }
 export async function insertQuestion(tx: OrgTx, { id, question, known, pageId, needs, by, at }: QuestionText & { id: string; by: string; at: Date }): Promise<void> {
@@ -141,9 +154,9 @@ export async function newestMeasure(tx: OrgTx, open: OpenSources, which: 'waitin
   return row ? { ...row } : null
 }
 /** Of the questions of a measurement that this person sees. */
-export async function progressOf(tx: OrgTx, measureId: string, open: OpenSources): Promise<{ questions: number; done: number; usd: number | null }> {
-  const [row] = await tx.named('map_quality.progress')<{ questions: number; done: number; usd: number | null }>`
-    select count(*)::int as questions, count(m.verdict)::int as done, case when bool_or(m.verdict is not null and m.usd is null) then null else coalesce(sum(m.usd), 0)::float end as usd
+export async function progressOf(tx: OrgTx, measureId: string, open: OpenSources): Promise<{ questions: number; done: number; again: number; usd: number | null }> {
+  const [row] = await tx.named('map_quality.progress')<{ questions: number; done: number; again: number; usd: number | null }>`
+    select count(*)::int as questions, count(m.verdict)::int as done, (count(*) filter (where m.again in (1, 2)))::int as again, case when bool_or(m.verdict is not null and m.usd is null) then null else coalesce(sum(m.usd), 0)::float end as usd
     from company_map_measured m join company_map_questions q on q.org_id = m.org_id and q.id = m.question_id where m.org_id = ${tx.orgId} and m.measure_id = ${measureId} and ${isSeen(tx, open)}`
   return { ...row! }
 }
@@ -165,14 +178,14 @@ export async function insertMeasured(tx: OrgTx, measureId: string, open: OpenSou
   return rows.length
 }
 
-export interface ToAsk { questionId: string; askId: string; question: string; known: KeptKnown; pageId: string | null; needs: string[]; revision: number; before: { connectionId: string; plan: Plan } | null }
+export interface ToAsk { questionId: string; askId: string; question: string; known: KeptKnown; pageId: string | null; needs: string[]; revision: number; /** 1: it was right before, and is asked once more. 2: once more with what counted before. */ again: 0 | 1 | 2; before: { connectionId: string | null; plan: Plan } | null }
 /** What is still to be asked, the oldest question first. `before`: how it was counted the last time. */
 export async function stillToAsk(tx: OrgTx, measureId: string): Promise<ToAsk[]> {
   const rows = await tx.named('map_quality.to_ask')<ToAsk>`
-    select q.id as "questionId", m.ask_id as "askId", q.question, q.known, q.page_id as "pageId", q.needs, q.revision,
+    select q.id as "questionId", m.ask_id as "askId", q.question, q.known, q.page_id as "pageId", q.needs, q.revision, m.again,
       case when l.plan is null then null else jsonb_build_object('connectionId', l.connection_id, 'plan', l.plan) end as before
     from company_map_measured m join company_map_questions q on q.org_id = m.org_id and q.id = m.question_id ${lastOf(tx)}
-    where m.org_id = ${tx.orgId} and m.measure_id = ${measureId} and m.verdict is null order by q.added_at, q.id`
+    where m.org_id = ${tx.orgId} and m.measure_id = ${measureId} and (m.verdict is null or m.again in (1, 2)) order by m.again, q.added_at, q.id`
   return rows.map((row) => ({ ...row }))
 }
 
@@ -194,47 +207,72 @@ export async function endMeasure(tx: OrgTx, id: string, by: string | null, to: {
     where org_id = ${tx.orgId} and id = ${id} and state = 'waiting' and (${by}::text is null or held_by = ${by}) returning 1`
   if (ended.length === 0) return false
   await tx.named('map_quality.not_asked')`
-    delete from company_map_asked where org_id = ${tx.orgId} and measured and id in (select ask_id from company_map_measured where org_id = ${tx.orgId} and measure_id = ${id} and verdict is null)`
+    delete from company_map_asked where org_id = ${tx.orgId} and measured and id in (select ask_id from company_map_measured where org_id = ${tx.orgId} and measure_id = ${id} and (verdict is null or again in (1, 2)))`
+  // asked once more and not decided: what was found the first time stays
+  await tx.named('map_quality.not_asked_again')`update company_map_measured set again = 3 where org_id = ${tx.orgId} and measure_id = ${id} and again in (1, 2)`
   return true
 }
 
-export interface NewResult extends Judged { why: MapVerdictWhy | null; /** As it was asked. Without it: how it was counted is the one of `before`. */ plan: 'asked' | { connectionId: string; plan: Plan } | null; revision: number; at: Date }
-/** Writes what came out, and takes the question out of `company_map_asked`, in one transaction. False: this worker does not have the measurement any more, or the question is gone. */
-export async function putResult(tx: OrgTx, { measureId, by, questionId, askId }: { measureId: string; by: string; questionId: string; askId: string }, { verdict, isWarned, why, plan, revision, at }: NewResult): Promise<boolean> {
+export interface NewResult extends Judged { why: MapVerdictWhy | null; /** As it was asked. Without it: how it was counted is the one of `before`. */ plan: 'asked' | { connectionId: string | null; plan: Plan } | null; revision: number; at: Date }
+/**
+ * Writes what came out, and takes the question out of `company_map_asked`, in one transaction. False: this worker does not have the measurement any more, or the question is gone.
+ * `again` 1: the question was right before, and this is the second look at it: when it is not right now either, it is asked with what counted before. 2: with what counted before. When that is right, or
+ * nobody can say, the new one is worse, and what the new one said stays.
+ */
+export async function putResult(tx: OrgTx, { measureId, by, questionId, askId, again }: { measureId: string; by: string } & Pick<ToAsk, 'questionId' | 'askId' | 'again'>, { verdict, isWarned, why, plan, revision, at }: NewResult): Promise<boolean> {
   const held = await tx.named('map_quality.held')`select 1 from company_map_measures where org_id = ${tx.orgId} and id = ${measureId} and state = 'waiting' and held_by = ${by} for update`
   if (held.length === 0) return false
   const given = plan === null || plan === 'asked' ? null : plan
-  const written = await tx.named('map_quality.result')`
-    update company_map_measured m set verdict = ${verdict}, is_warned = ${isWarned}, why = ${why}, question_revision = ${revision}, measured_at = ${at}, usd = ${plan === 'asked' || given === null ? tx.fragment`a.usd` : tx.fragment`0`}, rounds = coalesce(a.rounds, 0),
-      connection_id = ${plan === 'asked' ? tx.fragment`a.connection_id` : tx.fragment`${given?.connectionId ?? null}::uuid`}, plan = ${plan === 'asked' ? tx.fragment`a.plan` : tx.fragment`${given === null ? null : json(given.plan)}::text::jsonb`}
-    from (select 1) one left join company_map_asked a on a.org_id = ${tx.orgId} and a.id = ${askId} and a.measured
-    where m.org_id = ${tx.orgId} and m.measure_id = ${measureId} and m.question_id = ${questionId} and m.verdict is null returning 1`
+  const isAsked = plan === 'asked' || given === null
+  const written = again === 2
+    ? await tx.named('map_quality.result_before')`
+      update company_map_measured m set again = 3, is_worse = ${verdict === 'right' || verdict === 'failed'}, usd = m.usd + a.usd, rounds = m.rounds + coalesce(a.rounds, 0)
+      from (select 1) one left join company_map_asked a on a.org_id = ${tx.orgId} and a.id = ${askId} and a.measured
+      where m.org_id = ${tx.orgId} and m.measure_id = ${measureId} and m.question_id = ${questionId} and m.ask_id = ${askId} and m.again = 2 returning 1`
+    : await tx.named('map_quality.result')`
+      update company_map_measured m set verdict = ${verdict}, is_warned = ${isWarned}, why = ${why}, question_revision = ${revision}, measured_at = ${at}, usd = ${isAsked ? tx.fragment`coalesce(m.usd, 0) + a.usd` : tx.fragment`0`}, rounds = m.rounds + coalesce(a.rounds, 0),
+        again = ${again === 0 ? 0 : verdict === 'right' ? 3 : 2}, ask_id = ${again === 0 ? tx.fragment`m.ask_id` : tx.fragment`gen_random_uuid()`},
+        connection_id = ${plan === 'asked' ? tx.fragment`a.connection_id` : tx.fragment`${given?.connectionId ?? null}::uuid`}, plan = ${plan === 'asked' ? tx.fragment`a.plan` : tx.fragment`${given === null ? null : json(given.plan)}::text::jsonb`}
+      from (select 1) one left join company_map_asked a on a.org_id = ${tx.orgId} and a.id = ${askId} and a.measured
+      where m.org_id = ${tx.orgId} and m.measure_id = ${measureId} and m.question_id = ${questionId} and m.ask_id = ${askId} and m.again = ${again} and (${again > 0} or m.verdict is null) returning 1`
   await tx.named('map_quality.asked_out')`delete from company_map_asked where org_id = ${tx.orgId} and id = ${askId} and measured`
   return written.length > 0
 }
 
 /** How a question was counted the last time, for `now`. Null: it had no number, or the question is not for them. */
-export async function lastPlan(tx: OrgTx, questionId: string, open: OpenSources): Promise<{ connectionId: string; connection: string; plan: Plan } | null> {
-  const [row] = await tx.named('map_quality.last_plan')<{ connectionId: string; connection: string; plan: Plan }>`
+export async function lastPlan(tx: OrgTx, questionId: string, open: OpenSources): Promise<{ connectionId: string | null; connection: string | null; plan: Plan } | null> {
+  const [row] = await tx.named('map_quality.last_plan')<{ connectionId: string | null; connection: string | null; plan: Plan }>`
     select l.connection_id as "connectionId", (select c.name from data_connections c where c.org_id = q.org_id and c.id = l.connection_id) as connection, l.plan
     from company_map_questions q ${lastOf(tx)} where q.org_id = ${tx.orgId} and q.id = ${questionId} and ${isSeen(tx, open)} and l.plan is not null`
   return row ? { ...row } : null
 }
 
+export interface CountedQuestion { id: string; question: string; known: KeptKnown; pageId: string | null; verdict: Judged['verdict']; connectionId: string | null; plan: Plan }
+/** The questions that had a number the last time, with how it was counted: for whoever tries what another map would make of them (DRF-5, wrong/known.ts). */
+export async function countedQuestions(tx: OrgTx, open: OpenSources, limit: number): Promise<CountedQuestion[]> {
+  const rows = await tx.named('map_quality.counted')<CountedQuestion>`
+    select q.id, q.question, q.known, q.page_id as "pageId", l.verdict, l.connection_id as "connectionId", l.plan from company_map_questions q ${lastOf(tx)}
+    where q.org_id = ${tx.orgId} and ${isSeen(tx, open)} and l.plan is not null and l.question_revision = q.revision order by q.added_at, q.id limit ${limit}`
+  return rows.map((row) => ({ ...row }))
+}
+
 // ── for the clock ───────────────────────────────────────────────────────────
 
-export const waitingMeasures = async (tx: Tx, at: Date, limit: number): Promise<Array<{ orgId: string; id: string }>> =>
+export const organisationsWithMeasures = async (tx: Tx): Promise<string[]> =>
+  (await tx.named('map_quality.organisations')<{ id: string }>`select distinct m.org_id as id from company_map_measures m where m.state = 'waiting' and ${isOpenOrg(tx, tx.fragment`m.org_id`)}`).map(({ id }) => id)
+export const waitingMeasures = async (tx: Tx, orgIds: readonly string[], at: Date, limit: number): Promise<Array<{ orgId: string; id: string }>> =>
   [...(await tx.named('map_quality.waiting')<{ orgId: string; id: string }>`
-    select org_id as "orgId", id from company_map_measures where state = 'waiting' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) order by next_try_at limit ${limit}`)]
-/** Old measurements go, but the newest result of each question stays as long as the question. */
+    select org_id as "orgId", id from company_map_measures where state = 'waiting' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) and org_id = any(${textArray(orgIds)}::uuid[]) order by next_try_at limit ${limit}`)]
+const notDecides = (tx: Tx) => tx.fragment`not exists (select 1 from company_map_gates g where g.org_id = m.org_id and g.measure_id = m.measure_id)`
+/** Old measurements go, but the newest result of each question stays as long as the question, and the one that says why a new version does not count as long as that is so (gate.ts). */
 export async function dropOldMeasured(tx: Tx, before: Date, limit: number): Promise<number> {
   const gone = await tx.named('map_quality.old')`
     delete from company_map_measured where (org_id, measure_id, question_id) in (
       select m.org_id, m.measure_id, m.question_id from company_map_measured m where m.measured_at < ${before}
-        and exists (select 1 from company_map_measured n where n.org_id = m.org_id and n.question_id = m.question_id and n.measured_at > m.measured_at) limit ${limit}) returning 1`
+        and exists (select 1 from company_map_measured n where n.org_id = m.org_id and n.question_id = m.question_id and n.measured_at > m.measured_at) and ${notDecides(tx)} limit ${limit}) returning 1`
   await tx.named('map_quality.old_unasked')`
     delete from company_map_measured where (org_id, measure_id, question_id) in (
-      select m.org_id, m.measure_id, m.question_id from company_map_measures s join company_map_measured m on m.org_id = s.org_id and m.measure_id = s.id where s.ended_at < ${before} and m.verdict is null limit ${limit})`
+      select m.org_id, m.measure_id, m.question_id from company_map_measures s join company_map_measured m on m.org_id = s.org_id and m.measure_id = s.id where s.ended_at < ${before} and m.verdict is null and ${notDecides(tx)} limit ${limit})`
   await tx.named('map_quality.old_measures')`
     delete from company_map_measures where (org_id, id) in (
       select s.org_id, s.id from company_map_measures s where s.ended_at < ${before} and not exists (select 1 from company_map_measured m where m.org_id = s.org_id and m.measure_id = s.id) limit ${limit})`

@@ -13,9 +13,10 @@ import { LoadFailed } from '../settings/components/LoadFailed'
 import { ProblemNotice } from '../settings/components/ProblemNotice'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
-import { usePagedList } from '../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
+import { useToldApartInOrg } from '../settings/told-apart-in-org'
 import { serverNow } from '../server-clock'
 import { apart, nameProps } from '../shell/display'
 import { platform } from '../shell/platform'
@@ -26,7 +27,6 @@ import { BOX } from './parts'
 const REFRESH_MS = 15_000
 const SEARCH_FROM = 8
 
-type Head = Pick<BudgetAskList, 'waiting' | 'timeZone'>
 
 /** `whenSome`: nothing is shown while nobody asks, on a page that is about something else. `onOpened`: how many wait, once, when they are first read. */
 export function RequestsCard({ orgId, whenSome = false, onAnswered, onOpened }: { orgId: string; whenSome?: boolean; onAnswered?(): void; onOpened?(waiting: number): void }) {
@@ -34,16 +34,12 @@ export function RequestsCard({ orgId, whenSome = false, onAnswered, onOpened }: 
   const id = useId()
   const [search, setSearch] = useState('')
   const q = useSettled(search.trim(), 250)
-  const [head, setHead] = useState<Head | null>(null)
-  const [snapshot, list] = usePagedList<BudgetAskToAnswer>(
+  const [snapshot, list] = usePagedList<BudgetAskToAnswer, BudgetAskList>(
     `budget-requests:${orgId}:${q}`,
-    async cursor => {
-      const page = await platform.call('budgets.requests', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } })
-      setHead({ waiting: page.waiting, timeZone: page.timeZone })
-      return page
-    },
+    cursor => platform.call('budgets.requests', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }),
     { keyOf: request => request.id, quiet: true },
   )
+  const head = useSaidBeside(snapshot)
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
   const isOpened = useRef(false)
   useEffect(() => {
@@ -51,8 +47,10 @@ export function RequestsCard({ orgId, whenSome = false, onAnswered, onOpened }: 
     isOpened.current = true
     onOpened?.(head.waiting)
   }, [head, onOpened])
-  const waiting = snapshot.items.filter(r => r.state === 'waiting' && !r.isOver)
-  const answered = snapshot.items.filter(r => r.state !== 'waiting' || r.isOver)
+  // whoever gives money has to know which of two people of one name asks
+  const items = useToldApartInOrg(orgId, snapshot.items, snapshot.items.length > 0)
+  const waiting = items.filter(r => r.state === 'waiting' && !r.isOver)
+  const answered = items.filter(r => r.state !== 'waiting' || r.isOver)
   if (whenSome && search === '' && snapshot.items.length === 0) return null
   const done = () => {
     void list.refresh()
@@ -98,7 +96,7 @@ function Asked({ request: r, timeZone }: { request: BudgetAskToAnswer; timeZone:
   return (
     <>
       <p className="wrap-anywhere whitespace-pre-line" data-ask-words="">
-        {t('web.budgets.asks.more', { amount: budgetAmount(r.amountUsd, locale), until })}{r.reason !== '' && <> <span dir="auto">“{r.reason}”</span></>}
+        {t('web.budgets.asks.more', { amount: budgetAmount(r.amountUsd, locale), until })}{r.reason !== '' && <> <span dir="auto">{t('web.budgets.asks.quoted', { text: r.reason })}</span></>}
       </p>
       <p className="text-secondary wrap-anywhere">
         {t('web.budgets.asks.for', { whose: whoseWords(r, t), period: t(PERIOD_KEYS[r.period].name) })}
@@ -164,7 +162,7 @@ function Waiting({ orgId, request: r, timeZone, onAnswered }: { orgId: string; r
         </div>
       )}
       {other !== null && (
-        <form className="flex min-w-0 flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); giveOther() }}>
+        <form aria-labelledby={`${id}-who`} className="flex min-w-0 flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); giveOther() }}>
           <TextField id={`${id}-other`} label={t('web.budgets.form.amount')} value={other} autoFocus disabled={busy} inputMode="decimal" autoComplete="off" error={isWrong && typed ? t(typed.key, typed.values) : undefined} onChange={event => { setOther(event.target.value); setWrong(false) }} data-ask-other-amount="" />
           <SecondaryButton type="submit" disabled={busy} data-ask-other-give="">{t('web.budgets.asks.give')}</SecondaryButton>
         </form>

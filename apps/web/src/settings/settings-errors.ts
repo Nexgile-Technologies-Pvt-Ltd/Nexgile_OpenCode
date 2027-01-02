@@ -11,7 +11,7 @@
  */
 import { budgetWords } from '../budgets/refusal'
 import { ruleSetWords } from '../rule-sets/refusal'
-import { codeOf, detailNumber, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, detailNumber, detailString, invalidFields, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../shell/errors'
 
 export interface SettingsProblem {
   key: string
@@ -70,6 +70,5 @@ export function settingsProblem(error: unknown): SettingsProblem {
   if (status === 403 || code === 'forbidden') return { key: 'web.settings.notAllowed', notAllowed: true }
   if (status === 404 || code === 'not_found') return { key: 'web.settings.gone', gone: true }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }

@@ -6,7 +6,7 @@
  */
 import type { CompanyMapGraphSave, CompanyMapGraphSaved, CompanyMapGraphText, CompanyMapLinkTried, CompanyMapLinkTry } from '@nexgile/platform-client'
 import { COMPANY_MAP_GRAPH_LIMITS as L, CompanyMapGraphSave as SaveBody, createIdempotencyKey } from '@nexgile/platform-client'
-import { freeId } from '@nexgile/agent-ontology/entry'
+import { freeId, sharedIds } from '@nexgile/agent-ontology/entry'
 import {
   afterSave, around, type Change, done, idIn, inForce, isFull, isWork, keyOf, kindOf, mapAfter, type MapText, type MapTexts, type Net, netOf, NO_WORK, redo, sentOf, type Step, isSameText, takenBack, undo, withIds, type Work,
 } from '@nexgile/agent-ontology/edit'
@@ -99,7 +99,7 @@ export class Desk {
   private readonly place: string
 
   /** `onSaved`: reads the picture again. `wait`: for the tests. */
-  constructor(private readonly calls: EditCalls, private readonly onSaved: () => Promise<void>, private readonly wait = (ms: number): Promise<void> => new Promise((go) => { setTimeout(go, ms) })) {
+  constructor(private readonly calls: EditCalls, private readonly onSaved: (keys: readonly string[]) => Promise<void>, private readonly wait = (ms: number): Promise<void> => new Promise((go) => { setTimeout(go, ms) })) {
     this.place = `map.${calls.name}.graph`
     const kept = unsentOf(this.place, isKept)
     this.known = new Map((kept?.base ?? []).map((one) => [keyOf(one.text), one]))
@@ -189,7 +189,7 @@ export class Desk {
     const ids = new Map<string, string>()
     for (const key of taken) {
       const kind = kindOf(key)
-      const id = freeId(idIn(key), new Set([...used].filter((one) => kindOf(one) === kind).map(idIn)))
+      const id = freeId(idIn(key), new Set([...used].filter((one) => sharedIds(kind).includes(kindOf(one))).map(idIn)))
       used.add(`${kind}/${id}`)
       ids.set(key, id)
     }
@@ -278,7 +278,7 @@ export class Desk {
       if (body !== null && !isOnlyBefore) outcome = await this.send({ key: createIdempotencyKey(), body, steps: inForce(this.snapshot.work).map(({ id }) => id) })
       this.set({ saving: null, outcome })
       // the picture is read again; until it is there, what was saved stays over it
-      await this.onSaved().then(this.caughtUp, () => undefined)
+      await this.onSaved(outcome?.saved.entries.map(({ kind, id }) => `${kind}/${id}`) ?? []).then(this.caughtUp, () => undefined)
     } catch (error) {
       await this.refused(error)
     }

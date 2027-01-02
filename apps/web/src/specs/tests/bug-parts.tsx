@@ -9,6 +9,8 @@
  *
  * Titles, names and descriptions are plain text here; the bug page draws the description as Markdown.
  */
+import { useMoreAgain } from '../../shell/kept-place'
+import { PeopleNotRead } from '../components/lists-not-read'
 import { FilterFold } from '../components/FilterFold'
 import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
@@ -16,6 +18,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { useTranslation } from 'react-i18next'
 import { TEST_BUG_LIMITS, TEST_BUG_STATUSES, type CreateTestBugBody, type TestBugAnswer, type TestBugStatus, type TestBugSummary, type TestsAction } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
@@ -124,7 +127,7 @@ export function useBugList({ client, orgId, projectId, filters, scope = {}, enab
       setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
     }
   }, [client, execution, list.more, list.next, list.status, orgId, projectId, run])
-
+  useMoreAgain('bugs', list.status === 'ready' ? list.items.length : null, list.status === 'ready' && list.next && !list.more ? () => void more() : null)
   const reload = useAgain(list, (rows) => void load(filtersRef.current, rows))
   return { list, reload, more }
 }
@@ -223,7 +226,7 @@ export function BugTable({ orgSlug, projectKey, items, now, showRun = true }: { 
                   </span>
                 )}
               </td>
-              <td data-field={t('specs.tests.bugs.filed')} className="whitespace-nowrap py-2" title={bug.createdAt}>{relativeTime(bug.createdAt, now, i18n.language) ?? ''}</td>
+              <td data-field={t('specs.tests.bugs.filed')} className="whitespace-nowrap py-2" title={formatDateTime(bug.createdAt)}>{relativeTime(bug.createdAt, now, i18n.language) ?? ''}</td>
             </tr>
           ))}
         </tbody>
@@ -454,6 +457,7 @@ export function NewBugDialog({ orgId, projectId, client, people, where, whereLab
       {(problem?.faults ?? []).filter((f) => !['title', 'description', 'assigneeId'].includes(f.field)).map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-bug-fault={f.field}>{t(f.key, f.values)}</p>
       ))}
+      <PeopleNotRead client={client} orgId={orgId} projectId={projectId} />
       <TestsProblemNotice problem={problem && !problem.faults ? problem : null} onRetry={() => void submit()} retrying={busy} />
     </SettingsDialog>
   )

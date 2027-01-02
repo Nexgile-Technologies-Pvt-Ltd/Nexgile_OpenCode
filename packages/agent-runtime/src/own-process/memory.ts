@@ -39,7 +39,16 @@ export function comesSecond(pid: number): void {
  * How many bytes the container of this program can still take, all its processes counted. Null: it has no limit, or nobody tells it. Kubernetes
  * ends every process of a container together when it takes more than its limit, so whoever comes near it has to stop before.
  */
-export async function roomInContainer(folder = '/sys/fs/cgroup'): Promise<number | null> {
+export const roomInContainer = async (folder?: string): Promise<number | null> => (await memoryOfContainer(folder))?.left ?? null
+
+export interface ContainerMemory {
+  most: number
+  /** As `roomInContainer`. */
+  left: number
+}
+
+/** The same, and how much it may have in all. */
+export async function memoryOfContainer(folder = '/sys/fs/cgroup'): Promise<ContainerMemory | null> {
   // the second way is the one of older systems
   const ways = [
     { most: 'memory.max', used: 'memory.current', stat: 'memory.stat', files: /^(?:in)?active_file (\d+)$/gm },
@@ -53,7 +62,7 @@ export async function roomInContainer(folder = '/sys/fs/cgroup'): Promise<number
     if (taken === '') continue
     // files that the system keeps in memory give way at once
     const kept = [...told.matchAll(files)].reduce((sum, [, bytes]) => sum + Number(bytes), 0)
-    return limit - Number(taken) + kept
+    return { most: limit, left: limit - Number(taken) + kept }
   }
   return null
 }

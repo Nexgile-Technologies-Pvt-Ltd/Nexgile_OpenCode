@@ -4,7 +4,7 @@
  * found inside it and installed like a local folder.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join, normalize, sep } from 'path';
 import { unzipSync } from 'fflate';
@@ -89,12 +89,13 @@ function hasManifest(dir: string): boolean {
   return PLUGIN_MANIFEST_FILES.some(file => existsSync(join(dir, file)));
 }
 
+/** Its own folders, and never a link to one: in a repository that can lead to any folder of this computer. */
 function subdirectories(dir: string): string[] {
   try {
-    return readdirSync(dir)
-      .filter(name => !name.startsWith('.') && name !== '__MACOSX')
-      .map(name => join(dir, name))
-      .filter(path => statSync(path).isDirectory());
+    return readdirSync(dir, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== '__MACOSX')
+      .map(entry => join(dir, entry.name))
+      .sort();
   } catch {
     return [];
   }

@@ -315,6 +315,8 @@ export default function McpServersSettingsPage() {
   const mayConfigure = useRoleAllows('mcpConfig:serversSetToolSettings')
   const maySwitchAll = useRoleAllows('mcpConfig:serversSetEnabled')
   const mayRefresh = useRoleAllows('mcpConfig:serversRefresh')
+  const mayAdd = useRoleAllows('mcpConfig:install')
+  const mayOpenFile = useRoleAllows('mcpConfig:openFile')
   const sharedWorkspace = useSharedWorkspace()
 
   const load = React.useCallback(async () => {
@@ -476,22 +478,26 @@ export default function McpServersSettingsPage() {
             title={servers.length > 0 ? t('mcpServers.installedPanel.titleCount', { count: servers.length }) : t('mcpServers.installedPanel.title')}
             action={(
               <div className="flex items-center gap-1.5">
-                <IconTip label={t('mcpServers.installedPanel.refresh')}>
-                  <Button
-                    variant="secondary"
-                    size="icon"
-                    aria-label={t('mcpServers.installedPanel.refresh')}
-                    aria-busy={refreshing}
-                    disabled={refreshing || !mayRefresh}
-                    onClick={() => void refresh()}
-                  >
-                    <RefreshCw className={cn(refreshing && 'animate-spin')} aria-hidden />
+                {mayRefresh && (
+                  <IconTip label={t('mcpServers.installedPanel.refresh')}>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      aria-label={t('mcpServers.installedPanel.refresh')}
+                      aria-busy={refreshing}
+                      disabled={refreshing}
+                      onClick={() => void refresh()}
+                    >
+                      <RefreshCw className={cn(refreshing && 'animate-spin')} aria-hidden />
+                    </Button>
+                  </IconTip>
+                )}
+                {mayAdd && (
+                  <Button size="sm" variant="primary" onClick={addMcp}>
+                    <Plus aria-hidden />
+                    {t('mcpServers.installedPanel.add')}
                   </Button>
-                </IconTip>
-                <Button size="sm" variant="primary" onClick={addMcp}>
-                  <Plus aria-hidden />
-                  {t('mcpServers.installedPanel.add')}
-                </Button>
+                )}
               </div>
             )}
           >
@@ -509,15 +515,19 @@ export default function McpServersSettingsPage() {
                 <div className="flex flex-col items-center gap-2 px-6 py-8 text-center" data-testid="mcp-servers-empty">
                   <Server className="size-6 text-tertiary" aria-hidden />
                   <p className="text-label font-medium text-foreground">{t('mcpServers.installedPanel.empty')}</p>
-                  <p className="max-w-xs text-caption text-secondary">{t('mcpServers.installedPanel.emptyHint')}</p>
+                  {mayAdd && <p className="max-w-xs text-caption text-secondary">{t('mcpServers.installedPanel.emptyHint')}</p>}
                   <div className="mt-1 flex flex-wrap justify-center gap-2">
-                    <Button size="sm" variant="primary" onClick={addMcp}>
-                      <Plus aria-hidden />
-                      {t('mcpServers.installedPanel.add')}
-                    </Button>
-                    <Button size="sm" variant="secondary" onClick={() => openConfig('project')}>
-                      {t('mcpServers.installedPanel.openFolderConfig')}
-                    </Button>
+                    {mayAdd && (
+                      <Button size="sm" variant="primary" onClick={addMcp}>
+                        <Plus aria-hidden />
+                        {t('mcpServers.installedPanel.add')}
+                      </Button>
+                    )}
+                    {mayOpenFile && (
+                      <Button size="sm" variant="secondary" onClick={() => openConfig('project')}>
+                        {t('mcpServers.installedPanel.openFolderConfig')}
+                      </Button>
+                    )}
                   </div>
                 </div>
               </SettingsCard>
@@ -553,14 +563,16 @@ export default function McpServersSettingsPage() {
 
           {mcpEnabled && <SkillMcpServersSection workspaceId={activeWorkspaceId} />}
 
+          {(mayOpenFile || (mcpEnabled && mayRefresh)) && (
           <SettingsSection title={t('mcpServers.configSection')}>
             <div className="grid grid-cols-1 gap-2 min-[560px]:grid-cols-2">
               {/* A cloud workspace's runner keeps its own settings files to itself: only the folder's file opens there */}
-              {!sharedWorkspace && configButton(<Pencil aria-hidden />, t('mcpServers.editGlobalMCP'), () => openConfig('user'), 'mcp-edit-global')}
-              {configButton(<Pencil aria-hidden />, t('mcpServers.editFolderMCP'), () => openConfig('project'), 'mcp-edit-project')}
-              {mcpEnabled && configButton(<RefreshCw aria-hidden />, t('mcpServers.refreshMCP'), () => void refresh(), 'mcp-refresh-all')}
+              {!sharedWorkspace && mayOpenFile && configButton(<Pencil aria-hidden />, t('mcpServers.editGlobalMCP'), () => openConfig('user'), 'mcp-edit-global')}
+              {mayOpenFile && configButton(<Pencil aria-hidden />, t('mcpServers.editFolderMCP'), () => openConfig('project'), 'mcp-edit-project')}
+              {mcpEnabled && mayRefresh && configButton(<RefreshCw aria-hidden />, t('mcpServers.refreshMCP'), () => void refresh(), 'mcp-refresh-all')}
             </div>
           </SettingsSection>
+          )}
         </>
       )}
     </SettingsPage>

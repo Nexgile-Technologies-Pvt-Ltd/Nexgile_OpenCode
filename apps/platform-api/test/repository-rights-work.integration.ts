@@ -18,6 +18,8 @@ import { createGateway } from '../src/modules/gateway/index.ts'
 import { PERSON_COMMITS_FLAG } from '../src/modules/git/person/service.ts'
 import { ownerIsThere, peopleForRunner, placeFor } from '../src/modules/runners/access.ts'
 import { dueWakes } from '../src/modules/runners/store.ts'
+import { listForRunner } from '../src/cowork/shares/runner.ts'
+import { keepWords } from '../src/cowork/shares/store.ts'
 import { registerPersonalSecretHooks } from '../src/modules/personal-secrets/hooks.ts'
 import { TUNNELS_FLAG } from '../src/modules/tunnels/index.ts'
 import { callWith, mintToken } from './helpers/api-tokens.ts'
@@ -408,7 +410,7 @@ describe('what starts', () => {
   test('a task that listens to a repository hears nothing for somebody who may not read it', async () => {
     const problem = async (who: Person, repositoryId: string) => {
       await x.rights.beforeWork({ orgId: x.org.id, userId: who.userId }, { repositoryIds: [repositoryId] })
-      return inOrg((tx) => new Access(tx, { flags: x.app.deps.flags, rights: x.rights, chat: undefined as never }, who.userId).problem({ type: 'pull_request_opened', repositoryId } as never))
+      return inOrg((tx) => new Access(tx, { flags: x.app.deps.flags, rights: x.rights, chat: undefined as never, now: () => Date.now() }, who.userId).problem({ type: 'pull_request_opened', repositoryId } as never))
     }
     expect([await problem(p.rita, pay), await problem(p.olivia, pay), await problem(p.olivia, main)]).toEqual([null, 'rights', null])
     expect(await problem(p.rita, Bun.randomUUIDv7())).toBe('gone')
@@ -523,17 +525,19 @@ describe('an environment that is built ahead (MCH-3)', () => {
 })
 
 describe('a chat that is shared', () => {
+  /** A chat of a workspace of Rita's, to write in. */
+  const share = async (repositories: string[], who: Person) => {
+    const ws = await x.workspace(p.rita, repositories)
+    const [id, now] = [Bun.randomUUIDv7(), new Date(x.g.w.clock.now)]
+    await x.g.w.t.admin`insert into shared_chats (id, org_id, workspace_id, chat_id, title, hides, created_by, created_at, changed_at)
+      values (${id}, ${x.org.id}, ${ws}, ${`261231-${id.slice(-6)}`}, ${`Chat ${id.slice(-6)}`}, ${'{"files":false,"until":null,"steps":[],"shown":[]}'}::text::jsonb, ${p.rita.userId}, ${now}, ${now})`
+    await x.g.w.t.admin`insert into shared_chat_people (id, org_id, shared_chat_id, user_id, can, given_by, given_at) values (${Bun.randomUUIDv7()}, ${x.org.id}, ${id}, ${who.userId}, 'write', ${p.rita.userId}, ${now})`
+    return { id, workspaceId: ws }
+  }
+
   test('is open to who may read what its workspace works with, and says why to the others', async () => {
     await switchOn('cloud.shared_chats')
-    const share = async (repositories: string[], who: Person) => {
-      const ws = await x.workspace(p.rita, repositories)
-      const [id, now] = [Bun.randomUUIDv7(), new Date(x.g.w.clock.now)]
-      await x.g.w.t.admin`insert into shared_chats (id, org_id, workspace_id, chat_id, title, hides, created_by, created_at, changed_at)
-        values (${id}, ${x.org.id}, ${ws}, ${`261231-${id.slice(-6)}`}, ${`Chat ${id.slice(-6)}`}, ${'{"files":false,"until":null,"steps":[],"shown":[]}'}::text::jsonb, ${p.rita.userId}, ${now}, ${now})`
-      await x.g.w.t.admin`insert into shared_chat_people (id, org_id, shared_chat_id, user_id, can, given_by, given_at) values (${Bun.randomUUIDv7()}, ${x.org.id}, ${id}, ${who.userId}, 'write', ${p.rita.userId}, ${now})`
-      return id
-    }
-    const [open, closed] = [await share([main], p.olivia), await share([main, pay], p.olivia)]
+    const [{ id: open }, { id: closed }] = [await share([main], p.olivia), await share([main, pay], p.olivia)]
     const list = async () => {
       const { status, body } = await x.call(p.olivia, 'GET', url('/shared-chats?which=with_me'))
       expect(status).toBe(200)
@@ -561,5 +565,28 @@ describe('a chat that is shared', () => {
     expect((await x.call(p.olivia, 'GET', path(closed))).status).toBe(403)
     await x.choose('list')
     expect([(await list())[0], (await x.call(p.olivia, 'GET', path(closed))).status]).toEqual([2, 200])
+  })
+
+  test('a message that waited for its workspace does not go into the chat of somebody who may not read its repositories any more', async () => {
+    await switchOn('cloud.shared_chats')
+    const rights = x.s.gitlab.people.all.get('olivia.m')!.roles
+    rights.set(71, 'reporter')
+    try {
+      const { id: sharedChatId, workspaceId } = await share([main, pay], p.olivia)
+      const told = () => listForRunner(x.app.deps, { orgId: x.org.id, workspaceId })
+      const said = { id: Bun.randomUUIDv7(), text: 'Push it to the other branch.' }
+      await x.g.w.t.db.withOrg(x.org.id, (tx) => keepWords(tx, x.app.deps.keys, { ...said, chatId: sharedChatId, userId: p.olivia.userId, at: new Date(x.g.w.clock.now) }), { name: 'test.words' })
+      expect((await told()).words.map(({ id, text, from }) => [id, text, from.id])).toEqual([[said.id, said.text, p.olivia.userId]])
+      // the host is asked now: nobody opened a page since
+      rights.set(71, 'guest')
+      later(2)
+      const after = await told()
+      expect([after.chats.map(({ id }) => id), after.words]).toEqual([[sharedChatId], []])
+      rights.set(71, 'reporter')
+      later(2)
+      expect((await told()).words.map(({ id }) => id)).toEqual([said.id])
+    } finally {
+      rights.set(71, 'guest')
+    }
   })
 })

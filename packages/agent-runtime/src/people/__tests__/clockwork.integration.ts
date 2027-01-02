@@ -382,7 +382,7 @@ describe('emails', () => {
     })
     await newClockwork().round()
     expect(mails.map(({ to, subject }) => `${to} ${subject}`)).toEqual(['otto@acme.test Finance: a stop still holds'])
-    expect(mails[0]!.text).toContain('\nhttps://agents.example.com/areas/finance/stops\n')
+    expect(mails[0]!.text).toContain('\nhttps://agents.example.com/areas/finance/agents\n')
     for (const secret of ['Odd', 'INV-4711', 'book-refund']) expect(mails[0]!.text).not.toContain(secret)
     await w.deps.store.inArea('finance', tx => endStop(tx, 'holds', { by: 'otto', reason: 'Repaired.', at }))
   })
@@ -421,6 +421,37 @@ describe('emails', () => {
     }
     expect(await troubles()).toMatchObject([{ times: 2, message: expect.stringContaining('An email was given up after 8 tries') }])
     expect(JSON.stringify([await troubles(), w.warnings])).not.toMatch(/made-up|acme\.test/)
+  }, 30_000)
+
+  test('and when they go out again, the operators have nothing more to read, unless one is given up that only the next start sends', async () => {
+    await w.sql`delete from troubles`
+    const people = { ...refundRequest(w, 'x').people, standInRole: null, end: new Date(w.clock.at + 400 * HOUR).toISOString() }
+    await asked({ people: { ...people, role: 'person:ada' } })
+    answers = [1, 2].map(() => new MailDelayed('451: later', '451'))
+    await newClockwork().round()
+    w.clock.forward(5 * MINUTE)
+    await newClockwork().round()
+    expect(await troubles()).toHaveLength(1)
+    // an email to somebody else says nothing about the ones that were refused: a server can have something against one address
+    await asked({ people: { ...people, role: 'person:cora' } })
+    await newClockwork().round()
+    expect([mails.map(({ to }) => to), (await troubles()).length]).toEqual([['cora@acme.test'], 1])
+    w.clock.forward(10 * MINUTE)
+    await newClockwork().round()
+    expect([mails.map(({ to }) => to), await troubles()]).toEqual([['cora@acme.test', 'ada@acme.test'], []])
+
+    await asked({ people: { ...people, role: 'person:ada' } })
+    answers = Array.from({ length: 8 }, () => new MailDelayed('451: later', '451'))
+    for (let minute = 0; minute < 11 * 60; minute += 5) { await newClockwork().round(); w.clock.forward(5 * MINUTE) }
+    await asked({ people: { ...people, role: 'person:cora' } })
+    answers = [new MailDelayed('451: later', '451')]
+    await newClockwork().round()
+    w.clock.forward(5 * MINUTE)
+    await newClockwork().round()
+    expect([mails.length, (await troubles()).length]).toEqual([3, 1])
+    await newClockwork().hurryMails()
+    await newClockwork().round()
+    expect([mails.at(-1)!.to, mails.length, await troubles()]).toEqual(['ada@acme.test', 4, []])
   }, 30_000)
 
   test('the program starts with a mail server that takes emails: what was given up goes out, and what waits for its next try does not wait', async () => {
@@ -490,7 +521,8 @@ describe('emails', () => {
     } finally {
       await w.sql`update people set email = 'ada@acme.test' where id = 'ada'`
     }
-    expect(mails).toEqual([])
+    // nobody else can decide it, so an operator hears that nobody was reached: not-reached.integration.ts
+    expect(mails.map(({ to }) => to)).toEqual(['otto@acme.test'])
     expect(w.warnings).toEqual([{ event: 'people.no_address', details: { person: 'ada' } }])
   })
 
@@ -573,7 +605,7 @@ test('a mail server whose certificate nobody here knows gets no login and no mai
   const server = await startMailServer(certificate)
   const strict = smtpMailer({ url: server.url, from: 'Agents <agents@example.com>', requireTls: true })
   try {
-    const mail = { id: 'n-1', to: 'mia@acme.test', subject: 'Finance: an approval waits', text: 'Text' }
+    const mail = { id: 'n-1', to: 'mia@acme.test', subject: 'Finance: an approval waits', text: 'Text', reply: { nobody: 'Nobody reads replies' } }
     // both are awaited at once: whichever fails first is a failure that somebody takes
     const failed = await Promise.all([strict.check(), strict.send(mail)].map((work) => work.then(() => null, (error: unknown) => error)))
     for (const error of failed) expect(error).toMatchObject({ name: 'MailDelayed', code: 'certificate' })

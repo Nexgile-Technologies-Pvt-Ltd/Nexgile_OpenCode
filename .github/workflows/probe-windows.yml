@@ -1,0 +1,50 @@
+# On this branch only, and never on main: what of a workspace's runner is red on Windows (LST, #2305)
+name: Probe, the runner on Windows
+
+on:
+  push:
+    branches: [claude/project-thread-0moyzr]
+    paths: [.github/workflows/probe-windows.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe, the runner on windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # the newest state of the branch: a run can wait for a computer for hours
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: claude/project-thread-0moyzr
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: The tests
+        run: |
+          mkdir -p logs; git log --oneline -1
+          grep -v '^#' .github/probe-files.txt | while read -r f; do
+            n=$(echo "$f" | tr '/' '_'); timeout 400 bun test --timeout 60000 "./$f" > "logs/$n.log" 2>&1; r=$?
+            echo "== rc $r $(grep -aE '^ *[0-9]+ (pass|fail|skip)' "logs/$n.log" | tr '\n' ' ') $f"
+            grep -a "^(fail)" "logs/$n.log" | head -20 || true
+          done
+
+      - name: Keep everything that it wrote
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs
+          path: logs
+          retention-days: 3

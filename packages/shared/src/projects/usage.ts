@@ -104,13 +104,15 @@ export function costLimitProblem(value: unknown): 'not-a-number' | 'not-positive
 }
 
 /**
- * Dollars typed in the limit's field ("25", "$25.50", "1,000") as a number, or NaN. A comma counts only between
- * groups of three digits: "12,50" is how much of Europe writes twelve and a half, and read as 1250 it would set a
- * limit a hundred times the one meant.
+ * Dollars typed in the limit's field ("25", "$25.50", "1,000", "12,50") as a number, or NaN. "12,50" is how much of
+ * Europe writes twelve and a half: a comma before one or two digits stands before the cents, never between thousands.
+ * "1.000" is none: much of Europe writes a thousand so, and read as 1 it would stop the work at a dollar.
  */
 export function parseTypedDollars(text: string): number {
   const cleaned = text.trim().replace(/^\$\s*/, '')
   if (!cleaned) return NaN
+  if (/^[1-9]\d{0,2}\.\d{3}$/.test(cleaned)) return NaN
+  if (/^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/.test(cleaned)) return Number(cleaned.replaceAll('.', '').replace(',', '.'))
   if (cleaned.includes(',') && !/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(cleaned)) return NaN
   return Number(cleaned.replace(/,/g, ''))
 }

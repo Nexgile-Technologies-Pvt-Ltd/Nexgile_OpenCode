@@ -32,6 +32,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import type { ChatNow } from '../sessions/session-manager/all-work'
 import type { ChatReader } from '../sessions/session-manager/shared-chats'
+import type { MapQuestionsHost } from '../sessions/session-manager/map-questions'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
 import type { CloudSignInHost, OwnSecretsHost } from '@nexgile/shared/sandbox'
@@ -224,6 +225,8 @@ export interface ISessionManager {
   /** Where the access to Specs comes from, when there is one here (CWK-1). */
   readonly coworkSpecsHost?: CoworkSpecsHost | null
   setCoworkSpecsHost?(host: CoworkSpecsHost | null): void
+  /** The company map for the chats of this computer (USE-2) */
+  setMapQuestionsHost?(host: MapQuestionsHost | null): void
   /** Whose name stands on commits and pull requests, where an organisation chose it (PRQ-6). */
   readonly personGitHost?: PersonGitHost | null
   setPersonGitHost?(host: PersonGitHost | null): void
@@ -233,8 +236,14 @@ export interface ISessionManager {
   setOwnSecretsHost?(host: OwnSecretsHost | null): void
   /** The sources that each person signs in to with their own account, where an organisation has it (CTL-7). */
   setOwnSignInsHost?(host: OwnSignInsHost | null): void
-  /** Takes up the work of a chat that waited for a sign-in in place of the chat itself, as a project does for its threads; false: not one of theirs. */
-  onNotice?(taker: (workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>) => boolean): () => void
+  /**
+   * Takes up the work of a chat that waited for a sign-in in place of the chat itself, as a project does for its threads; false: not one of theirs. `places`: how
+   * many of them may work at once.
+   */
+  onNotice?(
+    taker: (workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>) => boolean,
+    places?: (workspaceId: string, sessionId: string) => { of: string; id: string; look(): (id: string) => boolean } | null,
+  ): () => void
   /** The card of a sign-in that is missing, by the person whom it is for. */
   answerSourceSignIn?(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard>
   /** Whether this chat may have the specs: MCP servers are on, and its project's tools do not leave them out. */
@@ -520,7 +529,7 @@ export interface ISessionManager {
   respondToCredential(sessionId: string, requestId: string, response: CredentialResponse): Promise<boolean>
   /** Answer an MCP server's request for input (MCP-07) */
   respondToMcpElicitation(sessionId: string, requestId: string, answer: McpElicitationAnswer): boolean
-  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer): boolean
+  respondToUserQuestion(sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer, note?: string, by?: string): boolean
   getSessionPermissionModeState(sessionId: string): PermissionModeState | null
 
   // ---------------------------------------------------------------------------

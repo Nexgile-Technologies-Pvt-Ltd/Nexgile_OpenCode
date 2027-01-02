@@ -1,6 +1,7 @@
 /** What somebody does with the files that are ticked: save them, keep their cases for a legal case, or delete them for ever. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { addressOf, type Answer, ApiError } from '../../api/client.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { type Console, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -252,7 +253,7 @@ function Stayed({ title, left }: { title: string; left: Outcome['left'] }) {
         <ul className="list-disc ps-5">
           {left.slice(0, MOST_NAMED).map(({ name, why }, index) => (
             <li key={index} className="wrap-anywhere">
-              <bdi>{name}</bdi>: {t(WHY[why])}
+              <bdi>{name}</bdi>: {inWords(t, WHY, why)}
             </li>
           ))}
           {left.length > MOST_NAMED && <li>{t('areaFiles.andMore', { count: left.length - MOST_NAMED })}</li>}

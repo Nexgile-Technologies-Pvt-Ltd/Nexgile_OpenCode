@@ -7,8 +7,9 @@ import { usualWay } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
 import { isTimeZone, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { AwsSignInSchema } from '../http/sign-ins/settings.ts'
+import { MACHINE, PLAIN_MACHINE } from '../machine.ts'
 import { isService } from './apps/service-path.ts'
-import { AuthoritySchema, addressSchema, line as wordSchema, problemIn, TlsSchema } from '../settings.ts'
+import { AuthoritySchema, addressSchema, KeptForOthersSchema, line as wordSchema, PerDaySchema, problemIn, TlsSchema } from '../settings.ts'
 
 /** The limits of one question at a warehouse when nothing is written. */
 export const MOST_SECONDS = 20
@@ -16,7 +17,9 @@ export const MOST_MEGABYTES = 500
 
 const line = (max: number) => z.string().min(1).max(max).regex(/^[^\p{Cc}]*$/u, 'Write one line.')
 
-const machine = line(255).regex(/^[^\s/@?#]+$/, 'Write only the name or the address of the machine, without "//" and without a port.')
+export const DEFAULT_AT_ONCE = 5
+
+const machine = line(255).regex(MACHINE, 'Write only the name or the address of the machine, without "//" and without a port.')
 
 const port = z.int().min(1).max(65_535).optional()
 /** What all of them have at the end, wherever they are. */
@@ -24,7 +27,7 @@ const everywhere = {
   ca: AuthoritySchema.optional(),
   /** The zone of times that the database keeps without one. */
   time_zone: z.string().refine(isTimeZone, 'Write a name of the time zone database, such as "Europe/Berlin".').optional(),
-  /** Reads at the same time. The others wait. */
+  /** Reads at the same time. The others wait. Without it: `DEFAULT_AT_ONCE`. */
   at_once: z.int().min(1).max(50).optional(),
 }
 /** The most rows that one read may ask for, whatever stands in its file. */
@@ -91,7 +94,7 @@ const OracleSettings = z.strictObject({
   system: z.literal('oracle'),
   ...onMachine,
   // the two stand in one text for the driver, where a bracket would begin another part
-  host: line(255).regex(/^[\w.:-]+$/, 'Write only the name or the address of the machine, without "//" and without a port.'),
+  host: line(255).regex(PLAIN_MACHINE, 'Write only the name or the address of the machine, without "//" and without a port.'),
   database: line(128).regex(/^[\w.$#-]+$/, 'Write only the name of the service.').describe('The name of the service, such as ORDERS or orders.example.com.'),
   /** `wallet`: the account shows the certificate of a wallet. Then the secret of the connection has several parts (secret.ts). */
   sign_in: z.enum(['password', 'wallet']).optional(),
@@ -174,7 +177,7 @@ const RedshiftSettings = z.strictObject({
 const MongoSettings = z.strictObject({
   system: z.literal('mongodb'),
   // it stands in an address for the driver, where a comma would begin another machine
-  host: line(255).regex(/^[\w.:-]+$/, 'Write only the name or the address of the machine, without "//" and without a port.').describe('The name of the machine. For a cluster of Atlas it is the name behind "mongodb+srv://", such as shop.ab12c.mongodb.net.'),
+  host: line(255).regex(PLAIN_MACHINE, 'Write only the name or the address of the machine, without "//" and without a port.').describe('The name of the machine. For a cluster of Atlas it is the name behind "mongodb+srv://", such as shop.ab12c.mongodb.net.'),
   port,
   /** The name is the one of a cluster, whose machines stand in the DNS (`mongodb+srv://`). */
   srv: z.boolean().optional(),
@@ -212,10 +215,10 @@ const DynamoSettings = z.strictObject({
 
 /**
  * Systems that are no database (apps/, ACR-8). They are asked over HTTPS, and each call takes a part of what the company may send them in a day. `most_calls`: of one
- * question, its counts among them. One that needs more is refused before.
+ * question, its counts among them. One that needs more is refused before. `per_day`: of all questions of a day together, and what comes after them waits.
  */
 export const MOST_CALLS_OF_A_QUESTION = 20
-const ofApps = { most_calls: z.int().min(1).max(MOST_CALLS_OF_A_QUESTION).meta({ usual: MOST_CALLS_OF_A_QUESTION }).optional(), most_seconds: mostSeconds, ...mostRows, ...overHttps }
+const ofApps = { most_calls: z.int().min(1).max(MOST_CALLS_OF_A_QUESTION).meta({ usual: MOST_CALLS_OF_A_QUESTION }).optional(), per_day: PerDaySchema.optional(), most_seconds: mostSeconds, ...mostRows, ...overHttps }
 const SalesforceSettings = z.strictObject({
   system: z.literal('salesforce'),
   host: machine.describe('The address of your organisation at Salesforce, such as acme.my.salesforce.com.'),
@@ -223,6 +226,8 @@ const SalesforceSettings = z.strictObject({
   sign_in: z.enum(['oauth']).optional(),
   client_id: wordSchema.describe('The consumer key of the app that you have made there.'),
   ...ofApps,
+  /** Salesforce says with each answer how many calls of the day the whole organisation has used. */
+  kept_for_others: KeptForOthersSchema.optional(),
 })
 const SERVICES = /[\s,]+/
 /** One in each line, or with commas. */

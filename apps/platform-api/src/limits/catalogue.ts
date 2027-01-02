@@ -32,7 +32,7 @@ import { THREAD_STARTS_PER_WORKSPACE_HOUR } from '../modules/runners/threads/han
 import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/usage/handlers.ts'
 import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modules/billing/account.ts'
 import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../modules/sso/handlers.ts'
-import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
+import { REGISTRATIONS_OF_EACH_ADDRESS, REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
 import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
 import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
 import { START_MESSAGES, WRONG_ADDRESSES } from '../cowork/task-starts/limits.ts'
@@ -180,6 +180,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
   ]),
   { route: 'audit.list', action: 'audit_reads', what: 'audit log reads', key: 'org', limit: AUDIT_LIST_PER_ORG_MINUTE, windowSeconds: 60, over: RATE_LIMITED },
   { route: 'audit.follow', action: 'audit_reads', what: 'audit log reads of a monitoring system', key: 'org', limit: AUDIT_LIST_PER_ORG_MINUTE, windowSeconds: 60, over: RATE_LIMITED },
+  { route: 'audit.things', action: 'audit_reads', what: 'things of the audit log looked up by name', key: 'org', limit: AUDIT_LIST_PER_ORG_MINUTE, windowSeconds: 60, over: RATE_LIMITED },
   { route: 'audit.export', action: 'audit_exports', what: 'audit log exports', key: 'org', limit: AUDIT_EXPORTS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'usage.export', action: 'usage_exports', what: 'usage exports', key: 'org', limit: USAGE_EXPORTS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'orgs.exports.create', action: 'data_exports', what: "exports of the organisation's data (OPS-07)", key: 'org', limit: ORG_EXPORTS_PER_DAY, windowSeconds: 86_400, over: RATE_LIMITED },
@@ -360,7 +361,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
   {
     route: 'oauth.register',
     action: 'oauth_registrations',
-    what: 'OAuth client registrations of everyone together',
+    what: `OAuth client registrations of everyone together, without the first ${REGISTRATIONS_OF_EACH_ADDRESS} of each address`,
     key: 'global',
     limit: REGISTRATIONS_PER_DAY,
     windowSeconds: 86_400,

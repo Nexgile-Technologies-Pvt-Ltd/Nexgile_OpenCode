@@ -72,6 +72,23 @@ describe('loading and paging', () => {
     expect(inbox.snapshot().items).toHaveLength(1)
   })
 
+  test('emails to the person do not go out: the first page says it, the next ones leave it as it is, and it is gone when all stores are read again (#2215)', async () => {
+    let isHeldBack = true
+    const client = scriptedClient({
+      'me.notifications.list': ({ query }: { query: { cursor?: string } }) => (query.cursor ? page([item(1)]) : { ...page([item(3), item(2)], 'c1'), ...(isHeldBack && { emailIsHeldBack: true }) }),
+      'me.notifications.unreadCount': () => ({ count: 1 }),
+    })
+    const stores = new InboxStores(() => ({ client, center: fakeCenter(), failed: () => {} }))
+    const [inbox, unused] = [stores.get({ orgId: ORG_A }), stores.get({ orgId: ORG_B })]
+    await inbox.ensureLoaded()
+    await inbox.loadMore()
+    expect(inbox.snapshot()).toMatchObject({ emailIsHeldBack: true, hasMore: false })
+    isHeldBack = false
+    stores.reload()
+    await settle()
+    expect([inbox.snapshot().emailIsHeldBack, unused.snapshot().status]).toEqual([false, 'idle'])
+  })
+
   for (const first of ['the resync', 'Load more'] as const) {
     test(`Load more and a resync at the same moment, ${first} first: the page is added, and nothing of it goes again`, async () => {
       const all = Array.from({ length: 120 }, (_, n) => item(1000 - n))
@@ -256,6 +273,51 @@ describe('following the stream and the other tabs', () => {
     one.center.send({ kind: 'unread', count: 12 })
     await settle()
     expect(one.inbox.snapshot().unread).toBe(4)
+  })
+
+  test('END-5: an organisation store knows how many are unread in the others, from what the stream says of all; its own changes do not change that', async () => {
+    let orgCount = 3
+    const { inbox, center } = store({ orgId: ORG_A }, { 'me.notifications.list': () => page([item(3), item(2), item(1)]), 'me.notifications.unreadCount': () => ({ count: orgCount }), 'me.notifications.read': () => ({ updated: 1 }) })
+    await inbox.ensureLoaded()
+    // nobody told yet: it does not guess
+    expect(inbox.snapshot().elsewhere).toBeUndefined()
+    center.send({ kind: 'unread', count: 8 })
+    await settle()
+    expect(inbox.snapshot()).toMatchObject({ unread: 3, elsewhere: 5 })
+    // one is read here: until the stream tells again, the others have what they had
+    orgCount = 2
+    await inbox.markRead([item(3).id])
+    center.send({ kind: 'read', ids: [item(3).id], at: new Date().toISOString(), orgId: null })
+    await settle()
+    expect(inbox.snapshot()).toMatchObject({ unread: 2, elsewhere: 5 })
+    center.send({ kind: 'unread', count: 7 })
+    await settle()
+    expect(inbox.snapshot()).toMatchObject({ unread: 2, elsewhere: 5 })
+    center.send({ kind: 'unread', count: 0 })
+    expect(inbox.snapshot()).toMatchObject({ unread: 0, elsewhere: 0 })
+  })
+
+  test('END-5: told before its list is read, an organisation store says it with its first count; the one of all organisations has no others', async () => {
+    const answers = { 'me.notifications.list': () => page([]), 'me.notifications.unreadCount': () => ({ count: 0 }) }
+    const [one, all] = [store({ orgId: ORG_A }, answers), store({ orgId: null }, answers)]
+    for (const { inbox, center } of [one, all]) {
+      center.send({ kind: 'unread', count: 4 })
+      await inbox.ensureLoaded()
+    }
+    expect([one.inbox.snapshot().unread, one.inbox.snapshot().elsewhere, all.inbox.snapshot().elsewhere]).toEqual([0, 4, undefined])
+  })
+
+  test('nothing unread anywhere: an organisation store takes it without asking, and an older answer that comes after it changes nothing', async () => {
+    let answer!: (count: number) => void
+    const { inbox, client, center } = store({ orgId: ORG_A }, { 'me.notifications.list': () => page([]), 'me.notifications.unreadCount': () => new Promise((done) => { answer = (count) => done({ count }) }) })
+    const loaded = inbox.ensureLoaded()
+    await settle()
+    center.send({ kind: 'unread', count: 0 })
+    answer(2)
+    await loaded
+    await settle()
+    expect(inbox.snapshot().unread).toBe(0)
+    expect(client.calls.filter(c => c.id === 'me.notifications.unreadCount')).toHaveLength(1)
   })
 
   test('read on another device: fewer unread than the list shows, so the list is read again, once; as many, and it is not', async () => {

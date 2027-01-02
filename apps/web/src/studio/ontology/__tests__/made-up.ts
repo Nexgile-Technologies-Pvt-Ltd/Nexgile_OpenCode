@@ -8,7 +8,7 @@ import type { StudioMapEntry, StudioMapItem, StudioMapKind, StudioMapList } from
 const FIXTURES = join(import.meta.dirname, '../../../../../../packages/agent-spec/fixtures/v1')
 /** The kinds that have a file of their own. A variant stands in the one of its rule. */
 type StudioMapFileKind = Exclude<StudioMapKind, 'variant'>
-const FOLDERS: Readonly<Record<StudioMapFileKind, string>> = { object: 'objects', link: 'links', thing: 'things', word: 'words', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
+const FOLDERS: Readonly<Record<StudioMapFileKind, string>> = { object: 'objects', link: 'links', thing: 'things', match: 'matches', word: 'words', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
 const KINDS = Object.keys(FOLDERS) as StudioMapFileKind[]
 
 /** `rule`: of a variant, its rule as the page gets it. */

@@ -148,6 +148,7 @@ export function relayHttpOverStream(req: http.IncomingMessage, res: http.ServerR
     let headBuffer = Buffer.alloc(0);
     let head: ParsedHead | null = null;
     let body: BodyReader = { kind: 'none' };
+    let isWaiting = false;
     const touch = () => {
       try {
         options.onActivity?.();
@@ -178,9 +179,14 @@ export function relayHttpOverStream(req: http.IncomingMessage, res: http.ServerR
     const write = (chunk: Buffer) => {
       if (chunk.length === 0) return;
       result.bytesDown += chunk.length;
-      if (!res.write(chunk)) {
+      // one piece of the stream can hold many chunks of an answer: who waits for the client already waits once
+      if (!res.write(chunk) && !isWaiting) {
+        isWaiting = true;
         stream.pause();
-        res.once('drain', () => stream.resume());
+        res.once('drain', () => {
+          isWaiting = false;
+          stream.resume();
+        });
       }
     };
 

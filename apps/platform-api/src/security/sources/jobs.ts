@@ -3,6 +3,7 @@
  * entries that a pull request names. Each may run twice, at the same time too: the rows say what is done.
  */
 import { z } from 'zod'
+import { unlessHalted } from '../../authz/halted.ts'
 import { type JobRegistry, RetryJobAt } from '../../jobs/registry.ts'
 import { type BatchesEnv, beginNext, orgsWithBatches } from '../batches/run.ts'
 import { type NamesEnv, nameEntries } from '../batches/names.ts'
@@ -30,11 +31,11 @@ export function registerSourceJobs(registry: JobRegistry, env: SourcesEnv, batch
   })
   registry.register(READ_JOB, {
     samplePayload: { sourceId: `${ID}1` }, maxAttempts: 5,
-    async handler(payload, ctx) {
+    handler: unlessHalted(async (payload, ctx) => {
       const { sourceId, round } = OfSource.parse(payload)
       const read = ctx.orgId ? await readScanner(env, ctx.orgId, sourceId, round ? new Date(round) : new Date(env.now()), ctx.signal) : 'none'
       if (typeof read === 'object') throw new RetryJobAt(read.heldUntil, 'another copy reads this scanner')
-    },
+    }),
   })
   registry.register(WRITE_JOB, {
     samplePayload: { sourceId: `${ID}2` }, maxAttempts: 5,

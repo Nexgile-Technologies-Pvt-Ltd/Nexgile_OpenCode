@@ -217,8 +217,8 @@ describe('the query', () => {
       ['sort=due_date', 'w.due_date asc nulls last, w.number'],
       ['sort=-due_date', 'w.due_date desc nulls last, w.number'],
       ['sort=priority,-start_date', `${prio}, w.start_date desc nulls last, w.number`],
-      ['sort=-status,title', `${stat} desc, lower(w.title) collate "C", w.number`],
-      ['sort=assignee', `lower(ua.display_name) collate "C" nulls last, w.number`],
+      ['sort=-status,title', `${stat} desc, w.title collate name_order, w.number`],
+      ['sort=assignee', `ua.display_name collate name_order nulls last, w.number`],
       ['sort=-updated_at', 'w.updated_at desc, w.number'],
     ]
     for (const [query, order] of sorts) {
@@ -628,6 +628,23 @@ describe('saved views (AC3, AC15)', () => {
     expect([made.body.query, made.body.layout, made.body.outdated]).toEqual([query, layout, false])
     const changed = await api(P.editor, 'PATCH', `${org()}/views/${made.body.id}`, { query: { ...query, label: names('語', 50) }, layout: { collapsed: names('語', 200) } })
     expect([changed.status, changed.body.query.label, changed.body.layout]).toEqual([200, names('語', 50), { collapsed: names('語', 200) }])
+  })
+
+  test('#2523: the owner and an admin save a shared view from the same moment: the second one is told, and nothing is overwritten', async () => {
+    const p = await aProject()
+    const made = (await api(P.editor, 'POST', `${org()}/spec-projects/${p.id}/views`, { name: 'Board', kind: 'board', query: { priority: ['high'], q: 'card' }, layout: { zoom: 'month', groupBy: 'priority' }, shared: true })).body
+    const save = (who: Parameters<typeof api>[0], body: object) => api(who, 'PATCH', `${org()}/views/${made.id}`, body)
+    const was = { query: made.query, layout: made.layout }
+    for (let i = 0; i < 2; i++) expect((await save(P.editor, { query: { priority: ['urgent'] }, layout: made.layout, was })).status).toBe(200)
+    const late = await save(P.owner, { query: { q: 'bank' }, layout: made.layout, was })
+    expect([late.status, late.body.error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { query: { priority: ['urgent'] } } }])
+    // the same settings in another order are the same settings
+    const now = (await save(P.owner, { query: { q: 'bank' }, layout: { zoom: 'week' }, was: { query: { priority: ['urgent'] }, layout: { groupBy: 'priority', zoom: 'month' } } })).body
+    expect([now.query, now.layout]).toEqual([{ q: 'bank' }, { zoom: 'week' }])
+    expect((await save(P.owner, { name: 'Ours', was: { name: 'Board' } })).status).toBe(200)
+    expect((await save(P.editor, { name: 'Mine', was: { name: 'Board' } })).body.error.details.now).toEqual({ name: 'Ours' })
+    expect((await save(P.editor, { name: 'Mine' })).status).toBe(200)
+    expect((await save(P.editor, { was })).status).toBe(400)
   })
 
   test('a stored query that no longer parses is answered outdated, never refused; saving a query fixes it', async () => {

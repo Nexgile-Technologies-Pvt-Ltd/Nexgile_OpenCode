@@ -227,6 +227,7 @@ const BASE_CSS = `/* The document look: add class="art-document" to a body or a 
 \tborder-radius: var(--art-radius-md);
 \tpadding: var(--art-space-2);
 \toverflow-x: auto;
+\toverscroll-behavior-x: contain;
 }
 .art-document a {
 \tcolor: var(--art-accent);
@@ -411,6 +412,7 @@ const BASE_CSS = `/* The document look: add class="art-document" to a body or a 
 \tmargin: var(--art-space-1) 0 0;
 \tmax-height: 320px;
 \toverflow: auto;
+\toverscroll-behavior-x: contain;
 \tpadding: var(--art-space-2);
 \tbackground: var(--art-well);
 \tcolor: var(--art-ink);

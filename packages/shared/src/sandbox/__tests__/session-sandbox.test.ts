@@ -2,16 +2,17 @@
  * The session sandbox for real (issue #11): the egress proxy, and on Linux
  * with bubblewrap, commands and a stdio MCP server running inside it.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { spawn } from 'child_process'
 import { createServer, type Server } from 'http'
 import net from 'net'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { bypassesUpstream, startEgressProxy } from '../egress-proxy.ts'
 import { detectSandboxBackend } from '../backends.ts'
-import { PRLIMIT_PATHS, removeAbandonedFolders, SANDBOX_NPROC_ENV, SessionSandbox, SandboxUnavailableError, sandboxNprocFromEnv } from '../session-sandbox.ts'
+import { OWN_SYSTEM_ENV } from '../own-system.ts'
+import { PRLIMIT_PATHS, removeAbandonedFolders, SANDBOX_NPROC_ENV, SANDBOX_OWN_NPROC_ENV, SessionSandbox, SandboxUnavailableError, sandboxNprocFromEnv } from '../session-sandbox.ts'
 import { normalizeSandboxSettings, type SandboxSettings } from '../settings.ts'
 import { McpClientPool } from '../../mcp/mcp-pool.ts'
 
@@ -281,6 +282,16 @@ describe.skipIf(process.platform === 'win32')('the process cap in front of bubbl
     await sandbox.dispose()
   })
 
+  withPrlimit('lets what has to outlive the commands go later', async () => {
+    const sandbox = new SessionSandbox({
+      sessionId: 'later', homeDir: mkdtempSync('/var/tmp/nx-sbx-later-'), nproc: () => 1792, oomScore: 400,
+      loadSettings: () => normalizeSandboxSettings({ enabled: true, network: 'open' }),
+      detectBackend: async () => ({ kind: 'bwrap', supportsLimitedNetwork: true }),
+    })
+    expect((await sandbox.wrapSpawn('dockerd', [], tmpdir())).args[3]).toBe('echo 400 > /proc/self/oom_score_adj || exit 125; exec "$@"')
+    await sandbox.dispose()
+  })
+
   withPrlimit('reads NEXGILE_SANDBOX_NPROC when no cap is given, and refuses a value that is no whole number', async () => {
     const saved = process.env[SANDBOX_NPROC_ENV]
     try {
@@ -300,6 +311,33 @@ describe.skipIf(process.platform === 'win32')('the process cap in front of bubbl
     }
   })
 
+  withPrlimit('puts the cap of a sandbox by itself inside of it, in front of its bridge and its command, whoever caps the outside', async () => {
+    const saved = process.env[SANDBOX_OWN_NPROC_ENV]
+    const sandbox = stand(() => undefined)
+    const limited = new SessionSandbox({
+      sessionId: 'own-nproc', homeDir: mkdtempSync('/var/tmp/nx-sbx-own-nproc-'), nproc: () => 4_194_304,
+      loadSettings: () => normalizeSandboxSettings({ enabled: true, network: 'limited' }),
+      detectBackend: async () => ({ kind: 'bwrap', supportsLimitedNetwork: true }),
+    })
+    try {
+      process.env[SANDBOX_OWN_NPROC_ENV] = '1536'
+      const inside = ({ args }: { args: string[] }) => args.slice(args.indexOf('--') + 1)
+      const wrapped = await sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())
+      expect(wrapped.file).toBe('bwrap')
+      expect(inside(wrapped)).toEqual([prlimit!, '--nproc=1536:1536', 'bash', '-c', 'true'])
+      const bridged = await limited.wrapSpawn('bash', ['-c', 'true'], tmpdir())
+      expect(bridged.args[0]).toBe('--nproc=4194304:4194304')
+      expect(inside(bridged).slice(0, 2)).toEqual([prlimit!, '--nproc=1536:1536'])
+      expect(inside(bridged).length).toBeGreaterThan(5)
+      process.env[SANDBOX_OWN_NPROC_ENV] = 'all'
+      await expect(sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())).rejects.toThrow('NEXGILE_SANDBOX_OWN_NPROC must be a whole number from 1')
+    } finally {
+      if (saved === undefined) delete process.env[SANDBOX_OWN_NPROC_ENV]
+      else process.env[SANDBOX_OWN_NPROC_ENV] = saved
+      await Promise.all([sandbox.dispose(), limited.dispose()])
+    }
+  })
+
   it('leaves other backends and the desktop (no variable) as they were', async () => {
     expect(sandboxNprocFromEnv({})).toBeUndefined()
     expect(sandboxNprocFromEnv({ [SANDBOX_NPROC_ENV]: '1792' })).toBe(1792)
@@ -308,6 +346,54 @@ describe.skipIf(process.platform === 'win32')('the process cap in front of bubbl
     expect(wrapped.file).not.toContain('prlimit')
     await seatbelt.dispose()
   })
+})
+
+// MCH-11: with the sandbox of macOS itself, as a command on a company's Mac has it
+describe.skipIf(process.platform !== 'darwin')("a workspace on a company's Mac", () => {
+  const begin = async (own: boolean) => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'nx-sbx-mac-')))
+    const config = join(home, 'config')
+    const tree = join(config, 'worktrees', 'shop')
+    mkdirSync(tree, { recursive: true })
+    writeFileSync(join(config, 'secret.json'), 'secret')
+    const sandbox = new SessionSandbox({ sessionId: `mac-${own}`, homeDir: home, configDir: config, loadSettings: () => normalizeSandboxSettings({ enabled: true, network: 'limited', allowedDomains: ['allowed.test'] }) })
+    const run = async (command: string) => {
+      const wrapped = await sandbox.wrapSpawn('/bin/bash', ['-c', command], tree)
+      const child = Bun.spawn([wrapped.file, ...wrapped.args], { cwd: tree, env: { PATH: process.env.PATH, HOME: home, ...wrapped.env }, stdout: 'pipe', stderr: 'pipe' })
+      const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+      return { out: out.trim(), err, code }
+    }
+    return { sandbox, run, home, end: async () => { await sandbox.dispose(); rmSync(home, { recursive: true, force: true }) } }
+  }
+  const saved = { [OWN_SYSTEM_ENV]: process.env[OWN_SYSTEM_ENV], NEXGILE_RPC_PORT: process.env.NEXGILE_RPC_PORT }
+  afterEach(() => { for (const [name, value] of Object.entries(saved)) if (value === undefined) delete process.env[name]; else process.env[name] = value })
+
+  it('git works in the folder of a thread, whose folders around it stay closed', async () => {
+    const { run, end } = await begin(true)
+    expect(await run('git init -q . && git -c user.name=a -c user.email=a@acme.test commit -q --allow-empty -m one && git rev-parse --show-toplevel && git log --format=%s')).toMatchObject({ code: 0, out: expect.stringMatching(/worktrees\/shop\none$/) })
+    expect((await run('ls ../..; cat ../../secret.json')).out).toBe('')
+    await end()
+  }, 30_000)
+
+  it('a command reaches the servers of the workspace at localhost, and neither the runner nor the way out of another chat; on a person\'s own Mac none', async () => {
+    const answers = () => Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('here') })
+    const [shop, runner] = [answers(), answers()]
+    process.env.NEXGILE_RPC_PORT = String(runner.port)
+    const other = await begin(false)
+    const wayOut = await other.sandbox.getEgressProxyPort()
+    const ask = (port: number) => `curl -s -m 5 http://127.0.0.1:${port}/ || echo "closed $?"`
+    for (const [own, expected] of [[false, 'closed 7'], [true, 'here']] as const) {
+      if (own) process.env[OWN_SYSTEM_ENV] = 'macos'
+      const { run, end } = await begin(own)
+      expect((await run(ask(shop.port!))).out).toBe(expected)
+      expect((await run(ask(runner.port!))).out).toBe('closed 7')
+      expect((await run(ask(wayOut))).out).toBe('closed 7')
+      expect((await run('nc -z -G 3 1.1.1.1 443 && echo open')).out).toBe('')
+      await end()
+    }
+    await other.end()
+    for (const server of [shop, runner]) await server.stop(true)
+  }, 60_000)
 })
 
 const backend = process.platform === 'linux' ? await detectSandboxBackend('linux') : { kind: null }

@@ -20,12 +20,14 @@ import { SKILL_CATEGORIES, SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, type Bu
 import { skillFilePath } from '@nexgile/spec-model/skills'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { dropSecondClick } from '../../settings/components/second-click'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
-import { codeOf } from '../../shell/errors'
+import { codeOf, detailNumber } from '../../shell/errors'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { fileText } from '../file-text'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useOpened } from '../../shell/opened'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { checkNewSkill, isLibraryCopy, nameMayBeInside, libraryCopyProblem, newSkillBody, planUpload, publishProblem, SKILL_CATEGORY_KEYS, skillProblem, TITLE_MAX, uploadBody, withTitle, type NewSkillField, type NewSkillValues, type UploadPlan } from './skills-model'
@@ -391,6 +393,7 @@ export function RenameSkillDialog({ orgId, client, skill, onClose, onRenamed }: 
   const id = useId()
   // what the person changed is told from what stood here when the dialog opened: what somebody else changed meanwhile stays
   const [opened] = useState(skill)
+  const { send } = useOpened({ title: skill.title, name: skill.name })
   const [title, setTitle] = useState(skill.title)
   const [name, setName] = useState(skill.name)
   const [touched, setTouched] = useState(false)
@@ -419,7 +422,7 @@ export function RenameSkillDialog({ orgId, client, skill, onClose, onRenamed }: 
     setBusy(true)
     setProblem(null)
     try {
-      const doc = await client.call('specs.projectDocs.update', { params: { orgId, documentId: skill.id }, body: body as UpdateProjectDocBody })
+      const doc = await send((from) => client.call('specs.projectDocs.update', { params: { orgId, documentId: skill.id }, body: { ...body, from } as UpdateProjectDocBody }))
       if (open.current) onRenamed(doc)
     } catch (error) {
       if (!open.current) return
@@ -618,7 +621,7 @@ export function AddBuiltinSkillDialog({ orgId, projectId, client, onClose, onAdd
           ))}
         </ul>
       )}
-      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-builtin-added="">{t('specs.skills.page.addBuiltinAdded', { title: added })}</p>}
+      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-press-result="" data-builtin-added="">{t('specs.skills.page.addBuiltinAdded', { title: added })}</p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -693,6 +696,9 @@ export function UpdateBuiltinSkillDialog({ orgId, projectId, client, skill, onCl
  * SSK-4: **Publish to library**: the skill's text, after this question, becomes a version of a Specs agent skill of the
  * Skills Library (the library skill it is a copy of, else one of its name). The answer says whether the version waits
  * for an Admin's review, and links to the library's page of the skill.
+ *
+ * What goes out is the text that stood there when the dialog opened. When somebody else changed it since, the first press publishes nothing:
+ * the dialog says so, and the next press is about what stands on the page now.
  */
 export function PublishSkillDialog({ orgId, projectId, client, skill, libraryHref, onClose, onPublished }: SkillDialogBase & { skill: SkillSummary; libraryHref(skillId: string): string; onPublished(result: PublishSkillResult): void }) {
   const { t } = useTranslation()
@@ -702,17 +708,30 @@ export function PublishSkillDialog({ orgId, projectId, client, skill, libraryHre
   const open = useOpen()
   // a copy versions its library skill under the library's name; the team's own skill is published under its name
   const name = skill.library?.name ?? skill.name
+  // The page follows the text, the list of skills beside it does not: which text stood there is asked as the dialog opens. Without an
+  // answer it is the one of the list, which is older at worst.
+  const asked = useRef(skill.revision)
+  const reading = useRef<Promise<void>>(undefined)
+  useEffect(() => {
+    reading.current = client.call('specs.document.get', { params: { orgId, documentId: skill.id } }).then((doc) => void (asked.current = doc.revision), () => undefined)
+  }, [client, orgId, skill.id])
 
   async function publish() {
     if (busy || done) return
     setBusy(true)
     setProblem(null)
     try {
-      const result = await client.call('specs.skills.publish', { params: { orgId, projectId, documentId: skill.id } })
+      await reading.current
+      const result = await client.call('specs.skills.publish', { params: { orgId, projectId, documentId: skill.id }, body: { revision: asked.current } })
       if (!open.current) return
       setDone(result)
       onPublished(result)
     } catch (error) {
+      if (codeOf(error) === 'stale_revision') {
+        asked.current = detailNumber(error, 'revision') ?? asked.current
+        // the other half of a double click has read nothing
+        dropSecondClick(window)
+      }
       if (open.current) setProblem(publishProblem(error))
     } finally {
       if (open.current) setBusy(false)
@@ -838,7 +857,7 @@ export function AddLibrarySkillDialog({ orgId, projectId, client, libraryHref, o
           ))}
         </ul>
       )}
-      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-library-added="">{t('specs.skills.page.addLibraryAdded', { name: added })}</p>}
+      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-press-result="" data-library-added="">{t('specs.skills.page.addLibraryAdded', { name: added })}</p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

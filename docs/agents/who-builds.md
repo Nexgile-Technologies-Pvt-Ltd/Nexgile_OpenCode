@@ -49,7 +49,7 @@ Every member who may open Studio can open the page. It counts the projects that 
 file and the route, Owners and Admins too, and the sums stay. It counts for the whole organisation at once, and each change of it stands in the audit log with who made it. It is the same switch
 as the one below the [list of the members](members.md#show-what-single-people-do).
 
-In some countries, a works council has to agree before a company looks at what single people do. Ask it first, or switch it off until it has agreed. The report has no text of a project, no word of a
+In some countries, a works council has to agree before a company looks at what single people do. Ask it first, or switch it off until it has agreed. [One page](single-people.md) has all that the program shows of single people. The report has no text of a project, no word of a
 try, no times of day and no hours worked.
 
 ## For programs

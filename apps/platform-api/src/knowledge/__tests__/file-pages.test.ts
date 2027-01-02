@@ -107,6 +107,9 @@ describe('the text', () => {
   test('a scan keeps its own few words until it was read, and the marks of pictures on it after', () => {
     const own = page(1, { state: 'waiting', text: '\n\nEnvelope 7F3A\n\n[Picture 1: not read]' })
     expect(textOfPages('x', PDF, [{ ...own, state: 'failed' }, read(2, 'Terms')])).toBe('## Page 1\n\nEnvelope 7F3A\n\n[Picture 1: not read]\n\n## Page 2 (read from a scan)\n\nTerms')
+    // the answers of a form over the scan stay too: the recognition of a picture does not know what a tick is about
+    const form = { ...own, text: 'Envelope 7F3A\nName [filled in: Rosa\nWinter] ☐ express\n[Picture 1: not read]\n[signed: Hugo]' }
+    expect(textOfPages('x', PDF, [{ ...form, state: 'read', readText: 'Name Rosa Winter', confidence: 90 }])).toBe('## Page 1 (read from a scan)\n\nName Rosa Winter\n\n[Picture 1: not read]\n\nName [filled in: Rosa\nWinter] ☐ express\n[signed: Hugo]')
     expect(textOfPages('x', PDF, [{ ...own, state: 'read', readText: 'Envelope 7F3A\nThe contract', confidence: 90 }])).toBe('## Page 1 (read from a scan)\n\nEnvelope 7F3A\nThe contract\n\n[Picture 1: not read]')
   })
 

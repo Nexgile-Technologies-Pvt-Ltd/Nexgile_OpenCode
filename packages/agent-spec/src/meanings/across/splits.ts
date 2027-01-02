@@ -18,6 +18,9 @@ export interface Split extends FieldAt {
   ways: Map<string, readonly Step[]>
 }
 export const DAY_SPLITS = ['year', 'quarter', 'month', 'week', 'day'] as const
+/** What comes again: all Mondays together, or every January of several years. */
+export const DAY_CYCLES = ['quarter_of_year', 'month_of_year', 'weekday', 'day_of_month'] as const
+export const isCycle = (by: string): by is (typeof DAY_CYCLES)[number] => (DAY_CYCLES as readonly string[]).includes(by)
 
 export interface Splits {
   fields: Split[]
@@ -74,12 +77,15 @@ function namesOfThing({ objects }: MapForReach, thing: MapThing): string[] {
   }))]
 }
 
-/** Why a number cannot be split by a field: for the first of its sums that does not lead there. Null: it can. */
-export function whyNotSplit(map: MapForReach & { numbers: Readonly<Record<string, { title: string }>> }, number: Pick<AcrossNumber, 'parts' | 'id'>, { object, field, over }: FieldAt, reach = new Reach(map)): string | null {
+/**
+ * Why a number cannot be split by a field: for the first of its sums that does not lead there. Null: it can. `isCounted`: nobody sees the lines, only how many there are, so what may be shown is enough
+ * ("how many customers owe more than their limit?", with a line for each of their numbers).
+ */
+export function whyNotSplit(map: MapForReach & { numbers: Readonly<Record<string, { title: string }>> }, number: Pick<AcrossNumber, 'parts' | 'id'>, { object, field, over }: FieldAt, reach = new Reach(map), isCounted = false): string | null {
   const schema = own(own(map.objects, object)?.fields ?? {}, field)
   if (schema === undefined) return `There is no field "${field}".`
   const title = schema.title ?? field
-  if (!mayGroup(schema)) return `Nothing may be split by "${title}": the map does not say "group" for it.`
+  if (!mayGroup(schema) && !(isCounted && rightsOf(schema).includes('show'))) return `Nothing may be split by "${title}": the map does not say "group" for it.`
   for (const part of number.parts) {
     const why = whyIn(map, reach, part.object, object, over)
     if (why !== null) return `"${own(map.numbers, part.number)?.title ?? part.number}" cannot be split by "${title}". ${why}`

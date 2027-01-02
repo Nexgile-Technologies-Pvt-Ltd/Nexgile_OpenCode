@@ -1,5 +1,7 @@
 /** EVR-5: what counts as English that was left on a page in another language. An English text that nobody has translated yet does not. */
 import { describe, expect, it } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { withoutWaiting } from '../languages.ts'
 
 describe('withoutWaiting', () => {
@@ -29,5 +31,18 @@ describe('withoutWaiting', () => {
   it('nothing is let through once everything is translated', () => {
     const all = withoutWaiting('de', english, english)
     for (const text of Object.values(english)) expect(all(text)).toBe(text)
+  })
+})
+
+describe('who reads in another language', () => {
+  const e2e = join(import.meta.dir, '..', '..')
+  const changesIt = (text: string): boolean => /'me\.update'[^\n]*\blanguage\b/.test(text)
+
+  it('is a person of that test alone: the language is kept with the person, and tests beside it sign in with the same ones', () => {
+    const files = readdirSync(e2e, { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('.e2e.ts'))
+    const changing = files.filter((path) => changesIt(readFileSync(join(e2e, path), 'utf8')))
+    expect(changing.length).toBeGreaterThan(10)
+    // `test.use({ orgOwner: freshOwner('a-name') })`, or a member whom no other test signs in
+    expect(changing.filter((path) => !/orgOwner: freshOwner\(|\bsignInNew\(/.test(readFileSync(join(e2e, path), 'utf8'))).sort()).toEqual([])
   })
 })

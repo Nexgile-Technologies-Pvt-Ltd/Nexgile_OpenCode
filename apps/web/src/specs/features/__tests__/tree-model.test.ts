@@ -41,7 +41,7 @@ const TREE: FeatureTreeNode[] = [
   node(5, 'Search', null, 1),
   node(6, 'account', null, 1),
 ]
-const opts = (over: Partial<RowOptions> = {}): RowOptions => ({ view: 'tree', filter: '', collapsed: new Set(), locale: 'en', ...over })
+const opts = (over: Partial<RowOptions> = {}): RowOptions => ({ view: 'tree', filter: '', collapsed: new Set(), ...over })
 const show = (rows: TreeRow[]) => rows.map((r) => `${'  '.repeat(r.level - 1)}${r.kind === 'feature' ? r.feature.title : r.kind === 'spec' ? `spec ${r.spec.title}` : `+${r.count}`} ${r.posinset}/${r.setsize}`)
 const press = (key: string, mods: Partial<KeyInput> = {}): KeyInput => ({ key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods })
 
@@ -132,14 +132,14 @@ describe('the keyboard model', () => {
 
   test('with a filter the moves pass over the siblings the tree hides (found in the hand test: Alt+Up seemed to do nothing)', () => {
     // "search" shows Search alone; blank is no filter
-    const shown = shownInTree(TREE, 'search', 'en')
+    const shown = shownInTree(TREE, 'search')
     expect([...(shown ?? [])]).toEqual([ID(5)])
-    expect(shownInTree(TREE, '  ', 'en')).toBeNull()
+    expect(shownInTree(TREE, '  ')).toBeNull()
     // Search is first of what shows: Alt+Up is refused instead of moving it above a hidden Checkout
     expect(keyMove(TREE, ID(5), 'ArrowUp', shown)).toEqual({ ok: false, featureId: ID(5), reason: 'first' })
     expect(keyMove(TREE, ID(5), 'ArrowUp')).toEqual({ ok: true, featureId: ID(5), body: { parentId: null, before: ID(1) } })
     // "card" shows Checkout > Saved cards > Card token; Payments is hidden, so Saved cards is also last
-    const cards = shownInTree(TREE, 'card', 'en')
+    const cards = shownInTree(TREE, 'card')
     expect(keyMove(TREE, ID(2), 'ArrowDown', cards)).toEqual({ ok: false, featureId: ID(2), reason: 'last' })
     const rows = visibleRows(TREE, opts({ filter: 'card' }))
     expect(treeKey(rows, F(2), press('ArrowDown', { altKey: true }), { view: 'tree', mayMove: true, nodes: TREE, shown: cards })).toEqual({ type: 'move', plan: { ok: false, featureId: ID(2), reason: 'last' } })

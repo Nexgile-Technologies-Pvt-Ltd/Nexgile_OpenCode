@@ -16,7 +16,7 @@ import { isDbUnavailable, type OrgTx } from '@nexgile/db'
 import { type OAuthDoneResult, PERSON_SOURCES_LIMITS, type SourceCallbackQuery } from '@nexgile/platform-client'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
-import { beginSignIn, ClientRefused, endSignIn, giveBack, type PersonTokens, registerThere, renewTokens, type SystemClient } from '../../knowledge/systems/oauth.ts'
+import { beginSignIn, ClientRefused, clientOfTokens, endSignIn, giveBack, type PersonTokens, registerAgain, registerThere, renewTokens, type SystemClient } from '../../knowledge/systems/oauth.ts'
 import { accountOf } from './account.ts'
 import type { Meta, PersonSources, Who } from './service.ts'
 import { slackGivesBack } from './slack.ts'
@@ -55,16 +55,18 @@ export const isPersonState = (state: string | undefined): boolean => state !== u
 /** How Nexgile is known at the service; where it registers itself and is not known yet, it does so now. */
 async function clientOf(s: PersonSources, orgId: string, source: SourceRow, way: Extract<KeptWay, { by: 'page' }>, signal: AbortSignal): Promise<SystemClient> {
   const known = await s.clientOf(orgId, source)
-  if (known) return known
+  if (known && !way.registers) return known
   if (!way.registers) throw new ConnectionProblem('client_needed', 'The service does not know Nexgile.')
-  const made = await registerThere(way.signIn, s.callbackUrl, s.oauthRules(way), signal)
+  const made = known ? await registerAgain(way.signIn, known, s.callbackUrl, s.oauthRules(way), signal) : await registerThere(way.signIn, s.callbackUrl, s.oauthRules(way), signal)
+  if (!made) return known!
   return s.deps.db.withOrg(
     orgId,
     async (tx) => {
       const now = await findSource(tx, source.id, 'change')
       if (!now) throw new ConnectionProblem('client_needed', 'The source is gone.')
       // two people who begin at the same moment: the first one's registration holds
-      if (now.client) return (await s.openClient(tx, now))!
+      const there = now.client && (await s.openClient(tx, now))
+      if (there && there.clientId !== known?.clientId) return there
       await setClient(tx, source.id, await s.sealClient(tx, source.id, made))
       return made
     },
@@ -141,7 +143,7 @@ export async function keepKey(s: PersonSources, who: Who, source: SourceRow, par
   await keep(s, who, source, { by: 'key', parts }, { account, expiresAt: null, renews: false })
 }
 
-const secretOf = (tokens: PersonTokens): Secret => ({ by: 'tokens', access: tokens.access, refresh: tokens.refresh, expiresAt: tokens.expiresAt?.toISOString() ?? null })
+const secretOf = (tokens: PersonTokens): Secret => ({ by: 'tokens', access: tokens.access, refresh: tokens.refresh, expiresAt: tokens.expiresAt?.toISOString() ?? null, ...(tokens.client !== undefined && { client: tokens.client }) })
 
 /** Where Nexgile registered itself and is not known any more, it does so again with the next sign-in. A client that somebody entered is theirs to mend. */
 async function noteClient(s: PersonSources, orgId: string, source: SourceRow, err: unknown): Promise<void> {
@@ -215,7 +217,7 @@ export async function handBack(way: KeptWay, client: SystemClient | null, secret
     secrets.map(async (secret) => {
       if (secret.by !== 'tokens') return
       if (way.service === 'slack') return void (await slackGivesBack(secret.access, rules, AbortSignal.timeout(GIVE_BACK_MS)))
-      await giveBack(way.signIn, client, { access: secret.access, refresh: secret.refresh, expiresAt: null }, rules, AbortSignal.timeout(GIVE_BACK_MS)).catch(() => false)
+      await giveBack(way.signIn, clientOfTokens(client, secret.client), { access: secret.access, refresh: secret.refresh, expiresAt: null }, rules, AbortSignal.timeout(GIVE_BACK_MS)).catch(() => false)
     }),
   )
 }
@@ -228,7 +230,7 @@ export interface Access {
   secret: Secret
 }
 
-type Look = { access: Access } | { needs: 'needed' | 'ended' } | { waits: true } | { renew: string; id: string; source: SourceRow }
+type Look = { access: Access } | { needs: 'needed' | 'ended' } | { waits: true } | { renew: string; of: string | undefined; id: string; source: SourceRow }
 
 /** `refused`: the access that the source did not take. */
 export async function accessOf(s: PersonSources, who: { orgId: string; userId: string }, source: SourceRow, signal: AbortSignal, refused: string | null = null): Promise<Access> {
@@ -257,15 +259,18 @@ async function lookFor(tx: OrgTx, s: PersonSources, source: SourceRow, userId: s
   }
   if (row.isRenewed) return { waits: true }
   await tx.named('person_sources.renews')`update person_source_sign_ins set renewing_until = ${new Date(s.deps.now() + RENEW_MS)} where org_id = ${tx.orgId} and id = ${id}`
-  return { renew: secret.refresh, id, source }
+  return { renew: secret.refresh, of: secret.client, id, source }
 }
 
-async function renewed(s: PersonSources, who: { orgId: string; userId: string }, { renew, id, source }: { renew: string; id: string; source: SourceRow }, signal: AbortSignal): Promise<Access> {
+async function renewed(s: PersonSources, who: { orgId: string; userId: string }, { renew, of, id, source }: { renew: string; of: string | undefined; id: string; source: SourceRow }, signal: AbortSignal): Promise<Access> {
   const { way } = source
   const until = s.deps.now() + RENEW_MS - 5_000
+  let isOfBefore = false
   try {
-    const client = way.by === 'page' ? await s.clientOf(who.orgId, source) : null
-    if (way.by !== 'page' || !client) throw new ClientRefused()
+    const known = way.by === 'page' ? await s.clientOf(who.orgId, source) : null
+    if (way.by !== 'page' || !known) throw new ClientRefused()
+    const client = clientOfTokens(known, of)
+    isOfBefore = client !== known
     // not the caller's signal: a renewal that is under way is finished, also when nobody waits for it any more
     const tokens = await renewTokens(way.signIn, client, renew, s.deps.now(), s.oauthRules(way), AbortSignal.timeout(RENEW_CALL_MS))
     const secret = secretOf(tokens)
@@ -298,7 +303,8 @@ async function renewed(s: PersonSources, who: { orgId: string; userId: string },
       },
       { userId: who.userId, name: 'person_sources.not_renewed' },
     )
-    await noteClient(s, who.orgId, source, err)
+    // with what Nexgile is known as today nothing is wrong when the place forgot what it was before
+    if (!isOfBefore) await noteClient(s, who.orgId, source, err)
     if (isOver) throw new SignInNeeded('ended')
     if (signal.aborted) throw new ConnectionProblem('unreachable', 'The sign-in was not renewed in time.')
     throw err

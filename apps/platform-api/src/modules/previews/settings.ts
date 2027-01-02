@@ -11,6 +11,7 @@
 import { isIP } from 'node:net'
 import { PREVIEW_MAX_DAYS, PREVIEW_NAME } from '@nexgile/platform-client'
 import type { NexgileEnv } from '../../config.ts'
+import { siteOf } from './site.ts'
 
 export interface PreviewsConfig {
   /** The address below which each preview has its own: `https://previews.example.net` gives `https://<name>.previews.example.net`. */
@@ -21,18 +22,6 @@ export interface PreviewsConfig {
 
 const PREFIX = 'PLATFORM_PREVIEWS_'
 type Setting = 'ADDRESS' | 'DAYS'
-
-/** Second-level names under which countries give out domains, as far as one can tell without the whole public list: `co.uk`, `com.au`. */
-const SECOND_LEVEL = new Set(['ac', 'co', 'com', 'edu', 'gov', 'net', 'org', 'or', 'ne', 'go'])
-
-/** The site of a host as a browser counts it for cookies, near enough to refuse a wrong setting. */
-export function siteOf(hostname: string): string {
-  const parts = hostname.toLowerCase().replace(/\.$/, '').split('.')
-  if (isIP(hostname) || parts.length < 2) return hostname.toLowerCase()
-  const last = parts.at(-1)!
-  const isSecondLevel = parts.length > 2 && last.length === 2 && SECOND_LEVEL.has(parts.at(-2)!)
-  return parts.slice(isSecondLevel ? -3 : -2).join('.')
-}
 
 export function parsePreviews({ env, nexgileEnv, publicOrigin }: { env: Record<string, string | undefined>; nexgileEnv: NexgileEnv; publicOrigin: string }, problems: string[]): PreviewsConfig | null {
   const isLocal = nexgileEnv === 'development' || nexgileEnv === 'test'

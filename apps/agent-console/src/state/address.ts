@@ -17,6 +17,9 @@ export type Place =
  */
 const ID_AND_MORE = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:[\s.,;:!'"“”„‘’«»()[\]{}>*_|\\]*|[?&#<].*)$/is
 const idIn = (part: string): string => ID_AND_MORE.exec(part)?.[1]!.toLowerCase() ?? part
+/** The same for the name of an area or of a page: no such name has other signs than these. */
+const NAME_AND_MORE = /^([a-z][a-z0-9-]*)(?:[\s.,;:!'"“”„‘’«»()[\]{}>*_|\\]*|[?&#<].*)$/is
+const nameIn = (part: string): string => NAME_AND_MORE.exec(part)?.[1]!.toLowerCase() ?? part
 
 /** `path` as the browser has it, `base` the path of the Runtime with a slash at its end, `fragment` with its "#". */
 export function placeOf(path: string, base: string, fragment = ''): Place {
@@ -29,11 +32,13 @@ export function placeOf(path: string, base: string, fragment = ''): Place {
   } catch {
     return { kind: 'unknown' }
   }
-  const [first, area, page = '', ...rest] = parts
+  const [first, whose, which = '', ...rest] = parts
   if (first === undefined) return { kind: 'start' }
+  const [area, page] = [whose && nameIn(whose), nameIn(which)]
   if (first === 'areas' && area !== undefined) return { kind: 'area', area, page, rest: rest.map(idIn) }
   if (first === 'work') return { kind: 'work', area: area ?? '', page, rest: rest.map(idIn) }
-  if (parts.length === 2 && first === 'answer') return { kind: 'outside', area: area!, link: fragment.slice(1) }
+  // a program that writes the address anew can write the "#" as `%23`, and then the link comes with the path
+  if (parts.length === 2 && first === 'answer') return { kind: 'outside', area: area!, link: fragment.slice(1) || /^[^#]*#(.*)$/s.exec(whose!)?.[1] || '' }
   if (parts.length === 1 && first === 'signed-in') return { kind: 'signed_in' }
   return { kind: 'unknown' }
 }
@@ -63,10 +68,20 @@ export function pathAtWork(path: string, area: string): string | null {
   return null
 }
 
+interface Going {
+  replace?: boolean
+  isByPerson?: boolean
+  /** Which one of the links of the page that lead there was pressed, from 0. */
+  nth?: number
+}
+/** Whose words an entry of the browser's history keeps. */
+const WHO = 'who'
+const withoutQuestion = (path: string): string => path.replace(/\?.*$/s, '')
+
 export interface AddressOptions {
   /** The path of the Runtime with a slash at its end. */
   base: string
-  window?: Pick<Window, 'location' | 'history' | 'addEventListener' | 'removeEventListener'>
+  window?: Pick<Window, 'location' | 'history' | 'scrollY' | 'addEventListener' | 'removeEventListener'>
 }
 
 export class Address {
@@ -74,22 +89,38 @@ export class Address {
   private readonly window: NonNullable<AddressOptions['window']>
   private readonly listeners = new Set<() => void>()
   private place: Place
+  private page: string
   /** The person went from one page to another here. Before that, the focus is where the browser has it, as on every page that opens. */
   hasMoved = false
-  /** Where the person went from each address the last time. */
-  private readonly wentTo = new Map<string, string>()
-  /** After the button "back": the address to which they had gone from this page. The link to it is where they were. */
+  /** Grows each time that the person goes somewhere. With the same number they are still where they were, whatever the page itself wrote into its address. */
+  visits = 0
+  /** Grows with each other page that shows, whoever has led there. Another search or filter of the same page is the same page. */
+  pages = 0
+  /** Where the person went from each address the last time, and by which of its links. */
+  private readonly wentTo = new Map<string, { url: string; nth: number }>()
+  /** After the button "back": the address to which they had gone from this page. The link to it is where they were, or the one with this number when several lead there. */
   cameBackFrom: string | null = null
+  cameBackBy = 0
+  /** What `keepSoon` has still to write. */
+  private readonly soon = new Map<string, unknown>()
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private person: string | null = null
   private readonly moved = (): void => {
     this.hasMoved = true
+    this.visits++
     this.show()
   }
   private readonly popped = (): void => {
-    this.cameBackFrom = this.wentTo.get(this.full()) ?? null
+    this.soon.clear()
+    const went = this.wentTo.get(this.full())
+    ;[this.cameBackFrom, this.cameBackBy] = [went?.url ?? null, went?.nth ?? 0]
     this.moved()
   }
   private readonly show = (): void => {
+    const before = this.page
     this.place = this.read()
+    this.page = withoutQuestion(this.here())
+    if (this.page !== before) this.pages++
     for (const listener of this.listeners) listener()
   }
 
@@ -97,6 +128,7 @@ export class Address {
     this.base = base
     this.window = window
     this.place = this.read()
+    this.page = withoutQuestion(this.here())
     window.addEventListener('popstate', this.popped)
   }
 
@@ -127,7 +159,7 @@ export class Address {
    * Goes to a page, `areas/finance/inbox`, also with a question behind it. `replace`: the button "back" does not come here again. `isByPerson`: it still is the
    * person who goes there, by something that is done now, so the keyboard goes along.
    */
-  go(path: string, { replace = false, isByPerson = !replace }: { replace?: boolean; isByPerson?: boolean } = {}): void {
+  go(path: string, { replace = false, isByPerson = !replace, nth = 0 }: Going = {}): void {
     const to = this.leadsTo(path)
     if (to === null) return
     const url = this.base + to
@@ -137,10 +169,65 @@ export class Address {
       return isByPerson ? this.moved() : this.show()
     }
     if (url !== this.full()) {
-      this.wentTo.set(this.full(), url)
+      this.wentTo.set(this.full(), { url, nth })
+      // the browser knows it too, but gives up when the page is not that long yet as it comes back (ui/came-back.ts)
+      this.keepNow()
+      this.keep('down', Math.round(this.window.scrollY))
       this.window.history.pushState(null, '', url)
     }
     this.moved()
+  }
+
+  /** What somebody has opened on the page of this address, such as how many lines of a list: it is there again after "back", "forward" and a reload, and not for a new visit. */
+  kept(name: string): unknown {
+    return this.ofEntry()?.[name]
+  }
+  keep(name: string, value: unknown): void {
+    this.window.history.replaceState({ ...this.ofEntry(), ...(this.person !== null && { [WHO]: this.person }), [name]: value }, '')
+  }
+  /** Who is here. "Back" also leads to the pages of whoever had this tab before, and what they looked for there is not for the next one. */
+  isFor(person: string): void {
+    this.person = person
+  }
+  private ofEntry(): Record<string, unknown> | null {
+    const state = this.window.history.state as Record<string, unknown> | null
+    const who = state?.[WHO]
+    return who === undefined || this.person === null || who === this.person ? state : null
+  }
+  /** The same for words while somebody types them: a browser takes only so many changes of its history in a while, and then the next page does not open either. */
+  keepSoon(name: string, value: unknown): void {
+    this.soon.set(name, value)
+    clearTimeout(this.timer)
+    this.timer = setTimeout(this.keepNow, 300)
+  }
+  private readonly keepNow = (): void => {
+    for (const [name, value] of this.soon) this.keep(name, value)
+    this.soon.clear()
+  }
+
+  /**
+   * `go` for what leads on when an answer comes, such as to what was made, or back to the list after a deletion. Taken at the press, it goes only as long as the person is
+   * still there: whoever went on to another page before the answer came stays on that page. Only from what is gone they are led to its list, also when they went away and came
+   * back; from a form for a new one they are not, because they may have begun with the next. It says whether it went.
+   */
+  wayOn(): (path: string, options?: Going) => boolean {
+    const [visits, from] = [this.visits, withoutQuestion(this.here())]
+    return (path, options) => {
+      const isGone = withoutQuestion(this.here()) === from && !from.endsWith('/new') && from.startsWith(`/${withoutQuestion(path)}/`)
+      if (this.visits !== visits && !isGone) return false
+      this.go(path, options)
+      return true
+    }
+  }
+
+  /**
+   * The address as the page that is open has it: its `go` leads on only from there, whoever calls it and however late. So nobody is taken away who is on another page by
+   * then. Where one page shows one of several things, `wayOn` also knows whether the same one is still open.
+   */
+  ofPage(): Address {
+    const [pages, leadOn] = [this.pages, this.wayOn()]
+    const go: Address['go'] = (to, how) => void (this.pages === pages ? this.go(to, how) : leadOn(to, how))
+    return Object.create(this, { go: { value: go } }) as Address
   }
 
   close(): void {

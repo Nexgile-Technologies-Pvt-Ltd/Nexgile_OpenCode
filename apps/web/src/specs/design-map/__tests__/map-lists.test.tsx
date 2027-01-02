@@ -2,7 +2,10 @@
 import { describe, expect, test } from 'bun:test'
 import type { DesignMap, DesignMapDocument, FeatureOfDesigns, MapAbout } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
+import { PlaceWordContext, type PlaceWord } from '../../help/place-word'
 import { AboutDesigns } from '../AboutLists'
+import { FeatureTray } from '../FeatureTray'
+import { MapBar } from '../MapBar'
 import { MapTree } from '../MapTree'
 import { SHOP } from './a-system'
 
@@ -24,6 +27,12 @@ describe('the tree beside the map', () => {
   })
 })
 
+test('the hint of a feature that nothing places says its name and then what is open, also when the name is written from right to left', () => {
+  const of = (title: string) => render(<FeatureTray features={[{ id: 'f1', name: 'f1', title, parentId: null, flags: 3, work: 'not_built', hasTests: false, code: 0, boxes: [], said: null, lost: [], version: 1 }]} look={null} onLook={() => {}} onGrab={null} />)
+  expect(of('Gift cards')).toContain('title="Gift cards: 3 flags')
+  expect(of('سلة')).toContain('title="\u2068سلة\u2069: 3 flags')
+})
+
 describe('the designs of a feature on the map', () => {
   const about = { designs: [] as DesignMapDocument[] } as MapAbout
   test('nobody wrote one: the place where it will be, with its page one press away', () => {
@@ -38,4 +47,14 @@ describe('the designs of a feature on the map', () => {
     expect(html).toContain('data-about-count="1"')
     expect(html).not.toContain('data-about-design-place')
   })
+})
+
+test('the (i) of the page stands right beside its name: who made the map is known later, and would push it to the side', () => {
+  const word = { tip: { isOpen: false, toggle() {} }, words: { question: 'What is a design?' }, isEmpty: false, onEmpty() {} } as unknown as PlaceWord
+  const html = render(
+    <PlaceWordContext.Provider value={word}>
+      <MapBar heading={null} part={null} view="map" onView={() => {}} onUpdate={null} isUpdating={false} onPicture={null} made={{ words: '5 of 6 features', href: null }} waits={false} />
+    </PlaceWordContext.Provider>,
+  )
+  expect(html).toMatch(/<\/h1><button[^>]*map-bar-word[\s\S]*data-map-made=""/)
 })

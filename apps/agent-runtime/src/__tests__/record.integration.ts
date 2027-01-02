@@ -118,6 +118,14 @@ test('it signs, copies and deletes what is too old at its start; the commands ch
   expect(lines.map((line) => line.kind)).toEqual(['run', 'run-event', 'run-event'])
   expect(lines[1]!.event!.output.customer).toBe(ADA)
   await rm(file)
+  // What the object store has lost takes nobody the rest: the file is whole but for that, and a program that runs this every night hears of it
+  const bytes = join(t.folder, 'objects/finance/runs', young.runId)
+  await rename(bytes, `${bytes}-away`)
+  const lost = await command('export', '--area', 'finance', '--run', young.runId, '--with-personal-data', '--out', file)
+  await rename(`${bytes}-away`, bytes)
+  expect(lost).toMatchObject({ code: 1, out: [expect.stringContaining('1 run with 2 events')], err: [expect.stringContaining('does not have the values of 1 event any more')] })
+  expect((await readFile(file, 'utf8')).trim().split('\n')).toHaveLength(3)
+  await rm(file)
   expect(await command('export', '--area', 'finance', '--run', 'nowhere', '--out', file)).toEqual({ code: 1, out: [], err: ['There is no run "nowhere" in the area "finance"'] })
   expect(existsSync(file)).toBe(false)
   expect(await command('export', '--area', 'finance', '--out', join(t.folder, 'no/folder'))).toMatchObject({ code: 1, err: [expect.stringContaining('ENOENT')] })
@@ -146,7 +154,7 @@ test('the commands for a person who asks: find names the cases, export copies on
   const bytes = new TextEncoder().encode('a paper')
   await store.objects.put(`finance/runs/${runId}/${sha256(bytes)}`, bytes)
   const at = new Date()
-  await store.asAdministrator((tx) => putPerson(tx, { id: 'sam', issuer: 'https://id.example.com', subject: 's-1', email: 'sam@acme.test', name: 'Sam', at }))
+  await store.asAdministrator((tx) => putPerson(tx, { id: 'sam', issuer: 'https://sign-in.example.com', subject: 's-1', email: 'sam@acme.test', name: 'Sam', at }))
   await store.inArea('finance', async (tx) => {
     await addQuestion(tx, { askedAt: at, remindAt: at, deadlineAt: at, remindStandInAt: null, endsAt: at, lastStep: null, standInAskedAt: null, id: `question-${runId}`, runId, requestKey: 'ask', title: 'Which paper?', request: { inline: {} }, role: 'operator', toPeople: null, standIn: null, about: null })
     await addQuestionFile(tx, { id: 'file-1', questionId: `question-${runId}`, personId: 'sam', field: 'paper', name: '../Eva.pdf', type: 'application/pdf', digest: sha256(bytes), size: bytes.length, addedAt: at })
@@ -227,6 +235,7 @@ test('when the place for the copies is away, an operator hears it, and the lists
   expect(t.lines.filter((line) => line.event === 'record_not_kept')).toHaveLength(1)
   laterMs = 6 * 60_000
   await until('the check passes', async () => (await command('check', '--area', 'finance')).code === 0)
+  await until('the operators have nothing more to read', async () => !(await troubles()).some((trouble) => trouble.code === 'record.not_kept'))
   await program.stop()
 }, 60_000)
 

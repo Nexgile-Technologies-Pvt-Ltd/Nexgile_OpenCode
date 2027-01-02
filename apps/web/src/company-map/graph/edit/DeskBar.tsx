@@ -1,7 +1,7 @@
 /** Beside the name of the map: how much somebody has changed, one step back or forward, and Save (GRF-2). */
 import { useTranslation } from 'react-i18next'
 import { Plus, Redo2, Undo2 } from 'lucide-react'
-import type { CompanyMapKind } from '@nexgile/platform-client'
+import { COMPANY_MAP_LIMITS, type CompanyMapKind } from '@nexgile/platform-client'
 import { canRedo, canUndo, inForce } from '@nexgile/agent-ontology/edit'
 import { formatNumber } from '../../../format'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../../pages/page-parts'
@@ -42,7 +42,7 @@ export function DeskBar({ state: { work, nets, saving, clashes }, version, mayNe
       )}
       {mayNew && <NewButton className={`${hasWork ? SMALL : `${PRIMARY_BUTTON_CLASS} gap-1.5`}`} onNew={onNew}><Plus aria-hidden="true" className="size-4" /><span className={hasWork ? 'max-lg:sr-only' : 'max-sm:sr-only'}>{t('companyMap.facts.new')}</span></NewButton>}
       {hasWork && (
-        <PrimaryButton disabled={nets.length === 0 || clashes.size > 0 || saving !== null} aria-busy={saving !== null || undefined} onClick={onSave} data-desk-save="">
+        <PrimaryButton disabled={nets.length === 0 || nets.length > COMPANY_MAP_LIMITS.saved || clashes.size > 0 || saving !== null} aria-busy={saving !== null || undefined} onClick={onSave} data-desk-save="">
           {saving !== null ? t('companyMap.graph.edit.saving') : version === null ? t('companyMap.graph.edit.save') : t('companyMap.graph.edit.saveAs', { number: formatNumber(version) })}
         </PrimaryButton>
       )}

@@ -496,6 +496,35 @@ describe('money', () => {
     expect(spent() - before).toBeLessThanOrEqual(2 + steps)
   })
 
+  it('a model without a known price: the page and the coordinator are told that its cost is missing, until a week without it', async () => {
+    world.script = starts('One')
+    await world.set({ weeklyUsd: 2 })
+    await world.begun('One')
+    // Each round of these tests costs nothing either: here it did
+    const view = async () => (updateGoal(world.root, world.slug, world.goal.goal.id, file => { for (const round of file.rounds) round.usd = 0.1 }), await world.service.goals!.view('ws', world.projectId))
+    expect(await view()).not.toHaveProperty('withoutPrice')
+    const one = world.thread('One').sessionId!
+    world.tokens.set(one, 1_000)
+    expect(await view()).toMatchObject({ spentUsd: 0, withoutPrice: true })
+    world.script = () => 'Hm.'
+    await world.merges('One', { 'time.txt': '80\n' })
+    await world.days(1)
+    expect(world.told.at(-1)).toContain('US dollars are spent. A model that works on it has no known price: what it costs is not in this number.')
+    // With a price it is as before
+    world.cost.set(one, 0.2)
+    expect(await view()).not.toHaveProperty('withoutPrice')
+    world.cost.delete(one)
+    expect(await view()).toHaveProperty('withoutPrice')
+    await world.days(7)
+    expect(await view()).not.toHaveProperty('withoutPrice')
+  })
+
+  it('a round whose own question cost nothing is work without a price too', async () => {
+    world.script = () => 'Nothing to do.'
+    await world.set({ weeklyUsd: 2 })
+    expect(await world.service.goals!.view('ws', world.projectId)).toMatchObject({ spentUsd: 0, withoutPrice: true })
+  })
+
   it('while the money is used the coordinator is not asked, and a person who gives more lets it go on', async () => {
     world.script = starts('One')
     await world.set({ weeklyUsd: 1 })

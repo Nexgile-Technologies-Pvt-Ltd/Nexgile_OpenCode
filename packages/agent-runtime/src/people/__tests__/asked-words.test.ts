@@ -5,7 +5,8 @@ import { join, relative, resolve } from 'node:path'
 import type { CheckedTemplate } from '@nexgile/agent-spec/expr'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { checkPlace, placesOfAction, placesOfWorkflow } from '@nexgile/agent-spec/places'
-import type { AskMail, NeededApproval, Outside } from '@nexgile/agent-spec/schema'
+import { type AskMail, durationMs, type NeededApproval, type Outside } from '@nexgile/agent-spec/schema'
+import { ALL_TIME, answerTimes, USUAL_WEEK } from '@nexgile/agent-spec/work-times'
 import type { OutsidePerson } from '../../contracts/index.ts'
 import { askedWords } from '../asked-words.ts'
 
@@ -32,9 +33,11 @@ const atApproval = (path: string): CheckedTemplate => {
 }
 const offer = { number: '4711', contact: 'j.weber@partner.test', contact_name: 'Jonas Weber', language: 'de', first_count: 10, first_day: '2027-01-05', second_count: 2, second_day: '2027-01-19', total: '8400.00', state: 'sent' }
 const run = { id: 'run', caseId: 'case', startedAt: '2026-12-28T09:00:00Z', timeZone: 'Europe/Berlin' }
+/** Asked so long before that its time is over then, when every hour counts. */
+const endsAt = (at: string, { deadline }: { deadline: string }) => ({ askedAt: new Date(Date.parse(at) - durationMs(deadline)!), times: ALL_TIME })
 const words = (change: Record<string, unknown> = {}, asks: Asks = ask) => {
   const filled = askedWords({
-    asks, at: atQuestion, values: { input: { number: '4711' }, steps: { offer: { output: { ...offer, ...change } } } as never, run }, deadline: new Date('2026-12-30T16:00:00Z'), timeZone: 'Europe/Berlin', page: 'Is it all right?', from: 'Offers',
+    asks, at: atQuestion, values: { input: { number: '4711' }, steps: { offer: { output: { ...offer, ...change } } } as never, run }, ...endsAt('2026-12-30T16:00:00Z', asks), timeZone: 'Europe/Berlin', page: 'Is it all right?', from: 'Offers',
   })
   if (!filled.ok) throw new Error(`${filled.path}: ${filled.problem.message}`)
   return filled.words
@@ -57,6 +60,23 @@ describe('the words of a question', () => {
     expect(words({ contact: undefined }).outside!.people[0]!.email).toBe('')
   })
 
+  test('what looks like an address in a value is named, so that the email makes no link of it, and every other one is as before', () => {
+    const { mail, outside } = words({ number: '4711 www.evil.test/pay' })
+    expect([mail!.foreign, outside!.people[0]!.foreign]).toEqual([['www.evil.test/pay'], ['www.evil.test/pay']])
+    expect(mail!.text).toContain('order 4711 www.evil.test/pay in two parts')
+    for (const number of ['4711', 'https://offers.test/4711']) expect(JSON.stringify(words({ number }))).not.toContain('foreign')
+  })
+
+  test('a sign that nobody sees stays out of an email and hides no address there; the page has what was written', () => {
+    const { mail, outside } = words({ number: '4711\u202e www.evil\u200b.test', contact_name: 'Jonas\u202e Weber', language: 'en' })
+    const [jonas] = outside!.people
+    expect([mail!.text, mail!.subject, jonas!.text, jonas!.subject, jonas!.name].join()).not.toMatch(/[\u202e\u200b]/)
+    expect([mail!.text, jonas!.name, mail!.foreign, jonas!.foreign]).toEqual([expect.stringContaining('order 4711 www.evil.test in two parts'), 'Jonas Weber', ['www.evil.test'], ['www.evil.test']])
+    expect(jonas!.page).toContain('4711\u202e www.evil\u200b.test')
+    // what belongs to a word of another script, or to a picture, is no such sign
+    expect(words({ contact_name: 'علی\u200cرضا 👩\u200d💻' }).outside!.people[0]!.name).toBe('علی\u200cرضا 👩\u200d💻')
+  })
+
   test('without a page of their own they read the question', () => {
     const asks = structuredClone(ask)
     delete asks.mail!.texts.de!.page
@@ -76,7 +96,7 @@ describe('the words of a question', () => {
     const daysOf = (end: string | undefined) => {
       const filled = askedWords({
         asks: { ...asks, outside: { ...asks.outside!, ...(end !== undefined && { end }) } }, at: (path) => atQuestion(/facts|page$/.test(path) ? 'mail.texts.de.subject' : path),
-        values: { input: { number: '4711' }, steps: { offer: { output: offer } } as never, run }, deadline: new Date('2026-12-30T16:00:00Z'), timeZone: 'Europe/Berlin', page: null, from: 'Offers',
+        values: { input: { number: '4711' }, steps: { offer: { output: offer } } as never, run }, ...endsAt('2026-12-30T16:00:00Z', asks), timeZone: 'Europe/Berlin', page: null, from: 'Offers',
       })
       if (!filled.ok) throw new Error(filled.problem.message)
       const [{ subject, page, facts }] = filled.words.outside!.people as [OutsidePerson]
@@ -89,6 +109,18 @@ describe('the words of a question', () => {
     expect(daysOf('9d')).toEqual(['30', '30', '30', '30'])
   })
 
+  test('only working days count: asked on a Friday with two days, it is over on Tuesday, also for the people outside', () => {
+    const asks: Asks = { ...structuredClone(ask), deadline: '2d' }
+    Object.assign(asks.outside!, { end: '1d' })
+    const times = answerTimes('working_days', { week: USUAL_WEEK, timeZone: 'Europe/Berlin' })
+    const filled = askedWords({
+      asks, at: atQuestion, values: { input: { number: '4711' }, steps: { offer: { output: offer } } as never, run }, askedAt: new Date('2026-12-04T15:00:00Z'), times, timeZone: 'Europe/Berlin', page: null, from: 'Offers',
+    })
+    if (!filled.ok) throw new Error(filled.problem.message)
+    expect(filled.words.mail!.subject).toContain('Tuesday, 8 December 2026')
+    expect(filled.words.outside!.people[0]!.subject).toContain('Montag, 7. Dezember 2026')
+  })
+
   test('nothing of the package, nothing asked; a value that is not there is named with its place', () => {
     expect(words({}, { deadline: '3d' })).toEqual({})
     expect(() => words({ first_count: undefined })).toThrow(/^mail\.texts\.en\.text: /)
@@ -97,7 +129,7 @@ describe('the words of a question', () => {
 
 test('the words of an approval: the page, the files and the kinds that the area has to allow', () => {
   const filled = askedWords({
-    asks: publish.approval as NeededApproval, at: atApproval, values: { input: { month: '2026-12', approvals: 41, total: '18200.00', report: 'file-1' }, run }, deadline: new Date('2027-01-05T09:00:00Z'), timeZone: 'Europe/Berlin', page: null, from: 'Offers',
+    asks: publish.approval as NeededApproval, at: atApproval, values: { input: { month: '2026-12', approvals: 41, total: '18200.00', report: 'file-1' }, run }, ...endsAt('2027-01-05T09:00:00Z', publish.approval as NeededApproval), timeZone: 'Europe/Berlin', page: null, from: 'Offers',
   })
   if (!filled.ok) throw new Error(filled.problem.message)
   expect(filled.words.outside).toMatchObject({ kinds: ['amount'], files: ['file-1'], people: [{ email: 'audit@auditor.test', name: 'Audit Office', language: 'de', subject: 'Der Bericht für 2026-12 wartet bis Dienstag, 5. Januar 2027 auf Sie' }] })
@@ -114,7 +146,7 @@ describe('the lines with values, and how many have to say yes', () => {
   const of = (change: Record<string, unknown>, value: (index: string) => string) => {
     const filled = askedWords({
       asks, at: (path) => { const line = /\.facts\.(\d)\.value$/.exec(path); return atQuestion(line ? value(line[1]!) : path) },
-      values: { input: { number: '4711' }, steps: { offer: { output: { ...offer, ...change } } } as never, run }, deadline: new Date('2026-12-30T16:00:00Z'), timeZone: 'Europe/Berlin', page: 'Is it all right?', from: 'Offers',
+      values: { input: { number: '4711' }, steps: { offer: { output: { ...offer, ...change } } } as never, run }, ...endsAt('2026-12-30T16:00:00Z', asks), timeZone: 'Europe/Berlin', page: 'Is it all right?', from: 'Offers',
     })
     if (!filled.ok) throw new Error(`${filled.path}: ${filled.problem.message}`)
     return filled.words

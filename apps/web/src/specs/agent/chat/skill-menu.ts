@@ -17,6 +17,8 @@
  */
 import { useSyncExternalStore } from 'react'
 import { LIBRARY_SKILL_SOURCE_PREFIX, SKILL_CATEGORIES, type AgentChatMessageContext, type AgentChatMessageSkill, type PlatformClient, type SkillCategoryName, type SkillSummary } from '@nexgile/platform-client'
+import { folded, holdsWords } from '../../../shell/find-words'
+import { compareNames } from '../../by-name'
 
 /** A skill the person may choose. */
 export interface ChatSkill {
@@ -81,18 +83,16 @@ export function withoutSlash(draft: string, q: SlashQuery): { draft: string; car
 
 // ── filtering ───────────────────────────────────────────────────────────────
 
-const fold = (s: string): string => s.normalize('NFKC').toLowerCase()
-
 /** How well a skill matches: 0 a name or title that starts with it, 1 a word that does, 2 anywhere; null none. */
 export function matchRank(skill: Pick<ChatSkill, 'name' | 'title'>, query: string): number | null {
-  const q = fold(query.trim())
+  const q = folded(query.trim())
   if (q === '') return 0
-  const name = fold(skill.name)
-  const title = fold(skill.title)
+  const name = folded(skill.name)
+  const title = folded(skill.title)
   if (name.startsWith(q) || title.startsWith(q)) return 0
   const words = [...name.split('-'), ...title.split(/[\s\p{P}]+/u)].filter(Boolean)
   if (words.some((w) => w.startsWith(q))) return 1
-  if (name.includes(q) || title.includes(q) || name.replace(/-/g, ' ').includes(q)) return 2
+  if (holdsWords(query, skill.name, skill.title)) return 2
   return null
 }
 
@@ -108,7 +108,7 @@ export function filterSkills(skills: readonly ChatSkill[], query: string): Skill
     category,
     skills: ranked
       .filter((x) => x.s.category === category)
-      .sort((a, b) => a.rank - b.rank || a.s.title.localeCompare(b.s.title) || a.s.name.localeCompare(b.s.name))
+      .sort((a, b) => a.rank - b.rank || compareNames(a.s.title, b.s.title) || compareNames(a.s.name, b.s.name))
       .map((x) => x.s),
   })).filter((g) => g.skills.length > 0)
 }
@@ -222,7 +222,7 @@ const MENU_ONLY: ReadonlySet<string> = new Set(['builtin/bring-copies-together',
  */
 export function suggestedSkills(skills: readonly ChatSkill[], categories: readonly SkillCategoryName[], max = SUGGESTED_SKILLS): ChatSkill[] {
   if (categories.length === 0) return []
-  return categories.flatMap((c) => skills.filter((s) => s.category === c && !isWritingRules(s) && !MENU_ONLY.has(s.source ?? '')).sort((a, b) => a.title.localeCompare(b.title))).slice(0, max)
+  return categories.flatMap((c) => skills.filter((s) => s.category === c && !isWritingRules(s) && !MENU_ONLY.has(s.source ?? '')).sort((a, b) => compareNames(a.title, b.title))).slice(0, max)
 }
 
 // ── what a message names ────────────────────────────────────────────────────

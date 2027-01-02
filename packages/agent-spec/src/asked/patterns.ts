@@ -36,7 +36,7 @@ export function fittingExamples(askable: Askable, question: Question): FittingEx
     if (found.length === MOST_EXAMPLES || fit <= 0 || fit < least) break
     const size = one.question.length + one.query.length
     if (size > left && found.length > 0) continue
-    const checked = checkQuestion(one.query, askable, { today: ANY_DAY, limit: 1 })
+    const checked = checkQuestion(one.query, askable, { today: ANY_DAY, limit: 1, overLines: 1 })
     if (!checked.ok) continue
     left -= size
     // a number over several sources brings its tables itself, and the one that tells of it is that of its thing
@@ -88,7 +88,7 @@ export function exampleOf(askable: Askable, question: CheckedQuestion, options: 
 }
 
 /** What is left of a question without its values. */
-export const shapeOf = ({ tables, where, keys, isGrouped, columns, having, order, across }: CheckedQuestion): string =>
+export const shapeOf = ({ tables, where, keys, isGrouped, columns, having, order, across, over }: CheckedQuestion): string =>
   JSON.stringify([
     tables.map(({ id, isOptional, on }) => [id, isOptional, on && [on.pairs, on.only && ofExpr(on.only)]]),
     where && ofExpr(where),
@@ -99,6 +99,8 @@ export const shapeOf = ({ tables, where, keys, isGrouped, columns, having, order
     order.map(({ by, isDescending }) => ['key' in by ? by.key : ofExpr(by.formula), isDescending]),
     // in a formula a number over several sources stands by its place alone
     ...(across ? [across.asked.map(({ number: { id }, wanted }) => [id, wanted.days !== null, wanted.where && ofExpr(wanted.where.expr)])] : []),
+    // what is worked out of the lines, and not how many of them are shown
+    ...(over ? [[over.isOfAll, over.each && [over.each.columns.map(({ from }) => from), over.each.order.map(({ by, isDescending }) => [by, isDescending])], over.one?.map(({ from }) => from)]] : []),
   ])
 function ofKey(key: CheckedKey): unknown {
   switch (key.kind) {

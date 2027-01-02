@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import type { TestOrg } from '../../support/fixtures.ts'
-import { ConsoleGuard } from '../../support/guards.ts'
+import { ConsoleGuard, RequestGuard } from '../../support/guards.ts'
 import { orgsGoneElsewhere, signInNew } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 import { stack } from '../../support/stack.ts'
@@ -19,6 +19,7 @@ export interface Guest {
   context: BrowserContext
   page: Page
   consoleGuard: ConsoleGuard
+  requestGuard: RequestGuard
   /** The answers of the API and the web app that refused something, with the page's address then. */
   refused: string[]
 }
@@ -27,8 +28,9 @@ const opened: Guest[] = []
 
 export async function newGuest(browser: Browser, email: string, options: { width?: number } = {}): Promise<Guest> {
   const context = await browser.newContext(options.width ? { viewport: { width: options.width, height: 640 } } : {})
+  const requestGuard = new RequestGuard([]).attach(context)
   const page = await context.newPage()
-  const guest: Guest = { email, context, page, consoleGuard: new ConsoleGuard(orgsGoneElsewhere).attach(page), refused: [] }
+  const guest: Guest = { email, context, page, consoleGuard: new ConsoleGuard(orgsGoneElsewhere).attach(page), requestGuard, refused: [] }
   context.on('response', response => {
     if (response.status() >= 400) guest.refused.push(`${response.status()} ${response.request().method()} ${new URL(response.url()).pathname} on ${new URL(page.url()).pathname}`)
   })
@@ -46,6 +48,7 @@ export async function closeGuests(): Promise<void> {
   const guests = opened.splice(0)
   for (const guest of guests) await guest.context.close().catch(() => {})
   for (const guest of guests) guest.consoleGuard.check()
+  for (const guest of guests) guest.requestGuard.checkSigns()
 }
 
 /** SGN-10: the same with a role on the whole project; the guest's page is `path` then. */

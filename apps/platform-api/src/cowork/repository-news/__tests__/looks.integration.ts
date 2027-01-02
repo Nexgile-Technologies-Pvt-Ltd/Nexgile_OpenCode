@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { RepositoryEventType, RepositoryFilter, ShownTaskTrigger } from '@nexgile/platform-client'
+import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import { HostRateLimitError, HostRequestError } from '../../../specs/repo-sync/host-error-types.ts'
 import { triggersWorld, type TriggersWorld } from '../../task-triggers/__tests__/triggers-world.ts'
 import { newsEnvOf, type NewsEnv } from '../env.ts'
@@ -31,7 +32,7 @@ const hostOf: NewsEnv['newsHost'] = async (_org, repository) => hosts.get(reposi
 let env: NewsEnv
 /** A server whose database throws from the moment on in which it "died"; null: they live. */
 let dies: { withOrg: () => void } | null = null
-let mayWrite: (person: NewsPerson) => boolean | null = (person) => person.id === MIA.id
+let mayWrite: (person: NewsPerson) => boolean | null = (person) => person.id !== EVE.id
 
 beforeAll(async () => {
   W = await triggersWorld('looks', {
@@ -58,7 +59,7 @@ beforeAll(async () => {
 afterAll(() => W?.close(), 60_000)
 beforeEach(async () => {
   dies = null
-  mayWrite = (person) => person.id === MIA.id
+  mayWrite = (person) => person.id !== EVE.id
   host = new MemoryHost()
   repo = await W.repository({ provider: 'gitlab' })
   hosts.set(repo.id, host)
@@ -245,6 +246,7 @@ describe('a server that dies', () => {
   /** One look at pull requests by a server that dies at this place: before the first thing that it says to the database, after it, before the second … */
   const diesAt = async (place: number): Promise<boolean> => {
     W.later(20 * MINUTE)
+    await whileShut(W.w.t.admin, W.A, async () => expect(await sweepLooks(env)).toBe(0))
     await sweepLooks(env)
     await W.w.t.admin`update jobs set run_at = ${now()} where kind = ${LOOK_JOB} and status = 'queued'`
     let [left, isDead] = [place, false]
@@ -493,6 +495,19 @@ describe('what is heard', () => {
     mayWrite = () => true
     await tick(HOUR)
     expect((await cameIn(ws)).filter((r) => r.number !== null)).toHaveLength(1)
+  })
+
+  test('who may only read, and asks for two branches of the repository to be merged, starts nothing with their words; when the host says nothing of them, the branch counts', async () => {
+    const { ws } = await waits('pr_opened')
+    mayWrite = (person) => (person.id === EVE.id ? false : null)
+    const number = happens.pr_opened(EVE)
+    await tick()
+    happens.change(number, { sha: 'b'.repeat(40) })
+    await tick()
+    expect([W.runs(ws).length, (await cameIn(ws)).map(({ reason }) => reason)]).toEqual([0, ['no_write_access']])
+    happens.pr_opened(MIA)
+    await tick()
+    expect(W.runs(ws)).toHaveLength(1)
   })
 
   test('a program never counts as somebody who may write', async () => {

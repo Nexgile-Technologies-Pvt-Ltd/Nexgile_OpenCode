@@ -12,8 +12,3 @@ export function gitErrorKey(message: string): string | null {
   if (/! \[rejected\].*\((?:non-fast-forward|fetch first)\)/.test(message)) return 'sourceControl.remoteAhead'
   return null
 }
-
-/** How long a notice stays: git names files and reasons over several lines, which take longer to read than one short line. */
-export function readingTime(text: string): number {
-  return Math.min(30_000, Math.max(5_000, text.length * 70))
-}

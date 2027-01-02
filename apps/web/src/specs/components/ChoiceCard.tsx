@@ -38,7 +38,7 @@ export function ChoiceCard({ id, name, n, title, pro, con, recommended, from, is
   const { t } = useTranslation()
   return (
     <label
-      className={`relative flex cursor-pointer flex-col gap-1 rounded-lg border px-3 py-2.5 has-focus-visible:ring-2 has-focus-visible:ring-accent has-focus-visible:ring-offset-1 has-disabled:cursor-default ${isChosen ? 'border-accent-solid ring-1 ring-accent-solid' : 'border-border hover:bg-fill-hover'}`}
+      className={`relative flex cursor-pointer flex-col gap-1 rounded-lg border px-3 py-2.5 has-focus-visible:ring-2 has-focus-visible:ring-accent has-focus-visible:ring-offset-1 has-disabled:cursor-default ${isChosen ? 'border-accent ring-1 ring-accent' : 'border-border hover:bg-fill-hover'}`}
       title={tip}
       data-question-option={option}
       {...{ [`data-${of}-choice`]: n }}

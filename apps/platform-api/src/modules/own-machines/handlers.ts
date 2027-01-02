@@ -87,7 +87,7 @@ export function ownMachineHandlers(deps: AppDeps): Handlers<typeof OWN_MACHINE_R
     },
     'machines.empty': {
       ...manage,
-      handle: (ctx, { params }) => machines.service.empty(orgScope(ctx).tx, askerOf(ctx, params.orgId), params.machineId),
+      handle: (ctx, { params, body }) => machines.service.empty(orgScope(ctx).tx, askerOf(ctx, params.orgId), params.machineId, body?.inMinutes),
     },
     'machines.pools.create': {
       ...manage,

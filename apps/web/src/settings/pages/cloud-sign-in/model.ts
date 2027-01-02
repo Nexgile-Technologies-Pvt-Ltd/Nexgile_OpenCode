@@ -5,6 +5,7 @@ import {
 } from '@nexgile/platform-client'
 import type { Named } from '../../components/picked'
 import { emptySettings } from './steps'
+import { holdsWords } from '../../../shell/find-words'
 
 export const CLOUD_KEYS: Readonly<Record<Cloud, string>> = {
   aws: 'web.settings.cloudSignIn.cloud.aws',
@@ -60,12 +61,8 @@ export const MINUTES = [5, 15, 30, 60] as const
 
 /** Every word of the search stands somewhere in it: its name, its cloud, a name that the cloud gave, or what it is for. */
 export function matching(items: readonly CloudSignIn[], search: string, t: TFunction): readonly CloudSignIn[] {
-  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return items
-  return items.filter((one) => {
-    const text = [one.name, t(CLOUD_KEYS[one.settings.cloud]), ...Object.values(one.settings), ...one.repositories.map((r) => r.name), ...one.ruleSets.map((set) => set.name)].join('\n').toLowerCase()
-    return words.every((word) => text.includes(word))
-  })
+  if (search.trim() === '') return items
+  return items.filter((one) => holdsWords(search, one.name, t(CLOUD_KEYS[one.settings.cloud]), ...Object.values(one.settings).map(String), ...one.repositories.map((r) => r.name), ...one.ruleSets.map((set) => set.name)))
 }
 
 /** What it is for, in the order of the page. */

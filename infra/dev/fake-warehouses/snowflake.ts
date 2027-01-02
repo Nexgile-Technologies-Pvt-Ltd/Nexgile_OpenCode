@@ -355,6 +355,8 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
   /** One statement in a line of words: nobody but a client of this API writes them in another way. */
   const likes = (pattern: string) => new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll('%', '.*').replaceAll('_', '.')}$`, 'i')
   const namesOf = (path: string): string[] => [...path.matchAll(/"((?:[^"]|"")+)"|([A-Za-z_][\w$]*)/g)].map(([, quoted, bare]) => quoted?.replaceAll('""', '"') ?? up(bare!))
+  /** The masking policies of columns, by schema, table and column. */
+  const masks = new Map<string, string>()
   const PATH = '((?:"(?:[^"]|"")+"|[A-Za-z_][\\w$]*)(?:\\.(?:"(?:[^"]|"")+"|[A-Za-z_][\\w$]*))*)'
 
   async function command(text: string, role: string, as: RunAs, schema: string | null, tag: string): Promise<readonly [ReturnType<typeof metadata>, Row[]] | null> {
@@ -391,7 +393,8 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
       const { rows } = place ? await store.begin({ verb: 'select', text: `select a.attname::text, wh.said_of(c.oid, a.attnum, a.atttypid, a.atttypmod), 'COLUMN', case when a.attnotnull then 'N' else 'Y' end, null, case when exists (select 1 from pg_constraint k where k.conrelid = c.oid and k.contype = 'p' and a.attnum = any(k.conkey)) then 'Y' else 'N' end, 'N', null, null, col_description(c.oid, a.attnum), null, null
           from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped where n.nspname = ${textLiteral(place.schema)} and c.relname = ${textLiteral(place.name)} and ${SEES} order by a.attnum` }, as).answer : { rows: [] }
       if (rows.length === 0) throw statementFailed('002003', '02000', `SQL compilation error:\nTable '${found[1]}' does not exist or not authorized.`)
-      return texts(['name', 'type', 'kind', 'null?', 'default', 'primary key', 'unique key', 'check', 'expression', 'comment', 'policy name', 'privacy domain'], rows)
+      // it names the policy, and says nothing of what the policy does for this role
+      return texts(['name', 'type', 'kind', 'null?', 'default', 'primary key', 'unique key', 'check', 'expression', 'comment', 'policy name', 'privacy domain'], rows.map((row) => row.with(10, masks.get(JSON.stringify([place!.schema, place!.name, row[0]])) ?? null)))
     }
     found = new RegExp(`^show (primary|unique|imported) keys in (?:(database|schema|table) )?${PATH}$`, 'i').exec(line)
     if (found) {
@@ -621,6 +624,13 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
     if (found) return await store.query(`create schema ${quotedName(`${database}.${namesOf(found[1]!).at(-1)}`)}`)
     found = new RegExp(`^drop schema (?:if exists )?${PATH} cascade$`, 'i').exec(line)
     if (found) return await store.query(`drop schema if exists ${quotedName(`${database}.${namesOf(found[1]!).at(-1)}`)} cascade`)
+    // https://docs.snowflake.com/en/sql-reference/sql/alter-table-column. Nothing is masked here: what an answer says then is a question for a real one
+    found = new RegExp(`^alter table ${PATH} modify column ("(?:[^"]|"")+"|\\w+) set masking policy ([\\w.]+)$`, 'i').exec(line)
+    if (found) {
+      const place = sqlFor(null).placeOf(namesOf(found[1]!).map((name) => ({ name, isQuoted: true })))!
+      masks.set(JSON.stringify([place.schema, place.name, namesOf(found[2]!)[0]]), up(found[3]!))
+      return []
+    }
     found = /^create role "?(\w+)"?$/i.exec(line)
     if (found) {
       roles.set(up(found[1]!), new Set())

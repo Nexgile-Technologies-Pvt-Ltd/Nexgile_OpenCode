@@ -9,6 +9,7 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { ApiError } from '../../http/errors.ts'
 import { DAY_MS, dayOf, endsAtOf, lastDayOf } from '../../modules/orgs/last-day.ts'
 import type { Cursor } from '../../modules/orgs/store.ts'
+import { notArrived } from '../../notifications/email/not-arrived.ts'
 
 export { DAY_MS, dayOf, endsAtOf, lastDayOf }
 
@@ -111,7 +112,7 @@ const GRANTS = (tx: OrgTx) => tx.fragment`
   from org_guest_grants gr
   join spec_projects p on p.org_id = gr.org_id and p.id = gr.project_id
   left join spec_documents d on d.org_id = gr.org_id and d.id = gr.document_id
-  left join specs s on s.org_id = gr.org_id and s.id = coalesce(gr.spec_id, d.spec_id)
+  left join specs s on s.org_id = gr.org_id and s.id = case when gr.spec_id is null then d.spec_id else gr.spec_id end
   left join question_set_people qp on qp.org_id = gr.org_id and qp.id = gr.question_person_id
   left join question_sets q on q.org_id = qp.org_id and q.id = qp.set_id`
 
@@ -219,6 +220,7 @@ export async function guestEntriesJson(tx: OrgTx, rows: readonly EntryRow[], now
       and (gr.guest_id = any(${guests}::uuid[]) or (gr.guest_id is null and gr.invitation_id = any(${invitations}::uuid[])))
       and (gr.ended_at is null or gr.ended_at >= g.ended_at)
     order by gr.created_at, gr.id`
+  const lost = await notArrived(tx, 'guest.invitation_received', rows.filter((r) => r.what === 'invitation'))
   return rows.map((r) => ({
     id: r.id,
     state: r.what === 'guest' ? (r.endedAt ? 'ended' : 'active') : new Date(r.expiresAt!).getTime() <= now ? 'invitation_over' : 'invited',
@@ -230,6 +232,7 @@ export async function guestEntriesJson(tx: OrgTx, rows: readonly EntryRow[], now
     invitedBy: r.invitedBy ? { userId: r.invitedBy, name: r.invitedByName?.slice(0, 200) ?? null } : null,
     since: new Date(r.since).toISOString(),
     invitationExpiresAt: r.expiresAt ? new Date(r.expiresAt).toISOString() : null,
+    ...(lost.has(r.id) && { notArrived: true as const }),
     lastSeenAt: r.lastSeenAt ? new Date(r.lastSeenAt).toISOString() : null,
     endedAt: r.endedAt ? new Date(r.endedAt).toISOString() : null,
     end: r.end,

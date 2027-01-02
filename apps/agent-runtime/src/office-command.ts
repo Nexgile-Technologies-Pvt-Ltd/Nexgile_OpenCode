@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { parseArgs } from 'node:util'
 import { kindOfBytes } from '@nexgile/agent-spec/file-kinds'
+import { takeAwayLeft } from '@nexgile/file-readers/folders'
 import { createDocumentReader, createPrinter, OfficeAway, officeProcess, PRINTED_TYPES, type PrintedType, readAny, RemoteOffice, serveOffice, WHY_UNREADABLE } from '@nexgile/agent-runtime/documents'
 import { errorWords, jsonLog, type Log } from './log.ts'
 import type { Output } from './main.ts'
@@ -45,10 +46,10 @@ export function readOfficeCommand(args: string[]): OfficeCommand | null {
 const COMMAND = 'soffice'
 
 /** Opens the port of the service. For tests and for `office serve`. */
-export function startOffice({ listen, key, atOnce }: OfficeSettings, log: Log = jsonLog()): { url: string; stop(): Promise<void> } {
+export function startOffice({ listen, key, oldKey, atOnce }: OfficeSettings, log: Log = jsonLog()): { url: string; stop(): Promise<void> } {
   try {
     return serveOffice({
-      reader: officeProcess(atOnce), atOnce, key, version: VERSION, listen,
+      reader: officeProcess(atOnce), atOnce, key, oldKey, version: VERSION, listen,
       onRead: ({ do: what, type, bytes, ms, ended }) => log.info('file_opened', { do: what, type, bytes, ms, ended }),
       onError: (error) => log.error('request_failed', errorWords(error)),
     })
@@ -76,8 +77,10 @@ export async function officeCommand(command: OfficeCommand, output: Output, env:
       const told = untilStopped(settings.endsWithInput)
       const log = jsonLog()
       const service = startOffice(settings, log)
+      const lookNoMore = takeAwayLeft()
       log.info('listening', { host: settings.listen.host, port: Number(new URL(service.url).port), files: settings.atOnce })
       if (!told.aborted) await new Promise((resolve) => told.addEventListener('abort', resolve, { once: true }))
+      lookNoMore()
       await service.stop()
       log.info('stopped')
       return 0

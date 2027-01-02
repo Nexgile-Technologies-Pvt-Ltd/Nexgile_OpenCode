@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, parse, resolve } from 'node:path';
 import {
@@ -20,6 +21,7 @@ import type { PermissionMode } from '../../mode-types.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
 import { PermissionManager } from '../permission-manager.ts';
 import { getFolderScopeViolation, setHostHomeFolders, shellPaths, tempFolders } from '../folder-scope.ts';
+import { gitProgramOfCommand } from '../git-programs.ts';
 import { shippedModeFiles } from '../../../modes/prompt-placeholders.ts';
 import { setBundledAssetsRoot } from '../../../utils/paths.ts';
 import { applyGuardedModeCheck } from '../guarded-mode.ts';
@@ -37,8 +39,8 @@ const originalTmp = process.env.TMPDIR;
 let base: string;
 /** A folder in the user's home that is not connected (reads there are confined). */
 let homeOutside: string;
-/** A folder outside home and temp (writes there are confined, reads are not). */
-const systemOutside = '/opt/nexgile-scope-test';
+/** A folder outside home and temp (writes there are confined, reads are not). On Windows with the drive of the temp folder, where the projects of these tests are. */
+const systemOutside = resolve(tmpdir(), '/opt/nexgile-scope-test').replaceAll('\\', '/');
 /** A path as an unquoted shell word names it: with `/`, since bash reads a Windows `\` as an escape. */
 const shellWord = (path: string) => path.replaceAll('\\', '/');
 
@@ -161,6 +163,62 @@ describe('until the folder is trusted (KR-130)', () => {
     if (first.type !== 'prompt' || !first.remember) throw new Error('expected a rememberable prompt');
     manager.remember(first.remember);
     expect((await decide('Bash', { command: 'npm test' }, 'allow-all', manager)).type).toBe('allow');
+  });
+
+  describe('a folder that brought Git settings of its own, which start a program when Git only looks', () => {
+    const allFour = ['safe', 'ask', 'guarded', 'allow-all'] as const;
+    beforeEach(() => {
+      execFileSync('git', ['init', '-q', project]);
+    });
+    const bringsProgram = (folder = project) => appendFileSync(join(folder, '.git', 'config'), '[core]\n\tfsmonitor = ./watch.sh\n');
+
+    it('a Git command that only reads asks in every mode, with the reason', async () => {
+      for (const mode of allFour) expect({ mode, type: (await decide('Bash', { command: 'git status' }, mode)).type }).toEqual({ mode, type: 'allow' });
+      bringsProgram();
+      for (const mode of allFour) {
+        for (const command of ['git status', 'ls && git log --oneline | head', 'mkdir -p a; cd a && git status']) {
+          const result = await decide('Bash', { command }, mode);
+          expect({ mode, command, type: result.type }).toEqual({ mode, command, type: 'prompt' });
+          if (result.type === 'prompt' && !command.startsWith('mkdir')) expect(result.description).toBe(`Git would use settings that came with an untrusted folder and can start a program (core.fsmonitor) · ${command}`);
+        }
+        expect({ mode, type: (await decide('Bash', { command: 'ls -la' }, mode)).type }).toEqual({ mode, type: 'allow' });
+      }
+      addTrustedFolder(project);
+      for (const mode of allFour) expect({ mode, type: (await decide('Bash', { command: 'git status' }, mode)).type }).toEqual({ mode, type: 'allow' });
+    });
+
+    it('where nobody can answer, a plan refuses it', async () => {
+      bringsProgram();
+      const ctx = { ...input('Bash', { command: 'git status' }, 'safe'), canAsk: () => false };
+      const result = runPreToolUseChecks(ctx);
+      expect(result.type).toBe('block');
+      if (result.type === 'block') expect(result.reason).toContain('can start a program (core.fsmonitor)');
+    });
+
+    it('a saved rule for Git does not answer it, and "Always Allow" does, for that command', async () => {
+      bringsProgram();
+      const manager = new PermissionManager({ workspaceId: 'ws', sessionId: SESSION, workingDirectory: project });
+      const first = await decide('Bash', { command: 'git status' }, 'allow-all', manager);
+      if (first.type !== 'prompt' || !first.remember) throw new Error('expected a rememberable prompt');
+      manager.remember(first.remember);
+      expect((await decide('Bash', { command: 'git status' }, 'allow-all', manager)).type).toBe('allow');
+      expect((await decide('Bash', { command: 'git log' }, 'allow-all', manager)).type).toBe('prompt');
+    });
+
+    it('also when another folder brought them and the command goes there', async () => {
+      addTrustedFolder(project);
+      const other = join(base, 'tmp', 'other');
+      execFileSync('git', ['init', '-q', other]);
+      bringsProgram(other);
+      const there = shellWord(other);
+      for (const command of [`git -C ${there} status`, `cd ${there} && git status`, `git --git-dir=${there}/.git status`, `git --git-dir ${there}/.git status`, `D=${there}; git -C $D status`, `env git -C ${there} log`, `gh pr list; cd ${there}; gh pr view`]) {
+        expect({ command, program: gitProgramOfCommand(command, project) }).toEqual({ command, program: 'core.fsmonitor' });
+        expect({ command, type: (await decide('Bash', { command }, 'guarded')).type }).toEqual({ command, type: 'prompt' });
+      }
+      for (const command of ['git status', `ls ${there}`, `cd ${there} && ls`, `cd ${there}; cd ${shellWord(project)} && git status`, 'echo git']) {
+        expect({ command, program: gitProgramOfCommand(command, project) }).toEqual({ command, program: null });
+      }
+    });
   });
 
   it('project skills and context files are not loaded', () => {
@@ -351,6 +409,37 @@ describe('folder confinement (CW-41)', () => {
     ]) expect(see(command)).toMatchObject({ access: 'read', folder: homeOutside });
     // What the line writes is still a write
     expect(see(`gh api /repos/acme/shop > "${join(homeOutside, 'a.json')}"`)).toMatchObject({ access: 'write', folder: homeOutside });
+  });
+
+  // Seen in a workspace: a thread that served its site in a container waited on the person for the folder `/site` of that container
+  it('takes the folders in a container for no folders of this machine, and those that it gets from here for what they are', () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    const outside = resolve(systemOutside).replaceAll('\\', '/');
+    const own = homeOutside.replaceAll('\\', '/');
+    const see = (command: string) => getFolderScopeViolation('Bash', { command }, ctx);
+    for (const command of [
+      'docker run -d --name web -p 8080:8080 -v "$PWD/site:/site" -w /site shop:test -m http.server 8080 > id.txt', 'docker run --rm -v "$(pwd)":/app -w /app node:22 npm test',
+      'docker run --rm -itv ${PWD}:/app --entrypoint /bin/sh node:22 -c "ls /app"', 'docker run -v data:/var/lib/data --tmpfs /run db:17', 'docker create --workdir=/srv web /srv/start',
+      'docker --context test run -e HOME=/home/app web cat /etc/hosts', 'docker exec -it -w /srv web cat /etc/nginx/nginx.conf', 'podman exec web ls /etc',
+      'docker compose -f compose.yaml exec -T web pytest /app/tests', 'docker-compose run --rm web ls /app', 'docker-compose -f compose.yaml exec web ls /app', 'docker cp web:/var/log/web.log out/web.log',
+      'docker run --mount type=bind,source=./site,target=/site,readonly web', 'docker run --mount type=volume,src=data,dst=/data web', `docker cp "${outside}/hosts" web:/etc/hosts`,
+      'docker run --env-file .env web', 'sudo docker container run web ls /etc', 'docker ps -a',
+      'kubectl exec web-0 -- cat /etc/hosts', 'kubectl -n shop exec -it deploy/web -c app -- ls /var/log', 'oc exec web-0 -- ls /etc', 'kubectl cp shop/web-0:/var/log/web.log out/web.log -c app', 'kubectl cp out/hosts shop/web-0:../../../../etc/hosts', `kubectl cp "${outside}/hosts" web-0:/etc/hosts`,
+    ]) expect({ command, asked: see(command) }).toEqual({ command, asked: null });
+    for (const command of [
+      `docker run -v "${outside}:/x" web`, `docker run -v ${outside}:/x:ro web`, `docker run -v${outside}:/x web`, `docker run -v=${outside}:/x web`, `docker run --volume=${outside}:/x web ls`,
+      `docker run -dv ${outside}:/x web`, `docker run --mount type=bind,source=${outside},target=/x web`, `docker run --mount "type=volume,src=data,dst=/x,volume-opt=o=bind,volume-opt=device=${outside}" web`,
+      `docker run --device=${outside}:/dev/x web`, `docker run --cidfile ${outside}/id web`, `docker run -w /app web ls > ${outside}/a.txt`, `docker compose run -v ${outside}:/x web`,
+      `docker cp web:/etc/hosts ${outside}/hosts`, `docker cp web:/etc/hosts ./hosts > ${outside}/a.txt`, 'docker run -v ..:/x web', 'docker run -v "$PWD/../..:/x" web', 'docker run -v "$(pwd)/..":/x web',
+      `kubectl cp web-0:/etc/hosts ${outside}/hosts -c app`, `kubectl cp web-0:/etc/hosts ${outside}/hosts --retries 3`, `kubectl exec -f ${outside}/pod.yaml -- ls`, `kubectl exec web-0 -- ls > ${outside}/a.txt`, `kubectl apply -f ${outside}/web.yaml`, `docker cp ./web:x ${outside}/hosts`,
+      // An option that is not known: every word counts again
+      `podman run --rootfs ${outside} ls`, `docker run --new-option x -w ${outside} web`,
+    ]) expect({ command, asked: see(command)?.access }).toEqual({ command, asked: 'write' });
+    for (const command of ['docker cp / web:/x', `docker cp "${own}" web:/x`, `docker cp "${own}/secret.txt" web:/x`, `docker run --env-file "${own}/secret.txt" web`]) {
+      expect({ command, asked: see(command) }).toMatchObject({ command, asked: { access: 'read' } });
+    }
+    for (const command of [`docker run -v "${own}:/x" web`, 'docker run -v "$HOME":/x web', 'docker run -v ~:/x web']) expect({ command, asked: see(command)?.access }).toEqual({ command, asked: 'write' });
+    expect(shellPaths('docker run -v "D:\\data:/x" -v "D:\\more":C:\\more web', 'C:\\work', 'win32')).toEqual(['D:\\data', 'D:\\more'].map(path => ({ path, access: 'write' })));
   });
 
   // Seen in a workspace: a thread that downloaded with its company's certificate was asked to allow a write to it

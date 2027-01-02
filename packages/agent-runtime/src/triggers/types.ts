@@ -8,10 +8,12 @@ import type { ClassDesk } from '../classes/index.ts'
 import type { HarmDesk, HidesInName } from '../content-checks/index.ts'
 import type { AppEntry, Clock, ContentChecks, Json, JsonObject } from '../contracts/index.ts'
 import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
+import type { SeenAnswers } from '../gateway/parts.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { StoredOthers } from '../others/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { TryAgainSetting } from '../series/index.ts'
+import type { StoppedForNow } from '../stops/for-new.ts'
 import type { AreaTx, FileGiver, ReadyTrigger, Store, TriggerKind, WholeRoom } from '../store/index.ts'
 import type { FieldCode } from './field-code.ts'
 import type { HeadersOfStart } from './passed-on.ts'
@@ -83,6 +85,8 @@ export interface StartForm {
   workflowTitle: string
   description: string | null
   input: ObjectData
+  /** What holds its work, at once or at the step of an agent. Null: nothing does. */
+  stopped: StoppedForNow | null
   /** What the workflow cannot do unless it is started in the name of a person. Null: it works as the agents themselves. */
   needsPerson: PersonNeed | null
   /** What this start works with, where the area has several connections under one name (docs/agents/connection-choices.md). Empty: there is nothing to choose. */
@@ -178,7 +182,7 @@ export interface AppStart {
   areaId: string
   trigger: string
   /** Its name, the same each time that somebody hears of it, and what the catalogue says that it has. */
-  entry: Pick<AppEntry, 'name' | 'output' | 'personal'>
+  entry: Pick<AppEntry, 'name' | 'output' | 'personal' | 'things'> & { at?: Date }
 }
 
 /** The time of a schedule has come. */
@@ -223,6 +227,8 @@ export interface StartsOptions {
   clock: Pick<Clock, 'now'>
   /** The headers that the connections of an area pass on from the start of a run (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
+  /** Notices when the events of a start have another shape than before. Left out: nobody does. */
+  answers?: Pick<SeenAnswers, 'fits'>
   /** What people and programs hand in to begin a run with (FIL-1), and the areas that take it. Elsewhere a field for a file takes any text, as before. */
   files?: Pick<Files, 'sizesOf' | 'whenAllLookedAt'> & {
     isOn(areaId: string): boolean

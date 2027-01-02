@@ -16,6 +16,7 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { PeopleNotRead, SpecsNotRead } from '../components/lists-not-read'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { Shell, TextArea, tooLong, useSend, type DialogProps, type TextChange } from './dialogs'
@@ -186,6 +187,8 @@ export function AddOddityDialog({ client, at, projectId, isGuest, members, specs
             </select>
           </div>
         </div>
+        <PeopleNotRead client={client} orgId={at.orgId} projectId={projectId} />
+        <SpecsNotRead client={client} orgId={at.orgId} projectId={projectId} />
         <PointProblemNotice about="oddity" problem={problem} at={at} busy={busy} onAddAnyway={() => void submit(true)} />
       </div>
     </SettingsDialog>

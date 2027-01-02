@@ -5,6 +5,7 @@
  *
  * Each question has one row from the beginning on, so whoever goes on after a program has ended asks the rest, and none is asked twice for one measurement.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { askedAs } from '@nexgile/agent-spec/documents'
 import { basesAsOne } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../../contracts/index.ts'
@@ -15,6 +16,7 @@ import {
   type AreaTx, basesOfGroup, type BaseRow, dropGroupMeasured, endGroupMeasurement, forgetGroupMeasurements, getArea, getChoosing, getKnownQuestion, getVersion, type GroupMeasuredRow, type GroupMeasurementRow, holdGroupMeasurement, letGoGroupMeasurements,
   listGroupMeasured, listGroupUnmeasured, type Mark, setGroupMeasured, type Store, takeGroupMeasurement,
 } from '../../store/index.ts'
+import { HeldIn } from '../../waiting/index.ts'
 import { askBase } from '../ask.ts'
 import { saidOfPart } from '../known.ts'
 import { PASSES, placesIn } from '../measurer.ts'
@@ -43,6 +45,8 @@ export interface GroupMeasurerParts {
 export class GroupMeasurer {
   /** Names this program among those that share the database. */
   private readonly holder = Bun.randomUUIDv7()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private readonly heldMs: number
 
   constructor(private readonly parts: GroupMeasurerParts) {
@@ -55,11 +59,16 @@ export class GroupMeasurer {
     return this.parts.store.inArea(areaId, (tx) => letGoGroupMeasurements(tx, this.holder, until), 'group_measurer.let_go')
   }
 
+  /** At the end of the program. */
+  letGoAll(): Promise<void> {
+    return this.had.letGo((areaId) => this.letGo(areaId))
+  }
+
   /** Does all that is open in the area. */
   async measureAll(areaId: string, signal: AbortSignal): Promise<void> {
     const { store, clock, isStopped } = this.parts
     while (!signal.aborted && !(await isStopped(areaId))) {
-      const one = await store.inArea(areaId, (tx) => takeGroupMeasurement(tx, this.holder, clock.now(), this.until()), 'group_measurer.take')
+      const one = await this.had.take(areaId, store.inArea(areaId, (tx) => takeGroupMeasurement(tx, this.holder, clock.now(), this.until()), 'group_measurer.take'))
       if (!one) return
       try {
         await this.measure(areaId, one, signal)
@@ -163,5 +172,5 @@ function lacksOf({ chosen, asked, notSorted }: GroupAnswer): string | null {
     ...(chosen.why !== null && PASSES.has(chosen.why) ? [`choosing: ${chosen.why}`] : []), ...slow.map(({ base, trouble }) => `${base}: ${trouble!.why}`),
     ...words.map(({ base, got }) => `${base}: meaning ${got!.answer!.without}`), ...(notSorted !== null && PASSES.has(notSorted) ? [`sorting: ${notSorted}`] : []),
   ]
-  return lacks.length === 0 ? null : lacks.join(', ').slice(0, 500)
+  return lacks.length === 0 ? null : startOf(lacks.join(', '), 500)
 }

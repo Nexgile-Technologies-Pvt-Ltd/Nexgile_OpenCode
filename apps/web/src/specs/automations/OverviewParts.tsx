@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent,
 import { useTranslation } from 'react-i18next'
 import { Clock, Info, LoaderCircle } from 'lucide-react'
 import { AUTOMATION_LIMITS, type Automation, type AutomationFacts, type AutomationLine, type AutomationLineId, type AutomationOverview, type SwitchLineBody } from '@nexgile/platform-client'
+import { amountText } from '../typed-numbers'
 import { formatDate, formatDateTime, formatDay, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { AlertCard } from '../components/AlertCard'
@@ -82,7 +83,7 @@ export function MiniBars({ days, firstDay }: { days: readonly number[]; firstDay
     <span role="img" aria-label={t('specs.automations.lines.bars', { days: days.length, numbers: days.map((n) => formatNumber(n)).join(', ') })} className="inline-flex h-5 shrink-0 items-stretch" data-automation-bars={days.join(',')}>
       {days.map((n, i) => (
         <span key={i} title={t('specs.automations.lines.bar', { day: formatDay(barDay(firstDay, i)), runs: t('specs.automations.lines.runs', { count: n }) })} className="flex items-end px-px">
-          <span className={`w-[3px] ${n === 0 ? 'h-px bg-foreground/30' : 'rounded-t-[1px] bg-accent'}`} style={n === 0 ? undefined : { height: `${heights[i]}%` }} />
+          <span className={`w-[3px] ${n === 0 ? 'h-px bg-foreground/50' : 'rounded-t-[1px] bg-accent'}`} style={n === 0 ? undefined : { height: `${heights[i]}%` }} />
         </span>
       ))}
     </span>
@@ -107,13 +108,13 @@ export function LineSwitch({ on, busy, locked, labelledBy, describedBy, onPress,
       }}
       data-line-switch={line}
       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border outline-none transition-colors before:absolute before:-inset-x-2 before:-inset-y-3.5 focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
-        on ? 'border-accent-solid bg-accent-solid' : 'border-foreground/45 bg-foreground/15'
+        on ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)]'
       } ${locked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
     >
       {busy ? (
         <LoaderCircle aria-hidden="true" className={`size-3.5 animate-spin motion-reduce:animate-none ${on ? 'translate-x-4 text-on-accent' : 'translate-x-0.5 text-foreground'}`} />
       ) : (
-        <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform motion-reduce:transition-none ${on ? 'translate-x-4 bg-on-accent' : 'translate-x-0.5 bg-foreground/60'}`} />
+        <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform motion-reduce:transition-none ${on ? 'translate-x-4 bg-on-accent' : 'translate-x-0.5 bg-[color:var(--border-control)]'}`} />
       )}
     </button>
   )
@@ -149,7 +150,7 @@ function AskLine({ line, name, busy, isUnpriced, problem, onSwitch, onClose }: {
   const { t } = useTranslation()
   const id = useId()
   const { plan } = line
-  const [month, setMonth] = useState(String(plan.monthUsd))
+  const [month, setMonth] = useState(() => amountText(plan.monthUsd))
   const [wrong, setWrong] = useState(false)
   const yes = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -309,7 +310,7 @@ function Line({ line, p }: { line: AutomationLine; p: LinesProps }) {
       {missing && (
         <Note id={noteId} data-line-missing={line.missing ?? ''}>
           {t(missing.text)}{' '}
-          {missing.link && <ShellLink href={missing.link.href} className={`${SPECS_LINK} text-accent`}>{t(missing.link.label)}</ShellLink>}
+          {missing.link && <ShellLink href={missing.link.href} aria-describedby={`${id}-name`} className={`${SPECS_LINK} text-accent`}>{t(missing.link.label)}</ShellLink>}
         </Note>
       )}
       {!can.can && can.why === 'adminsOnly' && (
@@ -321,13 +322,13 @@ function Line({ line, p }: { line: AutomationLine; p: LinesProps }) {
       {waits?.waitsUntil && (
         <Note icon={Clock} data-line-waits={waits.waitsUntil.limit}>
           {waits.waitsUntil.limit === 'month' ? t('specs.automations.lines.waitsMonth', { when: formatDay(waits.waitsUntil.at.slice(0, 10)) }) : t('specs.automations.lines.waitsDay', { when: formatDateTime(waits.waitsUntil.at) })}{' '}
-          {overview.canManage && <ShellLink href={automationPath(orgSlug, projectKey, waits.automationId)} className={`${SPECS_LINK} text-accent`}>{t('specs.automations.lines.raise')}</ShellLink>}
+          {overview.canManage && <ShellLink href={automationPath(orgSlug, projectKey, waits.automationId)} aria-describedby={`${id}-name`} className={`${SPECS_LINK} text-accent`}>{t('specs.automations.lines.raise')}</ShellLink>}
         </Note>
       )}
       {line.on && overview.canManage && line.repositories && line.repositories.covered < line.repositories.all && (
         <Note data-line-covered="">
           {t('specs.automations.lines.covered', { covered: line.repositories.covered, all: line.repositories.all })}{' '}
-          <button type="button" aria-disabled={busy || undefined} onClick={() => !busy && p.onSwitch(line.id, { on: true })} className={`${SPECS_LINK} text-accent`} data-line-cover-all="">
+          <button type="button" aria-disabled={busy || undefined} aria-describedby={`${id}-name`} onClick={() => !busy && p.onSwitch(line.id, { on: true })} className={`${SPECS_LINK} text-accent`} data-line-cover-all="">
             {t('specs.automations.lines.coverAll')}
           </button>
         </Note>

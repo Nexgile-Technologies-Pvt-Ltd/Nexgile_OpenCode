@@ -5,6 +5,7 @@
  * the whole, docs/adr/0050-docker-in-a-workspace.md why it is built so.
  */
 import { existsSync, readFileSync, rmSync, statSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { connect, createServer, type Server, type Socket } from 'node:net'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +13,7 @@ import type { RunnerContainers } from '@nexgile/platform-client/internal'
 import { CONTAINERS_LIMITS, hasContainers, type ContainersState, type ContainersStatus } from '@nexgile/shared/protocol'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { logEvent } from '../log.ts'
-import { EngineProcess, type EngineSettings, type EngineUsage } from './engine.ts'
+import { EngineFailed, EngineProcess, type EngineSettings, type EngineUsage } from './engine.ts'
 import { WORKSPACE_OWN_FOLDERS } from '../own-folders.ts'
 import { clearPorts, dockerFiles, ENGINE_HOME, offerPrograms, prepareFolder, RUNNER_DOCKER_FOLDER, type DockerFiles } from './folder.ts'
 
@@ -115,7 +116,7 @@ export class WorkspaceContainers {
   /** The switch of this workspace; whether that changed it. */
   setTurnedOn(isOn: boolean): boolean {
     if (this.isTurnedOff === !isOn) return false
-    writeFileSync(this.options.settingsFile, `${JSON.stringify({ isOff: !isOn })}\n`, { mode: 0o600 })
+    saveFileSync(this.options.settingsFile, `${JSON.stringify({ isOff: !isOn })}\n`, 0o600)
     this.isTurnedOff = !isOn
     this.changed()
     return true
@@ -330,7 +331,7 @@ export class WorkspaceContainers {
             this.tell()
           },
           refused: host => logEvent('containers.host_refused', { host: host.host, port: host.port, reason: host.reason ?? null }, 'info'),
-          ended: why => this.ended(why),
+          ended: (why, lastWords) => this.ended(why, lastWords),
         },
       })
       this.engine = engine
@@ -344,7 +345,7 @@ export class WorkspaceContainers {
       return engine
     } catch (error) {
       this.failure = messageOf(error)
-      logEvent('containers.ended', { result: 'not_started', reason: this.failure }, 'error')
+      logEvent('containers.ended', { result: 'not_started', reason: this.failure, ...saidLast(error instanceof EngineFailed ? error.lastWords : '') }, 'error')
       this.gone()
       throw error
     }
@@ -368,8 +369,8 @@ export class WorkspaceContainers {
     }
   }
 
-  private ended(why: string): void {
-    logEvent('containers.ended', { result: 'failed', reason: why }, 'error')
+  private ended(why: string, lastWords: string): void {
+    logEvent('containers.ended', { result: 'failed', reason: why, ...saidLast(lastWords) }, 'error')
     this.failure = why
     this.untold = why
     this.gone()
@@ -494,5 +495,8 @@ function readTurnedOff(file: string): boolean {
     return false
   }
 }
+
+/** What the small machine wrote before it ended is the only trace of why: for whoever reads the runner's log. */
+const saidLast = (lastWords: string): { lastWords?: string } => lastWords ? { lastWords } : {}
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 500)

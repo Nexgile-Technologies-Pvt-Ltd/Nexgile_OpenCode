@@ -79,7 +79,7 @@ describe('every agent goes through it', () => {
       const path = join(folder, name)
       return statSync(path).isDirectory() ? (name === '__tests__' ? [] : files(path)) : name.endsWith('.ts') ? [path] : []
     })
-    const callers = files(join(import.meta.dir, '../..')).filter((path) => /^(?!export function| \*).*\brunPreToolUseChecks\(/m.test(readFileSync(path, 'utf8')) && !/core\/(?:pre-tool-use|guarded-mode)\.ts$/.test(path))
+    const callers = files(join(import.meta.dir, '../..')).map((path) => path.replaceAll('\\', '/')).filter((path) => /^(?!export function| \*).*\brunPreToolUseChecks\(/m.test(readFileSync(path, 'utf8')) && !/core\/(?:pre-tool-use|guarded-mode)\.ts$/.test(path))
     expect(callers.length).toBeGreaterThanOrEqual(3)
     for (const path of callers) expect([path, readFileSync(path, 'utf8').includes('throughPullRequestGate(')]).toEqual([path, true])
   })

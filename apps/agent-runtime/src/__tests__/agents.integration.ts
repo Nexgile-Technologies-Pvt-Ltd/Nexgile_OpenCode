@@ -65,7 +65,7 @@ test('an agent is shown with who answers for it, where it works and what it may 
   expect(await booker()).toMatchObject({
     description: 'Books what a customer gets back.', mode: 'act', model: { role: 'main', connection: 'own', name: 'made-up' }, step: { money: { amount: '0.20', currency: 'EUR' }, modelCalls: 8, toolCalls: null, time: null }, helpers: [], askedBy: [], sameName: [], actions: [],
     tools: [
-      { kind: 'read', id: 'get-invoice', title: 'Read an invoice', connection: 'ledgerly', account: 'ledgerly', isForHelpers: false, isRefused: false, change: null },
+      { kind: 'read', id: 'get-invoice', title: 'Read an invoice', connection: 'ledgerly', account: 'ledgerly', also: [], isForHelpers: false, isRefused: false, change: null },
       {
         kind: 'action', id: 'book-refund', title: 'Book a refund', isRefused: false,
         change: { effect: 'final', undo: null, approval: { when: 'decimal(${input.amount}) > 500', by: 'finance-lead', people: 1 }, noLimit: null, limits: [{ per: 'day', for: 'agent', currency: 'EUR', max: '5000.00', used: '0', workflow: null, isNear: false, isFull: false }] },

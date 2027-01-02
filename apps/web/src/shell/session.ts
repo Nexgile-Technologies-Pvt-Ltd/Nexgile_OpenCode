@@ -49,7 +49,7 @@ import { switcherOrg } from './org-switch'
 import { rememberReauth } from './reauth-back'
 import { keepHash } from './kept-hash'
 import { currentReturnTo, reauthBackTo, signInPathFor, ssoBackTo } from './return-to'
-import { clearWorkspaceDataFromBrowser } from '../security/clear-browser-data'
+import { clearWorkspaceDataFromBrowser, forgetChats, keepOnlyFor } from '../security/clear-browser-data'
 
 export type Membership = Me['memberships'][number]
 
@@ -97,6 +97,8 @@ export const REFRESH_AFTER_MS = 5 * 60_000
 /** State `error`: the tab asks again after this long, then twice as long each time, up to the maximum. */
 export const ERROR_RETRY_MS = 5_000
 export const ERROR_RETRY_MAX_MS = 60_000
+/** The wait after the `failures`-th failure in a row (from 0). `random`, 0 to 1: tabs that lost the service together do not all ask again together. */
+export const retryWaitMs = (failures: number, random = Math.random()): number => Math.min(ERROR_RETRY_MAX_MS, ERROR_RETRY_MS * 2 ** failures) * (1 + random / 2)
 /** How long the reauth notice shows before the tab goes to sign in. */
 export const REAUTH_NOTICE_MS = 1_500
 
@@ -123,12 +125,23 @@ export interface SessionStoreDeps {
   /** Removes the workspace data this browser holds when a session ends (default: WEB-10's). */
   /** `signsOut`: the person signs out. Otherwise the session ended by itself, and what they did not save is kept for them. */
   clearBrowserData?: (signsOut: boolean) => Promise<unknown>
+  /** Deletes the chats of this person that are in this browser only. */
+  forgetChats?: (person: string) => Promise<unknown>
+  /** What another person left in this browser without a name on it goes, before a page can show it. */
+  keepOnlyFor?: (person: string) => void
   /** What somebody wrote and did not send (`kept-typing.ts`): kept when the session ends by itself or the page is left for a new sign-in, and given back to the same person. */
   unsent?: { keep(userId: string): void; giveBack(userId: string): void }
   /** The page the tab shows, for a `reauth_required` that names none (default: the address bar's path and query). */
   pagePath?: () => string
   /** Keeps the page the person comes back to after signing in again (default: this tab's `sessionStorage`). */
   rememberReauth?: (page: string) => void
+}
+
+export interface SigningOut {
+  /** A path of this origin to go to. */
+  next?: string
+  /** Others use this computer: the person's chats that are in this browser only go too. */
+  forgetsChats?: boolean
 }
 
 export class SessionStore {
@@ -226,6 +239,7 @@ export class SessionStore {
       this.loadedAt = this.now()
       this.failures = 0
       if (this.snap.state !== 'signed-in') {
+        ;(this.deps.keepOnlyFor ?? keepOnlyFor)(me.user.id)
         this.deps.unsent?.giveBack(me.user.id)
         this.post(signedInMessage(me.user.id))
       }
@@ -284,10 +298,9 @@ export class SessionStore {
 
   private askAgainLater(): void {
     const after = this.sequence
-    const wait = Math.min(ERROR_RETRY_MAX_MS, ERROR_RETRY_MS * 2 ** this.failures++)
     this.later(() => {
       if (this.sequence === after && !(this.deps.hidden?.() ?? false)) this.askAgain()
-    }, wait * (1 + (this.deps.random ?? Math.random)() / 2))
+    }, retryWaitMs(this.failures++, (this.deps.random ?? Math.random)()))
   }
 
   /** While the error screen shows: `me.get` once more, without a change of the screen. */
@@ -396,11 +409,12 @@ export class SessionStore {
    * Whoever presses twice signs out once (#2215): the second answer would be a 401 and lead to `/sign-in`, before the provider's page has
    * ended the session there, and the next person at this computer would be let in without a password.
    */
-  signOut(options: { next?: string } = {}): Promise<void> {
+  signOut(options: SigningOut = {}): Promise<void> {
     return this.signingOut ??= this.signOutOnce(options)
   }
 
-  private async signOutOnce(options: { next?: string }): Promise<void> {
+  private async signOutOnce(options: SigningOut): Promise<void> {
+    const person = this.snap.session?.user.id
     let endSessionUrl: string | null = null
     const end = () => this.deps.client.call('auth.signOut', {})
     try {
@@ -417,6 +431,7 @@ export class SessionStore {
     else this.clear(false, true)
     // Leaving the page could stop the clearing half-way
     await this.clearing
+    if (options.forgetsChats && person !== undefined) await (this.deps.forgetChats ?? forgetChats)(person).catch(() => undefined)
     if (options.next && options.next.startsWith('/') && !options.next.startsWith('//')) this.assign(options.next)
     else this.assign(endSessionUrl && /^https?:\/\//i.test(endSessionUrl) ? endSessionUrl : '/sign-in')
   }

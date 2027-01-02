@@ -17,7 +17,7 @@ export interface Words {
 export const labelIn = (t: Texts['t'], { label, said, values }: Words, name: string): string => said?.label ?? (label ? t(label, values) : visible(name))
 export function hintIn(t: Texts['t'], { hint, said }: Words): string | undefined {
   if (!said) return hint ? t(hint) : undefined
-  const all = [said.hint, said.example === null ? undefined : t('connect.app.example', { example: said.example })].filter((one) => one !== undefined)
+  const all = [said.hint, said.example === null ? undefined : t('connect.example', { example: said.example })].filter((one) => one !== undefined)
   return all.length === 0 ? undefined : all.join(' ')
 }
 export const NO_WORDS: Words = { label: null, hint: null }
@@ -53,6 +53,8 @@ const FIELDS: Readonly<Record<string, Words>> = {
   test_path: words('connect.field.test_path', 'connect.field.test_path.hint'),
   at_once: words('connect.field.at_once', 'connect.field.at_once.hint'),
   per_second: words('connect.field.per_second', 'connect.field.per_second.hint'),
+  per_day: words('connect.field.per_day', 'connect.field.per_day.hint'),
+  kept_for_others: words('connect.field.kept_for_others', 'connect.field.kept_for_others.hint'),
   user: words('connect.field.user'),
   tenant: words('connect.field.tenant', 'connect.field.tenant.hint'),
   'entra.client_id': words('connect.field.application'),
@@ -96,6 +98,7 @@ const FIELDS: Readonly<Record<string, Words>> = {
   made_up: words('connect.field.made_up', 'connect.field.made_up.hint'),
   protocol: words('connect.field.protocol', 'connect.field.protocol.hint'),
   pass_on: words('connect.field.pass_on', 'connect.field.pass_on.hint'),
+  number_header: words('connect.field.number_header', 'connect.field.number_header.hint'),
   allow: words('connect.field.allow', 'connect.field.allow.hint'),
   'allow.tools': words('connect.field.allow.tools', 'connect.field.allow.tools.hint'),
   'allow.texts': words('connect.field.allow.texts', 'connect.field.allow.texts.hint'),
@@ -110,6 +113,9 @@ const FIELDS: Readonly<Record<string, Words>> = {
   next_host_key: words('connect.field.next_host_key', 'connect.field.next_host_key.hint'),
   folder: words('connect.field.folder', 'connect.field.folder.hint'),
   may_write: words('connect.field.may_write'),
+  unfinished: words('connect.field.unfinished', 'connect.field.unfinished.hint'),
+  done_sign: words('connect.field.done_sign', 'connect.field.done_sign.hint'),
+  quiet_seconds: words('connect.field.quiet_seconds', 'connect.field.quiet_seconds.hint'),
   files: words('connect.field.files'),
   'files.folder': words('connect.field.folder', 'connect.field.files.folder.hint'),
   'files.may_write': words('connect.field.may_write', 'connect.field.files.may_write.hint'),
@@ -209,8 +215,8 @@ export const KEY_THERE: Words = words('connect.way.app.keyThere', 'connect.way.a
 const CLIENT = /\.client_id$/
 const PLACES_OF_APP: Readonly<Record<string, Words>> = {
   app: words('connect.field.app'),
-  actions: words('connect.app.actions'),
-  starts: words('connect.app.starts'),
+  actions: words('connect.actions'),
+  starts: words('connect.starts'),
   only: words('connect.field.only'),
   'certificate.user': words('connect.field.user.account'),
   'service_account.acts_for': words('connect.field.acts_for', 'connect.field.acts_for.hint'),
@@ -222,7 +228,7 @@ const PLACES_OF_APP: Readonly<Record<string, Words>> = {
 export const OF_APP: FormWords = {
   ...OF_SERVICE,
   way: (way) => (Object.hasOwn(WAYS_OF_APP, way) ? WAYS_OF_APP[way as SignInWay] : NO_WORDS),
-  field: (place) => PLACES_OF_APP[place] ?? (CLIENT.test(place) ? words('connect.app.client') : fieldWords(place)),
+  field: (place) => PLACES_OF_APP[place] ?? (CLIENT.test(place) ? words('connect.clientId') : fieldWords(place)),
   // a program has no mailbox of its own, and who has one looks for the shared ones here and not among what few need
   stands: (place) => (/^(program|certificate|area|person)\.acts_for$/.test(place) ? 'first' : 'more'),
 }
@@ -250,6 +256,7 @@ const PLACES_OF_WEB: Readonly<Record<string, Words>> = {
   hide: words('connect.web.hide'),
   at_once: words('connect.field.at_once.search', 'connect.field.at_once.hint'),
   per_second: words('connect.field.per_second.search', 'connect.field.per_second.search.hint'),
+  per_day: words('connect.field.per_day.search', 'connect.field.per_day.search.hint'),
 }
 /** The same for every kind of package. */
 const OF_PACKAGES: Readonly<Record<string, Words>> = {
@@ -262,7 +269,7 @@ const PACKAGE_PLACE = /^packages\.\w+\.(.+)$/
 const BY_MODEL = ['anthropic', 'openai']
 /** Which of its models answers questions. It has a usual one, so nobody has to say it. */
 const HAS_A_MODEL = 'perplexity'
-const OF_SEARCH = ['url', 'tls', 'country', 'language', 'at_once', 'per_second']
+const OF_SEARCH = ['url', 'tls', 'country', 'language', 'at_once', 'per_second', 'per_day']
 /** Of the web. Who searches is asked at once, although pages can be opened without a search. */
 export const OF_WEB: FormWords = {
   ...OF_SERVICE,

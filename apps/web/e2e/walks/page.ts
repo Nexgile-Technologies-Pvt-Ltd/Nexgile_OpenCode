@@ -12,7 +12,7 @@ function row(rounds: readonly WalkRound[], name: string, hasCosts: boolean): str
   const cell = (step: WalkStep | undefined) => (!step ? '' : step.ms === null ? mark('left out', false) : isLate(step) ? mark(time(step.ms), false) : time(step.ms))
   const costs = found.flatMap(step => step?.usd ?? [])
   const cost = hasCosts ? `<td class="number">${costs.length === 0 ? '' : money(Math.max(...costs))}</td>` : ''
-  return `<tr><td>${safe(what)}${leftOut ? `<br><small>${safe(leftOut)}</small>` : ''}</td><td>${safe(task)}</td>${found.map(step => `<td class="number">${cell(step)}</td>`).join('')}${cost}<td class="number">${goalMs === undefined ? '' : `under ${goalMs / 1_000} s`}</td></tr>`
+  return `<tr><td>${safe(what)}${leftOut ? `<br><small>${safe(leftOut)}</small>` : ''}</td><td class="number">${safe(task)}</td>${found.map(step => `<td class="number">${cell(step)}</td>`).join('')}${cost}<td class="number">${goalMs === undefined ? '' : `under ${goalMs / 1_000} s`}</td></tr>`
 }
 
 /** What was tried beside the story, and the pictures (a file beside the page each). */
@@ -35,7 +35,7 @@ export function walkPage(title: string, rounds: readonly WalkRound[], at: Date, 
   const good = tried.filter(one => one.wrong === undefined).length
   return pageWith(title.toLowerCase(), at, [
     wide(title, `${steps}<p>${mark(isClean ? 'Nothing is left behind' : 'Left behind', isClean)} ${safe(counts)}</p>`),
-    ...(tried.length ? [part(`Also with trouble: ${good} of ${tried.length}`, `<div class="scroll"><table><tbody>${tried.map(({ what, task, ms, wrong: why }) => `<tr><td>${safe(what)}</td><td>${safe(task)}</td><td class="number">${time(ms)}</td><td>${mark(why === undefined ? 'ok' : 'not ok', why === undefined)}</td></tr>`).join('')}</tbody></table></div>`)] : []),
+    ...(tried.length ? [part(`Also with trouble: ${good} of ${tried.length}`, `<div class="scroll"><table><tbody>${tried.map(({ what, task, ms, wrong: why }) => `<tr><td>${safe(what)}</td><td class="number">${safe(task)}</td><td class="number">${time(ms)}</td><td>${mark(why === undefined ? 'ok' : 'not ok', why === undefined)}</td></tr>`).join('')}</tbody></table></div>`)] : []),
     ...(facts.length ? [part('What was measured beside it', table(['What', ...roundNames], facts))] : []),
     ...(wrong.length ? [part('What is not as it should be', table(['What'], wrong.map(one => [one])))] : []),
     ...pictures.map(({ what, file }) => part(what, `<img src="${safe(file)}" alt="${safe(what)}" style="max-width:100%;border:1px solid var(--line);border-radius:8px">`)),

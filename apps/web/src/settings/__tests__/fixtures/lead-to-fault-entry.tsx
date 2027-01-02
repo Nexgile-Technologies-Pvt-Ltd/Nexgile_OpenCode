@@ -1,6 +1,7 @@
 /** Browser fixture of ../lead-to-fault.browser.test.ts: a dialog that asks for a choice, for a name and for a reason, and says which are missing. */
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { installRefusedField } from '@nexgile/ui/refused-field'
 import { SettingsDialog } from '../../components/SettingsDialog'
 
 /** `own`: the dialog itself leads to its choices, which carry no mark, as the decision of a change request does. */
@@ -21,7 +22,9 @@ function Decide({ own }: { own: boolean }) {
     >
       {own && <label><input type="radio" id="accept" checked={choice === 'accept'} onChange={() => setChoice('accept')} /> Accept</label>}
       <label>Name <input id="name" value={name} aria-invalid={(tried && !name) || undefined} onChange={(event) => setName(event.target.value)} /></label>
-      <label>Reason <textarea id="reason" value={reason} aria-invalid={(tried && !reason) || undefined} onChange={(event) => setReason(event.target.value)} /></label>
+      <label>Reason <textarea id="reason" value={reason} aria-invalid={(tried && !reason) || undefined} aria-describedby="reason-hint reason-problem" onChange={(event) => setReason(event.target.value)} /></label>
+      <p id="reason-hint">For whoever reads it later.</p>
+      {tried && !reason && <p id="reason-problem">Say why.</p>}
     </SettingsDialog>
   )
 }
@@ -37,4 +40,6 @@ function App() {
   )
 }
 
+// as the app does when it starts (main.tsx)
+installRefusedField()
 createRoot(document.getElementById('root')!).render(<App />)

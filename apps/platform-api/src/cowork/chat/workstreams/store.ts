@@ -35,12 +35,13 @@ export interface HomeRow {
   isPaused: boolean
   workspaceName: string
   orgSlug: string
-  isSuspended: boolean
+  /** An operator suspended it, or its own key (CTL-9) does not open its data any more. */
+  isHalted: boolean
 }
 
 const HOME = (tx: OrgTx) => tx.fragment`
   h.id, h.program_id as "programId", h.room_id as "roomId", h.workspace_id as "workspaceId", h.project_id as "projectId", h.name, h.owner_id as "ownerId", h.every, h.day, h.at, h.time_zone as "timeZone",
-  h.next_at as "nextAt", h.was_private as "wasPrivate", h.started_at as "startedAt", h.now, h.now_at as "nowAt", h.work, h.last, h.version, p.kind, p.paused_at is not null as "isPaused", w.name as "workspaceName", o.slug as "orgSlug", o.suspended_at is not null as "isSuspended",
+  h.next_at as "nextAt", h.was_private as "wasPrivate", h.started_at as "startedAt", h.now, h.now_at as "nowAt", h.work, h.last, h.version, p.kind, p.paused_at is not null as "isPaused", w.name as "workspaceName", o.slug as "orgSlug", o.suspended_at is not null or o.key_locked_at is not null as "isHalted",
   jsonb_build_object('outsideId', r.outside_id, 'name', r.name, 'isPrivate', r.is_private, 'isThere', r.is_there, 'isArchived', r.is_archived, 'isShared', r.is_shared) as room`
 const FROM = (tx: OrgTx) => tx.fragment`
   cowork_chat_homes h join cowork_chat_rooms r on r.org_id = h.org_id and r.id = h.room_id join cowork_chat_programs p on p.org_id = h.org_id and p.id = h.program_id
@@ -103,13 +104,18 @@ export async function noteHome(tx: OrgTx, id: string, set: { now?: HomeNow; work
 
 /** Why it says nothing in its channel now, and takes nothing from it; null: it does both. */
 export async function heldOf(tx: OrgTx, h: HomeRow): Promise<ChatHomeHeld | null> {
+  const held = heldAs(h, true)
+  return held !== null && held !== 'paused' ? held : heldAs(h, await mayWork(tx, h.workspaceId, h.ownerId!))
+}
+/** The same for a list, whose owners are looked at with one question. */
+export function heldAs(h: HomeRow, ownerMayWork: boolean): ChatHomeHeld | null {
   if (h.now?.isGone) return 'gone'
   if (h.now?.isArchived) return 'archived'
   if (!h.room.isThere || h.room.isArchived) return 'left'
   if (h.room.isShared) return 'shared'
   if (h.wasPrivate && !h.room.isPrivate) return 'public'
-  // nobody works in an organisation that is suspended
-  if (h.ownerId === null || h.isSuspended || !(await mayWork(tx, h.workspaceId, h.ownerId))) return 'nobody'
+  // nobody works in an organisation that is halted
+  if (h.ownerId === null || h.isHalted || !ownerMayWork) return 'nobody'
   return h.isPaused ? 'paused' : null
 }
 

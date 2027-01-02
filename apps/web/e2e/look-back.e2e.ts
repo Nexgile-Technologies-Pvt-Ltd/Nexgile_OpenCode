@@ -12,6 +12,7 @@ import { goalAddress, inRunner, makeWorkstream, type GoalWorkspace } from './sup
 import { chatAddress, idsOf, instructionsOf, isLookingBack, openLookBack, seedChats, viewOf, withLookWorkspace, type SeededChat } from './support/look-back.ts'
 import { killAndStart } from './support/killed-runner.ts'
 import { setLanguages } from './support/languages.ts'
+import { signInNew } from './support/people.ts'
 import { budgetCounts } from './support/perf.ts'
 import { pictures } from './support/pictures.ts'
 import { platformClient } from './support/platform.ts'
@@ -297,14 +298,19 @@ test('a thread: what it cost is what its card says, and a step opens in its chat
   await expect(pane.locator('[data-step-id]').nth(2).locator(':focus')).toBeInViewport()
 })
 
-test('in German and in Japanese: the numbers read as there, and the model is asked for its words in that language', async ({ page, looked, seeds }, testInfo) => {
+test('in German and in Japanese: the numbers read as there, and the model is asked for its words in that language', async ({ page, looked, seeds, addMember }, testInfo) => {
   const asked: string[] = []
   looked.script((body) => {
     if (isLookingBack(body)) asked.push(/in the language "([\w-]+)"/.exec(systemPromptText(body))?.[1] ?? '')
     return saysWords()(body)
   })
   const [chat] = seeds.chats.German
-  await open(page, looked, seeds.slugs.German)
+  // the language is the person's: with the owner of this organisation, who is signed in by other tests too, those would read German in the middle
+  const reader = await signInNew(page, `reader-${crypto.randomUUID().slice(0, 8)}@example.test`, '/account')
+  const userId = await addMember(looked.org, reader.email, 'admin')
+  await asOwner(looked.org, (client) => client.call('workspaces.access.set', { params: { orgId: looked.org.id, workspaceId: looked.workspace.id, userId }, body: { role: 'editor' } }))
+  await signInAs(page, reader.email, goalAddress(looked, seeds.slugs.German, false))
+  await expect(at(page, 'project-workspace')).toBeVisible({ timeout: 90_000 })
   const speak = (language: 'de' | 'ja' | null) => platformClient(page.request).call('me.update', { body: { language } })
   await setLanguages(page.request, looked.org, true)
   try {

@@ -14,38 +14,46 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { COMES_OF_IT } from '../comes-of-it.ts'
+import { FAR_ABOVE } from '../far-above.ts'
+import { NOT_REACHED } from '../not-reached.ts'
 import { oftenFor } from '../often.ts'
-import { deedOf } from '../own-question.ts'
-import { limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
+import { deedOf } from '../own-title.ts'
+import { titleOfFiles } from '../file-words.ts'
+import { toolName } from '../tool-name.ts'
+import { type Approval, limitWords } from '../words.ts'
 import { ASKED_OUTSIDE } from '../asked-outside.ts'
 import type { AskedOutsideProps } from './AskedOutside.tsx'
 import type { BeforeProps } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
+import type { FarAboveProps } from './FarAbove.tsx'
 import { FilesBehind } from './FilesBehind.tsx'
 import type { ComesOfItProps } from './ComesOfIt.tsx'
+import type { NotReachedProps } from './NotReached.tsx'
 import type { OnChangeProps } from './OnChange.tsx'
 import type { OnComputerProps } from './OnComputer.tsx'
 import type { OnWorkbenchProps } from './OnWorkbench.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
-import { AllSeen, Undo, WhyAsked } from './Reasons.tsx'
-import { useReadFirst } from '../read-first.ts'
+import { AllSeen, WhyAsked } from './Reasons.tsx'
+import { Undo } from './Undo.tsx'
+import { standsOut, useReadFirst } from '../read-first.ts'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
 /** The sentences of a run with their texts are larger than the rest of the page. They come after it, as what comes of a yes does. */
-const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'inside', 'outside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'severity')).Before }
+const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'files', 'inbox.before', 'inside', 'outside.why', 'runs.asker', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'severity')).Before }
 /** With the texts that only the computer of an agent needs. */
 const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
 /** The same for its workbench. */
 const ON_WORKBENCH = { path: 'inbox/workbench', load: async () => (await withLateTexts(import('./OnWorkbench.tsx'), 'content.kind', 'plans', 'runs.fact', 'workbenches')).OnWorkbench }
 
 /** And for the files that an agent wants to bring into a repository. */
-const ON_CHANGE = { path: 'inbox/change', load: async () => (await withLateTexts(import('./OnChange.tsx'), 'content.kind', 'inbox.change', 'inbox.problem')).OnChange }
+const ON_CHANGE = { path: 'inbox/change', load: async () => (await withLateTexts(import('./OnChange.tsx'), 'content.kind', 'files', 'inbox.change', 'inbox.files', 'inbox.values')).OnChange }
 
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {
@@ -66,7 +74,8 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
       {view && (
         <div className="max-w-3xl space-y-6">
           <Standing place={place} view={view} times={times} />
-          <Head place={place} view={view} times={times} />
+          <Head place={place} view={view} times={times} onFar={first.onFar} />
+          {view.notReached.length > 0 && <OpenPage<NotReachedProps> page={NOT_REACHED} isQuiet area={place.area} people={view.notReached} />}
           <TrueValues kinds={view.trueValues} />
           {view.values === 'shown' && <Basis place={place} view={view} times={times} refresh={known.refresh} first={first} />}
           <OpenPage<BeforeProps> page={BEFORE} place={place} view={view} times={times} />
@@ -112,7 +121,7 @@ function Standing({ place, view, times }: { place: InboxPlace; view: Approval; t
   )
 }
 
-function Head({ place, view, times }: { place: InboxPlace; view: Approval; times: Times }) {
+function Head({ place, view, times, onFar }: { place: InboxPlace; view: Approval; times: Times; onFar(): void }) {
   const texts = useTexts()
   const { t, language } = texts
   const now = useNow()
@@ -122,6 +131,7 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
       <p>{t(view.takesBack ? 'inbox.what.takesBack' : view.workbench ? 'inbox.what.workbench' : 'inbox.what')}</p>
       <Undo effect={view.effect} />
       {view.amount && <p className="text-title break-words">{moneyIn(language, view.amount)}</p>}
+      {standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={onFar} />}
       {view.account && <p className="break-words">{t('inbox.what.account', { name: visible(view.account.nameTitle ?? view.account.name), choice: visible(view.account.title ?? view.account.key) })}</p>}
       {view.limits.map((limit) => {
         const words = limitWords(texts, limit)
@@ -136,7 +146,7 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
         <CaseLine area={place.area} run={view.run} />
         {view.state === 'open' && view.goesAt === null && (
           <p>
-            <Until until={view.until} times={times} now={now} />
+            <Until until={view.until} times={times} now={now} clock={view.clock} />
           </p>
         )}
       </div>
@@ -166,7 +176,7 @@ function Basis({ place, view, times, refresh, first }: { place: InboxPlace; view
           </OutsideBox>
         </Section>
       )}
-      {view.sentences.map((one, index) => <Sentences key={index} view={one} />)}
+      {view.sentences.map((one, index) => <Sentences key={index} nth={index} view={one} />)}
       {view.files.length > 0 && (
         <Section title={titleOfFiles(texts, view.files)}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { sampleMail, type MailLanguage } from '@nexgile/agent-spec/mails'
 import { partOfPath, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
+import { serverNow } from '../../server-clock'
 import { FOCUS } from '../changes/parts'
 import { formatLanguageName, formatList } from '../../format'
 
@@ -22,7 +23,7 @@ export function MailPreview({ model, file, path }: MailPreviewProps) {
   const { t } = useTranslation()
   const [wanted, setWanted] = useState<MailLanguage | null>(null)
   /** The days in it stay the same while somebody writes. */
-  const [at] = useState(() => ({ now: new Date(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
+  const [at] = useState(() => ({ now: new Date(serverNow()), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }))
   const { part, id = '' } = partOfPath(file)!
   const place = path.join('.')
   // The path is a new list each time the page is drawn
@@ -59,6 +60,7 @@ export function MailPreview({ model, file, path }: MailPreviewProps) {
                 <>
                   <p><span className="inline-block rounded-lg bg-accent-solid px-3.5 py-1.5 font-medium text-on-accent">{mail.outside.open}</span></p>
                   {mail.outside.no !== null && <p><span className="text-accent underline" data-mail-no="">{mail.outside.no}</span></p>}
+                  <p>{mail.outside.reply}</p>
                   <p className="text-label-sm text-secondary">{mail.outside.only}</p>
                   <p className="text-label-sm text-secondary whitespace-pre-line">{[model.manifest?.title, mail.outside.program].filter(Boolean).join('\n')}</p>
                 </>
@@ -70,6 +72,7 @@ export function MailPreview({ model, file, path }: MailPreviewProps) {
             {mail.needs.length === 0 && <p>{t('studio.mail.free')}</p>}
             {kindsOf(true) && <p data-mail-needs="">{t('studio.mail.needs', { kinds: kindsOf(true) })}</p>}
             {kindsOf(false) && <p className="text-destructive" data-mail-not-named="">{t('studio.mail.notNamed', { kinds: kindsOf(false), field: t('studio.form.label.allow') })}</p>}
+            {mail.outside && <p>{t('studio.mail.replies')}</p>}
           </div>
         </>
       )}

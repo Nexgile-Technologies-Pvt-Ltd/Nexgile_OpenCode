@@ -68,7 +68,7 @@ export function AgentHelpersView({ saved, canEdit, busy, done, problem, onSave, 
               setChosen(Number(event.target.value))
               onChange()
             }}
-            className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {NUMBERS.map(n => (
               <option key={n} value={n}>
@@ -79,7 +79,7 @@ export function AgentHelpersView({ saved, canEdit, busy, done, problem, onSave, 
         </div>
         <PrimaryButton type="submit" className="min-h-9" disabled={busy || !dirty} aria-disabled={busy || !dirty}>{t(busy ? 'web.settings.general.saving' : 'web.settings.ai.helpers.save')}</PrimaryButton>
       </div>
-      <p role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
+      <p role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden">
         {done && !dirty && (
           <>
             <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-success" />

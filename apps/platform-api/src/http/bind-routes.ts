@@ -53,7 +53,7 @@ import { isAction, type Action } from '../authz/actions.ts'
 import { AREA_ROUTES } from '../authz/area-routes.ts'
 import { GUEST_PROJECT_ROUTES } from '../authz/guest-project-routes.ts'
 import { HANDOVER_ROUTES } from '../authz/handover-routes.ts'
-import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
+import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, refusalBehind, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
 import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
 import { studioProjectOf } from '../authz/studio-project.ts'
 import { ReadersToCheck } from '../knowledge/readers/fresh.ts'
@@ -71,7 +71,7 @@ import { contentTypeMiddleware, mediaType } from './middleware/content-type.ts'
 import { csrfMiddleware } from './middleware/csrf.ts'
 import { idempotencyKeyOf, keyHash, keyScope, REPLAYED_HEADER, requestHash, takeoverSeconds, type BeginResult } from './middleware/idempotency.ts'
 import { originMiddleware } from './middleware/origin.ts'
-import { RATE_LIMIT_KEYS, rateLimitMiddleware, type RateLimitRule } from './middleware/rate-limit.ts'
+import { RATE_LIMIT_KEYS, rateLimitMiddleware, type RateLimitRule, sharedLast } from './middleware/rate-limit.ts'
 
 export type { RateLimitRule } from './middleware/rate-limit.ts'
 
@@ -131,7 +131,27 @@ export class WithStatus<T> {
 /** An answer that the handler has as JSON already, because most of it is kept so. Where answers are checked against their schema, it is read for that. */
 export class JsonText<T> {
   declare readonly of: T
-  constructor(readonly json: string) {}
+  constructor(private readonly written: string) {}
+  get json(): string {
+    return this.written
+  }
+}
+
+/**
+ * An answer that is the same for everybody who asks: written and packed once, not for each request. Its route is a GET and needs no `packed`. Its text is made only
+ * where somebody reads it: one of some megabytes would else lie there twice.
+ */
+export class KeptJson<T> extends JsonText<T> {
+  readonly plain: Buffer<ArrayBuffer>
+  readonly packed: Uint8Array<ArrayBuffer>
+  constructor(json: string) {
+    super('')
+    this.plain = Buffer.from(wholeJson(json))
+    this.packed = Bun.gzipSync(this.plain)
+  }
+  override get json(): string {
+    return this.plain.toString()
+  }
 }
 
 export interface RedirectOutput {
@@ -258,6 +278,8 @@ export interface BindOptions {
 const ROUTE_ID = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9_]*)+$/
 const PATH = /^\/(?:[A-Za-z0-9._~-]+|:[a-zA-Z][a-zA-Z0-9]*)(?:\/(?:[A-Za-z0-9._~-]+|:[a-zA-Z][a-zA-Z0-9]*))*$|^\/$/
 const MAX_REASON = 300
+/** Bun takes no more. */
+const MOST_SILENCE_SECONDS = 255
 
 function isReason(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_REASON
@@ -304,8 +326,11 @@ export function rulesOf(routeId: string, rateLimit: AnyHandlerDef['rateLimit']):
     if (!Number.isInteger(rule.windowSeconds) || rule.windowSeconds < 1 || rule.windowSeconds > 86_400) {
       throw new RouteBindingError(routeId, 'rate limit "windowSeconds" must be a whole number from 1 to 86400')
     }
+    if (rule.eachAddress !== undefined && (rule.key !== 'global' || !Number.isInteger(rule.eachAddress) || rule.eachAddress < 1 || rule.eachAddress >= rule.limit)) {
+      throw new RouteBindingError(routeId, 'rate limit "eachAddress" must be a whole number below the limit, of the key "global"')
+    }
   }
-  return rules
+  return sharedLast(rules)
 }
 
 /** Check one route and its handler. Returns its rate-limit rules. */
@@ -352,6 +377,7 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
   if (route.answerSeconds !== undefined && (!Number.isInteger(route.answerSeconds) || route.answerSeconds < 1 || route.answerSeconds > 110)) {
     throw new RouteBindingError(id, 'answerSeconds must be a whole number from 1 to 110')
   }
+  if (route.packed && (route.method !== 'GET' || responseKind(route) !== 'json')) throw new RouteBindingError(id, 'only the JSON answer of a GET goes out packed')
   if (route.cors !== undefined) {
     if (route.cors !== 'any') throw new RouteBindingError(id, "cors must be 'any' when it is set")
     // A route every origin may call must not act on the caller's cookie: only public routes read none.
@@ -728,6 +754,14 @@ function replayResponse(replay: Extract<BeginResult, { kind: 'replay' }>, ctx: R
   return new Response(replay.bodyText, { status: replay.status, headers })
 }
 
+/** A short answer is not worth it. */
+const PACKED_FROM = 20_000
+/** Whether an `Accept-Encoding` takes gzip. `gzip;q=0` says that it does not. */
+export const takesGzip = (takes: string | undefined): boolean => (takes ?? '').split(',').some((one) => {
+  const [name, ...more] = one.toLowerCase().split(';').map((part) => part.trim())
+  return name === 'gzip' && !more.some((part) => /^q\s*=\s*0(?:\.0*)?$/.test(part))
+})
+
 function buildResponse(
   route: AnyRouteDef,
   handler: AnyHandlerDef,
@@ -736,7 +770,8 @@ function buildResponse(
   config: PlatformConfig,
   redirectOrigins: ReadonlySet<string>,
   /** What stays open ends when its caller may not be here any more (CTL-4). */
-  until?: (body: ReadableStream) => ReadableStream,
+  until: (body: ReadableStream) => ReadableStream,
+  takes?: string,
 ): Response {
   const headers = new Headers()
   mergeHeaders(headers, ctx.responseHeaders)
@@ -769,7 +804,7 @@ function buildResponse(
       headers.set('Content-Type', 'text/event-stream; charset=utf-8')
       headers.set('Cache-Control', 'no-store')
       headers.set('X-Accel-Buffering', 'no')
-      return new Response(until ? until(o.body as ReadableStream) : (o.body as ReadableStream), { status: 200, headers })
+      return new Response(until(o.body as ReadableStream), { status: 200, headers })
     }
     case 'html': {
       headers.set('Content-Type', 'text/html; charset=utf-8')
@@ -793,6 +828,13 @@ function buildResponse(
         }
       }
       if (status === 204) return sent(new Response(null, { status, headers }), null)
+      if (out instanceof KeptJson) {
+        const isPacked = takesGzip(takes)
+        headers.set('Content-Type', 'application/json; charset=utf-8')
+        headers.append('Vary', 'Accept-Encoding')
+        if (isPacked) headers.set('Content-Encoding', 'gzip')
+        return new Response(isPacked ? out.packed : out.plain, { status, headers })
+      }
       let json: string
       try {
         // a name that was cut to a length for this answer may end with half of an emoji
@@ -802,6 +844,13 @@ function buildResponse(
         throw new ApiError('internal', undefined, { cause: err })
       }
       headers.set('Content-Type', 'application/json; charset=utf-8')
+      if (route.packed) {
+        headers.append('Vary', 'Accept-Encoding')
+        if (json.length > PACKED_FROM && takesGzip(takes)) {
+          headers.set('Content-Encoding', 'gzip')
+          return sent(new Response(Bun.gzipSync(Buffer.from(json), { level: 1 }), { status, headers }), json)
+        }
+      }
       return sent(new Response(json, { status, headers }), json)
     }
   }
@@ -1001,20 +1050,27 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         ctx,
       )
     }
-    /** A handler's error after it started: an `AuthzRefusal` is audited as `authz.denied`, anything else as a failure. */
+    /** A handler's error after it started: an `AuthzRefusal`, and the refusal of an organisation that the handler asked, is audited as `authz.denied`, anything else as a failure. */
     const handlerFailed = async (err: unknown, orgId?: string) => {
       if (err instanceof AuthzRefusal) {
         const target = orgId ? { org_id: orgId, ...err.auditTarget } : err.auditTarget
         await writeDenied({ action: err.action, reason: err.reason, status: err.status, orgId, target })
+        return
+      }
+      // the handler itself asked an organisation, which the address of the route does not name, and was refused
+      const refused = refusalBehind(err)
+      if (refused && refused.decision.status !== 404) {
+        if (refused.decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
+        await writeDenied({ action: refused.action, reason: refused.decision.reason, status: refused.decision.status, orgId: refused.orgId, target: { org_id: refused.orgId }, isRepeat: refused.decision.isRepeat?.() === true })
       } else {
         await audit('failure', err instanceof ApiError ? err.status : 500)
       }
     }
 
     let handle = async (): Promise<unknown> => handler.handle(ctx, input)
-    // CTL-4, LST-3: a stream of an organisation ends once its list keeps the caller out, or its own sign-in is a must that they did not use
-    const streamOf = orgRule && (input.params as { orgId: string }).orgId
-    const until = streamOf ? (body: ReadableStream) => untilEnded(body, [onceOutside(deps.addressLists, ctx.principal, streamOf), deps.openStreams.onceToSignIn(ctx.principal, streamOf)]) : undefined
+    // CTL-4, LST-3: an event stream ends once a request of its caller would be refused: they signed out, or the organisation is halted, keeps their address out, or wants its own sign-in
+    const streamOf = orgRule ? (input.params as { orgId: string }).orgId : null
+    const until = (body: ReadableStream) => untilEnded(body, [...(streamOf ? [onceOutside(deps.addressLists, ctx.principal, streamOf)] : []), deps.openStreams.onceRefused(ctx.principal, streamOf)])
     if (orgRule) {
       const action = typeof orgRule.action === 'function' ? orgRule.action(input as never, ctx) : orgRule.action
       if (!isAction(action)) {
@@ -1042,7 +1098,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
         // CTL-5: their place in the workspace is closed, and they are told why
         const closed = decision.reason === 'not_member' ? null : await deps.rights.whyClosed(ctx.principal, orgId, input)
-        await writeDenied({ action, reason: closed ? 'repository_rights' : decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat === true })
+        await writeDenied({ action, reason: closed ? 'repository_rights' : decision.reason, status: decision.status, orgId, target: auditTarget, isRepeat: decision.isRepeat?.() === true })
         if (decision.reason === 'scope') throw insufficientScope(scopesFor(ctx.principal, route.scopes ?? []))
         if (decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
         throw closed ?? deniedError(decision)
@@ -1108,7 +1164,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
                 if (err instanceof ReadersToCheck) await release()
                 throw err
               }
-              const res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until)
+              const res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until, c.req.header('accept-encoding'))
               // The success row is part of the route's transaction (PLT-10): a failed audit write rolls the change back.
               if (auditAction && scope.tx) {
                 await deps.audit.record(routeEvent(auditAction, 'success', route.status ?? 200), scope.tx)
@@ -1149,7 +1205,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     await audit('success', route.status ?? 200)
     let res: Response
     try {
-      res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until)
+      res = buildResponse(route, handler, out, ctx, config, redirectOrigins, until, c.req.header('accept-encoding'))
     } catch (err) {
       await release()
       throw err
@@ -1225,6 +1281,8 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
         c.set('abort', abort)
         c.set('signal', AbortSignal.any([abort.signal, c.req.raw.signal]))
         c.set('responseHeaders', new Headers())
+        // the server closes a connection that says nothing some seconds after the usual limit (`idleTimeoutSeconds` in server.ts). A route with more time than that would lose its answer
+        if (ownLimit !== undefined && timeoutMs > config.requestTimeoutMs) c.env?.allowSilence?.(Math.min(MOST_SILENCE_SECONDS, ownLimit + 10))
         // half of its time at most is waiting for connections of the database: so it answers before whoever asked gives up
         await asOneRequest(timeoutMs / 2, next)
         if (deprecation) {

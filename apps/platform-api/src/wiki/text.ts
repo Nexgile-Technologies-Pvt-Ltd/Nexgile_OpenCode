@@ -45,10 +45,10 @@ export interface ReadSection {
 }
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([^\s`]*)/
-const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
+const HEADING = /^\s{0,3}(#{1,6})\s+(?:(?:#+\s*)?$|(?!\s)(.+?)(?<!\s)\s*(?:(?<!#)#+\s*)?$)/
 const ITEM = /^\s*(?:[-*+•]|(\d{1,3})[.)])\s+(.*)$/
 const TABLE_ROW = /^\s*\|(.*)\|?\s*$/
-const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/
+const TABLE_RULE = /^\s*(?:\|\s*)?:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*(?:\|\s*)?$/
 const RULE = /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/
 
 const withoutControls = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uE000-\uF8FF]/g, '')
@@ -75,7 +75,7 @@ export function sectionsIn(page: string): { title: string | null; sections: Sect
       lines.push(line)
       continue
     }
-    const words = plainOf(head[2]!.replace(LINES_RE, '')).slice(0, TEXT_LIMITS.headingChars)
+    const words = plainOf((head[2] ?? '').replace(LINES_RE, '')).slice(0, TEXT_LIMITS.headingChars)
     if (head[1] === '#' && title === null && sections.length === 0 && lines.every((l) => l.trim() === '')) {
       title = words
       continue
@@ -322,7 +322,7 @@ export function readSection(text: string, language = 'en'): ReadSection {
     const head = HEADING.exec(line)
     if (head) {
       endParagraph()
-      const words = plainOf(head[2]!.replace(LINES_RE, ''))
+      const words = plainOf((head[2] ?? '').replace(LINES_RE, ''))
       if (words !== '') blocks.push({ type: 'heading', text: words.slice(0, TEXT_LIMITS.headingChars) })
       continue
     }

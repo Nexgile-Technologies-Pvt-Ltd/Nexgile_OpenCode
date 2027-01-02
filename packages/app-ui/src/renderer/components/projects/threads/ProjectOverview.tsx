@@ -18,13 +18,14 @@
  */
 
 import * as React from 'react'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { hostNow } from '@nexgile/ui/host-clock'
 import { useProjectArtifacts } from '@/components/projects/ProjectArtifacts'
 import { ArtifactPanelContext, openArtifact } from '@/components/artifacts/artifact-open'
 import { LiveArtifactGalleryCard } from '@/components/artifacts/LiveArtifactGalleryCard'
 import { LiveFileGalleryCard } from '@/components/artifacts/LiveFileGalleryCard'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import {
@@ -116,6 +117,7 @@ import {
   type ThreadFilter,
 } from '@nexgile/shared/threads/overview'
 import { unlessTypedOn, useUnchangedSince } from '@/hooks/useTypedOn'
+import { chatCopy } from '@/hooks/export-chat'
 
 /** The stripe of each color. */
 export const THREAD_COLOR_CLASSES: Record<ThreadColor, string> = {
@@ -187,7 +189,7 @@ function waitReason(thread: ThreadRecord, t: TFunction): string | undefined {
   const report = thread.lastReport?.report
   if (!report) return undefined
   if (report.waitsOn) return report.waitsOn
-  return state === 'finished' ? undefined : report.summary
+  return state === 'finished' ? undefined : builtIn(report.summary)
 }
 
 /** Each state's mark at the start of a row: the twinkling star while it works (as a chat's), a check once it finished. */
@@ -241,6 +243,8 @@ interface ThreadsPanelProps {
 export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, state, chats, onOpenThread, onOpenChat, onNewChat, expanded, onToggleExpand, onClose }: ThreadsPanelProps) {
   const { t } = useTranslation()
   const mayStart = useRoleAllows('sessions:create')
+  // What is unread is kept once for the workspace: whoever only looks does not clear it for the others
+  const mayRead = useRoleAllows('threads:markRead')
   const [filter, setFilter] = useState<ThreadFilter>('all')
   const [sort, setSort] = useState<ThreadSort>('activity')
   const [searching, setSearching] = useState(false)
@@ -380,7 +384,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
                 {filter === f && <CheckCheck className="size-3.5" />}
               </StyledDropdownMenuItem>
             ))}
-            {unread.length > 0 && (
+            {unread.length > 0 && mayRead && (
               <>
                 <StyledDropdownMenuSeparator />
                 <StyledDropdownMenuItem onClick={() => void markRead(unread)} data-testid="overview-mark-all-read">
@@ -406,7 +410,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
       </header>
       {searching && (
         <div className="shrink-0 border-b border-separator px-4 py-2">
-          <div className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2">
+          <div className="flex h-8 items-center gap-1.5 rounded-lg border border-[color:var(--border-control)] bg-background px-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-focus">
             <Search className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
             <input
               autoFocus
@@ -477,7 +481,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
                 ))}
               </ul>
             ) : (
-              <div className="px-2 py-1 text-label-sm text-tertiary">{t('projectWorkspace.noChats')}</div>
+              <div className="px-2 py-1 text-label-sm text-tertiary">{mayStart ? t('projectWorkspace.noChats') : t('projectWorkspace.noChatsViewer')}</div>
             ), onNewChat && mayStart && (
               <Button size="sm" variant="ghost" onClick={onNewChat} data-testid="threads-panel-new-chat">
                 <Plus className="size-3.5" aria-hidden="true" />
@@ -629,7 +633,9 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
   const moveBack = moveBackState(thread)
   const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
   const editorPlace = useThreadEditorPlace(thread)
-  const summary = state === 'finished' && !reason ? thread.lastReport?.report.summary : undefined
+  const mayMark = useRoleAllows('threads:setThreadMarks')
+  const mayChange = useRoleAllows('threads:resolveThread')
+  const summary = state === 'finished' && !reason ? builtIn(thread.lastReport?.report.summary) : undefined
   const { icon: StateIcon, className: stateClass } = STATE_ICONS[state]
   const run = (action: 'resolveThread' | 'reopenThread' | 'updateFromBase') => {
     setBusy(true)
@@ -746,98 +752,106 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
             <span className="flex-1">{t(thread.attempt ? 'threads.overview.menu.compareAttempts' : 'threads.overview.menu.sideBySide')}</span>
           </StyledDropdownMenuItem>
           <OpenInVsCodeItem place={editorPlace} />
-          <StyledDropdownMenuSeparator />
-          <StyledDropdownMenuItem onClick={() => setRenaming(true)} data-testid="overview-menu-rename">
-            <Pencil className="h-3.5 w-3.5" />
-            <span className="flex-1">{t('threads.overview.menu.rename')}</span>
-          </StyledDropdownMenuItem>
-          <StyledDropdownMenuItem onClick={() => void onMarks({ pinned: !thread.pinned })} data-testid="overview-menu-pin">
-            {thread.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
-            <span className="flex-1">{thread.pinned ? t('threads.overview.menu.unpin') : t('threads.overview.menu.pin')}</span>
-          </StyledDropdownMenuItem>
-          {snoozed ? (
-            <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: null })} data-testid="overview-menu-unsnooze">
-              <BellOff className="h-3.5 w-3.5" />
-              <span className="flex-1">{t('threads.overview.menu.unsnooze')}</span>
-            </StyledDropdownMenuItem>
-          ) : (
-            <DropdownMenuSub>
-              <StyledDropdownMenuSubTrigger data-testid="overview-menu-snooze" disabled={!!thread.resolvedAt}>
-                <BellOff className="h-3.5 w-3.5" />
-                <span className="flex-1">{t('threads.overview.menu.snooze')}</span>
-              </StyledDropdownMenuSubTrigger>
-              <StyledDropdownMenuSubContent>
-                <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: {} })} data-testid="overview-snooze-needed">
-                  {t('threads.overview.snooze.needed')}
-                </StyledDropdownMenuItem>
-                <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: { until: tomorrowAtNine().toISOString() } })} data-testid="overview-snooze-tomorrow">
-                  {t('threads.overview.snooze.tomorrow')}
-                </StyledDropdownMenuItem>
-                <StyledDropdownMenuItem onClick={() => setSnoozeUntil(toLocalInputValue(tomorrowAtNine().getTime()))} data-testid="overview-snooze-until">
-                  {t('threads.overview.snooze.until')}
-                </StyledDropdownMenuItem>
-              </StyledDropdownMenuSubContent>
-            </DropdownMenuSub>
-          )}
-          <DropdownMenuSub>
-            <StyledDropdownMenuSubTrigger data-testid="overview-menu-color">
-              <Palette className="h-3.5 w-3.5" />
-              <span className="flex-1">{t('threads.overview.menu.color')}</span>
-            </StyledDropdownMenuSubTrigger>
-            <StyledDropdownMenuSubContent>
-              <StyledDropdownMenuItem onClick={() => void onMarks({ color: null })} data-testid="overview-color-none">
-                <span className="size-3 rounded-full inset-ring inset-ring-border" aria-hidden="true" />
-                <span className="flex-1">{t('threads.overview.color.none')}</span>
+          {mayMark && (
+            <>
+              <StyledDropdownMenuSeparator />
+              <StyledDropdownMenuItem onClick={() => setRenaming(true)} data-testid="overview-menu-rename">
+                <Pencil className="h-3.5 w-3.5" />
+                <span className="flex-1">{t('threads.overview.menu.rename')}</span>
               </StyledDropdownMenuItem>
-              {THREAD_COLORS.map(color => (
-                <StyledDropdownMenuItem key={color} onClick={() => void onMarks({ color })} data-testid={`overview-color-${color}`}>
-                  <span className={cn('size-3 rounded-full', THREAD_COLOR_CLASSES[color])} aria-hidden="true" />
-                  <span className="flex-1">{t(COLOR_NAME_KEYS[color])}</span>
+              <StyledDropdownMenuItem onClick={() => void onMarks({ pinned: !thread.pinned })} data-testid="overview-menu-pin">
+                {thread.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+                <span className="flex-1">{thread.pinned ? t('threads.overview.menu.unpin') : t('threads.overview.menu.pin')}</span>
+              </StyledDropdownMenuItem>
+              {snoozed ? (
+                <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: null })} data-testid="overview-menu-unsnooze">
+                  <BellOff className="h-3.5 w-3.5" />
+                  <span className="flex-1">{t('threads.overview.menu.unsnooze')}</span>
                 </StyledDropdownMenuItem>
-              ))}
-            </StyledDropdownMenuSubContent>
-          </DropdownMenuSub>
+              ) : (
+                <DropdownMenuSub>
+                  <StyledDropdownMenuSubTrigger data-testid="overview-menu-snooze" disabled={!!thread.resolvedAt}>
+                    <BellOff className="h-3.5 w-3.5" />
+                    <span className="flex-1">{t('threads.overview.menu.snooze')}</span>
+                  </StyledDropdownMenuSubTrigger>
+                  <StyledDropdownMenuSubContent>
+                    <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: {} })} data-testid="overview-snooze-needed">
+                      {t('threads.overview.snooze.needed')}
+                    </StyledDropdownMenuItem>
+                    <StyledDropdownMenuItem onClick={() => void onMarks({ snooze: { until: tomorrowAtNine(new Date(hostNow())).toISOString() } })} data-testid="overview-snooze-tomorrow">
+                      {t('threads.overview.snooze.tomorrow')}
+                    </StyledDropdownMenuItem>
+                    <StyledDropdownMenuItem onClick={() => setSnoozeUntil(toLocalInputValue(tomorrowAtNine(new Date(hostNow())).getTime()))} data-testid="overview-snooze-until">
+                      {t('threads.overview.snooze.until')}
+                    </StyledDropdownMenuItem>
+                  </StyledDropdownMenuSubContent>
+                </DropdownMenuSub>
+              )}
+              <DropdownMenuSub>
+                <StyledDropdownMenuSubTrigger data-testid="overview-menu-color">
+                  <Palette className="h-3.5 w-3.5" />
+                  <span className="flex-1">{t('threads.overview.menu.color')}</span>
+                </StyledDropdownMenuSubTrigger>
+                <StyledDropdownMenuSubContent>
+                  <StyledDropdownMenuItem onClick={() => void onMarks({ color: null })} data-testid="overview-color-none">
+                    <span className="size-3 rounded-full inset-ring inset-ring-border" aria-hidden="true" />
+                    <span className="flex-1">{t('threads.overview.color.none')}</span>
+                  </StyledDropdownMenuItem>
+                  {THREAD_COLORS.map(color => (
+                    <StyledDropdownMenuItem key={color} onClick={() => void onMarks({ color })} data-testid={`overview-color-${color}`}>
+                      <span className={cn('size-3 rounded-full', THREAD_COLOR_CLASSES[color])} aria-hidden="true" />
+                      <span className="flex-1">{t(COLOR_NAME_KEYS[color])}</span>
+                    </StyledDropdownMenuItem>
+                  ))}
+                </StyledDropdownMenuSubContent>
+              </DropdownMenuSub>
+            </>
+          )}
           <StyledDropdownMenuItem onClick={onExport} data-testid="overview-menu-export">
             <Download className="h-3.5 w-3.5" />
             <span className="flex-1">{t('threads.overview.menu.export')}</span>
           </StyledDropdownMenuItem>
-          <StyledDropdownMenuSeparator />
-          {thread.resolvedAt ? (
-            // THR-11: a thread moved back to the person's folder is an ordinary chat now: no Reopen.
-            !thread.movedToFolderAt && (
-              <StyledDropdownMenuItem disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span className="flex-1">{t('threads.row.reopen')}</span>
-              </StyledDropdownMenuItem>
-            )
-          ) : thread.sessionId && (
-            <StyledDropdownMenuItem disabled={busy} onClick={() => run('resolveThread')} data-testid="thread-resolve">
-              <CircleCheckBig className="h-3.5 w-3.5" />
-              <span className="flex-1">{t('threads.row.resolve')}</span>
-            </StyledDropdownMenuItem>
-          )}
-          {!thread.resolvedAt && hasWorktree && !thread.running && (
-            <StyledDropdownMenuItem disabled={busy} onClick={() => run('updateFromBase')} data-testid="thread-update-from-base">
-              <GitMerge className="h-3.5 w-3.5" />
-              <span className="flex-1">{t('threads.row.updateFromBase')}</span>
-            </StyledDropdownMenuItem>
-          )}
-          {applyOffered(thread) && (
-            <StyledDropdownMenuItem disabled={!!folderActions.busy} onClick={() => void folderActions.run('apply')} data-testid="overview-menu-apply">
-              <ArrowDownToLine className="h-3.5 w-3.5" />
-              <span className="flex-1">{t('threads.apply.action')}</span>
-            </StyledDropdownMenuItem>
-          )}
-          {moveBack !== 'hidden' && (
-            <StyledDropdownMenuItem
-              disabled={moveBack !== 'offered' || !!folderActions.busy}
-              title={moveBackDisabledKey(moveBack) ? t(moveBackDisabledKey(moveBack)!) : undefined}
-              onClick={() => void folderActions.run('move_back')}
-              data-testid="overview-menu-move-back"
-            >
-              <FolderInput className="h-3.5 w-3.5" />
-              <span className="flex-1">{t('threads.moveBack.action')}</span>
-            </StyledDropdownMenuItem>
+          {mayChange && (
+            <>
+              <StyledDropdownMenuSeparator />
+              {thread.resolvedAt ? (
+                // THR-11: a thread moved back to the person's folder is an ordinary chat now: no Reopen.
+                !thread.movedToFolderAt && (
+                  <StyledDropdownMenuItem disabled={busy} onClick={() => run('reopenThread')} data-testid="thread-reopen">
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span className="flex-1">{t('threads.row.reopen')}</span>
+                  </StyledDropdownMenuItem>
+                )
+              ) : thread.sessionId && (
+                <StyledDropdownMenuItem disabled={busy} onClick={() => run('resolveThread')} data-testid="thread-resolve">
+                  <CircleCheckBig className="h-3.5 w-3.5" />
+                  <span className="flex-1">{t('threads.row.resolve')}</span>
+                </StyledDropdownMenuItem>
+              )}
+              {!thread.resolvedAt && hasWorktree && !thread.running && (
+                <StyledDropdownMenuItem disabled={busy} onClick={() => run('updateFromBase')} data-testid="thread-update-from-base">
+                  <GitMerge className="h-3.5 w-3.5" />
+                  <span className="flex-1">{t('threads.row.updateFromBase')}</span>
+                </StyledDropdownMenuItem>
+              )}
+              {applyOffered(thread) && (
+                <StyledDropdownMenuItem disabled={!!folderActions.busy} onClick={() => void folderActions.run('apply')} data-testid="overview-menu-apply">
+                  <ArrowDownToLine className="h-3.5 w-3.5" />
+                  <span className="flex-1">{t('threads.apply.action')}</span>
+                </StyledDropdownMenuItem>
+              )}
+              {moveBack !== 'hidden' && (
+                <StyledDropdownMenuItem
+                  disabled={moveBack !== 'offered' || !!folderActions.busy}
+                  title={moveBackDisabledKey(moveBack) ? t(moveBackDisabledKey(moveBack)!) : undefined}
+                  onClick={() => void folderActions.run('move_back')}
+                  data-testid="overview-menu-move-back"
+                >
+                  <FolderInput className="h-3.5 w-3.5" />
+                  <span className="flex-1">{t('threads.moveBack.action')}</span>
+                </StyledDropdownMenuItem>
+              )}
+            </>
           )}
         </StyledDropdownMenuContent>
       </DropdownMenu>
@@ -859,6 +873,7 @@ function useFieldFromMenu() {
 /** **Rename…**: the title as a text field. Enter saves, Escape leaves it as it was. */
 function RenameField({ title, onSave, onSaved, onCancel }: { title: string; onSave: (title: string) => Promise<boolean>; onSaved: () => void; onCancel: () => void }) {
   const { t } = useTranslation()
+  const id = useId()
   const [value, setValue] = useState(title)
   const [invalid, setInvalid] = useState(false)
   const ref = useFieldFromMenu()
@@ -885,11 +900,12 @@ function RenameField({ title, onSave, onSaved, onCancel }: { title: string; onSa
         }}
         aria-label={t('threads.overview.rename.label', { title })}
         aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : undefined}
         className="h-7"
         data-testid="overview-rename-input"
       />
       {invalid && (
-        <div className="text-label-sm text-destructive" role="alert" data-testid="overview-rename-error">{t('threads.overview.rename.invalid')}</div>
+        <div id={`${id}-error`} className="text-label-sm text-destructive" role="alert" data-testid="overview-rename-error">{t('threads.overview.rename.invalid')}</div>
       )}
     </div>
   )
@@ -940,8 +956,7 @@ async function exportThread({ thread, projectName, t }: { thread: ThreadRecord; 
   try {
     let chatMarkdown: string | undefined
     if (thread.sessionId) {
-      const result = await window.electronAPI.sessionCommand(thread.sessionId, { type: 'exportMarkdown' }) as
-        { success: true; markdown: string } | { success: false; error?: string } | undefined
+      const result = await chatCopy(thread.sessionId, 'markdown')
       if (result?.success) chatMarkdown = result.markdown
     }
     const content = threadExportMarkdown({ thread, projectName, chatMarkdown, t })

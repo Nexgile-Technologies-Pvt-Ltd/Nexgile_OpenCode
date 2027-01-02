@@ -2,9 +2,9 @@
  * The ways of an organisation in the database (BLD-9; migration 0749_studio_ways.sql says what each column is for). The rules are in service.ts, and what a step
  * asks for before something comes into it in conditions.ts. Every function runs in the caller's organisation transaction.
  */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_WAY_LIMITS as L, type StudioPerson, type StudioWayStep, type StudioStepBranch, type StudioStepPlace } from '@nexgile/platform-client'
-import { standingOfRow } from '../../authz/own-roles.ts'
+import { standingOfEveryRow } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { uuidList } from '../lists.ts'
 import { findBranch } from '../branches/store.ts'
@@ -32,6 +32,8 @@ export interface WayRow {
   changedByName: string | null
   changedAt: Date
   projects: number
+  /** And those that the reader does not see; 0 unless it was asked for. */
+  unseen: number
 }
 
 const waysWith = (tx: OrgTx) => tx.fragment`
@@ -40,9 +42,12 @@ const waysWith = (tx: OrgTx) => tx.fragment`
     where p.org_id = y.org_id and p.branch_of is null and p.deleted_at is null and case when w.project_id is null then y.is_default else w.way_id = y.id end) as projects
   from studio_ways y left join users u on u.id = y.changed_by`
 
-/** The default one first, then by name. */
-export function listWays(tx: OrgTx): Promise<WayRow[]> {
-  return tx.named('studio.ways.list')<WayRow>`select ${waysWith(tx)} where y.org_id = ${tx.orgId} order by y.is_default desc, lower(y.name), y.id`
+/** The default one first, then by name. `countsAll`: for somebody who may delete one, it counts also the projects that they do not see. */
+export async function listWays(tx: OrgTx, countsAll = false): Promise<WayRow[]> {
+  const read = () => tx.named('studio.ways.list')<Omit<WayRow, 'unseen'>>`select ${waysWith(tx)} where y.org_id = ${tx.orgId} order by y.is_default desc, lower(y.name), y.id`
+  const ways = await read()
+  const all = new Map(ways.length === 0 || !countsAll ? [] : (await forNobody(tx, read)).map(({ id, projects }) => [id, projects]))
+  return ways.map((way) => ({ ...way, unseen: Math.max(0, (all.get(way.id) ?? 0) - way.projects) }))
 }
 
 /** Every change of a way waits for the one before it, so that only one is the default. */
@@ -157,7 +162,7 @@ export async function releasesOf(tx: OrgTx, branches: readonly string[]): Promis
 /** Members who may release the organisation's projects, as far as no project says something else about them. */
 export async function whoMayRelease(tx: OrgTx, most: number): Promise<StudioPerson[]> {
   const rows = await tx.named('studio.ways.may_release')<{ id: string; name: string | null; who: Standing }>`
-    select m.user_id as id, u.display_name as name, ${standingOfRow(tx)} as who from memberships m join users u on u.id = m.user_id
+    select m.user_id as id, u.display_name as name, ${standingOfEveryRow(tx)} as who from memberships m join users u on u.id = m.user_id
     where m.org_id = ${tx.orgId} and (m.ends_at is null or m.ends_at > now()) order by lower(coalesce(u.display_name, '')), u.id`
   return rows.filter(({ who }) => memberAllows(who, 'studio.release.approve')).slice(0, most).map(({ id, name }) => person(id, name)!)
 }

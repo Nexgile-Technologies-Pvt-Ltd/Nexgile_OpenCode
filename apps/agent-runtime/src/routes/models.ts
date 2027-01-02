@@ -14,6 +14,7 @@ import { HttpError } from '../http/errors.ts'
 import { Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { type ModelOfRole, MOST_NOT_FOR, rolesOfArea } from '../models-of-area.ts'
+import { errorWords } from '../log.ts'
 import { catalogueOf, type ModelToChoose, type PriceNow } from '../model-catalogue.ts'
 import { KEY_STATES, WAYS_IN } from '../model-connections.ts'
 import { rolesOf } from '../runs/may-see.ts'
@@ -77,6 +78,13 @@ const RoleModel = z.object({
   sees: z.object({ pictures: z.boolean(), from: z.enum(['settings', 'list']) }).nullable(),
   /** The values that this model does not take: the call goes on without them. */
   doesNotTake: z.array(LeftOutValue),
+  /**
+   * Which model answers behind this name, as its maker calls it. `since` null: it was the first one that this area has heard of. `others`: they answer in turns with it, while the maker changes.
+   * `before`: the one before it, and its last answer to the hour. Null: the maker says only the name itself, or nothing has asked this model yet.
+   */
+  version: z.object({ name: z.string(), since: Time.nullable(), others: z.array(z.string()), before: z.object({ name: z.string(), until: Time }).nullable() }).nullable(),
+  /** Another model can come behind this name without a change here. `deployment`: that is a setting at its cloud. `stays`: the name that always means the model that answers now. Null: it cannot, or nobody knows it. */
+  moves: z.object({ by: z.enum(['name', 'deployment']), stays: z.string().nullable() }).nullable(),
   /** Null: it has not been tested with these values yet. */
   test: Test.nullable(),
   isTesting: z.boolean(),
@@ -105,7 +113,7 @@ const Numbers = z.object({
   ms: z.number().nullable(),
 })
 const Steps = z.object({ easy: z.number(), normal: z.number(), hard: z.number() })
-const LevelModel = RoleModel.pick({ connection: true, model: true, knownAs: true, price: true, listed: true, source: true, onlyTries: true, test: true, isTesting: true, stopped: true, notFor: true, moreNotFor: true }).extend({
+const LevelModel = RoleModel.pick({ connection: true, model: true, knownAs: true, price: true, listed: true, source: true, onlyTries: true, version: true, moves: true, test: true, isTesting: true, stopped: true, notFor: true, moreNotFor: true }).extend({
   /** Why no request goes to it. Then all of them stay with the model of the role. */
   staysOut: z.enum(['no_price', 'not_allowed']).nullable(),
 })
@@ -182,6 +190,8 @@ const LastTests = z.object({
   older: z.boolean().nullable(),
   /** They ran with the model and the values that this role has now. */
   asNow: z.boolean().nullable(),
+  /** The name of the model was the same, and another one answered behind it than the one that answers here now: what its maker calls that one. Null: no other one, or nobody knows it. */
+  ranAs: z.string().nullable(),
   tests: z.number().nullable(),
   right: z.number().nullable(),
   why: z.string().nullable(),
@@ -200,8 +210,8 @@ const UsedBy = z.object({
     .object({
       /** When the tests of its report ran. Null: it has none that can be read. */
       at: Time.nullable(),
-      /** Why they have to run again. Null: they say what they said. `was`: the model with which they ran. */
-      again: z.object({ why: z.enum(['no_report', 'other_model', 'other_values', 'levels', 'other']), was: z.string().nullable(), message: z.string().nullable() }).nullable(),
+      /** Why they have to run again. Null: they say what they said. `was`: the model with which they ran. `other_version`: another one answers behind the same name now, and `was` is what its maker calls the one of the tests. */
+      again: z.object({ why: z.enum(['no_report', 'other_model', 'other_values', 'other_version', 'levels', 'other']), was: z.string().nullable(), message: z.string().nullable() }).nullable(),
       /** The last ones that somebody started from here. */
       last: LastTests.nullable(),
     })
@@ -569,8 +579,8 @@ export const modelRoutes = [
 /** The test goes on when nobody waits for it any more. Whoever presses while the program tests the model by itself hears how that one ends. */
 async function endOf(runtime: Runtime, area: string, chosen: ModelChoice, as: TestedAs, begin: () => Promise<ModelTestRow | 'running'>): Promise<z.input<typeof TestAnswer>> {
   const work = begin().then((test) => (test === 'running' ? runtime.modelTests.endOfOther(area, chosen, WAITS_MS, as) : test)).catch((error: unknown) => {
-    runtime.log.warn('model_not_tested', { area, connection: chosen.connection, model: chosen.model, error: (error as Error).message })
-    throw new HttpError('unavailable', 'The test could not be done now. Try again in a moment.')
+    runtime.log.warn('model_not_tested', { area, connection: chosen.connection, model: chosen.model, ...errorWords(error) })
+    throw new HttpError('unavailable', 'The test could not be done now. Try again in a moment.', { reason: 'not_now' })
   })
   const { promise: isLong, resolve } = Promise.withResolvers<'running'>()
   const timer = setTimeout(() => resolve('running'), WAITS_MS)

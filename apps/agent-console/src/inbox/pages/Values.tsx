@@ -5,6 +5,7 @@
  */
 import { decimalIn, type Fields, moneyIn, type Row, rowsOf } from '@nexgile/agent-spec/values'
 import { Fragment, useId, useState, type ReactNode } from 'react'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { lookAlikes, nameOfSign, partsOf } from '@nexgile/agent-spec/signs'
 import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -59,7 +60,7 @@ export interface ValuesProps {
 /** The lines of a value: what each is called, and what stands in it. */
 export function Values({ value, fields, times, behind }: ValuesProps) {
   const { t } = useTexts()
-  const [shown, setShown] = useState(FIRST_ROWS)
+  const [shown, setShown] = useMoreLines(FIRST_ROWS)
   const { rows, isCut } = rowsOf(value, fields)
   if (rows.length === 0 && behind === undefined) return <p className="text-secondary">{t('runs.none')}</p>
   // two more lines need no button
@@ -217,7 +218,7 @@ export function LongText({ text: given, label = '', nameFile, first = FIRST_SIGN
       {isFile && <GivenFiles text={text} hasPages={nameFile !== undefined} />}
       {isLong && isWhole ? (
         // it scrolls, so the keyboard has to reach it
-        <div tabIndex={0} role="region" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto wrap-anywhere whitespace-pre-wrap">
+        <div tabIndex={0} role="group" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto wrap-anywhere whitespace-pre-wrap">
           <Signs text={text} nameFile={named} />
         </div>
       ) : (

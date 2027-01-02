@@ -15,7 +15,6 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { Problem, SaidHere } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
@@ -32,6 +31,7 @@ import { FormFiles } from './FormFiles'
 import { Refused } from './parts'
 import { areSame, EMPTY, filesOf, givenBy, isKept, isSameWords, missingIn, pathFault, placeOf, textWith, wordsIn, type Fields, type FormFile } from './skill-form'
 import { skillProblem } from './skill-words'
+import { useEntryTitle } from '../project/title'
 
 interface FormProps {
   client: StudioClient
@@ -149,7 +149,7 @@ function Form({ client, now }: FormProps) {
         <PrimaryButton type="submit" disabled={disabled} aria-busy={disabled} data-skill-save="">{!skill ? t('studio.skills.form.make') : t(behind ? 'studio.texts.saveOver' : 'studio.texts.save', { version: number })}</PrimaryButton>
         {!isEqual && <SecondaryButton onClick={() => { setFields(start); setFiles(before); setAsked(false); setMissing([]); keepUnsent(place, null) }} disabled={disabled} data-skill-undo="">{t('studio.texts.undo')}</SecondaryButton>}
         <p className="min-w-0 text-label-sm text-secondary">{t('studio.skills.form.waits')}</p>
-        <SaidHere>{said !== null && <p className="text-label-sm" data-skill-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said !== null && <p className="text-label-sm" data-skill-said="">{said}</p>}</SaidHere>
       </div>
     </form>
   )
@@ -159,11 +159,11 @@ function OpenForm({ client, textId }: { client: StudioClient; textId: string | n
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle(textId === null ? 'studio.skills.new' : 'studio.skills.title')
   const asked = new URLSearchParams(useShellSearch()).get('from')
   const version = asked !== null && /^[1-9]\d{0,4}$/.test(asked) ? Number(asked) : null
   const read = useCallback((signal: AbortSignal) => client.call('studio.skills.get', { params: { orgId: org.orgId, textId: textId! }, query: { ...(version !== null && { version }) } }, { signal }), [client, org.orgId, textId, version])
   const { value, error, reading, again } = useRead(textId === null ? null : read)
+  useEntryTitle(value?.skill.title, t(textId === null ? 'studio.skills.new' : 'studio.skills.form.change'))
   const off = useWhileOn(error, org.orgId)
   if (off) return off
   const mayWrite = textId === null ? memberAllows(org, 'studio.package.edit') : value?.mayChange !== false

@@ -1,5 +1,7 @@
 /** `areas/<area>/quality` and `quality/<package>/<agent>`: the agents with their score, and one of them below, day by day, with what has a low score. */
-import { useMemo, useRef, useState } from 'react'
+import { lookedFor } from '@nexgile/agent-spec/signs'
+import { useMemo, useRef } from 'react'
+import { useLinesShown } from '@nexgile/ui/page-search'
 import { testPath } from '../../case-tests/words.ts'
 import { isOfKind, kindIn, nounsOf, WORK_KINDS } from '../kinds.ts'
 import { AgentCards } from './AgentCards.tsx'
@@ -9,12 +11,13 @@ import { NEWEST_ROUNDS, NewestRounds } from '../rounds/NewestRounds.tsx'
 import { agentName, byNeed } from '../words.ts'
 import { areaPath } from '../../state/address.ts'
 import { EVERY_MS, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { Notice } from '../../ui/Notice.tsx'
-import { KnownPart, Page } from '../../ui/Page.tsx'
+import { KnownPart, MayCome, Page } from '../../ui/Page.tsx'
 import { Tabs } from '../../ui/Tabs.tsx'
 import { type ConsolePageProps, maySee } from '../../pages/index.ts'
 
@@ -23,7 +26,7 @@ const FIRST_CARDS = 12
 
 export function Scores({ area, me, rest: [name, agent] }: ConsolePageProps) {
   const texts = useTexts()
-  const { t, language } = texts
+  const { t } = texts
   const { address } = useConsole()
   usePlace()
   const asked = address.query()
@@ -34,15 +37,16 @@ export function Scores({ area, me, rest: [name, agent] }: ConsolePageProps) {
   const known = useAnswer('quality.list', { params: { area: area.id }, query: { kind: wanted ?? 'first' } }, { every: EVERY_MS })
   // the same question as that of `NewestRounds`, so nobody asks twice
   const hasRounds = (useAnswer('quality_rounds.list', NEWEST_ROUNDS(area.id), { waits: !maySee({ needs: 'quality_rounds.list' }, area.roles) }).data?.rounds.length ?? 0) > 0
-  const [most, setMost] = useState(FIRST_CARDS)
+  const [soMany, setMost] = useOpened('cards', FIRST_CARDS)
+  const most = useLinesShown(soMany)
   const isPressed = useRef(false)
   const { data } = known
   const kind = wanted ?? data?.kind ?? undefined
   const all = useMemo(() => (kind === undefined ? [] : byNeed((data?.agents ?? []).filter((one) => isOfKind(one, kind)))), [data, kind])
   const isLong = useIsLong(search !== '' || all.length > FIRST_CARDS)
-  const words = search.toLocaleLowerCase(language).split(/\s+/).filter((word) => word !== '')
+  const words = lookedFor(search).split(/\s+/).filter((word) => word !== '')
   const found = all.filter((one) => {
-    const text = [one.agentTitle, one.agent, one.packageTitle, one.package].join(' ').toLocaleLowerCase(language)
+    const text = lookedFor([one.agentTitle, one.agent, one.packageTitle, one.package].join(' '))
     return words.every((word) => text.includes(word))
   })
   const isNamed = name !== undefined
@@ -55,7 +59,7 @@ export function Scores({ area, me, rest: [name, agent] }: ConsolePageProps) {
     return `${areaPath(area.id, 'quality', ...parts)}${query.size > 0 ? `?${query.toString()}` : ''}`
   }
   return (
-    <Page title={t('quality.title')} actions={
+    <Page title={t('quality.title')} open={isNamed && shown ? agentName({ t }, shown, all) : null} actions={
         <div className="flex flex-wrap gap-2">
           {maySee({ needs: 'quality_rounds.start' }, area.roles) && <LinkButton to={choosePath(area)}>{t('rounds.choose')}</LinkButton>}
           <LinkButton to={areaPath(area.id, 'quality', 'judged')}>{t('quality.judged')}</LinkButton>
@@ -127,8 +131,10 @@ export function Scores({ area, me, rest: [name, agent] }: ConsolePageProps) {
 /** Only when there are some: whoever has nothing to do with them reads nothing of them. */
 function TestsOfCases({ area }: { area: string }) {
   const { t } = useTexts()
-  const { data } = useAnswer('case_tests.list', { params: { area }, query: { state: 'asked' } }, { every: EVERY_MS })
-  if (!data || Object.values(data.counts).every((count) => count === 0)) return null
+  const known = useAnswer('case_tests.list', { params: { area }, query: { state: 'asked' } }, { every: EVERY_MS })
+  const { data } = known
+  if (!data) return <MayCome known={known} />
+  if (Object.values(data.counts).every((count) => count === 0)) return null
   const { asked } = data.counts
   return (
     <p className="-mt-3 text-label">

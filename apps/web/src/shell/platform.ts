@@ -32,7 +32,8 @@
 import { createClient, type PlatformClient, type Routes } from '@nexgile/platform-client'
 import { waitingClient } from './before-call'
 import { rememberRequestId } from './last-request-id'
-import { noteAnswer, noteDone, noteRefused } from './refused-request'
+import { rememberingClient } from './catching-up'
+import { noteAnswer, noteAsked, noteDone, noteRefused, underWay } from './refused-request'
 import { safeReturnTo } from './return-to'
 import { SHELL_API_ROUTES } from './api-routes'
 import { askingClient } from './restricted-ask'
@@ -131,13 +132,27 @@ export interface WebPlatformClientOptions {
 const studioRoutes = async () => (await import('@nexgile/platform-client/studio-routes')).STUDIO_AREA_ROUTES
 const mapRoutes = async () => (await import('@nexgile/platform-client/company-map-routes')).COMPANY_MAP_AREA_ROUTES
 const sourceRoutes = async () => (await import('@nexgile/platform-client/schemas/company-map-sources')).COMPANY_SOURCE_ROUTES
+/** The sources of Settings, Data and what hangs on them: the map's page of one source asks for them. */
+const dataRoutes = async () => {
+  const [connections, notes, pages, rows, across] = await Promise.all([
+    import('@nexgile/platform-client/schemas/data-connections'), import('@nexgile/platform-client/schemas/data-notes'),
+    import('@nexgile/platform-client/schemas/data-pages'), import('@nexgile/platform-client/schemas/data-rows'), import('@nexgile/platform-client/schemas/data-across'),
+  ])
+  return { ...connections.DATA_CONNECTION_ROUTES, ...notes.DATA_NOTE_ROUTES, ...pages.DATA_PAGE_ROUTES, ...rows.DATA_ROWS_ROUTES, ...across.DATA_ACROSS_ROUTES }
+}
 const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
+const skillRoutes = async () => (await import('@nexgile/platform-client/skills-library')).SKILLS_LIBRARY_ROUTES
 const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/guests')).GUEST_ROUTES
-const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'companySources.': sourceRoutes, 'me.notification': notificationRoutes }
+const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'companySources.': sourceRoutes, 'data.': dataRoutes, 'me.notification': notificationRoutes, 'skills.library.': skillRoutes }
 
-/** An area says where its routes are as its code comes (`specs/route-parts.ts`); until then a call of one loads the whole table. */
+/**
+ * An area says where its routes are as its code comes (`specs/route-parts.ts`, `studio/route-parts.ts`, `company-map/route-parts.ts`); until then a call of one loads the
+ * whole table. They stand before what is there: the client takes the first beginning that fits, and `studio.` fits every route of Studio.
+ */
 export function addRouteParts(parts: Readonly<Record<string, () => Promise<Partial<Routes>>>>): void {
-  Object.assign(ROUTES_OF, parts)
+  const before = { ...ROUTES_OF }
+  for (const start of Object.keys(before)) delete ROUTES_OF[start]
+  Object.assign(ROUTES_OF, parts, { ...before, ...parts })
 }
 
 /** The web app's client: cookie mode, `X-Nexgile-Client: web`, the 401 handling above. */
@@ -150,7 +165,7 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
   return createClient<Routes>({
     routes: SHELL_API_ROUTES,
     moreRoutes: options.moreRoutes ?? (async () => (await import('./all-routes')).allRoutes()),
-    ...(!options.moreRoutes && { routesOf: ROUTES_OF }),
+    ...(!options.moreRoutes && { routesOf: ROUTES_OF, otherRoutesOf: async () => (await import('./route-parts')).ROUTE_PARTS }),
     baseUrl: '',
     auth: { type: 'cookie' },
     clientName: 'web',
@@ -158,13 +173,17 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
     ...(options.isSamePerson && { isSamePerson: options.isSamePerson }),
     fetch: (async (url: string, init: RequestInit) => {
       // OPS-04: every call starts a trace that platform-api continues (traceparent.ts)
-      const res = await baseFetch(url, withTraceparent(init))
+      const asked = noteAsked(init.method)
+      const res = await baseFetch(url, withTraceparent(init)).catch((lost: unknown) => {
+        if (asked) underWay.delete(asked)
+        throw lost
+      })
       noteServerDate(res.headers.get('date'))
       // Before the page sees the error, so "Report a problem" already carries its id
       if (res.status >= 400 && res.status !== 401) rememberRequestId(await requestIdOfAnswer(res))
       if (res.ok) noteDone(init.method, url)
       // What a form holds when it closes now was not sent (`closed-typing.ts`)
-      noteAnswer(init.method, res.status)
+      noteAnswer(init.method, res.status, asked)
       if (res.status === 401) {
         reauth = await reauthOf(res)
         // so that the notice after the sign-in goes away once the same request went well (`refused-request.ts`)
@@ -236,7 +255,7 @@ export function setSamePersonHandler(handler: (me: unknown) => boolean): void {
 /** Whether that answer of `GET /api/v1/me` is still that of the person whose page this is, for a client of the tab's own. */
 export const isSamePerson = (me: unknown): boolean => samePersonHandler(me)
 
-const tabClient = waitingClient(askingClient(noticingClient(createWebPlatformClient({
+const tabClient = rememberingClient(waitingClient(askingClient(noticingClient(createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
@@ -244,7 +263,7 @@ const tabClient = waitingClient(askingClient(noticingClient(createWebPlatformCli
   onAddressRefused: (details, url) => addressRefusedHandler(details, url),
   onOwnKeyRefused: (details, url) => ownKeyRefusedHandler(details, url),
   isSamePerson,
-}))))
+})))))
 let tabToken: string | null = null
 
 /** The tab's client. It asks the person before a text that rests on restricted sources goes on (TRC-9), and before a setting that is kept in code is changed by hand (CLI-10), wherever that is. */

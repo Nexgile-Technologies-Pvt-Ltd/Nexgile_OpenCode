@@ -426,7 +426,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
             aria-label={t('artifacts.ask.slideField')}
             value={field}
             onChange={(e) => setField(e.target.value as SlideField | '')}
-            className="mb-2 h-8 w-full rounded-lg border border-foreground/[0.13] bg-background px-2 text-[0.8125rem]"
+            className="mb-2 h-8 w-full rounded-lg border border-[color:var(--border-control)] bg-background px-2 text-[0.8125rem]"
             data-testid="artifact-ask-field"
           >
             <option value="">{t('artifacts.ask.wholeSlide')}</option>
@@ -454,7 +454,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
           }}
           placeholder={t('artifacts.edit.typeChange')}
           aria-label={t('artifacts.ask.instruction')}
-          className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[0.875rem] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-accent focus:bg-background"
+          className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-[color:var(--border-control)] bg-foreground/[0.05] px-3 py-2 text-[0.875rem] leading-[1.4] text-foreground transition-[background-color] placeholder:text-tertiary focus:bg-background focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-focus"
           data-testid="artifact-ask-input"
         />
         <div className="mx-0.5 mt-1.5 truncate text-[0.75rem] text-tertiary" data-testid="artifact-ask-part">{part}</div>

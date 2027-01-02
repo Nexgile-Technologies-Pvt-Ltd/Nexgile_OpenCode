@@ -34,7 +34,7 @@ export function AddTablesButton({ onReload, className = '', ...props }: AddTable
   const [added, setAdded] = useState<number | null>(null)
   return (
     <>
-      <SaidHere>{added !== null && <p className="text-label-sm font-medium" data-tables-added={added}>{t('studio.ownTables.card.added', { count: added, number: formatNumber(added) })}</p>}</SaidHere>
+      <SaidHere isResult>{added !== null && <p className="text-label-sm font-medium" data-tables-added={added}>{t('studio.ownTables.card.added', { count: added, number: formatNumber(added) })}</p>}</SaidHere>
       <SecondaryButton onClick={() => { setAdded(null); setOpen(true) }} className={`gap-1.5 ${className}`} data-open-add-tables=""><FileUp aria-hidden="true" className="size-4 shrink-0" />{t('studio.ownTables.card.add')}</SecondaryButton>
       {isOpen && (
         <Suspense fallback={null}>

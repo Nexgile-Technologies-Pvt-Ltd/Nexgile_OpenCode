@@ -29,9 +29,10 @@ const FINAL = { effect: 'final', undo: null }
 const once = (...key: string[]) => ({ key: ['${run.caseId}', ...key], ...FREE })
 const IN = { document: '${input.document}' }
 const PLACE = { object: 'document', depends_on: ['document'] }
-/** How the program sees afterwards that it has happened. */
-const holds = (read: string, words: string) => ({ check: { read, with: IN, expect: `contains(\${output.text}, ${words})` } })
-const known = (expect: string) => ({ check: { read: 'to-do', with: {}, expect } })
+/** How the program sees afterwards that it has happened, when a call was cut for the third time and nobody knows what came of it. This Google shows a change at once. */
+const sees = (read: string, expect: string, given: object = IN) => ({ check: { read, with: given, expect, late: '10s' } })
+const holds = (read: string, words: string) => sees(read, `contains(\${output.text}, ${words})`)
+const known = (expect: string) => sees('to-do', expect, {})
 const step = (id: string, action: string, given: object) => ({ id, title: `Do ${id}`, kind: 'action', action, with: given, retry: { attempts: 5, wait: '1s' }, on_failure: 'stop' })
 /** Reads where these words stand, for the steps behind it. */
 const find = (id: string, read: string, document: string, words: string) => ({ id, title: `Look for ${id}`, kind: 'read', read, with: { document, find: words } })
@@ -50,25 +51,25 @@ const files: Record<string, string> = officeFiles(
     entry(`back-${name}`, { action: 'put-text-back', title: 'As it was', takes: ['document', 'before'], who, decides: { ...FINAL, ...once('${input.before.steps}'), check: { read: `paper-${name}`, with: IN, expect: 'true' } } }),
   ]),
   entry('reword', { action: 'replace-text', title: 'Write other words', takes: ['document', 'find', 'text'], who: EDDIE, undo: 'back-eddie', decides: { ...PLACE, ...once('${input.text}'), ...holds('paper-eddie', '${input.text}') } }),
-  entry('propose', { action: 'propose-change', title: 'Propose other words', takes: ['document', 'find', 'text'], who: EDDIE, undo: 'unpropose', decides: { ...PLACE, ...once('${input.text}'), check: { read: 'paper-eddie', with: IN, expect: 'true' } } }),
+  entry('propose', { action: 'propose-change', title: 'Propose other words', takes: ['document', 'find', 'text'], who: EDDIE, undo: 'unpropose', decides: { ...PLACE, ...once('${input.text}'), ...sees('paper-eddie', 'contains(join(pick(${output.proposals}, "about"), " "), ${input.text})') } }),
   entry('unpropose', { action: 'take-proposal-back', title: 'Take the proposal away', takes: ['document', 'proposals'], who: EDDIE, decides: { ...FINAL, ...once('${input.document}'), check: { read: 'paper-eddie', with: IN, expect: 'true' } } }),
   entry('add', { action: 'insert-text', title: 'Write on', takes: ['document', 'text'], who: MIA, undo: 'back-mia', decides: { object: 'document', ...once('${input.text}'), ...holds('paper-mia', '${input.text}') } }),
-  entry('row', { action: 'add-table-row', title: 'Write into the table', takes: ['document', 'block', 'rows'], who: MIA, undo: 'back-mia', decides: { ...PLACE, ...once('${input.block}', '${input.rows}'), check: { read: 'paper-mia', with: IN, expect: 'true' } } }),
-  entry('cut', { action: 'delete-block', title: 'Take a paragraph out', takes: ['document', 'block'], who: ADAM, undo: 'back-adam', decides: { ...PLACE, ...once('${input.block}'), check: { read: 'paper-adam', with: IN, expect: 'true' } } }),
-  entry('say', { action: 'write-comment', title: 'Write a comment', takes: ['document', 'block', 'text'], who: ADAM, undo: 'unsay', decides: { ...PLACE, ...once('${input.block}', '${input.text}'), check: { read: 'paper-adam', with: IN, expect: 'true' } } }),
+  entry('row', { action: 'add-table-row', title: 'Write into the table', takes: ['document', 'block', 'rows'], who: MIA, undo: 'back-mia', decides: { ...PLACE, ...once('${input.block}', '${input.rows}'), ...holds('paper-mia', 'join(pick(flatten(${input.rows}, "cells"), "text"), " ")') } }),
+  entry('cut', { action: 'delete-block', title: 'Take a paragraph out', takes: ['document', 'block'], who: ADAM, undo: 'back-adam', decides: { ...PLACE, ...once('${input.block}'), ...sees('paper-adam', 'not contains(${output.text}, ${input.block})') } }),
+  entry('say', { action: 'write-comment', title: 'Write a comment', takes: ['document', 'block', 'text'], who: ADAM, undo: 'unsay', decides: { ...PLACE, ...once('${input.block}', '${input.text}'), ...sees('paper-adam', 'contains(pick(${output.comments}, "text"), ${input.text})') } }),
   entry('unsay', { action: 'take-comment-back', title: 'Take the comment away', takes: ['document', 'comment'], who: ADAM, decides: { ...FINAL, ...once('${input.comment}'), check: { read: 'paper-adam', with: IN, expect: 'true' } } }),
-  entry('answer', { action: 'answer-comment', title: 'Answer a comment', takes: ['document', 'comment', 'text'], who: ADAM, undo: 'unanswer', decides: { ...once('${input.comment}'), check: { read: 'paper-adam', with: IN, expect: 'true' } } }),
+  entry('answer', { action: 'answer-comment', title: 'Answer a comment', takes: ['document', 'comment', 'text'], who: ADAM, undo: 'unanswer', decides: { ...once('${input.comment}'), ...sees('paper-adam', 'contains(pick(flatten(${output.comments}, "answers"), "text"), ${input.text})') } }),
   entry('unanswer', { action: 'take-answer-back', title: 'Take the answer away', takes: ['document', 'comment', 'answer'], who: ADAM, decides: { ...FINAL, ...once('${input.answer}'), check: { read: 'paper-adam', with: IN, expect: 'true' } } }),
   entry('to-do', { action: 'find-tasks', title: 'What is to do', takes: ['words'], limit: 100 }),
   entry('note', { action: 'make-task', title: 'Write down what is to do', takes: ['title', 'due'], undo: 'strike', decides: { ...once('${input.title}'), ...known('contains(pick(${output}, "title"), ${input.title})') } }),
   entry('strike', { action: 'delete-task', title: 'Nobody has to do it', takes: ['task'], decides: { ...FINAL, ...once('${input.task}'), ...known('not contains(pick(${output}, "task"), ${input.task})') } }),
-  entry('later', { action: 'change-task', title: 'It has more time', takes: ['task', 'due'], undo: 'as-before', decides: { ...once('${input.task}'), ...known('true') } }),
+  entry('later', { action: 'change-task', title: 'It has more time', takes: ['task', 'due'], undo: 'as-before', decides: { ...once('${input.task}'), ...known('contains(pick(where(${output}, "due", "==", ${input.due}), "task"), ${input.task})') } }),
   entry('as-before', { action: 'put-task-back', title: 'The day of before', takes: ['task', 'before'], decides: { ...FINAL, ...once('${input.task}'), ...known('true') } }),
-  entry('tick', { action: 'finish-task', title: 'It is done', takes: ['task'], undo: 'untick', decides: { ...once('${input.task}'), ...known('true') } }),
+  entry('tick', { action: 'finish-task', title: 'It is done', takes: ['task'], undo: 'untick', decides: { ...once('${input.task}'), ...known('contains(pick(where(${output}, "isDone"), "task"), ${input.task})') } }),
   entry('untick', { action: 'open-task-again', title: 'It is not done', takes: ['task'], decides: { ...FINAL, ...once('${input.task}'), ...known('true') } }),
   workflow('price', [
     step('price', 'reword', { document: OFFER, find: 'Price of ${input.order}: open', text: 'Price of ${input.order}: 9,900 EUR' }),
-    step('proposal', 'propose', { document: OFFER, find: 'Note of ${input.order}', text: 'Remark of ${input.order}' }),
+    step('proposal', 'propose', { document: OFFER, find: 'Note of ${input.order}', text: '${input.order}: a remark' }),
   ]),
   workflow('clause', [step('clause', 'add', { document: CONTRACT, text: 'Clause ${input.order} holds.' })]),
   workflow('row', [find('table', 'where-mia', CONTRACT, 'Head of the table'), atFirst('table', step('row', 'row', { document: CONTRACT, block: '${item.block}', rows: [{ cells: [{ column: '1', text: 'Row ${input.order}' }] }] }))]),
@@ -158,7 +159,7 @@ test(`two programs are killed ${KILLS} times while 53 runs work in three documen
   for (const [id, titles] of work) await untilDone(id, titles[0]!.slice(0, 2), titles)
 
   await isThereOnce({ prices: PRICES, clauses: CLAUSES, rows: ROWS, twins: TWINS, talks: TALKS, tasks: TASKS })
-  expect(await proposals()).toHaveLength(PRICES.length)
+  expect(await proposals()).toEqual(PRICES.map((title) => `${title}: a remark`))
   expect(await programs.unknown()).toEqual([])
   console.log(`${falls} falls, 53 runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)
   expect(falls).toBeGreaterThanOrEqual(KILLS)
@@ -170,7 +171,7 @@ test('the database is away for 30 seconds while they work: each is there once', 
   const program = await programs.withoutDatabase(30_000, () => AWAY.flatMap((title) => work.map((id) => order(id, title))))
   for (const id of work) await untilDone(id, 'away', AWAY)
   await isThereOnce({ prices: [...PRICES, ...AWAY], clauses: [...CLAUSES, ...AWAY], rows: [...ROWS, ...AWAY], twins: [...TWINS, ...AWAY], talks: [...TALKS, ...AWAY], tasks: [...TASKS, ...AWAY] })
-  expect(await proposals()).toHaveLength(PRICES.length + AWAY.length)
+  expect(await proposals()).toEqual([...PRICES, ...AWAY].map((title) => `${title}: a remark`))
   expect(program.child.exitCode).toBeNull()
 })
 

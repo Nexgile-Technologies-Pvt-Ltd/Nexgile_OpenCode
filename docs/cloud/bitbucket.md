@@ -186,6 +186,8 @@ restricted. So nothing is pushed in a person's name to the main branch, the deve
   is one for SSH are read as well, when their repository is in this connection too.
 - **Your team's template.** The description of a pull request that Nexgile opens follows your team's template: `.bitbucket/pull_request_template.md` in the repository. Bitbucket's API does not give the default description
   of a repository's settings, so put the same text into that file.
+- **Later work.** When the thread pushes again and reports, for example after a comment of a colleague, Nexgile adds the summary of that report to the description of the
+  pull request. A description that people wrote anew stays as it is.
 - **Why a step failed.** The card of a pull request names the failed steps of its newest pipelines, with a link to each, and **Show
   log** opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more of a log.
   Passwords, tokens and keys that Nexgile knows by their form are hidden. Bitbucket deletes old logs, and then Nexgile says so.

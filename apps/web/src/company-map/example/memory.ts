@@ -3,7 +3,7 @@
  * answers the pages of the map as the service does, in this tab alone, and is gone with it. Every question and every answer goes through the schemas of the
  * routes, so nobody sees here what the service would never send.
  */
-import { aloneBecause, diffContents, fieldOf, freeId, idFrom, namedInNumber, referencesIn, reviewRank, riskOf, type EntryContent, type MapEntry as OntologyEntry } from '@nexgile/agent-ontology/entry'
+import { aloneBecause, ANSWERED_BY_A_LOOK, diffContents, fieldOf, freeId, idFrom, keepsAlone, namedInNumber, referencesIn, reviewRank, riskOf, sharedIds, type EntryContent, type MapEntry as OntologyEntry } from '@nexgile/agent-ontology/entry'
 import { PACKAGE_PARTS, readPart } from '@nexgile/agent-spec/schema'
 import {
   COMPANY_MAP_ROUTES, COMPANY_MAP_STATES, COMPANY_SOURCE_ROUTES, CompanyMapDecide, MEMBER_ROUTES, type CompanyMapDecideMany, type CompanyMapConflict, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapEntry, type CompanyMapEvent, type CompanyMapItem,
@@ -11,6 +11,7 @@ import {
 } from '@nexgile/platform-client'
 import type { StudioClient } from '../../studio/home-store'
 import type { EventsClient } from '../live'
+import { folded, holdsWords } from '../../shell/find-words'
 import type { MapClient } from '../map'
 import type { SourcesClient } from '../sources'
 import { partOfKind } from '../write/package'
@@ -175,14 +176,22 @@ export class MapInMemory {
     return read.ok ? [] : read.problems.filter(({ path }) => !path.includes('variants')).map(({ path, message }) => ({ path: path.map(String), message })).slice(0, 50)
   }
 
+  /** What the two ends of a link are called, as the service says it. */
+  private endsOf(content: EntryContent, kind: CompanyMapKind): Pick<CompanyMapItem, 'ends'> {
+    if (kind !== 'link') return {}
+    const [from, to] = [content.from, content.to].map((end) => { const { thing, object } = (end ?? {}) as { thing?: string; object?: string }; return this.rows.get(thing === undefined ? `object/${object}` : `thing/${thing}`)?.content.title })
+    return typeof from === 'string' && typeof to === 'string' ? { ends: { from, to } } : {}
+  }
+
   private itemOf(who: Person, row: Row): CompanyMapItem {
     const { kind, content, area, revision, sources } = row
     const asked = asEntry(kind, content, row.open)
     const owner = typeof content.owner === 'string' ? content.owner : null
     const mayWork = who.write || who.approve
     return {
-      kind, id: content.id, title: String(content.title ?? content.id), state: mayWork || row.state === 'outdated' ? row.state : 'approved', risk: kind === 'thing' || kind === 'word' ? 'low' : riskOf(asked), alone: kind === 'thing' || kind === 'word' ? null : aloneBecause(asked),
-      owner, ownerPerson: this.personOf(owner?.startsWith('person:') ? owner.slice(7) : null), sources, area, counts: countsNow(row), leaving: mayWork && row.leaving !== undefined, revision, digest: digestOf(content), updatedAt: this.options.now(),
+      kind, id: content.id, title: String(content.title ?? content.id), ...this.endsOf(content, kind), state: mayWork || row.state === 'outdated' ? row.state : 'approved', risk: kind === 'thing' || kind === 'word' ? 'low' : riskOf(asked), alone: kind === 'thing' || kind === 'word' ? null : aloneBecause(asked),
+      keeps: !mayWork || row.state === 'approved' || row.state === 'removed' ? null : this.isYours(who, row) ? 'yours' : keepsAlone({ ...asked, state: row.state }),
+      owner, ownerPerson: this.personOf(owner?.startsWith('person:') ? owner.slice(7) : null), sources, area, counts: countsNow(row), leaving: mayWork && row.leaving !== undefined, proposed: mayWork && countsNow(row) && row.proposals.length > 0, revision, digest: digestOf(content), updatedAt: this.options.now(),
     }
   }
 
@@ -203,17 +212,17 @@ export class MapInMemory {
     if (!who.approve) blocks.push('no_right')
     if (row.state === 'approved' || row.state === 'removed') blocks.push('nothing_to_approve')
     else if (who.approve) {
-      if (row.writers.includes(who.id) && !this.isAlone()) blocks.push('you_wrote')
+      if (this.isYours(who, row)) blocks.push('you_wrote')
       if (!item.owner) blocks.push('no_owner')
       if (item.sources.length === 0) blocks.push('no_source')
       if (problems.length > 0) blocks.push('not_complete')
       if (given.some((one) => one.person === who.id)) blocks.push('you_did')
     }
     return {
-      ...item, content, origins: row.origins.length > 0 ? row.origins : item.sources.map((source) => { const [kind = '', ...ref] = source.split(' '); return originOf({ kind, ref: ref.join(' ') }) }), more: false, names: this.namedIn(who, kind, content), open: mayWork ? row.open : [], problems, checks: row.checks,
-      outdated: outdated === null ? null : { at: this.options.now(), reason: outdated }, leave: mayWork && row.leaving ? { by: this.personOf(row.leaving.by), at: row.leaving.at, note: row.leaving.note } : null,
+      ...item, content, from: null, origins: row.origins.length > 0 ? row.origins : item.sources.map((source) => { const [kind = '', ...ref] = source.split(' '); return originOf({ kind, ref: ref.join(' ') }) }), more: false, names: this.namedIn(who, kind, content), open: mayWork ? row.open : [], problems, checks: row.checks,
+      outdated: outdated === null ? null : { at: this.options.now(), reason: outdated }, leave: mayWork && row.leaving ? { by: this.personOf(row.leaving.by), byCode: false, at: row.leaving.at, note: row.leaving.note } : null, inCode: null,
       approved: approved && { by: this.personOf(approved.by), others: [], at: approved.at, tested: false, note: approved.note, changes: mayWork ? changesOf(approved.content, row.content) : [] },
-      proposals: mayWork ? row.proposals.map((one) => ({ digest: one.digest, at: this.options.now(), changes: changesOf(row.content, one.content), open: [] })) : [],
+      proposals: mayWork ? row.proposals.map((one) => ({ digest: one.digest, at: this.options.now(), from: null, changes: changesOf(row.content, one.content), open: [] })) : [],
       approvals: { needed, given: given.map((one) => ({ person: this.personOf(one.person), at: this.options.now() })) }, blocks, rejectMeans: approved ? 'back' : 'out', decides: who.approve ? 'all' : 'nothing', may: { write: who.write, approve: who.approve },
       history: row.history.slice(0, 20), olderHistory: row.history.length > 20,
     }
@@ -242,18 +251,19 @@ export class MapInMemory {
   }
 
   private isAlone(): boolean { return this.options.isAlone ?? this.people.length === 1 }
+  private isYours(who: Pick<Person, 'id'>, { writers }: Pick<Row, 'writers'>): boolean { return writers.includes(who.id) && !this.isAlone() }
 
   private list(who: Person, query: Query): CompanyMapList {
     const all = [...this.rows.values()].filter((row) => !row.hiddenFrom.includes(who.id) && (who.write || who.approve || row.approved !== null))
     const items = all.map((row) => ({ row, item: this.itemOf(who, row) }))
     const states = Object.fromEntries(COMPANY_MAP_STATES.map((state) => [state, items.filter(({ item }) => item.state === state).length])) as CompanyMapList['states']
-    const inState = items.filter(({ item }) => (query.state === 'all' ? item.state !== 'removed' : query.state === 'open' ? isOpen(item.state) || item.leaving : item.state === query.state))
+    const inState = items.filter(({ item }) => (query.state === 'all' ? item.state !== 'removed' : query.state === 'open' ? isOpen(item.state) || item.leaving || item.proposed : item.state === query.state))
     /** The riskiest first, and in a search what is called so before what only speaks of it. */
-    const rankOf = ({ kind, id, title }: CompanyMapItem): number => { const { content, open, origins } = this.rows.get(`${kind}/${id}`)!; const name = title.toLowerCase(); return (words.length === 0 || name === words.join(' ') ? 0 : words.every((word) => name.includes(word)) ? 1000 : 2000) + reviewRank(asEntry(kind, { ...content, source: origins.map(({ foundBy }) => ({ found_by: foundBy })) as never }, open)) }
-    const words = query.search.toLowerCase().split(/\s+/).filter(Boolean)
+    const rankOf = ({ kind, id, title }: CompanyMapItem): number => { const { content, open, origins } = this.rows.get(`${kind}/${id}`)!; return (words === '' || folded(title) === words ? 0 : holdsWords(words, title) ? 1000 : 2000) + reviewRank(asEntry(kind, { ...content, source: origins.map(({ foundBy }) => ({ found_by: foundBy })) as never }, open)) }
+    const words = folded(query.search).trim()
     const left = inState
       .filter(({ row, item }) => (!query.kind || item.kind === query.kind) && (!query.risk || item.risk === query.risk) && (!query.owner || (query.owner === 'none' ? item.owner === null : item.owner === query.owner)))
-      .filter(({ row, item }) => (!query.source || item.sources.includes(query.source)) && (!query.area || (query.area === 'none' ? item.area === null : item.area === query.area)) && words.every((word) => `${item.id} ${LETTERS(row.content)}`.includes(word)))
+      .filter(({ row, item }) => (!query.source || item.sources.includes(query.source)) && (!query.area || (query.area === 'none' ? item.area === null : item.area === query.area)) && holdsWords(words, item.id, LETTERS(row.content)))
       .map(({ item }) => item)
       .sort((a, b) => rankOf(a) - rankOf(b) || (a.title < b.title ? -1 : 1))
     const from = query.after ? Number(query.after) : 0
@@ -263,9 +273,9 @@ export class MapInMemory {
       return [...counts].map(([value, number]) => ({ value, count: number })).sort((a, b) => b.count - a.count)
     }
     return {
-      version: this.version, entries: left.slice(from, from + query.limit), next: from + query.limit < left.length ? String(from + query.limit) : null, total: left.length, states, leaving: items.filter(({ item }) => item.leaving && item.state === 'approved').length,
+      version: this.version, entries: left.slice(from, from + query.limit), next: from + query.limit < left.length ? String(from + query.limit) : null, total: left.length, states, leaving: items.filter(({ item }) => item.leaving && item.state === 'approved').length, proposed: items.filter(({ item }) => item.proposed && !item.leaving).length,
       facets: { kinds: count(({ kind }) => [kind]), risks: count(({ risk }) => [risk]), owners: count(({ owner }) => [owner]), sources: count(({ sources }) => sources), areas: count(({ area }) => [area]) },
-      settings: { peopleForFinal: this.options.peopleForFinal, approvers: this.people.filter(({ approve }) => approve).length, alone: this.isAlone() },
+      settings: { peopleForFinal: this.options.peopleForFinal, approvers: this.people.filter(({ approve }) => approve).length, alone: this.isAlone(), otherTools: true },
       may: { write: who.write, approve: who.approve }, approvedByYou: { total: 0, keys: [] },
     }
   }
@@ -273,7 +283,7 @@ export class MapInMemory {
   /** As the service does it: an entry that does not say where it comes from is made, and nobody can approve it. */
   private create(who: Person, { kind, content, area }: Created): unknown {
     if (!who.write) throw new Refused(403, 'forbidden')
-    const taken = new Set([...this.rows.values()].filter((row) => row.kind === kind).map((row) => row.content.id))
+    const taken = new Set([...this.rows.values()].filter((row) => sharedIds(kind).includes(row.kind)).map((row) => row.content.id))
     const asked = typeof content.id === 'string' ? content.id : null
     if (asked && taken.has(asked)) throw new Refused(409, 'conflict', { reason: 'taken', entry: this.entryOf(who, this.row(kind, asked)) } satisfies CompanyMapConflict)
     const row = this.add(kind, { ...content, id: asked ?? freeId(idFrom(String(content.title), kind as Exclude<CompanyMapKind, 'thing' | 'word' | 'match'>), taken) }, { writers: [who.id], area: area ?? null, ...(!content.source && { sources: [] }) })
@@ -284,13 +294,16 @@ export class MapInMemory {
   /** Several with one click: all of them, or none. */
   private together(who: Person, body: CompanyMapDecideMany): unknown {
     const before = this.version
+    const { lead, ...asked } = { lead: undefined, ...body }
+    /** What is asked in the one that the person has open, they have read there. That they wrote it is said below. */
+    const isAlone = ({ kind, id, keeps }: CompanyMapItem): boolean => keeps !== null && keeps !== 'yours' && !(keeps !== 'more' && ANSWERED_BY_A_LOOK.has(keeps) && body.entries.length > 1 && lead?.kind === kind && lead.id === id)
     const no = body.entries.flatMap(({ kind, id, revision }) => {
       const row = this.rows.get(`${kind}/${id}`)
-      const reason: CompanyMapRefusal | null = !row ? 'not_there' : row.revision !== revision ? 'changed' : body.decision !== 'approve' ? null : this.entryOf(who, row).alone ? 'alone' : (this.entryOf(who, row).blocks[0] ?? null)
+      const reason: CompanyMapRefusal | null = !row ? 'not_there' : row.revision !== revision ? 'changed' : body.decision !== 'approve' ? null : isAlone(this.itemOf(who, row)) ? 'alone' : (this.entryOf(who, row).blocks[0] ?? null)
       return reason ? [{ kind, id, reason }] : []
     })
     if (no.length > 0) throw new Refused(409, 'conflict', { reason: 'some', entries: no } satisfies CompanyMapConflict)
-    const { entries, ...said } = body
+    const { entries, ...said } = asked
     for (const { kind, id, ...one } of entries) this.decide(who, this.row(kind, id), { ...said, ...one } as CompanyMapDecide)
     return { decided: entries.map(({ kind, id }) => ({ kind, id })), version: this.version === before ? null : this.version }
   }
@@ -407,12 +420,11 @@ function sourceAnswer({ sources, tables: all, now }: SourcesInMemory & Pick<Memo
   const from = Number(query.cursor ?? 0)
   const page = <T>(rows: readonly T[]) => ({ items: rows.slice(from, from + query.limit!), nextCursor: rows.length > from + query.limit! ? String(from + query.limit!) : null })
   const tables = all[key ?? '']
-  const words = query.query?.toLowerCase() ?? ''
   switch (id) {
     case 'companySources.list': return { ...page(sources), total: sources.length, waiting: null, may: { manage: false } }
     case 'companySources.tables': {
       if (!tables) return null
-      const found = tables.filter(({ schema, name, about }) => `${schema}.${name} ${about ?? ''}`.toLowerCase().includes(words))
+      const found = tables.filter(({ schema, name, about }) => holdsWords(query.query ?? '', `${schema}.${name}`, about ?? ''))
       return { ...page(found.map(({ primaryKey: _key, references: _references, columns, ...one }) => ({ ...one, columns: columns.length, hidden: columns.filter(({ shown }) => shown === 'nothing').length }))), schemas: [], readAt: tables.length > 0 ? now() : null }
     }
     case 'companySources.table': { const one = tables?.find(({ schema, name }) => schema === query.schema && name === query.name); return one ? { table: one } : null }

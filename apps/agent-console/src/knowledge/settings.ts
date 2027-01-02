@@ -1,4 +1,5 @@
 /** What a person writes when they make a knowledge base or say who may do what with it: how it begins, what is missing in it, and what of it is sent. */
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import { isRelease } from './wanted-by.ts'
 import type { Base } from './words.ts'
 import { EVERY_AGENT } from './words.ts'
@@ -58,13 +59,22 @@ export function askedBase(query: URLSearchParams): { id: string; title: string; 
   return { id, title: words[0]!.toUpperCase() + words.slice(1), searchers: rolesIn(query.get('let')), release: isRelease(release) ? release : null }
 }
 
+/** Those words of the address, for as long as nobody has made the base. The list writes its filters into the address and leaves them there, so the form opens again after a new load or a sign-in. */
+export function stillAsked(query: URLSearchParams, bases: readonly Pick<Base, 'id'>[]): { new?: string; let?: string; for?: string } {
+  const asked = askedBase(query)
+  return asked === null || bases.some(({ id }) => id === asked.id) ? {} : { new: asked.id, let: asked.searchers.join(','), for: asked.release ?? '' }
+}
+
 export function writtenOf({ title, about, labels, examples, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays }: Base): Written {
   const isForAll = agents.includes(EVERY_AGENT)
   return { title, about, labels: labels.join(', '), examples: examples.join('\n'), owner, editors, searchers, isForAll, packages: isForAll ? [] : agents, writers, needsApproval, forTests, keepDays: String(keepDays) }
 }
 
 /** Whole days, as the Runtime takes them. */
-const daysOf = (text: string): number | null => (/^\d{1,4}$/.test(text.trim()) && Number(text) >= 1 && Number(text) <= 3650 ? Number(text) : null)
+function daysOf(text: string): number | null {
+  const days = wholeNumberOf(text)
+  return days !== null && days >= 1 && days <= 3650 ? days : null
+}
 
 /** As the Runtime takes them. */
 export const [MOST_LABELS, MOST_EXAMPLES, LONGEST_EXAMPLE] = [10, 10, 300]

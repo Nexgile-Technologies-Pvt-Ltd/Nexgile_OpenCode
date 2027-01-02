@@ -6,6 +6,7 @@
 
 import { describeSchedule, type ScheduleDescription } from '@nexgile/shared/automations/schedule-describe'
 import { currentZoneName } from '@nexgile/shared/utils/time-zone'
+import { hostNow } from '@nexgile/ui/host-clock'
 import type { ScheduledRunThread } from '@nexgile/shared/threads/scheduled-tasks'
 import type { ScheduleRunEvent } from '@nexgile/shared/threads/github-events'
 
@@ -104,7 +105,7 @@ export function runNowNoticeKey(threadId: string, before: readonly ScheduleRun[]
 
 export type OnceState = 'pending' | 'ran' | 'missed'
 
-export function onceState(task: { runAt?: string; enabled: boolean }, runs: readonly ScheduleRun[], now: number = Date.now()): OnceState | null {
+export function onceState(task: { runAt?: string; enabled: boolean }, runs: readonly ScheduleRun[], now: number = hostNow()): OnceState | null {
   if (!task.runAt) return null
   const at = Date.parse(task.runAt)
   if (Number.isNaN(at)) return 'missed'
@@ -134,7 +135,7 @@ export function foreignZone(task: { cron?: string; timezone?: string; runAt?: st
 export function nextRunAt(
   task: { cron?: string; timezone?: string; runAt?: string; enabled: boolean },
   computeNextRuns: (cron: string, count: number, timezone?: string) => Date[],
-  now: number = Date.now(),
+  now: number = hostNow(),
 ): number | null {
   if (!task.enabled) return null
   if (task.runAt) {
@@ -176,7 +177,7 @@ export function fromLocalInputValue(value: string): string | null {
 }
 
 /** Default Once time: tomorrow at 09:00 on this computer. */
-export function defaultOnceValue(now: Date = new Date()): string {
+export function defaultOnceValue(now: Date = new Date(hostNow())): string {
   const d = new Date(now)
   d.setDate(d.getDate() + 1)
   d.setHours(9, 0, 0, 0)

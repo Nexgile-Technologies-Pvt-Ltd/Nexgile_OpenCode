@@ -1,7 +1,7 @@
 /** How a version of the program becomes the one that is used, on a disk and without a program. */
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { pathLine } from '../src/commands/install'
 import { install, installedAs, versionsIn } from '../src/update/place'
@@ -68,7 +68,7 @@ describe('install', () => {
     rmSync(join(bin, 'nexgile'))
     symlinkSync('/usr/bin/env', join(bin, 'nexgile'))
     expect(install(unpacked('1.0.0'), { binDir: bin })).toMatchObject({ link: 'other' })
-    expect(readlinkSync(join(bin, 'nexgile'))).toBe('/usr/bin/env')
+    expect(resolve(readlinkSync(join(bin, 'nexgile')))).toBe(resolve('/usr/bin/env'))
   })
 
   it('works when the folder was moved, and when `current` leads nowhere', () => {

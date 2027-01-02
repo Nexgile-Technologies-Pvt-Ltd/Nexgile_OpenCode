@@ -1,10 +1,12 @@
 /** How the pages name a setting of an area, and how they write its value. A setting that a page can change has a line here (docs/agents/area-settings.md). */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import type { Answer } from '../api/client.ts'
 import { placeTitle } from '../boxes/places.ts'
 import { pageServiceTitle } from '../files/page-services.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { sizeOf } from '../ui/size.ts'
 import { visible } from '../ui/outside.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 
 export type Setting = Answer<'settings.list'>['settings'][number]
 export type Change = Answer<'settings.changes'>['changes'][number]
@@ -51,6 +53,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   testsFromCases: 'setting.testsFromCases',
   usage: 'setting.usage',
   work: 'setting.work',
+  workingTime: 'setting.workingTime',
 }
 /** `models.main` is one of many: without a value there is none. `observationDays` has always one. */
 export const isOneOfMany = (name: string): boolean => name.includes('.')
@@ -156,9 +159,12 @@ export type Read = { ok: true; value: unknown } | { ok: false; problem: string }
 export function readValue({ t }: Pick<Texts, 't'>, text: string, isNumber: boolean): Read {
   const written = text.trim()
   if (written === '') return { ok: false, problem: t('changes.value.missing') }
-  if (isNumber) return /^\d{1,9}$/.test(written) ? { ok: true, value: Number(written) } : { ok: false, problem: t('changes.value.noNumber') }
+  if (isNumber) {
+    const number = wholeNumberOf(written)
+    return number !== null && number < 1_000_000_000 ? { ok: true, value: number } : { ok: false, problem: t('changes.value.noNumber') }
+  }
   try {
-    const value: unknown = JSON.parse(written)
+    const value: unknown = parseJson(written)
     return value === null ? { ok: false, problem: t('changes.value.missing') } : { ok: true, value }
   } catch (error) {
     // Safari does not say where

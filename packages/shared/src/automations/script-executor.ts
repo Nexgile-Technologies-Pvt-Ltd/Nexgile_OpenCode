@@ -8,6 +8,8 @@
  * - Script path is workspace-relative and must resolve inside the workspace
  *   (symlink-aware isPathWithinDirectory).
  * - Child env is NEXGILE_*-only (see buildScriptEnv in utils.ts).
+ * - In a cloud workspace it runs in the sandbox: it reads the workspace's folder,
+ *   and writes to NEXGILE_SCRIPT_DATA_DIR and its page's data folder.
  * - SIGTERM on timeout with a SIGKILL fallback so trapped signals can't hang
  *   the host process. Both reach the programs the script started too.
  * - Page refreshes record their outcome on page.json LAST, making it the
@@ -18,15 +20,18 @@
  */
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import {
   resolveScriptRuntime,
   isPathWithinDirectory,
 } from '@nexgile/session-tools-core';
+import { launchWorkspaceScript } from '../sandbox/script-launch.ts';
 import { createLogger } from '../utils/debug.ts';
-import { recordPageRefresh } from '../pages/storage.ts';
+import { getPageDataPath, recordPageRefresh } from '../pages/storage.ts';
 import { HISTORY_FIELD_MAX_LENGTH } from './constants.ts';
+import { scriptDataDir } from './utils.ts';
 import type { ScriptAction, ScriptActionResult } from './types.ts';
 
 const log = createLogger('script-executor');
@@ -46,7 +51,7 @@ const SIGKILL_GRACE_MS = 5_000;
 function endWithChildren(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return;
   if (process.platform === 'win32') {
-    const ended = spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+    const ended = spawnSync(programOnPath('taskkill'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
     if (ended.status !== 0) child.kill(signal);
     return;
   }
@@ -133,12 +138,23 @@ export async function executeScriptAction(
   // --- Spawn (argv, no shell) ---
   const timeoutMs = clampScriptTimeout(action.timeoutMs);
   const spawnArgs = [...argsPrefix, scriptPath, ...(action.args ?? [])];
+  const page = ctx.env.NEXGILE_PAGE_SLUG;
+  let launch: Awaited<ReturnType<typeof launchWorkspaceScript>>;
+  try {
+    mkdirSync(scriptDataDir(ctx.workspaceRootPath), { recursive: true });
+    launch = await launchWorkspaceScript({
+      command, args: spawnArgs, env: ctx.env, cwd: ctx.workspaceRootPath,
+      writable: [scriptDataDir(ctx.workspaceRootPath), ...(page ? [getPageDataPath(ctx.workspaceRootPath, page)] : [])],
+    });
+  } catch (e) {
+    return blockedResult(action, e instanceof Error ? e.message : 'The sandbox could not be started');
+  }
   const startTime = Date.now();
 
   const result = await new Promise<ScriptActionResult>((resolvePromise) => {
-    const child = spawn(command, spawnArgs, {
+    const child = spawn(launch?.command ?? command, launch?.args ?? spawnArgs, {
       cwd: ctx.workspaceRootPath,
-      env: ctx.env,
+      env: launch?.env ?? ctx.env,
       stdio: ['ignore', 'pipe', 'pipe'],
       // A process group of its own, for endWithChildren
       detached: process.platform !== 'win32',
@@ -152,13 +168,13 @@ export async function executeScriptAction(
     let settled = false;
     let abortKillTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const capture = (current: string, chunk: Buffer): string =>
+    const capture = (current: string, text: string): string =>
       current.length >= OUTPUT_CAPTURE_MAX_BYTES
         ? current
-        : (current + chunk.toString('utf-8')).slice(0, OUTPUT_CAPTURE_MAX_BYTES);
+        : (current + text).slice(0, OUTPUT_CAPTURE_MAX_BYTES);
 
-    child.stdout?.on('data', (chunk: Buffer) => { stdout = capture(stdout, chunk); });
-    child.stderr?.on('data', (chunk: Buffer) => { stderr = capture(stderr, chunk); });
+    child.stdout?.setEncoding('utf8').on('data', (text: string) => { stdout = capture(stdout, text); });
+    child.stderr?.setEncoding('utf8').on('data', (text: string) => { stderr = capture(stderr, text); });
 
     // SIGTERM at timeout; SIGKILL if the process traps it and lingers.
     const termTimer = setTimeout(() => {
@@ -219,6 +235,8 @@ export async function executeScriptAction(
       }
     });
   });
+
+  launch?.release();
 
   // --- Page refresh completion marker (must be the LAST write of the run) ---
   if (action.page) {

@@ -3,6 +3,7 @@
  * what a portal can do to an agent. With the real browser and the made-up portal, as in computers.integration.ts.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { answerTimes, USUAL_WEEK } from '@nexgile/agent-spec/work-times'
 import { ACCOUNT, PORTAL, PRETENDER, PRICES } from '../../../../infra/dev/fake-web/portal.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -136,8 +137,11 @@ for (const where of WHERE) describe.skipIf(!hasBrowser)(`the rules of a computer
 
     test('a person who cannot do it says so, with a word for the agent', async () => {
       desk.portal.isClosed = true
-      const run = await begin([BY_PERSON], (heard) => (heard.answers.length === 0 ? buyer(heard) : END))
+      const run = await begin([BY_PERSON, [/stand_in: role:([a-z-]+) \}/, 'stand_in: role:$1, clock: working_hours }']], (heard) => (heard.answers.length === 0 ? buyer(heard) : END))
       const { id } = await runs.question(run, paul)
+      // only the hours in which people work count for the answer
+      const [row] = (await t.owner`select clock, created_at as "askedAt", due_at as "dueAt" from questions where id = ${id}`) as [{ clock: string; askedAt: Date; dueAt: Date }]
+      expect([row.clock, Math.round(answerTimes('working_hours', { week: USUAL_WEEK, timeZone: 'Europe/Berlin' }).between(row.askedAt, row.dueAt) / 60_000)]).toEqual(['working_hours', 240])
       expect((await call(program, paul, 'POST', `/api/v1/areas/finance/questions/${id}/answer`, { answer: { answer: 'cannot', words: 'Our account is locked until Monday.' } })).status).toBeLessThan(300)
       expect((await runs.ended(run)).state).toBe('done')
       expect(told()[0]).toMatch(/^A person says that this cannot be done\.\nThey wrote:\n<(data-\w+) source="the person">\nOur account is locked until Monday\.\n<\/\1>/)

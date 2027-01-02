@@ -7,6 +7,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type Ref } fr
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ArrowLeft, Check, Download, Ellipsis, FileText, Image, List, Map as MapIcon, Printer, Sparkles, type LucideIcon } from 'lucide-react'
+import { WaitsBeside } from '../../shell/LoadingState'
 import { useScrollableMenu } from '../../shell/menu-scroll'
 import { menuRow } from '../components/SpecMenu'
 import { ShellLink } from '../components/parts'
@@ -37,9 +38,11 @@ export interface MapBarProps {
   onPicture: (() => void) | null
   /** Of the whole system: that a run made this map, with the way to it (DGN-1), and how many features stand on it (DGN-4). */
   made: { words: string; href: string | null } | null
+  /** The map is on its way, and with it the menu. */
+  waits: boolean
 }
 
-export function MapBar({ heading, part, view, onView, onUpdate, isUpdating, onPicture, made }: MapBarProps) {
+export function MapBar({ heading, part, view, onView, onUpdate, isUpdating, onPicture, made, waits }: MapBarProps) {
   const { t } = useTranslation()
   const word = useContext(PlaceWordContext)
   const bar = useRef<HTMLElement>(null)
@@ -79,8 +82,9 @@ export function MapBar({ heading, part, view, onView, onUpdate, isUpdating, onPi
         </>
       )}
       <h1 ref={heading} tabIndex={-1} dir="auto" title={part?.name} data-names-page="">{part?.name ?? t('specs.designMap.whole')}</h1>
-      {made && room >= ROOM.made && (made.href === null ? <span className="map-made" title={made.words} data-map-made="">{made.words}</span> : <ShellLink href={made.href} className="map-made" title={made.words} data-map-made="">{made.words}</ShellLink>)}
       {word && <WordTipButton tip={word.tip} question={word.words.question} inBar="map-bar-button map-bar-word" />}
+      {made && room >= ROOM.made && (made.href === null ? <span className="map-made" title={made.words} data-map-made="">{made.words}</span> : <ShellLink href={made.href} className="map-made" title={made.words} data-map-made="">{made.words}</ShellLink>)}
+      {waits && <WaitsBeside />}
       <div className="map-bar-end" data-print-hide="">
         {hasSwitch && (
           <div className="map-switch" role="group" aria-label={t('specs.designMap.view.label')}>

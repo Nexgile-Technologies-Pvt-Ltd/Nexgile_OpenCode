@@ -27,7 +27,7 @@ import {
 import { SinglePeople } from '../../benefit/SinglePeople'
 import { UseCard } from '../../benefit/UseCard'
 import { usd } from '../../budgets/model'
-import { browserTimeZone, formatDateTime, formatList, formatMonth, formatNumber } from '../../format'
+import { browserTimeZone, formatDateTime, formatList, formatMonth, formatNumber, zoneName } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { apart, shortName } from '../../shell/display'
@@ -128,7 +128,7 @@ function Benefit() {
       {report && (
         <div className={`flex min-w-0 flex-col gap-4 ${state.status === 'loading' ? 'opacity-60' : ''}`} aria-busy={state.status === 'loading'} data-benefit={`${report.from}:${report.to}`}>
           <Said report={report} />
-          {report.countedUntil === null ? <FirstTime isPersonal={org.personal} /> : (
+          {report.countedUntil === null ? <FirstTime report={report} isPersonal={org.personal} /> : (
             <>
               {isHidden ? <Hidden report={report} /> : isEmpty(report) ? <Empty isFiltered={isPart} href={`/o/${encodeURIComponent(org.slug)}/agents`} /> : <Tiles report={report} isPersonal={org.personal} isOfPart={view.repository !== '' || view.work !== ''} month={month} />}
               {!isBare && (
@@ -187,26 +187,26 @@ function Choices({ view, report, month, isPersonal, onShow, children }: { view: 
   const missingGroup = view.group !== '' && view.group !== 'none' && !groups.some(({ id }) => id === view.group)
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={t('web.benefit.choices')} data-benefit-choices="">
-      <select aria-label={t('web.benefit.time.label')} value={view.time} onChange={(event) => onShow({ time: event.target.value })} className={SELECT} data-benefit-time="">
+      <select aria-label={t('web.benefit.time.label')} value={view.time} onChange={(event) => onShow({ time: event.target.value })} className={`${SELECT} max-sm:w-full`} data-benefit-time="">
         {!isOffered && <option value={view.time}>{report ? timeName(report, locale) : view.time}</option>}
         {times.last.map(({ value, name }) => <option key={value} value={value}>{name}</option>)}
         <optgroup label={t('web.benefit.time.quarters')}>{times.quarters.map(({ value, name }) => <option key={value} value={value}>{name}</option>)}</optgroup>
         <optgroup label={t('web.benefit.time.months')}>{times.months.map(({ value, name }) => <option key={value} value={value}>{name}</option>)}</optgroup>
       </select>
       {!isPersonal && (
-        <select aria-label={t('web.benefit.by.group')} value={view.group} onChange={(event) => onShow({ group: event.target.value })} className={`${SELECT} w-32 max-w-full`} data-benefit-group="">
+        <select aria-label={t('web.benefit.by.group')} value={view.group} onChange={(event) => onShow({ group: event.target.value })} className={`${SELECT} w-32 max-sm:w-full`} data-benefit-group="">
           <option value="">{t('web.benefit.all.groups')}</option>
           {missingGroup && <option value={view.group}>{shortName(report?.group?.name ?? t('web.benefit.gone.group'))}</option>}
           {groups.map(({ id, name }) => <option key={id} value={id}>{shortName(name)}</option>)}
           <option value="none">{t('web.benefit.none.group')}</option>
         </select>
       )}
-      <select aria-label={t('web.benefit.by.repository')} value={view.repository} onChange={(event) => onShow({ repository: event.target.value })} className={`${SELECT} w-40 max-w-full`} data-benefit-repository="">
+      <select aria-label={t('web.benefit.by.repository')} value={view.repository} onChange={(event) => onShow({ repository: event.target.value })} className={`${SELECT} w-40 max-sm:w-full`} data-benefit-repository="">
         <option value="">{t('web.benefit.all.repositories')}</option>
         {view.repository !== '' && !repositories.some(({ id }) => id === view.repository) && <option value={view.repository}>{t('web.benefit.gone.repository')}</option>}
         {repositories.map(({ id, name }) => <option key={id} value={id}>{shortName(name)}</option>)}
       </select>
-      <select aria-label={t('web.benefit.by.work')} value={view.work} onChange={(event) => onShow({ work: event.target.value as View['work'] })} className={`${SELECT} w-40 max-w-full`} data-benefit-work="">
+      <select aria-label={t('web.benefit.by.work')} value={view.work} onChange={(event) => onShow({ work: event.target.value as View['work'] })} className={`${SELECT} w-40 max-sm:w-full`} data-benefit-work="">
         <option value="">{t('web.benefit.all.works')}</option>
         {BENEFIT_WORKS.map((work) => <option key={work} value={work}>{t(WORK_KEYS[work])}</option>)}
       </select>
@@ -245,9 +245,17 @@ function Hidden({ report }: { report: BenefitReport }) {
   return <Notice tone="info"><span data-benefit-hidden-group={report.group?.kind}>{t(report.group?.kind === 'covers' ? 'web.benefit.hidden.covers' : 'web.benefit.hidden.small', values)}</span></Notice>
 }
 
-function FirstTime({ isPersonal }: { isPersonal: boolean }) {
+/** Nothing to show yet: the first count runs, or it is done and the first day of the organisation is not over, since the numbers hold whole days only. */
+function FirstTime({ report, isPersonal }: { report: BenefitReport; isPersonal: boolean }) {
   const { t } = useTranslation()
-  return <div role="status" data-benefit-first-time={isPersonal || undefined}><ListEmpty icon={ChartColumn} title={t('web.benefit.firstTime.title')}>{t('web.benefit.firstTime.text')}</ListEmpty></div>
+  const isCounting = report.isCounting
+  return (
+    <div role="status" data-benefit-first-time={isPersonal || undefined} data-benefit-first-day={!isCounting || undefined}>
+      <ListEmpty icon={ChartColumn} title={t(isCounting ? 'web.benefit.firstTime.title' : 'web.benefit.firstDay.title')}>
+        {isCounting ? t('web.benefit.firstTime.text') : t('web.benefit.firstDay.text', { zone: zoneName(report.timeZone) })}
+      </ListEmpty>
+    </div>
+  )
 }
 
 function Empty({ isFiltered, href }: { isFiltered: boolean; href: string }) {

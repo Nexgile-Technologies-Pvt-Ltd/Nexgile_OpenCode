@@ -5,31 +5,55 @@
  *
  * What the agent says is text from outside, also here: it is drawn as text, and a link in it is only its letters.
  */
+// First: an older browser gets here what the rest calls
+import '@nexgile/ui/older-browsers'
 import { lettersOn, type TalkSettings, type WindowMessage } from '@nexgile/agent-spec/public-window'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { follow } from '../api/follow-stream.ts'
 import { type Face, type LiveEvent, type Message, type Proof, Refusal, type Talk, VisitorApi } from './api.ts'
-import { drawn, icon, type Inside, make, typed } from './draw.ts'
+import { icon, type Inside, make, typed } from './draw.ts'
 import './page.css'
-import { VisitorSecret } from './visitor.ts'
-import { wordsIn } from './words.ts'
+import { put } from './put.ts'
+import { QUIET_MS, VisitorSecret } from './visitor.ts'
+import { hasWord, wordsIn } from './words.ts'
 
 const settings = JSON.parse(document.querySelector<HTMLMetaElement>('meta[name="talk"]')!.content) as TalkSettings<Face>
 const isWindow = settings.door === 'window'
 let { face } = settings
 const words = wordsIn(face.language)
-const secret = new VisitorSecret(`nexgile-visitor ${settings.api}`)
+/** Several people use this computer, says the website around the window, or whoever made the link. */
+const isShared = new URLSearchParams(location.search).has('shared')
+const secret = new VisitorSecret(`nexgile-visitor ${settings.api}`, isShared)
 const api = new VisitorApi(settings, face.language, secret)
 
 const SEND = icon('M4 12l16-8-6 16-3-7z', 'M11 13l9-9')
 const STOP = icon('M7 7h10v10H7z')
 /** So long an answer may take before the page says that it still goes on. */
 const SLOW_MS = 8_000
+/** So long before a talk goes from a shared computer the page asks whether somebody is there. */
+const ASKS_MS = 60_000
 /** Then nobody sends the same by itself any more. */
 const MOST_TRIES = 30
 
 const isByTouch = (): boolean => matchMedia('(pointer: coarse)').matches
 /** An answer that is still to come. `waits` and `in_line` too: nobody has to do anything for it. */
 const isOpen = (state: Message['state']): boolean => ['in_line', 'works', 'waits', 'held'].includes(state)
+
+/** What draws the words of the agent comes right behind the page, so that the page itself stands there sooner. */
+let drawn: typeof import('./answer.ts').drawn | null = null
+const undrawn = new Map<HTMLElement, { text: string; isWritten: boolean }>()
+function draw(into: HTMLElement, text: string, isWritten = false): void {
+  if (drawn) return into.replaceChildren(...drawn(text, isWritten))
+  undrawn.set(into, { text, isWritten })
+  // signs that go away again a moment later would only be in the way
+  if (!/[*_`#|<$&[\\]/.test(text)) into.replaceChildren(...asWritten(text))
+}
+const asWritten = (text: string): HTMLElement[] => [make('p', { dir: 'auto' }, typed(text.replace(/ ?\[source \d{1,6}\]/g, '')))]
+// without it every word is there, with the signs around it
+void import('./answer.ts').then((answer) => answer.drawn, () => asWritten).then((draws) => {
+  drawn = draws
+  keepAtEnd(() => { for (const [into, { text, isWritten }] of undrawn) draw(into, text, isWritten) })
+})
 
 // --- What stands on the page ----------------------------------------------------------------------------------------------------------
 
@@ -48,7 +72,7 @@ const others = face.languages.filter((one) => one !== face.language)
 const more = make('div', { className: 'more', hidden: true },
   newButton, deleteButton, make('p', {}, words('delete.byItself', { days: face.keepDays })), privacy(),
   // the window has the language of the website around it
-  ...(isWindow ? [] : others.map((one) => make('a', { href: `?language=${one}`, lang: one, hreflang: one }, { en: 'English', de: 'Deutsch' }[one]))),
+  ...(isWindow ? [] : others.map((one) => make('a', { href: `?language=${one}${isShared ? '&shared' : ''}`, lang: one, hreflang: one }, { en: 'English', de: 'Deutsch' }[one]))),
 )
 const title = make('h1', { tabIndex: -1, dir: 'auto' }, typed(face.name))
 const top = make('header', {}, make('div', {}, title, make('p', {}, words('program'))), moreButton, isWindow && closeButton)
@@ -58,8 +82,11 @@ const turns = make('ol', { className: 'turns' })
 const proofs = make('div', { className: 'proofs' })
 const choices = make('div', { className: 'choices' })
 const notice = make('div', { className: 'notice', role: 'alert' })
+const greeting = make('div', { className: 'answer' })
+draw(greeting, face.greeting)
 const talkPart = make('main', { tabIndex: -1, ariaLabel: words('talk') },
-  make('div', { className: 'answer' }, ...drawn(face.greeting)),
+  face.isForTests === true && make('p', { className: 'notice' }, words('test')),
+  greeting,
   make('p', { className: 'data', id: 'data', dir: 'auto' }, typed(face.data), ' ', privacy()),
   earlier, turns, proofs, notice, choices,
 )
@@ -89,6 +116,8 @@ interface Turn {
   message: Message
   /** With the signs of the sources, as it comes. */
   text: string
+  /** As it was drawn last. */
+  isWritten?: boolean
 }
 /** By their numbers. The one that is on its way to the Runtime has the number 0. */
 const all = new Map<number, Turn>()
@@ -110,6 +139,11 @@ function keepAtEnd(deed: () => void, always = false): void {
   if (goes) talkPart.scrollTop = talkPart.scrollHeight
 }
 
+// the keyboard of a telephone takes half of the room: whoever reads the last lines still has them in front of them then
+let readsEnd = true
+talkPart.addEventListener('scroll', () => { readsEnd = isAtEnd() })
+new ResizeObserver(() => { if (readsEnd) talkPart.scrollTop = talkPart.scrollHeight }).observe(talkPart)
+
 const day = new Intl.DateTimeFormat(face.language, { dateStyle: 'long' })
 function show(message: Message): Turn {
   const known = all.get(message.turn)
@@ -129,17 +163,22 @@ function show(message: Message): Turn {
   return turn
 }
 function write(turn: Turn, text: string): void {
-  if (turn.text === text && text !== '') return
+  // what is half there is drawn in another way than the whole
+  const isWritten = isOpen(turn.message.state)
+  if (turn.text === text && text !== '' && turn.isWritten === isWritten) return
+  turn.isWritten = isWritten
   turn.text = text
-  turn.answer.replaceChildren(...drawn(text))
+  draw(turn.answer, text, isWritten)
   if (turn.text !== '') turn.state.classList.remove('dots')
 }
 function showState({ state, message, text }: Turn, isSlow = false): void {
   const { state: now } = message
-  const said = now === 'works' ? (isSlow && text === '' ? words('state.slow') : null) : now === 'answered' || now === 'waits' ? null : words(`state.${now}`)
+  const said = now === 'works' ? (isSlow && text === '' ? words('state.slow') : null) : now === 'answered' || now === 'waits' || !hasWord(`state.${now}`) ? null : words(`state.${now}`)
   state.replaceChildren(...[
     said === null ? null : make('p', {}, said),
     now === 'failed' && message.canTryAgain ? make('button', { type: 'button', className: 'plain', onclick: () => void sayAgain() }, words('again')) : null,
+    // the runs of a talk stand under its number
+    now === 'failed' && talk !== null ? helps(talk) : null,
   ].filter((one) => one !== null))
   state.classList.toggle('dots', isOpen(now) && now !== 'held' && text === '')
 }
@@ -149,7 +188,7 @@ function arrange(): void {
   const sorted = [...all.entries()].sort(([one], [other]) => (one || Infinity) - (other || Infinity))
   all.clear()
   for (const [turn, one] of sorted) all.set(turn, one)
-  let before = day.format(new Date())
+  let before = day.format(new Date(serverNow()))
   turns.replaceChildren(...sorted.flatMap(([, { part, message }]) => {
     const on = day.format(new Date(message.at))
     const isNew = on !== before
@@ -165,7 +204,7 @@ function settle(): void {
   sendButton.hidden = busy
   stopButton.hidden = !busy
   stopButton.disabled = isSending
-  talkPart.ariaBusy = String(busy)
+  put(talkPart, { ariaBusy: busy })
   const isShut = face.state !== 'open' && all.size === 0
   writing.hidden = isShut || personForm !== null
   clearTimeout(slow)
@@ -195,15 +234,19 @@ function say(...inside: Inside[]): void {
 }
 const hush = (): void => notice.replaceChildren()
 
+/** Whoever looks after the agent finds what went wrong with this number, when the visitor sends it along. */
+const helps = (number: string): HTMLElement => make('p', { className: 'data number' }, words('helps', { number }))
+
 /** In words, with the other way to the company when nothing can go on here. */
 function sayWhy(error: unknown, again?: () => void): void {
-  const { reason, say: ofCompany } = error instanceof Refusal ? error : new Refusal('line')
+  const { reason, say: ofCompany, number } = error instanceof Refusal ? error : new Refusal('line')
   const isShut = ['used_up', 'stopped', 'gone', 'away', 'limit'].includes(reason)
   if (reason === 'used_up' || reason === 'stopped') face = { ...face, state: reason }
   const why = ofCompany ?? (reason === 'used_up' && face.closed !== null ? face.closed : words(`not.${reason === 'empty' ? 'wrong' : reason}`, { most: face.mostLetters }))
   say(
     make('p', { dir: 'auto' }, typed(why)),
     (isShut || reason === 'line') && face.otherWay !== null && make('p', { dir: 'auto' }, typed(face.otherWay)),
+    number !== null && helps(number),
     reason === 'over' && make('button', { type: 'button', className: 'plain', onclick: () => begin() }, words('newTalk')),
     (reason === 'line' || reason === 'too_fast') && again !== undefined && make('button', { type: 'button', className: 'plain', onclick: again }, words('again')),
   )
@@ -239,7 +282,7 @@ async function send(text: string): Promise<void> {
   const isTyped = field.value === text
   if (isTyped) setField('')
   keepAtEnd(() => {
-    show({ turn: 0, at: new Date().toISOString(), said: text, answer: '', state: 'works', canTryAgain: false })
+    show({ turn: 0, at: new Date(serverNow()).toISOString(), said: text, answer: '', state: 'works', canTryAgain: false })
     arrange()
     settle()
   }, true)
@@ -442,6 +485,8 @@ function proofPart({ id, kind, label, nextAt }: Proof): HTMLElement {
     make('div', { className: 'line' }, input, go),
     says,
     isCode && next,
+    // what comes now is about one person. The computer of a shop forgets it by itself
+    !isShared && make('p', { className: 'data' }, words('proof.others')),
   )
   form.noValidate = true
   const lock = (locked: boolean): void => {
@@ -462,7 +507,7 @@ function proofPart({ id, kind, label, nextAt }: Proof): HTMLElement {
         // the agent hears that it can look now, without a word more from the visitor
         return void send(words(isCode ? 'code.typed' : 'number.typed'))
       }
-      says.textContent = words(`proof.${result}`, { left: left ?? 0 })
+      says.textContent = words(hasWord(`proof.${result}`) ? `proof.${result}` : 'proof.over', { left: left ?? 0 })
       if (result === 'wrong') input.select()
       else {
         go.hidden = true
@@ -507,7 +552,7 @@ let personForm: HTMLFormElement | null = null
 function openPerson(): void {
   // what the company says to somebody in need, with the number of a helpline, stays while they write
   if (!isOfCompany) hush()
-  const contact = make('input', { id: 'contact', type: 'text', autocomplete: 'email', maxLength: 200, dir: 'auto', enterKeyHint: 'next' })
+  const contact = make('input', { id: 'contact', type: 'text', autocomplete: isShared ? 'off' : 'email', maxLength: 200, dir: 'auto', enterKeyHint: 'next' })
   contact.setAttribute('aria-describedby', 'contact-how')
   const message = make('textarea', { id: 'message', rows: 3, dir: 'auto', value: field.value, enterKeyHint: 'enter' })
   const says = make('p', { className: 'says', role: 'alert' })
@@ -577,7 +622,7 @@ function closePerson(): void {
 // --- Beginning again, and deleting ----------------------------------------------------------------------------------------------------
 
 /** The page as at the beginning. What was said stays with the Runtime until it is deleted. */
-function begin(): void {
+function begin(focuses = true): void {
   unfollow?.()
   talk = null
   all.clear()
@@ -588,18 +633,20 @@ function begin(): void {
   earlier.hidden = true
   hush()
   settle()
-  if (!writing.hidden) field.focus()
+  if (focuses && !writing.hidden) field.focus()
 }
 
 function openMore(isOpenNow: boolean): void {
   more.hidden = !isOpenNow
-  moreButton.ariaExpanded = String(isOpenNow)
+  put(moreButton, { ariaExpanded: isOpenNow })
   newButton.disabled = all.size === 0 || isBusy()
   deleteButton.disabled = secret.get() === null
 }
 moreButton.onclick = () => openMore(more.hidden === true)
 newButton.onclick = () => {
   openMore(false)
+  // whoever begins anew there is somebody else, as far as anybody knows
+  if (isShared) secret.forget()
   begin()
 }
 deleteButton.onclick = () => {
@@ -627,6 +674,44 @@ deleteButton.onclick = () => {
   yes.focus()
 }
 
+// --- On a computer that several people use ---------------------------------------------------------------------------------------------
+
+if (isShared) {
+  let usedAt = Date.now()
+  const asks = make('div', { className: 'notice', role: 'alert' })
+  notice.after(asks)
+  const use = (): void => {
+    usedAt = Date.now()
+    secret.used()
+    if (!asks.hasChildNodes()) return
+    const had = asks.contains(document.activeElement)
+    asks.replaceChildren()
+    if (had) (writing.hidden ? title : field).focus()
+  }
+  for (const sign of ['pointerdown', 'keydown', 'input', 'wheel']) document.addEventListener(sign, use, { passive: true })
+  const look = (): void => {
+    const isSomething = secret.get() !== null || field.value !== '' || personForm !== null
+    // an answer can take longer than all of it. One that waits for the company can take days
+    if (!isSomething || isSending || ['in_line', 'works'].includes(newest()?.message.state ?? '')) return use()
+    const quiet = Date.now() - usedAt
+    if (quiet < QUIET_MS - ASKS_MS) return
+    if (quiet < QUIET_MS) {
+      if (!asks.hasChildNodes()) keepAtEnd(() => asks.replaceChildren(make('p', {}, words('shared.asks')), make('button', { type: 'button', onclick: use }, words('shared.here'))), true)
+      return
+    }
+    asks.replaceChildren()
+    openMore(false)
+    setField('')
+    secret.forget()
+    if (personForm) closePerson()
+    begin(false)
+  }
+  setInterval(look, 5_000)
+  // the clock of a page stands still while nobody sees it
+  document.addEventListener('visibilitychange', look)
+  addEventListener('pageshow', look)
+}
+
 // --- The keys, and the website around it ----------------------------------------------------------------------------------------------
 
 function setField(text: string): void {
@@ -639,6 +724,7 @@ function grow(): void {
   field.style.height = `${Math.min(field.scrollHeight + 2, innerHeight / 3)}px`
 }
 field.oninput = grow
+addEventListener('resize', grow)
 field.onkeydown = (event) => {
   // the first Enter of an input method takes the word, and sends nothing
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return

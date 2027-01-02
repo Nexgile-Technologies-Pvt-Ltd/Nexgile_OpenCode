@@ -5,11 +5,14 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ORG_ROLES, StudioSkill, type StudioSkillChange, type StudioSkillFollows } from '@nexgile/platform-client'
+import { whileShut } from '../../../../../test/helpers/shut-organisation.ts'
 import type { OpenRepository } from '../../../../../test/fakes/open-repositories.ts'
+import { oneAfterTheOther } from '../../../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../../../test/helpers/audit-rows.ts'
 import { errorOf, textOf } from '../../__tests__/skills-world.ts'
 import { lookAtSources } from '../jobs.ts'
 import { skillsEnv } from '../../env.ts'
+import { forgetSource } from '../store.ts'
 import { below, MIT, openWorld, skill, type OpenWorld } from './open-world.ts'
 
 setDefaultTimeout(120_000)
@@ -433,6 +436,7 @@ describe('the job', () => {
     s.w.clock.now += 25 * 3_600_000
     const env = { ...skillsEnv(s.w.deps), now: () => s.w.clock.now }
     expect(await lookAtSources({ env, enabled: () => false })).toEqual({ looked: 0, failed: 0 })
+    await whileShut(s.w.t.admin, s.A, async () => expect(await lookAtSources({ env, enabled: () => true })).toEqual({ looked: 0, failed: 0 }))
     s.server.fail({ host: 'github.com', path: `${one.repo.name}.git`, times: Infinity }, { kind: 'cut' })
     expect(await lookAtSources({ env, enabled: (org) => org === s.A })).toEqual({ looked: 1, failed: 1 })
     expect([(await problem(one.id))?.[0], (await follows(two.id)).newer?.files]).toEqual(['away', 1])
@@ -484,4 +488,18 @@ test('who may do what with a newer version, and nobody of another organisation',
   }
   for (const body of [{}, { base: 0, commit }, { base: 1, commit: 'main' }, { base: 1, commit, choices: [{ path: 'x', side: 'both' }] }, { base: 1, commit, more: 1 }]) expect((await s.w.call(members.A.editor, 'POST', `${s.base}/skills/${id}/newer`, body)).status).toBe(400)
   expect((await s.w.call(members.A.editor, 'PATCH', `${s.base}/skills/${id}`, { source: { do: 'jump' } })).status).toBe(400)
+})
+
+test('the last skill leaves a source in the moment in which another skill begins to follow it', async () => {
+  const [one, other] = [await followed(), await followed({}, 'costs-of-travel')]
+  const sourceOf = async (id: string) => (await s.w.t.admin`select source_id::text as id from studio_skill_follows where text_id = ${id}`)[0]?.id as string | undefined
+  const source = (await sourceOf(one.id))!
+  await s.w.t.admin`delete from studio_skill_follows where text_id = ${one.id}`
+  await oneAfterTheOther(
+    s.w,
+    (tx) => tx`update studio_skill_sources set tries = 0 where id = ${source}`,
+    () => s.w.t.db.withOrg(s.A, (tx) => forgetSource(tx, source)),
+    (tx) => tx`update studio_skill_follows set source_id = ${source} where text_id = ${other.id}`,
+  )
+  expect(await sourceOf(other.id)).toBe(source)
 })

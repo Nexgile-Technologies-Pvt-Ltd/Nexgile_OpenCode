@@ -14,6 +14,7 @@ import {
   PLACE_LIMITS,
   type AddPlacesBody,
   type ChangePlacesBody,
+  type RenamePlaceBody,
   type FeaturePlaces,
   type PlaceChangeKind,
   type PlaceOldFeature,
@@ -35,6 +36,7 @@ import { asStep } from '../parity/transition/service.ts'
 import { readSteps } from '../parity/transition/store.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import {
   answerStepRow,
   deletePlaceRow,
@@ -264,7 +266,10 @@ export async function addPlaces(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
 
 export async function changePlaces(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, body: ChangePlacesBody): Promise<void> {
   await lockProject(tx, projectId)
-  if (body.word !== undefined) await writeWord(tx, projectId, body.word)
+  if (body.word !== undefined) {
+    if (body.was) refuseOverwriting({ word: await readWord(tx, projectId) }, { word: body.word }, body.was)
+    await writeWord(tx, projectId, body.word)
+  }
   if (body.group) {
     const wanted = known(body.group.places, new Set((await readPlaces(tx, projectId)).map((p) => p.id)), 'body.group.places', 'names a place that the project does not have')
     await groupPlaceRows(tx, wanted, body.group.name, new Date(ctx.now()))
@@ -287,9 +292,10 @@ async function placeIn(tx: OrgTx, projectId: string, id: string): Promise<{ plac
   return { place, others: places.filter((p) => p !== place) }
 }
 
-export async function renamePlace(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, placeId: string, name: string): Promise<void> {
+export async function renamePlace(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, placeId: string, { name, was }: RenamePlaceBody): Promise<void> {
   await lockProject(tx, projectId)
   const { place, others } = await placeIn(tx, projectId, placeId)
+  refuseOverwriting({ name: place.name }, { name }, was)
   if (others.some((p) => same(p.name, name))) throw refused('place_exists', 'The project has a place with this name.', { at: [0] })
   if (place.name === name) return
   await renamePlaceRow(tx, place.id, name, new Date(ctx.now()))

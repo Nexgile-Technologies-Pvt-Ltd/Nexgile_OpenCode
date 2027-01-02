@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { usePageSearch } from '@nexgile/ui/page-search'
 
 /**
  * Whether the page is just put on paper (Ctrl+P, "Save as PDF"). A long list that draws only the rows in view draws all
@@ -23,6 +24,16 @@ export function usePrinting(): boolean {
     }
   }, [])
   return isPrinting
+}
+
+/**
+ * Whether a list that draws only the rows in view has to draw all of them: on paper, and from the moment in which somebody searches the page
+ * with the browser (Ctrl+F), which finds only what is drawn.
+ */
+export function useWhole(isNeeded = true): boolean {
+  const isPrinting = usePrinting()
+  const isSearched = usePageSearch(isNeeded)
+  return isPrinting || isSearched
 }
 
 /** The names that are written whole for the paper: what the screen shows of them, and what stands there now. */

@@ -44,6 +44,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { placesInTree } from './in-tree.ts'
 import { newerPages } from './newer-page.ts'
 import { DESIGN_UPDATE_KIND, readDesign, type DesignDocument } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** What `onResult` needs from the time the prompt was built. */
 interface DesignContext {
@@ -93,7 +94,7 @@ async function partsFor(tx: OrgTx, design: DesignDocument): Promise<DesignPart[]
     select name, title, export_path as "exportPath", left(markdown, 20000) as markdown from spec_documents
     where org_id = ${tx.orgId} and project_id = ${design.projectId} and kind = 'system_design' and design_scope in ('service', 'module') and deleted_at is null and retired_at is null and code_release_id is null
       and repository_id is not distinct from ${design.repositoryId}::uuid
-    order by design_scope desc, lower(title), id limit ${FEATURE_DESIGN_LIMITS.parts}`
+    order by design_scope desc, ${nameOrder(tx, tx.fragment`title`)}, id limit ${FEATURE_DESIGN_LIMITS.parts}`
   const folder = posix.dirname(fileOf(design))
   return rows.map((row) => {
     const path = posix.relative(folder, fileOf(row))

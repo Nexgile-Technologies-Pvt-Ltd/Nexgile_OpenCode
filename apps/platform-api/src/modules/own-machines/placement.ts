@@ -8,6 +8,9 @@
  * - `needs`: the same for a workspace that is there already, before each start. One that lies in a place which a rule forbids does not start. One that never
  *   started lies nowhere yet, so the rules of now say where it goes.
  *
+ * Where the installation has no cloud, every workspace goes to the organisation's machines, also a person's own one and those of agents: to what a rule names, else to
+ * the machines that are in no pool, else to the first pool with a machine.
+ *
  * A workspace is for one system (MCH-11, #2336): only the machines that have it are right, and our cloud only for Linux.
  *
  * The caller holds the organisation's limit lock, so two at once do not both get the last place.
@@ -40,7 +43,7 @@ export interface Seen {
 }
 
 /** Where a machine of each kind stands on the way to work: the nearest one is what a person hears. */
-const NEAREST: ReadonlyArray<Exclude<PlaceProblem, 'none'>> = ['full', 'not_ready', 'clock', 'outdated', 'paused', 'away', 'too_small', 'no_card', 'not_trusted', 'other_system']
+const NEAREST: ReadonlyArray<Exclude<PlaceProblem, 'none'>> = ['full', 'disk', 'not_ready', 'clock', 'outdated', 'paused', 'away', 'too_small', 'no_card', 'not_trusted', 'other_system']
 /** Why none of them takes one; null: one does. */
 export const nearestProblem = (seen: readonly Seen[]): PlaceProblem | null => (seen.some((s) => s.problem === null) ? null : (NEAREST.find((p) => seen.some((s) => s.problem === p)) ?? 'none'))
 
@@ -58,6 +61,7 @@ const LOOSE_WORDS: Record<PlaceProblem, string> = {
   away: "The organisation's machines are away. Try again when one is back, or choose our cloud.",
   paused: "The organisation's machines are paused.",
   full: "The organisation's machines are full. Stop or delete a workspace there, choose a smaller size, or choose our cloud.",
+  disk: "The organisation's machines have too little free disk for a workspace of this size. Choose a smaller size, or choose our cloud.",
   too_small: "The organisation's machines are too small for a workspace of this size. Choose a smaller one.",
   no_card: "None of the organisation's machines here has a graphics card that is ready. Choose another size, or a pool that has one.",
   not_trusted: "The organisation's machines are for trusted people only. An owner or admin says who that is.",
@@ -72,6 +76,7 @@ const POOL_WORDS: Record<PlaceProblem, (name: string) => string> = {
   away: (name) => `The machines of the pool "${name}" are away.`,
   paused: (name) => `The machines of the pool "${name}" are paused.`,
   full: (name) => `The machines of the pool "${name}" are full.`,
+  disk: (name) => `The machines of the pool "${name}" have too little free disk for a workspace of this size.`,
   too_small: (name) => `The machines of the pool "${name}" are too small for a workspace of this size. Choose a smaller one.`,
   no_card: (name) => `No machine of the pool "${name}" has a graphics card that is ready. Choose another size, or another place.`,
   not_trusted: (name) => `The machines of the pool "${name}" are for trusted people only. An owner or admin says who that is.`,
@@ -79,7 +84,15 @@ const POOL_WORDS: Record<PlaceProblem, (name: string) => string> = {
   outdated: (name) => `The program on the machine in the pool "${name}" is too old. An administrator has to update it.`,
   not_ready: (name) => `The machine of the pool "${name}" is still getting ready.`,
 }
-export const poolWords = (problem: PlaceProblem, name: string): string => POOL_WORDS[problem](name)
+/** The pools whose machines are right for a workspace, and the one that it says it is for. Null: the machines that are in no pool. */
+export type Wanted = { pool: PoolRule; pools: PoolRule[] } | { pool: null; pools: null }
+
+/** Why none of these machines takes it: the words of the refusal of a start. */
+export const noneOf = ({ pool }: Wanted, problem: PlaceProblem, hasCloud: boolean): ApiError =>
+  pool ? noMachine(problem, POOL_WORDS[problem](pool.name), pool) : noMachine(problem, looseWords(problem, hasCloud))
+
+/** Our cloud is offered only where there is one. */
+const looseWords = (problem: PlaceProblem, hasCloud: boolean) => (hasCloud ? LOOSE_WORDS[problem] : LOOSE_WORDS[problem].replace(', or choose our cloud', ''))
 
 const listOf = (names: readonly string[]) => names.map((n) => `"${n}"`).join(names.length === 2 ? ' and ' : ', ')
 const BOUND_WORDS: Record<PlaceRule, (names: string) => string> = {
@@ -140,6 +153,8 @@ export interface PlacementDeps {
   /** Throws while `cloud.own_machines` is off for the organisation. */
   requireOn(orgId: string): void
   enabled(orgId: string): boolean
+  /** Whether the installation has a cloud of its own for workspaces. */
+  hasCloud(): boolean
 }
 
 export class Placement {
@@ -159,7 +174,7 @@ export class Placement {
 
   /** Where a new workspace of a person goes. `chosen`: what they asked for; without it the rules say. */
   async destination(tx: OrgTx, work: Work, chosen: { runsOn?: 'cloud' | 'own_machines' | undefined; poolId?: string | undefined; resourceClass?: ResourceClassName | undefined }, hasCloud: boolean): Promise<Destination> {
-    const places = placesFor(await rulesOf(tx), work)
+    const places = placesFor(await rulesOf(tx, work.repositoryIds), work)
     if (places.conflict) throw onlyOnMachines(places)
     const inPool = (pool: PoolRule): Destination => {
       this.deps.requireOn(tx.orgId)
@@ -203,7 +218,7 @@ export class Placement {
    */
   async places(tx: OrgTx, repositoryIds: readonly string[], of: For, cloud: CloudPlace | null): Promise<WorkspacePlaces> {
     const hasCloud = cloud !== null
-    const places = placesFor(await rulesOf(tx), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: of.userId, system: of.system })
+    const places = placesFor(await rulesOf(tx, repositoryIds), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: of.userId, system: of.system })
     const seen = await this.lookAtAll(tx, of)
     const systems = this.deps.enabled(tx.orgId) ? MACHINE_SYSTEMS.filter((s) => s === 'linux' || seen.some(({ m }) => m.system === s)) : []
     const ofSystem = systems.length > 1 ? { systems } : {}
@@ -240,7 +255,7 @@ export class Placement {
       const pool = m?.poolId ? await poolOf(tx, m.poolId) : null
       return { pool: pool && { id: pool.id, name: pool.name }, at: m && !m.removedAt ? [m] : [], isPlaced: true }
     }
-    let to: { pool: PoolRule; pools: PoolRule[] } | null = null
+    let to: Wanted | null = null
     try {
       const needs = await this.needs(tx, workspaceId)
       if (typeof needs === 'object') to = needs
@@ -249,8 +264,8 @@ export class Placement {
       if (!(err instanceof ApiError)) throw err
     }
     if (!to) return null
-    const ids = new Set(to.pools.map((p) => p.id))
-    return { pool: { id: to.pool.id, name: to.pool.name }, at: (await machinesOf(tx)).filter((m) => m.poolId !== null && ids.has(m.poolId)), isPlaced: false }
+    const ids = to.pools && new Set(to.pools.map((p) => p.id))
+    return { pool: to.pool && { id: to.pool.id, name: to.pool.name }, at: (await machinesOf(tx)).filter((m) => (ids ? m.poolId !== null && ids.has(m.poolId) : m.poolId === null)), isPlaced: false }
   }
 
   /** What waiting does not change for another size of a workspace that is there. */
@@ -278,13 +293,15 @@ export class Placement {
     throw new ApiError('conflict', problem === 'no_card' ? 'The machine of this workspace has no graphics card that is ready.' : 'The machine of this workspace is too small for this size.', { details: { reason: 'no_machine', problem } })
   }
 
-  /** Where a new workspace of the organisation's agents goes: to our cloud as ever, unless a rule forbids it. */
+  /** Where a new workspace of the organisation's agents goes: to our cloud as ever, unless a rule forbids it or there is none. */
   async destinationOfAgent(tx: OrgTx, work: Omit<Work, 'userId' | 'system'>): Promise<Destination> {
-    const places = placesFor(await rulesOf(tx), { ...work, userId: null, system: 'linux' })
+    const places = placesFor(await rulesOf(tx, work.repositoryIds), { ...work, userId: null, system: 'linux' })
     if (places.conflict) throw onlyOnMachines(places)
-    if (places.cloud) return { kind: 'cloud' }
+    if (places.cloud && this.deps.hasCloud()) return { kind: 'cloud' }
     this.deps.requireOn(tx.orgId)
-    return { kind: 'pool', pool: places.usual!, pools: places.rule === 'everyone' ? [places.usual!] : places.pools, hasCloud: false }
+    const pool = places.usual ?? ownPlace(await machinesOf(tx), places.pools, { size: undefined, system: 'linux' })
+    if (!pool) return { kind: 'loose' }
+    return { kind: 'pool', pool, pools: places.rule && places.rule !== 'everyone' ? places.pools : [pool], hasCloud: false }
   }
 
   /** The machine for a new workspace there. One that nobody has to wait for in vain waits, or goes to our cloud when the pool says so. */
@@ -293,24 +310,22 @@ export class Placement {
     const best = bestOf(seen, of.size)
     if (best) return { machine: best.m }
     const problem = nearestProblem(seen)!
-    if (to.kind === 'loose') return { refused: noMachine(problem, LOOSE_WORDS[problem]) }
+    if (to.kind === 'loose') return { refused: noneOf({ pool: null, pools: null }, problem, this.deps.hasCloud()) }
     if (to.pool.whenFull === 'cloud' && to.hasCloud) return 'cloud'
     if (!isWaitedFor(problem)) return { refused: noMachine(problem, POOL_WORDS[problem](to.pool.name), to.pool) }
     return { waits: problem }
   }
 
   /**
-   * Where this workspace has to get a machine before it starts: the pools whose machines are right. `cloud`: nowhere, it runs in ours. `there`: it has its
-   * machine. Throws when a rule forbids the place where it lies, or when the pool that it waited for is gone.
+   * Where this workspace has to get a machine before it starts. `cloud`: nowhere, it runs in ours. `there`: it has its machine. Throws when a rule forbids the place where it lies, or when the pool that it waited for is gone.
    */
-  async needs(tx: OrgTx, workspaceId: string): Promise<'cloud' | 'there' | { pool: PoolRule; pools: PoolRule[] }> {
-    const rules = await rulesOf(tx)
+  async needs(tx: OrgTx, workspaceId: string): Promise<'cloud' | 'there' | Wanted> {
     const [ws] = await placedWorkspaces(tx, [workspaceId])
     if (!ws) return 'cloud'
-    return this.needsOf(tx, rules, ws)
+    return this.needsOf(tx, await rulesOf(tx, ws.repositoryIds), ws)
   }
 
-  async needsOf(tx: OrgTx, rules: readonly PoolRule[], ws: PlacedWorkspace): Promise<'cloud' | 'there' | { pool: PoolRule; pools: PoolRule[] }> {
+  async needsOf(tx: OrgTx, rules: readonly PoolRule[], ws: PlacedWorkspace, machines?: readonly MachineRow[]): Promise<'cloud' | 'there' | Wanted> {
     const places = placesFor(rules, ws)
     if (ws.place) {
       if (!mayStayAt(rules, ws, ws.place)) throw onlyOnMachines(places)
@@ -326,9 +341,10 @@ export class Placement {
         throw new ApiError('conflict', `The pool "${gone?.name ?? ''}" of this workspace was removed. Delete the workspace, which has nothing in it yet, and make a new one.`, { details: { reason: 'pool_removed' } })
       }
     }
-    if (places.cloud) return 'cloud'
-    if (!places.usual) throw notInCloud()
-    return { pool: places.usual, pools: [places.usual] }
+    if (places.cloud && this.deps.hasCloud()) return 'cloud'
+    if (!places.cloud && !places.usual) throw notInCloud()
+    const pool = places.usual ?? ownPlace(machines ?? (await machinesOf(tx)), places.pools, { size: undefined, system: ws.system })
+    return pool ? { pool, pools: [pool] } : { pool: null, pools: null }
   }
 }
 

@@ -12,7 +12,7 @@ const again = (why: NonNullable<Tests['again']>['why'], more: Partial<NonNullabl
 // half past eleven at night in London is the next day in Berlin
 const used = (tests: Partial<Tests> | null, more: Partial<Used> = {}): Used => ({ package: 'refund', title: 'Refunds', version: '1.4.0', agents: [], moreAgents: false, tests: tests && { at: '2026-12-27T23:30:00.000Z', again: null, last: null, ...tests }, ...more })
 const last = (more: Partial<LastTests> = {}): LastTests =>
-  ({ id: '7', state: 'waiting', place: 'sandbox', by: { id: 'ada', name: 'Ada' }, at: '2026-12-28T09:31:00.000Z', endedAt: null, version: null, tests: null, right: null, why: null, message: null, asNow: null, sameFiles: null, older: null, ...more }) as LastTests
+  ({ id: '7', state: 'waiting', place: 'sandbox', by: { id: 'ada', name: 'Ada' }, at: '2026-12-28T09:31:00.000Z', endedAt: null, version: null, tests: null, right: null, why: null, message: null, asNow: null, sameFiles: null, older: null, ranAs: null, ...more }) as LastTests
 
 describe('the report of the release', () => {
   const said = (tests: Partial<Tests> | null, texts = en) => reportText(texts, used(tests), ZONE)
@@ -24,6 +24,7 @@ describe('the report of the release', () => {
     expect(said({ again: again('other_values', { was: 'large-1' }) }).words).toBe('Its tests have to run again: on 28 Dec 2026 this model worked with other values.')
     expect(said({ at: null, again: again('no_report') }).words).toBe('Its tests have to run: this release has no test report.')
     expect(said({ again: again('other', { message: 'The tests are 91 days old.' }) })).toEqual({ tone: 'waiting', words: 'Its tests have to run again.', more: 'The tests are 91 days old.' })
+    expect(said({ again: again('other_version', { was: 'large-2026-08-01' }) })).toEqual({ tone: 'waiting', words: 'Its tests have to run again: on 28 Dec 2026 another model answered behind this name, large-2026-08-01.', more: null })
     expect(said({ again: again('levels') })).toEqual({ tone: 'waiting', words: 'Its tests have not run with the cheaper model for easy requests, as it is set now.', more: null })
     expect(said(null)).toMatchObject({ tone: 'plain', words: 'This is an area for tests, so it needs no test report.' })
     expect(said({ again: again('other_model', { was: 'large-1' }) }, de).words).toBe('Die Tests müssen noch einmal laufen: Am 28.12.2026 liefen sie mit large-1.')
@@ -59,6 +60,13 @@ describe('the last tests', () => {
 
   test('that ran before another change say nothing good or bad about the model of now', () => {
     for (const state of ['passed', 'failed'] as const) expect(said({ ...over, state, asNow: false })).toMatchObject({ tone: 'waiting', words: expect.stringContaining('before the model was changed again') })
+  })
+
+  test('that ran while another model answered behind the same name say which one, and not that somebody has changed the setting', () => {
+    for (const state of ['passed', 'failed'] as const) {
+      expect(said({ ...over, state, asNow: false, ranAs: 'large-2026-08-01' })).toMatchObject({ tone: 'waiting', words: expect.stringMatching(/^The last tests ran on .*, when another model answered behind this name: large-2026-08-01\.$/) })
+    }
+    expect(canStart(used({ again: again('other_version'), last: last({ ...over, state: 'passed', asNow: false, ranAs: 'large-2026-08-01' }) }))).toBe(true)
   })
 
   test('that ran with a version before the active one say so, whatever they brought, and may run again', () => {

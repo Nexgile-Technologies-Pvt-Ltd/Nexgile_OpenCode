@@ -1,11 +1,16 @@
-/** The tab Drafts of the company map: what comes into the map as drafts from elsewhere. Today a model that the company has in another program (DRF-4). Behind its address `model` are the three steps. */
-import { FileInput, PenLine } from 'lucide-react'
-import { useCallback, useEffect, useId, useState } from 'react'
+/**
+ * The tab Drafts of the company map: what comes into the map as drafts. The agent writes them out of the sources (DRF-1): a piece of work that goes on stands on top, `new` begins one, and
+ * `run/…` is one of them. Or they come from a model that the company has in another program (DRF-4), behind `model`, from files of this map (USE-9), behind `files`, or from a person.
+ */
+import { ArrowLeft, Bot, FileInput, PenLine } from 'lucide-react'
+import { lazy, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows, type CompanyModel } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
-import { formatDate, formatNumber } from '../../format'
-import { Notice, PRIMARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { NotRead } from '../../cloud/data/parts'
+import { formatDate, formatList, formatNumber } from '../../format'
+import { Notice, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { settingsPath } from '../../settings/registry'
 import { LoadingRows } from '../../shell/LoadingState'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -13,21 +18,97 @@ import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, ICON_TILE, SECTION_TITLE } from '../../studio/layout'
+import { MapWords } from '../../studio/ontology/map-text'
 import { LINK, Problem } from '../../studio/ontology/parts'
+import { useNameInTitle } from '../../studio/project/title'
+import { FilesCard } from '../files/FilesCard'
+import { HomeCard } from '../files/HomeCard'
 import { mapPath } from '../paths'
 import type { MapTabProps } from '../tabs'
-import { beginAnother, BringModel } from './BringModel'
+import { COMPANY_WORDS } from '../words'
+import { RunView } from './agent/RunView'
+import { Runs } from './agent/Runs'
+import { StartForm } from './agent/StartForm'
+import { draftProblem } from './agent/problem'
+import { isActive, titleWords } from './agent/run-words'
+import { type RunsState, useRun, useRuns } from './agent/use-runs'
+import { wantAnother } from './another'
 import { countWords, FORMATS, formatWord } from './model-words'
-import { useSayCounts } from './say-counts'
+import { useSayCounts } from '../say-counts'
 
 const DRAFTS = 'drafts'
 const MODEL = 'model'
+const FILES = 'files'
+/** Of their own: the one packs a folder here, the other compares two entries word for word and brings a quarter of the code of Studio for it. The tab itself has no use for either. */
+const FilesIn = lazy(() => import('../files/FilesIn'))
+const BringModel = lazy(() => import('./BringModel'))
+const NEW = 'new'
+const RUN = /^run\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
+const PAGE = 'mx-auto flex w-full min-w-0 flex-col gap-5 p-4 text-label sm:p-6'
+/** A form and short texts are read in a narrow column, a draft with its two columns in a wide one. */
+const [NARROW, WIDE] = [`${PAGE} max-w-5xl`, `${PAGE} max-w-[90rem]`]
+/** One that somebody began just now: its name gets the focus when it is there. */
+let begun: string | null = null
 
 export default function DraftsPage({ rest }: MapTabProps) {
   const { slug } = useCurrentOrg()
   const search = useShellSearch()
+  const run = RUN.exec(rest)?.[1]
   if (rest === MODEL) return <BringModel again={new URLSearchParams(search).get('again')?.slice(0, 200) || null} backHref={mapPath(slug, DRAFTS)} />
-  return rest === '' ? <Start /> : <NotFoundPage />
+  if (rest === FILES) return <MapWords.Provider value={COMPANY_WORDS}><FilesIn /></MapWords.Provider>
+  return <MapWords.Provider value={COMPANY_WORDS}>{run !== undefined ? <RunPage key={run} runId={run} /> : rest === '' ? <Start /> : rest === NEW ? <NewDraft /> : <NotFoundPage />}</MapWords.Provider>
+}
+
+const Back = ({ slug }: { slug: string }) => {
+  const { t } = useTranslation()
+  return <p><ShellLink href={mapPath(slug, DRAFTS)} className={`${LINK} inline-flex min-h-7 items-center gap-1.5 text-label-sm pointer-coarse:min-h-11`} data-to-drafts=""><ArrowLeft aria-hidden="true" className="size-4 shrink-0 rtl:-scale-x-100" />{t('companyMap.tabs.drafts')}</ShellLink></p>
+}
+
+/** One piece of work of the agent. */
+function RunPage({ runId }: { runId: string }) {
+  const { t } = useTranslation()
+  const { slug } = useCurrentOrg()
+  const run = useRunOf(runId)
+  useNameInTitle(run.value ? titleWords(t, run.value) : undefined)
+  const [isFirst] = useState(begun === runId)
+  useEffect(() => { if (begun === runId) begun = null }, [runId])
+  return <div className={WIDE} data-map-drafts="run"><Back slug={slug} /><OneRun run={run} isFirst={isFirst} /></div>
+}
+function useRunOf(runId: string) {
+  const { orgId } = useCurrentOrg()
+  const run = useRun(platform, orgId, runId)
+  useSayCounts(`${runId} ${run.value?.drafts} ${run.value?.openDrafts}`)
+  return run
+}
+function OneRun({ run, isFirst = false }: { run: ReturnType<typeof useRunOf>; isFirst?: boolean }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  if (run.value === null) return run.error === null ? <LoadingRows label={t('companyMap.loading')} /> : <NotRead error={run.error} reading={run.reading} onRetry={run.again} describe={draftProblem} />
+  return <RunView run={run.value} state={run} org={org} isFirst={isFirst} />
+}
+
+function NewDraft() {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
+  const heading = useRef<HTMLHeadingElement>(null)
+  const runs = useRuns(platform, orgId)
+  useSayCounts()
+  useNameInTitle(t('companyMap.agent.start.title'))
+  useEffect(() => heading.current?.focus(), [])
+  return (
+    <div className={NARROW} data-map-drafts="new">
+      <Back slug={slug} />
+      <header className="flex min-w-0 flex-col gap-1">
+        <h2 ref={heading} tabIndex={-1} className={SECTION_TITLE}>{t('companyMap.agent.start.title')}</h2>
+        <p className="max-w-3xl text-secondary">{t('companyMap.agent.start.about')}</p>
+      </header>
+      {runs.value === null
+        ? runs.error === null ? <LoadingRows label={t('companyMap.loading')} /> : <NotRead error={runs.error} reading={runs.reading} onRetry={runs.again} describe={draftProblem} />
+        : runs.value.start === null ? <Notice tone="info"><p data-may-not-draft="">{t('companyMap.agent.start.notAllowed')}</p></Notice>
+        : <StartForm client={platform} orgId={orgId} choices={runs.value.start} runs={runs.runs} sourcesHref={mapPath(slug, 'sources')} modelHref={memberAllows(org, 'org.update') ? settingsPath(slug, 'ai') : null} onStarted={({ id }, leadOn) => { begun = id; leadOn(mapPath(slug, `${DRAFTS}/run/${id}`)) }} onRefused={runs.again} />}
+    </div>
+  )
 }
 
 function Start() {
@@ -36,9 +117,16 @@ function Start() {
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const mayWrite = memberAllows(org, 'company_map.write')
-  useSayCounts()
+  const runs = useRuns(platform, orgId)
+  // one that ends while somebody looks stays where it is, with what it found
+  const [watched, setWatched] = useState<string | null>(null)
+  const working = runs.runs.find(isActive)?.id ?? null
+  useEffect(() => { if (working !== null) setWatched(working) }, [working])
+  const active = working ?? watched
   return (
-    <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-5 p-4 text-label sm:p-6" data-map-drafts="">
+    <div className={active ? WIDE : NARROW} data-map-drafts="">
+      {active ? <ActiveRun key={active} runId={active} /> : <NoRun runs={runs} />}
+      <Runs state={runs} slug={slug} orgId={orgId} except={active} />
       <section aria-labelledby={id} className={CARD}>
         <div className="flex min-w-0 items-start gap-4 max-sm:flex-col">
           <span className={ICON_TILE}><FileInput aria-hidden="true" className="size-5" /></span>
@@ -47,12 +135,14 @@ function Start() {
             <p className="max-w-2xl text-secondary">{t('companyMap.model.about')}</p>
             <p className="text-label-sm text-secondary">{FORMATS.map((format) => formatWord(t, format)).join(' · ')}</p>
             {mayWrite
-              ? <div><ShellLink href={mapPath(slug, `${DRAFTS}/${MODEL}`)} onClick={() => beginAnother(orgId)} className={PRIMARY_BUTTON_CLASS} data-model-open="">{t('companyMap.model.open')}</ShellLink></div>
+              ? <div><ShellLink href={mapPath(slug, `${DRAFTS}/${MODEL}`)} onClick={wantAnother} className={SECONDARY_BUTTON_CLASS} data-model-open="">{t('companyMap.model.open')}</ShellLink></div>
               : <Notice tone="info">{t('companyMap.model.notAllowed')}</Notice>}
           </div>
         </div>
       </section>
       {mayWrite && <CameIn orgId={orgId} slug={slug} />}
+      <FilesCard client={platform} orgId={orgId} inHref={mayWrite ? mapPath(slug, `${DRAFTS}/${FILES}`) : null} />
+      {mayWrite && <HomeCard client={platform} org={{ orgId, slug }} />}
       {mayWrite && (
         <section aria-labelledby={`${id}-hand`} className={CARD}>
           <div className="flex min-w-0 items-start gap-4 max-sm:flex-col">
@@ -66,6 +156,29 @@ function Start() {
         </section>
       )}
     </div>
+  )
+}
+/** The one that goes on now is what people come here for. */
+const ActiveRun = ({ runId }: { runId: string }) => <OneRun run={useRunOf(runId)} />
+
+function NoRun({ runs }: { runs: RunsState }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { slug } = useCurrentOrg()
+  useSayCounts()
+  return (
+    <section aria-labelledby={id} className={CARD} data-let-draft="">
+      <div className="flex min-w-0 items-start gap-4 max-sm:flex-col">
+        <span className={ICON_TILE}><Bot aria-hidden="true" className="size-5" /></span>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <h2 id={id} className={SECTION_TITLE}>{t('companyMap.agent.start.title')}</h2>
+          <p className="max-w-2xl text-secondary">{t('companyMap.agent.start.about')}</p>
+          {runs.value === null ? (runs.error === null ? <LoadingRows label={t('companyMap.loading')} /> : <NotRead error={runs.error} reading={runs.reading} onRetry={runs.again} describe={draftProblem} />)
+            : runs.value.start === null ? <Notice tone="info"><p data-may-not-draft="">{t('companyMap.agent.start.notAllowed')}</p></Notice>
+            : <div><ShellLink href={mapPath(slug, `${DRAFTS}/${NEW}`)} className={PRIMARY_BUTTON_CLASS} data-new-draft="">{t('companyMap.agent.start.do')}</ShellLink></div>}
+        </div>
+      </div>
+    </section>
   )
 }
 

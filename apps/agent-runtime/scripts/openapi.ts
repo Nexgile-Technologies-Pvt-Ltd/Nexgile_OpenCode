@@ -6,11 +6,11 @@
  */
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { openApi } from '../src/http/openapi.ts'
+import { openApiForOthers } from '../src/http/openapi.ts'
 import { ROUTES } from '../src/routes/index.ts'
 
 export const OPENAPI_FILE = resolve(import.meta.dir, '../../../docs/agents/runtime-openapi.json')
-export const openApiText = (): string => `${JSON.stringify(openApi(ROUTES), null, 2)}\n`
+export const openApiText = (): string => `${JSON.stringify(openApiForOthers(ROUTES), null, 2)}\n`
 
 if (import.meta.main) {
   writeFileSync(OPENAPI_FILE, openApiText())

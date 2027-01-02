@@ -26,7 +26,7 @@ const LEAST = `key: { env: BOXES_KEY }\nimage: registry.example.com/nexgile/agen
 describe('the settings of the box service', () => {
   test('the least, with Docker and gVisor', () => {
     expect(read(`${LEAST}docker: {}`)).toEqual({
-      listen: { host: '127.0.0.1', port: 4160 }, key: KEY, image: `registry.example.com/nexgile/agent-box@sha256:${'a'.repeat(64)}`,
+      listen: { host: '127.0.0.1', port: 4160 }, key: KEY, oldKey: null, image: `registry.example.com/nexgile/agent-box@sha256:${'a'.repeat(64)}`,
       maker: { kind: 'docker', address: 'unix:///var/run/docker.sock', gvisor: 'runsc' },
       name: 'agents', most: 10, warm: 2, waitMs: 60_000, processors: 1,
       limits: { seconds: 60, memory: 512 * 1024 * 1024, processes: 64, disk: 100 * 1024 * 1024, output: 1024 * 1024, files: 100 },
@@ -82,10 +82,15 @@ describe('the settings of the box service', () => {
     })
   })
 
+  test('the key of before, while it is changed', () => {
+    expect(read(`${LEAST}oldKey: { env: OLD_KEY }\ndocker: {}`, { OLD_KEY: 'older-key-of-a-test-0123456789abcdef' })).toMatchObject({ key: KEY, oldKey: 'older-key-of-a-test-0123456789abcdef' })
+  })
+
   test.each<[string, string]>([
     ['key: short-secret\nimage: a:b\ndocker: {}', 'key (line 1): is a secret, so it does not stand in this file: write { env: NAME } for a variable of the environment, or { file: /path } for a file'],
     ['image: a:b\ndocker: {}', 'key: is missing'],
     ['key: { env: SHORT }\nimage: a:b\ndocker: {}', 'key (line 1): is not at least 32 random characters: make it with "openssl rand -hex 32"'],
+    [`${LEAST}oldKey: { env: SHORT }\ndocker: {}`, 'oldKey (line 3): is not at least 32 random characters: make it with "openssl rand -hex 32"'],
     [`${LEAST}docker: {}\nkubernetes: {}`, 'docker (line 3): needs "docker" or "kubernetes", and not both: what makes the boxes'],
     [LEAST, 'the file: needs "docker" or "kubernetes", and not both: what makes the boxes'],
     ['key: { env: BOXES_KEY }\nimage: agent-box\ndocker: {}', 'image (line 2): is not the name of an image, such as registry.example.com/nexgile/agent-box@sha256:…'],

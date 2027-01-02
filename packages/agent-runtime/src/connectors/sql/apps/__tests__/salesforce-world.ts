@@ -12,7 +12,7 @@ export const NAMES = { Person: 'User', City: 'City__c', Revenue: 'Revenue__c', I
 const PREFIXES: Readonly<Record<TableName, string>> = { Account: '001', Person: '005', Opportunity: '006' }
 export const idOf = (table: TableName, at: number): string => wholeId(PREFIXES[table], 100_000 + at)
 const FIELDS = {
-  Account: [{ name: 'Region__c' }, { name: 'Revenue__c', type: 'currency' }, { name: 'IsActive__c', type: 'boolean' }, { name: 'Partner__c', type: 'reference', to: 'Account' }],
+  Account: [{ name: 'City__c' }, { name: 'Seats__c', type: 'int' }, { name: 'Since__c', type: 'date' }, { name: 'Moved__c' }, { name: 'Entered__c', type: 'datetime' }, { name: 'Region__c' }, { name: 'Revenue__c', type: 'currency' }, { name: 'IsActive__c', type: 'boolean' }, { name: 'Partner__c', type: 'reference', to: 'Account' }],
   User: [{ name: 'City__c' }],
   Opportunity: [{ name: 'Seats__c', type: 'int' }, { name: 'Chance__c', type: 'double' }],
 }

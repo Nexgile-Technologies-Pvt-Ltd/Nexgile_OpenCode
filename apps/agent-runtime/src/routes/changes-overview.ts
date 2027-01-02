@@ -5,7 +5,7 @@
 import { type ChangesSeal, checkChanges, LOOK_LIMITS, type Look, readLooks, readNumbers, type SeeAnswer, seeLook, STEPS, unseeLook } from '@nexgile/agent-runtime/changes'
 import { spanOf } from '@nexgile/agent-runtime/evidence'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
-import { type AreaRow, type AreaTx, CHANGE_RESULTS, getArea, getPersonInArea, listEndedProposals } from '@nexgile/agent-runtime/store'
+import { type AreaRow, type AreaTx, CHANGE_RESULTS, getArea, listEndedProposals, namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Day, Id, reason, Time } from '../http/fields.ts'
@@ -137,7 +137,7 @@ export const changesOverviewRoutes = [
         const time = daysOf(row, { from, to, days }, now)
         const { person } = which
         return {
-          timeZone: row.timeZone, ...time, today: dayOf(now, row.timeZone), person: person === undefined ? null : { id: person, name: (await getPersonInArea(tx, person))?.name ?? null },
+          timeZone: row.timeZone, ...time, today: dayOf(now, row.timeZone), person: person === undefined ? null : { id: person, name: (await namesOfIds(tx, { people: [person] })).people[person] ?? null },
           ...(await readNumbers(tx, { ...time, ...given(which) }, { timeZone: row.timeZone, made: row.createdAt, now })),
         }
       }, 'changes.overview')

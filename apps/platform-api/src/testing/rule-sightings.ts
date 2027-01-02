@@ -214,11 +214,11 @@ export function registerRulePointsJob(registry: JobRegistry, env: () => RulePoin
 }
 
 /** The cases that did not pass on the old system and that a point was told of, the newest first. */
-export async function testsOfPoint(tx: OrgTx, pointId: string): Promise<OpenPointTest[]> {
-  const rows = await tx.named('tests.rule_points.of_point')<{ executionId: string; runId: string; runName: string; caseNumber: number; caseTitle: string; result: OpenPointTest['result']; at: Date; files: number }>`
-    select s.execution_id as "executionId", t.id as "runId", t.name as "runName", e.case_number as "caseNumber", e.case_title as "caseTitle", s.result, s.seen_at as at,
+export async function testsOfPoint(tx: OrgTx, pointId: string): Promise<{ tests: OpenPointTest[]; more: number }> {
+  const rows = await tx.named('tests.rule_points.of_point')<{ executionId: string; runId: string; runName: string; caseNumber: number; caseTitle: string; result: OpenPointTest['result']; at: Date; files: number; found: number }>`
+    select count(*) over ()::int as found, s.execution_id as "executionId", t.id as "runId", t.name as "runName", e.case_number as "caseNumber", e.case_title as "caseTitle", s.result, s.seen_at as at,
            (select count(*)::int from spec_attachments a where a.org_id = s.org_id and a.target_type = 'test_execution' and a.target_id = e.id and a.deleted_at is null and a.status = 'ready') as files
     from rule_sightings s join test_executions e on e.org_id = s.org_id and e.id = s.execution_id join test_runs t on t.org_id = e.org_id and t.id = e.run_id and t.deleted_at is null
     where s.org_id = ${tx.orgId} and s.open_point_id = ${pointId} order by s.seen_at desc, s.execution_id desc limit ${OPEN_POINT_TESTS_LISTED}`
-  return rows.map(({ caseNumber, at, ...r }) => ({ ...r, caseKey: testCaseKey(caseNumber), at: new Date(at).toISOString() }))
+  return { tests: rows.map(({ caseNumber, at, found: _, ...r }) => ({ ...r, caseKey: testCaseKey(caseNumber), at: new Date(at).toISOString() })), more: (rows[0]?.found ?? 0) - rows.length }
 }

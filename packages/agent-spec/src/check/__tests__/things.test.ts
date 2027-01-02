@@ -1,6 +1,6 @@
 /** The checks of a map of several sources (#2434). What each code finds is tried in codes.test.ts; here stands what it must leave alone. */
 import { describe, expect, test } from 'bun:test'
-import { MAP_EXAMPLES, filesWith, swap, type Change } from '../examples/index.ts'
+import { MAP_EXAMPLES, filesWith, swap, write, type Change } from '../examples/index.ts'
 import { checkPackage, CODES, type CheckCode } from '../index.ts'
 import { good } from './helpers.ts'
 import { readPackage } from '../../files/index.ts'
@@ -41,12 +41,18 @@ describe('two keys that can be alike are left alone', () => {
     ['a text without a word about zeros', ', strip: "C-"', ', zeros: 10'],
     ['neither says anything', '', ''],
     ['a table of values makes anything of it', ', zeros: 4, values: [{ from: "0047", to: "0000000047" }]', ', zeros: 10'],
-    ['a match in place of a rule', '', ', match: account-debtor'],
     ['only the digits on one side', ', only: digits', ''],
   ] as const) test(name, () => expect(found(...rule(crm, erp)).filter(({ file }) => file === CUSTOMER)).toEqual([]))
 
   test('a link that kept the old rule is found', () => expect(found(...rule(', strip: "C-", zeros: 10', ', zeros: 10')).map(({ code, file }) => [code, file])).toEqual([['KEYS_NOT_ALIKE', 'ontology/links/invoice-customer.yaml']]))
 
+  test('a link by another field of the thing is compared with that one, and not with its key', () => {
+    const PLANT = 'ontology/links/customer-plant.yaml'
+    const to = (side: string) => codes(swap(PLANT, ', key_rule: { zeros: 4 }', ''), swap(PLANT, 'to: { thing: plant }', `to: { thing: plant${side} }`))
+    expect(to('')).toEqual(['KEYS_NOT_ALIKE'])
+    expect(to(', fields: [werks]')).toEqual([])
+    expect(to(', fields: [werks], key_rule: { zeros: 4 }')).toEqual(['KEYS_NOT_ALIKE'])
+  })
   test('a whole number never has a zero in front: a part that fills it up says so', () => {
     const number = swap('ontology/objects/kna1.yaml', 'kunnr: { type: string,', 'kunnr: { type: integer,')
     expect(codes(number, swap(CUSTOMER, ERP, 'kunnr'))).toEqual([])
@@ -82,6 +88,28 @@ test('nobody is asked to decide about a key, or about what nobody may see', () =
   expect(found(swap(CUSTOMER, ERP, 'kunnr, zeros: none, fields: { account_no: kunnr }')).map(({ code }) => code)).toEqual([])
 })
 
+describe('a match in a package', () => {
+  const [MATCH, CALLER, ACCOUNT] = ['ontology/matches/callers-and-accounts.yaml', 'ontology/objects/caller.yaml', 'ontology/objects/account.yaml']
+  const of = (...changes: [Change, ...Change[]]) => checkPackage(filesWith(good('client-by-name'), { code: 'things', name: 'a try' }, changes)).findings.map(({ code, file, path }) => [code, file, path.join('.')])
+  test('has nothing to hear as it stands, also without a word of the part about it, and when it goes the other way', () => {
+    expect(of(swap(CUSTOMER, ', match: callers-and-accounts', ''))).toEqual([])
+    expect(of(swap(MATCH, 'from: { object: caller, changed: changed_on }\nto: { object: account, changed: updated_on }', 'from: { object: account }\nto: { object: caller }'), swap(MATCH, 'from: [name], to: [company]', 'from: [company], to: [name]'))).toEqual([])
+  })
+  test('says each field that may not join, and where', () => {
+    for (const closed of ['[show]', 'never']) {
+      expect(of(swap(CALLER, 'title: Name, agents_may: [show, join]', `title: Name, agents_may: ${closed}`)).filter(([code]) => code === 'MATCH_NOT_USED')).toEqual([['MATCH_NOT_USED', MATCH, 'compare.0.from.0']])
+      expect(of(swap(ACCOUNT, 'title: Town, agents_may: [show, group, join]', `title: Town, agents_may: ${closed}`)).filter(([code]) => code === 'MATCH_NOT_USED')).toEqual([['MATCH_NOT_USED', MATCH, 'compare.1.to.0']])
+    }
+    expect(of(swap(CALLER, 'alone., agents_may: [show, join]', 'alone., agents_may: [show]')).filter(([code]) => code === 'MATCH_NOT_USED')).toEqual([['MATCH_NOT_USED', MATCH, 'from.object']])
+    // a table that nobody asks about says nothing about a right
+    const questions = 'questions:\n  connection: support\n  rows:\n    - { who: role:sales-head, all: true }\n'
+    expect(of(swap(CALLER, 'title: Name, agents_may: [show, join]', 'title: Name, agents_may: [show]'), swap(CALLER, questions, '')).filter(([code]) => code === 'MATCH_NOT_USED')).toEqual([])
+  })
+  test('a list whose key has two fields, or none', () => {
+    for (const key of ['[id, town]', '[]']) expect(of(swap(CALLER, 'key: [id]', `key: ${key}`)).filter(([code]) => code === 'MATCH_NOT_USED')).toEqual([['MATCH_NOT_USED', MATCH, 'from.object']])
+  })
+})
+
 test('a field has to say "join" only where somebody asks its table', () => {
   const noJoin = swap('ontology/objects/kna1.yaml', "0000004711.', column: KUNNR, agents_may: [show, join]", "0000004711.', column: KUNNR, agents_may: [show]")
   expect(codes(noJoin)).toContain('KEY_NOT_JOINED')
@@ -109,7 +137,7 @@ describe('words', () => {
     expect(codes(de, swap('ontology/words/key-account.yaml', 'title: Key account', 'title: gift'))).toEqual(['SAME_WORD'])
   })
   test('capitals and blanks make no other word', () => {
-    expect(codes(swap(TURNOVER, 'also: [revenue, sales]', 'also: [revenue, "  key   ACCOUNT "]'))).toEqual(['SAME_WORD'])
+    expect(codes(swap(TURNOVER, 'also: [revenue, sales]', 'also: [revenue, "  key   ACCOUNT "]'))).toEqual(['BLANK_AT_AN_END', 'SAME_WORD'])
   })
 })
 
@@ -177,17 +205,32 @@ describe('a question over several sources', () => {
     expect(says('erp', { things: ['customer'], across: ['support'] })).toEqual(['error LEADING_PART_NOT_ASKED call.things.0'])
   })
   test('goes from one thing to the next by the links of the map, and a source without a way there is named', () => {
-    expect(says('crm', { question: ['invoice', 'parcel'], things: ['customer', 'plant'], across: ['erp', 'freight'] })).toEqual([])
-    expect(says('crm', { question: ['invoice', 'parcel'], things: ['customer'], across: ['erp', 'freight'] })).toEqual(['warning SOURCE_NOT_LINKED call.across.1'])
+    // the freight and its depots are numbers over the line of an order, which is not named here
+    expect(says('crm', { question: ['invoice', 'parcel'], things: ['customer', 'plant'], across: ['erp', 'freight'] })).toEqual(['warning NUMBER_NOT_ASKED thing', 'warning NUMBER_NOT_ASKED thing'])
+    expect(says('crm', { question: ['invoice', 'parcel'], things: ['customer', 'plant', 'order-line'], across: ['erp', 'freight'] })).toEqual([])
+    expect(says('crm', { question: ['invoice', 'parcel'], things: ['customer'], across: ['erp', 'freight'] })).toEqual(['warning NUMBER_NOT_ASKED thing', 'warning NUMBER_NOT_ASKED thing', 'warning SOURCE_NOT_LINKED call.across.1'])
     // the map has no thing of the CRM in it at all
-    expect(says('crm', { question: ['parcel'], things: ['plant'], across: ['erp', 'freight'] })).toEqual(['warning SOURCE_NOT_NEEDED connection'])
+    expect(says('crm', { question: ['parcel'], things: ['plant'], across: ['erp', 'freight'] })).toEqual(['warning NUMBER_NOT_ASKED thing', 'warning NUMBER_NOT_ASKED thing', 'warning SOURCE_NOT_NEEDED connection'])
   })
   test('needs a source of a kind that can be asked, and each one once', () => {
     const kind = swap('connections.yaml', '  support:\n    kind: sql', '  support:\n    kind: http')
     expect(found(kind).filter(({ file }) => file === ASK).map(({ code, path }) => [code, path.join('.')])).toEqual([['WRONG_CONNECTION', 'call.across.1']])
     expect(says('crm', { things: ['customer'], across: ['erp', 'erp'] })).toEqual(['error wrong_value call.across.1'])
     expect(says('crm', { things: ['customer'], across: ['erp', 'crm'] })).toEqual(['error wrong_value call.across.1'])
-    expect(says('crm', { things: ['customer'] })).toEqual(['error wrong_value call.things'])
+    // a thing can be asked in one source alone, and the tables have to lie there too
+    expect(says('crm', { question: [], things: ['customer'] })).toEqual([])
+    expect(says('crm', { things: ['customer'] })).toEqual(['error WRONG_CONNECTION call.question.0'])
+    expect(says('erp', { question: [], things: ['customer'] })).toEqual(['error LEADING_PART_NOT_ASKED call.things.0'])
+  })
+  test('has examples about its things and its numbers over several sources, as far as its sources are asked', () => {
+    const example = (query: string) => write('ontology/examples/by-region.yaml', `id: by-region\ntitle: By region\nquestion: Which region sells the most?\nquery: ${query}\nstate: approved\nsource: { kind: person, ref: The head of sales }\nowner: role:sales-head\nvalid: { from: 2027-01-01, until: null }\n`)
+    const notUsed = (query: string, ...more: Change[]) => found(example(query), ...more).filter(({ code }) => code === 'EXAMPLE_NOT_USED').map(({ message }) => message)
+    for (const query of ['SELECT c.country, turnover FROM customer c GROUP BY c.country', "SELECT date_trunc('month'), turnover WHERE during('this year') GROUP BY 1", 'SELECT c.country, sum(i.net_amount) AS net FROM invoice i JOIN customer c GROUP BY c.country']) expect([query, notUsed(query)]).toEqual([query, []])
+    // the freight company is not asked by any read, and then nobody is told about it
+    expect(notUsed('SELECT freight_share')).toEqual([expect.stringContaining('The query of the example "by-region" cannot be asked')])
+    expect(notUsed('SELECT c.colour, turnover FROM customer c GROUP BY c.colour')).toEqual([expect.stringContaining('colour')])
+    // over one source alone the thing is not there
+    expect(notUsed('SELECT c.country, turnover FROM customer c GROUP BY c.country', ...asks('erp', {}))).toHaveLength(1)
   })
   test('works with the rights of the person where one of the sources does', () => {
     const rules = swap(ASK, '  limit: 200', '  person: row_rules\n  limit: 200')

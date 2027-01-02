@@ -59,7 +59,7 @@ export function DesignsView({ client, orgId, slug }: Of) {
       </div>
       {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!list && error === null && <LoadingRows label={t('studio.mailDesigns.reading')} />}
-      <SaidHere>{said && <p dir="auto" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm wrap-anywhere" data-designs-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p dir="auto" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm wrap-anywhere" data-designs-said="">{said}</p>}</SaidHere>
       {list && (
         <>
           {list.mayWrite && !list.key && <Notice tone="info"><span data-no-key="">{t('studio.mailDesigns.refused.noKey')} <ShellLink href={mailDesignKeyPath(slug)} className={`${LINK} underline underline-offset-2`}>{t('studio.releases.need.key.link')}</ShellLink></span></Notice>}
@@ -100,7 +100,7 @@ function Designs({ designs, slug }: { designs: readonly StudioMailDesignInfo[]; 
               <tr key={id} className="border-b border-border last:border-b-0" data-design-row={name} data-state={state}>
                 <th scope="row" className={`${CELL} font-medium`}>
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <span aria-hidden="true" className="inline-flex shrink-0 overflow-hidden rounded border border-border"><span className="size-4" style={{ backgroundColor: colours.header }} /><span className="size-4" style={{ backgroundColor: colours.button }} /></span>
+                    <span aria-hidden="true" className="inline-flex shrink-0 overflow-hidden rounded border border-border forced-color-adjust-none"><span className="size-4" style={{ backgroundColor: colours.header }} /><span className="size-4" style={{ backgroundColor: colours.button }} /></span>
                     <ShellLink href={mailDesignPath(slug, id)} className={`${LINK} min-w-0 wrap-anywhere max-md:py-2.5`}><span dir="auto">{title}</span></ShellLink>
                   </span>
                 </th>

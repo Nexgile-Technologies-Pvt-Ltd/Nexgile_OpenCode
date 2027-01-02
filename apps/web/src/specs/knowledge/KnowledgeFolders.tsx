@@ -17,12 +17,14 @@ import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_FOLDER_NAME_MAX_CHARS, type KnowledgeFolder } from '@nexgile/platform-client'
 import { ChevronDown, ChevronRight, Files, Folder, FolderOpen, FolderOutput, FolderPlus, Pencil, Trash2 } from 'lucide-react'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { dropSecondClick } from '../../settings/components/second-click'
 import { textScale } from '../components/text-scale'
 import { useBeforePaint } from '../components/before-paint'
 import { ancestorsOf, DRAG_FILE, DRAG_FOLDER, folderMoveRefusal, folderMoveTargets, folderNameKey, folderPath, FOLDER_REFUSAL_KEYS, folderTreeKey, mayAddFolderUnder, orderFolders, visibleFolderRows } from './folders-model'
 
 /** What a request of the panel answered: done, or refused with words to show. */
-export type FolderOutcome = { ok: true } | { ok: false; message: string }
+/** `now`: what somebody else has called the folder since the form was opened. */
+export type FolderOutcome = { ok: true } | { ok: false; message: string; now?: string }
 
 export interface FolderTreeProps {
   folders: readonly KnowledgeFolder[]
@@ -246,7 +248,7 @@ export interface FolderActionsProps {
   /** The folder shown and parent for new folders, or null for All files. */
   selected: string | null
   onCreate(name: string, parentId: string | null): Promise<FolderOutcome>
-  onRename(folderId: string, name: string): Promise<FolderOutcome>
+  onRename(folderId: string, name: string, was: { name: string }): Promise<FolderOutcome>
   onMove(folderId: string, parentId: string | null): Promise<FolderOutcome>
   onDelete(folderId: string): Promise<FolderOutcome>
   renderTree?(renderActions: NonNullable<FolderTreeProps['renderActions']>, newFolderButton: ReactNode): ReactNode
@@ -290,6 +292,8 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
   const id = useId()
   const [opened, setOpened] = useState<OpenForm | null>(null)
   const [name, setName] = useState('')
+  /** The name of the folder as the person saw it. */
+  const [was, setWas] = useState('')
   const [to, setTo] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -345,7 +349,10 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
     setError(null)
     setOpened({ form: which, about: target?.id ?? null, shown: selected })
     if (which === 'new') setName('')
-    if (which === 'rename') setName(target?.name ?? '')
+    if (which === 'rename') {
+      setName(target?.name ?? '')
+      setWas(target?.name ?? '')
+    }
     if (which === 'move') setTo('')
   }
 
@@ -365,6 +372,10 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
         setError(null)
       } else {
         setError(outcome.message)
+        if (outcome.now !== undefined) {
+          dropSecondClick(window)
+          setWas(outcome.now)
+        }
       }
     } finally {
       setBusy(false)
@@ -377,7 +388,7 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
     const problem = folderNameKey(clean)
     if (problem) return setError(t(problem, { max: KNOWLEDGE_FOLDER_NAME_MAX_CHARS }))
     if (open === 'new') void run(() => onCreate(clean, folder?.id ?? null))
-    else if (folder) void run(() => onRename(folder.id, clean))
+    else if (folder) void run(() => onRename(folder.id, clean, { name: was }))
   }
 
   function submitMove(event: FormEvent) {
@@ -387,7 +398,7 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
   }
 
   const errorLine = error && (
-    <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive" data-knowledge-folder-error="">
+    <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive wrap-anywhere" data-knowledge-folder-error="">
       {error}
     </p>
   )
@@ -605,7 +616,7 @@ export function MoveToFolder({ folders, fileName, current, busy, error, onMove, 
         ))}
       </select>
       {shown && (
-        <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive" data-knowledge-file-move-error="">
+        <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive wrap-anywhere" data-knowledge-file-move-error="">
           {shown}
         </p>
       )}

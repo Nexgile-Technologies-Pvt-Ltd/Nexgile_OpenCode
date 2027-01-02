@@ -7,12 +7,13 @@ import { I18nextProvider } from 'react-i18next'
 import { stringify } from 'yaml'
 import { lookAt, readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { STEP_KINDS, type PackageNote } from '@nexgile/agent-spec/schema'
-import { arrange, pictureOf, type Fields, type Finding, type Picture } from '@nexgile/agent-picture'
+import { arrange, findSteps, pictureOf, type Fields, type Finding, type Picture } from '@nexgile/agent-picture'
 import { shapeOf } from '@nexgile/agent-picture/page'
 import { madeUpWorkflow } from '@nexgile/agent-picture/testing'
 import type { MySetupHandover } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { HandedOrg } from '../../../shell/OrgRoute'
+import { approvalWords } from '../../words'
 import { factsInWords, kindAbout, kindWord, mostOfPlan, rowsOf, searchText, startWords, titlesOf, type Context } from '../facts'
 import { Findings } from '../Findings'
 import { InCode } from '../in-code'
@@ -260,6 +261,21 @@ describe('the words about a step', () => {
     // no field stands there with its name in the file
     for (const { rows } of [sort, best, better]) expect(Object.keys(rows).filter((label) => /^[a-z_]+$/.test(label))).toEqual([])
   })
+  test('which part of the time counts for an answer stands beside the time, at each place that asks somebody', () => {
+    const plan = offer.step('work-out')
+    const fields = plan.value as { approval: object }
+    const asked = (clock: string | undefined) => {
+      const step = { ...plan, value: { ...fields, approval: { ...fields.approval, ...(clock && { clock }) } } } as typeof plan
+      return rowsOf(offer.context, step).find(({ label }) => label === 'Who looks at the plan first')!.text
+    }
+    expect(asked(undefined)).toEqual(['Asks sales-lead. After 4 hours without an answer sales-head is asked too.'])
+    expect(asked('working_hours')).toEqual(['Asks sales-lead. After 4 hours (only working hours count) without an answer sales-head is asked too.'])
+    const ask = { ...plan, known: 'ask', value: { id: 'a', title: 'A', kind: 'ask', to: 'role:sales-lead', deadline: '2d', clock: 'working_days', question: 'Why?' } } as unknown as typeof plan
+    expect(factsInWords(offer.context, ask)[0]!.text).toBe('Asks sales-lead. Time to answer: 2 days (only working days count).')
+    expect(rowsOf(offer.context, ask).some(({ label }) => label === 'clock')).toBe(false)
+    const approval = { when: 'always', by: 'role:finance-lead', stand_in: 'role:finance-head', deadline: '1d', clock: 'working_days' } as never
+    expect(approvalWords(i18n.t, approval)).toContain('After 1 day (only working days count) without a decision finance-head is asked too.')
+  })
   test('a step that plans its own work says how many work at once and at most, what one of them may use, and who looks at the plan first', () => {
     const plan = offer.step('work-out')
     expect(factsInWords(offer.context, plan).map(({ name, text }) => [name, text])).toEqual([
@@ -467,7 +483,7 @@ describe('the words about a step', () => {
   })
   test('the search looks at what the card says', () => {
     const texts = searchText(refund.context, refund.step('book'))
-    for (const word of ['book the refund', 'finance-lead', 'action', '5,000.00', 'ledgerly']) expect(texts).toContain(word)
+    for (const words of ['book the refund', 'finance-lead', 'action', '5,000.00', 'ledgerly', 'LEDGERLY bóok']) expect([words, findSteps(new Map([['book', texts]]), words)]).toEqual([words, ['book']])
   })
 })
 

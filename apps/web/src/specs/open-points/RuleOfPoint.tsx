@@ -4,8 +4,8 @@
  * the rule's new words. Everything here is the server's answer; the document says what the product does today until a
  * person accepts the new words there.
  */
+import { useKeptOpen } from '../../shell/kept-place'
 import { SPECS_LINK_WRAP as LINK } from '../components/specs-styles'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isOtherToday, type CodeToday, type OpenPoint, type OpenPointBug, type OpenPointRule, type RuleFixStage } from '@nexgile/platform-client'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
@@ -49,7 +49,7 @@ const changedSince = (point: Pick<OpenPoint, 'rule' | 'state' | 'verdict'>): boo
 
 export function RuleOfPoint({ point, at }: { point: Pick<OpenPoint, 'rule' | 'number' | 'state' | 'verdict' | 'hidesCode'>; at: Place }) {
   const { t } = useTranslation()
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useKeptOpen('point-rule-code')
   const { rule } = point
   if (!rule) return null
   const feature = rule.document
@@ -66,7 +66,7 @@ export function RuleOfPoint({ point, at }: { point: Pick<OpenPoint, 'rule' | 'nu
       )}
       {rule.now === null && <p className="text-label-sm font-medium">{t('specs.openPoints.rule.gone')}</p>}
       {other && (
-        <div className="flex min-w-0 flex-col gap-0.5 border-l-2 border-accent-solid pl-2 text-label-sm" data-point-rule-now="">
+        <div className="flex min-w-0 flex-col gap-0.5 border-l-2 border-accent pl-2 text-label-sm" data-point-rule-now="">
           <span className="font-medium">{t('specs.openPoints.rule.now')}</span>
           <span className="min-w-0 wrap-anywhere" dir="auto">{rule.now}</span>
         </div>

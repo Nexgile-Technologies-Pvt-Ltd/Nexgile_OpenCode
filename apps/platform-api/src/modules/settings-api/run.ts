@@ -7,7 +7,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import { SETTINGS_KIND_NAMES, SETTINGS_ONE, settingsScopes, type CheckedAnswer, type ManagedSetting, type RouteId, type SettingsItem, type SettingsKind } from '@nexgile/platform-client'
+import { ROUTES, SETTINGS_KIND_NAMES, SETTINGS_ONE, settingsScopes, type CheckedAnswer, type ManagedSetting, type RouteId, type SettingsItem, type SettingsKind } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { scopesOf } from '../../authz/authorize.ts'
 import { auditActor } from '../../audit/route-hook.ts'
@@ -36,6 +36,15 @@ export interface Checked {
   gone?: true
 }
 
+/** The lists that were read already, by kind, and who reads one of them or takes it from there. */
+type Lists = Map<SettingsKind, readonly Found<Json>[]>
+type Every = (kind: SettingsKind, c: Calls) => Promise<readonly Found<Json>[]>
+
+const oneByOne = async <A, B>(all: readonly A[], work: (one: A) => Promise<B>): Promise<B[]> => {
+  const out: B[] = []
+  for (const one of all) out.push(await work(one))
+  return out
+}
 const byId = (a: Found<Json>, b: Found<Json>) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 const missing = () => new ApiError('not_found')
 const there = (kind: SettingsKind, id: string) => new ApiError('conflict', `There is one already (${kind}).`, { details: { reason: 'exists', kind, id } })
@@ -68,9 +77,17 @@ export class Settings {
 
   /** The switch of what the kind is about. */
   isOn = (kind: SettingsKind, ctx: RequestContext): boolean => {
-    const who = { orgId: ctx.org!.orgId, userId: ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? ctx.principal.userId : null }
+    const who = this.whoOf(ctx)
     return this.drivers[kind].routes.read.every((id) => switchedOff(this.deps.flags, id, gatesOf(id, ctx), who) === null)
   }
+  private whoOf = (ctx: RequestContext) => ({ orgId: ctx.org!.orgId, userId: ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? ctx.principal.userId : null })
+
+  /** Whether it is about the company map alone while that is switched off: then nobody is told that there is such a thing (#2424). */
+  isOfMapThatIsOff = ({ routes, starts = [] }: { routes: readonly RouteId[]; starts?: readonly string[] }, ctx: RequestContext): boolean => {
+    const ids = [...routes, ...(Object.keys(ROUTES) as RouteId[]).filter((id) => starts.some((start) => id.startsWith(start)))]
+    return ids.length > 0 && ids.every((id) => gatesOf(id, ctx).includes('cloud.company_map')) && !this.deps.flags.isEnabled('cloud.company_map', this.whoOf(ctx))
+  }
+  isHidden = (kind: SettingsKind, ctx: RequestContext): boolean => this.isOfMapThatIsOff({ routes: this.drivers[kind].routes.read }, ctx)
 
   private named(kind: SettingsKind, ...whats: Array<Doing | 'read'>): RouteId[] {
     const { routes } = this.drivers[kind]
@@ -141,14 +158,19 @@ export class Settings {
     } while (cursor !== undefined)
     return all
   }
-  private async find(kind: SettingsKind, c: Calls, id: string): Promise<Found<Json> | null> {
+  /** `every`: the list of all where it is asked for, for whoever has read it already. */
+  private async find(kind: SettingsKind, c: Calls, id: string, every: Every = (k, calls) => this.every(k, calls)): Promise<Found<Json> | null> {
     const d = this.drivers[kind]
-    return d.find ? d.find(c, id) : ((await this.every(kind, c)).find((i) => i.id === id) ?? null)
+    return d.find ? d.find(c, id) : ((await every(kind, c)).find((i) => i.id === id) ?? null)
   }
-  private async twin(kind: SettingsKind, c: Calls, value: Json): Promise<string | null> {
+  private async twin(kind: SettingsKind, c: Calls, value: Json, every: Every = (k, calls) => this.every(k, calls)): Promise<string | null> {
     const d = this.drivers[kind]
-    return d.twin ? d.twin(c, value) : ((await this.every(kind, c)).find((i) => isTwin(kind, value, i))?.id ?? null)
+    return d.twin ? d.twin(c, value) : ((await every(kind, c)).find((i) => isTwin(kind, value, i))?.id ?? null)
   }
+  /** What a whole set of the kind would have to name. */
+  private ids = async (kind: SettingsKind, c: Calls): Promise<string[]> => this.drivers[kind].ids?.(c) ?? (await this.every(kind, c)).map((i) => i.id)
+
+  private asKept = async (kind: SettingsKind, c: Calls, given: Json, was: Found<Json>): Promise<Json> => (await this.drivers[kind].asKept?.(c, given, was)) ?? given
 
   /** Marks are read and written in the transaction of the change, or, without one, in their own. */
   private withMarks<T>(ctx: RequestContext, tx: OrgTx | undefined, work: (tx: OrgTx) => Promise<T>): Promise<T> {
@@ -247,7 +269,7 @@ export class Settings {
       const was = await this.find(kind, c, id)
       if (!was) throw missing()
       const ifMatch = needsTag(given)
-      const { value, changed } = changedValue(kind, was, body.value)
+      const { value, changed } = changedValue(kind, was, await this.asKept(kind, c, body.value, was))
       // what is asked for is there already: it may be this very request, whose answer did not arrive
       let found = was
       // and who asks for no change says that it is as they read it
@@ -281,7 +303,8 @@ export class Settings {
       if (mine.length === 0) continue
       let found: Map<string, Found<Json>>
       try {
-        found = new Map((await this.reading(kind, ctx, (c) => this.every(kind, c))).map((f) => [f.id, f]))
+        const some = this.drivers[kind].isLong ? (c: Calls) => oneByOne(mine, (m) => this.find(kind, c, m.id)) : (c: Calls) => this.every(kind, c)
+        found = new Map((await this.reading<(Found<Json> | null)[]>(kind, ctx, some)).flatMap((f) => (f ? [[f.id, f]] : [])))
       } catch (err) {
         // whoever does not see it does not hear of it either
         if (err instanceof ApiError && (err.code === 'forbidden' || err.code === 'feature_disabled' || err.code === 'not_found')) continue
@@ -343,16 +366,19 @@ export class Settings {
     const names = new Map<string, string>()
     const answers: CheckedAnswer[] = []
     const named = new Map<SettingsKind, Set<string>>()
+    // most of a set is as it was: the list of a kind is read once, and again only after something was tried
+    const lists: Lists = new Map()
     const attempt = async (one: Checked) => {
       const answer: CheckedAnswer = { kind: one.kind, id: one.id ?? null, as: one.as ?? null, what: one.gone ? 'delete' : 'nothing', differences: [], problem: null, isTried: false }
       answers.push(answer)
       await tx.named('settings_api.check_begin')`savepoint one_setting`
       try {
-        await this.checkOne(ctx, tx, one, answer, names)
+        await this.checkOne(ctx, tx, one, answer, names, lists)
         await tx.named('settings_api.check_done')`release savepoint one_setting`
       } catch (err) {
         if (!(err instanceof ApiError) || err.code === 'internal') throw err
         await tx.named('settings_api.check_undo')`rollback to savepoint one_setting`
+        lists.clear()
         answer.problem = { code: err.code, message: err.message, details: err.details ?? null }
       }
       if (answer.id) named.set(one.kind, (named.get(one.kind) ?? new Set()).add(answer.id))
@@ -362,13 +388,12 @@ export class Settings {
     for (const kind of [...SETTINGS_KIND_NAMES].reverse()) {
       if (!whole.includes(kind) || !settingsKind(kind).may.includes('delete')) continue
       const seen = named.get(kind)
-      const all = await this.reading(kind, ctx, (c) => this.every(kind, c))
-      for (const { id } of all) if (!seen?.has(id)) await attempt({ kind, id, gone: true })
+      for (const id of await this.reading(kind, ctx, (c) => this.ids(kind, c))) if (!seen?.has(id)) await attempt({ kind, id, gone: true })
     }
     return answers
   }
 
-  private async checkOne(ctx: RequestContext, tx: OrgTx, one: Checked, answer: CheckedAnswer, names: Map<string, string>): Promise<void> {
+  private async checkOne(ctx: RequestContext, tx: OrgTx, one: Checked, answer: CheckedAnswer, names: Map<string, string>, lists: Lists): Promise<void> {
     const { kind } = one
     this.scoped(kind, ctx, 'read')
     const info = settingsKind(kind)
@@ -378,18 +403,23 @@ export class Settings {
       return { isOne, c: this.calls(kind, { ctx, isTry: true, ...(this.isOne(kind) && { tx }) }, ...whats) }
     }
     const { c } = reads([])
+    const every: Every = async (k, calls) => {
+      const all = lists.get(k) ?? (await this.every(k, calls))
+      lists.set(k, all)
+      return all
+    }
     const given = one.value && resolved(one.value, info.refs, names)
     let was: Found<Json> | null = null
     const id = one.id ?? (info.one ? SETTINGS_ONE : null)
     if (id) {
       if (!canBeId(kind, id)) throw missing()
-      was = await this.find(kind, c, id)
+      was = await this.find(kind, c, id, every)
       if (!was) throw missing()
     } else if (one.gone) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.id', message: 'is needed to say what would be deleted' }] })
     else {
       if (!given) throw needsValue()
-      const twin = await this.twinFor(kind, c, given)
-      if (twin) was = await this.find(kind, c, twin)
+      const twin = await this.twinFor(kind, c, given, every)
+      if (twin) was = await this.find(kind, c, twin, every)
     }
     const what: Doing = one.gone ? 'delete' : was ? 'change' : 'create'
     answer.what = what
@@ -399,6 +429,7 @@ export class Settings {
     const writes = this.calls(kind, { ctx, isTry: true, ...(isTried ? { tx } : { isDry: true }) }, what)
     /** Does it, or, where it cannot be tried, looks at what is sent as far as nobody is asked. */
     const tries = async (work: () => Promise<unknown>) => {
+      lists.clear()
       try {
         return await work()
       } catch (err) {
@@ -426,7 +457,7 @@ export class Settings {
       if (one.as) names.set(one.as, typeof made === 'string' ? made : randomUUID())
       return
     }
-    const { value, changed } = changedValue(kind, was!, given)
+    const { value, changed } = changedValue(kind, was!, await this.asKept(kind, c, given, was!))
     if (changed.size === 0) answer.what = 'nothing'
     answer.differences = [...changed].map((field) => difference(info.writeOnly, field, was!.value[field], one.value![field]))
     answer.isTried = isTried || changed.size === 0
@@ -435,12 +466,12 @@ export class Settings {
     await tries(() => this.drivers[kind].change!(writes, was!, value, changed))
   }
   /** A name is enough to find it; whether the rest is right is said afterwards. */
-  private async twinFor(kind: SettingsKind, c: Calls, given: Json): Promise<string | null> {
+  private async twinFor(kind: SettingsKind, c: Calls, given: Json, every: Every): Promise<string | null> {
     try {
-      return await this.twin(kind, c, wholeValue(kind, given))
+      return await this.twin(kind, c, wholeValue(kind, given), every)
     } catch (err) {
       if (!(err instanceof ApiError) || err.code !== 'validation_failed') throw err
-      return (await this.every(kind, c)).find((i) => isTwin(kind, given, i))?.id ?? null
+      return (await every(kind, c)).find((i) => isTwin(kind, given, i))?.id ?? null
     }
   }
 }

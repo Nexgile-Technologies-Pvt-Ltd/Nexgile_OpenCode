@@ -310,7 +310,7 @@ answers 400 `validation_failed` with `details: [{ path, message, reason }]`, `pa
 ## Private hosts and the network rules
 
 Every call to a host a customer gave goes through `safeFetch` (`apps/platform-api/src/http/safe-fetch.ts`): `https:`
-only, no user info in the URL, the host resolved with `dns.promises.lookup(host, { all: true })` and refused when
+only, no user info in the URL, the host resolved (`name-addresses.ts` beside it) and refused when
 **any** address is unspecified, loopback, private (RFC 1918), carrier-grade NAT (100.64.0.0/10), link-local (including
 169.254.169.254), reserved, multicast, IPv6 unique local or link-local, or an IPv4-mapped or embedded form of these;
 `redirect: 'manual'` with every 3xx refused; a 10 s timeout; answers read up to 5 MiB. A refusal answers 400 on
@@ -323,9 +323,14 @@ allows a GitLab at 10.0.0.5. Do not set it on a multi-tenant deployment: every o
 platform-api call those ranges. It is for platform-api only: runners reach Git hosts through RUN-09's egress gateway,
 which refuses private addresses, so a GitLab on a private address is not offered for cloud workspaces.
 
-The gap between the address check and the connection (DNS rebinding: a name that resolves to a public address for the
-check and to a private one a moment later) is not closed by `safeFetch` itself. In production it is closed by the
-egress policy of platform-api's network (OPS-02), which blocks the private ranges from platform-api.
+The connection goes to the addresses that were checked, and the certificate has to be that of the name, so a name that
+resolves to a public address for the check and to a private one a moment later (DNS rebinding) leads nowhere. Behind a
+proxy (`HTTPS_PROXY`) the call goes by its name, because the proxy looks it up. In production the egress policy of
+platform-api's network (OPS-02) blocks the private ranges as well.
+
+A name server that never answers holds up its own call only, for as long as that call may take (10 s): names are asked
+for without the threads that all calls of the process share. Of several addresses, one that takes no connection is
+passed over.
 
 ## Where the token is kept
 

@@ -16,7 +16,8 @@ import { runPlan } from '../../../../packages/data-across/src/run/index.ts'
 import { type Asked, askedQuestions } from '../asked.ts'
 import { ASKER, openWay, type Way } from '../asked-way.ts'
 import { installInPostgres, removeFromPostgres } from '../install.ts'
-import { answersOf, inOrder, isSame, readQuestions, type Row as KnownRow } from '../questions.ts'
+import type { Row as KnownRow } from '../answers.ts'
+import { answersOf, inOrder, isSame, readQuestions } from '../questions.ts'
 import { makeCompany } from '../truth.ts'
 
 const adminUrl = process.env.TEST_DATABASE_URL
@@ -54,7 +55,8 @@ beforeAll(async () => {
     for (const text of queries) {
       const planned = way.planned(text)
       if ('problem' in planned) throw new Error(`${id}: ${planned.problem}\n${text}`)
-      runs.push({ id, text, ...planned, ...(await run(planned.plan)) })
+      const found = await run(planned.plan)
+      runs.push({ id, text, ...planned, ...found, ...(planned.across && { rows: (await way.run(planned.across)).rows }) })
     }
   }
 }, 240_000)

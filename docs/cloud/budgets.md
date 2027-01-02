@@ -170,9 +170,10 @@ it from a purse, passes the request on, measures the answer as it comes, and giv
 
 **What a person sees.** The answer that began is finished. The next message stays in the chat unread, with a notice above
 the box: whose budget ended, that nothing is lost, and when it goes on. The chat goes on by itself at that time or as soon as
-the budget is raised, with the message that waited, once. The notice offers two other ways: a model that costs nothing,
-where the workspace has one (the chat then keeps it until another is chosen), and not to go on by itself. Threads, runs
-of tasks and agents of a batch wait in the same way and go on by themselves; a coordinator waits only for what belongs to the
+the budget is raised, with the message that waited, once. A workspace that starts asks once for all that waits in it, and a
+thread that waits asks every 15 minutes, so that a raise nobody heard of holds no work. The notice offers two other ways:
+a model that costs nothing, where the workspace has one (the chat then keeps it until another is chosen), and not to go on
+by itself. Threads, runs of tasks and agents of a batch wait in the same way and go on by themselves; a coordinator waits only for what belongs to the
 person whose budget ended. A scheduled run that would begin a chat is left out, with the reason in its history; the next one comes
 by itself. One that begins a thread waits as that thread, and no other begins meanwhile.
 

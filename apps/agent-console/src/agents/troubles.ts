@@ -7,15 +7,19 @@ export type Trouble = Answer<'troubles.list'>['troubles'][number]
 
 /** Each has a text `problems.about.<code>`. One that is not here yet is shown too, with its code. */
 export const TROUBLES = [
+  'a2a.agent_gone',
   'agent.silent',
   'alert.agent_gone',
   'alert.not_sent',
+  'alert.subject_gone',
   'area.recovering',
+  'bases.nobody',
   'budget.agent_gone',
   'budget.near',
   'budget.used_up',
   'channel.agent_gone',
   'channel.button_changed',
+  'channel.certificate_ends',
   'channel.file_not_read',
   'channel.login',
   'channel.not_answered',
@@ -25,20 +29,27 @@ export const TROUBLES = [
   'check.away',
   'connection.account',
   'connection.certificate_ends',
+  'connection.changed',
   'connection.day_used_up',
   'connection.refused',
   'connection.secret_ends',
+  'connection.share_nearly_used_up',
+  'connection.share_used_up',
   'content.harm',
   'content.rule',
   'event.refused',
+  'event_address.certificate_ends',
   'event_address.workflow_gone',
+  'files.not_deleted',
   'files.office_away',
   'files.scanner_away',
+  'files.space',
   'files.virus',
   'identity.ends_soon',
   'identity.shared_account',
   'identity.sponsor_gone',
   'key.ends_soon',
+  'mail.not_reached',
   'mail.not_sent',
   'map.ends_soon',
   'map.no_look',
@@ -49,6 +60,7 @@ export const TROUBLES = [
   'memory.service_changed',
   'memory.service_keeps',
   'model.away',
+  'model.certificate_ends',
   'model.ends_soon',
   'model.model_gone',
   'model.no_pictures',
@@ -57,10 +69,13 @@ export const TROUBLES = [
   'model.not_for_agent',
   'model.not_set_up',
   'model.not_tested',
+  'model.other_version',
+  'model.takes_turns',
   'outside.closed',
   'outside.not_asked',
   'outside.not_delivered',
   'pages.nobody',
+  'public.agent_gone',
   'quality.agent_gone',
   'quality.fell',
   'quality.low',
@@ -92,6 +107,9 @@ export const TROUBLES = [
   'secret.new_refused',
   'secret.renew_soon',
   'secret.unreadable',
+  'settings.ends_soon',
+  'start.changed',
+  'start.in_circles',
   'start.not_asked',
   'start.not_told',
   'start.refused',
@@ -130,6 +148,9 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
   // the amount of a day that an administrator gave an agent for people without an account is no budget of a file: it is changed where the agent is opened
   if (group === 'budget' && about.budget?.startsWith('public:')) return { parts: ['public-agents'], text: 'problems.to.public', feature: 'public_agents' }
+  if (group === 'public') return { parts: ['public-agents'], text: 'problems.to.public', feature: 'public_agents' }
+  // the switches for agents of other platforms stand on the page with ours to them
+  if (group === 'a2a') return { parts: ['connections'], query: 'list=agents', text: 'problems.to.offers', feature: 'a2a' }
   if (group === 'budget') return { parts: ['limits'], text: 'problems.to.cost', feature: 'budgets' }
   if (group === 'report') return { parts: ['cost'], text: 'problems.to.use', feature: 'usage' }
   if (group === 'alert') return { parts: ['alerts'], text: 'problems.to.alerts', feature: 'alerts' }
@@ -138,17 +159,21 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   // a new secret is one that somebody gave on a page, and there it has the name of its connection
   const connection = group === 'connection' || group === 'worker' ? about.connection : code === 'secret.new_refused' ? about.secret : undefined
   if (connection !== undefined) return { parts: ['connections', 'all', connection], text: 'problems.to.connection', feature: 'connections' }
-  if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }
+  if (group === 'key' || code === 'mail.not_reached') return { parts: ['access'], text: 'problems.to.access' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
   if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }
   // the page of the companies whose people may be asked. The question or approval itself is asked inside, and stands in the inbox
   if (code === 'outside.not_asked' && about.why === 'domain') return { parts: ['outside'], text: 'problems.to.outside', feature: 'flows' }
+  if (group === 'bases') return { parts: ['knowledge-bases', ...(about.base ? [about.base] : [])], text: 'problems.to.base', feature: 'knowledge' }
+  if (code === 'files.space') return { parts: ['files'], text: 'problems.to.files', feature: 'files' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
   if (group === 'quality') return { parts: ['quality', ...(about.package && about.agent ? [about.package, about.agent] : [])], text: 'problems.to.quality' }
   if (group === 'rules') return { parts: ['overview'], text: 'problems.to.overview' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'schedule') return { parts: ['starts', 'clock'], text: 'problems.to.schedules' }
   if (group === 'event_address' || (code === 'event.refused' && about.trigger)) return { parts: ['starts', 'systems'], open: about.trigger, text: 'problems.to.addresses' }
+  // whoever lets one of them go on, or cancels it, does that on the page of the run
+  if (code === 'start.in_circles') return { parts: ['runs'], query: 'state=paused', text: 'problems.to.runs' }
   if (group === 'event' || group === 'start') return { parts: ['starts'], text: 'problems.to.starts' }
   return null
 }

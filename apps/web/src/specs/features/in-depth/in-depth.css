@@ -41,7 +41,7 @@
   &[aria-expanded] > .in-depth-name { font-weight: 600; }
   &[data-feature-above] > .in-depth-name { font-weight: 400; }
 }
-.in-depth-letters { min-width: 3ch; flex: none; color: var(--text-secondary); font: 500 var(--fs-caption) / 1 var(--font-mono, monospace); }
+.in-depth-letters { min-width: 3ch; flex: none; color: var(--text-secondary); font: var(--font-weight-medium, 500) var(--fs-caption) / 1 var(--font-mono, monospace); }
 .in-depth-sentence { min-width: 0; flex: 1 1 0; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
 
 .in-depth-cells {
@@ -69,7 +69,7 @@
   place-items: center;
   border-radius: .375rem;
   color: var(--text-secondary);
-  opacity: .55;
+  opacity: .65;
 
   &:is(:hover, :focus-visible, [aria-expanded="true"]), .in-depth-row:is(:hover, :focus-visible) > & { opacity: 1; }
   &:hover { background: var(--accent-tint); color: var(--accent-text); }
@@ -94,6 +94,8 @@
   /* its words begin where those of the name do */
   .in-depth-cells, .in-depth-cells[data-changed] { order: 1; flex: 0 0 100%; justify-content: flex-start; padding-inline-start: 1.8125rem; }
   .in-depth-flags:empty { display: none; }
+  /* as high as the words that come: two pixels in each row push the last ones away */
+  .in-depth-depth:not(:empty) { min-height: 1.25rem; }
 }
 
 /* Paper has no window to point at: what stands behind the dots is written out */

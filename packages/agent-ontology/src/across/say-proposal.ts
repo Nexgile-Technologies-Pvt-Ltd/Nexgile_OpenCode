@@ -86,7 +86,7 @@ const saidAgainstTable = ({ against }: Judged, name: string): string => against.
 
 /** `name: name in CRM, NAME1 in ERP (196 of 200 rows say the same)` */
 export function sayField({ name, columns }: SameField): string {
-  return `${name}: ${columns.map(({ source, column, rows, same, how }) => `${column} in ${source}${rows === undefined ? '' : ` (${same!.toLocaleString('en-US')} of ${count(rows, 'row')} ${how === 'words' ? 'have the word that stands for it' : 'say the same'})`}`).join(', ')}`
+  return `${name}: ${columns.map(({ source, column, rows, same, nearly, how }) => `${column} in ${source}${rows === undefined ? '' : ` (${same!.toLocaleString('en-US')} of ${count(rows, 'row')} ${how === 'words' ? 'have the word that stands for it' : !nearly ? 'say the same' : nearly === same ? 'say nearly the same' : 'say the same or nearly the same'})`}`).join(', ')}`
 }
 
 export function sayLink({ from, to, sure: number, share, against }: LinkProposal): string {

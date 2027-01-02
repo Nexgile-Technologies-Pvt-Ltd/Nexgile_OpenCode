@@ -40,12 +40,13 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `rule_found` | A [rule for texts](checks-by-a-model.md#what-the-rules-have-found) finds something that is at least as bad as `from`: `critical`, `high` (which counts without it), `medium` or `low`. With `rule` one rule alone. [More below](#a-rule-finds-something-in-a-text) | [`organization_rules`](content-rules.md) |
 | `connection_away` | A [connection](connections.md) does not answer, or does not take our sign-in | [`connections`](connections.md) |
 | `model_away` | A model that somebody has asked [does not answer](models.md#when-a-model-does-not-answer), is too slow, takes no more requests, does not take our key, or is not there any more. Runs do not fail then, they [wait](agent-step.md#a-model-that-is-away): without this alert nobody hears of it | |
+| `model_changed` | [Another model answers behind the same name](models.md#another-model-behind-the-same-name): its maker or its cloud has changed it, and nobody here has. It is told once for each change | |
 | `approval_waits` | An [approval](approvals.md) waits for a person | |
 | `schedule_late` | A schedule should have started a run | |
 | `tries_over` | A run that [is tried again](tries.md) went well at no try, or a person has to go on with it. It is told once. An area that has no alert of this kind sends its operators an email | [`schedules`](schedules.md) |
 | `calls_wrong` | A schedule that [calls a web address](schedules.md#call-a-web-address) went wrong as often in a row as it says itself, or a call took longer than it says. It is told once until a call goes well again. An area that has no alert of this kind sends its operators an email | [`schedules`](schedules.md) |
 | `queue_long` | More than `runs` runs wait for their turn | |
-| `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14. Of a [secret with a name of its own](named-secrets.md#before-the-day) you hear 30, 7 and 1 days before, whatever `days` says | |
+| `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14. Of a [secret with a name of its own](named-secrets.md#before-the-day) and of [one of the settings file](change-secrets.md#a-day-for-a-secret-of-the-settings-file) you hear 30, 7 and 1 days before, whatever `days` says. [What ends by itself](change-secrets.md#what-ends-by-itself) has the list | |
 | `action_unknown` | Nobody can say whether an action happened in a business system | |
 
 `runs_failed`, `run_slow`, `cost`, `score`, `finding` and `rule_found` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.
@@ -128,7 +129,7 @@ areas:
 
 A [budget](budgets.md#what-a-budget-says) can say itself who gets an email when it is used up (`tell`). That is an alert too, with the name `limit:<name of the budget>`: it stands in the list of what was told, somebody can take it, and its page leads to the limit. It is changed at the budget and not among the alerts, and does not count among the 100.
 
-An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget, a connection, an agent or a package that an alert names is gone, the page says so, because the alert never comes then. For an agent or a package the page [Problems](releases.md#when-an-agent-is-gone) says it too.
+An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget, a connection, an agent or a package that an alert names is gone, the page says so, because the alert never comes then. The page [Problems](releases.md#when-an-agent-is-gone) says it too.
 
 ## A chat in Teams or Slack
 

@@ -11,7 +11,7 @@ import { isMac } from '@/lib/platform'
 import type { Picture } from '@nexgile/agent-picture'
 import { FOCUS } from '../changes/parts'
 import { Panel, PANEL_BUTTON, PANEL_LABEL, type PanelProps } from '../edit/panel'
-import { FIELD } from '../ontology/parts'
+import { FILTER_FIELD } from '../layout'
 import { colourOf, isOwn, stepOf } from './model'
 import { PAPER, paperOf } from './NoteCards'
 import type { NotePeople } from './note-people'
@@ -49,7 +49,7 @@ function PlaceField({ picture, isHere = true, note, disabled, hint, onStep, onFr
       <select
         id={id} value={isGone ? 'gone' : step ? `step ${step.id}` : 'free'} disabled={disabled} aria-describedby={`${id}-hint`}
         onChange={({ target }) => (target.value === 'free' ? onFree() : onStep(target.value.slice('step '.length)))}
-        className={`${FIELD} h-9 min-w-0 truncate text-label-sm`} data-note-place=""
+        className={`${FILTER_FIELD} h-9 min-w-0 truncate text-label-sm`} data-note-place=""
       >
         {isGone && <option value="gone" disabled>{isHere && 'step' in note.at ? t('studio.notes.stepGoneOf', { step: note.at.step }) : t('studio.notes.workflowGone', { workflow: note.at.workflow })}</option>}
         <option value="free">{t('studio.notes.free')}</option>

@@ -3,6 +3,7 @@
  * and kinds of record, and below it each step with its conditions and its way back. Editors change it here; everyone who
  * reads the project reads it, and prints it.
  */
+import { useKeptMost } from '../../../shell/kept-place'
 import { SPECS_LIST } from '../../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -85,7 +86,7 @@ function StepCard({ step, places, number, today, orgSlug, projectKey, mayEdit, m
     <li className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4`} data-transition-step={step.id}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h4 className="text-label-sm font-semibold wrap-anywhere">{number}. <span {...nameProps(step.name, 200)} />{today && <span className="ml-2 rounded bg-accent-tint px-1.5 font-medium text-accent">{t('specs.transition.today')}</span>}</h4>
+          <h4 id={`transition-step-${step.id}`} className="text-label-sm font-semibold wrap-anywhere">{number}. <span {...nameProps(step.name, 200)} />{today && <span className="ml-2 rounded bg-accent-tint px-1.5 font-medium text-accent">{t('specs.transition.today')}</span>}</h4>
           <p className="text-label-sm text-foreground/80">
             <StepDay step={step} day={day} />
             {step.doneOn && step.plannedOn && step.plannedOn !== step.doneOn && <> · {t('specs.transition.step.planned', { day: day(step.plannedOn) })}</>}
@@ -102,7 +103,7 @@ function StepCard({ step, places, number, today, orgSlug, projectKey, mayEdit, m
       {forPlaces.length > 0 && (
         <p className="text-label-sm wrap-anywhere" data-transition-places={forPlaces.length}>
           {t('specs.places.step.for', { places: shortList(forPlaces, t) })}
-          {step.doneOn && !step.placesAnswer && places.enabled && <> · {t('specs.places.step.open')} <ShellLink href={placesPath(orgSlug, projectKey)} className="text-accent underline underline-offset-2" data-transition-to-places="">{t('specs.places.step.openLink')}</ShellLink></>}
+          {step.doneOn && !step.placesAnswer && places.enabled && <> · {t('specs.places.step.open')} <ShellLink href={placesPath(orgSlug, projectKey)} aria-describedby={`transition-step-${step.id}`} className="text-accent underline underline-offset-2" data-transition-to-places="">{t('specs.places.step.openLink')}</ShellLink></>}
         </p>
       )}
       <dl className="grid min-w-0 gap-2 text-label-sm sm:grid-cols-3">
@@ -139,7 +140,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
   const [problem, setProblem] = useState<ParityProblem | null>(null)
   const [dialog, setDialog] = useState<{ of: Dialog; opened: Transition } | null>(null)
   const [{ steps: filter }, setFilter] = useChoicesInAddress<{ steps: Filter }>(ALL_STEPS, { steps: Object.keys(FILTERS) as Filter[] })
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useKeptMost('transition-steps', ROWS, filter)
   const [printing, setPrinting] = useState(false)
   const [done, setDone] = useState<string | null>(null)
   const round = useRef(0)
@@ -233,7 +234,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
         </div>
       </div>
       {!data.enabled && <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-transition-off="">{t('specs.transition.off')}</p>}
-      <div role="status" className="empty:hidden" data-print-hide="">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-transition-done="">{done}</p>}</div>
+      <div role="status" data-press-result="" className="empty:hidden" data-print-hide="">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-transition-done="">{done}</p>}</div>
       {(problem ?? failed) && <div data-print-hide=""><SpecsProblemNotice problem={problem ?? failed} onRetry={problem ? () => void read() : undefined} /></div>}
 
       {data.steps.length === 0 ? (
@@ -247,7 +248,7 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
           <div className="flex min-w-0 flex-wrap items-end justify-between gap-3" data-print-hide="">
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor="transition-filter" className="text-label-sm font-medium">{t('specs.transition.filter.label')}</label>
-              <select id="transition-filter" className={SPECS_FIELD} value={filter} onChange={(event) => { setFilter({ steps: event.target.value as Filter }); setRows(ROWS) }} data-transition-filter="">
+              <select id="transition-filter" className={SPECS_FIELD} value={filter} onChange={(event) => setFilter({ steps: event.target.value as Filter })} data-transition-filter="">
                 {(Object.keys(FILTERS) as Filter[]).map((f) => <option key={f} value={f}>{t(FILTERS[f])}</option>)}
               </select>
             </div>

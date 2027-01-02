@@ -1,10 +1,13 @@
 /** What a person writes about the work that is judged, the setting `quality.<name>` that becomes of it, and what it is going to cost (docs/agents/quality.md). */
 import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { notFurther, type Severity, uselessIn } from '@nexgile/agent-spec/severity'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import type { Sample, WorkKind } from './kinds.ts'
-import { HIGHEST, type JudgeOfEntry, keyOf, LOWEST, type OwnValues, type ScaleOfJudge, type UpTo } from './words.ts'
+import { HIGHEST, LOWEST } from './results.ts'
+import { type JudgeOfEntry, keyOf, type OwnValues, type ScaleOfJudge, type UpTo } from './words.ts'
 
 export type { OwnValues }
 
@@ -107,13 +110,13 @@ function judgeOfKey(key: string): SampleValue['judges'][number] {
 }
 
 type Number_ = { number: number; text: string } | { problem: 'missing' | 'unclear' | 'wrong' }
-/** `5`, `0,5`. A number that can be read in two ways is asked again, as in every form of the Console. */
+/** `5`, `0,5`. An amount that can be read in two ways is asked again, as in every form of the Console. */
 function numberIn(text: string, { least, most, isWhole = false }: { least: number; most: number; isWhole?: boolean }): Number_ {
   const asWritten = text.replace(/\s/g, '')
   if (asWritten === '') return { problem: 'missing' }
-  if (isUnclear(asWritten)) return { problem: 'unclear' }
-  const decimal = decimalOf(asWritten)
-  if (!(isWhole ? /^\d{1,7}$/ : /^\d{1,7}(?:\.\d{1,6})?$/).test(decimal)) return { problem: 'wrong' }
+  if (!isWhole && isUnclear(asWritten)) return { problem: 'unclear' }
+  const decimal = isWhole ? String(wholeNumberOf(text) ?? '') : decimalOf(asWritten)
+  if (!/^\d{1,7}(?:\.\d{1,6})?$/.test(decimal)) return { problem: 'wrong' }
   const number = Number(decimal)
   return number < least || number > most ? { problem: 'wrong' } : { number, text: decimal.replace(/^0+(?=\d)/, '') }
 }
@@ -154,7 +157,7 @@ export function valueOf(draft: QualityDraft, scales: ReadonlyMap<string, ScaleOf
   const read = (field: DraftField, written: string, limits: Parameters<typeof numberIn>[1], wrong: TextKey): { number: number; text: string } => {
     const found = numberIn(written, limits)
     if (!('problem' in found)) return found
-    problems[field] = found.problem === 'missing' ? 'quality.form.missing' : found.problem === 'unclear' ? 'inbox.field.unclear' : wrong
+    problems[field] = found.problem === 'missing' ? 'quality.form.missing' : found.problem === 'unclear' ? 'unsure.number' : wrong
     return { number: 0, text: '' }
   }
   const sampleOf = (part: PartDraft, at: (field: keyof PartDraft) => DraftField): SampleValue => {
@@ -194,7 +197,7 @@ export function newName({ package: name, agent }: Pick<QualityValue, 'package' |
   const whose = `${name}-${agent}`.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+/, '')
   for (let count = 1; ; count++) {
     const more = count === 1 ? '' : `-${count}`
-    const one = `${whose.slice(0, LONGEST_NAME - more.length)}${more}`
+    const one = `${startOf(whose, LONGEST_NAME - more.length)}${more}`
     if (!taken.has(one)) return one
   }
 }

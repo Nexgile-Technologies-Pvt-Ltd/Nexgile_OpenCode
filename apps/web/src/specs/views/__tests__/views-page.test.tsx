@@ -125,6 +125,16 @@ describe('a card of the board (WRK-1)', () => {
 
 })
 
+test('a folded column says how many stand in it with the separators of the reader (#2532)', () => {
+  const column = { id: 'done', value: 'done', name: null, count: 8420, section: emptySection('done', 'done', null, 8420) }
+  const folded = render(
+    <BoardColumnBox column={column} folded name="Done" head headingId="h" lane={{ id: 'l', value: 'l', name: '' }} laneName={null} items={[]}
+      orgSlug="acme-dev" movable saving={new Set()} draggingId={null} onToggle={noop} onMoveTo={noop} onLoadMore={noop} />,
+  )
+  expect(folded).toContain('data-column-count="8420"')
+  expect(textOf(folded)).toContain('Done · 8,420')
+})
+
 describe('a cell of a lane without cards', () => {
   const cell = (complete: boolean, laneName: string | null) => {
     const section = { ...emptySection('ready', 'ready', null, 60), cursor: complete ? null : 'next', complete }

@@ -50,6 +50,7 @@ import { changedCopies } from './skill-uses/changed.ts'
 import { projectSkillUses, skillUses } from './skill-uses/read.ts'
 import { isProtectedSkill } from './writing-rules.ts'
 import { askBeforeSending, askEnv } from './restricted/ways-out.ts'
+import { compareNames } from '../text-search/name-order.ts'
 
 /** Characters of a description the list answers with (the front matter may hold more, which the checks say). */
 const DESCRIPTION_MAX_CHARS = 4096
@@ -107,7 +108,7 @@ export async function listSkills(tx: OrgTx, projectId: string, libraryOn = false
   const rows = await listProjectDocs(tx, projectId, 'skill')
   const order = new Map<string, number>(SKILL_CATEGORIES.map((c, i) => [c, i]))
   const view = await libraryViews(tx, rows, libraryOn)
-  return rows.map((d) => skillSummary(d, view(d))).sort((a, b) => (order.get(a.category)! - order.get(b.category)!) || a.title.localeCompare(b.title, 'en') || (a.name < b.name ? -1 : 1))
+  return rows.map((d) => skillSummary(d, view(d))).sort((a, b) => (order.get(a.category)! - order.get(b.category)!) || compareNames(a.title, b.title) || (a.name < b.name ? -1 : 1))
 }
 
 /** EDT-8: rows of the ratings answer at most (skills, deleted ones included, and the row without a skill). */
@@ -150,7 +151,7 @@ export async function skillRatings(tx: OrgTx, projectId: string, month: string):
     const d = byId.get(r.skillId)
     return { skill: { id: r.skillId, name: d?.name ?? null, title: d?.title ?? null, deleted: !d || d.deleted }, up: r.up, down: r.down }
   })
-  items.sort((a, b) => (a.skill === null ? 1 : 0) - (b.skill === null ? 1 : 0) || b.up + b.down - (a.up + a.down) || (a.skill?.title ?? '').localeCompare(b.skill?.title ?? '', 'en') || (a.skill?.id ?? '').localeCompare(b.skill?.id ?? ''))
+  items.sort((a, b) => (a.skill === null ? 1 : 0) - (b.skill === null ? 1 : 0) || b.up + b.down - (a.up + a.down) || compareNames(a.skill?.title, b.skill?.title) || (a.skill?.id ?? '').localeCompare(b.skill?.id ?? ''))
   return { month, items: items.slice(0, RATING_ROWS_MAX), total: { up: totals[0]?.up ?? 0, down: totals[0]?.down ?? 0 } }
 }
 
@@ -280,7 +281,7 @@ export function skillHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
       rateLimit: LIBRARY_PUBLISHES,
       audit: { none: 'writes its own skills.version_published and specs.skill.published audit rows in the transactions of the change' },
-      async handle(ctx, { params, query }) {
+      async handle(ctx, { params, query, body }) {
         const actor = actorOf(ctx)
         await deps.db.withOrg(
           params.orgId,
@@ -295,7 +296,7 @@ export function skillHandlers(deps: AppDeps): Handlers<R> {
           metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes },
           log: ctx.log,
         }
-        const { result } = await publishProjectSkill({ db: deps.db, library, specs: specsContext(deps, ctx) }, { specs: actor, library: libraryActor(ctx) }, params.orgId, params.projectId, params.documentId)
+        const { result } = await publishProjectSkill({ db: deps.db, library, specs: specsContext(deps, ctx), versions: versionsEnv(deps) }, { specs: actor, library: libraryActor(ctx) }, params.orgId, params.projectId, params.documentId, body?.revision)
         const skill = await readSummary(params.orgId, params.documentId, actor.userId, 'specs.library_skills.publish.read_back')
         return { skill, librarySkill: result.skill, version: result.version }
       },

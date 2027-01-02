@@ -126,7 +126,7 @@ export async function deleteOlder(tx: OrgTx, recheck: Pick<RecheckRow, 'id' | 'p
   await tx.named('specs.feature_rechecks.delete_older')`
     delete from feature_rechecks r where r.org_id = ${tx.orgId} and r.project_id = ${recheck.projectId} and r.id < ${recheck.id}
       and not exists (select 1 from feature_recheck_items i where i.org_id = r.org_id and i.recheck_id = r.id and i.state = 'reading')
-      and not exists (select 1 from feature_recheck_items i cross join lateral jsonb_array_elements(i.findings) f(x) join spec_suggestions s on s.org_id = i.org_id and s.id = (f.x ->> 'suggestionId')::uuid and s.status = 'pending'
+      and not exists (select 1 from feature_recheck_items i cross join lateral jsonb_to_recordset(i.findings) as f ("suggestionId" uuid) join spec_suggestions s on s.org_id = i.org_id and s.id = f."suggestionId" and s.status = 'pending'
         where i.org_id = r.org_id and i.recheck_id = r.id)`
 }
 

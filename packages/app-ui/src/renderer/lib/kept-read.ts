@@ -88,3 +88,38 @@ export function keepRead(options: KeptReadOptions): KeptRead {
     },
   }
 }
+
+/**
+ * Something that is read when the app opens and that events keep current from then on: the list of chats, the drafts.
+ * Tried again until the server has answered, and never after that.
+ */
+export function keepReadUntilAnswered(options: KeptReadOptions): KeptRead {
+  const kept = keepRead({
+    ...options,
+    read: async (isCurrent) => {
+      await options.read(isCurrent)
+      if (isCurrent()) kept.stop()
+    },
+    onNothing: (error, willRetry) => {
+      if (!willRetry) kept.stop()
+      options.onNothing(error, willRetry)
+    },
+  })
+  return kept
+}
+
+/**
+ * The same for a step that waits for its answer, such as the opening of a workspace. Rejects with the server's refusal;
+ * once `signal` is aborted nothing is asked any more, and the step waits for ever.
+ */
+export function askUntilAnswered<T>(ask: () => Promise<T>, options: Pick<KeptReadOptions, 'onReconnected' | 'setTimeout' | 'clearTimeout'> & { signal?: AbortSignal } = {}): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const kept = keepReadUntilAnswered({
+      ...options,
+      read: async () => resolve(await ask()),
+      onNothing: (error, willRetry) => { if (!willRetry) reject(error) },
+    })
+    options.signal?.addEventListener('abort', kept.stop, { once: true })
+    if (!options.signal?.aborted) void kept.refresh()
+  })
+}

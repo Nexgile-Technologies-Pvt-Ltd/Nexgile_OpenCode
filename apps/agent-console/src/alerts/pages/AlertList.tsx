@@ -1,4 +1,6 @@
 /** The alerts of an area: what each asks, whom it tells and when that was the last time, with the switch of each. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
+import { LookFor } from '@nexgile/ui/look-for'
 import { type ReactNode, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
@@ -7,6 +9,7 @@ import { areaPath } from '../../state/address.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
+import { useOpensLater } from '../../ui/opens-later.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Asking } from '../../ui/ReasonDialog.tsx'
 import { Switch } from '../../ui/Switch.tsx'
@@ -45,11 +48,11 @@ interface AlertListProps {
 
 export function AlertList({ area, data, open, changing }: AlertListProps) {
   const texts = useTexts()
-  const { t, language } = texts
+  const { t } = texts
   const [search, setSearch] = useState('')
   const { alerts, timeZone } = data
-  const words = search.trim().toLocaleLowerCase(language)
-  const named = alerts.map((one) => ({ one, text: `${one.alert} ${whenTitle(texts, ruleOf(one).when)} ${whenMore(texts, ruleOf(one), one.titles)} ${tellWords(texts, ruleOf(one).tell).join(' ')}`.toLocaleLowerCase(language) }))
+  const words = lookedFor(search.trim())
+  const named = alerts.map((one) => ({ one, text: lookedFor(`${one.alert} ${whenTitle(texts, ruleOf(one).when)} ${whenMore(texts, ruleOf(one), one.titles)} ${tellWords(texts, ruleOf(one).tell).join(' ')}`) }))
   const found = named.filter(({ text }) => text.includes(words)).map(({ one }) => one)
   useHeard(() => (words === '' ? '' : t('alerts.list.found', { count: found.length })), { when: words })
   return (
@@ -57,7 +60,7 @@ export function AlertList({ area, data, open, changing }: AlertListProps) {
       {alerts.length > FEW && (
         <label className="mb-3 block max-w-xs text-label">
           <span className="mb-1 block text-secondary">{t('alerts.search')}</span>
-          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={FIELD} />
+          <LookFor value={search} onLook={setSearch} className={FIELD} />
         </label>
       )}
       {found.length === 0 ? (
@@ -168,6 +171,9 @@ function OnOff({ area, one, title, waits, changing }: { area: string; one: Alert
   const { alert, change } = one
   const rule = ruleOf(one)
   const [asks, setAsks] = useState<{ on: boolean } | null>(null)
+  const opens = useOpensLater<boolean>((on) => {
+    if (!waits && rule.on !== on) setAsks({ on })
+  })
   /** The number of the change that the one on its way replaces. */
   const sent = useRef<number | null>(null)
   const done = useRef<Answer<'alerts.save'>['state']>('changed')
@@ -179,9 +185,7 @@ function OnOff({ area, one, title, waits, changing }: { area: string; one: Alert
           isOn={rule.on}
           aria-disabled={waits || undefined}
           aria-describedby={waits ? waitsId(settingOf(alert)) : undefined}
-          onTurn={(on) => {
-            if (!waits) setAsks({ on })
-          }}
+          onTurn={opens.press}
         />
         <span className="sr-only">{t('alerts.switch', { title })}</span>
       </label>

@@ -37,8 +37,10 @@ says how many of the spec's work items are done and opens them.
   it needs, it is approved: its document becomes read-only for everyone (Editors can still suggest a change), and the
   next phase becomes current. Everyone who has the document open sees it turn read-only within 2 seconds.
 - The approval holds the exact text you looked at: if someone changed the document since, the approval is refused
-  ("The document changed since you looked at it") and the page shows the newer text to approve. What you typed or decided
-  yourself is no reason to refuse, also when you approve in the same second: the approval then holds your newest text.
+  ("The document changed since you looked at it") and the page shows the newer text to approve. What counts is
+  the text that was there when the dialog opened, however long it stays open. Your note stays, and the next press approves
+  the newer text. What you typed or decided yourself is no reason to refuse, also when you approve in the same second: the
+  approval then holds your newest text. Only an approval with a [signature](signatures.md) asks you to look again there too.
 - When a phase needs several approvals and has no [steps](#steps), an approval goes on counting when the text changes
   afterwards. The page then says so: "Approved an earlier text, which still counts: Kim Example". Where every approval
   has to be for the same text, set up steps or ask for [signatures](signatures.md).
@@ -194,6 +196,10 @@ yet, and what the document calls not relevant, with each reason. It keeps nobody
 
 For requirements it also names the [topics nobody spoke of](missing-topics.md) in the project's documents, once somebody
 checked for them, with the day of that check. That keeps nobody from approving either.
+
+The dialog names the headings of the document that **were never on your screen** since you opened the page, such as "31 of 40 headings have not been on your screen", and a press on one goes there. Whoever
+comes from a notice and presses Approve has often seen only the beginning of a long text. A heading counts once it stood on the screen for half a second. It keeps nobody from approving: you may have read the
+text on paper, or yesterday. Only this tab knows it. It is not stored and not sent, and nobody else is told. Somebody who approved an earlier text sees what changed since instead.
 
 ## History
 

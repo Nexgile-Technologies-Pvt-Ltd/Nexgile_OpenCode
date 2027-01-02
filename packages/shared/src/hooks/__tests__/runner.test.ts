@@ -42,6 +42,11 @@ describe('runShellHookAction', () => {
     expect(result.stdout).toContain('here');
   });
 
+  it.skipIf(IS_WINDOWS)('keeps a letter whose bytes come in two pieces', async () => {
+    const result = await runShellHookAction(shellHook(String.raw`printf 'Gr\303'; sleep 0.2; printf '\274\303\237e'; printf 'f\303' >&2; sleep 0.2; printf '\274r' >&2`), { projectRoot: tmp() });
+    expect(result).toMatchObject({ exitCode: 0, stdout: 'Grüße', stderr: 'für' });
+  });
+
   it('a non-zero exit blocks and keeps stderr', async () => {
     const root = tmp();
     const result = await runShellHookAction(shellHook('echo nope 1>&2 && exit 3'), { projectRoot: root });

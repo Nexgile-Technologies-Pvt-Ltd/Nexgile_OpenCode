@@ -44,14 +44,37 @@ function findingsIn(map: BusinessMap): string[] {
   return checkPackage(files, { only: 'error' }).findings.map(({ code, file, message }) => `${code} ${file} ${message}`)
 }
 
+describe('a thing that one system alone has', () => {
+  test('is called as a model called its table in the language of the map, and keeps its id', async () => {
+    const objects = draft().finds.filter(({ kind }) => kind === 'object')
+    const called = async (method: 'model' | 'key', language?: string) => {
+      const named = objects.map((find) => ({ ...find, content: { ...find.content, ...(find.content.id === 'order' && { title: 'Auftrag' }), source: { ...[find.content.source].flat()[0] as object, found_by: method === 'model' ? { method, model: 'm', prompt: 'drafting/3' } : { method } } } }))
+      const { map } = await mergeDrafts(EMPTY_MAP, named as never, program, AT)
+      const { finds } = draftsAcross(proposals, { sources, map, at: AT, ...(language && { language }) })
+      const { content, open } = finds.find(({ kind, content: { in: parts } }) => kind === 'thing' && Object.keys(parts as object).join() === 'erp')!
+      return [content.id, content.title, open![0]!.text, finds.some(({ kind, content: link }) => kind === 'link' && String(link.title).endsWith(`→ ${String(content.title)}`))]
+    }
+    const inGerman = await called('model', 'de')
+    expect(inGerman).toEqual([inGerman[0], 'Auftrag', 'Is "Auftrag" a thing that other systems name too?', true])
+    // the program knows the English word, and what it calls a table by itself is no better in another language
+    for (const other of [await called('model'), await called('model', 'en-GB'), await called('key', 'de')]) expect(other).toEqual([inGerman[0], 'Order', 'Is "Order" a thing that other systems name too?', true])
+  })
+})
+
 describe('proposals become drafts', () => {
   const drafts = draft()
 
   test('of the tables that are not in the map, of the things and of the links, and a package can hold them', async () => {
-    expect(ids(drafts)).toEqual(['object account', 'object client', 'object kna1', 'object ticket', 'object order', 'thing customer', 'thing order', 'link ticket-order'])
+    expect(ids(drafts)).toEqual(['object account', 'object client', 'object kna1', 'object ticket', 'object order', 'thing customer', 'thing order-as-one', 'link ticket-order'])
     const { map, report } = await merged(EMPTY_MAP, drafts)
     expect([report.added.length, report.withoutSource, drafts.not]).toEqual([8, 0, []])
     expect(findingsIn(map)).toEqual([])
+  })
+
+  test('a table that questions may reach says nothing about rows and roles: for a company that is said at the source', () => {
+    const asked = draftsAcross(proposals, { sources: sources.map((one) => ({ ...one, asks: true })), map: EMPTY_MAP, at: AT }).finds.filter(({ kind }) => kind === 'object')
+    expect(asked.length).toBeGreaterThan(3)
+    for (const { content, open = [] } of asked) expect([content.id, typeof content.questions, open.some(({ code }) => code === 'rows_of_roles')]).toEqual([content.id, 'object', false])
   })
 
   test('the thing says each key, each rule, who leads, and what its fields are called in each system', () => {
@@ -71,10 +94,23 @@ describe('proposals become drafts', () => {
     )
   })
 
+  test('what is closed in one system and open in another one is told to the person who approves, and only then', () => {
+    const said = (access: Record<string, unknown>): string[] => {
+      const open = draftsAcross(proposals, { sources: sources.map((one) => ({ ...one, asks: true })), map: EMPTY_MAP, at: AT }).finds
+      const map = { ...EMPTY_MAP, entries: open.filter(({ kind }) => kind === 'object').map(({ kind, content }) => ({ kind, content: { ...content, fields: Object.fromEntries(Object.entries(content.fields as Record<string, object>).map(([name, field]) => [name, { ...field, personal: undefined, agents_may: ['show'], ...(access[`${content.id}.${name}`] as object) }])) }, state: 'draft', writtenBy: program })) } as unknown as BusinessMap
+      return draftsAcross(proposals, { sources, map, at: LATER }).finds.find(({ kind, content }) => kind === 'thing' && content.id === 'customer')!.open!.flatMap(({ code, risk, text }) => (code === 'closed_in_one' ? [`${risk}: ${text}`] : []))
+    }
+    const closed = { personal: true, agents_may: 'never' }
+    expect(said({ 'kna1.NAME1': closed })).toEqual(['middle: Agents may show "name (accounts of CRM)" and "client_name (clients of Support)", and the same is kept back from them as personal in another system: "NAME1 (KNA1 of ERP)". Close it in both, or open it in both when it is not about people.'])
+    expect(said({ 'kna1.NAME1': closed, 'account.name': closed, 'client.town': closed })[0]!.match(/Agents may show [^.]+\./g)).toEqual([expect.stringMatching(/^Agents may show "client_name \(clients of Support\)", .*"NAME1 \(KNA1 of ERP\)"/), expect.stringMatching(/: "town \(clients of Support\)"\.$/)])
+    // closed everywhere, closed nowhere, and closed for another reason than a person
+    for (const access of [{}, { 'kna1.NAME1': closed, 'account.name': closed, 'client.client_name': closed }, { 'kna1.NAME1': { agents_may: 'never' } }]) expect(said(access)).toEqual([])
+  })
+
   test('a link goes to the thing and says how its column becomes the common key', () => {
-    expect(contentOf2(drafts, 'link', 'ticket-order')).toMatchObject({ title: 'Ticket → Order', from: { object: 'ticket', fields: ['order_ref'], key_rule: { strip: '#' } }, to: { thing: 'order' }, many: 'from' })
+    expect(contentOf2(drafts, 'link', 'ticket-order')).toMatchObject({ title: 'Ticket → Order', from: { object: 'ticket', fields: ['order_ref'], key_rule: { strip: '#' } }, to: { thing: 'order-as-one' }, many: 'from' })
     // only the ERP has orders. The thing says what their common key is
-    expect(contentOf2(drafts, 'thing', 'order').in).toEqual({ erp: { object: 'order', key: 'order_no', zeros: 'none' } })
+    expect(contentOf2(drafts, 'thing', 'order-as-one').in).toEqual({ erp: { object: 'order', key: 'order_no', zeros: 'none' } })
   })
 
   test('beside each stands what was counted, what speaks against it and what only a person knows', () => {
@@ -84,6 +120,34 @@ describe('proposals become drafts', () => {
     expect(points.find(({ code }) => code === 'leading_part')!.reason).toMatch(/ leads: /)
     expect(points.find(({ code }) => code === 'who_counts')!.text).toMatch(/^Which system is right when they say different things about "name", "city", and "customer_since"\?/)
     expect(pointsOf(drafts, 'link')[0]).toMatchObject({ kind: 'guess', code: 'guessed_link', text: 'Does order_ref in tickets of Support hold the number of "Order"?' })
+  })
+
+  test('each guess says how sure it is, how many keys met, and three keys that nobody has', () => {
+    const [same, link] = [pointsOf(drafts, 'thing').filter(({ code }) => code === 'same_thing'), pointsOf(drafts, 'link')[0]!]
+    for (const { evidence, reason, field } of [...same, link]) {
+      expect([field, reason]).toEqual([field, expect.stringContaining(`How sure: ${evidence!.sure!.toFixed(2)}.`)])
+      expect(evidence!.keys!.found / evidence!.keys!.of).toBeGreaterThan(0.5)
+      expect(evidence!.examples).toHaveLength(3)
+    }
+    // the person decides about `ref` of the support, and the account beside it is the one that leads
+    const support = same.find(({ field }) => field === 'in.support')!.evidence!.examples!
+    const real = new Set(crm.map(({ number }) => String(number)))
+    const thing = contentOf2(drafts, 'thing', 'customer') as unknown as MapThing
+    const shapes = { crm: /^C-0*(\d+)$/, erp: /^0*(\d+)$/, support: /^c(\d+)$/ }
+    for (const { here, there, common } of support) {
+      expect([shapes.support.exec(here)?.[1], shapes[thing.leading as 'crm'].exec(there)?.[1]]).toEqual([common, common])
+      expect(real.has(common)).toBe(false)
+    }
+    // a question that only a person can answer has nothing to count
+    expect(pointsOf(drafts, 'thing').find(({ code }) => code === 'leading_part')!.evidence).toBeUndefined()
+  })
+
+  test('that only a part of a very large table was looked at is no doubt about it', () => {
+    const link = proposals.links[0]!
+    const about = (signs: typeof link.against) => pointsOf(draft(EMPTY_MAP, { links: [{ ...link, sure: 0.95, against: signs }] }), 'link').map(({ kind, code, risk }) => [kind, code, risk])
+    const [part, few] = [{ sign: 'only_a_part', side: 'right' }, { sign: 'few_keys', keys: 12 }] as const
+    expect(about([part])).toEqual([['guess', 'guessed_link', 'low'], ['warning', 'only_a_part', 'low']])
+    expect(about([part, few])).toEqual([['guess', 'guessed_link', 'low'], ['warning', 'speaks_against', 'middle'], ['warning', 'only_a_part', 'low']])
   })
 
   test('nobody has approved them, and no row is in them', async () => {
@@ -118,7 +182,7 @@ describe('the map that is there', () => {
     const first = (await merged(EMPTY_MAP, draft())).map
     const again = draft(first, { things: proposals.things.map((thing) => ({ ...thing, title: 'Companies' })) }, LATER)
     // the objects are there, so only the things and the link are said again
-    expect(ids(again)).toEqual(['thing customer', 'thing order', 'link ticket-order'].filter((one) => one !== 'thing order'))
+    expect(ids(again)).toEqual(['thing customer', 'thing order-as-one', 'link ticket-order'].filter((one) => one !== 'thing order-as-one'))
     const { map, report } = await merged(first, again, LATER)
     expect([report.added, report.updated, report.proposed, report.unchanged.length]).toEqual([[], [], [], 2])
     expect(contentOf(map, 'thing', 'customer').title).toBe('Customer')
@@ -167,7 +231,7 @@ describe('the map that is there', () => {
   test('a table, a thing or a link that a person took out does not come back', async () => {
     const first = (await merged(EMPTY_MAP, draft())).map
     const without = (map: BusinessMap, kind: EntryKind, id: string) => { const gone = removeEntry(map, kind, id, eddie, AT); if (!gone.ok) throw new Error(gone.message); return gone.map }
-    const noTable = without(without(without(without(first, 'link', 'ticket-order'), 'thing', 'order'), 'thing', 'customer'), 'object', 'client')
+    const noTable = without(without(without(without(first, 'link', 'ticket-order'), 'thing', 'order-as-one'), 'thing', 'customer'), 'object', 'client')
     const drafts = draft(noTable, {}, LATER)
     expect(ids(drafts)).toEqual([])
     expect(drafts.not.map(({ why }) => why)).toEqual(['taken_out', 'taken_out', 'taken_out'])
@@ -184,7 +248,7 @@ describe('a thing that a person wrote', () => {
   test('gets the system that it does not have yet as a proposal beside it, in its own words', async () => {
     const map = written({ in: { crm: { ...parts.crm!, fields: { label: 'name' } }, erp: { ...parts.erp!, fields: { label: 'NAME1' } } }, leads: { label: 'crm' } })
     const drafts = draft(map)
-    expect(ids(drafts)).toEqual(['thing buyer', 'thing order', 'link ticket-order'])
+    expect(ids(drafts)).toEqual(['thing buyer', 'thing order-as-one', 'link ticket-order'])
     const { map: next, report } = await merged(map, drafts)
     expect(report.proposed).toEqual(['thing/buyer'])
     const [proposal] = next.entries.find(({ content }) => content.id === 'buyer')!.proposals!
@@ -195,8 +259,20 @@ describe('a thing that a person wrote', () => {
 
   test('that has all of it is left as it is, and links lead to it', () => {
     const { finds, not } = draft(written({ in: parts }))
-    expect(ids({ finds, not })).toEqual(['thing order', 'link ticket-order'])
+    expect(ids({ finds, not })).toEqual(['thing order-as-one', 'link ticket-order'])
     expect(not.map(sayNotDrafted)).toEqual(['accounts of CRM, clients of Support, and KNA1 of ERP: The map has them already as "buyer".'])
+  })
+
+  test('has one key for each system, and a link goes by that of its own one', () => {
+    const [{ parts: [lead] }, [link]] = [proposals.things.find(({ name }) => name === 'customer')!, proposals.links]
+    const to = (columns: readonly string[]) => ({ source: lead!.source, table: lead!.table, columns: [...columns], rule: lead!.rule })
+    // the map has only the part of the ERP, whose key is written in another way
+    const drafted = (columns: readonly string[]) => draft(written({ in: { erp: parts.erp! }, leading: 'erp' }), { links: [{ ...link!, to: to(columns) }] })
+    expect(drafted(lead!.key).finds.find(({ kind }) => kind === 'link')!.content.to).toEqual({ thing: 'buyer' })
+    // a name fits too, and no number of a customer would be found by it
+    const { finds, not } = drafted(['name'])
+    expect(finds.filter(({ kind }) => kind === 'link')).toEqual([])
+    expect(not).toContainEqual({ why: 'other_rule', tables: ['accounts of CRM'], things: ['buyer'] })
   })
 
   test('with another rule is not touched, because nobody tried whether the two rules meet', () => {
@@ -207,7 +283,7 @@ describe('a thing that a person wrote', () => {
   test('two things that the proposal would make one are said', () => {
     const map = added(written({ in: { crm: parts.crm! } }), 'thing', { id: 'debtor', title: 'Debtor', in: { erp: parts.erp! }, source: { kind: 'person', ref: 'Accounts' } } as unknown as EntryContent)
     const { finds, not } = draft(map)
-    expect(finds.filter(({ kind, content }) => kind === 'thing' && content.id !== 'order')).toEqual([])
+    expect(finds.filter(({ kind, content }) => kind === 'thing' && content.id !== 'order-as-one')).toEqual([])
     expect(not.map(({ why, things }) => [why, things])).toEqual([['two_things', ['buyer', 'debtor']]])
   })
 })

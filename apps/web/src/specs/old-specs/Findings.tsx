@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OldSpecFinding } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptLength } from '../../shell/kept-place'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -116,6 +117,9 @@ export function Findings({ client, params, query, at, version }: { client: Specs
   const [more, setMore] = useState(false)
   const round = useRef(0)
   const loaded = useRef(1)
+  /** So many of them are read at first: as many as there were, for whoever comes back. */
+  const wanted = useRef(0)
+  wanted.current = useKeptLength('old-specs-findings', pages && pages.findings.length)
   const { orgId, projectId, planId } = params
   const { show, file, code } = query
 
@@ -135,7 +139,7 @@ export function Findings({ client, params, query, at, version }: { client: Specs
           found.push(...page.findings)
           cursor = page.nextCursor
           n += 1
-        } while (cursor !== null && n < count)
+        } while (cursor !== null && (n < count || found.length < wanted.current))
         loaded.current = n
         setPages({ findings: found, nextCursor: cursor, count: n })
         setProblem(null)

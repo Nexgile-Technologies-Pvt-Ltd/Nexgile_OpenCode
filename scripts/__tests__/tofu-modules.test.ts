@@ -40,9 +40,9 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   'object-storage': { inputs: ['buckets', 'replica_region'], outputs: ['bucket_names', 'endpoint', 'public_endpoint', 'platform_api_identity', 'platform_api_principal', 'replica'] },
   'kms': { inputs: ['purposes', 'replica_region'], outputs: ['key_ids', 'replica_key_ids'] },
   'registry': { inputs: ['repositories', 'immutable_tags', 'scan_on_push'], outputs: ['repository_urls'] },
-  'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'cdn_shared_with', 'email'], outputs: ['certificate_ids'] },
+  'dns-tls': { inputs: ['zone_name', 'records', 'certificate_names', 'cdn_shared_with', 'cdn_own_certificates', 'own_certificate_ids', 'email'], outputs: ['certificate_ids', 'cdn_own_certificate_ids'] },
   // api_load_balancer and api_edge: on AWS the CDN reaches the API's internal load balancer and enforces OPS-13's edge
-  'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes', 'api_origin_url', 'api_load_balancer', 'api_edge'], outputs: ['cdn_host_name', 'dns_records'] },
+  'cdn-static-site': { inputs: ['bucket', 'host_name', 'certificate_id', 'headers_file', 'path_routes', 'api_origin_url', 'api_load_balancer', 'api_edge'], outputs: ['cdn_host_name', 'dns_records', 'api_cdn_origin_id'] },
   'secrets': { inputs: ['names', 'replica'], outputs: ['secret_refs'] },
   'api-service': {
     inputs: [
@@ -54,6 +54,8 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   // CTL-10: an installation for one customer sends its email itself
   'mail': { inputs: ['domain', 'zone_name', 'zone_id', 'reports_to', 'dmarc_policy', 'data_location'], outputs: ['smtp_host', 'smtp_port', 'domain', 'dmarc'] },
   'watch': { inputs: ['alert_recipients', 'app_host', 'cdn_certificate_id', 'database_id', 'database_storage_gb'], outputs: ['watched', 'probe'] },
+  // CTL-16: previews of apps in front of the same API, on a domain of their own
+  'previews': { inputs: ['domain', 'certificate_id', 'api_origin_url', 'api_load_balancer', 'api_cdn_origin_id'], outputs: ['address', 'host_pattern', 'dns_records'] },
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
   // OPS-10 adds the launch-status role of the weekly Launch check workflow
   // OPS-06 adds the role of the staging DR drill workflow, which may only start the drill's job
@@ -438,11 +440,27 @@ describe('infra/tofu provider implementations and environments (static)', () => 
     const calls = (path: string) => blocks(code(path)).filter(b => b.kind === 'module')
     const names = (path: string) => calls(path).map(b => b.body.match(/source\s*=\s*"\.\.\/(?:\.\.\/)?modules\/([\w-]+)\/\$\{var\.cloud\}"/)?.[1] ?? b.body)
 
-    it('has every module of production but those of our own people and our own deploy, and sends its email and watches itself', () => {
+    it('has every module of production but those of our own people and our own deploy, sends its email, watches itself and shows previews of apps', () => {
       const ours = ['access', 'ci-access', 'otel-collector', 'scheduled-job']
-      const expected = [...new Set(names(join(ENVS_DIR, 'production', 'main.tf')))].filter(n => !ours.includes(n)).concat('mail', 'watch').sort()
+      const expected = [...new Set(names(join(ENVS_DIR, 'production', 'main.tf')))].filter(n => !ours.includes(n)).concat('mail', 'watch', 'previews').sort()
       expect([...new Set(names(join(DIR, 'main.tf')))].sort()).toEqual(expected)
       for (const m of expected) for (const cloud of ['aws', 'azure']) expect({ m, cloud, there: isDir(join(MODULES_DIR, m, cloud)) }).toEqual({ m, cloud, there: true })
+    })
+
+    // `tofu apply -target` takes along whatever a zone speaks of: with a look at the front door in it, the installer's first step would make the front door, before any name leads there
+    it('a zone is made alone: it speaks of its name and nothing of the front door', () => {
+      for (const [cloud, type] of [['aws', 'aws_route53_zone'], ['azure', 'azurerm_dns_zone']] as const) {
+        const zone = blocks(code(join(MODULES_DIR, 'dns-tls', cloud, 'main.tf'))).find(b => b.body.startsWith(`resource "${type}" "this"`))!.body
+        expect({ cloud, speaks: [...new Set(zone.match(/\b(?:var|local|module|data)\.\w+/g))].sort() }).toEqual({ cloud, speaks: cloud === 'aws' ? ['local.tags', 'var.env', 'var.zone_name'] : ['local.rg', 'local.tags', 'var.zone_name'] })
+      }
+    })
+
+    // no output of a zone names its records, so the tests of the plan cannot look at this one
+    it('the record of the previews is for the names that their certificate and their front door are for', () => {
+      const previews = Object.fromEntries(calls(join(DIR, 'main.tf')).filter(b => b.name.endsWith('previews')).map(b => [b.name, b.body.replace(/\s+/g, ' ')]))
+      expect(read(join(DIR, 'main.tf'))).toMatch(/previews_hosts\s*=\s*local\.c\.previews_domain == null \? \[\] : \["\*\.\$\{local\.c\.previews_domain\}"\]/)
+      for (const part of ['zone_name = local.c.previews_domain', 'certificate_names = local.previews_hosts', 'records = [for r in module.previews[0].dns_records : { name = "*", type = r.type, values = r.values }]']) expect(previews.dns_previews).toContain(part)
+      for (const part of ['domain = local.c.previews_domain', 'certificate_id = module.dns_previews[0].certificate_ids[local.previews_hosts[0]]']) expect(previews.previews).toContain(part)
     })
 
     it('every module that an installation is made of takes its name, cust and the customer', () => {
@@ -469,6 +487,14 @@ describe('infra/tofu provider implementations and environments (static)', () => 
     it('both clouds have the same values, outputs and notes for the installer', () => {
       for (const f of ['variables.tf', 'outputs.tf']) expect(read(join(ENVS_DIR, 'customer-azure', f))).toBe(read(join(ENVS_DIR, 'customer-aws', f)))
     })
+  })
+
+  // `tofu init` with a cache of providers writes the sum for the machine it runs on and no other: on a Mac, or at GitHub, that lock would not fit
+  it('every lock holds the sums of its providers for every kind of machine', () => {
+    const locks = spawnSync('git', ['ls-files', 'infra/tofu'], { cwd: ROOT, encoding: 'utf-8' }).stdout.split('\n').filter(f => f.endsWith('.terraform.lock.hcl'))
+    expect(locks.length).toBeGreaterThan(50)
+    const short = locks.flatMap(file => read(join(ROOT, file)).split('\nprovider ').slice(1).filter(one => !one.includes('"zh:')).map(one => `${file}: ${one.split('"')[1]}`))
+    expect(short).toEqual([])
   })
 
   // OPS-02 step 3 and its acceptance criterion: production is made from the same modules as staging, and only
@@ -674,15 +700,15 @@ const tfvarsKeys = (env: string) => [...read(join(COMPOSE_DIR, `${env}.tfvars`))
 
 describe('infra/tofu/tests/compose (the shape of envs/<env>)', () => {
   it('feeds the modules that take other modules\' ids, so their folders are planned with ids known only after apply', () => {
-    for (const m of ['postgres', 'secrets', 'cluster', 'cdn-static-site', 'dns-tls', 'runner-hosts', 'api-service', 'mail', 'watch']) expect(FED_MODULES).toContain(m)
+    for (const m of ['postgres', 'secrets', 'cluster', 'cdn-static-site', 'dns-tls', 'runner-hosts', 'api-service', 'mail', 'watch', 'previews']) expect(FED_MODULES).toContain(m)
     expect(FED_MODULES).not.toContain('network')
   })
 
   it('calls every module and nothing but the modules', () => {
     const main = read(join(COMPOSE_DIR, 'main.tf'))
     const sources = [...main.matchAll(/source\s*=\s*"\.\.\/\.\.\/modules\/([\w-]+)"/g)].map(m => m[1])
-    // mail and watch are parts of an installation for one customer only (CTL-10)
-    expect([...new Set(sources)].sort()).toEqual(moduleNames.filter(m => !['mail', 'watch'].includes(m)))
+    // mail, watch and previews are parts of an installation for one customer only (CTL-10, CTL-16)
+    expect([...new Set(sources)].sort()).toEqual(moduleNames.filter(m => !['mail', 'watch', 'previews'].includes(m)))
     expect(blocks(main).filter(b => ['resource', 'data', 'provider'].includes(b.kind))).toEqual([])
   })
 

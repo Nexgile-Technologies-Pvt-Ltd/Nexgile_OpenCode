@@ -3,9 +3,11 @@
  * which of them fit a question. A note is what somebody of the organisation says that a table or a word means. It never changes what may be asked.
  */
 import { isSameWord, wordsOf } from '@nexgile/agent-ontology/sayings'
+import { isDense } from '@nexgile/agent-spec/writing'
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { DataNoteAbout, DataNoteState, DataTableName, OnCompanyMap } from '@nexgile/platform-client'
 import { textArray } from '../modules/directory/store.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 export interface NoteRow {
   id: string
@@ -52,16 +54,14 @@ export interface NotePage {
   after?: { subject: string; id: string }
   limit: number
 }
-const like = (word: string): string => `%${word.replace(/[\\%_]/g, '\\$&')}%`
 
 /** By what they are about, so that all notes on the same thing stand together. */
 export async function pageOfNotes(tx: OrgTx, connectionId: string, { seesAll, query, state, schema, table, after, limit }: NotePage): Promise<Array<NoteRow & { subject: string }>> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('data.notes_page')<NoteRow & { subject: string }>`
     select ${COLUMNS(tx)}, ${subject(tx)} as subject from data_notes n
     where n.org_id = ${tx.orgId} and n.connection_id = ${connectionId} and (${seesAll} or ${isThere(tx)}) and (${state ?? null}::text is null or n.state = ${state ?? null}::text)
       and (${schema ?? null}::text is null or n.schema_name = ${schema ?? null}::text) and (${table ?? null}::text is null or n.table_name = ${table ?? null}::text)
-      and (coalesce(n.term, n.schema_name || '.' || n.table_name) || ' ' || n.note || ' ' || coalesce((select u.display_name from users u where u.id = n.person_id), '')) ilike all (${textArray(words)}::text[])
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', coalesce(n.term, n.schema_name || '.' || n.table_name), n.note, (select u.display_name from users u where u.id = n.person_id))`, query)}
       and (${after?.subject ?? null}::text is null or (${subject(tx)}, n.id) > (${after?.subject ?? null}::text, ${after?.id ?? null}::uuid))
     order by ${subject(tx)}, n.id limit ${limit}`
   return rows.map((row) => ({ ...row }))
@@ -124,8 +124,16 @@ export interface KeptNote extends DataNoteParts {
   at: Date
   /** CMP-6: it stands in the company map, as this entry (`word/active-customer`), for which `person` is responsible. */
   entry?: string
+  /** What a word of the map stands for (`thing customer`): "customer" and "Kunde" say the same. */
+  stands?: string
   /** The notes that it is given for, by their ids. */
   of?: string[]
+  /** Somebody wrote something else about the same, and its text says so. */
+  isDisputed?: true
+  /** Of the company map: one source of each of these lists has to answer, by their keys there. */
+  needs?: readonly (readonly string[])[]
+  /** CMP-8: it was approved and gives no answer now. This is why, and its text says it too. */
+  stopped?: string
 }
 interface DataNoteParts {
   schema: string | null
@@ -139,7 +147,7 @@ interface DataNoteParts {
 /** What people have kept about the tables that may be asked and about words. A proposed note is given to nobody's agent. */
 export async function keptNotes(tx: OrgTx, connectionId: string): Promise<KeptNote[]> {
   const rows = await tx.named('data.notes_kept')<KeptNote>`
-    select n.id, n.schema_name as schema, n.table_name as "table", n.term, n.note, (select u.display_name from users u where u.id = coalesce(n.kept_by, n.person_id)) as person, n.updated_at as at from data_notes n
+    select n.id, n.schema_name as schema, n.table_name as "table", n.term, n.note, (select u.display_name from users u where u.id = case when n.kept_by is null then n.person_id else n.kept_by end) as person, n.updated_at as at from data_notes n
     where n.org_id = ${tx.orgId} and n.connection_id = ${connectionId} and n.state = 'kept' and ${isThere(tx)} order by n.updated_at desc, n.id desc`
   return rows.map((row) => ({ ...row }))
 }
@@ -158,7 +166,7 @@ export function fits({ schema, table, term, also = [] }: DataNoteParts, { words,
   }
   if (tables.some((one) => one.schema === schema && one.name === table)) return true
   const parts = wordsOf(table!)
-  return parts.some((part) => (part.length >= 4 || parts.length === 1) && holds(words, part))
+  return parts.some((part) => (part.length >= 4 || parts.length === 1 || (isDense(part) && part.length > 1)) && holds(words, part))
 }
 
 /** More words of the whole company than these are given only to a question that has them. */

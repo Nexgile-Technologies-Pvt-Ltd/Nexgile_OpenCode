@@ -81,7 +81,7 @@ function Talk({ writing, host }: { writing: Writing; host: string }) {
   const { t } = useTranslation()
   const { talk, general, own, store, name, startRepair, answerTo, mayComment } = writing
   if (talk.error !== null) return <NotRead error={talk.error} reading={talk.reading} onRetry={talk.again} />
-  if (!talk.value) return <LoadingStatus>{t('web.pullRequests.talk.reading')}</LoadingStatus>
+  if (!talk.value || talk.isOther) return <LoadingStatus>{t('web.pullRequests.talk.reading')}</LoadingStatus>
   return (
     <div className="flex min-w-0 flex-col gap-2" data-talk={general.length}>
       {general.length === 0 && <p className="text-label-sm text-secondary">{t('web.pullRequests.talk.none')}</p>}
@@ -111,7 +111,7 @@ export function About({ client, at, page, head, host, writing }: { client: PullR
   const ordered = [...checks].sort((a, b) => CHECK_ORDER.indexOf(a.state) - CHECK_ORDER.indexOf(b.state))
   const repairs = writing.own.answer?.head === head ? writing.own.answer.repairs : []
   const folds: Fold[] = [
-    { name: 'talk', title: t('web.pullRequests.talk.title'), note: writing.talk.value ? formatNumber(writing.general.length) : '', inside: () => <Talk writing={writing} host={host} /> },
+    { name: 'talk', title: t('web.pullRequests.talk.title'), note: writing.talk.value && !writing.talk.isOther ? formatNumber(writing.general.length) : '', inside: () => <Talk writing={writing} host={host} /> },
     { name: 'commits', title: t('web.pullRequests.commits.title'), note: commits === null ? '' : formatNumber(commits), inside: () => <Commits client={client} at={at} head={head} /> },
     {
       name: 'checks', title: t('web.pullRequests.checks.title'),

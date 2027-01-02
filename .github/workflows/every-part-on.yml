@@ -6,8 +6,9 @@
 # - console: a twelfth of the browser tests of the Console in each job, in Chromium. What a browser does otherwise, agents-e2e.yml sees.
 # - studio: a sixth of Studio's browser tests in each job, in Chromium, on the local stack.
 #
-# It runs each night and by hand, not for each push: together the jobs need about 18 hours of machines. At most five run at a time, so that the
-# checks which a merge waits for find one.
+# It runs each night and by hand, not for each push: together the jobs need about 18 hours of machines. At most ten run at a time, so that the
+# checks which a merge waits for find one. A job comes into GitHub's queue when one before it has ended: with five at a time and two hours in the
+# queue for each, a run needed days (1 January 2027: five jobs in nine hours).
 name: Every part on
 
 on:
@@ -34,7 +35,7 @@ jobs:
     timeout-minutes: 100
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     services:
@@ -47,7 +48,9 @@ jobs:
           POSTGRES_DB: nexgile
         ports:
           - 5432:5432
+        # Several processes make an index for vectors together, in shared memory: a container has 64 MB of it, and the tests need more.
         options: >-
+          --shm-size 1g
           --health-cmd "pg_isready -U nexgile -d nexgile"
           --health-interval 2s
           --health-timeout 5s
@@ -92,15 +95,15 @@ jobs:
         run: bun run test:platform apps/agent-runtime/ --shard=${{ matrix.shard }}/10
 
   console:
-    name: Every part on, Console (${{ matrix.shard }}/12)
+    name: Every part on, Console (${{ matrix.shard }})
     runs-on: ubuntu-latest
     # About 20 minutes, as in agents-e2e.yml
     timeout-minutes: 70
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 3
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, speed-1, speed-2, speed-3]
     services:
       postgres:
         # The image infra/compose.yaml pins
@@ -111,7 +114,9 @@ jobs:
           POSTGRES_DB: nexgile
         ports:
           - 5432:5432
+        # Several processes make an index for vectors together, in shared memory: a container has 64 MB of it, and the tests need more.
         options: >-
+          --shm-size 1g
           --health-cmd "pg_isready -U nexgile -d nexgile"
           --health-interval 2s
           --health-timeout 5s
@@ -153,7 +158,13 @@ jobs:
       - name: The Console on the real Runtime
         env:
           TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
-        run: bun run --cwd apps/agent-console test:e2e --project=chromium --shard=${{ matrix.shard }}/12
+          PART: ${{ matrix.shard }}
+        # As in agents-e2e.yml: what measures a page runs with nothing beside it
+        run: |
+          case "$PART" in
+            speed-*) bun run --cwd apps/agent-console test:e2e --project=chromium --grep=@speed --workers=1 --shard="${PART#speed-}/3" ;;
+            *) bun run --cwd apps/agent-console test:e2e --project=chromium --grep-invert=@speed --shard="$PART/12" ;;
+          esac
 
       # Everything in it is made up: the database, the people and their sessions live as long as the job
       - name: Upload the report and traces
@@ -174,7 +185,7 @@ jobs:
     timeout-minutes: 70
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     steps:

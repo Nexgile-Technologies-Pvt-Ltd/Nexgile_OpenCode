@@ -21,6 +21,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { Hands } from './support/hands.ts'
+import { loseAnswers, slowAnswer } from './support/lost-answers.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -133,7 +134,7 @@ test('what two people changed, by person and by project: columns, both files, on
   await context.close()
 })
 
-test('the whole way with the keyboard, and from one report to the other', async ({ page, org }) => {
+test('the whole way with the keyboard, and from one report to the other', async ({ page, org, consoleGuard }) => {
   await project(page.request, org, 'Refunds', [agent('refund-desk')])
   const hands = new Hands(page, false)
   await open(page, org)
@@ -150,10 +151,55 @@ test('the whole way with the keyboard, and from one report to the other', async 
   await expect(turn).toHaveAttribute('aria-checked', 'false')
   await expect(page.locator('[data-people-said]')).toHaveText(en('studio.builders.people.isOff'))
   await expect(turn).toBeEnabled()
+  // the report after this press takes its time, so the page still has the one from before it when the next press comes
+  const report = await slowAnswer(page, /\/studio\/builders$/, { method: 'GET' })
   await page.keyboard.press('Space')
   await expect(turn).toHaveAttribute('aria-checked', 'true')
+  await report.reached
+  // the answer gets lost, also those of the two times that the browser asks by itself: the page reads that it is done
+  consoleGuard.allow(/ERR_FAILED/)
+  const line = await loseAnswers(page, /\/builders\/people$/)
+  await expect(turn).toBeEnabled()
+  await page.keyboard.press('Space')
+  await expect(turn).toHaveAttribute('aria-checked', 'false')
+  await expect(page.locator('[data-people-said]')).toHaveText(en('studio.builders.people.isOff'))
+  await expect(page.getByText(en('cloud.common.offline'))).toHaveCount(0)
+  expect(line.lost()).toBe(3)
+  await line.arrive()
+  // somebody else turns it on again: the page says what is true, once it has read it
+  await platformClient(page.request).call('studio.builders.setPeople', { params: { orgId: org.id }, body: { shown: true } })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(turn).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('[data-people-said]')).toHaveCount(0)
   const [saved] = await Promise.all([page.waitForEvent('download'), hands.press(page.locator('[data-use-file="csv"]'))])
   expect(saved.suggestedFilename()).toMatch(/\.csv$/)
+})
+
+test('three quick presses, and the last one gets no answer: the switch stands as it was asked, also when the page still had an older report', async ({ page, org, consoleGuard }) => {
+  await project(page.request, org, 'Refunds', [agent('refund-desk')])
+  await open(page, org)
+  const turn = page.getByRole('switch')
+  const ofReport = (url: URL) => url.pathname.endsWith('/studio/builders')
+  await Promise.all([page.waitForResponse((answer) => answer.request().method() === 'GET' && ofReport(new URL(answer.url()))), turn.click()])
+  await expect(turn).toHaveAttribute('aria-checked', 'false')
+  await expect(turn).toBeEnabled()
+  // the page reads the report after each press. That of the second press does not come before the third
+  let held = 0
+  await page.route(ofReport, async (route) => {
+    held += 1
+    if (held > 1) await route.fallback()
+  })
+  await turn.click()
+  await expect(turn).toHaveAttribute('aria-checked', 'true')
+  await expect.poll(() => held).toBe(1)
+  consoleGuard.allow(/ERR_FAILED/)
+  const line = await loseAnswers(page, /\/builders\/people$/)
+  await expect(turn).toBeEnabled()
+  await turn.click()
+  await expect(turn).toHaveAttribute('aria-checked', 'false')
+  await expect(page.locator('[data-people-said]')).toHaveText(en('studio.builders.people.isOff'))
+  await expect(page.getByText(en('cloud.common.offline'))).toHaveCount(0)
+  await line.arrive()
 })
 
 test('others see themselves alone, everybody does when an Owner switches it off, another organisation finds nothing, and with the feature off none of it is there', async ({ page, org, addMember, browser, consoleGuard }) => {

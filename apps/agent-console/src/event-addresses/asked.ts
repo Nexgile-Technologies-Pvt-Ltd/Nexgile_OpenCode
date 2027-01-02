@@ -1,4 +1,5 @@
 /** What the address of `starts/systems` asks for, so that "back" and a link come to the same: `?open=refunds.refund.shop`, `?event=…` with one of what arrived there, `?new=yes`, and what somebody looks for in the list. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { CallInput } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 
@@ -24,7 +25,7 @@ export function askedOf(address: URLSearchParams): Asked {
   const open = read('open')
   return {
     open: open !== '' ? { kind: 'address', address: open, event: read('event') } : address.has('new') ? { kind: 'new' } : { kind: 'nothing' },
-    search: read('search').slice(0, 200), state: isState(read('state')) ? read('state') : '', after: read('after'),
+    search: startOf(read('search'), 200), state: isState(read('state')) ? read('state') : '', after: read('after'),
   }
 }
 

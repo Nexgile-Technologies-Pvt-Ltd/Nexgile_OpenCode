@@ -105,6 +105,8 @@ describe('the way of a chat into the cloud', () => {
     expect(first).toMatchObject({ step: 'waking', sentBytes: 0, bytes: 0, problem: null, isCutOff: false, sessionId: 'chat-1', target: TARGET })
     const done = await step(engine, 'done')
 
+    // A step is written down before it is told, so the overview knows it a moment earlier
+    for (let i = 0; i < 2_000 && steps(d).at(-1) !== 'done'; i++) await Bun.sleep(5)
     expect(steps(d)).toEqual(['waking', 'packing', 'sending', 'taking', 'done'])
     const url = `${ADDRESS}/o/acme-dev/agents/w/${SPACE}?route=allSessions%2Fsession%2F261231-brave-otter`
     expect(done).toMatchObject({ id: first.id, url, problem: null, sentBytes: done.bytes })

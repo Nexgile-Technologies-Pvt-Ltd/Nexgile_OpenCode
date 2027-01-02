@@ -1,5 +1,5 @@
 /** The workspace's phones over the made-up Android (`infra/dev/fake-android`), in one process: everything but the sandbox and the emulator's own program. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import net from 'node:net'
@@ -63,7 +63,8 @@ export interface WorldOptions extends Partial<PhonesOptions> {
 }
 
 export async function world({ hasClock = false, isFetched = true, fetch, bootMs = 0, isRestarting = false, ...options }: WorldOptions = {}): Promise<World> {
-  const folder = mkdtempSync(join(tmpdir(), 'phones-'))
+  // where it really is, as the runner judges every path that an agent names: the folder for passing files is behind a link on a Mac
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'phones-')))
   const clock = hasClock ? new Clock() : null
   const running = new Map<number, MadeUpPhone>()
   const served = new Map<number, ServedPhone>()
@@ -88,6 +89,7 @@ export async function world({ hasClock = false, isFetched = true, fetch, bootMs 
       if (before) phone.restore(before)
       else kept.set(`${id}-${system}`, '[]')
       phone.isRestarting = isRestarting
+      phone.connectMs = 50
       running.set(index, phone)
       const from = Date.now()
       const one = await serveEmulator(phone, { service: 0, bridge: 0 }, { isBooted: () => Date.now() - from >= bootMs })

@@ -787,6 +787,7 @@ test('@speed beside the trial: each step that fails and is tried again, one that
     for (let i = 0; i < 10; i++) {
       await page.goto(`${studioPaths.home(org.slug)}/runtimes`)
       await expect(page.locator('[data-studio-runtimes][data-ready]')).toBeVisible()
+      await expect(page.locator('[data-trial-link]')).toBeVisible()
       // in the page: Playwright looks again after 100, 250 and 500 ms, and what is there after 360 ms counts as 850
       each.push(await page.evaluate(() => new Promise<number>((resolve) => {
         const from = performance.now()

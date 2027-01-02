@@ -1,7 +1,7 @@
 /** The questions before a file is made or thrown away (STU-6). The kind and the name of a new file say which folder it lands in. */
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { filePath, kindOfTemplate, PACKAGE_PARTS, partOfPath, skillOfFile, TEMPLATE_KINDS, type PartName } from '@nexgile/agent-spec/schema'
+import { filePath, filesForTemplates, kindOfTemplate, PACKAGE_PARTS, partOfPath, skillOfFile, type PartName } from '@nexgile/agent-spec/schema'
 import { type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
 import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { newFile, whyNoNewFile } from '@nexgile/agent-spec/starters'
@@ -10,7 +10,7 @@ import { formatBytes, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FOCUS } from '../changes/parts'
-import { idsOf, partsListed, takesSkillFiles, templateName } from '../edit/new-things'
+import { idsOf, partsListed, startsOn, takesSkillFiles, templateName, today } from '../edit/new-things'
 
 const hasName = (part: PartName) => PACKAGE_PARTS[part].after !== undefined
 /** The kinds that a person can choose from: a file that exists once, only while it is missing. */
@@ -55,7 +55,7 @@ export function NewFileDialog({ files, like, groupsOn, onClose, onMake }: { file
     : t(problem.why === 'most' ? 'studio.code.newFile.most' : 'studio.code.newFile.mostFiles', { most: formatNumber(problem.most) })
   const make = () => {
     if (problem !== null || chosen?.words === null || (isTemplate && !isWrittenHere && !chosen)) return setIsAsked(true)
-    onMake(filePath(part, name), chosen ? chosen.words! : newFile(part, name, files, new Date().toISOString().slice(0, 10)))
+    onMake(filePath(part, name), chosen ? chosen.words! : newFile(part, name, files, part === 'notes' ? today() : startsOn(files)))
   }
   return (
     <SettingsDialog
@@ -82,7 +82,7 @@ export function NewFileDialog({ files, like, groupsOn, onClose, onMake }: { file
       )}
       {(isOfSkill || isTemplate) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <input ref={picker} type="file" accept={isTemplate ? TEMPLATE_KINDS.map((kind) => `.${kind}`).join() : undefined} hidden tabIndex={-1} onChange={({ target }) => { const [file] = target.files ?? []; target.value = ''; void choose(file) }} />
+          <input ref={picker} type="file" accept={isTemplate ? filesForTemplates() : undefined} hidden tabIndex={-1} onChange={({ target }) => { const [file] = target.files ?? []; target.value = ''; void choose(file) }} />
           <SecondaryButton onClick={() => picker.current?.click()} data-choose-file="">{t('studio.code.newFile.choose')}</SecondaryButton>
           <p role="status" className="min-w-0 text-label-sm text-secondary wrap-anywhere">{chosen?.words != null && t('studio.code.newFile.chosen', { file: chosen.name })}</p>
           <p role="alert" className="basis-full text-label-sm text-destructive wrap-anywhere empty:hidden">

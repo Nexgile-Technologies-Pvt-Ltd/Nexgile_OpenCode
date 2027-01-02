@@ -44,6 +44,13 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'git.account_needed', payload: { why: 'asked', host: 'github.com' } }), ORG)).toBe('/account/git-accounts')
     expect(linkFor(item(1, { type: 'ai.connection_failing', payload: {} }), ORG)).toBe('/o/acme-dev/settings/ai')
     expect(linkFor(item(1, { type: 'knowledge.connection_ending', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')
+    // END-5: to where the next one is entered
+    const ends = (payload: Record<string, unknown>) => linkFor(item(1, { type: 'ending.near', payload }), ORG)
+    expect(['sign_in', 'secret', 'own_secret', 'publishing', 'tracker', 'something_new'].map(kind => ends({ kind, id: 'x' }))).toEqual(
+      ['/o/acme-dev/settings/sso', '/o/acme-dev/settings/secrets', '/account/secrets', '/o/acme-dev/settings/connections', null, null])
+    expect(ends({ kind: 'secret', workspaceId: 'w' })).toBe('/o/acme-dev/settings/workspaces')
+    expect(ends({ kind: 'tracker', sends: { projectKey: 'PAY', trackerId: 't 1' } })).toBe('/o/acme-dev/specs/PAY/settings/tickets?sync=t%201')
+    expect(ends({ kind: 'outside_agent', id: 'a1' })).toBe('/o/acme-dev/studio/agents/outside/a1')
     expect(linkFor(item(1, { type: 'plugins.version.waits', payload: {} }), ORG)).toBe('/o/acme-dev/settings/plugins')
     expect(linkFor(item(1, { type: 'browser.sign_in_stopped', payload: {} }), ORG)).toBe('/o/acme-dev/settings/browser-sign-ins')
     expect(linkFor(item(1, { type: 'knowledge.relay_away', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')
@@ -52,6 +59,22 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'billing.payment_failed', payload: {} }), ORG)).toBe('/o/acme-dev/settings/billing')
   })
 
+  test('PRV-2: what answers worse leads to its questions', () => {
+    expect(linkFor(item(1, { type: 'company_map.worse', payload: { what: 'version', worse: 2 } }), ORG)).toBe(`/o/${ORG.slug}/map/quality?only=worse`)
+  })
+  test('DRF-5: an answer that somebody called wrong opens with what the agent found', () => {
+    for (const type of ['company_map.wrong_found', 'company_map.wrong_answered']) {
+      expect(linkFor(item(1, { type, payload: { wrongId: '0190a0a0-0000-7000-8000-000000000001', what: 'found' } }), ORG)).toBe(`/o/${ORG.slug}/map/quality?wrong=0190a0a0-0000-7000-8000-000000000001`)
+      expect(linkFor(item(1, { type, payload: { wrongId: 'x&y=1' } }), ORG)).toBe(`/o/${ORG.slug}/map/quality?wrong=x%26y%3D1`)
+      expect(linkFor(item(1, { type, payload: {} }), ORG)).toBe(`/o/${ORG.slug}/map/quality`)
+    }
+  })
+  test('USE-6: a watched number opens the number, and a watch without one the list of the watches', () => {
+    for (const type of ['company_map.number_told', 'company_map.watch_stopped']) expect(linkFor(item(1, { type, payload: { numberId: 'on-time' } }), ORG)).toBe('/o/acme-dev/map/entries?entry=number%2Fon-time')
+    // whoever may not ask for it has nothing to open
+    expect(linkFor(item(1, { type: 'company_map.number_told', payload: { numberId: null } }), ORG)).toBeNull()
+    expect(linkFor(item(1, { type: 'company_map.watch_stopped', payload: { numberId: null } }), ORG)).toBe('/o/acme-dev/map/watched')
+  })
   test('a note beside the company map opens its entry, or the list for whoever may not see that (CMP-6)', () => {
     for (const type of ['company_map.note_asked', 'company_map.note_decided']) {
       expect(linkFor(item(1, { type, payload: { word: 'x', entry: { kind: 'word', id: 'active&customer' } } }), ORG)).toBe('/o/acme-dev/map/entries?entry=word%2Factive%26customer')

@@ -24,6 +24,7 @@ import { sessionModelNow } from './mini-completion'
 import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
 import { thisProcess } from './process-mark'
+import { noteTurnEnded } from './unfinished-turn'
 import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
@@ -59,7 +60,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     // While Nexgile stops, a turn that ends otherwise than with its answer was cut off (onProcessingStopped)
     if (!this.quitting) {
       managed.turnInFlight = undefined
-      managed.unheard = undefined
+      noteTurnEnded(managed)
     }
     this.persistSession(managed)
     endTurnGit.call(this, managed)
@@ -145,6 +146,9 @@ export async function stopTurnsNotAllowed(this: SessionManager): Promise<void> {
 
 export async function cancelProcessing(this: SessionManager, sessionId: string, silent = false, options: { ownEnd?: boolean } = {}): Promise<void> {
   const managed = this.sessions.get(sessionId)
+  // The person's Stop right after Enter: their message is being taken in, and its turn has not claimed the session yet.
+  // It begins in a moment, and is what they want to stop. What sent nothing itself (`silent`) means a turn that it knows.
+  if (managed && !managed.isProcessing && !silent) await this.admissionTails.get(sessionId)
   if (!managed?.isProcessing) {
     return // Not processing, nothing to cancel
   }
@@ -581,7 +585,8 @@ export async function onProcessingStopped(
         ...(reason !== 'complete' && budgetEnd ? { budgetEnd, ...(managed.budgetWait ? { goesOn: true } : {}) } : {}),
         ...(reason !== 'complete' && mistakes ? { mistakes } : {}),
         ...(waitsFor && !managed.signInNotice ? { waitsFor } : {}),
-        backgroundWorkRunning: this.countRunningBackgroundWork(managed),
+        // CTL-7: the turn after a sign-in begins at once, so the work is no more over than with an agent in the background
+        backgroundWorkRunning: this.countRunningBackgroundWork(managed) + (managed.signInFollows ? 1 : 0),
         fromUser: managed.turnFromUser !== false,
         tokenUsage: managed.tokenUsage,
       })

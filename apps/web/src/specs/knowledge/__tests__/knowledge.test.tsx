@@ -18,9 +18,10 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { DescriptionForm, FileRow, StatusBadge, type FileRowProps } from '../FileRow'
 import { AddedWithoutText, LeftOutFiles } from '../AddedFiles'
-import { askedName, NamedFiles, NotChecked, SearchHits } from '../SearchHits'
+import { askedName, askNames, type NamedAnswer, NamedFiles, NotChecked, SearchHits } from '../SearchHits'
 import { addedByWords, arrivals, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, readAgain, reasonWords, rereadEach, sizeWords, statusWords, stillWorking, onLaterPages } from '../model'
 import { noteFileName } from '../NoteEditor'
+import { KnowledgeSearchPage, type KnowledgeWhere } from '../KnowledgeMiddle'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
 import { ReadingNoteLine, ReadingNoteList, readingNoteKeys } from '../ReadingNotes'
@@ -105,13 +106,14 @@ describe('the rules and words', () => {
     expect(KNOWLEDGE_ACCEPT).toContain('application/pdf')
   })
 
-  test('KB-1: PNG, JPEG, GIF and WebP by type or extension; SVG, HEIC, TIFF and BMP are not images knowledge takes', () => {
+  test('KB-1: PNG, JPEG, GIF and WebP by type or extension; the photo of an iPhone goes as a JPEG; SVG, TIFF and BMP are not images knowledge takes', () => {
     expect(knowledgeContentTypeOf({ name: 'checkout.png', type: 'image/png' })).toBe('image/png')
     expect(knowledgeContentTypeOf({ name: 'Whiteboard.JPG', type: '' })).toBe('image/jpeg')
     expect(knowledgeContentTypeOf({ name: 'photo.jpeg', type: 'application/octet-stream' })).toBe('image/jpeg')
     expect(knowledgeContentTypeOf({ name: 'diagram.gif', type: '' })).toBe('image/gif')
     expect(knowledgeContentTypeOf({ name: 'wireframe.webp', type: '' })).toBe('image/webp')
-    for (const [name, type] of [['logo.svg', 'image/svg+xml'], ['logo.svg', ''], ['phone.heic', 'image/heic'], ['scan.tiff', 'image/tiff'], ['old.bmp', 'image/bmp']] as const) {
+    for (const type of ['', 'image/heic', 'image/heif']) expect(knowledgeContentTypeOf({ name: 'IMG_0001.HEIC', type })).toBe('image/jpeg')
+    for (const [name, type] of [['logo.svg', 'image/svg+xml'], ['logo.svg', ''], ['scan.tiff', 'image/tiff'], ['old.bmp', 'image/bmp']] as const) {
       expect(knowledgeContentTypeOf({ name, type })).toBeNull()
     }
     for (const accept of ['image/png', 'image/webp', '.png', '.jpg', '.jpeg', '.gif', '.webp']) expect(KNOWLEDGE_ACCEPT.split(',')).toContain(accept)
@@ -208,14 +210,15 @@ describe('the rules and words', () => {
 })
 
 describe('the upload', () => {
-  test('what cannot be sent is known before anything is asked: another type, nothing in it, a name that cannot be used, an image over 20 MB', () => {
+  test('what cannot be sent is known before anything is asked: another type, nothing in it, a name that cannot be used, an image that is too large to be made smaller', () => {
     const reason = (f: PickedFile) => reasonAgainst(f, false)
     expect(reason(picked('ok.md', 1))).toBeNull()
     expect(reason(picked('setup.exe', 10, 'application/x-msdownload'))).toBe('type')
     expect(reason(picked('empty.md', 0))).toBe('empty')
     expect(reason(picked('a/b.md', 1))).toBe('name')
-    // KB-1: exactly 20 MB and a 30 MB PDF are not refused
-    expect(reason(picked('huge.png', 20 * 1024 * 1024 + 1))).toBe('imageSize')
+    // KB-1: a photo over 20 MB is made smaller, up to what a browser can open; exactly 20 MB and a 30 MB PDF are not refused
+    expect(reason(picked('photo.jpg', 20 * 1024 * 1024 + 1))).toBeNull()
+    expect(reason(picked('huge.png', 81 * 1024 * 1024))).toBe('imageSize')
     expect(reason(picked('edge.webp', 20 * 1024 * 1024))).toBeNull()
     expect(reason(picked('big.pdf', 30 * 1024 * 1024, 'application/pdf'))).toBeNull()
     expect(reason(picked('empty.png', 0))).toBe('empty')
@@ -397,11 +400,39 @@ describe('the parts of the page', () => {
     expect(askedName(' Budget 2026 ')).toBe('Budget 2026')
     expect(askedName('"Tariffs 2026.xlsx"')).toBe('Tariffs 2026.xlsx')
     expect(askedName('x'.repeat(256))).toBe('')
-    expect(render(<NamedFiles files={[]} />)).toBe('')
-    const html = render(<NamedFiles files={[{ id: 'f1', name: 'Budget 2026.xlsx' }, { id: 'f2', name: '<b>.txt' }]} hrefOf={(id) => `/text/${id}`} />)
+    expect(render(<NamedFiles files={[]} isMore={false} />)).toBe('')
+    const html = render(<NamedFiles files={[{ id: 'f1', name: 'Budget 2026.xlsx' }, { id: 'f2', name: '<b>.txt' }]} isMore={false} hrefOf={(id) => `/text/${id}`} />)
     expect(textOf(html)).toContain('Files with these words in their name')
     expect(html).toContain('href="/text/f1"')
     expect(html).toContain('&lt;b&gt;.txt')
+    expect(html).not.toContain('data-found-more')
+    // the files are the first of those with the name: the list says so
+    expect(textOf(render(<NamedFiles files={[{ id: 'f1', name: 'Budget 2026.xlsx' }, { id: 'f2', name: 'Budget 2027.xlsx' }]} isMore />))).toContain('The first 2 are shown. Type more words to find others.')
+  })
+
+  test('names that could not be read are no "nothing": why is kept beside the passages; a place that is not theirs has nothing to miss', async () => {
+    const file = { id: 'f1', name: 'Budget 2026.xlsx' }
+    for (const isMore of [false, true]) expect(await askNames(async () => ({ files: [file], isMore }), '"Budget"')).toEqual({ files: [file], isMore, problem: null })
+    const fails = (status: number, code: string) => async () => Promise.reject(new PlatformApiError({ status, code: code as never, message: 'x' }))
+    expect(await askNames(fails(500, 'internal'), 'Budget')).toMatchObject({ files: [], problem: { key: 'specs.project.notRead.fileNames' } })
+    expect(await askNames(fails(403, 'forbidden'), 'Budget')).toEqual({ files: [], isMore: false, problem: null })
+    // too long for a name: nobody is asked
+    expect(await askNames(fails(500, 'internal'), 'x'.repeat(256))).toEqual({ files: [], isMore: false, problem: null })
+  })
+
+  test('a search without the names says "nothing matches" only once they are read', () => {
+    const where = { headingRef: null } as unknown as KnowledgeWhere
+    const page = (named: NamedAnswer, hits: KnowledgeHit[] = []) => render(<KnowledgeSearchPage where={where} text="ladder" search={{ state: 'done', query: 'ladder', hits, named, notChecked: [] }} hrefOf={() => null} onAgain={() => {}} onClear={() => {}} />)
+    const problem = { key: 'specs.project.notRead.fileNames', retryable: true } as unknown as NamedAnswer['problem']
+    const nothing = page({ files: [], isMore: false, problem: null })
+    expect(nothing).toContain('data-nothing-found')
+    expect(nothing).not.toContain('could not be read')
+    const without = page({ files: [], isMore: false, problem })
+    expect(without).toContain('Which files have these words in their name could not be read.')
+    expect(without).toContain('0 passages found')
+    expect(without).not.toContain('data-nothing-found')
+    const hit: KnowledgeHit = { fileId: FILE, name: 'Prices.md', version: 1, projectId: PROJECT, folderPath: [], headingPath: [], snippet: 'A ladder costs four euros', score: 0.5 }
+    expect(page({ files: [], isMore: false, problem }, [hit])).toContain('A ladder costs four euros')
   })
 
   test('a hit shows the words of its passage, without the marks of Markdown; a plain text file is shown as it is', () => {
@@ -465,7 +496,7 @@ describe('the parts of the page', () => {
 
   test('DRD-11: attached files that are not here are counted, with their names in the list', () => {
     const report: KnowledgeReadingNote[] = [{ code: 'attachments_left_out', count: 2, places: ['song.mp3', 'the 3rd file'] }]
-    expect(textOf(render(<ReadingNoteLine name="Offer.eml" report={report} />))).toContain('Files attached to this email are not here (2).')
+    expect(textOf(render(<ReadingNoteLine name="Offer.eml" report={report} />))).toContain('Files attached to this one are not here (2).')
     expect(textOf(render(<ReadingNoteList id="notes" name="Offer.eml" report={report} />))).toContain('Where: song.mp3, the 3rd file.')
   })
 

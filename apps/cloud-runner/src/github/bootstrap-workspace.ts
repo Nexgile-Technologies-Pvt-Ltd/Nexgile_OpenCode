@@ -15,7 +15,8 @@
  *
  * Idempotent: a second start creates nothing.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { basename, join, resolve } from 'node:path'
 import { logEvent } from '../log.ts'
 
@@ -91,7 +92,7 @@ export async function bootstrapCloudWorkspace(opts: {
     names.add(name.toLowerCase())
     projectsCreated.push(repo.nameWithOwner)
   }
-  if (hadProject.size !== known) writeFileSync(join(workspace.rootPath, HAD_PROJECT_FILE), `${JSON.stringify({ folders: [...hadProject] }, null, 2)}\n`)
+  if (hadProject.size !== known) saveFileSync(join(workspace.rootPath, HAD_PROJECT_FILE), `${JSON.stringify({ folders: [...hadProject] }, null, 2)}\n`)
   logEvent('github.workspace', { result: 'ok', workspace: created ? 'created' : 'existing', id: workspace.id, projectsCreated: projectsCreated.length })
   return { workspaceId: workspace.id, rootPath: workspace.rootPath, created, projectsCreated }
 }

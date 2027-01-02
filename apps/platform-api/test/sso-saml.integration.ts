@@ -261,6 +261,57 @@ describe('roles from groups (#1147)', () => {
   })
 })
 
+describe('an address that goes to somebody else (END-5)', () => {
+  const PERSISTENT = 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent'
+  const ADDRESS = 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress'
+  /** Somebody signs in with this address; `number`: the persistent NameID, else the provider says nothing but the address. */
+  const comes = async (o: SsoOrg, p: SsoProvider, email: string, number: string | null, nameIdFormat = number ? PERSISTENT : ADDRESS) => {
+    const s = await startAt(o)
+    const answer = idp.response(spOf(p), { inResponseTo: s.requestId, nameId: number ?? email, nameIdFormat, attributes: { email, name: 'Lena' } })
+    const { userId, location } = await sessionOf(await post(answer, s.relayState, s.binding))
+    if (!userId) throw new Error(location)
+    return userId
+  }
+  /** What the company's directory has sent: its people with their number, their address and their account here. */
+  const sends = async (o: SsoOrg, number: string, email: string, account: string | null, active = true) =>
+    w.t.admin`insert into org_directory_people (id, org_id, external_id, user_name, email, user_id, active) values (${Bun.randomUUIDv7()}, ${o.org.id}, ${number}, ${email}, ${email}, ${account}, ${active})`
+
+  test('with the persistent NameID the account belongs to the number, and not to the address', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o, { jitEnabled: true })
+    const [meier, schmidt] = [`lena.meier@${o.domain}`, `lena.schmidt@${o.domain}`]
+    const before = await comes(o, p, meier, 'number-1')
+    const next = await comes(o, p, meier, 'number-2')
+    expect(next).not.toBe(before)
+    expect([await comes(o, p, schmidt, 'number-1'), await comes(o, p, meier, 'number-2')]).toEqual([before, next])
+  })
+
+  // Google Workspace sends the primary email as the NameID in every format, until somebody chooses another attribute
+  test.each([['says that it is the address', ADDRESS], ['calls the address persistent', PERSISTENT]])('with the address alone, where the provider %s, the directory of the company says who has it: after a marriage it is the same account, and a new colleague gets one of their own', async (_, format) => {
+    const o = await ssoOrg()
+    const p = await activated(o, { jitEnabled: true })
+    const [meier, schmidt] = [`lena.meier@${o.domain}`, `lena.schmidt@${o.domain}`]
+    const lena = await comes(o, p, meier, null, format)
+    await sends(o, 'oid-1', schmidt, lena)
+    expect(await comes(o, p, schmidt, null, format)).toBe(lena)
+    // the address of before goes to the next Lena Meier
+    await sends(o, 'oid-2', meier, null)
+    const next = await comes(o, p, meier, null, format)
+    expect(next).not.toBe(lena)
+    expect([await comes(o, p, schmidt, null, format), await comes(o, p, meier, null, format)]).toEqual([lena, next])
+    const entries = (await w.t.admin`select external_id as number, user_id::text as account from org_directory_people where org_id = ${o.org.id} order by external_id`) as unknown
+    expect(entries).toEqual([{ number: 'oid-1', account: lena }, { number: 'oid-2', account: next }])
+  })
+
+  test('a company that turns the persistent NameID on, or off again, keeps everybody in their account', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o, { jitEnabled: true })
+    const address = `lena.meier@${o.domain}`
+    const lena = await comes(o, p, address, null)
+    expect([await comes(o, p, address, null, PERSISTENT), await comes(o, p, address, 'number-1'), await comes(o, p, address, null), await comes(o, p, address, 'number-1')]).toEqual([lena, lena, lena, lena])
+  })
+})
+
 describe('every refusal is audited with its reason (acceptance criterion 3)', () => {
   test('unsigned, unsigned in a signed response, another key, wrapping, wrong audience, expired, replayed and unsolicited', async () => {
     const o = await ssoOrg()

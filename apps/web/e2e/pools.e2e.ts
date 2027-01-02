@@ -32,7 +32,7 @@ test.describe('with a real machine', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
   test.setTimeout(600_000)
 
-  test('a repository that is worked on only in the data centre: it runs there, the next one waits, and nothing gets around it', async ({ page, org, fakeGithub, consoleGuard }) => {
+  test('a repository that is worked on only in the data centre: it runs there, the next one waits, and nothing gets around it', async ({ page, org, browser, fakeGithub, addMember, signInAs, consoleGuard }) => {
     const { repositories } = await fakeGithub.installApp(org, { repositories: ['hello-world', 'shop-demo'] })
     const [vaulted, other] = [repositories[0]!, repositories[1]!]
     await setFlag(FLAG, '--allow-org', org.slug)
@@ -40,7 +40,7 @@ test.describe('with a real machine', () => {
     const get = async (workspaceId: string): Promise<Workspace> => (await asOwner(org, client => client.call('workspaces.get', { params: { orgId: org.id, workspaceId } }))).workspace
     const state = (workspaceId: string) => expect.poll(async () => (await get(workspaceId)).state, { timeout: 120_000, intervals: [500, 1_000] })
     // of this computer so much that one workspace runs there, and a second one waits
-    const machine = new OwnMachine({ server: stack.web, name: 'build-01', limits: { memoryGiB: 4 } })
+    const machine = await OwnMachine.make({ server: stack.web, name: 'build-01', limits: { memoryGiB: 4 } })
     const create = async (name: string): Promise<string> => {
       await page.goto(`/o/${org.slug}/agents/new`)
       await page.getByRole('checkbox', { name: vaulted.fullName }).check({ timeout: 20_000 })
@@ -131,12 +131,47 @@ test.describe('with a real machine', () => {
       await expect(choice).toHaveValue(/^[0-9a-f-]{36}$/)
       expect((await get(second)).state).toBe('running')
 
-      // 6. Before the machine is repaired: what runs there stops and keeps its disk; nothing starts until it goes on
+      // 6. Before the machine is repaired: what runs there stops and keeps its disk; nothing starts until it goes on. A colleague works there too
+      const userId = await addMember(org, 'editor@acme.test', 'editor')
+      await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: second, userId }, body: { role: 'editor' } }))
+      const colleague = await (await browser.newContext()).newPage()
+      await signInAs(colleague, 'editor@acme.test')
+      await colleague.goto(`/o/${org.slug}/agents/w/${second}`)
+      await expect(colleague.locator('[data-machine-ends=""]')).toBeAttached({ timeout: 60_000 })
       await settings.locator('[data-machine-empty]').click()
       const empty = settings.getByRole('dialog')
       await expect(empty.locator('[data-machine-empty-running="1"]')).toBeVisible()
+      // somebody works there, so the window proposes to give them time: they are told, above the workspace that they have open, and go on
+      const when = empty.locator('[data-machine-empty-when]')
+      await expect(when).toHaveValue('10')
+      await expect(empty.locator('[data-machine-empty-running]')).toContainText(en('web.settings.machines.empty.later_one', { count: 1 }))
       await expectNoSeriousViolations(settings)
       await picture(settings, 'pools-empty')
+      await empty.getByRole('button', { name: m('empty.button') }).click()
+      await expect(empty).toHaveCount(0)
+      const said = '[data-machine-ends]:not([data-machine-ends=""])'
+      // the colleague hears of it at that moment
+      await expect(colleague.locator(said)).toContainText(en('cloud.workspace.machineEnds.text'), { timeout: 20_000 })
+      await expect(colleague.locator('[data-sonner-toast]').filter({ hasText: en('web.notifications.types.workspace.machine_ending.title') })).toBeVisible()
+      await picture(colleague, 'pools-empties-colleague')
+      await colleague.context().close()
+      const ends = page.locator(said)
+      await expect(ends).toContainText(en('cloud.workspace.machineEnds.text'), { timeout: 70_000 })
+      await expectNoSeriousViolations(page)
+      await picture(page, 'pools-empties-open')
+      await expect(row(settings, 'build-01').locator('[data-machine-state]')).toContainText(m('state.empties').split('{{')[0]!)
+      await expect(settings.locator('[data-machine-advice="empties"]')).toBeVisible()
+      await picture(settings, 'pools-empties', true)
+      expect((await get(second)).state).toBe('running')
+      // called off: nobody has to hurry any more
+      await row(settings, 'build-01').locator('[data-machine-resume]').click()
+      await expect(row(settings, 'build-01').locator('[data-machine-state]')).toHaveText(m('state.works'))
+      await expect(page.locator('[data-machine-ends=""]')).toBeAttached({ timeout: 70_000 })
+      expect((await get(second)).state).toBe('running')
+      // and at once, for whoever cannot wait
+      await settings.locator('[data-machine-empty]').click()
+      await when.selectOption('0')
+      await expect(empty.locator('[data-machine-empty-running]')).toContainText(en('web.settings.machines.empty.runs_one', { count: 1 }))
       consoleGuard.allow(/status of 409/)
       await empty.getByRole('button', { name: m('empty.button') }).click()
       await expect(empty).toHaveCount(0)
@@ -161,6 +196,8 @@ test.describe('with a real machine', () => {
       const cannot = await asOwner(org, client => client.call('workspaces.start', { params: { orgId: org.id, workspaceId: first } })).then(() => null, (error: { details?: unknown }) => error.details)
       expect(cannot).toEqual({ reason: 'only_on_machines', rule: 'repository', pools: ['Data centre'] })
       await settings.close()
+      // the page goes before its workspace: what it still reads of a deleted one is not found
+      await page.goto('about:blank')
     } finally {
       await deleteWorkspaces(org)
       await machine.remove()
@@ -200,7 +237,7 @@ test.describe('with the answers put in', () => {
     const name = dialog.getByRole('textbox', { name: p('name') })
     await expect(name).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(dialog.getByText(p('missing.name'))).toBeVisible()
+    await expect(dialog.getByText(p('missing.name')).first()).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(page.locator('[data-pool-new]')).toBeFocused()

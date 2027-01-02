@@ -2,13 +2,14 @@
 import type { TextKey, Texts } from '../i18n/index.ts'
 
 const HERE: Partial<Record<TextKey, TextKey>> = {
-  'documents.unsure': 'work.documents.unsure',
+  'unsure.done': 'work.unsure.done',
   'memories.mine.notSetUp.more': 'work.memories.mine.notSetUp.more',
   'sending.problem.other': 'work.sending.problem.other',
   'sending.problem.runtimeFull': 'work.sending.problem.runtimeFull',
   'sending.problem.way': 'work.sending.problem.way',
   'paper.page.broken.more': 'work.paper.page.broken.more',
   'quality.problem.broken': 'work.quality.problem.broken',
+  'restore.copy.more': 'work.restore.copy.more',
   'runs.budget.grows': 'work.runs.budget.grows',
   'runs.budget.share.company': 'work.runs.budget.share.company',
   'runs.budget.share.unit': 'work.runs.budget.share.unit',
@@ -26,6 +27,7 @@ const HERE: Partial<Record<TextKey, TextKey>> = {
   'shell.error.runtimeFull': 'work.shell.error.runtimeFull',
   'shell.error.tooLarge': 'work.shell.error.tooLarge',
   'shell.error.tooLargeOnTheWay': 'work.shell.error.tooLargeOnTheWay',
+  'shell.error.valueLost': 'work.shell.error.valueLost',
   'shell.nothingYet': 'work.shell.nothingYet',
   'shell.pageNotLoaded.away': 'work.shell.pageNotLoaded.away',
   'shell.signOut.unsure': 'work.shell.signOut.unsure',

@@ -9,6 +9,7 @@
  * once and a company its name once, so Freshdesk itself refuses a second one. An answer or a note has no place for a number: it is known by its
  * text and by being younger than the attempt, and when our account has written anything else there since then, nobody can say.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
@@ -138,7 +139,7 @@ const PLACE = /\{\{\s*(?:ticket|comment|agent|contact|company|helpdesk|portal|su
 function written(text: Json | undefined): string {
   if (!isText(text)) throw new BadInput('The text is empty.')
   const found = PLACE.exec(text)
-  if (found) throw new BadInput(`"${found[0].slice(0, 80)}" stands in the text, and Freshdesk does not fill it in here. Put the right words in its place.`)
+  if (found) throw new BadInput(`"${startOf(found[0], 80)}" stands in the text, and Freshdesk does not fill it in here. Put the right words in its place.`)
   return text
 }
 

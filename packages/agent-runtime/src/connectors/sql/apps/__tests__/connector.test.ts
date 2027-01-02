@@ -9,6 +9,8 @@ import { writtenType } from '@nexgile/agent-ontology/from-sql'
 import { ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { JsonObject, ToolOutcome } from '../../../../contracts/index.ts'
 import { askableFor, askedOperation, type Asks } from '../../../../gateway/asked.ts'
+import { CallFailure } from '../../../failure.ts'
+import type { DayBook, DayCall, DayShare, DayUse } from '../../../http/day.ts'
 import { createSqlConnector, type SqlConnector, settingsProblem } from '../../index.ts'
 import { APP_SYSTEMS, type AppSystem, servicesIn, SqlSettingsSchema } from '../../settings.ts'
 import { NOW, shownRows, whole } from './compare.ts'
@@ -136,6 +138,45 @@ describe.each(APP_SYSTEMS.map((system) => [system] as const))('%s', (system) => 
     expect(other.map(({ table, name, type, kind }) => `${table}.${name}: ${type} is ${kind}`)).toEqual([])
     expect(new Set(all.map(({ kind }) => kind)).size).toBeGreaterThanOrEqual(5)
   })
+
+  test('each call is counted before it leaves, for the run that asks, and with none left nothing is asked and the run waits', async () => {
+    const begun: Array<DayCall & DayShare> = []
+    const heard: DayUse[] = []
+    let left = Number.POSITIVE_INFINITY
+    const days: DayBook = {
+      begin(call, share) {
+        if (!call.isNeeded && left-- <= 0) return Promise.reject(new CallFailure('not_sent', 'day_used_up', 'the system "crm" was not called: none is left.'))
+        begun.push({ ...call, ...share })
+        return Promise.resolve()
+      },
+      said: (_, use) => void heard.push(use),
+    }
+    const settings = { ...connection.settings, per_day: 500 }
+    const counted = createSqlConnector({ connectionOf: () => Promise.resolve({ settings, password: connection.password }), now: () => NOW, fetch: connection.fetch, days })
+    const ask = (runId: string) => counted.read({ areaId: 'sales', connection: 'crm', operation: { query: said('select Name from Account'), limit: 500 }, input: {}, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000, from: { runId, agentId: null, requestKey: 'k' } } as never)
+    const gone = () => connection.seen.filter((one) => !/token/.test(one)).length
+    try {
+      const before = gone()
+      expect((await Promise.all([ask('run-1'), ask('run-2')])).map(({ kind }) => kind)).toEqual(['done', 'done'])
+      expect(begun.length).toBe(gone() - before)
+      expect(new Set(begun.map(({ runId }) => runId))).toEqual(new Set(['run-1', 'run-2']))
+      expect(new Set(begun.map(({ runId: _, ...one }) => JSON.stringify(one)))).toEqual(new Set([JSON.stringify({ areaId: 'sales', connection: 'crm', isNeeded: false, perDay: 500, keptForOthers: system === 'salesforce' ? 10 : null })]))
+      expect(heard.length).toBe(system === 'salesforce' ? begun.length : 0)
+      for (const { used, all } of heard) expect([used > 0, all > used]).toEqual([true, true])
+
+      left = 0
+      const at = gone()
+      expect(await ask('run-3')).toMatchObject({ kind: 'not_sent', code: 'day_used_up', message: 'The system "crm" was not called: none is left.' })
+      expect(gone()).toBe(at)
+      // what a person tries with a button always goes, and a test that the Runtime makes by itself does not
+      begun.length = 0
+      expect((await counted.test({ areaId: 'sales', connection: 'crm' })).ok).toBe(true)
+      expect(new Set(begun.map(({ runId, isNeeded }) => `${runId} ${isNeeded}`))).toEqual(new Set(['null true']))
+      expect((await counted.test({ areaId: 'sales', connection: 'crm', byItself: true })).ok).toBe(false)
+    } finally {
+      counted.close()
+    }
+  })
 })
 
 test('which of their times have a zone', () => {
@@ -155,7 +196,7 @@ test('the settings of the four systems, and what is no address of theirs', () =>
   expect(servicesIn(sap.services)).toHaveLength(2)
   expect(servicesIn('/a/b, /a/b')).toEqual(['/a/b'])
   for (const settings of [
-    { ...salesforce, host: 'https://acme.my.salesforce.com' }, { ...salesforce, sign_in: 'password' }, { system: 'salesforce', host: 'acme.my.salesforce.com' }, { ...salesforce, most_calls: 21 },
+    { ...salesforce, host: 'https://acme.my.salesforce.com' }, { ...salesforce, sign_in: 'password' }, { system: 'salesforce', host: 'acme.my.salesforce.com' }, { ...salesforce, most_calls: 21 }, { ...salesforce, per_day: 0 }, { ...salesforce, kept_for_others: 91 }, { ...sap, kept_for_others: 10 },
     { ...sap, services: 'https://evil.example.test/x' }, { ...sap, services: '' }, { ...sap, client: '10' }, { ...sap, user: undefined }, { ...sap, services: Array.from({ length: 21 }, (_, at) => `/sap/opu/odata/sap/S${at}`).join('\n') },
     { ...dynamics, tenant: '../x' }, { ...dynamics, user: 'x' }, { system: 'servicenow', host: 'acme.service-now.com' },
   ]) expect([settings, wrong(JSON.parse(JSON.stringify(settings)) as JsonObject)]).toEqual([settings, expect.any(String)])

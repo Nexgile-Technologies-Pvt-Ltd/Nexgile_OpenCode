@@ -493,7 +493,7 @@ describe('could not run', () => {
   test('whoever stops the tests gets no result', async () => {
     const bench = new MemoryBench({ model: () => reader, change: (room) => (room.look = async () => ({ kind: 'busy' })) })
     const stop = AbortSignal.abort(new Error('Ctrl+C'))
-    expect(runTest(bench, EXAMPLE, refund(), { signal: stop })).rejects.toThrow('Ctrl+C')
+    await expect(runTest(bench, EXAMPLE, refund(), { signal: stop })).rejects.toThrow('Ctrl+C')
   })
 })
 
@@ -593,7 +593,7 @@ describe('many cases', () => {
     expect(heard).toEqual(['passed', 'failed', 'passed'])
     expect(caseRunsOf(report)).toEqual([{ caseId: 'case-1', runs: report.results.map(({ result, costUsd, ms }) => ({ result, costUsd, ms })) }])
     expect(compareVersions(caseRunsOf(report), caseRunsOf(report)).verdict).toBe('too_few_cases')
-    expect(runTests(bench, cases(1), { only: ['case-9'] })).rejects.toThrow('The package has no test "case-9"')
+    await expect(runTests(bench, cases(1), { only: ['case-9'] })).rejects.toThrow('The package has no test "case-9"')
   })
 
   test('cases that say what time it is come last and in the order of their times, and the report keeps the order of the package', async () => {

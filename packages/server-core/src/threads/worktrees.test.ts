@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadCommandEnv } from '@nexgile/shared/agent'
@@ -267,6 +267,52 @@ describe('ThreadWorktrees', () => {
     expect(readFileSync(join(place.worktree, '.env'), 'utf8')).toBe('SECRET=1\n')
     expect(existsSync(join(place.worktree, 'debug.log'))).toBe(false) // not listed
     expect(existsSync(join(place.worktree, 'wip.ts'))).toBe(false) // listed, but not ignored: the person's own work
+  })
+
+  it('on a machine of its own a thread has all that was installed, whatever .worktreeinclude lists, and the checkout keeps it', async () => {
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\n.venv\n.env\n*.log\n/nested\n')
+    mkdirSync(join(repo, 'packages', 'a', 'node_modules', '.bin'), { recursive: true })
+    writeFileSync(join(repo, 'packages', 'a', 'package.json'), '{}\n')
+    sh(repo, ['add', '.'])
+    sh(repo, ['commit', '-qm', 'packages'])
+    sh(repo, ['push', '-q'])
+    writeFileSync(join(repo, 'packages', 'a', 'node_modules', 'tool.js'), 'console.log(1)\n', { mode: 0o755 })
+    symlinkSync('../tool.js', join(repo, 'packages', 'a', 'node_modules', '.bin', 'tool'))
+    mkdirSync(join(repo, '.venv', 'bin'), { recursive: true })
+    writeFileSync(join(repo, '.venv', 'bin', 'pip'), `#!${repo}/.venv/bin/python\n`, { mode: 0o755 })
+    writeFileSync(join(repo, '.env'), 'A=1\n')
+    writeFileSync(join(repo, '-rf.log'), 'a name like an option\n')
+    writeFileSync(join(repo, 'wip.ts'), 'somebody\'s own work\n')
+    writeFileSync(join(repo, '.worktreeinclude'), '.env\n')
+    // The branch of the thread has a link where the checkout has a folder now
+    mkdirSync(join(dir, 'elsewhere'))
+    symlinkSync(join(dir, 'elsewhere'), join(repo, 'packages', 'link'))
+    sh(repo, ['add', 'packages/link'])
+    sh(repo, ['commit', '-qm', 'a link'])
+    sh(repo, ['push', '-q'])
+    rmSync(join(repo, 'packages', 'link'))
+    mkdirSync(join(repo, 'packages', 'link', 'node_modules'), { recursive: true })
+    writeFileSync(join(repo, 'packages', 'link', 'node_modules', 'x.js'), '')
+    // Of a package that it does not have, and another repository
+    mkdirSync(join(repo, 'packages', 'later', 'node_modules'), { recursive: true })
+    writeFileSync(join(repo, 'packages', 'later', 'package.json'), '{}\n')
+    sh(repo, ['add', 'packages/later'])
+    sh(repo, ['commit', '-qm', 'not pushed'])
+    writeFileSync(join(repo, 'packages', 'later', 'node_modules', 'x.js'), '')
+    mkdirSync(join(repo, 'nested', '.git'), { recursive: true })
+    const own = new ThreadWorktrees({ base, hooksBase: join(dir, 'hooks'), withIgnored: true })
+    const place = await own.prepare({ projectId: 'p', threadId: 'thr_e1000000', title: 'x', folder: repo })
+    if (place.kind !== 'worktree') throw new Error('expected a worktree')
+    const there = (...path: string[]) => join(place.worktree, ...path)
+    expect(statSync(there('packages', 'a', 'node_modules', 'tool.js')).ino).toBe(statSync(join(repo, 'packages', 'a', 'node_modules', 'tool.js')).ino)
+    expect(readlinkSync(there('packages', 'a', 'node_modules', '.bin', 'tool'))).toBe('../tool.js')
+    expect(readFileSync(there('.venv', 'bin', 'pip'), 'utf8')).toBe(`#!${repo}/.venv/bin/python\n`)
+    expect([existsSync(there('.env')), existsSync(there('-rf.log'))]).toEqual([true, true])
+    expect([existsSync(there('wip.ts')), existsSync(there('packages', 'later')), existsSync(there('nested'))]).toEqual([false, false, false])
+    expect(readdirSync(join(dir, 'elsewhere'))).toEqual([])
+    expect(sh(place.worktree, ['status', '--porcelain'])).toBe('')
+    rmSync(there('packages', 'a', 'node_modules'), { recursive: true })
+    expect(existsSync(join(repo, 'packages', 'a', 'node_modules', 'tool.js'))).toBe(true)
   })
 
   it('adds the thread trailer to every commit, after the repository\'s own hook', async () => {

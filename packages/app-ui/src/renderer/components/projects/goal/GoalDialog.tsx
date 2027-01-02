@@ -7,10 +7,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, CircleAlert, FlaskConical, Loader2, Plus, Trash2 } from 'lucide-react'
-import { GOAL_LIMITS, WEEKDAYS, type Goal, type GoalTried } from '@nexgile/shared/threads/goals'
+import { GOAL_LIMITS, isAskedOnce, WEEKDAYS, type Goal, type GoalMeasure, type GoalTried } from '@nexgile/shared/threads/goals'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { LoadedSource } from '@nexgile/shared/sources/types'
 import { localTimeZone } from '@nexgile/shared/utils/time-zone'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { Problem } from '@/components/automations/TaskLimitsPart'
 import { Info_Alert } from '@/components/info'
 import { Choice } from '@/components/projects/ScheduleTimesChoice'
@@ -27,6 +28,7 @@ import {
   draftOf, isUnderMore, keepGoalDraft, keptGoalDraft, newGoalDraft, newGuardDraft, nextGoalDraft, readGoalDraft,
   type GoalDraft, type GoalProblems, type GuardDraft, type MeasureDraft,
 } from './goal-form'
+import { GoalNumberFields, type FindNumbers } from './GoalNumberFields'
 import type { WorkstreamGoalState } from './use-goal'
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
@@ -74,7 +76,7 @@ type Say = (field: string) => { id: string; words: string } | null
 function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, goal, isNew }: GoalDialogProps & { isNew: boolean }) {
   const { t } = useTranslation()
   const id = useId()
-  const begin = useMemo(() => (goal ? isNew ? nextGoalDraft(goal, Date.now()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC')), []) // eslint-disable-line react-hooks/exhaustive-deps -- as it was when the form opened
+  const begin = useMemo(() => (goal ? isNew ? nextGoalDraft(goal, hostNow()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC')), []) // eslint-disable-line react-hooks/exhaustive-deps -- as it was when the form opened
   const version = isNew ? null : goal!.version
   const [kept] = useState(() => keptGoalDraft(workspaceId, projectId))
   const [draft, setDraft] = useState<GoalDraft>(kept?.draft ?? begin)
@@ -92,6 +94,9 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   const isTouched = useRef(kept !== null)
   // Whoever closes the form in the middle of a measurement hears nothing more of it
   useEffect(() => () => { tries.current++ }, [])
+  // What can measure a goal may be another thing than when the page was read: the company map was switched on meanwhile
+  const { refresh } = state
+  useEffect(() => { void refresh() }, [refresh])
 
   const change = useCallback((patch: Partial<GoalDraft>) => {
     isTouched.current = true
@@ -103,7 +108,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
     if (isTouched.current) keepGoalDraft(workspaceId, projectId, { draft, version: seen })
   }, [draft, seen, workspaceId, projectId])
   // What the measurement said is of what was typed then
-  const measured = JSON.stringify([draft.kind, draft.command, draft.check, draft.what, draft.source, draft.tool, draft.input, draft.path, draft.runs, draft.unit, draft.guards])
+  const measured = JSON.stringify([draft.kind, draft.command, draft.check, draft.what, draft.source, draft.tool, draft.input, draft.path, draft.number, draft.days, draft.runs, draft.unit, draft.guards])
   useEffect(() => {
     tries.current++
     setTried(null)
@@ -117,7 +122,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   /** The goal that is typed; undefined: something is missing, and the first such field has the focus. */
   const readForm = (isTry: boolean) => {
     // To measure needs no target and no money: what stands there is no matter then
-    const read = readGoalDraft(isTry ? { ...draft, title: draft.title.trim().slice(0, GOAL_LIMITS.title) || '-', target: '0', until: '', at: '08:00', weeklyUsd: '20' } : draft, Date.now())
+    const read = readGoalDraft(isTry ? { ...draft, title: draft.title.trim().slice(0, GOAL_LIMITS.title) || '-', target: '0', until: '', at: '08:00', weeklyUsd: '20' } : draft, hostNow())
     setProblems(read.problems ?? {})
     if (read.goal) return read.goal
     if (Object.keys(read.problems).some(isUnderMore)) setIsMoreOpen(true)
@@ -161,7 +166,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   const throwAway = () => {
     keepGoalDraft(workspaceId, projectId, null)
     isTouched.current = false
-    setDraft(goal ? isNew ? nextGoalDraft(goal, Date.now()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC'))
+    setDraft(goal ? isNew ? nextGoalDraft(goal, hostNow()) : draftOf(goal) : newGoalDraft(localTimeZone() ?? 'UTC'))
     setSeen(version)
     setProblems({})
     setFailed(null)
@@ -169,6 +174,9 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   const isChangedMeanwhile = seen !== version
   const view = state.view
   const place = view && 'name' in view.place ? view.place : null
+  const isOfMap = draft.kind === 'map'
+  const find = useCallback<FindNumbers>(words => window.electronAPI.threads.findGoalNumbers(workspaceId, projectSlug, words), [workspaceId, projectSlug])
+  const ways = { sources, find: view?.hasNumbers ? find : null }
   const mayCommand = useRoleAllows(RPC_CHANNELS.threads.SET_GOAL, [undefined, undefined, { measure: { kind: 'command' } }])
 
   return (
@@ -192,9 +200,9 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
         <Field label={t('projectGoal.form.title')} said={say('title')}>
           {props => <Input {...props} value={draft.title} placeholder={t('projectGoal.form.titleExample')} onChange={event => change({ title: event.target.value })} data-testid="goal-form-title" />}
         </Field>
-        <Group title={t('projectGoal.form.measure')} hint={place ? t('projectGoal.form.measureHint', { branch: place.base, name: place.name }) : undefined}>
-          <MeasureFields draft={draft} at="" say={say} sources={sources} mayCommand={mayCommand} onChange={change} />
-          {draft.kind !== 'check' && (
+        <Group title={t('projectGoal.form.measure')} hint={place && !isOfMap ? t('projectGoal.form.measureHint', { branch: place.base, name: place.name }) : undefined}>
+          <MeasureFields draft={draft} at="" say={say} {...ways} mayCommand={mayCommand} onChange={change} />
+          {!isAskedOnce({ kind: draft.kind } as GoalMeasure) && (
             <div>
               <Choice label={t('projectGoal.form.runs')} value={String(draft.runs) as '1' | '3' | '5'} options={[
                 { value: '1', label: t('projectGoal.form.runs1') }, { value: '3', label: t('projectGoal.form.runs3') }, { value: '5', label: t('projectGoal.form.runs5') },
@@ -207,7 +215,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
               {busy === 'try' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FlaskConical aria-hidden="true" />}
               {t(busy === 'try' ? 'projectGoal.form.trying' : 'projectGoal.form.try')}
             </Button>
-            <div className="min-w-0 flex-1 basis-60 self-center text-label wrap-anywhere" role="status" data-testid="goal-form-tried">{tried && <Tried tried={tried} />}</div>
+            <div className="min-w-0 flex-1 basis-60 self-center text-label wrap-anywhere" role="status" data-testid="goal-form-tried">{tried && <Tried tried={tried} isOfMap={isOfMap} />}</div>
           </div>
         </Group>
         <Group title={t('projectGoal.form.reach')}>
@@ -227,7 +235,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
         <Group title={t('projectGoal.form.guards')} hint={t('projectGoal.form.guardsHint')}>
           {draft.guards.map((guard, index) => (
             <GuardFields
-              key={guard.key} guard={guard} index={index} say={say} sources={sources} mayCommand={mayCommand}
+              key={guard.key} guard={guard} index={index} say={say} {...ways} mayCommand={mayCommand}
               onChange={patch => change({ guards: draft.guards.map(one => (one.key === guard.key ? { ...one, ...patch } : one)) })}
               onRemove={() => change({ guards: draft.guards.filter(one => one.key !== guard.key) })}
             />
@@ -260,7 +268,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
           </CollapsibleTrigger>
           <CollapsibleContent className="flex flex-col gap-4 pt-3">
             <Field label={t('projectGoal.form.measuredBy')} hint={t('projectGoal.form.measuredByHint')} said={say('measuredBy')}>
-              {props => <Textarea {...props} rows={2} className="font-mono" value={draft.measuredBy} placeholder="ci/**" onChange={event => change({ measuredBy: event.target.value })} data-testid="goal-form-measured-by" />}
+              {props => <Textarea spellCheck={false} {...props} rows={2} className="font-mono" value={draft.measuredBy} placeholder="ci/**" onChange={event => change({ measuredBy: event.target.value })} data-testid="goal-form-measured-by" />}
             </Field>
             <Zone value={draft.timeZone} onChange={timeZone => change({ timeZone })} />
           </CollapsibleContent>
@@ -280,18 +288,18 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   )
 }
 
-function Tried({ tried }: { tried: GoalTried | { problem: string } }) {
+function Tried({ tried, isOfMap }: { tried: GoalTried | { problem: string }; isOfMap: boolean }) {
   const { t } = useTranslation()
   if ('problem' in tried) return <Problem>{tried.problem}</Problem>
   return (
     <div className="space-y-1">
       <div className="text-foreground">
         <span className="font-semibold tabular-nums">{tried.value}</span>{' '}
-        <span className="text-secondary">{t('projectGoal.form.triedAt', { branch: tried.base, commit: tried.commit.slice(0, 8) })}</span>
+        <span className="text-secondary">{isOfMap ? t('projectGoal.form.triedNumber') : t('projectGoal.form.triedAt', { branch: tried.base, commit: tried.commit.slice(0, 8) })}</span>
       </div>
       {tried.all && tried.all.length > 1 && <div className="text-label-sm text-secondary">{t('projectGoal.values.of', { all: tried.all.join(', ') })}</div>}
       {tried.guards?.map(({ name, value }) => <div key={name} className="text-label-sm text-secondary">{name}: {value}</div>)}
-      <div className="text-label-sm text-secondary">{tried.files.length ? t('projectGoal.form.triedFiles', { files: tried.files.join(', ') }) : t('projectGoal.form.triedNoFiles')}</div>
+      {!isOfMap && <div className="text-label-sm text-secondary">{tried.files.length ? t('projectGoal.form.triedFiles', { files: tried.files.join(', ') }) : t('projectGoal.form.triedNoFiles')}</div>}
     </div>
   )
 }
@@ -334,16 +342,19 @@ interface MeasureFieldsProps {
   at: string
   say: Say
   sources: readonly LoadedSource[]
+  /** Looks for a number of the company map. Null: none can measure a goal here. */
+  find: FindNumbers | null
   mayCommand: boolean
   onChange: (patch: Partial<MeasureDraft>) => void
 }
 
-function MeasureFields({ draft, at, say, sources, mayCommand, onChange }: MeasureFieldsProps) {
+function MeasureFields({ draft, at, say, sources, find, mayCommand, onChange }: MeasureFieldsProps) {
   const { t } = useTranslation()
   return (
     <>
       <Choice label={t('projectGoal.form.kind')} value={draft.kind} options={[
         { value: 'command', label: t('projectGoal.form.command') }, { value: 'check', label: t('projectGoal.form.check') }, { value: 'source', label: t('projectGoal.form.source') },
+        ...(find || draft.kind === 'map' ? [{ value: 'map' as const, label: t('projectGoal.form.map') }] : []),
       ]} onChange={kind => onChange({ kind })} />
       {draft.kind === 'command' && (
         <>
@@ -361,6 +372,7 @@ function MeasureFields({ draft, at, say, sources, mayCommand, onChange }: Measur
           <Choice label={t('projectGoal.form.what')} value={draft.what} options={[{ value: 'minutes', label: t('projectGoal.form.minutes') }, { value: 'number', label: t('projectGoal.form.number') }]} onChange={what => onChange({ what })} />
         </>
       )}
+      {draft.kind === 'map' && (find ? <GoalNumberFields draft={draft} at={at} said={say(`${at}number`)} find={find} onChange={onChange} /> : <Problem>{t('projectGoal.form.mapOff')}</Problem>)}
       {draft.kind === 'source' && (
         <>
           <Field label={t('projectGoal.form.sourceLabel')} hint={sources.length ? undefined : t('projectGoal.form.noSources')} said={say(`${at}source`)}>
@@ -369,13 +381,13 @@ function MeasureFields({ draft, at, say, sources, mayCommand, onChange }: Measur
               : <Input id={id} {...props} value={draft.source} onChange={event => onChange({ source: event.target.value })} />}
           </Field>
           <Field label={t('projectGoal.form.toolLabel')} hint={t('projectGoal.form.toolHint')} said={say(`${at}tool`)}>
-            {props => <Input {...props} className="font-mono" value={draft.tool} onChange={event => onChange({ tool: event.target.value })} data-testid={`goal-form-${at}tool`} />}
+            {props => <Input spellCheck={false} {...props} className="font-mono" value={draft.tool} onChange={event => onChange({ tool: event.target.value })} data-testid={`goal-form-${at}tool`} />}
           </Field>
           <Field label={t('projectGoal.form.inputLabel')} hint={t('projectGoal.form.inputHint')} said={say(`${at}input`)}>
             {props => <Textarea {...props} rows={1} className="min-h-9 font-mono" spellCheck={false} value={draft.input} placeholder={'{"query": "errors"}'} onChange={event => onChange({ input: event.target.value })} />}
           </Field>
           <Field label={t('projectGoal.form.pathLabel')} hint={t('projectGoal.form.pathHint')} said={say(`${at}path`)}>
-            {props => <Input {...props} className="font-mono" value={draft.path} placeholder="data.0.value" onChange={event => onChange({ path: event.target.value })} />}
+            {props => <Input spellCheck={false} {...props} className="font-mono" value={draft.path} placeholder="data.0.value" onChange={event => onChange({ path: event.target.value })} />}
           </Field>
         </>
       )}
@@ -383,7 +395,7 @@ function MeasureFields({ draft, at, say, sources, mayCommand, onChange }: Measur
   )
 }
 
-function GuardFields({ guard, index, say, sources, mayCommand, onChange, onRemove }: { guard: GuardDraft; index: number; say: Say; sources: readonly LoadedSource[]; mayCommand: boolean; onChange: (patch: Partial<GuardDraft>) => void; onRemove: () => void }) {
+function GuardFields({ guard, index, say, sources, find, mayCommand, onChange, onRemove }: { guard: GuardDraft; index: number; say: Say; sources: readonly LoadedSource[]; find: FindNumbers | null; mayCommand: boolean; onChange: (patch: Partial<GuardDraft>) => void; onRemove: () => void }) {
   const { t } = useTranslation()
   const at = `guards.${index}.`
   return (
@@ -396,7 +408,7 @@ function GuardFields({ guard, index, say, sources, mayCommand, onChange, onRemov
         </div>
         <IconButton size="lg" aria-label={t('projectGoal.form.removeGuard', { number: index + 1 })} tooltip icon={<Trash2 className="size-4" />} onClick={onRemove} />
       </div>
-      <MeasureFields draft={guard} at={at} say={say} sources={sources} mayCommand={mayCommand} onChange={onChange} />
+      <MeasureFields draft={guard} at={at} say={say} sources={sources} find={find} mayCommand={mayCommand} onChange={onChange} />
       <div className="flex flex-wrap items-end gap-3">
         <Choice label={t('projectGoal.form.guardWay')} value={guard.way} options={[{ value: 'not_below', label: t('projectGoal.form.notBelow') }, { value: 'not_above', label: t('projectGoal.form.notAbove') }]} onChange={way => onChange({ way })} />
         <Field label={t('projectGoal.form.from')} said={say(`${at}from`)}>

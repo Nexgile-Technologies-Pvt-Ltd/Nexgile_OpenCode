@@ -38,6 +38,14 @@ describe('a formula', () => {
     expect(said('sum(region)')[0]).toStartWith('wrong_type: "region" is no number')
     expect(said('average(order_day)')[0]).toStartWith('wrong_type')
     expect(said('sum(list_price)', product, new Map([['price_currency', 'EUR']]))[0]).toStartWith('not_allowed: "list_price" may not be added up')
+    // and it has an average: whoever sees each price may see the average price
+    expect(said('sum(list_price)', product)[0]).toContain('has no sum. Write average(list_price), take another column, or add "add_up"')
+    expect(said('average(list_price)', product, new Map([['price_currency', 'EUR']]))).toEqual([])
+    expect(said('average(list_price)', product)[0]).toStartWith('wrong_currency')
+    const may = (...agents_may: string[]) => ({ fields: { ...product.fields, rating: { type: 'integer', agents_may } } }) as AskedTable
+    for (const rights of [['show'], ['add_up'], ['show', 'group']]) expect([rights, said('average(rating)', may(...rights))]).toEqual([rights, []])
+    expect(said('average(rating)', may('group'))).toEqual(['not_allowed: There is no average of "rating": its table says neither "show" nor "add_up" for it. Take another column, or add one of them.'])
+    expect(said('sum(rating)', may('group'))[0]).toContain('has no sum. Take another column, or add "add_up"')
     expect(said('max(order_day)')[0]).toStartWith('wrong_type')
     expect(said('count_different(net_amount * 2)')[0]).toStartWith('wrong_arguments')
     expect(said('count_different(labels)', customer)[0]).toStartWith('wrong_type')
@@ -67,7 +75,14 @@ describe('a formula', () => {
     expect(said('summe(pieces)')[0]).toContain('is no function of a formula')
     expect(said('counts()')[0]).toContain('Did you mean count?')
     expect(said('sum(max(pieces))')[0]).toContain('"max" stands inside "sum"')
-    expect(said('sum(starts_with(region, "D"))')[0]).toContain('Only + - * / and days_between are')
+    expect(said('sum(starts_with(region, "D"))')[0]).toContain('Only + - * /, days_between and minutes_between are')
+    const time = { type: 'string', format: 'date-time', agents_may: ['show'] }
+    const times = { ...order, fields: { ...order.fields, opened: time, closed: time } } as typeof order
+    expect(said('average(minutes_between(opened, closed)) / 60', times)).toEqual([])
+    expect(kindOf('sum(minutes_between(opened, closed))', times)).toEqual({ kind: 'whole' })
+    expect(said('average(minutes_between(opened, shipped_day))', times)).toEqual(['wrong_type: A day has no minutes, and a time is expected here. For days use days_between(start, end).'])
+    for (const wrong of ['today()', 'region', '2027-01-01T10:00:00Z', 'pieces']) expect([wrong, said(`average(minutes_between(opened, ${wrong}))`, times)[0]?.split(':')[0]]).toEqual([wrong, 'wrong_type'])
+    expect(said('average(closed - opened)', times)[0]).toContain('minutes_between(start, end) for two times')
     expect([said('average(days_between(promised_day, shipped_day))'), said('max(days_between(promised_day, today()))')]).toEqual([[], []])
     expect(said('sum(pieces) > 3')[0]).toStartWith('not_allowed: A formula gives one number')
     expect(said('"text"')[0]).toStartWith('wrong_type')

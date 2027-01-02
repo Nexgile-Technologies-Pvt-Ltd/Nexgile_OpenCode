@@ -47,7 +47,8 @@ for await (const member of paginate(client, 'orgs.members.list', { params: { org
 - **Timeouts:** `timeoutMs` per attempt (default 15 s; longer for a route with `answerSeconds`) gives `timeout`; a caller's `signal` rejects with its reason.
 - **Retries:** a `GET` is retried at most twice on a network error, 502, 503 or 504 (200 ms, then 1 s, ±25% jitter).
   An unsafe request is retried only with an `idempotencyKey`, which is sent as `Idempotency-Key` and reused on each
-  retry; such a request also waits out a 409 `idempotency_in_progress` (its `Retry-After`, at most 5 s).
+  retry; such a request also waits out a 409 `idempotency_in_progress` (its `Retry-After`, at most 5 s). A change whose route
+  is `repeatable` is retried without a key; when a `DELETE` finds nothing any more on such a retry, it is done.
 - **`samePress`** (option, default off; the web app sets it): every `POST` answering 201 or 202 whose route supports a key
   is sent with one. When nobody answered it (network, timeout, 502, 503, 504, a key still in progress), the same request
   sent again within three minutes has the same key, so a second press does not make a second comment. An answered change
@@ -76,7 +77,9 @@ or `X-Request-Id`), `details`, `retryAfterSeconds`, `routeId` and `reason` (`det
 - `network`, `timeout` and `invalid_response`, raised by the client itself.
 
 A non-2xx answer whose body is not the error body (for example `/readyz`'s 503 `not_ready`) gets the code of its status
-(`codeForStatus`: 503 `unavailable`, other 5xx `internal`, other 4xx `bad_request`).
+(`codeForStatus`: 503 `unavailable`, other 5xx `internal`, other 4xx `bad_request`). A page of HTML is never an answer of the
+service: with a status below 500, other than 401, 413 and 429, it is `network` with the reason `answered_on_the_way`, because a filter or
+a sign-in of somebody's network sent it, and its 403 says nothing about a role.
 
 ## Runner gateway
 
@@ -125,7 +128,8 @@ checks the structural part again at startup.
 4. **Idempotency.** Every `POST` answering 201 or 202 declares `idempotency`: `'supported'`, or
    `{ refuse: '<reason>' }` when its answer holds a secret. `'supported'` is only for `POST`, `PATCH` or `PUT` with a JSON
    answer. A change that names the version it was made on (`was`, `version`, `revision`) takes one, or knows by itself
-   that it is done already: otherwise a second press after a lost answer hears that somebody else was faster.
+   that it is done already: otherwise a second press after a lost answer hears that somebody else was faster. Such a route
+   says `repeatable: true`, and the client then asks again by itself when no answer came.
 5. **Ids and parameters.** Ids look like `<area>.<verb>` (`orgs.create`, `orgs.members.list`) and are the table keys;
    two routes may not share an id or a method and path; every path parameter has a schema.
 

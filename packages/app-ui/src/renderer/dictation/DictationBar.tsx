@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronDown, Mic, Settings2, X } from 'lucide-react'
 import { budgetEndLine } from '@nexgile/shared/budgets'
 import { DICTATION_LANGUAGES, dictationLanguage, languageName, type DictationLanguage, type DictationLanguageChoice, type DictationModelId } from '@nexgile/shared/dictation'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { Button } from '@/components/ui/button'
 import { formatHotkeyDisplay } from '@/actions/hotkeys'
 import { useMemberId } from '@/host'
@@ -52,7 +53,7 @@ function Choice<T extends string>({ label, value, onChange, shown, className, ch
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
-        className={shown === undefined ? 'h-control w-full min-w-0 appearance-none truncate rounded-md bg-raised pl-2.5 pr-6 text-label text-foreground shadow-elev-1 outline-none' : 'absolute inset-0 size-full cursor-pointer opacity-0'}
+        className={shown === undefined ? 'h-control w-full min-w-0 appearance-none truncate rounded-md border border-[color:var(--border-control)] bg-raised pl-2.5 pr-6 text-label text-foreground outline-none' : 'absolute inset-0 size-full cursor-pointer opacity-0'}
       >
         {children}
       </select>
@@ -116,11 +117,11 @@ export function useProblemText(): (problem: DictationProblem, way: Way | null) =
   const memberId = useMemberId()
   return (problem, way) => {
     if (problem.kind === 'microphone') {
-      return t({ denied: 'dictation.problem.denied', missing: 'dictation.problem.missing', busy: 'dictation.problem.busy', unavailable: 'dictation.problem.unavailable' }[problem.why])
+      return t({ denied: 'dictation.problem.denied', missing: 'dictation.problem.missing', busy: 'dictation.problem.busy', asleep: 'dictation.problem.asleep', unavailable: 'dictation.problem.unavailable' }[problem.why])
     }
     if (problem.kind === 'gone') return t('dictation.problem.gone')
     if (problem.kind === 'quiet') return t('dictation.problem.quiet')
-    if (problem.end) return budgetEndLine(problem.end, { say: (key, values) => t(key, values), language: i18n.language, isOwn: memberId !== undefined && problem.end.person === memberId })
+    if (problem.end) return budgetEndLine(problem.end, { say: (key, values) => t(key, values), language: i18n.language, isOwn: memberId !== undefined && problem.end.person === memberId, now: new Date(hostNow()) })
     if (problem.code === 'not_allowed') return t('dictation.problem.notAllowed')
     if (way?.kind === 'browser') return t('dictation.problem.model', { reason: problem.message ?? '' })
     if (problem.code === 'network') return t('dictation.problem.network')
@@ -195,7 +196,8 @@ function ModelQuestion({ control, state, onCancel }: { control: DictationControl
       </fieldset>
       {state.fetching && <Fetching fetching={state.fetching} />}
       {state.modelProblem !== null && <p role="alert" className="text-label-sm text-destructive">{t('dictation.model.failed', { reason: state.modelProblem })}</p>}
-      <div className="flex flex-wrap justify-end gap-2">
+      {/* They stay in sight where the question is higher than its room, as in a low window */}
+      <div className="sticky bottom-0 -my-2 flex flex-wrap justify-end gap-2 bg-[var(--dictation-ground,var(--surface-raised))] py-2">
         <Button type="button" variant="ghost" onClick={onCancel}>{t('dictation.cancel')}</Button>
         <Button type="button" disabled={state.fetching !== null} onClick={() => void control.useModel(model.id)} data-dictation-fetch="">
           {model.isHere ? t('dictation.model.use') : t('dictation.model.fetch', { size: Math.round(model.bytes / MEGABYTE) })}

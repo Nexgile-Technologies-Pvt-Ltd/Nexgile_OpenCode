@@ -85,7 +85,7 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
       select 'action', id, jsonb_build_array(input, output, error, proof, contradiction, note, notes, key_fields, receipt), jsonb_build_array(jsonb_build_array(input_digest, input_size), jsonb_build_array(output_digest, output_size))
         from action_attempts where area_id = ${tx.area} and run_id = ${runId}
       union all
-      select 'read', id, input, '[]' from observations where area_id = ${tx.area} and run_id = ${runId}
+      select 'read', id, jsonb_build_array(input, documents), '[]' from observations where area_id = ${tx.area} and run_id = ${runId}
       union all
       select 'read', 'call ' || id, to_jsonb(begins), '[]' from schedule_calls where area_id = ${tx.area} and run_id = ${runId} and begins is not null
       union all
@@ -103,6 +103,8 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
         where o.given is not null or o.party is not null or o.answer is not null or o.answer_digest is not null
       union all
       select 'answer', id, jsonb_build_array(reason, note), '[]' from class_changes where area_id = ${tx.area} and run_id = ${runId}
+      union all
+      select 'answer', stop_id, to_jsonb(reason), '[]' from held_runs where area_id = ${tx.area} and run_id = ${runId}
       union all
       select 'file', f.id, to_jsonb(f.name), '[]' from asked a join question_files f on a.held = 'question' and f.area_id = ${tx.area} and f.question_id = a.id and f.state <> 'gone'
       union all

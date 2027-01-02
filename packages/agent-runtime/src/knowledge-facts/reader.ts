@@ -11,16 +11,17 @@
 import { finderIn } from '@nexgile/agent-spec/graph'
 import { OF_NO_CASE, withTextsOf } from '../classes/index.ts'
 import { Ones, pause } from '../clock/index.ts'
-import type { Clock, ModelFailure } from '../contracts/index.ts'
+import type { Clock } from '../contracts/index.ts'
 import { type Drafts, NoDraft } from '../knowledge-bases/drafts.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   addFacts, type AreaTx, type BaseToCompare, carryFacts, countAllFacts, type DocumentToRead, dropThings, endFactReading, type FactReadingRow, factsToCompare, getFactMap, hasDocument, holdFactReading, holdReadingMoney, keepBase, letGoComparing, letGoFactReadings, listToCompare,
   nextDocuments, noteCompared, noteDocumentCompared, notePartRead, partsAfter, pauseFactReading, proposePairs, putThings, type ReadingPause, type ReadPart, restFactReading, settleReadingMoney, type Store, takeFactReading, takeToCompare, tryDocument,
 } from '../store/index.ts'
+import { HeldIn, type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { type DraftedFact, type DraftedThing, readDrafted } from './drafted.ts'
 import { readInstructions } from './instructions.ts'
-import { BY_HAND, type FactMap, FactMapSchema } from './map.ts'
+import { BY_HAND, type FactMap, KeptMapSchema } from './map.ts'
 import { keyOf, looseOf } from './names.ts'
 
 /** In one base, over all versions of its documents. */
@@ -39,7 +40,6 @@ const MOST_TRIES = 4
 const REST_MS = 15_000
 const MOST_RESTS = 6
 const COMPARED_AT_ONCE = 500
-const OF_THE_TEXT: ReadonlySet<ModelFailure> = new Set(['filtered', 'too_long', 'bad_request'])
 
 export interface FactKeeperParts {
   store: Store
@@ -67,11 +67,15 @@ class Waits extends Error {
 export class FactKeeper {
   /** Names this program among those that share the database. */
   private readonly holder = Bun.randomUUIDv7()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private bell = Promise.withResolvers<void>()
+  private readonly where: WhereWaits
   private readonly heldMs: number
 
   constructor(private readonly parts: FactKeeperParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
+    this.where = whereWaits(parts, 'facts.where', ['factMaps', 'factReadings'])
   }
 
   ring(): void {
@@ -84,7 +88,7 @@ export class FactKeeper {
     const works = new Ones(signal)
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) {
+      for (const areaId of await this.where.among(areas())) {
         void works.run(`${areaId} compares`, () => this.compareAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
         void works.run(`${areaId} reads`, () => this.readAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
       }
@@ -93,7 +97,7 @@ export class FactKeeper {
       over.abort()
     }
     await works.all()
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoFactReadings(tx, this.holder).then(() => letGoComparing(tx, this.holder)), 'facts.let_go').catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoFactReadings(tx, this.holder).then(() => letGoComparing(tx, this.holder)), 'facts.let_go'))
   }
 
   private said(areaId: string, err: unknown, signal: AbortSignal): void {
@@ -108,7 +112,7 @@ export class FactKeeper {
   async readAll(areaId: string, signal: AbortSignal): Promise<void> {
     const { store, clock, isStopped } = this.parts
     while (!signal.aborted && !(await isStopped(areaId))) {
-      const one = await store.inArea(areaId, (tx) => takeFactReading(tx, this.holder, clock.now(), this.until()), 'facts.take')
+      const one = await this.had.take(areaId, store.inArea(areaId, (tx) => takeFactReading(tx, this.holder, clock.now(), this.until()), 'facts.take'))
       if (!one) return
       try {
         await this.read(areaId, one, signal)
@@ -223,8 +227,7 @@ export class FactKeeper {
     signal.throwIfAborted()
     if (got instanceof NoDraft) {
       if (got.why === 'kept') return { facts: [], dropped: 0, isKeptBack: true }
-      // the vendor answers, and does not take this text: the next one can be all right
-      if (got.failure !== null && OF_THE_TEXT.has(got.failure)) return { facts: [], dropped: 0, isUnread: true }
+      if (got.isOfText) return { facts: [], dropped: 0, isUnread: true }
       if (got.why === 'no_money') {
         // there is money, and the reading belongs to somebody else by now, or was stopped
         if (!(await store.inArea(areaId, (tx) => holdFactReading(tx, one, this.holder, this.until()), 'facts.hold'))) throw new NotOurs()
@@ -271,7 +274,7 @@ export class FactKeeper {
   async compareAll(areaId: string, signal: AbortSignal): Promise<void> {
     const { store, clock, log } = this.parts
     while (!signal.aborted) {
-      const one = await store.inArea(areaId, (tx) => takeToCompare(tx, this.holder, clock.now(), this.until()), 'facts.take_compare')
+      const one = await this.had.take(areaId, store.inArea(areaId, (tx) => takeToCompare(tx, this.holder, clock.now(), this.until()), 'facts.take_compare'))
       if (!one) return
       const sum = { documents: 0, still: 0, gone: 0 }
       for (let next = await this.toCompare(areaId, one); next.length > 0; next = await this.toCompare(areaId, one)) {
@@ -329,7 +332,7 @@ export interface MapNow extends FactMap {
 /** The approved kinds as they were kept. A base without any has no kinds. */
 export function mapFrom(row: { kinds: unknown[]; links: unknown[]; trusted: string[]; trustedBy: string | null } | null): MapNow {
   if (!row) return { kinds: [], links: [], trusted: [], trustedBy: null }
-  return { ...FactMapSchema.parse({ kinds: row.kinds, links: row.links, trusted: row.trusted }), trustedBy: row.trustedBy }
+  return { ...KeptMapSchema.parse({ kinds: row.kinds, links: row.links, trusted: row.trusted }), trustedBy: row.trustedBy }
 }
 
 /** How many of these parts go to the model at once: at least one. */

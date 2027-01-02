@@ -13,12 +13,12 @@ import { devices, type Page } from '@playwright/test'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { onlyOf } from './support/all-work.ts'
-import { expectNoSeriousViolations } from './support/axe.ts'
 import { bash, ownersDoor, plays, report, turnDoors } from './support/door.ts'
 import { expect, test, type FakeGithubHelpers, type StartScriptedModel, type TestOrg } from './support/fixtures.ts'
 import { keyboardOf, thumb, type Hand } from './support/hands.ts'
-import { englishLeft, said, setLanguages } from './support/languages.ts'
+import { readsInTheirLanguage, said, setLanguages } from './support/languages.ts'
 import { hasLoaded } from './support/layout.ts'
+import { looksRight, shot } from './support/looks-right.ts'
 import { madeUpMicrophone } from './support/microphone.ts'
 import { freshOwner, waitForMail } from './support/notifications.ts'
 import type { PlatformClient } from '@nexgile/platform-client'
@@ -36,24 +36,10 @@ import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/works
 const LONG = 120_000
 const MORE_SWITCHES = ['cloud.push', 'cloud.prompt_hints']
 const de = (key: string, values: Record<string, string | number> = {}) => said('de', key, values)
-const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 
 const PAY = 'Die Zahlung im Warenkorb', OLD = 'Der Export in der Zone des Ladens', ROUND = 'Die Rundung der Summe'
 const PAY_ASKS = 'Welcher Anbieter soll es sein?', OLD_ASKS = 'Sollen die alten Exporte neu erstellt werden?'
 const TESTS = 'Schreib die Tests zum Export'
-/** What agents, people and the repository wrote, and the names that stay as they are. */
-const WRITTEN = '[data-testid="all-work-row"], [data-testid="all-work-asked"], [data-testid="all-work-said"], [data-testid="all-work-result"], [data-testid="chat-message"], [data-message-role], [data-talk-answer], [data-talk-said]'
-
-/** One screen of the morning: in German as a whole, for a phone, and readable for everybody. Every finding of a run is in one list. */
-async function looksRight(page: Page, what: string, { except = '', language = 'de' } = {}): Promise<void> {
-  await hasLoaded(page)
-  // "Done." is what the made-up agent of `plays` says
-  if (language === 'de') expect.soft((await englishLeft(page, 'de', except ? `${WRITTEN}, ${except}` : WRITTEN)).filter(text => text !== 'Done.'), `${what}: in English`).toEqual([])
-  if (page.viewportSize()!.width < 500) expect.soft(await onPhone(page), `${what}: for a phone`).toEqual({ wide: [], small: [] })
-  await shot(page, what)
-  await expectNoSeriousViolations(page).catch((error: Error) => expect.soft(error.message, `${what}: for everybody`).toBe(''))
-}
-
 interface Needs { page: Page; org: TestOrg; fakeGithub: FakeGithubHelpers; scriptedModel: StartScriptedModel }
 type Shop = Awaited<ReturnType<typeof shop>>
 
@@ -117,8 +103,8 @@ async function readsAndMerges(app: Page, hand: Hand, { door, start, repository, 
   const pane = app.getByTestId('thread-pane')
   await expect(pane).toBeVisible({ timeout: LONG })
   await looksRight(app, '07-thread')
-  // on a phone it stands under the changes; on a wide screen it is the card of the thread, beside them
-  const decides = isPhone ? pane.getByTestId('review-decision') : app.locator('[data-chat-kind="thread-card"]').filter({ hasText: ROUND }), pullRequests = () => fakeGithub.pullRequests(repository)
+  // on a phone it stands under the changes; on a wide screen it is a card beside them, the thread's and then the pull request's
+  const cardWith = (kind: string) => (isPhone ? pane.getByTestId('review-decision') : app.locator(`[data-chat-kind="${kind}"]`).filter({ hasText: ROUND })), pullRequests = () => fakeGithub.pullRequests(repository)
   await hand.press(pane.getByTestId('thread-pane-review'))
   await expect(pane.locator('[data-line-kind="added"]').filter({ hasText: 'items.map(Math.round)' }).first()).toBeVisible({ timeout: LONG })
   await looksRight(app, '08-review')
@@ -131,11 +117,11 @@ async function readsAndMerges(app: Page, hand: Hand, { door, start, repository, 
   await hand.press(pane.getByTestId('thread-pane-review'))
   await expect(pane.locator('[data-line-kind="added"]').filter({ hasText: 'Math.round(items.reduce' }).first()).toBeVisible({ timeout: LONG })
   await looksRight(app, '10-review-again')
-  await hand.press(decides.locator('[data-pr-action="create_pr"]'))
+  await hand.press(cardWith('thread-card').locator('[data-pr-action="create_pr"]'))
   await expect.poll(async () => (await pullRequests()).map(({ state }) => state), { timeout: LONG }).toEqual(['open'])
-  await hand.press(decides.locator('[data-pr-action="merge_it"]'))
+  await hand.press(cardWith('pr-card').locator('[data-pr-action="merge_it"]'))
   await expect.poll(async () => (await pullRequests()).map(({ state }) => state), { timeout: LONG }).toEqual(['closed'])
-  await expect(decides).toContainText(de('threads.pr.state.merged'), { timeout: LONG })
+  await expect(cardWith('pr-card')).toContainText(de('threads.pr.state.merged'), { timeout: LONG })
   await looksRight(app, '11-merged')
 }
 
@@ -155,7 +141,11 @@ async function startsByVoice(app: Page, org: TestOrg, hand: Hand): Promise<void>
   await looksRight(app, '14-talk-done')
 }
 
-test.use({ orgOwner: freshOwner('everyday'), channel: WHOLE_CHROMIUM })
+test.use({
+  orgOwner: freshOwner('everyday'),
+  // the other engines have no such thing, and the pages of the settings are looked at in them too
+  channel: async ({ browserName }, use) => use(browserName === 'chromium' ? WHOLE_CHROMIUM : undefined),
+})
 
 test.describe('everyday, as one way (#2304)', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
@@ -169,7 +159,7 @@ test.describe('everyday, as one way (#2304)', () => {
 
   test.describe('on a phone', () => {
     const { userAgent, isMobile, hasTouch } = devices['Pixel 7']
-    test.use({ viewport: { width: 390, height: 844 }, userAgent, isMobile, hasTouch })
+    test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, userAgent, isMobile, hasTouch })
 
     test('a morning without a laptop, in German: answered on the locked phone and in the app, a change read, changed and merged, and a task started by voice @slow', async ({ page, org, fakeGithub, scriptedModel }) => {
       test.setTimeout(600_000)
@@ -268,21 +258,13 @@ test.describe('everyday, as one way (#2304)', () => {
 
     const email = `everyday-new-${org.slug}@example.test`
     const { acceptUrl } = await owner.call('orgs.invitations.create', { params: { orgId: org.id }, body: { email, role: 'editor' } })
-    const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 1280, height: 800 } })
+    const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })
     try {
       const guest = await context.newPage()
       guest.setDefaultTimeout(20_000)
       await madeUpMicrophone(guest)
       await onlyOf(guest, org)
-      // somebody who is signed out or in no organisation yet has a language once the switch is on for everybody; here it is on for this organisation alone
-      await guest.route('**/api/v1/auth/methods', async (route) => {
-        const answer = await route.fetch()
-        await route.fulfill({ response: answer, json: { ...(await answer.json()), languages: true } })
-      })
-      await guest.route('**/api/v1/me', async (route) => {
-        const answer = await route.fetch()
-        await route.fulfill({ response: answer, ...(route.request().method() === 'GET' && answer.ok() && { json: { languages: { mine: null, browser: null, orgs: {} }, ...(await answer.json()) } }) })
-      })
+      await readsInTheirLanguage(guest)
       const reads = async (what: string, except = '') => looksRight(guest, what, { except })
 
       await test.step('the invitation and the sign-in', async () => {
@@ -412,7 +394,8 @@ test.describe('everyday, as one way (#2304)', () => {
           await viewer.goto(`/o/${org.slug}/settings/${name}`)
           await hasLoaded(viewer)
           await expect(viewer.locator(part).locator('select, input:enabled, button:enabled')).toHaveCount(0)
-          await looksRight(viewer, `53-viewer-${name}`)
+          // a connection has the name that an admin gave it
+          await looksRight(viewer, `53-viewer-${name}`, { except: '[data-ai-connection-name], [data-ai-policy]' })
         }
         expect(await refused(platformClient(viewer.request))).toEqual(all(403))
       } finally {

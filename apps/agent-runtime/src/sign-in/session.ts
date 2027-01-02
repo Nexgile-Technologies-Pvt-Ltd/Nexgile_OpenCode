@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto'
 import { findSignIn, rolesInAreas, sha256, touchSignIn } from '@nexgile/agent-runtime/store'
 import type { PersonCaller } from '../http/caller.ts'
+import { noteUse } from '../http/errors.ts'
 import type { Runtime } from '../runtime.ts'
 import type { Settings } from '../settings.ts'
 import { TOO_OLD_MS } from './checks.ts'
@@ -65,20 +66,21 @@ export async function sessionCaller(runtime: Runtime, request: Request): Promise
   if (!token || token.length > 200) return null
   const { store, clock, signIn } = runtime
   const now = clock.now()
-  const read = async (): Promise<{ caller: PersonCaller; checkedAt: Date; canBeAsked: boolean } | null> =>
+  const since = usedSince(runtime.settings, now)
+  const used = since === null ? now : lastUse(request, now)
+  const read = async (): Promise<{ caller: PersonCaller; checkedAt: Date; lastSeenAt: Date; canBeAsked: boolean } | null> =>
     store.asAdministrator(async (tx) => {
-      const since = usedSince(runtime.settings, now)
       const signIn = await findSignIn(tx, sha256(token), now, since)
       if (!signIn) return null
-      const used = since === null ? now : lastUse(request, now)
-      if (used !== null && used.getTime() - signIn.lastSeenAt.getTime() > TOUCH_MS) await touchSignIn(tx, signIn.id, { at: used })
       const areas = new Map<string, Set<string>>()
-      for (const { area, role } of await rolesInAreas(tx, signIn.personId)) areas.set(area, (areas.get(area) ?? new Set()).add(role))
+      for (const { area, role } of await rolesInAreas(tx, signIn.personId, now)) areas.set(area, (areas.get(area) ?? new Set()).add(role))
       const { id, name, email } = signIn.person
-      return { caller: { kind: 'person', id, name, email, groups: signIn.groups, signInId: signIn.id, signedInAt: signIn.startedAt, areas }, checkedAt: signIn.checkedAt, canBeAsked: signIn.refreshToken !== null }
+      return { caller: { kind: 'person', id, name, email, groups: signIn.groups, signInId: signIn.id, signedInAt: signIn.startedAt, areas }, checkedAt: signIn.checkedAt, lastSeenAt: signIn.lastSeenAt, canBeAsked: signIn.refreshToken !== null }
     }, 'session')
   const session = await read()
   if (!session) return null
+  // in a step of its own: where the database takes no changes, the person can still read
+  if (used !== null && used.getTime() - session.lastSeenAt.getTime() > TOUCH_MS) await noteUse(() => store.asAdministrator((tx) => touchSignIn(tx, session.caller.signInId, { at: used }), 'session.used'))
   // usually the program has asked long before; after a pause of the program it has not
   if (!signIn || !session.canBeAsked || now.getTime() - session.checkedAt.getTime() <= TOO_OLD_MS) return session.caller
   await signIn.checks.lookNow(session.caller.signInId)

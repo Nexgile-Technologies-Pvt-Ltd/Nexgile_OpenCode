@@ -29,9 +29,19 @@
  * Tests never write to the seeded "Acme Dev" organisation, so the workers never share data.
  */
 import { test as base, expect, type APIRequestContext, type Browser, type Page, type Request } from '@playwright/test'
-import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
+import { isPlatformApiError, type FlagKey, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
+import { composedTyping, withComposedTyping } from '@nexgile/ui/composed-typing'
+import { withJumps } from '@nexgile/ui/jumps'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
+import { withKeptFiles } from '@nexgile/ui/keep-files'
+import { withLooksAtEnd } from '@nexgile/ui/looks-at-end'
+import { lowWindow, withLowWindow } from '@nexgile/ui/low-window'
+import { withOpeningAgain } from '@nexgile/ui/opens-again'
+import { withScrollBars } from '@nexgile/ui/scroll-bars'
+import { withWideText } from '@nexgile/ui/wide-text'
+import { withWritingOn } from '@nexgile/ui/writes-on'
+import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -44,12 +54,16 @@ import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest, takeTurn } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
 import { noteGoneOrg, orgsGoneElsewhere } from './gone-orgs.ts'
-import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
-import { rescueCutLoads } from './load.ts'
+import { ConsoleGuard, CspGuard, defaultAllowedOrigins, isOnlyLookedAt, noteTakenAway, RequestGuard } from './guards.ts'
+import { leaveWhenLoaded, rescueCutLoads } from './load.ts'
+import { leaveToTheTest } from './parts.ts'
 import { pressAgain, withPressAgain } from './press-again.ts'
-import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
+import { orgsOfOtherTests, recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
+import { withSeenAfter } from './seen-after.ts'
+import { withStandsOut } from './stands-out.ts'
+import { withBarInReach } from './visitors-bar.ts'
 import { withSizeShown } from './window-size.ts'
 
 export { expect }
@@ -221,6 +235,8 @@ interface Fixtures {
   signInAs: typeof signInAs
   signInNew: typeof signInNew
   orgOwner: string
+  /** Parts that have to be off for this test also while every other one is on (support/parts.ts): it says how something is without them. */
+  partsOff: readonly FlagKey[]
   org: TestOrg
   addMember: AddMember
   fakeGithub: FakeGithubHelpers
@@ -520,8 +536,8 @@ export async function pageEnds(page: Page): Promise<void> {
 }
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
-  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_LATE_ANSWERS: over a slow line (late-answers). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts)
-  browser: [async ({ browser }, use) => use(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers())))))), pressAgain())), { scope: 'worker' }],
+  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_LATE_ANSWERS: over a slow line (late-answers). NEXGILE_E2E_WRONG_CLOCK: the computer of the person has a wrong clock (wrong-clock). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts). NEXGILE_E2E_STANDS_OUT: what reaches over its box (stands-out.ts). NEXGILE_E2E_WIDE_TEXT: what gets lost with wider spaces (wide-text). NEXGILE_E2E_JUMPS: what moves by itself (jumps). NEXGILE_E2E_SEEN_AFTER: what is different in the window after a press (seen-after.ts). NEXGILE_E2E_INPUT_METHOD: words come through an input method (composed-typing). NEXGILE_E2E_KEEP_FILES: each file that a page gives (keep-files). NEXGILE_E2E_WRITES_ON: somebody goes on writing while a page saves (writes-on). NEXGILE_E2E_OPENS_AGAIN: somebody opens a window again in which they saved (opens-again). NEXGILE_E2E_LOW_WINDOW: no window is higher than that (low-window). NEXGILE_E2E_SCROLL_BARS: a scroll bar takes room, and what goes wrong with it (scroll-bars)
+  browser: [async ({ browser }, use) => use(withSeenAfter(withBarInReach(withScrollBars(withLowWindow(withOpeningAgain(withWritingOn(withKeptFiles(withLooksAtEnd(withComposedTyping(withJumps(withWideText(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))))), pressAgain())))), composedTyping()), () => base.info().title, isOnlyLookedAt), () => base.info().title))), lowWindow()))))), { scope: 'worker' }],
 
   // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
   machineShare: [async ({ hasForItself }, use) => {
@@ -534,7 +550,8 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   hasForItself: [null, { option: true }],
 
   consoleGuard: [async ({ page }, use) => {
-    const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
+    const guard = new ConsoleGuard(orgsGoneElsewhere, orgsOfOtherTests).attach(page)
+    leaveWhenLoaded(page)
     // A load a runner's network change cut short loads again, however the test opened it (load.ts)
     const stops = [rescueCutLoads(page, { guard })]
     // and so does a tab that the page opens
@@ -568,8 +585,9 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   signInNew: async ({}, use) => use(signInNew),
 
   orgOwner: ['owner@acme.test', { option: true }],
+  partsOff: [[], { option: true }],
 
-  org: async ({ page, orgOwner }, use, testInfo) => {
+  org: async ({ page, orgOwner, partsOff }, use, testInfo) => {
     // Sign in to a page that asks nothing of any organisation: the run shares one cached session per person, so "/"
     // would open the organisation that session last used, which may be another worker's test organisation; its
     // polls (the workspace list, the flags) then get 404 when that test deletes it, and fail this test. Neither /account:
@@ -581,6 +599,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     const { org } = await platformClient(page.request).call('orgs.create', { body: { name, slug } })
     const created: TestOrg = { id: org.id, slug: org.slug, name: org.name, owner: { email: owner.email, userId: owner.id } }
     recordOrg(created)
+    const asBefore = await leaveToTheTest(page.request, created, testInfo.file, partsOff)
     await use(created)
     if (STAGING_DIR()) {
       console.log(`[web-e2e] staging: organisation ${created.id} (${created.slug}) is kept; delete it by hand`)
@@ -589,6 +608,9 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
     // Leave the organisation's pages first: their polls (the workspace list, the unread count) would get 404 for the
     // deleted organisation while the other fixtures close, and consoleGuard, checked last, would fail the test on them
     await pageEnds(page)
+    await asBefore()
+    // On a busy machine a question that the page had asked before it left is answered after this
+    noteTakenAway(created.id)
     await deleteOrg(created)
   },
 
@@ -604,7 +626,18 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
         contexts.push(own.request)
         inviter = platformClient(own.request)
       }
-      const { acceptUrl } = await inviter.call('orgs.invitations.create', { params: { orgId: org.id }, body: { email, role } })
+      const invitation = await inviter.call('orgs.invitations.create', { params: { orgId: org.id }, body: { email, role } }).catch((error: unknown) => {
+        if (isPlatformApiError(error) && (error.details as { reason?: unknown } | undefined)?.reason === 'already_member') return null
+        throw error
+      })
+      // An organisation that several files of one worker share: the person came in with a test before this one
+      if (!invitation) {
+        const known = await signedInRequestContext(email)
+        contexts.push(known.request)
+        await inviter.call('orgs.members.update', { params: { orgId: org.id, userId: known.user.id }, body: { role } })
+        return known.user.id
+      }
+      const { acceptUrl } = invitation
       const token = new URL(acceptUrl).hash.match(/token=([A-Za-z0-9_-]+)/)?.[1]
       if (!token) throw new Error(`the invitation link has no #token=: ${acceptUrl.replace(/token=[^&]+/, 'token=…')}`)
       const invited = await signedInRequestContext(email)

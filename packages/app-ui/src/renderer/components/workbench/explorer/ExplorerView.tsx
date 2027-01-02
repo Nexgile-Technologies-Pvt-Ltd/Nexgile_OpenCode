@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { getPathBasename } from '@/lib/platform'
 import { updateWorkbenchAtom } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { newOrder, type Order } from '@/hooks/useInOrder'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { fileErrorText } from '@/lib/file-error'
 import { makeFileTab, openTab } from '../workbench-state'
@@ -93,8 +94,13 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
   rootRef.current = rootsKey
 
   // ── Loading ──────────────────────────────────────────────────────────────
+  /** Which answers about each folder may still be shown: a file that is made while a folder is read makes it be read again. */
+  const orders = React.useRef(new Map<string, Order>())
   const loadFolder = React.useCallback(async (dir: string, quiet = false) => {
     const forRoot = rootRef.current
+    const order = orders.current.get(dir) ?? newOrder()
+    orders.current.set(dir, order)
+    const isToShow = order.begin()
     if (!quiet) setFolders(prev => (prev.has(dir) ? prev : new Map(prev).set(dir, 'loading')))
     let next: FolderState
     try {
@@ -102,15 +108,22 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
     } catch (error) {
       next = { error: errorMessage(error) }
     }
-    if (rootRef.current !== forRoot) return
+    if (rootRef.current !== forRoot || !isToShow()) return
     setFolders(prev => new Map(prev).set(dir, next))
   }, [])
 
-  const statusInFlight = React.useRef(false)
-  const refreshStatus = React.useCallback(async () => {
+  /** The reading of git's status that is on its way, and whether something changed since it began. */
+  const statusReading = React.useRef<{ roots: string; isToRepeat: boolean } | null>(null)
+  const refreshStatus = React.useCallback(async (isPoll = false) => {
     const forRoots = rootRef.current
-    if (!forRoots || statusInFlight.current) return
-    statusInFlight.current = true
+    if (!forRoots) return
+    // Git can take seconds in a large folder: one reading at a time, and once more for what changed meanwhile
+    if (statusReading.current?.roots === forRoots) {
+      if (!isPoll) statusReading.current.isToRepeat = true
+      return
+    }
+    const reading = { roots: forRoots, isToRepeat: false }
+    statusReading.current = reading
     try {
       // One status per session folder (each may be its own repository)
       const entries = await Promise.all(forRoots.split('\n').map(async (dir): Promise<[string, WorkbenchExplorerStatus]> => {
@@ -122,8 +135,9 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
       }))
       if (rootRef.current === forRoots) setStatuses(new Map(entries))
     } finally {
-      statusInFlight.current = false
+      if (statusReading.current === reading) statusReading.current = null
     }
+    if (reading.isToRepeat && rootRef.current === forRoots) void refreshStatus()
   }, [])
 
   // New folder(s): start over with what was open there before
@@ -191,7 +205,7 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
   React.useEffect(() => {
     if (!root) return
     const tick = () => {
-      if (document.visibilityState === 'visible' && document.hasFocus()) void refreshStatus()
+      if (document.visibilityState === 'visible' && document.hasFocus()) void refreshStatus(true)
     }
     const timer = window.setInterval(tick, EXPLORER_STATUS_POLL_MS)
     window.addEventListener('focus', tick)

@@ -54,6 +54,11 @@ describe('ROUTE_TITLE_KEYS', () => {
     expect(shellTitle('Sign in', PRODUCT, null)).toBe(`Sign in · ${PRODUCT}`)
     expect(shellTitle('Sign in', PRODUCT)).toBe(`Sign in · ${PRODUCT}`)
   })
+
+  test('names in Arabic or Hebrew beside each other keep their order: each is held, and one that is held already stays as it is', () => {
+    expect(shellTitle('سلة محفوظة · متجر', PRODUCT, 'شركة')).toBe(`\u2068سلة محفوظة\u2069 · \u2068متجر\u2069 · \u2068شركة\u2069 · ${PRODUCT}`)
+    expect(shellTitle('\u2068סל\u2069 · Shop', PRODUCT)).toBe(`\u2068סל\u2069 · Shop · ${PRODUCT}`)
+  })
 })
 
 async function closeBrowser(browser: Browser, ms = 15_000): Promise<void> {

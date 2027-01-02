@@ -14,6 +14,7 @@ export const AREA_KEYS: Readonly<Record<SettingsArea, string>> = {
   budgets: 'web.settings.apiTokens.canSet.area.budgets',
   rules: 'web.settings.apiTokens.canSet.area.rules',
   workspaces: 'web.settings.apiTokens.canSet.area.workspaces',
+  company_map: 'web.settings.apiTokens.canSet.area.companyMap',
 }
 
 export interface AreaRow {

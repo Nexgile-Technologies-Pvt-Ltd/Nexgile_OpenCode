@@ -4,16 +4,44 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import type { CompanyMapDraftRun } from '@nexgile/platform-client'
+import { DRAFT_JOB } from '../env.ts'
 import { DRAFT_TITLE } from '../run.ts'
 import { type DraftWorld, draftWorld, MODEL, OF_A_ROW, ORDER, steps } from './draft-world.ts'
+import { askedFor } from './papers-world.ts'
 
 let w: DraftWorld
 beforeAll(async () => { w = await draftWorld() }, 120_000)
 afterAll(async () => { await w?.close() }, 60_000)
-afterEach(() => w.empty())
+afterEach(async () => {
+  const closed = await closedWays()
+  await w.empty()
+  // whatever a draft was asked and told: somebody who approves it can ask over each of its links, and nobody has to change a field first
+  expect(closed).toEqual([])
+})
 
 const keys = async () => (await w.entries()).map(({ key }) => key)
+type End = { object?: string; fields?: string[] }
+/** Columns by which a link or a thing brings tables together, and whose table does not let agents do it. */
+const closedWays = async (): Promise<string[]> => {
+  const entries = new Map((await w.entries()).map(({ key, content }) => [key, content as Record<string, any>]))
+  const closed = ({ object, fields = [] }: End): string[] => fields.flatMap((name) => (object !== undefined && entries.has(`object/${object}`) && !entries.get(`object/${object}`)!.fields[name].agents_may.includes('join') ? [`${object}.${name}`] : []))
+  return [...entries].flatMap(([key, content]) => {
+    const ends: End[] = key.startsWith('link/') ? [content.from, content.to] : key.startsWith('thing/') ? Object.values(content.in as Record<string, { object: string; key: string | string[] }>).map(({ object, key: of }) => ({ object, fields: [of].flat() })) : []
+    return ends.flatMap(closed).map((one) => `${key}: ${one}`)
+  })
+}
 const groupsOf = ({ groups }: CompanyMapDraftRun) => groups.map(({ kind, title, entries }) => [kind, title, entries.map((one) => `${one.kind}/${one.id}`)])
+/** Somebody who may approve goes through a group: what may be decided together at once, and the others one after the other, as the page does it. */
+const approves = async (run: string, { id }: CompanyMapDraftRun['groups'][number]) => {
+  const at = `/api/v1/orgs/${w.A}/company-map`
+  const { body: { entries } } = await w.app.call(w.P.admin, 'GET', `${at}?state=open&draft=${run}&group=${encodeURIComponent(id)}`)
+  const said: string[] = []
+  for (const { kind, id, digest, revision } of entries as Array<Record<'kind' | 'id' | 'digest', string> & { revision: number }>) {
+    const { status, body } = await w.app.call(w.P.admin, 'POST', `${at}/entries/${kind}/${id}`, { decision: 'approve', seen: digest, revision })
+    said.push(status === 200 ? body.entry.state : body.error.details.reason)
+  }
+  return said
+}
 const stepsOf = (run: CompanyMapDraftRun) => Object.fromEntries(run.steps.map(({ do: what, ...numbers }) => [what, numbers]))
 const BEFORE_THE_ANSWER = ['link/call-order', 'link/contact-account', 'link/deal-account', 'link/vbap-vbak', 'object/account', 'object/call', 'object/contact', 'object/deal', 'object/vbak', 'object/vbap', 'thing/order']
 
@@ -54,6 +82,34 @@ describe('the programs alone, without a model', () => {
     expect(await w.work(again.id)).toBe('done')
     expect(await w.get(again.id)).toMatchObject({ drafts: 0, questions: [], groups: [] })
     expect((await w.entries()).length).toBe(14)
+
+    // somebody who may approve decides on everything, group after group, and nobody had to write anything.
+    // Only what the agent said at once that it could not find out is missing: which fields make a row of this table different
+    for (const group of done.groups) expect([group.title, await approves(run.id, group)]).toEqual([group.title, group.title === 'ERP' ? expect.arrayContaining(['not_complete']) : group.entries.map(() => 'approved')])
+    for (const one of await w.entries()) expect([one.key, one.state, one.counts]).toEqual(one.key === 'object/vbap' ? [one.key, 'draft', false] : [one.key, 'approved', true])
+    expect(await w.get(run.id)).toMatchObject({ drafts: 14, openDrafts: 1 })
+    const third = await w.start()
+    expect(await w.work(third.id)).toBe('done')
+    expect(await w.get(third.id)).toMatchObject({ drafts: 0, questions: [], groups: [] })
+  }, 90_000)
+
+  test('whoever somebody names at the start is responsible, and when they have left by then, the person who started it', async () => {
+    const refused = await w.call(w.P.editor, 'POST', '', { id: Bun.randomUUIDv7(), sources: ['crm'], model: null, owner: 'person:nobody@acme.test' })
+    expect([refused.status, refused.body.error.details]).toEqual([400, [{ path: 'body.owner', message: 'Nobody in this organisation is called that.' }]])
+    const standingOf = async (about: object) => {
+      const run = await w.start({ sources: ['crm'], ...about })
+      if ('gone' in about) return run
+      await w.work(run.id)
+      const said = new Set((await w.entries()).map(({ content }) => JSON.stringify([content.owner, content.valid])))
+      await w.empty()
+      return [...said].map((one) => JSON.parse(one))
+    }
+    expect(await standingOf({ owner: 'role:sales-lead', valid: { from: '2026-02-01', until: '2030-12-31' } })).toEqual([['role:sales-lead', { from: '2026-02-01', until: '2030-12-31' }]])
+    expect(await standingOf({ owner: `person:${w.P.admin.userId}` })).toEqual([[`person:${w.P.admin.userId}`, { from: new Date(w.w.clock.now).toISOString().slice(0, 10), until: null }]])
+    const run = await w.start({ sources: ['crm'], owner: `person:${w.P.admin.userId}` })
+    await w.w.t.admin`update company_draft_runs set about = jsonb_set(about, '{standing,owner}', to_jsonb(${`person:${Bun.randomUUIDv7()}`}::text)) where id = ${run.id}`
+    expect(await w.work(run.id)).toBe('done')
+    for (const { content } of await w.entries()) expect(content.owner).toBe(`person:${w.P.editor.userId}`)
   }, 90_000)
 
   test('when the other table counts, what led to the first one leads there', async () => {
@@ -65,6 +121,45 @@ describe('the programs alone, without a model', () => {
     expect(entries.find(({ key }) => key === 'thing/customer')!.content.in).toMatchObject({ erp: { object: 'cust-all' } })
     expect(entries.map(({ key }) => key)).toContain('link/vbak-cust-all')
     expect(entries.map(({ key }) => key)).not.toContain('object/kna1')
+  }, 60_000)
+
+  test('a table that somebody approved before its partner was there gets a change that waits for a person', async () => {
+    const at = `/api/v1/orgs/${w.A}/company-map/entries/object/call`
+    const alone = await w.start({ sources: ['crm'] })
+    expect(await w.work(alone.id)).toBe('done')
+    const call = async () => (await w.app.call(w.P.admin, 'GET', at)).body
+    const mayNow = (content: Record<string, any>) => content.fields.order_ref.agents_may
+    expect(mayNow((await call()).content)).toEqual(['show', 'group'])
+    for (const group of (await w.get(alone.id)).groups) await approves(alone.id, group)
+    expect(await call()).toMatchObject({ state: 'approved', proposals: [] })
+
+    const both = await w.start()
+    await w.work(both.id)
+    expect((await keys())).toContain('link/call-order')
+    const now = await call()
+    expect([now.state, mayNow(now.content), now.proposals.map(({ changes }: { changes: unknown }) => changes)]).toEqual(['approved', ['show', 'group'], [[{ path: ['fields', 'order_ref', 'agents_may'], before: ['show', 'group'], after: ['show', 'group', 'join'] }]]])
+    // it is no draft of this run, and the page of the run does not count it
+    expect((await w.get(both.id)).groups.flatMap(({ entries }) => entries.map(({ id }) => id))).not.toContain('call')
+    expect((await w.app.call(w.P.admin, 'POST', at, { decision: 'take', proposal: now.proposals[0].digest, revision: now.revision })).status).toBe(200)
+    expect(mayNow((await call()).content)).toEqual(['show', 'group', 'join'])
+  }, 60_000)
+
+  test('an answer that comes while the agent is still at its last words is taken up at once, and not a minute later', async () => {
+    const waits = async () => (await w.w.t.admin`select count(*)::int as n from jobs where kind = ${DRAFT_JOB} and status = 'queued'`)[0]!.n as number
+    const { start } = await w.list()
+    w.model.says = async (got) => {
+      if (askedFor(got) !== 'numbers') return { calls: [['finish', {}]] }
+      const [open] = (await w.list()).runs
+      const { questions } = await w.get(open!.id)
+      w.w.clock.now += 5_000
+      expect((await w.answer(open!.id, questions[0]!.id, '1')).status).toBe(200)
+      return { text: JSON.stringify({ rates: null, numbers: [] }) }
+    }
+    const run = await w.start({ model: start!.models[0]!.id })
+    const before = await waits()
+    await w.work(run.id)
+    expect([(await w.get(run.id)).state, (await waits()) - before]).toEqual(['waiting', 1])
+    expect(await w.work(run.id)).toBe('done')
   }, 60_000)
 
   test('a question that nobody answers for two weeks is "I do not know"', async () => {
@@ -87,7 +182,7 @@ describe('the programs alone, without a model', () => {
     expect(asked).toEqual([{ title: DRAFT_TITLE, userId: w.P.editor.userId, state: 'ok' }])
     const audits = (await w.w.t.admin`select action, actor_type as actor, details from audit_events where target_id = ${run.id} order by occurred_at, id`).map((row: object) => ({ ...row }))
     expect(audits).toEqual([
-      { action: 'company_map.draft_started', actor: 'user', details: { sources: ['crm', 'erp'], model: null, most_usd: 10 } },
+      { action: 'company_map.draft_started', actor: 'user', details: { sources: ['crm', 'erp'], documents: 0, model: null, most_usd: 10 } },
       { action: 'company_map.draft_answered', actor: 'user', details: { question: expect.any(String), answer: 'unknown' } },
       { action: 'company_map.draft_stopped', actor: 'user', details: {} },
     ])

@@ -16,6 +16,7 @@ import {
   OFFLINE_MERGE_EVERY_MS,
   backoffDelay,
   clearOfflineCopies,
+  clearOfflineCopiesOf,
   createCollabProvider,
   offlineDatabaseName,
   type CollabProvider,
@@ -287,6 +288,32 @@ describe('sync', () => {
     expect(provider.pendingUpdates()).toBe(0)
   })
 
+  it('what the server holds and cannot store is not called stored, until it is, or until the connection is a new one', async () => {
+    const server = new FakeServer()
+    const { provider, statuses } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    expect(provider.isStoredLate()).toBe(false)
+    const say = (isStored: boolean) => server.open()[0]!.deliver(frame((e) => (encoding.writeVarUint(e, COLLAB_MESSAGE.stored), encoding.writeVarUint(e, isStored ? 1 : 0))))
+    const heard = statuses.length
+    say(false)
+    await until(() => provider.isStoredLate(), 'late')
+    say(false)
+    say(true)
+    await until(() => !provider.isStoredLate(), 'stored')
+    // the page hears of both, and of nothing twice
+    expect(statuses.slice(heard)).toEqual(['synced', 'synced'])
+    say(false)
+    await until(() => provider.isStoredLate(), 'late again')
+    server.closeAll(4503)
+    await until(() => !provider.isStoredLate(), 'the connection is gone')
+    await until(() => provider.status() === 'synced', 'synced again')
+    expect(provider.isStoredLate()).toBe(false)
+    // a message that a later server knows is left out
+    server.open()[0]!.deliver(frame((e) => encoding.writeVarUint(e, 77)))
+    append(provider.doc(), 'After it.')
+    await until(() => md(server.doc).includes('After it.'), 'on the server')
+  })
+
   it('two writers through the server reach the same text', async () => {
     const server = new FakeServer()
     const a = start(server).provider
@@ -315,6 +342,27 @@ describe('sync', () => {
     await until(() => md(server.doc).includes('And again.') && provider.status() === 'synced', 'the edits on the server')
     expect(provider.pendingUpdates()).toBe(0)
     expect(statuses.filter((s) => s === 'synced').length).toBe(2)
+  })
+
+  it('who is here is said after a reconnect too when somebody wrote under the number of this page', async () => {
+    const server = new FakeServer()
+    const { provider, statuses } = start(server)
+    provider.awareness.setLocalState({ user: { name: 'Ana' } })
+    await until(() => provider.status() === 'synced', 'synced')
+    const mine = provider.doc().clientID
+    const other = new Y.Doc()
+    other.clientID = mine
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(server.doc))
+    append(other, 'Under a number of somebody else.')
+    Y.applyUpdate(server.doc, Y.encodeStateAsUpdate(other))
+    await until(() => md(provider.doc()).includes('somebody else'), 'the text')
+    // Yjs gives this page another number, so its own words are never taken for theirs
+    expect(provider.doc().clientID).not.toBe(mine)
+    server.closeAll(1006)
+    await until(() => statuses.filter((status) => status === 'synced').length === 2, 'synced again')
+    expect(server.open()[0]!.heard).toContain('awareness')
+    append(provider.doc(), 'And my own.')
+    await until(() => md(server.doc).includes('And my own.'), 'the server has it')
   })
 
   it('a read connection sends nothing and reports read-only', async () => {
@@ -751,6 +799,41 @@ describe('offline copy', () => {
     const left = await databases()
     expect(left.some((n) => n.startsWith(`nexgile-spec-${USER}-`))).toBe(false)
     expect(left).toContain(offlineDatabaseName(other, '2b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f'))
+    await clearOfflineCopies(other)
+  })
+
+  it('clearOfflineCopiesOf deletes what the copies of one organisation hold, and one without a name only when the server has all of it', async () => {
+    const [LEFT, STAYS] = ['a1d2e3f4-0000-4000-8000-00000000000a', 'a1d2e3f4-0000-4000-8000-00000000000b']
+    const other = 'c1d2e3f4-0000-4000-8000-000000000003'
+    const documentOf = (n: number) => `3b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e${n}f`
+    const open = async (n: number, offline: { userId: string; orgId?: string }, typed = false) => {
+      const server = new FakeServer()
+      const { provider } = start(server, { offline: { storage: 'indexeddb', ...offline }, documentId: documentOf(n) })
+      await until(() => provider.status() === 'synced', 'synced')
+      if (typed) {
+        server.ticketError = new Error('no connection')
+        server.closeAll(1006)
+        append(provider.doc(), 'Typed on the train.')
+      }
+      await tick(20)
+      provider.destroy()
+      await tick(10)
+    }
+    await open(1, { userId: USER, orgId: LEFT })
+    await open(2, { userId: USER, orgId: STAYS })
+    await open(3, { userId: USER })
+    await open(4, { userId: USER }, true)
+    await open(5, { userId: USER }, true)
+    // From before the copies said it: the next time the document is opened, its copy learns it
+    await open(5, { userId: USER, orgId: LEFT })
+    await open(6, { userId: other, orgId: LEFT })
+    const there = async () => (await databases()).filter((n) => [1, 2, 3, 4, 5, 6].some((k) => n.endsWith(documentOf(k)))).sort()
+    expect((await there()).length).toBe(6)
+
+    expect(await clearOfflineCopiesOf(USER, LEFT)).toBe(3)
+    expect(await there()).toEqual([offlineDatabaseName(USER, documentOf(2)), offlineDatabaseName(USER, documentOf(4)), offlineDatabaseName(other, documentOf(6))].sort())
+    expect(await clearOfflineCopiesOf(USER, LEFT)).toBe(0)
+    await clearOfflineCopies(USER)
     await clearOfflineCopies(other)
   })
 

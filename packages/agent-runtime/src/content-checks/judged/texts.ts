@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { ContentPlace } from '@nexgile/agent-spec/content'
 import { GOOD_ENOUGH, JUDGED_LIMITS, type JudgedRules, type MeasureVerdict, type OwnJudgedRule, type QuestionId } from '@nexgile/agent-spec/content-rules'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { ownKey, ruleOfOwn, ruleOfQuestion, type RuleToJudge } from './rules.ts'
 
 /** Characters of a text of the work, for what 1,000 of them cost. */
@@ -21,7 +22,7 @@ export interface TestText {
 export const readTexts = (file: string): TestText[] =>
   file.split('\n').filter((line) => line !== '').map((line) => {
     const [, sign, text] = /^([+~-]) (.+)$/u.exec(line) ?? []
-    if (text === undefined) throw new Error(`This is no line of a test text: ${line.slice(0, 80)}`)
+    if (text === undefined) throw new Error(`This is no line of a test text: ${startOf(line, 80)}`)
     return { text, isAgainst: sign === '+', ...(sign === '~' && { isNear: true as const }) }
   })
 const read = new Map<QuestionId, Promise<TestText[]>>()

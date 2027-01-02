@@ -2,26 +2,31 @@
  * One question of Ask and what came of it (USE-10, docs/cloud/company-map-ask.md): what is done now, the number on its card with what can be done next, or why there is
  * none and what can be asked instead. The page of Ask and the chat of Cowork show the same.
  */
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LoaderCircle, MessageSquareWarning, MoveRight } from 'lucide-react'
+import { LoaderCircle, MoveRight } from 'lucide-react'
 import type { MapAnswer, MapAskReason } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import { UnderRulesNote } from '@nexgile/ui/chat/under-rules-note'
-import { ANSWER_BUTTON, DataAnswerCard } from '@nexgile/ui/data-answer'
+import { ANSWER_BUTTON, DataAnswerCard, DataAnswerEntryContext, DataAnswerWorkedOutContext, type DataAnswerEntryProps } from '@nexgile/ui/data-answer'
 import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { withCoworkStrings } from '../../app-strings'
 import { WhyNot } from '../../cloud/data/kept-parts'
+import { wrongCode } from '../../cloud/data/this-is-wrong'
 import { LINK } from '../../cloud/looks'
 import { SecondaryButton } from '../../pages/page-parts'
+import { ButtonWaits } from '../../shell/LoadingState'
 import { platform } from '../../shell/platform'
 import type { Asked, AskBook } from './ask-book'
-import { exampleLabel, exampleQuestion, reasonWords, stepWords } from './ask-words'
+import { cannotWords, exampleLabel, exampleQuestion, stepWords } from './ask-words'
 
 // with the parts of the app that it stands on, which nobody needs for a question that no rule stops
 const MessageRuleBeforeSend = lazy(() => import('@/components/app-shell/input/structured/MessageRuleRequest').then((module) => ({ default: module.MessageRuleBeforeSend })))
-const AnswerActions = lazy(withCoworkStrings(i18n, () => import('../../cloud/data/AnswerActions')))
+const actionsCode = withCoworkStrings(i18n, () => import('../../cloud/data/AnswerActions'))
+const AnswerActions = lazy(actionsCode)
+const WorkedOutBelow = lazy(withCoworkStrings(i18n, () => import('../../cloud/data/WorkedOut')))
 const WrongDialog = lazy(() => import('./WrongDialog'))
+const FromTheMap = lazy(() => import('../chat/FromTheMap'))
 
 export interface AskedPlace {
   orgId: string
@@ -89,12 +94,15 @@ const Again = ({ book, id }: { book: AskBook; id: string }) => {
 
 function Working({ book, asked: { id, step } }: { book: AskBook; asked: Asked }) {
   const { t } = useTranslation()
+  // the buttons under the answer come with it, and not after it
+  useEffect(() => { void Promise.allSettled([actionsCode(), wrongCode()]) }, [])
   return (
-    <div className={`${QUIET} !flex-row flex-wrap items-center justify-between`} data-asked-step={step?.do ?? 'begin'}>
-      <p role="status" className="flex min-w-0 items-center gap-2 text-label text-secondary">
+    // the words change with each step: a long one takes two lines, and "Stop" stays where it is
+    <div className={`${QUIET} !flex-row items-center`} data-asked-step={step?.do ?? 'begin'} data-answer-waits="">
+      <p role="status" className="flex min-w-0 flex-1 items-center gap-2 text-label text-secondary">
         <LoaderCircle aria-hidden="true" className="size-4 shrink-0 text-accent motion-safe:animate-spin" /><span className="min-w-0 wrap-anywhere">{stepWords(step, t)}</span>
       </p>
-      <SecondaryButton onClick={() => book.stop(id)} data-stop="">{t('companyMap.ask.stop')}</SecondaryButton>
+      <SecondaryButton className="shrink-0" onClick={() => book.stop(id)} data-stop="">{t('companyMap.ask.stop')}</SecondaryButton>
     </div>
   )
 }
@@ -111,25 +119,31 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
 }) {
   const { t } = useTranslation()
   const [isWrong, setWrong] = useState(false)
+  const [isWorkedOut, setWorkedOut] = useState(false)
+  const { orgId, slug } = place
+  const Entry = useMemo(() => function EntryOfMap(props: DataAnswerEntryProps) { return <Suspense fallback={null}><FromTheMap show="entry" place={{ client: platform, orgId, slug }} {...props} /></Suspense> }, [orgId, slug])
+  const workedOut = useMemo(() => ({ show: () => setWorkedOut((was) => !was), isShown: () => isWorkedOut }), [isWorkedOut])
   const { card, connection, result, reasons, closest, which, no } = answer
   if (result === 'card' && card) {
+    const from = connection?.name ?? card.connection
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-asked-answer="">
-        <DataAnswerCard
+        <DataAnswerWorkedOutContext.Provider value={workedOut}><DataAnswerEntryContext.Provider value={Entry}><DataAnswerCard
           card={card} hasTitle isStatementClosed
-          said={connection && <span className="max-w-60 truncate rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" title={connection.name} data-asked-source="">{connection.name}</span>}
+          // with the company map it can be out of several sources, which the card names
+          said={from !== '' && <span dir="auto" className="max-w-60 truncate rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" title={from} data-asked-source="">{from}</span>}
           actions={
             <>
-              <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onlyKeep={t('companyMap.ask.keep')} /></Suspense>
+              <Suspense fallback={<ButtonWaits />}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onlyKeep={t('companyMap.ask.keep')} wrong={{ about: { kind: 'asked', id }, note: connection && { source: connection.name, onNote: () => { onWrong(); setWrong(true) } } }} /></Suspense>
               {place.goOn && <GoOn goOn={() => place.goOn!(answer)} />}
-              {connection && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => { onWrong(); setWrong(true) }} data-this-is-wrong=""><MessageSquareWarning aria-hidden="true" />{t('companyMap.ask.wrong')}</button>}
             </>
           }
-        />
+        /></DataAnswerEntryContext.Provider></DataAnswerWorkedOutContext.Provider>
+        {isWorkedOut && card.across && <Suspense fallback={null}><WorkedOutBelow place={{ client: platform, orgId: place.orgId, slug: place.slug }} id={card.across.id} /></Suspense>}
         {isWrong && connection && (
           <Suspense fallback={null}>
             <WrongDialog
-              orgId={place.orgId} connection={connection} tables={card.tables} onClose={() => setWrong(false)}
+              orgId={place.orgId} slug={place.slug} connection={connection} tables={card.tables} onClose={() => setWrong(false)}
               onSaved={() => { setWrong(false); onWritten() }}
             />
           </Suspense>
@@ -147,7 +161,7 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
   }
   return (
     <div className={TINTED} data-asked-none={no ? no.why : reasons.map(({ why }) => why).join(' ')}>
-      {no ? <WhyNot no={no} /> : <p className="text-label wrap-anywhere">{[t('companyMap.ask.cannot'), ...reasons.map((reason) => reasonWords(reason, t))].join(' ')}</p>}
+      {no ? <WhyNot no={no} /> : <p className="text-label wrap-anywhere">{cannotWords(reasons, t)}</p>}
       {closest.length > 0 && (
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-label" data-closest="">
           <span>{t('companyMap.ask.closest')}</span>

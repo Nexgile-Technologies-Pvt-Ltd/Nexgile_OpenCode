@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, COMPANY_MAP_BECAME, COMPANY_MAP_KINDS, COMPANY_NOTE_CHOICES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PLUGIN_TROUBLES, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, AnswerFrom, AnswerMissing, AnswerNotCounted, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, COMPANY_MAP_BECAME, COMPANY_MAP_KINDS, COMPANY_NOTE_CHOICES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, NUMBER_WATCH_IS, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PLUGIN_TROUBLES, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -266,6 +266,17 @@ const StudioReleasePayload = z.strictObject({
 })
 /** BLD-9 (#2208): a branch that somebody brings into another one, by the project's title and the names of both. Never what changes, or what somebody wrote. */
 const StudioPromotionPayload = z.strictObject({ projectId: Id, promotionId: Id, name: Display, from: Display, into: Display, actorName: Display.nullable() })
+/** What is kept for all projects and counts only after a second person has looked at it: a skill, a decision table, a project for the app store. */
+export const STUDIO_KEPT = ['skill', 'table', 'app'] as const
+/** `more`: so many others came in together with it. */
+const StudioLibraryPayload = z.strictObject({ what: z.enum(STUDIO_KEPT), id: Id, name: Display, version: z.number().int().positive(), more: z.number().int().min(0), actorName: Display.nullable() })
+/** What somebody proposes inside a project: cases of a set out of real runs as its tests, or one of its judges for the library. */
+export const STUDIO_PROPOSED = ['set', 'judge'] as const
+const StudioProposedPayload = z.strictObject({
+  projectId: Id, name: Display, what: z.enum(STUDIO_PROPOSED),
+  /** What its address says: the id of the set, or the name of the judge. */
+  at: z.string().min(1).max(100), title: Display, actorName: Display.nullable(),
+})
 /** SAF-1 (#2033): a version of the organisation's content rules, by its number. */
 const StudioRulesPayload = z.strictObject({ number: z.number().int().positive(), actorName: Display.nullable() })
 /** EVA-8 (#2193): a finding of the work of an agent, by its project and its agent, with what it is and how often. Never its sentence, which comes out of cases, and never a word of one. */
@@ -441,6 +452,10 @@ const threadType = (defaults: { inApp: boolean; email: boolean }, more: { batch?
   // to those of them who may answer (producers.ts).
   resource: { action: 'workspace.connect', of: (p, orgId) => ({ type: 'workspace', id: p.workspaceId, orgId }) },
 })
+
+/** What ends by itself without a notice of its own elsewhere (END-5, docs/cloud/what-ends.md). */
+export const ENDING_KINDS = ['sign_in', 'secret', 'own_secret', 'publishing', 'tracker', 'outside_agent'] as const
+export type EndingKind = (typeof ENDING_KINDS)[number]
 
 export const NOTIFICATION_TYPES = {
   // PLT-04: the invitation email, to an address that may have no account yet (the link carries the invitation token).
@@ -648,6 +663,14 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'PLT-07',
     payload: z.strictObject({ workspaceId: Id, workspaceName: Display, byName: Display }),
+    defaults: { inApp: true, email: true },
+  },
+  // MCH-11: an administrator empties the machine on which the workspace runs, at endsAt: to everybody who may change files in it.
+  'workspace.machine_ending': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'MCH-11',
+    payload: z.strictObject({ workspaceId: Id, workspaceName: Display, endsAt: Moment }),
     defaults: { inApp: true, email: true },
   },
   // AUT-5: a limit of a scheduled task skipped starts (once a day for a task), or the task switched itself off (each time): to the workspace's
@@ -1943,6 +1966,25 @@ export const NOTIFICATION_TYPES = {
     }),
     defaults: { inApp: true, email: true },
   },
+  // END-5: something that has a last day ends by itself (30, 7 and 1 day before, and once it is over), to whoever looks after it, and near the end to
+  // everybody who may change it (`endings/tell.ts`, docs/cloud/what-ends.md). Its name and its day, never a value.
+  'ending.near': {
+    category: 'security',
+    owner: 'END-5',
+    payload: z.strictObject({
+      kind: z.enum(ENDING_KINDS),
+      id: Id,
+      name: Display,
+      /** The last whole day on which it works. */
+      lastDay: z.iso.date(),
+      over: z.boolean(),
+      /** The workspace whose own secret it is. */
+      workspaceId: Id.nullable(),
+      /** Where the next access that writes to a tracker is entered. */
+      sends: z.strictObject({ projectKey: Display, trackerId: Id }).nullable(),
+    }),
+    defaults: { inApp: true, email: true },
+  },
   // SRC-10: nothing was heard of a relay for an hour, to the person who looks after its connection and to the Owners
   'knowledge.relay_away': {
     category: 'security',
@@ -1961,8 +2003,23 @@ export const NOTIFICATION_TYPES = {
       /** Of an answer that is no single number: its first rows, and how many more there are. */
       rows: z.array(z.strictObject({ label: Display, value: NumberSaid.nullable() })).max(10), moreRows: Counted,
       check: z.enum(['same', 'differs', 'none']), second: NumberSaid.nullable(),
+      /** A number that the company map has approved: it is not counted in a second way (USE-3). */
+      isChecked: z.literal(true).optional(),
+      /** The sources that only the second way asked (ACR-6). */
+      checkedIn: z.array(z.string().max(300)).max(20).optional(),
       /** Only the rows that this person may see were counted (ACR-5). */
       ownRows: z.literal(true).optional(),
+      /** ACR-6: the sources with their times and rows, and which rows found no partner in another one. */
+      from: z.array(AnswerFrom).max(20).optional(),
+      missing: z.array(AnswerMissing).max(20).optional(),
+      notCounted: z.array(AnswerNotCounted).max(20).optional(),
+      says: z.array(z.string().max(2_000)).max(20).optional(),
+      /** USE-3: the first and the last of the rows that the sources do not have whole any more, and from when those numbers are. */
+      older: z.strictObject({ labels: z.array(Display).min(1).max(2), at: Moment }).optional(),
+      /** It was asked over the company map (USE-3): the subject of its email has no number. */
+      ofMap: z.literal(true).optional(),
+      /** What the answer goes by and that says something else since this person heard of it last. Said once. */
+      changes: z.array(z.strictObject({ kind: z.string().max(40), title: z.string().max(400), became: z.string().max(40), number: z.number().int().nullable(), at: Moment, note: z.string().max(300).nullable() })).max(3).optional(), moreChanges: Counted.optional(),
     }),
     defaults: { inApp: true, email: true },
     sensitive: true,
@@ -1972,7 +2029,7 @@ export const NOTIFICATION_TYPES = {
     push: 'finished',
     category: 'agents',
     owner: 'WIS-5',
-    payload: z.strictObject({ pageId: Id, title: Display, why: z.enum(['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place']), message: z.string().max(500).nullable() }),
+    payload: z.strictObject({ pageId: Id, title: Display, why: z.enum(['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place']), message: z.string().max(500).nullable(), /** Which one of several sources is away (USE-3). */ source: Display.optional() }),
     defaults: { inApp: true, email: true },
   },
   // CMP-7: an entry of the company map that somebody uses gives other numbers now, or none any more (docs/cloud/company-map-versions.md). `title`: what it is called, `more`: how many others changed
@@ -1992,14 +2049,15 @@ export const NOTIFICATION_TYPES = {
     push: 'waits',
     category: 'agents',
     owner: 'CMP-8',
-    payload: z.strictObject({ source: z.string().min(1).max(100), name: Display, what: z.enum(['stopped', 'asked', 'back']), title: Display, more: Counted, reason: z.string().max(500) }),
+    // without a source it is a document of Knowledge, and its name is there for whoever may open it
+    payload: z.strictObject({ source: z.string().min(1).max(100).nullable(), name: Display.nullable(), what: z.enum(['stopped', 'asked', 'back']), title: Display, more: Counted, reason: z.string().max(500) }),
     defaults: { inApp: true, email: true },
   },
   // CMP-8: somebody has put it right, to the same people without the one who did it
   'company_map.source_repaired': {
     category: 'agents',
     owner: 'CMP-8',
-    payload: z.strictObject({ source: z.string().min(1).max(100), name: Display, title: Display, more: Counted, actorName: Display.nullable() }),
+    payload: z.strictObject({ source: z.string().min(1).max(100).nullable(), name: Display.nullable(), title: Display, more: Counted, actorName: Display.nullable() }),
     defaults: { inApp: true, email: false },
   },
   // CMP-6: whoever wrote a note on a database or a term of Specs is asked whether it is still right, because the company map says something else. `entry`: where that stands, for those who may see it.
@@ -2015,6 +2073,59 @@ export const NOTIFICATION_TYPES = {
     owner: 'CMP-6',
     payload: z.strictObject({ word: Display, actorName: Display.nullable(), right: z.enum(COMPANY_NOTE_CHOICES), isYours: z.boolean(), entry: EntryOfMap }),
     defaults: { inApp: true, email: false },
+  },
+  // PRV-2: a new version of the company map, or another model, answers questions wrong that were right before, so it does not count (docs/cloud/company-map-quality.md). `worse`: how many of those that
+  // this person sees. No question is named: what it asks and what comes out stand in no message.
+  'company_map.worse': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'PRV-2',
+    payload: z.strictObject({ what: z.enum(['version', 'model']), worse: Counted }),
+    defaults: { inApp: true, email: true },
+  },
+  // DRF-5: somebody said that an answer about data is wrong, to whoever may approve in the map and ask its sources (docs/cloud/company-map-wrong-answers.md): the agent proposes a change (`found`), or it
+  // found nothing and somebody has to look (`unsure`). Nothing of what people wrote is in it, nor the question.
+  'company_map.wrong_found': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'DRF-5',
+    payload: z.strictObject({ wrongId: z.uuid(), what: z.enum(['found', 'unsure']) }),
+    defaults: { inApp: true, email: true },
+  },
+  // DRF-5: what became of it, to whoever said it: the map is better (`better`), the answer was right (`right`), or somebody said no (`refused`)
+  'company_map.wrong_answered': {
+    category: 'agents',
+    owner: 'DRF-5',
+    payload: z.strictObject({ wrongId: z.uuid(), what: z.enum(['better', 'right', 'refused']) }),
+    defaults: { inApp: true, email: false },
+  },
+  // USE-6: a watched number of the company map is not as it should be (docs/cloud/company-map-watched-numbers.md). `by`: who watches it, null for that person themselves. Whoever may not ask for the
+  // number hears only that and by whom: every field that says which number it is, or anything of its value, is null for them.
+  'company_map.number_told': {
+    push: 'finished',
+    category: 'agents',
+    owner: 'USE-6',
+    payload: z.strictObject({
+      watchId: Id, numberId: z.string().max(64).nullable(), title: Display.nullable(), by: Display.nullable(), is: z.enum(NUMBER_WATCH_IS), isStill: z.boolean(),
+      value: NumberSaid.nullable(), unit: z.string().max(40).nullable(), limit: z.string().max(40).nullable(), before: NumberSaid.nullable(), change: z.string().max(100).nullable(),
+      from: z.iso.date().nullable(), to: z.iso.date().nullable(), sources: z.array(Display).max(5), lookedAt: Moment, timeZone: z.string().max(100),
+      /** ACR-6: so many rows have no partner in another source that it belongs beside the number. */
+      missing: z.array(AnswerMissing).max(20).optional(),
+      /** What the answer says beside the number, such as that its table ends before these days. */
+      says: z.array(z.string().max(2_000)).max(20).optional(),
+    }),
+    defaults: { inApp: true, email: true },
+    sensitive: true,
+  },
+  // USE-6: to whoever watches a number: it is not watched any more, with why (`no_right`: they may not ask for it, so it has no name here), or its sources give no answer for a longer time (`no_answer`: it goes on)
+  'company_map.watch_stopped': {
+    push: 'finished',
+    category: 'agents',
+    owner: 'USE-6',
+    payload: z.strictObject({ watchId: Id, numberId: z.string().max(64).nullable(), title: Display.nullable(), why: z.enum(['no_right', 'not_there', 'meaning', 'own_rows', 'no_answer']), message: z.string().max(500).nullable() }),
+    defaults: { inApp: true, email: true },
+    // one source that is away, or one field that means something else, stops every number that is made with it
+    batch: true,
   },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {
@@ -2196,12 +2307,49 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     batch: true,
   },
+  // #2215: a version of a skill, a decision table or a project for the app store waits for a second person: to everybody who may approve it and wrote
+  // nothing in it. Once a day for each, however often it is changed, and once for all that came in together.
+  'studio.library.waits': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'LIB-2',
+    payload: StudioLibraryPayload,
+    defaults: { inApp: true, email: true },
+  },
+  // #2215: what became of it: to everybody who wrote in it. The reason of a no is read on its page. Batched: several are often decided at one sitting.
+  'studio.library.decided': {
+    category: 'agents',
+    owner: 'LIB-2',
+    payload: StudioLibraryPayload.extend({ decision: z.enum(['approved', 'refused']) }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+  },
+  // #2215: somebody proposes cases of a set as tests of the project, or a judge of it for the library: to everybody who may decide that and sees the project.
+  'studio.proposal.waits': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'EVA-4',
+    payload: StudioProposedPayload,
+    defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // #2215: what became of it: to whoever proposed it, as long as they see the project.
+  'studio.proposal.decided': {
+    category: 'agents',
+    owner: 'EVA-4',
+    payload: StudioProposedPayload.extend({ decision: z.enum(['approved', 'refused']) }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: ofStudioProject,
+  },
   // LIB-1 (#2076): somebody who answered for agents left: to the Owners and Admins, once. How many agents, never which ones.
   'studio.agents.nobody': {
     category: 'agents',
     owner: 'LIB-1',
     payload: z.strictObject({ personName: Display.nullable(), count: z.number().int().positive() }),
     defaults: { inApp: true, email: true },
+    // the company's directory takes many people out at once (#2215)
+    batch: true,
   },
   // ORG-3 (#2055): the last administrator of a unit left or gave it up: to those who look after what is above it, once.
   'studio.unit.no_administrator': {
@@ -2209,6 +2357,7 @@ export const NOTIFICATION_TYPES = {
     owner: 'ORG-3',
     payload: z.strictObject({ unitId: Id, name: Display, personName: Display.nullable() }),
     defaults: { inApp: true, email: true },
+    batch: true,
   },
   // RDY-1 (#2127): Nexgile opened a new part of Studio for which somebody had asked: to them, or to the Owners and Admins when they are gone, once.
   'studio.part.opened': {

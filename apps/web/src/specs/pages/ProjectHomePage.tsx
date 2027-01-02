@@ -56,6 +56,7 @@ import { isOnlySums, type SpecsClient, useProjectEvents, useProjectSpecs } from 
 import { agentDrawerSnapshot, questionContext } from '../agent/chat/drawer-state'
 import { openForQuestion } from '../agent/setup-wanted'
 import { useMayAsk } from '../agent/may-ask'
+import { agentMayBeAsked } from '../agent/readiness'
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
@@ -65,7 +66,8 @@ import { WaitingLine } from '../differences/WaitingLinks'
 import { peopleAsKnown } from '../areas/model'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
 import { AreaSteps } from '../home/AreaSteps'
-import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
+import { askFromHome, type HomeAgent } from '../home/ask-from-home'
+import { PROMPT_WORDS, type HomePlace } from '../home/home-model'
 import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/LeftBehind'
 import { AgentsAtWorkView } from '../home/AgentsAtWork'
 import { HomeAsk, RuleCountsView, SourceCountsView, useProjectHome } from '../home/ProjectHomeBlocks'
@@ -128,9 +130,12 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
   // the drawer's chat store (shared with the Agent page), made when the person asks: a page view reads no chats
   const agent = useCallback((): HomeAgent => ({
     chat: chatStoreFor(platform, { orgId: org.orgId, projectId: project.id }),
+    box: `${org.orgId}:${project.id}:`,
+    mayBeAsked: () => agentMayBeAsked(platform, org.orgId, project.id, 'chat'),
     openDrawer: from => openForQuestion(from ? { from } : {}),
     context: () => questionContext(agentDrawerSnapshot()),
   }), [org.orgId, project.id])
+  const fill = (request: string, from: Element | null) => void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request, source: null, from })
   const isTogether = useSetFlag('specs.full_depth', org.orgId)
   const together = useRef(isTogether)
   together.current = isTogether
@@ -199,7 +204,7 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
             now={serverNow()}
             locale={locale}
             onOpen={wait => void sayWhoWasFaster({ client, orgId: org.orgId, projectId: project.id }, wait, t, locale)}
-            onWalk={mayAsk ? (shown, from) => void fillFromHome(agent(), t('specs.project.waits.walk.prompt', { count: shown }), from) : null}
+            onWalk={mayAsk ? (shown, from) => fill(t('specs.project.waits.walk.prompt', { count: shown }), from) : null}
           />
           <div className="flex min-w-0 flex-col gap-4">
             {!part && usesAi && home.status !== 'error' && (homeWork || home.status === 'loading') && <AgentsAtWorkView {...atWork} place={place} now={clock} locale={locale} />}
@@ -211,7 +216,7 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
               project={project}
               now={clock}
               locale={locale}
-              onShowAround={mayAsk ? (from) => void fillFromHome(agent(), t('specs.project.begin.prompt'), from) : null}
+              onShowAround={mayAsk ? (from) => fill(t('specs.project.begin.prompt'), from) : null}
             />
           </div>
         </div>
@@ -255,7 +260,7 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
           onAsk={(text, from) => askFromHome(agent(), text, from)}
           onPrompt={(prompt, from) => {
             const words = PROMPT_WORDS[prompt].prompt
-            if (words) void fillFromHome(agent(), t(words), from)
+            if (words) fill(t(words), from)
           }}
         />
       )}

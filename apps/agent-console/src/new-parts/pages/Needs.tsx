@@ -18,6 +18,7 @@ const PLACES: Readonly<Record<Need['kind'], { guide: string; pages: readonly str
   studio: { guide: 'connect-studio', pages: ['studio'] },
   mail: { guide: 'runtime', pages: [] },
   office: { guide: 'files#files-of-old-office-programs', pages: [] },
+  closed_process: { guide: 'questions-across#in-a-runtime', pages: [] },
 }
 
 const LINK = 'underline underline-offset-2'
@@ -25,6 +26,8 @@ const LINK = 'underline underline-offset-2'
 /** Where it is set up: a page of the Console where the area has one, and otherwise its guide, because then only the settings file has it. */
 export function SetUp({ area, kind }: { area: AreaOfMe; kind: Need['kind'] }) {
   const { t } = useTexts()
+  // a Runtime that is newer than this page can need something else: then only the service's own words stand there
+  if (!Object.hasOwn(PLACES, kind)) return null
   const { guide, pages } = PLACES[kind]
   const page = pages.map((path) => PAGES.find((one) => one.path === path)!).find((one) => mayOpen(one, area) && (one.sees === undefined || area.sees[one.sees] === true))
   return page ? (

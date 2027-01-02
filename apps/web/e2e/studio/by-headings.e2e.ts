@@ -17,23 +17,31 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
-/** Goes to a page and waits until nothing is on its way any more: a page shows its heading long before what it has asked for. */
-function goer(page: Page): (path: string) => Promise<void> {
+/**
+ * Goes to a page and waits until nothing is on its way any more: a page shows its heading long before what it has asked for. Returns what the page
+ * asked the platform for more than once meanwhile: each of them is work of the server for nothing. Who the person is and what waits for them is
+ * asked again with reason: other tests make organisations and notices for the same person meanwhile.
+ */
+function goer(page: Page): (path: string) => Promise<string[]> {
   const open = new Set<Request>()
+  const asked: string[] = []
   let last = Date.now()
   const note = (change: () => void) => { change(); last = Date.now() }
   const over = (request: Request) => note(() => open.delete(request))
   page.on('request', (request) => request.resourceType() !== 'eventsource' && note(() => open.add(request))).on('requestfinished', over).on('requestfailed', over)
+  page.on('request', (request) => request.method() === 'GET' && request.url().includes('/api/') && asked.push(request.url().split('/api/')[1]!))
   // an answer that stays open for what comes later
   page.on('response', (response) => /event-stream/.test(response.headers()['content-type'] ?? '') && over(response.request()))
   return async (path) => {
     // what the page before still asks for never gets an answer
     await page.goto('about:blank')
     open.clear()
+    asked.length = 0
     await page.goto(path)
     await expect(page.locator('main h1').first()).toBeVisible()
     await expect.poll(() => (open.size === 0 && Date.now() - last < 300 ? ['the last answer has just come'] : [...open].map((one) => one.url())), { message: `what ${path} still waits for`, timeout: 30_000, intervals: [100] }).toEqual([])
     await expect(page.locator('main [aria-busy="true"], main .animate-pulse')).toHaveCount(0)
+    return asked.filter((one, at) => asked.indexOf(one) !== at && !/^v1\/me(\/notifications\/|$)/.test(one))
   }
 }
 
@@ -56,7 +64,7 @@ const unheard = (page: Page): Promise<string[]> => page.locator('main').first().
   ]
 })
 
-test('each page of Studio can be gone through by its headings, and each row of a table has a head', async ({ page, org }) => {
+test('each page of Studio can be gone through by its headings, and each row of a table has a head; no page asks twice for the same', async ({ page, org }) => {
   test.slow()
   const { judge } = await makeJudge(page.request, org)
   const project = await makeProject(page.request, org, 'Refunds', [...example('refund'), approvers(ROWS)])
@@ -74,7 +82,8 @@ test('each page of Studio can be gone through by its headings, and each row of a
   const go = goer(page)
   for (const path of [...pages, ...ofProject])
     await test.step(path, async () => {
-      await go(path)
+      const twice = await go(path)
       expect.soft(await unheard(page), path).toEqual([])
+      expect.soft(twice, `what ${path} asked for twice`).toEqual([])
     })
 })

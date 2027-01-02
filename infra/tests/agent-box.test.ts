@@ -104,7 +104,7 @@ assert inside.PLACES == (("1.1.1.1", 443), ("169.254.169.254", 80))
 inside.CLOSED_SECONDS, inside.OPEN_SECONDS, inside.PLACES = 0.6, 2.5, (("127.0.0.1", ${other}),)
 began = time.monotonic()
 print(inside.network(), round((time.monotonic() - began) * 1000))`
-    const child = Bun.spawn(['python3', '-B', '-c', program], { env: { PATH: process.env.PATH, ...(port !== null && { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(port) }) }, stderr: 'inherit' })
+    const child = Bun.spawn(['python3', '-B', '-c', program], { env: { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT, ...(port !== null && { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(port) }) }, stderr: 'inherit' })
     const [said = '', ms] = (await new Response(child.stdout).text()).trim().split(' ')
     return [said, Number(ms)]
   }
@@ -149,7 +149,7 @@ print(inside.network(), round((time.monotonic() - began) * 1000))`
   test.skipIf(!ENABLED)('the built image lists every package with a licence that Nexgile ships, and no program that would help an attacker', () => {
     const python = (program: string) => docker('run', '--rm', '--network', 'none', '--entrypoint', '/usr/local/bin/python3', IMAGE, '-c', program).stdout
     const listed = parseThirdPartyList(python('print(open("/usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt").read())'))
-    expect(listed.map(({ name, version }) => `${name} ${version}`)).toEqual([expect.stringMatching(/^python 3\.12\./), expect.stringMatching(/^node 22\./), ...packages.map(([, name, version]) => `${name} ${version}`)])
+    expect(listed.map(({ name, version }) => `${name} ${version}`)).toEqual([expect.stringMatching(/^python 3\.12\./), expect.stringMatching(/^node 24\./), ...packages.map(([, name, version]) => `${name} ${version}`)])
     const policy = readPolicy(join(ROOT, 'scripts/licenses/policy.json'))
     expect(listed.filter(({ licence }) => evaluateLicence(licence, { ...policy, allow: [...policy.allow, ...PERMISSIVE] }) !== 'allowed')).toEqual([])
     expect(python('import os; print([os.path.join(folder, name) for folder in ("/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin") if os.path.isdir(folder) for name in sorted(os.listdir(folder))])').trim()).toBe("['/usr/local/bin/node', '/usr/local/bin/python3']")

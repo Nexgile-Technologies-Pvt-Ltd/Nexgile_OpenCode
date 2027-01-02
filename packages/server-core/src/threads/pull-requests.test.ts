@@ -181,8 +181,8 @@ const get = (slug: string, id: string) => readThreadsIndex(root, slug).threads.f
 const buttons = (th: ThreadRecord) => threadPrButtons({ state: threadState(th), pr: th.pr, branch: th.branch, pushed: th.pushed })
 
 /** The thread commits a change in its worktree and pushes its branch, as its rules say. */
-function commitAndPush(th: ThreadRecord): void {
-  writeFileSync(join(th.worktree!, 'app.ts'), 'export const a = 2\n')
+function commitAndPush(th: ThreadRecord, a = 2): void {
+  writeFileSync(join(th.worktree!, 'app.ts'), `export const a = ${a}\n`)
   sh(th.worktree!, ['commit', '-qam', 'two'])
   sh(th.worktree!, ['push', '-q', '-u', 'origin', th.branch!])
 }
@@ -209,7 +209,7 @@ describe('how threads land their work', () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })
     const first = add(project.slug, 'Fix login')
     await runner.schedule('ws', project.id)
-    expect(getThreadReviewRequest('s1')?.landing).toBe(`a thread pushes its own branch \`${get(project.slug, first.id).branch}\` and opens a pull request from it into \`main\``)
+    expect(getThreadReviewRequest('s1')?.landing).toBe(`a thread pushes its own branch \`${get(project.slug, first.id).branch}\` and opens a pull request from it into \`main\`, whose title and body it keeps up to date`)
 
     // A run without a pull request has no landing, so nothing is said of one.
     const without = add(project.slug, 'Try it')
@@ -559,8 +559,11 @@ describe('RUN-19: a host that opens the merge requests', () => {
     branchOnRemote(cwd: string, branch: string) {
       return this.gh.branchOnRemote(cwd, branch)
     }
-    async prBody() { return '' }
-    async prEditBody() {}
+    async prBody(_cwd: string, pr: { number: number }) { return this.mrs[pr.number - 1]!.body }
+    async prEditBody(_cwd: string, pr: { number: number }, body: string) {
+      this.calls.push(`prEditBody ${pr.number}`)
+      this.mrs[pr.number - 1]!.body = body
+    }
     async prView(_cwd: string, pr: { number: number }) {
       this.calls.push(`prView ${pr.number}`)
       const m = this.mrs[pr.number - 1]!
@@ -653,6 +656,82 @@ describe('RUN-19: a host that opens the merge requests', () => {
     return { project, id: th.id }
   }
 
+  describe('what was done after the request was opened', () => {
+    const OPENED = 'Opened by Nexgile OpenCode from the thread "Fix login".'
+    /** The thread works once more: it pushes, or not, and reports. */
+    async function works(slug: string, id: string, { a, says, outcome = 'finished' }: { a?: number; says: string; outcome?: string }): Promise<void> {
+      hostRunner.tellFromApp('ws', slug, id, 'Somebody wrote something.')
+      if (a !== undefined) commitAndPush(get(slug, id), a)
+      await getThreadReportCallbacks('s1')!.report({ outcome, summary: says, did: '' } as never)
+      sessions.end('s1', says)
+      await hostRunner.settled()
+      expect(get(slug, id).lastReport?.report.summary).toBe(says)
+    }
+    const edits = () => host.calls.filter(c => c.startsWith('prEditBody')).length
+
+    it('stands in its description once it is pushed and reported, in its order, and each thing once', async () => {
+      const { project, id } = await reported()
+      await hostRunner.settled()
+      expect(host.mrs[0]!.body).toBe(`Login works again.\n\n${OPENED}`)
+
+      // a report about something that changed no code
+      await works(project.slug, id, { says: 'The red check is not from this change.' })
+      expect(edits()).toBe(0)
+      // work that is not done yet
+      await works(project.slug, id, { a: 3, says: 'It is pushed, and I cannot see it.', outcome: 'failed' })
+      expect(edits()).toBe(0)
+      await works(project.slug, id, { says: 'The button says "Sign in" now.' })
+      expect(host.mrs[0]!.body).toBe(`Login works again.\n\nThe button says "Sign in" now.\n\n${OPENED}`)
+      // somebody looks again
+      await hostRunner.refreshPr('ws', project.id, id)
+      expect(edits()).toBe(1)
+
+      await works(project.slug, id, { a: 4, says: 'It is green, too.' })
+      expect(host.mrs[0]!.body).toBe(`Login works again.\n\nThe button says "Sign in" now.\n\nIt is green, too.\n\n${OPENED}`)
+    })
+
+    it('comes again after a host that was away, and never where people wrote the description anew or the request has an end', async () => {
+      const { project, id } = await reported()
+      await hostRunner.settled()
+      const edit = host.prEditBody.bind(host)
+      host.prEditBody = async () => { throw new Error('HTTP 502') }
+      await works(project.slug, id, { a: 3, says: 'The button says "Sign in" now.' })
+      host.prEditBody = edit
+      await hostRunner.refreshPr('ws', project.id, id)
+      expect(host.mrs[0]!.body).toContain('\n\nThe button says "Sign in" now.\n\n')
+
+      host.mrs[0]!.body = 'Please look at app.ts only.'
+      await works(project.slug, id, { a: 4, says: 'It is green, too.' })
+      expect(host.mrs[0]!.body).toBe('Please look at app.ts only.')
+
+      host.mrs[0]!.body = `It is green, too.\n\n${OPENED}`
+      host.mrs[0]!.state = 'merged'
+      await works(project.slug, id, { a: 5, says: 'One more thing.' })
+      expect(host.mrs[0]!.body).not.toContain('One more thing')
+    })
+
+    it('stands there too when a person opened it with Create PR, and for an installation that learns this with a request already open', async () => {
+      const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+      updateProject(root, project.slug, { threadSettings: { landing: 'push_branch' } } as never)
+      const th = add(project.slug, 'Fix login')
+      await hostRunner.schedule('ws', project.id)
+      commitAndPush(get(project.slug, th.id))
+      await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Login works again.', did: '' })
+      sessions.end('s1', 'Login works again.')
+      await hostRunner.settled()
+      expect(host.mrs).toEqual([])
+      await hostRunner.prAction('ws', project.id, th.id, 'create_pr')
+      await works(project.slug, th.id, { a: 3, says: 'The button says "Sign in" now.' })
+      expect(host.mrs[0]!.body).toBe(`Login works again.\n\nThe button says "Sign in" now.\n\n${OPENED}`)
+
+      // nobody knows which work it speaks of: what comes from now on is added
+      updateThreads(root, project.slug, threads => { threads.find(t => t.id === th.id)!.described = undefined })
+      await hostRunner.refreshPr('ws', project.id, th.id)
+      await works(project.slug, th.id, { a: 4, says: 'It is green, too.' })
+      expect(host.mrs[0]!.body).toEndWith(`now.\n\nIt is green, too.\n\n${OPENED}`)
+    })
+  })
+
   for (const at of ['before it looked', 'while it looked', 'before the request was opened', 'after it was opened'] as const) {
     it(`killed after the report, ${at}: the next start finds or opens the request, once (PRQ-11)`, async () => {
       const real = { prForBranch: host.prForBranch.bind(host), branchOnRemote: host.branchOnRemote.bind(host), prCreate: host.prCreate.bind(host) }
@@ -718,9 +797,9 @@ describe('RUN-19: a host that opens the merge requests', () => {
     })
     expect(await hostRunner.prText('ws', project.id, th.id, { number: 1 })).toEqual({ text: '## Summary\n\nOff once.', template: 'Default.md' })
     expect(read).toEqual(['!1', `Fix login of ${get(project.slug, th.id).branch}`])
-    expect(hostRunner.prText('ws', project.id, th.id, { number: 2 })).rejects.toThrow('no longer on this card')
-    expect(hostRunner.prText('ws', project.id, th.id, { number: 1, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
-    expect(hostRunner.prText('ws', project.id, 'th_none', { number: 1 })).rejects.toThrow()
+    await expect(hostRunner.prText('ws', project.id, th.id, { number: 2 })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prText('ws', project.id, th.id, { number: 1, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prText('ws', project.id, 'th_none', { number: 1 })).rejects.toThrow()
     expect(read).toHaveLength(2)
   })
 
@@ -745,8 +824,8 @@ describe('RUN-19: a host that opens the merge requests', () => {
     })
 
     expect(await hostRunner.prJobLog('ws', project.id, th.id, { number: 1, name: 'test / unit', url })).toMatchObject({ text: '✗ login keeps the session', failures: [0] })
-    expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 2, name: 'test / unit', url })).rejects.toThrow('no longer on this card')
-    expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 1, name: 'test / unit', url, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 2, name: 'test / unit', url })).rejects.toThrow('no longer on this card')
+    await expect(hostRunner.prJobLog('ws', project.id, th.id, { number: 1, name: 'test / unit', url, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
     expect((await getThreadReportCallbacks('s1')!.failedChecks!({ job: '41' })).message).toContain('✗ login keeps the session')
 
     const before = sessions.sent.get('s1')!.length

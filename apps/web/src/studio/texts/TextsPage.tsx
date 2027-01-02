@@ -18,7 +18,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { Problem } from '../changes/parts'
-import { useRead } from '../changes/use-read'
+import { useReadBack } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { STUDIO_PAGE } from '../layout'
 import { studioNewTextPath, studioPath, studioTextPath } from '../paths'
@@ -50,7 +50,7 @@ function OpenTexts({ client }: { client: StudioClient }) {
   const heading = usePageHeadingFocus()
   useShellTitle('studio.texts.title')
   const read = useCallback((signal: AbortSignal) => client.call('studio.texts.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
-  const { value, error, reading, again } = useRead(read)
+  const { value, error, reading, again } = useReadBack(read)
   const off = useWhileOn(error, org.orgId)
   if (off) return off
   const mayEdit = memberAllows(org, 'studio.package.edit')

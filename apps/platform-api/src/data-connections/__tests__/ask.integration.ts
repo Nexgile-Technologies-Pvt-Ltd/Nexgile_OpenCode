@@ -1,10 +1,13 @@
 /** WIS-4 (#2366): a question to a database: what it may touch, its limits, its record, and what happens when something breaks in the middle. Against a real PostgreSQL. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
 import { DATA_LIMITS, type DataConnection, type DataHidden } from '@nexgile/platform-client'
 import { createDb } from '@nexgile/db'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { ask } from '../ask.ts'
 import { CHECK_JOB } from '../check.ts'
+import { MAP_FLAG } from '../env.ts'
 import { MayWrite } from '../sessions.ts'
 import { connectionById, endForgotten, secretOfConnection } from '../store.ts'
 import { WAYS, WHOLE_ROWS } from '../statement/__tests__/ways.ts'
@@ -26,8 +29,8 @@ afterAll(async () => {
   await shop?.close()
 }, 60_000)
 
-/** Statements that the server has in work now for the account of the connections. */
-const running = async () => Number((await shop.admin.query(`select count(*) from pg_stat_activity where state = 'active' and usename = $1`, [shop.reader])).rows[0].count)
+/** Statements that the server has in work now for the account of the connections, without what its catalogue is asked before a question. */
+const running = async () => Number((await shop.admin.query(`select count(*) from pg_stat_activity where state = 'active' and query !~ 'pg_(class|namespace|attribute|constraint|policy)' and usename = $1`, [shop.reader])).rows[0].count)
 async function until(what: () => Promise<boolean> | boolean, ms = 10_000): Promise<void> {
   const end = Date.now() + ms
   while (!(await what())) {
@@ -35,11 +38,17 @@ async function until(what: () => Promise<boolean> | boolean, ms = 10_000): Promi
     await Bun.sleep(25)
   }
 }
+/** The company map, with which a source has a budget of everybody together (turns.integration.ts). */
+const map = async (isOn: boolean) => {
+  await x.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${MAP_FLAG}, ${{ enabled: isOn, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+  await x.w.deps.flags.refresh()
+}
+/** Since a source that is away was tried. */
 const stateOf = async (id: string) => ((await x.w.t.admin`select state, reason, row_count as rows from data_questions where id = ${id}`) as Array<{ state: string; reason: string | null; rows: number | null }>).map((row) => ({ ...row }))[0]
 
 /** A question of the editor, with a part of the world as a test wants it. */
-const askWith = (env: Partial<typeof x.env>, connectionId: string, statement: string) => ask({ ...x.env, ...env }, {
-  orgId: x.A, connectionId, questionId: Bun.randomUUIDv7(), userId: x.P.editor.userId, manages: false, workspaceId: null, sessionId: null, title: 'With', statement,
+const askWith = (env: Partial<typeof x.env>, connectionId: string, statement: string, more: { waitsForPlaceMs?: number } = {}) => ask({ ...x.env, ...env }, {
+  orgId: x.A, connectionId, questionId: Bun.randomUUIDv7(), userId: x.P.editor.userId, manages: false, workspaceId: null, sessionId: null, title: 'With', statement, ...more,
 }, new AbortController().signal)
 
 describe('an answer', () => {
@@ -86,9 +95,42 @@ describe('an answer', () => {
       return (await askWith({ sessions: Object.create(x.env.sessions, { read: { value: read } }) as typeof x.env.sessions }, sales.id, 'select 1 as one')).answer!.notes
     }
     expect(await Promise.all([said(null), said(0)])).toEqual([[], []])
-    expect(await said(12)).toEqual(['This database is a copy, which is 12 s behind.'])
+    expect(await said(12)).toEqual(['This database is a copy, which is up to 12 seconds behind.'])
+    // whole days, and never said to be newer than it is
+    expect(await said(200_000)).toEqual(['This database is a copy, which is up to 3 days behind.'])
     expect(await said('unknown')).toEqual(['This database is a copy, which can be a little behind.'])
   })
+
+  test('comes after all when something else needed the table for a moment, as in a copy that has to write a change', async () => {
+    // what the server says then, for a made-up reason: a real copy ends with it each question that is in the way
+    await shop.admin.query(`
+      create schema busy; create table busy.until (at timestamptz, works_for float); insert into busy.until values (now(), 0);
+      create function busy.is_free() returns boolean language plpgsql volatile security definer as $$ declare one busy.until; begin select * into one from busy.until;
+        if clock_timestamp() >= one.at then return true; end if; perform pg_sleep(one.works_for); raise exception 'canceling statement due to conflict with recovery' using errcode = '40001'; end $$;
+      create table busy.orders as select n as id from generate_series(1, 3) n; alter table busy.orders enable row level security; create policy free on busy.orders using (busy.is_free());
+      grant usage on schema busy to ${shop.reader}; grant select on busy.orders to ${shop.reader}; analyze busy.orders`)
+    const busy = await x.connected(shop.body({ name: 'busy' }), { seen: { schemas: ['busy'], tables: [] } })
+    const asked = async (seconds: number, worksFor = 0) => {
+      await shop.admin.query(`update busy.until set at = now() + $1 * interval '1 second', works_for = $2`, [seconds, worksFor])
+      const begun = performance.now()
+      const { state, reason, message, answer, id } = await x.ask(busy.id, 'select count(*) from orders')
+      return { state, reason, message, rows: answer?.rows, ms: performance.now() - begun, id }
+    }
+    const once = await asked(0.3)
+    expect(once).toMatchObject({ state: 'ok', reason: null, rows: [['3']] })
+    expect(await stateOf(once.id)).toEqual({ state: 'ok', reason: null, rows: 1 })
+    // three times, and then it says what helps
+    const never = await asked(600)
+    expect(never).toMatchObject({ state: 'failed', reason: 'database', message: expect.stringMatching(/^Something else needed the same table, .* Ask it again in a moment\..*"max_standby_streaming_delay"\.$/) })
+    expect(never.ms).toBeGreaterThan(2_500)
+    // all tries together have the time that the connection gives to one question
+    await x.change(busy.id, { limits: { ...busy.limits, seconds: DATA_LIMITS.secondsMin } })
+    const long = await asked(600, 2.6)
+    expect(long).toMatchObject({ state: 'failed' })
+    expect(long.ms).toBeLessThan(9_000)
+    // the source is there, so nobody is told that it is away
+    expect((await x.call(x.P.admin, 'GET', x.at(busy.id))).connection.state).toBe('ready')
+  }, 60_000)
 
   test('ends at the limit of rows, and says that there are more', async () => {
     await x.change(sales.id, { limits: { ...sales.limits, rows: 7 } })
@@ -308,6 +350,23 @@ describe('the limits', () => {
     expect((await Promise.all(three)).map(({ reason }) => reason)).toEqual(['time', 'time', 'time'])
     expect((await x.ask(made.id, 'select 1 as one')).state).toBe('ok')
   }, 30_000)
+
+  test('of three at once: whoever waits gets the place of one whose program was killed half a minute after it was last heard of', async () => {
+    const made = await x.connected(shop.body(), { seen: { schemas: ['sales'], tables: [] }, limits: sales.limits })
+    for (const one of [1, 2, 3]) await x.ask(made.id, `select ${one} as one`)
+    const before = x.w.clock.now
+    await x.w.t.admin`update data_questions set state = 'running', seen_at = ${new Date(before - 20_000)} where connection_id = ${made.id}`
+    try {
+      const waits = askWith({}, made.id, 'select 2 as two', { waitsForPlaceMs: 20_000 })
+      expect(await Promise.race([waits, Bun.sleep(1_000)])).toBeUndefined()
+      x.w.clock.now += 11_000
+      const from = performance.now()
+      expect((await waits).question).toMatchObject({ state: 'ok', reason: null })
+      expect(performance.now() - from).toBeLessThan(10_000)
+    } finally {
+      x.w.clock.now = before
+    }
+  }, 30_000)
 })
 
 describe('in the middle of a question', () => {
@@ -456,10 +515,30 @@ describe('in the middle of a question', () => {
     const over = (questionId: string) => asking(questionId, undefined, SECOND, { db, seenEveryMs: 60_000 })
     const told = async (id: string) => (await x.audits(made.id)).filter(({ details }: { details: { question?: string } }) => details.question === id).map(({ outcome }: { outcome: string }) => outcome)
 
+    /** The source works on it: it stands in the record before that, while it waits for its turn and while the source says how much it would read. */
+    const isAtWork = async (id: string) => (await x.w.t.admin`select 1 from data_questions where id = ${id} and state = 'running' and stated_bytes is not null`).length === 1 && (await running()) === 1
+
+    test('is away while the source says how much a question would read: it is asked when it is back, once', async () => {
+      const id = Bun.randomUUIDv7()
+      const sessions = Object.create(x.env.sessions) as typeof x.env.sessions
+      const tried = { estimates: 0, reads: 0 }
+      sessions.estimate = async (...of: Parameters<typeof x.env.sessions.estimate>) => {
+        tried.estimates++
+        const bytes = await x.env.sessions.estimate(...of)
+        line.down()
+        setTimeout(() => line.up(), 1_500)
+        return bytes
+      }
+      sessions.read = (...of: Parameters<typeof x.env.sessions.read>) => { tried.reads++; return x.env.sessions.read(...of) }
+      const { question, answer: rows } = await asking(id, undefined, 'select 1 as one', { db, sessions, seenEveryMs: 60_000 })
+      expect([question.state, rows?.rows.length, tried]).toEqual(['ok', 1, { estimates: 1, reads: 1 }])
+      expect([await stateOf(id), await told(id)]).toMatchObject([{ state: 'ok' }, ['success']])
+    }, 60_000)
+
     test(`is away for ${AWAY_SECONDS} seconds: what the warehouse has read is given when it is back, and stands in the record once`, async () => {
       const id = Bun.randomUUIDv7()
       const answer = over(id)
-      await until(async () => (await stateOf(id))?.state === 'running' && (await running()) === 1)
+      await until(() => isAtWork(id))
       line.down()
       await until(async () => (await running()) === 0)
       await Bun.sleep(AWAY_SECONDS * 1000)
@@ -473,7 +552,7 @@ describe('in the middle of a question', () => {
     test('writes the end, and the line breaks before that is heard: the rows are given all the same, and it ends once', async () => {
       const id = Bun.randomUUIDv7()
       const answer = over(id)
-      await until(async () => (await stateOf(id))?.state === 'running' && (await running()) === 1)
+      await until(() => isAtWork(id))
       line.loseCommit('answer')
       const { question, answer: rows } = await answer
       expect([question.state, rows?.rows.length]).toEqual(['ok', 1])
@@ -514,7 +593,8 @@ describe('in the middle of a question', () => {
     await x.w.t.admin`delete from data_questions where id = any(${`{${lost.join(',')}}`}::uuid[])`
   })
 
-  test('a line to the database that breaks says so, and the next question goes over a new one', async () => {
+  test.each([[true, 'one question tries it every half a minute'], [false, 'every question tries it']] as const)('a line to the database that breaks says so, and the next question goes over a new one (with the company map %p: %s)', async (isOn) => {
+    await map(isOn)
     const { port } = shop.settings()
     const proxy = startTcpProxy({ host: '127.0.0.1', port })
     const over = await x.connected(shop.body({ settings: { ...shop.settings(), port: proxy.port } }), { seen: { schemas: ['sales'], tables: [] }, limits: { ...sales.limits, bytes: 1e14, personDayBytes: 1e14 } })
@@ -528,14 +608,131 @@ describe('in the middle of a question', () => {
     expect((await x.ask(over.id, 'select 1 as one')).state).toBe('ok')
     proxy.stop()
     expect(await x.ask(over.id, 'select 1 as one')).toMatchObject({ state: 'failed', reason: 'not_reachable' })
+    if (isOn) await x.halfAMinute()
     // it is away for a moment, which says nothing about the account
     await x.call(x.P.admin, 'POST', `${x.at(over.id)}/check`, undefined, 202)
     await x.work()
     expect((await x.get(over.id)).state).toBe('failing')
     // so it is asked again as soon as it is there, and not only after the next check
     proxy.up()
+    if (isOn) {
+      expect(await x.ask(over.id, 'select 1 as one')).toMatchObject({ state: 'failed', reason: 'not_reachable', message: expect.stringContaining('so it was not asked again') as unknown as string })
+      await x.halfAMinute()
+    }
     expect((await x.ask(over.id, 'select 1 as one')).state).toBe('ok')
     proxy.stop()
+    // nobody looks for it any more in the tests behind this one
+    await x.call(x.P.admin, 'DELETE', x.at(over.id), undefined, 200)
+    await map(true)
+  }, 60_000)
+
+  /** So often nothing is asked of a source that only refuses: counted by the clock of the test. */
+  const checksWithin = async (id: string, minutes: number): Promise<number> => {
+    const checks = new Set([(await x.get(id)).proof!.at])
+    for (let minute = 1; minute <= minutes; minute++) {
+      x.w.clock.now += 60_000
+      await x.due()
+      await x.work()
+      const { state, proof } = await x.get(id)
+      checks.add(proof!.at)
+      if (state !== 'failing') break
+    }
+    return checks.size - 1
+  }
+
+  test('PRV-4: a door before the database that takes each connection and cuts it, as a load balancer does while the database starts again, says nothing about the account', async () => {
+    const proxy = startTcpProxy({ host: '127.0.0.1', port: shop.settings().port })
+    const behind = await x.connected(shop.body({ settings: { ...shop.settings(), port: proxy.port } }), { seen: { schemas: ['sales'], tables: [] } })
+    proxy.stop()
+    const door = createServer((socket) => socket.destroy()).listen(proxy.port, '127.0.0.1')
+    await once(door, 'listening')
+    try {
+      // one that the door cut while it signed in: for whoever asks it is one that did not answer
+      const asked = await x.ask(behind.id, 'select 1 as one')
+      expect([asked.state, ['not_reachable', 'connection_lost'].includes(asked.reason!)]).toEqual(['failed', true])
+      await x.call(x.P.admin, 'POST', `${x.at(behind.id)}/check`, undefined, 202)
+      await x.halfAMinute()
+      await x.work()
+      const { state, proof } = await x.get(behind.id)
+      expect([state, proof!.steps.find((step) => step.state === 'no')?.name]).toEqual(['failing', 'sign_in'])
+      expect(proof!.steps.find((step) => step.state === 'no')!.code).not.toBe('no_login')
+    } finally {
+      await new Promise((done) => door.close(done))
+      proxy.up()
+    }
+    // with the next try, without a check and without anybody who presses something
+    await x.halfAMinute()
+    expect((await x.ask(behind.id, 'select 1 as one')).state).toBe('ok')
+    // and the next question has it looked at anew, so that the page says it too
+    x.w.clock.now += 5_000
+    expect((await x.ask(behind.id, 'select 1 as one')).state).toBe('ok')
+    await x.work()
+    expect((await x.get(behind.id)).state).toBe('ready')
+    proxy.stop()
+    await x.call(x.P.admin, 'DELETE', x.at(behind.id), undefined, 200)
+  }, 30_000)
+
+  test('PRV-4: an account that the database refuses is tried again by itself, and so seldom that nobody locks it', async () => {
+    await map(true)
+    const refused = await x.connected(shop.body(), { seen: { schemas: ['sales'], tables: [] } })
+    const may = async (signIn: 'login' | 'nologin') => void (await shop.admin.query(`alter role ${shop.reader} ${signIn}`))
+    const before = (await x.audits(refused.id)).length
+    await may('nologin')
+    try {
+      x.env.sessions.forget(x.A, refused.id)
+      x.w.clock.now += 5_000
+      expect(await x.ask(refused.id, 'select 1 as one')).toMatchObject({ state: 'failed', reason: 'sign_in' })
+      await x.halfAMinute()
+      await x.work()
+      const nobodyAsks = { state: 'refused', reason: 'not_ready', message: expect.stringContaining('is refused there') as unknown as string }
+      expect(await x.ask(refused.id, 'select 1 as one')).toMatchObject(nobodyAsks)
+      // after 1, 4 and 16 minutes, and then once an hour. However many ask meanwhile, none of them signs in
+      expect(await checksWithin(refused.id, 30)).toBe(3)
+      for (let times = 0; times < 5; times++) expect(await x.ask(refused.id, 'select 1 as one')).toMatchObject(nobodyAsks)
+      expect(await x.work()).toBe(0)
+      expect(await checksWithin(refused.id, 120)).toBe(2)
+      // it said so once, and not with every try
+      expect((await x.audits(refused.id)).slice(before).filter(({ action }) => action === 'data.connection_checked')).toHaveLength(1)
+    } finally {
+      await may('login')
+    }
+    expect(await checksWithin(refused.id, 61)).toBe(1)
+    expect((await x.ask(refused.id, 'select 1 as one')).state).toBe('ok')
+  }, 60_000)
+
+  test('PRV-4: a table that the account may not read any more is looked for again by itself, ever more seldom, and is there again with what was chosen', async () => {
+    const less = await x.connected(shop.body(), { seen: { schemas: ['sales'], tables: [] } })
+    const asked = async () => { const { state, reason } = await x.ask(less.id, 'select count(*) as n from big'); return [state, reason] }
+    /** After so many minutes it was looked at the database again. */
+    const looked = async (minutes: number): Promise<number[]> => {
+      const at: number[] = []
+      for (let minute = 1, last = (await x.get(less.id)).proof!.at; minute <= minutes; minute++) {
+        x.w.clock.now += 60_000
+        await x.due()
+        await x.work()
+        const now = (await x.get(less.id)).proof!.at
+        if (now !== last) at.push(minute)
+        last = now
+      }
+      return at
+    }
+    expect(await asked()).toEqual(['ok', null])
+    // nothing is missing: once a day is enough
+    expect(await looked(20)).toEqual([])
+    await shop.admin.query(`revoke select on sales.big from ${shop.reader}`)
+    try {
+      const gone = asked()
+      await until(async () => (await x.work()) > 0)
+      expect((await gone)[0]).toBe('failed')
+      expect(await asked()).toEqual(['refused', 'no_table'])
+      expect(await looked(30)).toEqual([1, 5, 21])
+    } finally {
+      await shop.admin.query(`grant select on sales.big to ${shop.reader}`)
+    }
+    // the next one is an hour later, and whoever gave the right back does not have to wait for it
+    await x.call(x.P.admin, 'POST', `${x.at(less.id)}/check`, undefined, 202)
+    await x.work()
+    expect(await asked()).toEqual(['ok', null])
   }, 60_000)
 
   test('a place that was changed at one copy of the platform is the new one at the other copy too, which nobody told', async () => {

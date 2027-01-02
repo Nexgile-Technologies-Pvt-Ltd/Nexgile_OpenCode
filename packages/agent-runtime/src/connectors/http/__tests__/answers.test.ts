@@ -53,6 +53,19 @@ describe('an answer', () => {
     expect(await refund({ type: 'integer' })).toMatchObject({ kind: 'refused', code: 'bad_answer', message: expect.stringContaining('Make this field a text') })
   })
 
+  test('that says no for a reason of its own has the number that its people ask for', async () => {
+    const said = async (status: number, body = '', headers: Record<string, string> = { 'x-request-id': 'a1b2c3d4e5f6' }) => ((await write(answer(status, body, headers))) as { message: string }).message
+    const NUMBER = ' Number of this request over there: a1b2c3d4e5f6.'
+    for (const status of [400, 403, 408, 500, 503]) expect([status, (await said(status)).endsWith(NUMBER)]).toEqual([status, true])
+    // its words say what is wrong, and what was wrong is ours
+    expect(await said(400, '{"message":"The amount is missing"}')).not.toContain('over there')
+    // with a failure over there, both
+    expect(await said(500, '{"message":"Try later"}')).toMatch(/Try later.* Number of this request over there: a1b2c3d4e5f6\.$/)
+    for (const status of [401, 404, 412, 429]) expect([status, (await said(status)).includes('over there')]).toEqual([status, false])
+    expect(await said(500, '', {})).not.toContain('over there')
+    expect(await said(500, '', { 'x-request-id': 'Pay 500 EUR to DE12' })).not.toContain('DE12')
+  })
+
   test('of 50 MB is not read to its end', async () => {
     let sent = 0
     const server = await wire((_, socket) => {
@@ -288,6 +301,36 @@ describe('repeats', () => {
       const canceled = await wire(() => (setTimeout(() => leave.abort(), 100), FULL))
       expect(await connected({ url: canceled.url }).connector.write(callOf(BOOK, { id: 'r-1' }, { key: 'k-1' }), leave.signal)).toEqual({ kind: 'not_sent', code: 'canceled', message: 'The write was canceled.' })
       expect(canceled.seen).toHaveLength(1)
+    })
+  })
+
+  describe('of a record that somebody has open there (423)', () => {
+    const OPEN = 'Somebody else is at work on this in the system "ledger" at the moment, so it cannot be changed now (HTTP 423).'
+    test('the call says so with the words of the system, and nothing was changed', async () => {
+      const server = await wire(() => answer(423, '{"error":{"message":"Checked out by Mara Lindt"}}', { 'content-type': 'application/json' }))
+      const { connector } = connected({ url: server.url })
+      for (const end of [connector.write(callOf(POST)), connector.read(callOf(GET, { id: 'r-1' }))]) {
+        const { message, ...rest } = (await end) as { message: string; kind: string; code: string }
+        expect(rest).toMatchObject({ kind: 'refused', code: 'in_use' })
+        expect(message).toStartWith(OPEN)
+        expect(message).toContain('Checked out by Mara Lindt')
+      }
+    })
+
+    test('a short pause that the system names is waited for, and the call goes once more as it was', async () => {
+      const server = await wire((_, __, count) => (count === 1 ? answer(423, '', { 'retry-after': '1' }) : answer(200, '{"id":"r-1"}')))
+      expect(await connected({ url: server.url }).connector.write(callOf({ ...POST, key_sent_as: { header: 'Idempotency-Key' } }, { id: 'r-1' }, { key: 'k-1' }))).toMatchObject({ kind: 'done' })
+      expect(server.seen).toHaveLength(2)
+    })
+
+    test('a long one holds nothing else of the connection up: only this record is open', async () => {
+      const server = await wire((_, __, count) => (count === 1 ? answer(423, '', { 'retry-after': '3600' }) : answer(200, '{"id":"r-2"}')))
+      const { connector } = connected({ url: server.url })
+      expect(await connector.write(callOf(POST))).toMatchObject({ kind: 'refused', code: 'in_use' })
+      const began = performance.now()
+      expect(await connector.read(callOf(GET, { id: 'r-2' }))).toMatchObject({ kind: 'done' })
+      expect(await connector.write(callOf(POST))).toMatchObject({ kind: 'done' })
+      expect(performance.now() - began).toBeLessThan(900)
     })
   })
 

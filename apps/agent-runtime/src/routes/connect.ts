@@ -92,7 +92,7 @@ export const connectRoutes = [
     who: { kind: 'anyone', why: 'it sends whoever is not signed in to the sign-in, and shows only a button to the others' },
     summary: 'The page on which a person begins to connect their account of a business system, and with `for=area` an administrator the account of the area. Questions of runs lead here.',
     query: z.object({ area: z.string().max(200), connection: z.string().max(200), for: z.enum(['area']).optional(), ...To.shape }),
-    answer: { own: 'A page with a button', or: { 302: 'The way to the sign-in', 404: 'A page: there is no such connection' } },
+    answer: { own: 'A page with a button', type: 'text/html', or: { 302: 'The way to the sign-in', 404: 'A page: there is no such connection' } },
     async handle(ctx) {
       const { runtime, request, query: { for: whose = 'person', ...query } } = ctx
       const about: About = { whose, ...query }

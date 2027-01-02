@@ -82,12 +82,12 @@ export async function saveSignIn(deps: Deps, who: Who, body: SaveGitSignInBody, 
   }
 
   const at = new Date(now())
-  const { saved, taken, isNew } = await inOrg('git.sign_in.save', async (tx) => {
+  const { saved, taken, accounts, isNew } = await inOrg('git.sign_in.save', async (tx) => {
     // one at a time, also when there is none yet
     await tx.named('git.sign_in.lock')`select pg_advisory_xact_lock(hashtextextended(${`git_person_apps:${tx.orgId}`}, 0))`
     const before = await people.appAt(tx, baseUrl, 'update')
     if ((before?.updatedAt.getTime() ?? null) !== (kept?.updatedAt.getTime() ?? null)) throw new ApiError('conflict', 'Somebody else changed this sign-in at the same moment. Look at it again.')
-    const taken = before && !isSame ? await people.take(tx, null, { baseUrl }, 'sign_in', { type: 'user', id: who.userId }, meta) : []
+    const { taken, accounts } = before && !isSame ? await people.takeCounted(tx, null, { baseUrl }, 'sign_in', { type: 'user', id: who.userId }, meta) : { taken: [], accounts: 0 }
     const id = before?.id ?? Bun.randomUUIDv7()
     const sealed = packEncrypted(await keys.encryptForOrg(tx, { label: PERSON_APP_LABEL, id }, secret))
     await tx.named('git.sign_in.put')`
@@ -100,14 +100,14 @@ export async function saveSignIn(deps: Deps, who: Who, body: SaveGitSignInBody, 
     await auditSink.record(
       {
         action: 'git.sign_in_saved', orgId: tx.orgId, actor: { type: 'user', id: who.userId }, target: { type: 'git_sign_in', id }, outcome: 'success',
-        details: { provider, host: hostIn(baseUrl), is_new: before === null, accounts_unlinked: taken.length }, ...meta,
+        details: { provider, host: hostIn(baseUrl), is_new: before === null, accounts_unlinked: accounts }, ...meta,
       },
       tx,
     )
-    return { saved, taken, isNew: before === null }
+    return { saved, taken, accounts, isNew: before === null }
   })
   people.giveAllBack(taken)
-  deps.logger.info('Sign-in at a Git server saved', { event: 'git.sign_in_saved', org_id: who.orgId, provider, is_new: isNew, accounts_unlinked: taken.length })
+  deps.logger.info('Sign-in at a Git server saved', { event: 'git.sign_in_saved', org_id: who.orgId, provider, is_new: isNew, accounts_unlinked: accounts })
   if (isNew || !isSame) await askForOneMore(deps, who, baseUrl)
   return saved
 }
@@ -140,11 +140,11 @@ type Dropping = Pick<AppDeps, 'auditSink' | 'personGit'>
 type Actor = { type: 'user' | 'system'; id: string | null }
 
 async function dropApp({ auditSink, personGit }: Dropping, tx: OrgTx, app: { id: string; baseUrl: string; provider: GitSignInProvider }, reason: 'person' | 'detached', actor: Actor, meta: Meta): Promise<Taken[]> {
-  const taken = await personGit.takeApp(tx, app, actor, meta)
+  const { taken, accounts } = await personGit.takeApp(tx, app, actor, meta)
   await auditSink.record(
     {
       action: 'git.sign_in_removed', orgId: tx.orgId, actor, target: { type: 'git_sign_in', id: app.id }, outcome: 'success',
-      details: { provider: app.provider, host: hostIn(app.baseUrl), reason, accounts_unlinked: taken.length }, ...meta,
+      details: { provider: app.provider, host: hostIn(app.baseUrl), reason, accounts_unlinked: accounts }, ...meta,
     },
     tx,
   )

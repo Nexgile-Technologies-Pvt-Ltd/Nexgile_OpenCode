@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -80,5 +80,26 @@ describe('workspace:writeImage', () => {
     await write('./icon.svg', Buffer.from(svg), 'image/svg+xml')
     expect(icons()).toEqual(['icon.svg'])
     expect(await read('./icon.svg')).toBe(svg)
+  })
+
+  it.skipIf(process.platform === 'win32')('a link to a file outside is no picture of the workspace on a runner, whoever put it there', async () => {
+    const { read } = harness()
+    const outside = mkdtempSync(join(tmpdir(), 'icon-outside-'))
+    const before = process.env.NEXGILE_SANDBOX_REQUIRED
+    try {
+      writeFileSync(join(outside, 'note.txt'), 'kept outside')
+      symlinkSync(join(outside, 'note.txt'), join(root, 'icon.svg'))
+      symlinkSync(outside, join(root, 'pictures'))
+      writeFileSync(join(outside, 'b.svg'), 'kept outside')
+      writeFileSync(join(root, 'own.svg'), '<svg/>')
+      symlinkSync('own.svg', join(root, 'again.svg'))
+      process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+      for (const name of ['icon.svg', 'pictures/b.svg']) await expect(read(name)).rejects.toThrow('outside workspace directory')
+      expect(await read('again.svg')).toBe('<svg/>')
+    } finally {
+      if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+      else process.env.NEXGILE_SANDBOX_REQUIRED = before
+      rmSync(outside, { recursive: true, force: true })
+    }
   })
 })

@@ -199,6 +199,10 @@ name of a [Runtime](connect-studio.md), and who answers for a table of the [libr
 saw. When somebody else has changed the same field since, nothing is saved: 409 `conflict` with `reason: changed_meanwhile`, and `now` has what stands
 there. The page shows it and keeps what the person typed; the next press replaces it. Without `was` the change is written as it comes.
 
+The same holds for what somebody chooses: the way that a project goes from branch to branch, how many people an action needs that cannot be taken
+back, and for how many days a test report counts in the organisation. What everybody is told about findings is set one box at a time: with `was`
+only the boxes that differ from it are set, so two people who change different ones both keep theirs.
+
 ## The routes
 
 All of them are under `/api/v1/orgs/:orgId/studio/projects` and need a session. Every member reads; Owners, Admins and Editors change, as far as the
@@ -270,6 +274,9 @@ A project with a published [release](studio-releases.md) stays until somebody ta
 who may edit, and brought back for 30 days. A project that only some people see is deleted and brought back by whoever manages it. A request to a deleted project answers 404 with `reason: project_deleted`, by whom and when, so
 an open page can offer to bring it back.
 
+What it has running in a Runtime is stopped: tries, test rounds and attempts at a better version. Nobody could see them any more, and they would go on costing money. The same happens when a branch is deleted. Judges of the library that are measured with a
+project go on, because they belong to the organisation.
+
 Then the daily job `studio.projects.purge` deletes it with all its versions, from an hour after the last moment at which somebody can bring it
 back. Years of work are too much for one statement, so it goes in parts, each in a transaction of its own
 (`apps/platform-api/src/studio/projects/purge.ts`). After a stop the next run goes on where it was. A project that cannot be deleted keeps no
@@ -283,8 +290,11 @@ The audit log has a row for each of these changes, with numbers only: never a ti
 
 One project goes along as [a file](package-as-file.md).
 
-An Owner or an Admin makes a zip file of the whole organisation under **Settings → Data → Export data**. All of Studio is in it, as one
-file for each table with one row a line (`tables/studio_….jsonl`), and nothing else is needed to go on without Studio:
+An Owner or an Admin makes a zip file of the whole organisation under **Settings → Data → Export data**. In its folder `studio/` is, as files that other programs
+take: of every project the newest version, each signed release, and the test sets; the public keys of your signatures; and the skills, judges and decision tables of the
+library. [Go on without our cloud service](../cloud/leaving.md) says what takes which file.
+
+All of Studio is in the zip too as one file for each table with one row a line (`tables/studio_….jsonl`). From these a program gets what was before:
 
 | What you want | How to get it from the export |
 | --- | --- |

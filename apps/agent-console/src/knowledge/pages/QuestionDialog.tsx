@@ -178,7 +178,7 @@ function PlaceFields({ area, base, place: { document, text }, number, wrongId, o
       </label>
       {onRemove && (
         <Button aria-label={t('bases.known.places.remove', { number })} onClick={onRemove}>
-          {t('sending.takeOut')}
+          {t('shell.takeOut')}
         </Button>
       )}
     </div>

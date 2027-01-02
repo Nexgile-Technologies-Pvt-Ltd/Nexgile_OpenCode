@@ -5,12 +5,12 @@ authors are named, others that the whole program becomes open. Before a thread o
 them is named with its project and its licence, and the organisation says what happens then (SCN-7).
 
 The switch is `cloud.public_code_check`, off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudpublic_code_check)). With the switch on, an owner or an admin
-turns the check on for the organisation.
+turns the check on for the organisation: **Cowork**, **Overviews**, **Searches**, then **All checks and the rules**, **Settings**, and **Compare new code with public code**.
 
 ## For the person who uses it
 
-Open **Searches** in Cowork. The card **Copied from public code?** shows the newest passage that was found: which pull request, how many lines of which file, under which
-licence, and your rule for it. **All checks and the rules** leads to the page with everything.
+Open **Cowork**, **Overviews**, **Searches**. The card **Copied from public code?** shows the newest passage that was found: which pull request, how many lines of which file, under which
+licence, and your rule for it. **All checks and the rules** leads to the page with everything. Where the organisation has none of the other searches, **Searches** opens that page at once.
 
 ### What happens with it
 

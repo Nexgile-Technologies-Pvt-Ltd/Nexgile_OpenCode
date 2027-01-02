@@ -1,10 +1,13 @@
 /** What the box about a source that changed says (CMP-8, #2440; docs/cloud/company-map-changes.md), worked out of what the platform found. The words are those of docs/cloud/company-map-words.md. */
-import type { CompanyMapAnswerChanges, CompanyMapChangesAnswered, CompanyMapSourceChange, CompanyMapSourceChanges } from '@nexgile/platform-client'
+import type { CompanyMapAnswerChanges, CompanyMapChangesAnswered, CompanyMapPaperChange, CompanyMapRepairAsked, CompanyMapSourceChange, CompanyMapSourceChanges } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { activeLanguage, dateTimeFormat, formatNumber } from '../../format'
 import type { DataProblem } from '../../cloud/data/words'
+import { serverNow } from '../../server-clock'
 import { reasonOf } from '../../shell/errors'
+import { apart, shortName } from '../../shell/display'
+import { percentWord } from '../graph/words'
 import { sourceProblem } from './words'
 
 type Table = CompanyMapSourceChange['table']
@@ -22,9 +25,11 @@ export interface Sentence {
   key: string
   /** The names and types in it, which are set in another type. */
   names: Readonly<Record<string, string>>
+  /** What else stands in it: a share, and how people call a source. */
+  values?: Readonly<Record<string, string>>
 }
 /** "30 December", and with its year when that is another one. */
-export function dayOf(at: string, now = new Date()): string {
+export function dayOf(at: string, now = new Date(serverNow())): string {
   const day = new Date(at)
   return dateTimeFormat(activeLanguage(), { day: 'numeric', month: 'long', ...(day.getFullYear() !== now.getFullYear() && { year: 'numeric' }) }).format(day)
 }
@@ -34,6 +39,8 @@ export function whatHappened(change: CompanyMapSourceChange): Sentence {
   const { code, table, column, was, is, fits, isLikely, isForbidden, state } = change
   const what = column === null ? 'table' : 'column'
   const name = placeText(table, column)
+  if (code === 'partners') return { ...partnersOf(change), names: { name } }
+  if (code === 'word') return { key: `companyMap.changes.word.${state === 'back' ? 'back' : 'gone'}`, names: { name, was: written(was ?? '') } }
   if (state === 'back') return { key: `companyMap.changes.${what}.back`, names: { name } }
   if (code !== 'gone') {
     const types = was !== null && is !== null ? { was: written(was), is: written(is) } : null
@@ -44,12 +51,27 @@ export function whatHappened(change: CompanyMapSourceChange): Sentence {
   return { key: `companyMap.changes.${what}.gone`, names: { name } }
 }
 
-/** What speaks for the new name. Of a table "the same place" means that it has the same columns. */
-export function whyFits({ isLikely, fits: [fit], column }: Pick<CompanyMapSourceChange, 'isLikely' | 'fits' | 'column'>): string | null {
+/** How many keys find their partner in another source. To somebody who may not ask that source, or not all of its rows, it is said without the number and without its name. */
+function partnersOf({ state, partners }: CompanyMapSourceChange): Omit<Sentence, 'names'> {
+  if (state === 'back') return { key: 'companyMap.changes.partners.back' }
+  if (partners === null) return { key: 'companyMap.changes.partners.fewer' }
+  const values = { now: percentWord(partners.is), was: percentWord(partners.was), other: apart(shortName(partners.name)) }
+  return { key: partners.is === 0 ? 'companyMap.changes.partners.none' : 'companyMap.changes.partners.only', values }
+}
+
+/** What speaks for the new name, where one is named, and of a word what it can mean. Of a table "the same place" means that it has the same columns. What the agent found says so, also beside others that fit. */
+export function whyFits({ code, isLikely, fits: [fit], column }: Pick<CompanyMapSourceChange, 'code' | 'isLikely' | 'fits' | 'column'>): string | null {
+  // no program knows the new word: it is a value of a row, and none of them is kept
+  if (code === 'word') return 'companyMap.changes.word.help'
+  if (fit?.because) return `companyMap.changes.because.${fit.because}`
   if (!isLikely || !fit) return null
   if (column === null) return fit.isAtSamePlace ? 'companyMap.changes.fits.table' : null
   return fit.isAtSamePlace && fit.isSameType ? 'companyMap.changes.fits.both' : fit.isAtSamePlace ? 'companyMap.changes.fits.place' : 'companyMap.changes.fits.type'
 }
+
+/** What became of a sentence of a document, or of the document itself (DRF-3). */
+export const whatThePaperSays = ({ code, state }: Pick<CompanyMapPaperChange, 'code' | 'state'>): string =>
+  `companyMap.paperChanges.what.${state !== 'back' ? code : code === 'deleted' || code === 'replaced' || code === 'ended' ? 'paperBack' : 'back'}`
 
 /** "2 numbers, 1 agent": what it hits beside the entries that stand there by name. */
 export function countsOf({ hits: { entries, kinds, uses } }: Pick<CompanyMapSourceChange, 'hits'>, named: number, t: TFunction): string[] {
@@ -65,9 +87,18 @@ export function countsOf({ hits: { entries, kinds, uses } }: Pick<CompanyMapSour
 /** What it means for the entries until somebody answers. */
 export const meansNow = ({ state, until }: Pick<CompanyMapSourceChange, 'state' | 'until'>): { key: string; until: string | null } => ({ key: `companyMap.changes.means.${state}`, until: state === 'asked' || state === 'waiting' ? until : null })
 
-/** Those that one press can answer with the same words: each has exactly one name that fits. */
+/** Which of the names that fit is chosen: the one that somebody picked, and before that the one that the agent found. -1: none yet. */
+export function chosenFit(change: Pick<CompanyMapSourceChange, 'table' | 'column' | 'fits' | 'isLikely'>, picked: string | null): number {
+  const at = picked === null ? -1 : change.fits.findIndex((fit) => fitText(change, fit) === picked)
+  return at !== -1 ? at : picked === null && (change.isLikely || change.fits[0]?.because) ? 0 : -1
+}
+/** What came of the question to the agent. */
+export const repairWords = ({ found }: Pick<CompanyMapRepairAsked, 'found'>, name: string, t: TFunction): string =>
+  (found === 0 ? t('companyMap.changes.repair.none', { source: name }) : t('companyMap.changes.repair.found', { source: name, count: found, number: formatNumber(found) }))
+
+/** Those that one press can answer with the same words: each has exactly one name that fits, or one that the agent found. */
 export const allTheSame = ({ changes }: Pick<CompanyMapSourceChanges, 'changes'>): Answer[] =>
-  changes.flatMap(({ id, isLikely, answers }): Answer[] => (isLikely && answers.includes('same') ? [{ id, is: 'same', fit: 0 }] : []))
+  changes.flatMap(({ id, isLikely, fits, answers }): Answer[] => ((isLikely || fits[0]?.because) && answers.includes('same') ? [{ id, is: 'same', fit: 0 }] : []))
 /** And those of a source that is as it was. */
 export const allAgain = ({ changes }: Pick<CompanyMapSourceChanges, 'changes'>): Answer[] => changes.flatMap(({ id, answers }): Answer[] => (answers.includes('again') ? [{ id, is: 'again' }] : []))
 
@@ -84,5 +115,10 @@ export const badgeOf = (changes: readonly CompanyMapSourceChanges[]): ReadonlyMa
 export function changesProblem(error: unknown): DataProblem {
   const reason = reasonOf(error)
   if (reason === 'changed') return { key: 'companyMap.changes.refused.changed', isOld: true }
-  return sourceProblem(error)
+  return reason && Object.hasOwn(OF_THE_MODEL, reason) ? { key: OF_THE_MODEL[reason]! } : sourceProblem(error)
+}
+/** Why the agent could not be asked. */
+const OF_THE_MODEL: Readonly<Record<string, string>> = {
+  no_model: 'companyMap.ask.problem.noModel', credentials: 'companyMap.ask.problem.credentials', balance: 'companyMap.ask.problem.balance', busy: 'companyMap.ask.problem.busy', model: 'companyMap.changes.refused.model', answer: 'companyMap.changes.refused.model',
+  budget: 'companyMap.changes.refused.budget', limit: 'companyMap.changes.refused.budget', org_limit: 'companyMap.changes.refused.budget',
 }

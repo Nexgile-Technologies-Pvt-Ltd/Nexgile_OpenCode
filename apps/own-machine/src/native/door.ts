@@ -1,7 +1,7 @@
 /**
  * MCH-11 (#2336): the door of a workspace to Nexgile on a machine without containers (../doors.ts says what goes through). There the door is no socket in a folder but a port
  * on this machine's own address, which changes whenever this program starts again. So a keeper reads in a file where it is, for each connection anew, and the
- * runner sees one address that stays (`relay`).
+ * gateway of its workspace has one port that stays (`relay`), to which it leads the platform's name.
  *
  * Every program on the machine can call a port. What comes through is checked by the platform as on every other way: without the runner's own token it gets nothing.
  */

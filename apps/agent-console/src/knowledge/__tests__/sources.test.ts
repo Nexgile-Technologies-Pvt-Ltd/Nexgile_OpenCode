@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import {
-  addressIn, changedSource, countsOf, cronOf, dayAndTime, DAYS, givenOf, newSource, numberOf, readsAnew, REPEATS, repeatText, secondWayText, siteOf, type Source, stateOfSource, takenOf, takenText, tookText, type Website, whyNothing, type WebsiteSource, whyOfPage, whyOfReading, type WrittenSource, writtenOf, wrongSource,
+  addressIn, changedSource, countsOf, cronOf, dayAndTime, DAYS, givenOf, newSource, readsAnew, REPEATS, repeatText, secondWayText, siteOf, type Source, stateOfSource, takenOf, takenText, tookText, type Website, whyNothing, type WebsiteSource, whyOfPage, whyOfReading, type WrittenSource, writtenOf, wrongSource,
 } from '../sources.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
@@ -65,7 +65,8 @@ describe('what somebody writes about a site', () => {
     for (const [depth, most] of [['0', '1'], ['20', '10,000'], [' 4 ', '10.000']] as const) expect(wrong({ depth, most })).toEqual({})
   })
   test('a number can have the signs of either language', () => {
-    expect(['2,000', '2.000', '2 000', '2’000', '2000', '12,34', '', '0'].map(numberOf)).toEqual([2_000, 2_000, 2_000, 2_000, 2_000, null, null, 0])
+    for (const most of ['2,000', '2.000', '2 000', '2’000', '2000']) expect([most, wrong({ most })]).toEqual([most, {}])
+    for (const most of ['12,34', '0.500', '2,00']) expect([most, wrong({ most })]).toEqual([most, { most: 'bases.sources.wrong.most' }])
   })
   test('what is not another one is not sent, and only other pages are read at once', () => {
     const before = source({ website: { ...WEBSITE, take: ['/guides/*'], leave: ['/guides/old/*'] } })

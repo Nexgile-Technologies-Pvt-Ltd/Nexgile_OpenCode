@@ -2,13 +2,15 @@
 import type { OrgTx } from '@nexgile/db'
 import type { RuleReasonPair, RuleReasonState, RuleWish } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { onPaper } from '../../languages/in-place.ts'
 import type { Translate } from '../doc-files/words.ts'
-import { writeExcel, type Cell, type Sheet } from '../old-system-files/excel.ts'
+import { writeExcel, type Cell, type Sheet, type Workbook } from '../old-system-files/excel.ts'
 import { ruleReasonRows, ruleReasons, wishesWithoutRule, type Viewer } from './read.ts'
 
 /** Rows of one sheet: more than a project may have rules, and as many tickets as are compared. */
 const MOST = 50_000
-const day = (d: string | null): Cell => d
+/** A day, and no text that looks like one: a filter by year finds it. */
+const day = (d: string | null): Cell => (d === null ? null : { day: d })
 
 const stateWord = (state: RuleReasonState, t: Translate): string => {
   switch (state) {
@@ -40,7 +42,21 @@ export async function reportOf(tx: OrgTx, projectId: string, viewer: Viewer, at:
   const numbers = await ruleReasons(tx, projectId, viewer)
   const { rules } = await ruleReasonRows(tx, projectId, viewer, {}, MOST)
   const { wishes } = await wishesWithoutRule(tx, projectId, viewer, {}, MOST)
-  const title = t('specs.ruleReasons.file.title', { name: project.name })
+  return { file: writeExcel(reasonsBook({ name: project.name, numbers, rules, wishes }, at, t)), name: `${project.key}-reasons.xlsx` }
+}
+
+export interface ReasonsRead {
+  name: string
+  numbers: Awaited<ReturnType<typeof ruleReasons>>
+  rules: Awaited<ReturnType<typeof ruleReasonRows>>['rules']
+  wishes: Awaited<ReturnType<typeof wishesWithoutRule>>['wishes']
+}
+
+/** Its sheets. Pure. */
+export const reasonsBook = (read: ReasonsRead, at: Date, t: Translate): Workbook => onPaper(read, (held) => bookOf(held, at, t))
+
+function bookOf({ name, numbers, rules, wishes }: ReasonsRead, at: Date, t: Translate): Workbook {
+  const title = t('specs.ruleReasons.file.title', { name })
   const overview: Sheet = {
     name: t('specs.ruleReasons.file.sheet.overview'),
     columns: [{ title: null, width: 44 }, { title: null, width: 40 }],
@@ -115,5 +131,5 @@ export async function reportOf(tx: OrgTx, projectId: string, viewer: Viewer, at:
     ],
     rows: wishes.map(({ wish, nearest }): Cell[] => [wish.name, wish.title, kindWord(wish.kind, t), day(wish.on), day(wish.done), nearest ? [nearest.ref, nearest.text].filter(Boolean).join(' ') : null, wish.url]),
   }
-  return { file: writeExcel({ title, at, sheets: [overview, ruleSheet, wishSheet], goesOn: t('specs.ruleReasons.file.goesOn') }), name: `${project.key}-reasons.xlsx` }
+  return { title, at, sheets: [overview, ruleSheet, wishSheet], goesOn: t('specs.ruleReasons.file.goesOn') }
 }

@@ -5,10 +5,11 @@
  */
 import type { KnowledgeSource, KnowledgeSourceSharing, KnowledgeSourceSharingBody } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString } from '../../shell/errors'
-import { folded } from '../../shell/find-words'
+import { folded, holdsWords } from '../../shell/find-words'
 import type { SpecsProblem } from '../specs-errors'
 import type { CountedWords } from './readers-model'
 import { sourceProblem } from './sources-model'
+import { compareNames } from '../by-name'
 
 export interface SharingDraft {
   /** False: the source is for everyone in the organisation. */
@@ -31,16 +32,16 @@ export interface ProjectChoice {
 export const FIND_PROJECT_FROM = 9
 
 /** The projects to choose from by name: those of the organisation, and the ones the source has that are not among them. */
-export function projectChoices(there: ReadonlyArray<Pick<ProjectChoice, 'id' | 'key' | 'name'>>, shared: readonly ProjectChoice[], locale: string): ProjectChoice[] {
+export function projectChoices(there: ReadonlyArray<Pick<ProjectChoice, 'id' | 'key' | 'name'>>, shared: readonly ProjectChoice[]): ProjectChoice[] {
   const known = new Set(there.map((p) => p.id))
   const all = [...there.map(({ id, key, name }) => ({ id, key, name, archived: false })), ...shared.filter((p) => !known.has(p.id)).map(({ id, key, name, archived }) => ({ id, key, name, archived }))]
-  return all.sort((a, b) => a.name.localeCompare(b.name, locale) || a.key.localeCompare(b.key))
+  return all.sort((a, b) => compareNames(a.name, b.name) || a.key.localeCompare(b.key))
 }
 
 /** Those whose name or key has these letters. */
 export function foundProjects(all: readonly ProjectChoice[], query: string): ProjectChoice[] {
   const wanted = folded(query.trim())
-  return wanted === '' ? [...all] : all.filter((p) => folded(p.name).includes(wanted) || folded(p.key).includes(wanted))
+  return wanted === '' ? [...all] : all.filter((p) => holdsWords(wanted, p.name, p.key))
 }
 
 /** What changes, and nothing else: two people who share at once do not undo each other. Null: nothing does. */

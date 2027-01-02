@@ -1,5 +1,5 @@
 /** The numbers of each day (STU-12): counted from the events of the record, once each, and told when Studio is there. */
-import { addAgentCounts, addStudioCounts, noteUseDays, type AgentCall, type AgentRunEnd, type RunEventRow, type StudioCount } from '../store/index.ts'
+import { addAgentCounts, addStudioCounts, listMovedWork, noteUseDays, type AgentCall, type AgentRunEnd, type RunEventRow, type StudioCount } from '../store/index.ts'
 import type { Receiver } from '../telemetry/index.ts'
 import { byRun } from '../telemetry/past.ts'
 import { CALL_PACKAGE } from '../schedules/call.ts'
@@ -12,7 +12,7 @@ export function dayCounter(): Receiver {
   return {
     name: 'studio',
     async send(_area, events, had) {
-      const counts: StudioCount[] = []
+      const counts: Array<StudioCount & { run: string }> = []
       const calls: AgentCall[] = []
       const ends: AgentRunEnd[] = []
       for (const { run, events: ofRun } of byRun(events)) {
@@ -22,7 +22,7 @@ export function dayCounter(): Receiver {
         const isWork = run.parentRunId === null
         for (const event of ofRun) {
           const said = saidOf(event)
-          const count: StudioCount = { at: event.at, package: run.package, started: 0, ended: null, costUsd: '0' }
+          const count: StudioCount & { run: string } = { run: run.runId, at: event.at, package: run.package, started: 0, ended: null, costUsd: '0' }
           if (event.type === 'model.called') {
             counts.push({ ...count, costUsd: said.costUsd ?? '0' })
             if (event.actor.kind === 'agent') calls.push({ at: event.at, package: run.package, agent: event.actor.id, costUsd: said.costUsd ?? '0' })
@@ -35,8 +35,11 @@ export function dayCounter(): Receiver {
         }
       }
       await had(events, async (tx) => {
-        await addStudioCounts(tx, counts)
+        // the agents first, then the packages: as whoever pays for a question to an agent takes them
         await addAgentCounts(tx, { calls, ends })
+        // work that went on as another run, such as after a repair, began once and ends once
+        const moved = new Map((await listMovedWork(tx, [...new Set(counts.filter(({ started, ended }) => started === 1 || ended === 'canceled').map(({ run }) => run))])).map((one) => [one.runId, one]))
+        await addStudioCounts(tx, counts.map(({ run, ...count }) => ({ ...count, started: moved.get(run)?.isNext ? 0 : count.started, ended: count.ended === 'canceled' && moved.get(run)?.goesOn ? null : count.ended })))
         // the reports of the use have what people try out too, because it costs money
         const runs = byRun(events).filter(({ run }) => run.package !== CALL_PACKAGE)
         await noteUseDays(tx, { runs: runs.map(({ run }) => run.runId), times: runs.flatMap(({ events: ofRun }) => ofRun.map(({ at }) => at)) })

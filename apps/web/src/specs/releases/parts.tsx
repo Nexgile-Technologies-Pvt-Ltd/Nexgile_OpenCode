@@ -7,6 +7,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { platform } from '../../shell/platform'
 import { SpecsProblemNotice } from '../components/parts'
+import { sayIfHidden } from '../repo/hidden-folder'
 import { useVersionTimes } from '../versions/parts'
 import { RELEASE_KIND_KEYS, releaseProblem, type ReleaseProblem } from './model'
 
@@ -89,7 +90,9 @@ export function useReleaseDownload(orgId: string, release: Pick<Release, 'id'> |
     setProblem(null)
     try {
       const res = await client.download('specs.releases.export', { params: { orgId, releaseId: release.id } })
-      save(await res.blob(), exportName(res.headers.get('content-disposition')))
+      const [file, name] = [await res.blob(), exportName(res.headers.get('content-disposition'))]
+      save(file, name)
+      await sayIfHidden(file, name).catch(() => {})
     } catch (error) {
       if (mounted.current) setProblem(releaseProblem(error))
     } finally {

@@ -8,6 +8,7 @@ fields:
   line_no: { type: string, title: Number of the line, description: 'Six digits, such as 000010.', column: POSNR, agents_may: [show, join] }
   country: { type: string, title: Country, column: LAND1, agents_may: [show, group] }
   plant: { type: string, title: Plant, column: WERKS, agents_may: [show, group] }
+  customs_duty: { type: string, format: decimal, currency_field: parcel.currency, title: Customs duty, description: In the currency in which its parcel is paid., column: ZOLLB, agents_may: [show, add_up] }
 questions:
   connection: erp
   rows:

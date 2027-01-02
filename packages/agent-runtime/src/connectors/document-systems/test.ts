@@ -28,6 +28,8 @@ interface Seen {
 }
 const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`
 const list = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ')
+/** The first `most` of them, and how many more there are. */
+const listSome = (names: readonly string[], most: number): string => list(names.slice(0, most)) + (names.length > most ? ` and ${names.length - most} more` : '')
 const closed = (message: string): SystemProblem => new SystemProblem('places_closed', message)
 
 export async function testOfSystem(settings: DocumentSystemSettings, calls: SystemCalls, old?: { until: Date | null; calls: SystemCalls } | null): Promise<ConnectionTest> {
@@ -153,6 +155,8 @@ async function tellsReaders(session: SystemSession, { id }: SystemPlace): Promis
 
 /** Groups that are tried: Google tells nobody who is in one of another company. */
 const GROUPS_TRIED = 3
+/** Shared drives whose readers a test asks for. */
+const DRIVES_TRIED = 10
 
 async function googleDrive({ session }: SystemCalls): Promise<Seen> {
   const answer = await session.request(`/drives?pageSize=100&fields=${encodeURIComponent(`nextPageToken,drives(${DRIVE_FIELDS})`)}`)
@@ -162,10 +166,10 @@ async function googleDrive({ session }: SystemCalls): Promise<Seen> {
   if (open.length === 0) throw closed('The service account is in no shared drive that it may read. Add its address to a shared drive as "Contributor".')
   const warnings: string[] = []
   const strong = open.filter(({ tooStrong }) => tooStrong)
-  if (strong.length > 0) warnings.push(`The service account could delete or manage something in ${list(strong.slice(0, 5).map(({ name, ref }) => name ?? ref))}. "Contributor" is enough.`)
+  if (strong.length > 0) warnings.push(`The service account could delete or manage something in ${listSome(strong.map(({ name, ref }) => name ?? ref), 5)}. "Contributor" is enough.`)
   const groups = new Set<string>()
   const untold: string[] = []
-  for (const drive of open.slice(0, 10)) {
+  for (const drive of open.slice(0, DRIVES_TRIED)) {
     const permissions = await session.request(permissionsAddress(drive.id!, 'type,emailAddress,deleted'))
     if (permissions.status !== 200) untold.push(drive.name ?? drive.ref)
     else for (const one of listOf(jsonOf(permissions).permissions)) if (one.type === 'group' && one.deleted !== true && typeof one.emailAddress === 'string') groups.add(one.emailAddress)
@@ -178,7 +182,9 @@ async function googleDrive({ session }: SystemCalls): Promise<Seen> {
       warnings.push(`Nobody knows who is in a group: ${isOff ? 'the Admin SDK API is not turned on in the project of the service account' : 'the service account has not the role "Groups Reader" in Google Workspace'}. Documents that only a group may open stay closed.`)
     }
   }
-  return { count: open.length, message: `${plural(open.length, 'shared drive')} can be read${textOf(jsonOf(answer).nextPageToken) ? ', and there are more' : ''}.`, warnings }
+  // whoever reads that nothing is wrong has to know of how many that was said
+  const tried = open.length > DRIVES_TRIED ? ` Who may open their documents was looked at in the first ${DRIVES_TRIED}.` : ''
+  return { count: open.length, message: `${plural(open.length, 'shared drive')} can be read${textOf(jsonOf(answer).nextPageToken) ? ', and there are more' : ''}.${tried}`, warnings }
 }
 
 // --- Confluence ----------------------------------------------------------------------------------------------------------------

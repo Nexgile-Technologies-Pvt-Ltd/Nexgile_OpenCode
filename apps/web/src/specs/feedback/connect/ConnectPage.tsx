@@ -81,10 +81,10 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
   useProjectEvents(org.orgId, project.id, refresh)
   useAddHelpEntry('feedbackButton', 'specs.feedback.connect.help', openGuide, 'guide')
 
-  const [hasRepository, setHasRepository] = useState<boolean | null>(null)
+  const [hasRepository, setHasRepository] = useState<boolean | null>()
   const askRepositories = useCallback(() => {
     if (!mayChange) return
-    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 1 } }).then(({ items }) => setHasRepository(items.length > 0), () => {})
+    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 1 } }).then(({ items }) => setHasRepository(items.length > 0), () => setHasRepository((known) => known ?? null))
   }, [client, org.orgId, project.id, mayChange])
   useEffect(askRepositories, [askRepositories])
   usePeriodicRefresh(askRepositories, REPOSITORIES_REFRESH_MS)
@@ -269,7 +269,8 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
     <div className="flex min-w-0 flex-col items-start gap-2" data-connect-unsaved="">
       <FeedbackProblemNotice problem={state.problem} />
       <span className="flex flex-wrap gap-2">
-        <SecondaryButton onClick={() => void store.save()}>{t('specs.project.retry')}</SecondaryButton>
+        {/* the sentence about a colleague's words says what saving again does */}
+        <SecondaryButton onClick={() => void store.save()}>{t(state.problem?.key.startsWith('specs.meanwhile.') ? 'specs.feedback.connect.settings.saveAgain' : 'specs.project.retry')}</SecondaryButton>
         <SecondaryButton onClick={() => store.forget(sender.id)}>{t('specs.feedback.connect.settings.takeBack')}</SecondaryButton>
       </span>
     </div>
@@ -359,7 +360,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
                   sender && (
                     <div className="flex min-w-0 flex-col gap-3">
                       {unsaved}
-                      <SenderSettings key={sender.id} sender={sender} takenName={state.takenName?.senderId === sender.id ? state.takenName.name : null} saving={state.saving} onChange={(change, save) => store.change(sender.id, change, save)} onAsk={setDialog} />
+                      <SenderSettings key={sender.id} sender={sender} takenName={state.takenName?.senderId === sender.id ? state.takenName.name : null} saving={state.saving} onChange={(change, save, from) => store.change(sender.id, change, save, from)} onAsk={setDialog} />
                     </div>
                   )
                 }

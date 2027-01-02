@@ -1728,6 +1728,7 @@ starts:
       is: { at: webhookEvent, one_of: ["jira:issue_created"] }
       # an event writes the texts in another way and can come late, so it only says that something is new
       tells_only: true
+    circle: { of: [{ issue: issue }] }
     ask: &ask { every: 5m, behind: 1m, id: "{issue}", time: madeAt, code: new-issues, answer: { list: issues } }
 
   issue-changed:
@@ -1761,6 +1762,7 @@ starts:
     fields: &change_from { at: { time: at }, link: { text: "https://${settings.site}.atlassian.net/browse/{issue}" } }
     only: *only
     event: { <<: *event, is: { at: webhookEvent, one_of: ["jira:issue_updated"] } }
+    circle: { of: [{ issue: issue }] }
     ask: { every: 5m, behind: 1m, id: "{issue}/{change}", time: at, code: changed-issues, answer: { list: changes } }
 
   issue-moved:
@@ -1798,6 +1800,7 @@ starts:
     fields: *change_from
     only: { project: project, kind: kind, state: state }
     event: { <<: *event, is: { at: webhookEvent, one_of: ["jira:issue_updated"] } }
+    circle: { of: [{ issue: issue }] }
     ask: { every: 5m, behind: 1m, id: "{issue}/{change}", time: at, code: moved-issues, answer: { list: changes } }
 
   comment-written:
@@ -1824,6 +1827,7 @@ starts:
     fields: { at: { time: at }, changedAt: { time: changedAt }, link: { text: "https://${settings.site}.atlassian.net/browse/{issue}?focusedCommentId={comment}" } }
     only: *only
     event: { <<: *event, is: { at: webhookEvent, one_of: [comment_created] } }
+    circle: { of: [{ issue: issue }] }
     ask: { every: 5m, behind: 1m, id: "{comment}", time: at, code: new-comments, answer: { list: comments } }
 
   sprint-began-or-ended:
@@ -1841,6 +1845,7 @@ starts:
     output: { type: object, properties: { <<: *sprint_fields, change: { type: string, title: What happened, enum: [began, ended] }, at: { type: string, title: Seen at, format: date-time } }, required: [sprint, name, state, change, at] }
     only: { change: change }
     event: { <<: *event, is: { at: webhookEvent, one_of: [sprint_started, sprint_closed] } }
+    circle: { of: [{ sprint: sprint }] }
     ask: { every: 5m, remembers: true, id: "{sprint}/{change}", time: at, code: sprint-changes, answer: { list: changes } }
 
   version-released:
@@ -1858,6 +1863,7 @@ starts:
     output: { type: object, properties: { project: { type: string, title: Key of the project }, <<: *version_fields, releasedOn: { type: string, title: Released on, format: date }, at: { type: string, title: Seen at, format: date-time } }, required: [project, version, name, state, releasedOn, at] }
     only: { project: project }
     event: { <<: *event, is: { at: webhookEvent, one_of: ["jira:version_released"] } }
+    circle: { of: [{ version: version }] }
     ask: { every: 5m, remembers: true, id: "{version}/{releasedOn}", time: at, code: released-versions, answer: { list: versions } }
 
 older:

@@ -78,6 +78,27 @@ export async function endToolChangesBehind(tx: AreaTx, { but }: { but: ReadonlyA
       select 1 from jsonb_to_recordset(${JSON.stringify(but)}::text::jsonb) as x (package text, entry text, account text) where x.package = c.package and x.entry = c.entry and x.account = c.account)`
 }
 
+/** Of an entry that no version in use has any more, nothing is open. The answer is which ones were. */
+export async function endToolChangesUnused(tx: AreaTx, { but }: { but: ReadonlyArray<{ package: string; entry: string }> }): Promise<Array<{ package: string; entry: string }>> {
+  return all(
+    await sqlOf(tx)<{ package: string; entry: string }>`
+      delete from tool_changes c where c.area_id = ${tx.area} and c.confirmed_by is null and not exists (
+        select 1 from jsonb_to_recordset(${JSON.stringify(but.map(({ package: name, entry }) => ({ package: name, entry })))}::text::jsonb) as x (package text, entry text) where x.package = c.package and x.entry = c.entry)
+      returning c.package, c.entry`,
+  )
+}
+
+/** What the operators read of changed tools and is over: nothing is open there any more, or the server answers again. `looks`: whose looks count, by the name of each. Left out: all. */
+export async function endToolTroubles(tx: AreaTx, { looks }: { looks?: readonly string[] } = {}): Promise<void> {
+  await sqlOf(tx)`
+    delete from troubles t where t.area_id = ${tx.area} and case t.code
+      when 'tools.changed' then not exists (select 1 from tool_changes c where c.area_id = t.area_id and c.confirmed_by is null and c.connection = t.about ->> 'connection' and c.tool = t.about ->> 'tool')
+        and not exists (select 1 from tool_changes_of_choices c where c.area_id = t.area_id and c.confirmed_by is null and c.account = t.about ->> 'connection' and c.tool = t.about ->> 'tool')
+      when 'tools.no_look' then not exists (select 1 from tool_looks l where l.area_id = t.area_id and l.failures > 0 and l.connection in (t.about ->> 'connection', 'choice/' || (t.about ->> 'connection'))
+        and (${looks ? JSON.stringify(looks) : null}::text is null or l.connection in (select jsonb_array_elements_text(${JSON.stringify(looks ?? [])}::text::jsonb))))
+      else false end`
+}
+
 /** The owner of an entry takes the new tool. Only the one that they saw: null when it is another one meanwhile, or nothing is open. */
 export async function confirmToolChange(tx: AreaTx, about: AboutTool & { seenDigest: string; by: string; at: Date }): Promise<Omit<ToolChangeRow, 'account'> | null> {
   const rows = await sqlOf(tx)<Omit<ToolChangeRow, 'account'>>`

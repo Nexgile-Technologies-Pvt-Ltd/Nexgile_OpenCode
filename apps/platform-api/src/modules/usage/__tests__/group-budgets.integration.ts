@@ -396,13 +396,14 @@ describe('the report', () => {
     const mobile = await s.group('=HYPERLINK("x")', [mia])
     await s.setGroup(mobile, { share: 'shared', period: 'month', amountUsd: 100 })
     await s.use(mia, 2)
-    await s.use(victor, 1)
+    await s.use(victor, 1.5)
     const res = await s.app.fetch(`http://localhost:8080${s.path('/report.csv?by=group&separator=semicolon')}`, { headers: { cookie: admin.cookie } })
-    expect([res.status, res.headers.get('content-type'), res.headers.get('content-disposition')]).toEqual([200, expect.stringContaining('text/csv') as never, 'attachment; filename="spending-by-group-2026-10.csv"'])
+    expect([res.status, res.headers.get('content-type'), res.headers.get('content-disposition')]).toEqual([200, expect.stringContaining('text/csv') as never, expect.stringMatching(/^attachment; filename="[a-z0-9-]+-spending-by-group-2026-10\.csv"$/) as never])
     const lines = (await res.text()).replace('\uFEFF', '').trim().split('\r\n')
     expect(lines[0]).toBe('group;kind;used_usd_2026-10;used_usd_2026-09')
     expect(lines.find((l) => l.includes('HYPERLINK'))!).not.toMatch(/^"?=/)
-    expect(lines.slice(-2)).toEqual([';none;1;0', ';total;3;0'])
+    // amounts that the spreadsheet of this region adds up: 1.5 would be the 1st of May there
+    expect(lines.slice(-2)).toEqual([';none;"1,5";0', ';total;"3,5";0'])
     expect((await s.log()).at(-1)).toMatchObject({ action: 'budgets.report_exported', actor_id: admin.userId, details: { by: 'group', month: '2026-10', lines: 2 } })
   })
 

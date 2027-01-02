@@ -18,7 +18,7 @@
 
 import { createHash } from 'node:crypto'
 import { createReadStream, lstatSync } from 'node:fs'
-import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, open, rename, rm, stat } from '../utils/guarded-fs-promises.ts'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts'
@@ -51,6 +51,7 @@ import {
   type WalkedFile,
 } from './walker.ts'
 import { TreeWatcher } from './watcher.ts'
+import { readProjectFile } from '../agent/core/project-files.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say), or the kept copy's form. */
 export const INDEX_FORMAT_VERSION = 19
@@ -574,7 +575,7 @@ export class CodebaseIndex {
     this.tracked = options.tracked ?? false
     this.codeRules = options.codeRules ?? NO_CODE_RULES
     this.startFrom = options.startFrom ?? null
-    this.readBytes = options.read ?? (rel => readFile(join(this.root, rel)))
+    this.readBytes = options.read ?? (rel => readProjectFile(join(this.root, rel)))
     this.budget = options.budget ?? null
     this.areas = options.areas ?? NO_AREAS
     this.mustStop = options.mustStop ?? (() => false)
@@ -1214,7 +1215,7 @@ export class CodebaseIndex {
     let buffer: Buffer
     this.reads++
     try {
-      buffer = await readFile(join(this.root, file.rel))
+      buffer = await readProjectFile(join(this.root, file.rel))
     } catch {
       this.removeFile(file.rel)
       return

@@ -6,13 +6,14 @@
  * DGN-2: the pages of the system's design stand below the areas, in the order in which they are written. One is created, left out and tried again as an
  * area is, and has no files, no place in an order and no parts.
  */
-import { memo, useEffect, useId, useMemo, useState } from 'react'
+import { memo, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
 import type { CodeOwner, RecoveryArea, RecoveryRun } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { useKeptMost, useKeptOpen } from '../../shell/kept-place'
 import { AreaOwners } from '../code-owners/AreaOwners'
 import { isOwnedBy, NO_OWNER, ownerKey, type InRun } from '../code-owners/model'
 import { ShellLink } from '../components/parts'
@@ -21,6 +22,7 @@ import type { AreaChange } from './dialogs'
 import { AREA_FILTERS, areaErrorKey, BRANCH_NOW_KEYS, canChange, canReview, commitKey, filterKey, isOver, PAGE_KIND_KEYS, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
 import { AreaBadge, PlaceName, usePersonName } from './parts'
 import { useRunWords } from './tree-words'
+import { compareNames } from '../by-name'
 
 export const AREAS_SHOWN = 100
 
@@ -71,7 +73,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
   const id = useId()
   const person = usePersonName()
   const summary = useSummary()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useKeptOpen(`area.${area.id}`)
   const review = waitsForReview({ state: runState }, area)
   // what it writes now, and, of one that waits, only what it goes on with
   const now = area.branch?.now && (area.state === 'running' || area.branch.now.begun || area.branch.pages.written > 0) ? area.branch.now : null
@@ -150,8 +152,7 @@ export function AreaList({ run, areas, owners, peopleOf, query, userId, mayCreat
   const t = useRunWords(run.way)
   const id = useId()
   const { show, repository, owner } = query
-  const [limit, setLimit] = useState(AREAS_SHOWN)
-  useEffect(() => setLimit(AREAS_SHOWN), [show, repository, owner])
+  const [limit, setLimit] = useKeptMost('recovery-areas', AREAS_SHOWN, `${show} ${repository} ${owner}`)
   const shown = useMemo(() => shownAreas(run, areas, { show, repository, owner }), [run, areas, show, repository, owner])
   const repositories = run.repositories.filter((r) => areas.some((a) => a.repository.id === r.id))
   const several = repositories.length > 1 || new Set(areas.map((a) => a.repository.fullName)).size > 1
@@ -160,7 +161,7 @@ export function AreaList({ run, areas, owners, peopleOf, query, userId, mayCreat
   const [ofCode, pages] = [first.filter((a) => !a.page), first.filter((a) => a.page)]
   const countOf = (filter: AreaFilter) => shownAreas(run, areas, { show: filter, repository, owner }).length
   const mayPlan = run.allowed.includes('plan')
-  const byOwner = [...owners.values()].sort((a, b) => b.areas - a.areas || (a.name < b.name ? -1 : 1))
+  const byOwner = [...owners.values()].sort((a, b) => b.areas - a.areas || compareNames(a.name, b.name))
   const ofNobody = areas.filter((a) => isOwnedBy(a, NO_OWNER)).length
   const row = (a: RecoveryArea) => <AreaRow key={a.id} area={a} runState={run.state} withRepository={several && a.page?.kind !== 'overview'} peopleOf={owners.size > 0 ? peopleOf : null} mayPlan={mayPlan} mayCreate={mayCreate && a.chatOf?.id === userId && canReview(run, a)} chatHref={a.chatId && a.chatOf?.id === userId ? chatHref(a.chatId) : null} designHref={designHref} isBranch={run.way === 'tree' && !a.page} onAsk={onAsk} />
   return (

@@ -27,11 +27,11 @@ input:
   properties: { letter: { type: string, format: file } }
   required: [letter]
 
-# the step behind the question
+# workflows/letters.yaml: the step behind the question
 - { id: read, title: Read the letter, kind: agent, agent: reader, with: { letter: "${steps.ask-letter.output.letter}" } }
 ```
 
-- **What is read:** PDF, Word (`.docx`), web pages, Markdown, tables (`.csv`) and plain text. The text has the names of its pages and chapters. In an area with `features: [files]`, also Excel, PowerPoint, emails, archives, files of old Office programs, and [scans and photos](files.md#scans-and-photos): the model hears which words in them are not sure. [What an agent reads](files.md#what-an-agent-reads-of-a-file) has every kind. A file with a password and every other kind have no text here. The model is told why, and that it must not guess.
+- **What is read:** PDF, Word (`.docx`), web pages, Markdown, tables (`.csv`) and plain text. The text has the names of its pages and chapters. In an area with the part **Files** ([how to turn it on](new-parts.md#turn-a-part-on-and-off)), also Excel, PowerPoint, emails, archives, files of old Office programs, and [scans and photos](files.md#scans-and-photos): the model hears which words in them are not sure. [What an agent reads](files.md#what-an-agent-reads-of-a-file) has every kind. A file with a password and every other kind have no text here. The model is told why, and that it must not guess.
 - **How much:** 40,000 characters of a file, and 100,000 of all files of one step. What is longer ends with a note that says how much is missing. A list of files works too, with at most 10 of them. The text counts against the [budget](#limits) of the agent as everything else that it reads.
 - **Which files:** only those of the same case: the ones with which its run began, and those that a person gave with an answer. For any other number the model reads that there is no such file. A helper reads a file when the agent hands the number over.
 - **What is in it is checked** as everything from outside ([content checks](content-checks.md)). When it seems to give orders to a model, the next action of the run waits for a person. A value that the area hides has a sign in its place, and what the area refuses ends the step with `content_refused`.
@@ -57,6 +57,29 @@ An agent with `memory` has two more tools, `recall` and `remember`, which stand 
 - An agent that can change nothing, with no action and no helper among its tools, hears once that it can call no more tools: when an answer asks for more than `max_tool_calls`, and before the last of its `max_model_calls`. Then it gives its answer with what it has read. The vendor is told too that no tool may be called in this answer, because some models search on all the same (not at Amazon Bedrock, which has no word for it). When it asks for one more call instead, the step ends with `too_many_calls`. An agent with an action does not hear it and ends at the limit, because its answer could say that something was done.
 - An agent that [goes in circles](#an-agent-that-goes-in-circles) hears it, and is stopped before it does the same twenty times.
 - The result of a tool has at most 40,000 characters. A longer one is cut with a note, and the whole text is kept as an observation.
+
+## When a tool does not give what was wanted
+
+The words of a failure are for whoever looks after the connection ("put the certificate into the settings"), or the system wrote them. They do not tell an agent what it can do. So a sentence of the Runtime stands behind them, outside of the marks for data. It depends on the code (`agent-step/what-next.ts`):
+
+| What happened | Such as | What the agent hears |
+| --- | --- | --- |
+| It sent something wrong | `bad_input`, `value_not_allowed`, `unknown_column` | The same again gets the same answer. Call it once more only when it sees what was wrong |
+| It asked for too much | `too_many_rows`, `too_expensive`, `cut_off` | Ask for less |
+| The system looked, and does not have it | `not_found`, `gone` | Look whether it is written right. If it is, the agent may say that it was not found |
+| Something that can be over in a moment | `server_error`, `busy`, `conflict` | It may call it once more |
+| The system takes no calls, or is not done | `day_used_up`, `too_many_calls` | Go on without it. The Runtime has [waited for it](gateway.md#when-a-system-takes-no-more-calls), where that can help |
+| Somebody has it open there | `in_use` | Say it, with the name when the system gives one, and change it in no other way. The Runtime has [waited for them](gateway.md#when-somebody-has-it-open) |
+| Nobody answers there | `system_away`, `not_reachable` | The same, **without the words** |
+| This tool cannot do it here | `read_only`, `no_access` | No other input helps. Go on without it |
+| The connection does not work | `bad_secret`, `not_trusted`, `no_login` | Only a person can repair it. The same, **without the words** |
+| Everything else, also each code of [a function of your own](workers.md) | `server_refused`, `bad_answer`, `timeout` | The words, and that another input can help if they are about what it sent |
+
+- **Without the words:** they name machines, accounts and settings, and an agent would tell them to whoever asks. The record of the run has them.
+- **A read that failed is not an empty one.** Behind each of them stands that the agent has not seen what is there, and that it may not say that there is nothing. Behind an action stands that it is not done. Only when the system has looked and has nothing, the agent may say so.
+- **A refusal of the gateway** has words of its own. Behind those that no input changes stands that there is no way around them, and behind a [check of the content](content-checks.md) that the same may not be written in another form to get it through.
+- A rule that gives no decision, and a helper that gives no answer, say that the agent may not decide or guess it itself.
+- The words of your own functions are all that an agent reads of them. Write what was wrong with the input, and what would be right: `"The order 4711 is closed. Only open ones can be changed."`
 
 ## Limits
 
@@ -93,7 +116,7 @@ When you see `in_circles` in the record, let the model [think](models.md#how-muc
 
 ## The answer
 
-The answer has to be one JSON value that fits `output`, with nothing around it. Else the model is told what is wrong and tries again, at most twice. Then the step ends with `answer_invalid`. An answer that was cut never counts, also when the part that is there would fit. Neither does one with more than 200 lists and objects in each other.
+The answer has to be one JSON value that fits `output`, with nothing around it. Else the model is told what is wrong and tries again, at most twice. That is also so for a text with the character 0 or half of a character in it, which a model writes when it gets the escape of a letter wrong: neither the database nor a business system takes it. The input of a tool with such a text is refused in the same way, before the tool begins. Then the step ends with `answer_invalid`. An answer that was cut never counts, also when the part that is there would fit. Neither does one with more than 200 lists and objects in each other.
 
 With `lists`, the answer can stand in [the short form for long lists](short-lists.md#the-answer-of-the-agent). It is read back and checked in the same way.
 
@@ -117,7 +140,7 @@ With `sources`, each sentence of the answer is then [held against what the agent
 
 ## A model that is away
 
-A vendor can be away for hours: no connection, 429, or errors of the server. Where the role has [a list of models](models.md#models-in-their-order), the next one answers at once, and all of this holds only when none of them can. A call that failed for this has cost nothing and is no use of a limit. The step tries again after 10 seconds, 1 minute and 5 minutes, or when the vendor says so, at most an hour later. What comes then depends on whether somebody has an answer to a failure:
+A vendor can be away for hours: no connection, errors of the server, or 429 for every question. A vendor that refuses only what is too much for this minute is not away: the step [waits for its turn](models.md#so-many-questions-in-a-minute), tries as often as it has to, and nothing of this section begins. Where the role has [a list of models](models.md#models-in-their-order), the next one answers at once, and all of this holds only when none of them can. A call that failed for this has cost nothing and is no use of a limit. The step tries again after 10 seconds, 1 minute and 5 minutes, or when the vendor says so, at most an hour later. What comes then depends on whether somebody has an answer to a failure:
 
 | Step | What it does |
 | --- | --- |

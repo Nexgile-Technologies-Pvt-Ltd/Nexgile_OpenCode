@@ -7,6 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import type { Saw } from '../../ui/use-saw.ts'
 import { fieldsOf, LONGEST_LIST, LONGEST_NAME, MOST_FIELDS, saidFields, type WrittenField } from '../fields.ts'
 import { readerName } from '../words.ts'
 import type { OfDocument } from './BaseDocumentPage.tsx'
@@ -21,7 +22,8 @@ const isAddress = (text: string): boolean => {
   }
 }
 
-export function AboutDocument({ area, base, document, at, refresh, onOpen, onClose, isMine, onSaved }: OfDocument & { onOpen(): void; onClose(): void; isMine(): boolean; onSaved(): void }) {
+/** `send`: with the version of the base in which the person has seen the document. */
+export function AboutDocument({ area, base, document, at, refresh, onOpen, onClose, send, isMine, onSaved }: OfDocument & { onOpen(): void; onClose(): void; send: Saw<number>['send']; isMine(): boolean; onSaved(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const { name, fields, said } = document
@@ -55,7 +57,7 @@ export function AboutDocument({ area, base, document, at, refresh, onOpen, onClo
         if (place) focusOn(() => form.current?.querySelector<HTMLElement>(place))
         return place === null
       }}
-      send={() => client('knowledge_bases.change', { params: { area: area.id, base: base.id }, query: { wait: 15 }, body: { put: [{ name, title: title.trim(), address: address.trim() || null, fields: fieldsOf(written).fields }], seen: base.latest } }, { timeoutMs: 60_000 })}
+      send={() => send((seen) => client('knowledge_bases.change', { params: { area: area.id, base: base.id }, query: { wait: 15 }, body: { put: [{ name, title: title.trim(), address: address.trim() || null, fields: fieldsOf(written).fields }], seen } }, { timeoutMs: 60_000 }))}
       failed={(failure) => <Refused failure={failure} />}
       refresh={() => void refresh()}
       at={at}
@@ -83,7 +85,7 @@ export function AboutDocument({ area, base, document, at, refresh, onOpen, onClo
                 <input value={one.values} maxLength={LONGEST_LIST} onChange={(event) => change(index, { values: event.target.value })} className={FIELD} />
               </label>
               <Button aria-label={t('bases.about.remove', { number: index + 1 })} onClick={() => setWritten(written.filter((_, at) => at !== index))}>
-                {t('sending.takeOut')}
+                {t('shell.takeOut')}
               </Button>
             </div>
           ))}
@@ -206,8 +208,8 @@ function People({ area, mayFind, people, onChange }: { area: string; mayFind: bo
           {people.map(({ id: person, name }) => (
             <li key={person} className="flex items-center justify-between gap-2 text-label">
               <span className="min-w-0 wrap-anywhere">{visible(name ?? t('bases.reader.person', { id: person }))}</span>
-              <Button aria-label={t('sending.takeOut.of', { title: visible(name ?? person) })} onClick={() => onChange(people.filter((one) => one.id !== person))}>
-                {t('sending.takeOut')}
+              <Button aria-label={t('shell.takeOut.of', { title: visible(name ?? person) })} onClick={() => onChange(people.filter((one) => one.id !== person))}>
+                {t('shell.takeOut')}
               </Button>
             </li>
           ))}
@@ -219,6 +221,7 @@ function People({ area, mayFind, people, onChange }: { area: string; mayFind: bo
             <span className="mb-1 block text-secondary">{t('bases.readers.email')}</span>
             <input
               type="email"
+              enterKeyHint="search"
               value={email}
               maxLength={300}
               aria-describedby={state === 'nobody' || state === 'failed' ? id : undefined}

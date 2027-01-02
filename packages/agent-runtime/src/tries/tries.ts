@@ -11,6 +11,7 @@ import { type ConnectionChoices, usualFor } from '../connection-choices/index.ts
 import { personNeedOf } from '@nexgile/agent-spec/changes'
 import { WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
+import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step, walkSteps } from '@nexgile/agent-spec/schema'
 import { inputOfStep } from '@nexgile/agent-spec/step-shapes'
 import { PIN_LIMITS, type PinProblem, problemOfPin, type StudioLinkFile, type StudioLinkOrder, TRY_LIMITS, type TryAsk, type TryProgress, type TryResult, TrySaid, type TryStep, type TryValue } from '@nexgile/agent-spec/studio-link'
@@ -217,7 +218,7 @@ export class Tries {
     return {
       state: run.state as TryResult['state'],
       output: output === undefined ? null : shown((await this.options.store.load(areaId, output)) as Json, TRY_LIMITS.valueBytes),
-      problem: error && { code: error.code.slice(0, 100), message: error.message.slice(0, TRY_LIMITS.text), step: error.step === undefined || error.step.startsWith('@') ? null : error.step },
+      problem: error && { code: textStart(error.code, 100), message: textStart(error.message, TRY_LIMITS.text), step: error.step === undefined || error.step.startsWith('@') ? null : error.step },
       costUsd, startedAt: run.createdAt.toISOString(), endedAt: run.endedAt!.toISOString(),
     }
   }
@@ -246,7 +247,7 @@ export class Tries {
     // one that waits for its system, such as for the next day of a plan, says what the system said
     const problem = error ?? (asks === null && (state === 'waiting' || state === 'paused') ? step?.tools.findLast((one) => one.state === 'failed')?.problem : null)
     return {
-      state, output: output === undefined ? null : (step?.output ?? null), problem: problem ? { code: problem.code.slice(0, 100), message: problem.message.slice(0, TRY_LIMITS.text) } : null,
+      state, output: output === undefined ? null : (step?.output ?? null), problem: problem ? { code: textStart(problem.code, 100), message: textStart(problem.message, TRY_LIMITS.text) } : null,
       asks, startedAt: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null,
     }
   }
@@ -322,7 +323,7 @@ export class Tries {
       const written = await store.inArea(areaId, async (tx) => ({ run: (await getRun(tx, runId))!, start: (await startOfRun(tx, runId))! }), 'tries.written')
       const input = (await store.load(areaId, written.run.input)) as JsonObject
       const start = runStart({ areaId, runId, caseId: written.run.caseId, workflow, releaseDigest: draft.digest, startedBy: STUDIO, forPerson: written.start.forPerson, input, content: written.start.content as RunStart['content'], createdAt: written.run.createdAt })
-      await engine.start({ runId, program: PROGRAM, input: { ...start, trial } as unknown as Json })
+      await engine.start({ runId, program: PROGRAM, input: { ...start, trial } as unknown as Json, forWhom: triesOf(areaId) })
       return begun
     }
     const checked: Checked = async (given, files = [], form, what) => {
@@ -356,7 +357,7 @@ export class Tries {
       const input: RunStart = {
         ...runStart({ areaId, runId, caseId, workflow, releaseDigest: draft.digest, startedBy, forPerson: by ?? person?.id ?? null, ...first, input: whole, createdAt: at }), trial: { ...trial, ...(from && { from }), ...(pins && { pins }) },
       }
-      await engine.start({ runId, program: PROGRAM, input: input as unknown as Json })
+      await engine.start({ runId, program: PROGRAM, input: input as unknown as Json, forWhom: triesOf(areaId) })
       return begun
     } catch (error) {
       // of a case that did not come into being, nothing stays
@@ -541,6 +542,9 @@ function pinsOf(pkg: AgentPackage, { start, from, pins }: TryOrder): Pins | unde
   if (steps.length + reads.length === 0) return undefined
   return { steps: Object.fromEntries(steps.map(({ step, output }) => [step, output])), reads: Object.fromEntries(reads.map(({ read, output }) => [read, output])) }
 }
+/** All tries of an area share their turns, so that they do not hold up its real work. */
+const triesOf = (areaId: string): string => `${areaId} tries`
+
 const whyNotPinned = (problem: PinProblem): string => {
   switch (problem.why) {
     case 'gone':

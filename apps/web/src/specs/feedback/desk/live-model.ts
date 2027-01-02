@@ -2,11 +2,11 @@
  * The words and rules of a theme that is live, and of one that came back (FDB-3), with no React, so the tests read them directly.
  *
  * Days are UTC, as the server counts them and as the message to the people who wrote says them: the page and the email name the
- * same day everywhere.
+ * same day everywhere. The day that a person names is theirs, and it is the one that both say (`markDays`, `markLive` in feedback/live.ts).
  */
 import { THEME_LIVE_LIMITS, type ThemeDetail, type ThemeLiveNow, type ThemeTell, type ThemeTold } from '@nexgile/platform-client'
 import { hasWebAddress } from '@nexgile/spec-model/feedback-live'
-import { formatLongDay, formatNumber } from '../../../format'
+import { dayHere, formatLongDay, formatNumber } from '../../../format'
 import { codeOf, reasonOf } from '../../../shell/errors'
 import { feedbackProblem, type FeedbackProblem } from '../model'
 import type { Words } from './model'
@@ -15,6 +15,9 @@ type T = (key: string, values?: Record<string, unknown>) => string
 
 /** "12 January", with its year when it is another one. */
 export const dayOf = (at: string, now: number): string => formatLongDay(at.slice(0, 10), new Date(now).toISOString().slice(0, 10))
+
+/** The days that a person can name as the one since which it is live: a year back, up to today where they are, which can be another day than in UTC. */
+export const markDays = (now: number): { first: string; today: string } => ({ first: dayHere(now - 365 * 86_400_000), today: dayHere(now) })
 
 /** "Live since 12 January, with 4.12". */
 export function liveWords(live: Pick<ThemeLiveNow, 'since' | 'version'>, now: number): Words {

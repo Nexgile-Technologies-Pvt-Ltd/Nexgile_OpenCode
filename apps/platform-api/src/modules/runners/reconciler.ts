@@ -224,6 +224,11 @@ export class Reconciler {
     if ((await this.o.machines!.removeThere(here, machine, 'runner', ref)) === 'later') await this.o.machines!.removeThere(here, machine, 'resources', ws.id)
   }
 
+  private async removeResources(tx: OrgTx, ws: WorkspaceRow): Promise<void> {
+    if (ws.ownMachineId) await this.o.machines!.removeThere((fn) => fn(tx), { orgId: ws.orgId, machineId: ws.ownMachineId }, 'resources', ws.id)
+    else await this.of(ws).deleteWorkspaceResources?.(ws.id)
+  }
+
   /** Counts and logs a provider call that failed. Those of a customer's machine are in its own numbers (`own_machine_calls_total`). */
   private providerError(ws: Pick<WorkspaceRow, 'id' | 'ownMachineId'>, method: string, err: unknown, message = 'A runner provider call failed'): void {
     if (ws.ownMachineId && err instanceof RunnersAwayError) return
@@ -902,6 +907,8 @@ export class Reconciler {
     const inst = await activeInstance(tx, ws.id)
     const ref = inst?.providerRef ?? ws.providerRef
     if (ref) await call('delete', () => this.remove(tx, ws, ref))
+    // One whose runner was never made may have its gateway already: no runner goes that takes it along
+    else if (ws.volumeRef) await call('deleteWorkspaceResources', () => this.removeResources(tx, ws))
     if (inst) await stopInstance(tx, inst.id, 'deleted', at)
     await this.move(tx, ws, 'deleted', ws.stateReason ?? 'api_delete', at, { deletedAt: at, providerRef: null })
     await this.o.queue.enqueue(

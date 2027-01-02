@@ -8,10 +8,13 @@ import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { pressedHere, tellMissed } from '../../notifications/left-behind'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { codeOf } from '../../shell/errors'
+import { codeOf, wasDoneUnread } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { ProblemNotice } from './ProblemNotice'
 import { SettingsDialog, type SettingsDialogProps } from './SettingsDialog'
+
+/** Where the dialog says why it was not done: for the `aria-describedby` of a field in it that is wrong. */
+export const CONFIRM_PROBLEM = 'confirm-problem'
 
 export interface ConfirmDialogProps {
   title: ReactNode
@@ -49,7 +52,7 @@ export function ConfirmDialog({ title, description, confirmLabel, busyLabel, dan
       setBusy(false)
       // what was deleted by somebody else meanwhile is deleted
       if (found.silent || (danger && found.gone) || !isMissed(error)) return
-      const isUnanswered = ['network', 'timeout'].includes(codeOf(error) ?? '')
+      const isUnanswered = ['network', 'timeout'].includes(codeOf(error) ?? '') || wasDoneUnread(error)
       tellMissed({
         title: t(isUnanswered ? 'web.common.leftBehind.noAnswer' : 'web.common.leftBehind.refused', { action: confirmLabel }),
         why: isUnanswered ? t('web.common.leftBehind.noAnswerHint') : t(found.key, found.values),
@@ -80,7 +83,7 @@ export function ConfirmDialog({ title, description, confirmLabel, busyLabel, dan
       }
     >
       {children}
-      <ProblemNotice problem={problem} />
+      <div id={CONFIRM_PROBLEM} className="empty:hidden"><ProblemNotice problem={problem} /></div>
     </SettingsDialog>
   )
 }

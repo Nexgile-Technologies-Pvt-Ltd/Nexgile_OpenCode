@@ -157,11 +157,11 @@ export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, 
               return (
                 <li key={`${x.personId}:${x.questionId}`} className="flex min-w-0 flex-wrap items-start justify-between gap-2 p-3">
                   <div className="min-w-0 flex-1 basis-60">
-                    <p className="font-medium wrap-anywhere" dir="auto">{byId.get(x.questionId)?.text}</p>
+                    <p id={`${id}-passed-${x.questionId}-${x.personId}`} className="font-medium wrap-anywhere" dir="auto">{byId.get(x.questionId)?.text}</p>
                     <p className="text-foreground/70 wrap-anywhere">{t(x.who ? 'specs.questionSets.passed.to' : 'specs.questionSets.passed.by', { name: person ? nameOf(person) : t('specs.members.unnamed'), who: x.who ?? '' })}</p>
                     {x.note && <p className="text-foreground/70 wrap-anywhere" dir="auto">{x.note}</p>}
                   </div>
-                  {open && <SecondaryButton className="px-3" onClick={() => setDialog({ kind: 'ask', questionIds: [x.questionId] })} data-passed-ask={x.questionId}>{t('specs.questionSets.ask.open')}</SecondaryButton>}
+                  {open && <SecondaryButton className="px-3" onClick={() => setDialog({ kind: 'ask', questionIds: [x.questionId] })} aria-describedby={`${id}-passed-${x.questionId}-${x.personId}`} data-passed-ask={x.questionId}>{t('specs.questionSets.ask.open')}</SecondaryButton>}
                 </li>
               )
             })}

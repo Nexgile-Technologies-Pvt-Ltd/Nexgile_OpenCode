@@ -8,7 +8,7 @@ import type { EntryContent } from '../entry/entry.ts'
 import { DATABASE_ENGINES, placeOf, tableKey, type ColumnDescription, type DatabaseEngine, type TableDescription } from '../from-sql/describe.ts'
 import { Names } from '../from-sql/names.ts'
 import { objectDraft } from '../from-sql/objects.ts'
-import { writtenType } from '../from-sql/written.ts'
+import { wordsOfType, writtenType } from '../from-sql/written.ts'
 
 /** A table as the list of sources has it. */
 export interface ListedTable {
@@ -40,8 +40,9 @@ export function objectOfTable(table: ListedTable, { key, system }: { key: string
   const ofKey = new Set(table.primaryKey)
   const columns = table.columns.map(({ name, type, about }): ColumnDescription => {
     const { kind, items } = writtenType(type, engine)
+    const choices = wordsOfType(type)
     // A type that somebody made themselves, such as the states of an order, is read as its text. The list does not say whether a column can be empty, so each can be, except of the key
-    return { name, kind: kind === 'other' ? 'text' : kind, type, nullable: !ofKey.has(name), ...(items && { items }), ...(about !== null && { comment: about }) }
+    return { name, kind: kind === 'other' ? 'text' : kind, type, nullable: !ofKey.has(name), ...(items && { items }), ...(choices && { choices }), ...(about !== null && { comment: about }) }
   })
   const described: TableDescription = {
     schema: table.schema, name: table.name, kind: table.kind, ...(table.about !== null && { comment: table.about }), columns,

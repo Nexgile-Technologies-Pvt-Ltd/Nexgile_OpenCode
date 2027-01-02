@@ -21,7 +21,7 @@ const AT = '2026-10-05T08:00:00.000Z'
 const HOSTED = '019b6000-0000-7000-8000-000000000001'
 const READY: StudioHosted = {
   id: HOSTED, state: 'ready', region: { code: 'eu', name: 'EU, Frankfurt' }, size: 'medium', steps: STUDIO_HOSTED_STEPS.map((name) => ({ step: name, doneAt: AT })), edits: 7, orderedBy: OLIVIA, orderedAt: AT, readyAt: AT,
-  address: 'https://agents.acme.example', redirectAddress: 'https://agents.acme.example/sign-in/callback', key: { kind: 'ours', provider: null, id: null, renewedAt: AT }, signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups' },
+  address: 'https://agents.acme.example', redirectAddress: 'https://agents.acme.example/sign-in/callback', key: { kind: 'ours', provider: null, id: null, renewedAt: AT }, signIn: { issuer: 'https://login.acme.example/main', clientId: 'agents', hasSecret: true, groupsClaim: 'groups', trustAddresses: false, formerly: [] },
   goesOutFrom: ['203.0.113.14', '203.0.113.15'], addresses: [{ address: 'erp.acme.example', note: '', addedBy: OLIVIA, addedAt: AT }], ownAddresses: [], domain: null, version: '1.8.2', runtimeId: null, takesOver: false, problem: null, stopped: null, refused: [],
   leaving: null, ended: null, deleted: null,
 }
@@ -251,7 +251,8 @@ test('@speed a thousand entries are there within a second, come page by page, an
   const find = page.getByRole('searchbox', { name: en('studio.hosted.history.find') })
   await find.fill('2026-12-14')
   await expect(page).toHaveURL(/find=2026-12-14/)
-  await expect(page.locator('[data-hosted-entry]')).toHaveCount(1)
+  // the one that was made on this day, and the one that was deleted on it
+  await expect(page.locator('[data-hosted-entry]')).toHaveCount(2)
   await find.fill('nothing has this')
   await expect(page.locator('[data-hosted-none]')).toHaveText(en('studio.hosted.history.foundNone'))
   await find.fill('')

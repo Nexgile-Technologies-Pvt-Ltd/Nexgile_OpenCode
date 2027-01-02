@@ -22,6 +22,9 @@ export interface Sample {
 const TURNED = (is: { enabled: boolean }) => ({ enabled: !is.enabled })
 
 let made = 0
+/** A word of the company map, as its file says it. It rests on no source. */
+export const wordOf = (id: string, title = 'Gross margin') => ({ id, title, description: 'What is left of the turnover.', source: { kind: 'person', ref: 'Finance' }, owner: 'role:head-of-finance', valid: { from: '2026-01-01', until: null } })
+
 export async function repository(orgId = A(), name = `cfg-${made + 1}/repo`): Promise<{ id: string; name: string; installationId: string }> {
   const [k, now, installationId, id] = [++made, new Date(w.clock.now), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
@@ -119,6 +122,7 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   'spec-topics': async () => ({ create: { name: `Works council ${++made}`, question: 'Does the works council agree?', examples: ['It agrees.', 'It was asked.'], systems: ['internal_tool'], words: ['council'] }, change: { question: 'Did the works council agree?' } }),
   'quality-entries': async () => ({ create: { productEntry: 'answer-time', isHidden: true, entry: null }, change: { isHidden: false } }),
   standards: async () => ({ id: 'org', change: { enabled: true } }),
+  'company-map-entries': async () => ({ create: { kind: 'word', content: wordOf(`word-${++made}`) }, change: (is) => ({ content: { ...(is.content as object), title: 'Another name', description: 'Said in another way.' } }) }),
   'public-code': async () => ({ id: 'org', change: { isOn: true, rules: { permissive: 'nothing', weak: 'note', strong: 'rewrite', unknown: 'rewrite' }, allowed: ['acme-kit', 'org.acme:core'] } }),
   security: async () => ({ id: 'org', change: { repairsAtOnce: 2 } }),
   environments: async () => ({ create: { name: null, repositoryId: (await repository()).id, folder: '', description: null, resourceClass: 'small', timeZone: 'Europe/Zurich' }, change: { timeZone: 'Europe/Berlin' } }),

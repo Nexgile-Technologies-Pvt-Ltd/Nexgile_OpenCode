@@ -84,7 +84,7 @@ The same `messageId` is the same request: whoever gets no answer sends the messa
 | --- | --- |
 | `SUBMITTED` | It has not begun: it waits in the line of a [limit](starts.md#limits-and-the-line), or until a stop of the area is over |
 | `WORKING` | It works, or waits for somebody here. The message says for what: "It waits for a person here who approves the next step." |
-| `INPUT_REQUIRED` | It waits for the person in whose name it was asked. The message holds the question with its fields, or the approval with what it is about |
+| `INPUT_REQUIRED` | It waits for the person in whose name it was asked. The message holds the question with its fields, or the approval with what it is about. When an email stands behind the approval and [nothing proves who sent it](who-sent-it.md), it says so |
 | `COMPLETED` | The result is there |
 | `FAILED` | It ended without one. The message is the sentence of the workflow for this end, if it has one |
 | `CANCELED` | It was ended: by `CancelTask`, or by somebody here |
@@ -103,6 +103,8 @@ A message of a conversation is a task too. What has the same `contextId` is one 
 1. **Ask again**, with `GetTask`.
 2. **An open line**, with `SendStreamingMessage` or `SubscribeToTask`: first the task, then each change, and at the end the result. A line ends after an hour, or with the token that opened it, and whoever still wants to hear opens another one. The answer of an agent with which people talk comes in pieces while it is written, where the area has the part `programs`: updates of the artifact `answer`, of which those with `append` go on with the text before them, and one without it is the whole text until then. The last one has `lastChunk` and the answer as it counts.
 3. **A call back** to an address of theirs, https only, on each change. An administrator first allows its host under **For programs**, and gives the other side the secret of this host. Then a call can be checked: it is signed as every other call of the Runtime ([programs.md](programs.md)), beside the `token` or the `authentication` that the caller gave. A call comes again when nobody took it, with the same `webhook-id`. A task whose result has more than 1 MB is called back without it. A caller that was taken off the list, or whose key has ended, hears nothing more.
+
+When your agent is stopped and repaired while a task waits, its work goes on as a new run, and the task [keeps its number](stops.md#a-task-of-another-platform).
 
 ## What an administrator sees
 

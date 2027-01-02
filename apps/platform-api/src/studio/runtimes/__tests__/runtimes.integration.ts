@@ -92,6 +92,7 @@ describe('who may do what', () => {
     'studio.runtimes.create': { method: 'POST', rest: () => '', body: { name: 'New' }, ok: 201, manages: true },
     'studio.runtimes.get': { method: 'GET', rest: (id) => `/${id}`, ok: 200 },
     'studio.runtimes.rename': { method: 'PATCH', rest: (id) => `/${id}`, body: { name: 'Renamed' }, ok: 200, manages: true },
+    'studio.runtimes.lookAtDelete': { method: 'GET', rest: (id) => `/${id}/delete`, ok: 200, manages: true },
     'studio.runtimes.delete': { method: 'DELETE', rest: (id) => `/${id}`, ok: 204, manages: true },
     'studio.runtimes.newCode': { method: 'POST', rest: (id) => `/${id}/code`, ok: 201, manages: true },
     'studio.runtimes.takeBack': { method: 'POST', rest: (id) => `/${id}/take-back`, ok: 200, manages: true },
@@ -214,6 +215,17 @@ describe('pairing', () => {
     expect((await new MadeUpRuntime(w, w.clock).pair(pairing.code, {}, '10.1.0.9')).status).toBe(400)
     const { code } = (await w.call(c.members.A.owner, 'POST', at(runtime.id, '/code'))).body as { code: string }
     expect((await new MadeUpRuntime(w, w.clock).pair(code, {}, '10.1.0.9')).status).toBe(200)
+  })
+
+  test('a code of somebody who is no Admin any more does not work either', async () => {
+    const admin = await w.signIn(`admin-${crypto.randomUUID().slice(0, 8)}@runtimes.test`)
+    await addMember(w, A, admin, 'admin')
+    const { pairing } = await made(undefined, A, admin)
+    const role = (to: string) => w.call(c.members.A.owner, 'PATCH', `/api/v1/orgs/${A}/members/${admin.userId}`, { role: to })
+    expect((await role('editor')).status).toBe(200)
+    expect((await new MadeUpRuntime(w, w.clock).pair(pairing.code, {}, '10.1.0.10')).status).toBe(400)
+    expect((await role('admin')).status).toBe(200)
+    expect((await new MadeUpRuntime(w, w.clock).pair(pairing.code, {}, '10.1.0.10')).status).toBe(200)
   })
 
   test('another code replaces the Runtime: the old one is refused from the moment that the new one is there, and what it took is not given to the new one', async () => {
@@ -443,6 +455,32 @@ describe('orders', () => {
     expect((await program.ask({ busy: ids(16), waiting: ids(101), free: 0 })).status).toBe(400)
   })
 
+  test('a project that is deleted, or a branch of it, lets no Runtime go on with what it asked; how a judge of the library is measured goes on', async () => {
+    const program = await connected()
+    const [projectId, other] = [await project(), await project()]
+    const studio = `/api/v1/orgs/${A}/studio`
+    const made = await w.call(c.members.A.editor, 'POST', `${studio}/projects/${projectId}/branches`, { name: 'next', from: projectId })
+    expect([made.status, made.body?.error]).toEqual([201, undefined])
+    const branch = made.body.id as string
+    const [works, waits, ofBranch, stays, judged] = [await order(program, { projectId }), await order(program, { projectId }), await order(program, { projectId: branch }), await order(program, { projectId: other }), await order(program, { projectId })]
+    await w.t.admin`insert into studio_judge_measurements (org_id, id, ready, version, project_id, runtime, area, times, answers, created_at) values (${A}, ${judged}, 'tone', 1, ${projectId}, 'Made up', 'finance', 1, 20, now())`
+    expect((await program.news({ free: 1 })).orders.map(({ id }) => id)).toEqual([works])
+    const states = async () => Object.fromEntries(await Promise.all(Object.entries({ works, waits, ofBranch, stays, judged }).map(async ([name, id]) => [name, ((await w.t.admin`select state from studio_runtime_orders where id = ${id}`)[0] as { state: string }).state])))
+
+    const { version } = (await w.call(c.members.A.editor, 'GET', `${studio}/projects/${branch}`)).body
+    expect((await w.call(c.members.A.editor, 'DELETE', `${studio}/projects/${projectId}/branches/${branch}?version=${version}`)).status).toBe(204)
+    expect(await states()).toEqual({ works: 'taken', waits: 'waiting', ofBranch: 'stopped', stays: 'waiting', judged: 'waiting' })
+    // a Runtime whose question is open hears of it at once
+    const open = program.news({ busy: [works], free: 0, wait: true })
+    await Bun.sleep(50)
+    expect((await w.call(c.members.A.editor, 'DELETE', `${studio}/projects/${projectId}`)).status).toBe(204)
+    expect((await open).stopped).toEqual([works])
+    expect(await states()).toEqual({ works: 'stopped', waits: 'stopped', ofBranch: 'stopped', stays: 'waiting', judged: 'waiting' })
+    // nothing begins again with the project
+    expect((await w.call(c.members.A.editor, 'POST', `${studio}/projects/${projectId}/bring-back`)).status).toBe(200)
+    expect((await states()).waits).toBe('stopped')
+  })
+
   test('both programs worked on it, because the first one was cut off: the result counts once, and the second hears that it can stop', async () => {
     const program = await connected()
     const orderId = await order(program)
@@ -474,6 +512,8 @@ describe('orders', () => {
   })
 
   test('the Runtime decides: what its settings do not take is refused before it is written down, and never given', async () => {
+    // what the tests before have left waits no more: the round below counts its own
+    await w.t.admin`update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = now() where state in ('waiting', 'taken')`
     const program = await connected()
     const refused = async (over: Partial<NewOrder> = {}) => order(program, over).then(() => 'taken', (err: { code: string; details?: { reason?: string } }) => err.details?.reason ?? err.code)
     expect(await refused({ area: 'finance' })).toBe('area_not_for_tests')

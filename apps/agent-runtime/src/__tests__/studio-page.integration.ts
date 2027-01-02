@@ -89,7 +89,7 @@ test('from nothing to a release that works, by pages alone, and taken back in ev
 
   // as somebody copies it from a page
   const connected = await post(here, olga, '/connection', { code: ` studio pair --code ${newCode().toLowerCase().replaceAll('-', ' ')} ` })
-  expect([connected.status, connected.body.connection]).toEqual([200, { name: 'Plant Nürnberg', organization: 'Acme GmbH', connectedAt: expect.any(String), connectedBy: 'Olga', heardAt: null, refused: null, clockBehindMs: 0 }])
+  expect([connected.status, connected.body.connection]).toEqual([200, { name: 'Plant Nürnberg', organization: 'Acme GmbH', connectedAt: expect.any(String), connectedBy: 'Olga', heardAt: null, refused: null, clockBehindMs: 0, areas: { all: settings.areas.length, told: settings.areas.length, isThisOne: true } }])
   await until('Studio has said with which key it signs', async () => (await page(there)).offered.length === 1)
   expect((await page(there)).offered).toEqual([{ id, name: '2027', publicKey: signer.trust.public_key, replacedAt: null }])
   const list = async (program: Program) => (await call(program, operator!, 'GET', `${PAGE}/releases`)).body
@@ -115,6 +115,13 @@ test('from nothing to a release that works, by pages alone, and taken back in ev
   const activated = await call(here, operator!, 'POST', `${release}/activate`, { reason: 'First version' })
   expect([activated.status, activated.body.error]).toEqual([200, undefined])
   expect((await page(here)).keys[1].active).toEqual([{ area: { id: 'finance', name: 'Finance' }, package: 'refund', version: '1.0.0', openRuns: 0 }])
+  // and all of them, however many packages work with releases that it has signed
+  const first = installed.body.release.id
+  await t.owner`insert into releases select (jsonb_populate_record(r, jsonb_build_object('id', 'many-' || n, 'package', 'many-' || n, 'digest', encode(sha256(n::text::bytea), 'hex'), 'installed_at', r.installed_at + interval '1 minute'))).* from releases r, generate_series(1, 205) n where r.id = ${first}`
+  await t.owner`insert into active_releases select (jsonb_populate_record(a, jsonb_build_object('package', 'many-' || n, 'release_id', 'many-' || n))).* from active_releases a, generate_series(1, 205) n where a.release_id = ${first}`
+  expect((await page(here)).keys[1].active).toHaveLength(206)
+  await t.owner`delete from active_releases where package like 'many-%'`
+  await t.owner`delete from releases where package like 'many-%'`
 
   // the key leaked: one of the two is enough
   expect((await post(here, adam, `/keys/${id}/end`, { reason: 'It leaked' })).body.keys[1]).toMatchObject({ state: 'revoked', takenBack: { name: 'Adam', reason: 'It leaked' }, active: [] })
@@ -178,6 +185,22 @@ test('another key signs in Studio from now on: its releases wait until two peopl
   const later = await start()
   expect((await page(later)).keys.slice(1)).toMatchObject([{ name: '2027', state: 'revoked', takenBack: null }, { name: '2028', state: 'revoked', takenBack: null }])
   expect((await call(later, operator!, 'GET', old)).body.state).toBe('revoked')
+}, 60_000)
+
+test('a Runtime with more areas than Studio takes says on the page, in each area, whether Studio hears of it, and the log says from which on', async () => {
+  const last = settings.areas.at(-1)!
+  const more = Array.from({ length: 201 - settings.areas.length }, (_, at) => ({ ...last, id: `plant-${at}`, name: `Plant ${at}` }))
+  const program = await start({ ...settings, areas: [...settings.areas, ...more] })
+  const [inside, outside] = more.slice(-2).map(({ id }) => id) as [string, string]
+  const all = await addPerson(program, 'Everywhere', Object.fromEntries([...settings.areas, ...more].map(({ id }) => [id, ['administrator']])))
+  const at = async (area: string) => (await call(program, all, 'GET', `/api/v1/areas/${area}/studio`)).body.connection
+  expect((await call(program, all, 'POST', `/api/v1/areas/${outside}/studio/connection`, { code: newCode() })).body.connection.areas).toEqual({ all: 201, told: 200, isThisOne: false })
+  expect([(await at('finance')).areas, (await at(inside)).areas]).toEqual(Array(2).fill({ all: 201, told: 200, isThisOne: true }))
+  studio.asked.length = 0
+  await until('Studio has heard of the areas', async () => studio.asked.length > 0)
+  const told = studio.asked.at(-1)!.areas.map((one) => one.id)
+  expect([told.length, told.includes(inside), told.includes(outside)]).toEqual([200, true, false])
+  expect(t.lines.filter(({ event }) => event === 'studio_hears_of_some_areas')).toEqual([expect.objectContaining({ areas: 201, most: 200, says: expect.stringContaining(`"${outside}"`) })])
 }, 60_000)
 
 describe('who may do it', () => {

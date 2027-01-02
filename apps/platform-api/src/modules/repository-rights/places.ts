@@ -5,15 +5,15 @@
  * workspace reads, and kept in `workspace_access_held`: so no page, no route, no agent and no schedule has to think of it, and what is written tomorrow
  * does it right too. When they may read all again, or an owner allows them by name, the row goes back as it was.
  */
-import type { OrgTx } from '@nexgile/db'
+import { asUpkeep, type OrgTx } from '@nexgile/db'
 import type { ClosedPlace, GitProvider, RepositoryRightsProblem, WorkspaceRole } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
-import { likePattern } from '../../automations/test-runs.ts'
 import { serverName } from '../git/person/hosts.ts'
-import { notifyAccess } from '../runners/access.ts'
-import { lockWorkspace } from '../runners/store.ts'
+import { type InWorkspace, notifyAccesses } from '../runners/access.ts'
+import { lockWorkspaces } from '../runners/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import { mayReadRow, serverOf, uuidList, whyNotRow, withServer } from './store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export interface HeldRepository {
   id: string
@@ -57,69 +57,101 @@ export async function whyNotIn(tx: OrgTx, workspaceId: string, userId: string, s
   return first ?? null
 }
 
-interface PlaceRow extends At {
-  workspaceId: string
-  userId: string
-  role: WorkspaceRole
+type PlaceRow = At & InWorkspace
+
+/**
+ * So many places close, and so many open, in one transaction where everybody's are looked at: each holds the lock of its workspace until the end, and the
+ * database has a few thousand locks for all that goes on in it.
+ */
+export const PLACES_AT_ONCE = 500
+
+/** Where a look at everybody's places goes on. */
+export interface PlacesAfter {
+  closing: InWorkspace | null
+  opening: InWorkspace | null
+}
+export interface Settled {
+  held: number
+  back: number
+  /** There are more: of everybody's places only the first ones were looked at. */
+  next: PlacesAfter | null
 }
 
 /**
  * Brings the places in line with what is known now: of one person, of one workspace, or of everybody. `since` null: the list holds for all, so nobody's
- * place is held. Each change is told as any other of the access list, so what is open closes, and what the person has running there ends.
+ * place is held. Each change is told as any other of the access list, so what is open closes, and what the person has running there ends. Of everybody's it
+ * does `PLACES_AT_ONCE`, those behind `after`, and answers where the next ones are.
  */
-export async function settlePlaces(tx: OrgTx, audit: AuditSink, which: { userId?: string; workspaceId?: string }, since: Date | null, now: Date, gitHubUrl: string): Promise<{ held: number; back: number }> {
-  const [userId, workspaceId] = [which.userId ?? null, which.workspaceId ?? null]
+export async function settlePlaces(tx: OrgTx, audit: AuditSink, which: { userId?: string; workspaceId?: string; after?: PlacesAfter }, since: Date | null, now: Date, gitHubUrl: string): Promise<Settled> {
+  const [userId, workspaceId, after] = [which.userId ?? null, which.workspaceId ?? null, which.after ?? null]
+  const isForAll = userId === null && workspaceId === null
+  const some = (from: InWorkspace | null | undefined) => tx.fragment`
+    ${from ? tx.fragment`and (a.workspace_id, a.user_id) > (${from.workspaceId}::uuid, ${from.userId}::uuid)` : tx.fragment``} order by a.workspace_id, a.user_id ${isForAll ? tx.fragment`limit ${PLACES_AT_ONCE}` : tx.fragment``}`
   const firstClosed = since && tx.fragment`
     select ${whyNotRow(tx, tx.fragment`a.user_id`, since, gitHubUrl)} as why, r.provider, ${serverOf(tx, gitHubUrl)} as "baseUrl" ${inTheWay(tx, tx.fragment`a.workspace_id`, tx.fragment`a.user_id`, since)}
     order by wr.position, r.id limit 1`
   const theirs = tx.fragment`a.org_id = ${tx.orgId} and (${userId}::uuid is null or a.user_id = ${userId}::uuid) and (${workspaceId}::uuid is null or a.workspace_id = ${workspaceId}::uuid)`
-  const closing = firstClosed === null ? [] : await tx.named('repository_rights.to_hold')<PlaceRow>`
-    select a.workspace_id as "workspaceId", a.user_id as "userId", a.role, v.why, v.provider, v."baseUrl"
+  const closing = firstClosed === null || (after && !after.closing) ? [] : await tx.named('repository_rights.to_hold')<PlaceRow>`
+    select a.workspace_id as "workspaceId", a.user_id as "userId", v.why, v.provider, v."baseUrl"
     from workspace_access a join workspaces w on w.id = a.workspace_id and w.kind = 'interactive' and w.state <> 'deleted' cross join lateral (${firstClosed}) v
-    where ${theirs} order by a.workspace_id, a.user_id`
-  const opening = await tx.named('repository_rights.to_give_back')<Pick<PlaceRow, 'workspaceId' | 'userId'>>`
+    where ${theirs} ${some(after?.closing)}`
+  const opening = after && !after.opening ? [] : await tx.named('repository_rights.to_give_back')<InWorkspace>`
     select a.workspace_id as "workspaceId", a.user_id as "userId" from workspace_access_held a
-    where ${theirs} ${firstClosed === null ? tx.fragment`` : tx.fragment`and not exists (${firstClosed})`} order by a.workspace_id, a.user_id`
-  for (const id of [...new Set([...closing, ...opening].map((p) => p.workspaceId))].sort()) await lockWorkspace(tx, id)
-  let [held, back] = [0, 0]
-  for (const place of closing) if (await hold(tx, audit, place, now)) held++
-  for (const place of opening) if (await giveBack(tx, audit, place)) back++
+    where ${theirs} ${firstClosed === null ? tx.fragment`` : tx.fragment`and not exists (${firstClosed})`} ${some(after?.opening)}`
+  await lockWorkspaces(tx, [...closing, ...opening].map((p) => p.workspaceId))
+  const held = await hold(tx, audit, closing, now)
+  const back = await giveBack(tx, audit, opening)
+  const lastOf = (places: readonly InWorkspace[]) => (isForAll && places.length === PLACES_AT_ONCE ? places.at(-1)! : null)
+  const next = { closing: lastOf(closing), opening: lastOf(opening) }
+  if (next.closing || next.opening) return { held, back, next }
   if (firstClosed !== null) {
     // why it is closed can change: the host was away, and now says no
-    await tx.named('repository_rights.why_held')`
+    await asUpkeep(tx, () => tx.named('repository_rights.why_held')`
       update workspace_access_held h set why = v.why, provider = v.provider, base_url = v."baseUrl"
       from workspace_access_held a cross join lateral (${firstClosed}) v
-      where ${theirs} and h.org_id = a.org_id and h.workspace_id = a.workspace_id and h.user_id = a.user_id and (h.why, h.base_url) is distinct from (v.why, v."baseUrl")`
+      where ${theirs} and h.org_id = a.org_id and h.workspace_id = a.workspace_id and h.user_id = a.user_id and (h.why, h.base_url) is distinct from (v.why, v."baseUrl")`)
   }
-  return { held, back }
+  return { held, back, next: null }
 }
 
-async function hold(tx: OrgTx, audit: AuditSink, { workspaceId, userId, why, provider, baseUrl }: PlaceRow, now: Date): Promise<boolean> {
-  const [row] = await tx.named('repository_rights.hold')<{ role: WorkspaceRole }>`
-    with gone as (delete from workspace_access where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and user_id = ${userId} returning role, added_by, created_at)
+interface Changed extends InWorkspace {
+  role: WorkspaceRole
+}
+/** One after the other in the log, whatever order the database changed them in. */
+const inOrder = <T extends InWorkspace>(rows: readonly T[]): T[] => {
+  const key = (r: T) => `${r.workspaceId} ${r.userId}`
+  return rows.toSorted((a, b) => (key(a) < key(b) ? -1 : 1))
+}
+const entry = (tx: OrgTx, { workspaceId }: InWorkspace) => ({ orgId: tx.orgId, actor: { type: 'system', id: 'repository_rights' }, target: { type: 'workspace', id: workspaceId }, outcome: 'success' }) as const
+
+async function hold(tx: OrgTx, audit: AuditSink, places: readonly PlaceRow[], now: Date): Promise<number> {
+  if (places.length === 0) return 0
+  const rows = inOrder(await tx.named('repository_rights.hold')<Changed & Pick<At, 'why'>>`
+    with gone as (
+      delete from workspace_access a using jsonb_to_recordset(${JSON.stringify(places)}::text::jsonb) as l("workspaceId" uuid, "userId" uuid, why text, provider text, "baseUrl" text)
+      where a.org_id = ${tx.orgId} and a.workspace_id = l."workspaceId" and a.user_id = l."userId" returning a.workspace_id, a.user_id, a.role, a.added_by, a.created_at, l.why, l.provider, l."baseUrl"
+    )
     insert into workspace_access_held (org_id, workspace_id, user_id, role, added_by, created_at, held_at, why, provider, base_url)
-    select ${tx.orgId}, ${workspaceId}, ${userId}, role, added_by, created_at, ${now}, ${why}, ${provider}, ${baseUrl} from gone
+    select ${tx.orgId}, workspace_id, user_id, role, added_by, created_at, ${now}, why, provider, "baseUrl" from gone
     on conflict (org_id, workspace_id, user_id) do update set role = excluded.role, added_by = excluded.added_by, created_at = excluded.created_at, held_at = excluded.held_at, why = excluded.why, provider = excluded.provider, base_url = excluded.base_url
-    returning role`
-  if (!row) return false
-  await notifyAccess(tx, workspaceId, userId, null)
-  await audit.record({
-    action: 'workspace.access_held', orgId: tx.orgId, actor: { type: 'system', id: 'repository_rights' }, target: { type: 'workspace', id: workspaceId }, outcome: 'success', details: { user_id: userId, role: row.role, reason: why },
-  }, tx)
-  return true
+    returning workspace_id as "workspaceId", user_id as "userId", role, why`)
+  await notifyAccesses(tx, rows.map((r) => ({ ...r, role: null })))
+  await audit.recordAll(rows.map((r) => ({ ...entry(tx, r), action: 'workspace.access_held', details: { user_id: r.userId, role: r.role, reason: r.why } })), tx)
+  return rows.length
 }
 
-async function giveBack(tx: OrgTx, audit: AuditSink, { workspaceId, userId }: Pick<PlaceRow, 'workspaceId' | 'userId'>): Promise<boolean> {
-  const [row] = await tx.named('repository_rights.give_back')<{ role: WorkspaceRole }>`
-    with back as (delete from workspace_access_held where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and user_id = ${userId} returning role, added_by, created_at)
+async function giveBack(tx: OrgTx, audit: AuditSink, places: readonly InWorkspace[]): Promise<number> {
+  if (places.length === 0) return 0
+  const rows = inOrder(await tx.named('repository_rights.give_back')<Changed>`
+    with back as (
+      delete from workspace_access_held a using unnest(${uuidList(places.map((p) => p.workspaceId))}::uuid[], ${uuidList(places.map((p) => p.userId))}::uuid[]) l(workspace_id, user_id)
+      where a.org_id = ${tx.orgId} and a.workspace_id = l.workspace_id and a.user_id = l.user_id returning a.workspace_id, a.user_id, a.role, a.added_by, a.created_at
+    )
     insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at)
-    select ${workspaceId}, ${tx.orgId}, ${userId}, role, added_by, created_at from back on conflict (workspace_id, user_id) do nothing returning role`
-  if (!row) return false
-  await notifyAccess(tx, workspaceId, userId, row.role)
-  await audit.record({
-    action: 'workspace.access_given_back', orgId: tx.orgId, actor: { type: 'system', id: 'repository_rights' }, target: { type: 'workspace', id: workspaceId }, outcome: 'success', details: { user_id: userId, role: row.role },
-  }, tx)
-  return true
+    select workspace_id, ${tx.orgId}, user_id, role, added_by, created_at from back on conflict (workspace_id, user_id) do nothing returning workspace_id as "workspaceId", user_id as "userId", role`)
+  await notifyAccesses(tx, rows)
+  await audit.recordAll(rows.map((r) => ({ ...entry(tx, r), action: 'workspace.access_given_back', details: { user_id: r.userId, role: r.role } })), tx)
+  return rows.length
 }
 
 // ── what the pages say ───────────────────────────────────────────────────────
@@ -164,7 +196,6 @@ export interface ClosedRow extends At {
 export async function closedPlaces(
   tx: OrgTx, which: { workspaceId?: string; q?: string | undefined; after?: { name: string; workspaceId: string; userId: string } | null; limit: number }, since: Date, gitHubUrl: string,
 ): Promise<ClosedRow[]> {
-  const like = likePattern(which.q)
   const { after = null } = which
   const rows = await tx.named('repository_rights.closed_places')<ClosedRow>`
     select h.workspace_id as "workspaceId", w.name as "workspaceName", h.user_id as "userId", u.display_name as "displayName", u.primary_email as email, h.role, h.why, h.provider, h.base_url as "baseUrl", h.held_at as "heldAt",
@@ -178,8 +209,8 @@ export async function closedPlaces(
         where a.org_id = h.org_id and a.workspace_id = h.workspace_id and a.user_id = h.user_id), '[]'::jsonb) as allowed
     from workspace_access_held h join workspaces w on w.id = h.workspace_id join users u on u.id = h.user_id
     where h.org_id = ${tx.orgId} and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted' and (${which.workspaceId ?? null}::uuid is null or h.workspace_id = ${which.workspaceId ?? null}::uuid)
-      and (${like}::text is null or w.name ilike ${like} or u.display_name ilike ${like} or u.primary_email ilike ${like} or exists (
-        select 1 from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id where wr.org_id = h.org_id and wr.workspace_id = h.workspace_id and r.full_name ilike ${like}))
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', w.name, u.display_name, u.primary_email, (select string_agg(r.full_name, ' ') from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
+        where wr.org_id = h.org_id and wr.workspace_id = h.workspace_id))`, which.q)}
       and (${after?.name ?? null}::text is null or (w.name, h.workspace_id, h.user_id) > (${after?.name ?? null}::text, ${after?.workspaceId ?? null}::uuid, ${after?.userId ?? null}::uuid))
     order by w.name, h.workspace_id, h.user_id limit ${which.limit}`
   return rows.map((r) => ({ ...r, heldAt: new Date(r.heldAt), createdAt: new Date(r.createdAt) }))

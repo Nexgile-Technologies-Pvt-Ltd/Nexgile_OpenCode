@@ -6,10 +6,11 @@
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestOutcome, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
-import { changeOf, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
-import { sayableName } from '@nexgile/spec-model/feedback-live'
+import { changeOf, exactInWords, heldInWords, mapChangesInWords, numberInWords, olderInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { noteInWords } from '@nexgile/shared/databases/answer-notes'
+import { restsInWords } from '@nexgile/shared/databases/missing'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
-import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
+import { fromOrg, inSpaceWording, renderBody, sentence, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
 import { asReadBy, readerLocale } from './reader.ts'
 
 const P = 'web.notifications.email'
@@ -118,7 +119,7 @@ function longDate(iso: string): string {
 
 /** WIS-5: the page of a kept answer. */
 /** CMP-8: the sources of the company map, at the box of this one. */
-const mapSourcesPath = (ctx: PathContext, source: string) => `${orgPath(ctx)}/map/sources/${enc(source)}`
+const mapSourcesPath = (ctx: PathContext, source: string | null) => `${orgPath(ctx)}/map/sources${source === null ? '' : `/${enc(source)}`}`
 const dataPagePath = (ctx: PathContext, pageId: string) => `${orgPath(ctx)}/agents/data/${enc(pageId)}`
 /** WIS-5: the number first, as the card of the page has it, and whether two ways of counting say the same. */
 function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext): EmailBody {
@@ -126,20 +127,38 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
   const { title, unit, value } = data
   if (ctx.detail === 'minimal') return { subject: { key: `${base}.minimal.subject` }, heading: { key: `${base}.minimal.subject` }, paragraphs: [{ key: `${base}.minimal.body` }], action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) }, reason: reason(ctx) }
   const say = (key: string, values: Record<string, unknown>) => String(ctx.t(key, values))
-  const amount = (number: string) => [numberInWords(number, unit, readerLocale()), unitBeside(unit)].filter(Boolean).join(' ')
+  const amount = (number: string) => [numberInWords(number, unit, readerLocale()), unitBeside(unit, readerLocale())].filter(Boolean).join(' ')
   const change = changeOf(data, readerLocale())
   const time = `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.askedAt))} (${data.timeZone})`
   const line = (text: string): Msg => ({ key: `${base}.line`, params: { text } })
+  const moment = (iso: string) => new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'medium', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(iso))
+  const { beside, below, from } = restsInWords(data, readerLocale(), say)
+  const older = data.older && olderInWords(data.older, readerLocale('en-GB'), data.timeZone)
+  const second = data.checkedIn?.length ? new Intl.ListFormat(readerLocale()).format(data.checkedIn) : null
+  const checked: Msg = data.check === 'differs' && data.second !== null
+    ? { key: second === null ? `${base}.check.differsBy` : `${base}.check.differsIn`, params: { value: amount(data.second), sources: second ?? '' } }
+    : data.check === 'same' && second !== null ? { key: `${base}.check.sameIn`, params: { sources: second } } : { key: `${base}.check.${data.isChecked ? 'ofMap' : data.check}` }
+  const asked: Msg = { key: data.period === null ? `${base}.asked` : `${base}.askedFor`, params: { time, connection: data.connection, period: data.period ?? '' } }
   return {
-    subject: value === null ? { key: `${base}.subjectRows`, params: { title } } : { key: `${base}.subject`, params: { title, value: amount(value) } },
+    // a subject stands on a locked telephone and in the list of a mailbox: no number over the systems of the company (PRV-3)
+    subject: value === null || data.ofMap ? { key: `${base}.subjectRows`, params: { title } } : { key: `${base}.subject`, params: { title, value: amount(value) } },
     heading: { key: `${base}.heading`, params: { title } },
+    isFirstAlone: data.ofMap,
     paragraphs: [
+      // the first words stand there too
+      ...(data.ofMap ? [asked] : []),
       ...(value === null ? [] : [line([amount(value), change && say(change.key, change.values)].filter(Boolean).join(', '))]),
+      ...beside.map(line),
       ...data.rows.map((row) => line(`${row.label}: ${row.value === null ? say(`${base}.nothing`, {}) : amount(row.value)}`)),
       ...(data.moreRows > 0 ? [{ key: `${base}.more`, params: { count: data.moreRows } }] : []),
-      { key: data.period === null ? `${base}.asked` : `${base}.askedFor`, params: { time, connection: data.connection, period: data.period ?? '' } },
+      ...(data.ofMap ? [] : [asked]),
+      ...(older ? [{ key: older.key, params: older.values }] : []),
+      ...(from.length > 0 ? [{ key: 'dataAnswer.from.title' }] : []),
+      ...from.map(({ source, at, says }) => line(`${source}, ${moment(at)}: ${says}`)),
+      ...below.map(line),
       ...(data.ownRows ? [{ key: `${base}.ownRows` }] : []),
-      data.check === 'differs' && data.second !== null ? { key: `${base}.check.differsBy`, params: { value: amount(data.second) } } : { key: `${base}.check.${data.check}` },
+      checked,
+      ...mapChangesInWords({ ...data, after: data.change || data.rows.length > 0 ? 'anew' : 'differs' }, say, readerLocale('en-GB'), data.timeZone).map(line),
     ],
     action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) },
     reason: reason(ctx),
@@ -706,6 +725,27 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // END-5: what ends, until when it works, what stands still then, and where the next one is entered
+  'ending.near': (data, ctx) => {
+    const base = `${P}.ending.near.${data.kind}`
+    const params = { name: data.name, date: plainDate(data.lastDay) }
+    const subject: Msg = { key: `${base}.${data.over ? 'over' : 'ends'}`, params }
+    const href: Record<typeof data.kind, string> = {
+      sign_in: `${orgPath(ctx)}/settings/sso`,
+      secret: `${orgPath(ctx)}/settings/${data.workspaceId ? 'workspaces' : 'secrets'}`,
+      own_secret: '/account/secrets',
+      publishing: `${orgPath(ctx)}/settings/connections`,
+      tracker: data.sends ? `${orgPath(ctx)}/specs/${enc(data.sends.projectKey)}/settings/tickets?sync=${enc(data.sends.trackerId)}` : `${orgPath(ctx)}/settings/connections`,
+      outside_agent: `${orgPath(ctx)}/studio/agents/outside/${enc(data.id)}`,
+    }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${base}.${data.over ? 'now' : 'then'}`, params }, { key: `${base}.${data.workspaceId ? 'do_workspace' : 'do'}`, params }],
+      action: { label: { key: `${base}.action` }, href: href[data.kind] },
+      reason: reason(ctx),
+    }
+  },
   // SRC-10: since when nothing was heard of the relay, and what stands still until it is back
   'knowledge.relay_away': (data, ctx) => {
     const base = `${P}.knowledge.relay_away`
@@ -728,7 +768,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     return {
       subject,
       heading: subject,
-      paragraphs: [{ key: isShort && data.why === 'failed' ? `${P}.data.answer_missing.minimal.failed` : `${P}.data.answer_missing.${data.why}.body` }, ...(data.message && data.why === 'failed' && !isShort ? [{ key: `${P}.data.answer.line`, params: { text: data.message } }] : [])],
+      paragraphs: [{ key: isShort && data.why === 'failed' ? `${P}.data.answer_missing.minimal.failed` : `${P}.data.answer_missing.${data.why}.body${data.source !== undefined && !isShort && (data.why === 'later' || data.why === 'left_out') ? 'Of' : ''}`, ...(data.source !== undefined && { params: { source: data.source } }) }, ...(data.message && data.why === 'failed' && !isShort ? [{ key: `${P}.data.answer.line`, params: { text: data.message } }] : [])],
       action: { label: { key: `${P}.data.answer.action` }, href: dataPagePath(ctx, data.pageId) },
       reason: reason(ctx),
     }
@@ -739,8 +779,9 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'company_map.source_changed': (data, ctx) => {
     const isShort = ctx.detail === 'minimal'
     const base = `${P}.company_map.source_changed`
-    const params = { source: data.name, title: data.title, count: data.more }
-    const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.${data.what}.subject`, params }
+    const params = { source: data.name ?? '', title: data.title, count: data.more }
+    // a document that the reader may not open stands there without its name
+    const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.${data.what}.${data.name === null ? 'paper' : 'subject'}`, params }
     return {
       subject,
       heading: subject,
@@ -755,18 +796,23 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'company_map.source_repaired': (data, ctx) => {
     const isShort = ctx.detail === 'minimal'
     const base = `${P}.company_map.source_repaired`
-    const params = { source: data.name, title: data.title, count: data.more, name: data.actorName ?? '' }
+    const params = { source: data.name ?? '', title: data.title, count: data.more, name: data.actorName ?? '' }
     const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.subject`, params }
     return {
       subject,
       heading: subject,
-      paragraphs: isShort ? [{ key: `${base}.minimal.body` }] : [{ key: `${base}.${data.more > 0 ? 'several' : 'one'}`, params }, ...(data.actorName === null ? [] : [{ key: `${base}.by`, params }])],
+      paragraphs: isShort ? [{ key: `${base}.minimal.body` }] : [{ key: `${base}.${data.name === null ? 'paper.' : ''}${data.more > 0 ? 'several' : 'one'}`, params }, ...(data.actorName === null ? [] : [{ key: `${base}.by`, params }])],
       action: { label: { key: `${P}.company_map.source_changed.action` }, href: mapSourcesPath(ctx, data.source) },
       reason: reason(ctx),
     }
   },
   'company_map.note_asked': mapNoteAskedEmail,
   'company_map.note_decided': mapNoteDecidedEmail,
+  'company_map.worse': mapWorseEmail,
+  'company_map.wrong_found': mapWrongFoundEmail,
+  'company_map.wrong_answered': mapWrongAnsweredEmail,
+  'company_map.number_told': numberToldEmail,
+  'company_map.watch_stopped': watchStoppedEmail,
   // MCH-10: which machine it is about and, of several, how many more
   'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
   'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
@@ -847,6 +893,16 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
         { key: `${P}.workspace.transferred.yours` },
       ],
       action: { label: { key: `${P}.workspace.transferred.action` }, href: `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}` },
+      reason: reason(ctx),
+    }
+  },
+  'workspace.machine_ending': (data, ctx) => {
+    const subject: Msg = { key: `${P}.workspace.machine_ending.subject`, params: { workspaceName: data.workspaceName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.workspace.machine_ending.body`, params: { when: longTime(data.endsAt) } }, { key: `${P}.workspace.machine_ending.after` }],
+      action: { label: { key: `${P}.workspace.machine_ending.action` }, href: `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}` },
       reason: reason(ctx),
     }
   },
@@ -1131,6 +1187,10 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'studio.promotion.waits': (data, ctx) => studioPromotionEmail('waits', data, ctx),
   'studio.promotion.decided': (data, ctx) => studioPromotionEmail(data.what, data, ctx),
+  'studio.library.waits': (data, ctx) => studioLibraryEmail('waits', data, ctx),
+  'studio.library.decided': (data, ctx) => studioLibraryEmail(data.decision, data, ctx),
+  'studio.proposal.waits': (data, ctx) => studioProposalEmail('waits', data, ctx),
+  'studio.proposal.decided': (data, ctx) => studioProposalEmail(data.decision, data, ctx),
   'studio.rules.waits': (data, ctx) => studioRulesEmail('waits', data, ctx),
   'studio.rules.decided': (data, ctx) => studioRulesEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
@@ -1674,9 +1734,9 @@ function feedbackAnsweredEmail(data: NotificationPayload<'specs.feedback.answere
 function toldEmail(data: NotificationPayload<'feedback.live'>, ctx: RenderContext): EmailBody {
   const subject: Msg = { key: `${P}.feedback.live.subject`, params: { subject: data.subject } }
   // somebody who wrote to a shop knows the shop, and nobody of the name of this product
-  const orgName = ctx.personal ? null : sayableName(ctx.orgName)
+  const from = fromOrg(ctx)
   return {
-    ...(orgName ? { from: { key: `${P}.feedback.live.from`, params: { orgName, product: ctx.product || 'Nexgile' } } } : {}),
+    ...(from ? { from } : {}),
     subject,
     heading: subject,
     paragraphs: data.words
@@ -2152,6 +2212,71 @@ function mapNoteDecidedEmail({ word, right, isYours, entry }: NotificationPayloa
   return { subject, heading: subject, paragraphs: [{ key: `${base}.${right}.${isYours ? 'note' : 'entry'}` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${pathOfEntry(entry)}` }, reason: reason(ctx) }
 }
 
+/** DRF-5: an answer that somebody called wrong waits for whoever looks after the map. */
+function mapWrongFoundEmail({ wrongId, what }: NotificationPayload<'company_map.wrong_found'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.wrong_found`
+  const subject: Msg = { key: `${base}.${what}.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.${what}.body` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/map/quality?wrong=${wrongId}` }, reason: reason(ctx) }
+}
+/** DRF-5: what became of it, for whoever said it. */
+function mapWrongAnsweredEmail({ wrongId, what }: NotificationPayload<'company_map.wrong_answered'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.wrong_answered`
+  const subject: Msg = { key: `${base}.${what}.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.${what}.body` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/map/quality?wrong=${wrongId}` }, reason: reason(ctx) }
+}
+
+const dayWords = (day: string): string => new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+/** USE-6: a watched number that is not as it should be. Whoever may not ask for it, and a short email, hear no name and no value. */
+function numberToldEmail(data: NotificationPayload<'company_map.number_told'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.number_told`
+  const { title, unit, is, by, numberId } = data
+  const action = numberId === null ? null : { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${pathOfEntry({ kind: 'number', id: numberId })}` }
+  const watchedBy: Msg[] = by === null ? [] : [{ key: `${base}.by`, params: { name: by } }]
+  if (title === null || ctx.detail === 'minimal') {
+    const subject: Msg = { key: `${base}.minimal.subject` }
+    return { subject, heading: subject, paragraphs: [...(ctx.detail === 'minimal' ? [] : watchedBy), { key: title === null ? `${base}.closed` : `${base}.minimal.body` }], action, reason: reason(ctx) }
+  }
+  const amount = (words: string) => [words, unitBeside(unit, readerLocale())].filter(Boolean).join(' ')
+  const against = is === 'changes' ? data.before : data.limit
+  const params = {
+    title, value: data.value === null ? '' : amount(heldInWords(data.value, against ?? data.value, unit, readerLocale())), before: data.before === null ? '' : amount(heldInWords(data.before, data.value ?? data.before, unit, readerLocale())),
+    limit: data.limit === null ? '' : is === 'changes' ? exactInWords(data.limit, null, readerLocale()) : amount(exactInWords(data.limit, unit, readerLocale())),
+  }
+  const subject: Msg = { key: `${base}.${is}.${data.isStill ? 'still' : 'now'}`, params }
+  const time = `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.lookedAt))} (${data.timeZone})`
+  return {
+    subject, heading: subject,
+    paragraphs: [
+      { key: `${base}.${is}.body`, params },
+      ...restsInWords({ missing: data.missing, says: data.says }, readerLocale('en-GB'), (key, values) => String(ctx.t(key, values))).beside.map((text): Msg => ({ key: `${P}.data.answer.line`, params: { text } })),
+      ...(data.from !== null && data.to !== null ? [data.from === data.to ? { key: `${base}.day`, params: { day: dayWords(data.from) } } : { key: `${base}.days`, params: { from: dayWords(data.from), to: dayWords(data.to) } }] : []),
+      ...(data.before !== null && is !== 'changes' ? [{ key: `${base}.before`, params }] : []),
+      { key: data.sources.length > 0 ? `${base}.asked` : `${base}.askedAt`, params: { time, sources: data.sources.join(', ') } },
+      ...watchedBy,
+    ],
+    action, reason: reason(ctx),
+  }
+}
+/** USE-6: a watch that does not go on, or has no answer for a longer time. */
+function watchStoppedEmail({ numberId, title, why, message }: NotificationPayload<'company_map.watch_stopped'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.watch_stopped`
+  const isNamed = ctx.detail === 'full' && title !== null
+  const subject: Msg = isNamed ? { key: `${base}.${why === 'no_answer' ? 'noAnswer' : 'subject'}`, params: { title } } : { key: `${base}.minimal.${why === 'no_answer' ? 'noAnswer' : 'subject'}` }
+  return {
+    subject, heading: subject,
+    // what a source says of itself can name a table
+    paragraphs: [{ key: `${base}.${why}` }, ...(message !== null && isNamed ? [{ key: `${P}.data.answer.line`, params: { text: noteInWords(message, readerLocale('en-GB'), (key, values) => String(ctx.t(key, values))) } }] : [])],
+    action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${numberId === null ? '/map/watched' : pathOfEntry({ kind: 'number', id: numberId })}` }, reason: reason(ctx),
+  }
+}
+
+/** PRV-2: what is new in the company map answers worse than what counted before. */
+function mapWorseEmail({ what, worse }: NotificationPayload<'company_map.worse'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.worse`
+  const subject: Msg = { key: `${base}.${what}.subject` }
+  return { subject, heading: subject, paragraphs: [{ key: `${base}.body`, params: { count: worse } }, { key: `${base}.${what}.until` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/map/quality?only=worse` }, reason: reason(ctx) }
+}
+
 /** SAG-03 (#1308): that a version of a library skill waits for a review, or what became of it. */
 function skillVersionEmail(kind: 'waits' | NotificationPayload<'skills.version.decided'>['decision'], data: NotificationPayload<'skills.version.waits'>, ctx: RenderContext): EmailBody {
   const params = { name: data.name, version: data.version, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
@@ -2200,6 +2325,37 @@ function studioRulesEmail(kind: 'waits' | NotificationPayload<'studio.rules.deci
     heading: subject,
     paragraphs: [{ key: `${P}.studio.rules.${kind}.body`, params }],
     action: { label: { key: `${P}.studio.rules.action` }, href: `${orgPath(ctx)}/studio/content-rules` },
+    reason: reason(ctx),
+  }
+}
+
+const KEPT_AT = { skill: 'skills', table: 'decision-tables', app: 'store' } as const satisfies Record<NotificationPayload<'studio.library.waits'>['what'], string>
+/** #2215: what is kept for all projects waits for a second person, or that one decided. What is in it, and the reason of a no, are read on its page. */
+function studioLibraryEmail(kind: 'waits' | NotificationPayload<'studio.library.decided'>['decision'], data: NotificationPayload<'studio.library.waits'>, ctx: RenderContext): EmailBody {
+  const { what, id, name, version, more } = data
+  const params = { name, version, count: more, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const at = `${P}.studio.library.${what}` as const
+  const subject: Msg = ctx.detail === 'full' ? { key: `${at}.${kind}.subject`, params } : { key: `${at}.${kind}.subjectMinimal` }
+  const isTogether = what === 'skill' && kind === 'waits' && more > 0
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${at}.${kind}.body`, params }, ...(what === 'skill' && more > 0 ? [{ key: `${P}.studio.library.skill.${kind}.more`, params }] : [])],
+    action: { label: { key: `${at}.action` }, href: `${orgPath(ctx)}/studio/${KEPT_AT[what]}/${enc(id)}${isTogether ? '/together' : ''}` },
+    reason: reason(ctx),
+  }
+}
+
+/** #2215: cases of real runs that would be tests of a project, or a judge that would come into the library: they wait, or somebody decided. Never a word of a case or a line of a program. */
+function studioProposalEmail(kind: 'waits' | NotificationPayload<'studio.proposal.decided'>['decision'], data: NotificationPayload<'studio.proposal.waits'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, title: data.title, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const at = `${P}.studio.proposal.${data.what}` as const
+  const subject: Msg = ctx.detail === 'full' ? { key: `${at}.${kind}.subject`, params } : { key: `${at}.${kind}.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${at}.${kind}.body`, params }],
+    action: { label: { key: `${at}.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/tests?${data.what === 'set' ? `set=${enc(data.at)}` : `page=judges&judge=${enc(data.at)}`}` },
     reason: reason(ctx),
   }
 }
@@ -2680,8 +2836,7 @@ export function renderEmail<T extends NotificationType>(type: T, data: unknown, 
 export function renderLine<T extends NotificationType>(type: T, data: unknown, given: RenderContext): { subject: string; about: string | null; path: string | null } {
   const ctx = inSpaceWording(given)
   const { subject, about, action } = asReadBy(ctx, () => templateFor(type)(NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>, ctx))
-  const say = (m: Msg) => String(ctx.t(m.key, m.params ?? {}))
-  return { subject: say(subject), about: about ? say(about) : null, path: action?.href ?? null }
+  return { subject: sentence(ctx, subject), about: about ? sentence(ctx, about) : null, path: action?.href ?? null }
 }
 
 export interface DigestItem {
@@ -2697,7 +2852,7 @@ export function renderDigest(items: DigestItem[], given: RenderContext): Rendere
     const payload = NOTIFICATION_TYPES[i.type].payload.parse(i.data)
     const { subject, about, action } = asReadBy(ctx, () => (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx))
     // five times "Dana accepted your suggestion" says nothing without where
-    const line: Msg = about ? { key: `${P}.digest.item`, params: { subject: String(ctx.t(subject.key, subject.params ?? {})), about: String(ctx.t(about.key, about.params ?? {})) } } : subject
+    const line: Msg = about ? { key: `${P}.digest.item`, params: { subject: sentence(ctx, subject), about: sentence(ctx, about) } } : subject
     return { ...line, href: action?.href ?? null }
   })
   const rest = items.length - lines.length

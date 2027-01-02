@@ -16,11 +16,12 @@
  * - A change of a row that is not there makes a new one. So each change says that the row has to be there, and each new row that it must not.
  * - A choice is a number here, and people know its words. Both are taken, and both are given.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../calls/fill.ts'
 import { asText } from '../calls/html.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { asHtml, filled, inAnswer, isSameText, isText } from './common.ts'
+import { asHtml, filled, inAnswer, isSameText, isText, textOrNull } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import { base64Of, bytesOfBase64, wholeOf } from './files.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
@@ -198,7 +199,8 @@ async function columnsOf(kind: Kind, parts: PrepareParts, there: RecordKind): Pr
   if (away.length > 0) parts.note(`${away.map((name) => `"${name}"`).join(', ')} ${away.length === 1 ? 'is' : 'are'} missing: the account of the connection may not see ${away.length === 1 ? 'it' : 'them'} in Dynamics 365. This does not mean that ${away.length === 1 ? 'it is' : 'they are'} empty.`)
   const names = [...usual.map(([, column]) => column), ...(there.called === undefined ? [] : [there.called]), ...parts.own].flatMap((name) => seen.get(name) ?? [])
   // the words of a field come along with it
-  return { select: [...new Set([there.number!, ...names.map((one) => columnOf(one.wordsOf === undefined ? one : seen.get(one.wordsOf)!))])].join(','), expand: expand.length === 0 ? null : expand.join(',') }
+  const into = seen.get(INTO)
+  return { select: [...new Set([there.number!, ...names.map((one) => columnOf(one.wordsOf === undefined ? one : seen.get(one.wordsOf)!)), ...(into && MERGED.has(there.kind) ? [columnOf(into)] : [])])].join(','), expand: expand.length === 0 ? null : expand.join(',') }
 }
 
 interface Question extends Columns { set: string; filter: string | null; order: string }
@@ -318,6 +320,35 @@ const read = (kind: Kind): AppFunction => async (parts) => {
   const { select, expand } = await columnsOf(kind, parts, await parts.fields(set, parts.own))
   const { value } = await parts.ask({ method: 'GET', path: '/{set}({id})', query: { $select: '${input.select}', $expand: '${input.expand}' } }, { set, id, select, ...(expand !== null && { expand }) })
   return (await readable(kind, parts, set, [value as JsonObject]))[0]!
+}
+
+/** Two can be made one of these, in the table and in the page: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/merge-entity-using-web-api */
+const MERGED: ReadonlySet<string> = new Set([PERSON, COMPANY, CASE.set!, 'leads'])
+const INTO = 'masterid'
+const MOST_IN_A_ROW = 10
+/** The record that is left. The other one stays there, turned off, and names it. */
+const leftOf: AppFunction = async ({ input, ask }) => {
+  const set = String(input.kind)
+  let id = idOf(input.record, 'record')
+  const passed: string[] = []
+  while (MERGED.has(set) && passed.length < MOST_IN_A_ROW) {
+    const { status, value } = await ask({ method: 'GET', path: '/{set}({id})', query: { $select: `_${INTO}_value` } }, { set, id }, { takes: [404] })
+    const into = status === 404 ? null : (value as JsonObject)[`_${INTO}_value`]
+    if (!isText(into) || passed.includes(into)) break
+    passed.push((id = into))
+  }
+  return { into: passed.at(-1) ?? null }
+}
+
+/** Two were made one since then. Nothing says when that was: it is the last change of the one that was given up, and nobody works on that one any more. */
+const merges: AppFunction = async (parts) => {
+  const set = setOf(ANY, parts.input)
+  if (!MERGED.has(set)) throw new BadInput(`"object" is one of ${[...MERGED].join(', ')}.`)
+  const number = String(inAnswer((await parts.fields(set)).number, 'the name of the column with the number'))
+  const into = `_${INTO}_value`
+  const filter = `merged eq true and ${into} ne null and ${TIMES.changedAt} ge ${since(parts)}`
+  const rows = await rowsOf(parts, { set, select: [number, into, TIMES.changedAt].join(','), filter, order: `${TIMES.changedAt} asc` }, parts.limit)
+  return { merges: rows.map((row) => ({ object: set, gone: row[number]!, record: row[into]!, name: textOrNull(row[`${into}${WORDS}`]), mergedAt: new Date(String(row[TIMES.changedAt])).toISOString() })) }
 }
 
 /** Somebody who works long on a record can finish it with an older time, so what is just before is asked for once more. What came already is known by its name. */
@@ -563,7 +594,7 @@ const answerCase: AppFunction = async (parts) => {
   await ask({ method: 'DELETE', path: '/emails({mail})' }, { mail }, { takes: [404], prepares: true }).catch(() => parts.note('A draft of this answer stays at the case.'))
   throw new BadInput(`Dynamics 365 did not send the mail: ${saidIn(sent.value)}`)
 }
-const saidIn = (value: Json | undefined): string => String(((value ?? {}) as { error?: { message?: string } }).error?.message ?? 'it did not say why.').slice(0, 500)
+const saidIn = (value: Json | undefined): string => startOf(String(((value ?? {}) as { error?: { message?: string } }).error?.message ?? 'it did not say why.'), 500)
 
 /** The way from a note to its record is called after the table: `objectid_incident`. */
 async function aboutRecord(parts: PrepareParts, set: string, lookup: string, kind: string, id: string): Promise<[string, string]> {
@@ -722,7 +753,7 @@ export const PREPARE: Readonly<Record<string, Prepare>> = {
 export const RUN: Readonly<Record<string, AppFunction>> = {
   ...each('find-', find), ...each('read-', read), ...each('make-', make), ...each('changed-', changed), ...each('delete-', remove), ...each('deleted-', deleted), 'delete-task': remove(TASK), 'deleted-task': deleted(TASK),
   'case-resolved': closed(CASES, 'case', () => 1), 'opportunity-closed': closed('opportunities', 'opportunity', ({ isWon }) => (isWon === true ? 1 : 2)),
-  'read-case-messages': readMessages, 'answer-case': answerCase, 'close-opportunity': closeOpportunity, 'write-note': writeNote, 'make-task': task,
+  'read-case-messages': readMessages, 'merged-into': leftOf, 'records-merged': merges, 'answer-case': answerCase, 'close-opportunity': closeOpportunity, 'write-note': writeNote, 'make-task': task,
   'list-files': listFiles, 'read-file': readFile, 'add-file': addFile, 'list-objects': objects,
 }
 

@@ -36,7 +36,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { copyFile as fsCopyFile, link as fsLink, mkdir as fsMkdir, open as fsOpen, readdir as fsReaddir, readFile as fsReadFile, realpath as fsRealpath, rename as fsRename, rm as fsRm, stat as fsStat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
+import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client/schemas/file-transfers'
 import {
   CONTENT_SHA256_HEADER,
   RunnerTransferClaimedResponse,
@@ -49,8 +49,9 @@ import {
   TRANSFER_SIZE_HEADER,
   transferPartLength,
 } from '@nexgile/platform-client/internal'
-import { validateFilePath, type HandlerDeps } from '@nexgile/server-core/handlers'
+import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
+import { holdFolder, withAllowedFile } from '@nexgile/server-core/handlers/allowed-files'
 import { folderFileName, openFolder, placeNew } from '@nexgile/server-core/handlers/rpc/files-place'
 import { uploadFileName, WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import type { RequestContext, RpcServer } from '@nexgile/server-core/transport'
@@ -575,6 +576,7 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
     let written = 0
     let made = false
     let placed: string | null = null
+    let held: { at: string; close: () => Promise<void> } | null = null
     try {
       let current = await piece(transferId, 0)
       const size = Number(current.headers.get(TRANSFER_SIZE_HEADER) ?? NaN)
@@ -590,7 +592,6 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
       const given = decodeName(current.headers.get(TRANSFER_NAME_HEADER))
       const name = target ? folderFileName(given) : uploadFileName(given)
       const path = join(folder, name)
-      const temporary = join(folder, `${HALF_FILE}${randomUUID()}.part`)
       if (!isInside(path, uploads)) throw fail('HANDLER_ERROR', 'bad_name', 'The upload\'s name would leave the uploads folder.')
       // `.nexgile` or `uploads` made a link to somewhere else must not carry the file out of the workspace
       await fs.mkdir(uploads)
@@ -599,7 +600,12 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
       await fs.removeFolder(folder)
       made = true
       await fs.mkdir(folder)
-      if (!(await isOurs(root, folder))) throw fail('HANDLER_ERROR', 'outside_workspace', 'The uploads folder leads outside the workspace.')
+      const realRoot = await fs.realpath(root)
+      // A large file is minutes on its way: it goes into this folder, also when a link stands in its place by then
+      held = await holdFolder(folder, place => {
+        if (!isInside(place, realRoot)) throw fail('HANDLER_ERROR', 'outside_workspace', 'The uploads folder leads outside the workspace.')
+      })
+      const temporary = join(held.at, `${HALF_FILE}${randomUUID()}.part`)
 
       const hash = createHash('sha256')
       const file = await fs.create(temporary)
@@ -625,16 +631,16 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
       if (target) {
         // The folder is looked at again: a large file is minutes on its way
         const real = await target()
-        placed = await placeNew(real, name, async free => {
+        placed = await placeNew(real, name, async (at, free) => {
           writeRecord(transferId, { path: free, size, sha256 }, 'named')
-          await fs.link(temporary, free)
+          await fs.link(temporary, at)
         })
         imported = { path: placed, size, sha256 }
         await fs.removeFolder(folder).catch(() => {})
       } else {
         imported = { path, size, sha256 }
         writeRecord(transferId, imported, 'named')
-        await fs.rename(temporary, path)
+        await fs.rename(temporary, join(held.at, name))
       }
       await claim(transferId, imported)
       writeRecord(transferId, imported, 'done')
@@ -651,6 +657,8 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
         : fail('HANDLER_ERROR', 'write_failed', `Could not write the upload${(error as NodeJS.ErrnoException)?.code ? ` (${(error as NodeJS.ErrnoException).code})` : ''}.`)
       finish('import', transferId, started, written, failure)
       throw failure
+    } finally {
+      await held?.close()
     }
   }
 
@@ -659,10 +667,16 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
     const requested = record(requestArg).path
     if (typeof requested !== 'string' || !requested) throw fail('HANDLER_ERROR', 'bad_request', 'An export needs the file\'s path.')
     // The workspace's folders as the editor opens them (RUN-10's override has already kept the runner's own out)
-    const path = await validateFilePath(requested, getWorkbenchAllowedDirs(deps as HandlerDeps, workspaceId))
+    return withAllowedFile(requested, getWorkbenchAllowedDirs(deps as HandlerDeps, workspaceId), (path, readFrom) => exportAllowed(requester(ctx), path, readFrom)).catch((error: NodeJS.ErrnoException) => {
+      throw ['ENOENT', 'ENOTDIR'].includes(error.code ?? '') ? fail('HANDLER_ERROR', 'not_found', 'The file is not there any more.') : error
+    })
+  }
+
+  /** `readFrom`: a path that stays the file that was allowed. */
+  async function exportAllowed(requestedBy: string, path: string, readFrom: string): Promise<ExportedTransfer> {
     let info: { isFile(): boolean; size: number }
     try {
-      info = await fs.stat(path)
+      info = await fs.stat(readFrom)
     } catch {
       throw fail('HANDLER_ERROR', 'not_found', 'The file is not there any more.')
     }
@@ -670,13 +684,12 @@ export function createFileTransfers(opts: FileTransferOptions): FileTransfers {
     if (info.size > WORKSPACE_DOWNLOAD_MAX_BYTES) {
       throw fail('TRANSFER_TOO_LARGE', 'too_large', 'The file is larger than a download may be.', { size: info.size, limit: WORKSPACE_DOWNLOAD_MAX_BYTES })
     }
-    const requestedBy = requester(ctx)
 
     return queue.run(async () => {
       const started = performance.now()
       let transferId = 'none'
       let sent = 0
-      const file = await fs.openRead(path).catch(() => {
+      const file = await fs.openRead(readFrom).catch(() => {
         throw fail('HANDLER_ERROR', 'not_found', 'The file is not there any more.')
       })
       try {

@@ -8,7 +8,7 @@
  * fit the schema is left out (a folder a person made by hand), so the answer always parses (platform-api's
  * `sourceSignIns.listSources` passes it on with the same schema).
  */
-import { SOURCE_NAME_MAX, WORKSPACE_SOURCES_MAX } from '@nexgile/platform-client'
+import { SOURCE_NAME_MAX, WORKSPACE_SOURCES_MAX } from '@nexgile/platform-client/schemas/source-sign-ins'
 import { CloudWorkspaceSource, type CloudWorkspaceSources } from '@nexgile/platform-client/internal'
 import type { FolderSourceConfig } from '@nexgile/shared/sources'
 

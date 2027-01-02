@@ -134,7 +134,7 @@ test('RUL-9: from Knowledge by keyboard to a comparison that costs nothing yet, 
   // nothing is chosen: it says so, and the field has the focus
   await button(editor, 'look').focus()
   await editor.keyboard.press('Enter')
-  await expect(editor.getByText(w('place.missing'))).toBeVisible()
+  await expect(editor.getByText(w('place.missing')).first()).toBeVisible()
   await expect(place).toBeFocused()
   await place.selectOption({ label: w('place.option_other', { name: FOLDER, number: 3 }) })
   await place.press('Tab')
@@ -260,14 +260,14 @@ test('RUL-9: the result of 60 files: the sum, one difference of three copies, wh
   await expect(file(editor, 'Rule book 01.md')).toContainText('Booking 2017.md')
   await expectNoSeriousViolations(editor, { include: '[data-old-specs-plan]' })
 
-  // a result alone, by keyboard; Back shows all again, and a reload the same
+  // a result alone, by keyboard; a reload the same, and Back shows all again: also those that "Show more" had brought
   await count(editor, 'nothing_covered 10').focus()
   await editor.keyboard.press('Enter')
   await expect(editor.locator('[data-old-specs-file]')).toHaveCount(10)
   await editor.reload()
   await expect(editor.locator('[data-old-specs-file]')).toHaveCount(10)
   await editor.goBack()
-  await expect(editor.locator('[data-old-specs-file]')).toHaveCount(50)
+  await expect(editor.locator('[data-old-specs-file]')).toHaveCount(60)
 
   // the difference of three copies is one entry with three files and one open point
   await file(editor, 'Booking 2017.md').first().locator('[data-old-specs-file-differs="1"]').click()

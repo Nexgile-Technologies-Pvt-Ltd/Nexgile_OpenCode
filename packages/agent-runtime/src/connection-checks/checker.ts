@@ -18,7 +18,7 @@ import type { CheckHeld, Gateway } from '../gateway/index.ts'
 import { keyNotHere } from '../keys/not-here.ts'
 import { untilItAnswers } from '../ledger/index.ts'
 import { addAreaEvent, type RuntimeKeys } from '../record/index.ts'
-import { type AreaTx, type CheckHolder, type ConnectionCheckRow, endConnectionCheck, letGoConnectionCheck, listConnectionChecksToTake, saveConnectionCheck, type Store, takeConnectionCheck } from '../store/index.ts'
+import { type AreaTx, type CheckHolder, type ConnectionCheckRow, endConnectionCheck, holdArea, letGoConnectionCheck, listConnectionChecksToTake, saveConnectionCheck, type Store, takeConnectionCheck } from '../store/index.ts'
 import { type CheckNow, endOf, type KeptOfCheck, type Left, type MadeByOne, openKept, type Question, sealKept, type WhyEnded } from './kept.ts'
 
 /** What a check has to know of the connection: `ReadyConnections.toCheck`. */
@@ -385,6 +385,8 @@ class Work {
     const state = isToLeave ? 'leaving' : endOf(why)
     if (!isToLeave) Object.assign(kept, { given: {} })
     const isMine = await untilItAnswers({ clock, signal: this.over.signal }, () => this.inArea(async (tx) => {
+      // before the row of the check: it goes with its connection, and whoever takes that away holds the area
+      await holdArea(tx)
       const at = clock.now()
       if (!(await endConnectionCheck(tx, this.by, { state, why, report: report as unknown as JsonObject | null, ...this.sealed(), isTried }, at, isToLeave ? new Date(at.getTime() + STOPPED_MS) : null))) return false
       if (!isToLeave) {

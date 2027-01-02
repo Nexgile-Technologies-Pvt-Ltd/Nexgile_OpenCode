@@ -36,6 +36,36 @@ describe('which mails it means', () => {
     expect(await w.out('read-mail', { mail: all[1].mail, withFiles: false })).toMatchObject({ subject: 'Second' })
   })
 
+  test('one that a program has written says so, and one of a customer that came through a group does not', async () => {
+    await comes('Away', { headers: { 'X-Auto-Response-Suppress': 'All', 'Auto-Submitted': 'auto-generated' } })
+    await comes('Through a group', { headers: { 'List-Id': '<support.fabrikam.test>', Precedence: 'list' } })
+    const found = async (version: string) => {
+      const answer = await w.connector.happened({ areaId: 'office', connection: 'desk', app: APP, start: 'mail-came', version, since: new Date(w.now().getTime() - 10 * MINUTE), until: w.now(), chosen: {} })
+      if (!answer.ok) throw new Error(answer.message)
+      return answer.entries.map(({ output }) => output)
+    }
+    expect(new Map((await found('2')).map((mail) => [mail.subject, mail.isAutomatic]))).toEqual(new Map([['Away', true], ['Through a group', false]]))
+    // a release that was made before this was known gets what it was tested with
+    expect((await found('1')).map((mail) => 'isAutomatic' in mail)).toEqual([false, false])
+  })
+
+  test('each says whether its sender is proven and where an answer is wanted, and only those of a proven one come when the workflow wants that', async () => {
+    await comes('Good')
+    await comes('Open', { proof: 'none', reply_to: 'otto.northwind@mail.test' })
+    await comes('Bad', { proof: 'bad' })
+    await comes('A colleague', { from: 'eddie' })
+    await comes('As if from a colleague', { from: 'eddie', proof: 'bad' })
+    const found = async (chosen: JsonObject = {}, version = '3') => {
+      const answer = await w.connector.happened({ areaId: 'office', connection: 'desk', app: APP, start: 'mail-came', version, since: new Date(w.now().getTime() - 10 * MINUTE), until: w.now(), chosen })
+      if (!answer.ok) throw new Error(answer.message)
+      return answer.entries.map(({ output }) => [output.subject, output.sender, output.answersTo]).sort()
+    }
+    expect(await found()).toEqual([['A colleague', 'proven', []], ['As if from a colleague', 'failed', []], ['Bad', 'failed', []], ['Good', 'proven', []], ['Open', 'not_proven', ['otto.northwind@mail.test']]])
+    expect((await found({ onlyProven: true })).map(([subject]) => subject)).toEqual(['A colleague', 'Good'])
+    expect((await found({ onlyProven: true, from: 'northwind.test' })).map(([subject]) => subject)).toEqual(['Good'])
+    expect((await found({}, '2')).map(([, sender, answers]) => [sender, answers])).toEqual(Array(5).fill([undefined, undefined]))
+  })
+
   test('nothing new is no trouble, and a draft, a mail that was sent and one in another folder are none', async () => {
     expect(await entries()).toEqual([])
     await w.done('draft-mail', { to: [OTTO], subject: 'A draft', text: 'Hello' })
@@ -93,7 +123,7 @@ describe('which mails it means', () => {
     const { id } = await comes('Gone')
     await comes('There')
     w.onTheWay(async ([method, url], send) => {
-      if (method === 'GET' && url.searchParams.get('$select')?.endsWith(',body') && decodeURIComponent(url.pathname).includes('/messages/')) {
+      if (method === 'GET' && url.searchParams.get('$select')?.includes(',body') && decodeURIComponent(url.pathname).includes('/messages/')) {
         const answer = await send()
         const { subject } = (await answer.clone().json()) as { subject: string }
         return subject === 'Gone' ? Response.json({ error: { code: 'ErrorItemNotFound', message: 'The specified object was not found in the store.' } }, { status: 404 }) : answer

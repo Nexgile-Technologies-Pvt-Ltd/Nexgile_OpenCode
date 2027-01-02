@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { LawSetId, WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { memberAllows, type PlatformClient, type StudioContentRulesAt, type StudioContentRulesPage } from '@nexgile/platform-client'
+import { useDrawnEachMinute } from '../../shell/use-now'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
@@ -27,7 +28,7 @@ import type { StudioClient } from '../home-store'
 import { STUDIO_PAGE } from '../layout'
 import { studioContentRulesPath, studioPath, studioRulesTryPath } from '../paths'
 import { Keys } from '../release/KeyPage'
-import { useKept } from '../tests/use-kept'
+import { useKept, useKeptFresh } from '../tests/use-kept'
 import { studioProblem } from '../studio-errors'
 import { CloudChecks, OwnChecks } from './Checks'
 import { Classes } from './Classes'
@@ -150,6 +151,7 @@ const standsOf = ({ draft, newest }: StudioContentRulesPage): string => `${draft
 const isView = (word: string | null): word is LawsView => word !== null && Object.hasOwn(VIEWS, word)
 
 export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, sets, set, view = null, asked = null, mayReport = false }: ViewProps) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { title, intro } = view ? VIEWS[view] : { title: 'studio.contentRules.pageTitle', intro: 'studio.contentRules.intro' }
@@ -197,7 +199,7 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
           )}
         </div>
       </header>
-      <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-rules-done="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-rules-done="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} />}
       {!page && error === null && <LoadingRows label={t('studio.contentRules.reading')} />}
       {page && isKeyOpen && <Key client={client} orgId={orgId} onSay={setSaid} onChanged={again} />}
@@ -302,7 +304,7 @@ function Key({ client, orgId, onSay, onChanged }: { client: StudioClient; orgId:
   const { t } = useTranslation()
   const heading = useRef<HTMLHeadingElement>(null)
   const read = useCallback((signal: AbortSignal) => client.call('studio.signing.get', { params: { orgId } }, { signal }), [client, orgId])
-  const { value, error, again } = useKept(read)
+  const { value, error, again } = useKeptFresh(read)
   if (!value) return error === null ? <LoadingRows label={t('studio.releases.key.reading')} /> : <Problem error={error} onRetry={again} />
   return <Keys client={client} params={{ orgId }} heading={heading} signing={value} about={t('studio.contentRules.key.about')} isKeyOnly onSay={onSay} onChanged={() => { again(); onChanged() }} />
 }

@@ -11,7 +11,7 @@ import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
-import { fileNameOf } from '../../../specs/demands/model'
+import { fileNameOf } from '../../../specs/file-name'
 import { saveBlobAs } from '../../audit-export'
 import { type AuditFilterValues, auditFiltersKey, auditOverviewQuery, auditRange, defaultAuditFilters, lastDays, localDay, rangeDays } from '../../audit-filters'
 import { LoadFailed } from '../../components/LoadFailed'
@@ -61,7 +61,7 @@ export function OverviewBar({ values, onFilter }: { values: AuditFilterValues; o
         <select
           aria-label={t(`${KEY}.overview.time`)} value={isUsual ? String(days) : OWN} data-audit-time=""
           onChange={(event) => onFilter(lastDays(Number(event.target.value), now))}
-          className="h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="h-9 min-w-0 max-w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {!isUsual && <option value={OWN} disabled>{spanWords(t, auditRange(values).from, auditRange(values).to)}</option>}
           {TIMES.map((one) => <option key={one} value={one}>{t(`${KEY}.overview.last`, { count: one })}</option>)}

@@ -4,7 +4,8 @@
  *
  * A proposal is a proposal: a person decides. It says how sure it is, why, and what speaks against it. Only names of tables and columns, counts and days come out of here.
  */
-import { columnOf, placeOf, type TableDescription } from '../from-sql/describe.ts'
+import { columnOf, ConnectionLost, placeOf, type TableDescription } from '../from-sql/describe.ts'
+import { holdsDay } from '../from-sql/written-days.ts'
 import { heard } from './heard.ts'
 import { judge, leftAloneSince, namesAnother, LEAST_SURE, WITH_A_WARNING, type Against, type Evidence, type Judged, type MetKeys, type Newest } from './judge.ts'
 import { MOST_KEYS_AT_ONCE } from './keys.ts'
@@ -15,7 +16,7 @@ import { inTurns, lookAtKeys, placeIn, tablesThatCount, type KeyColumn, type Not
 import { pairsByRows } from './rows-alike.ts'
 import { columnsToCompare, compareRows, type FieldPair, type SameRows } from './same-rows.ts'
 import type { ModelRun, ModelSays } from './with-model.ts'
-import { fieldOf, nameOfThing, sameField } from './words.ts'
+import { calledBy, fieldOf, nameOfThing, sameField } from './words.ts'
 
 export interface ProposeLimits {
   /** Tables of one source whose keys are looked at. The names of all of them are read. */
@@ -62,7 +63,7 @@ export type LeadReason = { sign: 'named_by'; tables: number } | { sign: 'most_ke
 /** A meaning that several parts have a column for. */
 export interface SameField {
   name: string
-  columns: { source: string; column: string; /** Beside the leading part: rows with a value on both sides, how many of them say the same, and whether each word stands for another one. */ rows?: number; same?: number; how?: FieldPair['how'] }[]
+  columns: { source: string; column: string; /** Beside the leading part: rows with a value on both sides, how many of them say the same (and of these, how many only nearly), and whether each word stands for another one. */ rows?: number; same?: number; nearly?: number; how?: FieldPair['how'] }[]
 }
 export interface Beside { source: string; table: TableDescription; judged: Judged; instead: string }
 /** Two tables that were tried and are not proposed. */
@@ -73,6 +74,8 @@ export interface Proposals {
   links: LinkProposal[]
   not: NotTheSame[]
   notLooked: NotLooked[]
+  /** Tables about which a source gave no answer in time, or was away: what they have in common with the other sources is not known, and nobody can take it for "nothing". */
+  unheard: { source: string; table: string }[]
   /** What a model had to do with it. Absent: none was asked. */
   model?: ModelRun
   /** What was done for it. */
@@ -83,7 +86,7 @@ export async function proposeThings(sources: readonly Source[], { today, now = (
   const limits = { ...LIMITS, ...given }
   const began = now()
   const until = () => now() - began >= limits.time
-  const counted = { questions: 0, links: 0 }
+  const counted = { questions: 0, links: 0, unheard: new Map<string, { source: string; table: string }>() }
   const own = sources.map((source) => counting(source, counted))
   const all = own.map(tablesThatCount)
   const notLooked = all.flatMap(({ not }) => not)
@@ -93,7 +96,11 @@ export async function proposeThings(sources: readonly Source[], { today, now = (
   const byName = twos.map(([left, right]) => pairsByName(all[left]!.profiles, all[right]!.profiles))
   const looked = own.map((_, at) => chosen(all[at]!.profiles, twos.flatMap(([left, right], two) => (left === at || right === at ? [byName[two]!.map((pair) => (left === at ? pair.left : pair.right))] : [])), limits.tables))
   for (const [at, { profiles }] of all.entries()) for (const profile of profiles) if (!looked[at]!.has(profile)) notLooked.push({ source: profile.source.name, table: placeOf(profile.table), why: 'too_many' })
-  notLooked.push(...(await Promise.all(looked.map((profiles) => lookAtKeys([...profiles], { atOnce: limits.atOnce, until })))).flat())
+  for (const one of (await Promise.all(looked.map((profiles) => lookAtKeys([...profiles], { atOnce: limits.atOnce, until })))).flat()) {
+    notLooked.push(one)
+    // the time was over before anybody asked
+    if (one.why === 'too_many') counted.unheard.set(JSON.stringify([one.source, one.table, 'time']), { source: one.source, table: one.table })
+  }
 
   const pairs = (await Promise.all(twos.map(async ([left, right], two) => {
     const named = byName[two]!.filter((pair) => looked[left]!.has(pair.left) && looked[right]!.has(pair.right) && pair.left.keys.length > 0 && pair.right.keys.length > 0)
@@ -106,7 +113,7 @@ export async function proposeThings(sources: readonly Source[], { today, now = (
   const newestOf = (profile: Profile): Promise<Newest> => { const known = days.get(profile) ?? newestDay(profile, today); days.set(profile, known); return known }
   const results: { evidence: Evidence; judged: Judged }[] = []
   await inTurns(pairs, limits.atOnce, async (pair) => {
-    if (until()) return
+    if (until()) { for (const { source, table } of [pair.left, pair.right]) isUnheard(counted, source.name, table, 'time'); return }
     const evidence = await lookAt(pair, newestOf)
     if (evidence) results.push({ evidence, judged: judge(evidence) })
   })
@@ -123,7 +130,7 @@ export async function proposeThings(sources: readonly Source[], { today, now = (
   const links = await linksAcross(all.flatMap(({ profiles }) => profiles), targetsFor(groups, things, looked.flatMap((some) => [...some]), new Set(beside.map(({ beside: one }) => one.table))), { atOnce: limits.atOnce, until, counted })
   const not = [...copies, ...results.filter(({ judged }) => judged.sure < LEAST_SURE)].map(({ evidence: { pair: { left, right } }, judged }) => ({ left: sideOf(left), right: sideOf(right), judged }))
   return {
-    things: things.sort((a, b) => b.sure - a.sure), links, not, notLooked,
+    things: things.sort((a, b) => b.sure - a.sure), links, not, notLooked, unheard: tablesOf(counted),
     tried: { tables: all.reduce((sum, { profiles, not: none }) => sum + profiles.length + none.length, 0), looked: looked.reduce((sum, { size }) => sum + size, 0), pairs: results.length, links: counted.links, questions: counted.questions, milliseconds: Math.round(now() - began), inTime: !until() },
   }
 }
@@ -133,13 +140,20 @@ function targetsFor(groups: readonly Group[], things: readonly ThingProposal[], 
   const leading = things.flatMap(({ parts }): Target[] => {
     const [{ source, table, key, rule }] = parts as [Part]
     const profile = looked.find((one) => one.table === table && one.source.name === source)
-    return profile ? [{ profile, key, rule, sources: new Set(parts.map((part) => part.source)) }] : []
+    const histories = parts.flatMap((part) => { const [column, ...more] = part.key; return column !== undefined && more.length === 0 && isHistory(part.table, column) ? [{ source: part.source, table: part.table, column }] : [] })
+    return profile ? [{ profile, key, rule, sources: new Set(parts.map((part) => part.source)), ...(histories.length > 0 && { histories }) }] : []
   })
-  const alone = looked.filter((profile) => !inThings.has(profile) && !beside.has(profile.table) && profile.keys.length > 0 && profile.about.things.length > 0 && profile.about.parts.length === 0 && profile.about.notReal === null && profile.belongsTo === null)
+  const alone = looked.filter((profile) => !inThings.has(profile) && !beside.has(profile.table) && profile.keys.length > 0 && (profile.about.things.length > 0 || calledBy(profile.about, profile.keys[0]!.place.columns).length > 0) && profile.about.parts.length === 0 && profile.about.notReal === null && profile.belongsTo === null)
     .sort((a, b) => b.namedBy - a.namedBy || (b.table.rows.count ?? 0) - (a.table.rows.count ?? 0)).map((profile): Target => ({ profile, key: profile.keys[0]!.place.columns, sources: new Set([profile.source.name]) }))
-  // a source that has such things itself needs no link to those of another one
-  const has = Map.groupBy([...leading, ...alone], ({ profile }) => profile.about.things[0]!)
-  return [...leading, ...alone].map((target) => ({ ...target, sources: new Set(has.get(target.profile.about.things[0]!)!.flatMap(({ sources }) => [...sources])) }))
+  const all = [...leading, ...alone].map((target): Target => { const called = calledBy(target.profile.about, target.key); return called.length > 0 ? { ...target, called } : target })
+  const nameOf = ({ profile, called }: Target) => profile.about.things[0] ?? called?.[0]!.join(' ') ?? -1
+  const has = Map.groupBy(all, nameOf)
+  return all.map((target) => ({ ...target, named: new Set(has.get(nameOf(target))!.flatMap(({ sources }) => [...sources])) }))
+}
+/** A row for each time in which something about one of them was valid: the number and the first day are the key together. */
+function isHistory({ primaryKey, columns }: TableDescription, column: string): boolean {
+  const others = primaryKey?.filter((name) => name !== column) ?? []
+  return others.length === 1 && primaryKey!.includes(column) && columns.some((one) => one.name === others[0] && holdsDay(one))
 }
 const sideOf = ({ source, table }: Profile) => ({ source: source.name, table: placeOf(table) })
 /**
@@ -155,7 +169,7 @@ function worthOf({ evidence: { pair: { left, right }, meeting: { proof }, rows }
  * Counts the questions, and asks none of them twice: an order number is tried against the customers, the invoices and the tickets, and its table has a million rows. The answers stay until this
  * search ends. Of those with many keys only the last ones do.
  */
-function counting(source: Source, counted: { questions: number }): Source {
+function counting(source: Source, counted: Counted): Source {
   const kept = new WeakMap<TableDescription, Map<string, Promise<{ ok: boolean }>>>()
   const many: { of: Map<string, Promise<{ ok: boolean }>>; name: string }[] = []
   const once = <R extends { ok: boolean }>(what: string, table: TableDescription, rest: unknown, ask: () => Promise<R>): Promise<R> => {
@@ -164,12 +178,18 @@ function counting(source: Source, counted: { questions: number }): Source {
     const known = of.get(name)
     if (known) return known as Promise<R>
     counted.questions++
-    const answer = ask()
+    const answer = heardOf(table, name, ask())
     of.set(name, answer)
     // a source that was away a moment ago may be back
     const forget = () => void (of.get(name) === answer && of.delete(name))
     answer.then(({ ok }) => ok || forget(), forget)
     if (what === 'keys') { many.push({ of, name }); if (many.length > MOST_KEPT) { const oldest = many.shift()!; oldest.of.delete(oldest.name) } }
+    return answer
+  }
+  /** Whether the source answered. When it does so the next time, nothing is missing. */
+  const heardOf = <R extends { ok: boolean }>(table: TableDescription, name: string, answer: Promise<R>): Promise<R> => {
+    answer.then((said) => { if (said.ok) counted.unheard.delete(keyIn(source.name, table, name)); else if ((said as { why?: unknown }).why === 'too_slow') isUnheard(counted, source.name, table, name) },
+      (error: unknown) => { if (error instanceof ConnectionLost) isUnheard(counted, source.name, table, name) })
     return answer
   }
   const { ask } = source
@@ -179,12 +199,16 @@ function counting(source: Source, counted: { questions: number }): Source {
       ...ask,
       count: ({ table, ...at }) => once('count', table, at, () => ask.count({ table, ...at })), look: ({ table, ...at }, most) => once('look', table, [at, most], () => ask.look({ table, ...at }, most)),
       keys: ({ table, ...at }, most, ends) => once('keys', table, [at, most, ends], () => ask.keys({ table, ...at }, most, ends)), joined: ({ table, ...at }, rule) => once('joined', table, [at, rule], () => ask.joined({ table, ...at }, rule)),
-      newest: (table, columns, today) => once('newest', table, [columns, today], () => ask.newest(table, columns, today)), rows: (...given) => { counted.questions++; return ask.rows(...given) },
+      newest: (table, columns, today) => once('newest', table, [columns, today], () => ask.newest(table, columns, today)), rows: (at, ...given) => { counted.questions++; return heardOf(at.table, `rows ${at.columns.join(' ')}`, ask.rows(at, ...given)) },
     },
   }
 }
 /** Lists of up to 10,000 keys that are kept for the next question. */
 const MOST_KEPT = 40
+interface Counted { questions: number; /** What a source did not answer, by the question. */ unheard: Map<string, { source: string; table: string }> }
+const keyIn = (source: string, table: TableDescription, question: string): string => JSON.stringify([source, placeOf(table), question])
+const isUnheard = ({ unheard }: Counted, source: string, table: TableDescription, question: string): void => void unheard.set(keyIn(source, table, question), { source, table: placeOf(table) })
+const tablesOf = ({ unheard }: Counted): Proposals['unheard'] => [...new Map([...unheard.values()].map((one) => [`${one.source} ${one.table}`, one])).values()].sort((a, b) => (`${a.source} ${a.table}` < `${b.source} ${b.table}` ? -1 : 1))
 
 /** The tables of a source whose keys are looked at: first those that a name speaks for, in turns for each other source, then the ones that others name. */
 function chosen(profiles: readonly Profile[], likely: readonly (readonly Profile[])[], most: number): Set<Profile> {
@@ -229,7 +253,7 @@ const whole = ({ place: { table, columns } }: KeyColumn) => ({ table, columns })
 const NO_DAY: Newest = { row: null, change: null }
 const ROWS_COME = ['created', 'day', 'invoice day']
 async function newestDay({ source, table }: Profile, today: string): Promise<Newest> {
-  const columnsFor = (fields: readonly string[]) => table.columns.filter(({ name, kind }) => (kind === 'date' || kind === 'moment') && fields.some((field) => sameField(name, field) === 1)).map(({ name }) => name).slice(0, 3)
+  const columnsFor = (fields: readonly string[]) => table.columns.filter(({ name, kind, written, notAsked }) => !notAsked && (kind === 'moment' || holdsDay({ kind, ...(written && { written }) })) && fields.some((field) => sameField(name, field) === 1)).map(({ name }) => name).slice(0, 3)
   const [come, change] = [columnsFor(ROWS_COME), columnsFor(['changed'])]
   if (come.length + change.length === 0) return NO_DAY
   const days = await heard(source.ask.newest(table, [...come, ...change], today))
@@ -411,7 +435,7 @@ function fieldsOf(lead: Profile, parts: readonly Seen[]): SameField[] {
   const columns = [...new Set(parts.flatMap(({ fields }) => fields.map((field) => field.lead)))].filter((name) => columnOf(lead.table, name) !== undefined)
   const names = new Set<string>()
   return columns.map((column) => {
-    const others = parts.flatMap(({ profile, fields }) => fields.filter((field) => field.lead === column).map(({ other, rows, same, how }) => ({ source: profile.source.name, column: other, rows, same, how })))
+    const others = parts.flatMap(({ profile, fields }) => fields.filter((field) => field.lead === column).map(({ other, rows, same, nearly, how }) => ({ source: profile.source.name, column: other, rows, same, nearly, how })))
     const known = fieldOf(column) ?? others.map((one) => fieldOf(one.column)).find((field) => field !== null) ?? column
     const name = names.has(known) ? column : known
     names.add(name)

@@ -70,7 +70,7 @@ describe('SPC-11 on 20,000 items', () => {
       ['sort=due_date', 'true', 'w.due_date asc nulls last, w.number', []],
       ['sort=-due_date', 'true', 'w.due_date desc nulls last, w.number', []],
       ['sort=priority,-updated_at', 'true', `${prio}, w.updated_at desc, w.number`, []],
-      ['sort=assignee,title', 'true', `lower(ua.display_name) collate "C" nulls last, lower(w.title) collate "C", w.number`, []],
+      ['sort=assignee,title', 'true', `ua.display_name collate name_order nulls last, w.title collate name_order, w.number`, []],
       ['status=ready,in_progress&sort=start_date', `w.status in ('ready', 'in_progress')`, 'w.start_date asc nulls last, w.number', []],
       ['label=security&priority=high,urgent&sort=-key', `${label('security')} and w.priority in ('high', 'urgent')`, 'w.number desc', []],
       [`dates=${SEED_BASE_DATE}..2027-01-31&sort=due_date`, `coalesce(w.start_date, w.due_date) <= '2027-01-31' and coalesce(w.due_date, w.start_date) >= '${SEED_BASE_DATE}'`, 'w.due_date asc nulls last, w.number', []],

@@ -20,18 +20,20 @@ import { OwnerSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { bodiesOf, headsOf, partId, partOfId, partsOfRuleFile, withBody, type JsonGroup } from '@nexgile/agent-spec/tables'
 import {
   STUDIO_MAP_LIMITS as L, StudioMapDecide, type StudioFileInput, type StudioMadeBy, type StudioMapApprove, type StudioMapApproved, type StudioMapConflict, type StudioMapDecided, type StudioMapEntry, type StudioMapHistory, type StudioMapKey, type StudioMapList, type StudioMapQuery,
-  type StudioMapRefusal, type StudioMapReviewers, type StudioMapSettings, type StudioMapState,
+  type StudioMapRefusal, type StudioMapReviewers, type StudioMapSet, type StudioMapSettings, type StudioMapState,
 } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { allowsInProject, type ProjectStanding } from '../../authz/studio-project.ts'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { refuseChange } from '../branches/check.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import { holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { packageReading } from '../reading/index.ts'
 import { approvesIn, noProjectRight, releaseApprovalOf } from '../rights.ts'
+import { showsPeople } from '../builders/store.ts'
 import { currentMap, fileOf, holdMap, known, partOfKind, personOf, takeOver, writtenAs } from './catch-up.ts'
 import {
   approvalsOf, approvedBy, approvedSince, countEntries, countFiltered, decisionsOf, digestOf, facetsOf, insertDecisions, itemJson, listEntries, readEntries, readEntry, readVariants, reviewersOf, setHead, writeEntries, type ListFilter, type ListPlace, type MapHead, type MapRow,
@@ -127,15 +129,19 @@ export async function mapHistory(tx: OrgTx, projectId: string, key: StudioMapKey
   return decisionsOf(tx, projectId, key, L.history, { before })
 }
 
-/** Who approved how many entries in which time, those who were very fast marked. */
-export async function mapReviewers(tx: OrgTx, projectId: string): Promise<StudioMapReviewers> {
+/** Who approved how many entries in which time, those who were very fast marked. An organisation that shows nobody what single people do shows the sum, and everybody themselves. */
+export async function mapReviewers(tx: OrgTx, projectId: string, userId: string | null): Promise<StudioMapReviewers> {
   await openProject(tx, projectId)
-  return { people: await reviewersOf(tx, projectId) }
+  const [people, shown] = [await reviewersOf(tx, projectId), await showsPeople(tx)]
+  const sum = (of: (one: (typeof people)[number]) => number): number => people.reduce((all, one) => all + of(one), 0)
+  const all = { people: people.length, approved: sum(({ approved }) => approved), rejected: sum(({ rejected }) => rejected), changed: sum(({ changed }) => changed), fast: sum(({ fast }) => fast.length) }
+  return { people: shown ? people : people.filter(({ person }) => person !== null && person.id === userId), shown, all }
 }
 
-export async function setMap(env: StudioEnv, tx: OrgTx, actor: MapActor, projectId: string, to: StudioMapSettings): Promise<StudioMapSettings> {
+export async function setMap(env: StudioEnv, tx: OrgTx, actor: MapActor, projectId: string, { was, ...to }: StudioMapSet): Promise<StudioMapSettings> {
   const head = await holdMap(tx, await holdProject(tx, projectId))
   await refuseChange(env, tx, actor, projectId, 'project')
+  refuseOverwriting<StudioMapSettings>({ peopleForFinal: head.peopleForFinal }, to, was)
   if (head.peopleForFinal !== to.peopleForFinal) {
     await setHead(tx, projectId, to)
     await record(env, tx, actor, 'studio.map.settings_changed', projectId, { peopleForFinal: { from: head.peopleForFinal, to: to.peopleForFinal } })

@@ -1,4 +1,5 @@
 /** The events of all runs of an area in one order, for programs that follow them (OPN-2). Why they get their numbers afterwards stands in its migration (`…_programs.sql`). */
+import { goesOnElsewhere } from './goes-on.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 export interface NewsRow {
@@ -45,13 +46,15 @@ export interface RunOfNews {
   workflow: string
   /** It belongs to the try of a draft. */
   isTry: boolean
+  /** It is over only for a new run to go on with its work, so its end is none for those who wait for the work. */
+  goesOn: boolean
 }
 
 /** What has to be known of runs to say who hears of them. */
 export async function listRunsOfNews(tx: AreaTx, ids: readonly string[]): Promise<RunOfNews[]> {
   if (ids.length === 0) return []
   return all(await sqlOf(tx)<RunOfNews>`
-    select r.id, r.package, r.workflow, exists (select 1 from cases c where c.area_id = r.area_id and c.id = r.case_id and c.is_try) as "isTry"
+    select r.id, r.package, r.workflow, exists (select 1 from cases c where c.area_id = r.area_id and c.id = r.case_id and c.is_try) as "isTry", ${goesOnElsewhere(tx)} as "goesOn"
     from runs r where r.area_id = ${tx.area} and r.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`)
 }
 
@@ -82,6 +85,10 @@ export interface News extends NewsRow {
   position: number
   package: string
   workflow: string
+  /** The run with which its work began, when this one repeats it or goes on with it. */
+  firstRun: string | null
+  /** As in `RunOfNews`. */
+  goesOn: boolean
 }
 
 /**
@@ -97,8 +104,8 @@ export async function listRunNews(tx: AreaTx, { after, limit, filter }: { after:
   const rows = await sql<Omit<News, 'position'> & { position: string; fits: boolean }>`
     with page as materialized (select position, run_id, number, type, at from run_news where area_id = ${tx.area} and position > ${after}::bigint order by position limit ${limit}),
     fits as materialized (
-      select r.id, r.package, r.workflow from (select distinct run_id from page) p
-      cross join lateral (select o.area_id, o.id, o.case_id, o.parent_run_id, o.started_by, o.package, o.workflow from runs o where o.area_id = ${tx.area} and o.id = p.run_id offset 0) r
+      select r.id, r.package, r.workflow, r.origin_run_id, ${goesOnElsewhere(tx)} as goes_on from (select distinct run_id from page) p
+      cross join lateral (select o.area_id, o.id, o.case_id, o.parent_run_id, o.started_by, o.package, o.workflow, o.origin_run_id, o.state, o.error from runs o where o.area_id = ${tx.area} and o.id = p.run_id offset 0) r
       where true ${withTries ? nothing : part`and not exists (select 1 from cases c where c.area_id = r.area_id and c.id = r.case_id and c.is_try)`}
         ${name === undefined ? nothing : part`and r.package = ${name}`}
         ${workflow === undefined ? nothing : part`and r.workflow = ${workflow}`}
@@ -110,7 +117,7 @@ export async function listRunNews(tx: AreaTx, { after, limit, filter }: { after:
             ${startedBy === undefined ? nothing : part`and (up.started_by = ${startedBy} or s.access_key = ${startedBy})`}
             ${forPerson === undefined ? nothing : part`and s.for_person = ${forPerson}`})`}
     )
-    select p.position, p.run_id as "runId", p.number, p.type, p.at, f.package, f.workflow, f.id is not null as fits
+    select p.position, p.run_id as "runId", p.number, p.type, p.at, f.package, f.workflow, f.origin_run_id as "firstRun", f.goes_on as "goesOn", f.id is not null as fits
     from page p left join fits f on f.id = p.run_id
     order by p.position`
   return { news: rows.filter(({ fits }) => fits).map(({ fits: _, position, ...row }) => ({ ...row, position: Number(position) })), end: rows.length === 0 ? after : Number(rows.at(-1)!.position) }
@@ -133,6 +140,8 @@ export async function listRunsWithNews(tx: AreaTx, after: number, limit: number)
 /** Deletes what is older. Whoever has read less far hears that something is missing. */
 export async function deleteOldRunNews(tx: AreaTx, before: Date, limit = 10_000): Promise<number> {
   const sql = sqlOf(tx)
+  // first, as whoever writes news and whoever begins a new series after a restore
+  await sql`select 1 from run_news_areas where area_id = ${tx.area} for no key update`
   const rows = await sql<{ position: string }>`
     delete from run_news where area_id = ${tx.area} and position in (select position from run_news where area_id = ${tx.area} order by position limit ${limit}) and at < ${before} returning position`
   if (rows.length === 0) return 0

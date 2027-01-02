@@ -6,6 +6,7 @@ import type { OtherWords } from '../studio/ontology/map-text'
 import { roleWord } from './graph/words'
 
 export const COMPANY_WORDS: OtherWords = {
+  'studio.errors.notAllowed': 'companyMap.quality.refused.notAllowed',
   'studio.changes.value.role': ({ name }) => roleWord(String(name)),
   'studio.changes.word.source.person': ({ name }) => String(name),
   'studio.map.kind.object': 'companyMap.kind.object',
@@ -34,7 +35,11 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.did.take_out': 'companyMap.did.take_out',
   'studio.map.did.want_out': 'companyMap.did.want_out',
   'studio.map.did.keep': 'companyMap.did.keep',
+  'studio.map.did.back': 'companyMap.did.back',
+  'studio.map.did.outdated': 'companyMap.did.outdated',
+  'studio.map.did.again': 'companyMap.did.again',
   'studio.map.done.area': 'companyMap.done.area',
+  'studio.map.done.give': 'companyMap.done.give',
   'studio.map.done.take_out': 'companyMap.done.take_out',
   'studio.map.done.want_out': 'companyMap.done.want_out',
   'studio.map.done.keep': 'companyMap.done.keep',
@@ -45,6 +50,7 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.history.want_out': 'companyMap.history.want_out',
   'studio.map.history.keep': 'companyMap.history.keep',
   'studio.map.history.outdated': 'companyMap.history.outdated',
+  'studio.map.history.again': 'companyMap.history.again',
   'studio.map.part.uses': 'companyMap.part.uses',
   'studio.map.refused.no_right': 'companyMap.refused.no_right',
   'studio.map.refused.more': 'companyMap.refused.more',

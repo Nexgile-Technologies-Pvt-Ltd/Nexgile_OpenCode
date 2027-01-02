@@ -3,8 +3,10 @@
  * the same in both of them.
  */
 import type { Expr, Spot } from '../expr/tree.ts'
+import { looksLikeRate, type TaxOf } from '../meanings/index.ts'
 import type { AskableTable } from './askable.ts'
 import type { DayPart, HowMade } from './check.ts'
+export { FUNCTIONS, MEASURES } from './functions.ts'
 import type { AskedExpr } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { DAY_PARTS, type Money, type Rows } from './rows.ts'
@@ -21,17 +23,11 @@ export interface Outside {
   /** The number with one meaning that this is. */
   number: { id: string } | null
   digits: number | null
+  /** Whether the tax is in it. Null: it is no amount of money. */
+  tax: TaxOf | null
 }
 /** In place of a column: the day by which each number counts for itself. Only in a question about numbers over several sources. */
 export const OWN_DAY = '*.day'
-
-/** Functions over many rows, and the ways to write them. */
-export const FUNCTIONS: Readonly<Record<string, HowMade>> = {
-  sum: 'sum', total: 'sum', avg: 'average', average: 'average', mean: 'average', min: 'min', minimum: 'min', max: 'max', maximum: 'max', count: 'count', count_big: 'count', count_if: 'count', countif: 'count',
-  count_distinct: 'count_different', count_different: 'count_different', approx_count_distinct: 'count_different', approx_distinct: 'count_different',
-}
-/** `measure(turnover)`: some systems have a word for a number with one meaning. */
-export const MEASURES = new Set(['measure', 'number', 'metric', 'aggregate', 'agg'])
 
 const fail = (code: QueryCode, message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
 
@@ -40,21 +36,32 @@ export const partsOfAnd = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'logi
 
 /** `3`, `0.5` */
 export const plainNumber = ({ value, from, to }: Extract<AskedExpr, { value: string }>): Outside => ({
-  expr: { kind: 'literal', type: value.includes('.') ? 'decimal' : 'whole', value, from, to }, money: null, isWhole: !value.includes('.'), isDay: false, unit: null, title: null, number: null, digits: null,
+  expr: { kind: 'literal', type: value.includes('.') ? 'decimal' : 'whole', value, from, to }, money: null, isWhole: !value.includes('.'), isDay: false, unit: null, title: null, number: null, digits: null, tax: null,
 })
 
+/** What is written there, wherever it stands in the text. The `from` of a query is its tables, and stays. */
+const shapeOf = (expr: AskedExpr): string => JSON.stringify(expr, (key, value: unknown) => ((key === 'from' || key === 'to') && typeof value === 'number' ? undefined : value))
+const factorsOf = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'math' && expr.op === '*' ? [...factorsOf(expr.left), ...factorsOf(expr.right)] : [expr])
+/** `100 * parcels FILTER (WHERE a) / parcels FILTER (WHERE a)`: 100 in every line, and nobody sees that on a card. */
+function isOfItself({ op, left, right }: Extract<AskedExpr, { kind: 'math' }>): boolean {
+  const below = right.kind === 'call' && right.name === 'nullif' ? right.args[0]! : right
+  return op === '/' && below.kind !== 'number' && factorsOf(left).some((one) => shapeOf(one) === shapeOf(below))
+}
+
 /** Two of them with a sign between, and what comes out: a currency, a unit, or a mistake. */
-export function workedOut(expr: Extract<AskedExpr, { kind: 'math' }>, left: Outside, right: Outside): Outside {
+export function workedOut(expr: Extract<AskedExpr, { kind: 'math' }>, left: Outside, right: Outside, scope: Pick<Scope, 'tax'>): Outside {
   const { op, from, to } = expr
   const [a, b] = [left.money, right.money]
   if (left.isDay || right.isDay) fail('wrong_type', 'With days nothing is worked out here.', expr)
   if (op === '*' && a && b) fail('wrong_type', 'Two amounts of money are never multiplied.', expr)
   if ((op === '+' || op === '-' || op === '/') && a && b && a.currency !== b.currency) fail('wrong_currency', 'These amounts are in different currencies, and nothing is converted.', expr)
+  if (isOfItself(expr)) fail('not_allowed', 'The same is divided by itself here, which gives one number whatever the rows say. For a share, only a part of the rows stands before the "/": 100 * count(*) FILTER (WHERE …) / count(*).', expr)
   const isPlain = (one: Outside) => one.expr.kind === 'literal'
+  const tax = scope.tax(op, left.tax, right.tax, expr, looksLikeRate(left.tax === null ? left.expr : right.expr))
   const money = op === '/' ? (a && b ? null : a) : (a ?? b)
   // a sum of things with one unit keeps it. 100 * a / b has none that somebody would know
   const unit = money?.currency ?? (op === '+' || op === '-' ? (left.unit === right.unit ? left.unit : isPlain(left) ? right.unit : isPlain(right) ? left.unit : null) : null)
-  return { expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, money, isWhole: op !== '/' && left.isWhole && right.isWhole, isDay: false, unit, title: null, number: null, digits: null }
+  return { expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, money, isWhole: op !== '/' && left.isWhole && right.isWhole, isDay: false, unit, title: null, number: null, digits: null, tax }
 }
 
 /** `round(x)` and `round(x, 2)`: so many digits. */
@@ -72,7 +79,11 @@ export function textsIn(scope: Scope, where: AskedExpr | null): Map<string, stri
 }
 
 /** The ways to write the month of a day as a text. */
-const PATTERNS: Readonly<Record<string, DayPart>> = { 'yyyy-mm': 'month', '%y-%m': 'month', yyyy: 'year', '%y': 'year', 'yyyy-mm-dd': 'day', '%y-%m-%d': 'day', 'yyyy-"q"q': 'quarter', 'yyyy-q': 'quarter' }
+const PATTERNS: Readonly<Record<string, DayPart>> = { 'yyyy-mm': 'month', '%y-%m': 'month', yyyy: 'year', '%y': 'year', 'yyyy-mm-dd': 'day', '%y-%m-%d': 'day', 'yyyy-"q"q': 'quarter', 'yyyy-q': 'quarter',
+  day: 'weekday', fmday: 'weekday', dy: 'weekday', '%a': 'weekday', month: 'month_of_year', fmmonth: 'month_of_year', mon: 'month_of_year', mm: 'month_of_year', '%m': 'month_of_year', '%b': 'month_of_year',
+}
+/** The answer writes the names itself, in the language of the reader. */
+const NAMES_OF: Readonly<Record<string, DayPart>> = { dayname: 'weekday', monthname: 'month_of_year' }
 const TO_TEXT = new Set(['to_char', 'date_format', 'format_date', 'strftime', 'format', 'to_varchar'])
 const PART_OF: Readonly<Record<string, DayPart>> = { year_of: 'year', quarter_of: 'quarter_of_year', month_of: 'month_of_year', day_of: 'day_of_month', weekday_of: 'weekday' }
 
@@ -85,6 +96,7 @@ export function dayPartOf(rows: Rows, expr: AskedExpr): { part: DayPart; column:
   if (name === 'date' && args.length === 1) return { part: 'day', column: rows.dayColumn(args[0]!) }
   if (name === 'week' && args.length === 1) return fail('not_allowed', 'A week without its year means several weeks. Write date_trunc(\'week\', order_day).', expr)
   if (Object.hasOwn(DAY_PARTS, name) && args.length === 1) return { part: PART_OF[DAY_PARTS[name]!]!, column: rows.dayColumn(args[0]!) }
+  if (Object.hasOwn(NAMES_OF, name) && args.length === 1) return { part: NAMES_OF[name]!, column: rows.dayColumn(args[0]!) }
   if (TO_TEXT.has(name) && args.length === 2) {
     const [of, pattern] = args[0]!.kind === 'text' ? [args[1]!, args[0]!] : [args[0]!, args[1]!]
     const part = pattern.kind === 'text' && Object.hasOwn(PATTERNS, pattern.value.toLowerCase()) ? PATTERNS[pattern.value.toLowerCase()]! : null
@@ -92,6 +104,9 @@ export function dayPartOf(rows: Rows, expr: AskedExpr): { part: DayPart; column:
   }
   return null
 }
+
+/** `weekday()`, as `date_trunc('month')` without a column: of the day by which each number counts. Null: it is none of them. */
+export const partOfOwnDay = (expr: AskedExpr): DayPart | null => (expr.kind === 'call' && expr.args.length === 0 && Object.hasOwn(DAY_PARTS, expr.name) ? PART_OF[DAY_PARTS[expr.name]!]! : null)
 
 /** Of a rule about rows, so that it fits into a note. */
 const LONGEST_RULE = 400

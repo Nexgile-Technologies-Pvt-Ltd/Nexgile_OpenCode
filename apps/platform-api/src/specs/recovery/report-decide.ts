@@ -173,7 +173,7 @@ async function intoPages({ tx, run }: Who, line: ReportLine, body: DecideReportL
 /** What the agent suggested on a page because of the decision of before, and nobody accepted, goes once this is stored (report-change.ts). */
 async function withdrawLater({ tx, run }: Who, line: ReportLine, now: Date): Promise<void> {
   const jobId = line.row?.changeJobId
-  if (jobId) await enqueueWith(tx, { kind: RECOVERY_REPORT_JOB, payload: { runId: run.id, withdraw: jobId }, dedupeKey: `specs-recovery-report-change:${jobId}`, runAt: now, maxAttempts: RECOVERY_REPORT_ATTEMPTS })
+  if (jobId) await enqueueWith(tx, { kind: RECOVERY_REPORT_JOB, payload: { runId: run.id, withdraw: jobId }, dedupeKey: `specs-recovery-report-change:${jobId}`, runAt: now, maxAttempts: RECOVERY_REPORT_ATTEMPTS, seesThis: true })
 }
 
 /** The line waits again: a decision made here or at its open point goes, and nobody is asked any more. */

@@ -23,9 +23,10 @@ beforeAll(async () => {
 }, 30_000)
 
 const SORTS = { text: { kind: 'text', type: 'varchar' }, whole: { kind: 'integer', type: 'bigint' }, exact: { kind: 'decimal', type: 'decimal(20,4)' }, float: { kind: 'decimal', type: 'double' }, day: { kind: 'date', type: 'date' } } as const
-async function theirs(fields: (keyof typeof SORTS)[], reading: Parameters<typeof commonKeySql>[2]): Promise<unknown[]> {
+async function theirs(fields: (keyof typeof SORTS)[], reading: Parameters<typeof commonKeySql>[2], moved?: keyof typeof SORTS): Promise<unknown[]> {
+  const at = (field: keyof typeof SORTS) => ({ field, name: `"${field}"`, sort: SORTS[field] })
   const values: string[] = []
-  const key = commonKeySql('duckdb', fields.map((field) => ({ field, name: `"${field}"`, sort: SORTS[field] })), reading, (value) => `$${values.push(value)}`)
+  const key = commonKeySql('duckdb', fields.map(at), reading, (value) => `$${values.push(value)}`, moved && at(moved))
   return (await connection.runAndReadAll(`select ${key} from keys order by id`, values)).getRows().map(([one]) => one)
 }
 
@@ -45,4 +46,13 @@ test('numbers, days, a key of three columns and the longest table', async () => 
   const reading = { join: '-', strip: 'C-', by_field: { whole: { zeros: 10 as const } } }
   const make = commonKeyMaker(['text', 'whole', 'day'], reading)
   expect(await theirs(['text', 'whole', 'day'], reading)).toEqual(texts.map((text, at) => make([text, wholes[at]!, days[at]!])))
+}, 60_000)
+
+test('of a row with a new number it is the key of this number, and where the rule leaves nothing of that, its own', async () => {
+  for (const rule of [{}, { strip: 'C-', zeros: 'none' as const }, { only: 'digits' as const }, { capitals: true as const }]) {
+    const [own, news] = [commonKeyMaker(['whole'], rule), commonKeyMaker(['text'], rule)]
+    const wanted = texts.map((text, at) => news([text]) ?? own([wholes[at]!]))
+    expect(await theirs(['whole'], rule, 'text')).toEqual(wanted)
+    expect(new Set(wanted.map((key, at) => key === own([wholes[at]!]))).size).toBe(2)
+  }
 }, 60_000)

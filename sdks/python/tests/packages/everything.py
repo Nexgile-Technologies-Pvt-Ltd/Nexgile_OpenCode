@@ -99,8 +99,9 @@ order = business_object(
             ),
             column="ORDER_NO", personal=False, ignore_changes=False,
         ),
-        "price": data.decimal("EUR", minimum="0.00", maximum=Decimal("9.99"), sent_as_number=True),
-        "other": data.decimal(currency_field="currency"),
+        "price": data.field(data.decimal("EUR", minimum="0.00", maximum=Decimal("9.99"), sent_as_number=True), tax="included"),
+        "other": data.field(data.decimal(currency_field="currency"), tax="excluded"),
+        "vat": data.field(data.decimal("EUR"), tax="alone"),
         "currency": data.text(),
         "line": data.field(
             data.integer(1, 2, minimum=1, maximum=2, title="Line", description="Its place.", nullable=False), column="LINE_NO", personal=False, ignore_changes=False
@@ -118,6 +119,8 @@ order = business_object(
         "buyer": data.field(
             data.object({"name": data.text()}, title="Buyer", description="Who ordered.", nullable=True), column="BUYER", personal=True, ignore_changes=False
         ),
+        "placed": data.field(data.date(nullable=True), column="ERDAT", written="yyyymmdd"),
+        "promised": data.field(data.date(nullable=True), column="LFDAT", written="yyyy-mm-dd"),
     },
     questions=questions(warehouse, [all_rows(LEAD)]),
     state="approved",
@@ -274,7 +277,7 @@ close_order = action(
     check=check(one_order, lambda c: c.output.status == "closed", with_=lambda c: {"orderId": c.input.orderId}, times=lambda c: length(c.output.lines), late=timedelta(minutes=15)),
     limit=[limit.sum("amount", money("500.00", "EUR"), per="week", for_="area"), limit.count(20, per="hour", for_="person")],
     approval=approval.needed(
-        by=LEAD, people=2, deadline="4h", stand_in=HEAD, give_up="24h", own="There are only two people.",
+        by=LEAD, people=2, deadline="4h", stand_in=HEAD, give_up="24h", clock="working_days", own="There are only two people.",
         together=approval.together(money("50.00", "EUR"), "They are many and small."),
     ),
     depends_on=["open", "customer.country"],
@@ -373,7 +376,7 @@ helper = agent(
         processors=1,
         memory_mb=512,
         disk_mb=256,
-        ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h"),
+        ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h", clock="working_hours"),
     ),
     sources=every_sentence(least="0.85", below="try_again", model=small),
     write_files=write_files(
@@ -470,8 +473,11 @@ count_again = script(
     case_class="official-sensitive",
     triggers=[
         start.manual("by-hand", title="By hand", open_to=[LEAD], case_key=lambda c: c.run.id, at_once=1, per_hour=10),
-        start.api("by-program", title="By a program", case_key=lambda c: c.run.id, at_once=1),
-        start.event("by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, at_once=1, try_again=start.try_again(2)),
+        start.api("by-program", title="By a program", case_key=lambda c: c.run.id, about=lambda c: c.input.orderId, at_once=1, in_a_row=50),
+        start.event(
+            "by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, about=lambda c: c.input.orderId, at_once=1, in_a_row=30,
+            try_again=start.try_again(2),
+        ),
         start.schedule(
             "at-night", "30 2 * * *", title="At night", time_zone="UTC", when_missed="once", input={"orderId": "all"}, case_key=lambda c: c.run.id, at_once=1,
             try_again=start.try_again(5, pause="30m", longer=True, not_after="06:00", errors=["system_away", "time_up"], tell_each=True),
@@ -530,6 +536,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
         deadline="1h",
         stand_in=HEAD,
         give_up="3h",
+        clock="working_hours",
         on_failure="stop",
     )
     fork = w.choose("fork", description="Then.", after=[ask], when=True, on_failure="stop")
@@ -621,7 +628,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
     shared = w.plan(
         "shared", helper, {"orderId": "a"}, description="Then.", after=[better], when=True, goal="Look at it.", tools=[one_order], at_once=2, max=6, rounds=2,
         worker=planning.one_worker(model="main", max_model_calls=5, timeout="2m", budget=money("0.10", "EUR"), budget_tokens=50_000),
-        approval=planning.looked_at(LEAD, "2h", stand_in=HEAD, give_up="3h"), budget=money("1.00", "EUR"), budget_tokens=200_000, timeout="10m",
+        approval=planning.looked_at(LEAD, "2h", stand_in=HEAD, give_up="3h", clock="working_hours"), budget=money("1.00", "EUR"), budget_tokens=200_000, timeout="10m",
         on_failure="stop",
     )  # fmt: skip
     office = w.computer(
@@ -630,7 +637,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
             pages, sites=["shop.example.test", "*.shop.example.test"], start=f"https://shop.example.test/{w.input.orderId}", sign_in="person",
             without_asking=["Search"],
         ),
-        files=True, commands=calculate(seconds=20, memory_mb=256), ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h"),
+        files=True, commands=calculate(seconds=20, memory_mb=256), ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h", clock="working_hours"),
         budget=money("0.50", "EUR"), budget_tokens=50_000, timeout="5m", on_failure="stop",
     )  # fmt: skip
     w.keep_in_knowledge(
@@ -646,7 +653,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
         workbench=computing.workbench(
             "node", keep="7d", network=pages, sites=["files.shop.example.test"],
             packages={"npm": ["prettier", "@shop/*"], "pypi": ["pandas"], "maven": ["org.shop:*"]},
-            commands=50, command_seconds=60, processors=1, memory_mb=512, disk_mb=256, ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h"),
+            commands=50, command_seconds=60, processors=1, memory_mb=512, disk_mb=256, ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h", clock="working_hours"),
         ),
         budget=money("0.50", "EUR"), budget_tokens=100_000, timeout="10m", on_failure="stop",
     )  # fmt: skip

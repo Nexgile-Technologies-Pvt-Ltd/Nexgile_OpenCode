@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { extname, isAbsolute, join, resolve } from 'node:path';
 import { applyScriptIsolation, createScriptRuntimeEnv, isPathWithinDirectory, resolveScriptRuntime } from '@nexgile/session-tools-core';
 import { withoutDeniedEnv } from '../sandbox/command-env.ts';
-import { getCommandLauncher } from '../sandbox/command-launcher.ts';
+import { getCommandLauncher, hostHasSandbox } from '../sandbox/command-launcher.ts';
 import { isSandboxForced } from '../sandbox/settings.ts';
 import { createLogger } from '../utils/debug.ts';
 
@@ -150,6 +150,7 @@ export async function runCheckScript(check: CheckScript, event: CheckEvent, opti
     for (const [name, value] of Object.entries(createScriptRuntimeEnv({ language: kind === 'shell' ? 'bun' : kind, dataDir: own }))) if (typeof value === 'string') env[name] = value;
     Object.assign(env, { NEXGILE_EVENT_KIND: event.kind, NEXGILE_EVENT_AT: event.at, NEXGILE_EVENT_NUMBER: String(event.number), NEXGILE_EVENT_TITLE: (event.title ?? '').replaceAll('\0', '') });
     const launcher = getCommandLauncher();
+    if (launcher && !hostHasSandbox()) return problem('not_started');
     let plan: { file: string; args: string[]; env: Record<string, string> };
     if (launcher) {
       plan = await launcher({

@@ -43,17 +43,18 @@ export function keysTo(screen: ScreenState['of'], isMac: boolean): ((event: Brow
   return isMac ? forLinuxKeys : forMacKeys
 }
 
-/** The live picture of the screen and the person's input to it, for `LiveBrowserView`. */
-export function screenSource(isMac: boolean, of?: ScreenState['of']): LiveViewSource {
+/** The live picture of the screen beside a chat and the person's input to it, for `LiveBrowserView`. */
+export function screenSource(isMac: boolean, { of, threadId, sessionId }: Pick<ScreenState, 'of' | 'threadId'> & { sessionId: string | undefined }): LiveViewSource {
   const { screen } = window.electronAPI
   const as = keysTo(of, isMac)
   return {
     api: {
-      watch: (_id, options) => screen.watch(options),
-      unwatch: () => screen.unwatch(),
-      frameAck: (_id, seq) => screen.frameAck(seq),
-      onFrame: callback => screen.onFrame(frame => callback(SCREEN_VIEW_ID, frame)),
-      input: (_id, events) => screen.input(as ? events.map(as) : events),
+      watch: (_id, options) => screen.watch(options, sessionId),
+      unwatch: () => screen.unwatch(sessionId),
+      frameAck: (_id, seq) => screen.frameAck(seq, sessionId),
+      // Another panel of this window may show the workspace's, or another thread's
+      onFrame: callback => screen.onFrame((frame, from) => { if (from === threadId) callback(SCREEN_VIEW_ID, frame) }),
+      input: (_id, events) => screen.input(as ? events.map(as) : events, sessionId),
     },
     takesKeys: true,
     words: {

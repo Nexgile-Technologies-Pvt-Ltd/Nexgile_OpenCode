@@ -4,9 +4,14 @@
  */
 import type { PDFiumLibrary, PDFiumPage as Page } from '@hyzyla/pdfium'
 import { Blocks, type Converted, pagesOf, plainWords, unreadable } from '@nexgile/agent-spec/documents'
+import { AttachedNames } from '@nexgile/file-readers/attached-names'
 import type { FileBytes } from '@nexgile/file-readers/bytes'
+import { attachedTo } from '@nexgile/file-readers/pdf-attached'
+import { PdfFile, PdfNotOpened } from '@nexgile/file-readers/pdf-file'
+import type { PdfiumOnTop } from '@nexgile/file-readers/pdf-on-top'
 import { mended } from './broken-words.ts'
-import { PdfFile, PdfNotOpened } from './open-pdf.ts'
+import { OnPages } from './on-top.ts'
+import { type Noticed, sentenceOf } from './whole/said.ts'
 import { type OwnDays, ownDays, timeInPdf } from './whole/own-days.ts'
 import { hasRightToLeft, type LettersOfPage, readRightToLeft } from './right-to-left.ts'
 import { closeLetters, hasSpacedLetters } from './spaced-letters.ts'
@@ -23,7 +28,7 @@ const DEPTH = 5
 const MOST_MS = 8_000
 
 /** What is used of PDFium beyond the types of the package: an object is a number, a box four floats of its memory. */
-interface Pdfium extends LettersOfPage {
+interface Pdfium extends LettersOfPage, PdfiumOnTop {
   _FPDFPage_GetObject(page: number, index: number): number
   _FPDFPageObj_GetType(object: number): number
   _FPDFPageObj_GetBounds(object: number, left: number, bottom: number, right: number, top: number): number
@@ -39,23 +44,37 @@ export interface PdfReading {
   mostMs?: number
 }
 
-export async function convertPdf(bytes: FileBytes, options?: PdfReading): Promise<Converted> {
-  return (await countPdf(bytes, options)).read
+export interface PdfRead {
+  read: Converted
+  pages: number
+  pictures: number[]
+  noticed: Noticed[]
+  files: string[]
+  days?: OwnDays
 }
 
-/** The same with how many pages it has, and the page of each picture that stands beside a text. */
-export async function countPdf(bytes: FileBytes, { now = () => performance.now(), mostMs = MOST_MS }: PdfReading = {}): Promise<{ read: Converted; pages: number; pictures: number[]; days?: OwnDays }> {
+export async function convertPdf(bytes: FileBytes, options?: PdfReading): Promise<Converted> {
+  const { read, noticed, files } = await countPdf(bytes, options)
+  const all: Noticed[] = files.length > 0 ? [...noticed, { code: 'attachments_left_out', count: files.length, places: files }] : noticed
+  return read.kind === 'text' ? { ...read, notes: [...all.map(sentenceOf), ...read.notes] } : read
+}
+
+/** The same with how many pages it has, the page of each picture that stands beside a text, what stands on top of the pages (`on-top.ts`), and the names of the attached files. */
+export async function countPdf(bytes: FileBytes, { now = () => performance.now(), mostMs = MOST_MS }: PdfReading = {}): Promise<PdfRead> {
   let document: PdfFile
   try {
     document = await PdfFile.open(bytes)
   } catch (error) {
-    if (error instanceof PdfNotOpened) return { read: unreadable(error.why), pages: 0, pictures: [] }
+    if (error instanceof PdfNotOpened) return { read: unreadable(error.why), pages: 0, pictures: [], noticed: [], files: [] }
     throw error
   }
   const pdfium = insideOf(document.library)
   const blocks = new Blocks()
   const pictures: number[] = []
   const broken: number[] = []
+  const names = new AttachedNames()
+  const files = attachedTo(document, names)
+  const onTop = new OnPages(names)
   /** Those that stand on pages with a text, each once: a logo on every page is one. */
   const seen = new Map<string, number>()
   const count = document.pages
@@ -66,9 +85,11 @@ export async function countPdf(bytes: FileBytes, { now = () => performance.now()
     try {
       const page = document.page(read)
       const text = textOf(pdfium, page)
-      if (isPicture(pdfium, page, text.match(/[\p{L}\p{N}]/gu)?.length ?? 0)) pictures.push(number)
+      const isScan = isPicture(pdfium, page, text.match(/[\p{L}\p{N}]/gu)?.length ?? 0)
+      if (isScan) pictures.push(number)
       else for (const picture of picturesOn(pdfium, page)) if (!seen.has(picture)) seen.set(picture, number)
-      for (const part of text.split(/\n\s*\n/)) blocks.add({ text: part, page: number })
+      const whole = onTop.add(pdfium, { page: page['pageIdx'], index: read, document: document.number, form: document.form }, text, isScan)
+      for (const part of whole.split(/\n\s*\n/)) blocks.add({ text: part, page: number })
       page.close()
     } catch {
       broken.push(number)
@@ -78,7 +99,7 @@ export async function countPdf(bytes: FileBytes, { now = () => performance.now()
   document.close()
   // the words of all pages say how a word is written that a line has broken
   for (const [at, text] of mended(blocks.all.map((block) => block.text)).entries()) blocks.all[at]!.text = text
-  const all = (read: Converted) => ({ read, pages: count, pictures: [...seen.values()], days })
+  const all = (read: Converted) => ({ read, pages: count, pictures: [...seen.values()], noticed: onTop.noticed, files: [...files, ...onTop.files], days })
   const scans = pictures.length > 0 ? { pages: pictures, of: count } : undefined
   if (blocks.all.length === 0 && scans) return all({ ...unreadable('scan'), scans })
   if (blocks.all.length === 0 && broken.length > 0) return all(unreadable('damaged'))

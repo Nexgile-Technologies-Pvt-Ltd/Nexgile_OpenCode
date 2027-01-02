@@ -1,7 +1,7 @@
 /** The settings of a connection of the kind `http`: where the system is, how the Runtime signs in, and how much it may ask. The secret is no part of them. */
 import { z } from 'zod'
 import { HeaderNameSchema } from '@nexgile/agent-spec/schema'
-import { addressSchema, AuthoritySchema, encryptionProblem, line, PersonSignInSchema, problemIn, signInAddresses, TlsSchema } from '../settings.ts'
+import { addressSchema, AuthoritySchema, encryptionProblem, line, NumberHeaderSchema, PerDaySchema, PersonSignInSchema, problemIn, sameHeader, signInAddresses, TlsSchema } from '../settings.ts'
 import { HttpTokenServiceSchema, SIGNED_WAYS } from './sign-ins/settings.ts'
 
 const EXAMPLE = 'https://ledger.example.com/api'
@@ -46,8 +46,13 @@ export const HttpSettingsSchema = z
     at_once: z.int().min(1).max(200).optional(),
     /** Calls that begin within one second. Without it, as many as there are. */
     per_second: z.int().min(1).max(1000).optional(),
+    /** Calls of the Runtime in a day at most, on the clock of the area. What comes after that waits for the next day. */
+    per_day: PerDaySchema.optional(),
+    number_header: NumberHeaderSchema.optional(),
   })
-  .superRefine(({ url, sign_in, client_certificate: shows, tls, openapi }, ctx) => {
+  .superRefine(({ url, sign_in, client_certificate: shows, tls, openapi, number_header }, ctx) => {
+    const same = sameHeader(sign_in, number_header)
+    if (same !== null) ctx.addIssue({ code: 'custom', message: same, path: ['number_header'] })
     const own = openapi?.startsWith('/')
     if (own && typeof sign_in === 'object' && 'soap_header' in sign_in) ctx.addIssue({ code: 'custom', message: 'This sign-in stands inside of a SOAP message, and the description is fetched without one. Write a full address that needs no sign-in, or leave it out.', path: ['openapi'] })
     if (shows && tls === 'off') ctx.addIssue({ code: 'custom', message: 'A certificate is shown while the line is encrypted, and "tls: off" is for one without encryption.', path: ['client_certificate'] })

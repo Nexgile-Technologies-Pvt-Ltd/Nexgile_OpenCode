@@ -182,7 +182,7 @@ test('a release that needs one of several accounts leads to the choices, and can
   await expect(depot).not.toContainText(waits)
 })
 
-test('with 1,000 accounts the form and the list are there at once, and a part of a name finds one, with the keyboard alone', async ({ context, bench }) => {
+test('with 1,000 accounts the form and the list are there at once, and a part of a name finds one, with the keyboard alone', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   const area = 'milliner'
   await bench.tell('suppliersToChoose', { area })

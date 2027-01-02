@@ -133,6 +133,8 @@ export const SpecTermList = z.strictObject({
   /** False while the switch `specs.terms` is off: nothing uses the terms, and none can be changed. */
   enabled: z.boolean(),
   items: z.array(SpecTerm).max(2 * SPEC_TERM_LIMITS.perList),
+  /** USE-5: the company map has words for whoever asks (`specs.mapWords.list`). Left out where it has none: it is off, or the project does not show it to its guests. */
+  mapWords: z.literal(true).optional(),
 })
 
 /** One meaning of a word, and the documents whose Terminology section says it. */

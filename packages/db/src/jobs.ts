@@ -5,8 +5,8 @@
  *
  * Organisations take turns: the next job is of the organisation with the fewest jobs running, and of its kinds the one
  * with the fewest running; only then the one due first. So the ten thousand jobs that an import of one organisation queues
- * hold up neither another organisation's jobs nor its own of another kind (an email, an agent that starts). The jobs
- * without an organisation (the platform's own) take their turn like one.
+ * hold up neither another organisation's jobs nor its own of another kind (an email, an agent that starts). Of the
+ * jobs without an organisation, which serve all of them, each kind takes its turn like one.
  * A job of some milliseconds is over before the next claim could see it running: a worker says which jobs it has just run
  * (`ran`), and among those with equally many running the one with the fewest of them is next.
  */
@@ -31,8 +31,14 @@ export interface EnqueueInput {
   payload: Record<string, unknown>
   orgId?: string | null
   runAt?: Date
-  /** A second enqueue with the same key returns the existing job and adds nothing. */
+  /** A second enqueue with the same key returns the existing job and adds nothing, also when that job runs or is over. */
   dedupeKey?: string
+  /**
+   * With a `dedupeKey`: the job has to see what this transaction writes. One of this key that has not begun does, since it begins only after
+   * the commit then. One that runs has read already, and one that is over too: another is queued behind it, with `:2`, `:3`, … after its key.
+   * For a key that stands for a time ("once a minute"), where something else may be asked for while the job of that minute is at work (#2506).
+   */
+  seesThis?: boolean
   maxAttempts?: number
   /**
    * EAS-4: how many jobs of the same person wait already. Each one makes this job wait like one that came `TURN_SECONDS` later, so
@@ -106,6 +112,7 @@ export function checkEnqueue(input: EnqueueInput): void {
     throw new RangeError('maxAttempts must be a whole number from 1 to 100')
   }
   if (input.isSoon && input.runAt) throw new TypeError(`job "${input.kind}" cannot be for now and for a later time`)
+  if (input.seesThis && input.dedupeKey === undefined) throw new TypeError(`job "${input.kind}" has no key: each enqueue is a job of its own`)
   if (input.dedupeKey !== undefined && (typeof input.dedupeKey !== 'string' || input.dedupeKey.length < 1 || input.dedupeKey.length > 300)) {
     throw new TypeError('dedupeKey must be 1 to 300 characters')
   }
@@ -124,7 +131,40 @@ const dueAt = (tx: Tx, at: Date) => {
     then ${own}::timestamptz - clock_timestamp() else interval '0' end)`
 }
 
+/**
+ * Whether a waiting job's time has come: by the clock of the database, and by this program's own too, by which the job looks whether it has. A machine
+ * that is behind by part of a second began the job for 14:05 at 14:04:59.9: it found that it was not time yet, and ended for good (#2506). A clock that
+ * is wrong by more than `CLOCKS_DIFFER_SECONDS` does not count, and a job that was due when it was queued waits for no time. A program counts whole
+ * milliseconds, the database parts of them.
+ */
+const isTime = (tx: Tx) => {
+  const own = new Date()
+  return tx.fragment`(run_at <= now() and (run_at <= created_at or run_at < ${own}::timestamptz + interval '1 millisecond' or ${own}::timestamptz < now() - make_interval(secs => ${CLOCKS_DIFFER_SECONDS})))`
+}
+
 async function insertJob(tx: Tx, input: EnqueueInput, orgId: string | null): Promise<string> {
+  if (input.dedupeKey === undefined || !input.seesThis) return (await insertOne(tx, input, orgId)) ?? (await jobOfKey(tx, input))
+  for (let n = 1; ; n++) {
+    const dedupeKey = n === 1 ? input.dedupeKey : `${input.dedupeKey}:${n}`
+    const id = (await insertOne(tx, { ...input, dedupeKey }, orgId)) ?? (await heldUntilCommit(tx, dedupeKey))
+    if (id) return id
+  }
+}
+
+async function jobOfKey(tx: Tx, { kind, dedupeKey }: EnqueueInput): Promise<string> {
+  const existing = await tx.named('jobs.enqueue')`select id from jobs where dedupe_key = ${dedupeKey ?? null}`
+  if (existing.length === 0) throw new Error(`job dedupe key of "${kind}" is taken by a job this transaction cannot see`)
+  return existing[0]!.id as string
+}
+
+/** The job of this key if it has not begun: no worker takes it before this transaction is over. Several transactions may hold it at once. */
+async function heldUntilCommit(tx: Tx, dedupeKey: string): Promise<string | null> {
+  const rows = await tx.named('jobs.enqueue')`select id from jobs where dedupe_key = ${dedupeKey} and status in ('queued', 'failed') for key share skip locked`
+  return (rows[0]?.id as string | undefined) ?? null
+}
+
+/** Null when a job has this key already. */
+async function insertOne(tx: Tx, input: EnqueueInput, orgId: string | null): Promise<string | null> {
   const id = Bun.randomUUIDv7()
   const runAt = input.runAt ? dueAt(tx, input.runAt) : tx.fragment`now()`
   const rows = await tx.named('jobs.enqueue')`
@@ -132,13 +172,9 @@ async function insertJob(tx: Tx, input: EnqueueInput, orgId: string | null): Pro
     values (${id}, ${orgId}, ${input.kind}, ${input.payload}::jsonb, least(${runAt}, case when ${input.isSoon === true}::boolean then now() end), ${input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS}, ${input.dedupeKey ?? null}, ${input.turn ?? 0})
     on conflict (dedupe_key) do nothing`
   // No RETURNING: a platform row (null org_id) is not visible to nexgile_app, and RETURNING would need it to be.
-  if (rows.count === 1) {
-    if (input.isSoon) await tx.named('jobs.enqueue')`select pg_notify(${JOBS_SOON_CHANNEL}, ${input.kind})`
-    return id
-  }
-  const existing = await tx.named('jobs.enqueue')`select id from jobs where dedupe_key = ${input.dedupeKey ?? null}`
-  if (existing.length === 0) throw new Error(`job dedupe key of "${input.kind}" is taken by a job this transaction cannot see`)
-  return existing[0]!.id as string
+  if (rows.count !== 1) return null
+  if (input.isSoon) await tx.named('jobs.enqueue')`select pg_notify(${JOBS_SOON_CHANNEL}, ${input.kind})`
+  return id
 }
 
 export interface JobQueue {
@@ -149,6 +185,13 @@ export interface JobQueue {
    * and again before its time says with it that they are still there.
    */
   putOff(dedupeKey: string, runAt: Date, tx: Tx & { orgId: string }): Promise<boolean>
+  /**
+   * Whether one of these jobs is due and has not begun. It begins only after this transaction then, so it sees what the transaction writes: an event
+   * of the same thing needs no job of its own.
+   */
+  isDue(dedupeKeys: readonly string[], tx: Tx & { orgId: string }): Promise<boolean>
+  /** What these jobs were for is done: those that have not begun are over. Returns how many. */
+  settle(dedupeKeys: readonly string[], tx: Tx & { orgId: string }): Promise<number>
   /** Register a recurring job; `enqueueDue` adds it once per period across all instances. */
   schedule(schedule: Schedule): void
   readonly schedules: readonly Schedule[]
@@ -156,6 +199,8 @@ export interface JobQueue {
   enqueueDue(now?: Date): Promise<void>
   /** The time by the clock of the database, which decides when a job is due. */
   now(): Promise<Date>
+  /** Of which kinds a job is due, or one whose worker died: a worker with many lines asks once, and claims only where something waits. */
+  dueKinds(): Promise<ReadonlySet<string>>
   /** Take up to `limit` due jobs of these kinds; marks them running with a lock of `lockSeconds`. */
   claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number, ran?: readonly JobsRan[], evenLocked?: readonly string[]): Promise<ClaimedJob[]>
   /** Push the lock of a running job `lockSeconds` forward (a heartbeat); false when this worker no longer holds it. */
@@ -200,6 +245,22 @@ export function createJobQueue(db: Db): JobQueue {
       const rows = await tx.named('jobs.put_off')`update jobs set run_at = ${dueAt(tx, runAt)} where dedupe_key = ${dedupeKey} and org_id = ${tx.orgId} and status in ('queued', 'failed') returning id`
       return rows.length > 0
     },
+    async isDue(dedupeKeys, tx) {
+      if (dedupeKeys.length === 0) return false
+      // one that a worker takes at this moment may have looked already
+      const rows = await tx.named('jobs.is_due')`
+        select id from jobs where dedupe_key = any(${[...dedupeKeys]}::text[]) and org_id = ${tx.orgId} and status = 'queued' and run_at <= now()
+        limit 1 for update skip locked`
+      return rows.length > 0
+    },
+    async settle(dedupeKeys, tx) {
+      if (dedupeKeys.length === 0) return 0
+      const rows = await tx.named('jobs.settle')`
+        update jobs set status = 'done', finished_at = now() where id in (
+          select id from jobs where dedupe_key = any(${[...dedupeKeys]}::text[]) and org_id = ${tx.orgId} and status = 'queued' for update skip locked)
+        returning id`
+      return rows.length
+    },
     schedule(s) {
       if (!JOB_KIND.test(s.kind)) throw new TypeError(`job kind must look like "area.action": ${s.kind}`)
       if (!Number.isInteger(s.everySeconds) || s.everySeconds < 1) throw new RangeError('everySeconds must be a whole number of at least 1')
@@ -213,6 +274,15 @@ export function createJobQueue(db: Db): JobQueue {
     async now() {
       const [row] = await db.system('jobs.claim', (tx) => tx.sql<{ at: Date }>`select clock_timestamp() as at`, { name: 'jobs.now' })
       return new Date(row!.at)
+    },
+    async dueKinds() {
+      const rows = await db.system(
+        'jobs.claim',
+        (tx) => tx.sql<{ kind: string }>`
+          select kind from jobs where (status in ('queued', 'failed') and ${isTime(tx)}) or (status = 'running' and locked_until < now()) group by kind`,
+        { name: 'jobs.due_kinds', isOneQuestion: true },
+      )
+      return new Set(rows.map((r) => r.kind))
     },
     async claim(workerId, kinds, limit, lockSeconds, ran = [], evenLocked = []) {
       if (kinds.length === 0 || limit < 1) return []
@@ -235,24 +305,25 @@ export function createJobQueue(db: Db): JobQueue {
             ran_by_org as (select org, sum(jobs) as jobs from ran group by org),
             -- no lock yet: a sort of what is due that keeps only the first few is cheap, however many jobs wait
             due as (
-              select j.id, j.run_at + j.turn * make_interval(secs => ${TURN_SECONDS}) as run_at, coalesce(o.jobs, 0) as of_org, coalesce(k.jobs, 0) as of_kind,
-                coalesce(ro.jobs, 0) as ran_of_org, coalesce(rk.jobs, 0) as ran_of_kind
+              select j.id, j.run_at + j.turn * make_interval(secs => ${TURN_SECONDS}) as its_turn,
+                coalesce(case when j.org = ${PLATFORM}::uuid then k.jobs else o.jobs end, 0) as of_org, coalesce(k.jobs, 0) as of_kind,
+                coalesce(case when j.org = ${PLATFORM}::uuid then rk.jobs else ro.jobs end, 0) as ran_of_org, coalesce(rk.jobs, 0) as ran_of_kind
               from (select id, run_at, turn, kind, coalesce(org_id, ${PLATFORM}::uuid) as org from jobs
                     where kind in ${tx.sql([...kinds])}
                       -- CTL-9: whose own key was taken away, its work waits as it is until the key is back
                       and (not exists (select 1 from organizations where key_locked_at is not null) or kind = any(${[...evenLocked]}::text[])
                         or coalesce(org_id::text, payload->>'org_id', payload->>'orgId', '') not in (select id::text from organizations where key_locked_at is not null))
-                      and ((status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()))) j
+                      and ((status in ('queued', 'failed') and ${isTime(tx)}) or (status = 'running' and locked_until < now()))) j
               left join held_by_org o on o.org = j.org
               left join held k on k.org = j.org and k.kind = j.kind
               left join ran_by_org ro on ro.org = j.org
               left join ran rk on rk.org = j.org and rk.kind = j.kind
-              order by of_org, ran_of_org, of_kind, ran_of_kind, run_at, j.id
+              order by of_org, ran_of_org, of_kind, ran_of_kind, its_turn, j.id
               limit ${limit + SEEN_BY_OTHERS}),
             picked as (
               select j.id from jobs j join due on due.id = j.id
-              where (j.status in ('queued', 'failed') and j.run_at <= now()) or (j.status = 'running' and j.locked_until < now())
-              order by due.of_org, due.ran_of_org, due.of_kind, due.ran_of_kind, due.run_at, due.id
+              where (j.status in ('queued', 'failed') and ${isTime(tx)}) or (j.status = 'running' and j.locked_until < now())
+              order by due.of_org, due.ran_of_org, due.of_kind, due.ran_of_kind, due.its_turn, due.id
               limit ${limit}
               for update of j skip locked),
             claimed as (

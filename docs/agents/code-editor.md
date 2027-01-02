@@ -117,8 +117,8 @@ The key in the browser holds the id of the person, so somebody else who signs in
 
 | What happens | What the person sees |
 | --- | --- |
-| A page or a part of it cannot be read, because the service is away or starts again | why, beside **Retry**, for as long as that is so. A try, the releases and the connected Runtimes look again by themselves, the other pages with **Retry** |
-| The answer to a press gets lost once | nothing: the browser sends the same request again by itself, and the service knows it by its `Idempotency-Key` |
+| A page or a part of it cannot be read, because the service is away or starts again | why, beside **Retry**, for as long as that is so. A try, the releases and the connected Runtimes look again by themselves, the other pages with **Retry**. One press asks for every part of the page that got no answer |
+| The answer to a press gets lost once | nothing: the browser sends the same request again by itself, and the service does nothing twice |
 | The answers get lost for longer | that the server cannot be reached, and everything that was typed is still there. The same press once more finishes what it began, and nothing happens twice (`apps/web/src/studio/once.ts`) |
 | Something was deleted and the answer got lost, or somebody else deleted it | the next press says that it is deleted |
 | Somebody else really was faster | what is true now, and that it was somebody else |
@@ -137,6 +137,7 @@ Nobody has to wait for an answer: a person approves an entry and opens the next 
 | Types into a field, or goes to another button | leaves the focus there. Only when nobody uses it, the focus goes to what the answer brought |
 | Presses twice out of habit, and the button is another one by then, such as **Open it again** in place of **Close the note** | the first thing only. The second click of a double click, and Enter held down, do nothing on a button that the first press brought (`packages/ui/src/lib/second-click.ts`, for every page of the web app and of the Console) |
 | Filters or searches the list of the map | leaves the filters alone, and the next entry is one of those that they leave |
+| Goes on in a form that stays open after it was saved | the form stays locked and shows what was sent until the page has read what holds now, for three seconds at most (`useHolds` in `apps/web/src/studio/seen.ts`). Otherwise it would show for a moment what was there before |
 | Goes on, and it did not work | a notice says so on whatever page they are, with the reason and **Go there**. It stays until the person closes it. What they had written is still in its form |
 | Goes on, and no answer comes | the same notice says that nobody knows whether it worked, and to look there first |
 
@@ -178,7 +179,8 @@ CI.
 
 What is open in a view stands in its address, so a link leads somebody else to the same place, and the title of the tab names it: what is open,
 the view, the project, the organisation. `useNameInTitle` (`apps/web/src/studio/project/title.ts`) says what is open; it takes `undefined` as
-long as the name is not read yet, so that a screen reader does not hear the name of the view between two entries.
+long as the name is not read yet, so that a screen reader does not hear the name of the view between two entries. A page outside of a project
+that shows one entry, such as an agent or a person, says its name with `useEntryTitle`.
 
 | The link names | What the page does |
 | --- | --- |

@@ -94,6 +94,21 @@ test('a new entry: a reload, a failure, no connection, a name that is taken, a s
   await signInEnds(page, save)
   await signInAs(page, org.owner.email, entriesPath(org, 'page=new&make=word'))
   await isThere('Return')
+  // the entry is made, and no answer comes back, also not when the page asks again by itself: the same button once more finds it, and makes no second one
+  let areLost = true
+  const lost: number[] = []
+  await page.route(create, async (route) => {
+    if (!areLost || route.request().method() !== 'POST') return route.fallback()
+    const answer = await route.fetch()
+    lost.push(answer.status())
+    return route.abort()
+  })
+  await save.click()
+  await expect(said).toBeVisible({ timeout: 60_000 })
+  await isThere('Return')
+  expect(lost.length).toBeGreaterThan(0)
+  expect(lost.every((status) => status === 201)).toBe(true)
+  areLost = false
   await save.click()
   await expect(done(page)).toContainText(en('companyMap.write.saved', { name: 'Return' }))
   await openEntries(page, org)

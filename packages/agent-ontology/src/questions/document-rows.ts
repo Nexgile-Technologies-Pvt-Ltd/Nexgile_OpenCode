@@ -6,12 +6,12 @@
  * true or not true. What is empty fits no comparison, and "not" is everything else.
  */
 import { FIRST_MONDAY, type DayPart } from '@nexgile/agent-spec/asked'
-import type { Expr } from '@nexgile/agent-spec/expr'
+import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn } from '../from-sql/describe.ts'
-import { beginOf, dayAfter, type Clocks } from './clock.ts'
-import { allOf, Beside, chosen, dayAt, dayIn, dayOf, daysFrom, divided, flagIn, isThere, moment, momentIn, named, number, numberIn, patternOf, textIn, type Part } from './documents.ts'
-import { FLIPPED, isTrue, NotWritten, PARTS, textOf, type AskedRows, type Asking, type CompareOp } from './write.ts'
+import { beginOf, dayAfter, FAR, type Clocks } from './clock.ts'
+import { allOf, Beside, chosen, dayAt, dayIn, dayOf, daysFrom, divided, flagIn, isThere, moment, momentIn, named, number, numberIn, patternOf, textIn, withinTime, type Part } from './documents.ts'
+import { FLIPPED, IS_NUMBER, isTrue, NotWritten, PARTS, textOf, type AskedRows, type Asking, type CompareOp } from './write.ts'
 
 /** What stands in a row: a text, a number, yes or no, a day as its midnight, or a time. */
 export type FieldSort = 'text' | 'number' | 'flag' | 'day' | 'time'
@@ -23,6 +23,8 @@ export interface DocumentField {
   /** Where the documents have it, with the lists on the way: `lines[].sku`. */
   path: string
   sort: FieldSort
+  /** Its days stand there as `20261104`. */
+  isInDigits: boolean
   /** What the documents hold there, as far as somebody looked: `string or uuid`. */
   type: string
   clocks: Clocks
@@ -98,7 +100,7 @@ export class DocumentRows {
       case 'text': return textIn(at, mayBeBinary(field))
       case 'number': return numberIn(at)
       case 'flag': return flagIn(at)
-      case 'day': return dayIn(at, field.clocks.from)
+      case 'day': return dayIn(at, field.clocks.from, field.isInDigits)
       default: return momentIn(at, field.clocks.from)
     }
   }
@@ -118,7 +120,7 @@ export class DocumentRows {
     const written = of.column ?? name
     // the database takes such a name for an operator or for no name at all, and its driver takes the last one for a value of its own
     if ([name, ...written.split('.')].some((part) => part === '' || part.startsWith('$') || part.includes('\u0000') || part === '_bsontype')) throw new NotWritten(`The field "${written}" has a name that no question to documents can hold.`)
-    return { as, name, path: written, sort: sortOf(of), type: columnIn(table.table, written)?.type ?? '', clocks: table.clocks }
+    return { as, name, path: written, sort: sortOf(of), isInDigits: of.type === 'string' && of.written === 'yyyymmdd', type: columnIn(table.table, written)?.type ?? '', clocks: table.clocks }
   }
 
   /** Where the value of a field stands. */
@@ -175,8 +177,10 @@ export class DocumentRows {
     }
   }
   private anyCase(field: DocumentField, text: string, where: 'whole' | 'begin' | 'inside'): Part {
-    const pattern = `${where === 'inside' ? '' : '^'}${patternOf(text)}${where === 'whole' ? '\\z' : ''}`
-    return { $regexMatch: { input: this.asLetters(field), regex: fixed(this.texts.beside(text, 'pattern', pattern)), options: 'i' } }
+    return { $regexMatch: { input: this.asLetters(field), regex: fixed(this.pattern(text, where)), options: 'i' } }
+  }
+  pattern(text: string, where: 'whole' | 'begin' | 'inside'): Beside {
+    return this.texts.beside(text, 'pattern', `${where === 'inside' ? '' : '^'}${patternOf(text)}${where === 'whole' ? '\\z' : ''}`)
   }
   /** A field whose values are all texts. An operator for texts fails at another value. */
   private asLetters(field: DocumentField): Part {
@@ -234,13 +238,15 @@ export class DocumentRows {
   private withDay(field: DocumentField, op: CompareOp, day: string): Part {
     const at = this.value(field)
     const begin = (one: string): Beside => (field.sort === 'day' ? dayAt(one) : beginAt(one, field.clocks.to))
+    // nothing comes after the last day there is, and nothing before the first one. What is empty comes before every day
+    const from = day === FAR.first ? isThere(at) : { $gte: [at, begin(day)] }
+    const until = day === FAR.last ? isThere(at) : { $lt: [at, begin(dayAfter(day))] }
     switch (op) {
-      case '==': return field.sort === 'day' ? { $eq: [at, begin(day)] } : { $and: [{ $gte: [at, begin(day)] }, { $lt: [at, begin(dayAfter(day))] }] }
-      case '>=': return { $gte: [at, begin(day)] }
-      case '>': return { $gte: [at, begin(dayAfter(day))] }
-      // what is empty comes before every day
-      case '<': return { $and: [isThere(at), { $lt: [at, begin(day)] }] }
-      default: return { $and: [isThere(at), { $lt: [at, begin(dayAfter(day))] }] }
+      case '==': return field.sort === 'day' ? { $eq: [at, begin(day)] } : { $and: [from, until] }
+      case '>=': return from
+      case '>': return day === FAR.last ? { $literal: false } : { $gte: [at, begin(dayAfter(day))] }
+      case '<': return day === FAR.first ? { $literal: false } : { $and: [isThere(at), { $lt: [at, begin(day)] }] }
+      default: return { $and: [isThere(at), until] }
     }
   }
 
@@ -265,8 +271,15 @@ export class DocumentRows {
   minutes(path: string): Part {
     const field = this.field(path)
     if (field.sort === 'day') return { $multiply: [daysFrom(dayAt(FIRST_MONDAY), this.value(field)), 1440] }
-    const local = named('p', { $dateToParts: { date: this.value(field), timezone: field.clocks.to } }, (parts) => ({ $dateFromParts: { year: `${parts}.year`, month: `${parts}.month`, day: `${parts}.day`, hour: `${parts}.hour`, minute: `${parts}.minute` } }))
+    const near = (time: string): Part => named('p', { $dateToParts: { date: time, timezone: field.clocks.to } }, (parts) => ({ $dateFromParts: { year: `${parts}.year`, month: `${parts}.month`, day: `${parts}.day`, hour: `${parts}.hour`, minute: `${parts}.minute` } }))
+    const local = withinTime(this.value(field), (time) => ({ $min: [time, moment(`${FAR.last} 23:59:59`)] }), (time) => ({ $max: [time, dayAt(FAR.first)] }), near)
     return { $toLong: { $divide: [{ $subtract: [local, dayAt(FIRST_MONDAY)] }, 60_000] } }
+  }
+  /** The whole minutes since 1970, by the clock of UTC. */
+  private minuteOf(path: string, own: string): Part {
+    const field = this.field(path, own)
+    if (field.sort !== 'time') throw new NotWritten(`"${field.name}" is a day without a time, so nobody knows the minutes. Count the days with days_between(start, end).`)
+    return { $toLong: { $floor: { $divide: [{ $toLong: this.value(field) }, 60_000] } } }
   }
   /** What stands in a field, for a line of an answer. */
   shown(path: string): Part {
@@ -304,6 +317,11 @@ export class DocumentRows {
       }
       case 'call': {
         if (Object.hasOwn(PARTS, expr.name)) return made(this.part(nameOf(expr.args[0]!), PARTS[expr.name]!, own))
+        if (expr.name === 'minute_of') return made({ $subtract: [this.minuteOf(nameOf(expr.args[0]!), own), parseDay(FIRST_MONDAY)! * 1440] })
+        if (expr.name === 'minutes_between') {
+          const [from, to] = expr.args.map((arg) => this.minuteOf(nameOf(arg), own))
+          return made({ $subtract: [to!, from!] })
+        }
         if (expr.name !== 'days_between') throw new NotWritten(`"${expr.name}" gives no number in a database.`)
         const [from, to] = expr.args.map((arg): Part => {
           const side = this.side(arg, own)
@@ -334,7 +352,7 @@ export class DocumentRows {
       return field.sort === 'number' ? this.worked(expr, own) : { is: field.sort === 'text' ? 'text field' : field.sort === 'flag' ? 'flag field' : 'day field', field }
     }
     if (expr.kind === 'call' && expr.name === 'today') return { is: 'day', day: realDay(this.asking.today) }
-    if (expr.kind === 'minus' || expr.kind === 'math' || (expr.kind === 'call' && (expr.name === 'days_between' || Object.hasOwn(PARTS, expr.name)))) return this.worked(expr, own)
+    if (expr.kind === 'minus' || expr.kind === 'math' || (expr.kind === 'call' && (IS_NUMBER.has(expr.name) || Object.hasOwn(PARTS, expr.name)))) return this.worked(expr, own)
     return { is: 'flag', part: this.condition(expr, own) }
   }
   private ofPerson(field: 'id' | 'email'): Side {
@@ -355,7 +373,7 @@ export const beginAt = (day: string, clock: string): Beside => moment(beginOf(da
 
 /** `a and b and c` as three parts. */
 export const partsOf = (expr: Expr, op: 'and' | 'or'): Expr[] => (expr.kind === 'logic' && expr.op === op ? [...partsOf(expr.left, op), ...partsOf(expr.right, op)] : [expr])
-const nameOf = (expr: Expr): string => {
+export const nameOf = (expr: Expr): string => {
   const name = columnOf(expr)
   if (name === null) throw new NotWritten('Only a column can stand here.')
   return name

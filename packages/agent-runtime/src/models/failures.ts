@@ -32,6 +32,8 @@ const NO_NETWORK =
 
 /** Failures that may pass by themselves. Only these are repeated, and only these lead to the reserve model. */
 export const MAY_PASS: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['no_connection', 'rate_limited', 'server_error'])
+/** The vendor answers, and does not take this one text. The next one can be all right. */
+export const OF_THE_TEXT: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['filtered', 'too_long', 'bad_request'])
 
 export function failureOf(trouble: Trouble): ModelFailure {
   const { status, text, code } = trouble
@@ -46,7 +48,7 @@ export function failureOf(trouble: Trouble): ModelFailure {
   }
   if (REFUSED.test(said)) return 'filtered'
   if (status === 401 || status === 403 || status === 407) return 'not_allowed'
-  if (status === 429) return 'rate_limited'
+  if (status === 429) return MORE_THAN_A_MINUTE.test(text) ? 'too_long' : 'rate_limited'
   if (status === 408 || status === 409 || status >= 500) return 'server_error'
   if (status === 413) return 'too_long'
   if (status >= 400) {
@@ -61,6 +63,9 @@ export function failureOf(trouble: Trouble): ModelFailure {
   if (isTooLong(text)) return 'too_long'
   return /"error_type":\s*"(authentication|permission_denied)"/i.test(said) || NO_ACCESS.test(said) ? 'not_allowed' : 'broken_answer'
 }
+
+/** This question alone is more than the account may send in a minute: no wait helps. Such as `Request too large for made-up-main on tokens per min (TPM): Limit 30000, Requested 51000`. */
+export const MORE_THAN_A_MINUTE = /request too large\b[^]*\b(tokens per min(ute)?|TPM)\b/i
 
 const isTooLong = (text: string): boolean => getOverflowPatterns().some(pattern => pattern.test(text))
 

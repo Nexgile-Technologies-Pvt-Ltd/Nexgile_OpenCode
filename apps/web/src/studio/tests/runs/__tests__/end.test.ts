@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import type { EndOfRun } from '@nexgile/agent-spec/make-tests'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { type Draft, draftOf, endLines, endOfDraft, fieldsOfAction, mainField, markOfRun, otherLines, resultsOf, resultWord, wrongIn } from '../end'
+import { whyNotTyped } from '../../values'
 import { aRun, CHOICES } from './made-up-runs'
 
 beforeAll(() => { setupI18n() })
@@ -53,6 +54,17 @@ describe('the form "right would be"', () => {
     expect(endOfDraft(draft, undefined, came)).toEqual(came)
     const other = { ...draft, actions: [{ ...draft.actions[0]!, typed: { ...draft.actions[0]!.typed, sum: '13', share: '0.25', isPaid: 'true', rows: '[]', 'who.name': 'Jonas Sommer' } }] }
     expect(endOfDraft(other, undefined, came).actions).toEqual([{ action: 'gone', times: 2, with: { sum: 13, share: 0.25, isPaid: true, rows: [], who: { id: 7, name: 'Jonas Sommer' } } }])
+  })
+  test('a number of an action that is gone: with a comma too, and 1.500 is asked again', () => {
+    const came: EndOfRun = { state: 'waiting', actions: [{ action: 'gone', times: 1, with: { share: 1.125 } }] }
+    const draft = draftOf(came, undefined)
+    const typed = (share: string) => ({ ...draft, actions: [{ ...draft.actions[0]!, typed: { share } }] }) as Draft
+    expect([wrongIn(draft, undefined, came), endOfDraft(draft, undefined, came)]).toEqual([[], came])
+    for (const [share, is] of [['2,5', 2.5], ['1.1250', 1.125], ['-0,25', -0.25], ['1.200,50', 1200.5], ['1500', 1500]] as const) {
+      expect([share, wrongIn(typed(share), undefined, came), endOfDraft(typed(share), undefined, came).actions]).toEqual([share, [], [{ action: 'gone', times: 1, with: { share: is } }]])
+    }
+    for (const share of ['1.500', '1,500', 'a half', '1e3']) expect([share, wrongIn(typed(share), undefined, came)]).toEqual([share, ['0.share']])
+    expect(whyNotTyped({ type: 'number' }, '1.500')).toBe('"1.500" can mean 1.5000 or 1500. Write one of the two.')
   })
   test('another result, an amount as a person writes it, something more that is done, and words', () => {
     const draft = draftOf(CAME, CHOICES)

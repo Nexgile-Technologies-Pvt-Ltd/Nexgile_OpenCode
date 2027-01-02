@@ -19,6 +19,7 @@ import type { AddWorkItem, AzureMessage } from '../../../../test/fakes/fake-azur
 import { ensureInternalAgentClient } from '../../../modules/oauth/internal-agent.ts'
 import { A, add, answers, app, azure, azureOrg, azurePerson, azureProject, AZURE_READER, boards, call, capture, choicesOf, clear, closeWorld, cloud, connect, drain, get, items, one, openWorld, P, refusal, server, textOf, tokens, turnOf, w } from '../../__tests__/trackers-world.ts'
 import { ALL, bring, clearItems, history, item, itemPath, patch, read, set, settings, syncPath } from '../../sync/__tests__/sync-world.ts'
+import { savePeople } from '../../sync/store.ts'
 import { audit, HERE, makeTicket, minutes, NOBODY, sending, settle, start, started, stop, ticketPath, told } from '../../send/__tests__/send-world.ts'
 
 setDefaultTimeout(60_000)
@@ -301,6 +302,56 @@ describe('from Azure DevOps to a work item', () => {
     boards.restore(s.ids[1]!)
     await deliver()
     expect((await read(s.items[1]!)).ticket).toMatchObject({ there: true })
+  })
+
+  /**
+   * #2305: Azure DevOps signs no message, and whoever may see the service hooks of a project there reads the secret that they send. A label
+   * can start an agent with the rights of who put it on, so a message that names another person must not count.
+   */
+  test('who put a label on is said by the history of the work item, whoever a message names; a label that it does not have starts nothing', async () => {
+    const s = await hooked()
+    const [mia, mallory] = [azurePerson('Mia at Azure', 'mia@fabrikam.test'), azurePerson('Mallory at Azure', 'mallory@fabrikam.test')]
+    const linked = [mia, mallory].map((who, i) => ({ accountId: who.id, name: who.name, userId: [P.editor, P.viewer][i]!.userId }))
+    await w.t.db.withOrg(A, (tx) => savePeople(tx, SITE, linked, P.owner.userId, new Date(w.clock.now)))
+    const change = (to: Parameters<typeof boards.change>[1]) => {
+      w.clock.now += 1_000
+      boards.change(s.ids[0]!, to)
+    }
+    /** Who is known to have put labels on, one for each time. */
+    const labeledBy = async () => ((await w.t.admin`select data->'labeledBy' as who from spec_activity where org_id = ${A} and data ? 'labeledBy' order by at, id`) as Array<{ who: string[] }>).map((r) => r.who)
+    const before = (await labeledBy()).length
+    const names = (m: AzureMessage, who: string, tags?: unknown) => {
+      const body = JSON.parse(m.body)
+      body.resource.revisedBy = { ...body.resource.revisedBy, id: who }
+      if (tags) body.resource.fields['System.Tags'] = tags
+      return { ...m, body: JSON.stringify(body) }
+    }
+    const send = async (m: AzureMessage) => expect((await app.fetch(m.url, { method: 'POST', headers: m.headers, body: m.body })).status).toBe(202)
+
+    // as it is: the history says the same
+    change({ tags: ['law'], by: mia })
+    await deliver()
+    expect((await labeledBy()).slice(before)).toEqual([[P.editor.userId]])
+
+    // Mallory puts the label on, and says with the secret of the service hook that it was Mia: before, instead of and after the true message
+    change({ tags: ['law', 'build-it'], by: mallory })
+    const [real] = boards.messages()
+    for (const m of [names(real!, mia.id), real!, names(real!, mia.id)]) await send(m)
+    await settle()
+    expect((await labeledBy()).slice(before + 1)).toEqual([[P.viewer.userId]])
+
+    // off and on again by Mia: the last one counts
+    change({ tags: ['law'], by: mallory })
+    await deliver()
+    change({ tags: ['law', 'build-it'], by: mia })
+    await deliver()
+    expect((await labeledBy()).slice(before + 2)).toEqual([[P.editor.userId]])
+
+    // a label that nobody put on is none, and nothing of it stays
+    await send(names(real!, mia.id, { oldValue: 'law', newValue: 'law; never-there' }))
+    await settle()
+    expect((await labeledBy()).slice(before + 3)).toEqual([])
+    expect((await w.t.admin`select labeled_by as by from tracker_links where external_id = ${s.ids[0]!}`).map((r: { by: unknown }) => r.by)).toEqual([{}])
   })
 
   test('without a service hook: with the next reading, five minutes later at most', async () => {

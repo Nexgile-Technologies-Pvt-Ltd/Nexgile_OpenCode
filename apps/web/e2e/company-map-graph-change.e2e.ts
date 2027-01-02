@@ -10,24 +10,29 @@
  * `apps/platform-api/src/company-map/graph/__tests__`.
  */
 import type { Browser, Page } from '@playwright/test'
-import { box, changes, connectHelpDesk, dialog, draw, graphPath, menuOf, middle, openGraph, readEntry, rename, rests, save, smallMap, versionOf, word } from './support/company-map-graph.ts'
+import { asOther, box, changes, connectHelpDesk, dialog, draw, graphPath, menuOf, middle, openGraph, readEntry, rename, rests, save, SMALL_MAP, smallMap, versionOf, word } from './support/company-map-graph.ts'
 import { approveAll, sendDrafts } from './support/company-map.ts'
-import { askable, setCompanyMap } from './support/company-map-ask.ts'
-import { closeShop, setDatabases, type Shop } from './support/databases.ts'
+import { askable, ownSpace, setCompanyMap } from './support/company-map-ask.ts'
+import { bodyOf, closeShop, connect, setDatabases, type Shop } from './support/databases.ts'
 import { inBothThemes, shot } from './support/databases-page.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
 import { englishLeft, setLanguages } from './support/languages.ts'
 import { layoutProblems } from './support/layout.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
+import { en } from './support/session-checks.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('map-graph') })
 
 let shop: Shop | undefined
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   test.slow()
-  ;({ shop } = await askable(page, org))
+  ;({ shop } = await askable(page, org, { notes: false }))
   await connectHelpDesk(page, org, shop)
   await smallMap(page, org)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -56,20 +61,6 @@ const pickBox = async (page: Page, key: string): Promise<void> => {
   const { x, y } = await middle(page, key)
   await page.mouse.click(x, y)
 }
-/** Another person on the graph, in a browser of their own. */
-async function asOther(browser: Browser, org: TestOrg, email: string, use: (page: Page) => Promise<void>): Promise<void> {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  try {
-    const page = await context.newPage()
-    await signInAs(page, email, graphPath(org))
-    await expect(page.locator('[data-stop]').first()).toBeVisible({ timeout: 30_000 })
-    await rests(page)
-    await use(page)
-  } finally {
-    await context.close()
-  }
-}
-
 test('somebody draws a link, joins two boxes, changes a name, goes back and forward, and saves all of it as one version', async ({ page, org }) => {
   const before = await versionOf(page, org)
   const since = new Date().toISOString()
@@ -123,9 +114,15 @@ test('somebody draws a link, joins two boxes, changes a name, goes back and forw
   await page.keyboard.press('ControlOrMeta+Shift+z')
   await expect.poll(() => keys(page)).toEqual(all)
 
+  // the open entry stands above the changes: a press on their number brings all of them onto the screen, and so does Save with what became of them
+  await pickBox(page, 'number/buyers')
+  await expect(page.locator('[data-map-entry="number/buyers"]')).toBeVisible()
+  await page.locator('[data-desk-count]').click()
+  await expect(changes(page).locator('[data-changes-back]')).toBeInViewport()
   await expect(save(page)).toHaveText(word('saveAs', { number: before + 1 }))
   await save(page).dblclick()
   await saved(page)
+  await expect(changes(page).locator('[data-changes-saved]')).toBeInViewport({ ratio: 1 })
   const took = Date.now() - pressed
   expect(await versionOf(page, org)).toBe(before + 1)
   await expect(page.locator('[data-desk-count]')).toHaveCount(0)
@@ -168,7 +165,7 @@ test('a link between two sources, one of a thing to itself, a second one, and on
   await tried(page, /^0\.[5-9]/)
   await link(page).locator('[data-link-word]').fill('asked for help as')
   await link(page).locator('[data-draw-link]').click()
-  await expect(box(page, 'thing/client')).toBeVisible()
+  await expect(box(page, 'thing/client-2')).toBeVisible()
   await steps(page, 1)
 
   // to itself: nothing looks like it, and it can be drawn all the same
@@ -185,7 +182,7 @@ test('a link between two sources, one of a thing to itself, a second one, and on
   await save(page).click()
   await saved(page)
   expect((await readEntry(page, org, 'link/was-brought-by')).content).toMatchObject({ from: { object: 'buyer', fields: ['country'] }, to: { object: 'buyer', fields: ['id'] } })
-  const thing = (await readEntry(page, org, 'thing/client')).content as { in: Record<string, { object: string; strip?: string }> }
+  const thing = (await readEntry(page, org, 'thing/client-2')).content as { in: Record<string, { object: string; strip?: string }> }
   expect(Object.values(thing.in)).toMatchObject([{ object: 'client', strip: expect.stringContaining('C') }])
 
   // whoever knows more than the picture takes the whole form, with both ends in it
@@ -277,6 +274,35 @@ test('two people: what is not saved is not seen, who may not approve makes draft
 })
 
 /** The line is gone: every question to the service fails as when nobody answers. */
+test('a right that ends in the middle: nothing is saved in their name, what they typed stays, and it can be saved once the right is back', async ({ page, browser, org, addMember, consoleGuard }) => {
+  consoleGuard.allow(/Failed to load resource|status of 403/)
+  const userId = await addMember(org, EDITOR, 'editor')
+  const roleTo = (role: string) => platformClient(page.request).call('orgs.members.update', { params: { orgId: org.id, userId }, body: { role } } as never)
+  const before = (await readEntry(page, org, 'object/buyer')).title
+  await asOther(browser, org, EDITOR, async (theirs) => {
+    await rename(theirs, 'object/buyer', 'Typed by Eddie')
+    await steps(theirs, 1)
+    await roleTo('viewer')
+    await save(theirs).click()
+    await expect(changes(theirs).locator('[data-changes-problem]')).toContainText(en('companyMap.quality.refused.notAllowed'), { timeout: 20_000 })
+    await steps(theirs, 1)
+    expect((await readEntry(page, org, 'object/buyer')).title).toBe(before)
+    // the page knows it by now: what is not saved can be looked at, and no key begins anything more
+    await theirs.reload()
+    await steps(theirs, 1)
+    await box(theirs, 'object/buyer').focus()
+    for (const key of ['m', 'l', 'j']) await theirs.keyboard.press(key)
+    await expect(theirs.locator('[role="menu"], [data-map-picking]')).toHaveCount(0)
+    await expect(box(theirs, 'object/buyer')).toBeFocused()
+    await save(theirs).click()
+    await expect(changes(theirs).locator('[data-changes-problem]')).toContainText(en('companyMap.quality.refused.notAllowed'), { timeout: 20_000 })
+    await roleTo('editor')
+    await theirs.locator('[data-save-again]').click()
+    await saved(theirs)
+  })
+  expect((await readEntry(page, org, 'object/buyer')).title).toBe('Typed by Eddie')
+})
+
 const cutLine = (page: Page, isCut: boolean) => page.context().setOffline(isCut)
 
 test('nothing is lost by a reload, a line that is gone, an answer that fails and a sign-in that ends', async ({ page, org, consoleGuard }) => {
@@ -387,7 +413,10 @@ test('a thing on which 12 numbers hang goes out with them, answers that take lon
   await menuOf(page, 'object/ticket', 'change')
   await expect(dialog(page, 'change').locator('[data-write="title"]')).toHaveValue(LONG.trim())
   expect(await layoutProblems(page)).toEqual([])
-  await page.keyboard.press('Escape')
+  // whoever takes it over as it was has changed nothing
+  await dialog(page, 'change').locator('[data-write-save="draft"]').click()
+  await expect(dialog(page, 'change')).toHaveCount(0)
+  await steps(page, 2)
   await save(page).click()
   await saved(page)
   expect(await layoutProblems(page)).toEqual([])
@@ -419,7 +448,7 @@ test('every dialog holds on a phone, at 200 %, in German and in the dark', async
   await setLanguages(page.request, org, true)
   await platformClient(page.request).call('me.update', { body: { language: 'de' } })
   await openGraph(page, org)
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de', { timeout: 30_000 })
   const found: string[] = []
   const holds = async (what: string): Promise<void> => {
     for (const text of await englishLeft(page, 'de', THEIRS)) found.push(`${what}: still in English: ${text}`)
@@ -492,16 +521,26 @@ test('with the keyboard alone: a link, two boxes that become one, a name, one st
     for (let n = 0; n < 9 && !(await at(`[data-entry-act="${act}"]`).count()); n++) await press('ArrowDown')
     await press('Enter')
   }
-  await choose('object/parcel', 'link')
-  await pickOther(page, 'object/shop-order')
+  // one letter begins a link, and the arrow keys and Enter end it
+  await box(page, 'object/parcel').focus()
+  await press('l')
+  await expect(page.locator('[data-map-picking="link"]')).toBeVisible()
+  await box(page, 'object/shop-order').focus()
+  await press('Enter')
   await tried(page, '1.000')
+  // the word that the page offers is marked, so what somebody types stands in its place
   await to('[data-link-word]')
-  await press('ControlOrMeta+a')
   await page.keyboard.type('brings')
+  await expect(page.locator('[data-link-word]')).toHaveValue('brings')
   await press('Enter')
   await steps(page, 1)
   await expect(page.locator('body:focus')).toHaveCount(0)
-  await choose('object/client', 'join')
+  // also from the card of the open entry
+  await box(page, 'object/client').focus()
+  await press('Enter')
+  await expect(page.locator('[data-map-entry="object/client"] h2')).toBeFocused()
+  await press('j')
+  await expect(page.locator('[data-map-picking="join"]')).toBeVisible()
   await pickOther(page, 'object/buyer')
   await expect(dialog(page, 'join').locator('[data-join-tried]')).toHaveAttribute('data-join-tried', KNOWN, { timeout: 30_000 })
   await to('[data-join-name]')
@@ -528,9 +567,31 @@ test('with the keyboard alone: a link, two boxes that become one, a name, one st
   await steps(page, 3)
   const lost = await page.evaluate(() => document.activeElement === document.body)
   expect(lost).toBe(false)
+  // the menu of a box comes with a letter, and after the box is taken out the focus is at the nearest one
+  await box(page, 'number/turnover').focus()
+  await press('m')
+  await expect(page.locator('[data-map-menu="number/turnover"] [data-entry-act]:focus')).toHaveCount(1)
+  await press('Escape')
+  await expect(box(page, 'number/turnover')).toBeFocused()
+  // End goes to the last line, also for somebody who presses it before the menu has given the first line the focus
+  await press('m', 'End')
+  await expect(at('[role="menu"] [data-entry-act="out"]')).toHaveCount(1)
+  await press('Enter')
+  // a word speaks about it, so what becomes of that is said first
+  await expect(dialog(page, 'out').locator('[data-take-out]')).toBeEnabled()
+  await to('[data-take-out]')
+  await press('Enter')
+  await expect(box(page, 'number/turnover')).toHaveCount(0)
+  await expect(page.locator('[data-stop]:focus')).toHaveCount(1)
+  await expect(page.locator('[data-desk-said]')).toContainText('Turnover')
+  await press('ControlOrMeta+z')
+  await expect(box(page, 'number/turnover')).toHaveCount(1)
+  await expect(page.locator('[data-stop]:focus')).toHaveCount(1)
   await to('[data-desk-save]')
   await press('Enter', 'Enter')
   await saved(page)
+  // "not saved yet" stays nowhere, for somebody who reads the page with a screen reader
+  await expect(page.locator('[data-desk-said]')).toHaveText('')
   expect((await readEntry(page, org, 'number/buyers')).title).toBe('Customers')
   expect((await readEntry(page, org, 'thing/customer')).state).toBe('approved')
 })
@@ -577,21 +638,110 @@ test('two tabs of one person, a Save that takes five seconds, Back and Forward, 
   await expect(page.locator('[data-map-entry="object/buyer"]')).toBeVisible()
   await steps(page, 1)
 
+  // an open page goes on telling what its person looks at, and the browser would log that it is refused now
+  await page.goto('about:blank')
   await setCompanyMap(page, org, false)
   const answer = await platformClient(page.request).call('companyMapGraph.save', { params: { orgId: org.id }, body: { entries: [{ do: 'change', kind: 'object', id: 'ticket', revision: 1, content: { title: 'x' } }], approve: false, note: '' } }).then(() => null, (error: { code: string }) => error.code)
   expect(answer).toBe('feature_disabled')
+})
+
+test('a personal space: the first entry is made in the picture, and no word is about an organisation', async ({ org, browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  const space = await ownSpace(page, org)
+  const client = platformClient(page.request)
+  await Promise.all([setDatabases(page.request, space, true), setCompanyMap(page, space, true)])
+  const { id: connectionId } = await connect(page.request, space, bodyOf(shop!, { name: 'company' }))
+  const speaksOfNoOrganisation = async (): Promise<void> =>
+    expect(await page.locator('main, [role="dialog"]').allInnerTexts().then((all) => all.join('\n'))).not.toMatch(/organisation|\bowners?\b|\badmins?\b|colleague|everybody|whoever|somebody|nobody/i)
+  const named = `Space ${Date.now()}`
+  try {
+    await sendDrafts(page, space, [SMALL_MAP[0]!])
+    // the space of this person is kept from one run to the next, and there it counts already, or another test has taken it out
+    const { state: before, revision } = await readEntry(page, space, 'object/buyer')
+    if (before === 'removed') await client.call('companyMap.decide', { params: { orgId: space.id, kind: 'object', entryId: 'buyer' }, body: { decision: 'bring_back', revision } })
+    if ((await readEntry(page, space, 'object/buyer')).state !== 'approved') await approveAll(page, space, ['object/buyer'])
+    await openGraph(page, space)
+    // in the empty room of the picture, wherever what was made in the runs before stands, and there it stands
+    const room = await page.locator('[data-map-picture]').evaluate((picture) => {
+      const { left, top, width, height } = picture.getBoundingClientRect()
+      const boxes = [...picture.querySelectorAll('[data-stop]')].map((one) => one.getBoundingClientRect())
+      for (let y = top + 120; y < top + height - 120; y += 40) for (let x = left + 120; x < left + width - 120; x += 40) {
+        if (boxes.every((box) => x < box.left - 20 || x > box.right + 20 || y < box.top - 20 || y > box.bottom + 20)) return { x, y }
+      }
+      return null
+    })
+    await page.mouse.click(room!.x, room!.y, { button: 'right' })
+    await page.locator('[data-map-menu=""] [data-entry-new="word"]').click()
+    await dialog(page, 'new').locator('[data-write="title"]').fill(named)
+    await dialog(page, 'new').locator('[data-write="description"]').fill('What I mean by it.')
+    await dialog(page, 'new').locator('button[type="submit"]').click()
+    await steps(page, 1)
+    await expect(save(page)).toContainText(/version/i)
+    await speaksOfNoOrganisation()
+    await save(page).click()
+    await saved(page)
+    await expect(changes(page).locator('[data-saved-as="counts"]')).toContainText(named)
+    await speaksOfNoOrganisation()
+  } finally {
+    await client.call('data.delete', { params: { orgId: space.id, connectionId } })
+    await Promise.all([setDatabases(page.request, space, false), setCompanyMap(page, space, false)])
+    await context.close()
+  }
+})
+
+test('a thing with a thousand numbers: one change more than a save can hold is said with what to do, and a thousand are saved at once', async ({ page, org }) => {
+  const numbers = Array.from({ length: 1_000 }, (_, n) => ({ kind: 'number' as const, content: { id: `n-${n}`, title: `Tickets of kind ${n}`, description: `How many there are of kind ${n}.`, object: 'ticket', formula: `count(topic == 'kind ${n}')`, unit: 'tickets', source: { kind: 'database', ref: 'support', place: 'help.tickets' } } }))
+  for (let at = 0; at < numbers.length; at += 250) expect((await sendDrafts(page, org, numbers.slice(at, at + 250))).added).toBe(250)
+  const count = async (): Promise<number> => (await platformClient(page.request).call('companyMap.list', { params: { orgId: org.id }, query: { limit: 1, kind: 'number' } })).total
+  const before = await count()
+  const takeOut = async (key: string, entries: number): Promise<void> => {
+    await openGraph(page, org, `entry=${key}`)
+    await menuOf(page, key, 'out')
+    const out = dialog(page, 'out')
+    if (entries > 1) {
+      await expect(out.locator('[data-take-out]')).toContainText(entries.toLocaleString('en'))
+      await out.locator('[data-take-out]').click()
+    }
+    await expect(out).toHaveCount(0)
+    await steps(page, 1)
+  }
+  const tooMany = changes(page).locator('[data-changes-too-many]')
+
+  // the thing and its thousand numbers
+  await takeOut('object/ticket', 1_001)
+  await expect(tooMany).toHaveText(en('companyMap.graph.edit.changes.tooMany', { number: '1,001', max: '1,000' }))
+  await expect(save(page)).toBeDisabled()
+  await shot(page, 'too-many')
+  // one step back, and it can be done in two
+  await page.locator('[data-desk-undo]').click()
+  await expect(tooMany).toHaveCount(0)
+  await takeOut('number/n-7', 1)
+  await save(page).click()
+  await saved(page)
+  await takeOut('object/ticket', 1_000)
+  await expect(tooMany).toHaveCount(0)
+  await save(page).click()
+  await saved(page)
+  expect(await count()).toBe(before - 1_000)
 })
 
 test('@speed a map of 1,000 entries is there within a second, and a change stands in it at once', async ({ page, org, browserName }) => {
   const words = Array.from({ length: 990 }, (_, n) => ({ kind: 'word' as const, content: { id: `word-${n}`, title: `Word ${n}`, description: `What we mean by it, number ${n}.`, source: { kind: 'person', ref: `Olivia ${n}` } } }))
   for (let at = 0; at < words.length; at += 330) await sendDrafts(page, org, words.slice(at, at + 330))
   const counts = browserName === 'chromium' && test.info().config.workers === 1 && (await budgetCounts(page))
-  const opens: number[] = []
-  for (let n = 0; n < (counts ? 20 : 3); n++) {
+  const open = async (): Promise<number> => {
     await page.goto(graphPath(org))
     // from the first byte of the page to the first box of the map on the screen
-    opens.push(await page.waitForFunction(() => document.querySelector('[data-stop]') && performance.now(), undefined, { polling: 'raf' }).then(async (one) => Math.round(Number(await one.jsonValue()))))
+    return page.waitForFunction(() => document.querySelector('[data-stop]') && performance.now(), undefined, { polling: 'raf' }).then(async (one) => Math.round(Number(await one.jsonValue())))
   }
+  const [size, onPhone, opens] = [page.viewportSize()!, [] as number[], [] as number[]]
+  // on a phone it is one thing with what goes with it, out of the same 1,000
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (let n = 0; n < (counts ? 20 : 3); n++) onPhone.push(await open())
+  await expect(page.locator('[data-map-around]')).toBeVisible()
+  await page.setViewportSize(size)
+  for (let n = 0; n < (counts ? 20 : 3); n++) opens.push(await open())
   await rests(page)
   const changed: number[] = []
   for (let n = 0; n < 10; n++) {
@@ -607,8 +757,9 @@ test('@speed a map of 1,000 entries is there within a second, and a change stand
   const pressed = Date.now()
   await save(page).click()
   await saved(page)
-  console.log(`[company map] 1,000 entries: content p95 ${percentile(opens, 0.95)} ms of ${opens.length}; a change stands in the picture after ${percentile(changed, 0.95)} ms (p95 of 10); saved after ${Date.now() - pressed} ms`)
+  console.log(`[company map] 1,000 entries: content p95 ${percentile(opens, 0.95)} ms of ${opens.length}, on a phone ${percentile(onPhone, 0.95)} ms; a change stands in the picture after ${percentile(changed, 0.95)} ms (p95 of 10); saved after ${Date.now() - pressed} ms`)
   if (!counts) return
   expect(percentile(opens, 0.95)).toBeLessThan(1_000)
+  expect(percentile(onPhone, 0.95)).toBeLessThan(1_000)
   expect(percentile(changed, 0.95)).toBeLessThan(200)
 })

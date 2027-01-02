@@ -257,6 +257,8 @@ const PROOF = (tx: AreaTx) => partOf(tx)`id, visitor_id as "visitorId", conversa
 /** Whatever this conversation was asked for before with the same tool is closed: the window shows one field for it. */
 export async function addPublicProof(tx: AreaTx, { id, visitorId, conversation, tool, kind, value, address, at }: Pick<PublicProofRow, 'id' | 'visitorId' | 'conversation' | 'tool' | 'kind' | 'value' | 'address'> & { at: Date }): Promise<void> {
   const sql = sqlOf(tx)
+  // the visitor first, as whoever forgets them: their proofs go with them
+  await sql`select 1 from public_visitors where area_id = ${tx.area} and id = ${visitorId} for key share`
   await sql`update public_proofs set state = 'closed', address = null, code = null where area_id = ${tx.area} and visitor_id = ${visitorId} and conversation_id = ${conversation} and tool = ${tool} and state = 'open'`
   await sql`insert into public_proofs (area_id, id, visitor_id, conversation_id, tool, kind, value, address, state, created_at) values (${tx.area}, ${id}, ${visitorId}, ${conversation}, ${tool}, ${kind}, ${value}, ${address}, 'open', ${at})`
 }
@@ -342,10 +344,10 @@ export interface PublicDay {
   /** What was counted, and by how many visitors or networks, or from how many websites, it came. */
   counts: Partial<Record<PublicCount, { count: number; who: number }>>
 }
-/** One day of every opened agent. `from`, `to`: the same day as moments, in the time zone of the area. */
+/** One day of every opened agent. `from`, `to`: the same day as moments, in the time zone of the area. What had no answer is found once for all of them, and not once for each. */
 export async function readPublicDay(tx: AreaTx, { day, from, to }: { day: string; from: Date; to: Date }): Promise<PublicDay[]> {
   const rows = await sqlOf(tx)<Omit<PublicDay, 'counts'> & { counts: string }>`
-    with missed as (select public_id, count(distinct conversation)::int as talks from (${unanswered(tx, { from, to, limit: null })}) u group by 1)
+    with missed as materialized (select public_id, count(distinct conversation)::int as talks from (${unanswered(tx, { from, to, limit: null })}) u group by 1)
     select p.id as "publicId",
       (select count(*)::int from public_talks k where k.area_id = p.area_id and k.public_id = p.id and k.begun_at >= ${from} and k.begun_at < ${to}) as talks,
       coalesce((select m.talks from missed m where m.public_id = p.id), 0) as unanswered,
@@ -360,8 +362,13 @@ export async function readPublicDay(tx: AreaTx, { day, from, to }: { day: string
 export async function deleteOldPublic(tx: AreaTx, { before, day, proofs }: { before: Date; day: string; proofs: Date }): Promise<number> {
   const sql = sqlOf(tx)
   await sql`delete from public_counts where area_id = ${tx.area} and day < ${day}::text::date`
-  await sql`update public_proofs set address = null, code = null where area_id = ${tx.area} and address is not null and created_at < ${proofs}`
-  return (await sql`
-    delete from public_visitors v where v.area_id = ${tx.area} and v.last_at < ${before}
-      and not exists (select 1 from public_talks k where k.area_id = v.area_id and k.visitor_id = v.id) returning id`).length
+  // the visitors before the proofs, which go with them. One whom somebody holds is there at this moment, and their turn comes the next time
+  const { length } = await sql`
+    delete from public_visitors where area_id = ${tx.area} and id in (
+      select v.id from public_visitors v where v.area_id = ${tx.area} and v.last_at < ${before}
+        and not exists (select 1 from public_talks k where k.area_id = v.area_id and k.visitor_id = v.id) for update skip locked) returning id`
+  await sql`
+    update public_proofs set address = null, code = null where area_id = ${tx.area} and id in (
+      select id from public_proofs where area_id = ${tx.area} and address is not null and created_at < ${proofs} for no key update skip locked)`
+  return length
 }

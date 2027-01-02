@@ -28,6 +28,7 @@ import { CLASS_CASES_EXPORT_PART, classCasesPart } from './classes/privacy.ts'
 import { FINDINGS_EXPORT_PART, findingsPart, IMPROVE_DECISIONS_EXPORT_PART, improveDecisionsPart, myFindingsPart, myImproveDecisionsPart } from './improve/privacy.ts'
 import { CONTENT_RULES_EXPORT_PART, contentRulesPart, CONTROL_STATES_EXPORT_PART, controlStatesPart, RULE_EXAMPLES_EXPORT_PART, ruleExamplesPart } from './content-rules/privacy.ts'
 import { JUDGE_ANSWERS_EXPORT_PART, judgeAnswersPart } from './judges/privacy.ts'
+import { STUDIO_FILES_EXPORT_PART, studioFilesPart } from './org-export.ts'
 import { purgeStudioOf } from './projects/purge.ts'
 
 export const STUDIO_EXPORT_PART = 'studio'
@@ -602,6 +603,7 @@ export function registerStudioExportPart(decryptForOrg: DecryptForOrg): void {
   registerExportPart('org', CONTROL_STATES_EXPORT_PART, controlStatesPart(decryptForOrg))
   registerExportPart('org', IMPROVE_DECISIONS_EXPORT_PART, improveDecisionsPart(decryptForOrg))
   registerExportPart('org', FINDINGS_EXPORT_PART, findingsPart(decryptForOrg))
+  registerExportPart('org', STUDIO_FILES_EXPORT_PART, studioFilesPart)
   registerExportPart('personal', STUDIO_EXPORT_PART, studioPersonalPart)
   registerExportPart('personal', IMPROVE_DECISIONS_EXPORT_PART, myImproveDecisionsPart(decryptForOrg))
   registerExportPart('personal', FINDINGS_EXPORT_PART, myFindingsPart(decryptForOrg))

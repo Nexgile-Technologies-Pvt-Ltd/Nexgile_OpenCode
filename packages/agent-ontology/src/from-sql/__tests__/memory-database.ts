@@ -1,4 +1,5 @@
 /** A database in memory for the tests: descriptions of tables, with rows. It answers as the readers of real databases do. */
+import type { WrittenDay } from '@nexgile/agent-spec/schema'
 import type { ColumnDescription, ColumnKind, DatabaseReader, KeyAnswer, Matches, NotRead, SearchAnswer, TableDescription, TableName } from '../index.ts'
 
 export interface MadeTable extends TableDescription {
@@ -25,6 +26,12 @@ export const rows = (count: number, make: (n: number) => Record<string, unknown>
 const same = (a: TableName, b: TableName) => a.schema === b.schema && a.name === b.name
 /** As the readers count it in SQL. */
 const isTelling = (value: unknown): boolean => { const text = String(value); return (text.length > 3 && /\d/.test(text) && /\p{L}/u.test(text)) || /.@./.test(text) }
+/** As the readers count it in SQL. */
+function isDay(value: unknown, written: WrittenDay): boolean {
+  const [, year, month, day] = (written === 'yyyymmdd' ? /^(\d{4})(\d\d)(\d\d)$/ : /^(\d{4})-(\d\d)-(\d\d)$/).exec(String(value)) ?? []
+  const text = `${year}-${month}-${day}`
+  return ((text >= '1900' && text < '2101') || text === '9999-12-31') && !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text)
+}
 const textOf = (values: unknown[]) => JSON.stringify(values.map((value) => (value === null || value === undefined ? null : String(value))))
 
 export interface MemoryDatabase extends DatabaseReader {
@@ -32,7 +39,7 @@ export interface MemoryDatabase extends DatabaseReader {
   asked: { method: string; about: string }[]
 }
 
-export function memoryDatabase(tables: readonly MadeTable[], options: { failAfter?: number; error?: () => Error } = {}): MemoryDatabase {
+export function memoryDatabase(tables: readonly MadeTable[], options: { failAfter?: number; error?: () => Error; noDays?: boolean } = {}): MemoryDatabase {
   const asked: MemoryDatabase['asked'] = []
   const find = (name: TableName) => tables.find((one) => same(one, name))
   const note = (method: string, about: unknown) => {
@@ -76,6 +83,15 @@ export function memoryDatabase(tables: readonly MadeTable[], options: { failAfte
       note('examples', { name, column })
       const values = [...new Set(find(name)!.data.map((row) => row[column]).filter((value) => value !== null && value !== undefined).map(String))]
       return values.length > limit ? null : values.sort()
+    },
+    async writtenDays(name, questions) {
+      note('writtenDays', { name: name.name, columns: questions.map(({ column, written }) => `${column.name} ${written}`) })
+      if (options.noDays) return null
+      return questions.map(({ column, written }) => {
+        const filled = find(name)!.data.map((row) => row[column.name]).filter((value) => value !== null && value !== undefined && !/^(?:0|0{8}|9{8}|\s*)$/.test(String(value)))
+        const days = filled.filter((value) => isDay(value, written))
+        return { filled: filled.length, days: days.length, different: new Set(days.map(String)).size }
+      })
     },
   }
 }

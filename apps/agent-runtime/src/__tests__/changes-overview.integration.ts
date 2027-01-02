@@ -94,7 +94,7 @@ describe('the numbers', () => {
     expect([step, times.length, person]).toEqual(['day', 13, null])
     expect(times.filter(({ all }: { all: number }) => all > 0)).toEqual([{ from: '2027-01-15', to: '2027-01-15', all: 1, notDone: 0 }, { from: '2027-01-24', to: '2027-01-24', all: 2, notDone: 1 }, { from: '2027-01-27', to: '2027-01-27', all: 5, notDone: 1 }])
     expect((await get(`${OVER}?person=${ada.id}`)).person).toEqual({ id: ada.id, name: 'Ada Okoro' })
-    expect((await get(`${OVER}?person=nobody`))).toMatchObject({ person: { id: 'nobody', name: null }, sums: { all: 0, people: 0 }, results: [], names: [] })
+    for (const id of ['nobody', 'constructor', '__proto__']) expect((await get(`${OVER}?person=${id}`))).toMatchObject({ person: { id, name: null }, sums: { all: 0, people: 0 }, results: [], names: [] })
   })
 
   test('stand beside those of as long a time before, up to the same hour of its last day', async () => {

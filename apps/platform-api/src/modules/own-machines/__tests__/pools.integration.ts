@@ -5,12 +5,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { MachinePool } from '@nexgile/platform-client'
+import { MACHINE_LIMITS, type MachinePool } from '@nexgile/platform-client'
 import type { Answer, Person } from '../../../../test/helpers/two-orgs.ts'
 import { createBuildMachine } from '../../runners/build-machine.ts'
 import { createWorkspace } from '../../runners/create.ts'
 import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
 import { getWorkspace } from '../../runners/store.ts'
+import { emptyDue } from '../watch.ts'
+import { PoolAdmin, troubleOf } from '../pool-admin.ts'
+import { insertPool, placedWorkspaces, removePool, rulesOf } from '../pools.ts'
 import { machinesWorld, SELF, until, type Copy, type MachinesWorld, type TestProgram } from './machines-world.ts'
 
 setDefaultTimeout(30_000)
@@ -383,6 +386,26 @@ describe('a pool without room', () => {
     await without(p)
   })
 
+  test('a disk with too little room: what wants a workspace waits for it, says so, and starts by itself when there is room', async () => {
+    const { editor } = members()
+    let free = 14
+    const narrow = await m.program({ name: 'narrow', runners: there, report: () => ({ load: { processors: 1, memory: 1, disk: 80, diskFreeGiB: free } }) })
+    const p = await pool({ name: 'Narrow' }, [narrow])
+    const place = async (size: string) => (await call(editor, 'GET', at(`/workspace-places?size=${size}`))).body.items.find((i: { pool?: { id: string } }) => i.pool?.id === p.id)
+    expect([(await place('small')).problem, (await place('medium')).problem]).toEqual([null, 'disk'])
+    const waits = await made(editor, { poolId: p.id, resourceClass: 'medium' })
+    expect([waits.state, waits.runsOn.state, waits.line.place]).toEqual(['stopped', 'waits', 1])
+    await moveOn()
+    expect((await row(waits.id)).desired_state).toBe('stopped')
+    free = 25
+    await until(async () => (await place('medium')).problem === null, 15_000, 'the room on the disk')
+    await moveOn()
+    expect(await row(waits.id)).toMatchObject({ desired_state: 'running', own_machine_id: narrow.identity.machineId })
+    await without(p)
+    expect((await patiently(() => call(members().admin, 'DELETE', at(`/machines/${narrow.identity.machineId}`), { confirmName: 'narrow' }))).status).toBe(204)
+    await narrow.stop()
+  })
+
   test('two copies of the service, and many at once: as many start as there are places, each once', async () => {
     const p = await pool({}, [one, two])
     const other = await m.copy()
@@ -551,6 +574,96 @@ describe('a machine is emptied', () => {
   })
 })
 
+/** MCH-11 (#2336): whoever works there is warned, can push, and then it ends. */
+describe('a machine is emptied in some minutes', () => {
+  const MINUTE = 60_000
+  const empty = (inMinutes?: unknown) => call(members().admin, 'POST', at(`/machines/${one.identity.machineId}/empty`), inMinutes === undefined ? {} : { inMinutes })
+  const due = () => emptyDue({ service: first.machines.service, logger: first.log.logger, now: () => m.w.clock.now }, m.w.t.db)
+  const toldOf = async (workspaceId: string) =>
+    [...(await m.w.t.admin`select user_id::text as "userId", payload->>'endsAt' as "endsAt" from notifications where type = 'workspace.machine_ending' and payload->>'workspaceId' = ${workspaceId} and archived_at is null order by created_at, user_id`)] as Array<{ userId: string; endsAt: string }>
+  const runsOn = async (who: Person, id: string) => (await call(who, 'GET', at(`/workspaces/${id}`))).body.workspace.runsOn
+  beforeEach(nothingLeft)
+
+  test('who works there is told when, it goes on until then and takes nothing new, and then it stops once', async () => {
+    const { editor, admin } = members()
+    const p = await pool({}, [one])
+    const before = (await audited('machine.emptied', one.identity.machineId)).length
+    const a = await made(editor, { poolId: p.id })
+    expect(await settle(a.id)).toBe('running')
+    const endsAt = new Date(m.w.clock.now + 10 * MINUTE).toISOString()
+    const res = await empty(10)
+    expect([res.status, res.body.stopped, res.body.machine.state, res.body.machine.emptiedAt, res.body.machine.emptiesAt]).toEqual([200, 0, 'paused', null, endsAt])
+    expect(await audited('machine.empty_planned', one.identity.machineId)).toEqual([{ workspaces: 1, minutes: 10 }])
+    // its owner, and nobody who cannot push there
+    expect(await toldOf(a.id)).toEqual([{ userId: editor.userId, endsAt }])
+    expect(await runsOn(editor, a.id)).toMatchObject({ state: 'works', endsAt })
+    const waits = await made(editor, { poolId: p.id })
+    await moveOn()
+    expect([(await row(a.id)).desired_state, (await row(waits.id)).desired_state]).toEqual(['running', 'stopped'])
+    // not a moment too early
+    m.w.clock.now = Date.parse(endsAt) - 1
+    expect(await due()).toEqual({ machines: 0, stopped: 0 })
+    m.w.clock.now = Date.parse(endsAt)
+    await heard()
+    // two copies at the same moment are one
+    const both = await Promise.all([due(), due()])
+    expect([both.reduce((n, d) => n + d.machines, 0), both.reduce((n, d) => n + d.stopped, 0)]).toEqual([1, 1])
+    expect([await settle(a.id), (await row(a.id)).volume_ref !== null]).toEqual(['stopped', true])
+    expect((await audited('machine.emptied', one.identity.machineId)).slice(before)).toEqual([{ workspaces: 1 }])
+    const [by] = await m.w.t.admin`select actor_type, actor_id from audit_events where action = 'machine.emptied' and target_id = ${one.identity.machineId} order by occurred_at desc, id desc limit 1`
+    expect(by).toEqual({ actor_type: 'system', actor_id: 'machines.empty_due' })
+    const after = (await call(admin, 'GET', at(`/machines/${one.identity.machineId}`))).body.machine
+    expect([after.emptiesAt, after.emptiedAt !== null]).toEqual([null, true])
+    expect((await runsOn(editor, a.id)).endsAt).toBeUndefined()
+    expect(await due()).toEqual({ machines: 0, stopped: 0 })
+    await patch(one, { paused: false })
+    await without(p)
+  })
+
+  test('Resume calls it off, also for a pause that follows; another time takes the place of the first; and now is now', async () => {
+    const { editor } = members()
+    const p = await pool({}, [one])
+    const a = await made(editor, { poolId: p.id })
+    expect(await settle(a.id)).toBe('running')
+    await empty(10)
+    const called = await patch(one, { paused: false })
+    expect([called.body.machine.emptiesAt, called.body.machine.state]).toEqual([null, 'works'])
+    await patch(one, { paused: true })
+    m.w.clock.now += 11 * MINUTE
+    await heard()
+    expect(await due()).toEqual({ machines: 0, stopped: 0 })
+    // what a release that does not know the time leaves behind counts for nothing either
+    await m.w.t.admin`update own_machines set paused_at = null, paused_by = null, empties_at = ${new Date(m.w.clock.now - 1)} where id = ${one.identity.machineId}`
+    expect(await due()).toEqual({ machines: 0, stopped: 0 })
+    expect((await patch(one, { paused: true })).body.machine.emptiesAt).toBeNull()
+    expect(await due()).toEqual({ machines: 0, stopped: 0 })
+
+    await empty(60)
+    const sooner = new Date(m.w.clock.now + 5 * MINUTE).toISOString()
+    // a change of the name in between keeps the time
+    expect((await empty(5)).body.machine.emptiesAt).toBe(sooner)
+    expect((await patch(one, { trustedOnly: false })).body.machine.emptiesAt).toBe(sooner)
+    expect((await toldOf(a.id)).at(-1)).toEqual({ userId: editor.userId, endsAt: sooner })
+    expect((await toldOf(a.id)).filter((t) => t.endsAt !== sooner).length).toBeLessThanOrEqual(1)
+    const now = await empty(0)
+    expect([now.body.stopped, now.body.machine.emptiesAt, now.body.machine.emptiedAt !== null]).toEqual([1, null, true])
+    expect(await settle(a.id)).toBe('stopped')
+    await patch(one, { paused: false })
+    await without(p)
+  })
+
+  test('with nothing running nobody is waited for, what is no time is refused, and only owners and admins do it', async () => {
+    const planned = (await audited('machine.empty_planned', one.identity.machineId)).length
+    const res = await empty(30)
+    expect([res.status, res.body.machine.emptiesAt, res.body.machine.emptiedAt !== null]).toEqual([200, null, true])
+    await patch(one, { paused: false })
+    for (const wrong of [-1, 1.5, 24 * 60 + 1, '10', null]) expect([(await empty(wrong)).status, wrong]).toEqual([400, wrong])
+    const { editor, viewer } = members()
+    for (const who of [editor, viewer]) expect((await call(who, 'POST', at(`/machines/${one.identity.machineId}/empty`), { inMinutes: 10 })).status).toBe(403)
+    expect(await audited('machine.empty_planned', one.identity.machineId)).toHaveLength(planned)
+  })
+})
+
 /** The rule "this repository only on our machines", and each way in which a workspace comes to be or to run. */
 describe('no way around a rule', () => {
   let p: MachinePool
@@ -696,6 +809,94 @@ describe('no way around a rule', () => {
     expect(cloud.runnersOf(id)).toEqual([])
     await drop(id)
   })
+
+  test('all workspaces at once say the same as each by itself, a machine of a thread with the repositories of its workspace', async () => {
+    const { editor } = members()
+    const ws = await made(editor, { repositoryIds: [strict] })
+    const bare = await made(editor)
+    const thread = Bun.randomUUIDv7()
+    const columns = (await m.w.t.admin`select quote_ident(column_name) as c from information_schema.columns where table_name = 'workspaces' and is_generated = 'NEVER' and column_name not in ('id', 'kind', 'thread_of')`) as Array<{ c: string }>
+    const names = columns.map(({ c }) => c).join(', ')
+    await m.w.t.admin.unsafe(`insert into workspaces (id, kind, thread_of, ${names}) select '${thread}', 'thread', id, ${names} from workspaces where id = $1`, [bare.id])
+    await m.w.t.admin`update workspaces set thread_of = ${ws.id} where id = ${thread}`
+    const all = await m.w.t.db.withOrg(A(), (tx) => placedWorkspaces(tx), { name: 'test.placed' })
+    const each = await m.w.t.db.withOrg(A(), async (tx) => (await Promise.all(all.map(({ id }) => placedWorkspaces(tx, [id])))).flat(), { name: 'test.placed' })
+    const sorted = (list: typeof all) => list.map((x) => ({ ...x, repositoryIds: [...x.repositoryIds].sort() }))
+    expect(sorted(all)).toEqual(sorted(each))
+    expect([ws.id, thread, bare.id].map((id) => all.find((x) => x.id === id)?.repositoryIds)).toEqual([[strict], [strict], [plain]])
+    await m.w.t.admin`delete from workspaces where id = ${thread}`
+    for (const one of [ws, bare]) await drop(one.id)
+  })
+
+  test('what a change concerns, asked of those alone that a rule can name, is what a look at every workspace says', async () => {
+    const { admin, editor } = members()
+    const other = await repository()
+    const people = [admin.userId, editor.userId]
+    // one of each: whose it is, where its disk lies, what it has, and what it is for
+    const from = await made(editor)
+    const columns = (await m.w.t.admin`select quote_ident(column_name) as c from information_schema.columns where table_name = 'workspaces' and is_generated = 'NEVER'`) as Array<{ c: string }>
+    const copies: string[] = []
+    const copy = async (set: Record<string, string>, repositoryIds: string[]) => {
+      const id = Bun.randomUUIDv7()
+      const all: Record<string, string> = { id: `'${id}'`, name: `'c-${String(copies.length).padStart(3, '0')}'`, state: `'stopped'`, desired_state: `'stopped'`, next_wake_at: 'null', provider_ref: 'null', volume_ref: 'null', own_machine_id: 'null', own_machine_pool_id: 'null', ...set }
+      await m.w.t.admin.unsafe(`insert into workspaces (${columns.map(({ c }) => c).join(', ')}) select ${columns.map(({ c }) => all[c] ?? c).join(', ')} from workspaces where id = $1`, [from.id])
+      for (const repositoryId of repositoryIds) await m.w.t.admin`insert into workspace_repositories (org_id, workspace_id, repository_id, position) values (${A()}, ${id}, ${repositoryId}, 0)`
+      copies.push(id)
+      return id
+    }
+    for (const owner of people)
+      for (const repositoryIds of [[], [strict], [other], [plain]])
+        for (const place of [{ volume_ref: `'v'` }, {}, { own_machine_id: `'${one.identity.machineId}'` }] as Array<Record<string, string>>) await copy({ owner_user_id: `'${owner}'`, ...place }, repositoryIds)
+    const agents = [await copy({ kind: `'code_index'`, volume_ref: `'v'` }, [other]), await copy({ kind: `'code_index'` }, [])]
+    const thread = await copy({ kind: `'thread'`, thread_of: `'${copies[9]}'`, volume_ref: `'v'` }, [])
+
+    const pools = new PoolAdmin({ auditSink: null!, now: () => m.w.clock.now, reconcile: async () => {}, actorOf: null! })
+    const fields = (usedBy: 'all' | 'listed', onlyHere: boolean, repositoryIds: string[] = [], userIds: string[] = []) => ({ name: `pool-${++n}`, usedBy, onlyHere, whenFull: 'wait' as const, repositoryIds, userIds })
+    const kinds = [fields('all', true), fields('all', false), fields('listed', true, [other]), fields('listed', true, [], [editor.userId]), fields('listed', true, [strict, other], [admin.userId]), fields('listed', false, [plain])]
+    const looked: string[] = []
+    let concerned = 0
+    // also beside a rule for everybody that stays, where the pool that goes has the only machine
+    const changes = [false, true].flatMap((stays) => [null, ...kinds].flatMap((first) => [null, ...kinds].flatMap((second) => (first === second ? [] : [{ stays, first, second }]))))
+    for (const { stays, first, second } of changes) {
+      await m.w.t.db
+        .withOrg(A(), async (tx) => {
+          const ids = [Bun.randomUUIDv7(), Bun.randomUUIDv7()] as const
+          if (stays) await insertPool(tx, Bun.randomUUIDv7(), fields('all', true), admin.userId, new Date(m.w.clock.now))
+          if (first) await insertPool(tx, ids[0], { ...first, name: 'the one before' }, admin.userId, new Date(m.w.clock.now))
+          if (first && stays) await tx.named('test.machine')`update own_machines set pool_id = ${ids[0]} where id = ${two.identity.machineId}`
+          const everyOne = async () => {
+            const rules = await rulesOf(tx)
+            const machines = (await tx.named('test.machines')<{ id: string }>`select distinct pool_id::text as id from own_machines where pool_id is not null and removed_at is null`).map(({ id }) => id)
+            return new Map((await placedWorkspaces(tx)).map((ws) => [ws.id, { ws, what: troubleOf(rules, new Set(machines), ws) }]))
+          }
+          const before = await everyOne()
+          const change = async () => {
+            if (first) await removePool(tx, ids[0], admin.userId, new Date(m.w.clock.now))
+            if (second) await insertPool(tx, ids[1], { ...second, name: 'the one after' }, admin.userId, new Date(m.w.clock.now))
+          }
+          const said = await pools.concerning(tx, { userId: admin.userId } as never, false, change).then(() => [], (err: { details?: { workspaces?: Array<{ id: string; what: string }>; count?: number } }) => {
+            if (!err.details?.workspaces) throw err
+            expect(err.details.workspaces.length).toBe(Math.min(err.details.count!, MACHINE_LIMITS.affectedNamed))
+            return err.details.workspaces.map(({ id, what }) => `${id} ${what}`).concat(`of ${err.details.count}`)
+          })
+          const worse = [...(await everyOne()).values()].filter(({ ws, what }) => ws.kind === 'interactive' && what !== null && before.get(ws.id)?.what !== what)
+          concerned += worse.length
+          if (worse.length > 0) {
+            expect(said.at(-1)).toBe(`of ${worse.length}`)
+            const all = new Set(worse.map(({ ws, what }) => `${ws.id} ${what}`))
+            expect(said.slice(0, -1).filter((line) => !all.has(line))).toEqual([])
+          } else expect(said).toEqual([])
+          looked.push(`${first?.name} to ${second?.name}`)
+          throw new Error('take it back')
+        }, { name: 'test.concerning' })
+        .catch((err: Error) => {
+          if (err.message !== 'take it back') throw err
+        })
+    }
+    expect([looked.length, concerned > 300]).toEqual([84, true])
+    for (const id of [thread, ...agents, ...copies]) await m.w.t.admin`delete from workspaces where id = ${id}`
+    await drop(from.id)
+  }, 60_000)
 
   test('a waiting one cannot be told to run before it has a machine, not even by the release before', async () => {
     const { editor } = members()

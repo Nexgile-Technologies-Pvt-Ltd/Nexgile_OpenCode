@@ -13,11 +13,17 @@ export function hostOf(address: string, at?: string): string | null {
   return url?.protocol === 'https:' ? url.hostname.toLowerCase() : null
 }
 
+/** Why no line came about: what somebody has to change in the network of this program has a word of its own. */
+export function lineWord(error: unknown): string {
+  const code = String((error as { code?: unknown } | null)?.code ?? '')
+  return code === 'host_refused' ? code : code === 'ERR_PROXY_TUNNEL' ? 'proxy_refused' : /CERT|SELF_SIGNED|UNABLE_TO_(?:GET|VERIFY)/.test(code) ? 'not_trusted' : 'no_connection'
+}
+
 export async function askFor(fetch: Fetch, address: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(address, init)
   } catch (error) {
-    throw new ChannelProblem('away', error instanceof Error && error.name === 'TimeoutError' ? 'no_answer_in_time' : 'no_connection')
+    throw new ChannelProblem('away', error instanceof Error && error.name === 'TimeoutError' ? 'no_answer_in_time' : lineWord(error))
   }
 }
 
@@ -41,6 +47,17 @@ export function readObject(text: string): Json {
 }
 
 export const answerIn = async (answer: Response): Promise<Json> => readObject(new TextDecoder().decode(await bytesOf(answer, MOST_BYTES)))
+
+/** The same for an answer that is a list. Null: it is none, or too large to be read. */
+export async function listAnswered(answer: Response): Promise<Json[] | null> {
+  try {
+    const said: unknown = JSON.parse(new TextDecoder().decode(await bytesOf(answer, MOST_BYTES)))
+    return Array.isArray(said) ? listIn(said) : null
+  } catch (error) {
+    if (error instanceof SyntaxError) return null
+    throw error
+  }
+}
 
 /** At most one byte more than `most`: whoever gets it sees that it is too large. */
 export async function bytesOf(answer: Response, most: number): Promise<Uint8Array> {

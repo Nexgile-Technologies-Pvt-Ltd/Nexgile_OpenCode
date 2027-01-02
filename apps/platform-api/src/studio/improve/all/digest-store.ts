@@ -2,7 +2,8 @@
 import type { OrgTx, Tx } from '@nexgile/db'
 import { STUDIO_OPEN_FINDINGS, type StudioSeverity } from '@nexgile/platform-client'
 import { runsStudio } from '../../access/store.ts'
-import { textList } from '../../lists.ts'
+import { textList, uuidList } from '../../lists.ts'
+import type { Without } from '../../../jobs/whose-turn.ts'
 import { isFor, keeperOf, proposalWaits, titleLine } from '../findings-store.ts'
 import { chatHears } from './chats-store.ts'
 
@@ -59,13 +60,13 @@ export interface DueDigest {
 const isDue = (tx: Tx, now: Date) => tx.fragment`coalesce(c.sent_on, '-infinity') < ${dueOn(tx, now, { every: tx.fragment`c.every`, atHour: tx.fragment`c.at_hour::int`, timeZone: tx.fragment`c.time_zone` })}`
 const isDueChat = (tx: Tx, now: Date) => tx.fragment`coalesce(c.sent_on, '-infinity') < ${dueOn(tx, now, { every: tx.fragment`'day'`, atHour: tx.fragment`c.at_hour::int`, timeZone: tx.fragment`c.time_zone` })}`
 /** Across organisations: people for whom the message of the day, or of the week, is due. */
-export const duePeople = (tx: Tx, now: Date, limit: number): Promise<DueDigest[]> =>
+export const duePeople = (tx: Tx, now: Date, limit: number, without: Without = []): Promise<DueDigest[]> =>
   tx.named('studio.findings.digests_due')<DueDigest>`
-    select c.org_id as "orgId", c.user_id as id from studio_finding_choices c join organizations o on o.id = c.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null where ${isDue(tx, now)} order by c.sent_on nulls first, c.org_id, c.user_id limit ${limit}`
-export const dueChats = (tx: Tx, now: Date, limit: number): Promise<DueDigest[]> =>
+    select c.org_id as "orgId", c.user_id as id from studio_finding_choices c join organizations o on o.id = c.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null where ${isDue(tx, now)} and c.org_id <> all(${uuidList(tx, without)}) order by c.sent_on nulls first, c.org_id, c.user_id limit ${limit}`
+export const dueChats = (tx: Tx, now: Date, limit: number, without: Without = []): Promise<DueDigest[]> =>
   tx.named('studio.findings.chat_digests_due')<DueDigest>`
     select c.org_id as "orgId", c.id from studio_finding_chats c join organizations o on o.id = c.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
-    where c.is_on and 'digest' = any(c.tells) and ${isDueChat(tx, now)} order by c.sent_on nulls first, c.org_id, c.id limit ${limit}`
+    where c.is_on and 'digest' = any(c.tells) and ${isDueChat(tx, now)} and c.org_id <> all(${uuidList(tx, without)}) order by c.sent_on nulls first, c.org_id, c.id limit ${limit}`
 
 export interface HeldDigest {
   /** The day, or the Monday, for which it is. */

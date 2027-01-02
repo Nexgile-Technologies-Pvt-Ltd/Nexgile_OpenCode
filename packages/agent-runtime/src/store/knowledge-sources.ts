@@ -4,6 +4,7 @@
  * One program holds a reading and saves each page by itself, so another one goes on where it has ended. Nothing of a reading stands in the base before its end: then everything
  * that is new comes with one change (`addChange`), in the transaction that ends the reading.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { JsonObject } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -135,10 +136,15 @@ export async function setNextReading(tx: AreaTx, id: string, { nextAt, timeZone 
   await sqlOf(tx)`update knowledge_sources set next_at = case when kind = ${WEBSITE} then ${nextAt}::timestamptz end, there_next_at = case when kind <> ${WEBSITE} then ${nextAt}::timestamptz end, time_zone = ${timeZone} where area_id = ${tx.area} and id = ${id}::uuid`
 }
 
-/** The sources whose time has come, each of them held until the transaction ends. One that another program begins now is not among them. */
+/**
+ * The sources whose time has come, each of them held until the transaction ends. One that another program begins now is not among them, and neither is one whose
+ * base somebody changes now: who changes a base holds it before its sources, and PostgreSQL asks for the base when a source is written a second time.
+ */
 export async function takeDueSources(tx: AreaTx, now: Date, limit = 20): Promise<SourceRow[]> {
+  const isDue = partOf(tx)`s.area_id = ${tx.area} and (s.next_at <= ${now} or s.there_next_at <= ${now})`
   return all(await sqlOf(tx)<RawSource>`
-    select ${sourceColumns(tx)} from knowledge_sources s where s.area_id = ${tx.area} and (s.next_at <= ${now} or s.there_next_at <= ${now}) order by coalesce(s.next_at, s.there_next_at) limit ${limit} for no key update skip locked`).map(toSource)
+    with free as materialized (select b.id from knowledge_bases b where b.area_id = ${tx.area} and b.id in (select s.base_id from knowledge_sources s where ${isDue}) order by b.id for key share skip locked)
+    select ${sourceColumns(tx)} from knowledge_sources s where ${isDue} and s.base_id in (select id from free) order by coalesce(s.next_at, s.there_next_at) limit ${limit} for no key update of s skip locked`).map(toSource)
 }
 
 /** Those that repeat, with the time zone in which their next time was reckoned. */
@@ -655,12 +661,11 @@ export interface PageFilter {
   /** Only those that this one may read there. Null, or left out: all of them. */
   reader?: readonly string[] | null
 }
-const like = (text: string): string => `%${text.replace(/[\\%_]/g, '\\$&')}%`
 const whichPages = (tx: AreaTx, source: string, { groups = null, words: some = null, isMarked = false, address = null, reader = null }: PageFilter) => {
   const part = partOf(tx)
   return part`p.area_id = ${tx.area} and p.source_id = ${source}::uuid and p.result is not null
     ${groups === null ? part`` : part`and p.result = any(${words(tx, groups)})`} ${isMarked ? part`and cardinality(p.marks) > 0` : part``}
-    ${some === null ? part`` : part`and (p.address ilike ${like(some)} or p.title ilike ${like(some)} or p.folder ilike ${like(some)})`}
+    ${some === null ? part`` : part`and (p.address ~ ${lookedForIn(some)} or p.title ~ ${lookedForIn(some)} or p.folder ~ ${lookedForIn(some)})`}
     ${address === null ? part`` : part`and p.address = ${address}`}
     ${reader === null ? part`` : part`and (p.readers_at is not null and p.readers is null or p.readers && ${words(tx, reader)})`}`
 }

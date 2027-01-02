@@ -10,11 +10,12 @@ import pg from 'pg'
 import { checkMap, postgresRows } from '../../../../packages/agent-ontology/src/checks/index.ts'
 import type { MapEntry } from '../../../../packages/agent-ontology/src/entry/index.ts'
 import { postgresReader } from '../../../../packages/agent-ontology/src/from-sql/index.ts'
-import { ANSWERS } from '../answers.ts'
+import { askSeveral } from '../../../../packages/data-across/src/check/index.ts'
+import { ALSO_RIGHT, ANSWERS, STANDS_IN } from '../answers.ts'
 import { PEOPLE as ALL_PEOPLE, PERSON_SETTING } from '../crm.ts'
 import { type Installed, installInPostgres, removeFromPostgres, SCHEMAS, SOURCES, SYSTEMS, TRUTH } from '../install.ts'
 import { LAST_DAY } from '../numbers.ts'
-import { answersOf, ASKERS, askSql, isSame, needsNumbers, readQuestions, readTraps } from '../questions.ts'
+import { alsoRight, answersOf, ASKERS, askSql, isSame, needsNumbers, readQuestions, readTraps, standsIn } from '../questions.ts'
 import { entriesOf, knownAnswers, written } from '../right-map.ts'
 import { makeCompany } from '../truth.ts'
 
@@ -39,13 +40,15 @@ const query = (text: string) => client.query(text)
 
 test('each question has its two ways, and no way is there without a question', () => {
   expect(questions.map(({ id }) => id).sort()).toEqual(Object.keys(ANSWERS).sort())
+  expect(questions.flatMap(({ id, also }) => (also ? [id] : [])).sort()).toEqual(Object.keys(ALSO_RIGHT).sort())
+  expect(questions.flatMap(({ id, instead }) => (instead ? [id] : [])).sort()).toEqual(Object.keys(STANDS_IN).sort())
 })
 
 /** Each person with a connection of their own, so that they are asked at the same time. */
 const PEOPLE = [...ASKERS, 'viewer@acme.test']
 test('each answer is the same in both ways, and the same out of the systems, for each person and with and without those who were found by name', async () => {
   const differ: string[] = []
-  let asked = 0
+  let [asked, stoodIn] = [0, 0]
   await Promise.all(PEOPLE.flatMap((person) => (['all', 'number'] as const).map(async (match) => {
     const own = new pg.Client({ connectionString: url })
     await own.connect()
@@ -53,11 +56,23 @@ test('each answer is the same in both ways, and the same out of the systems, for
       const right = answersOf(company, questions, person, match)
       for (const question of questions) {
         const answer = right.get(question.id)!
+        if ('refused' in answer && question.instead) {
+          for (const schema of [TRUTH, SOURCES]) {
+            const [mine] = standsIn(company, question, person, [match])
+            const other = await askSql((text) => own.query(text), question, { schema, statement: question.instead, person, match })
+            if (!isSame(other, mine!)) differ.push(`${question.id}, out of another source (${person}, ${match}, ${schema}): ${JSON.stringify(mine)} is not ${JSON.stringify(other)}`)
+            stoodIn++
+          }
+        }
         // the numbers of Support and of Salesforce are all that the second way changes
         if (!('rows' in answer) || (match === 'number' && !needsNumbers(question))) continue
         for (const schema of [TRUTH, SOURCES]) {
           const found = await askSql((text) => own.query(text), question, { schema, person, match })
           asked++
+          for (const also of question.also ? alsoRight(company, question, person, [match]) : []) {
+            const other = await askSql((text) => own.query(text), question, { schema, statement: question.also!, person, match })
+            if (!isSame(other, also)) differ.push(`${question.id}, right too (${person}, ${match}, ${schema}): ${JSON.stringify(also)} is not ${JSON.stringify(other)}`)
+          }
           if (!isSame(found, answer.rows)) differ.push(`${question.id} (${person}, ${match}, ${schema}): ${JSON.stringify(answer.rows)} is not ${JSON.stringify(found)}`)
         }
       }
@@ -65,6 +80,7 @@ test('each answer is the same in both ways, and the same out of the systems, for
   })))
   expect(differ).toEqual([])
   expect(asked).toBeGreaterThan(800)
+  expect(stoodIn).toBe(8)
 }, 120_000)
 
 test('an account of whom the database decides sees the rows of the person it asks for, and without a person none at all', async () => {
@@ -116,13 +132,17 @@ test('whoever steps into a trap gets another number', async () => {
   for (const question of questions) {
     const answer = right.get(question.id)!
     if (!('rows' in answer)) throw new Error('The owner may ask everything')
-    for (const [trap, statement] of Object.entries(question.wrong)) if (isSame(await askSql(query, question, { schema: SOURCES, statement }), answer.rows)) same.push(`${question.id}: ${trap}`)
+    const everyRight = [answer.rows, ...alsoRight(company, question)]
+    for (const [trap, statement] of Object.entries(question.wrong)) {
+      const found = await askSql(query, question, { schema: SOURCES, statement })
+      if (everyRight.some((rows) => isSame(found, rows))) same.push(`${question.id}: ${trap}`)
+    }
   }
   expect(same).toEqual([])
 }, 60_000)
 
-/** What the product says itself about the right map, when it looks at the systems (docs/agents/map-checks.md). It looks at one source at a time. */
-test('the checks of the product have nothing against the right map, and say which entries go over several sources', async () => {
+/** What the product says itself about the right map, when it looks at the systems (docs/agents/map-checks.md). */
+test('the checks of the product have nothing against the right map, also where a number is made of several systems', async () => {
   const pool = new pg.Pool({ connectionString: url, max: 6 })
   try {
     const answers = knownAnswers(company)
@@ -134,11 +154,15 @@ test('the checks of the product have nothing against the right map, and say whic
     }))
     const connection = { query: async (text: string, values: readonly (string | number)[]) => (await pool.query(text, [...values])).rows as Array<Record<string, unknown>> }
     const databases = new Map(SYSTEMS.map((system) => [system as string, { reader: postgresReader(connection, system), rows: postgresRows(connection) }]))
-    const looks = await checkMap({ map: { entries, removed: [] }, databases, today: LAST_DAY })
+    const looks = await checkMap({ map: { entries, removed: [] }, databases, today: LAST_DAY, several: askSeveral })
     expect(looks.size).toBe(entries.length)
     const said = (outcome: string) => [...looks].flatMap(([key, { results }]) => results.filter((one) => one.outcome === outcome).map(({ name }) => `${key}: ${name}`)).sort()
+    // every known answer comes out of the systems: since the minutes between two times can be counted, the formulas can say all of them
     expect(said('failed')).toEqual([])
-    const across = (key: string): boolean => { const { content } = entries.find(({ kind, content: { id } }) => `${kind}/${id}` === key)!; return [content, content.from, content.to].some((one) => (one as { thing?: string } | undefined)?.thing !== undefined) }
-    expect(said('not_run').map((one) => one.split(':')[0]!).filter((key) => !across(key))).toEqual([])
+    expect(said('not_run')).toEqual([])
+    const passed = said('passed')
+    for (const [id, { known }] of entriesOf('numbers')) { expect(passed).toContain(`number/${id}: formula`); if (known) expect(passed).toContain(`number/${id}: known answer`) }
+    // and what is added up over several sources is the sum of its groups
+    expect(passed.filter((one) => one.endsWith(': second way')).map((one) => one.slice('number/'.length, -': second way'.length))).toEqual(expect.arrayContaining(['margin', 'orders', 'pieces-sold', 'target-reached', 'turnover']))
   } finally { await pool.end() }
 }, 60_000)

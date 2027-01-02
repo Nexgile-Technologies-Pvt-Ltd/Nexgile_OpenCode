@@ -26,7 +26,7 @@ export const doorRoutes = [
     // a client of the protocol reads the words of an error only in this form: a wrong key, too many requests, a Runtime that ends
     errorsAs: 'json-rpc',
     answer: {
-      own: 'A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once.',
+      own: 'A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once.', type: ['application/json', 'text/event-stream'],
       // what the server of the protocol answers itself, before a tool is asked
       or: { 202: 'Nothing: the message was a notification, and a notification gets no answer', 400: 'An error of JSON-RPC: no message, a version of the protocol that nobody knows, or more than 100 messages in one', 406: 'An error of JSON-RPC: "accept" names neither JSON nor a stream', 413: 'An error of JSON-RPC: the message is too large', 415: 'An error of JSON-RPC: what was sent is not named as JSON' },
     },

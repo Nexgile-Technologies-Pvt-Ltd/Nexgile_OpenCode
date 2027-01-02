@@ -48,6 +48,7 @@ import { firstDocumentKind, pageOfProposal, sourcesOfProposals, type DocumentPro
 import { sourceInUse, type AgentChatEnv } from './service.ts'
 import { ownChat } from './store.ts'
 import { isWrittenPage } from './with-text.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export interface PagesEnv {
   flagEnabled: AgentChatEnv['flagEnabled']
@@ -312,7 +313,7 @@ async function takers(tx: OrgTx, userId: string, projectId: string): Promise<Pic
   if (areas || guest) return { mayTake: false, whoMay: [] }
   const people = [...(await projectPeople(tx, project)).values()].filter((p) => p.name && p.actions.has('spec.create'))
   const rank = { editor: 0, admin: 1, owner: 2, commenter: 3, viewer: 4 } as const
-  return { mayTake: false, whoMay: people.sort((a, b) => rank[a.role] - rank[b.role] || a.name!.localeCompare(b.name!)).slice(0, L.names).map((p) => p.name!) }
+  return { mayTake: false, whoMay: people.sort((a, b) => rank[a.role] - rank[b.role] || compareNames(a.name, b.name)).slice(0, L.names).map((p) => p.name!) }
 }
 
 /** A page of a run waits for the person whose answer it stands in, and for whoever it was sent to: beside such pages nobody else is named. */
@@ -375,7 +376,8 @@ async function changedByRun(tx: OrgTx, run: RunRef): Promise<PageWithChanges[]> 
   return tx.named('specs.pages_to_take.changed_by_run')<PageWithChanges>`
     select d.id as "documentId", d.kind as "documentType", d.name, d.title, count(*)::int as waiting, (array_agg(s.id order by s.created_at, s.id))[1] as "suggestionId"
     from (select distinct chat_id, message_id from recovery_jobs where org_id = ${tx.orgId} and run_id = ${run.id} and chat_id is not null) j
-      join spec_suggestions s on s.org_id = ${tx.orgId} and s.source = 'agent' and s.source_ref->>'agentChatId' = j.chat_id::text and s.source_ref->>'agentChatMessageId' = j.message_id::text and s.status = 'pending'
+      cross join lateral suggestions_of_agent_chat(j.chat_id::text) as made (id)
+      join spec_suggestions s on s.org_id = ${tx.orgId} and s.id = made.id and s.source = 'agent' and s.source_ref->>'agentChatMessageId' = j.message_id::text and s.status = 'pending'
       join spec_documents d on d.org_id = s.org_id and d.id = s.document_id
     where d.project_id = ${run.projectId} and d.deleted_at is null and d.name is not null and d.kind in ('product', 'steering', 'system_design', 'feature')
       and not exists (select 1 from recovery_documents r where r.org_id = ${tx.orgId} and r.run_id = ${run.id} and r.document_id = d.id and r.message_id = j.message_id)

@@ -106,5 +106,6 @@ describe('refusals', () => {
 test('a machine that is emptied says so, and is found by its pool', () => {
   const state = (over: Parameters<typeof machine>[0]) => words[stateOf(machine({ state: 'paused', pausedAt: '2026-12-31T09:00:00.000Z', emptiedAt: '2026-12-31T09:00:00.000Z', ...over }), NOW, 'en').key]
   expect([state({ running: 2 }), state({ running: 0 }), state({ emptiedAt: null })]).toEqual(['Being emptied', 'Emptied', 'Paused'])
+  expect(state({ emptiedAt: null, emptiesAt: '2026-12-31T09:10:00.000Z', running: 2 })).toBe('Empties at {{when}}')
   expect([matchesMachine(machine(), 'data centre', 'Data centre'), matchesMachine(machine(), 'windows', 'Data centre')]).toEqual([true, false])
 })

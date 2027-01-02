@@ -1,5 +1,5 @@
 /** `areas/<area>/releases`: which release each package works with and which one it replaced, all that are installed, and how a new one comes. */
-import { useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import type { Times } from '../../runs/times.ts'
@@ -62,7 +62,7 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
         <Section title={t('agents.releases.active')}>
           <KnownPart known={active}>
             {actives.length === 0 ? (
-              <Notice>{t('agents.releases.noneActive')}</Notice>
+              <Notice>{t(mayChange ? 'agents.releases.noneActive' : 'agents.releases.noneActive.others')}</Notice>
             ) : (
               <ul className="divide-y divide-subtle rounded-lg border bg-paper">
                 {actives.map((release) => (
@@ -247,27 +247,29 @@ function Install({ area, me, refresh }: { area: string; me: { id: string }; refr
       refresh()
     },
   )
-  const [isMissing, setMissing] = useState(false)
+  const id = useId()
+  const [lacks, setLacks] = useState<'agents.install.missing' | 'agents.install.empty' | null>(null)
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
     const file = new FormData(event.currentTarget).get('file')
     const isThere = file instanceof File && file.size > 0
-    setMissing(!isThere)
+    // no file chosen is one without a name
+    setLacks(isThere ? null : file instanceof File && file.name !== '' ? 'agents.install.empty' : 'agents.install.missing')
     if (isThere) void install(newest.data?.releases.map(({ id }) => id) ?? null, () => client('releases.install', { params: { area }, body: file }, { timeoutMs: LONGEST_MS }))
   }
   return (
     <Section title={t('agents.install')}>
-      <form onSubmit={submit} onChange={() => setMissing(false)} className="mb-3 flex flex-wrap items-end gap-3">
+      <form onSubmit={submit} onChange={() => setLacks(null)} className="mb-3 flex flex-wrap items-end gap-3">
         <label className="min-w-0 text-label">
           <span className="mb-1 block text-secondary">{t('agents.install.file')}</span>
-          <input name="file" type="file" accept=".gz,application/gzip" aria-invalid={isMissing} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1" />
+          <input name="file" type="file" accept=".gz,application/gzip" aria-invalid={lacks !== null} aria-describedby={lacks === null ? undefined : `${id}-problem`} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1" />
         </label>
         <Button type="submit" disabled={outcome.isBusy}>
           {t('agents.install.now')}
         </Button>
-        {isMissing && (
-          <p role="alert" className="text-label font-medium text-destructive">
-            {t('agents.install.missing')}
+        {lacks && (
+          <p id={`${id}-problem`} role="alert" className="text-label font-medium text-destructive">
+            {t(lacks)}
           </p>
         )}
       </form>

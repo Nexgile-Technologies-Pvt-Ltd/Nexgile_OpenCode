@@ -95,16 +95,16 @@ export function UploadRow({ upload, reason, onRetry, onRemove }: { upload: ListU
   const { id, name, state } = upload
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-label-sm" data-item-upload={state.phase}>
-      <span className="min-w-0 truncate font-medium" dir="auto">{name}</span>
+      <span id={`${id}-name`} className="min-w-0 truncate font-medium" dir="auto">{name}</span>
       {state.phase === 'failed' ? (
         <>
           <span role="alert" className="text-destructive" data-item-upload-reason={state.reason}>{t((reason ?? attachmentFailureKey)(state.reason, { name }))}</span>
           {state.retryable && (
-            <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={() => onRetry(id)} data-item-upload-retry="">
+            <SecondaryButton className="h-6 px-1.5 text-label-sm" aria-describedby={`${id}-name`} onClick={() => onRetry(id)} data-item-upload-retry="">
               {t('specs.editor.attachments.retry')}
             </SecondaryButton>
           )}
-          <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={() => onRemove(id)} data-item-upload-remove="">
+          <SecondaryButton className="h-6 px-1.5 text-label-sm" aria-describedby={`${id}-name`} onClick={() => onRemove(id)} data-item-upload-remove="">
             {t('specs.editor.attachments.remove')}
           </SecondaryButton>
         </>
@@ -253,6 +253,7 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
     return (
       <>
         {picker}
+        {props.items === null && !props.loadFailed && <div data-answer-waits="" />}
         {(isWrong || items.length + props.uploads.length > 0) && (
           <ItemFold name="attachments" isOpen={isWrong || props.uploads.length > 0 || isAdding} title={t(props.headingKey ?? 'specs.workItems.attachments.heading')} count={props.loadFailed ? null : items.length}>
             <div className="flex min-w-0 flex-col gap-2" data-item-attachments="">{content}</div>

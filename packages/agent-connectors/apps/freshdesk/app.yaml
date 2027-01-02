@@ -821,6 +821,7 @@ starts:
     fields: *from
     only: &only { group: group, status: status, kind: kind }
     # its automations can call an address, but they sign nothing, so nobody knows who has called
+    circle: { of: [{ ticket: ticket }] }
     ask: &ask
       every: 5m
       id: "{ticket}"
@@ -841,6 +842,7 @@ starts:
     codes: *codes
     fields: *from
     only: *only
+    circle: { of: [{ ticket: ticket }] }
     ask:
       <<: *ask
       id: "{ticket}/{changedAt}"

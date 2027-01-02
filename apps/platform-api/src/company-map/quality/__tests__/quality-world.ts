@@ -1,8 +1,11 @@
 /** The service of `askWorld` with a second source, questions whose answer somebody knows, and the jobs, which run when a test says so (PRV-2). */
-import type { MapKnownNew, MapMeasure, MapQuality, MapQuestion } from '@nexgile/platform-client'
+import type { CompanyMapEntry, CompanyMapKind, MapKnownNew, MapMeasure, MapQuality, MapQuestion } from '@nexgile/platform-client'
 import type { GotByModel, ModelSays } from '../../../../test/helpers/scripted-chat.ts'
 import { addMember, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
+import { from, keyOf, WORDS } from '../../__tests__/company-world.ts'
+import { countingEntries } from '../../counting.ts'
+import { standingIn } from '../../../authz/own-roles.ts'
 import { askWorld, CHECK, COUNT, count, type Call } from '../../ask/__tests__/ask-world.ts'
 import { sourcesEnv } from '../../sources/env.ts'
 import { takeInWhatIsNew } from '../../sources/jobs.ts'
@@ -49,14 +52,48 @@ export async function qualityWorld() {
     if (says === undefined) return { calls: [['cannot_answer', { reasons: [{ why: 'missing', of: null }], closest: [] }]] }
     return typeof says === 'function' ? says(got) : Array.isArray(says) ? { calls: says } : says
   })
+  // ── the map itself, as its people write and approve it ──
+  const mapAt = (rest: string) => `/api/v1/orgs/${w.A}/company-map${rest}`
+  const onMap = async <T>(who: Person, method: string, rest: string, body?: unknown): Promise<T> => {
+    const got = await w.app.call(who, method, mapAt(rest), body)
+    if (got.status >= 300) throw new Error(`${method} ${rest} answered ${got.status} ${got.text.slice(0, 800)}`)
+    return got.body as T
+  }
+  const entry = (key: string) => onMap<CompanyMapEntry>(w.P.admin, 'GET', `/entries/${key}`)
+  const decide = async (key: string, decision: 'approve' | 'stop' | 'take_out', who = w.P.admin): Promise<string> => {
+    const { digest: seen, revision } = await entry(key)
+    return (await onMap<{ version: { at: string } }>(who, 'POST', `/entries/${key}`, { decision, revision, ...(decision === 'approve' ? { seen } : { note: 'Made up for a test' }) })).version.at
+  }
+  const map = {
+    /** Written by an editor and approved by the admin. Gives the moment of the version. */
+    async add(key: string, content: Record<string, unknown> = {}, { who = w.P.admin, by = w.P.editor }: { who?: Person; by?: Person } = {}): Promise<string> {
+      const { kind, id } = keyOf(key)
+      await onMap(by, 'POST', '/entries', { kind, content: { id, ...WORDS[kind as CompanyMapKind](id), ...(kind === 'object' && { questions: { connection: (content.source as { ref: string } | undefined)?.ref ?? 'shop', rows: [{ who: 'role:sales', all: true }] } }), source: from('shop'), ...content } })
+      return decide(key, 'approve', who)
+    },
+    async alter(key: string, content: Record<string, unknown>, who = w.P.admin): Promise<string> {
+      const now = await entry(key)
+      await onMap(w.P.editor, 'PUT', `/entries/${key}`, { revision: now.revision, content: { ...now.content, ...content } })
+      return decide(key, 'approve', who)
+    },
+    stop: (key: string) => decide(key, 'stop'),
+    takeOut: (key: string) => decide(key, 'take_out'),
+    /** What answers come out of now: each entry with its title. */
+    async counts(at?: string): Promise<{ version: string | null; titles: string[] }> {
+      const { version, entries } = await w.w.t.db.withOrg(w.A, async (tx) => countingEntries(tx, { userId: w.P.admin.userId, standing: (await standingIn(tx, w.P.admin.userId))!, isPerson: true }, { now: w.w.clock.now, ...(at && { at }) }), { name: 'test' })
+      return { version: version?.at ?? null, titles: entries.map(({ title }) => title).sort() }
+    },
+    newest: async (): Promise<string | null> => (await onMap<{ versions: Array<{ version: { at: string } }> }>(w.P.admin, 'GET', '/versions?limit=1')).versions[0]?.version.at ?? null,
+  }
   const clean = async () => {
     w.model.reset()
     w.w.clock.now += 61_000
+    await w.w.t.admin`delete from company_map_gates`
     for (const table of ['company_map_questions', 'company_map_measures', 'company_map_asked', 'data_pages', 'data_notes']) await w.w.t.admin.unsafe(`delete from ${table}`)
   }
   return {
-    ...w, w, fiona, finance, second, at, send, ok, env, quality, questions, add, order, work, answers, clean, clock: (at?: Date) => lookForMeasures({ ...env(), ...(at && { now: () => at.getTime() }) }),
-    table: async (name: 'company_map_questions' | 'company_map_measures' | 'company_map_measured' | 'company_map_asked') => (await w.w.t.admin.unsafe(`select * from ${name}`)).map((row: Record<string, unknown>) => ({ ...row })) as Array<Record<string, any>>,
+    ...w, w, fiona, finance, second, at, send, ok, env, quality, questions, add, order, work, answers, clean, map, onMap, entry, clock: (at?: Date) => lookForMeasures({ ...env(), ...(at && { now: () => at.getTime() }) }),
+    table: async (name: 'company_map_questions' | 'company_map_measures' | 'company_map_measured' | 'company_map_asked' | 'company_map_gates') => (await w.w.t.admin.unsafe(`select * from ${name}`)).map((row: Record<string, unknown>) => ({ ...row })) as Array<Record<string, any>>,
     close: async () => { await w.close(); await second.close() },
   }
 }

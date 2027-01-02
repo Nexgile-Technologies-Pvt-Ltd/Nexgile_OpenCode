@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReleaseContents, SpecProjectDetail } from '@nexgile/platform-client'
 import { ArrowLeft, Lock } from 'lucide-react'
+import { formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import { nameProps } from '../../shell/display'
@@ -86,7 +87,7 @@ function Loader({ org, project, releaseId, documentId, client }: PageProps & { d
       project={project}
       current="releases"
       title={<span {...nameProps(release?.name ?? t('specs.releases.title'), 100)} />}
-      own={own}
+      own={own ?? { waits: contents.status === 'loading' }}
     >
       {contents.status === 'error' && <BackToReleases orgSlug={org.slug} projectKey={project.key} />}
       {contents.status === 'loading' && <SkeletonRows rows={6} label={t('specs.releases.view.loading')} />}
@@ -171,7 +172,7 @@ function Frozen({ org, project, releaseId, documentId, client, contents }: PageP
             <li key={tab.view}>
               <ShellLink href={releasePath(org.slug, project.key, releaseId, tab.view)} aria-current={tab.view === view ? 'page' : undefined} className={`inline-flex min-h-8 items-center gap-1.5 px-3 text-label-sm font-medium no-underline focus-visible:ring-inset ${tab.view === view ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-release-view={tab.view}>
                 {t(VIEW_KEYS[tab.view])}
-                <span className="tabular-nums">{tab.count}</span>
+                <span className="tabular-nums">{formatNumber(tab.count)}</span>
               </ShellLink>
             </li>
           ))}

@@ -131,6 +131,8 @@ test('the text comes where its placeholder stood: on a wide screen nothing slide
     requestAnimationFrame(look)
   })
   await page.route('**/api/v1/**', async (route) => {
+    // a spec is asked for ahead of its page; where the answer is faster than the page's own code, nothing waits and there is no placeholder
+    if (route.request().url().includes('/specs/by-slug/')) await page.locator('.frame-column').first().waitFor({ state: 'attached', timeout: 15_000 }).catch(() => undefined)
     await new Promise((resolve) => setTimeout(resolve, 150))
     await route.fallback()
   })

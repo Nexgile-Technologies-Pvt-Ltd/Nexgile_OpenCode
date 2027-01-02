@@ -16,6 +16,7 @@ import { applyServerChange, readLiveDocument, startCollab, type CollabService } 
 import { commentsEnv, createThread } from '../comments.ts'
 import { UNDO_KEPT_MS } from '../decision-undos.ts'
 import { checkNamedSources, type NamedSource } from '../requirement-sources.ts'
+import { EVIDENCE_PUSH_JOB } from '../rule-evidence/jobs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { decideSuggestions, makeSuggestion, reconcileSuggestions, startSuggestions, suggestionsEnv, undoDecisions, type SuggestionActor } from '../suggestions.ts'
 
@@ -483,6 +484,42 @@ describe('sources and comments', () => {
     expect((await undo(P.editor, doc, [id])).undone).toEqual([id])
     expect(await removed()).toEqual({ removed: false, anchor: '1.1', text: C1 })
   })
+
+  test('lines of code that count again, or wait again, are followed from the commit they were read at, when a push came meanwhile', async () => {
+    const [installation, git, repository, now] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(w.clock.now)]
+    const [read, pushed] = ['1'.repeat(40), '2'.repeat(40)]
+    await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${installation}, ${A}, 'github', '42', 'octo-org', 'organization', 'selected', '{}'::jsonb, ${P.owner.userId}, ${now}, ${now})`
+    await w.t.admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at, head_commit, head_branch)
+      values (${git}, ${A}, ${installation}, 'github', '53100', 'octo-org/shop', 'main', true, 'https://github.test/octo-org/shop', 'https://github.test/octo-org/shop.git', ${now}, ${read}, 'main')`
+    await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id, specs_root, steering_root, created_at, updated_at) values (${repository}, ${A}, ${projectId}, ${git}, '.nexgile/specs', '.nexgile/steering', ${now}, ${now})`
+    const queued = async () => ((await w.t.admin`delete from jobs where kind = ${EVIDENCE_PUSH_JOB} returning payload`) as Array<{ payload: { commit: string } }>).map((j) => j.payload)
+    for (const head of [read, pushed]) {
+      const doc = await newSpec('requirements', requirements)
+      const id = await sourced(doc, 'within 14 days', 'within 30 days', await file())
+      await w.t.admin`insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, blob_sha, lines, state, checked_at)
+        select id, ${A}, ${projectId}, ${repository}, 'octo-org/shop', 'src/refunds.ts', 3, 4, ${read}, ${'3'.repeat(40)}, 'if (days > 14) refuse()', 'checked', now() from requirement_sources where suggestion_id = ${id}`
+      await decideOne(P.editor, id, 'reject')
+      await w.t.admin`update repositories set head_commit = ${head} where id = ${git}`
+      await queued()
+      expect((await undo(P.editor, doc, [id])).undone).toEqual([id])
+      // read at the commit of now there is nothing to follow
+      expect(await queued()).toEqual(head === read ? [] : ([{ projectId, repositoryId: repository, commit: pushed, before: null }] as never))
+    }
+  })
+
+  for (const decision of ['accept', 'reject'] as const) {
+    test(`${decision}: undone, its file is looked at again, since nobody held a later version against a source that was not there`, async () => {
+      const doc = await newSpec('requirements', requirements)
+      const fileId = await file()
+      const id = await sourced(doc, 'within 14 days', 'within 30 days', fileId)
+      await decideOne(P.editor, id, decision)
+      // the job has followed the file meanwhile
+      await w.t.admin`update knowledge_files set sources_due_at = null where id = ${fileId}`
+      expect((await undo(P.editor, doc, [id])).undone).toEqual([id])
+      expect((await w.t.admin`select sources_due_at is not null as due from knowledge_files where id = ${fileId}`) as unknown).toEqual([{ due: true }])
+    })
+  }
 
   test('a source that a person took away after the decision stays away', async () => {
     const doc = await newSpec('requirements', requirements)

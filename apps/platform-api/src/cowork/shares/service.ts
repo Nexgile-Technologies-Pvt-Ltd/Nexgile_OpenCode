@@ -20,6 +20,7 @@ import {
 } from '@nexgile/platform-client'
 import { type SharedChatAskedLook, SharedChatLooked, type SharedChatRunnerAnswer, SharedChatTaken, type SharedChatWords } from '@nexgile/platform-client/internal'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
+import type { AuditEventInput } from '../../audit/sink.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -33,7 +34,7 @@ import { ruleSetsOn } from '../../modules/rule-sets/switch.ts'
 import { placeFor } from '../../modules/runners/access.ts'
 import { type RunnerCallError, RunnerCallError as CallError } from '../../modules/runners/call-runner.ts'
 import {
-  allChats, chatsOver, countChange, countOfWorkspace, countWords, deleteChat, deletePerson, dropFiles, dropPeopleOver, dropWordsOfOthers, findOfChat, findOne, findWhom, givers, idOf, insertChat, isInOrg, keepWords, kindOf,
+  allChats, chatsOver, countChange, countOfWorkspace, countWords, deleteChats, deletePerson, dropFiles, dropPeopleOver, dropWordsOfOthers, findOfChat, findOne, findWhom, givers, idOf, insertChat, isInOrg, keepWords, kindOf,
   listChats, lockWorkspace, noteReading, nowOf, onlyReading, peopleOf, placeOf, putPerson, readCopy, readersOf, readRule, sharedChatJson, type SharedChatRow, type SharedPlace, takeAllOf, tellReaders, waitingWords, wakersOf, wordsDone,
   writeHides, writeRule,
 } from './store.ts'
@@ -62,25 +63,25 @@ const changedMeanwhile = () => conflict('changed_meanwhile', 'Somebody else chan
 const notThere = (worksThere?: SharedChatWorksThere) => new ApiError('not_found', 'This chat is not shared with you, or not any more.', { details: worksThere })
 
 type Action = 'shared_chat.given' | 'shared_chat.changed' | 'shared_chat.taken' | 'shared_chat.ended' | 'shared_chat.hidden' | 'shared_chat.opened' | 'shared_chat.said' | 'shared_chat.answered'
+const entry = <A extends Action>(tx: OrgTx, by: Mover, action: A, sharedChatId: string, details: AuditDetailsOf<A>): AuditEventInput<A> => ({
+  action, orgId: tx.orgId, actor: by.actor, target: { type: 'shared_chat', id: sharedChatId }, outcome: 'success', details,
+  ...(by.requestId !== undefined && { requestId: by.requestId }), ip: by.ip ?? null, userAgent: by.userAgent ?? null,
+})
 const record = <A extends Action>(deps: Pick<SharesDeps, 'auditSink'>, tx: OrgTx, by: Mover, action: A, sharedChatId: string, details: AuditDetailsOf<A>) =>
-  deps.auditSink.record({
-    action, orgId: tx.orgId, actor: by.actor, target: { type: 'shared_chat', id: sharedChatId }, outcome: 'success', details,
-    ...(by.requestId !== undefined && { requestId: by.requestId }), ip: by.ip ?? null, userAgent: by.userAgent ?? null,
-  }, tx)
+  deps.auditSink.record(entry(tx, by, action, sharedChatId, details), tx)
 
-/** Ends a shared chat and deletes its copy. False: it was over. */
-async function endChat(deps: Pick<SharesDeps, 'auditSink' | 'objects'>, tx: OrgTx, by: Mover, chat: Pick<SharedChatRow, 'id' | 'workspaceId' | 'chatId'>, reason: AuditDetailsOf<'shared_chat.ended'>['reason']): Promise<boolean> {
-  if (!(await deleteChat(tx, deps.objects, chat.id))) return false
-  await record(deps, tx, by, 'shared_chat.ended', chat.id, { workspace_id: chat.workspaceId, chat_id: chat.chatId, reason })
-  return true
+/** Ends shared chats and deletes their copies. Answers how many were not over yet. */
+async function endChats(deps: Pick<SharesDeps, 'auditSink' | 'objects'>, tx: OrgTx, by: Mover, ids: readonly string[], reason: AuditDetailsOf<'shared_chat.ended'>['reason']): Promise<number> {
+  const ended = await deleteChats(tx, deps.objects, ids)
+  await deps.auditSink.recordAll(ended.map((chat) => entry(tx, by, 'shared_chat.ended', chat.id, { workspace_id: chat.workspaceId, chat_id: chat.chatId, reason })), tx)
+  return ended.length
 }
 
 /** Everything of the organisation whose people, time or workspace are gone, or that a set of rules does not allow any more. Safe to run twice. */
 export async function endOver(deps: Pick<SharesDeps, 'auditSink' | 'objects' | 'now'>, tx: OrgTx): Promise<{ ended: number; people: number }> {
   const at = new Date(deps.now())
-  let ended = 0
   if (ruleSetsOn(tx.orgId)) for (const { id, workspaceId, givenBy } of await givers(tx)) if (await isRuledOut(tx, workspaceId, givenBy)) await takeAllOf(tx, id, givenBy)
-  for (const chat of await chatsOver(tx, at)) if (await endChat(deps, tx, SWEEP, chat, 'nobody_left')) ended += 1
+  const ended = await endChats(deps, tx, SWEEP, await chatsOver(tx, at), 'nobody_left')
   return { ended, people: await dropPeopleOver(tx, at) }
 }
 
@@ -260,7 +261,7 @@ export async function take(deps: SharesDeps, { orgId, sharedChatId }: One, by: P
     if (!to) return { chat, isOver: false }
     await record(deps, tx, by, 'shared_chat.taken', chat.id, { workspace_id: chat.workspaceId, chat_id: chat.chatId, to: kindOf(to), to_id: idOf(to) })
     const isLast = ((await peopleOf(tx, [chat.id], now)).get(chat.id) ?? []).length === 0
-    if (isLast) await endChat(deps, tx, by, chat, 'nobody_left')
+    if (isLast) await endChats(deps, tx, by, [chat.id], 'nobody_left')
     else {
       await dropWordsOfOthers(tx, chat.id, now)
       await countChange(tx, chat.id)
@@ -276,7 +277,7 @@ export async function end(deps: SharesDeps, { orgId, sharedChatId }: One, by: Pe
   const chat = await deps.db.withOrg(orgId, async (tx) => {
     const found = await findOne(tx, sharedChatId, true)
     if (!found || !(await mayEnd(tx, found, by))) throw notThere()
-    await endChat(deps, tx, by, found, 'person')
+    await endChats(deps, tx, by, [found.id], 'person')
     return found
   }, { userId: by.userId, name: 'shared_chats.end' })
   await tellRunner(deps, { orgId, workspaceId: chat.workspaceId }, by.userId)
@@ -303,6 +304,13 @@ async function opened({ rights }: Pick<SharesDeps, 'rights'>, tx: OrgTx, by: Per
       chat: inWorkspace && { workspaceId: chat.workspaceId, chatId: chat.chatId }, mayEnd: by.isAdmin || mayThere(inWorkspace, 'cowork.threads.start'),
     },
   }
+}
+
+/** For a message that waited: what its writer may do there now, by the same questions as at the door. Null: they may not write there any more. */
+export async function writesNow(deps: Pick<SharesDeps, 'now' | 'rights'>, tx: OrgTx, { sharedChatId, workspaceId, userId }: { sharedChatId: string; workspaceId: string; userId: string }): Promise<SharedPlace | null> {
+  const place = await placeOf(tx, sharedChatId, userId, new Date(deps.now()))
+  if (place?.can !== 'write' || (await isRuledOut(tx, workspaceId, place.givenBy)) || (await deps.rights.whyNotIn(tx, workspaceId, userId))) return null
+  return place
 }
 
 /** The person may read this chat now. */
@@ -470,14 +478,11 @@ export async function saveRules(deps: Pick<SharesDeps, 'auditSink' | 'objects' |
   const before = await readRule(tx)
   if (before.most === most) return rules(tx)
   if (before.revision !== revision || !(await writeRule(tx, most, revision, by.userId, now))) throw changedMeanwhile()
-  let ended = 0
-  if (most === 'nobody') for (const { id } of await allChats(tx)) {
-    const chat = await findOne(tx, id, true)
-    if (chat && (await endChat(deps, tx, by, chat, 'rules'))) ended += 1
-  }
-  if (most === 'read') for (const id of await onlyReading(tx)) {
-    await countChange(tx, id)
-    await tellReaders(tx, id)
+  const ended = most === 'nobody' ? await endChats(deps, tx, by, (await allChats(tx)).map((c) => c.id), 'rules') : 0
+  if (most === 'read') {
+    const changed = await onlyReading(tx)
+    await countChange(tx, changed)
+    await tellReaders(tx, changed)
   }
   await deps.auditSink.record({
     action: 'shared_chat.rules_changed', orgId: tx.orgId, actor: by.actor, target: { type: 'organization', id: tx.orgId }, outcome: 'success', details: { from: before.most, to: most, ended },

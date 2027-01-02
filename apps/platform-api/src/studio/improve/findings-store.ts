@@ -1,7 +1,7 @@
 /** Findings, their days and their history in the database (EVA-7; migration 0601_studio_findings.sql says what each column is). Rules are in findings.ts. */
 import { bytesOfWords, valueOfFile } from '@nexgile/agent-spec/files'
 import type { DayOfCases, Finding } from '@nexgile/agent-spec/improve'
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { STUDIO_FINDING_LIMITS as L, STUDIO_OPEN_FINDINGS, STUDIO_SEVERITIES, type StudioFindingEvent, type StudioFindingQuery, type StudioFindingState, type StudioAgentFinding } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { runsStudio } from '../access/store.ts'
@@ -69,7 +69,7 @@ export function titleIn(line: string | null): string | null {
 
 /** Whoever looks after a finding `f` of the project `p`: the one to whom it was given, else whoever answers for the agent, else whoever made the project. */
 export const keeperOf = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`coalesce(f.given_to, (
-  select n.owner_id from studio_registry_notes n where n.org_id = f.org_id and n.project_id = coalesce(p.branch_of, p.id) and n.agent = f.agent), p.created_by)`
+  select n.owner_id from studio_registry_notes n where n.org_id = f.org_id and n.project_id = case when p.branch_of is null then p.id else p.branch_of end and n.agent = f.agent), p.created_by)`
 /** Whether a finding `f` is for this person: they look after it, or nobody who is still there does and they look after Studio. */
 export const isFor = (tx: OrgTx, reader: string) => tx.fragment`(${keeperOf(tx)} = ${reader}::uuid
   or (exists (select 1 from memberships me where me.org_id = ${tx.orgId} and me.user_id = ${reader}::uuid and ${runsStudio(tx, tx.fragment`me`)})
@@ -118,50 +118,74 @@ export async function holdOfGroup(tx: OrgTx, { projectId, runtimeId, area }: Fin
 export async function findingsOfGroups(tx: OrgTx, { projectId, runtimeId, area }: FindingPlace, groups: readonly string[]): Promise<Map<string, string>> {
   const rows = await tx.named('studio.findings.of_groups')<{ id: string; groupId: string }>`
     select id, group_id as "groupId" from studio_findings
-    where org_id = ${tx.orgId} and project_id = ${projectId} and runtime_id = ${runtimeId} and area = ${area} and joined_into is null and group_id::text = any(${textArray([...groups])}::text[])`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and runtime_id = ${runtimeId} and area = ${area} and joined_into is null and group_id = any(${textArray([...groups])}::uuid[])`
   return new Map(rows.map(({ id, groupId }) => [groupId, id]))
 }
 
 // ── the list ─────────────────────────────────────────────────────────────────
 
-/** Enough to choose the ones of a page: of a question without a word to look for, nothing has to be decrypted. */
+/** Enough to choose the ones of a page that have a word: the sentence of a finding is encrypted. */
 export interface ListedFinding {
   id: string
   state: StudioFindingState
-  /** Null: nobody looks for a word. */
-  name: Uint8Array | null
+  name: Uint8Array
+  /** It stands behind the one where the reader has stopped. */
+  isBehind: boolean
 }
-const MOST_LISTED = 10_000
+/**
+ * Whether `f` stands behind `after` in the order of the lists: the worst first, then the newest. `after` is looked for by itself, so its place is there
+ * also when the list does not show it any more, such as when somebody has closed it or it was put into another one.
+ */
+export const isBehind = (tx: OrgTx, after: string | undefined) => tx.fragment`(${after === undefined} or coalesce((
+  select (array_position(array['critical', 'high', 'medium', 'low'], f.severity), a.last_at, f.id) > (array_position(array['critical', 'high', 'medium', 'low'], a.severity), f.last_at, a.id)
+  from studio_findings a where a.org_id = f.org_id and a.id = ${after ?? null}::uuid), true))`
+/** So many sentences are read for one search: the findings of 50 projects with as many as a project can have. */
+export const MOST_NAMES = 100_000
 const orAll = (values: readonly string[] | undefined, all: readonly string[]) => textArray([...(values ?? all)])
 
-export interface FindingsAsked extends Omit<StudioFindingQuery, 'state' | 'after' | 'limit' | 'timeZone'> {
+export interface FindingsAsked extends Omit<StudioFindingQuery, 'state' | 'limit' | 'timeZone' | 'q'> {
   /** Who asks, and the day where they are. */
   reader: string
   today: string
 }
-/** Whatever its state is, the worst first, then the newest. What was found in a branch stands with its project too (BLD-8). */
-export function listFindings(tx: OrgTx, { severity, kind, needs, mine, proposal, late, q, reader, today, unitId, owner, ...of }: FindingsAsked): Promise<ListedFinding[]> {
+/** Whatever its state is. What was found in a branch stands with its project too (BLD-8). */
+function those(tx: OrgTx, { severity, kind, needs, mine, proposal, late, reader, today, unitId, owner, ...of }: FindingsAsked): SqlFragment {
   const [projectId, runtimeId, agent] = [of.projectId ?? null, of.runtimeId ?? null, of.agent ?? null]
-  return tx.named('studio.findings.list')<ListedFinding>`
-    with proposals as materialized (${proposalWaits(tx)})
-    select f.id, f.state, case when ${q !== undefined && q !== ''} then f.name_encrypted end as name
+  return tx.fragment`
     from studio_findings f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id and p.deleted_at is null
     where f.org_id = ${tx.orgId} and f.joined_into is null and (${projectId}::uuid is null or f.project_id = ${projectId}::uuid or p.branch_of = ${projectId}::uuid) and (${runtimeId}::uuid is null or f.runtime_id = ${runtimeId}::uuid)
       and (${agent}::text is null or f.agent = ${agent}) and f.severity = any(${orAll(severity, STUDIO_SEVERITIES)}::text[]) and (${kind === undefined} or f.kind = any(${orAll(kind, [])}::text[])) and (${needs === undefined} or f.needs_encrypted is not null)
       and (${unitId === undefined} or exists (
-        select 1 from studio_projects m join org_units u on u.org_id = m.org_id and u.id = m.unit_id where m.org_id = f.org_id and m.id = coalesce(p.branch_of, p.id) and ${unitId ?? null}::uuid = any(u.path)))
+        select 1 from studio_projects m join org_units u on u.org_id = m.org_id and u.id = m.unit_id where m.org_id = f.org_id and m.id = case when p.branch_of is null then p.id else p.branch_of end and ${unitId ?? null}::uuid = any(u.path)))
       and (${owner === undefined} or ${owner ?? null}::text = coalesce((
         select case when n.owner_id is not null then 'person:' || n.owner_id when n.owner_role is not null then 'role:' || n.owner_role end from studio_registry_notes n
-        where n.org_id = f.org_id and n.project_id = coalesce(p.branch_of, p.id) and n.agent = f.agent), 'nobody'))
+        where n.org_id = f.org_id and n.project_id = case when p.branch_of is null then p.id else p.branch_of end and n.agent = f.agent), 'nobody'))
       and (${mine === undefined} or ${isFor(tx, reader)}) and (${late === undefined} or f.until < ${today}::date)
-      and (${proposal === undefined} or (f.project_id, f.runtime_id, f.area, f.group_id) in (select project_id, runtime_id, area, group_id from proposals))
-    order by array_position(array['critical', 'high', 'medium', 'low'], f.severity), f.last_at desc, f.id limit ${MOST_LISTED}`
+      and (${proposal === undefined} or (f.project_id, f.runtime_id, f.area, f.group_id) in (select project_id, runtime_id, area, group_id from proposals))`
+}
+
+/** How many of them there are in each state, and the ids of those in these states that come next: the worst first, then the newest. */
+export async function listFindings(tx: OrgTx, asked: FindingsAsked, states: readonly StudioFindingState[], limit: number): Promise<{ counts: Partial<Record<StudioFindingState, number>>; next: string[] }> {
+  const [row] = await tx.named('studio.findings.list')<{ counts: Partial<Record<StudioFindingState, number>> | null; next: string[] }>`
+    with proposals as materialized (${proposalWaits(tx)}), those as materialized (select f.org_id, f.id, f.state, f.severity, f.last_at ${those(tx, asked)})
+    select (select jsonb_object_agg(s.state, s.n) from (select state, count(*)::int as n from those group by state) s) as counts,
+      to_jsonb(array(select f.id from those f where f.state = any(${textArray([...states])}::text[]) and ${isBehind(tx, asked.after)}
+        order by array_position(array['critical', 'high', 'medium', 'low'], f.severity), f.last_at desc, f.id limit ${limit})) as next`
+  return { counts: row!.counts ?? {}, next: row!.next }
+}
+
+/** All of them with their sentences, in the same order, for a word that somebody looks for. */
+export function namedFindings(tx: OrgTx, asked: FindingsAsked): Promise<ListedFinding[]> {
+  return tx.named('studio.findings.named')<ListedFinding>`
+    with proposals as materialized (${proposalWaits(tx)})
+    select f.id, f.state, f.name_encrypted as name, ${isBehind(tx, asked.after)} as "isBehind" ${those(tx, asked)}
+    order by array_position(array['critical', 'high', 'medium', 'low'], f.severity), f.last_at desc, f.id limit ${MOST_NAMES}`
 }
 
 /** In the order of `ids`. */
 export async function findFindings(tx: OrgTx, ids: readonly string[]): Promise<FindingRow[]> {
   if (ids.length === 0) return []
-  const rows = await tx.named('studio.findings.of_page')<FindingRow>`select ${columns(tx)} where f.org_id = ${tx.orgId} and f.id::text = any(${textArray([...ids])}::text[])`
+  const rows = await tx.named('studio.findings.of_page')<FindingRow>`select ${columns(tx)} where f.org_id = ${tx.orgId} and f.id = any(${textArray([...ids])}::uuid[])`
   const byId = new Map(rows.map((row) => [row.id, row]))
   return ids.flatMap((id) => byId.get(id) ?? [])
 }
@@ -171,7 +195,7 @@ export async function findFindings(tx: OrgTx, ids: readonly string[]): Promise<F
 /** Those of these groups, held, with their days, the first one first. */
 export async function holdFindings(tx: OrgTx, { projectId, runtimeId, area }: FindingPlace, groups: readonly string[]): Promise<Array<{ row: FindingRow; days: DayOfCases[] }>> {
   const held = await tx.named('studio.findings.hold_groups')<{ id: string }>`
-    select id from studio_findings where org_id = ${tx.orgId} and project_id = ${projectId} and runtime_id = ${runtimeId} and area = ${area} and joined_into is null and group_id::text = any(${textArray([...groups])}::text[])
+    select id from studio_findings where org_id = ${tx.orgId} and project_id = ${projectId} and runtime_id = ${runtimeId} and area = ${area} and joined_into is null and group_id = any(${textArray([...groups])}::uuid[])
     order by id for update`
   const ids = held.map(({ id }) => id)
   const days = await daysOf(tx, ids)
@@ -183,7 +207,7 @@ export async function daysOf(tx: OrgTx, ids: readonly string[]): Promise<Map<str
   const days = new Map<string, DayOfCases[]>(ids.map((id) => [id, []]))
   if (ids.length === 0) return days
   const rows = await tx.named('studio.findings.days')<{ id: string; day: string; cases: number }>`
-    select finding_id as id, day::text as day, cases from studio_finding_days where org_id = ${tx.orgId} and finding_id::text = any(${textArray([...ids])}::text[]) order by day`
+    select finding_id as id, day::text as day, cases from studio_finding_days where org_id = ${tx.orgId} and finding_id = any(${textArray([...ids])}::uuid[]) order by day`
   for (const { id, day, cases } of rows) days.get(id)!.push({ day, cases })
   return days
 }
@@ -206,15 +230,15 @@ export async function runsOf(tx: OrgTx, { projectId, runtimeId, area }: FindingP
 export async function joinFindings(tx: OrgTx, into: string, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return
   const those = textArray([...ids])
-  await tx.named('studio.findings.join_events')`update studio_finding_events set finding_id = ${into} where org_id = ${tx.orgId} and finding_id::text = any(${those}::text[])`
-  await tx.named('studio.findings.join_days')`delete from studio_finding_days where org_id = ${tx.orgId} and finding_id::text = any(${those}::text[])`
+  await tx.named('studio.findings.join_events')`update studio_finding_events set finding_id = ${into} where org_id = ${tx.orgId} and finding_id = any(${those}::uuid[])`
+  await tx.named('studio.findings.join_days')`delete from studio_finding_days where org_id = ${tx.orgId} and finding_id = any(${those}::uuid[])`
   // whoever looks after one of them looks after all of it, if nobody has this one
   await tx.named('studio.findings.join_given')`
     update studio_findings f set given_to = g.given_to, until = g.until from (
-      select given_to, until from studio_findings where org_id = ${tx.orgId} and id::text = any(${those}::text[]) and given_to is not null order by last_at desc, id limit 1) g
+      select given_to, until from studio_findings where org_id = ${tx.orgId} and id = any(${those}::uuid[]) and given_to is not null order by last_at desc, id limit 1) g
     where f.org_id = ${tx.orgId} and f.id = ${into} and f.given_to is null`
   // another finding can have its group now
-  await tx.named('studio.findings.join')`update studio_findings set joined_into = ${into}, group_id = id where org_id = ${tx.orgId} and id::text = any(${those}::text[])`
+  await tx.named('studio.findings.join')`update studio_findings set joined_into = ${into}, group_id = id where org_id = ${tx.orgId} and id = any(${those}::uuid[])`
 }
 
 export interface FindingToPut extends FindingPlace, Omit<Finding, 'name'> {

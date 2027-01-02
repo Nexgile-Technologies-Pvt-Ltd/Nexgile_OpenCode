@@ -9,6 +9,7 @@
  * Salesforce counts the sums over all rows and gives at most 2,000 of these. So the sums are right also where rows are missing, and the answer
  * says how many there are.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotDone } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { isText, textOrNull } from '../common.ts'
@@ -108,7 +109,7 @@ const TEXTS = new Set(['string', 'textarea', 'email', 'phone', 'url', 'picklist'
 const NUMBERS = new Set(['int', 'long', 'double', 'currency', 'percent'])
 function filterOf(offered: ReadonlyMap<string, Offered>, { column, is, values = [] }: Wanted): Filter {
   const there = offered.get(column)
-  if (!there || there.filterable !== true) throw new BadInput(`This report cannot be filtered by "${column.slice(0, 80)}". What it can be filtered by stands in "canFilterBy" of its setup.`)
+  if (!there || there.filterable !== true) throw new BadInput(`This report cannot be filtered by "${startOf(column, 80)}". What it can be filtered by stands in "canFilterBy" of its setup.`)
   if (is === 'empty' || is === 'not_empty') return { column, operator: is === 'empty' ? 'equals' : 'notEqual', value: '' }
   if (values.length === 0) throw new BadInput(`The filter on "${column}" has no value. For a field without one, write "empty".`)
   const { dataType: type, filterValues: choices = [] } = there
@@ -118,7 +119,7 @@ function filterOf(offered: ReadonlyMap<string, Offered>, { column, is, values = 
     if (NUMBERS.has(type) && !/^-?\d{1,18}(?:\.\d{1,18})?$/.test(value)) throw new BadInput(`"${column}" is a number, such as "12.50".`)
     if (type === 'date' && !isDay(value)) throw new BadInput(`"${column}" is a day, such as "2027-03-31".`)
     if (type === 'boolean' && !['true', 'false'].includes(value)) throw new BadInput(`"${column}" is true or false.`)
-    if (type === 'picklist' && choices.length > 0 && ['same', 'other'].includes(is) && !choices.some(({ name, label }) => value === name || value === label)) throw new BadInput(`"${column}" has no choice ${JSON.stringify(value.slice(0, 40))}. There is ${choices.slice(0, 20).map(({ name }) => `"${name}"`).join(', ')}.`)
+    if (type === 'picklist' && choices.length > 0 && ['same', 'other'].includes(is) && !choices.some(({ name, label }) => value === name || value === label)) throw new BadInput(`"${column}" has no choice ${JSON.stringify(startOf(value, 40))}. There is ${choices.slice(0, 20).map(({ name }) => `"${name}"`).join(', ')}.`)
   }
   return { column, operator: HOW[is]!, value: values.map((value) => (type === 'datetime' && !isDay(value) ? moment(value, column) : valueOf(value))).join(',') }
 }

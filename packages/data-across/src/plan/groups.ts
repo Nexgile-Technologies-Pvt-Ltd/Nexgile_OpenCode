@@ -2,7 +2,7 @@
 import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
-import { isAlone, type UsedTable } from './expand.ts'
+import { isAlone, isChosen, type UsedTable } from './expand.ts'
 import { everyOf, tableOf } from './trees.ts'
 
 /** The tables that are asked with one question to one source. */
@@ -22,6 +22,8 @@ export interface Group {
   isNot: boolean
   /** Conditions that its source looks at. */
   where: Expr[]
+  /** A line has a row of it and of the group before it, or of neither. */
+  isWith: boolean
   /** Conditions beside the keys that only hold between two groups. */
   only: Expr[]
 }
@@ -61,7 +63,7 @@ export function groupsOf(tables: readonly UsedTable[], question: CheckedQuestion
       continue
     }
     const isNot = isRoot && choices[table.choice!]!.isNot
-    const group: Group = { id: `p${all.length}`, connection: table.table.connection, tables: [table], other: before?.id ?? null, isOptional: on !== null && (isOptional || isNot), where: [], only: [], choice: table.choice, chosen: [], isNot }
+    const group: Group = { id: `p${all.length}`, connection: table.table.connection, tables: [table], other: before?.id ?? null, isOptional: on !== null && (isOptional || isNot), isWith: table.isWith === true && isOptional, where: [], only: [], choice: table.choice, chosen: [], isNot }
     all.push(group)
     groupOf.set(as, group)
   }
@@ -83,9 +85,11 @@ export function groupsOf(tables: readonly UsedTable[], question: CheckedQuestion
   const place = (expr: Expr, choice: number | null = null): void => {
     const [only, ...others] = placesOf(expr)
     // a row that is meant to have no partner looks at those that fit, and so their source can choose them
-    if (only !== undefined && others.length === 0 && (!only.isOptional || only.isNot)) only.where.push(expr)
+    if (only !== undefined && others.length === 0 && (!only.isOptional || only.isNot) && !isChosen(only.tables[0]!)) only.where.push(expr)
     else (choice === null ? where : ofChoice[choice]!).push(expr)
   }
+  /** What stands behind ON of a group that is there with another one decides about both of them. */
+  const firstOf = (group: Group): Group => (group.isWith ? firstOf(all.find(({ id }) => id === group.other)!) : group)
   const ofLink = (expr: Expr, choice: number | null): void => place(expr, placesOf(expr).some((one) => one.choice !== null) ? choice : null)
   for (const group of all) {
     group.where.push(...group.tables.flatMap(({ own }) => own))
@@ -93,9 +97,9 @@ export function groupsOf(tables: readonly UsedTable[], question: CheckedQuestion
     for (const expr of on?.only ?? []) {
       const places = placesOf(expr)
       // of its own rows alone: a row that does not fit is no partner, whatever becomes of the line
-      if (places.length === 1 && places[0] === group) group.where.push(expr)
+      if (places.length === 1 && places[0] === group && !isChosen(group.tables[0]!)) group.where.push(expr)
       else if (!group.isOptional) ofLink(expr, group.choice)
-      else group.only.push(expr)
+      else firstOf(group).only.push(expr)
     }
   }
   for (const { expr, choice } of between) ofLink(expr, choice)

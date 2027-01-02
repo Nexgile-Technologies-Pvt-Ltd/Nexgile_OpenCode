@@ -5,8 +5,8 @@
 import { open } from 'node:fs/promises'
 import type { Json } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { areaEventLine, PrivatePartLost, openCase, type OpenedCase, runEventLine, type RuntimeKeys } from '../record/index.ts'
-import { type AreaTx, StoreError, type Store, type UnsentEvent } from '../store/index.ts'
+import { areaEventLine, eventLineWithout, isLostValue, openCase, type OpenedCase, runEventLine, type RuntimeKeys } from '../record/index.ts'
+import { type AreaTx, type Store, type UnsentEvent } from '../store/index.ts'
 import type { Receiver } from './follow.ts'
 import { NotSent, post, type Post, type Target } from './post.ts'
 
@@ -87,7 +87,7 @@ async function lineOf({ store, keys, staysHere }: RecordStreamOptions, areaId: s
     return await runEventLine(store, run, about.event, keys ? cases.get(run.caseId)! : null)
   } catch (err) {
     // The bytes of a large value are lost. The other events go on, and an operator hears of it from the check of the record
-    if (err instanceof PrivatePartLost || (err instanceof StoreError && err.code === 'value_lost')) return shortLine(areaId, unsent, 'value_lost')
+    if (isLostValue(err)) return shortLine(areaId, unsent, 'value_lost')
     throw err
   }
 }
@@ -95,11 +95,9 @@ async function lineOf({ store, keys, staysHere }: RecordStreamOptions, areaId: s
 /** The line of an event whose content cannot be sent: that it happened, and what is missing. */
 function shortLine(areaId: string, { about }: UnsentEvent, problem: 'value_lost' | 'too_large'): Json | null {
   if (about.kind === 'gone') return null
+  if (about.kind === 'run') return eventLineWithout({ areaId, runId: about.runId, caseId: about.caseId }, about.event, problem)
   const { number, at, actor, type, v, previousDigest, digest } = about.event
-  const both = { areaId, number, at: at.toISOString(), actor: { ...actor }, previousDigest, digest, problem }
-  if (about.kind === 'area') return { kind: 'area-event', type, v, ...both }
-  const { key, releaseDigest } = about.event
-  return { kind: 'run-event', key, runId: about.runId, caseId: about.caseId, releaseDigest, event: { type, v }, ...both }
+  return { kind: 'area-event', type, v, areaId, number, at: at.toISOString(), actor: { ...actor }, previousDigest, digest, problem }
 }
 
 /** Adds lines to a file and waits until they are on the disk. The file is opened each time, so another program may take it away and keep it. */

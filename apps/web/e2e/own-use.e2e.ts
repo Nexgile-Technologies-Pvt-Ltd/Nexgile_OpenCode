@@ -452,12 +452,16 @@ test('@speed 1,000 chats are shown in under a second; more of them on a press; o
   await page.locator('[data-use-more]').click()
   await expect(rows).toHaveCount(2 * OWN_USE_LIMITS.page)
   const search = page.getByLabel(u('search'))
+  // each word counts for itself, wherever it stands: 77, 177 … 977 and 770 to 779
   await search.fill('number 77')
-  await expect(rows).toHaveCount(11)
+  await expect(rows).toHaveCount(19)
   await search.fill('nothing like this')
   await expect(page.locator('[data-use-none-found]')).toHaveText(u('noneFound'))
 
   const { value: times } = await alone(async () => {
+    // The press in the menu names no space: it opens the one that the person works in, and a test beside this one may have taken them to another
+    await platformClient(page.request).call('me.currentOrg.set', { body: { orgId: org.id } })
+    await openUse(page, org)
     const taken: number[] = []
     for (let i = 0; i < 20; i++) {
       await page.locator('#account-tab-profile').click()
@@ -528,6 +532,9 @@ test('with the keyboard only, at a browser zoom of 200 %: the period, a month be
   await page.keyboard.press('ArrowRight')
   await expect(page).not.toHaveURL(/period=/)
   await tabTo(page, page.locator('[data-use-earlier]'))
+  // what there is before is known once the month is read; the address changes before the page does, which still shows the week then
+  await expect(page.locator('[data-use-period]')).toHaveAttribute('data-use-period', 'month')
+  await expect(page.locator('[data-use-earlier]')).toHaveAttribute('aria-disabled', 'false')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-use-earlier]')).toBeFocused()
   await expect(page).toHaveURL(/at=/)

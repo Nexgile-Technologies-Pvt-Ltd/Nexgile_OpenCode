@@ -23,8 +23,9 @@ import { RULE_SETS_FLAG } from '../../../rule-sets/model'
 import type { SettingsProblem } from '../../settings-errors'
 import { bodyOf, CLOUD_FIELDS, CLOUD_KEYS, faultsOf, formOf, MINUTES, needsOwnAudience, suggestedAudience, takesRuleSets, usualName, type FormFaults, type SignInForm } from './model'
 import { faultsSaid, isChangedMeanwhile, signInProblem } from './problems'
+import { holdsWords } from '../../../shell/find-words'
 
-const SELECT = 'h-10 min-w-0 rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11'
+const SELECT = 'h-10 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11'
 
 export interface SignInDialogProps {
   orgId: string
@@ -160,7 +161,7 @@ function Places({ orgId, form, fault, isBusy, onChange }: PlacesProps) {
   const sets = useLoaded<Named[]>(`sign-in-sets:${orgId}:${hasSets}`, async () => (hasSets ? (await platform.call('ruleSets.list', { params: { orgId } }).catch(() => ({ items: [] as RuleSetList['items'] }))).items.map(({ id, name }) => ({ id, name })) : []))
   const isWithSets = takesRuleSets(form.cloud)
   const listed = useMemo(() => (repositories.state.status === 'ready' ? repositoryChoices(repositories.state.data, new Set()) : []), [repositories.state])
-  const found = useMemo(() => (sets.state.status === 'ready' && isWithSets ? sets.state.data.filter((set) => set.name.toLowerCase().includes(text.trim().toLowerCase())) : []), [sets.state, isWithSets, text])
+  const found = useMemo(() => (sets.state.status === 'ready' && isWithSets ? sets.state.data.filter((set) => holdsWords(text, set.name)) : []), [sets.state, isWithSets, text])
   const isLoading = repositories.state.status === 'loading' || sets.state.status === 'loading'
   const chosen = [...form.repositories.map((one) => ({ ...one, kind: 'repositories' as const })), ...(isWithSets ? form.ruleSets.map((one) => ({ ...one, kind: 'ruleSets' as const })) : [])]
   const toggle = (kind: 'repositories' | 'ruleSets') => ({ id, name }: Named) => onChange({ [kind]: toggled(form[kind], { id, name }) })

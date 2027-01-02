@@ -71,7 +71,7 @@ export function ConnectionOwnerDialog({ connection, onSaved, onClose }: { connec
             aria-invalid={wrong || undefined}
             aria-describedby={wrong ? `${id}-hint ${id}-wrong` : `${id}-hint`}
             onChange={(event) => setColumn(event.target.value)}
-            className={`h-9 min-w-0 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${wrong ? 'border-destructive' : 'border-border'}`}
+            className={`h-9 min-w-0 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${wrong ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             data-connection-owner-field=""
           />
           {wrong && <p id={`${id}-wrong`} role="alert" className="text-label-sm text-destructive">{t('web.settings.connections.days.noName')}</p>}

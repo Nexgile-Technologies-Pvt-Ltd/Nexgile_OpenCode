@@ -113,8 +113,8 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
     notRead: async (action: string, input: JsonObject, words: string | RegExp, code = 'bad_input') => held(await connector.read(call(action, input)), words, code),
     /** A change that is refused, with nothing changed. */
     async notDone(action: string, input: JsonObject, words: string | RegExp, code = 'bad_input', more: JsonObject = {}) {
-      // which rights were asked for is a note of the copy about its callers, and no change over there
-      const there = () => JSON.stringify({ ...apps.state(service), rights_used: null })
+      // which rights were asked for, and how often, is a note of the copy about its callers, and no change over there
+      const there = () => JSON.stringify({ ...apps.state(service), rights_used: null, calls_today: null })
       const before = there()
       held(await write(action, input, more), words, code)
       expect(there()).toBe(before)

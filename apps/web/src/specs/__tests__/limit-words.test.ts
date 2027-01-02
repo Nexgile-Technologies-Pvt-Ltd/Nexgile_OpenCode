@@ -22,7 +22,7 @@ const SERVER = join(ROOT, 'apps/platform-api/src')
 const WEB = join(ROOT, 'apps/web/src')
 
 const textsOf = (folder: string): Array<[string, string]> =>
-  [...new Glob('**/*.{ts,tsx}').scanSync(folder)].filter((path) => !path.includes('__tests__') && !path.startsWith('studio/')).map((path) => [path, readFileSync(join(folder, path), 'utf8')])
+  [...new Glob('**/*.{ts,tsx}').scanSync(folder)].map((path) => path.replaceAll('\\', '/')).filter((path) => !path.includes('__tests__') && !path.startsWith('studio/')).map((path) => [path, readFileSync(join(folder, path), 'utf8')])
 
 /** The names of the limits, and where the server refuses with them. */
 function limitsOfServer(): Map<string, string> {

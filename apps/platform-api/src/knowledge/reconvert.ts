@@ -34,6 +34,7 @@ import type { KnowledgeReadingNote } from '@nexgile/platform-client'
 import { orgIdForSlug } from '../beta/allowlist.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { Counter } from '../observability/metrics.ts'
+import { hasAttached } from './attached-files.ts'
 import { nameLeftOut } from './attachments.ts'
 import { ExtractError, type ExtractResult } from './extractor.ts'
 import { IMAGE_PAGE } from './file-pages.ts'
@@ -46,7 +47,7 @@ import { isKnowledgeImageType } from './limits.ts'
 import { OriginalAway, readOriginal, type Originals } from './originals.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { listFound } from './personal-data/store.ts'
-import { enqueueLabelContents, enqueueReconvert, INGEST_MAX_ATTEMPTS, RECONVERT_JOB } from './queue.ts'
+import { enqueueAttachments, enqueueLabelContents, enqueueReconvert, INGEST_MAX_ATTEMPTS, RECONVERT_JOB } from './queue.ts'
 import { KNOWLEDGE_CONVERTER_VERSION, parseReadingReport } from './reading-report.ts'
 import { storeReadingReport } from './report-store.ts'
 import { filesOfSource } from './source-files.ts'
@@ -309,6 +310,8 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
         // DRD-11: the attached files that did not fit are not read again, so their note stays (one a person deleted would come back)
         const leftOut = before.find((note) => note.code === 'attachments_left_out')
         if (leftOut) await nameLeftOut(tx, file.fileId, file.version, leftOut.places)
+        // those of a PDF that nobody had seen before become files now
+        if (hasAttached(file.contentType, done.report) && !hasAttached(file.contentType, before)) await enqueueAttachments(tx, { fileId: file.fileId, version: file.version })
         return { ...done, before }
       },
       { name: 'knowledge.reconvert.store', files: 'platform' },
@@ -420,7 +423,9 @@ export async function startReconvert(db: Db, plan: ReconvertPlan, now: Date): Pr
       async (tx) => {
         // one start at a time in an organisation, so that two commands do not both see no job
         await tx.named('knowledge.reconvert.start_lock')`select pg_advisory_xact_lock(hashtextextended(${`knowledge.reconvert:${orgId}`}, 0))`
-        const [live] = await tx.named('knowledge.reconvert.live')<{ id: string }>`select id from jobs where org_id = ${orgId} and kind = ${RECONVERT_JOB} and status in ('queued', 'running', 'failed') limit 1`
+        // one that reads the files of a single source after its sync leaves out the others
+        const [live] = await tx.named('knowledge.reconvert.live')<{ id: string }>`
+          select id from jobs where org_id = ${orgId} and kind = ${RECONVERT_JOB} and status in ('queued', 'running', 'failed') and payload ->> 'sourceId' is null limit 1`
         if (live) return false
         await enqueueReconvert(tx, { orgId, after: FIRST_ID, tries: 0, runAt })
         return true

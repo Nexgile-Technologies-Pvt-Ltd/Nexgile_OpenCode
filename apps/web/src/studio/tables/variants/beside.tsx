@@ -4,11 +4,12 @@ import { useTranslation } from 'react-i18next'
 import { CircleCheck, Eye, TriangleAlert } from 'lucide-react'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { KeptRow, TableColumn, TableDraft } from '@nexgile/agent-spec/tables'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatList } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../../shell/ShellLink'
 import { FOCUS, LINK } from '../../changes/parts'
-import { ownerWords } from '../../ontology/entry-words'
+import { ownerWords } from '../../ontology/entry-name'
 import { numbersOf, rowWords } from '../table-words'
 import { acrossVariants, variantIn, type Held, type Part } from './edits'
 import { cellText, partWords, valuesWords } from './words'
@@ -106,7 +107,7 @@ export function RowInAll({ draft, view, columns, part, row, column, hrefOf }: { 
 export function HeldValues({ held, draft, columns, mayEdit, onLook, onKeep, onTake }: { held: readonly Held[]; draft: TableDraft; columns: readonly TableColumn[]; mayEdit: boolean; onLook(one: Held): void; onKeep(one: Held): void; onTake(one: Held): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [shown, setShown] = useState(MOST_SHOWN)
+  const [shown, setShown] = useMoreLines(MOST_SHOWN)
   const list = useRef<HTMLHeadingElement>(null)
   const numbers = numbersOf(draft.rows)
   if (held.length === 0) return null

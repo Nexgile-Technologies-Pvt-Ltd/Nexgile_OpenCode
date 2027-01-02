@@ -61,6 +61,7 @@ A field of an object in an object is written with another point: `${input.custom
 | `min(a, b, …) or min(list)` | The smallest of several numbers, amounts, dates or times, or of a list. |
 | `max(a, b, …) or max(list)` | The largest of several numbers, amounts, dates or times, or of a list. |
 | `days_between(start, end)` | How many days the end is after the start, by the calendar: below zero when it is before. A time counts as the day it falls on in the time zone of the workflow. |
+| `minutes_between(start, end)` | How many minutes the end is after the start, each of them without its seconds: below zero when it is before. Hours are round(minutes_between(start, end) / 60, 2). |
 | `today()` | The date on which the run started, in the time zone of the workflow. It stays the same when a run is continued on another day. |
 | `where(list, "field", "==", value) or where(list, "==", value) or where(list, "field")` | The items whose field fits, in their order: where(${input.lines}, "amount", ">", 100). The sign is one of ==, !=, <, <=, > and >=. With the field alone: the items that have it. An item without the field never fits. |
 | `sort(list), sort(list, "field") or sort(list, "field", "down")` | The items in the order of their value or of a field, the smallest first. With "down" the largest comes first: sort(${input.lines}, "amount", "down"). Those that are equal keep their order. Texts go by their letters, small and capital ones alike. |

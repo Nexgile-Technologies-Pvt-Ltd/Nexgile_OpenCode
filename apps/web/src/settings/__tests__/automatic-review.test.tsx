@@ -57,7 +57,9 @@ describe('the form', () => {
   test('says what is wrong before it is sent', () => {
     const problems = (over: Partial<ReviewForm>) => Object.fromEntries(Object.entries(formProblems(form(over), 'en')).map(([field, p]) => [field, en(p.key, p.values)]))
     expect(problems({})).toEqual({})
-    expect(problems({ limitPrUsd: '1,5', limitDayUsd: '0.05', limitMonthUsd: '200000' })).toEqual({
+    expect([problems({ limitPrUsd: '1,5' }), bodyOf(form({ limitPrUsd: '1,5' }), 3).limitPrUsd]).toEqual([{}, 1.5])
+    expect(problems({ limitPrUsd: '1.500' })).toEqual({ limitPrUsd: '“1.500” can be read in two ways. Write 1500 or 1.5.' })
+    expect(problems({ limitPrUsd: 'much', limitDayUsd: '0.05', limitMonthUsd: '200000' })).toEqual({
       limitPrUsd: 'Write an amount such as 40 or 2.50.', limitDayUsd: 'Write an amount from $0.10 to $100,000.', limitMonthUsd: 'Write an amount from $0.10 to $100,000.',
     })
     expect(problems({ limitPrUsd: '-1', limitDayUsd: '2.505', limitMonthUsd: 'viel' })).toMatchObject({ limitPrUsd: expect.any(String), limitDayUsd: expect.any(String), limitMonthUsd: expect.any(String) })

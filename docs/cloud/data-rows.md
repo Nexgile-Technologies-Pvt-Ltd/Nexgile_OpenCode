@@ -88,6 +88,23 @@ after Snowflake gives this role to each of them (`grant role … to user …`), 
   2, 5, 10 and so on), the part of the day that is used in hundredths, and the number of rows of the table not at all. Whoever looks after the databases sees them
   exactly.
 
+## What the database itself hides from the connection
+
+A database can hide something from the account of the connection by a rule of its own, and its answer does not say so. Supabase and others do it for every table from the start. Of 40 deals the account may
+then see 10, and a hidden amount can be a plain 0. So each answer says it:
+
+- **Only some rows are shown:** the number is given, and beside it stands "The database shows this connection only some of the rows of crm.deals, by a rule of its own."
+- **A value is hidden (a mask):** nothing is made of it, and the question is refused with the name of the column. A hidden text such as `j***@acme.test` may be shown, and the answer says that it is hidden.
+- **Some warehouses do not say whether they hid the value.** Then the number is given with a word about it.
+
+The page of the connection names the tables and columns after each check, and a [draft of the company map](company-map-drafts.md#numbers) names them under **What it could not find out**.
+Whoever looks after the database can let the account see everything, such as with `BYPASSRLS` or a policy for it in PostgreSQL, and with `UNMASK` in SQL Server. Nothing is said about a table where
+**The database decides** gives each person their own rows: there it is what you chose.
+
+PostgreSQL and SQL Server are asked for it before the question, and the answer holds for ten minutes. Only the catalogue is read, and no view is run for it. So when a view of SQL Server works something
+out of a hidden value, the answer says that it can be hidden. Snowflake, Databricks and Redshift are asked with the check, once a day, and BigQuery says it with each answer. What each system tells, and
+what it does not tell, stands in [the guide for the Runtime](../agents/databases.md#what-the-database-hides-from-the-login).
+
 ## Nothing goes from one person to another
 
 | Where | What holds |
@@ -96,7 +113,8 @@ after Snowflake gives this role to each of them (`grant role … to user …`), 
 | A chat or a workspace that is opened later | It is not shared with anybody else once it has such an answer. Make a new one. |
 | A page | It asks for whoever opens it. What is kept for a person, an answer, a count, a time and a reason, is not given to another one. |
 | An automation | It asks for the person who made it. One that writes into a channel gets no row that depends on a person. |
-| A channel in Slack or Teams, a comment, a ticket | Nobody in particular asks, and everybody there reads. So no row that depends on a person. A private conversation counts as the person. |
+| A question to the bot in a channel of Slack or Teams | Everybody there reads it, so only the rows that [each of them may see](chat-programs.md#ask-for-a-number) are counted, and it says which. Nothing is shown when they have none in common. A chat with the bot alone counts as the person. |
+| A thread of an agent in such a channel, a comment, a ticket | Nobody in particular asks, and everybody there reads. So no row that depends on a person. |
 | A service account | It is nobody, so the same holds. |
 | Ask, without a workspace | It asks for the person, and keeps its answers for that person. |
 
@@ -106,7 +124,7 @@ them refuses, there is no sum that leaves it out without saying so.
 ## Try it as somebody
 
 Choose a person under **Try it as somebody**. For each database you see how many rows of each table this person would get, and what the rows have to have: "402 of
-3,391, only region North". The rows themselves are never shown. It is a question like every other one: it counts for your own day, it stands in the record of the
+3,391, only region North". A database that gives everybody the same rows says "all", and one that could not be counted "not counted". The rows themselves are never shown. It is a question like every other one: it counts for your own day, it stands in the record of the
 connection, and who looked at whom stands in the [audit log](audit-log.md). It counts up to 20 tables of a database.
 
 Where each person has an account of their own, nobody can try it for somebody else.

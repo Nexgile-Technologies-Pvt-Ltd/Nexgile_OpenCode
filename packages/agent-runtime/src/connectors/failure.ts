@@ -5,7 +5,7 @@
  */
 import { isBusy, type ToolOutcome } from '../contracts/index.ts'
 import { overProxy } from '../http/addresses.ts'
-import { type Broken, noWay, whyBroken, whyProxyRefused } from '../http/broken.ts'
+import { type Broken, hostRefused, noWay, whyBroken, whyProxyRefused } from '../http/broken.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { isAway } from '../store/errors.ts'
 
@@ -48,6 +48,8 @@ export class CallFailure extends Error {
     readonly mayPass = false,
     /** How long the system asks to wait before that. */
     readonly waitMs: number | null = null,
+    /** `restsOn` of the outcome, with the code `VERSION_CHANGED`. */
+    readonly restsOn: readonly string[] | null = null,
   ) {
     // it may begin with the name of the system, which stands in the middle of other sentences
     super(message.charAt(0).toUpperCase() + message.slice(1))
@@ -62,15 +64,18 @@ export class CallFailure extends Error {
  */
 export const mayWriteAgain = ({ kind, code }: CallFailure, hasKey: boolean): boolean => hasKey && (isBusy(code) || kind === 'not_sent')
 
-export function outcomeOf({ kind, code, message, waitMs }: CallFailure, call: 'read' | 'write'): ToolOutcome {
+export function outcomeOf({ kind, code, message, waitMs, restsOn }: CallFailure, call: 'read' | 'write'): ToolOutcome {
   // only a function that has looked says so of a call that went out in time
   if (kind === 'not_known' && code === 'timeout' && waitMs !== null) return { kind, code, message, clearInMs: waitMs }
-  if (kind !== 'unusable') return { kind, code, message }
+  if (kind !== 'unusable') return { kind, code, message, ...(kind === 'refused' && restsOn !== null && { restsOn }) }
   return { kind: call === 'read' ? 'refused' : 'not_known', code, message }
 }
 
 /** What a `fetch` that rejected says about the call. */
 export const networkFailure = (error: unknown, system: string): CallFailure => failureOf(whyBroken(error, system))
+
+/** The settings of the Runtime do not let it call this host, for a line that is not opened by its `fetch`. */
+export const notNamed = (host: string, system: string): CallFailure => failureOf(hostRefused(system, host))
 
 /** What the proxy of the Runtime says when it does not take its login. */
 export const proxyRefused = (headers: unknown, system: string): CallFailure => failureOf(whyProxyRefused(headers, system))

@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { RunnerRepository } from '@nexgile/platform-client/internal'
 import { putPointersBack } from '@nexgile/server-core/services/coding-repos/large-files'
+import { setGitIsBoxed } from '@nexgile/shared/git/own-programs'
 import { LARGE_FILE_MAX_BYTES } from '@nexgile/shared/large-files'
 import { setLogWriters } from '../../log.ts'
 import { Checkouts } from '../checkouts.ts'
@@ -19,8 +20,9 @@ import { batchUrl, downloadOf, LargeFiles, type LargeFilesOptions } from '../lar
 import { moduleName, MODULES_FOLDER } from '../submodules.ts'
 
 const HOST = 'http://127.0.0.1:4110'
+// without the settings of the computer: GitHub’s Mac has Git LFS in them, which would fetch the made-up files itself
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@acme.test', ...args], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim()
+  execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@acme.test', ...args], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim()
 const sha = (text: string) => createHash('sha256').update(text).digest('hex')
 const pointer = (oid: string, size: number) => `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize ${size}\n`
 
@@ -61,6 +63,8 @@ afterAll(() => server.stop(true))
 const fetchImpl = ((input: URL, init?: RequestInit) => fetch(input.href.replace(HOST, `http://127.0.0.1:${server.port}`), init)) as unknown as typeof fetch
 
 beforeEach(() => {
+  // as the runner says at its start: the test's own Git settings are ones that a folder brings along
+  setGitIsBoxed(true)
   lines.length = 0
   asked = []
   content = new Map([[sha(CSV), CSV]])
@@ -97,6 +101,7 @@ beforeEach(() => {
   checkouts.setRepositories([repo('shop'), repo('core')], '1')
 })
 afterEach(() => {
+  setGitIsBoxed(false)
   restore()
   rmSync(dir, { recursive: true, force: true })
 })
@@ -105,6 +110,23 @@ const repo = (name: string): RunnerRepository => ({ id: `r-${name}`, fullName: `
 const make = (over: Partial<LargeFilesOptions> = {}) =>
   new LargeFiles({ offered: () => true, repositoryAt: f => checkouts.repositoryAt(f), credentials: r => checkouts.credentialsOf(r), fetchImpl, env: () => ({}), free: () => null, ...over })
 const ORDERS = 'data/orders ü.csv'
+
+// A disk that becomes full in the middle, as a limit for the size of a file does it: the first 4 KB are taken, the rest is refused
+test.skipIf(process.platform === 'win32')('a file is not taken as whole when the disk did not take its last bytes', async () => {
+  const to = join(dir, 'half')
+  const program = `
+    const { keep } = await import(${JSON.stringify(join(import.meta.dir, '../large-files.ts'))})
+    const text = 'x'.repeat(12_000)
+    const pointer = { oid: new Bun.CryptoHasher('sha256').update(text).digest('hex'), size: text.length }
+    await keep(new Response(text).body, pointer, process.env.TO).then(() => console.log('whole'), (error) => console.log('refused', error.code ?? error.reason))`
+  const run = async (limit: string) => {
+    rmSync(to, { force: true })
+    const child = Bun.spawn(['bash', '-c', `trap '' XFSZ; ${limit} exec "$0" -e "$1"`, process.execPath, program], { env: { ...process.env, TO: to }, stdout: 'pipe', stderr: 'inherit' })
+    return (await new Response(child.stdout).text()).trim()
+  }
+  expect(await run('')).toBe('whole')
+  expect(await run('ulimit -f 4;')).toBe('refused EFBIG')
+})
 
 describe('fetch_large_file on the runner', () => {
   test('puts the content in the place of the pointer, and Git goes on seeing the pointer', async () => {

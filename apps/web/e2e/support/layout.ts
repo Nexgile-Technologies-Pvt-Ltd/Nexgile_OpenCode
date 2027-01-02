@@ -24,8 +24,8 @@ export function longer(text: string): string {
 
 export async function withLongerTexts(page: Page): Promise<void> {
   const texts = JSON.stringify(Object.fromEntries(Object.keys(wordsIn('de')).filter((key) => english[key] !== undefined).map((key) => [key, longer(english[key]!)])))
-  // the first part of the language brings them all
-  await page.route(/nexgile-locale-lang:de\//, (route) => route.fulfill({ contentType: 'text/javascript', body: `export default ${/de\/shell/.test(route.request().url()) ? texts : '{}'}` }))
+  // the first part of the language brings them all. A development build asks for it under another address than a built app
+  await page.route(/nexgile-locale-lang:de\/|\/locale-lang-de-/, (route) => route.fulfill({ contentType: 'text/javascript', body: `export default ${/de[/-]shell/.test(route.request().url()) ? texts : '{}'}` }))
 }
 
 /** Waits until nothing on the page says any more that it loads. */
@@ -43,8 +43,21 @@ export async function hasLoaded(page: Page, within = 15_000): Promise<void> {
 
 export interface LayoutProblem { kind: 'sideways' | 'cut' | 'cut hint' | 'broken word' | 'outside' | 'on top'; text: string; where: string }
 
+/** Waits until what can be pressed stands still: a panel that slides in makes room step by step, and no picture between two steps is the page. */
+export async function standsStill(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const seen = window as unknown as { placesBefore?: string }
+    const places = [...document.querySelectorAll('button, a[href], input, select, textarea')].map((one) => { const { x, y, width } = one.getBoundingClientRect(); return `${x},${y},${width}` }).join(' ')
+    const isStill = seen.placesBefore === places
+    seen.placesBefore = places
+    return isStill
+  }, undefined, { polling: 150, timeout: 5_000 }).catch(() => undefined)
+  await page.evaluate(() => void delete (window as unknown as { placesBefore?: string }).placesBefore)
+}
+
 /** `except`: places whose own rule is to cut, such as a list of names, or that scroll by themselves. */
 export async function layoutProblems(page: Page, except = ''): Promise<LayoutProblem[]> {
+  await standsStill(page)
   return page.evaluate(({ except }) => {
     const found: LayoutProblem[] = []
     const seen = new Set<string>()
@@ -84,6 +97,8 @@ export async function layoutProblems(page: Page, except = ''): Promise<LayoutPro
         if (!canBeRead) say(style.textOverflow === 'ellipsis' || getComputedStyle(holder).textOverflow === 'ellipsis' ? 'cut' : 'outside', text, parent)
       }
       if (style.wordBreak !== 'break-all') for (const match of text.matchAll(/[\p{L}]{3,}/gu)) {
+        // Japanese and Chinese have no spaces, and a line may end behind nearly each of their signs
+        if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(match[0])) continue
         range.setStart(node, match.index); range.setEnd(node, match.index + match[0].length)
         const lines = new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)))
         if (lines.size > 1 && style.hyphens !== 'auto') { say('broken word', `${match[0]} in ${text}`, parent); break }
@@ -99,12 +114,14 @@ export async function layoutProblems(page: Page, except = ''): Promise<LayoutPro
     }
     const pressed = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="tab"], [role="switch"]')].filter((one) => !one.closest(skip) && one.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
     const boxes = pressed.map((element) => ({ element, box: element.getBoundingClientRect() })).filter(({ box }) => box.width > 4 && box.height > 4)
+    // a link that goes on in the next line has a box for each line, and the one around them all reaches over what stands behind it
+    const overlaps = (one: Element, two: Element) => [...one.getClientRects()].some((a) => [...two.getClientRects()].some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3))
     for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
       const [one, two] = [boxes[a]!, boxes[b]!]
       if (one.element.contains(two.element) || two.element.contains(one.element) || one.element.parentElement !== two.element.parentElement) continue
       const wide = Math.min(one.box.right, two.box.right) - Math.max(one.box.left, two.box.left)
       const high = Math.min(one.box.bottom, two.box.bottom) - Math.max(one.box.top, two.box.top)
-      if (wide > 3 && high > 3) say('on top', `${one.element.textContent} / ${two.element.textContent}`, one.element)
+      if (wide > 3 && high > 3 && overlaps(one.element, two.element)) say('on top', [one, two].map(({ element }) => element.textContent?.trim() || element.getAttribute('aria-label') || element.outerHTML.slice(0, 80)).join(' / '), one.element)
     }
     return found
   }, { except })

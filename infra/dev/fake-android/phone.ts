@@ -34,6 +34,7 @@ const [WIDTH, HEIGHT] = [720, 1280]
 const SUCCESS = 'Success\n'
 const KEY: Record<number, 'enter' | 'delete' | 'end'> = { 66: 'enter', 67: 'delete', 123: 'end' }
 const escaped = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;').replaceAll('>', '&gt;')
+export const dotsOf = (rgba: Buffer): Uint32Array => new Uint32Array(rgba.buffer, rgba.byteOffset, rgba.length / 4)
 const COLOURS = { light: { ground: [250, 250, 252], line: [170, 176, 190], strong: [26, 86, 200], onStrong: [255, 255, 255], text: [28, 30, 36] }, dark: { ground: [22, 24, 29], line: [90, 96, 110], strong: [130, 170, 255], onStrong: [16, 20, 30], text: [236, 238, 244] } } as const
 
 export class MadeUpPhone {
@@ -41,6 +42,8 @@ export class MadeUpPhone {
   private readonly now: () => number
   private readonly apps = new Map<string, Installed>()
   private readonly settings = new Map<string, string>()
+  /** What commands wrote on it. */
+  readonly files = new Map<string, string>()
   private front: string = HOME
   private isDark = false
   private quarters = 0
@@ -99,14 +102,30 @@ export class MadeUpPhone {
 
   // -- Its screen -------------------------------------------------------------------------
 
+  /** How the app in front lies: as the phone is held, unless it does not turn. */
+  private get turns(): number {
+    return this.open?.app.stays ?? this.quarters
+  }
+
+  /** As the app in front has it. */
   get size(): { width: number; height: number } {
-    return this.quarters % 2 === 0 ? { width: WIDTH, height: HEIGHT } : { width: HEIGHT, height: WIDTH }
+    return this.turns % 2 === 0 ? { width: WIDTH, height: HEIGHT } : { width: HEIGHT, height: WIDTH }
   }
 
   /** What its apps speak: a setting alone changes nothing, Android reads it when its services start. */
   language = 'en-US'
   private next: string | null = null
   restartMs = 300
+  /** How long it looks for its network after flight mode. */
+  connectMs = 400
+  private connectsAt = 0
+  /** False as on a real one whose Wi-Fi was not on yet when a new phone is told of its network: it does not join, at no start, until somebody tells it to. */
+  joinsWifi = true
+  /** As on a busy machine: it is in the Wi-Fi and has no way out of it, until it left it once. */
+  isWayLost = false
+  private hasConnection(): boolean {
+    return this.joinsWifi && !this.isWayLost && this.settings.get('global/airplane_mode_on') !== '1' && !this.isRestarting && this.now() >= this.connectsAt
+  }
   /** Android writes that it has started; who starts only its services again has to take that back. */
   private hasBooted = true
   /** The moment after that in which its user is not let in yet, so that no app opens. */
@@ -133,12 +152,34 @@ export class MadeUpPhone {
     const written = this.nodes().map(({ kind, text, description, hint, id, app, box: [left, top, right, bottom], ...is }, i) => `<node index="${i}"${node('text', is.isPassword && text !== hint ? '•'.repeat(text?.length ?? 0) : text)}${node('resource-id', id ? `${app ?? this.front}:id/${id}` : '')}`
       + `${node('class', kind)}${node('package', app ?? this.front)}${node('content-desc', description)}${node('checkable', false)}${node('checked', is.isChecked ?? false)}${node('clickable', is.isClickable ?? false)}${node('enabled', true)}`
       + `${node('focusable', is.isClickable ?? false)}${node('focused', is.isFocused ?? false)}${node('scrollable', is.isScrollable ?? false)}${node('long-clickable', false)}${node('password', is.isPassword ?? false)}${node('selected', false)}`
-      + ` bounds="[${left},${top}][${right},${bottom}]"${node('hint', hint)} />`)
-    return `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="${this.quarters}"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="${escaped(this.front)}" content-desc="" checkable="false" checked="false" clickable="false" enabled="true" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[0,0][${width},${height}]">${written.join('')}</node></hierarchy>UI hierchary dumped to: /dev/tty\n`
+      + ` bounds="[${left},${top}][${right},${bottom}]" />`)
+    return `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="${this.turns}"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="${escaped(this.front)}" content-desc="" checkable="false" checked="false" clickable="false" enabled="true" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[0,0][${width},${height}]">${written.join('')}</node></hierarchy>UI hierchary dumped to: /dev/tty\n`
   }
 
-  /** The picture, four bytes for each dot. */
-  picture(): { width: number; height: number; rgba: Buffer } {
+  /** The picture, four bytes for each dot, as the phone is held, which the real emulator does too: an app that does not turn with it lies on its side there. */
+  picture(): { width: number; height: number; rgba: Buffer; quarters: number } {
+    const shown = this.drawn()
+    const { quarters, turns } = this
+    if (turns === quarters) return { ...shown, quarters }
+    const [width, height] = quarters % 2 === 0 ? [WIDTH, HEIGHT] : [HEIGHT, WIDTH]
+    const rgba = Buffer.alloc(shown.rgba.length)
+    // Whole dots, not their four bytes: a phone that draws for long answers nobody meanwhile
+    const [from, to] = [dotsOf(shown.rgba), dotsOf(rgba)]
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const at = this.ofApp(quarters === 0 ? { x, y } : { x: WIDTH - 1 - y, y: x })
+        to[y * width + x] = from[at.y * shown.width + at.x]!
+      }
+    }
+    return { width, height, rgba, quarters }
+  }
+
+  /** From a place on the glass, which does not turn, to the one of the app in front. */
+  private ofApp({ x, y }: { x: number; y: number }): { x: number; y: number } {
+    return this.turns === 0 ? { x, y } : { x: y, y: WIDTH - 1 - x }
+  }
+
+  private drawn(): { width: number; height: number; rgba: Buffer } {
     const { width, height } = this.size
     const colours = COLOURS[this.isDark ? 'dark' : 'light']
     const rgba = Buffer.alloc(width * height * 4, Buffer.from([...colours.ground, 255]))
@@ -173,7 +214,9 @@ export class MadeUpPhone {
 
   // -- Touches and keys --------------------------------------------------------------------
 
-  touch(x: number, y: number, isDown: boolean): void {
+  /** A finger on the glass: its left and its top are those of the phone held upright, however it is held. */
+  touch(across: number, down: number, isDown: boolean): void {
+    const { x, y } = this.ofApp({ x: Math.min(WIDTH - 1, Math.max(0, across)), y: Math.min(HEIGHT - 1, Math.max(0, down)) })
     if (isDown) {
       this.pressed ??= { x, y, at: this.now() }
       this.last = { x, y }
@@ -238,8 +281,10 @@ export class MadeUpPhone {
 
   /** How it is held, in degrees around the axis that comes out of its screen. */
   hold(degrees: number): void {
+    const { turns } = this
     this.quarters = Math.abs(degrees) > 45 ? 1 : 0
-    this.changed()
+    // For who follows its pictures a turn alone is no change, as with the real one
+    if (this.turns !== turns) this.changed()
   }
 
   setPlace(latitude: number, longitude: number): void {
@@ -308,6 +353,7 @@ export class MadeUpPhone {
     let error = ''
     for (const command of partsOf(line, ';')) {
       answer = this.one(command.trim(), input)
+      if (command.trim().endsWith('> /dev/null')) answer = { ...answer, out: '' }
       out += answer.out
       error += answer.error ?? ''
     }
@@ -346,6 +392,11 @@ export class MadeUpPhone {
     const not = (error: string, code = 1): MadeUpAnswer => ({ out: '', error, code })
     const named = (name: string | undefined) => this.apps.get(name ?? '')
     if (this.isRestarting && ['cmd', 'settings', 'dumpsys', 'locksettings', 'wm', 'am', 'input'].includes(program ?? '')) return not(`cmd: Can't find service: ${program === 'cmd' ? args[0] : program}`, 20)
+    if (program === 'cat') return this.files.has(args[0]!) ? ok(this.files.get(args[0]!)) : not(`cat: ${args[0]}: No such file or directory\n`)
+    if (program === 'rm') {
+      for (const file of args) this.files.delete(file)
+      return ok()
+    }
     switch (`${program} ${args[0] ?? ''}`.trim()) {
       // It ends with 0 in either case, as the real one does: only who looks at its words knows
       case 'service check': return this.isRestarting && command.includes('| grep') ? not('') : ok(`Service ${args[1]}: ${this.isRestarting ? 'not found' : 'found'}\n`)
@@ -372,7 +423,20 @@ export class MadeUpPhone {
           this.changed()
         }
         return ok(`Night mode: ${this.isDark ? 'yes' : 'no'}\n`)
+      case 'ip route': return this.hasConnection() ? ok('10.0.2.2 dev wlan0 table 1016 src 10.0.2.16 uid 2000 \n    cache \n') : not('RTNETLINK answers: Network is unreachable\n', 2)
+      case 'cmd wifi':
+        if (args[1] === 'status') return ok(`Wifi is enabled\n==== Primary ClientModeManager instance ====\nWifi is ${this.joinsWifi && this.settings.get('global/airplane_mode_on') !== '1' ? 'connected to "AndroidWifi"' : 'not connected'}\n`)
+        if (args[1] === 'set-wifi-enabled') {
+          this.isWayLost = false
+          return ok()
+        }
+        if (args.slice(1).join(' ') !== 'connect-network AndroidWifi open') return not(`Unknown command: ${args[1]}\n`, 255)
+        // Also one that has its network begins again
+        this.joinsWifi = true
+        this.connectsAt = this.now() + this.connectMs
+        return ok('Connection initiated \n')
       case 'cmd connectivity':
+        if (args[2] === 'disable' && this.settings.get('global/airplane_mode_on') === '1') this.connectsAt = this.now() + this.connectMs
         this.settings.set('global/airplane_mode_on', args[2] === 'enable' ? '1' : '0')
         this.changed()
         return ok()
@@ -391,7 +455,17 @@ export class MadeUpPhone {
         this.keepAll()
         this.changed()
         return ok()
-      case 'uiautomator dump': return ok(this.dump())
+      // It says so and ends with 0 also where it wrote nothing. Nobody has a terminal here, so /dev/tty is none
+      case 'uiautomator dump': {
+        const file = args[1] ?? '/sdcard/window_dump.xml'
+        if (!file.startsWith('/dev/')) this.files.set(file, this.dump())
+        return ok(`UI hierchary dumped to: ${file}\n`)
+      }
+      case 'dumpsys input_method': {
+        // What the keyboard knows of the field with the cursor; the dump of the screen does not say what a hint is before Android 16
+        const field = this.nodes().find(({ isFocused, hint }) => isFocused && hint !== undefined)
+        return ok(field ? `    hintText=${field.hint} label=null\n    packageName=${field.app ?? this.front} autofillId=1073741824 fieldId=2130837507 fieldName=null\n` : `        packageName=com.android.inputmethod.latin\n`)
+      }
       case 'dumpsys activity': return ok(`    topResumedActivity=ActivityRecord{1a2b u0 ${this.front}/.MainActivity t7}\n`)
       case 'dumpsys package': return ok([...this.apps].filter(([name]) => args[1] === 'packages' || args[1] === name).map(([name, { at }]) => `  Package [${name}] (1a2b3c):\n    lastUpdateTime=${new Date(at).toISOString()}\n    flags=[ DEBUGGABLE HAS_CODE ]\n`).join(''))
       case 'am start': {

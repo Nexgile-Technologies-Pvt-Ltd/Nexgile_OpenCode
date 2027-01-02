@@ -18,7 +18,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps,
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ArrowRight, Box, Component, FilePlus2, Plus, X, type LucideIcon } from 'lucide-react'
-import type { DesignMapBox, DesignMapChanged, DesignMapFact, MapFeaturePlaces, SpecProjectDetail } from '@nexgile/platform-client'
+import { MOST_MS } from '@nexgile/ui/from-above'
+import type { DesignMap, DesignMapBox, DesignMapChanged, DesignMapFact, MapFeaturePlaces, SpecProjectDetail } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import { useFlagOffByDefault } from '../../shell/flags'
@@ -81,9 +82,10 @@ import './map.css'
 
 /** The page of a box and its text draw a document, which needs the whole editor: fetched a moment after the map, or when one is opened (#2286). */
 const boxCode = partCode(() => import('./BoxSheet'))
-function BoxSheet(props: ComponentProps<typeof BoxSheetPart>) {
+function BoxSheet({ system, ...props }: Omit<ComponentProps<typeof BoxSheetPart>, 'system'> & { system: DesignMap | null }) {
   const part = useOnDemand(boxCode)
-  if (part.code) return <part.code.BoxSheet {...props} />
+  // its place is taken at once: the page beside it would get narrower only when the map is there
+  if (part.code && system) return <part.code.BoxSheet system={system} {...props} />
   return <SideSheet sheet={props.sheet} makesRoom title="" is={part.problem ? 'ready' : 'loading'}><div className="p-4"><OnItsWay part={part} /></div></SideSheet>
 }
 function BoxText(props: ComponentProps<typeof BoxTextPart>) {
@@ -136,8 +138,8 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const asked = place.show === 'features' ? 'state' : place.show
   const system = useMapLevel(client, org.orgId, project.id, SYSTEM, asked)
   const part = useMapLevel(client, org.orgId, project.id, place.part, asked)
-  // the view Text has its documents first: where the features live stands above them, and is asked when the map is there
-  const features = useMapFeatures(client, org.orgId, project.id, isFull && (view !== 'text' || system.map !== null))
+  // also for the view Text at once: where they live stands above the documents, which wait for it for a moment (`holdsText`)
+  const features = useMapFeatures(client, org.orgId, project.id, isFull)
   const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   const isPartly = seesLess(project)
   const mayChange = projectAllows(project, 'document.suggest') && !isPartly
@@ -155,7 +157,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const isWaiting = inDepth === 'wait' || (waitsForThem && !isLate)
   // #2231: nor do the documents stand there before "What lives where", which would push them down under the eyes of who reads them
   const textWaits = view === 'text' && hash === '' && place.part === null && inDepth !== 'off' && ((index === null && features.problem === null) || (system.map === null && system.problem === null))
-  const isTextLate = useIsLate(textWaits)
+  const isTextLate = useIsLate(textWaits, MOST_MS)
   const holdsText = textWaits && !isTextLate
   const look = about === 'features' && place.feature !== null && index?.byId.has(place.feature) ? place.feature : null
   const shown = useMemo(() => (system.map && !isWaiting ? shownMap(system.map, part.map, place, about, isFull, index && { index, look }) : null), [system.map, part.map, place, about, isFull, index, look, isWaiting])
@@ -398,7 +400,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
     </div>
   )
   else content = (
-    <div className="map-room" data-map-room="">
+    <div className="map-room" data-keeps-place="map" data-map-room="">
       <div className="map-stage">
         <div className="map-over" data-print-hide="">
           <div className="map-notes empty:hidden"><PlaceTip />{notes}</div>
@@ -446,6 +448,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
               onView={(next) => next !== view && go({ view: next }, { isStep: false })}
               onUpdate={onUpdate}
               isUpdating={reading.isRunning}
+              waits={view !== 'text' && scene === null && system.problem === null}
               made={madeWords === '' ? null : { words: madeWords, href: made && recoveryPath(org.slug, project.key, made.runId) }}
               onPicture={isDrawn ? () => { const drawing = paper.current?.querySelector('svg'); if (drawing) void savePicture(drawing, `${project.key}-${name}`) } : null}
             />
@@ -465,7 +468,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
           {shown && system.map && !system.isOther && <Meanings map={shown} release={system.map.release} />}
         </div>
       )}
-      {boxOfSheet && sheet && system.map && (
+      {boxOfSheet && sheet && (system.map || !system.problem) && (
         <BoxSheet
           org={org}
           project={project}
@@ -475,10 +478,11 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
           box={boxOfSheet.box}
           tab={boxOfSheet.tab}
           tabs={tabs}
+          tabsWait={isFull && index === null && features.problem === null}
           isReading={system.isReading}
           mayDecide={projectAllows(project, 'document.edit') && !isPartly}
           onChangeWords={mayChange ? (box) => setForm({ what: 'words', box }) : null}
-          onNewArrow={mayChange && system.map.boxes.length > 1 ? (box) => setForm({ what: 'arrow', from: box.id }) : null}
+          onNewArrow={mayChange && (system.map?.boxes.length ?? 0) > 1 ? (box) => setForm({ what: 'arrow', from: box.id }) : null}
           onConfirmed={mayChange ? onDone : null}
           onStale={reload}
           withCalled={isFull}

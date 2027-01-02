@@ -114,14 +114,14 @@ export async function runCode(desk: CodeDesk, call: CodeCall): Promise<CodeAnswe
   const list = folder?.list ?? files.map(({ name, bytes }) => ({ name, bytes: bytes.byteLength, digest: sha256(bytes) }))
   await write(desk, call, 'asked', { type: 'code.asked', v: 1, step, requestKey: key, language, writtenBy, program, files: list.map(({ name, bytes, digest }) => ({ name, bytes, digest })), sites: [...sites] })
   const { answer, way, limits, notes } = await untilOver(desk, call, until)
-  for (const note of notes) await write(desk, call, note.place === 'to_system' ? 'content-in' : 'content-out', { type: 'content.checked', v: 1, step: null, requestKey: key, ...note })
+  for (const note of notes) await write(desk, call, note.place === 'to_system' ? 'content-in' : 'content-out', { type: 'content.checked', v: 2, step: null, requestKey: key, ...note })
   const ran = answer.kind === 'ended' || answer.kind === 'broke_off' ? answer : null
   await write(desk, call, 'ended', {
-    type: 'code.ended', v: 1, step, requestKey: key,
+    type: 'code.ended', ...(way === 'e2b' ? { v: 2, way } : { v: 1, way }), step, requestKey: key,
     result: answer.kind === 'ended' ? (answer.exit === 0 ? 'done' : 'failed') : answer.kind,
     limit: answer.kind === 'broke_off' ? answer.limit : null,
     refusal: answer.kind === 'refused' ? answer.code : null,
-    way, limits, times: ran?.times ?? null, exit: answer.kind === 'ended' ? answer.exit : null,
+    limits, times: ran?.times ?? null, exit: answer.kind === 'ended' ? answer.exit : null,
     output: ran?.output ?? '', errors: ran?.errors ?? '',
     files: answer.kind === 'ended' ? answer.files.map(({ name, bytes, digest }) => ({ name, bytes, digest })) : [],
   })

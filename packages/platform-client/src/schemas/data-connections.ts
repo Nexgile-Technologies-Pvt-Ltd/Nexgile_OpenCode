@@ -14,6 +14,7 @@
  * POST   /api/v1/orgs/:orgId/data-connections/:connectionId/estimates           data.estimate           data.ask
  * GET    /api/v1/orgs/:orgId/data-connections/:connectionId/questions           data.questions          data.ask
  * GET    /api/v1/orgs/:orgId/data-connections/:connectionId/questions/:questionId   data.question       data.ask
+ * GET    /api/v1/orgs/:orgId/data-connections/:connectionId/costs               data.costs              data.ask
  * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/data-questions             data.workspaceQuestions data.ask, and read in the workspace
  *
  * Whoever may ask sees the connections that are open for them, and no word of the others: they answer 404, as one that is not there. An Owner or Admin
@@ -23,6 +24,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, isOneLine, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { RELAY_SYSTEM_KINDS, type RelaySystemKind } from './relay.ts'
+import { isTimeZone, TIME_ZONE_MAX } from './workspaces.ts'
 
 /** Systems that are no database (ACR-8, docs/cloud/data-apps.md): their objects are its tables. Each call to them takes a part of what the company may send them, so the calls are counted. */
 export const DATA_APPS = ['salesforce', 'sap', 'servicenow', 'dynamics'] as const
@@ -76,8 +78,13 @@ export const DATA_LIMITS = {
   /** ACR-8: calls to a system that is no database, for one question and for a connection in a day. */
   calls: 20,
   dayCalls: 1_000_000,
+  /** ACR-9: questions that a source gets at the same time, and minutes of its work in an hour. */
+  atOnce: 50,
+  hourMinutes: 3_000,
 } as const
 export const DATA_DEFAULTS = { seconds: 60, rows: 1_000, bytes: 10_000_000_000, personDayBytes: 20_000_000_000 } as const
+/** What a source takes from all of us together when nobody said something else (ACR-9). */
+export const DATA_BUDGET_DEFAULTS = { atOnce: 6, hourMinutes: null, peopleOnly: null } as const
 export const DATA_CALLS_DEFAULTS = { question: 20, day: 2_000 } as const
 
 /** How an account proves who it is. `key_pair`: it signs with a key. `key`: the key file of a service account. `oauth` and `access_key`: what it has is good for an hour. */
@@ -103,32 +110,32 @@ const CA = may('ca', 'long')
 const PERSON = may('person_setting')
 export const DATA_PERSON_SETTING = 'nexgile.person'
 const CERTIFICATE = [need('certificate', 'long'), may('certificate_password')]
-/** By whose clock a day begins in a system that is no database, such as `Europe/Berlin`: it keeps moments, and a question asks for days. */
+/** Such as `Europe/Berlin`. By which clock a database writes the times that it keeps without a zone; in a system that is no database, by whose clock a day begins: it keeps moments, and a question asks for days. */
 const ZONE = may('time_zone')
 /** What a page asks for, for each system. The words for each name are in the locale (`web.data.fields.<name>`). A test holds it against the settings that the library takes. */
 export const DATA_FORMS: Readonly<Record<DataSystem, DataForm>> = {
   snowflake: {
-    fields: [need('host'), need('warehouse'), need('database'), may('role'), may('account'), CA],
+    fields: [need('host'), need('warehouse'), need('database'), may('role'), may('account'), ZONE, CA],
     ways: [
       { way: 'key_pair', fields: [need('user')], secret: [need('private_key', 'long'), may('private_key_password')] },
       { way: 'oauth', fields: [need('token_url'), need('client_id'), may('scope')], secret: [need('client_secret')] },
     ],
   },
-  bigquery: { fields: [need('project'), need('location'), may('host'), CA], ways: [{ way: 'key', fields: [], secret: [need('key', 'long')] }] },
-  databricks: { fields: [need('host'), need('warehouse_id'), need('catalog'), CA], ways: [{ way: 'oauth', fields: [need('client_id')], secret: [need('client_secret')] }] },
+  bigquery: { fields: [need('project'), need('location'), may('host'), ZONE, CA], ways: [{ way: 'key', fields: [], secret: [need('key', 'long')] }] },
+  databricks: { fields: [need('host'), need('warehouse_id'), need('catalog'), ZONE, CA], ways: [{ way: 'oauth', fields: [need('client_id')], secret: [need('client_secret')] }] },
   redshift: {
-    fields: [need('host'), PORT, need('database'), CA],
+    fields: [need('host'), PORT, need('database'), ZONE, CA],
     ways: [
       { way: 'password', fields: [need('user')], secret: [need('password')] },
       { way: 'access_key', fields: [may('user'), may('region'), may('cluster'), may('workgroup'), may('role'), may('external_id')], secret: [need('access_key_id'), need('secret_access_key'), may('session_token')] },
     ],
   },
   postgresql: {
-    fields: [need('host'), PORT, need('database'), need('user'), CA, PERSON],
+    fields: [need('host'), PORT, need('database'), need('user'), ZONE, CA, PERSON],
     ways: [{ way: 'password', fields: [], secret: [need('password')] }, { way: 'certificate', fields: [], secret: [...CERTIFICATE, may('password')] }],
   },
   sqlserver: {
-    fields: [need('host'), PORT, need('database'), CA, PERSON],
+    fields: [need('host'), PORT, need('database'), ZONE, CA, PERSON],
     ways: [
       { way: 'password', fields: [need('user')], secret: [need('password')] },
       { way: 'oauth', fields: [need('tenant'), need('client_id'), may('sign_in_url')], secret: [need('client_secret')] },
@@ -137,7 +144,7 @@ export const DATA_FORMS: Readonly<Record<DataSystem, DataForm>> = {
   },
   salesforce: { fields: [need('host'), need('client_id'), ZONE, CA], ways: [{ way: 'oauth', fields: [], secret: [need('client_secret')] }] },
   sap: {
-    fields: [need('host'), need('services', 'long'), may('client'), may('language'), ZONE, CA],
+    fields: [need('host'), PORT, need('services', 'long'), may('client'), may('language'), ZONE, CA],
     ways: [
       { way: 'password', fields: [need('user')], secret: [need('password')] },
       { way: 'oauth', fields: [need('token_url'), need('client_id'), may('scope')], secret: [need('client_secret')] },
@@ -187,8 +194,9 @@ export type DataQuestionState = (typeof DATA_QUESTION_STATES)[number]
 export const DATA_REASONS = [
   // the check of the statement
   'not_read', 'several', 'writes', 'hidden_column', 'no_table', 'no_column', 'function', 'unknown_part', 'too_long',
-  // the limits. `calls`: it needs more calls to a system that is no database than one question may take
-  'bytes', 'day', 'no_estimate', 'calls',
+  // the limits. `calls`: it needs more calls to a system that is no database than one question may take. `hour`: the work of this hour is used up, by all together. `people_only`: at this hour
+  // only people may ask, and nobody waits for this one
+  'bytes', 'day', 'no_estimate', 'calls', 'hour', 'people_only',
   // the connection
   'not_ready', 'look_at_view', 'lost_rule', 'too_many_at_once',
   // whose rows they are (ACR-5)
@@ -261,6 +269,35 @@ export type DataLimits = z.infer<typeof DataLimits>
 /** How often a system that is no database is called (ACR-8): for one question, and for all of a connection in a day (UTC). */
 export const DataCalls = z.strictObject({ question: z.number().int().min(1).max(DATA_LIMITS.calls), day: z.number().int().min(1).max(DATA_LIMITS.dayCalls) })
 export type DataCalls = z.infer<typeof DataCalls>
+const ClockTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'must be a time such as 08:00')
+/** Hours in which nothing but people may ask a source, such as while the books are closed. 1 is Monday. They begin on these days, and may go on behind midnight. `from` and `to` the same: the whole day. */
+export const DataPeopleOnly = z
+  .strictObject({
+    days: z.array(z.number().int().min(1).max(7)).min(1).max(7).refine((days) => new Set(days).size === days.length, { message: 'names a day twice' }), from: ClockTime, to: ClockTime,
+    timeZone: z.string().min(1).max(TIME_ZONE_MAX).refine(isTimeZone, { message: 'must be an IANA time zone name such as Europe/Berlin or UTC' }),
+  })
+  .refine(({ days, from, to }) => from !== to || days.length < 7, { path: ['to'], message: 'leaves no hour of the week to orders by the clock. Leave a day or an hour' })
+export type DataPeopleOnly = z.infer<typeof DataPeopleOnly>
+/** ACR-9: what a source takes from everybody together: all people, chats, orders by the clock and programs, and every copy of the platform. */
+export const DataBudget = z.strictObject({
+  /** Questions at the same time. Whoever comes later waits for their turn. */
+  atOnce: z.number().int().min(1).max(DATA_LIMITS.atOnce),
+  /** Minutes of its work in an hour: two questions of a minute at the same time are two. Null: nobody counts them. */
+  hourMinutes: z.number().int().min(1).max(DATA_LIMITS.hourMinutes).nullable(),
+  peopleOnly: DataPeopleOnly.nullable(),
+})
+export type DataBudget = z.infer<typeof DataBudget>
+/** How a source is now. `away`: it gives no answer since then, and is tried once in half a minute. `slow`: it answers so many times slower than it usually does, so it gets `atOnce` questions at the same time. */
+export const DataLoad = z.strictObject({
+  away: z.strictObject({ since: Timestamp, nextAt: Timestamp }).nullable(),
+  slow: z.strictObject({ since: Timestamp, times: z.number().min(1), atOnce: z.number().int().min(1) }).nullable(),
+  /** Questions that run there, and that wait for their turn. Only for who looks after it. */
+  running: z.number().int().min(0).nullable(),
+  waiting: z.number().int().min(0).nullable(),
+  /** Minutes of its work in the last hour. Only for who looks after it. */
+  hourMinutes: z.number().min(0).nullable(),
+})
+export type DataLoad = z.infer<typeof DataLoad>
 /** What the warehouse costs, for the numbers beside a question. In US dollars. */
 export const DataPrice = z.strictObject({ perTerabyte: z.number().min(0).max(DATA_LIMITS.priceMax).nullable(), perHour: z.number().min(0).max(DATA_LIMITS.priceMax).nullable() })
 export type DataPrice = z.infer<typeof DataPrice>
@@ -299,6 +336,9 @@ export const DataConnection = z.strictObject({
   limits: DataLimits,
   /** Null for a database, where nobody counts them. `today`: those of all its questions since midnight (UTC), for who looks after it. */
   calls: DataCalls.extend({ today: z.number().int().min(0).nullable() }).nullable(),
+  /** What it takes from everybody together, and how it is now. Null while the company map is off: then each copy of the platform has its own share. */
+  budget: DataBudget.nullable(),
+  load: DataLoad.nullable(),
   /** Who has looked at the role of the account there and said that it can only read, where the system does not tell it. Only for who looks after it. */
   confirmed: z.strictObject({ by: Person, at: Timestamp }).nullable(),
   price: DataPrice,
@@ -369,6 +409,8 @@ export const DataQuestion = z.strictObject({
   /** So many calls to a system that is no database. Null for a database. */
   calls: z.number().int().min(0).nullable(),
   ms: z.number().int().min(0).nullable(),
+  /** It waits for its turn, and so many others come before it. Null: it does not wait. */
+  before: z.number().int().min(0).nullable(),
   at: Timestamp,
 })
 export type DataQuestion = z.infer<typeof DataQuestion>
@@ -408,6 +450,8 @@ export const DataConnectionPatch = z
     limits: DataLimits.optional(),
     /** Only of a system that is no database. */
     calls: DataCalls.optional(),
+    /** Only while the company map is on. */
+    budget: DataBudget.optional(),
     /** "I have looked at the role of this account there, and it can only read." Only where the system does not tell it, and only for the place and the account as they are now. */
     confirmsReading: z.literal(true).optional(),
     price: DataPrice.optional(),
@@ -427,6 +471,22 @@ export const DataEstimateBody = z.strictObject({ statement: z.string().min(1).ma
 /** What a question would read, by the word of the warehouse. `reason`: why it would not be asked; null: it would. */
 export const DataEstimate = z.strictObject({ reason: z.enum(DATA_REASONS).nullable(), message: z.string().max(2_000).nullable(), statedBytes: Bytes.nullable(), usd: z.number().min(0).nullable(), calls: z.number().int().min(0).nullable(), tables: z.array(z.string().max(600)).max(200) })
 export type DataEstimate = z.infer<typeof DataEstimate>
+
+/** What a source was asked and did for it, added up. `seconds`: how long it worked. `bytes`, `usd`, `calls`: null where it says none. `refused`: questions that never got there. */
+const CostLine = {
+  questions: z.number().int().min(0), refused: z.number().int().min(0), seconds: z.number().min(0), bytes: Bytes.nullable(), usd: z.number().min(0).nullable(), calls: z.number().int().min(0).nullable(),
+}
+/** ACR-9: what our questions cost a source. Days of UTC, as the limits of a day are. Whoever looks after the connection sees everybody, and everybody else sees themselves. */
+export const DataCosts = z.strictObject({
+  of: z.enum(['everyone', 'me']),
+  /** Every day, the oldest first, and the last one is today. */
+  days: z.array(z.strictObject({ day: z.iso.date(), ...CostLine })).max(DATA_LIMITS.questionsKeptDays),
+  /** The most work first. `programs`: what orders and programs asked, in whosever name. `others`: all who come after the first ones, added up. */
+  people: z.array(z.strictObject({ is: z.enum(['person', 'programs', 'others']), person: Person.nullable(), ...CostLine })).max(100),
+  /** So many people are in the line `others`. */
+  others: z.number().int().min(0),
+})
+export type DataCosts = z.infer<typeof DataCosts>
 
 const Org = z.strictObject({ orgId: Id })
 const OfConnection = Org.extend({ connectionId: Id })
@@ -461,6 +521,11 @@ export const DATA_CONNECTION_ROUTES = {
     query: PageQuery.extend({ query: Search, state: z.enum(DATA_QUESTION_STATES).optional(), person: Id.optional() }), response: Page(DataQuestion), ...reads,
   }),
   'data.question': defineRoute({ id: 'data.question', method: 'GET', path: `${at}/:connectionId/questions/:questionId`, params: OfConnection.extend({ questionId: Id }), response: z.strictObject({ question: DataQuestion }), ...reads }),
+  /** What the questions cost the source, by the day and by the person. */
+  'data.costs': defineRoute({
+    id: 'data.costs', method: 'GET', path: `${at}/:connectionId/costs`, params: OfConnection, query: z.strictObject({ days: z.coerce.number().int().min(1).max(DATA_LIMITS.questionsKeptDays).default(30) }),
+    response: z.strictObject({ costs: DataCosts }), ...reads,
+  }),
   /** The questions of the chats in a workspace, for the panel beside a chat. */
   'data.workspaceQuestions': defineRoute({
     id: 'data.workspaceQuestions', method: 'GET', path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/data-questions', params: Org.extend({ workspaceId: Id }),

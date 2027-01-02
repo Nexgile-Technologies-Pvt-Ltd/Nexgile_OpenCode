@@ -1,32 +1,35 @@
 /**
  * MCH-11 (#2336): runners without containers, on the system that this runs on and as whoever runs it: the same contracts as Docker's runners and snapshots, and what is
- * special here. With an account of its own where a whole computer is free for it (`NEXGILE_TEST_THIS_MACHINE=1`, as an administrator). The service, the firewall and the real
+ * special here. With an account of its own where a whole computer is free for it (`NEXGILE_TEST_THIS_MACHINE=1`, as root, on Windows as the system itself: ../scripts/ci.ts). The service, the firewall and the real
  * runner: apps/platform-api/src/modules/own-machines/__tests__/native.integration.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { NO_PROGRAM_OF_THE_FOLDER_ENV } from '@nexgile/shared/sandbox/own-system'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
+import { MACHINE_PLATFORM_URL } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
 import { contractSpec, runProviderContract } from '../../platform-api/src/modules/runners/provider-contract.ts'
 import { runSnapshotContract } from '../../platform-api/src/modules/runners/volume-snapshots-contract.ts'
 import { Doors } from '../src/doors.ts'
 import type { Log } from '../src/log.ts'
 import { REGION } from '../src/machine.ts'
-import { Disks, DiskSnapshots } from '../src/native/disks.ts'
-import { familyOf, straysOf } from '../src/native/tree.ts'
+import { Disks, DiskSnapshots, hasEachFolder } from '../src/native/disks.ts'
+import { familyOf, loginNameOf, namedSo, straysOf, takeLoginName } from '../src/native/tree.ts'
 import { SameAccount } from '../src/native/account.ts'
-import { LOG } from '../src/native/keeper.ts'
+import { LOG, startFileIn } from '../src/native/keeper.ts'
 import { accountFor, closeFolder, removeNative, startKeeper } from '../src/native/native.ts'
 import { packageIn } from '../src/native/packages.ts'
 import { NativeRunners } from '../src/native/runners.ts'
 import { foldersIn, systemHere, type NativeSystem } from '../src/native/system.ts'
 import { doorsIn, type Settings } from '../src/settings.ts'
 import { RunnerCertificates } from '../src/tls.ts'
+import { isWindows, shortFolder, wordsOfRunners } from './folders.ts'
 import { stubPackage } from './stub-package.ts'
 
-const folder = realpathSync(mkdtempSync(join(tmpdir(), 'nm-')))
+const folder = shortFolder('nm-')
 const quiet: Log = { info() {}, warn() {} }
-const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
+const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [], windows: [], macos: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
 
 const REPO = resolve(import.meta.dir, '../../..')
 const IMAGE = `sha256:${'1'.repeat(64)}`
@@ -45,12 +48,17 @@ const packageWith = (id: string) => (id === IMAGE ? { ...packageIn(PACKAGE, id),
 const disks = new Disks(folder, account)
 const doors = new Doors(doorsIn(folder), { begin: () => null, log: quiet }, 'port')
 const certificates = RunnerCertificates.in(join(folder, 'tls'))
-const made = () => new NativeRunners({ folder, system: isWhole ? (systemHere() as NativeSystem) : null, settings, proxy: null, trusted: null, account, disks, doors, certificates, packageOf: packageWith, startKeeper: (at) => startKeeper(at, account, [process.execPath, join(REPO, 'apps/own-machine/src/main.ts')]) })
+const made = (system = isWhole ? (systemHere() as NativeSystem) : null) => new NativeRunners({ folder, system, settings, proxy: null, trusted: null, account, disks, doors, certificates, packageOf: packageWith, startKeeper: (at) => startKeeper(at, account, [process.execPath, join(REPO, 'apps/own-machine/src/main.ts')]) })
 const runners = made()
+/** What each runner and its keeper said, kept over the end of both: nobody can look at a computer of GitHub afterwards. */
+const said = new Map<string, string>()
+const listening = process.env.CI ? setInterval(() => wordsOfRunners(foldersIn(folder).runners).forEach((words, name) => said.set(name, words)), 500) : undefined
 afterAll(async () => {
+  clearInterval(listening)
+  for (const [name, words] of said) console.log(`[native] ${name}\n${words}`)
   for (const { providerRef } of await runners.listManaged()) await runners.delete(providerRef)
   doors.stop()
-  rmSync(folder, { recursive: true, force: true, maxRetries: 20 })
+  await removeFolder(folder, 20_000)
   if (isWhole) await removeNative({ folder }, systemHere() as NativeSystem)
 })
 
@@ -81,6 +89,8 @@ runSnapshotContract('native', async () => ({
   crossRegionCopy: 'never' as const,
 }), { timeoutMs: 60_000 })
 
+/** Where a program in a session of its own, outside of the disk, is known by its login name alone: a Mac with the account. */
+const hasLoginNames = isWhole && systemHere() === 'macos'
 const isAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
@@ -109,12 +119,16 @@ describe('a runner without a container', () => {
 
   test('works on its own disk, with nothing of this program in its environment', async () => {
     process.env.NEXGILE_SECRET_OF_THE_MACHINE = 'x'
-    const { env, tokenLength } = await ask<{ env: Record<string, string>; tokenLength: number }>('/env')
+    const { env: given, tokenLength } = await ask<{ env: Record<string, string>; tokenLength: number }>('/env')
+    // On Windows HTTPS_PROXY and https_proxy are one variable, which has the name that came first.
+    const env: Record<string, string> = isWindows ? { ...given, ...Object.fromEntries(Object.entries(given).map(([name, value]) => [name.toUpperCase(), value])) } : given
     const disk = foldersIn(folder).disk(spec.workspaceId)
     expect(env).toMatchObject({ NEXGILE_RUNNER_DATA_DIR: disk, HOME: join(disk, 'home'), TMPDIR: join(disk, 'tmp'), NEXGILE_WORKSPACE_ROOT: join(disk, 'workspace'), NEXGILE_RUNNER_MODE: 'platform', NEXGILE_SANDBOX_REQUIRED: '1', NO_PROXY: 'localhost,127.0.0.1,::1' })
     expect(env.HTTPS_PROXY).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-    expect(env.NEXGILE_PLATFORM_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-    expect(Object.keys(env).filter((name) => /SECRET|PASSWORD|BROWSE/.test(name))).toEqual([])
+    // as in a container: the address that the platform gives its keys, imported code and its Git server, which a runner takes for the platform's own
+    expect(env.NEXGILE_PLATFORM_URL).toBe(MACHINE_PLATFORM_URL)
+    // but for what the computer gives every program on it
+    expect(Object.keys(env).filter((name) => /SECRET|PASSWORD|BROWSE/.test(name) && !(isWindows && process.env[name] !== undefined))).toEqual([])
     expect(tokenLength).toBe(spec.bootstrapToken.length)
     expect(JSON.stringify(env)).not.toContain(spec.bootstrapToken)
   })
@@ -124,19 +138,53 @@ describe('a runner without a container', () => {
     expect(join(disk(spec.workspaceId), 'home/.nexgile/git.sock').length).toBeLessThan(100)
   })
 
+  test('asks for a token of Git at a socket in its home folder, and on Windows, which has none in folders, at a pipe that it names itself', async () => {
+    for (const system of ['windows', 'macos'] as const) {
+      const other = contractSpec(IMAGE)
+      const { providerRef } = await made(system).create(other)
+      const { env } = startFileIn(foldersIn(folder).runner(other.runnerInstanceId))!.runner
+      await runners.delete(providerRef)
+      expect<unknown>([system, env.NEXGILE_GIT_CREDENTIAL_SOCKET]).toEqual([system, system === 'macos' ? join(env.HOME!, '.nexgile', 'git.sock') : undefined])
+    }
+  })
+
+  test('the runner calls no program of a folder that it works in, which Windows would take before the one of PATH', async () => {
+    for (const system of ['windows', 'macos'] as const) {
+      const other = contractSpec(IMAGE)
+      const { providerRef } = await made(system).create(other)
+      const { env } = startFileIn(foldersIn(folder).runner(other.runnerInstanceId))!.runner
+      await runners.delete(providerRef)
+      expect<unknown>([system, env[NO_PROGRAM_OF_THE_FOLDER_ENV]]).toEqual([system, system === 'windows' ? '1' : undefined])
+    }
+    if (!isWindows) return
+    // A repository with a git.exe of its own, which is another program: without the variable Windows takes that one
+    const repository = join(folder, 'with-a-git')
+    mkdirSync(repository)
+    copyFileSync(`${process.env.SystemRoot}\\System32\\hostname.exe`, join(repository, 'git.exe'))
+    const said = (more: Record<string, string>) => {
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== NO_PROGRAM_OF_THE_FOLDER_ENV.toLowerCase()))
+      const asked = `const { spawnSync } = require('node:child_process'); console.log(Bun.spawnSync(['git', '--version'], { cwd: ${JSON.stringify(repository)} }).stdout + spawnSync('git', ['--version'], { cwd: ${JSON.stringify(repository)} }).stdout)`
+      return Bun.spawnSync([process.execPath, '-e', asked], { env: { ...env, ...more } }).stdout.toString()
+    }
+    expect(said({})).not.toMatch(/git version/)
+    expect(said({ [NO_PROGRAM_OF_THE_FOLDER_ENV]: '1' }).match(/git version/g)).toHaveLength(2)
+  })
+
   test('the network goes through its gateway, which refuses what nobody allowed', async () => {
     expect(await ask('/fetch?url=http://not-allowed.example.test/')).toMatchObject({ status: 403 })
   })
 
   test('the door leads to this program, and finds it again when the program starts anew', async () => {
-    const { env } = await ask<{ env: Record<string, string> }>('/env')
+    const ofPlatform = (path: string) => ask<{ status: number; text: string }>(`/fetch?url=${encodeURIComponent(MACHINE_PLATFORM_URL + path)}`)
     // nobody has the platform's side of it in this test: the door answers that by itself
-    const before = await ask<{ status?: number }>(`/fetch?url=${encodeURIComponent(`${env.NEXGILE_PLATFORM_URL}/internal/v1/runner/x`)}`)
-    expect(before.status).toBe(503)
+    const answered = { status: 503, text: expect.stringContaining('no connection to Nexgile') }
+    for (const path of ['/internal/v1/runner/x', '/internal/v1/jwks.json', '/api/v1/git/x.git/info/refs']) expect<unknown>([path, await ofPlatform(path)]).toEqual([path, answered])
+    // the name leads there and nowhere else
+    expect(await ask(`/fetch?url=${encodeURIComponent(`http://${new URL(MACHINE_PLATFORM_URL).hostname}:80/`)}`)).toMatchObject({ status: 403 })
     doors.close(spec.workspaceId)
-    expect(await ask(`/fetch?url=${encodeURIComponent(`${env.NEXGILE_PLATFORM_URL}/x`)}`)).toHaveProperty('error')
+    expect(await ofPlatform('/internal/v1/runner/x')).toMatchObject({ status: 502 })
     doors.open(spec.workspaceId)
-    expect(await ask<{ status?: number }>(`/fetch?url=${encodeURIComponent(`${env.NEXGILE_PLATFORM_URL}/internal/v1/runner/x`)}`)).toMatchObject({ status: 503 })
+    expect(await ofPlatform('/internal/v1/runner/x')).toEqual(answered)
   })
 
   test('another start of this program finds it, and its port speaks with the certificate of this machine', async () => {
@@ -160,10 +208,11 @@ describe('a runner without a container', () => {
   test('a stop ends what it started too, also when it does not listen', async () => {
     const { pid } = await ask<{ pid: number }>('/env')
     const { pid: child } = await ask<{ pid: number }>('/child')
+    const left = hasLoginNames ? [(await ask<{ pid: number }>('/stray')).pid] : []
     await fetch(new URL('/deaf', (await runners.status(ref)).endpoint!.healthUrl))
-    expect([pid, child].map(isAlive)).toEqual([true, true])
+    expect([pid, child, ...left].every(isAlive)).toBe(true)
     await runners.stop(ref, { graceSeconds: 1 })
-    await until(() => ![pid, child].some(isAlive), 5_000)
+    await until(() => ![pid, child, ...left].some(isAlive), 5_000)
     expect(await runners.status(ref)).toMatchObject({ phase: 'failed', exitCode: 137 })
   }, 30_000)
 
@@ -193,19 +242,35 @@ describe('a runner without a container', () => {
     expect((JSON.parse(readFileSync(at, 'utf8')) as { pid: number }).pid).not.toBe(first.pid)
   }, 40_000)
 
-  test('a keeper that is killed takes the runner with it, and the machine says that it failed', async () => {
+  test('a keeper that is killed takes the runner with it, and the machine says that it failed; what was left behind ends when the runner is deleted', async () => {
     const next = { ...contractSpec(IMAGE, spec), env: spec.env }
     ref = (await runners.wake(ref, next)).providerRef
     await until(async () => (await fetch((await runners.status(ref)).endpoint?.healthUrl ?? 'http://127.0.0.1:1').catch(() => null))?.status === 200)
     const { pid } = await ask<{ pid: number }>('/env')
     const keeper = (JSON.parse(readFileSync(join(foldersIn(folder).runner(next.runnerInstanceId), 'keeper.json'), 'utf8')) as { pid: number }).pid
+    const left = hasLoginNames ? [(await ask<{ pid: number }>('/stray')).pid] : []
     process.kill(keeper, 'SIGKILL')
     await until(() => !isAlive(pid), 10_000)
     expect(await runners.status(ref)).toMatchObject({ phase: 'failed', exitCode: 137 })
+    expect(left.every(isAlive)).toBe(true)
+    await runners.delete(ref)
+    expect(left.some(isAlive)).toBe(false)
+    expect(await runners.status(ref)).toEqual({ phase: 'absent' })
   }, 40_000)
 })
 
 describe('disks', () => {
+  test('what came back from a snapshot has each of its folders, and none of them is a link (`robocopy` does not say so)', async () => {
+    const [from, to] = [join(folder, 'whole'), join(folder, 'came')]
+    for (const at of [from, to]) mkdirSync(join(at, 'a', 'b', 'c'), { recursive: true })
+    writeFileSync(join(from, 'a', 'file'), '')
+    expect(await hasEachFolder(from, to)).toBe(true)
+    mkdirSync(join(from, 'a', 'b', 'd'))
+    expect(await hasEachFolder(from, to)).toBe(false)
+    // a whole folder behind a link counts as little as one that is not there
+    symlinkSync(from, join(to, 'a', 'b', 'd'), process.platform === 'win32' ? 'junction' : 'dir')
+    expect(await hasEachFolder(from, to)).toBe(false)
+  })
   const [a, orgId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   test('an id that is none is no path', async () => {
     for (const odd of ['../../etc', 'x', '', `${a}/..`]) expect(disks.workspaceOf(`nexgile-ws-${odd}`)).toBeNull()
@@ -253,5 +318,21 @@ describe('who belongs to a program', () => {
     const standing = `p100\nfcwd\nn${disk}/workspace/shop\np101\nfcwd\nn/\np102\nfcwd\nn${disk}x/workspace\np103\nfcwd\nn${disk}\n`
     const started = `  200 node server.js NEXGILE_RUNNER_DATA_DIR=${disk} LANG=C\n  201 node server.js NEXGILE_RUNNER_DATA_DIR=${disk}x LANG=C\n  202 npm start HOME=${disk}/home PATH=/bin\n  203 vi ${disk}/home/notes\n`
     expect(straysOf(disk, standing, started).sort()).toEqual([100, 103, 200, 202])
+  })
+  test('on a Mac all of it has the login name of its workspace, also a program of the system that stands elsewhere; its gateway and another workspace are not ended with it', () => {
+    const [mine, other] = ['0199b1c2-aabb-7ccd-8dd0-112233445566', '0199b1c2-aabb-7ccd-8dd0-112233445567'].map(loginNameOf) as [string, string]
+    expect([mine === other, mine, mine.length]).toEqual([false, expect.stringMatching(/^nx[0-9a-f]{9}$/), 11])
+    const ps = `  1     0 root\n  300   561 ${mine}\n  301   561 ${other}\n  302     0 ${mine}\n  303     1 ${mine}\n  304   561 \n  305   561 ${mine}\n${process.pid}   561 ${mine}\n  306  5610 ${mine}\n`
+    expect(namedSo(mine, 561, ps)).toEqual([300, 305])
+    expect(namedSo('', 561, ps)).toEqual([])
+  })
+  test('only root of a Mac gives a session a login name', async () => {
+    if (process.platform !== 'darwin' || process.getuid!() !== 0) expect(await takeLoginName(loginNameOf('x'))).toBe(false)
+    else {
+      // the session of another program, so that this one keeps its own
+      const program = `import{takeLoginName}from${JSON.stringify(join(import.meta.dir, '../src/native/tree.ts'))};console.log(await takeLoginName("nxtest00001"));console.log(Bun.spawnSync(["/bin/sh","-c","ps -o logname= -p $$"],{uid:1,gid:1}).stdout.toString().trim())`
+      const child = Bun.spawn([process.execPath, '-e', program], { detached: true, stdout: 'pipe' })
+      expect(await new Response(child.stdout).text()).toBe('true\nnxtest00001\n')
+    }
   })
 })

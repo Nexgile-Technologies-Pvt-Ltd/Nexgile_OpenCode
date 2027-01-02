@@ -9,8 +9,10 @@ import type { GitWay } from '../settings.ts'
 
 const MOST_BYTES = 20_000_000
 const MOST_LOG_BYTES = 20_000_000
-/** Nobody reads more pages than this, and an agent least of all. */
+/** Nobody reads more pages of a talk than this, and an agent least of all. */
 const MOST_PAGES = 10
+/** Of a list of which nobody may leave out anything. */
+const MOST_PAGES_OF_ALL = 30
 export const PAGE = 100
 
 type Query = Readonly<Record<string, string | number | undefined>>
@@ -69,15 +71,65 @@ export class Api {
     }
   }
 
-  /** Entries of a list whose pages have a number, up to `most`. `of`: where they stand in the answer. */
-  async pages(path: string, query: Query, most: number, of: (answer: Json) => Json | undefined = (answer) => answer): Promise<Given[]> {
+  /** The first entries of a list whose pages have a number, up to `most`. */
+  async pages(path: string, query: Query, most: number): Promise<Given[]> {
     const all: Given[] = []
-    for (let page = 1; page <= MOST_PAGES && all.length < most; page++) {
-      const entries = listIn(of(await this.get(path, { ...query, per_page: Math.min(PAGE, most), page })), this.system.name)
+    for (let page = 1; all.length < most; page++) {
+      const entries = listIn(await this.get(path, { ...query, per_page: Math.min(PAGE, most), page }), this.system.name)
       all.push(...entries)
       if (entries.length < Math.min(PAGE, most)) break
     }
     return all.slice(0, most)
+  }
+
+  /** Everything of a list of which a part says nothing, such as what the checks say. `mayBeAway`: a server that does not have it, or does not show it to this account, gives none. */
+  async every(path: string, query: Query, { of = (answer) => answer, mayBeAway = false }: { of?: (answer: Json) => Json | undefined; mayBeAway?: boolean } = {}): Promise<Given[]> {
+    const all: Given[] = []
+    for (let page = 1; page <= MOST_PAGES_OF_ALL; page++) {
+      const asked = { ...query, per_page: PAGE, page }
+      const answer = mayBeAway ? await this.getIfThere(path, asked) : await this.get(path, asked)
+      if (answer === null) return all
+      const entries = listIn(of(answer), this.system.name)
+      all.push(...entries)
+      if (entries.length < PAGE) return all
+    }
+    throw tooMany(this.system.name, MOST_PAGES_OF_ALL)
+  }
+
+  /**
+   * The newest entries of a list that the server gives the oldest first: from its last page backwards, until there are `most` of them. The servers say in
+   * a header which page that is. `isAll` false: there are older ones.
+   */
+  async newest(path: string, query: Query, most = Infinity): Promise<{ entries: Given[]; isAll: boolean }> {
+    const first = await this.page(path, query, 1)
+    const pages = [first.entries]
+    if (first.last === null) {
+      // one that names no last page is read from the beginning to its end
+      for (let page = 2, last = first; last.hasNext; page++) {
+        if (page > MOST_PAGES) throw tooMany(this.system.name, MOST_PAGES)
+        last = await this.page(path, query, page)
+        pages.push(last.entries)
+      }
+      return { entries: pages.flat(), isAll: true }
+    }
+    pages.length = 0
+    let [page, count] = [first.last, 0]
+    for (; page > 1 && count < most && pages.length < MOST_PAGES; page--) {
+      const { entries } = await this.page(path, query, page)
+      pages.unshift(entries)
+      count += entries.length
+    }
+    const isAll = page === 1 && count < most
+    return { entries: [...(isAll ? first.entries : []), ...pages.flat()], isAll }
+  }
+
+  private page(path: string, query: Query, page: number): Promise<{ entries: Given[]; last: number | null; hasNext: boolean }> {
+    return this.system.ask(this.request('GET', path, { ...query, per_page: PAGE, page }), async (response) => {
+      const links = response.headers.get('link')
+      const entries = listIn(await this.json(response), this.system.name)
+      const last = Number(/[?&]page=(\d{1,9})(?:&[^>]*)?>\s*;\s*rel="?last"?/.exec(links ?? '')?.[1] ?? 0)
+      return { entries, last: last > 1 ? last : null, hasNext: links === null ? entries.length === PAGE : /rel="?next"?/.test(links) }
+    }, { isRead: true })
   }
 
   private async json(response: Response): Promise<Json> {
@@ -94,6 +146,7 @@ export class Api {
   }
 }
 
+const tooMany = (system: string, pages: number): CallFailure => new CallFailure('refused', 'too_many', `${system} has more than ${(pages * PAGE).toLocaleString('en-US')} entries here. Nobody reads that many, and a part of them would say something wrong.`)
 export const badAnswer = (system: string): CallFailure => new CallFailure('unusable', 'bad_answer', `The answer of ${system} is not what this kind of server says. Look at its address and its kind in the settings of the connection.`)
 export function listIn(value: Json | undefined, system: string): Given[] {
   if (!Array.isArray(value)) throw badAnswer(system)

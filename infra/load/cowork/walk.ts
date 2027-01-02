@@ -142,14 +142,14 @@ export async function walk({ size, quietMs, troubles = ORDER, steps = [], stepMs
     await Bun.sleep(Math.min(60_000, quietMs / 2))
     platform.book.startAgain()
     const reads = await tableReads(world.sql)
-    const before = await usedSoFar(world)
+    const [before, beatsBefore] = [await usedSoFar(world), (await world.held()).beats]
     const [from, taken] = [Date.now(), load.messages.size]
     await Bun.sleep(quietMs)
     const passed = Date.now() - from
     const [memory, after] = [usageOfAll(world), await usedSoFar(world)]
     const { book } = platform
     // a heartbeat that fails without trouble is a mistake as well
-    const beats = Object.entries((await world.held()).beats).filter(([status]) => Number(status) === 0 || Number(status) >= 500)
+    const beats = Object.entries((await world.held()).beats).map(([status, count]) => [status, count - (beatsBefore[status] ?? 0)] as const).filter(([status, count]) => count > 0 && (Number(status) === 0 || Number(status) >= 500))
     const quiet: Quiet = {
       minutes: Math.round(passed / 6_000) / 10, requests: book.requests, failed: book.failed() + beats.reduce((sum, [, n]) => sum + n, 0), failures: [...examples(book.failures), ...beats.map(([status, count]) => ({ what: `a heartbeat of a workspace: ${status}`, count, example: '' }))],
       routes: [...book.routes].filter(([name]) => !name.startsWith('neighbour: ')).map(([name, values]) => ({ name, ...timesOf(values) })).sort((a, b) => b.p95 - a.p95),
@@ -187,8 +187,8 @@ export async function walk({ size, quietMs, troubles = ORDER, steps = [], stepMs
       let gaveWay = false
       for (const factor of factors) {
         load.raise(part, factor)
-        // the ones that begin are on their way, and what was slow before is over
-        await Bun.sleep(20_000)
+        // Hundreds that begin at the same moment need half a minute until they work, and a step says how many of them go on at once, not how fast they begin
+        await Bun.sleep(45_000)
         book.startAgain()
         const [used, at] = [await usedSoFar(world), Date.now()]
         await Bun.sleep(stepMs)

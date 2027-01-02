@@ -1,4 +1,5 @@
 /** The questions whose answer somebody knows, with what came out of each one last (PRV-2): found, narrowed, written down and taken away here, and why one is not right opens below it. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
@@ -17,18 +18,19 @@ import { QuestionDialog } from './QuestionDialog'
 import { QuestionWhy, type WhyClient } from './QuestionWhy'
 
 const SEARCH_FROM = 8
-const ONLY = [...MAP_VERDICTS, 'not_measured'] as const
-type Only = (typeof ONLY)[number]
+const ONLY = [...MAP_VERDICTS, 'worse', 'not_measured'] as const
+export type Only = (typeof ONLY)[number]
+/** What an address says, such as the one in the message to who may approve. */
+export const onlyOf = (words: string | null): Only | '' => ONLY.find((one) => one === words) ?? ''
 /** One line for a question where there is room, and one below the other on a phone. */
 const ROW = 'grid min-w-0 grid-cols-1 gap-x-4 gap-y-1 @[46rem]:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_minmax(0,9rem)_minmax(0,9rem)_12.5rem] @[46rem]:items-center'
 
-export function QuestionsCard({ client, org, value, stamp, onChanged }: { client: WhyClient; org: Pick<CurrentOrg, 'orgId' | 'slug'>; value: MapQuality; stamp: string; onChanged(): void }) {
+export function QuestionsCard({ client, org, value, stamp, only, onOnly, onChanged }: { client: WhyClient; org: Pick<CurrentOrg, 'orgId' | 'slug' | 'personal'>; value: MapQuality; stamp: string; only: Only | ''; onOnly(only: Only | ''): void; onChanged(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { orgId } = org
   const [text, setText] = useState('')
-  const [only, setOnly] = useState<Only | ''>('')
-  const query = useSettled(text.trim().slice(0, MAP_QUALITY_LIMITS.searchChars), 250)
+  const query = useSettled(startOf(text.trim(), MAP_QUALITY_LIMITS.searchChars), 250)
   const rows = useRows<MapQuestion>(JSON.stringify([orgId, query, only]), (page, signal) => client.call('companyMap.quality.questions', { params: { orgId }, query: { ...page, ...(query && { query }), ...(only && { only }) } }, { signal }), ({ id }) => id)
   // what came out changes while somebody looks
   const { again } = rows
@@ -49,21 +51,21 @@ export function QuestionsCard({ client, org, value, stamp, onChanged }: { client
     <section aria-labelledby={id} className={`${CARD} @container flex flex-col gap-3 p-4 sm:px-5`} data-known-questions={value.questions}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 id={id} className="text-title font-semibold">{t('companyMap.quality.questions.title')}</h2>
-        {value.may.write && <SecondaryButton aria-haspopup="dialog" className="gap-1.5" disabled={isFull} onClick={() => setDialog({ question: null })} data-add-question=""><Plus aria-hidden="true" className="size-4" />{t('companyMap.quality.questions.add')}</SecondaryButton>}
+        {value.may.write && <SecondaryButton aria-haspopup="dialog" className="gap-1.5 max-sm:min-h-11" disabled={isFull} onClick={() => setDialog({ question: null })} data-add-question=""><Plus aria-hidden="true" className="size-4" />{t('companyMap.quality.questions.add')}</SecondaryButton>}
       </div>
       {isFull && <p className="text-label-sm text-secondary">{t('companyMap.quality.refused.tooMany')}</p>}
-      <p role="status" className="text-label-sm text-secondary empty:hidden" data-question-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden" data-question-said="">{said}</p>
       {(value.questions >= SEARCH_FROM || text !== '' || only !== '') && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <ListSearch label={t('companyMap.quality.questions.search')} value={text} onChange={setText} />
-          <select aria-label={t('companyMap.quality.questions.only')} value={only} onChange={({ target }) => setOnly(target.value as Only | '')} className={`${FIELD} h-9 max-sm:h-11 max-sm:basis-full`} data-only="">
+          <select aria-label={t('companyMap.quality.questions.only')} value={only} onChange={({ target }) => onOnly(target.value as Only | '')} className={`${FIELD} h-9 max-sm:h-11 max-sm:basis-full`} data-only="">
             <option value="">{t('companyMap.quality.only.all')}</option>
             {ONLY.map((one) => <option key={one} value={one}>{t(`companyMap.quality.only.${one}`)}</option>)}
           </select>
         </div>
       )}
       {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} />}
-      {items === null && rows.error === null && <p role="status" className="text-label-sm text-secondary">{t('companyMap.loading')}</p>}
+      {items === null && rows.error === null && <p role="status" className="text-label-sm text-secondary" data-answer-waits="">{t('companyMap.loading')}</p>}
       {items?.length === 0 && !rows.isOther && <p className="text-label text-secondary" data-no-questions="">{t(isSearch ? 'companyMap.quality.questions.noneFound' : value.may.write ? 'companyMap.quality.questions.none' : 'companyMap.quality.questions.noneView')}</p>}
       {items !== null && items.length > 0 && (
         <div className={rows.isOther ? 'opacity-60' : ''} aria-busy={rows.isOther || undefined}>
@@ -107,8 +109,8 @@ export function QuestionsCard({ client, org, value, stamp, onChanged }: { client
         </div>
       )}
       {rows.moreError !== null && <NotRead error={rows.moreError} reading={rows.reading} onRetry={rows.more} />}
-      {rows.isMore && !rows.isOther && <SecondaryButton className="self-start" disabled={rows.reading} onClick={rows.more} data-more-questions="">{t('companyMap.quality.questions.more')}</SecondaryButton>}
-      {value.questions > 0 && <p className="text-label-sm text-secondary">{t('companyMap.quality.questions.who', { count: value.questions, number: formatNumber(value.questions) })}</p>}
+      {rows.isMore && !rows.isOther && <SecondaryButton className="self-start max-sm:min-h-11" disabled={rows.reading} onClick={rows.more} data-more-questions="">{t('companyMap.quality.questions.more')}</SecondaryButton>}
+      {value.questions > 0 && !org.personal && <p className="text-label-sm text-secondary">{t('companyMap.quality.questions.who', { count: value.questions, number: formatNumber(value.questions) })}</p>}
       {dialog && (
         <QuestionDialog
           client={client} orgId={orgId} before={dialog.question} onClose={() => setDialog(null)} onOld={() => { rows.again(); onChanged() }}

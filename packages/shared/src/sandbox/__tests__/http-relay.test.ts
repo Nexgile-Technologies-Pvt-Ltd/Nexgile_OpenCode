@@ -76,6 +76,28 @@ describe('the relay with a door of its own', () => {
     expect(results).toEqual([{ status: null, bytesUp: 0, bytesDown: 0, complete: false }])
   })
 
+  it('waits once for a slow client, however many chunks of the answer come in one piece, and loses nothing of it', async () => {
+    const piece = Buffer.alloc(4_000, 'x')
+    const chunks = Buffer.concat(Array.from({ length: 2_000 }, () => Buffer.concat([Buffer.from('fa0\r\n'), piece, Buffer.from('\r\n')])))
+    const app = net.createServer((socket) => {
+      socket.on('error', () => undefined)
+      socket.once('data', () => socket.end(Buffer.concat([Buffer.from('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n'), chunks, Buffer.from('0\r\n\r\n')])))
+    })
+    const appPort = await listening(app)
+    const waiting: number[] = []
+    const door = http.createServer((req, res) => {
+      const write = res.write.bind(res) as (chunk: Buffer) => boolean
+      res.write = ((chunk: Buffer) => {
+        waiting.push(res.listenerCount('drain'))
+        return write(chunk)
+      }) as typeof res.write
+      void relayHttpOverStream(req, res, net.connect(appPort, '127.0.0.1'), { path: req.url! })
+    })
+    const res = await fetch(`http://127.0.0.1:${await listening(door as unknown as net.Server)}/`)
+    expect((await res.arrayBuffer()).byteLength).toBe(2_000 * piece.length)
+    expect(Math.max(...waiting)).toBe(1)
+  })
+
   it('a head that never ends, or an answer that is not HTTP, is no answer', async () => {
     for (const answer of [`HTTP/1.1 200 OK\r\nX-Long: ${'x'.repeat(70 * 1024)}\r\n\r\n`, 'SSH-2.0-OpenSSH_9.6\r\n\r\n']) {
       const { port, results } = await doorTo(answer, {})

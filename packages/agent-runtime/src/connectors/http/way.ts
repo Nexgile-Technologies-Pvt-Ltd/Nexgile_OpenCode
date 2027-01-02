@@ -4,16 +4,17 @@
  * ServiceNow (KDL-3) and for SharePoint (KDL-2) go this way.
  */
 import type { z } from 'zod'
-import { DAY_USED_UP, isBusy, TOO_MANY_CALLS, type JsonObject, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
+import { DAY_USED_UP, IN_USE, isBusy, TOO_MANY_CALLS, type JsonObject, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
 import { NoRoom } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
 import { cleaned, readable } from '../access.ts'
 import { Deadline, paused, within } from '../deadline.ts'
 import type { OldSecret } from '../../secrets/index.ts'
 import { CallFailure, clockWords, mayWriteAgain, networkFailure, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
-import { problemIn } from '../settings.ts'
+import { problemIn, withNumber } from '../settings.ts'
 import type { Uses } from '../test-over-http.ts'
 import { failureIn, type Means } from './answer.ts'
+import { type DayBook, type DayCall, type SaysDay, usedOfDay } from './day.ts'
 import { FileBody } from './file-body.ts'
 import { Gate, MOST_WAIT_MS, type Place, type Spaced } from './gate.ts'
 import { pacesHere, SharedPaces, type PaceBook, type SharedPace } from './paces.ts'
@@ -52,12 +53,20 @@ export interface HttpWayOptions {
   gates?: Map<string, Gate>
   /** Where it stands when a system was asked last that counts the calls of this whole Runtime together. Without it: in this program. */
   paces?: PaceBook
+  /** Counts the calls of a day. Without it: nobody does, and no limit for a day holds. */
+  days?: DayBook
   /** Waits before a request goes once more. Without it: for as long as it is told. The tests that every system has to pass try thousands of failures, and wait less. */
   pause?: typeof paused
 }
 
 /** What the settings of every kind of connection over HTTP say. */
-type WaySettings = Pick<HttpSettings, 'at_once' | 'per_second'> & SignInSettings
+export type WaySettings = Pick<HttpSettings, 'at_once' | 'per_second' | 'per_day' | 'number_header'> &
+  SignInSettings & {
+    /** Where the system says with each answer how many calls of the day everybody has used. */
+    says_day?: SaysDay
+    /** So many of a hundred of them stay for the other programs of the company. */
+    kept_for_others?: number
+  }
 
 /** `secrets`: what must not stand in a message that quotes the answer. */
 export type Take<T> = (response: Response, at: Date, secrets: readonly string[]) => Promise<T>
@@ -148,9 +157,11 @@ interface Under {
   takesRedirects: boolean
   takesStatus: readonly number[]
   means: Means | undefined
+  /** Who asks, for what is counted of a day. Null: it goes to another place than the system. */
+  day: DayCall | null
 }
 
-type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' | 'heldMs' | 'from'> & {
+type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' | 'heldMs' | 'from' | 'isNeeded'> & Partial<Pick<ToolCall, 'attemptId'>> & {
   /** For a test: only this one of two secrets is tried. */
   uses?: Uses
 }
@@ -219,8 +230,13 @@ export class HttpWay<S extends WaySettings> {
           const signInOnce = (): SignIn => (own ??= this.signIns.of({ ...connection, settings }, call, name, hide))
           const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [], prepares = false, means, part = '', hasOwnDay = false, hasOwnLimit = false, spaced = null, together = null } = {}) => {
             const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
-            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, part: `${signedInAs} ${part}`, hasOwnDay, hasOwnLimit, spaced, together, mayWait: () => deadline.mayWaitMs, place, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
-            return this.sent(request, signIn, gate, settings, under, take)
+            // a person looks whether the connection works, or the rest of something that has left already is missing
+            const isNeeded = call.isNeeded === true || call.uses !== undefined || (way === 'write' && isCalled)
+            const day: DayCall | null = withoutSignIn ? null : { areaId: call.areaId, connection: call.connection, runId: call.from?.runId ?? null, isNeeded }
+            const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, means, part: `${signedInAs} ${part}`, hasOwnDay, hasOwnLimit, spaced, together, mayWait: () => deadline.mayWaitMs, place, day, tell: way === 'write' && (isRead || prepares) ? tellAsked(isRead) : tell }
+            // an address outside of the system, such as the store in which a file lies, hears nothing of ours
+            const told = withoutSignIn || settings.number_header === undefined ? request : { ...request, headers: withNumber(request.headers, settings.number_header, call) }
+            return this.sent(told, signIn, gate, settings, under, take)
           }
           return {
             settings,
@@ -293,7 +309,7 @@ export class HttpWay<S extends WaySettings> {
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
-  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, place, part, hasOwnDay, hasOwnLimit, spaced, together, takesRedirects, takesStatus, means }: Under, take: Take<T>): Promise<T> {
+  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, place, part, hasOwnDay, hasOwnLimit, spaced, together, takesRedirects, takesStatus, means, day }: Under, take: Take<T>): Promise<T> {
     /** The secret that goes first was refused, and the other one of two is on its way. */
     let isOther = false
     /** With what this request goes once more after a no to its sign-in. */
@@ -317,17 +333,21 @@ export class HttpWay<S extends WaySettings> {
         if (request.body instanceof FileBody && (access?.readsBody || request.body.size === null)) await request.body.measure(signal)
         const ready = access?.signed(request, this.now(), (one) => void secrets.push(one)) ?? request
         if (ready.body instanceof FileBody && ready.body.size === null) await ready.body.measure(signal)
+        if (day) await this.options.days?.begin(day, { perDay: settings.per_day ?? null, keptForOthers: settings.says_day ? (settings.kept_for_others ?? null) : null })
         if (certificate && way === 'write') await this.lines.check(settings.url, certificate, fetch, signal, system)
         const at = this.now()
         tell('sent')
         const response = await follow(fetch, ready, { way, signal, system, takesRedirects }, (url) => access?.signed({ ...request, url }, this.now(), (one) => void secrets.push(one)) ?? { ...request, url })
+        const use = day && settings.says_day ? usedOfDay(settings.says_day, response.headers) : null
+        if (day && use) this.options.days?.said(day, use)
         const failure = (takesRedirects && isMoved(response)) || takesStatus.includes(response.status) ? null : withClock(await failureIn(response, system, at, secrets, means), access, response, at)
         const taken = failure ?? (await taking(take(response, at, secrets)))
         place.isRefused = false
         if (!(taken instanceof CallFailure)) return taken.value
         if (taken.kind === 'refused') tell('refused')
         if (taken.code === TOO_MANY_CALLS) gate.refused(place, taken.waitMs, part, hasOwnLimit)
-        else if (taken.waitMs !== null) gate.pause(taken.waitMs, isBusy(taken.code) ? taken.code : undefined, hasOwnDay && taken.code === DAY_USED_UP ? part : undefined)
+        // one record that somebody has open says nothing about the others
+        else if (taken.waitMs !== null && taken.code !== IN_USE) gate.pause(taken.waitMs, isBusy(taken.code) ? taken.code : undefined, hasOwnDay && taken.code === DAY_USED_UP ? part : undefined)
         const after = taken.kind === 'refused' && taken.code === SIGN_IN_NEEDED ? afterNo(access) : null
         if (!after) throw taken
         next = after

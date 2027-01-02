@@ -657,9 +657,10 @@ export type ThemeDetail = z.infer<typeof ThemeDetail>
 
 /**
  * The themes list's filters (FB-2 adds all but `status`): `type` and `feature` take `none` (not set), `assignee` takes
- * `none` (unassigned) or `me`, `label` a label's name (any case).
+ * `none` (unassigned) or `me`, `label` a label's name (any case). `key`: the one theme with this key.
  */
 export const ThemesQuery = z.strictObject({
+  key: z.string().max(20).regex(THEME_KEY_PATTERN).optional(),
   status: z.enum(THEME_STATUSES).optional(),
   sort: z.enum(THEME_SORTS).optional(),
   type: z.union([z.enum(THEME_TYPES), z.literal('none')]).optional(),
@@ -669,8 +670,12 @@ export const ThemesQuery = z.strictObject({
   label: LabelName.optional(),
 })
 export type ThemesQuery = z.infer<typeof ThemesQuery>
+/** Themes of one answer. */
+export const THEMES_LISTED_MAX = 1_000
 export const ThemeList = z.strictObject({
-  items: z.array(Theme).max(1000),
+  items: z.array(Theme).max(THEMES_LISTED_MAX),
+  /** So many more match: shipped and archived ones are left out first, then the oldest. */
+  more: z.number().int().min(1).optional(),
   /** FB-2: every label the project's themes have (whatever the filters), by name: the choices of the Label filter. */
   labels: z.array(WorkItemLabel).max(WORK_ITEM_LIMITS.labelsPerProject),
 })
@@ -712,8 +717,10 @@ export const UpdateThemeBody = z
     labelsRemove: ThemeLabelNames.optional(),
     brief: ThemeBrief.nullable().optional(),
     briefWas: ThemeBrief.nullable().optional(),
+    /** What the person saw of the title and the description: when somebody else wrote something else since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+    was: z.strictObject({ title: z.string().max(10_000).optional(), description: z.string().max(100_000).nullable().optional() }).optional(),
   })
-  .refine((b) => Object.keys(b).some((k) => k !== 'briefWas'), { message: 'must change something' })
+  .refine((b) => Object.keys(b).some((k) => k !== 'briefWas' && k !== 'was'), { message: 'must change something' })
   .refine((b) => b.labels === undefined || (b.labelsAdd === undefined && b.labelsRemove === undefined), { message: 'must not both replace the labels and add or remove some', path: ['labels'] })
 export type UpdateThemeBody = z.infer<typeof UpdateThemeBody>
 
@@ -785,8 +792,10 @@ export const UpdateFeedbackFormBody = z
     intro: Loose(FEEDBACK_LIMITS.formIntroChars).nullable().optional(),
     /** FDB-3: true needs a message that a person sent in this project before (409 `conflict` otherwise). */
     tellByItself: z.boolean().optional(),
+    /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    was: z.strictObject({ intro: Loose(FEEDBACK_LIMITS.formIntroChars).nullable().optional() }).optional(),
   })
-  .refine((b) => Object.keys(b).length > 0, { message: 'must change something' })
+  .refine((b) => Object.keys(b).some((key) => key !== 'was'), { message: 'must change something' })
 export type UpdateFeedbackFormBody = z.infer<typeof UpdateFeedbackFormBody>
 
 /** What the signed-out page shows: the project's name, the intro text, and whether it needs a sign-in. */

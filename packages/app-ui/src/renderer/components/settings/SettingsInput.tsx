@@ -7,6 +7,7 @@
  * destructive ring when invalid.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eye, EyeOff } from 'lucide-react'
@@ -14,6 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { settingsUI } from './SettingsUIConstants'
+import { useSettingOff } from './OwnerOnlySettings'
 
 /** Eye button inside a password field (pointer-only, like before: tabIndex -1). */
 function RevealButton({ revealed, onToggle }: { revealed: boolean; onToggle: () => void }) {
@@ -46,6 +48,8 @@ export interface SettingsInputProps {
   type?: 'text' | 'password' | 'email' | 'url'
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Error message */
   error?: string
   /** Action button next to input */
@@ -79,6 +83,7 @@ export function SettingsInput({
   placeholder,
   type = 'text',
   disabled,
+  changes,
   error,
   action,
   className,
@@ -86,6 +91,7 @@ export function SettingsInput({
   onBlur,
   onKeyDown,
 }: SettingsInputProps) {
+  const isReadOnly = useSettingOff(changes)
   const id = React.useId()
   const [showPassword, setShowPassword] = React.useState(false)
   const isPassword = type === 'password'
@@ -118,10 +124,12 @@ export function SettingsInput({
             onChange={(e) => onChange(e.target.value)}
             placeholder={placeholder}
             disabled={disabled}
+            readOnly={isReadOnly}
             onBlur={onBlur}
             enterKeyHint={onKeyDown ? 'done' : undefined}
             onKeyDown={onKeyDown}
             aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
             className={cn(isPassword && 'pr-9')}
           />
           {isPassword && (
@@ -130,7 +138,7 @@ export function SettingsInput({
         </div>
         {action}
       </div>
-      {error && <p className="text-label-sm text-destructive">{error}</p>}
+      {error && <p id={`${id}-error`} className="text-label-sm text-destructive">{error}</p>}
     </div>
   )
 }
@@ -155,6 +163,8 @@ export interface SettingsInputRowProps {
   type?: 'text' | 'password' | 'email' | 'url'
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Error message */
   error?: string
   /** Additional className */
@@ -171,10 +181,12 @@ export function SettingsInputRow({
   placeholder,
   type = 'text',
   disabled,
+  changes,
   error,
   className,
   inCard = true,
 }: SettingsInputRowProps) {
+  const isReadOnly = useSettingOff(changes)
   const id = React.useId()
 
   return (
@@ -193,7 +205,7 @@ export function SettingsInputRow({
         {description && (
           <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap)}>{description}</p>
         )}
-        {error && <p className={cn('text-label-sm text-destructive', settingsUI.labelDescriptionGap)}>{error}</p>}
+        {error && <p id={`${id}-error`} className={cn('text-label-sm text-destructive', settingsUI.labelDescriptionGap)}>{error}</p>}
       </div>
       {/* `w-[200px]` is a hook for the @container panel stacking rule in index.css */}
       <div data-layout="settings-control" className="shrink-0">
@@ -204,7 +216,9 @@ export function SettingsInputRow({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           disabled={disabled}
+          readOnly={isReadOnly}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           className="w-[200px]"
         />
       </div>
@@ -230,6 +244,8 @@ export interface SettingsSecretInputProps {
   placeholder?: string
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Error message */
   error?: string
   /** Additional className */
@@ -247,11 +263,13 @@ export function SettingsSecretInput({
   onChange,
   placeholder: ownPlaceholder,
   disabled,
+  changes,
   error,
   className,
   inCard = false,
   onBlur,
 }: SettingsSecretInputProps) {
+  const isReadOnly = useSettingOff(changes)
   const { t } = useTranslation()
   const placeholder = ownPlaceholder ?? t('settings.input.enterValue')
   const id = React.useId()
@@ -278,18 +296,20 @@ export function SettingsSecretInput({
       <div className="relative">
         <Input
           id={id}
-          type={showValue ? 'text' : 'password'}
+          type={showValue ? 'text' : 'password'} {...KEY_FIELD}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           disabled={disabled}
+          readOnly={isReadOnly}
           onBlur={onBlur}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           className="pr-9"
         />
         <RevealButton revealed={showValue} onToggle={() => setShowValue(!showValue)} />
       </div>
-      {error && <p className="text-label-sm text-destructive">{error}</p>}
+      {error && <p id={`${id}-error`} className="text-label-sm text-destructive">{error}</p>}
     </div>
   )
 }

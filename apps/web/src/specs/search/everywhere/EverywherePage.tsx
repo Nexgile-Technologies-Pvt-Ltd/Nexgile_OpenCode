@@ -18,6 +18,7 @@ import { formatList, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { useFlag } from '../../../shell/flags'
 import { useCurrentOrg, type CurrentOrg } from '../../../shell/OrgRoute'
+import { useMoreAgain } from '../../../shell/kept-place'
 import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import type { ChatClient } from '../../agent/chat/store'
@@ -41,7 +42,7 @@ import { Tabs } from './Tabs'
 import { useCodeSearch, useEverywhere, type CodeState, type EverywhereState } from './useEverywhere'
 
 /** From this width on the passage stands beside the list. */
-const WITH_PANEL = '(min-width: 1024px)'
+const WITH_PANEL = '(min-width: 64rem)'
 
 /** What was chosen last, for whoever comes back to the search from what they opened. */
 let lastChosen: { address: string; key: string } | null = null
@@ -312,6 +313,7 @@ export function EverywherePage({ client = platform }: { client?: ChatClient }) {
   const place = usePlaceChoice(org.orgId, org.guest ? '' : query, client)
   const isCode = address.tab === 'code'
   const state = useEverywhere(org.orgId, { q: query, tab: address.tab, since: address.since, place: place?.chosen ?? null }, client)
+  useMoreAgain('found', state.status === 'done' ? state.items.length : null, state.nextCursor && !state.loadingMore && state.problem === null ? state.more : null)
   const code = useCodeSearch(org.orgId, isCode && on.code ? (projects.find((p) => p.key === address.project)?.id ?? null) : null, isCode ? parseSpecsSearchQuery(query).text.trim() : null, client)
 
   const go = (next: SearchAddress, replace: boolean) => navigateShell(everywherePath(org.slug, next), { replace })

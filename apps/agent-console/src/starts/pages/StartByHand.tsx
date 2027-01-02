@@ -17,10 +17,13 @@ import { codeOfStart, mayUseCode } from '../../ready-code/place.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { ForNow } from '../../stopped/ForNow.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
+import { NoRealWork } from '../../ui/ForTests.tsx'
 import { fieldProblem } from '../../ui/FormField.tsx'
+import { inQuotes } from '../../ui/in-quotes.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -39,7 +42,7 @@ const schemaOf = ({ input }: Pick<Form, 'input'>): ObjectData => input as unknow
 /** Who makes the key of a program, or builds it. */
 const FOR_PROGRAMS: readonly string[] = ['operator', 'builder', 'administrator']
 /** Loaded for a start that has something to choose: most have nothing. */
-const CHOOSE = { path: 'starts/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseConnections.tsx'), 'choices', 'chosen', 'connect.kind', 'inbox.problem', 'starts.form')).ChooseConnections }
+const CHOOSE = { path: 'starts/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseConnections.tsx'), 'choices', 'chosen', 'connect.kind', 'starts.form')).ChooseConnections }
 /** In an area with rules for classes of information. */
 const CLASS = { path: 'starts/class', load: async () => (await withLateTexts(import('../../classes/ClassField.tsx'), 'classes')).ClassField }
 const UNSEEN = { path: 'starts/unseen', load: async () => (await withLateTexts(import('../../classes/Unseen.tsx'), 'classes')).Unseen }
@@ -81,6 +84,7 @@ export function StartByHand({ area, id, words, tables }: { area: AreaOfMe; id: s
               {data.description !== null && <p className="break-words whitespace-pre-line">{visible(data.description)}</p>}
               {!words && <p className="text-label break-words text-secondary">{t('starts.form.package', { title: visible(data.packageTitle) })}</p>}
             </div>
+            <div className="max-w-3xl empty:hidden"><ForNow stopped={data.stopped} words={{ waits: 'starts.form.stopped', until: 'starts.form.stopped.until', ends: 'starts.form.stopped.end' }} /></div>
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,48rem)_minmax(0,24rem)]">
               {data.kind === 'manual' ? <InputForm area={area.id} form={data} refresh={known.refresh} chosen={chosen} onChoose={setOwn} words={words ?? WORDS} isInTheirName={words !== undefined} /> : <Notice>{t('starts.form.notByHand')}</Notice>}
               {isForPrograms && (hasChoices || (data.files !== null && takesFiles(schemaOf(data)))) && (
@@ -103,7 +107,7 @@ export function StartByHand({ area, id, words, tables }: { area: AreaOfMe; id: s
   )
 }
 
-function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id, input, connections, needsPerson, isInYourName, files, examples, classes }, refresh, words, isInTheirName }: { area: string; chosen: Chosen; onChoose(next: Chosen): void; form: Form; refresh(): Promise<void>; words: StartWords; isInTheirName: boolean }) {
+function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id, input, connections, needsPerson, isInYourName, files, examples, classes, realSystems, stopped }, refresh, words, isInTheirName }: { area: string; chosen: Chosen; onChoose(next: Chosen): void; form: Form; refresh(): Promise<void>; words: StartWords; isInTheirName: boolean }) {
   const texts = useTexts()
   const { t } = texts
   const { client, address, voice } = useConsole()
@@ -176,7 +180,7 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
     setThere(null)
     setUnseen(null)
     const without = missingIn(connections, chosen)
-    if (unclear.length + without.length > 0) return show(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])), false, new Map(without.map((one) => [one.name, t('starts.form.choice.missing')])))
+    if (unclear.length + without.length > 0) return show(new Map(unclear.map((place) => [place, t('unsure.number')])), false, new Map(without.map((one) => [one.name, t('starts.form.choice.missing')])))
     const choices = said(connections, chosen)
     const body = { input: given, ...(connections.length > 0 && { connections: choices }), ...(ofClass !== null && { class: ofClass }), package: name, trigger: id.slice(id.lastIndexOf('.') + 1), ...((needsPerson || isInTheirName) && { inMyName: true }) }
     void send(
@@ -227,7 +231,8 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
           }}
         />
       )}
-      <p className="text-label">{t(words.real)}</p>
+      {!stopped && <p className="text-label">{t(words.real)}</p>}
+      {realSystems.length > 0 ? <Notice>{t('starts.form.realSystems', { count: realSystems.length, systems: inQuotes(texts, realSystems.map(visible)) })}</Notice> : <NoRealWork />}
       {(needsPerson || isInYourName || isInTheirName) && <InYourName title={t(words.person)} connections={needsPerson?.connections ?? []} limits={needsPerson?.limits ?? []} questions={needsPerson?.questions ?? []} named={needsPerson?.named ?? []} />}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button type="submit" look="main" disabled={isOff || isComing} aria-describedby={isComing ? waitsId : withoutUsual.length > 0 ? chooseId : undefined}>

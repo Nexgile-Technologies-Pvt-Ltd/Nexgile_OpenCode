@@ -30,6 +30,10 @@ export interface ProviderRow {
   oidcIssuer: string | null
   oidcClientId: string | null
   oidcClientSecretEnc: Uint8Array | null
+  /** Its last day, as an owner has given it, such as `2028-06-30`. */
+  oidcClientSecretEndsOn: string | null
+  /** The one that takes its place with the first sign-in that works with it (client-secret.ts). */
+  nextClientSecret: { enc: Uint8Array; endsOn: string | null; since: Date; refusedAt: Date | null } | null
   samlIdpEntityId: string | null
   samlSsoUrl: string | null
   samlCertificates: StoredCertificate[] | null
@@ -60,6 +64,11 @@ interface Raw {
   oidc_issuer: string | null
   oidc_client_id: string | null
   oidc_client_secret_enc: unknown
+  secret_ends_on: string | null
+  oidc_next_secret_enc: unknown
+  next_secret_ends_on: string | null
+  oidc_next_secret_at: Date | null
+  oidc_next_secret_refused_at: Date | null
   saml_idp_entity_id: string | null
   saml_sso_url: string | null
   saml_certificates: StoredCertificate[] | string | null
@@ -80,7 +89,8 @@ interface Raw {
 }
 
 const columns = (tx: OrgTx) =>
-  tx.fragment`id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, saml_idp_entity_id, saml_sso_url,
+  tx.fragment`id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, to_char(oidc_client_secret_ends_on, 'YYYY-MM-DD') as secret_ends_on,
+    oidc_next_secret_enc, to_char(oidc_next_secret_ends_on, 'YYYY-MM-DD') as next_secret_ends_on, oidc_next_secret_at, oidc_next_secret_refused_at, saml_idp_entity_id, saml_sso_url,
     saml_certificates, saml_certificate_warnings, attribute_map, jit_enabled, default_role, group_roles, enforced, session_max_hours, config_version, tested_at,
     last_test, last_test_expires_at, created_by, created_at, updated_at`
 
@@ -97,6 +107,10 @@ function rowOf(r: Raw): ProviderRow {
     oidcIssuer: r.oidc_issuer,
     oidcClientId: r.oidc_client_id,
     oidcClientSecretEnc: r.oidc_client_secret_enc ? bytes(r.oidc_client_secret_enc) : null,
+    oidcClientSecretEndsOn: r.secret_ends_on,
+    nextClientSecret: r.oidc_next_secret_enc && r.oidc_next_secret_at
+      ? { enc: bytes(r.oidc_next_secret_enc), endsOn: r.next_secret_ends_on, since: new Date(r.oidc_next_secret_at), refusedAt: date(r.oidc_next_secret_refused_at) }
+      : null,
     samlIdpEntityId: r.saml_idp_entity_id,
     samlSsoUrl: r.saml_sso_url,
     samlCertificates: r.saml_certificates === null ? null : json(r.saml_certificates),
@@ -116,6 +130,9 @@ function rowOf(r: Raw): ProviderRow {
     updatedAt: date(r.updated_at),
   }
 }
+
+/** The settings under which a provider gives its numbers to people: with another issuer or client, somebody can have another one (`user_identities.issued_by`). */
+export const numbersFrom = (row: Pick<ProviderRow, 'kind' | 'oidcIssuer' | 'oidcClientId' | 'samlIdpEntityId'>): string => (row.kind === 'oidc' ? `${row.oidcIssuer} ${row.oidcClientId}` : `${row.samlIdpEntityId}`)
 
 export async function listProviders(tx: OrgTx): Promise<ProviderRow[]> {
   const rows = await tx.named('sso.providers.list')<Raw>`select ${columns(tx)} from org_identity_providers where org_id = ${tx.orgId} order by created_at, id`
@@ -178,7 +195,7 @@ export async function lockOrgProviders(tx: OrgTx): Promise<number> {
 }
 
 export type NewProviderConnection =
-  | { kind: 'oidc'; oidcIssuer: string; oidcClientId: string; oidcClientSecretEnc: Uint8Array }
+  | { kind: 'oidc'; oidcIssuer: string; oidcClientId: string; oidcClientSecretEnc: Uint8Array; oidcClientSecretEndsOn: string | null }
   | { kind: 'saml'; samlIdpEntityId: string; samlSsoUrl: string; samlCertificates: StoredCertificate[] }
 
 export type NewProvider = NewProviderConnection & {
@@ -197,9 +214,9 @@ export async function insertProvider(tx: OrgTx, p: NewProvider): Promise<Provide
   const oidc = p.kind === 'oidc' ? p : null
   const saml = p.kind === 'saml' ? p : null
   const rows = await tx.named('sso.providers.insert')<Raw>`
-    insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, saml_idp_entity_id,
+    insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, oidc_client_secret_ends_on, saml_idp_entity_id,
       saml_sso_url, saml_certificates, attribute_map, jit_enabled, default_role, group_roles, session_max_hours, created_by, created_at)
-    values (${p.id}, ${tx.orgId}, ${p.kind}, ${p.displayName}, 'draft', ${oidc?.oidcIssuer ?? null}, ${oidc?.oidcClientId ?? null}, ${oidc?.oidcClientSecretEnc ?? null}::bytea,
+    values (${p.id}, ${tx.orgId}, ${p.kind}, ${p.displayName}, 'draft', ${oidc?.oidcIssuer ?? null}, ${oidc?.oidcClientId ?? null}, ${oidc?.oidcClientSecretEnc ?? null}::bytea, ${oidc?.oidcClientSecretEndsOn ?? null}::date,
       ${saml?.samlIdpEntityId ?? null}, ${saml?.samlSsoUrl ?? null}, ${saml ? saml.samlCertificates : null}::jsonb, ${p.attributeMap}::jsonb,
       ${p.jitEnabled}, ${p.defaultRole}, ${p.groupRoles}::jsonb, ${p.sessionMaxHours}, ${p.createdBy}, ${p.createdAt})
     returning ${columns(tx)}`
@@ -211,6 +228,8 @@ export interface ProviderChanges {
   oidcIssuer?: string
   oidcClientId?: string
   oidcClientSecretEnc?: Uint8Array
+  /** Of the secret that this change gives, or of the newest one that is there. */
+  oidcClientSecretEndsOn?: string | null
   samlIdpEntityId?: string
   samlSsoUrl?: string
   samlCertificates?: StoredCertificate[]
@@ -225,15 +244,24 @@ export interface ProviderChanges {
  * Applies the changes; a new issuer, client id or secret (OIDC), or a new entity id, SSO URL or certificate list (SAML),
  * is a new configuration (`config_version` + 1) and makes a tested provider `draft` again. The caller refuses it for
  * the active provider, except a certificate list that keeps one of its certificates (a rotation), which leaves it
- * active. A new certificate list forgets the expiry warnings sent for the old one.
+ * active. A new certificate list forgets the expiry warnings sent for the old one. A new secret of a provider that is not active takes the place of
+ * the one before and of one that waits; the secret of the active one goes through `putNextSecret`.
  */
 export async function updateProvider(tx: OrgTx, id: string, c: ProviderChanges, connection: boolean, at: Date): Promise<ProviderRow> {
+  const isNew = c.oidcClientSecretEnc !== undefined
+  // a new secret has the day that came with it, or none
+  const endsOn = isNew ? (c.oidcClientSecretEndsOn ?? null) : c.oidcClientSecretEndsOn
   const rows = await tx.named('sso.providers.update')<Raw>`
     update org_identity_providers set
       display_name = coalesce(${c.displayName ?? null}, display_name),
       oidc_issuer = coalesce(${c.oidcIssuer ?? null}, oidc_issuer),
       oidc_client_id = coalesce(${c.oidcClientId ?? null}, oidc_client_id),
       oidc_client_secret_enc = coalesce(${c.oidcClientSecretEnc ?? null}::bytea, oidc_client_secret_enc),
+      oidc_client_secret_ends_on = case when ${endsOn !== undefined} and (${isNew} or oidc_next_secret_enc is null) then ${endsOn ?? null}::date else oidc_client_secret_ends_on end,
+      oidc_next_secret_ends_on = case when ${isNew} then null when ${endsOn !== undefined} and oidc_next_secret_enc is not null then ${endsOn ?? null}::date else oidc_next_secret_ends_on end,
+      oidc_next_secret_enc = case when ${isNew} then null else oidc_next_secret_enc end,
+      oidc_next_secret_at = case when ${isNew} then null else oidc_next_secret_at end,
+      oidc_next_secret_refused_at = case when ${isNew} then null else oidc_next_secret_refused_at end,
       saml_idp_entity_id = coalesce(${c.samlIdpEntityId ?? null}, saml_idp_entity_id),
       saml_sso_url = coalesce(${c.samlSsoUrl ?? null}, saml_sso_url),
       saml_certificates = coalesce(${c.samlCertificates ?? null}::jsonb, saml_certificates),
@@ -250,6 +278,29 @@ export async function updateProvider(tx: OrgTx, id: string, c: ProviderChanges, 
     where org_id = ${tx.orgId} and id = ${id}
     returning ${columns(tx)}`
   return rowOf(rows[0] as Raw)
+}
+
+/** Gives the provider that is on its next client secret, in the place of another one that waits. Null: none waits any more. */
+export async function putNextSecret(tx: OrgTx, id: string, next: { enc: Uint8Array; endsOn: string | null } | null, at: Date): Promise<ProviderRow> {
+  const rows = await tx.named('sso.providers.next_secret')<Raw>`
+    update org_identity_providers set oidc_next_secret_enc = ${next?.enc ?? null}::bytea, oidc_next_secret_ends_on = ${next?.endsOn ?? null}::date, oidc_next_secret_at = ${next && at},
+      oidc_next_secret_refused_at = null, config_version = config_version + 1, updated_at = ${at}
+    where org_id = ${tx.orgId} and id = ${id}
+    returning ${columns(tx)}`
+  return rowOf(rows[0] as Raw)
+}
+
+/** What the identity provider said to the next secret, given at `since`. False: another one waits by now, or somebody else was faster. */
+export async function settleNextSecret(tx: OrgTx, id: string, since: Date, worked: boolean, at: Date): Promise<boolean> {
+  const rows = worked
+    ? await tx.named('sso.providers.next_secret_works')<{ id: string }>`
+      update org_identity_providers set oidc_client_secret_enc = oidc_next_secret_enc, oidc_client_secret_ends_on = oidc_next_secret_ends_on, oidc_next_secret_enc = null,
+        oidc_next_secret_ends_on = null, oidc_next_secret_at = null, oidc_next_secret_refused_at = null, updated_at = ${at}
+      where org_id = ${tx.orgId} and id = ${id} and oidc_next_secret_at = ${since} returning id`
+    : await tx.named('sso.providers.next_secret_refused')<{ id: string }>`
+      update org_identity_providers set oidc_next_secret_refused_at = ${at}
+      where org_id = ${tx.orgId} and id = ${id} and oidc_next_secret_at = ${since} returning id`
+  return rows.length > 0
 }
 
 /** A test's outcome, shown for 10 minutes; a success of the current configuration makes a draft `tested`. */

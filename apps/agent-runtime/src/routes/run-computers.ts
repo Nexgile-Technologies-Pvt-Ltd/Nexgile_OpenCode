@@ -119,13 +119,12 @@ export const runComputerRoutes = [
     feature: 'computers',
     summary: 'A picture of what a computer of the run has shown, as the record of the run names it. What the rules of the area hide is black in it, and so is every field for a password. For whoever may watch the computers of the run.',
     params: Run.extend({ digest: z.string().regex(/^[0-9a-f]{64}$/) }),
-    answer: { own: 'The picture as `image/webp`' },
+    answer: { own: 'The picture as `image/webp`', type: 'image/webp' },
     async handle(ctx) {
       const { runtime, area, params: { run, digest } } = ctx
       const bytes = (await computersOf(ctx, run)).length === 0 ? null : await runtime.computers.picture(area, run, digest)
       if (bytes === null) throw nothing()
-      // the same digest is the same picture, and it is for this person alone
-      return new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'image/webp', 'cache-control': 'private, max-age=86400, immutable' } })
+      return new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'image/webp' } })
     },
   }),
   route({

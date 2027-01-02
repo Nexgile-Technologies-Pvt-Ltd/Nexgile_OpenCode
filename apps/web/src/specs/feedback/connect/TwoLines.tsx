@@ -6,6 +6,7 @@ import { useId, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Send, Settings2 } from 'lucide-react'
 import type { FeedbackSender, FeedbackTest } from '@nexgile/platform-client'
+import { formatNumber } from '../../../format'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import type { FeedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
@@ -79,7 +80,7 @@ export function TwoLines(props: TwoLinesProps) {
         </p>
       </div>
       {props.isOld && <p role="status" className="text-label-sm text-foreground/70" data-connect-old="">{t('specs.feedback.connect.heard.old')}</p>}
-      <p role="status" className="text-label-sm empty:hidden" data-connect-copied={props.copied ?? undefined}>
+      <p role="status" data-press-result="" className="text-label-sm empty:hidden" data-connect-copied={props.copied ?? undefined}>
         {props.copied === 'yes' ? t(hasNoAddress ? 'specs.feedback.connect.lines.copiedNoAddress' : 'specs.feedback.connect.lines.copied') : props.copied ? t('specs.feedback.connect.copy.byHand') : ''}
       </p>
       <FeedbackProblemNotice problem={props.problem} />
@@ -111,7 +112,7 @@ function TestList({ tests, sender, now, isNew }: { tests: readonly FeedbackTest[
               )
             })}
           </ul>
-          {mine.length > 3 && <p className="text-label-sm text-foreground/70">{t('specs.feedback.connect.test.more', { count: mine.length - 3, n: mine.length - 3 })}</p>}
+          {mine.length > 3 && <p className="text-label-sm text-foreground/70">{t('specs.feedback.connect.test.more', { count: mine.length - 3, n: formatNumber(mine.length - 3) })}</p>}
         </div>
       )}
     </>

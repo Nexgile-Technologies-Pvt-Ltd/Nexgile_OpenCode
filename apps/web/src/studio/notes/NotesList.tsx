@@ -7,8 +7,7 @@ import { formatDay, formatNumber } from '../../format'
 import { holdsWords } from '../../shell/find-words'
 import { FOCUS } from '../changes/parts'
 import { Panel, type PanelProps } from '../edit/panel'
-import { SUMMARY } from '../layout'
-import { FIELD } from '../ontology/parts'
+import { FILTER_FIELD, SUMMARY } from '../layout'
 import { colourOf, forTheList, plainOf } from './model'
 import { PAPER, paperOf } from './NoteCards'
 
@@ -61,7 +60,7 @@ export function NotesList({ notes, placeOf, mayWrite, onOpen, onClose }: { notes
       {all.length >= FEW && (
         <div role="search" className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={id} className="text-label-sm font-medium">{t('studio.notes.find')}</label>
-          <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 text-label-sm`} data-find-note="" />
+          <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FILTER_FIELD} h-9 min-w-0 text-label-sm`} data-find-note="" />
           <p role="status" className="text-label-sm text-secondary" data-notes-found={isSearching ? found.length : undefined}>{isSearching ? t('studio.notes.found', { count: found.length, number: formatNumber(found.length), all: formatNumber(all.length) }) : ''}</p>
         </div>
       )}

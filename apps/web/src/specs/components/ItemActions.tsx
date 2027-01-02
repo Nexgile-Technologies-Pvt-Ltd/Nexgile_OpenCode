@@ -14,6 +14,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInDocumentMenu } from '../editor/document-menu'
+import { useOpened } from '../../shell/opened'
 import { projectAllows } from '../permissions'
 import { checkNewProjectDoc, PROJECT_DOC_TITLE_MAX } from '../product-docs/NewProjectDocDialog'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -101,6 +102,7 @@ export function RenameItemDialog({ client, orgId, item, onClose, onRenamed }: Di
   const id = useId()
   // what the person changed is told from what stood here when the dialog opened: what somebody else changed meanwhile stays
   const [opened] = useState(item)
+  const { send } = useOpened({ title: item.title, name: item.of === 'document' ? item.name : '' })
   const [title, setTitle] = useState(item.title)
   const [name, setName] = useState(item.of === 'document' ? item.name : '')
   const [touched, setTouched] = useState(false)
@@ -135,8 +137,8 @@ export function RenameItemDialog({ client, orgId, item, onClose, onRenamed }: Di
     setBusy(true)
     setProblem(null)
     try {
-      if (item.of === 'spec') await client.call('specs.specs.update', { params: { orgId, specId: item.id }, body: { title: title.trim() } })
-      else await client.call('specs.projectDocs.update', { params: { orgId, documentId: item.id }, body })
+      if (item.of === 'spec') await send((was) => client.call('specs.specs.update', { params: { orgId, specId: item.id }, body: { title: title.trim(), was: { title: was.title } } }))
+      else await send((from) => client.call('specs.projectDocs.update', { params: { orgId, documentId: item.id }, body: { ...body, from } }))
       if (open.current) onRenamed(body.name ?? null)
     } catch (error) {
       if (!open.current) return

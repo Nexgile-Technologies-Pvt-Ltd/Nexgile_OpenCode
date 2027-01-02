@@ -112,6 +112,7 @@ import type {
   SPECS_PLACE_ROUTES,
   SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
+  SPECS_MAP_WORD_ROUTES,
   SPECS_QUALITY_ROUTES,
   SPECS_CONTROL_ROUTES,
   SPECS_DEMAND_ROUTES,
@@ -247,6 +248,7 @@ import { contentsHandlers } from './folders/routes.ts'
 import { placeHandlers } from './places/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
+import { mapWordHandlers } from './map-words/handlers.ts'
 import { qualityHandlers } from './quality.ts'
 import { controlHandlers } from './controls/handlers.ts'
 import { demandHandlers } from './demands/handlers.ts'
@@ -362,6 +364,7 @@ export function specsHandlers(
     typeof SPECS_CONTENTS_ROUTES &
     typeof SPECS_PLACE_ROUTES &
     typeof SPECS_TERM_ROUTES &
+    typeof SPECS_MAP_WORD_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
     typeof SPECS_DEMAND_ROUTES &
     typeof SPECS_CONTROL_ROUTES &
@@ -495,6 +498,7 @@ export function specsHandlers(
     ...contentsHandlers(deps),
     ...placeHandlers(deps),
     ...termHandlers(deps),
+    ...mapWordHandlers(deps),
     ...qualityHandlers(deps),
     ...demandHandlers(deps),
     ...controlHandlers(deps),

@@ -9,6 +9,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlatformClient } from '@nexgile/platform-client'
+import { FOUND_MORE } from '../components/FoundMore'
 import { loadPickableSources, sourceKey, SOURCES_MAX, type PickableSource, type PickableSources } from './sources'
 
 export interface SourcesPickerViewProps {
@@ -18,6 +19,8 @@ export interface SourcesPickerViewProps {
   status: 'loading' | 'ready' | 'failed'
   /** A list failed and the others answered: what is shown may not be all. */
   incomplete?: boolean
+  /** More fit than are listed. */
+  isMore?: boolean
   disabled?: boolean
   onQuery(query: string): void
   onToggle(source: PickableSource): void
@@ -74,7 +77,7 @@ export function SourcesPickerView(props: SourcesPickerViewProps) {
           ? t('specs.agent.sources.loading')
           : props.status === 'failed'
             ? t('specs.agent.sources.failed')
-            : [props.incomplete ? t('specs.agent.sources.incomplete') : '', props.options.length === 0 ? t(props.query.trim() ? 'specs.agent.sources.noMatch' : 'specs.agent.sources.none') : ''].filter(Boolean).join(' ')}
+            : [props.incomplete ? t('specs.agent.sources.incomplete') : '', props.options.length === 0 ? t(props.query.trim() ? 'specs.agent.sources.noMatch' : 'specs.agent.sources.none') : props.isMore ? t(FOUND_MORE, { count: props.options.length }) : ''].filter(Boolean).join(' ')}
       </div>
       {props.options.length > 0 && (
         <ul className="flex max-h-48 flex-col gap-0.5 overflow-y-auto" data-agent-sources-options={props.options.length}>
@@ -115,7 +118,7 @@ export function SourcesPicker({ client, orgId, projectId, documentId, picked, di
             if (current) setAnswer({ query, status: 'ready', found })
           })
           .catch(() => {
-            if (current) setAnswer({ query, status: 'failed', found: { items: [], incomplete: false } })
+            if (current) setAnswer({ query, status: 'failed', found: { items: [], incomplete: false, isMore: false } })
           })
       },
       query ? SEARCH_PAUSE_MS : 0,
@@ -133,6 +136,7 @@ export function SourcesPicker({ client, orgId, projectId, documentId, picked, di
       options={answer?.found.items ?? []}
       status={status}
       incomplete={status === 'ready' && answer!.found.incomplete}
+      isMore={status === 'ready' && answer!.found.isMore}
       {...(disabled ? { disabled } : {})}
       onQuery={setQuery}
       onToggle={onToggle}

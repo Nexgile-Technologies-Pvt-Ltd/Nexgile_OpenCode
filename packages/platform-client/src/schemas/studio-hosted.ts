@@ -142,7 +142,12 @@ export const StudioHosted = z.strictObject({
   redirectAddress: z.string().max(600),
   key: z.strictObject({ kind: z.enum(['ours', 'own']), provider: z.enum(STUDIO_HOSTED_KEY_PROVIDERS).nullable(), id: z.string().max(500).nullable(), renewedAt: Timestamp }),
   /** Null: nobody said it yet. */
-  signIn: z.strictObject({ issuer: z.string().max(500), clientId: z.string().max(200), hasSecret: z.boolean(), groupsClaim: z.string().max(200) }).nullable(),
+  signIn: z.strictObject({ issuer: z.string().max(500), clientId: z.string().max(200), hasSecret: z.boolean(), groupsClaim: z.string().max(200),
+    /** An address counts although the service does not say that it is verified. */
+    trustAddresses: z.boolean(),
+    /** The services of before whose people are still found by their address, and the last day of it. */
+    formerly: z.array(z.strictObject({ issuer: z.string().max(500), until: z.iso.date() })).max(10),
+  }).nullable(),
   /** From where it calls out, for the firewall of the customer. */
   goesOutFrom: z.array(z.string().max(100)).max(100),
   /** What it may reach because the customer said so. */
@@ -213,6 +218,10 @@ export type StudioHostedOrder = z.infer<typeof StudioHostedOrder>
 /** `clientSecret`: null for a client without one. Left out: the one of before stays. */
 export const StudioHostedSignIn = z.strictObject({
   was: Count, issuer: Issuer, clientId: line(200), clientSecret: z.string().min(1).max(L.secretValue).nullable().optional(), groupsClaim: line(200).default('groups'),
+  /** Only for a service in which nobody can choose their own address. Without it somebody whose service does not say that their address is verified, as Microsoft Entra ID does not, has none here. */
+  trustAddresses: z.boolean().default(false),
+  /** Whether those who come through this service are the people of the one before. It is asked for when another service worked already. `same`: who comes is found once more by their address. */
+  people: z.enum(['same', 'others']).optional(),
 })
 export type StudioHostedSignIn = z.infer<typeof StudioHostedSignIn>
 
@@ -251,18 +260,18 @@ export const STUDIO_HOSTED_ROUTES = {
   'studio.hosted.setKey': defineRoute({ id: 'studio.hosted.setKey', ...on('PUT', '/key'), idempotency: 'supported', body: Was.extend({ key: HostedKey }), response: StudioHostedLook, ...people }),
   'studio.hosted.renewKey': defineRoute({ id: 'studio.hosted.renewKey', ...on('POST', '/key/renew'), idempotency: 'supported', body: Was, response: StudioHostedLook, ...people }),
   'studio.hosted.setSignIn': defineRoute({ id: 'studio.hosted.setSignIn', ...on('PUT', '/sign-in'), idempotency: 'supported', body: StudioHostedSignIn, response: StudioHostedLook, ...people }),
-  'studio.hosted.allow': defineRoute({ id: 'studio.hosted.allow', ...on('POST', '/addresses'), body: z.strictObject({ address: StudioHostedAddress, note: z.string().trim().max(L.note).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine(isOneLine, ONE_LINE_MESSAGE).default('') }), response: StudioHostedLook, ...people }),
-  'studio.hosted.disallow': defineRoute({ id: 'studio.hosted.disallow', ...on('POST', '/addresses/remove'), body: z.strictObject({ address: StudioHostedAddress }), response: StudioHostedLook, ...people }),
+  'studio.hosted.allow': defineRoute({ id: 'studio.hosted.allow', ...on('POST', '/addresses'), repeatable: true, body: z.strictObject({ address: StudioHostedAddress, note: z.string().trim().max(L.note).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine(isOneLine, ONE_LINE_MESSAGE).default('') }), response: StudioHostedLook, ...people }),
+  'studio.hosted.disallow': defineRoute({ id: 'studio.hosted.disallow', ...on('POST', '/addresses/remove'), repeatable: true, body: z.strictObject({ address: StudioHostedAddress }), response: StudioHostedLook, ...people }),
   /** Null: it has none any more, and people come by the address of ours. */
   'studio.hosted.setDomain': defineRoute({ id: 'studio.hosted.setDomain', ...on('PUT', '/domain'), idempotency: 'supported', body: Was.extend({ domain: StudioHostedDomain.nullable() }), response: StudioHostedLook, ...people }),
-  'studio.hosted.lookAtDomain': defineRoute({ id: 'studio.hosted.lookAtDomain', ...on('POST', '/domain/look'), body: z.strictObject({}), response: StudioHostedLook, ...people }),
+  'studio.hosted.lookAtDomain': defineRoute({ id: 'studio.hosted.lookAtDomain', ...on('POST', '/domain/look'), repeatable: true, body: z.strictObject({}), response: StudioHostedLook, ...people }),
   'studio.hosted.useDomain': defineRoute({ id: 'studio.hosted.useDomain', ...on('POST', '/domain/use'), idempotency: 'supported', body: Was.extend({ use: z.boolean() }), response: StudioHostedLook, ...people }),
   'studio.hosted.settings': defineRoute({ id: 'studio.hosted.settings', ...on('GET', '/settings'), response: StudioHostedSettings, ...people }),
   'studio.hosted.setSettings': defineRoute({ id: 'studio.hosted.setSettings', ...on('PUT', '/settings'), idempotency: 'supported', body: StudioHostedSetSettings, response: StudioHostedSettings, ...people }),
   'studio.hosted.leave': defineRoute({ id: 'studio.hosted.leave', ...on('POST', '/leave'), idempotency: 'supported', body: Was, response: StudioHostedLook, ...people }),
   'studio.hosted.stay': defineRoute({ id: 'studio.hosted.stay', ...on('POST', '/stay'), idempotency: 'supported', body: Was, response: StudioHostedLook, ...people }),
   /** `hostedId`: which one is meant, so that a page of yesterday does not end the one of today. */
-  'studio.hosted.end': defineRoute({ id: 'studio.hosted.end', ...on('POST', '/end'), body: z.strictObject({ hostedId: Id }), response: StudioHostedLook, ...people }),
+  'studio.hosted.end': defineRoute({ id: 'studio.hosted.end', ...on('POST', '/end'), repeatable: true, body: z.strictObject({ hostedId: Id }), response: StudioHostedLook, ...people }),
   'studio.hosted.export': defineRoute({ id: 'studio.hosted.export', ...on('GET', '/export'), response: StudioHostedExport, ...people }),
   'studio.hosted.exportKeys': defineRoute({ id: 'studio.hosted.exportKeys', ...on('GET', '/export/keys'), response: StudioHostedKeys, ...people }),
 } as const

@@ -5,6 +5,7 @@
  *
  * Only ids go from tab to tab. Each tab reads the chat from the platform, with the rights of its own session.
  */
+import { tabsChannel } from '../../../shell/tabs-channel'
 
 export interface ChatChange {
   orgId: string
@@ -62,6 +63,6 @@ let shared: ChatTabs | null = null
 
 /** The tabs of this browser. */
 export function chatTabs(): ChatTabs {
-  shared ??= createChatTabs(typeof window === 'undefined' || typeof BroadcastChannel !== 'function' ? null : new BroadcastChannel(CHAT_TABS_CHANNEL))
+  shared ??= createChatTabs(tabsChannel(CHAT_TABS_CHANNEL))
   return shared
 }

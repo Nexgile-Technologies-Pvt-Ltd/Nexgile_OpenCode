@@ -18,7 +18,9 @@ import { ShellLink } from '../components/parts'
 import { KindChip } from '../components/KindChip'
 import { SideSheet, type SheetContent } from '../components/SideSheet'
 import type { SheetRef } from '../components/sheet-address'
+import { placesNow } from '../design-docs/places-now'
 import { ReadOnlyLinks } from '../design-docs/ReadOnlyLinks'
+import { copiesOut } from '../editor/copy-out'
 import { reportEditorProblem } from '../editor/report'
 import type { SpecDocumentContext } from '../editor/registries'
 import { scrollerOf } from '../editor/open-at-text'
@@ -133,7 +135,7 @@ export function PassageText({ document, name, quote, anchor, mark: findingKind, 
       return null
     }
   }, [document.markdown, kind])
-  const extensions = useMemo(() => specEditorExtensions(kind), [kind])
+  const extensions = useMemo(() => [...specEditorExtensions(kind), copiesOut(t, () => placesNow(document.id))], [kind, t, document.id])
   const editor = useEditor(
     {
       extensions,

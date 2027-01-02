@@ -10,8 +10,10 @@ import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { useCsv } from '../../../studio/all-runtimes/use-file.ts'
+import { notArrived } from '../../../notifications/email/not-arrived.ts'
 import { setShowsPeople } from '../../../studio/builders/store.ts'
 import { runExportFileName } from '../../../testing/run-csv.ts'
+import { slugForFile } from '../file-name.ts'
 import { rolesOfPeople } from '../../own-roles/store.ts'
 import { actorOf, invitationJson, memberJson } from '../answers.ts'
 import { membershipEnd } from '../ending.ts'
@@ -76,11 +78,12 @@ export function orgPeopleHandlers(deps: AppDeps): Handlers<typeof ORG_PEOPLE_ROU
       ctx.log.warn('The numbers of the people could not be read', { event: 'orgs.people_numbers_failed', err })
     }
     const own = await rolesOfPeople(tx, members)
+    const lost = await notArrived(tx, 'invitation.received', rows.flatMap(({ invitation }) => invitation ?? []))
     const [caller, me] = [ctx.org!.standing, actorOf(ctx).userId]
     return {
       withoutNumbers: numbers === null,
       items: rows.map(({ id, member, invitation, invitedBy, signedIn, activeOn }): PersonLine => ({
-        id, member: member && memberJson(member, caller, me, own.get(id)), invitation: invitation && invitationJson(invitation, deps.now()), invitedBy,
+        id, member: member && memberJson(member, caller, me, own.get(id)), invitation: invitation && invitationJson(invitation, deps.now(), lost), invitedBy,
         signedIn: about.shown ? signedIn : null, activeOn: about.shown ? activeOn : null, numbers: member && numbers ? numbersOf(wanted, numbers.get(id)) : {},
       })),
     }
@@ -111,7 +114,7 @@ export function orgPeopleHandlers(deps: AppDeps): Handlers<typeof ORG_PEOPLE_ROU
       async handle(ctx, { params, query: { separator, ...query } }) {
         const actor = actorOf(ctx)
         const invitations = seesInvitations(ctx)
-        const { table, today } = await deps.db.withOrg(params.orgId, async (tx) => {
+        const { table, today, slug } = await deps.db.withOrg(params.orgId, async (tx) => {
           const about = await aboutPeople(tx, deps.now())
           const { columns, filters } = questionOf(query, about)
           const { ids, total } = await findPeople(tx, { query, filters, invitations, after: 0, limit: PEOPLE_LIMITS.fileLines }, about, deps.now())
@@ -122,11 +125,11 @@ export function orgPeopleHandlers(deps: AppDeps): Handlers<typeof ORG_PEOPLE_ROU
           await deps.auditSink.record({
             orgId: tx.orgId, ...auditedAs(actor), action: 'member.exported', target: { type: 'organization', id: tx.orgId }, outcome: 'success', details: { columns: [...columns], lines: items.length },
           }, tx)
-          return { table: peopleTable(items, columns, separator !== undefined), today: about.today }
+          return { table: peopleTable(items, columns, separator !== undefined), today: about.today, slug: await slugForFile(tx) }
         }, { userId: actor.userId, files: fileReaderOf(ctx.principal), name: 'orgs.people.file' })
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
-        return { body: useCsv(table, separator), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`members ${today}`) }
+        return { body: useCsv(table, separator), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`${slug} members ${today}`) }
       },
     },
 

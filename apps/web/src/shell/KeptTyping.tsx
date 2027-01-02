@@ -22,7 +22,7 @@ export function KeptTyping() {
     let isOver = false
     // Not with the first page; without it a form closes as it did before
     void import('./closed-typing').then(({ keepClosed, watchClosed }) => {
-      if (!isOver) stop = watchClosed((page, fields) => setKept(keepClosed(userId, page, fields)))
+      if (!isOver) stop = watchClosed((page, fields) => setKept(keepClosed(userId, page, fields)), userId)
     }, () => {})
     return () => {
       isOver = true

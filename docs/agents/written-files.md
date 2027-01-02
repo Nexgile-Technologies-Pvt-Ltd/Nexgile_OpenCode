@@ -152,6 +152,10 @@ A file belongs to its case, with the name of the step and the ending of its kind
 
 So a yes to a file holds for exactly this file. The input of an action names it by its number, the page of the approval shows the input, and an approval counts only for [the input that a person has seen](approvals.md). Whoever changes the letter afterwards has a new version with another number, and that one needs a yes of its own.
 
+### The mark of an AI
+
+When a text of an agent stands in the file, its properties say so, for programs: [A program can see that an agent wrote it](written-by-ai.md). Nothing of it is seen in the text, and a table of numbers has none.
+
 ### When no file is written
 
 | Code | Why |
@@ -359,6 +363,14 @@ A name is looked for in the entry first, and then in what is around it: in `{{#l
 
 A place can have several letters in it. Word cuts a text into pieces where somebody typed on, and that changes nothing.
 
+Take the letter that you have already. A file that was saved as a template (`.dotx`, `.xltx`, `.potx`) or as a show (`.ppsx`) works too: in the package its name ends with `.docx`, `.xlsx` or `.pptx`. These things are there for the people who made the letter, so they do not go into the files: comments in Word and PowerPoint and who wrote them, the template of the company that the letter was made of, the addresses of its last mail merge, and the small picture of its first page.
+
+**A link** can have places in its address: `https://shop.example/orders/{{order}}`, or `{{page}}` alone. In a list, each entry has a link of its own. A value becomes a part of the address, whatever signs it has. At the beginning of an address it has to be one that begins with `https:`, `http:`, `mailto:` or `tel:`, or one as people write it, such as `www.shop.example` or `ada@shop.example`. With anything else, such as `javascript:` or a file of a computer, no file is written. Where the address is empty, the words stay and lead nowhere.
+
+**The title of the file** and its other properties, which Word shows under File, Info, can have places too. A value that is missing leaves them empty.
+
+**Of a chart**, its title and those of its axes can have places. Its numbers cannot, except in Excel, where they come from the cells.
+
 ### What a list repeats
 
 | Where its two marks stand | What is there for each entry |
@@ -373,17 +385,54 @@ So a table with a row for each part needs one row: `{{#lines}}{{part}}` in its f
 
 ### Word
 
-Places can stand in the text, in tables and text boxes, in the head and the foot of the page and in footnotes. What somebody writes freely gets the headings of the template, by their style, and the letters and the alignment of its place. The address of a link stands behind its words. Of a picture only its description is left: nothing is fetched from anywhere.
+Places can stand in the text, in tables and text boxes, in the head and the foot of the page and in footnotes. What somebody writes freely gets the headings of the template, by their style, and the letters and the alignment of its place. [A text that somebody writes freely](#a-text-that-somebody-writes-freely) says how it is read.
+
+A field of a mail merge, such as `«Customer»`, is no place, and nobody fills it. Write `{{customer}}` in its stead.
 
 ### Excel
 
 A cell that holds nothing but a place keeps the kind of its value: a number can be summed, and a day can be sorted. The format of the cell says how it looks. A day in a cell without a format for days gets the short one of the reader's language. Without a value the cell is empty. A number with more than 15 digits stays a text, because Excel keeps no more.
 
-What names a row goes with it. `=SUM(D5)` below a list becomes `=SUM(D5:D18)`, and `=B5*C5` in the row of the list means the same row in each copy. The same holds for formulas of other sheets, names, merged cells, tables, filters, rules for formats and for input, the area to print, charts, pictures and notes. An empty list leaves one empty row, so that a sum is zero and a table keeps its place. Excel calculates when it opens. The results stand in the file too, for whoever looks without Excel: a phone, the preview of a mail program, the protected view of a file that came by mail, a program that takes the numbers, or a person who approves it in the Console. These are results of the four operations, comparisons, texts put together, and the functions `SUM`, `PRODUCT`, `SUMPRODUCT`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`, `IF`, `AND`, `OR` and `NOT`. A cell with anything else, such as `TODAY()` or the name of a column in a table, is empty until Excel or LibreOffice opens the file. So is one that needs it.
+What names a row goes with it. `=SUM(D5)` below a list becomes `=SUM(D5:D18)`, and `=B5*C5` in the row of the list means the same row in each copy. The same holds for formulas of other sheets, names, merged cells, tables, filters, rules for formats and for input, the area to print, charts, pictures and notes. An empty list leaves one empty row, so that a sum is zero and a table keeps its place. Excel calculates when it opens. The results stand in the file too, for whoever looks without Excel: a phone, the preview of a mail program, the protected view of a file that came by mail, a program that takes the numbers, or a person who approves it in the Console. These are results of the four operations, comparisons, texts put together, names that somebody has given to cells, the columns of a table, such as `Lines[Sum]`, whole columns, and these functions:
+
+| For | Functions |
+| --- | --- |
+| Sums and numbers | `SUM`, `SUBTOTAL`, `SUMIF`, `SUMIFS`, `SUMPRODUCT`, `PRODUCT`, `AVERAGE`, `AVERAGEIF`, `AVERAGEIFS`, `MEDIAN`, `MIN`, `MAX`, `MINIFS`, `MAXIFS`, `LARGE`, `SMALL`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `INT`, `MOD`, `ABS`, `SIGN`, `SQRT`, `POWER` |
+| Counting | `COUNT`, `COUNTA`, `COUNTBLANK`, `COUNTIF`, `COUNTIFS`, `ROW`, `ROWS`, `COLUMN`, `COLUMNS` |
+| Choosing and looking up | `IF`, `IFS`, `IFERROR`, `IFNA`, `CHOOSE`, `AND`, `OR`, `NOT`, `ISBLANK`, `ISNUMBER`, `ISTEXT`, `VLOOKUP`, `HLOOKUP`, `MATCH` and `INDEX`. A value is looked up only where the formula asks for an exact one |
+| Texts | `LEFT`, `RIGHT`, `MID`, `LEN`, `TRIM`, `UPPER`, `LOWER`, `REPT`, `SUBSTITUTE`, `CONCATENATE`, `CONCAT`, `TEXTJOIN` |
+| Days | `DATE`, `YEAR`, `MONTH`, `DAY`, `WEEKDAY`, `EDATE`, `EOMONTH`, `DAYS` |
+
+A cell with anything else, such as `TODAY()` or `TEXT(…)`, is empty until Excel or LibreOffice opens the file. So is one whose result depends on the language or the version of Excel, and one that shows an error there. So is one that needs it.
+
+Places can stand in the head and the foot of the printed page, in text boxes, and in the names of the columns of a table. Those names have to differ from each other, or no file is written. A pivot table is empty until Excel opens the file and makes it anew. A place cannot stand in a formula, in the name of a sheet, in a rule or in a note at a cell. Write it into a cell, and the name of that cell into the formula.
 
 ### PowerPoint
 
 Places can stand in the texts and tables of the slides and in the notes for the speaker. A text box has no headings and tables, so in what somebody writes freely a heading is bold there, and a row of a table is a line.
+
+### A text that somebody writes freely
+
+A model knows nothing of Word. It writes Markdown, and seldom as its rules want it. So a free text is read as it was meant, in `{{free letter}}` of a template, in the tool **Write a file** of an agent, and in a page of HTML. The same holds for what an agent says in the Console, in Studio and in the [window for visitors](public-agents.md):
+
+| What somebody writes | What stands in the file |
+| --- | --- |
+| New lines, as in an address | New lines. Where a program has broken a long text at a certain width, they become one line again |
+| `•`, `–` or `▪` before some lines | The points of a list |
+| `- [x] done`, `- [ ] open` | ☑ and ☐ |
+| `H~2~O`, `x^2^`, `m<sup>2</sup>` | Little signs below and above the line. `~5 €` stays what it is: only two strokes, `~~old~~`, strike something out |
+| `2*3*4`, `__init__.py`, `$5 and $10` | The same signs |
+| A formula in the signs of LaTeX, `$\frac{p - c}{p}$` | `(p − c)/p`. One with a sign that is not known here stays as it was written |
+| `[^1]`, and `[^1]: Source: …` somewhere else | A little number, and the words at the end of the text |
+| `> [!WARNING]` | A quote with ⚠. There are also ℹ, 💡, ❗ and ⛔ |
+| `<br>`, `<b>`, `<u>`, `<table>` and other simple tags of HTML | What they mean. Every other tag is a text: nothing of it runs |
+| ```` ```markdown ```` around the whole text, or `title: …` between two lines at its beginning | The text in it, and the title as its heading |
+| A link | Its words, and its address behind them |
+| A picture | `[Picture: …]` with its description. Nothing is fetched from anywhere |
+
+A value beside a free text, as in `Dear {{customer}}`, is never read in this way: each of its signs stays what it is. The same holds for a text in Markdown that stands in the package. There the rules of Markdown decide, and the two lines of an address need two spaces at the end of the first one.
+
+**A table** gets columns as wide as its words need them, and the long ones go over several lines. With many columns its letters become smaller. In Word, a table for which that is not enough stands on a page that is turned, with its heading, and the next page is upright again. A table with more columns than anybody can read, about thirty, becomes a paragraph for each row: `Name: …; Price: …`.
 
 ### In Studio
 
@@ -392,7 +441,7 @@ Studio offers all of this where the [new parts for files](new-parts.md) are swit
 **A new template** begins at the field **Template**, with **New…**:
 
 - **With a first one that has a place for each value.** Studio makes a plain letter in Word, a workbook, slides, a page of HTML or a file of XML. Each value of the step has a line in it, a list has a table with a row for each entry, and what can be missing is left out together with its words. A step without values gets those that the workflow begins with. In a template for an agent, there is also a place for a text that the agent writes.
-- **With a file from this computer.** A template has at most 1 MB, like every file of a package.
+- **With a file from this computer.** This is a file of Word, Excel or PowerPoint, also one that was saved there as a template, or a page of HTML or a file of XML. A template has at most 1 MB, like every file of a package.
 
 A page of HTML and a file of XML are texts: open them under **Code** and change them there. For the others, **Download** gets the template out. Open it in Word, Excel or PowerPoint, give it the look that you want, move the places and take out those that you do not need. **Put another file in its place** brings it back under the same name.
 
@@ -406,7 +455,7 @@ The [assistant](assistant.md) writes such steps too. It hears what the places of
 
 ## Without a template
 
-A text in Markdown becomes a document of Word, slides, a page of HTML or a plain text, and so do blocks. A list becomes a sheet of Excel, a CSV file or a page of HTML. On slides, each heading of the first two levels begins a slide, and what has no room on it goes on on the next one. In a CSV, a text that a program would calculate, such as `=1+1`, gets a `'` before it.
+A text in Markdown becomes a document of Word, slides, a page of HTML or a plain text, and so do blocks. A list becomes a sheet of Excel, a CSV file or a page of HTML. On slides, each heading of the first two levels begins a slide, and so does `---`. In a text without a heading, lines that are only bold begin them. What has no room on a slide goes on on the next one with the same title: a list with its next number, a table with its head, and also a long paragraph, code or a cell. Where the slides of a company have large letters, they become smaller first, but not below 18 points. In a CSV, a text that a program would calculate, such as `=1+1`, gets a `'` before it.
 
 ### The look of the company
 
@@ -432,6 +481,8 @@ A template of a package has a look of its own, and this setting changes nothing 
 ## What a value cannot do
 
 A value is a text and nothing else. One with `{{`, with `<w:p>`, with `<script>` or with `=HYPERLINK(` in it stands in the file as somebody typed it. A template with a macro, and one that loads a picture or a table from another place when somebody opens it, is refused.
+
+**The check says what would go out unseen.** With the code [`GOES_ALONG`](checks.md#goes_along) it warns of changes in Word that nobody has accepted or rejected, of hidden words, hidden sheets and hidden slides, of comments with answers in Excel, and of the fields of a mail merge. The files are written all the same. A hidden sheet that holds what a cell offers to choose from is no mistake, and the check says nothing of it.
 
 A file never has a hole. When a value is missing at a place, no file is written, and the message says at which one. The check of the package finds this before: it asks for `{{#discount}} … {{/discount}}` around a value that can be missing.
 

@@ -10,6 +10,7 @@ import { dayIn, firstOf, laterBy, nextOf, unitOf, type Unit } from '../days.ts'
 import { isDayKind, isNumberKind, Work, type Columns, type Found, type Names, type Notes } from '../scope.ts'
 import { all, any, call, column, compare, day, either, math, minus, missing, not, number, text, yes, type ColumnName } from '../tree.ts'
 import { Untold } from '../why.ts'
+import { dayOfDigits, digitDay, firstAfter, isNoDay, monthOfDigits, type DigitDay } from './digit-days.ts'
 import { partsIn, withNames, type Sql } from './parse.ts'
 
 /** One side of a comparison. */
@@ -208,7 +209,7 @@ export class Rows {
   private oneOf(of: Side, list: readonly Side[], wanted: boolean): Expr {
     const given = list.filter(({ is }) => is !== 'nothing')
     // a short list reads better as one
-    if (of.is === 'column' && given.length > 1 && given.every(({ is }) => is === 'text' || is === 'number') && new Set(given.map(({ is }) => is)).size === 1) {
+    if (of.is === 'column' && !this.columns.writtenOf?.(of.column) && given.length > 1 && given.every(({ is }) => is === 'text' || is === 'number') && new Set(given.map(({ is }) => is)).size === 1) {
       const isText = given[0]!.is === 'text'
       const left = this.as(of.column, isText ? 'text' : 'decimal')
       const is = call('one_of', left, ...given.map((one) => (one.is === 'text' ? this.textValue(one.value) : (one as { expr: Expr }).expr)))
@@ -220,6 +221,13 @@ export class Rows {
 
   private like(of: Side, pattern: Side, wanted: boolean, how?: 'starts' | 'holds'): Expr {
     if (of.is !== 'column' || pattern.is !== 'text') throw new Untold('function', 'like')
+    // budat like '2026%'
+    if (this.columns.writtenOf?.(of.column)) {
+      const [, begin] = (how === 'starts' ? /^([\d-]+)$/ : how === undefined ? /^([\d-]+)%$/ : /^(?!)$/).exec(pattern.value) ?? []
+      const isYear = begin?.length === 4
+      if (begin === undefined || (!isYear && monthOfDigits(begin) === null)) throw new Untold('function', 'like')
+      return this.compared(wanted ? '==' : '!=', isYear ? { is: 'year', column: of.column } : { is: 'cut', unit: 'month', column: of.column }, { is: 'text', value: begin })
+    }
     if (how) {
       if (pattern.value === '') return wanted ? this.there([of.column]) : yes(false)
       const is = call(how === 'starts' ? 'starts_with' : 'contains', this.as(of.column, 'text'), this.textValue(pattern.value))
@@ -258,7 +266,7 @@ export class Rows {
     }
     if (left.is === 'cut') return this.cut(op, left, right)
     if (left.is === 'year') {
-      const year = right.is === 'number' && right.expr.kind === 'literal' ? Number(right.expr.value) : Number.NaN
+      const year = right.is === 'number' && right.expr.kind === 'literal' ? Number(right.expr.value) : right.is === 'text' && this.columns.writtenOf?.(left.column) ? Number(right.value) : Number.NaN
       if (!Number.isInteger(year) || year < 1000 || year > 9998) throw new Untold('function', 'year')
       return this.cut(op, { is: 'cut', unit: 'year', column: left.column }, { is: 'day', value: `${year}-01-01` })
     }
@@ -279,8 +287,14 @@ export class Rows {
 
   private withColumn(op: CompareOp, { column: name, byDay }: Extract<Side, { is: 'column' }>, right: Side): Expr {
     const kind = this.columns.kindOf(name)
+    if (this.columns.writtenOf?.(name) && (right.is === 'text' || (right.is === 'number' && right.expr.kind === 'literal'))) {
+      const said = this.withDigits(op, name, right.is === 'text' ? right.value : String((right.expr as Extract<Expr, { kind: 'literal' }>).value))
+      if (said) return said
+    }
     switch (right.is) {
       case 'number': {
+        // SQL Server has 1 and 0 for yes and no
+        if (kind === 'boolean' && (op === '==' || op === '!=') && right.expr.kind === 'literal' && (right.expr.value === '1' || right.expr.value === '0')) return this.truthOf({ is: 'column', column: name }, (op === '==') === (right.expr.value === '1'))
         // a text with digits is another thing than a number, and only the database knows what it makes of it
         return this.guarded(op, this.as(name, right.expr.kind === 'literal' && !right.expr.value.toString().includes('.') ? 'integer' : 'decimal'), right.expr, [name, ...right.of])
       }
@@ -295,7 +309,9 @@ export class Rows {
       case 'today': {
         if (kind === 'moment' && !byDay && (op === '>' || op === '<=' || op === '==' || op === '!=')) this.notes.add('from_midnight', name.field)
         const of = this.as(name, 'date')
-        return right.plus === 0 ? this.guarded(op, of, call('today'), [name]) : this.guarded(op, call('days_between', call('today'), of), number(String(right.plus))!, [name])
+        if (right.plus === 0) return this.guarded(op, of, call('today'), [name])
+        // "in the last 90 days" reads better with the day first
+        return right.plus < 0 ? this.guarded(FLIPPED[op], call('days_between', of, call('today')), number(String(-right.plus))!, [name]) : this.guarded(op, call('days_between', call('today'), of), number(String(right.plus))!, [name])
       }
       case 'column': {
         const other = this.columns.kindOf(right.column)
@@ -324,7 +340,8 @@ export class Rows {
   }
 
   private cut(op: CompareOp, { unit, column: name }: Extract<Side, { is: 'cut' }>, right: Side): Expr {
-    const value = right.is === 'day' ? right.value : right.is === 'text' ? dayIn(right.value) : null
+    const digits = this.columns.writtenOf?.(name) ? (right.is === 'text' ? right.value : right.is === 'number' && right.expr.kind === 'literal' ? String(right.expr.value) : null) : null
+    const value = (digits === null ? null : monthOfDigits(digits)) ?? (right.is === 'day' ? right.value : right.is === 'text' ? dayIn(right.value) : null)
     if (value === null) throw new Untold('function', 'date_trunc')
     const of = this.as(name, 'date')
     const [first, next] = [firstOf(unit, value), nextOf(unit, value)]
@@ -342,6 +359,8 @@ export class Rows {
   }
 
   side(sql: Sql): Side {
+    const digits = sql.is === 'name' ? null : this.digits(sql)
+    if (digits) { const { column: name, unit } = digits; return unit === 'day' ? { is: 'column', column: name, byDay: true } : unit === 'year' ? { is: 'year', column: name } : { is: 'cut', unit, column: name } }
     switch (sql.is) {
       case 'nothing': return { is: 'nothing' }
       case 'yes': return { is: 'yes', value: sql.value }
@@ -374,6 +393,25 @@ export class Rows {
       case 'star': throw new Untold('not_readable', '"*" is no value')
       default: return { is: 'condition', sql, names: this.names }
     }
+  }
+
+  /** `REDAT / 100`, where days stand in REDAT as digits. */
+  private digits(sql: Sql): DigitDay | null {
+    return digitDay(sql, (name) => {
+      const found = this.found(name)
+      const written = found.is === 'column' ? this.columns.writtenOf?.(found.column) : undefined
+      return written && found.is === 'column' ? { column: found.column, written } : null
+    })
+  }
+  /** `REDAT >= 20260101`, and `ABGDAT = 0` of what has not left. Null: these digits say nothing of a day. */
+  private withDigits(op: CompareOp, name: ColumnName, digits: string): Expr | null {
+    const isNone = missing(this.as(name, 'date'))
+    // no day is smaller than every day, and the nines are larger
+    if (digits.trim() === '' || isNoDay(digits)) return op === '==' || (digits.startsWith('9') ? op === '>=' : op === '<=') ? isNone : op === '!=' || op === (digits.startsWith('9') ? '<' : '>') ? not(isNone) : null
+    const value = dayOfDigits(digits)
+    if (value !== null) return this.withDay(op, name, value, true)
+    const first = op === '==' || op === '!=' ? null : firstAfter(digits)
+    return first === null ? null : this.withDay(op === '>' || op === '>=' ? '>=' : '<', name, first, true)
   }
 
   private maybeToday(sql: Sql): { plus: number } | null {
@@ -454,6 +492,8 @@ export class Rows {
       case 'number': { const value = number(sql.text); if (!value) throw new Untold('not_readable', sql.text); return value }
       case 'minus': return minus(this.number(sql.of, of))
       case 'math': {
+        // one day less another one is the number of days between them in PostgreSQL and others
+        if (sql.op === '-' && this.isDay(sql.left) && this.isDay(sql.right)) return this.calledNumber({ is: 'call', name: 'datediff', args: [{ is: 'text', text: 'day' }, sql.right, sql.left] }, of)
         const left = this.number(sql.left, of)
         // the map divides by nothing where SQL would stop
         const right = this.number(sql.op === '/' ? this.divisor(sql.right) : sql.right, of)
@@ -493,8 +533,19 @@ export class Rows {
     }
   }
 
+  /** A column with days, and not with times: their difference would be hours and minutes too. */
+  private isDay(sql: Sql): boolean {
+    if (sql.is === 'cast') return sql.type === 'date'
+    if (sql.is === 'call') return TODAY.has(sql.name)
+    if (sql.is !== 'name') return false
+    const found = this.found(sql)
+    // 20261104 less 20261001 is 103, and no number of days
+    return found.is === 'column' && this.columns.kindOf(found.column) === 'date' && this.columns.writtenOf?.(found.column) === undefined
+  }
+
   /** `nullif(b, 0)` under a fraction says what the map does by itself. */
   divisor(sql: Sql): Sql {
+    if (sql.is === 'cast' && sql.of.is === 'call') return { ...sql, of: this.divisor(sql.of) }
     if (sql.is === 'call' && sql.name === 'nullif' && sql.args.length === 2 && sql.args[1]!.is === 'number' && Number(sql.args[1].text) === 0) return sql.args[0]!
     return sql.is === 'call' && sql.name === 'nullifzero' && sql.args.length === 1 ? sql.args[0]! : sql
   }

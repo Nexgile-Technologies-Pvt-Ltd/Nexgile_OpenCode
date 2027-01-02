@@ -3,7 +3,7 @@ import { clearWorkspaceDataFromBrowser } from '../../security/clear-browser-data
 import { draftKey, sessionDrafts } from '../../specs/comments/model'
 import { keepWords, readKept } from '../../specs/new-change/new-change'
 import { keepStart, readStart } from '../../specs/start/begun-start'
-import { forgetRefused, steadyStorage } from '../steady-storage'
+import { forgetGiven, forgetRefused, hasGiven, steadyStorage } from '../steady-storage'
 
 const real = Object.getOwnPropertyDescriptor(globalThis, 'window')
 /** A browser with room, one that is full, and one whose company allows no storage. */
@@ -32,6 +32,17 @@ afterAll(() => {
   forgetRefused()
   if (real) Object.defineProperty(globalThis, 'window', real)
   else Reflect.deleteProperty(globalThis, 'window')
+})
+
+test('the forms that a page has got can be taken away, and nothing that it did not get or that is one plain word', () => {
+  forgetGiven()
+  for (const [key, value] of Object.entries({ form: '{"old":1}', list: '[1]', word: 'de', other: '{"of":"another page"}' })) items.set(key, value)
+  expect([steadyStorage('session').getItem('word'), steadyStorage('session').getItem('nothing'), hasGiven()]).toEqual(['de', null, false])
+  steadyStorage('session').getItem('form')
+  steadyStorage('local').getItem('list')
+  expect(hasGiven()).toBe(true)
+  forgetGiven()
+  expect([[...items.keys()], hasGiven()]).toEqual([['word', 'other'], false])
 })
 
 describe('words that the browser refuses to keep stay with the page', () => {

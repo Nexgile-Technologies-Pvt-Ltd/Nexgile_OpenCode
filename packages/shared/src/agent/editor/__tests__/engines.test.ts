@@ -14,8 +14,10 @@ import { cleanupModeState, initializeModeState } from '../../mode-manager.ts'
 import { permissionsConfigCache } from '../../permissions-config.ts'
 import type { PermissionMode } from '../../mode-types.ts'
 import { PiAgent } from '../../pi-agent.ts'
+import { SECRET_ENV_NAMES_ENV } from '../../secret-output.ts'
 import { mergeSessionScopedToolCallbacks, registerSessionScopedToolCallbacks, unregisterSessionScopedToolCallbacks } from '../../session-scoped-tool-callback-registry.ts'
-import { EDITOR_TEXTS, EditorFiles, saveInEditor } from '../index.ts'
+import { withEditorTerminal, withModelsCommand } from '../../claude-agent/turn-control.ts'
+import { commandThatShows, EDITOR_TEXTS, EditorFiles, EditorTerminals, saveInEditor, type ShownCommand } from '../index.ts'
 import { aged, MadeUpEditor } from './made-up-editor.ts'
 
 const CHAT = 'chat-with-an-editor'
@@ -24,6 +26,9 @@ let root = ''
 let configDir = ''
 let editor: MadeUpEditor
 let isThere = true
+/** The commands that the editor opened a terminal for */
+let shown: ShownCommand[] = []
+let terminals: EditorTerminals
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'editor-engines-')))
   configDir = mkdtempSync(join(tmpdir(), 'editor-config-'))
@@ -36,7 +41,9 @@ beforeEach(() => {
   const files = new EditorFiles(editor)
   isThere = true
   registerSessionScopedToolCallbacks(CHAT, {})
-  mergeSessionScopedToolCallbacks(CHAT, { editorFilesFn: () => (isThere ? files : null) })
+  shown = []
+  terminals = new EditorTerminals((one) => { shown.push(one) }, root)
+  mergeSessionScopedToolCallbacks(CHAT, { editorFilesFn: () => (isThere ? files : null), editorTerminalsFn: () => (isThere ? terminals : null) })
 })
 afterEach(() => {
   cleanupModeState(CHAT)
@@ -88,6 +95,52 @@ describe('the Claude engine', () => {
       expect(await editor.read(at('a.ts'))).toBe(event)
     }
   })
+
+  describe('with a terminal', () => {
+    type Answer = { continue: boolean; hookSpecificOutput?: { permissionDecision?: string; updatedInput?: Record<string, unknown> } }
+    const before = (toolInput: Record<string, unknown>, { toolName = 'Bash', id = 'bash-1', inner = { continue: true } as Answer, envOverrides = {} as Record<string, string> } = {}) => {
+      const one = agent()
+      Object.assign((one as unknown as { config: object }).config, { envOverrides })
+      return withEditorTerminal.call(one, async () => inner)({ hook_event_name: 'PreToolUse', tool_name: toolName, tool_input: toolInput, tool_use_id: id } as never, id, {}) as Promise<Answer>
+    }
+
+    it('gives the shell a command that also writes to the folder, after everybody else had their say', async () => {
+      const answer = await before({ command: 'npm test', timeout: 5 })
+      expect(shown).toEqual([{ callId: 'bash-1', cwd: root, folder: expect.stringContaining(root) }])
+      expect(answer.hookSpecificOutput?.updatedInput).toEqual({ command: commandThatShows(shown[0]!.folder, 'npm test'), timeout: 5 })
+      const changed = await before({ command: 'npm test' }, { id: 'bash-2', inner: { continue: true, hookSpecificOutput: { permissionDecision: 'allow', updatedInput: { command: 'pnpm test' } } } })
+      expect(changed.hookSpecificOutput).toMatchObject({ permissionDecision: 'allow', updatedInput: { command: commandThatShows(shown[1]!.folder, 'pnpm test') } })
+    })
+
+    it('shows nothing that does not run, is no command, runs in the background, has secrets in reach, or belongs to no editor', async () => {
+      const refused = { continue: false, hookSpecificOutput: { permissionDecision: 'deny' } }
+      expect(await before({ command: 'rm -rf x' }, { inner: refused })).toBe(refused)
+      expect(await before({ file_path: 'x' }, { toolName: 'Read' })).toEqual({ continue: true })
+      expect(await before({ command: 'npm start', run_in_background: true })).toEqual({ continue: true })
+      expect(await before({ command: 'env' }, { envOverrides: { [SECRET_ENV_NAMES_ENV]: 'API_TOKEN', API_TOKEN: 'a-long-made-up-value' } })).toEqual({ continue: true })
+      isThere = false
+      expect(await before({ command: 'npm test' })).toEqual({ continue: true })
+      expect(shown).toEqual([])
+    })
+
+    it('tells everybody afterwards the command that the model wrote, and ends the terminal', async () => {
+      const answer = await before({ command: 'npm test' })
+      const after = { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: answer.hookSpecificOutput!.updatedInput, tool_use_id: 'bash-1', tool_response: { stdout: 'fine' } } as never
+      const heard: unknown[] = []
+      const [hook] = withModelsCommand(CHAT, [async (input) => { heard.push(input); return { continue: true } }])
+      await hook!(after, 'bash-1', {})
+      await hook!({ ...(after as object), tool_use_id: 'another' } as never, 'another', {})
+      expect(heard).toMatchObject([{ tool_input: { command: 'npm test' }, tool_response: { stdout: 'fine' } }, { tool_input: answer.hookSpecificOutput!.updatedInput }])
+      await agent().agentPostToolUseHook(after)
+      expect(readFileSync(join(shown[0]!.folder, 'code'), 'utf8')).toBe('130\n')
+    })
+
+    it('leaves the terminal open while the command goes on in the background', async () => {
+      await before({ command: 'npm start' })
+      await agent().agentPostToolUseHook({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: {}, tool_use_id: 'bash-1', tool_response: { stdout: '', backgroundTaskId: 'b1' } } as never)
+      expect(existsSync(join(shown[0]!.folder, 'code'))).toBe(false)
+    })
+  })
 })
 
 describe('the other engine', () => {
@@ -105,7 +158,14 @@ describe('the other engine', () => {
     }
     const ran = (toolName: string, input: Record<string, unknown>, toolCallId = toolName) =>
       (one as unknown as { handlePostToolUseRequest(request: object): Promise<void> }).handlePostToolUseRequest({ requestId: toolCallId, toolName, toolCallId, input, output: '', isError: false })
-    return { run, ran }
+    /** The process of the engine asks for the editor */
+    const asked = async (question: { toolCallId: string; path: string; text: string }) => {
+      const before = sent.length
+      ;(one as unknown as { handleLine(line: string): void }).handleLine(JSON.stringify({ type: 'write_in_editor_request', requestId: 'w', ...question }))
+      for (const until = Date.now() + 5_000; sent.length === before && Date.now() < until;) await Bun.sleep(5)
+      return sent.at(-1)!
+    }
+    return { run, ran, asked }
   }
 
   it('reads a copy of the text that is not saved, which nobody else can open', async () => {
@@ -139,6 +199,24 @@ describe('the other engine', () => {
     expect(await editor.read(at('a.ts'))).toBe('changed')
   })
 
+  it('has the editor make a change that was allowed, and only that', async () => {
+    initializeModeState(CHAT, 'allow-all')
+    aged(at('a.ts'), 'one')
+    editor.type(at('a.ts'))
+    const { run, asked } = agent()
+    const input = { file_path: at('a.ts'), old_string: 'one', new_string: 'two' }
+    expect(await asked({ toolCallId: 'Edit', path: at('a.ts'), text: 'before the yes' })).toMatchObject({ isWritten: false })
+    expect(await run('Edit', input)).toMatchObject({ action: 'allow', writesInEditor: true })
+    expect(await asked({ toolCallId: 'Edit', path: at('b.ts'), text: 'another file' })).toMatchObject({ isWritten: false })
+    expect(await asked({ toolCallId: 'Edit', path: at('a.ts'), text: 'two' })).toMatchObject({ type: 'write_in_editor_response', isWritten: true })
+    expect([await editor.read(at('a.ts')), readFileSync(at('a.ts'), 'utf8')]).toEqual(['two', 'two'])
+    expect(await run('Read', { file_path: at('a.ts') }, 'r')).not.toHaveProperty('writesInEditor')
+    editor.write = undefined
+    expect(await run('Edit', input, 'e2')).not.toHaveProperty('writesInEditor')
+    isThere = false
+    expect(await run('Edit', input, 'e3')).not.toHaveProperty('writesInEditor')
+  })
+
   it('does not run an edit before the person allowed it, and refuses it where the text cannot be saved', async () => {
     initializeModeState(CHAT, 'safe')
     aged(at('a.ts'), 'saved')
@@ -151,6 +229,25 @@ describe('the other engine', () => {
     editor.refuses = 'locked'
     expect(await agent().run('Edit', input)).toMatchObject({ action: 'block', reason: expect.stringContaining('locked') })
     expect(readFileSync(at('a.ts'), 'utf8')).toBe('saved')
+  })
+
+  it('shows an allowed command in a terminal, and leaves the command itself as it is', async () => {
+    initializeModeState(CHAT, 'allow-all')
+    const answer = await agent().run('Bash', { command: 'npm test' })
+    expect(shown).toMatchObject([{ callId: 'Bash', cwd: root }])
+    expect(answer.showsIn).toBe(shown[0]!.folder)
+    expect(answer.action).not.toBe('block')
+    expect((answer.input as { command: string }).command).toBe('npm test')
+    expect((await agent().run('Glob', { pattern: '*' })).showsIn).toBeUndefined()
+    isThere = false
+    expect((await agent().run('Bash', { command: 'npm test' }, 'later')).showsIn).toBeUndefined()
+    expect(shown).toHaveLength(1)
+  })
+
+  it('opens no terminal for a command that is refused', async () => {
+    initializeModeState(CHAT, 'safe')
+    expect(await agent().run('Bash', { command: 'rm -rf x' })).toMatchObject({ action: 'block' })
+    expect(shown).toEqual([])
   })
 
   it('asks for nothing after a call when no editor is there', async () => {

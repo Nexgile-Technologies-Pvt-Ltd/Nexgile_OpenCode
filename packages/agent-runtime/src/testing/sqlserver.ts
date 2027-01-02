@@ -39,7 +39,8 @@ async function startContainer(): Promise<{ url: string; stop(): Promise<void> }>
       try { await runScript(url, 'select 1 as one'); return { url, stop } } catch (error) { if (Date.now() > end) throw error }
     }
   } catch (error) {
-    await stop()
+    // one that ended by itself is gone already, and why it did not answer is what somebody needs
+    await stop().catch(() => {})
     throw error
   }
 }

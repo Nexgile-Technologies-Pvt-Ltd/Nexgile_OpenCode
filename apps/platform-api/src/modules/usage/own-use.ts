@@ -15,6 +15,7 @@ import { toUsd } from './budget-rules.ts'
 import { payerIn, spendTimeZone, workIn } from './budgets.ts'
 import { dayText, localDayOf, parseDay, spanOf, startOfDay, type Span } from './local-days.ts'
 import { ENTRY_DAYS, recordTurn, UNREPORTED } from './spend.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 const DAY_MS = 86_400_000
 
@@ -51,7 +52,7 @@ async function personOf(tx: OrgTx, turn: TurnOver): Promise<{ userId: string | n
 async function isOutsider(tx: OrgTx, turn: TurnOver, userId: string, work: SpendWork): Promise<boolean> {
   if (work !== 'chat' && work !== 'thread') return false
   const rows = await tx.named('own_use.outsider')`
-    select 1 from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
+    select 1 from workspaces w join workspaces home on home.org_id = w.org_id and home.id = case when w.thread_of is null then w.id else w.thread_of end
     where w.org_id = ${tx.orgId} and w.id = ${turn.workspaceId} and home.kind = 'interactive' and not exists (${accessOf(tx, userId, tx.fragment`home.id`)})`
   return rows.length > 0
 }
@@ -64,7 +65,8 @@ const nameFor = (tx: OrgTx, userId: string) => tx.fragment`case when exists (${a
 /** Keeps how long the turn took, and what its chat is called now. */
 export async function noteTurn(tx: OrgTx, turn: TurnOver): Promise<void> {
   const { userId, work } = await personOf(tx, turn)
-  if (turn.ms) await recordTurn(tx, { ...turn, userId, work, ms: turn.ms })
+  // a message that a rule refused never reached a model: no agent worked for it, and a line of a model without a name would say so
+  if (turn.ms && (turn.model || turn.ms >= 1_000)) await recordTurn(tx, { ...turn, userId, work, ms: turn.ms })
   const title = turn.title?.trim().slice(0, 200) || null
   if (!userId || (!title && !turn.threadId && !turn.runnerProjectId) || (await isOutsider(tx, turn, userId, work))) return
   await tx.named('spend.place')`
@@ -234,7 +236,6 @@ interface PlaceRow {
 /** Where the person used something, the most expensive first. A row for what goes on now has no costs yet and is left out: `ownUse` says it. */
 export async function ownPlaces(tx: OrgTx, userId: string, { span }: Asked, page: { q?: string | undefined; cursor?: string | undefined }, now: Date): Promise<{ items: OwnUsePlace[]; nextCursor: string | null }> {
   const after = readCursor(page.cursor)
-  const like = likeOf(page.q)
   const rows = await tx.named('own_use.places')<PlaceRow>`
     with used as (${mine(tx, userId, span)}),
       placed as (
@@ -260,7 +261,7 @@ export async function ownPlaces(tx: OrgTx, userId: string, { span }: Asked, page
       exists (${accessOf(tx, userId, tx.fragment`s.workspace_id`)}) as "mayOpen",
       s.last_at as "lastAt", s.microusd::float8 as microusd, s.ms::float8 as ms, s.priced
     from named s left join lateral (select w.id, ${nameFor(tx, userId)} as name, (w.deleted_at is not null or w.state in ('deleting', 'deleted')) as is_gone from workspaces w where w.org_id = ${tx.orgId} and w.id = s.workspace_id) w on true
-    where (${like}::text is null or lower(concat_ws(chr(10), s.title, w.name, case when s.work = 'thread' and s.thread_id is null and s.title is null then s.runner_project_id end)) like ${like})
+    where ${holdsWords(tx, tx.fragment`concat_ws(' ', s.title, w.name, case when s.work = 'thread' and s.thread_id is null and s.title is null then s.runner_project_id end)`, page.q)}
       and (${after?.n ?? null}::bigint is null or s.microusd < ${after?.n ?? null}::bigint or (s.microusd = ${after?.n ?? null}::bigint and s.key > ${after?.key ?? null}::text))
     order by s.microusd desc, s.key limit ${OWN_USE_LIMITS.page + 1}`
   const items = rows.slice(0, OWN_USE_LIMITS.page)
@@ -310,7 +311,6 @@ export async function ownUseOfChat(tx: OrgTx, userId: string, which: { workspace
 export async function useOfEach(tx: OrgTx, { span, isNow }: Asked, page: { q?: string | undefined; cursor?: string | undefined }): Promise<UseOfEach> {
   const after = readCursor(page.cursor)
   if (!(await showsPeople(tx))) return { items: [], nextCursor: null, shown: false }
-  const like = likeOf(page.q)
   const rows = await tx.named('own_use.each')<{ id: string; name: string; microusd: number }>`
     with used as (
       select substr(b.subject, 6)::uuid as user_id, sum(b.microusd) as microusd from spend_buckets b
@@ -322,15 +322,13 @@ export async function useOfEach(tx: OrgTx, { span, isNow }: Asked, page: { q?: s
     select u.id::text as id, left(coalesce(nullif(u.display_name, ''), u.primary_email, ''), 200) as name, e.microusd::float8 as microusd
     from each e join users u on u.id = e.user_id
     where (exists (select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = u.id) or exists (select 1 from org_guests g where g.org_id = ${tx.orgId} and g.user_id = u.id and g.ended_at is null))
-      and (${like}::text is null or lower(concat_ws(chr(10), u.display_name, u.primary_email)) like ${like})
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', u.display_name, u.primary_email)`, page.q)}
       and (${after?.n ?? null}::bigint is null or e.microusd < ${after?.n ?? null}::bigint or (e.microusd = ${after?.n ?? null}::bigint and u.id::text > ${after?.key ?? null}::text))
     order by e.microusd desc, u.id::text limit ${OWN_USE_LIMITS.page + 1}`
   const items = rows.slice(0, OWN_USE_LIMITS.page)
   const last = items.at(-1)
   return { items: items.map((r) => ({ user: { id: r.id, name: r.name }, usedUsd: toUsd(r.microusd) })), nextCursor: rows.length > OWN_USE_LIMITS.page && last ? writeCursor(last.microusd, last.id) : null, shown: true }
 }
-
-const likeOf = (q: string | undefined): string | null => (q?.trim() ? `%${q.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null)
 
 const writeCursor = (n: number, key: string): string => Buffer.from(`${n}.${key}`, 'utf8').toString('base64url')
 function readCursor(cursor: string | undefined): { n: string; key: string } | null {

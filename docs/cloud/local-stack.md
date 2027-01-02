@@ -50,6 +50,10 @@ To deliver localhost sign-in codes to an inbox while using the shared staging da
 1. Save the approved SMTP connection URL as a single line in a private file outside the repository.
    The [environment template](../../infra/.env.example) includes the Microsoft 365 URL format for
    `notifications@nxgyle.ai`, using `smtp.office365.com` on port 587 with STARTTLS required.
+   Microsoft 365 takes a password only until the end of January 2027, or longer where an administrator allows it. For
+   [the sign-in without one](notifications.md#a-mailbox-of-microsoft-365), leave the password out of the URL and set
+   `NEXGILE_DEV_SMTP_MICROSOFT_TENANT`, `NEXGILE_DEV_SMTP_MICROSOFT_CLIENT_ID` and
+   `NEXGILE_DEV_SMTP_MICROSOFT_CLIENT_SECRET_FILE` (the path of a file with the secret).
 2. Set `NEXGILE_DEV_SMTP_URL_FILE` in `infra/.env.local` or your shell to the absolute path of that file.
 3. Restart `bun run local:dev` and request a fresh sign-in code from localhost.
 
@@ -592,8 +596,9 @@ cloud:dev` for one run). The host runner `runner-1` runs in both modes.
   that RUN-09's `nexgile-runner` profile is loaded (`sudo infra/runner/security/load-apparmor.sh`,
   once after each boot). platform-api gets `RUNNER_PROVIDER=docker`,
   `RUNNER_IMAGE=nexgile/cloud-runner:dev`, `RUNNER_DOCKER_PLATFORM_URL=http://host.docker.internal:4101`,
-  `RUNNER_DOCKER_NETWORK=nexgile-runners` and `SPECS_AGENT_MCP_URL=http://host.docker.internal:4100/mcp`
-  (a value you set in `infra/.env.local` wins). PLT-07's pull request changes the default in
+  `RUNNER_DOCKER_NETWORK=nexgile-runners`, `SPECS_AGENT_MCP_URL=http://host.docker.internal:4100/mcp`,
+  and `WORKSPACE_VOLUME_RETENTION_DAYS=0` (the volume of a deleted workspace, about 0.4 GB, goes at once and is not kept
+  for seven days). A value you set in `infra/.env.local` wins. PLT-07's pull request changes the default in
   `infra/.env.example` to `provider` once its Docker provider passes WEB-11's smoke tests.
 
 A runner container reaches the host at `host.docker.internal`, and only through RUN-09's egress
@@ -957,6 +962,14 @@ fixtures).
   `NEXGILE_DEV_GITLAB_CA_FILE` and `NODE_EXTRA_CA_CERTS` (`RUNNER_DOCKER_DEV_GITLAB_CA_FILE`, in
   [platform-api.md](platform-api.md)). The connection still says `https://localhost:4111`: a runner
   container is handed `host.docker.internal:4111` for its clone URL, credentials and egress list.
+- **Behind a proxy that reads HTTPS** (a company's, or the one of a Claude Code web session) `npm` and `bun` in such
+  a container end with `SELF_SIGNED_CERT_IN_CHAIN`, because it does not know the proxy's authority. Put the fake's
+  certificate and that authority into one file, name it, and start the stack again:
+
+  ```bash
+  cat infra/.data/fake-gitlab/tls/cert.pem <the authority>.pem > infra/.data/fake-gitlab-and-proxy.pem
+  echo "RUNNER_DOCKER_DEV_GITLAB_CA_FILE=$PWD/infra/.data/fake-gitlab-and-proxy.pem" >> infra/.env.local
+  ```
 
 Connect the project as an owner of Acme Dev (Settings, Git, or PLT-06's route), reading the token from the
 file rather than pasting it anywhere else:

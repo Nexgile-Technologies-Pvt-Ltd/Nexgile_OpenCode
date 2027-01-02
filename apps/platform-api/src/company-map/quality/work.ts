@@ -13,15 +13,17 @@
 import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import type { MapAnswer, MapAskLine, MapKnownAnswer, MapVerdictWhy } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
+import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { isOpen, openSources } from '../access.ts'
 import type { QualityEnv } from './env.ts'
+import { asksAgain, type Before, beforeOf, decides, lookAtGates } from './gate.ts'
+import { lockGate } from './gate-store.ts'
 import { type Judged, judge } from './judge.ts'
 import { Away, type Asker, countAgain, knownOfPage } from './known.ts'
+import { enqueue, mayMeasure } from './order.ts'
 import * as store from './store.ts'
 
-export const MEASURE_JOB = 'company_map.measure'
 export const MEASURE_DUE_JOB = 'company_map.measure_due'
 const AT_ONCE = 2
 /** So long one job asks. Then the next one goes on. */
@@ -44,30 +46,25 @@ class Ends extends Error {
   constructor(readonly why: End | 'off') { super(why) }
 }
 
-export const enqueue = (env: Pick<QualityEnv, 'queue'>, tx: OrgTx, measureId: string, at: Date, to = at) =>
-  env.queue.enqueue({ kind: MEASURE_JOB, orgId: tx.orgId, payload: { measureId }, runAt: to, dedupeKey: `${MEASURE_JOB}:${measureId}:${Math.floor(to.getTime() / 1000)}` }, tx)
-
-/** Whether somebody may measure: they write in the map and may ask its sources. */
-export const mayMeasure = (standing: Standing | null): standing is Standing => standing !== null && memberAllows(standing, 'company_map.write') && memberAllows(standing, 'data.ask')
-
 // ── one measurement ──────────────────────────────────────────────────────────
 
-interface Taken { measure: store.MeasureRow; asker: Asker; holder: string; tries: number }
+interface Taken { measure: store.MeasureRow; asker: Asker; holder: string; tries: number; before: Before | null }
 
 async function take(env: QualityEnv, orgId: string, id: string): Promise<Taken | End | null> {
   return env.db.withOrg(orgId, async (tx) => {
+    await lockGate(tx)
     const measure = await store.measureById(tx, id, { lock: true })
     const at = new Date(env.now())
     if (!measure || measure.state !== 'waiting' || measure.nextTryAt! > at || (measure.heldUntil !== null && measure.heldUntil > at)) return null
     const holder = `measure:${randomUUID()}`
     await store.holdMeasure(tx, id, holder, new Date(at.getTime() + (env.heldMs ?? HELD_MS)))
-    const standing = measure.person === null ? null : await standingIn(tx, measure.person.id)
+    const standing = measure.person === null ? null : await memberNow(tx, measure.person.id)
     const why: End | null = measure.tries >= MOST_LOST && measure.heldBy !== null ? 'broken' : mayMeasure(standing) ? null : 'right'
     if (why) {
-      await store.endMeasure(tx, id, holder, { state: 'failed', ended: why, at })
+      await ends(env, tx, id, holder, { state: 'failed', ended: why, at })
       return why
     }
-    return { measure, holder, tries: measure.tries + 1, asker: { orgId, userId: measure.person!.id, manages: memberAllows(standing!, 'data.manage') } }
+    return { measure, holder, before: await beforeOf(tx, measure), tries: measure.tries + 1, asker: { orgId, userId: measure.person!.id, manages: memberAllows(standing!, 'data.manage'), isProgram: true } }
   }, { name: 'map_quality.take' })
 }
 
@@ -77,6 +74,7 @@ export async function workOnMeasure(env: QualityEnv, orgId: string, id: string, 
   if (taken === null) return 'nothing'
   if (typeof taken === 'string') return 'failed'
   const { holder, tries } = taken
+  const put = (one: store.ToAsk, result: Result) => inOrg('result', (tx) => store.putResult(tx, { measureId: id, by: holder, ...one }, { ...result, revision: one.revision, at: new Date(env.now()) }))
   const inOrg = <T>(name: string, run: (tx: OrgTx) => Promise<T>): Promise<T> => env.db.withOrg(orgId, run, { name: `map_quality.${name}` })
   const lost = new AbortController()
   const seen = setInterval(() => {
@@ -87,37 +85,20 @@ export async function workOnMeasure(env: QualityEnv, orgId: string, id: string, 
   }, env.seenMs ?? SEEN_EVERY_MS)
   const until = performance.now() + (env.passMs ?? PASS_MS)
   const both = AbortSignal.any([signal, lost.signal])
-  let [done, away, ends] = [0, 0, null as End | 'off' | null]
-  try {
-    const left = await inOrg('to_ask', (tx) => store.stillToAsk(tx, id))
-    const isLastTry = tries > PAUSES_MIN.length
-    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-      for (let one = left.shift(); one && !ends && !both.aborted && away < AWAY_IN_A_ROW && performance.now() < until; one = left.shift()) {
-        try {
-          const result = await resultOf(env, taken, one, both)
-          if (await inOrg('result', (tx) => store.putResult(tx, { measureId: id, by: holder, questionId: one!.questionId, askId: one!.askId }, { ...result, revision: one!.revision, at: new Date(env.now()) }))) done += 1
-          away = 0
-        } catch (error) {
-          if (both.aborted) return
-          if (error instanceof Ends) ends ??= error.why
-          else if (!(error instanceof Away)) throw error
-          else if (isLastTry) await inOrg('result', (tx) => store.putResult(tx, { measureId: id, by: holder, questionId: one!.questionId, askId: one!.askId }, { ...NOBODY_KNOWS, why: 'away', plan: null, revision: one!.revision, at: new Date(env.now()) }))
-          else away += 1
-        }
-      }
-    }))
-  } finally {
-    clearInterval(seen)
-  }
-  if (lost.signal.aborted) return 'nothing'
-  return inOrg('pass_ends', async (tx) => {
+  let [done, away, stops] = [0, 0, null as End | 'off' | null]
+  const passEnds = (before: number) => inOrg('pass_ends', async (tx): Promise<'nothing' | 'again' | store.MeasureState> => {
     const at = new Date(env.now())
-    if (ends === 'off') {
+    if (stops === 'off') {
       await store.measureWaits(tx, id, holder, new Date(at.getTime() + 60_000), done > 0 ? 0 : tries - 1)
       return 'waiting'
     }
-    if (ends) return (await store.endMeasure(tx, id, holder, { state: 'failed', ended: ends, at })) ? 'failed' : 'nothing'
-    if ((await store.stillToAsk(tx, id)).length === 0) return (await store.endMeasure(tx, id, holder, { state: 'done', ended: null, at })) ? 'done' : 'nothing'
+    if (stops) return (await ends(env, tx, id, holder, { state: 'failed', ended: stops, at })) ? 'failed' : 'nothing'
+    if ((await store.stillToAsk(tx, id)).length === 0) {
+      if (await asksAgain(tx, taken.measure)) return 'again'
+      return (await ends(env, tx, id, holder, { state: 'done', ended: null, at })) ? 'done' : 'nothing'
+    }
+    // the second look at a question was not right either: the third one
+    if (done > before && away === 0 && !signal.aborted && performance.now() < until) return 'again'
     // the program is being stopped, or its time is over: the next one goes on at once. Else something was away, and it waits
     const isAway = away > 0 && !signal.aborted
     const now = isAway ? (done > 0 ? 1 : tries) : done > 0 ? 0 : tries - 1
@@ -126,7 +107,43 @@ export async function workOnMeasure(env: QualityEnv, orgId: string, id: string, 
     await enqueue(env, tx, id, at, next)
     return 'waiting'
   })
+  const isLastTry = tries > PAUSES_MIN.length
+  try {
+    for (;;) {
+      const before = done
+      const left = await inOrg('to_ask', (tx) => store.stillToAsk(tx, id))
+      await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+        for (let one = left.shift(); one && !stops && !both.aborted && away < AWAY_IN_A_ROW && performance.now() < until; one = left.shift()) {
+          try {
+            if (await put(one, await resultOf(env, taken, one, both))) done += 1
+            away = 0
+          } catch (error) {
+            if (both.aborted) return
+            if (error instanceof Ends) stops ??= error.why
+            else if (!(error instanceof Away)) throw error
+            else if (isLastTry) await put(one, { ...NOBODY_KNOWS, why: 'away', plan: null })
+            else away += 1
+          }
+        }
+      }))
+      if (lost.signal.aborted) return 'nothing'
+      const ended = await passEnds(before)
+      if (ended !== 'again') return ended
+    }
+  } finally {
+    clearInterval(seen)
+  }
 }
+
+/** A measurement ends, and with it, in one transaction, what it decides (gate.ts). False: it had ended already, or somebody else has it. */
+async function ends(env: QualityEnv, tx: OrgTx, id: string, by: string | null, to: { state: Exclude<store.MeasureState, 'waiting'>; ended: End | null; at: Date }): Promise<boolean> {
+  await lockGate(tx)
+  if (!(await store.endMeasure(tx, id, by, to))) return false
+  await decides(env, tx, (await store.measureById(tx, id))!, to)
+  return true
+}
+/** Somebody stops it. What was found stays. */
+export const endsByPerson = (env: QualityEnv, tx: OrgTx, id: string): Promise<boolean> => ends(env, tx, id, null, { state: 'stopped', ended: 'person', at: new Date(env.now()) })
 
 const NOBODY_KNOWS: Judged = { verdict: 'failed', isWarned: false }
 /** What ends a measurement: nothing that is asked after it would come out differently. */
@@ -137,7 +154,7 @@ const ITS_OWN: ReadonlySet<string> = new Set(['steps', 'too_long', 'filtered', '
 type Result = Pick<store.NewResult, 'verdict' | 'isWarned' | 'why' | 'plan'>
 
 /** Asks one question, and holds what came against what is known. Throws `Ends` and `Away`. */
-async function resultOf(env: QualityEnv, { measure, asker, holder }: Taken, one: store.ToAsk, signal: AbortSignal): Promise<Result> {
+async function resultOf(env: QualityEnv, { measure, asker, holder, before }: Taken, one: store.ToAsk, signal: AbortSignal): Promise<Result> {
   // whoever started it may not ask one of the sources any more: nothing is asked for them, and nothing is said about it
   const open = await openNow(env, asker)
   if (open === null) throw new Ends('right')
@@ -153,10 +170,15 @@ async function resultOf(env: QualityEnv, { measure, asker, holder }: Taken, one:
     return { ...judge(came, known), why: whyOf(came, known), plan: one.before }
   }
 
+  const goesOn = (tx: OrgTx): Promise<boolean> => store.goesOn(tx, measure.id, holder, new Date(env.now() + (env.heldMs ?? HELD_MS)))
   let last = null as MapAskLine | null
+  // the third look at a question, with what counted before (gate.ts)
+  const was = one.again === 2 ? before : null
   await env.ask(env.deps, env, {
-    orgId: asker.orgId, userId: asker.userId, manages: asker.manages, id: one.askId, question: one.question, follows: null, timeZone: measure.timeZone, modelId: measure.model, isMeasured: true, signal,
-    mayGoOn: () => env.db.withOrg(asker.orgId, async (tx) => mayMeasure(await standingIn(tx, asker.userId)) && (await store.goesOn(tx, measure.id, holder, new Date(env.now() + (env.heldMs ?? HELD_MS)))), { name: 'map_quality.may_go_on' }),
+    orgId: asker.orgId, userId: asker.userId, manages: asker.manages, id: one.askId, question: one.question, follows: null, timeZone: measure.timeZone, modelId: was?.model ?? measure.model, mapAt: was?.at ?? measure.versionAt?.toISOString(), isMeasured: true, signal,
+    mayGoOn: () => env.db.withOrg(asker.orgId, async (tx) => mayMeasure(await memberNow(tx, asker.userId)) && (await goesOn(tx)), { name: 'map_quality.may_go_on' }),
+    // whoever stops it takes away what is being asked (endMeasure), so nothing may be written down after that
+    isStillWanted: goesOn,
     emit: (line) => { if ('answer' in line || 'error' in line) last = line },
   })
   signal.throwIfAborted()
@@ -180,21 +202,26 @@ function whyOf(came: Pick<MapAnswer, 'result' | 'card'> & Partial<Pick<MapAnswer
   if (verdict === 'right' || verdict === 'wrong') return null
   if (came.result === 'which') return 'which'
   if (came.result === 'none') return came.reasons?.[0]?.why ?? null
+  if (came.no?.why === 'stopped') return 'stopped'
   return came.result === 'no' && verdict === 'failed' ? (came.no?.why === 'closed' ? 'no_right' : 'limit') : null
 }
 
 const openNow = (env: QualityEnv, { orgId, userId }: Asker) => env.db.withOrg(orgId, async (tx) => {
-  const standing = await standingIn(tx, userId)
+  const standing = await memberNow(tx, userId)
   return mayMeasure(standing) ? openSources(tx, { userId, standing }) : null
 }, { name: 'map_quality.open_now' })
 
 // ── by the clock ─────────────────────────────────────────────────────────────
 
-/** Hands on what waits, and drops what is old. */
-export async function lookForMeasures(env: QualityEnv): Promise<{ again: number; dropped: number }> {
+/** Hands on what waits, begins with what is new in the map, and drops what is old. */
+export async function lookForMeasures(env: QualityEnv, most = IN_A_LOOK): Promise<{ again: number; begun: number; dropped: number }> {
+  const begun = await lookAtGates(env, most)
   const at = new Date(env.now())
-  const { waiting, dropped } = await env.db.system('company_map.measure_due', async (tx) => ({ waiting: await store.waitingMeasures(tx, at, IN_A_LOOK), dropped: await store.dropOldMeasured(tx, new Date(at.getTime() - KEPT_MS), 5_000) }), { name: 'map_quality.clock' })
-  const on = waiting.filter(({ orgId }) => env.isOn(orgId) && env.mapOn(orgId))
-  for (const { orgId, id } of on) await env.db.withOrg(orgId, (tx) => enqueue(env, tx, id, at), { name: 'map_quality.again' })
-  return { again: on.length, dropped }
+  const { due, dropped } = await env.db.system('company_map.measure_due', async (tx) => {
+    // what waits in an organisation without the map waits on: it must not stand before the others
+    const on = (await store.organisationsWithMeasures(tx)).filter((orgId) => env.isOn(orgId) && env.mapOn(orgId))
+    return { due: on.length === 0 ? [] : await store.waitingMeasures(tx, on, at, most), dropped: await store.dropOldMeasured(tx, new Date(at.getTime() - KEPT_MS), 5_000) }
+  }, { name: 'map_quality.clock' })
+  for (const { orgId, id } of due) await env.db.withOrg(orgId, (tx) => enqueue(env, tx, id, at), { name: 'map_quality.again' })
+  return { again: due.length, begun, dropped }
 }

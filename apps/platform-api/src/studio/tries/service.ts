@@ -17,7 +17,7 @@ import { person } from '../projects/store.ts'
 import { makeOrder, ORDER_LABEL, readOrder, stopOrder, tellRuntime, type OrderEnv } from '../runtimes/orders.ts'
 import { usableRuntime } from '../runtimes/store.ts'
 import { filesForOrder, filesForPage } from './files.ts'
-import { pinsForOrder } from './pins.ts'
+import { keepPins, pinsForOrder } from './pins.ts'
 import { findTry, insertTry, isOver, listSaid, listTogether, listTries, openStep, SAID_LABEL, SAID_PROBLEM_LABEL, type SaidRow, startOf, stateOfTry, stepsAfter, tryJson, type TryRow } from './store.ts'
 
 export interface TryEnv extends OrderEnv {
@@ -94,6 +94,7 @@ export async function startTries(env: TryEnv, tx: OrgTx, actor: StudioActor, pro
     ids.push(orderId)
     await insertTry(tx, { id: orderId, projectId, groupId: ids[0]!, start, model, from: from ?? null, pins: body.pins?.length ?? 0 })
   }
+  await keepPins(env, tx, body.pins)
   return Promise.all(ids.map(async (id) => tryJson(await oneTry(tx, projectId, id))))
 }
 

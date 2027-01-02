@@ -9,7 +9,7 @@ import type { Clock } from '../../../contracts/index.ts'
 import { systemClock } from '../../../clock/index.ts'
 import { dayOf } from '../../../ledger/index.ts'
 import { deletePersonalData, StoredRunRecord, verifyRecord } from '../../../record/index.ts'
-import { addFile, addFilePart, endLook, forgetPagePieces, giveFilesToRun, listPagePieces, pageMoneyOf } from '../../../store/index.ts'
+import { addFile, addFilePart, endLook, giveFilesToRun, listPagePieces, pageMoneyOf } from '../../../store/index.ts'
 import { createTestStore, type TestStore } from '../../../store/testing/index.ts'
 import { KEYS, newOwner, pageOf } from '../../__tests__/support.ts'
 import { AskedPages, linesOfPage, type OwnerOfFile, type PageOfFile, PagePieces, PieceCorrections, type PiecesPlan, ReadPages, textOfPages, WordCorrections } from '../../index.ts'
@@ -555,6 +555,22 @@ describe('a person asks', () => {
     expect(await asks.page(owner, { fileId: id, page: 1, by: 'mia' })).toEqual({ kind: 'done', pages: 1 })
   })
 
+  test('at the moment in which the run writes down a page it has read: nobody waits for the other one', async () => {
+    const id = await stored('text')
+    const { pages, asks } = made({ level: 'text' })
+    const less = { ...owner, reading: 'text' as const }
+    await pages.read(less, bytes(id), [1, 2])
+    const { all } = await sql.begin(async (tx) => {
+      // the run first, and then its pages, as whoever reads them does it
+      await tx`select 1 from runs where id = ${owner.runId} for no key update`
+      const all = asks.level(less, { fileId: id, was: 'text', level: 'everything', by: 'mia' })
+      while ((await tx`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+      await tx`select 1 from page_pieces where file_id = ${id} for update`
+      return { all }
+    })
+    expect(await all).toMatchObject({ kind: 'done' })
+  })
+
   test('two at the same moment: the second one is told, and nobody asks where nobody could read, for a page nobody has opened, or in another area', async () => {
     const id = await stored()
     const { pages, asks } = made({ level: 'text' })
@@ -581,7 +597,7 @@ describe('a person asks', () => {
     finder.answer = () => { stop.abort(new Error('It stops.')); throw new Error('It stops.') }
     await expect(pages.read(less, bytes(id), [1], stop.signal)).rejects.toThrow('It stops.')
     expect([await statesOf(id), (await rowsOf(id))[0]!.tries, (await pieces.due('finance')).length]).toEqual([['1 waiting away'], 1, 1])
-    await t.store.inArea('finance', (tx) => forgetPagePieces(tx, [owner.runId]), 'test')
+    await sql`delete from page_pieces`
   })
 })
 

@@ -230,8 +230,8 @@ export class LanguageServer {
     })
     child.on('error', (error) => { if (this.child === child) this.fail(error.message) })
     child.stdin?.on('error', () => { /* the exit handler reports it */ })
-    child.stderr?.on('data', (chunk: Buffer) => {
-      this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL)
+    child.stderr?.setEncoding('utf8').on('data', (text: string) => {
+      this.stderrTail = (this.stderrTail + text).slice(-STDERR_TAIL)
     })
     child.on('exit', (code, signal) => {
       // What it wrote last can still be on its way

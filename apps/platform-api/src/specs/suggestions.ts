@@ -135,7 +135,7 @@ import { createSpecsNotifier, type SpecsNotifier } from '../notifications/produc
 import type { Counter } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsVerb } from './activity.ts'
-import { specsResolver } from './authz.ts'
+import { peopleToTell, specsResolver } from './authz.ts'
 import { insertedAfter } from '../mcp/tools/quote-forms.ts'
 import { noteInAnsweredThread, reopenAnsweredThread, resolveAnsweredThread } from './comments.ts'
 import { onlyChangedBy } from './collab/authors.ts'
@@ -633,12 +633,12 @@ async function proposedInWindow(env: SuggestionsEnv, tx: OrgTx, documentId: stri
 }
 
 /** The people who may decide are told of an agent's or automation's suggestion (at most once per document in 10 minutes). */
-async function notifyProposed(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, link: DocumentLink, suggestionId: string, reason: 'proposed' | 'paused', dedupeKey: string): Promise<void> {
+async function notifyProposed(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, projectId: string, link: DocumentLink, suggestionId: string, reason: 'proposed' | 'paused', dedupeKey: string): Promise<void> {
   if (!env.notifier) return
   await env.notifier.notify(tx, {
     type: 'specs.suggestion.proposed',
     orgId: tx.orgId,
-    recipients: { resource: { type: 'spec_document', id: link.documentId, orgId: tx.orgId } },
+    recipients: await peopleToTell(tx, projectId, 'suggestion.decide'),
     payload: { ...link, suggestionId, source: actor.source as 'agent' | 'automation' | 'mcp' | 'api', reason },
     actorId: actor.userId,
     dedupeKey,
@@ -710,7 +710,7 @@ async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: s
       if (!pausesTold.has(dedupeKey)) {
         const link = await documentLink(tx, documentId)
         // the link opens the oldest suggestion of the hour (the refused one has no record)
-        if (link) await notifyProposed(env, tx, actor, link, paused.oldestId, 'paused', dedupeKey)
+        if (link) await notifyProposed(env, tx, actor, found.projectId, link, paused.oldestId, 'paused', dedupeKey)
       }
       return { doc: found, paused: { ...paused, dedupeKey } }
     },
@@ -782,7 +782,7 @@ async function storeCreated(
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.created', row: created, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
       if (byAgent && !made.quiet && !(await proposedInWindow(env, tx, documentId, id))) {
         const link = await documentLink(tx, documentId)
-        if (link) await notifyProposed(env, tx, actor, link, id, 'proposed', `suggestions:${documentId}:${Math.floor(env.now() / PROPOSED_WINDOW_MS)}`)
+        if (link) await notifyProposed(env, tx, actor, doc.projectId, link, id, 'proposed', `suggestions:${documentId}:${Math.floor(env.now() / PROPOSED_WINDOW_MS)}`)
       }
       const sources = await insertSources(tx, actor, doc, made.sources.map((source) => ({ ...source, suggestionId: id })), now)
       await recordSourcesAdded(tx, env.events, actor, doc, sources.flatMap((source, i) => ('id' in source ? [{ id: source.id, kind: made.sources[i]!.checked.kind, proposed: true }] : [])))
@@ -933,7 +933,7 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
           live,
           kind,
           (tr) => {
-            const proposed = { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), markdown: writesMarkdown(actor), afterOthers: actor.source !== 'person' }
+            const proposed = { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), markdown: writesMarkdown(actor), afterOthers: actor.source !== 'person' || actor.word !== undefined }
             // nobody could decide on it: what it says to write stands there. With sources it adds these.
             if (input.kind === 'replace' && !sources?.items.length && replacesNothing(tr.doc, proposed)) throw new SuggestionTargetError('unchanged')
             proposeSuggestion(tr, proposed)
@@ -1302,7 +1302,7 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
   const job = input.job?.toLowerCase() ?? null
   const run = input.recovery ?? null
   const isOfOne = chat !== null || job !== null
-  const ofChat = chat ? tx.fragment`s.source = 'agent' and s.source_ref->>'agentChatId' = ${chat}` : tx.fragment`true`
+  const ofChat = chat ? tx.fragment`s.source = 'agent' and s.id in (select suggestions_of_agent_chat(${chat}))` : tx.fragment`true`
   const ofOne = tx.fragment`(${ofChat} and ${job ? tx.fragment`s.project_id = ${projectId} and s.source = 'agent' and s.source_ref->>'agentRunId' = ${job}` : tx.fragment`true`})`
   const after = input.after ?? null
   // the order's key, the same six columns either way (row comparison needs no nulls)
@@ -1317,7 +1317,7 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
           where s.org_id = ${tx.orgId} and ${ofOne}
           union all
           select t.document_id, c.created_at, false from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
-          where c.org_id = ${tx.orgId} and c.source = 'agent' and c.source_ref->>'agentChatId' = ${chat} and c.deleted_at is null
+          where c.org_id = ${tx.orgId} and c.source = 'agent' and c.id in (select comments_of_agent_chat(${chat})) and c.deleted_at is null
         ) x group by x.document_id
       ) cf on cf.document_id = d.id`
     : run
@@ -1530,6 +1530,7 @@ async function tellAnswered(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAct
   if (env.flagEnabled && !env.flagEnabled('specs.suggestion_answers', { orgId, userId: actor.userId })) return []
   const comments = { events: env.events, now: env.now, ...(env.notifier ? { notifier: env.notifier } : {}) }
   const hidden: SuggestionRow[] = []
+  await holdAnswered(tx, answering)
   for (const r of answering) {
     const documentId = await documentOfThread(tx, r.answersThreadId!)
     if (!documentId) hidden.push(r)
@@ -1543,6 +1544,12 @@ async function tellAnswered(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAct
     }
   }
   return hidden
+}
+
+/** All comments that these suggestions answer or settle too, held in one order: two people can decide two answers that settle each other's findings. */
+async function holdAnswered(tx: OrgTx, rows: readonly SuggestionRow[]): Promise<void> {
+  const ids = [...new Set(rows.flatMap((r) => (r.answersThreadId ? [r.answersThreadId, ...(r.settlesThreadIds ?? [])] : [])))]
+  if (ids.length > 1) await tx.named('specs.suggestions.hold_answered')`select id from spec_comment_threads where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for no key update`
 }
 
 /** What a finding says that the answer of another one settled. */
@@ -2108,6 +2115,7 @@ async function standOnPassages(tx: OrgTx, passages: readonly CommentPassage[]): 
 /** The comments that these suggestions settled are open again; those that the caller cannot see are answered. */
 async function openAgain(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, rows: readonly SuggestionRow[]): Promise<SuggestionRow[]> {
   const hidden: SuggestionRow[] = []
+  await holdAnswered(tx, rows)
   for (const r of rows) {
     if (!r.answersThreadId) continue
     const documentId = await documentOfThread(tx, r.answersThreadId)
@@ -2225,7 +2233,7 @@ function textsAround(was: ReturnType<CollabDocAdapter['read']>, now: ReturnType<
 async function sourcesWaitAgain(env: SuggestionsEnv, tx: OrgTx, kept: KeptDecision, of: UndoneSources): Promise<void> {
   await tx.named('specs.suggestions.sources_begin')`savepoint undone_sources`
   try {
-    await restoreSourcesInTx(tx, kept.sources!, kept.decidedAt, of)
+    await restoreSourcesInTx(tx, kept.sources!, kept.decidedAt, of, new Date(env.now()))
     await tx.named('specs.suggestions.sources_end')`release savepoint undone_sources`
   } catch (err) {
     await tx.named('specs.suggestions.sources_undo')`rollback to savepoint undone_sources`
@@ -2238,6 +2246,7 @@ async function tellWaitsAgain(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionA
   const comments = { events: env.events, now: env.now }
   const isSaid = !env.flagEnabled || env.flagEnabled('specs.suggestion_answers', { orgId, userId: actor.userId })
   const hidden: SuggestionRow[] = []
+  await holdAnswered(tx, rows)
   for (const r of rows) {
     if (!r.answersThreadId || (r.status !== 'accepted' && !(r.status === 'rejected' && isSaid))) continue
     const documentId = await documentOfThread(tx, r.answersThreadId)

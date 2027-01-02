@@ -38,7 +38,8 @@ async function registryFetch(url: string, init?: { signal?: AbortSignal; headers
 /** Applies text edits to a file that isn't open in an editor. */
 async function applyEditsOnDisk(uri: string, edits: SnapshotTextEdit[]): Promise<boolean> {
   const { fileURLToPath } = await import('node:url')
-  const { readFile, writeFile } = await import('node:fs/promises')
+  const { readFile } = await import('node:fs/promises')
+  const { overwriteFile } = await import('@nexgile/shared/utils/overwrite')
   if (!uri.startsWith('file:')) return false
   const path = fileURLToPath(uri)
   const original = await readFile(path, 'utf-8')
@@ -52,7 +53,7 @@ async function applyEditsOnDisk(uri: string, edits: SnapshotTextEdit[]): Promise
   let text = lines.join('\n')
   const resolved = edits.map(edit => ({ start: offsetAt(edit.range.start), end: offsetAt(edit.range.end), text: edit.newText.replace(/\r\n/g, '\n') }))
   for (const edit of resolved.sort((a, b) => b.start - a.start)) text = text.slice(0, edit.start) + edit.text + text.slice(edit.end)
-  await writeFile(path, eol === '\n' ? text : text.replace(/\n/g, eol))
+  await overwriteFile(path, eol === '\n' ? text : text.replace(/\n/g, eol))
   return true
 }
 

@@ -21,7 +21,8 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from '../utils/guarded-fs.ts';
+import { saveFileSync } from '../utils/files.ts';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { resolveConfigDir } from '../config/paths.ts';
 import { normalizeFolderPath } from '../config/trusted-folders.ts';
@@ -90,14 +91,7 @@ function readApprovals(): HookApprovalsFile {
 function writeApprovals(data: HookApprovalsFile): void {
   const file = getHookApprovalsPath();
   mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`, 'utf-8');
-  try {
-    renameSync(tmp, file);
-  } catch (error) {
-    rmSync(tmp, { force: true });
-    throw error;
-  }
+  saveFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
   cache = null;
 }
 

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { CONFIG_TABLE_LIMITS as L } from '@nexgile/platform-client'
 import { FLAGS_SHOP_FILE } from '../../../../../../packages/code-graph/src/__tests__/flags-shop.ts'
 import { ConfigTableRefused } from '../file.ts'
-import { dayOfWord, readFlagFile, stateOfWord, type FlagFileOptions } from '../flags-file.ts'
+import { dayOfWord, orderOfDays, readFlagFile, stateOfWord, type FlagFileOptions } from '../flags-file.ts'
 import { bytesOf, csv, xlsx } from './made-up-tables.ts'
 
 const NOW = new Date('2026-12-23T12:00:00Z')
@@ -43,6 +43,16 @@ describe('words', () => {
     expect(dayOfWord('03/13/2026')).toBe('2026-03-13')
     expect(dayOfWord('03/03/2026')).toBe('2026-03-03')
     for (const word of ['04/03/2026', '2026-02-30', '31.02.2026', '32/13/2026', 'March', '4 Foo 2026', 'yesterday', '0000-00-00', '1899-12-30', '']) expect([word, dayOfWord(word)]).toEqual([word, null])
+  })
+
+  test('the other days of the column say which number is the month', () => {
+    const [american, english] = [orderOfDays(['04/03/2026', ' 12/30/2026 10:15:00 PM']), orderOfDays(['04/03/2026', '30-12-2026'])]
+    expect([dayOfWord('04/03/2026', american), dayOfWord('04/03/2026', english), dayOfWord('04-03-2026 10:15', american)]).toEqual(['2026-04-03', '2026-03-04', '2026-04-03'])
+    // neither says it, or both do
+    for (const words of [['04/03/2026', '05/05/2026'], ['30/12/2026', '12/30/2026'], []]) expect([words, orderOfDays(words)]).toEqual([words, null])
+    const file = (last: string) => readText(`flag,env,enabled,changed at\na,prod,on,04/03/2026\nb,prod,on,${last}\n`)
+    expect([cells(file('03/31/2026')).map((row) => row[3]), file('03/31/2026').facts.unreadDays]).toEqual([['2026-04-03', '2026-03-31'], 0])
+    expect([cells(file('05/05/2026')).map((row) => row[3]), file('05/05/2026').facts.unreadDays]).toEqual([['', '2026-05-05'], 1])
   })
 })
 

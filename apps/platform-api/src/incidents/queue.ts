@@ -40,8 +40,8 @@ export const enqueueSay = async (tx: OrgTx, incidentId: string, n: number, runAt
 export const enqueueTell = async (tx: OrgTx, messageId: string, tries = 0, runAt?: number): Promise<void> => {
   await IN_TX.enqueue({ kind: TELL_JOB, payload: { messageId }, dedupeKey: `${TELL_JOB}:${messageId}:${tries}`, maxAttempts: 5, ...at(runAt) }, tx)
 }
-export const enqueueRepair = async (tx: OrgTx, incidentId: string, round: number): Promise<void> => {
-  await IN_TX.enqueue({ kind: REPAIR_JOB, payload: { incidentId, round }, dedupeKey: `${REPAIR_JOB}:${incidentId}:${round}`, maxAttempts: 5, isSoon: true }, tx)
+export const enqueueRepair = async (tx: OrgTx, incidentId: string, round: number, runAt?: number): Promise<void> => {
+  await IN_TX.enqueue({ kind: REPAIR_JOB, payload: { incidentId, round }, dedupeKey: `${REPAIR_JOB}:${incidentId}:${round}:${runAt ?? 0}`, maxAttempts: 5, ...at(runAt) }, tx)
 }
 export const enqueueRepairOver = async (tx: OrgTx, incidentId: string, threadId: string, version: number, runAt: number): Promise<void> => {
   await IN_TX.enqueue({ kind: REPAIR_OVER_JOB, payload: { incidentId, threadId }, dedupeKey: `${REPAIR_OVER_JOB}:${threadId}:${version}`, maxAttempts: 5, runAt: new Date(runAt) }, tx)

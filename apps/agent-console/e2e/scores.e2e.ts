@@ -83,7 +83,7 @@ test('a letter that it is not sure of waits for a person, who reads what the mod
   await hers.close()
 })
 
-test('a list with a thousand entries is there in less than a second, with its first ones and how many more there are', async ({ bench, context }) => {
+test('a list with a thousand entries is there in less than a second, with its first ones and how many more there are', { tag: '@speed' }, async ({ bench, context }) => {
   test.slow()
   const earlier = Array.from({ length: 1000 }, (_, n) => ({ id: `A-${n}`, text: `Earlier answer number ${n}, worth ${n % 6} of 5. ${'It is a longer text. '.repeat(5)}` }))
   const { address } = await answered(bench, context, 'Please send us 200 pieces. 93 % order. drafts 5', earlier, { area: 'scored-long' })

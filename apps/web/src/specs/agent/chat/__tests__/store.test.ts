@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatMessage, AgentChatProposal } from '@nexgile/platform-client'
 import { changedFeedback, changedHere, PROPOSAL_APPLIED } from '../applied'
+import { StreamWay } from '../../../../notifications/stream-way'
 import { BREAK_SAID_AFTER_MS, chatTitleOf, createChatStore, RECONNECT_MAX_MS, RECONNECT_MS, STREAM_SILENCE_MS, type ChatClient } from '../store'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -88,14 +89,16 @@ function setup(answers: Record<string, (input: { params?: Record<string, string>
       return new Response((stream as Stream).body)
     },
   } as unknown as ChatClient
+  const way = new StreamWay({ greetedMs: 4_001 })
   const store = createChatStore({
     client,
     orgId: ORG,
     projectId: PROJECT,
     newKey: () => `key-${++key}`,
+    way,
     setTimer: (fn, ms) => {
       // LIV-2's watch over the stream (store-progress.test.ts) opens nothing here
-      if (ms !== BREAK_SAID_AFTER_MS && ms !== STREAM_SILENCE_MS) timers.push({ fn, ms })
+      if (ms !== BREAK_SAID_AFTER_MS && ms !== STREAM_SILENCE_MS && ms !== way.times.greetedMs) timers.push({ fn, ms })
       return timers.length
     },
     clearTimer: () => {},
@@ -139,6 +142,17 @@ describe('asking', () => {
     expect(s.messages[1]!.status).toBe('done')
     expect(s.chats?.[0]!.streaming).toBe(false)
     expect(streams[0]!.signal.aborted).toBe(true)
+  })
+
+  test('a question that a button wrote goes out without the signs that hold a name in Arabic in its place on a page, from the box and by itself', async () => {
+    const name = 'شركة النور'
+    const { store, calls } = setup({ ...sending(`Look at "${name}", 3 rules.`), 'specs.agentChats.list': () => ({ items: [], nextCursor: null }) })
+    await store.load()
+    store.setDraft(`Look at "\u2068${name}\u2069", 3 rules.`)
+    expect(store.snapshot().draft).toBe(`Look at "${name}", 3 rules.`)
+    await store.send()
+    await store.ask(`\u200e\u2068${name}\u2069, 3 rules.`)
+    expect(calls.filter((c) => c.route === 'specs.agentChats.send').map((c) => (c.input as { body: { text: string } }).body.text)).toEqual([`Look at "${name}", 3 rules.`, `${name}, 3 rules.`])
   })
 
   test('RPO-5.1: what the answer reads of the code moves with a delta, also one without new text; one without it keeps what is known', async () => {

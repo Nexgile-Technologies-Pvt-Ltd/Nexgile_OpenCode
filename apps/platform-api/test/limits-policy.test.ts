@@ -90,6 +90,9 @@ export function atLeastAsStrict(rule: { limit: number; windowSeconds: number }, 
   return rule.limit <= bound.limit
 }
 
+/** So many addresses, each at its own limit, may use up what all callers of an open route share. */
+const FEW_ADDRESSES = 20
+
 function keeps(rule: Rule, bound: Bound): boolean {
   const key = rule.key === 'global' || (rule.key === bound.key && !(rule.fromRoute && rule.key === 'org'))
   return key && atLeastAsStrict(rule, bound)
@@ -111,6 +114,13 @@ export function policyProblems(routes: readonly RouteLimits[], counted: readonly
       ]
       if (!rules.some((r) => keeps(r, bound))) {
         problems.push(`${route.id}: ${bound.text}; its rules: ${rules.length > 0 ? rules.map(describeRule).join(', ') : route.exempt !== undefined ? `none (exempt: ${route.exempt})` : 'none'}`)
+      }
+    }
+    // What anyone may call without a sign-in: a few computers that send nonsense must not use up what all share
+    if (route.auth === 'webhook' || route.auth === 'public') {
+      for (const all of route.rules.filter((r) => r.key === 'global' && !r.eachAddress)) {
+        const perAddress = Math.min(...route.rules.filter((r) => r.key === 'ip').map((r) => (r.limit * all.windowSeconds) / r.windowSeconds))
+        if (all.limit / perAddress < FEW_ADDRESSES) problems.push(`${route.id}: fewer than ${FEW_ADDRESSES} addresses use up its limit for all callers together, so each needs room of its own (eachAddress)`)
       }
     }
     // Webhooks (PLT-06, JSY-2, DSI-5): a limit per installation exists, and over it a delivery is answered as received and dropped.

@@ -50,6 +50,21 @@ describe('the closed process', () => {
     expect(answer.numbers).toMatchObject({ lefts: 5, without: { lefts: 4, rights: 0 }, none: 0 })
   })
 
+  test('what people said holds, by the keys of the records; a record that is gone takes its answer with it', async () => {
+    const { left, right } = makeLists({ seed: 8, left: 600, right: 700, both: 400 })
+    const alone = await matchClosed(own, { left: rowsOf(left), right: rowsOf(right) })
+    if (!alone.ok) throw new Error(alone.why)
+    const [sure, look] = [alone.pairs.find(({ result }) => result === 'same')!, alone.pairs.find(({ result }) => result === 'look')!]
+    const said = [[sure.left, sure.right, 'other'], [look.left, look.right, 'same'], ['not there', sure.right, 'same'], [sure.left, 'not there', 'same']] as const
+    const taught = await matchClosed(own, { left: rowsOf(left), right: rowsOf(right), said })
+    if (!taught.ok) throw new Error(taught.why)
+    expect(taught.pairs.some((pair) => pair.left === sure.left && pair.right === sure.right)).toBe(false)
+    expect(taught.pairs.find((pair) => pair.left === look.left)).toMatchObject({ right: look.right, result: 'same', others: 0 })
+    expect(taught.answered.map(({ left: l, right: r, result }) => [l, r, result]).sort()).toEqual([[sure.left, sure.right, 'same'], [look.left, look.right, 'look']].sort())
+    const others = (pairs: typeof alone.pairs) => pairs.filter((pair) => pair.left !== sure.left && pair.left !== look.left)
+    expect(others(taught.pairs)).toEqual(others(alone.pairs))
+  })
+
   test('nothing on one side, and nothing on both', async () => {
     const { left } = makeLists({ seed: 8, left: 30, right: 30, both: 20 })
     for (const [lefts, rights] of [[left, []], [[], left], [[], []]] as const) {
@@ -77,11 +92,11 @@ describe('the closed process', () => {
     expect(await matchClosed({ run: async (bytes) => { seen = bytes; return { ok: false, why: 'no_room' } } }, broken)).toEqual({ ok: false, why: 'no_room' })
     expect([broken.left.pieces.length, broken.right.pieces.length, seen!.every((byte) => byte === 0)]).toEqual([0, 0, true])
     const half: ClosedProcess = { run: async (bytes) => { const whole = await own.run(bytes); return whole.ok ? { ok: true, said: whole.said.split('\n').slice(0, 5).join('\n') } : whole } }
-    expect(matchClosed(half, given())).rejects.toThrow('The match ended before it had said everything.')
+    await expect(matchClosed(half, given())).rejects.toThrow('The match ended before it had said everything.')
     const stop = new AbortController()
     stop.abort()
     const stopped = given()
-    expect(matchClosed({ run: async (_, { signal } = {}) => { signal!.throwIfAborted(); throw new Error('not reached') } }, stopped, stop.signal)).rejects.toThrow()
+    await expect(matchClosed({ run: async (_, { signal } = {}) => { signal!.throwIfAborted(); throw new Error('not reached') } }, stopped, stop.signal)).rejects.toThrow()
     expect(stopped.left.pieces).toEqual([])
   })
 })

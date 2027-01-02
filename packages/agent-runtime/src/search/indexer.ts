@@ -11,6 +11,7 @@ import type { Clock } from '../contracts/index.ts'
 import {
   addShelfModel, addVectors, copyVectors, deleteOldVectors, endSearchWork, giveUpSearchWork, holdSearchWork, letGoSearchWork, listShelfModels, listShelfStates, listShelves, missingIndexOf, partsWithoutVector, type SearchWork, setModelUses, settleTroubles, type ShelfState, type Store, takeSearchWork, takeShelf,
 } from '../store/index.ts'
+import { HeldIn, type WhereWaits, whereWaits } from '../waiting/index.ts'
 import type { VectorModels } from './models.ts'
 import { passageVectors } from './passages.ts'
 import { type ShelvedDocument, Shelves } from './shelves.ts'
@@ -81,19 +82,25 @@ interface Pause {
 export class SearchIndexer {
   /** Names this program among those that share the database. */
   private readonly holder = Bun.randomUUIDv7()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private readonly shelves: Shelves
   private bell = Promise.withResolvers<void>()
+  private readonly where: WhereWaits
   /** Areas whose model did not answer. */
   private readonly paused = new Map<string, Pause>()
   private readonly told = new Map<string, { words: string; at: number }>()
 
   constructor(private readonly parts: SearchIndexerParts) {
     this.shelves = new Shelves(parts)
+    this.where = whereWaits(parts, 'search.where', ['searchWork'])
   }
 
-  /** There is a new release, or there are other settings: look now. */
-  ring(): void {
-    this.paused.clear()
+  /** There is a new release, a new document, or there are other settings: look now, in this area or in all of them. No list says that a shelf is new. */
+  ring(areaId?: string): void {
+    if (areaId === undefined) this.paused.clear()
+    else this.paused.delete(areaId)
+    this.where.lookAgain(areaId)
     this.bell.resolve()
   }
 
@@ -121,14 +128,14 @@ export class SearchIndexer {
     const works = new Ones(signal)
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) void looks.run(areaId, () => this.said(areaId, signal, () => this.look(areaId, signal))).then(() => works.run(areaId, () => this.said(areaId, signal, () => this.work(areaId, signal))))
+      for (const areaId of await this.where.among(areas(), (one) => this.paused.has(one))) void looks.run(areaId, () => this.said(areaId, signal, () => this.look(areaId, signal))).then(() => works.run(areaId, () => this.said(areaId, signal, () => this.work(areaId, signal))))
       const over = new AbortController()
       await Promise.race([this.bell.promise, pause(clock, LOOK_EVERY_MS, AbortSignal.any([signal, over.signal])).catch(() => {})])
       over.abort()
     }
     await looks.all()
     await works.all()
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoSearchWork(tx, this.holder), 'search.let_go').catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoSearchWork(tx, this.holder), 'search.let_go'))
   }
 
   private async said(areaId: string, signal: AbortSignal, work: () => Promise<void>): Promise<void> {
@@ -202,7 +209,7 @@ export class SearchIndexer {
     const next = async (): Promise<void> => {
       while (!signal.aborted && !(await isStopped(areaId))) {
         const now = clock.now()
-        const work = await store.inArea(areaId, (tx) => takeSearchWork(tx, model.name, this.holder, now, new Date(now.getTime() + HELD_MS)), 'search.take')
+        const work = await this.had.take(areaId, store.inArea(areaId, (tx) => takeSearchWork(tx, model.name, this.holder, now, new Date(now.getTime() + HELD_MS)), 'search.take'))
         if (!work) return
         await this.readDocument(areaId, model, work, calls, signal, over)
       }
@@ -369,7 +376,7 @@ export class SearchIndexer {
     const { store, clock, models } = this.parts
     if (!models.of(areaId)) return false
     const until = clock.now().getTime() + mostMs
-    this.ring()
+    this.ring(areaId)
     for (;;) {
       const isReady = await store.inArea(areaId, async (tx) => {
         const shelf = await takeShelf(tx, 'release', digest)

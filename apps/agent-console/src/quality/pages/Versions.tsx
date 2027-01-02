@@ -1,12 +1,13 @@
 /** The releases of an agent that were judged in these days, beside each other (EVA-2): what is critical is named before the averages, and first what the newest one did and the one before it did not. */
-import { useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { nounsOf, type WorkKind } from '../kinds.ts'
-import { countOf, newlyCritical, type ScoreDays, scoreIn } from '../words.ts'
+import { scoreIn } from '../results.ts'
+import { countOf, newlyCritical, type ScoreDays } from '../words.ts'
 
 /** Before somebody asks for the others. */
 const FIRST = 4
@@ -15,7 +16,7 @@ const CELL = 'px-3 py-2 align-top'
 export function Versions({ data, kind }: { data: ScoreDays; kind: WorkKind }) {
   const texts = useTexts()
   const { t, language } = texts
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useOpened('versions', false)
   const { versions } = data
   // one release alone is compared with nothing, and its score stands in the chart
   if (versions.length < 2 && versions.every(({ critical }) => critical === 0)) return null

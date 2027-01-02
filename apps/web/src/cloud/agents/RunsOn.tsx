@@ -1,11 +1,11 @@
 /**
  * Where a workspace runs, when that is a machine of its organisation (MCH-9, docs/cloud/own-machines.md): in one line, and that the machine is away or was
- * removed, or that it has none of its pool yet (MCH-10). One in our cloud has no line. Owners and admins read which machine it is, everybody which pool.
+ * removed, or that it has none of its pool yet (MCH-10), and when an administrator empties it (MCH-11). One in our cloud has no line. Owners and admins read which machine it is, everybody which pool.
  */
 import { useTranslation } from 'react-i18next'
 import { Server } from 'lucide-react'
 import type { Workspace } from '@nexgile/platform-client'
-import { formatRelative } from '../../format'
+import { formatDateTime, formatRelative } from '../../format'
 import { serverNow } from '../../server-clock'
 import { apart } from '../../shell/display'
 
@@ -41,7 +41,7 @@ export function RunsOn({ ws, className = '' }: { ws: Pick<Workspace, 'runsOn' | 
   return (
     <span className={`inline-flex min-w-0 items-start gap-1.5 text-label-sm font-normal wrap-anywhere ${ws.runsOn.state === 'works' || ws.runsOn.state === 'waits' ? 'text-secondary' : 'text-destructive'} ${className}`} data-runs-on={ws.runsOn.state}>
       <Server aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-      <span className="min-w-0">{t(key, values)}</span>
+      <span className="min-w-0">{t(key, values)}{ws.runsOn.endsAt && <> · {t('cloud.workspace.machine.ends', { when: formatDateTime(ws.runsOn.endsAt, { locale: i18n.language || 'en' }) })}</>}</span>
     </span>
   )
 }

@@ -17,7 +17,7 @@ const AT = new Date('2027-01-01T10:00:00Z')
 describe('the page of a long walk', () => {
   test('holds each step with its time and its goal, and says that nothing is left', () => {
     const page = walkPage('A day with the machines', [round(9_400)], AT)
-    expect(page).toContain('<td>Start from a ready environment</td><td>MCH-3</td><td class="number">9.4 s</td>')
+    expect(page).toContain('<td>Start from a ready environment</td><td class="number">MCH-3</td><td class="number">9.4 s</td>')
     expect(page).toContain('under 15 s')
     expect(page).toContain('5 min')
     expect(page).toContain('Nothing is left behind</span> 0 machines, 0 volumes, 0 snapshots, 0 rows')
@@ -62,7 +62,7 @@ describe('the page of a long walk', () => {
     const tried = [{ what: 'The Git host is away', task: 'DOR-1', ms: 74_000 }, { what: 'The budget ends', task: 'CTL-1', ms: 9_000, wrong: 'no <pull request>' }]
     const page = walkPage('Slack', [round(9_400), { ...round(14_000), name: 'With three that die' }], AT, { tried, pictures: [{ what: 'The preview', file: 'the-preview.jpg' }] })
     expect(page).toContain('Also with trouble: 1 of 2')
-    expect(page).toContain('<td>DOR-1</td><td class="number">74 s</td><td><span class="mark">ok</span></td>')
+    expect(page).toContain('<td class="number">DOR-1</td><td class="number">74 s</td><td><span class="mark">ok</span></td>')
     expect(page).toContain('<th scope="col">With three that die</th>')
     expect(page).toContain('<img src="the-preview.jpg" alt="The preview"')
     expect(page).toContain('&quot;The budget ends&quot; did not end right: no &lt;pull request&gt;')

@@ -32,6 +32,7 @@ async function begin(quality: object | null = { letters: POLITE }, { features, a
 beforeEach(() => {
   world.asked.length = 0
   world.judge.refuses = null
+  world.judge.version = world.writer.version = null
   world.before = async () => {}
 })
 const usual = { says: world.says, writes: world.writes }
@@ -243,6 +244,64 @@ describe('somebody is warned', () => {
     await until('nothing is wrong any more', async () => (await troubles()).length === 0)
     expect(await agent()).toMatchObject({ warnings: [] })
   }, 180_000)
+})
+
+describe('another model answers behind the same name', () => {
+  const warned = async () => (await troubles()).filter(({ code }: { code: string }) => code === 'quality.fell')
+  /** Until somebody is told, and at the most three days. */
+  const daysUntilTold = async (): Promise<number> => {
+    for (let after = 1; after <= 3; after++) {
+      await answered(program, people.olga, letters(8))
+      await nextMorning()
+      await until('somebody has looked', async () => (await warned()).length > 0, 500).catch(() => {})
+      nine()
+      if ((await warned()).length > 0) return after
+    }
+    return Infinity
+  }
+  const goodDays = async (count: number) => {
+    for (let day = 0; day < count; day++) {
+      await answered(program, people.olga, letters(8))
+      await nextMorning()
+      nine()
+    }
+    expect(await troubles()).toEqual([])
+    expect((await days()).models).toEqual([])
+  }
+
+  test('and the letters get worse: nobody has released anything, the chart has the day, and the warning names the model and not the release', async () => {
+    await begin({ letters: POLITE }, { at: '2027-01-04T09:00:00Z' })
+    world.writer.version = 'made-up-2026-08-01'
+    await goodDays(3)
+    world.writer.version = 'made-up-2026-09-01'
+    world.writes = (_, letter) => `Read the rules about ${letter}.`
+    expect(await daysUntilTold()).toBeLessThanOrEqual(3)
+    const since = '2027-01-07'
+    const model = { model: 'made-up', version: 'made-up-2026-09-01', before: 'made-up-2026-08-01', judges: false }
+    expect((await days()).models).toEqual([{ ...model, day: since, at: expect.stringMatching(/^2027-01-07T/) }])
+    // before the span that somebody looks at there is nothing of it
+    expect((await days('&days=1')).models).toEqual([])
+    const { warnings, change } = await agent()
+    expect(warnings).toContainEqual(expect.objectContaining({ why: 'fell', since, model }))
+    expect(change).toMatchObject({ since })
+    const [{ about, message }] = await warned()
+    expect(about).toEqual({ package: 'letters', agent: 'writer', version: expect.any(String), model: 'made-up', answers: 'made-up-2026-09-01' })
+    expect(message).toMatch(/^The work of the agent "writer" \(letters\) got worse since 2027-01-07: 2\.0 of 5 on average, and 5\.0 before\. Since that day another model answers behind the same name: "made-up" was "made-up-2026-08-01", and is "made-up-2026-09-01" now\./)
+    const events = (await t.owner`select details from area_events where type = 'quality.warned' order by number`) as Array<{ details: object }>
+    expect(events.map(({ details }) => details)).toContainEqual(expect.objectContaining({ why: 'fell', model: 'made-up', answers: 'made-up-2026-09-01', answeredBefore: 'made-up-2026-08-01', judges: false }))
+  }, 120_000)
+
+  test('and it is the one that judges: the letters are as they were, and the warning says to look at the judges first', async () => {
+    await begin({ letters: POLITE }, { at: '2027-01-04T09:00:00Z' })
+    world.judge.version = 'strict-1'
+    await goodDays(3)
+    world.judge.version = 'strict-2'
+    world.says = () => ({ level: 2, reason: 'Too long' })
+    expect(await daysUntilTold()).toBeLessThanOrEqual(3)
+    expect((await days()).models).toMatchObject([{ model: 'made-up-judge', version: 'strict-2', before: 'strict-1', judges: true }])
+    expect((await agent()).warnings).toContainEqual(expect.objectContaining({ why: 'fell', model: { model: 'made-up-judge', version: 'strict-2', before: 'strict-1', judges: true } }))
+    expect((await warned())[0].message).toMatch(/^The judges give the agent "writer" \(letters\) a lower score since 2027-01-\d\d: .* So look first whether they judge more strictly, or whether the work is worse\./)
+  }, 120_000)
 })
 
 describe('when something is away', () => {

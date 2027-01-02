@@ -256,7 +256,7 @@ function Links({ org, project, client }: { org: CurrentOrg; project: SpecProject
     <section className="flex min-w-0 flex-col gap-3.5" aria-labelledby={`${id}-title`} data-rules-page="">
       <TestsNav orgSlug={org.slug} projectKey={project.key} current="rules" />
       <h2 id={`${id}-title`} className="sr-only">{t('specs.tests.rules.title')}</h2>
-      <p ref={result} role="status" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-rules-said="">
+      <p ref={result} role="status" data-press-result="" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-rules-said="">
         {said ? said.words.map((w) => t(w.key, w.values)).join(' ') : ''}
       </p>
       <TestsProblemNotice problem={problem} />

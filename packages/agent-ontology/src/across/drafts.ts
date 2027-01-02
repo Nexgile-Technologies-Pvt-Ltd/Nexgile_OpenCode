@@ -4,20 +4,21 @@
  * A draft is a question to the person who is responsible. So beside each one stands what programs counted, what speaks against it, and what a model said. Nothing in here approves
  * anything, and nothing that a row holds gets in. What the map knows of these tables already is used and not drafted again.
  */
-import { commonNames, PACKAGE_LIMITS, type MapThing, type Source as FoundIn } from '@nexgile/agent-spec/schema'
+import { commonNames, type LINK_MANY, PACKAGE_LIMITS, type MapThing, type Source as FoundIn } from '@nexgile/agent-spec/schema'
 import { canonicalText } from '../entry/canonical.ts'
 import type { BusinessMap, EntryContent, MapEntry } from '../entry/entry.ts'
-import { freeId, idFrom, takenIds } from '../entry/map.ts'
+import { freeId, idFrom, sharedIds, takenIds } from '../entry/map.ts'
 import { originOf, type Find } from '../entry/merge.ts'
-import type { OpenPoint, Risk } from '../entry/open.ts'
+import type { Evidence, OpenPoint, Risk } from '../entry/open.ts'
 import type { EntryKind } from '../kinds.ts'
 import { columnsPlace, isUnique, placeOf, type TableDescription } from '../from-sql/describe.ts'
 import { Names, titleFrom } from '../from-sql/names.ts'
 import { declaredKey, fieldForColumn, objectDraft, type FoundKey } from '../from-sql/objects.ts'
-import { WITH_A_WARNING } from './judge.ts'
+import { WITH_A_WARNING, type Against, type MetKeys } from './judge.ts'
 import type { LinkEnd, LinkProposal } from './links-across.ts'
-import type { Part, Proposals, SameField, ThingProposal } from './propose.ts'
+import type { Names as Sides, Part, Proposals, SameField, ThingProposal } from './propose.ts'
 import { readingOf, type SideRule } from './rule.ts'
+import type { SideCount } from './meet.ts'
 import { sayAgainst, sayField, sayLink, sayThing } from './say-proposal.ts'
 import { aboutOf, fieldOf, nameOfThing } from './words.ts'
 
@@ -48,8 +49,8 @@ export interface AcrossDrafts { finds: AcrossFind[]; not: NotDrafted[] }
 
 interface Object { content: EntryContent; table: TableDescription; connection: string }
 interface Placed { part: Part; object: Object; /** The names of the fields of its key, and its rule as a file says it. */ key: string | string[]; reading: ReturnType<typeof readingOf>['reading'] }
-/** A thing that links can lead to. */
-interface Goal { id: string; title: string; key: string }
+/** A thing that links can lead to. `isAlone`: one table is all of it, so a link can go by another field of it than its key, and the thing calls that field as the table does. */
+interface Goal { id: string; title: string; key: string; isAlone?: { fields: readonly string[] } }
 
 /** What is left of the proposals without some sources: a person may not ask them any more. A thing goes with its leading part, because its keys were tried against those of that one. */
 export function withoutSources<T extends Pick<Proposals, 'things' | 'links'>>(proposals: T, gone: ReadonlySet<string>): T {
@@ -65,18 +66,25 @@ export function withoutSources<T extends Pick<Proposals, 'things' | 'links'>>(pr
   }
 }
 
-export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'model'>, { sources, map, at }: { sources: readonly DraftedSource[]; map: BusinessMap; at: string }): AcrossDrafts {
+/** Behind the name of a thing whose own name a table has already. */
+const AS_ONE = '-as-one'
+
+/** `known`: every link that was found, also those whose tables come later. They say by which number a table is known. */
+export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'model'> & { known?: readonly LinkProposal[] }, { sources, map, at, language = 'en' }: { sources: readonly DraftedSource[]; map: BusinessMap; at: string; language?: string }): AcrossDrafts {
   const byName = new Map(sources.map((source) => [source.name, source]))
   const finds: Record<AcrossFind['kind'], AcrossFind[]> = { object: [], thing: [], link: [] }
   const not: NotDrafted[] = []
   const wishes = new Map<EntryKind, Set<string>>()
-  /** An id that neither the map nor this list has. `second`: what it is called when the first one is taken. */
-  const wish = (kind: EntryKind, first: string, second: string): string => {
+  /** An id that neither the map nor this list has. `others`: what it is called when the first one is taken. */
+  const wish = (kind: EntryKind, first: string, ...others: [string, ...string[]]): string => {
     const taken = wishes.get(kind) ?? takenIds(map, kind)
-    const id = taken.has(first) ? freeId(second, taken) : first
-    wishes.set(kind, taken.add(id))
+    const id = [first, ...others].find((one) => !taken.has(one)) ?? freeId(others.at(-1)!, taken)
+    for (const one of sharedIds(kind)) wishes.set(one, taken)
+    taken.add(id)
     return id
   }
+  /** A thing is often called as the table that leads in it, "account", and that one has the id already: then it is `account-as-one`. */
+  const wishForThing = (name: string, connection: string): string => wish('thing', idFrom(name, 'thing'), idFrom(`${name}${AS_ONE}`, 'thing'), idFrom(`${connection} ${name}`, 'thing'))
   const used = columnsUsed(proposals)
   const objects = objectsOf(map, sources)
   const names = new Map<string, Names>()
@@ -92,7 +100,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     if (!names.has(source)) names.set(source, new Names(from.tables.filter(({ readable }) => readable)))
     const declared = declaredKey(table)
     const found: FoundKey | null = declared ? { columns: declared, by: 'key' } : key ? { columns: [...key], by: 'match', rows: table.rows.count ?? 0 } : null
-    const find = objectDraft({ name: from.connection }, names.get(source)!, table, { key: found, linked: used.get(placeIn(source, placeOf(table))) ?? new Set(), at, ...(from.asks ? { ask: from.connection } : {}) })
+    const find = objectDraft({ name: from.connection }, names.get(source)!, table, { key: found, linked: used.get(placeIn(source, placeOf(table))) ?? new Set(), at, ...(from.asks ? { ask: from.connection, rowsAtSource: true } : {}) })
     const id = wish('object', find.content.id!, idFrom(`${from.connection} ${find.content.id}`, 'object'))
     const content = { ...find.content, id }
     finds.object.push({ ...find, kind: 'object', content })
@@ -117,7 +125,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     }
     if (parts.length < 2) continue
     const goal = thingOf(proposal, parts)
-    for (const { part } of parts) goals.set(goalAt(part), goal)
+    for (const one of parts) goals.set(goalAt(one.part), typeof goal === 'string' ? goal : { ...goal, key: keyText(one) })
   }
 
   /** The draft of a thing, and what links call it. */
@@ -129,12 +137,12 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     const holders = before ? [before] : map.entries.filter((entry) => entry.kind === 'thing' && parts.some(({ object }) => Object.values(partsIn(entry.content)).some((part) => part.object === object.content.id)))
     if (!before && holders.length > 0) return joined(holders, proposal, parts, source)
     const title = foundBefore(before) ?? proposal.title ?? firstLarge(proposal.name)
-    const id = before?.content.id ?? wish('thing', idFrom(proposal.name, 'thing'), idFrom(`${lead.object.connection} ${proposal.name}`, 'thing'))
+    const id = before?.content.id ?? wishForThing(proposal.name, lead.object.connection)
     const fields = fieldNames(proposal, parts)
     finds.thing.push({
       kind: 'thing',
       content: { id, title, in: Object.fromEntries(parts.map((one) => [one.object.connection, partOf(one, fields)])), leading: lead.object.connection, source },
-      open: pointsOf(proposal, parts.slice(1).map((one) => ({ one, other: lead, by: one })), fields, model, lead),
+      open: [...pointsOf(proposal, parts.slice(1).map((one) => ({ one, other: lead, by: one })), fields, model, lead), ...closedInOne(proposal, parts)],
     })
     return { id, title, key: keyText(lead) }
   }
@@ -161,7 +169,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     const own = Array.isArray(content.source) ? content.source : content.source ? [content.source] : []
     const find: AcrossFind = {
       kind: 'thing', content: { ...rest, in: { ...there, ...added }, source: [...own, ...source.filter((_, index) => more.includes(parts[index]!))].slice(0, PACKAGE_LIMITS.sources) },
-      open: pointsOf(proposal, more.map((one) => (one.part.judged ? { one, other: parts[0]!, by: one } : { one, other: known[0]!, by: known[0]! })), fields, model),
+      open: [...pointsOf(proposal, more.map((one) => (one.part.judged ? { one, other: parts[0]!, by: one } : { one, other: known[0]!, by: known[0]! })), fields, model), ...closedInOne(proposal, parts)],
     }
     // the map knows an entry by the place from which it came: without the same one this would be a second thing beside it
     if (originOf('thing', find.content) !== (holders[0]!.origin ?? originOf('thing', content))) { not.push({ why: 'other_rule', tables, things: [content.id] }); return goal }
@@ -180,17 +188,21 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     if (before === 'taken_out') { not.push({ why: 'taken_out', tables: [nameOf({ source, table })] }); return 'taken_out' }
     const holder = before ?? map.entries.find((entry) => entry.kind === 'thing' && Object.values(partsIn(entry.content)).some((part) => part.object === object.content.id))
     if (holder) {
-      const isSame = keyTextOf(Object.values(partsIn(holder.content)).find((part) => part.object === object.content.id) ?? { key: '' }) === key
-      if (!isSame) not.push({ why: 'other_rule', tables: [nameOf({ source, table })], things: [holder.content.id] })
-      return isSame ? { id: holder.content.id, title: holder.content.title, key } : 'other_rule'
+      const own = Object.values(partsIn(holder.content)).find((part) => part.object === object.content.id) ?? { key: '' }
+      const is = { id: holder.content.id, title: holder.content.title, key: keyTextOf(own) }
+      if (Object.keys(partsIn(holder.content)).length === 1) return { ...is, isAlone: { fields: [own.key].flat() } }
+      if (is.key !== key) not.push({ why: 'other_rule', tables: [nameOf({ source, table })], things: [holder.content.id] })
+      return is.key === key ? is : 'other_rule'
     }
     const name = nameOfThing(aboutOf(table.name, table.comment)) ?? object.content.title
-    const id = wish('thing', idFrom(name, 'thing'), idFrom(`${object.connection} ${name}`, 'thing'))
+    const id = wishForThing(name, object.connection)
+    // the words of the program are English, and a model has said already what one row of this table is in the language of the map
+    const title = language.startsWith('en') || !isByModel(object.content) ? firstLarge(name) : object.content.title
     finds.thing.push({
-      kind: 'thing', content: { id, title: firstLarge(name), in: { [object.connection]: partOf(one) }, source: found },
-      open: [{ kind: 'guess', code: 'thing_of_one', field: 'in', risk: 'low', text: `Is "${firstLarge(name)}" a thing that other systems name too?`, reason: `Only ${nameOf({ source, table })} has a table of them, and columns of other systems lead to it.` }],
+      kind: 'thing', content: { id, title, in: { [object.connection]: partOf(one) }, source: found },
+      open: [{ kind: 'guess', code: 'thing_of_one', field: 'in', risk: 'low', text: `Is "${title}" a thing that other systems name too?`, reason: `Only ${nameOf({ source, table })} has a table of them, and columns of other systems lead to it.` }],
     })
-    return { id, title: firstLarge(name), key }
+    return { id, title, key, isAlone: { fields: [one.key].flat() } }
   }
 
   for (const link of proposals.links) {
@@ -198,21 +210,30 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
     const fields = from && link.from.columns.map((column) => fieldForColumn(from.content, column))
     if (!from || !fields || fields.includes(null)) { not.push({ why: from ? 'no_field' : 'taken_out', tables: [nameOf(link.from)] }); continue }
     const place = goalAt(link.to)
-    const goal = goals.get(place) ?? aloneIn(link.to)
+    // of the numbers by which others know a table, the key of the table is that of the thing
+    const ownKey = (proposals.known ?? proposals.links).find(({ to }) => goalAt(to) === place && to.columns.join() === to.table.primaryKey?.join())
+    const goal = goals.get(place) ?? aloneIn((ownKey ?? link).to)
     goals.set(place, goal)
     if (typeof goal === 'string') continue
+    // A meter has a number, and the place where it hangs has another one. A contract that names the place finds no meter by the key of the thing, so the link says by which field it goes
+    const target = placed({ ...link.to, key: link.to.columns })
+    const isByKey = typeof target !== 'string' && keyText(target) === goal.key
+    const another = typeof target !== 'string' && !isByKey && goal.isAlone && goal.isAlone.fields.join() !== [target.key].flat().join() ? target : null
+    if (!isByKey && !another) { not.push({ why: typeof target === 'string' ? target : 'other_rule', tables: [nameOf(link.to)], things: [goal.id] }); continue }
     const { key, reading } = asInFile(link.from.rule, fields as string[])
     const source = [foundIn(from.connection, columnsPlace({ ...link.from.table, columns: link.from.columns }), at, link.share), foundIn(byName.get(link.to.source)!.connection, columnsPlace({ ...link.to.table, columns: link.to.columns }), at)]
     const before = entryFrom(map, 'link', source[0]!)
-    const id = (before !== 'taken_out' && before?.content.id) || wish('link', idFrom(`${from.content.id} ${goal.id}`, 'link'), idFrom(`${from.content.id} ${link.from.columns.join(' ')} ${goal.id}`, 'link'))
+    const to = goal.id.endsWith(AS_ONE) ? goal.id.slice(0, -AS_ONE.length) : goal.id
+    const id = (before !== 'taken_out' && before?.content.id) || wish('link', idFrom(`${from.content.id} ${to}`, 'link'), idFrom(`${from.content.id} ${link.from.columns.join(' ')} ${to}`, 'link'))
     const title = upTo(`${from.content.title} → ${goal.title}`, PACKAGE_LIMITS.title)
     finds.link.push({
       kind: 'link',
       content: {
         id, title: foundBefore(before === 'taken_out' ? undefined : before) ?? title,
-        from: { object: from.content.id, fields: typeof key === 'string' ? [key] : key, ...(Object.keys(reading).length > 0 ? { key_rule: reading } : {}) }, to: { thing: goal.id }, many: isUnique(link.from.table, link.from.columns) ? 'none' : 'from', source,
+        from: { object: from.content.id, fields: typeof key === 'string' ? [key] : key, ...(Object.keys(reading).length > 0 ? { key_rule: reading } : {}) },
+        to: { thing: goal.id, ...(another && { fields: [another.key].flat(), ...(Object.keys(another.reading).length > 0 && { key_rule: another.reading }) }) }, many: manyOf(link, another !== null), source,
       },
-      open: pointsOfLink(link, goal, model),
+      open: pointsOfLink(link, goal, model, another !== null),
     })
   }
   return { finds: [...finds.object, ...finds.thing, ...finds.link], not }
@@ -221,6 +242,7 @@ export function draftsAcross(proposals: Pick<Proposals, 'things' | 'links' | 'mo
 const nameOf = ({ source, table }: Pick<Part, 'source' | 'table'>): string => `${table.name} of ${source}`
 const placeIn = (connection: string, table: string): string => JSON.stringify([connection, table])
 const upTo = (text: string, max: number): string => ([...text].length <= max ? text : `${[...text].slice(0, max - 1).join('')}…`)
+const isByModel = ({ source }: EntryContent): boolean => [source].flat().some((one) => (one as FoundIn | undefined)?.found_by?.method === 'model')
 const firstLarge = (text: string): string => titleFrom(text.split(' '), text)
 const listed = (texts: readonly string[], most = 6): string => (texts.length <= most ? new Intl.ListFormat('en').format(texts) : `${texts.slice(0, most).join(', ')} and ${texts.length - most} more`)
 
@@ -238,6 +260,12 @@ const keyText = ({ key, reading }: Pick<Placed, 'key' | 'reading'>): string => k
 /** How many of a hundred keys have a partner. */
 const shareOf = ({ judged }: Part): number | undefined => judged?.reasons.flatMap((reason) => (reason.sign === 'keys' ? [reason.share] : []))[0]
 const foundIn = (ref: string, place: string, at: string, share?: number): FoundIn => ({ kind: 'database', ref, place: upTo(place, PACKAGE_LIMITS.value), read_at: at, found_by: { method: 'match', ...(share === undefined ? {} : { share: Math.floor(100 * share) }) } })
+
+/** Of a thing one row counts for each key. By another field a row can find several. */
+function manyOf({ from, meeting }: LinkProposal, isByAnother: boolean): (typeof LINK_MANY)[number] {
+  const findsSeveral = isByAnother && meeting.proof.other.several > 0
+  return isUnique(from.table, from.columns) ? (findsSeveral ? 'to' : 'none') : findsSeveral ? 'both' : 'from'
+}
 
 /** Columns that a thing or a link uses, for each table: they stay among the fields of a very wide one. */
 function columnsUsed({ things, links }: Pick<Proposals, 'things' | 'links'>): { get(place: string): Set<string> | undefined } {
@@ -340,8 +368,9 @@ function pointsOf(proposal: ThingProposal, pairs: readonly Beside[], { called }:
     const [own, sure, field] = [said.parts[proposal.parts.indexOf(by.part)]!, by.part.judged?.sure ?? 0, `in.${one.object.connection}`]
     open.push({
       kind: 'guess', code: 'same_thing', field, risk: riskOf(sure), text: `Are the rows of ${nameOf(one.part)} the same things as those of ${nameOf(other.part)}?`, reason: [...own.reasons, sureText(sure), ...byModel(own.model, model)].join(' '),
+      evidence: evidenceOf(sure, by.part.met, { isTurned: by !== one }),
     })
-    if (own.against.length > 0) open.push({ kind: 'warning', code: 'speaks_against', field, risk: riskOf(sure) === 'low' ? 'middle' : 'high', text: own.against.join(' ') })
+    open.push(...doubtsOf(by.part.judged?.against ?? [], sure, by.part.sides!, field))
   }
   if (lead) open.push({ kind: 'guess', code: 'leading_part', field: 'leading', risk: 'middle', text: `Is ${nameOf(lead.part)} right about which ones there are?`, ...(lead.part === proposal.parts[0] ? { reason: said.leads } : {}) })
   const shown = [...called].map(([field, name]) => ({ ...field, name }))
@@ -350,13 +379,56 @@ function pointsOf(proposal: ThingProposal, pairs: readonly Beside[], { called }:
   return open
 }
 
-function pointsOfLink(link: LinkProposal, goal: Goal, model: string | null): OpenPoint[] {
+/**
+ * The name of a customer is closed for agents in the CRM, because the words of its table say that it is about people, and the same name is open in the billing, whose table says nothing of that. Each draft is right
+ * about its own table. A person decides for both, because the customers of many companies are companies.
+ */
+function closedInOne({ fields }: ThingProposal, parts: readonly Placed[]): OpenPoint[] {
+  const all = fields.flatMap(({ columns }) => {
+    const there = parts.flatMap(({ part, object: { content } }) => columns.filter(({ source }) => source === part.source).flatMap(({ column }) => {
+      const field = fieldForColumn(content, column)
+      const { agents_may: may, personal } = (field === null ? {} : (content.fields as Record<string, { agents_may?: unknown; personal?: unknown }>)[field]) ?? {}
+      return [{ name: `"${column} (${nameOf(part)})"`, isClosed: may === 'never' && personal === true, isOpen: Array.isArray(may) && may.includes('show') }]
+    }))
+    const [closed, open] = [there.filter(({ isClosed }) => isClosed), there.filter(({ isOpen }) => isOpen)].map((some) => some.map(({ name }) => name)) as [string[], string[]]
+    return closed.length > 0 && open.length > 0 ? [`Agents may show ${listed(open)}, and the same is kept back from them as personal in another system: ${listed(closed)}.`] : []
+  })
+  return all.length === 0 ? [] : [{ kind: 'warning', code: 'closed_in_one', field: 'in', risk: 'middle', text: `${all.join(' ')} Close it in both, or open it in both when it is not about people.` }]
+}
+
+function pointsOfLink(link: LinkProposal, goal: Goal, model: string | null, isByAnother: boolean): OpenPoint[] {
   const names = { left: nameOf(link.to), right: nameOf(link.from) }
   const risk = riskOf(link.sure)
   return [
-    { kind: 'guess', code: 'guessed_link', risk, text: `Does ${link.from.columns.join(' and ')} in ${names.right} hold the number of "${goal.title}"?`, reason: [sayLink({ ...link, against: [] }), ...byModel(link.said?.why, model)].join(' ') },
-    ...(link.against.length > 0 ? [{ kind: 'warning' as const, code: 'speaks_against', risk: risk === 'low' ? 'middle' as const : 'high' as const, text: link.against.map((one) => sayAgainst(one, names)).join(' ') }] : []),
+    { kind: 'guess', code: 'guessed_link', risk, text: isByAnother ? `Does ${link.from.columns.join(' and ')} in ${names.right} hold the same as ${link.to.columns.join(' and ')} in ${names.left}?` : `Does ${link.from.columns.join(' and ')} in ${names.right} hold the number of "${goal.title}"?`, reason: [sayLink({ ...link, against: [] }), ...byModel(link.said?.why, model)].join(' '), evidence: evidenceOf(link.sure, link.meeting, { counts: 'other' }) },
+    ...doubtsOf(link.against, link.sure, names),
   ]
+}
+
+/** What speaks against it, and beside that what is only to know: of a very large table a part was looked at. */
+function doubtsOf(all: readonly Against[], sure: number, names: Sides, field?: string): OpenPoint[] {
+  const [notes, against] = [all.filter(({ sign }) => sign === ONLY_A_PART), all.filter(({ sign }) => sign !== ONLY_A_PART)]
+  const say = (some: readonly Against[]) => some.map((one) => sayAgainst(one, names)).join(' ')
+  const at = field === undefined ? {} : { field }
+  return [
+    ...(against.length > 0 ? [{ kind: 'warning' as const, code: 'speaks_against', ...at, risk: riskOf(sure) === 'low' ? 'middle' as const : 'high' as const, text: say(against) }] : []),
+    ...(notes.length > 0 ? [{ kind: 'warning' as const, code: ONLY_A_PART, ...at, risk: 'low' as const, text: say(notes) }] : []),
+  ]
+}
+
+/** Among what speaks against a pair, and no doubt about it. */
+const ONLY_A_PART = 'only_a_part'
+
+const keyAsText = (key: readonly (string | null)[]): string => key.map((text) => text ?? '').join(' ')
+const metOf = ({ one, several, looked }: SideCount): { found: number; of: number } => ({ found: one + several, of: looked })
+/** What was counted. `isTurned`: the person decides about the leading side, and the other one is there already. `counts`: one side, or the one with more partners, as in the sentence beside it. */
+function evidenceOf(sure: number, met: Pick<MetKeys, 'proof' | 'examples'> | undefined, { isTurned = false, counts }: { isTurned?: boolean; counts?: 'other' } = {}): Evidence {
+  if (!met) return { sure }
+  const { lead, other } = met.proof
+  const sides = counts ? [met.proof[counts]] : [[other, lead], [lead, other]].flatMap(([one, there]) => (there!.partOf === undefined ? [one!] : []))
+  const [keys] = sides.filter(({ looked }) => looked > 0).map(metOf).sort((a, b) => b.found / b.of - a.found / a.of)
+  const examples = met.examples.map((one) => { const [own, its] = [keyAsText(one.other), keyAsText(one.lead)]; return { here: isTurned ? its : own, there: isTurned ? own : its, common: one.common } })
+  return { sure, ...(keys && { keys }), ...(examples.length > 0 && { examples }) }
 }
 
 const WHY_NOT: Record<NotDrafted['why'], (things: string) => string> = {

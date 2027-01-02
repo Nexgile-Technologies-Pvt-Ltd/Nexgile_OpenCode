@@ -17,9 +17,11 @@ import credit from './packages/credit.ts'
 import creditCheck from './packages/credit-check.ts'
 import dataDelivery from './packages/data-delivery.ts'
 import delays from './packages/delays.ts'
+import customerPapers from './packages/customer-papers.ts'
 import eachKind from './packages/each-kind.ts'
 import bills from './packages/bills.ts'
 import bulkOrder from './packages/bulk-order.ts'
+import clientByName from './packages/client-by-name.ts'
 import oneCustomer from './packages/one-customer.ts'
 import orders from './packages/orders.ts'
 import eachValue from './packages/each-value.ts'
@@ -223,14 +225,14 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, productPages, claims, credit, creditCheck, dataDelivery, smallRepair, countries, delays, newOffer, eachKind, eachValue, figures, freight, helpdesk, lampHelp, judgedDesk, judges, severeDesk, talks, lending, bills, bulkOrder, letters, closedTickets, salaries, offer, oneCustomer, openInvoices, openingHours, customsNews, orders, refund, region, sales, knowledge, servers, serviceAnswers, tasks, parcels, signedContract, contractChanges, waitingOrders, targets, turnover, priceCheck]
+const PACKAGES = [everything, clientByName, productPages, claims, credit, creditCheck, customerPapers, dataDelivery, smallRepair, countries, delays, newOffer, eachKind, eachValue, figures, freight, helpdesk, lampHelp, judgedDesk, judges, severeDesk, talks, lending, bills, bulkOrder, letters, closedTickets, salaries, offer, oneCustomer, openInvoices, openingHours, customsNews, orders, refund, region, sales, knowledge, servers, serviceAnswers, tasks, parcels, signedContract, contractChanges, waitingOrders, targets, turnover, priceCheck]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()
   const models = modelsOf(PACKAGES)
 
-  test('the schema is the one of the format: twenty-one files, hundreds of fields', () => {
-    expect([...schemas.keys()]).toEqual(['actions', 'agents', 'connections', 'documents', 'examples', 'facts', 'judges', 'links', 'manifest', 'models', 'numbers', 'objects', 'personas', 'reads', 'rules', 'skills', 'tests', 'things', 'wishes', 'words', 'workflows'])
+  test('the schema is the one of the format: twenty-two files, hundreds of fields', () => {
+    expect([...schemas.keys()]).toEqual(['actions', 'agents', 'connections', 'documents', 'examples', 'facts', 'judges', 'links', 'manifest', 'matches', 'models', 'numbers', 'objects', 'personas', 'reads', 'rules', 'skills', 'tests', 'things', 'wishes', 'words', 'workflows'])
     const shared = sharedBy(schemas)
     const fields = new Set([...schemas].flatMap(([part, root]) => [...placesOf(part, root)].map(shared)).filter(isField))
     expect(fields.size).toBeGreaterThan(600)
@@ -266,6 +268,6 @@ describe('the kit and the schema of the format', () => {
     expect(fewer.length).toBeGreaterThan(20)
     expect(fewer.filter((place) => /^Step\/oneOf\/\d+\/properties\/on_failure\/anyOf\/1\/properties\/(steps|then)$/.test(place)).length).toBeGreaterThanOrEqual(10)
     expect(fewer).toContain('Trigger/oneOf/3/properties/limit/properties/per_hour')
-    expect(fewer).toContain('value format of [decimal date date-time time email uri file sql openapi] = date')
+    expect(fewer).toContain('value format of [decimal date date-time time email uri file sql openapi] = time')
   })
 })

@@ -39,7 +39,7 @@ account: { request: { method: GET, path: /charges, query: { limit: 1 } }, name: 
 # https://docs.stripe.com/error-codes
 refusals:
   code: [error, code]
-  codes: { resource_missing: not_found, lock_timeout: too_many_calls, rate_limit: too_many_calls, api_key_expired: sign_in_needed, charge_already_refunded: not_possible, charge_disputed: not_possible, refund_disputed_payment: not_possible, action_blocked: not_allowed, anomalous_money_movement_request: not_allowed }
+  codes: { resource_missing: not_found, lock_timeout: in_use, rate_limit: too_many_calls, api_key_expired: sign_in_needed, charge_already_refunded: not_possible, charge_disputed: not_possible, refund_disputed_payment: not_possible, action_blocked: not_allowed, anomalous_money_movement_request: not_allowed }
   statuses: { "409": still_running } # idempotency_key_in_use
 
 actions:
@@ -415,6 +415,7 @@ starts:
       is: { at: type, one_of: [charge.succeeded, charge.captured] }
       # what it holds has the form of the version that the account is set to, so it only says that something is new
       tells_only: true
+    circle: { of: [{ payment: payment }] }
     ask: { every: 5m, code: payments-received, id: "{payment}", time: at, answer: { list: entries } }
 
   refund-failed:
@@ -429,6 +430,7 @@ starts:
     input: { type: object, properties: { currency: *only_currency } }
     output: { type: object, properties: { <<: *refund, at: *at }, required: [refund, currency, amount, state, fields, madeAt, at] }
     event: { <<: *event, is: { at: type, one_of: [refund.failed] } }
+    circle: { of: [{ payment: payment }] }
     ask: { every: 5m, code: refunds-failed, id: "{refund}", time: at, answer: { list: entries } }
 
   dispute-opened:
@@ -454,4 +456,5 @@ starts:
         at: *at
       required: [dispute, payment, currency, amount, reason, at]
     event: { <<: *event, is: { at: type, one_of: [charge.dispute.created] } }
+    circle: { of: [{ payment: payment }] }
     ask: { every: 5m, code: disputes-opened, id: "{dispute}", time: at, answer: { list: entries } }

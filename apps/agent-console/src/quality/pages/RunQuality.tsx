@@ -8,7 +8,7 @@ import { MakeTestButton, useMakeTest } from '../../case-tests/use-make-test.tsx'
 import { testPath } from '../../case-tests/words.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import type { Times } from '../../runs/times.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { failureOf, isHeard, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -19,7 +19,8 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { type Wrong, WrongChoice } from '../../ui/WrongChoice.tsx'
-import { hiddenText, isLowResult, type JudgedRun, problemText, resultText, scoreIn, worstFirst } from '../words.ts'
+import { isLowResult, problemText, resultText, scoreIn, worstFirst } from '../results.ts'
+import { hiddenText, type JudgedRun } from '../words.ts'
 import { WholeTalk } from './AtItsPlace.tsx'
 import { ToPlace } from './ToPlace.tsx'
 
@@ -39,10 +40,10 @@ export interface RunQualityProps {
 
 export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQualityProps) {
   const { t } = useTexts()
-  const { address } = useConsole()
+  const leadOn = useWayOn()
   const known = useAnswer('quality.run', { params: { area: area.id, run } })
   const { data, refresh } = known
-  const making = useMakeTest({ area: area.id, at: known.at, refresh, testOf: () => data?.caseTest?.id ?? null, onMade: (test) => address.go(testPath(area.id, test)) })
+  const making = useMakeTest({ area: area.id, at: known.at, refresh, testOf: () => data?.caseTest?.id ?? null, onMade: (test) => leadOn(testPath(area.id, test)) })
   const id = useId()
   useEffect(() => {
     if (isOver && data?.mayMark === false) void refresh()
@@ -104,7 +105,7 @@ function Judged({ area, one, isAlone }: { area: string; one: JudgedRun; isAlone:
         {score === null ? (
           <span>{state === 'waits' ? t('quality.runs.waits') : `${t('quality.runs.notJudged')} ${problem === null ? '' : problemText(texts, problem)}`}</span>
         ) : (
-          <span className="font-semibold">{t('quality.score', { score: scoreIn(language, score) })}</span>
+          <span className="font-semibold">{t('quality.result.score', { score: scoreIn(language, score) })}</span>
         )}
         {why !== 'sample' && <span className="text-secondary"> · {t(`quality.runs.because.${why}`)}</span>}
       </p>
@@ -224,7 +225,7 @@ function OwnMark({ area, run, ofTables, mine, at, hasLine, refresh }: OwnMarkPro
           </Button>
         </form>
       )}
-      <p className="mt-2 text-label text-secondary">{isDone ?? t(mine === null ? 'quality.mark.more' : 'quality.mark.back')}</p>
+      <p data-press-result="" className="mt-2 text-label text-secondary">{isDone ?? t(mine === null ? 'quality.mark.more' : 'quality.mark.back')}</p>
       <div role="alert" className="mt-2 empty:hidden">
         {failure instanceof Lost && <NoAnswer text="quality.mark.unsure" at={at} lost={failure} />}
         {failure instanceof ApiError && <ErrorWords error={failure} />}

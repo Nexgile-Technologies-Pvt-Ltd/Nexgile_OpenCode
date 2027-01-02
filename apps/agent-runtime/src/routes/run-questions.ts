@@ -11,8 +11,9 @@ import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
-import { SentFilter } from '../runs/finder.ts'
+import { FINDER, SentFilter } from '../runs/finder.ts'
 import { rolesOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
+import { checkNotOfOne } from '../runs/of-one-person.ts'
 import type { Runtime } from '../runtime.ts'
 import { personOf } from './people.ts'
 
@@ -148,10 +149,11 @@ export const runQuestionRoutes = [
     async handle({ runtime, area, caller, body: { id, text, filter } }) {
       assertRuns(runtime, area)
       const { id: personId } = personOf(caller)
+      checkNotOfOne(runtime, area, caller, z.object(FINDER).parse(filter), 'numbers')
       const done = await runtime.runQuestions.ask({ areaId: area, personId, id, text, filter, seesAll: seesAllRuns(caller, area) })
       if (done === 'busy') throw new HttpError('conflict', 'Your last question is not answered yet. Wait for the answer, or stop it.', { reason: 'busy' })
       if (done === 'taken') throw new HttpError('conflict', 'Another question has this id. Send this one with a new id.', { reason: 'id_taken' })
-      if (done === 'too_many') throw new HttpError('too_many', `You have asked ${MOST_QUESTIONS} questions today. Tomorrow you can ask again.`)
+      if (done === 'too_many') throw new HttpError('too_many', `You have asked ${MOST_QUESTIONS} questions today. Tomorrow you can ask again.`, { reason: 'day_over' })
       return { id }
     },
   }),

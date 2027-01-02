@@ -10,7 +10,7 @@
  * - The base is the repository's default branch (`origin/HEAD`, fetched first when the network
  *   allows), else its current branch (`resolveBase`, as Coding sessions' worktrees use).
  * - Files the repository's `.gitignore` leaves out are copied in when its `.worktreeinclude`
- *   (written as `.gitignore` is) lists them.
+ *   (written as `.gitignore` is) lists them, and all of them on a machine that the thread has for itself (`withIgnored`).
  * - `worktree add` runs with the repository's hooks off, and the worktree is locked with the
  *   thread's name, so no `git worktree prune` removes it. A folder or branch that already exists
  *   is never reused. While one is made, a note beside it says so, until the thread's record knows it
@@ -32,8 +32,9 @@
 
 import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from '@nexgile/shared/utils/guarded-fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { CO_AUTHOR_TRAILER, getCoAuthorPreference } from '@nexgile/shared/config'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
@@ -55,6 +56,7 @@ import {
   threadTrailer,
   threadWorktreeName,
 } from '@nexgile/shared/threads/worktrees'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { PLAIN_NAMES } from '../services/git'
 import { gitReason, resolveBase } from '../services/coding-repos/worktree'
 import { putPointersBack } from '../services/coding-repos/large-files'
@@ -120,7 +122,7 @@ export interface GitRun {
 export function git(dir: string, args: string[], options: { timeoutMs?: number; env?: Record<string, string>; input?: string } = {}): Promise<GitRun> {
   return new Promise((done) => {
     const child = execFile(
-      'git',
+      programOnPath('git'),
       [...PLAIN_NAMES, '-C', dir, ...args],
       {
         timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
@@ -157,7 +159,7 @@ export function gitFromFile(dir: string, args: string[], file: string, options: 
 
 function gitWithFile(dir: string, args: string[], fd: number, way: 'in' | 'out', options: { timeoutMs?: number; env?: Record<string, string> }): Promise<Omit<GitRun, 'stdout'>> {
   return new Promise((done) => {
-    const child = spawn('git', ['-C', dir, ...args], {
+    const child = spawn(programOnPath('git'), ['-C', dir, ...args], {
       stdio: way === 'in' ? [fd, 'ignore', 'pipe'] : ['ignore', fd, 'pipe'],
       timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
       windowsHide: true,
@@ -171,7 +173,7 @@ function gitWithFile(dir: string, args: string[], fd: number, way: 'in' | 'out',
       closeSync(fd)
       done({ ok: code === 0, code, stderr: stderr.trim() || problem })
     }
-    child.stderr?.on('data', (chunk: Buffer) => { if (stderr.length < 64 * 1024) stderr += chunk })
+    child.stderr?.setEncoding('utf8').on('data', (text: string) => { if (stderr.length < 64 * 1024) stderr += text })
     child.on('error', error => finish(null, error.message))
     child.on('close', (code, signal) => finish(code, signal ? `git ${args[0]} was stopped (${signal})` : code === 0 ? '' : `git ${args[0]} failed`))
   })
@@ -234,6 +236,11 @@ export interface ThreadWorktreesOptions {
    * on other machines took.
    */
   branchEnd?: string
+  /**
+   * MCH-2: the repository's folder is this thread's too, as on a machine that it has for itself: what was installed there (`node_modules`, `.venv`, what a build made) is
+   * in the worktree as well, whatever `.worktreeinclude` lists.
+   */
+  withIgnored?: boolean
   log?: (line: string) => void
 }
 
@@ -303,6 +310,15 @@ export const gitEnvOfApp = (): Promise<Record<string, string>> => ownGitEnv(proc
 interface MakingNote {
   branch: string
   commit: string
+}
+
+/** `rel` is a folder below `root`, and no part of its path is a link. */
+function isFolderAt(root: string, rel: string): boolean {
+  try {
+    return realpathSync.native(join(root, rel)) === join(realpathSync.native(root), rel)
+  } catch {
+    return false
+  }
 }
 
 export class ThreadWorktrees {
@@ -455,7 +471,7 @@ export class ThreadWorktrees {
       }
     }
     await fillWorktreeSubmodules(worktree)
-    await this.copyIncluded(repoRoot, worktree)
+    await this.bringIgnored(repoRoot, worktree)
     const workDir = this.workDirIn(repoRoot, worktree, request.folder)
     if (!existsSync(workDir)) {
       if (!request.changesFollow && await this.holdsFiles(repoRoot, request.folder)) {
@@ -495,7 +511,7 @@ export class ThreadWorktrees {
     const remove = () => git(repoRoot, ['worktree', 'remove', '--force', '--force', worktree], { timeoutMs: ADD_TIMEOUT_MS })
     // Git refuses a folder that it had only begun; without the folder it takes its own entry away
     if (!(await remove()).ok) {
-      rmSync(worktree, { recursive: true, force: true })
+      await removeFolder(worktree)
       await remove()
     }
     const tip = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${note.branch}`])
@@ -556,6 +572,33 @@ export class ThreadWorktrees {
     return join(worktree, rel)
   }
 
+  /** What git ignores in the repository's folder and the new worktree has too. */
+  private async bringIgnored(repoRoot: string, worktree: string): Promise<void> {
+    await (this.options.withIgnored ? this.linkIgnored(repoRoot, worktree) : this.copyIncluded(repoRoot, worktree))
+  }
+
+  /**
+   * Everything that git ignores, as further names of the same files: at once and without room on the disk, however much was installed. Nobody else works in the
+   * repository's folder. It stays there as well, since a virtual environment of Python knows its own place by its whole path.
+   */
+  private async linkIgnored(repoRoot: string, worktree: string): Promise<void> {
+    const started = Date.now()
+    const listed = await git(repoRoot, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])
+    if (!listed.ok) return this.log(`could not read what ${repoRoot} ignores: ${gitReason(listed.stderr)}`)
+    const brought: string[] = []
+    for (const entry of listed.stdout.split('\0')) {
+      const rel = entry.replace(/\/$/, '')
+      const [from, to] = [join(repoRoot, rel), join(worktree, rel)]
+      // A folder that this branch does not have gets none, one that is a link there leads elsewhere, and a worktree or a repository inside is no package
+      if (!rel || existsSync(to) || !isFolderAt(worktree, dirname(rel)) || existsSync(join(from, '.git'))) continue
+      // Not by this process: there may be hundreds of thousands of files
+      const copied = await new Promise<string | null>(done => execFile('cp', ['-a', '--link', '--', from, to], { timeout: ADD_TIMEOUT_MS }, (error, _stdout, stderr) => done(error ? stderr.trim().split('\n').at(-1) || error.message : null)))
+      if (copied === null) brought.push(rel)
+      else this.log(`could not bring ${from} along: ${copied}`)
+    }
+    if (brought.length) this.log(`brought ${brought.length} ignored entr${brought.length === 1 ? 'y' : 'ies'} along into ${worktree} in ${Date.now() - started} ms`)
+  }
+
   /**
    * Copies the ignored files `.worktreeinclude` lists from the repository's folder into the new
    * worktree (`node_modules`, `.env`…). Only files git ignores: a tracked file is already there,
@@ -572,7 +615,7 @@ export class ThreadWorktrees {
     const candidates = listed.stdout.split('\0').filter(Boolean)
     if (candidates.length === 0) return []
     const ignored = await new Promise<string[]>((done) => {
-      const child = execFile('git', ['-C', repoRoot, 'check-ignore', '-z', '--stdin'], { maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (_error, stdout) => {
+      const child = execFile(programOnPath('git'), ['-C', repoRoot, 'check-ignore', '-z', '--stdin'], { maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (_error, stdout) => {
         // Exit 1: none ignored.
         done(String(stdout).split('\0').filter(Boolean))
       })
@@ -643,18 +686,18 @@ export class ThreadWorktrees {
         done({ state: 'failed', output, at: new Date().toISOString() })
         return
       }
-      const add = (chunk: Buffer) => {
-        output += chunk.toString()
+      const add = (text: string) => {
+        output += text
         if (output.length > 4 * 16_000) output = output.slice(-2 * 16_000)
       }
-      child.stdout?.on('data', add)
-      child.stderr?.on('data', add)
+      child.stdout?.setEncoding('utf8').on('data', add)
+      child.stderr?.setEncoding('utf8').on('data', add)
       const kill = () => {
         try {
           if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGTERM')
           // On Windows killing cmd.exe leaves what it started running: end the whole tree
           else if (process.platform === 'win32' && child.pid) {
-            execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, (error) => { if (error) child.kill('SIGTERM') })
+            execFile(programOnPath('taskkill'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, (error) => { if (error) child.kill('SIGTERM') })
           } else child.kill('SIGTERM')
         } catch { /* already gone */ }
       }
@@ -664,7 +707,7 @@ export class ThreadWorktrees {
         setTimeout(() => finish('timed_out'), SETUP_KILL_GRACE_MS).unref?.()
       }, timeoutMs)
       child.on('error', (error) => {
-        add(Buffer.from(`${childStartFailure(error, cwd)}\n`))
+        add(`${childStartFailure(error, cwd)}\n`)
         finish('failed')
       })
       child.on('close', (code) => {
@@ -910,7 +953,7 @@ export class ThreadWorktrees {
       }
     }
     await fillWorktreeSubmodules(worktree)
-    await this.copyIncluded(repoRoot, worktree)
+    await this.bringIgnored(repoRoot, worktree)
     // An empty folder it works in is in no commit
     mkdirSync(this.workDirIn(repoRoot, worktree, thread.folder), { recursive: true })
     this.log(`brought back ${worktree}`)

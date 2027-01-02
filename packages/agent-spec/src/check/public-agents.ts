@@ -97,6 +97,7 @@ function checkTools(known: Known, agent: Visited, add: Add): void {
     const read = known.read(id)
     if (!read) return
     if ('question' in read.call) return refuse('it answers free questions about tables. Nobody could say before what somebody finds out with them.', `Take it out ${HERE}, or make a read with a fixed question for it.`)
+    if ('search' in read.call && read.call.things !== undefined) return refuse('it says which customers and orders its documents name. That is not for everybody on the internet.', `Take it out ${HERE}, or make a read without "things" for it.`)
     if ('browse' in read.call) return refuse('it works in a browser. Everybody on the internet could let it work.', `Take it out ${HERE}, or read one page with "page".`)
     if (known.connection(read.connection)?.access === 'person') return refuse(`"${read.connection}" is used with the access of a person. A visitor has none.`, `Take it out ${HERE}, or write "access: itself" for "${read.connection}" in ${filePath('connections')}.`)
     if (toolNeedsPerson(known.pkg, { kind: 'read', id })) return refuse('it tells its system who the person is. Nobody knows a visitor.', `Take it out ${HERE}, or make a read that names nobody.`)

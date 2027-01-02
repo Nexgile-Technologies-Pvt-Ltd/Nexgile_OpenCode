@@ -72,6 +72,8 @@ describe('a channel', () => {
     expect(showsText(room({ shows: { reports: false, code: true, cost: true } }), say, list)).toBe('No reports, code, cost')
     // whatever is chosen: another company reads it
     expect(showsText(room({ shows: { reports: true, code: true, cost: true }, isShared: true }), say, list)).toBe('Only the state and the link')
+    // USE-4: only where the company map is on
+    for (const [data, words] of [[true, 'answers about data'], [false, 'no answers about data']] as const) expect(showsText(room({ shows: { reports: true, code: false, cost: false, data } }), say, list)).toBe(`Reports, no code, no cost, ${words}`)
   })
   test('who may start: everybody linked, a role, one person by name, more as a number', () => {
     expect(whoText({ who: 'linked', people: [person(5, 'Dana')] }, say)).toBe('Everybody linked')
@@ -95,6 +97,9 @@ describe('a channel', () => {
     expect(changeOf(was, { ...draft, who: 'linked', people: [] })).toEqual({ who: 'linked', version: 4 })
     expect(changeOf(room(), { ...draftOf(room()), who: 'people', people: [id(5)] })).toEqual({ who: 'people', people: [id(5)], version: 4 })
     // the draft is its own: a change of it does not change what was read
+    const asks = room({ shows: { ...was.shows, data: true } })
+    expect(changeOf(asks, { ...draftOf(asks), shows: { ...asks.shows, data: false } })).toEqual({ shows: { data: false }, version: 4 })
+    expect(changeOf(asks, draftOf(asks))).toBeNull()
     draft.shows.cost = true
     expect(was.shows.cost).toBe(false)
   })

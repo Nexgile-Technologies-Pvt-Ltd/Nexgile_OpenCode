@@ -7,7 +7,7 @@ import { Lexer, Tokenizer, type TokensList } from 'marked'
 /** So many letters may be read again in one text to find where a sign ends. After that a sign stays a letter, as it was typed. */
 const MOST_READ = 5_000_000
 
-class CarefulTokenizer extends Tokenizer {
+export class CarefulTokenizer extends Tokenizer {
   private read = 0
 
   override emStrong(src: string, maskedSrc: string, prevChar?: string): ReturnType<Tokenizer['emStrong']> {
@@ -30,5 +30,12 @@ class CarefulTokenizer extends Tokenizer {
 /** Fifty quotes and lists inside each other, on one line, and the sign of the next one. */
 const TOO_DEEP = /^((?:[ \t]{0,4}(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t]))){50}[ \t]*)(\d{0,9})(?=[>*+.)-])/gm
 
-export const markdownTokens = (text: string): TokensList =>
-  new Lexer({ gfm: true, breaks: false, tokenizer: new CarefulTokenizer() }).lex(text.replace(TOO_DEEP, '$1$2\\'))
+export const markdownTokens = (text: string, tokenizer = new CarefulTokenizer(), linesOf?: (words: string) => string): TokensList => {
+  const lexer = new Lexer({ gfm: true, breaks: false, tokenizer })
+  const careful = text.replace(TOO_DEEP, '$1$2\\')
+  if (!linesOf) return lexer.lex(careful)
+  // as `lex` does it, only that somebody looks at the lines of each paragraph before they become one
+  lexer.blockTokens(careful, lexer.tokens)
+  for (const { src, tokens } of lexer.inlineQueue) lexer.inlineTokens(linesOf(src), tokens)
+  return lexer.tokens
+}

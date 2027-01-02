@@ -60,7 +60,7 @@ describe('what comes in comes out', () => {
     const at = (zone?: string): Promise<ClosedAnswer> => shared.ask({ tables: [column('timestamptz', '2027-07-01T22:30:00Z')], statements: [{ sql: "select cast(x as date), extract(hour from x), cast(timestamptz '2027-01-01 23:30:00+00' as date) from t", limit: 2 }], ...(zone && { zone }) })
     const [berlin, here, kolkata] = await Promise.all([at('Europe/Berlin'), at(), at('Asia/Kolkata')])
     expect([berlin, here, kolkata].map((one) => rowsOf(one!)[0])).toEqual([['2027-07-02', '0', '2027-01-02'], ['2027-07-01', '22', '2027-01-01'], ['2027-07-02', '4', '2027-01-02']])
-    for (const zone of ["UTC'; select 1; --", 'Mars/Base', '']) expect(shared.ask({ tables: [column('date', null)], statements: [], zone })).rejects.toThrow('no zone')
+    for (const zone of ["UTC'; select 1; --", 'Mars/Base', '']) await expect(shared.ask({ tables: [column('date', null)], statements: [], zone })).rejects.toThrow('no zone')
   })
   test('the other types, and names that SQL knows itself', async () => {
     const tables: ClosedTable[] = [{
@@ -93,6 +93,23 @@ describe('what comes in comes out', () => {
     })
     expect(known).toEqual([{ rows: 2, digits: [[2, 3], null, [0, 0]] }])
     expect(rowsOf(answer)).toEqual([['K-a'], ['K-b']])
+  })
+  test('each of twelve tables is made ready by its own statements, in their order, before what names several of them, and a mistake in one of them ends the question', async () => {
+    const names = Array.from({ length: 12 }, (_, at) => `t${at}`)
+    const columns = ['a', 'b', 'c', 'd', 'e'].map((name) => ({ name, type: 'number' as const }))
+    const twelve = (odd?: string) => shared.ask({
+      tables: names.map((name, at) => ({ name, columns, rows: [Array.from({ length: 50 * at }, (_, row): Row => [String(row), `${at}.${'5'.repeat(at)}`, '1', '2', name === odd ? 'x' : null])] })),
+      statements: (facts) => ({
+        ofEach: names.map((name, at) => [{ sql: `alter table ${name} add column k varchar` }, { sql: `update ${name} set k = $1 || cast(a as varchar)`, values: [`${at}-`] }, { sql: `delete from ${name} where a >= ${facts[at]!.rows / 2}` }, ...(odd === 'statement' && at === 7 ? [{ sql: `update ${name} set nothing = 1` }] : [])]),
+        first: [{ sql: "delete from t2 where k in (select $1 || cast(a as varchar) from t1)", values: ['2-'] }],
+        questions: [{ sql: `select * from (${names.map((name, at) => `select ${at} as n, count(k) as many, max(b)::varchar as b, max(a) as a from ${name}`).join(' union all ')}) order by n`, limit: 20 }],
+      }),
+    })
+    const rows = rowsOf(await twelve())
+    expect(rows.slice(1)).toEqual(names.slice(1).map((_, at) => [String(at + 1), String(at === 1 ? 25 : 25 * (at + 1)), `${at + 1}.${'5'.repeat(at + 1)}`, String(25 * (at + 1) - 1)]))
+    expect(rows[0]).toEqual(['0', '0', null, null])
+    expect(await twelve('t5')).toEqual({ ok: false, why: 'broken_table', table: 't5', column: 'e' })
+    expect(await twelve('statement')).toMatchObject({ ok: false, why: 'bad_statement' })
   })
 })
 
@@ -133,6 +150,38 @@ describe('rows that come as a source gives them', () => {
     const from = performance.now()
     await expect(shared.ask({ tables: [{ ...column('number'), rows: hangs }], statements: [{ sql: 'select 1', limit: 1 }] }, { signal: AbortSignal.timeout(300) })).rejects.toThrow()
     expect(performance.now() - from).toBeLessThan(3_000)
+  })
+  // as the parts of a question over sources that know no SQL: a process of the same kind works them out
+  test('many questions at once whose rows come from questions of the same kind: none waits for another for ever', async () => {
+    for (const atOnce of [2, 3, undefined]) {
+      const one = closed({ ...(atOnce && { atOnce }) })
+      async function* workedOut(from: number): AsyncGenerator<Row[]> {
+        yield rowsOf(await ask([column('number', String(from), '1')], 'select sum(x) from t', one))
+      }
+      const asked = Array.from({ length: 12 }, (_, at) => one.ask({ tables: [{ ...column('number'), rows: workedOut(at) }, { ...column('number'), name: 'u', rows: workedOut(100 + at) }], statements: [{ sql: 'select (select sum(x) from t) + (select sum(x) from u)', limit: 1 }] }, { signal: AbortSignal.timeout(20_000) }))
+      await Bun.sleep(0)
+      expect(one.now().waiting).toBeGreaterThan(0)
+      expect((await Promise.all(asked)).flatMap(rowsOf).flat()).toEqual(Array.from({ length: 12 }, (_, at) => String(102 + 2 * at)))
+      expect(one.now()).toMatchObject({ atWork: 0, waiting: 0 })
+    }
+  }, 70_000)
+  test('whoever stops waiting for the source of another gives no place away', async () => {
+    const one = closed({ atOnce: 3 })
+    const { promise: come, resolve } = Promise.withResolvers<void>()
+    async function* late(): AsyncGenerator<Row[]> {
+      await come
+      yield [['1']]
+    }
+    const waits = (signal?: AbortSignal) => one.ask({ tables: [{ ...column('number'), rows: late() }], statements: [{ sql: 'select sum(x) from t', limit: 1 }] }, signal && { signal })
+    const first = waits()
+    await expect(waits(AbortSignal.timeout(50))).rejects.toThrow()
+    const third = waits()
+    expect(one.now()).toMatchObject({ atWork: 1, waiting: 1 })
+    // the places that are left are for rows that are here
+    expect((await Promise.all([1, 2, 3].map((value) => ask([column('number', String(value))], 'select sum(x) from t', one)))).flatMap(rowsOf).flat()).toEqual(['1', '2', '3'])
+    resolve()
+    expect((await Promise.all([first, third])).flatMap(rowsOf).flat()).toEqual(['1', '1'])
+    expect(one.now()).toMatchObject({ atWork: 0, waiting: 0 })
   })
   test('more rows than it may, counted as they come', async () => {
     let given = 0

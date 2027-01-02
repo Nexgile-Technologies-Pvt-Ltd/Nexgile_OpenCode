@@ -26,6 +26,8 @@ import { createAuditSink } from '../../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../../config.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
+import { excelFile, formatted } from '@nexgile/file-readers/testing/excel-file'
+import { NO_TABLES } from '@nexgile/file-readers/testing/saved-tables'
 import { p, WORD_FIXTURES, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { ConnectorError, type KnowledgeConnector } from '../../../knowledge/connectors/connector.ts'
 import { sharePointVersions } from '../../../knowledge/connectors/versions.ts'
@@ -49,6 +51,7 @@ setDefaultTimeout(60_000)
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const CSV = 'text/csv'
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const ENGINE_WS = 'engine-ws-1'
 const DAY = 86_400_000
 /** The day every document of these tests was made in Nexgile. */
@@ -183,7 +186,7 @@ const ingest = createIngestHandler(() => ({ objects: w.deps.objects, extractor, 
 const context = () => ({ orgId: A, db: w.t.db, log: captured.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) })
 
 /** Uploads a file (or, with the same name, its next version) into a project's knowledge, or the organisation's, and converts it. */
-async function upload(where: string | null, name: string, content: Uint8Array | string, contentType = DOCX, who = P.editor, becomes: 'ready' | 'refused' = 'ready'): Promise<string> {
+async function upload(where: string | null, name: string, content: Uint8Array | string, contentType = DOCX, who = P.editor, becomes: 'ready' | 'refused' | 'failed' = 'ready'): Promise<string> {
   const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content
   const at = where === null ? `${org()}/knowledge` : `${org()}/spec-projects/${where}/knowledge`
   const res = await w.call(who, 'POST', at, { files: [{ name, contentType, sizeBytes: bytes.byteLength, sha256: sha(bytes) }] })
@@ -582,6 +585,26 @@ describe('a table for many documents', () => {
     expect((await list(made.documentId, P.viewer)).items.map((v) => [...said(v), v.origin, v.proof.url, v.proof.fileVersion])).toEqual([['1.0', '2023-03-12', null, 'K. Weber', '2023-03-13', null, 'table', 'https://wiki.example.test/r', 2]])
     expect((await list(made.steeringId)).items.map((v) => v.version)).toEqual(['1.0', '0.9'])
     expect((await actions(made.steeringId)).map((a) => a.details)).toEqual([{ project_id: made.projectId, document_id: made.steeringId, origin: 'table', entries: 2, names_left_out: false }])
+  })
+
+  test('an Excel workbook: the sheet that has the two columns, its days, and a version as its cell shows it', async () => {
+    const made = await newProject()
+    const post = (body: object) => w.call(P.admin, 'POST', tableOf(made.projectId), body)
+    const book = excelFile({
+      sheets: [
+        { name: 'Cover', rows: [['History of the old system']] },
+        { name: 'History', rows: [['Document', 'Version', 'Date', 'Approved by'], ['refunds/requirements', formatted(1.1, 0), formatted(44_997, 1), 'K. Weber'], ['Tech', '2.0', '2022-01-02', 'A. Roux']] },
+      ],
+      formats: ['0.00', 'dd.mm.yyyy'],
+    })
+    const fileId = await upload(made.projectId, 'history.xlsx', book, XLSX)
+    const looked = PastVersionTable.parse((await post({ fileId })).body)
+    expect(looked.rows.map((r) => [r.row, r.state, r.documentId, r.version, r.datedOn, r.approvedBy])).toEqual([[2, 'new', made.documentId, '1.10', '2023-03-12', 'K. Weber'], [3, 'new', made.steeringId, '2.0', '2022-01-02', 'A. Roux']])
+    expect((await post({ fileId, confirm: looked.sha256 })).body.taken).toBe(2)
+    expect((await list(made.documentId)).items.map((v) => [v.version, v.datedOn, v.origin])).toEqual([['1.10', '2023-03-12', 'table']])
+    // one that no reader of the knowledge can open is no file to choose: of an old Excel version, or with a password
+    for (const name of ['old_excel', 'locked'] as const)
+      expect([name, errorOf(await post({ fileId: await upload(made.projectId, `${name}.xlsx`, NO_TABLES[name][0], XLSX, P.editor, 'failed') }))]).toEqual([name, [422, 'past_version_refused', 'file_not_usable']])
   })
 
   test('without the names, and what is no table', async () => {

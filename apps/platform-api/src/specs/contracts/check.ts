@@ -15,6 +15,7 @@ import { ChecksStopped, ChecksUnavailable } from '../checks/runner.ts'
 import { knownRequirements } from './draft-reading.ts'
 import { contractWork, type ContractWork } from './runner.ts'
 import { currentText, projectFiles, TooManyReferences, withReferences, type Query } from './texts.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** A contract that could not be checked is not tried again for this long. */
 const NOT_CHECKED_MS = 60_000
@@ -44,7 +45,7 @@ export async function contractFindingsOf(env: ContractChecksEnv, query: Query, s
   const { contracts, criteria } = await query(async (tx) => {
     const contracts = await tx.named('specs.contracts.checked')<{ id: string; name: string; sha: string; revision: number; bytes: number }>`
       select id, name, markdown_sha256 as sha, revision::float8 as revision, size_bytes as bytes from spec_documents
-      where org_id = ${tx.orgId} and spec_id = ${spec.id} and kind = 'contract' and deleted_at is null order by lower(name)`
+      where org_id = ${tx.orgId} and spec_id = ${spec.id} and kind = 'contract' and deleted_at is null order by ${nameOrder(tx, tx.fragment`name`)}`
     return { contracts: [...contracts], criteria: contracts.length > 0 ? (await criteriaTextOf(tx, [spec.id])).get(spec.id) : undefined }
   })
   if (contracts.length === 0) return { documents: [], findings: [], omitted: 0 }

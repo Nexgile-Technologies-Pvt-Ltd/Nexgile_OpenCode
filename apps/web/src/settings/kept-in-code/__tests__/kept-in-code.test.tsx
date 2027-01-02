@@ -5,12 +5,15 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import de from '@nexgile/shared/i18n/locales/de.json'
+import { builtInKey } from '@nexgile/shared/i18n/built-in'
 import { ManagedSetting, PlatformApiError, SETTINGS_KIND_NAMES, type PlatformClient } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
+import { KIND_WORDS, SHOWN_WORDS } from '../../../../../platform-api/src/modules/settings-api/kinds/words'
 import { withoutAnswered } from '../../../shell/AskHost'
 import { waitingClient, setBeforeCall } from '../../../shell/before-call'
 import { isHandledBySession } from '../../../shell/errors'
-import { render, textOf } from '../../../specs/__tests__/fixtures'
+import { i18n, render, textOf } from '../../../specs/__tests__/fixtures'
 import type { SettingsDialogProps } from '../../components/SettingsDialog'
 import { orgSettingsRegistry } from '../../pages'
 import { settingsProblem } from '../../settings-errors'
@@ -130,8 +133,26 @@ describe('what is said', () => {
   })
 
   test('a personal space is not called an organisation', () => {
-    expect(titleIn('Whether the organisation uses AI at all', true, 'your personal space')).toBe('Whether your personal space uses AI at all')
-    expect(titleIn('The words of the organisation', false, 'your personal space')).toBe('The words of the organisation')
+    const { title } = KIND_WORDS['ai-use']
+    expect(titleIn(title, true, i18n)).toBe('Whether your personal space uses AI at all')
+    expect(titleIn(title, false, i18n)).toBe('Whether the organisation uses AI at all')
+    // a newer platform may say what this page does not know yet
+    expect(titleIn('Something new', true, i18n)).toBe('Something new')
+    // none of them, in no personal space
+    for (const { text } of SHOWN_WORDS) expect(titleIn(text, true, i18n)).not.toMatch(/organisation|colleague|admin\b/i)
+  })
+
+  test('the words of the platform are shown in the language of the page, also in a personal space', async () => {
+    const { title } = KIND_WORDS['ai-use']
+    i18n.addResourceBundle('de', 'translation', de)
+    await i18n.changeLanguage('de')
+    try {
+      expect(titleIn(title, false, i18n)).toBe((de as Record<string, string>)[builtInKey(title, 'settings.')]!)
+      expect(titleIn(title, true, i18n)).toBe((de as Record<string, string>)[`${builtInKey(title, 'settings.')}_personalSpace`]!)
+      for (const { text } of SHOWN_WORDS) expect(titleIn(text, false, i18n)).not.toBe(text)
+    } finally {
+      await i18n.changeLanguage('en')
+    }
   })
 
   const card = (items: ManagedSetting[], isAnyway = false) => render(<KeptGroupView group={groupsOf(items, 'en')[0]!} isAnyway={isAnyway} personal={false} now={NOW} onAnyway={() => {}} onForget={() => {}} />)
@@ -220,7 +241,10 @@ test('every page that holds a kind of setting says what is kept in code', () => 
   // the pages of the settings say it in their frame (OrgSettingsPage.tsx); these stand elsewhere
   expect(elsewhere.length).toBeGreaterThan(5)
   const tabs = readFileSync(join(src, 'specs/pages/ProjectSettingsPage.tsx'), 'utf8').match(/const KEPT_PAGES[^\n]+/)![0]
-  expect(elsewhere.filter((page) => !texts.some((t) => t.includes(`<KeptInCode page="${page}"`)) && !tabs.includes(`: '${page}'`))).toEqual([])
+  // each entry of the company map says it itself: a person decides there whether it counts, and nothing is written over
+  expect(readFileSync(join(src, 'company-map/EntryCard.tsx'), 'utf8')).toContain('{entry.inCode && <p')
+  const saysItself = ['company-map']
+  expect(elsewhere.filter((page) => !texts.some((t) => t.includes(`<KeptInCode page="${page}"`)) && !tabs.includes(`: '${page}'`))).toEqual(saysItself)
   // the kinds of the page of security stand in several places
   const inSecurity = SETTINGS_KIND_NAMES.filter((kind) => settingsKind(kind).page === 'security')
   const said = texts.flatMap((t) => [...t.matchAll(/<KeptInCode page="security" kinds=\{\[([^\]]+)\]\}/g)].flatMap((m) => [...m[1]!.matchAll(/'([^']+)'/g)].map((n) => n[1]!)))

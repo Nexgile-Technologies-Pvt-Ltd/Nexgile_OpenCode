@@ -84,7 +84,7 @@ export async function decideDifferences(tx: OrgTx, env: DecideEnv, ctx: SpecsCon
   const changed = left.filter((d) => d.shown.today.changed)
   if (changed.length > 0) throw refusal('rule_changed', 'Some of these rules have other words by now. Continue the comparison, then decide.', changed.map((d) => d.id))
   if (outcome === 'handbook') refuseTwoWords(left)
-  await holdAll(tx, plan, left, outcome === 'expert')
+  await holdAll(tx, plan, left, outcome === 'expert', 'points' in body ? body.points?.map((p) => p.number) : [])
   if (outcome === 'expert') await askExpert(who, left, body.personId)
   else {
     const reason = await enforceText(tx, body.reason.trim(), OPEN_POINT_LIMITS.reasonChars)
@@ -167,13 +167,13 @@ async function oldWords(tx: OrgTx, plan: PlanRow, d: Seen): Promise<string> {
 
 /**
  * Everything that this can decide, held before the first of it: the pages, of the points, of the questions to experts and of the rules that an
- * expert is asked about, then the points in the order of their numbers. Whoever writes a page or answers for one of its rules has the page first
+ * expert is asked about, then the points in the order of their numbers, with `others` that are answered too. Whoever writes a page or answers for one of its rules has the page first
  * too (`holdPages`), and whoever decides several points at once takes them in the same order (`holdPoints`). Before all of it comes the lock of
  * those who send rules to people, as in `sendRules`.
  */
-async function holdAll(tx: OrgTx, plan: PlanRow, differences: readonly Seen[], isForExpert: boolean): Promise<void> {
+async function holdAll(tx: OrgTx, plan: PlanRow, differences: readonly Seen[], isForExpert: boolean, others: readonly number[] = []): Promise<void> {
   const rows = await decisionsOf(tx, plan)
-  const points = differences.flatMap((d) => [...(d.point ? [d.point.number] : []), ...questionsOf(d, rows.filter((r) => isSameDifference(r, d))).values()])
+  const points = [...others, ...differences.flatMap((d) => [...(d.point ? [d.point.number] : []), ...questionsOf(d, rows.filter((r) => isSameDifference(r, d))).values()])]
   const pages = isForExpert ? differences.flatMap((d) => (d.shown.today.ruleId !== null && d.documentId ? [d.documentId] : [])) : []
   if (pages.length > 0) {
     await lockSending(tx)

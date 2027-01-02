@@ -138,7 +138,7 @@ function valueIn(value: string, { isBehindRoom, isEntry, hasLines, indent }: InL
 }
 
 function freeIn(markdown: string, { isAlone, hasLines, indent, needs }: InLine): string {
-  const blocks = blocksOf(markdown)
+  const blocks = blocksOf(markdown, { isFree: true })
   // the room before the first line stands in the text already
   if (isAlone) return `${needs.before ? `\n${indent}` : ''}${markdownOf(blocks).split('\n').map((line, index) => (index === 0 || line === '' ? line : `${indent}${line}`)).join('\n')}${needs.behind ? '\n' : ''}`
   return inMarkdown(inOneLine(blocks), hasLines ? 'lines' : 'line')

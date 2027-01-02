@@ -30,7 +30,7 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 
 | Command | Does | Options |
 | --- | --- | --- |
-| `init [folder]` | Writes a small package, or a whole process from a [template](templates.md). It never changes a file that is there | `--name <name>`: another name than that of the folder<br>`--template <template>`: `fixed-flow`, `supervisor`, `side-by-side`, `maker-reviewer` or `handover` |
+| `init [folder]` | Writes a small package, or a whole process from a [template](templates.md), with a `.gitignore` and a [`.gitattributes`](#on-windows). It never changes a file that is there | `--name <name>`: another name than that of the folder<br>`--template <template>`: `fixed-flow`, `supervisor`, `side-by-side`, `maker-reviewer` or `handover` |
 | `dev [folder]` | Runs the package of the folder on this machine, and again after each saved file, until Ctrl+C. See [Try a package on your machine](dev.md) | `--model <name>`: the model that answers<br>`--model-service <address>`: a service that speaks like the API of OpenAI, also one on this machine<br>`--model-key <variable>`: the variable with your key for this service<br>`--settings <file>`: models and business systems, `.nexgile-dev.yaml` in the folder without it<br>`--database <variable>`: the variable with the address of a PostgreSQL 16; without it `NEXGILE_DEV_DATABASE`, or else a container of Docker<br>`--image <name>`: the Runtime as an image of Docker; without it `NEXGILE_DEV_IMAGE`, or the published one of this version<br>`--program <file>`: the Runtime as a program for Bun, in place of an image; without it `NEXGILE_DEV_PROGRAM`<br>`--port <number>`: 4170 without it, or the next one that is free<br>`--run <test>`: start a run with the input of this test at once, and again after each change<br>`--record <file>`: write the runs into this file, with what models, business systems and people answered<br>`--replay <file>`: start the runs of such a file again, without a key, without the business systems and without cost<br>`--forget`: delete what is kept for this folder, and end |
 | `check [folder]` | Names every mistake of a package | |
 | `build [folder]` | Checks the package and packs it into one archive, with the same bytes on every system. Prints the path of the archive, and the digest on the error output | `--out <file>`: a place of your choice, but not in the package itself |
@@ -49,7 +49,7 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 | `install <file>` | Brings a signed release into the area of a [Runtime](releases.md), which checks it again. New runs do not take it yet. Prints the id of the release | `--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
 | `activate <release>` | Lets new runs take an installed release, such as `refund@1.2.0`. To step back, activate the older one. In a terminal it shows what changes, and asks | `--reason <text>`: why, needed<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
 | `releases [package]` | The installed releases, the newest first, and which of them is active | `--limit <number>`: 20 without it, up to 200<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
-| `runs [run]` | The runs of an area, the newest first, or one of them with everything that happened. What came in and went out is only in `--json`, when the role of the key may see it | `--search <text>`: the beginning of the key of a case or of [what a run is about](interpreter.md#a-run-for-each-of-many), a receipt or an id<br>`--state <states>`: such as `waiting,overdue`<br>`--package <name>`<br>`--limit <number>`: 20 without it, up to 200<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
+| `runs [run]` | The runs of an area, the newest first, or one of them with everything that happened. What came in and went out is only in `--json`, when the role of the key may see it | `--search <text>`: the beginning of the key of a case or of [what a run is about](interpreter.md#a-run-for-each-of-many), a number that another system shows, such as that of a refund, or an id<br>`--state <states>`: such as `waiting,overdue`<br>`--package <name>`<br>`--limit <number>`: 20 without it, up to 200<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
 | `stop <what> [id]` | [Stops](stops.md) a `run`, an `agent`, a `workflow`, a `tool`, a `connection`, a `model` or the whole `area`, from this moment on. Prints the id of the stop | `--reason <text>`: why, needed<br>`--end`: also cancel the open runs, which cannot be undone; in a terminal it asks before<br>`--allow-reserve`: for a model or a connection, the reserve model answers in its place<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
 | `stops` | The stops that hold now, who set them and why | `--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
 | `stops lift <stop>` | Takes a stop away, so that what waited goes on | `--reason <text>`: why, needed<br>`--runtime <address>` and `--access-key-file <file>`: see [below](#ask-a-runtime) |
@@ -206,6 +206,16 @@ A secret is never an argument of the command, because every program of a machine
 
 `keygen` writes what `openssl genpkey -algorithm ed25519` writes, and `sign` takes a key of openssl too, but not one with a password. On Windows a file has the rights of its folder: choose one below your user folder. `verify` knows only the keys that you give it. That a key was revoked, or has ended, is in the settings of the Runtime.
 
+## On Windows
+
+Git for Windows is set to change the ends of the lines of every file that it writes. A package from a checkout there would have another digest than the same commit on your build server, and a signature is for one digest. So `init` writes a `.gitattributes`, which tells Git to leave them:
+
+```
+* text=auto eol=lf
+```
+
+Put this line into the folder of a package that you have made before, and run `git add --renormalize .` once. Files with the ends of lines of Windows, or with the mark that some editors write at the beginning of a file, have no findings. Only their digest is another one.
+
 ## Ask a Runtime
 
 `install`, `activate`, `releases`, `runs`, `stop`, `stops` and `stops lift` ask a [Runtime](runtime.md). An administrator of an area makes an access key for the program [in the Console](console.md#people-and-keys), with one role in this one area, so the commands need no name of an area. Every role reads; to change something, the key needs the role `operator`.
@@ -291,7 +301,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
       - name: Check the package
         run: node tools/nexgile-agents.mjs check my-agent
       - name: Pack it

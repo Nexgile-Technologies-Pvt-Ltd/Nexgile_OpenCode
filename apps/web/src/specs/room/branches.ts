@@ -27,8 +27,8 @@ export function branchesOf(nodes: readonly Node[]): Branch[] {
 export const BRANCHES_SHOWN = 100
 
 /** What the search leaves; those that are chosen stay in sight. */
-export function branchesShown(branches: readonly Branch[], search: string, chosen: ReadonlySet<string>, locale: string): { shown: Branch[]; more: number } {
-  const found = branches.filter((b) => chosen.has(b.id) || titleMatches(b.title, search, locale))
+export function branchesShown(branches: readonly Branch[], search: string, chosen: ReadonlySet<string>): { shown: Branch[]; more: number } {
+  const found = branches.filter((b) => chosen.has(b.id) || titleMatches(b.title, search))
   const shown = found.filter((b, n) => n < BRANCHES_SHOWN || chosen.has(b.id))
   return { shown, more: found.length - shown.length }
 }

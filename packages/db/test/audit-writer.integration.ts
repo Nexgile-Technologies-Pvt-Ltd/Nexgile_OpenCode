@@ -71,6 +71,33 @@ describe('AuditWriter.record', () => {
     expect((r!.actor_id as string).length).toBe(200)
   })
 
+  test('many at once are the same rows as one after the other, in the same order; one bad event and none is there', async () => {
+    const audit = createAuditWriter(t.db)
+    const many = Array.from({ length: 2_001 }, (_, i) => ({
+      actorType: 'user' as const, actorId: i % 2 ? 'a'.repeat(300) : null, action: 'member.remove', targetType: 'member', targetId: `m${i}`, outcome: i % 3 ? ('success' as const) : ('denied' as const),
+      requestId: null, ip: i % 2 ? '203.0.113.9' : 'unknown', userAgent: 'curl/8 "quoted" \\ ü 🙂', details: { n: i, password: 'hunter2', nested: { words: ['a', null, 1.5, true] } }, // gitleaks:allow: a test value, not a secret (OPS-05)
+    }))
+    const rowsOf = async (ids: readonly string[]) =>
+      (await t.admin`select org_id, actor_type, actor_id, action, target_type, target_id, outcome, request_id, ip::text, user_agent, details, chain_id from audit_events where id = any(${`{${ids.join(',')}}`}::uuid[]) order by id`) as Array<Record<string, unknown>>
+    const all = await t.db.withOrg(ORG_A.id, (tx) => audit.recordAll(many, tx))
+    const some = many.slice(0, 20)
+    const each = await t.db.withOrg(ORG_A.id, async (tx) => {
+      const ids: string[] = []
+      for (const one of some) ids.push(await audit.record(one, tx))
+      return ids
+    })
+    const rows = await rowsOf(all)
+    expect(rows.map((r) => r.target_id)).toEqual(many.map((e) => e.targetId))
+    expect(rows.slice(0, 20)).toEqual(await rowsOf(each))
+    expect(rows[1]!.details).toEqual({ n: 1, password: '[REDACTED]', nested: { words: ['a', null, 1.5, true] } })
+
+    const before = (await t.admin`select count(*)::int as n from audit_events`) as unknown[]
+    await expect(t.db.withOrg(ORG_A.id, (tx) => audit.recordAll([...some, { ...some[0]!, orgId: ORG_B.id }], tx))).rejects.toThrow("orgId must be the transaction's organisation")
+    await expect(t.db.withOrg(ORG_A.id, (tx) => audit.recordAll([...some, { ...some[0]!, action: 'Nothing' }], tx))).rejects.toThrow('audit action must look like')
+    expect(await t.db.withOrg(ORG_A.id, (tx) => audit.recordAll([], tx))).toEqual([])
+    expect((await t.admin`select count(*)::int as n from audit_events`) as unknown[]).toEqual(before)
+  })
+
   test('bad events are refused before any insert', async () => {
     const audit = createAuditWriter(t.db)
     await expect(audit.record({ actorType: 'user', action: 'Bad Action', outcome: 'success' })).rejects.toThrow('audit action must look like "area.verb"')

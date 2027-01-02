@@ -25,7 +25,7 @@ import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { useTaken } from '../../shell/use-taken'
 import { useOnce } from '../../studio/once'
-import { needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readiness'
+import { isReadinessOnTheWay, needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readiness'
 import { AgentSetupCard, setupCardOf } from '../agent/AgentSetupCard'
 import { useConnectAi } from '../agent/connect-ai'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
@@ -180,8 +180,8 @@ function NewChange({ org, project, client }: OfProject) {
   const fileIds = files.files.map((file) => file.id).join()
   const isMade = useRef(false)
   useEffect(() => {
-    if (!isMade.current && userId) keepWords(userId, project.id, kept.current)
-  }, [userId, project.id, words, fileIds, state.chatId, isDone])
+    if (!isMade.current && userId) keepWords(userId, project.id, { ...kept.current, orgId: org.orgId })
+  }, [userId, org.orgId, project.id, words, fileIds, state.chatId, isDone])
 
   // the chat of the last visit was deleted meanwhile, or cannot be read: the words are still here
   const isBackGone = back !== null && state.chatId === back && !state.opening && state.messages.length === 0 && state.problem !== null
@@ -269,7 +269,7 @@ function NewChange({ org, project, client }: OfProject) {
   // the files are read now, or there is nothing more to wait for
   const goOn = useRef(ask)
   goOn.current = ask
-  const isTime = waits && !files.isReading && !isBusy && !noAgent && readiness.status !== 'idle' && readiness.status !== 'loading'
+  const isTime = waits && !files.isReading && !isBusy && !noAgent && !isReadinessOnTheWay(readiness)
   useEffect(() => {
     if (!isTime) return
     setWaits(false)
@@ -487,6 +487,8 @@ function NewChange({ org, project, client }: OfProject) {
         )}
         {files.problems.map((one) => <SpecsProblemNotice key={`${one.key}:${String(one.values?.name ?? '')}`} problem={one} />)}
         <UnsentFiles unsent={files.unsent} />
+        {/* whether the agent can write decides what the row offers */}
+        {!noAgent && isReadinessOnTheWay(readiness) && <div data-answer-waits="" />}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           {hasFiles && !noAgent
             ? (
@@ -557,7 +559,7 @@ function Chip({ file, onRemove }: { file: ChangeFile; onRemove(): void }) {
 /** Why the agent does not write with them, and who can change that; an owner connects a provider here, beside the words that wait for it. */
 function NoAgent({ org, project, client, isOff, readiness, onReady }: OfProject & { isOff: boolean; readiness: ReturnType<typeof useAgentReadiness>['readiness']; onReady(): void }) {
   const { t } = useTranslation()
-  const look = () => readinessStoreFor(client, org.orgId, project.id).load()
+  const look = () => readinessStoreFor(client, org.orgId, project.id).reload()
   // a provider is connected, and none is the default: the card has a button for each, where "as soon as one is connected" would send them in a circle
   const { busy, problem, usable, dialog, onSetUp } = useConnectAi(client, org.orgId, { isMissing: !isOff && readiness !== null && setupCardOf(readiness).kind === 'setUp', onChanged: () => look().then(onReady) })
   if (readiness && usable.length > 0) return <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={readiness} onChanged={look} />

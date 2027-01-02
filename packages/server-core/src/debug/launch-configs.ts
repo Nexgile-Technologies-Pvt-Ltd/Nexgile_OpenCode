@@ -7,10 +7,10 @@
  * which knows the active editor (see resolveFileVariables in protocol/debug.ts).
  */
 
-import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import type { DebugAdapterType, DebugLaunchConfig, DebugLaunchConfigsResult } from '@nexgile/shared/protocol'
+import { readProjectText } from '@nexgile/shared/agent/project-files'
 
 /** JSON with comments and trailing commas (launch.json's format) to plain JSON. */
 export function stripJsonComments(text: string): string {
@@ -126,7 +126,7 @@ export function skippedLaunchConfigs(json: unknown): string[] {
 export async function readLaunchConfigs(root: string, env: NodeJS.ProcessEnv = process.env): Promise<DebugLaunchConfigsResult> {
   let text: string
   try {
-    text = await readFile(join(root, '.vscode', 'launch.json'), 'utf8')
+    text = readProjectText(join(root, '.vscode', 'launch.json'))
   } catch {
     return { configs: [] }
   }

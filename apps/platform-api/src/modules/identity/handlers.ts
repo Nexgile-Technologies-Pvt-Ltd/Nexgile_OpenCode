@@ -31,6 +31,7 @@ import { effectiveExpiry } from './session-expiry.ts'
 import { sessionOf } from './sessions.ts'
 import { cut, IdentityStore } from './store.ts'
 import { csrfTokenFor, isTokenShape, pkceChallenge, randomToken, sha256 } from './tokens.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 type Routes = typeof ROUTES
 
@@ -72,6 +73,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
   'auth.signOut': HandlerDef<Routes['auth.signOut']>
   'me.get': HandlerDef<Routes['me.get']>
   'me.update': HandlerDef<Routes['me.update']>
+  'me.broken_page': HandlerDef<Routes['me.broken_page']>
   'me.sessions.list': HandlerDef<Routes['me.sessions.list']>
   'me.sessions.revoke': HandlerDef<Routes['me.sessions.revoke']>
   'me.sessions.revokeOthers': HandlerDef<Routes['me.sessions.revokeOthers']>
@@ -134,7 +136,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
           ctx.responseHeaders.set('Cache-Control', 'no-store')
           return { location: `/sign-in?${page.toString()}` }
         }
-        const starts = await deps.rateLimitStore.hit(`auth.starts:${ctx.clientIp}`, STARTS_PER_IP_MINUTE, 60)
+        const starts = await deps.rateLimitStore.hit(`auth.starts:${networkOf(ctx.clientIp)}`, STARTS_PER_IP_MINUTE, 60)
         if (!starts.allowed) {
           // A browser follows this address: a page that says it, not an error in the API's own form.
           metrics.rateLimitRefusals.inc({ route: ctx.route.id })
@@ -173,14 +175,14 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
       authz: { public: "the identity provider's redirect back, before the person has a session" },
       rateLimit: [
         SIGN_IN_ROUTE_LIMIT,
-        { key: 'global', limit: 1_200, windowSeconds: 60 },
+        { key: 'global', limit: 1_200, windowSeconds: 60, eachAddress: 30 },
       ],
       audit: null,
       async handle(ctx, { query }) {
         const started = performance.now()
         let providerMs = 0
         const info = requestInfo(ctx)
-        const lockKey = `auth.callback.failed:${ctx.clientIp}`
+        const lockKey = `auth.callback.failed:${networkOf(ctx.clientIp)}`
         // Locked out after `FAILED_CALLBACK_LIMIT` callbacks that looked like an attack, even with a valid state.
         const lock = await deps.rateLimitStore.peek(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
         if (!lock.allowed) {
@@ -362,6 +364,17 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         if (!profile) throw new ApiError('unauthenticated')
         const { language, ...said } = profile
         return { ...said, ...(body.language !== undefined && { language }) }
+      },
+    },
+
+    'me.broken_page': {
+      authz: signedIn,
+      // a page on which everything breaks says so ten times (`@nexgile/ui/broken-page`)
+      rateLimit: { key: 'user', limit: 30, windowSeconds: 60 },
+      audit: { none: 'a line of the log, and nothing of the person or an organisation changes' },
+      async handle(ctx, { body: { page, error, at, release, isGone } }) {
+        ctx.log.error('A page of the app broke in a browser', { event: 'page_broke', page, mistake: error, ...(at !== null && { at }), ...(release !== null && { release }), stands: !isGone })
+        return { number: ctx.requestId }
       },
     },
 

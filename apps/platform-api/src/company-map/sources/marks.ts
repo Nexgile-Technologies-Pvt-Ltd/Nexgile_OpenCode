@@ -3,7 +3,7 @@
  * (`@nexgile/agent-runtime/connectors/sql/alone`, marks.ts). Those of Cowork are made here at each look and kept nowhere; a Runtime tells its own.
  */
 import { isOnlyHere, marksOf, type SourceMarks, SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
-import type { OrgTx } from '@nexgile/db'
+import { onlyReads, type OrgTx } from '@nexgile/db'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { settingsOf } from '../../data-connections/place.ts'
 import type { ConnectionRow } from '../../data-connections/store.ts'
@@ -24,8 +24,10 @@ export async function secretFor(env: Pick<DataEnv, 'encryptForOrg' | 'decryptFor
   }
   const before = await read()
   if (before) return before
-  const made = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
-  await keepSecretOfMarks(tx, packEncrypted(await env.encryptForOrg(tx, { label: MARKS_LABEL, id: tx.orgId }, made)), new Date(env.now()))
+  const made = crypto.getRandomValues(new Uint8Array(32))
+  // while the database takes no changes, one for this look alone: no Runtime has another one, and the marks of Cowork are kept nowhere
+  if (await onlyReads(tx)) return made
+  await keepSecretOfMarks(tx, packEncrypted(await env.encryptForOrg(tx, { label: MARKS_LABEL, id: tx.orgId }, Buffer.from(made).toString('base64url'))), new Date(env.now()))
   return (await read())!
 }
 

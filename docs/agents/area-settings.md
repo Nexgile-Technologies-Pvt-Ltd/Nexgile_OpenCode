@@ -2,7 +2,7 @@
 
 For whoever runs the Runtime, and for administrators of an area. It says which settings of an area a page of the Console can change, how they go together with the [settings file](runtime.md), who has to agree, how to go back, and how to move everything back into the file.
 
-This part is off until the settings file names it for an area:
+This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off) (there it is called **Changing settings**), or the settings file names it for an area:
 
 ```yaml
 areas:
@@ -56,6 +56,7 @@ Without it nothing here holds: its pages and routes are not there, and the file 
 | `testsFromCases` | Whether [tests made of real cases](case-tests.md) may go to Studio, with made-up data and after two people have agreed. `true` without it. Only with the switch `quality` | `false` where the file says yes or nothing. Never `true` where it says no | To allow it again | Does not notice it. A test on its way waits until it is allowed again |
 | `usage` | [Reports of what agents cost](usage.md): how long the sums stay, whether they name people, and the cost centres. Only with the switch `usage` | Any value. Not to name people when the file says that they are not named | To name people again | Keeps the cost centre that it began with |
 | `work` | How the [pages for employees](work.md#name-colour-and-sign) look: the name of the company, its colour, its sign, a text about the data, and whom to ask. Only with the switch `chat` | Any value | No | Does not notice it |
+| `workingTime` | When [people of the area work](approvals.md#only-while-people-work): the hours of each day of the week, the public holidays of a place, and days on which the company is closed. Only with the switch `flows` | Any value | No | What it has asked keeps its times. What it asks next, and a stand-in who is asked late, go by the new value |
 
 Everything else stands in the file alone: who has which role, the place of a secret, folders, and the keys of the installation. A page cannot change it, and its route answers 403 `only_in_file`. The connection with Studio and the keys of releases are of no area: they have [a page of their own](connect-studio.md#the-page-studio), where the file allows it.
 
@@ -79,7 +80,7 @@ A value that this version of the Runtime cannot use holds nowhere: a name from a
 - Only administrators of the area change a setting, signed in as a person and never with an access key. Auditors read everything.
 - Each change has a number, its reason, who made it and when. **Nothing is changed or deleted later.** To go back means a new change with the old value, or with **Back to the settings file**. Where the file says nothing about it, the button is called **Take away what is set here**.
 - Whoever saves says which change they have seen. When somebody else was faster, they are told, see that change, and nothing is written over.
-- Where a second administrator is needed, the change waits as a proposal. It shows the differences. Nobody agrees to their own. Only one proposal waits for a setting at a time; whoever made it can take it back, and any other administrator can refuse it.
+- Where a second administrator is needed, the change waits as a proposal. It shows the differences. Nobody agrees to their own. Only one proposal waits for a setting at a time; whoever made it can take it back, and any other administrator can refuse it. When nobody else here has the role yet, for example because the other one has left, the page says so beside the change and leads to [People and keys](console.md#people-and-keys). `GET /api/v1/areas/{area}/who-else` answers which roles somebody else has here, without a name; the same words stand beside [a new part](runtime.md#new-parts-of-an-area), a key of Studio, a [test of a real case](case-tests.md) and a lower class that wait for a second person.
 - Each of these steps stands in the [record](record.md) of the area: `setting.changed`, `setting.proposed`, `setting.proposal_refused`, `setting.proposal_withdrawn`. The record has the digest of the value, and the list has the value. `allowsMore` says that a change allows more than what held before it. Whoever has said that they know what speaks against a change has that in it too, under `knew`.
 
 **No secret is ever stored here.** A value with the shape of a key or a password, or a field with such a name, is refused. Secrets belong to connections, to the bots of [channels](channels.md) and to [providers of models](models.md#providers-on-the-page), and are [stored encrypted](secrets.md).

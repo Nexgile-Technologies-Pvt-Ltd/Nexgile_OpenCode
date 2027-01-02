@@ -11,7 +11,8 @@ tried_with: made_up_service
 addresses: { api: "https://api.hubapi.com" }
 # 100 requests in ten seconds in the smallest plan, and five in a second for the search
 # (https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines)
-pace: { at_once: 4, per_second: 5 }
+# 250,000, 625,000 or 1,000,000 calls in a day, which all apps of the account share. An answer says how many are left, but not for an access over OAuth
+pace: { at_once: 4, per_second: 5, says_day: { all: X-HubSpot-RateLimit-Daily, left: X-HubSpot-RateLimit-Daily-Remaining } }
 
 sign_in:
   key:
@@ -78,6 +79,15 @@ fields_of:
   docs: https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide
   # whoever may read a kind of record may read which properties it has
   right: []
+
+# HubSpot answers with the record that is left when it is asked for the other one, and a change by the old number goes to it
+merged:
+  docs: https://developers.hubspot.com/changelog/primary-record-id-now-preserved-after-merge
+  code: merged-into
+  kinds: [contacts, companies, deals, tickets, contact, company, deal, ticket, 0-1, 0-2, 0-3, 0-5]
+  fields: { contact: contacts, company: companies, deal: deals, ticket: tickets, record: "{object}", toRecord: "{toObject}" }
+  seen_at: [id]
+  stays: true
 
 choices:
   kind: { title: { en: Kind of record, de: Art des Datensatzes }, docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/schemas/guide, right: [] }
@@ -3639,6 +3649,7 @@ starts:
       account: portalId
       # an event names the record and no more
       tells_only: true
+    circle: { of: [{ ticket: ticket }] }
     ask:
       every: 5m
       behind: 1m
@@ -3670,6 +3681,7 @@ starts:
       account: portalId
       # an event names the record and no more
       tells_only: true
+    circle: { of: [{ ticket: ticket }] }
     ask:
       every: 5m
       behind: 1m
@@ -3701,6 +3713,7 @@ starts:
       account: portalId
       # an event names the record and no more
       tells_only: true
+    circle: { of: [{ deal: deal }] }
     ask:
       every: 5m
       behind: 1m
@@ -3732,6 +3745,7 @@ starts:
       account: portalId
       # an event names the record and no more
       tells_only: true
+    circle: { of: [{ deal: deal }] }
     ask:
       every: 5m
       behind: 1m
@@ -3763,6 +3777,7 @@ starts:
       account: portalId
       # an event names the record and no more
       tells_only: true
+    circle: { of: [{ contact: contact }] }
     ask:
       every: 5m
       behind: 1m
@@ -3813,6 +3828,7 @@ starts:
       account: portalId
       # an event names the record and no more
       tells_only: true
+    circle: { of: [{ object: object, record: record }] }
     ask:
       every: 5m
       behind: 1m
@@ -3862,6 +3878,7 @@ starts:
       account: portalId
       # an event names the record and no more
       tells_only: true
+    circle: { of: [{ object: object, record: record }] }
     ask:
       every: 5m
       behind: 1m
@@ -3907,6 +3924,7 @@ starts:
       account: portalId
       # an event names the record and no more
       tells_only: true
+    circle: { of: [{ object: object, record: record }] }
     ask:
       every: 5m
       id: "{object}/{record}/{toObject}/{toRecord}/{at}"
@@ -3914,6 +3932,38 @@ starts:
       code: records-joined
       remembers: true
       answer: { list: joins }
+
+  records-merged:
+    version: "1"
+    part: objects
+    title: { en: "Two records were made one", de: "Zwei Datensätze wurden zu einem" }
+    about:
+      en: "Somebody has put two records of the same customer together. The number of one of them is gone, and what you keep under it somewhere else belongs to the one that is left."
+      de: "Jemand hat zwei Datensätze desselben Kunden zusammengeführt. Die Nummer des einen gibt es nicht mehr, und was du anderswo unter ihr aufbewahrst, gehört zu dem, der geblieben ist."
+    words:
+      en: [duplicates merged, two contacts merged, customer was there twice, accounts put together]
+      de: [Dubletten zusammengeführt, doppelter Kunde bereinigt, zwei Kontakte zusammengelegt, Konten vereint]
+    docs: https://developers.hubspot.com/docs/api-reference/latest/crm/using-object-apis
+    right: *read_any
+    input: { type: object, properties: { object: { type: string, title: "Kind of record", enum: [contacts, companies, deals, tickets] } }, required: [object] }
+    output:
+      type: object
+      properties:
+        object: { type: string, title: "Kind of record" }
+        gone: { type: string, title: "Number of the record that is gone" }
+        record: { type: string, title: "Number of the record that is left" }
+        name: { type: string, title: "Name of the record that is left", nullable: true }
+        mergedAt: { type: string, format: date-time, title: "Put together at" }
+      required: [object, gone, record, mergedAt]
+    event:
+      signature: { header: X-HubSpot-Signature-v3, form: base64, of: "POST{address}{body}{header:X-HubSpot-Request-Timestamp}", time: X-HubSpot-Request-Timestamp, secret: client_secret }
+      page: https://developers.hubspot.com/docs/apps/developer-platform/add-features/configure-webhooks
+      list: true
+      is: { at: subscriptionType, one_of: [contact.merge, company.merge, deal.merge, ticket.merge] }
+      account: portalId
+      # an event names the records, and the time of it stands only in the history of the one that is left
+      tells_only: true
+    ask: { every: 5m, id: "{gone}/{record}", time: mergedAt, code: records-merged, answer: { list: merges } }
 
   form-sent-in:
     version: "1"

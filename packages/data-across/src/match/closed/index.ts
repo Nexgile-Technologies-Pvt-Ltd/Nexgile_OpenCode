@@ -2,9 +2,10 @@
 import { fileURLToPath } from 'node:url'
 import { type Borders, BORDERS } from '../decide.ts'
 import type { Learned } from '../learn.ts'
-import { answerOf, givenOf, type MatchAnswer, type RowsForMatch } from './lines.ts'
+import type { Lessons } from '../teach.ts'
+import { answerOf, givenOf, type MatchAnswer, type RowsForMatch, type SaidOfPair } from './lines.ts'
 
-export { type MatchAnswer, type MatchedPair, type MatchNumbers, RowsForMatch } from './lines.ts'
+export { type AnsweredPair, type MatchAnswer, type MatchedPair, type MatchNumbers, RowsForMatch, type SaidOfPair } from './lines.ts'
 
 /** What the one who starts it gives to `ownProcess` of the agent Runtime, which has the walls. This package may not import it. */
 export const MATCH_PROCESS = {
@@ -33,14 +34,16 @@ export interface GivenLists {
   right: RowsForMatch
   borders?: Borders
   learned?: Learned | null
+  lessons?: Lessons | null
+  said?: readonly SaidOfPair[]
 }
 export type ClosedAnswer = ({ ok: true } & MatchAnswer) | { ok: false; why: 'too_much' | 'no_room' | 'broken' }
 
 /** The rows are forgotten here when it is over, whatever came out. */
-export async function matchClosed(own: ClosedProcess, { left, right, borders = BORDERS, learned = null }: GivenLists, signal?: AbortSignal): Promise<ClosedAnswer> {
+export async function matchClosed(own: ClosedProcess, { left, right, borders = BORDERS, learned = null, lessons = null, said = [] }: GivenLists, signal?: AbortSignal): Promise<ClosedAnswer> {
   let given: Uint8Array | null = null
   try {
-    given = givenOf({ lefts: left.count, rights: right.count, borders, learned }, left, right)
+    given = givenOf({ lefts: left.count, rights: right.count, borders, learned, lessons, said }, left, right)
     left.forget()
     right.forget()
     const answer = await own.run(given, { signal })

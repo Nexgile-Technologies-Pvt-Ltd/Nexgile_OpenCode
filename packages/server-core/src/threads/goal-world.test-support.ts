@@ -58,6 +58,8 @@ export class World {
   told: string[] = []
   created: Array<CreateSessionOptions & { id: string }> = []
   cost = new Map<string, number>()
+  /** What the model of a chat wrote, in tokens. */
+  tokens = new Map<string, number>()
   cancelled: string[] = []
   acted: GoalActed[] = []
   sent: Array<{ sessionId: string; text: string }> = []
@@ -152,6 +154,7 @@ export class World {
       getSession: async (id: string) => ({ id, isProcessing: false }) as never,
       costWithSubtasks: (id: string) => world.cost.get(id) ?? 0,
       getSessionSnapshot: (id: string) => ({ id, tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: world.cost.get(id) ?? 0 } }) as never,
+      modelsUsedBy: (id: string) => (world.tokens.has(id) ? [{ id, model: 'some-model', usd: world.cost.get(id) ?? 0, tokens: world.tokens.get(id)! }] : []),
       getProjectUsage: async () => null as never,
       setSessionThinkingLevel: () => {},
       goOnWith: async () => ({ state: 'nothing' as const }),

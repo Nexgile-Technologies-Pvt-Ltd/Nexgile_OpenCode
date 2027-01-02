@@ -143,7 +143,7 @@ hashKeys: { partner: { file: partner.txt } }
 `)
   expect(settings.models.connections.a.key).toEqual({ file: join(cwd, 'pkg/key.txt') })
   expect(settings.models.exchangeRates).toMatchObject({ EUR: '1.1', XAF: '0.001', GBP: '1.2' })
-  expect(settings.network.certificates).toEqual([join(cwd, 'pkg/ca.pem'), resolve('/etc/own.pem')])
+  expect(settings.network.certificates).toEqual([join(cwd, 'pkg/ca.pem'), resolve(cwd, '/etc/own.pem')])
   const { development } = settings.areas
   expect(development.connections.ledger.secret).toEqual({ file: join(cwd, 'secret') })
   expect(development.hashKeys).toEqual({ partner: { file: join(cwd, 'pkg/partner.txt') } })
@@ -239,4 +239,25 @@ test('sealed boxes: the service that the file names goes first, or else the one 
   expect(made('features: [sealed_box]\nboxes: { address: "https://boxes.example.test", key: { env: MINE } }\n', null)).toEqual({ link: { address: 'https://boxes.example.test', key: { env: 'MINE' } }, features: ['sealed_box'], key: undefined, hasBoxes: true })
   // what the Runtime says about it, at its line
   expect(readDevFile(join(cwd, 'pkg'), undefined, around()).findingFor('boxes.address', 'is no address')).toMatchObject({ line: 2, column: 10, place: 'boxes.address' })
+})
+
+test.each([
+  // YAML has no sign for these
+  [String.raw`"C:\Users\mia\server.exe"`, 42], [String.raw`"D:\data\index.exe"`, 42],
+  // and for these it has: a new line, a tab, and a sign between two paragraphs. Without this, "there is no program" would name a path that nobody has written
+  [String.raw`"C:\npm\new\run.cmd"`, 41], [String.raw`"c:\tools\bin"`, 41], [String.raw`"C:\Program Files\nodejs\node"`, 41], [String.raw`"C:\_old\_new"`, 41],
+])('a path of Windows between double quotes, %s: the finding says how to write it, once', (path, column) => {
+  writeFileSync(join(cwd, 'pkg/.nexgile-dev.yaml'), `connections:\n  files: { kind: mcp, program: { command: [${path}, --here] } }\n`)
+  const { findings } = readDevFile(join(cwd, 'pkg'), undefined, around())
+  expect(findings).toEqual([expect.objectContaining({ line: 2, message: expect.stringContaining("Write a path of Windows between single quotes, or with \"/\": 'C:\\tools\\server.exe'") })])
+  expect(findings[0]!.column).toBeGreaterThanOrEqual(column)
+})
+
+test('a path of Windows that is written well, and a text with a new line in it, have no finding', () => {
+  for (const command of [String.raw`['C:\new\server.exe']`, String.raw`["C:\\new\\server.exe"]`, '["C:/new/server.exe"]', String.raw`[C:\new\server.exe]`, String.raw`[node, -e, "a()\nb()\tc()"]`]) {
+    writeFileSync(join(cwd, 'pkg/.nexgile-dev.yaml'), `connections:\n  files: { kind: mcp, program: { command: ${command} } }\n`)
+    const file = readDevFile(join(cwd, 'pkg'), undefined, around())
+    expect({ command, findings: file.findings }).toEqual({ command, findings: [] })
+  }
+  expect(programsIn(readDevFile(join(cwd, 'pkg'), undefined, around())).get('files')!.command.at(-1)).toBe('a()\nb()\tc()')
 })

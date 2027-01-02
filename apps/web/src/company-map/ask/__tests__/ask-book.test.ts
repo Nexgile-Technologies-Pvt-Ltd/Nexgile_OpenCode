@@ -159,6 +159,19 @@ describe('what somebody does meanwhile', () => {
     expect(book.snapshot().size).toBe(0)
     expect(book.last).toBeNull()
   })
+  test('a line of their list stands for each time that its words were asked after the same question', async () => {
+    const asked = [['How many?', null], ['how  many', null], ['And in France?', 0], ['How much?', null]] as const
+    const { book, end } = bookOf(asked.map(([question]) => ({ body }) => response(line({ answer: answer(body.id, { question, follows: body.follows ?? null }) }))))
+    const ids: string[] = []
+    for (const [words, follows] of asked) {
+      ids.push(book.ask(words, { follows: follows === null ? null : ids[follows]! }))
+      await end(ids.at(-1)!)
+    }
+    expect(book.withTheWordsOf({ id: ids[1]!, question: 'How many?', follows: null })).toEqual([ids[1]!, ids[0]!])
+    expect(book.withTheWordsOf({ id: 'of another tab', question: 'HOW MANY', follows: null })).toEqual(['of another tab', ids[0]!, ids[1]!])
+    expect(book.withTheWordsOf({ id: 'alone', question: 'And in France?', follows: null })).toEqual(['alone'])
+    expect(book.withTheWordsOf({ id: 'after', question: 'And in France?', follows: { id: ids[0]! } })).toEqual(['after', ids[2]!])
+  })
   test('a follow-up goes on from the one before; the chain of both is what the page shows', async () => {
     const { book, sent, end } = bookOf([({ body }) => response(line({ answer: answer(body.id) })), ({ body }) => response(line({ answer: answer(body.id, { question: 'And in France?', follows: body.follows ?? null }) }))])
     const one = book.ask('How many customers do we have?')
@@ -177,6 +190,15 @@ describe('what somebody does meanwhile', () => {
     book.open(id)
     expect((await end(id)).question).toBe('How many customers?')
     expect(sent.map(({ body }) => body)).toEqual([{ id, timeZone: 'Europe/Berlin' }])
+  })
+  test('one that a link of a channel names with its words: they stand there, do not travel, and somebody else can ask it themselves', async () => {
+    const id = '00000000-0000-4000-8000-0000000000ac'
+    const { book, sent, end } = bookOf([() => response(line({ error: 'limited' })), () => { throw Object.assign(new Error('taken'), { code: 'conflict', status: 409, details: { reason: 'id_taken' } }) }])
+    book.open(id, 'How many customers?')
+    expect((await end(id)).state).toBe('failed')
+    book.again(id)
+    expect(await end(id)).toMatchObject({ state: 'failed', question: 'How many customers?', problem: { isGone: true } })
+    expect(sent[0]!.body).toEqual({ id, timeZone: 'Europe/Berlin' })
   })
   test('asked again after an answer it goes by its id alone, and after a failure with its words, which the platform may not have', async () => {
     const { book, sent, end } = bookOf([({ body }) => response(line({ answer: answer(body.id) })), () => response(line({ error: 'limited' })), ({ body }) => response(line({ answer: answer(body.id) }))])

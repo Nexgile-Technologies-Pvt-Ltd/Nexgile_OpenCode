@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileIn, filesOfChat, filesShownIn, pathsToWrite, sha256Of, typeByBytes, writtenBy } from './files'
+import { join, resolve } from 'node:path'
+import { fileIn, filesOfChat, filesShownIn, pathsToWrite, typeByBytes, writtenBy } from './files'
 
 const step = (toolName: string, toolInput: Record<string, unknown>, more: Record<string, unknown> = {}) => ({ role: 'tool' as const, toolName, toolInput, toolStatus: 'completed' as const, ...more })
 
@@ -13,9 +14,10 @@ describe('the files that a chat changed', () => {
       step('Edit', { changes: [{ path: '/w/c.ts' }, { path: 7 }, null] }), step('Read', { file_path: '/w/.env' }), step('Bash', { command: 'echo > /w/x' }),
       step('Write', { file_path: '/w/failed.ts' }, { isError: true }), step('Write', { file_path: '/w/going.ts' }, { toolStatus: 'executing' }), step('Write', {}), { role: 'assistant' as const },
     ]
-    expect([...filesOfChat(steps, '/w')]).toEqual(['/w/a.ts', '/w/b.ts', '/w/n.ipynb', '/w/c.ts'])
+    const whole = (...paths: string[]) => paths.map(path => resolve(path))
+    expect([...filesOfChat(steps, '/w')]).toEqual(whole('/w/a.ts', '/w/b.ts', '/w/n.ipynb', '/w/c.ts'))
     // Nobody knows where it works: only what was named whole
-    expect([...filesOfChat(steps)]).toEqual(['/w/a.ts', '/w/n.ipynb', '/w/c.ts'])
+    expect([...filesOfChat(steps)]).toEqual(whole('/w/a.ts', '/w/n.ipynb', '/w/c.ts'))
     expect(pathsToWrite(steps[7]!)).toEqual(['/w/failed.ts'])
     expect(writtenBy(steps[7]!)).toEqual([])
   })
@@ -42,7 +44,7 @@ describe('where a file lies', () => {
   let root: string
   let [own, work, secret] = ['', '', '']
   beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'shared-files-')))
+    root = realpathSync.native(mkdtempSync(join(tmpdir(), 'shared-files-')))
     ;[own, work, secret] = [join(root, 'sessions', 'one'), join(root, 'work'), join(root, 'sessions', 'two', 'shot.png')]
     for (const folder of [own, work, join(root, 'sessions', 'two')]) mkdirSync(folder, { recursive: true })
     for (const file of [join(own, 'a.png'), join(work, 'b.png'), secret]) writeFileSync(file, 'x')
@@ -53,7 +55,11 @@ describe('where a file lies', () => {
     symlinkSync(secret, join(work, 'link.png'))
     symlinkSync(join(root, 'sessions', 'two'), join(own, 'two'))
     symlinkSync(join(work, 'b.png'), join(own, 'b.png'))
-    const at = async (path: string) => (await fileIn(path, [own, work], work))?.path ?? null
+    const at = async (path: string) => {
+      const file = await fileIn(path, [own, work], work)
+      await file?.close()
+      return file?.path ?? null
+    }
     expect(await at(join(own, 'a.png'))).toBe(join(own, 'a.png'))
     expect(await at('b.png')).toBe(join(work, 'b.png'))
     expect(await at(join(own, 'b.png'))).toBe(join(work, 'b.png'))
@@ -61,8 +67,31 @@ describe('where a file lies', () => {
     expect(await fileIn('b.png', [work])).toBeNull()
   })
 
+  const ofA = '2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881'
+  const sumOf = async (path: string) => {
+    const file = await fileIn(path, [own])
+    const sum = await file?.sha256()
+    await file?.close()
+    return sum
+  }
+
   it('has a name of its own by what is in it', async () => {
-    expect(await sha256Of(join(own, 'a.png'))).toBe('2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881')
+    expect(await sumOf(join(own, 'a.png'))).toBe(ofA)
+    const large = Buffer.alloc(2_500_000, 'ab')
+    writeFileSync(join(own, 'large.png'), large)
+    expect(await sumOf(join(own, 'large.png'))).toBe(createHash('sha256').update(large).digest('hex'))
+    writeFileSync(join(own, 'empty.png'), '')
+    expect(await sumOf(join(own, 'empty.png'))).toBe(createHash('sha256').digest('hex'))
+  })
+
+  it.skipIf(process.platform === 'win32')('stays the one that was found, when a command puts a link to another file in its place', async () => {
+    writeFileSync(secret, 'of another chat')
+    const file = await fileIn(join(own, 'a.png'), [own])
+    rmSync(join(own, 'a.png'))
+    symlinkSync(secret, join(own, 'a.png'))
+    const seen = [await file!.sha256(), Buffer.from(await file!.first(100)).toString()]
+    await file!.close()
+    expect(seen).toEqual([ofA, 'x'])
   })
 })
 

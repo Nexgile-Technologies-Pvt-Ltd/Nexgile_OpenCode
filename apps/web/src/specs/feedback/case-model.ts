@@ -28,6 +28,7 @@ import {
   type ThemeCaseSummary,
   type ThemeCaseTextField,
 } from '@nexgile/platform-client'
+import { amountText, readAmount, readWhole, twoWays } from '../typed-numbers'
 import { formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
 import { codeOf } from '../../shell/errors'
@@ -165,7 +166,7 @@ export interface CaseDraft extends Record<ThemeCaseTextField, string> {
 
 /** A number nobody has marked yet is a guess: the careful one of the two. */
 const EMPTY_NUMBER: NumberDraft = { amount: '', unit: '', basis: 'guess', from: '' }
-const numberDraft = (n: CaseNumber | null): NumberDraft => (n ? { amount: String(n.amount), unit: n.unit ?? '', basis: n.basis, from: n.from ?? '' } : { ...EMPTY_NUMBER })
+const numberDraft = (n: CaseNumber | null): NumberDraft => (n ? { amount: amountText(n.amount), unit: n.unit ?? '', basis: n.basis, from: n.from ?? '' } : { ...EMPTY_NUMBER })
 
 /** The form of a case (null: a theme without one). */
 export function draftOf(c: ThemeCase | null): CaseDraft {
@@ -205,20 +206,19 @@ export const textMax = (field: ThemeCaseTextField): number => TEXT_MAX[field]
 /** Characters as the server counts them: an emoji is one. */
 export const charsOf = (text: string): number => [...text].length
 
-const DECIMAL = /^\d+(?:\.\d{1,2})?$/
-const WHOLE = /^\d+$/
-
 function numberOf(field: 'people' | 'valueAmount' | 'cost', d: NumberDraft): { value: CaseNumber | null } | { problem: CaseProblem } {
-  const amount = d.amount.trim()
   const unit = d.unit.trim()
   // a unit, a source or a mark without its number says nothing yet
-  if (amount === '') return unit ? { problem: { key: 'specs.cases.errors.numberMissing', field } } : { value: null }
+  if (d.amount.trim() === '') return unit ? { problem: { key: 'specs.cases.errors.numberMissing', field } } : { value: null }
   const whole = field === 'people'
-  if (!(whole ? WHOLE : DECIMAL).test(amount)) return { problem: { key: whole ? 'specs.cases.errors.wholeNumber' : 'specs.cases.errors.number', field } }
-  if (Number(amount) > THEME_CASE_LIMITS.amount) return { problem: { key: 'specs.cases.errors.numberTooBig', values: { max: formatNumber(THEME_CASE_LIMITS.amount) }, field } }
+  const two = twoWays(d.amount, { isWhole: whole })
+  if (two) return { problem: { ...two, field } }
+  const amount = (whole ? readWhole : readAmount)(d.amount)
+  if (amount === null || amount < 0 || (!whole && amount !== Math.round(amount * 100) / 100)) return { problem: { key: whole ? 'specs.cases.errors.wholeNumber' : 'specs.cases.errors.number', field } }
+  if (amount > THEME_CASE_LIMITS.amount) return { problem: { key: 'specs.cases.errors.numberTooBig', values: { max: formatNumber(THEME_CASE_LIMITS.amount) }, field } }
   if (!whole && !unit) return { problem: { key: 'specs.cases.errors.unitMissing', field } }
   const from = d.from.trim()
-  return { value: { amount: Number(amount), ...(whole ? {} : { unit }), basis: d.basis, from: d.basis === 'given' && from ? from : null } }
+  return { value: { amount, ...(whole ? {} : { unit }), basis: d.basis, from: d.basis === 'given' && from ? from : null } }
 }
 
 /** The fields to send, or the first thing wrong with the form. */

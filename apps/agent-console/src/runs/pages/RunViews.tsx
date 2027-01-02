@@ -11,8 +11,10 @@ import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Menu } from '../../ui/Menu.tsx'
 import { Notice } from '../../ui/Notice.tsx'
+import { useOpensLater } from '../../ui/opens-later.ts'
 import { visible } from '../../ui/outside.ts'
 import { Asking, ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import { arrangedBy, isSameLook, type ViewLook } from '../arranged.ts'
 import { type Filter, keptOf } from '../filter.ts'
 import { type Choices, filterWords, isUnchanged } from '../find-words.ts'
@@ -24,6 +26,9 @@ const LONGEST = 100
 
 /** How the table is arranged now, as a view and a file take it. */
 export type LookNow = Omit<ViewLook, 'hidden' | 'columns'> & { columns: NonNullable<ViewLook['columns']> }
+
+/** `lot`: some of the rows, drawn for an audit. */
+export type WantedFile = 'csv' | 'jsonl' | 'lot'
 
 export interface RunViewsProps {
   area: AreaOfMe
@@ -38,8 +43,8 @@ export interface RunViewsProps {
   timeZone: string
   /** `look`: how the view arranges the table. Without it, the table stays as it is. */
   onView(filter: Filter, view: string, look?: ViewLook | null): void
-  /** What the filter finds is wanted as a file. */
-  onFile(format: 'csv' | 'jsonl'): void
+  /** What the filter finds is wanted as a file, or some of it, drawn by lot. */
+  onFile(what: WantedFile): void
 }
 
 export function RunViews({ area, views, chosen, isChanged: isArranged, filter, look, choices, timeZone, onView, onFile }: RunViewsProps) {
@@ -57,11 +62,12 @@ export function RunViews({ area, views, chosen, isChanged: isArranged, filter, l
       {!view.owner.isMe && ` (${visible(view.owner.name)})`}
     </option>
   )
+  const opens = useOpensLater<void>(() => setKeeping(true))
   /** From the menu, which closes: the focus stands on its button, and comes back to it when what it opens is closed. */
-  const save = (what: 'view' | 'csv' | 'jsonl', close: () => void) => ({ currentTarget }: MouseEvent<HTMLElement>): void => {
+  const save = (what: 'view' | WantedFile, close: () => void) => ({ currentTarget }: MouseEvent<HTMLElement>): void => {
     close()
     currentTarget.closest('details')?.querySelector('summary')?.focus()
-    if (what === 'view') setKeeping(true)
+    if (what === 'view') opens.press()
     else onFile(what)
   }
   return (
@@ -80,7 +86,7 @@ export function RunViews({ area, views, chosen, isChanged: isArranged, filter, l
       </select>
       <Menu label={t('runs.views.save')} hasArrow className="w-72">
         {(close) =>
-          (['view', 'csv', 'jsonl'] as const).map((what) => (
+          (['view', 'csv', 'jsonl', 'lot'] as const).map((what) => (
             <Button key={what} aria-haspopup={what === 'view' ? 'dialog' : undefined} className="justify-start border-transparent text-start" onClick={save(what, close)}>
               {t(`runs.views.save.${what}`)}
             </Button>
@@ -164,7 +170,7 @@ function KeepView({ area, views, filter, words, onView, look, chosen, close }: D
   const kept = useRef({ id: '', name: '', look: { ...look, hidden: 0 } })
   const before = useRef<ReadonlySet<string>>(new Set())
   const change = isNew ? undefined : seen
-  const name = change?.name ?? written.name.trim()
+  const name = change?.name ?? written.name.trim().normalize()
   const send = async (): Promise<void> => {
     before.current = new Set(views.data?.views.map(({ id }) => id))
     const params = { area }
@@ -219,7 +225,7 @@ function EditView({ area, views, onView, filter, chosen }: DialogProps & { chose
   const [written, setWritten] = useState<Written>(chosen)
   const [isMissing, setMissing] = useState(false)
   const [seen, setSeen] = useState(chosen)
-  const name = written.name.trim()
+  const name = written.name.trim().normalize()
   return (
     <ReasonDialog
       label={t('runs.views.edit')} title={t('runs.views.edit.title', { name: visible(chosen.name) })} confirm={t('runs.views.keep.now')} confirmLook="main" reasonLabel={null}
@@ -250,9 +256,10 @@ function EditView({ area, views, onView, filter, chosen }: DialogProps & { chose
 function DeleteView({ area, views, onView, filter, chosen }: DialogProps & { chosen: View }) {
   const { t } = useTexts()
   const { client } = useConsole()
+  const saw = useSaw(chosen.version)
   const send = async (): Promise<void> => {
     try {
-      await client('run_views.delete', { params: { area, view: chosen.id }, query: { version: chosen.version } })
+      await saw.send((version) => client('run_views.delete', { params: { area, view: chosen.id }, query: { version } }))
     } catch (error) {
       // somebody else was faster: it is gone, and that is what was wanted
       if (!(error instanceof ApiError && error.code === 'not_found')) throw error
@@ -261,7 +268,7 @@ function DeleteView({ area, views, onView, filter, chosen }: DialogProps & { cho
   return (
     <ReasonDialog
       label={t('runs.views.delete')} title={t('runs.views.delete.title', { name: visible(chosen.name) })} confirm={t('runs.views.delete.now')} confirmLook="danger" reasonLabel={null}
-      send={send} failed={(failure) => <Failed failure={failure} />} refresh={() => void views.refresh()} at={views.at}
+      onOpen={saw.open} send={send} failed={(failure) => <Failed failure={failure} />} refresh={() => void views.refresh()} at={views.at}
       goesAway said={() => t('runs.views.deleted', { name: visible(chosen.name) })}
       onDone={() => {
         void views.refresh()

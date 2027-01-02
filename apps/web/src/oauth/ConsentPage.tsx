@@ -10,12 +10,11 @@
  *
  * A tool that asks to work with threads of Cowork (DOR-3) is asked about on a card of its own (`ToolConsent.tsx`), which has all of this too.
  *
- * A program that shows a code (CLI-1, `/oauth/device`) is asked about on this page too, with what is known of whoever began it, and always: it is
- * never allowed without asking.
+ * A program that shows a code (CLI-1, `/oauth/device`) is asked about on this page too, with what is known of whoever began it.
  *
- * A decision sends the tab to the app's redirect URI with the code (or `access_denied`), `state` and `iss`. Nexgile's
- * own app with a grant that already covers the request is allowed without asking. An expired, decided or another
- * person's request is "gone".
+ * A decision sends the tab to the app's redirect URI with the code (or `access_denied`), `state` and `iss`. Nothing is ever
+ * allowed without the person's press, Nexgile's own app neither: any program on the computer can open this page in its name.
+ * An expired, decided or another person's request is "gone".
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -73,10 +72,7 @@ export default function ConsentPage(_props: ShellPageProps) {
     let cancelled = false
     platform.call('oauth.requests.get', { params: { requestId } }).then(
       (request) => {
-        if (cancelled) return
-        // Nexgile's own app, already allowed all of this: no question to ask
-        if (request.covered) void decide(true)
-        else setState({ status: 'asking', request })
+        if (!cancelled) setState({ status: 'asking', request })
       },
       (error: unknown) => {
         if (!cancelled) setState({ status: 'failed', problem: consentProblem(error) })
@@ -85,7 +81,7 @@ export default function ConsentPage(_props: ShellPageProps) {
     return () => {
       cancelled = true
     }
-  }, [requestId, decide])
+  }, [requestId])
 
   if (state.status === 'loading') return <LoadingScreen />
   if (state.status === 'leaving') {
@@ -109,7 +105,7 @@ export default function ConsentPage(_props: ShellPageProps) {
   }
 
   const r = state.request
-  if (r.coworkIn) return <ToolConsent request={r} coworkIn={r.coworkIn} email={session?.user.email} busy={busy} heading={heading} onDecide={(allow, some) => void decide(allow, some)} />
+  if (r.coworkIn || r.mapIn) return <ToolConsent request={r} email={session?.user.email} busy={busy} heading={heading} onDecide={(allow, some) => void decide(allow, some)} />
   const scopes = orderedScopes(r.scopes)
   const readOnly = readOnlyScopes(scopes.map((s) => s.scope))
   const name = nameProps(r.client.name)

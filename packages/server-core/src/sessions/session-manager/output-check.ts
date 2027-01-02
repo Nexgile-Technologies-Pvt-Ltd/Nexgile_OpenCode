@@ -3,13 +3,13 @@
  * agent wrote in the request may show output only a command of the request printed. The agent gets
  * one hidden note listing the blocks that no command printed, once per request, so it cannot loop.
  */
-import { readFile } from 'node:fs/promises'
 import { relative } from 'node:path'
 import { getSessionMode } from '@nexgile/shared/modes/policy'
 import { DOCUMENT_FILE, modeForbidsUnprintedOutput, unprintedOutputBlocks, unprintedOutputNote } from '@nexgile/shared/modes'
 import { readFileBaseline, resolveToolFilePath } from '@nexgile/shared/review'
 import { getSessionPath } from '@nexgile/shared/sessions'
 import type { ManagedSession } from './managed-session'
+import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 const COMMAND_TOOLS = new Set(['bash', 'powershell'])
 const WRITE_TOOLS = new Set(['write', 'edit', 'multiedit'])
@@ -49,7 +49,7 @@ export async function findUnprintedOutput(managed: ManagedSession): Promise<{ pr
   const files: Array<{ path: string; content: string; before?: string | null }> = []
   for (const [path, toolUseId] of firstWrites) {
     try {
-      const content = await readFile(path, 'utf-8')
+      const content = (await readProjectFile(path)).toString('utf-8')
       if (content.length > MAX_FILE_CHARS) continue
       // What the file already had before this request is not this request's output
       const before = toolUseId ? (await readFileBaseline(sessionPath, toolUseId))?.content : undefined

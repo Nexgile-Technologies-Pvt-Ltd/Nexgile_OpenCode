@@ -48,7 +48,7 @@ export function RightsNote({ orgId, onlyProblems = false, onLooked }: {
             {rights.places.map(({ why, host }) => why !== 'no_access' && <li key={host} data-rights-place={why}>{t(PLACE_KEYS[why], { host })}</li>)}
           </ul>
         )}
-        <p role="status" className="text-secondary empty:hidden">{said && t(said)}</p>
+        <p role="status" data-press-result="" className="text-secondary empty:hidden">{said && t(said)}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {rights.places.some(({ why }) => helpsToLink(why)) && <a href={GIT_ACCOUNTS_PATH} className={`${SECONDARY_BUTTON_CLASS} min-h-9 pointer-coarse:min-h-11`} data-rights-link="">{t('cloud.rights.link')}</a>}

@@ -6,8 +6,10 @@
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanySourceAudience } from '@nexgile/platform-client'
-import { type Asker, isOpenFor, like } from '../../data-connections/store.ts'
+import { isOpenOrg } from '../../authz/halted.ts'
+import { type Asker, isOpenFor } from '../../data-connections/store.ts'
 import { textArray } from '../../modules/directory/store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export type { Asker }
 
@@ -50,8 +52,8 @@ const isOfCowork = (tx: OrgTx): SqlFragment => tx.fragment`exists (select 1 from
  * Cowork has a way, also when its database was deleted: a Runtime that reaches the same system opens nothing.
  */
 const isSourceOpen = (tx: OrgTx, asker: Asker): SqlFragment => {
-  if (asker.manages) return tx.fragment`true`
-  const person = asker.userId === null ? tx.fragment`false` : tx.fragment`exists (select 1 from company_source_people o where o.org_id = s.org_id and o.source_id = s.id and o.user_id = ${asker.userId}::uuid)`
+  if (asker.manages && !asker.readers) return tx.fragment`true`
+  const person = asker.userId === null || asker.readers ? tx.fragment`false` : tx.fragment`exists (select 1 from company_source_people o where o.org_id = s.org_id and o.source_id = s.id and o.user_id = ${asker.userId}::uuid)`
   return tx.fragment`case when ${isOfCowork(tx)}
     then exists (select 1 from data_connections c where c.org_id = s.org_id and c.id in (select w.connection_id from ${waysOfRoot(tx)}) and ${isOpenFor(tx, asker)})
     else s.audience = 'everyone' or (s.audience = 'people' and ${person}) end`
@@ -61,7 +63,7 @@ const isSourceOpen = (tx: OrgTx, asker: Asker): SqlFragment => {
  * joining two opens nothing: who may ask the one sees neither the name nor the entries of the other.
  */
 const isPartOpen = (tx: OrgTx, asker: Asker): SqlFragment => {
-  if (asker.manages) return tx.fragment`true`
+  if (asker.manages && !asker.readers) return tx.fragment`true`
   const own = tx.fragment`company_source_ways w where w.org_id = f.org_id and w.source_id = f.id and w.kind = 'cowork'`
   return tx.fragment`case when exists (select 1 from ${own})
     then exists (select 1 from data_connections c where c.org_id = f.org_id and c.id in (select w.connection_id from ${own}) and ${isOpenFor(tx, asker)})
@@ -84,20 +86,19 @@ export interface SourcePage {
   after?: { name: string; id: string }
   limit: number
 }
-const wordsIn = (query: string | undefined): string[] => (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
 /** What a search looks at. Only names that stand in the list: one of a connection that somebody may not see would be found by it. */
-const isFound = (tx: OrgTx, words: readonly string[]): SqlFragment => tx.fragment`(face.name || ' ' || face.about || ' ' || face.system) ilike all (${textArray(words)}::text[])`
+const isFound = (tx: OrgTx, query: string | undefined): SqlFragment => holdsWords(tx, tx.fragment`concat_ws(' ', face.name, face.about, face.system)`, query)
 
 export async function pageOfSources(tx: OrgTx, asker: Asker, { query, after, limit }: SourcePage): Promise<SourceRow[]> {
   const rows = await tx.named('company_sources.page')<SourceRow>`
-    select ${columns(tx, asker)} from ${seenSources(tx, asker)} where s.org_id = ${tx.orgId} and s.into_id is null and ${isFound(tx, wordsIn(query))}
+    select ${columns(tx, asker)} from ${seenSources(tx, asker)} where s.org_id = ${tx.orgId} and s.into_id is null and ${isFound(tx, query)}
       and (${after?.name ?? null}::text is null or (lower(face.name), s.id) > (${after?.name ?? null}::text, ${after?.id ?? null}::uuid))
     order by lower(face.name), s.id limit ${limit}`
   return rows.map((row) => ({ ...row }))
 }
 export async function countSources(tx: OrgTx, asker: Asker, query?: string): Promise<number> {
   const [row] = await tx.named('company_sources.count')<{ n: number }>`
-    select count(*)::int as n from ${seenSources(tx, asker)} where s.org_id = ${tx.orgId} and s.into_id is null and ${isFound(tx, wordsIn(query))}`
+    select count(*)::int as n from ${seenSources(tx, asker)} where s.org_id = ${tx.orgId} and s.into_id is null and ${isFound(tx, query)}`
   return row!.n
 }
 
@@ -282,7 +283,7 @@ export async function connectionsWithoutSource(tx: OrgTx): Promise<string[]> {
 
 /** Those with a database of Cowork that is in no source: new ones, and ones that wait for somebody's word. */
 export const organisationsWithNewDatabases = async (tx: Tx): Promise<string[]> => (await tx.named('company_sources.orgs')<{ id: string }>`
-  select distinct c.org_id as id from data_connections c where not exists (select 1 from company_source_ways w where w.org_id = c.org_id and w.connection_id = c.id)`).map(({ id }) => id)
+  select distinct c.org_id as id from data_connections c where not exists (select 1 from company_source_ways w where w.org_id = c.org_id and w.connection_id = c.id) and ${isOpenOrg(tx, tx.fragment`c.org_id`)}`).map(({ id }) => id)
 
 // ── the secret of the marks ─────────────────────────────────────────────────
 

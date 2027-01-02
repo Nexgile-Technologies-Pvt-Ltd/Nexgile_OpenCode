@@ -9,6 +9,7 @@ import { type AnswersThere, asksIn, NOTHING_THERE } from '../inbox/cards/index.t
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { askApproval, askQuestion, openRun, readBefore } from './inbox-things.ts'
+import { installedRelease } from './installed-release.ts'
 import { madeUpChannels, type MadeUpChannels, seenThere, sendEvent, withChannels } from './made-up-channels.ts'
 import { scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -215,6 +216,17 @@ describe('what stands on a card', () => {
     expect(['Version 5.0 now', 'Version 4.0', 'Everybody', 'Lee', 'Nothing changes for', 'Stays in the history'].map((name) => rowOf(card, name))).toEqual(['Eddie Editor, 12 Jan 2027, 09:00, New limits', '', 'may read → nothing', 'nothing → Approve', '3', '5.0'])
     const german = open(await look(mia, id, { language: 'de' })).card
     expect(['Version 5.0 jetzt', 'Everybody', 'Nichts ändert sich für'].map((name) => rowOf(german, name))).toEqual([expect.stringContaining('Eddie Editor'), 'darf lesen → nichts', '3'])
+  })
+
+  test('whoever is asked reads on the card, and in what is kept with the yes, that nothing proves the sender of the email behind it', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const cardOf = async (mailSender?: 'not_proven' | 'failed', language: 'en' | 'de' = 'en') =>
+      open(await look(mia, await askApproval(program, { run: await openRun(program, { ...(mailSender && { mailSender }) }), role }), { language }))
+    expect((await cardOf('not_proven')).card.notes).toContain('Nothing proves that the email behind this comes from the address in it. Ask the person another way before you say yes.')
+    expect((await cardOf('failed')).card.notes).toContain('The check of who sent the email behind this has failed: most often somebody else wrote this address into it.')
+    expect((await cardOf('not_proven', 'de')).saw).toContain('Nichts belegt, dass die E-Mail dahinter von der Adresse darin kommt.')
+    expect((await cardOf()).saw).not.toContain('email')
   })
 
   test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
@@ -554,5 +566,40 @@ describe('what a person decides about is still the same', () => {
     // there is no such system here, so nobody can say whether it still holds
     expect(again.card.notes[0]).toMatch(/^Nobody could look whether this still holds/)
     expect(again.about).not.toBe(usual.about)
+  })
+})
+
+describe('an area for tests', () => {
+  test('every title says so, and where nothing says that the system is one for tests too, the card and the page say that it can happen for real', async () => {
+    const withSystem = (test: string) => (text: string) => withChannels(text).replace('    features: [channels]\n', `$&    forTests: true\n    connections:\n      ledgerly: { kind: http, settings: { url: 'https://bank.acme.test', sign_in: none }${test} }\n`)
+    const ours = await createInstallation((text) => text)
+    try {
+      const role = newRole()
+      const start = (test: string) => ours.start({ parts: ({ channels, inbox }) => [channels, inbox], channels: { ...madeUpChannels({ finance: [['chat']] }), answers: ALL } }, ours.settings(withSystem(test)))
+      const first = await start('')
+      const mia = await addPerson(first, 'Mia', { finance: [role] })
+      const id = await askApproval(first, { role, run: await openRun(first, { release: { id: await installedRelease(first), package: 'refund' } }) })
+      const look = async ({ runtime }: Program, language: 'en' | 'de' = 'en') => open(await asksIn(() => runtime, () => ALL).look({ areaId: 'finance', channel: 'chat', personId: mia.id, about: 'approval', id, language, onlyName: false }, { looksAgain: false })).card
+      const card = await look(first)
+      expect(card.title).toBe('Test: Book the refund: EUR\u00A0800.00')
+      expect(card.notes).toEqual(['This cannot be undone.', 'It comes from an area for tests, but nothing says that the system behind “ledgerly” is one for tests too. So it can happen for real.'])
+      expect((await look(first, 'de')).notes.at(-1)).toBe('Es kommt aus einem Testbereich, aber nirgends steht, dass auch das System hinter „ledgerly“ eines für Tests ist. Es kann also in echt geschehen.')
+      expect((await call(first, mia, 'GET', `${AREA}/approvals/${id}`)).body).toMatchObject({ realSystem: 'ledgerly' })
+      await first.stop()
+
+      // somebody has marked it
+      const second = await start(', test: true')
+      expect((await look(second)).notes).toEqual(['This cannot be undone.'])
+      expect((await call(second, mia, 'GET', `${AREA}/approvals/${id}`)).body).not.toHaveProperty('realSystem')
+    } finally {
+      await ours.drop()
+    }
+  }, 30_000)
+
+  test('of an area for real work nobody hears of it, whatever its connections say', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const { card } = open(await look(mia, await askApproval(program, { role })))
+    expect(JSON.stringify(card)).not.toMatch(/Test: |for tests/)
   })
 })

@@ -143,7 +143,7 @@ describe('a line to this workspace', () => {
     expect(await ask(signIns)).toEqual([true, false])
     expect(heard).toEqual([['POST', '/internal/v1/runner/tunnels', 'Bearer nrs_test', { signIns }]])
     status = 404
-    expect(ask(signIns)).rejects.toThrow()
+    await expect(ask(signIns)).rejects.toThrow()
   })
 
   it('only looks, when that was asked', async () => {

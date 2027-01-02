@@ -7,8 +7,9 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { WorkItemDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { formatDateTime } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useKeptOpen } from '../../shell/kept-place'
 import { CommentMarkdown } from '../comments/markdown'
 import { plainMarkdown } from '../comments/plain-markdown'
 import { ChangedWords, wordings } from '../components/ChangedWords'
@@ -27,7 +28,7 @@ export interface ChangedSinceProps {
 export function ChangedSince({ item, onFits, now, locale }: ChangedSinceProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useKeptOpen('changed-since')
   const [isBusy, setBusy] = useState(false)
   const { reworded } = item
   if (!reworded || item.status === 'canceled') return null
@@ -52,7 +53,7 @@ export function ChangedSince({ item, onFits, now, locale }: ChangedSinceProps) {
           </li>
         ))}
       </ul>
-      {shown.length < lines.length && <button type="button" className="item-link w-fit" aria-controls={`${id}-list`} onClick={() => setAll(true)} data-item-changed-all="">{t('specs.workItems.changedSince.all', { n: lines.length })}</button>}
+      {shown.length < lines.length && <button type="button" className="item-link w-fit" aria-controls={`${id}-list`} onClick={() => setAll(true)} data-item-changed-all="">{t('specs.workItems.changedSince.all', { n: formatNumber(lines.length) })}</button>}
       {onFits && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
           <SecondaryButton

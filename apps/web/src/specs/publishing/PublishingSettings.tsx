@@ -242,7 +242,7 @@ export function PublishingSettings({ org, project, client, onNotAllowed }: { org
           </div>
         </div>
       )}
-      <p role="status" className="text-label-sm" data-publishing-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm" data-publishing-said="">{said}</p>
     </div>
   )
 }

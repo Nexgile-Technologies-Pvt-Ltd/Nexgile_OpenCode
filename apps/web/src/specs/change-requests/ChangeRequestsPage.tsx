@@ -24,7 +24,7 @@ import { FoundCount, FoundElsewhere, LineSearch, SEARCH_CHARS, useHasSearch } fr
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { fileNameOf } from '../demands/model'
+import { fileNameOf } from '../file-name'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useOneAction } from '../hooks/useOneAction'
 import { useInAddress } from '../hooks/useInAddress'
@@ -192,6 +192,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const hasSearch = useHasSearch(total, typed)
   const own: OwnInBar = {
     fact: t('specs.changes.fact'),
+    waits: list.status === 'loading',
     action: value !== null && value.mayCreate && { id: 'new', label: t('specs.changes.new'), icon: Plus, href: newChangePath(org.slug, project.key), data: { 'data-change-new-open': '' } },
     entries: [
       mayExport && { id: 'export', label: t(csv.busy ? 'specs.changes.exporting' : 'specs.changes.exportCsv'), icon: Download, busy: csv.busy, data: { 'data-change-export': '' }, onSelect: download },
@@ -205,7 +206,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
         <h2 id={`${id}-title`} className="sr-only">{t('specs.changes.title')}</h2>
         {value && <RequiredNote required={value.settings.required} hasFrozen={value.hasFrozen} on={on} />}
         <SpecsProblemNotice problem={csv.problem} />
-        <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-changes-said="">{said}</p>
+        <p role="status" data-press-result="" className={said ? 'text-label-sm' : 'sr-only'} data-changes-said="">{said}</p>
         {(states.length > 0 || hasSearch) && <div className="flex min-w-0 flex-wrap items-center gap-2">
           {states.length > 0 && <div role="group" aria-label={t('specs.changes.filter.label')} data-specs-segments="compact" className="flex min-w-0 flex-wrap gap-1">
             {states.map((s) => (
@@ -217,7 +218,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
                 className={`min-h-8 py-1 px-3 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filter.state === s ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
                 data-change-filter={s}
               >
-                {value ? t('specs.openPoints.filter.count', { state: t(FILTER_KEYS[s]), n: countOf(value.counts, s) }) : t(FILTER_KEYS[s])}
+                {value ? t('specs.openPoints.filter.count', { state: t(FILTER_KEYS[s]), n: formatNumber(countOf(value.counts, s)) }) : t(FILTER_KEYS[s])}
               </button>
             ))}
           </div>}

@@ -14,7 +14,9 @@
  *
  * Titles and label names are plain text. The list is read again after a change of its own.
  */
+import { formatDateTime, formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
+import { useKeptLines, useMoreAgain } from '../../shell/kept-place'
 import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -60,6 +62,7 @@ import { DraftFromRequirementsDialog, isFeature, type DraftableFeature, type Dra
 import { criteriaReference, draftTestCasesWithAgent, FEATURE_PAGE_REQUEST_KEY, featureReference, requestTitle } from './draft-with-agent'
 import { RESULT_KEYS } from './runs-model'
 import { CaseStatusBadge, FIELD, LabelChips, OriginKey, TestsNav, TestsProblemNotice } from './parts'
+import { compareNames } from '../by-name'
 
 const SEARCH_SETTLE_MS = 300
 /** Roles that may be a case's default assignee (`tests.write`). */
@@ -146,7 +149,7 @@ export const groupKey = (value: string | null) => value ?? 'none'
 function Filters({ filters, people, labelNames, variants = [], onFilters, before, after }: Pick<TestCasesViewProps, 'filters' | 'people' | 'labelNames' | 'variants' | 'onFilters'> & { before?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
-  const labels = [...labelNames].sort((a, b) => a[1].localeCompare(b[1]))
+  const labels = [...labelNames].sort((a, b) => compareNames(a[1], b[1]))
   const search = {
     id: `${id}-q`,
     value: filters.q,
@@ -366,8 +369,8 @@ function CaseRows({ selectAll, orgSlug, projectKey, items, rights, selected, now
                 <td data-field={t('specs.tests.field.status')} className="py-2 pr-3"><CaseStatusBadge status={c.status} /></td>
                 <td data-field={t('specs.tests.field.assignee')} className="py-2 pr-3">{assignee ? <span className="break-words" {...nameProps(assignee, 120)} /> : <span className="text-foreground/65">{t('specs.tests.assignee.none')}</span>}</td>
                 <td data-field={t('specs.tests.field.labels')} className="max-w-56 py-2 pr-3"><LabelChips labels={c.labels} /></td>
-                <td data-field={t('specs.tests.field.steps')} className="py-2 pr-3 tabular-nums">{c.stepCount}</td>
-                <td data-field={t('specs.tests.field.updated')} className="whitespace-nowrap py-2" title={c.updatedAt}>{relativeTime(c.updatedAt, now, i18n.language) ?? ''}</td>
+                <td data-field={t('specs.tests.field.steps')} className="py-2 pr-3 tabular-nums">{formatNumber(c.stepCount)}</td>
+                <td data-field={t('specs.tests.field.updated')} className="whitespace-nowrap py-2" title={formatDateTime(c.updatedAt)}>{relativeTime(c.updatedAt, now, i18n.language) ?? ''}</td>
               </tr>
             )
           })}
@@ -401,7 +404,7 @@ export function TestCasesView(props: TestCasesViewProps) {
   const isChoosing = tick && selected.size > 0
   const allTicked = list.items.length > 0 && list.items.every((c) => selected.has(c.id))
   const names = new Map(people.map((p) => [p.userId, p.displayName]))
-  const selectedLabels = [...new Set(list.items.filter((c) => selected.has(c.id)).flatMap((c) => c.labels.map((l) => l.name)))].sort((a, b) => a.localeCompare(b))
+  const selectedLabels = [...new Set(list.items.filter((c) => selected.has(c.id)).flatMap((c) => c.labels.map((l) => l.name)))].sort(compareNames)
   const groupName = (value: string | null): string => {
     if (filters.group === 'status') return value ? t(STATUS_KEYS[value as TestCaseStatus]) : ''
     if (filters.group === 'assignee') return value ? names.get(value) ?? list.items.find((c) => c.defaultAssignee?.id === value)?.defaultAssignee?.name ?? t('specs.tests.assignee.former') : t('specs.tests.assignee.none')
@@ -502,7 +505,7 @@ export function TestCasesView(props: TestCasesViewProps) {
                     >
                       <span aria-hidden="true">{folded ? '▸' : '▾'}</span>
                       <span className="min-w-0 break-words" {...nameProps(groupName(g.value), 120)} />
-                      <span className="rounded-full bg-foreground/[0.06] px-2 text-label-sm font-normal tabular-nums" data-tests-group-count={g.count}>{g.count}</span>
+                      <span className="rounded-full bg-foreground/[0.06] px-2 text-label-sm font-normal tabular-nums" data-tests-group-count={g.count}>{formatNumber(g.count)}</span>
                     </button>
                   </h2>
                   <div id={bodyId} hidden={folded}>
@@ -549,7 +552,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const [filters, setFilters] = useInAddress(filtersOf, filtersSearch)
   const [list, setList] = useState<CasesList>(EMPTY_LIST)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const [collapsed, setCollapsed] = useKeptLines('folded')
   const [bulkBusy, setBulkBusy] = useState(false)
   const [bulkDone, setBulkDone] = useState<BulkDone | null>(null)
   const [bulkBack, setBulkBack] = useState<CasesBack[]>([])
@@ -641,6 +644,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
       setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
     }
   }
+  useMoreAgain('cases', list.status === 'ready' ? list.items.length : null, list.status === 'ready' && list.next && !list.more ? () => void more() : null)
 
   const keyOf = (id: string) => list.items.find((c) => c.id === id)?.key ?? null
 
@@ -711,7 +715,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const own = casesInBar(t, { mayWrite, draftOn, importOn, onNew: newCase, onDraft: draft, onImport: importCases })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" word="test" own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" word="test" own={{ ...own, waits: list.status === 'loading' }}>
       <TestCasesView
         part={onPartsOnly(project)}
         orgSlug={org.slug}

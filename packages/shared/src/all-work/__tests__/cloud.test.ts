@@ -75,6 +75,17 @@ const until = async (what: () => boolean) => {
 }
 
 describe('reading', () => {
+  test('END-5: of forty organisations each one is asked less often, so that together they stay under two a second', async () => {
+    const names = Array.from({ length: 40 }, (_, i) => `customer-${i}`)
+    const { work, org } = world(names)
+    const start = performance.now()
+    work.setPace('page')
+    await until(() => names.every(name => org(name).calls.length >= 3))
+    // a second is a millisecond here: one of forty comes every 20 ms, and a timer is never early
+    const mayAsk = (performance.now() - start) / 20 + 2
+    for (const name of names) expect(org(name).calls.length).toBeLessThanOrEqual(mayAsk)
+  })
+
   test('asks for everything once, then for what changed, and keeps what did not change as the same thing', async () => {
     const { work, org } = world(['acme'])
     org('acme').set(entry('one'))

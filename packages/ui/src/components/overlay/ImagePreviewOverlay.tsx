@@ -77,8 +77,7 @@ export function ImagePreviewOverlay({
     zoomToPreset,
     zoomToFit,
     reset,
-    onMouseDown,
-    onDoubleClick,
+    surface,
   } = useRichBlockInteractions({
     isOpen,
     containerRef,
@@ -277,9 +276,8 @@ export function ImagePreviewOverlay({
       <div className="relative flex min-h-0 flex-1">
       <div
         ref={containerRef}
-        className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-4 select-none"
-        onMouseDown={onMouseDown}
-        onDoubleClick={onDoubleClick}
+        className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-4 select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
+        {...surface}
         style={{
           cursor: isDragging ? 'grabbing' : 'default',
           overflow: 'hidden',

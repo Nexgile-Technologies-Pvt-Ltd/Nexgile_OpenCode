@@ -175,10 +175,10 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     }
     return { ok: true, now: now(thread), ...(req.secrets ? { keepsLimits: true } : {}), ...(req.changes ? { hasChanges: true } : {}) }
   })
-  runner.onCall('threads:sendToOutsideThread', (args) => {
+  runner.onCall('threads:sendToOutsideThread', async (args) => {
     const req = args[1] as SendToOutsideThreadRequest
     sends.push(req)
-    const scripted = instead.send?.(req)
+    const scripted = await instead.send?.(req)
     if (scripted) return scripted
     const thread = at.get(req.id)
     if (!thread) return { ok: false, code: 'thread_gone', message: 'The thread was deleted.' }

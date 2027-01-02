@@ -15,6 +15,9 @@
  *
  * Parts are small (`PART_BYTES`) and the streams take turns, and only a little lies in the socket's own buffer
  * (`SOCKET_BYTES`): a key press does not wait behind a large file.
+ *
+ * **The other side may be a program that somebody wrote anew.** So each of these limits is held here too, and not only kept over there: a stream that
+ * brings more than its window ends the connection, and what all streams together brought and nobody has read yet stays below `unreadBytes`.
  */
 
 export const FRAME = { ping: 0, pong: 1, open: 2, data: 3, credit: 4, end: 5, close: 6 } as const
@@ -27,6 +30,8 @@ export const MESSAGE_BYTES = 64 * 1024 * 1024
 export const HEADER_BYTES = 64 * 1024
 /** Streams that the other side may have open at the same time. */
 export const MAX_STREAMS = 4_096
+/** What a message, a part of one or a stream costs besides its bytes, so that many empty ones count as well. */
+const COST_BYTES = 256
 /** The longest frame there is: a header, and the first five bytes. */
 export const FRAME_BYTES = HEADER_BYTES + 5
 
@@ -59,6 +64,11 @@ export interface MuxOptions {
   onOpen(stream: MuxStream, header: Header): void
   /** Called once, when the connection is over. */
   onDown?(reason: string): void
+  /**
+   * What the other side may have brought, in all its streams together, that nobody here has read yet: a stream that goes over it is closed. A message may be
+   * longer than a window, so the windows alone do not hold that. Without it: no limit, for a side that is ours.
+   */
+  unreadBytes?: number
   /** How soon to look again whether the socket's buffer has room (a client's WebSocket does not tell). */
   drainMs?: number
 }
@@ -96,7 +106,7 @@ interface Outgoing {
   isText: boolean
 }
 
-type Incoming = { message: Message; credit: number } | { end: true }
+type Incoming = { message: Message; credit: number; unread: number } | { end: true }
 
 export class MuxStream {
   private outgoing: Outgoing[] = []
@@ -114,6 +124,12 @@ export class MuxStream {
   private partBytes = 0
   /** Of the message that is coming: what the other side did not get back yet. */
   private kept = 0
+  /** What came and was not given back: never more than the window, when the other side keeps to it. */
+  private ahead = 0
+  /** What this stream has of `Mux.unread`. */
+  private unread = 0
+  /** Closed at once: nobody reads what came, or still comes. */
+  private isDropped = false
   private closing: { code: number; reason: string } | null = null
   private wasClosed: { code: number; reason: string } | null = null
   private waiters: Array<() => void> = []
@@ -122,6 +138,8 @@ export class MuxStream {
     private readonly mux: Mux,
     readonly id: number,
     readonly header: Header,
+    /** @internal What it costs to keep a stream that the other side began. */
+    readonly costs = 0,
   ) {}
 
   /** Who reads the stream. What came before is given at once. */
@@ -170,6 +188,8 @@ export class MuxStream {
     if (opts.now) {
       this.outgoing = []
       this.queued = 0
+      this.isDropped = true
+      this.drop()
     }
     this.wake()
     this.mux.wants(this)
@@ -230,18 +250,23 @@ export class MuxStream {
       void this.read()
       return
     }
+    if (this.isDropped) return
     if (this.isTheirEnd) return this.close(CLOSED.protocol, 'something after the end', { now: true })
     const flags = rest[0] ?? 0
     const part = rest.subarray(1)
+    this.ahead += part.byteLength
+    if (this.ahead > WINDOW_BYTES) return this.mux.broken('more than a stream may send ahead')
+    if (!this.keeps(part.byteLength + COST_BYTES)) return this.close(CLOSED.tooBig, 'too much that nobody has read', { now: true })
     if (this.partBytes + part.byteLength > MESSAGE_BYTES) return this.close(CLOSED.tooBig, 'message too big', { now: true })
     // a copy: the frame's memory belongs to the socket
     this.parts.push(part.slice())
     this.partBytes += part.byteLength
     // a message longer than the window could never come whole if nothing was given back before its end
-    if (!(flags & LAST) && this.kept + part.byteLength > WINDOW_BYTES / 2) return this.mux.credit(this.id, part.byteLength)
+    if (!(flags & LAST) && this.kept + part.byteLength > WINDOW_BYTES / 2) return this.giveBack(part.byteLength)
     this.kept += part.byteLength
     if (!(flags & LAST)) return
     const credit = this.kept
+    const unread = this.partBytes + this.parts.length * COST_BYTES
     this.kept = 0
     const bytes = this.parts.length === 1 ? this.parts[0]! : Buffer.concat(this.parts)
     this.parts = []
@@ -254,8 +279,42 @@ export class MuxStream {
         return this.close(CLOSED.protocol, 'text that is no text', { now: true })
       }
     }
-    this.incoming.push({ message, credit })
+    this.incoming.push({ message, credit, unread })
     void this.read()
+  }
+
+  private giveBack(bytes: number): void {
+    this.ahead -= bytes
+    this.mux.credit(this.id, bytes)
+  }
+
+  /** Counts what came. False: it is more than all streams together may have. */
+  private keeps(bytes: number): boolean {
+    this.unread += bytes
+    return this.mux.keeps(bytes)
+  }
+
+  private wasRead(bytes: number): void {
+    // not twice what `drop` gave back meanwhile
+    const back = Math.min(bytes, this.unread)
+    this.unread -= back
+    this.mux.keeps(-back)
+  }
+
+  /** Nobody reads what came. */
+  private drop(): void {
+    this.incoming = []
+    this.nothingMore()
+    this.wasRead(this.unread)
+  }
+
+  /** What came is all there is: a message of which a part is missing stays away. */
+  private nothingMore(): void {
+    this.wasRead(this.partBytes + this.parts.length * COST_BYTES)
+    this.parts = []
+    this.partBytes = 0
+    // nobody took the stream, so nobody says that it was read
+    if (!this.handlers) this.wasRead(this.unread)
   }
 
   /** Both sides said all that they had to say: the connection keeps nothing of this stream. What came is still read, and nobody hears of a close. */
@@ -263,6 +322,7 @@ export class MuxStream {
     if (this.isOver || this.ending !== 'sent' || !this.isTheirEnd) return
     this.isOver = true
     this.mux.forget(this.id)
+    this.nothingMore()
     this.wake()
   }
 
@@ -276,10 +336,11 @@ export class MuxStream {
           continue
         }
         await this.handlers.onMessage?.(next.message)
-        if (!this.isOver) this.mux.credit(this.id, next.credit)
+        this.wasRead(next.unread)
+        if (!this.isOver) this.giveBack(next.credit)
       }
     } catch {
-      this.incoming = []
+      this.drop()
       this.close(CLOSED.failed, 'the message was not taken', { now: true })
     } finally {
       this.isReading = false
@@ -295,7 +356,8 @@ export class MuxStream {
     this.queued = 0
     this.mux.forget(this.id)
     this.wasClosed = { code, reason }
-    if (!opts.after) this.incoming = []
+    if (opts.after) this.nothingMore()
+    else this.drop()
     this.wake()
     if (!this.isReading && this.incoming.length === 0) this.tell()
   }
@@ -323,6 +385,7 @@ export class Mux {
   private isPumping = false
   private readonly pongs = new Map<number, (came: boolean) => void>()
   private lastPing = 0
+  private unreadNow = 0
 
   constructor(
     private readonly wire: Wire,
@@ -337,6 +400,17 @@ export class Mux {
 
   get open(): number {
     return this.streams.size
+  }
+
+  /** What the other side brought and nobody has read yet, with what it costs to keep it. */
+  get unread(): number {
+    return this.unreadNow
+  }
+
+  /** @internal */
+  keeps(bytes: number): boolean {
+    this.unreadNow += bytes
+    return this.unreadNow <= (this.o.unreadBytes ?? Number.POSITIVE_INFINITY)
   }
 
   /** Begins a stream. */
@@ -407,8 +481,15 @@ export class Mux {
       header = null
     }
     if (typeof header !== 'object' || header === null || Array.isArray(header)) return this.broken('a stream without a header')
-    const stream = new MuxStream(this, id, header as Header)
+    // each one above the limit is closed, and stays here until the other side takes that in
+    if (this.streams.size >= MAX_STREAMS * 2) return this.broken('too many streams')
+    const stream = new MuxStream(this, id, header as Header, rest.byteLength + COST_BYTES)
     this.streams.set(id, stream)
+    if (!this.keeps(stream.costs)) {
+      // the other side does not even take in that its streams are closed
+      if (this.unread > this.o.unreadBytes! * 2) return this.broken('too much that nobody has read')
+      return stream.close(CLOSED.tooBig, 'too much that nobody has read', { now: true })
+    }
     if (this.streams.size > MAX_STREAMS) return stream.close(CLOSED.refused, 'too many streams')
     try {
       this.o.onOpen(stream, stream.header)
@@ -438,8 +519,10 @@ export class Mux {
   /** @internal */
   forget(id: number): void {
     const stream = this.streams.get(id)
+    if (!stream) return
     this.streams.delete(id)
-    if (stream) this.turns.delete(stream)
+    this.turns.delete(stream)
+    this.keeps(-stream.costs)
   }
 
   private pump(): void {
@@ -478,7 +561,8 @@ export class Mux {
     }, this.o.drainMs ?? 2)
   }
 
-  private broken(what: string): void {
+  /** @internal The other side does not keep to the rules. */
+  broken(what: string): void {
     this.wire.close(CLOSED.protocol, what)
     this.lost(what)
   }

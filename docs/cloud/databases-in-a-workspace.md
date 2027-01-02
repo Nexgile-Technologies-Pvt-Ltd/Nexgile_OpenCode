@@ -15,6 +15,8 @@ services:
   redis: {}
 ```
 
+A workspace on [a machine of your own](own-machines.md) is not built ahead, so nobody reads the description there: turn its databases on in the settings of the workspace.
+
 | Service | Versions | Port |
 |---|---|---|
 | PostgreSQL | 16 (chosen first), 17, 18 | 5432 |
@@ -56,7 +58,8 @@ Commands in the folder of a thread have a database of their own, named after the
 a small one. So two threads that migrate at the same moment do not meet. What a thread changed goes with the thread; the main database stays as it is until somebody works in it.
 
 Whoever drops the database of a thread (`dropdb`, `DROP DATABASE`) and makes it anew keeps an empty one: that is how test programs begin from nothing. A thread on
-[its own machine](working-in-a-workspace.md#threads-on-machines-of-their-own) has servers of its own there, which are filled as at the beginning.
+[its own machine](working-in-a-workspace.md#threads-on-machines-of-their-own) has servers of its own there. They begin with what the workspace's servers had when the machine was made:
+all that somebody added since the file filled them, other databases and users too, and not the databases of the other threads.
 
 ## What stays, and what goes
 
@@ -89,7 +92,8 @@ service and no content. When two people change the same one at the same moment, 
 - A server is a program in the same kind of sandbox as a command, with its own folder to write in and **no network at all**. It listens at a Unix socket, and the sandbox of each command carries
   `localhost:5432` to it. So no other workspace and no person on the internet has a port to reach. A container of the workspace's own
   [Docker](docker-in-a-workspace.md) reaches them as it reaches every program of the workspace: at `host.docker.internal:5432`, with the password that the variables hold.
-- Commands do not see the files of the servers, and none of the runner's passwords for them.
+- Commands, containers and the screen do not see the files of the servers, and none of the runner's passwords for them, also when they began before the
+  first database was switched on.
 - What somebody runs through a server (`COPY … FROM PROGRAM`) runs in the server's sandbox, which has less than a command: no network, no access to the Git host, and nothing to write in but that
   server's data.
 

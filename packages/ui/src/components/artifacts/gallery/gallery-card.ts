@@ -9,6 +9,7 @@
 
 import type { ArtifactConfig, ArtifactType } from '@nexgile/core/types'
 import { ARTIFACT_BETA_TYPES } from '@nexgile/shared/artifacts/policy'
+import { hostNow } from '../../../lib/host-clock'
 
 export type GalleryPreviewKind = 'doc' | 'code' | 'thumbnail'
 
@@ -133,7 +134,7 @@ const DAY = 24 * HOUR
  * "5 minutes ago", "yesterday", "2 days ago"), then the day ("Nov 12"), with the year when it
  * is not this year ("Nov 12, 2025").
  */
-export function shortArtifactDate(iso: string, now: Date = new Date(), locale = 'en-US'): string {
+export function shortArtifactDate(iso: string, now: Date = new Date(hostNow()), locale = 'en-US'): string {
   const then = new Date(iso)
   if (Number.isNaN(then.getTime())) return ''
   const diff = now.getTime() - then.getTime()

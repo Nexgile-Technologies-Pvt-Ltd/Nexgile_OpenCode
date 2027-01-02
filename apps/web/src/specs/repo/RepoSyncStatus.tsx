@@ -170,7 +170,7 @@ export function StatusRows({
             {statusItems(s).map((item, i) => (
               <Item key={i} item={item} onImport={importable ? (importId) => onImport(s.repositoryId, importId) : null} />
             ))}
-            <span className="flex gap-1">
+            <span role="group" aria-label={s.repository} className="flex gap-1">
               {mayExport && usable && !s.archived && (
                 <SecondaryButton className="h-7 px-2" onClick={() => onExport(s.repositoryId)} data-repo-export={s.repository}>
                   {t('specs.repo.export.button')}
@@ -251,7 +251,7 @@ export function RepoSyncStatus({
     title: t('specs.frame.alert.repository.title'),
     text: t('specs.frame.alert.repository.text', { repository: s.repository, count: item.count }),
     main: { label: t('specs.frame.alert.repository.main'), onPress: () => setDialog({ kind: 'import', repositoryId: s.repositoryId, importId: item.importId }) },
-  }])))
+  }])), mayImport && statuses === null && !failed)
   return (
     <section aria-label={t('specs.repo.status.label')} className="flex flex-col gap-1 text-label-sm empty:hidden" data-repo-sync-status={statuses ? 'ready' : failed ? 'error' : 'loading'}>
       <StatusRows

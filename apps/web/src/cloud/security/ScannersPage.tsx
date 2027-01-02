@@ -22,6 +22,7 @@ import { wholeList } from '../../shell/whole-list'
 import { type RepositoryChoice, repositoriesOf } from '../repositories'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
+import { WeakCodeGuide } from '../WeakCodeGuide'
 import { AddScanner, ChangeScanner } from './AddScanner'
 import { securityPath } from './asked'
 import { CARD, LINK, NotRead, Refused } from './parts'
@@ -80,7 +81,7 @@ function Scanner({ client, orgId, source, repositories, mayManage, mayRead, isFi
           {toWrite > 0 && <p className="text-label-sm text-secondary" data-to-write={toWrite}>{counted('web.security.scanners.toWrite', toWrite)}</p>}
           {refused > 0 && <p className="text-label-sm text-secondary" data-refused-there={refused}>{counted('web.security.scanners.refusedThere', refused)}</p>}
         </div>
-        <div className="flex flex-wrap gap-2 empty:hidden">
+        <div role="group" aria-labelledby={`${id}-name`} className="flex flex-wrap gap-2 empty:hidden">
           {mayRead && !isPaused && <SecondaryButton onClick={() => run(() => client.call('security.sources.read', { params }), t('web.security.scanners.saidReads', { name }))} disabled={step.busy || isReading} className="min-h-9 gap-2" data-read-scanner=""><RefreshCw aria-hidden="true" className={`size-4 ${isReading ? 'motion-safe:animate-spin' : ''}`} />{t('web.security.scanners.readNow')}</SecondaryButton>}
           {mayManage && (
             <>
@@ -94,7 +95,7 @@ function Scanner({ client, orgId, source, repositories, mayManage, mayRead, isFi
         </div>
       </div>
       <Refused error={step.error} />
-      <button type="button" className={`${LINK} min-h-8 self-start`} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)} data-show-projects="">{t(isOpen ? 'web.security.scanners.hideProjects' : 'web.security.scanners.showProjects')}</button>
+      <button type="button" className={`${LINK} min-h-8 self-start`} aria-expanded={isOpen} aria-describedby={`${id}-name`} onClick={() => setOpen(!isOpen)} data-show-projects="">{t(isOpen ? 'web.security.scanners.hideProjects' : 'web.security.scanners.showProjects')}</button>
       {isOpen && <ScannerProjects client={client} orgId={orgId} source={source} repositories={repositories} mayManage={mayManage} onChanged={(words) => { onSaid(words); onAgain() }} />}
     </li>
   )
@@ -155,6 +156,7 @@ export function ScannersPage({ client, orgId, slug }: { client: SecurityClient; 
         </ul>
       )}
       {repositories.error !== null && <NotRead error={repositories.error} reading={repositories.reading} onRetry={repositories.again} />}
+      <WeakCodeGuide part="scanners" />
       {dialog?.kind === 'add' && <AddScanner client={client} orgId={orgId} onClose={() => setDialog(null)} onAdded={(source) => { take(source); setDialog(null); setSaid(t('web.security.scanners.saidAdded', { name: written(source.name) })) }} />}
       {dialog?.kind === 'change' && about && <ChangeScanner client={client} orgId={orgId} source={about} onClose={() => setDialog(null)} onOld={again} onChanged={(source) => { take(source); setDialog(null); setSaid(t('web.security.scanners.saidChanged', { name: written(source.name) })) }} />}
       {dialog?.kind === 'remove' && about && (

@@ -152,6 +152,47 @@ for what in (signal.SIGTERM, signal.SIGKILL):
     expect(await sh('rm big*; echo fine')).toMatchObject({ code: 0, text: 'fine\n' })
   }, 40_000)
 
+  test('memory that several processes share counts once', async () => {
+    const { sh } = await bench({ limits: { memory: 200 * MB, disk: 5 * MB, processes: 40, processors: 1 } })
+    // six processes with the same 90 MB, for longer than it takes to count them
+    const six = (each: string) => `python3 -c "
+import os, time
+x = bytearray(90_000_000)
+children = []
+for _ in range(5):
+    child = os.fork()
+    if child == 0:
+        ${each}
+        time.sleep(1)
+        os._exit(0)
+    children.append(child)
+for child in children: os.waitpid(child, 0)
+print('fine')"`
+    expect(await sh(six('sum(x[::4096])'))).toMatchObject({ code: 0, text: 'fine\n' })
+    // the same six, and each writes into its own
+    expect(await sh(six('x[::4096] = bytes(len(x[::4096]))'))).toMatchObject({ why: 'memory' })
+  }, 40_000)
+
+  test('processes that share memory and end while it is counted do not count as if each had it alone', async () => {
+    const { sh } = await bench({ limits: { memory: 200 * MB, disk: 5 * MB, processes: 40, processors: 1 } })
+    // five that end together, again and again, so that many of the counts fall into such a moment
+    const ends = await sh(`python3 -c "
+import os, time
+x = bytearray(90_000_000)
+until = time.time() + 4
+while time.time() < until:
+    children = []
+    for _ in range(5):
+        child = os.fork()
+        if child == 0:
+            time.sleep(0.02)
+            os._exit(0)
+        children.append(child)
+    for child in children: os.waitpid(child, 0)
+print('fine')"`)
+    expect(ends).toMatchObject({ code: 0, text: 'fine\n' })
+  }, 40_000)
+
   test('files are read by lines, whatever signs they are written in', async () => {
     const { done, no, folder } = await bench()
     writeFileSync(join(folder, 'long.txt'), Array.from({ length: 5000 }, (_, at) => `line ${at + 1}`).join('\n'))

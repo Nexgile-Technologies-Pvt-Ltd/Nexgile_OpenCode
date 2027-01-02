@@ -21,12 +21,14 @@ import {
 } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber, formatPercent, numberFormat } from '../../format'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
+import { CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { agentProblem } from '../agent/model'
 import { countsOf } from '../old-specs/differences-model'
 import { errorWords, type Words } from '../old-specs/model'
 import { amountOf, recoveryProblem, REPOSITORY_ERROR_KEYS, usd } from '../recovery/model'
 import { figureWords, gradedPercent, isCertain } from '../rule-samples/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { compareNames } from '../by-name'
 
 export type Translate = (key: string, values?: Record<string, string | number>) => string
 
@@ -356,7 +358,7 @@ export type OldSystemProblem = SpecsProblem & { stale?: boolean; isGone?: boolea
  * came. The system may be made by then, so that they are no longer free: the same press once more has to send the same.
  */
 export function repositoryChoices<R extends { id: string; fullName: string }>(own: readonly R[], free: readonly R[], asked: readonly R[]): R[] {
-  return [...new Map([...asked, ...free, ...own].map((r) => [r.id, r])).values()].toSorted((a, b) => a.fullName.localeCompare(b.fullName))
+  return [...new Map([...asked, ...free, ...own].map((r) => [r.id, r])).values()].toSorted((a, b) => compareNames(a.fullName, b.fullName))
 }
 
 export function oldSystemProblem(error: unknown): OldSystemProblem {
@@ -366,6 +368,7 @@ export function oldSystemProblem(error: unknown): OldSystemProblem {
   if (reason === 'no_repository') return { key: 'specs.oldSystem.error.noRepository', stale: true }
   if (reason === 'too_many_systems') return { key: 'specs.oldSystem.error.tooMany', values: { max: OLD_SYSTEM_LIMITS.systems }, stale: true }
   if (reason === 'too_many_sorts') return { key: 'specs.codeSort.error.tooMany', values: { max: CODE_SORT_LIMITS.sorts }, stale: true }
+  if (reason === 'changed_meanwhile') return CHANGED_MEANWHILE
   if (reason === 'sort_state') return { key: 'specs.codeSort.error.state', stale: true }
   if (reason?.startsWith('recovery_')) return recoveryProblem(error)
   const code = codeOf(error)

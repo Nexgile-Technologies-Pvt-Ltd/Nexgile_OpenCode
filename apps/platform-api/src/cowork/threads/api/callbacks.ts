@@ -9,7 +9,7 @@
  *   with the same `webhook-id`, after 10 s, 30 s, 1, 5, 15 and 30 minutes and then each hour, for a day. One that is not taken holds up none
  *   of the later ones.
  * - A row holds no text of the thread. The call has the thread as it stands when it is sent, for the person whom it works for: once they
- *   may not open its workspace any more, or the token that started it was revoked or ended, nothing is sent.
+ *   may not open its workspace any more, or the token that started it was revoked, ended or lost this workspace, nothing is sent.
  * - An address is never a way into our own network: only public addresses are called, the one that was looked at is the one that is called,
  *   and a redirect is not followed (http/safe-fetch.ts).
  *
@@ -40,6 +40,7 @@ import type { Logger } from '../../../observability/logger.ts'
 import type { Counter } from '../../../observability/metrics.ts'
 import { IN_TX, onThreadChange, readThreadWithRow, threadsEnv, type DoorCaller } from '../service.ts'
 import { readThreadRow, threadJson, type ThreadRow } from '../store.ts'
+import { workspacesOfToken } from './callers.ts'
 
 export const TELL_JOB = 'cowork_threads.tell'
 /** Every five minutes: calls that nobody sends any more, since their job ran out of tries while something was away. */
@@ -110,7 +111,8 @@ export function hostNamed(env: NexgileEnv, typed: string): string {
   const url = URL.parse(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : LOCAL.test(text) && localProvidersAllowed(env) ? `http://${text}` : `https://${text}`)
   const host = url && hostIn(env, url)
   if (!host || !/^[a-z0-9.:[\]-]+$/.test(host)) throw invalid('body.host', 'must be the name of a host, such as ci.example.com, that is called with https')
-  const name = url.hostname.replace(/^\[|\]$/g, '')
+  // `db.internal.` is `db.internal`
+  const name = url.hostname.replace(/^\[|[.\]]$/g, '')
   if (!LOCAL.test(host) || !localProvidersAllowed(env)) {
     const range = blockedRange(name)
     if ((range !== null && range !== 'not-an-address') || (range === 'not-an-address' && (!name.includes('.') || /(?:^|\.)(?:localhost|local|internal)$/.test(name)))) {
@@ -140,30 +142,31 @@ async function hostRows(tx: OrgTx, id: string | null = null): Promise<HostRow[]>
 const newSecret = (): string => `whsec_${randomBytes(32).toString('base64')}`
 const lockHosts = (tx: OrgTx) => tx.named('cowork.callback_hosts_lock')`select pg_advisory_xact_lock(hashtextextended(${`cowork_callback_hosts:${tx.orgId}`}, 0))`
 
-/** `reader`: whose threads are named in the list. */
-async function hostJson(tx: OrgTx, h: HostRow, reader: string): Promise<CallbackHost> {
-  const calls = await tx.named('cowork.callback_host_calls')<CallRow & { title: string }>`
-    select ${CALL(tx)}, t.title from cowork_thread_calls c
-      join cowork_thread_callbacks b on b.org_id = c.org_id and b.thread_id = c.thread_id
-      join cowork_threads t on t.org_id = c.org_id and t.id = c.thread_id
-      join workspaces w on w.id = t.workspace_id and w.org_id = t.org_id
-      join workspace_access a on a.workspace_id = t.workspace_id and a.org_id = t.org_id and a.user_id = ${reader}
-    where c.org_id = ${tx.orgId} and b.host_id = ${h.id} and w.state not in ('deleted', 'deleting')
-    order by c.created_at desc, c.id desc limit 20`
-  return {
+/** `reader`: whose threads are named in the list. The last calls of all of these hosts are read in one question. */
+async function hostsJson(tx: OrgTx, hosts: readonly HostRow[], reader: string): Promise<CallbackHost[]> {
+  if (hosts.length === 0) return []
+  const calls = await tx.named('cowork.callback_host_calls')<CallRow & { title: string; hostId: string }>`
+    select last.* from unnest(${`{${hosts.map((h) => h.id).join(',')}}`}::uuid[]) as h (id) cross join lateral (
+      select ${CALL(tx)}, t.title, b.host_id as "hostId" from cowork_thread_calls c
+        join cowork_thread_callbacks b on b.org_id = c.org_id and b.thread_id = c.thread_id
+        join cowork_threads t on t.org_id = c.org_id and t.id = c.thread_id
+        join workspaces w on w.id = t.workspace_id and w.org_id = t.org_id
+        join workspace_access a on a.workspace_id = t.workspace_id and a.org_id = t.org_id and a.user_id = ${reader}
+      where c.org_id = ${tx.orgId} and b.host_id = h.id and w.state not in ('deleted', 'deleting')
+      order by c.created_at desc, c.id desc limit 20) last
+    order by last."createdAt" desc, last.id desc`
+  const ofHost = Map.groupBy(calls, (c) => c.hostId)
+  return hosts.map((h) => ({
     id: h.id, host: h.host, secretEnds: h.secretEnds,
     oldSecretUntil: h.oldSecretUntil && h.oldSecretUntil.getTime() > callbacksEnv().now() ? iso(h.oldSecretUntil) : null,
     addedBy: h.addedBy ? { userId: h.addedBy, name: h.addedByName } : null,
     addedAt: iso(h.createdAt),
-    calls: calls.map((c) => ({ ...callJson(c), title: c.title })),
-  }
+    calls: (ofHost.get(h.id) ?? []).map((c) => ({ ...callJson(c), title: c.title })),
+  }))
 }
+const hostJson = async (tx: OrgTx, h: HostRow, reader: string): Promise<CallbackHost> => (await hostsJson(tx, [h], reader))[0]!
 
-export async function listHosts(tx: OrgTx, reader: string): Promise<CallbackHost[]> {
-  const out: CallbackHost[] = []
-  for (const h of await hostRows(tx)) out.push(await hostJson(tx, h, reader))
-  return out
-}
+export const listHosts = async (tx: OrgTx, reader: string): Promise<CallbackHost[]> => hostsJson(tx, await hostRows(tx), reader)
 
 async function theHost(tx: OrgTx, id: string): Promise<HostRow> {
   const [row] = await hostRows(tx, id)
@@ -307,7 +310,9 @@ async function mayHear(tx: OrgTx, thread: ThreadRow, now: Date): Promise<boolean
   if (!thread.actsFor || !thread.isFollowed || (await placeFor(tx, thread.workspaceId, thread.actsFor)) === null) return false
   if (!thread.tokenId) return true
   const [token] = await tx.named('cowork.callback_token')<{ works: boolean }>`select revoked_at is null and expires_at > ${now} as works from api_tokens where org_id = ${tx.orgId} and id = ${thread.tokenId}`
-  return token?.works === true
+  if (token?.works !== true) return false
+  // one of the organisation reads threads only in the workspaces that an administrator named for it, and hears of no other ones either
+  return !thread.isService || (await workspacesOfToken(tx, thread.tokenId)).workspaces.some(({ id, works }) => works && id === thread.workspaceId)
 }
 
 /**

@@ -1,7 +1,7 @@
 /**
  * Attack tests on a running app in Cowork (SCN-6, docs/cloud/attack-tests.md): a test that tries a weakness against a
  * running system that the organisation owns, to show whether it can really be used. It never touches a system that is
- * not the customer's: the target is an address in a test environment (`.test`), the organisation proves it owns it,
+ * not the customer's: the target is an address in a test environment (`.test`, or a domain that whoever runs the installation allowed), the organisation proves it owns it,
  * and an owner accepts an agreement with a fresh sign-in before anything runs. The run goes through a gateway of its
  * own that lets only the agreed addresses through and counts the pace, and **Stop now** closes it within a second.
  * What it can show goes into the list of security findings (code-findings.ts), with a report and a test that fails
@@ -70,6 +70,8 @@ export const ATTACK_TEST_LIMITS = {
   /** Addresses one agreement may name. */
   addresses: 20,
   perPage: 100,
+  /** Holes that one run tries again after a repair. */
+  recheckAtOnce: 50,
   /** How old a sign-in may be, in seconds, to accept an agreement (a fresh sign-in). */
   acceptAuthAgeSeconds: 15 * 60,
 } as const
@@ -80,7 +82,7 @@ export const Weekday = z.number().int().min(0).max(6)
 const Hour = z.number().int().min(0).max(23)
 const Count = z.number().int().min(0)
 
-/** A hostname in a test environment. It must end in `.test`; the service proves ownership and refuses other kinds. */
+/** A hostname in a test environment. The service says which endings it may have, proves ownership and refuses other kinds. */
 export const TargetAddress = z.string().min(1).max(253)
 
 /** When the run may happen: the days, the hours of the day `[from, to)`, and the time zone they are read in. */
@@ -126,17 +128,19 @@ export const AttackTestAgreement = z.strictObject({
   addresses: z.array(TargetAddress).min(1).max(ATTACK_TEST_LIMITS.addresses),
   window: AttackTestWindow,
   ratePerSecond: z.number().int().min(1).max(ATTACK_TEST_LIMITS.maxRatePerSecond),
-  /** The test accounts the run signs in with (emails that end in `.test`). */
+  /** The test accounts the run signs in with. */
   accounts: z.array(z.string().max(320)).min(1).max(10),
   /** Whom to call if something goes wrong. Free text, shown in the report. */
   contact: z.string().max(500),
   version: Count,
   acceptedBy: Id.nullable(),
+  /** Their name. Null: they are gone, or have none. */
+  acceptedByName: z.string().max(200).nullable().optional(),
   acceptedAt: Timestamp.nullable(),
 })
 export type AttackTestAgreement = z.infer<typeof AttackTestAgreement>
 
-/** The name of a host and nothing else: no `https://`, no port and no path. That it ends in `.test` is looked at with its proof. */
+/** The name of a host and nothing else: no `https://`, no port and no path. Which endings it may have is the service's to say: `validation_failed` with `details.reason` `ending` and `details.field`. */
 const HostName = TargetAddress.regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i, 'must be the name of a host, like shop.example.test')
 const AgreedWindow = z
   .strictObject({ ...AttackTestWindow.shape, timeZone: TimeZone })
@@ -145,8 +149,8 @@ export const AcceptAgreementBody = z.strictObject({
   addresses: z.array(HostName).min(1).max(ATTACK_TEST_LIMITS.addresses),
   window: AgreedWindow,
   ratePerSecond: z.number().int().min(1).max(ATTACK_TEST_LIMITS.maxRatePerSecond),
-  /** An account of a real person is never one of them. */
-  accounts: z.array(z.string().max(320).regex(/^[^\s@]+@(?:[a-z0-9-]+\.)+test$/i, 'must be an address that ends in .test')).min(1).max(10),
+  /** An account of a real person is never one of them: they end as the addresses may. */
+  accounts: z.array(z.string().max(320).regex(/^[^\s@]+@(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*$/i, 'must be an email address')).min(1).max(10),
   contact: z.string().trim().min(1).max(500),
   version: Count,
 })
@@ -234,7 +238,7 @@ export const StartAttackTestBody = z.strictObject({
   limitUsd: z.number().min(ATTACK_TEST_LIMITS.minUsd).max(ATTACK_TEST_LIMITS.maxUsd),
 })
 
-export const RecheckBody = z.strictObject({ runId: Id, holeIds: z.array(Id).min(1).max(50) })
+export const RecheckBody = z.strictObject({ runId: Id, holeIds: z.array(Id).min(1).max(ATTACK_TEST_LIMITS.recheckAtOnce) })
 
 export const AttackTestRequestsQuery = z.strictObject({ cursor: z.string().min(1).max(512).optional() })
 export const AttackTestRequestsPage = z.strictObject({ items: z.array(AttackTestRequest).max(1_000), nextCursor: z.string().min(1).max(512).nullable() })
@@ -250,7 +254,7 @@ const manage = { auth: 'session', scope: 'org' } as const
 
 export const ATTACK_TEST_ROUTES = {
   'attackTests.targets.list': defineRoute({ id: 'attackTests.targets.list', method: 'GET', path: `${PATH}/targets`, params: OrgParams, response: z.array(AttackTestTarget), ...read }),
-  'attackTests.targets.add': defineRoute({ id: 'attackTests.targets.add', method: 'POST', path: `${PATH}/targets`, params: OrgParams, body: AddTargetBody, response: AttackTestProofDetail, status: 201, idempotency: 'supported', ...manage }),
+  'attackTests.targets.add': defineRoute({ id: 'attackTests.targets.add', method: 'POST', path: `${PATH}/targets`, params: OrgParams, body: AddTargetBody, response: AttackTestProofDetail, status: 201, idempotency: { refuse: 'the answer holds the token of the proof, which is stored only encrypted' }, ...manage }),
   'attackTests.targets.get': defineRoute({ id: 'attackTests.targets.get', method: 'GET', path: `${PATH}/targets/:targetId`, params: TargetParams, response: AttackTestTarget, ...read }),
   'attackTests.targets.remove': defineRoute({ id: 'attackTests.targets.remove', method: 'DELETE', path: `${PATH}/targets/:targetId`, params: TargetParams, response: z.strictObject({ ok: z.literal(true) }), ...manage }),
   'attackTests.targets.verify': defineRoute({ id: 'attackTests.targets.verify', method: 'POST', path: `${PATH}/targets/:targetId/verify`, params: TargetParams, response: AttackTestTarget, ...manage }),

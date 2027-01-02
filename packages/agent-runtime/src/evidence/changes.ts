@@ -7,7 +7,7 @@ import type { AreaChange } from '../store/index.ts'
 export const CHANGE_GROUPS = {
   settings: [...PROOFS.settings, 'organization_rules.taken', 'organization_rules.ended'],
   keys: PROOFS.keys,
-  roles: PROOFS.roles,
+  roles: [...PROOFS.roles, 'person.back', 'person.away', 'person.here_again'],
   releases: PROOFS.releases,
   /** Of a Runtime that Nexgile runs for its customer (RDY-8): whom an administrator let look inside, and what they looked at. */
   help: ['help.opened', 'help.refused', 'help.ended', 'help.looked'],
@@ -16,7 +16,7 @@ export type ChangeGroup = keyof typeof CHANGE_GROUPS
 export const CHANGE_GROUP_IDS = Object.keys(CHANGE_GROUPS) as ChangeGroup[]
 type ChangeType = (typeof CHANGE_GROUPS)[ChangeGroup][number]
 
-export const CHANGE_KINDS = ['setting', 'settings_file', 'rules', 'rules_ended', 'role_given', 'role_taken', 'key_made', 'key_ended', 'secret_given', 'secret_removed', 'old_secret_ended', 'encryption_key', 'release', 'help_opened', 'help_refused', 'help_ended', 'help_looked'] as const
+export const CHANGE_KINDS = ['setting', 'settings_file', 'rules', 'rules_ended', 'role_given', 'role_taken', 'person_back', 'person_away', 'person_here_again', 'key_made', 'key_ended', 'secret_given', 'secret_removed', 'old_secret_ended', 'encryption_key', 'release', 'help_opened', 'help_refused', 'help_ended', 'help_looked'] as const
 export type ChangeKind = (typeof CHANGE_KINDS)[number]
 
 export interface ShownChange {
@@ -43,6 +43,9 @@ const READ: Record<ChangeType, (details: Details, name: string | null) => Pick<S
   'organization_rules.ended': () => ({ kind: 'rules_ended', about: null, more: null }),
   'role.given': (d, name) => ({ kind: 'role_given', about: name, more: text(d.role) }),
   'role.taken': (d, name) => ({ kind: 'role_taken', about: name, more: text(d.role) }),
+  'person.back': (_, name) => ({ kind: 'person_back', about: name, more: null }),
+  'person.away': (_, name) => ({ kind: 'person_away', about: name, more: null }),
+  'person.here_again': (_, name) => ({ kind: 'person_here_again', about: name, more: null }),
   'key.created': (d, name) => ({ kind: 'key_made', about: name ?? text(d.name), more: text(d.role) }),
   'key.revoked': (_, name) => ({ kind: 'key_ended', about: name, more: null }),
   'connection.secret_stored': (d) => ({ kind: 'secret_given', about: text(d.connection), more: text(d.part) }),

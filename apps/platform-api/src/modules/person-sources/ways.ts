@@ -12,6 +12,7 @@
  */
 import type { PersonSourceSignIn } from '@nexgile/platform-client'
 import type { ReportedSource, SourceWay } from '@nexgile/platform-client/internal'
+import { spellingsOf } from '@nexgile/shared/agent/secret-spellings'
 import { discoverOAuthServerInfo } from '@modelcontextprotocol/sdk/client/auth.js'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { findSignIn, guarded, type OAuthRules, type SystemClient, type SystemSignIn } from '../../knowledge/systems/oauth.ts'
@@ -34,7 +35,7 @@ export type KeptWay =
   | { by: 'key'; place: KeyPlace; /** Below the address: what answers whoever has a good key. */ test?: string }
 
 /** What a person has at a source. */
-export type Secret = { by: 'tokens'; access: string; refresh: string | null; expiresAt: string | null } | { by: 'key'; parts: Record<string, string> }
+export type Secret = { by: 'tokens'; access: string; refresh: string | null; expiresAt: string | null; /** The client that got them. */ client?: string } | { by: 'key'; parts: Record<string, string> }
 
 export const KEY_PART = 'key'
 export const BASIC_PARTS = ['user name', 'password'] as const
@@ -195,5 +196,5 @@ export function ownHeaders(way: KeptWay): string[] {
 /** What must not come back in an answer: a source that repeats what it was asked with would hand the sign-in to the workspace. */
 export function hiddenWords(secret: Secret): string[] {
   const words = secret.by === 'tokens' ? [secret.access] : [...Object.entries(secret.parts).filter(([name]) => name !== BASIC_PARTS[0]).map(([, value]) => value), ...(BASIC_PARTS[1] in secret.parts ? [basicOf(secret.parts)] : [])]
-  return [...new Set(words.flatMap((word) => [word, encodeURIComponent(word), JSON.stringify(word).slice(1, -1)]))].filter((word) => word.length >= 6)
+  return [...new Set(words.flatMap(spellingsOf))].filter((word) => word.length >= 6)
 }

@@ -46,7 +46,7 @@ export function KeyCard({ area, one, at, refresh }: CardProps) {
   const drop = async (): Promise<void> => {
     setState('busy')
     try {
-      await client('secrets.drop', { params: { area: area.id, secret: one.name } })
+      await client('secrets.drop', { params: { area: area.id, secret: one.name }, query: { ...(next && { id: next.id }) } })
       await again()
       setState('dropped')
       focusOn(toHeading)
@@ -108,7 +108,7 @@ export function KeyCard({ area, one, at, refresh }: CardProps) {
           </div>
         )}
       </KnownPart>
-      <Said when={state} className="text-label font-medium empty:hidden">
+      <Said isResult when={state} className="text-label font-medium empty:hidden">
         {typeof state === 'string' && state !== 'idle' && state !== 'busy' && t(`secrets.key.said.${state}`)}
       </Said>
       <div role="alert" className="empty:hidden">

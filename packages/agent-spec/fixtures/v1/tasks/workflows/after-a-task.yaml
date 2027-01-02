@@ -14,7 +14,9 @@ triggers:
     try_again: { times: 3 }
     # a task that is opened again and finished again is a case of its own
     case_key: ${run.id}
-    limit: { at_once: 5, per_hour: 200 }
+    # beside the task itself, which the connection names: two tasks with one title are one thing here
+    about: ${input.name}
+    limit: { at_once: 5, per_hour: 200, in_a_row: 10 }
   - { id: by-hand, kind: manual }
 input:
   type: object

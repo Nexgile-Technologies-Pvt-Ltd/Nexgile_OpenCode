@@ -58,7 +58,7 @@ const FULL: Record<Exclude<Kind, 'app' | 'http' | 'sql'>, { problem(settings: un
     problem: sftpSettingsProblem,
     settings: [
       { host: 'files.house.example', user: 'agents', host_key: KEY_OF_SERVER, folder: '/claims', sign_in: 'password' },
-      { host: 'files.house.example', port: 2222, user: 'agents', host_key: KEY_OF_SERVER, next_host_key: `SHA256:${'B'.repeat(43)}`, folder: 'claims', may_write: true, at_once: 2, sign_in: 'key' },
+      { host: 'files.house.example', port: 2222, user: 'agents', host_key: KEY_OF_SERVER, next_host_key: `SHA256:${'B'.repeat(43)}`, folder: 'claims', may_write: true, unfinished: ['.writing', '.part'], done_sign: '{name}.ok', quiet_seconds: 120, at_once: 2, sign_in: 'key' },
     ],
   },
   git: {
@@ -195,7 +195,7 @@ describe('the web', () => {
     // what a workbench may reach is asked at once as well (TOL-4)
     expect(placesOf({}, 'first')).toEqual(['search', 'sites', 'browser', 'programs', 'packages'])
     expect(placesOf({}, 'more')).toEqual(['never', 'inside'])
-    expect(placesOf({ search: 'brave' }, 'more')).toEqual(['url', 'tls', 'never', 'inside', 'country', 'language', 'at_once', 'per_second'])
+    expect(placesOf({ search: 'brave' }, 'more')).toEqual(['url', 'tls', 'never', 'inside', 'country', 'language', 'at_once', 'per_second', 'per_day'])
     // Perplexity has a model of its own for questions, so naming one is what few need
     expect(placesOf({ search: 'perplexity' }, 'first')).not.toContain('model')
     expect(placesOf({ search: 'perplexity' }, 'more')).toContain('model')

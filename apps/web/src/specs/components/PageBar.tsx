@@ -22,6 +22,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList } from '../../format'
 import { initialsOf } from '../../initials'
 import { holdsWords } from '../../shell/find-words'
+import { WaitsBeside } from '../../shell/LoadingState'
 import { navigateShell } from '../../shell/router'
 import { PlaceWordContext } from '../help/place-word'
 import { EverybodyHere } from './EverybodyHere'
@@ -131,6 +132,8 @@ export interface PageBarProps {
   peopleLabel?: string
   actions?: PageBarActions
   menu?: readonly PageBarGroup[]
+  /** An answer on its way may bring another button or the menu: what stands at the end of the line is not seen before it, so that nobody misses it. */
+  waits?: boolean
   /** Whether the menu is open, kept outside of the bar: another bar that takes this one's place while the page loads opens it again. */
   menuOpen?: MutableRefObject<boolean>
 }
@@ -174,7 +177,7 @@ export function useSheetPress() {
 
 const isThere = <T,>(value: T | false | '' | null | undefined): value is T => Boolean(value)
 
-export function PageBar({ title, back, walk, isHeading = back === undefined, headingRef, state, fact, chip, marks = [], people = [], peopleLabel, actions = [], menu = [], menuOpen }: PageBarProps) {
+export function PageBar({ title, back, walk, isHeading = back === undefined, headingRef, state, fact, chip, marks = [], people = [], peopleLabel, actions = [], menu = [], waits = false, menuOpen }: PageBarProps) {
   const { t, i18n } = useTranslation()
   const place = useContext(PlaceWordContext)
   const word = isHeading ? place : null
@@ -216,13 +219,19 @@ export function PageBar({ title, back, walk, isHeading = back === undefined, hea
     // "10 of 12" is wider than "9 of 12"
     const steps = bar.current.querySelector('[data-bar-walk] > *')
     if (steps) observer.observe(steps)
-    // Another font has other widths
-    let isGone = false
-    void document.fonts?.ready.then(() => !isGone && measure())
+    // Another font has other widths, and so have letters that somebody spreads while the page is open. A frame later: what is measured here hides
+    // parts of the bar, and a part that changes inside of the answer about another one is an error of the page
+    let frame = 0
+    const letters = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => flushSync(measure))
+    })
+    letters.observe(bar.current.querySelector('[data-width-of-letters]')!)
     return () => {
-      isGone = true
+      cancelAnimationFrame(frame)
       sizes.current = null
       observer.disconnect()
+      letters.disconnect()
     }
   }, [measure, walk !== undefined])
   useBeforePaint(() => {
@@ -253,6 +262,7 @@ export function PageBar({ title, back, walk, isHeading = back === undefined, hea
 
   return (
     <header ref={bar} className="page-bar" data-page-bar="">
+      <span aria-hidden="true" className="page-bar-letters" data-width-of-letters="" />
       {back === undefined ? (
         <Name ref={isHeading ? headingRef : undefined} tabIndex={isHeading ? -1 : undefined} data-names-page={isHeading ? '' : undefined} dir="auto" className="page-bar-title" title={title} data-cut={fit.title === 'cut' ? '' : undefined} data-bar-part="title">{title}</Name>
       ) : (
@@ -267,6 +277,7 @@ export function PageBar({ title, back, walk, isHeading = back === undefined, hea
       )}
       {fact && <span className="page-bar-fact" title={fact} data-out={fit.fact === 'hidden' ? '' : undefined} data-cut={fit.fact === 'cut' ? '' : undefined} data-bar-part="fact">{fact}</span>}
       {marks.map((mark, i) => <BarMark key={mark.id} mark={mark} fit={fit.marks[i] ?? 'whole'} />)}
+      {waits && <WaitsBeside />}
       <div className="page-bar-end" data-print-hide="">
         {chip && <button type="button" className="page-bar-chip" title={chip.label} onClick={event => chip.onSelect(event.currentTarget)} data-out={fit.chip ? undefined : ''} data-bar-part="chip" {...chip.data}>{chip.label}</button>}
         {people.length > 0 && (

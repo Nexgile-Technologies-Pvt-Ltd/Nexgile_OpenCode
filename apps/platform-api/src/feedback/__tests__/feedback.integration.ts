@@ -21,6 +21,7 @@ import { createCapturingLogger } from '../../observability/logger.ts'
 import type { ExportPartContext } from '../../privacy/export-job.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { secondsToNextUtcDay } from '../limits.ts'
+import { whileShut } from '../../../test/helpers/shut-organisation.ts'
 import {
   deleteFeedbackPerson,
   eraseFeedbackSubmitter,
@@ -377,6 +378,15 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     expect((await formPost(p, item(5))).status).toBe(201)
   })
 
+  test('while the organisation is suspended, without its own key, or deleted: 404, and nothing is kept', async () => {
+    const p = await project()
+    await whileShut(w.t.admin, A, async (state) => {
+      expect([state, (await call(null, 'GET', formPath(p))).status, (await formPost(p, item(1))).status]).toEqual([state, 404, 404])
+    })
+    expect((await itemsOf(p.id)).length).toBe(0)
+    expect((await formPost(p, item(2))).status).toBe(201)
+  })
+
   test('Rotate link: the old link answers 404 at once, the new one works, the audit row has ids only (A13)', async () => {
     const p = await project()
     expect((await formPost(p, item(1))).status).toBe(201)
@@ -436,6 +446,14 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     expect((await itemsOf(p.id)).map((r) => r.title)).toEqual(['Feedback 2'])
     const after = w.deps.metrics.registry.render().match(/feedback_form_rejected_total\{reason="honeypot"\} (\d+)/)?.[1]
     expect(Number(after)).toBe(Number(before) + 1)
+  })
+
+  test('with IPv6 the limit counts the network of a household: another address of it for each post does not go around it', async () => {
+    const p = await project()
+    const statuses: number[] = []
+    for (let i = 1; i <= 6; i++) statuses.push((await formPost(p, item(i), { ip: `2001:db8:7:7:${i}::${i}` })).status)
+    expect(statuses).toEqual([201, 201, 201, 201, 201, 429])
+    expect((await formPost(p, item(7), { ip: '2001:db8:7:8::1' })).status).toBe(201)
   })
 
   test('the 6th post from one address in an hour is 429 with Retry-After; X-Forwarded-For does not change the address (A5, C4)', async () => {
@@ -524,6 +542,18 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     // nothing to change: no audit row
     expect((await call(P.admin, 'PATCH', `${org()}/spec-projects/${p.id}/feedback-form`, { allowAnonymous: false })).status).toBe(200)
     expect((await auditRows(w.t.admin, A, 'feedback.form_changed')).filter((r) => r.details.project_id === p.id).length).toBe(2)
+  })
+
+  test('#2523: two people write the words of the form from the same moment: the second one is told, and nothing is overwritten', async () => {
+    const p = await project()
+    const say = (who: Parameters<typeof call>[0], body: object) => call(who, 'PATCH', `${org()}/spec-projects/${p.id}/feedback-form`, body)
+    for (let i = 0; i < 2; i++) expect((await say(P.editor, { intro: ' Tell us more. ', was: { intro: null } })).status).toBe(200)
+    const late = await say(P.admin, { intro: 'Write to us.', allowAnonymous: false, was: { intro: null } })
+    expect([late.status, late.body.error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { intro: 'Tell us more.' } }])
+    expect((await call(P.editor, 'GET', `${org()}/spec-projects/${p.id}/feedback-form`)).body).toMatchObject({ intro: 'Tell us more.', allowAnonymous: true })
+    expect((await say(P.admin, { intro: 'Write to us.', was: { intro: 'Tell us more.' } })).body.intro).toBe('Write to us.')
+    expect((await say(P.editor, { intro: '' })).body.intro).toBeNull()
+    expect((await say(P.editor, { was: { intro: null } })).status).toBe(400)
   })
 })
 

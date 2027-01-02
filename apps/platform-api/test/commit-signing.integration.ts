@@ -401,6 +401,12 @@ describe('what a runner gets', () => {
     g.w.clock.now += 21 * MINUTE
     expect(await signerOf(Buffer.from('again'), { userId: eddie.userId })).toEqual([400, 'not_a_commit'])
     expect((await audits('git.commit_signature_refused')).slice(3)).toMatchObject([{ details: { reason: 'not_a_commit' }, actor_type: 'user', actor_id: eddie.userId }])
+    // whoever does not work here stands in no entry, whatever the runner says
+    for (const [nth, { userId }] of [victor, { userId: Bun.randomUUIDv7() }].entries()) {
+      g.w.clock.now += 21 * MINUTE
+      expect(await signerOf(Buffer.from('again'), { userId })).toEqual([400, 'not_a_commit'])
+      expect((await audits('git.commit_signature_refused')).slice(4 + nth)).toMatchObject([{ details: { reason: 'not_a_commit' }, actor_type: 'system', actor_id: null }])
+    }
   })
 
   test('a long message, up to the size that is said', async () => {
@@ -583,6 +589,18 @@ describe('the check at GitHub', () => {
     g.fake.setFault({ kind: 'git', repository: ALPHA, status: 403 })
     expect(await answered(key!)).toMatchObject({ result: 'refused', said: expect.stringContaining('may not push') })
     g.fake.clearFaults()
+  })
+
+  test('the App of the organisation lacks a right: it is said so, and who sees to it; suspended, its repositories are not there', async () => {
+    const { key } = await added()
+    await enter(key!)
+    const [was] = await admin()`select permissions from git_installations where org_id = ${g.org.id}`
+    await admin()`update git_installations set permissions = ${{ metadata: 'read' }}::jsonb where org_id = ${g.org.id}`
+    expect(await answered(key!)).toMatchObject({ result: 'refused', said: expect.stringMatching(/App has not all the rights on GitHub.*an owner or admin must see to it/) })
+    await admin()`update git_installations set permissions = ${was.permissions}::jsonb, suspended_at = now() where org_id = ${g.org.id}`
+    expect((await check(key!)).status).toBe(404)
+    await admin()`update git_installations set suspended_at = null where org_id = ${g.org.id}`
+    expect(await answered(key!)).toMatchObject({ result: 'verified' })
   })
 
   test('only a repository that is connected, and not without end', async () => {

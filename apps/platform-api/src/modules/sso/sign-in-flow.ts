@@ -32,8 +32,9 @@ import { isTokenShape, sha256 } from '../identity/tokens.ts'
 import { testAttributes } from './attribute-map.ts'
 import { applyJit, type JitOutcome } from './jit.ts'
 import type { OrgVerifiedIdentity } from './oidc-provider.ts'
-import { recordTest, type ProviderRow } from './providers-store.ts'
+import { numbersFrom, recordTest, type ProviderRow } from './providers-store.ts'
 import { emailDomainOf } from './sign-in.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 export type OrgFailureReason = SignInFailureReason | 'seats_full'
 
@@ -130,7 +131,7 @@ export function signInFlows(deps: AppDeps) {
     const started = performance.now()
     const state = { providerMs: 0, bindingChecked: false, org: null as Pick<OrgAttempt, 'orgId' | 'providerId'> | null }
     // the same lockout as PLT-03's callback
-    const lockKey = `auth.callback.failed:${ctx.clientIp}`
+    const lockKey = `auth.callback.failed:${networkOf(ctx.clientIp)}`
 
     const checkLock = async () => {
       const lock = await deps.rateLimitStore.peek(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
@@ -174,14 +175,15 @@ export function signInFlows(deps: AppDeps) {
       const person = { ...identity, emailVerified: domainVerified }
       const jitDeps = { db: deps.db, auditSink: deps.auditSink, notifier: deps.notifier, defaultMaxMembers: config.orgs.defaultMaxMembers, now: deps.now }
       const jitProvider = { id: row.id, jitEnabled: row.jitEnabled, defaultRole: row.defaultRole, groupRoles: row.groupRoles }
-      const known = await store.personFor(person, domainVerified)
+      const through = { orgId: org.orgId, providerId: row.id, issuedBy: numbersFrom(row), linkByEmail: domainVerified, sessionMaxHours: row.sessionMaxHours }
+      const known = await store.personFor(person, through)
       const who = { email: identity.email, subject: identity.subject }
       if ((await applyJit(jitDeps, org.orgId, jitProvider, known, { dryRun: true, groups: identity.groups, person: who })) === 'seats_full') return fail('seats_full', 'seats_full', { userId: known })
 
       const previous = readCookie(ctx.headers.get('cookie'), names.session)
       const result = await store.finishSignIn({
         identity: person,
-        org: { providerId: row.id, linkByEmail: domainVerified, sessionMaxHours: row.sessionMaxHours },
+        org: through,
         ...info,
         previousTokenHash: isTokenShape(previous) ? sha256(previous) : null,
         mayCreateAccount: mayCreateAccount(deps, ctx, 'byCompany'),
@@ -207,6 +209,7 @@ export function signInFlows(deps: AppDeps) {
           linked: result.linked,
           jit: jit === 'added' ? 'added' : jit === 'member' ? 'member' : jit === 'off' ? 'off' : 'skipped',
           ...(jit === 'removed' ? { jit_skipped: 'removed' as const } : {}),
+          ...(result.addressFrom ? { address_from: result.addressFrom } : {}),
         },
         ...info,
       })

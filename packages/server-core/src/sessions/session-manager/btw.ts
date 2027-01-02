@@ -15,7 +15,8 @@
  */
 
 import { createHash } from 'crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { join } from 'path'
 import { resolveConfigDir } from '@nexgile/shared/config/paths'
 import {
@@ -89,7 +90,7 @@ function readJson(path: string): unknown {
 
 function writeJson(path: string, value: unknown): void {
   mkdirSync(btwDir(), { recursive: true })
-  writeFileSync(path, JSON.stringify(value, null, 2))
+  saveFileSync(path, JSON.stringify(value, null, 2))
 }
 
 export function readBtwHistory(rootSessionId: string): BtwExchange[] {

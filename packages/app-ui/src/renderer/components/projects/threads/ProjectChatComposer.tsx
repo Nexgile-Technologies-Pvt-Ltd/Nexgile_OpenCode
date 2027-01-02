@@ -387,7 +387,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     }
   }
 
-  if (!mayWrite) return <NoStartRight />
+  if (!mayWrite) return <NoStartRight unsent={text} />
   return (
     <form
       ref={formRef}
@@ -409,7 +409,8 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
                   className={cn(INLINE_MENU_ITEM, 'h-auto py-1.5', index === commandIndex && INLINE_MENU_ITEM_SELECTED)}
                   // A move, not an enter: a menu opening under a resting pointer keeps the first row
                   onMouseMove={() => { if (commandIndex !== index) setCommandIndex(index) }}
-                  onMouseDown={(event) => { event.preventDefault(); pickCommand(command) }}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => pickCommand(command)}
                   data-command={command.name}
                   data-command-kind={command.kind}
                 >

@@ -745,6 +745,142 @@ describe('WRK-4: to another group of the list', () => {
   })
 })
 
+describe('an older answer that comes after a newer one (#2490)', () => {
+  /** What the server read at each question is fixed then; the answer comes when the test lets it. */
+  const late = async (q: Partial<TableQuery> = {}) => {
+    const stored = new Map([item(1, { phaseId: 'a' }), item(2, { phaseId: 'a' }), item(3, { phaseId: 'a' }), item(4, { phaseId: 'b' })].map((i) => [i.id, i]))
+    const waiting: (() => void)[] = []
+    let isLate = false
+    const fake = fakeClient((c) => {
+      if (c.id === 'specs.workItems.update') {
+        const before = [...stored.values()].find((i) => i.key === c.input.params!.key)!
+        const { version: _, ...change } = c.input.body!
+        const now = { ...before, ...change, version: before.version + 1 } as WorkItemListItem
+        stored.set(now.id, now)
+        return now
+      }
+      const of = (id: string) => [...stored.values()].filter((i) => i.phaseId === id)
+      const ids = c.input.query?.id as string[] | undefined
+      const read = c.id === 'specs.workItems.groups'
+        ? { groupBy: 'phase', total: stored.size, truncated: false, groups: ['a', 'b'].map((value) => ({ value, name: value.toUpperCase(), count: of(value).length })) }
+        : { items: ids ? ids.flatMap((id) => stored.get(id) ?? []) : c.input.query?.phase ? of((c.input.query.phase as string[])[0]!) : [...stored.values()], nextCursor: null }
+      return isLate ? new Promise((r) => waiting.push(() => r(read))) : read
+    })
+    const store = new TableStore(fake.client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery({ filters: {}, sort: [], group: 'phase', fields: ['status', 'title'], ...q }, new Set())
+    await flush()
+    await flush()
+    isLate = true
+    const seen: string[] = []
+    store.subscribe(() => {
+      const now = store.getSnapshot().sections.map((s) => `${s.id}${s.count ?? ''}: ${s.items.map((i) => `${i.number} ${i.title}`).join(', ')}`).join(' | ')
+      if (seen.at(-1) !== now) seen.push(now)
+    })
+    /** Lets the questions from..to (each one of the list asks for its rows and for the groups) have their answers. */
+    const answer = async (from: number, to: number) => {
+      for (const one of waiting.slice(from, to)) one()
+      await flush()
+    }
+    return { ...fake, store, stored, waiting, seen, answer }
+  }
+  const to = (phase: string): Parameters<TableStore['regroup']> => ['id-2', { sectionId: phase, value: phase, name: phase.toUpperCase() }, { phaseId: phase }, { phaseId: phase }]
+  const there = 'a3: 1 Item 1, 2 Item 2, 3 Item 3 | b1: 4 Item 4'
+
+  for (const [how, first, second] of [['before', 0, 2], ['after', 2, 0]] as const)
+    test(`moved and taken back: the reading of the move that is answered ${how} the one of Undo moves nothing again`, async () => {
+      const { store, waiting, seen, answer } = await late()
+      await store.regroup(...to('b'))
+      await store.regroup(...to('a'))
+      expect(waiting).toHaveLength(4)
+      expect(seen.at(-1)).toBe(there)
+      const shown = seen.length
+      await answer(first, first + 2)
+      await answer(second, second + 2)
+      expect(seen.slice(shown)).toEqual([])
+      expect(store.getSnapshot().total).toBe(4)
+      // and a later change of somebody else still comes
+      expect(waiting).toHaveLength(4)
+    })
+
+  test('a name that was written twice stays the second one', async () => {
+    const { store, seen, answer } = await late({ group: null })
+    await store.edit('id-1', { title: 'One' }, { title: 'One' })
+    await store.edit('id-1', { title: 'Two' }, { title: 'Two' })
+    const shown = seen.length
+    await answer(1, 2)
+    await answer(0, 1)
+    expect(seen.slice(shown)).toEqual([])
+    expect(seen.at(-1)).toContain('1 Two')
+  })
+
+  test('what a colleague changed is read late: the newest reading stands, and an item that only the older one asked for is not lost', async () => {
+    const { store, stored, answer, waiting } = await late()
+    stored.set('id-1', item(1, { phaseId: 'b', version: 2 }))
+    stored.set('id-3', item(3, { phaseId: 'b', version: 2, title: 'Three' }))
+    const older = store.recheck(new Set(['id-1', 'id-3']))
+    stored.set('id-1', item(1, { phaseId: 'a', version: 3, title: 'One' }))
+    const newer = store.recheck(new Set(['id-1']))
+    await answer(2, 4)
+    await newer
+    await answer(0, 2)
+    // item 3 is asked for once more, with the groups as they are now
+    expect(waiting).toHaveLength(6)
+    await answer(4, 6)
+    await older
+    expect([keys(store, 'a'), keys(store, 'b')]).toEqual([['NEX-1', 'NEX-2'], ['NEX-3', 'NEX-4']])
+    expect(store.getSnapshot().sections.map((s) => s.count)).toEqual([2, 2])
+    expect(store.getSnapshot().sections[0]!.items[0]!.title).toBe('One')
+  })
+
+  test('an item that a colleague deleted does not come back with the answer from before', async () => {
+    const { store, stored, answer } = await late()
+    stored.set('id-3', item(3, { phaseId: 'a', version: 2, title: 'Three' }))
+    const older = store.recheck(new Set(['id-3']))
+    stored.delete('id-3')
+    const newer = store.recheck(new Set(['id-3']))
+    await answer(2, 4)
+    await newer
+    await answer(0, 2)
+    await older
+    expect(keys(store, 'a')).toEqual(['NEX-1', 'NEX-2'])
+    expect(store.getSnapshot()).toMatchObject({ total: 3 })
+  })
+
+  test('the whole list is read again while somebody moves one item and renames another: neither goes back for a moment', async () => {
+    const { store, seen, waiting, answer } = await late()
+    const all = store.refresh()
+    await flush()
+    await answer(0, 1)
+    await store.regroup(...to('b'))
+    await store.edit('id-4', { title: 'Four' }, { title: 'Four' })
+    const shown = seen.length
+    expect(seen.at(-1)).toBe('a2: 1 Item 1, 3 Item 3 | b2: 2 Item 2, 4 Four')
+    // the two groups, as they were before; then the two items that changed meanwhile
+    await answer(1, 3)
+    await all
+    expect([keys(store, 'a'), keys(store, 'b')]).toEqual([['NEX-1', 'NEX-3'], ['NEX-2', 'NEX-4']])
+    expect(store.getSnapshot().sections[1]!.items[1]!.title).toBe('Four')
+    await answer(3, waiting.length)
+    await answer(3, waiting.length)
+    expect(seen.at(-1)).toBe('a2: 1 Item 1, 3 Item 3 | b2: 2 Item 2, 4 Four')
+    expect(seen.slice(shown).filter((s) => !/2 Item 2, 4 Four$/.test(s))).toEqual([])
+  })
+
+  test('a newer reading that fails leaves the older one its say', async () => {
+    const { store, stored, answer, waiting, client } = await late()
+    stored.set('id-3', item(3, { phaseId: 'b', version: 2 }))
+    const older = store.recheck(new Set(['id-3']))
+    const { call } = client
+    client.call = (() => Promise.reject(err(503, 'unavailable'))) as never
+    await store.recheck(new Set(['id-3']))
+    client.call = call
+    expect(waiting).toHaveLength(2)
+    await answer(0, 2)
+    await older
+    expect(keys(store, 'b')).toEqual(['NEX-3', 'NEX-4'])
+  })
+})
+
 describe('board moves', () => {
   /** A board whose server holds the items (a move's answer is stored; the read again by id gives what is stored). */
   const board = (answerMove: (c: Call) => unknown) => {

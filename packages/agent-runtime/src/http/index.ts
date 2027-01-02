@@ -10,10 +10,14 @@ import { X509Certificate } from 'node:crypto'
 import tls from 'node:tls'
 import { z } from 'zod'
 import { isNamed, overHttpsProxy, overProxy, plainHost } from './addresses.ts'
+import { HostNotNamed, NetworkProblem, ProxyProblem } from './problem.ts'
 
 export { isNamed, type Judgement, judge, type Known, overHttpsProxy, overProxy, type Place, placeOf, placeOfName, plainHost } from './addresses.ts'
 export { encodedPath, encodedQuery, signedForAws } from './aws.ts'
 export * from './inside.ts'
+export { whyHeldBack } from './broken.ts'
+export { HostNotNamed, NetworkProblem, ProxyProblem, whyNotNamed } from './problem.ts'
+export { NUMBER_THERE_IN_TEXT, numberThere, saidNumberThere } from './number-there.ts'
 
 export const networkSettings = z.strictObject({
   /** Without it, the variables HTTPS_PROXY, HTTP_PROXY and NO_PROXY of the environment hold. */
@@ -57,12 +61,18 @@ export interface Network {
 
 /** Opens a line to an address with "wss:", by the same way as every call. */
 export type OpenSocket = (address: string) => WebSocket
+export { beginningOf, wholeText } from './beginning.ts'
+
+export type MayCall = (host: string, port: number) => boolean
+
 export interface OpenNetwork extends Network {
   socket: OpenSocket
   /** The proxy that finds this host. Null: the program goes there itself. */
   proxyOf(host: string): string | null
   /** Whether a call to this address goes through a proxy, for the rule for addresses (`InsideRules`). */
   isOverProxy(url: URL): boolean
+  /** Whether the settings let this program call the host, for a line that is not opened by `fetch` or `socket`: to a database, to a server for files. */
+  mayCall: MayCall
   /** The company's own certificate authorities, as PEM, for a program that is not this one. Empty: it has none. */
   authorities: string
 }
@@ -76,15 +86,16 @@ export interface NetworkInput {
   env?: Record<string, string | undefined>
 }
 
-/** These never go to a proxy: the machine itself, and the address where a cloud machine asks for its own role. */
-const ALWAYS_DIRECT = ['localhost', '127.0.0.1', '::1', '169.254.169.254', '169.254.170.2', 'metadata.google.internal']
+/** These never go to a proxy: the machine itself, and the address where a cloud machine asks for its own role. The last two are those of a pod of Amazon EKS (EKS Pod Identity). */
+const ALWAYS_DIRECT = ['localhost', '127.0.0.1', '::1', '169.254.169.254', '169.254.170.2', 'metadata.google.internal', '169.254.170.23', 'fd00:ec2::23']
 
 export async function openNetwork(input: NetworkInput): Promise<OpenNetwork> {
-  const network = await openToAll(input)
+  const all = await openToAll(input)
+  const network: OpenNetwork = { ...all, fetch: (url, init) => orByTheProxy(url, init, all) }
   const { only } = input.settings
   if (!only) return network
   const look = (url: URL): void => {
-    if (!isNamed(only, url)) throw new NetworkProblem('network.only', `${url.host} is no host that this Runtime may call`)
+    if (!isNamed(only, url)) throw new HostNotNamed(url.host)
   }
   return {
     ...network,
@@ -96,8 +107,33 @@ export async function openNetwork(input: NetworkInput): Promise<OpenNetwork> {
       look(new URL(address))
       return network.socket(address)
     },
+    mayCall: (host, port) => isNamed(only, { hostname: host, host: `${host}:${port}` }),
   }
 }
+
+/**
+ * A proxy that does not let a call through says so in two ways. For `https:` it opens no tunnel, and `fetch` rejects. For `http:` it answers in the
+ * place of the system: a page would then ask for a sign-in, and a system would take our key no more. Here both become the same.
+ */
+async function orByTheProxy(url: string | URL | Request, init: RequestInit | undefined, { fetch, isOverProxy }: OpenNetwork): Promise<Response> {
+  const isOver = (at = new URL(askedAt(url, init)), only?: string): boolean => (init as { proxy?: unknown } | undefined)?.proxy !== false && (only === undefined || at.protocol === only) && isOverProxy(at)
+  let answer: Response
+  try {
+    answer = await fetch(url, init)
+  } catch (error) {
+    // through a proxy nobody but the proxy is called from here
+    if (NO_LINE.test(String((error as { code?: unknown } | null)?.code ?? '')) && isOver()) throw new ProxyProblem('away')
+    throw error
+  }
+  const { status, headers } = answer
+  const isByProxy = status === 407 || (status === 403 && OF_A_PROXY.some((name) => headers.has(name)))
+  if (!isByProxy || !isOver(undefined, 'http:')) return answer
+  void answer.body?.cancel().catch(() => {})
+  throw new ProxyProblem(status, headers)
+}
+const NO_LINE = /^(?:ECONNREFUSED|ConnectionRefused|ENOTFOUND|EAI_\w+|EHOSTUNREACH|ENETUNREACH|FailedToOpenSocket)$/
+/** What a proxy writes on a refusal of its own: Squid, those that keep to RFC 9209, and the one in front of a Runtime that Nexgile runs. */
+const OF_A_PROXY = ['x-squid-error', 'proxy-status', 'x-nexgile-egress-reason']
 
 async function openToAll(input: NetworkInput): Promise<OpenNetwork> {
   const { settings } = input
@@ -125,14 +161,16 @@ async function openToAll(input: NetworkInput): Promise<OpenNetwork> {
   }
 
   const otherOf = (host: string): string | null => settings.otherProxies.find(({ hosts }) => hosts.some((one) => isBelow(host, one)))?.proxy ?? null
-  const proxyOf = (host: string): string | null => otherOf(host) ?? (overHttpsProxy(host, env) ? (env.HTTPS_PROXY || env.https_proxy || null) : null)
+  const ofAll = (): string | null => env.HTTPS_PROXY || env.https_proxy || null
+  const proxyOf = (host: string): string | null => otherOf(host) ?? (overHttpsProxy(host, env) ? ofAll() : null)
+  const ofLine = ({ hostname, host }: URL): string | null => otherOf(hostname) ?? (overProxy({ protocol: 'https:', hostname, host }, env) ? ofAll() : null)
   const isOverProxy = (url: URL): boolean => otherOf(url.hostname) !== null || overProxy(url, env)
   const through = (url: string | URL | Request, init: RequestInit | undefined): RequestInit | undefined => {
     const proxy = settings.otherProxies.length === 0 ? null : otherOf(new URL(askedAt(url, init)).hostname)
     return proxy === null ? init : ({ ...init, proxy } as RequestInit)
   }
 
-  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, through(url, fresh(url, init))), socket: socketsBy(env), secrets, proxyOf, isOverProxy, authorities: '' }
+  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, through(url, fresh(url, init))), socket: socketsBy(ofLine), secrets, proxyOf, isOverProxy, mayCall: () => true, authorities: '' }
 
   const own: string[] = []
   for (const [index, path] of settings.certificates.entries()) {
@@ -144,10 +182,11 @@ async function openToAll(input: NetworkInput): Promise<OpenNetwork> {
     // Bun's fetch does not read the defaults of Node's TLS
     // A caller who names an authority of its own trusts that one alone
     fetch: (url, init) => fetch(url, { ...through(url, fresh(url, init)), tls: { ca: trusted, ...(init as { tls?: object } | undefined)?.tls } } as RequestInit),
-    socket: socketsBy(env, trusted),
+    socket: socketsBy(ofLine, trusted),
     secrets,
     proxyOf,
     isOverProxy,
+    mayCall: () => true,
     authorities: `${own.join('\n')}\n`,
   }
 }
@@ -162,11 +201,11 @@ function isBelow(host: string, named: string): boolean {
 }
 
 /** A line reads neither the environment nor the defaults of Node's TLS, so it hears of both here. */
-const socketsBy = (env: Record<string, string | undefined>, ca?: string[]): OpenSocket => (address) => {
-  const { host, protocol } = new URL(address)
-  const proxy = protocol === 'wss:' && overHttpsProxy(host, env) ? env.HTTPS_PROXY || env.https_proxy : undefined
+const socketsBy = (proxyOf: (at: URL) => string | null, ca?: string[]): OpenSocket => (address) => {
+  const at = new URL(address)
+  const proxy = at.protocol === 'wss:' ? proxyOf(at) : null
   // Bun takes these where a browser takes the names of protocols
-  return new WebSocket(address, { ...(proxy !== undefined && { proxy }), ...(ca && { tls: { ca } }) } as unknown as string[])
+  return new WebSocket(address, { ...(proxy !== null && { proxy }), ...(ca && { tls: { ca } }) } as unknown as string[])
 }
 
 /**
@@ -179,16 +218,6 @@ function fresh(url: string | URL | Request, init?: RequestInit): RequestInit | u
   const headers = new Headers(init?.headers ?? asked?.headers)
   if (!headers.has('cache-control')) headers.set('cache-control', 'no-cache, no-store')
   return { ...init, headers }
-}
-
-export class NetworkProblem extends Error {
-  constructor(
-    readonly field: string,
-    message: string,
-  ) {
-    super(message)
-    this.name = 'NetworkProblem'
-  }
 }
 
 async function certificatesOf(input: NetworkInput, path: string, field: string): Promise<string[]> {

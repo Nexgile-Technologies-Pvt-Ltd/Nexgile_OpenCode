@@ -14,12 +14,14 @@ const offered = (change: object, id = 'check-customer'): AgentPackage => fixture
 const EXPECTS = 'expects: { input: { type: object, properties: { customerId: { type: string, minLength: 1, maxLength: 40 }, amount: { type: string, format: decimal, currency: EUR, minimum: "0.01" } }, required: [customerId, amount] }, output: { type: object, properties: { onAccount: { type: boolean } }, required: [onAccount] }, changes: true }'
 const calls = (id: string) => `- { id: ${id}, title: Check, kind: workflow, package: credit-check, release: ^3.2, workflow: check-customer, ${EXPECTS}, with: { customerId: "\${input.invoiceId}", amount: "1.00" } }`
 
-function needOf(pkg: AgentPackage, ...others: Array<AgentPackage | null>) {
+function storedOf(pkg: AgentPackage, ...others: Array<AgentPackage | null>) {
   const there = others.flatMap((other) => (other ? [{ package: other.manifest.name, version: other.manifest.version, id: other.manifest.name, digest: other.manifest.name, isActive: true }] : []))
   const store = { inArea: async () => there } as unknown as Store
   const open = async (_area: string, digest: string) => others.find((other) => other?.manifest.name === digest)!
-  return new StoredOthers({ store, releases: { open, load: open } }).personNeed('finance', pkg, 'flow')
+  const stored = new StoredOthers({ store, releases: { open, load: open } })
+  return { need: () => stored.personNeed('finance', pkg, 'flow'), changed: () => stored.changedBy('finance', pkg, 'flow') }
 }
+const needOf = (pkg: AgentPackage, ...others: Array<AgentPackage | null>) => storedOf(pkg, ...others).need()
 
 describe('a run that calls another package', () => {
   test('needs nobody when both need nobody, and when there is no release', async () => {
@@ -53,5 +55,17 @@ describe('a run that calls another package', () => {
     const other = fixtureWith('credit-check', { ...OF_EACH, 'workflows/check-customer.yaml': (text: string) => text.replace('open_to: [new-offer]', 'open_to: [refund]').replace('steps:\n', `steps:\n${back}`) })
     const pkg = flow(calls('check'), 'open_to: [credit-check]')
     expect(await needOf(pkg, other, pkg)).toMatchObject({ connections: [{ id: 'ledgerly' }] })
+  })
+})
+
+describe('through what a run can change something outside', () => {
+  test('the actions of the other package count, by the name that it has for its system, and those of an agent that is asked', async () => {
+    const at = { package: 'credit-check', connection: 'ledgerly' }
+    expect(await storedOf(flow(calls('check')), offered({})).changed()).toEqual([at])
+    expect(await storedOf(asksExpert(), withAsked(experts())).changed()).toContainEqual(at)
+  })
+
+  test('nothing is said of a package without a release', async () => {
+    expect(await storedOf(flow(calls('check')), null).changed()).toEqual([])
   })
 })

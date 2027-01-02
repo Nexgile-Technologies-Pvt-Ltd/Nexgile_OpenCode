@@ -3,7 +3,7 @@
  *
  *   bun scripts/python-kit-signs.ts
  *
- * Both kits write the same bytes for the same text only when both know the same sets, and Python 3.11 to 3.13 know three older versions of
+ * Both kits write the same bytes for the same text only when both know the same sets, and Python 3.11 to 3.15 know five versions of
  * Unicode. Run it again after a change of the sets, or when Bun comes with a newer Unicode: `python-kit.test.ts` says when.
  */
 import { join } from 'node:path'

@@ -20,6 +20,8 @@ export interface ArrangeOptions {
   kept?: ReadonlyMap<string, Place>
   /** How many times wider than high the picture should be. */
   wide?: number
+  /** They are one group in a picture with so many boxes that each group has to be quick. */
+  isLarge?: boolean
 }
 
 /** A box, and the distance from the middle of one cell to the next one. */
@@ -30,6 +32,13 @@ const APART = 1
 /** With more lines than this, it is not counted how often they cross: that alone would take longer than all the rest. */
 const COUNTED = 160
 const ROUNDS = 24
+/** A part with more boxes than this is put together out of neighbourhoods: everything with everything would take minutes for 10,000 boxes. */
+const MANY = 500
+/** The same in a picture that is large as a whole. */
+const MANY_IN_LARGE = 60
+/** So many boxes are in a neighbourhood at most, and so many cells lie between the middles of two of them. */
+const AROUND = 28
+export const QUARTER = { columns: 6, rows: 7 } as const
 
 interface Cell {
   c: number
@@ -38,7 +47,7 @@ interface Cell {
 const nameOf = (c: number, r: number): number => (c + 5000) * 10_000 + r + 5000
 
 /** The middle of each box. */
-export function arrange(keys: readonly string[], joins: readonly Join[], { kept = new Map(), wide = 1.6 }: ArrangeOptions = {}): Map<string, Place> {
+export function arrange(keys: readonly string[], joins: readonly Join[], { kept = new Map(), wide = 1.6, isLarge = false }: ArrangeOptions = {}): Map<string, Place> {
   const sorted = [...new Set(keys)].sort()
   const at = new Map(sorted.map((key, index) => [key, index]))
   const near: Array<Map<number, number>> = sorted.map(() => new Map())
@@ -55,7 +64,7 @@ export function arrange(keys: readonly string[], joins: readonly Join[], { kept 
     beside(sorted, near, places)
     return places
   }
-  const parts = partsOf(near).map((part) => solved(part, near, wide))
+  const parts = partsOf(near).map((part) => solved(part, near, wide, isLarge ? MANY_IN_LARGE : MANY))
   for (const { part, cells, left, top } of packed(parts, wide)) part.forEach((node, i) => places.set(sorted[node]!, { x: (cells[i]!.c + left) * CELL.width, y: (cells[i]!.r + top) * CELL.height }))
   return places
 }
@@ -102,11 +111,12 @@ interface Solved {
   rows: number
 }
 
-function solved(part: number[], near: readonly Map<number, number>[], wide: number): Solved {
+function solved(part: number[], near: readonly Map<number, number>[], wide: number, many: number): Solved {
   const inside = new Map(part.map((node, i) => [node, i]))
   const links: Array<Array<{ to: number; weight: number }>> = part.map((node) => [...near[node]!].flatMap(([to, weight]) => (inside.has(to) ? [{ to: inside.get(to)!, weight }] : [])).sort((a, b) => a.to - b.to))
   // how many cells are beside each other, so that the picture has the form of the page
   const columnsFor = (n: number): number => Math.max(1, Math.round(Math.sqrt((n * wide * CELL.height) / CELL.width)))
+  if (part.length > many && links.some((to) => to.length > 0)) return fitted(part, quartered(links, wide))
   if (links.every((to) => to.length === 0)) {
     const columns = Math.max(columnsFor(part.length), Math.min(part.length, 4))
     return fitted(part, part.map((_, i) => ({ c: i % columns, r: Math.floor(i / columns) })))
@@ -117,6 +127,86 @@ function fitted(part: number[], cells: Cell[]): Solved {
   const [left, top] = [Math.min(...cells.map(({ c }) => c)), Math.min(...cells.map(({ r }) => r))]
   return { part, cells: cells.map(({ c, r }) => ({ c: c - left, r: r - top })), columns: Math.max(...cells.map(({ c }) => c)) - left + 1, rows: Math.max(...cells.map(({ r }) => r)) - top + 1 }
 }
+
+// --- Many boxes ---------------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Of thousands of boxes: first who stands together, each time the one with the most lines and what hangs on it, then these neighbourhoods beside each other, and then the boxes in each of them.
+ * So somebody who comes closer finds around a thing what belongs to it.
+ */
+function quartered(links: ReadonlyArray<ReadonlyArray<{ to: number; weight: number }>>, wide: number): Cell[] {
+  const { groups, groupOf } = neighbourhoods(links)
+  const between = groups.map(() => new Map<number, number>())
+  links.forEach((to, a) => {
+    for (const { to: b, weight } of to) if (groupOf[a] !== groupOf[b]) between[groupOf[a]!]!.set(groupOf[b]!, (between[groupOf[a]!]!.get(groupOf[b]!) ?? 0) + weight)
+  })
+  const quarters = squeezed(snapped(pulled(between.map((others) => [...others].map(([to, count]) => ({ to, weight: 1 + Math.log2(count) / 2 }))), (wide * CELL.height * QUARTER.rows) / (CELL.width * QUARTER.columns) * (CELL.width / CELL.height))))
+  const cells: Cell[] = []
+  groups.forEach((group, nth) => {
+    const { c, r } = quarters[nth]!
+    const own = new Map(group.map((node, i) => [node, i]))
+    around(group.map((node) => links[node]!.flatMap(({ to, weight }) => (own.has(to) ? [{ to: own.get(to)!, weight }] : [])))).forEach((cell, i) => {
+      cells[group[i]!] = { c: c * QUARTER.columns + cell.c, r: r * QUARTER.rows + cell.r }
+    })
+  })
+  return cells
+}
+/** The boxes of each neighbourhood, the one in its middle first. Every box is in one. */
+function neighbourhoods(links: ReadonlyArray<ReadonlyArray<{ to: number }>>): { groups: number[][]; groupOf: Int32Array } {
+  const groupOf = new Int32Array(links.length).fill(-1)
+  const groups: number[][] = []
+  const byLines = links.map((_, i) => i).sort((a, b) => links[b]!.length - links[a]!.length || a - b)
+  for (const first of byLines) {
+    if (groupOf[first] !== -1) continue
+    const group = [first]
+    groupOf[first] = groups.length
+    for (let i = 0; i < group.length && group.length < AROUND; i++) {
+      for (const { to } of links[group[i]!]!) {
+        if (groupOf[to] !== -1 || group.length >= AROUND) continue
+        groupOf[to] = groups.length
+        group.push(to)
+      }
+    }
+    groups.push(group)
+  }
+  // what was left alone between full ones goes together with others that were, beside one of those that it belongs to
+  const small = new Map<number, number>()
+  groups.forEach((group, nth) => {
+    if (group.length > AROUND / 4) return
+    const near = Math.min(...group.flatMap((node) => links[node]!.map(({ to }) => groupOf[to]!)).filter((other) => other !== nth && groups[other]!.length > AROUND / 4))
+    const to = small.get(near)
+    if (to === undefined || groups[to]!.length + group.length > AROUND) return void small.set(near, nth)
+    for (const node of group) groupOf[node] = to
+    groups[to]!.push(...group)
+    groups[nth] = []
+  })
+  const names = new Map(groups.flatMap((group, nth) => (group.length > 0 ? [nth] : [])).map((nth, i) => [nth, i]))
+  groupOf.forEach((nth, node) => { groupOf[node] = names.get(nth)! })
+  return { groups: groups.filter((group) => group.length > 0), groupOf }
+}
+/** The cells of a neighbourhood around its middle, the nearest first. */
+const SEATS: readonly Cell[] = Array.from({ length: (QUARTER.columns - 1) * (QUARTER.rows - 1) }, (_, i) => ({ c: (i % (QUARTER.columns - 1)) - 2, r: Math.floor(i / (QUARTER.columns - 1)) - 2 }))
+  .sort((a, b) => Math.hypot(a.c * 1.2, a.r) - Math.hypot(b.c * 1.2, b.r) || a.r - b.r || a.c - b.c)
+/** The first one in the middle, and each of the others in the free place that is nearest to those that it belongs to. */
+function around(links: ReadonlyArray<ReadonlyArray<{ to: number; weight: number }>>): Cell[] {
+  const free = [...SEATS]
+  const cells: Cell[] = []
+  links.forEach((to, i) => {
+    const friends = to.flatMap(({ to: other }) => cells[other] ?? [])
+    let best = 0
+    if (friends.length > 0) {
+      let least = Infinity
+      free.forEach((seat, at) => {
+        const far = friends.reduce((sum, friend) => sum + Math.hypot((seat.c - friend.c) * 1.2, seat.r - friend.r), 0) + 0.1 * Math.hypot(seat.c, seat.r)
+        if (far < least - 1e-9) [best, least] = [at, far]
+      })
+    }
+    cells[i] = free.splice(best, 1)[0]!
+  })
+  return cells
+}
+
+// --- One part of the map ------------------------------------------------------------------------------------------------------------------------
 
 /** First each box goes near those that it belongs to, and away from the others. In cells. */
 function pulled(links: ReadonlyArray<ReadonlyArray<{ to: number; weight: number }>>, wide: number): Place[] {
@@ -353,6 +443,15 @@ function beside(sorted: readonly string[], near: readonly Map<number, number>[],
   taken.forEach(keep)
   const isTaken = (c: number, r: number): boolean => [r - 1, r, r + 1].some((row) => byRow.get(row)?.some(({ x, y }) => Math.abs(x - c * CELL.width) < BOX.width + 24 && Math.abs(y - r * CELL.height) < BOX.height + 24))
   let waiting = sorted.flatMap((key, index) => (places.has(key) ? [] : [index]))
+  // thousands of new ones, as of a program that read another database, are a picture of their own below the old one
+  if (waiting.length > MANY) {
+    const own = new Set(waiting.map((index) => sorted[index]!))
+    const joins = waiting.flatMap((index) => [...near[index]!].flatMap(([other, weight]) => (other > index && own.has(sorted[other]!) ? [{ from: sorted[index]!, to: sorted[other]!, weight }] : [])))
+    const all = arrange([...own], joins, { isLarge: true })
+    const [left, top] = [Math.min(...taken.map(({ x }) => x)) - Math.min(...[...all.values()].map(({ x }) => x)), Math.max(...taken.map(({ y }) => y)) - Math.min(...[...all.values()].map(({ y }) => y)) + 3 * CELL.height]
+    for (const [key, { x, y }] of all) places.set(key, { x: x + left, y: y + top })
+    return
+  }
   const edge = { x: Math.min(0, ...taken.map(({ x }) => x)), y: Math.max(0, ...taken.map(({ y }) => y)) + 2 * CELL.height }
   while (waiting.length > 0) {
     // the one that belongs to the most of those that stand already comes first

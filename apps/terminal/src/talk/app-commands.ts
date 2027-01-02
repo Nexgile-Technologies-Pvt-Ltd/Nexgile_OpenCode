@@ -249,7 +249,7 @@ async function spec(talk: Talk, command: Of<'spec'>): Promise<void> {
         const started = await talk.api.runSpecTasks(workspaceId, name, { workingDirectory: folder, ...(command.includeOptional ? { includeOptional: true } : {}) })
         talk.say(started.waves.length > 1 ? t('specs.tasks.started', { count: started.taskIds.length, waves: started.waves.length }) : t('specs.tasks.startedOneWave', { count: started.taskIds.length }))
       } },
-      { label: 'No', run: () => talk.show(null) },
+      { label: 'No', means: 'no', run: () => talk.show(null) },
     ],
     cancel: () => talk.show(null),
   })

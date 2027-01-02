@@ -149,6 +149,7 @@ const logged: string[] = []
 
 function makeAccount(onSignOut?: (address: string) => Promise<void>): NexgileCloudAccount {
   let answer!: (value: { query: Record<string, string> }) => void
+  let awaitedState: string | undefined
   return new NexgileCloudAccount({
     configDir: () => accountDir,
     credentials: {
@@ -159,11 +160,13 @@ function makeAccount(onSignOut?: (address: string) => Promise<void>): NexgileClo
     createCallbackServer: async (): Promise<CloudCallbackServer> => ({
       url: 'http://localhost:6123',
       promise: new Promise(resolve => { answer = resolve }),
+      expectState: (state) => { awaitedState = state },
       close: () => { callbacksClosed += 1 },
     }),
     openUrl: async (url) => {
       const authorize = new URL(url)
       cloud.authorizes.push(authorize)
+      expect(awaitedState).toBe(authorize.searchParams.get('state')!)
       answer({ query: browser(authorize) })
     },
     whoami: async (_address, token) => {
@@ -256,6 +259,36 @@ describe('signing in', () => {
     const down = await makeAccount().signIn('http://127.0.0.1:9')
     expect(down.state).toBe('unreachable')
     expect(cloud.exchanges).toHaveLength(0)
+  })
+
+  it('once more at the same address (USE-2): the one before ends only when the new one is there, and one that nobody finishes takes nothing away', async () => {
+    const account = makeAccount()
+    await account.signIn(base)
+    browser = (authorize) => ({ error: 'access_denied', state: authorize.searchParams.get('state')!, iss: base })
+    expect(await account.signIn(base, { again: true })).toEqual({ state: 'cancelled' })
+    expect(cloud.authorizes).toHaveLength(2)
+    expect(cloud.revoked).toEqual([])
+    expect(stored).toMatchObject({ refreshToken: 'ngrt_1' })
+    expect(account.status()).toMatchObject({ address: base, signedIn: true, needsSignIn: false, signInPending: false })
+
+    browser = (authorize) => ({ code: 'ngac_2', state: authorize.searchParams.get('state')!, iss: base })
+    expect(await account.signIn(base, { again: true })).toEqual({ state: 'signed_in' })
+    expect(stored).toMatchObject({ value: 'ngat_api_2', refreshToken: 'ngrt_2' })
+    expect(cloud.revoked.map((form) => form.get('token'))).toEqual(['ngrt_1'])
+    // what was asked with the sign-in of before is not used any more
+    expect(await account.getApiToken(base)).toBe('ngat_api_2')
+  })
+
+  it('once more where the sign-in had ended: there is nothing to give back', async () => {
+    const account = makeAccount()
+    await account.signIn(base)
+    cloud.refuseRefresh = true
+    clock += 2 * 60 * 60_000
+    await account.getApiToken(base).catch(() => undefined)
+    expect(account.status().needsSignIn).toBe(true)
+    expect(await account.signIn(base, { again: true })).toEqual({ state: 'signed_in' })
+    expect(account.status()).toMatchObject({ signedIn: true, needsSignIn: false })
+    expect(cloud.revoked).toEqual([])
   })
 })
 

@@ -7,9 +7,10 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { whyNotOwn, type AppActionFacts, type OwnField, type OwnFieldsFacts, type OwnWay } from '@nexgile/agent-spec/apps'
 import { fieldNameProblem, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import type { CompanyKinds } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_SYSTEMS_LIMITS, type StudioSystem } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { MoreButton, SaidHere } from '../changes/parts'
@@ -170,16 +171,16 @@ function FieldList({ way, choice, own, action, system, left, isRead, onChange }:
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useState('')
-  const [rows, setRows] = useState(ROWS)
+  const [rows, setRows] = useMoreLines(ROWS)
   const chosen = way === 'input' ? choice.takes : choice.gives
   const all = useMemo(() => {
     const needs = (one: OwnField) => way === 'input' && own.isNew === true && one.isNeeded === true
     return choice.fields
-      .map((field) => ({ field, why: whyNotOwn(field, way, own), isNeeded: needs(field), text: `${field.title}\n${field.name}`.normalize('NFC').toLowerCase() }))
+      .map((field) => ({ field, why: whyNotOwn(field, way, own), isNeeded: needs(field), text: lookedFor(`${field.title}\n${field.name}`) }))
       // what a new record needs first, and what nobody can choose at the end
       .toSorted((a, b) => Number(b.isNeeded && b.why === null) - Number(a.isNeeded && a.why === null) || Number(a.why !== null) - Number(b.why !== null) || a.field.title.localeCompare(b.field.title))
   }, [choice.fields, own, way])
-  const wanted = useDeferredValue(words).normalize('NFC').trim().toLowerCase()
+  const wanted = lookedFor(useDeferredValue(words).trim())
   const found = wanted === '' ? all : all.filter(({ text }) => text.includes(wanted))
   const filledBy = (name: string) => { const by = Object.entries(own.filled ?? {}).find(([, there]) => there === name)?.[0]; return by === undefined ? '' : (action.input.properties[by]?.title ?? by) }
   return (

@@ -3,11 +3,12 @@ import { defaultHotkeyOf } from '@/actions/effective-hotkey'
 import { formatHotkeyKeys } from '@/actions/hotkeys'
 import { useOptionalActionRegistry } from '@/actions/registry'
 import { isMac } from '@/lib/platform'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 /** Platform glyph/word for one hotkey part, matching the action registry's display format. */
 function keyLabel(part: string): string {
   switch (part) {
-    case 'mod': return isMac ? '⌘' : 'Ctrl'
+    case 'mod': return isMac ? '⌘' : ctrlKeyName()
     case 'shift': return isMac ? '⇧' : 'Shift'
     case 'alt': return isMac ? '⌥' : 'Alt'
     case 'escape': return 'Esc'

@@ -8,6 +8,7 @@ import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
+import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Gauge, MetricsRegistry } from '../../observability/metrics.ts'
 import type { KeyServices } from '../keys/index.ts'
@@ -21,6 +22,7 @@ import { MachineReleases } from './releases.ts'
 import { Placement, type CloudPlace } from './placement.ts'
 import { OwnMachineRunners } from './runners.ts'
 import { OWN_MACHINES_FLAG, OwnMachines, type SignedIn } from './service.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 export { OWN_MACHINES_FLAG }
 
@@ -28,6 +30,7 @@ export interface OwnMachinesOptions {
   config: PlatformConfig
   db: Db
   auditSink: AuditSink
+  notifier: Pick<Notifier, 'notify'>
   logger: Logger
   keys: Pick<KeyServices, 'signWithPlatformKey' | 'signing'>
   rateLimitStore: RateLimitStore
@@ -78,6 +81,9 @@ export class OwnMachineServices {
   /** Our cloud as this organisation finds it; null: workspaces cannot run in it. deps.ts says so once the provider is known. */
   cloudFor: (tx: OrgTx) => Promise<CloudPlace | null> = async () => ({ card: null })
 
+  /** Whether the installation runs workspaces itself. Where it does not, every one is on a machine of its organisation. */
+  hasCloud: () => boolean = () => true
+
   constructor(readonly o: OwnMachinesOptions) {
     const { db, logger, config, now } = o
     this.port = config.internalPort
@@ -86,6 +92,7 @@ export class OwnMachineServices {
     this.service = new OwnMachines({
       db,
       auditSink: o.auditSink,
+      notifier: o.notifier,
       logger,
       now,
       enabled: o.enabled,
@@ -100,9 +107,11 @@ export class OwnMachineServices {
     this.hub.peers = this.peers
     this.bridge = new LoopbackBridge(this.hub)
     const requireOn = (orgId: string) => this.service.requireOn(orgId)
-    this.placement = new Placement({ now, enabled: o.enabled, requireOn })
+    const hasCloud = () => this.hasCloud()
+    this.placement = new Placement({ now, enabled: o.enabled, requireOn, hasCloud })
     this.runners = new OwnMachineRunners({
       placement: this.placement,
+      hasCloud,
       enabled: o.enabled,
       requireOn,
       db,
@@ -128,7 +137,7 @@ export class OwnMachineServices {
         logger,
       }),
       onBack: (me) => this.back(me),
-      mayKnock: async (clientIp, perMinute) => (await o.rateLimitStore.hit(`machines.line:${clientIp}`, perMinute, 60)).allowed,
+      mayKnock: async (clientIp, perMinute) => (await o.rateLimitStore.hit(`machines.line:${networkOf(clientIp)}`, perMinute, 60)).allowed,
       metrics: { connected: (n) => this.metrics.connected.set(n), opened: (how) => this.metrics.opened.inc({ how }), lost: (reason) => this.metrics.lost.inc({ reason }) },
       ...(o.timing ? { timing: o.timing } : {}),
     })

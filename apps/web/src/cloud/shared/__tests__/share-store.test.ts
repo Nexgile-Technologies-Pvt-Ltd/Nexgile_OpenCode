@@ -124,6 +124,25 @@ describe('the shares of one workspace', () => {
     expect([store.of('c'), store.draftOf('c'), asks.length]).toEqual([{ share: null, most: 'write' }, both.hides, count + 1])
   })
 
+  test('somebody is taken off while the chat is being read: it is read once more, because that answer is from before (#2493)', async () => {
+    const { store, asks, last, settle } = world()
+    const both = shared({ people: [person('victor'), person('support')] })
+    void store.load('c')
+    last().answer({ share: both, most: 'write' })
+    await settle()
+    void store.load('c')
+    const look = last()
+    const taken = store.take('c', both, 'victor')
+    last().answer({ isOver: false })
+    await settle()
+    look.answer({ share: both, most: 'write' })
+    await settle()
+    expect(asks.filter(({ route }) => route === 'sharedChats.ofChat')).toHaveLength(3)
+    last().answer({ share: shared({ people: [person('support')], revision: 3 }), most: 'read' })
+    await taken
+    expect(store.of('c')).toEqual({ share: shared({ people: [person('support')], revision: 3 }), most: 'read' })
+  })
+
   test('it reads while somebody looks: again and again only when it is shared, and when the page comes into sight', async () => {
     jest.useFakeTimers()
     const { store, asks, last, w } = world()

@@ -13,6 +13,7 @@ import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, type KnowledgePicture } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { tellKnowledgeChanged } from '../../specs/activity.ts'
 import { PICTURE_KEY, type FilePicture } from '@nexgile/file-readers/pictures'
 import { changeAuditActor, type KnowledgeActor } from '../files.ts'
@@ -146,11 +147,12 @@ async function changedPicture(tx: OrgTx, fileId: string, key: string): Promise<P
 }
 
 /** A person confirms what the agent proposed (the same words, or corrected), or writes what the picture shows. */
-export async function describePicture(tx: OrgTx, change: PictureChange, fileId: string, key: string, text: string): Promise<PictureFile> {
+export async function describePicture(tx: OrgTx, change: PictureChange, fileId: string, key: string, text: string, was?: { text: string | null }): Promise<PictureFile> {
   const file = await changedPicture(tx, fileId, key)
   const written = await checkedDescription(tx, text)
   const [before] = await tx.named('knowledge.pictures.before')<{ state: string; byAgent: boolean; text: string }>`
     select state, by_agent as "byAgent", description as text from knowledge_picture_descriptions where file_id = ${fileId} and org_id = ${tx.orgId} and picture_key = ${key}`
+  refuseOverwriting({ text: before?.state === 'confirmed' ? before.text : null }, { text: written }, was)
   if (before?.state === 'confirmed' && before.text === written) return file
   const byAgent = before?.byAgent ?? false
   await tx.named('knowledge.pictures.confirm')`

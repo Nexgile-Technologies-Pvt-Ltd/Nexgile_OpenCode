@@ -6,6 +6,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import type { DocumentMention } from '@nexgile/platform-client'
+import { oneReading, type OneReading } from '../../shell/one-reading'
 import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
@@ -16,7 +17,7 @@ const views = new Map<string, readonly DocumentMention[]>()
 /** What `@` wrote and the service has not read yet, per document. */
 const pending = new Map<string, DocumentMention[]>()
 const listeners = new Set<() => void>()
-const inFlight = new Map<string, Promise<void>>()
+const readings = new Map<string, OneReading<void>>()
 
 function emit(): void {
   for (const l of [...listeners]) l()
@@ -29,23 +30,22 @@ function merged(documentId: string, read: readonly DocumentMention[]): readonly 
   return extra.length ? [...read, ...extra] : read
 }
 
-/** Reads a document's mentions again (one read at a time per document); a failed read keeps what was shown. */
-export function loadMentions(client: Pick<SpecsClient, 'call'>, orgId: string, documentId: string): Promise<void> {
-  const running = inFlight.get(documentId)
-  if (running) return running
-  const read = (async () => {
+/**
+ * Reads a document's mentions again (one read at a time per document); a failed read keeps what was shown. `isChanged`: something changed a
+ * moment ago, which a read that is on its way can be from before.
+ */
+export function loadMentions(client: Pick<SpecsClient, 'call'>, orgId: string, documentId: string, isChanged = false): Promise<void> {
+  const reading = readings.get(documentId) ?? oneReading(async () => {
     try {
       const list = await client.call('specs.designDocs.mentions', { params: { orgId, documentId } })
       views.set(documentId, merged(documentId, list.items))
       emit()
     } catch {
       // the chips keep what they showed; the next event reads again
-    } finally {
-      inFlight.delete(documentId)
     }
-  })()
-  inFlight.set(documentId, read)
-  return read
+  })
+  readings.set(documentId, reading)
+  return isChanged ? reading.anew() : reading.share()
 }
 
 /** Shows a chip for what `@` just wrote, before the service has read the document. */
@@ -69,7 +69,7 @@ export function subscribeMentions(listener: () => void): () => void {
 export function resetMentions(): void {
   views.clear()
   pending.clear()
-  inFlight.clear()
+  readings.clear()
 }
 
 /** The document's mentions, read when it opens and after the project's events. */
@@ -82,8 +82,8 @@ export function useDocumentMentions(orgId: string, projectId: string, documentId
     projectId,
     () => true,
     () => {
-      void loadMentions(client, orgId, documentId)
-      setTimeout(() => void loadMentions(client, orgId, documentId), LINKS_REBUILD_MS)
+      void loadMentions(client, orgId, documentId, true)
+      setTimeout(() => void loadMentions(client, orgId, documentId, true), LINKS_REBUILD_MS)
     },
   )
   return useSyncExternalStore(subscribeMentions, () => mentionsOf(documentId), () => EMPTY)

@@ -55,7 +55,7 @@ export function CompareDialog({ desk, state, onDone }: DialogProps<'compare'>) {
               ))}
             </div>
             {gone.length > 1 && <p className="text-label-sm text-secondary" data-compare-gone={gone.length}>{t('companyMap.graph.edit.clash.gone', { what: gone.map(({ what }) => stepWords(t, what)).join('; ') })}</p>}
-            <div className="flex flex-wrap gap-2">
+            <div role="group" aria-labelledby={`compare-${at}`} className="flex flex-wrap gap-2">
               <SecondaryButton disabled={saving !== null} onClick={decide('mine')} data-take="mine">{t('companyMap.graph.edit.clash.takeMine')}</SecondaryButton>
               <SecondaryButton disabled={saving !== null} onClick={decide('theirs')} data-take="theirs">{t('companyMap.graph.edit.clash.takeTheirs')}</SecondaryButton>
             </div>

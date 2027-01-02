@@ -12,10 +12,15 @@
  * - Answers that take three seconds, two presses, the switch that turns it off, no AI connection.
  * - 1440, 1280, zoomed, 390 and 320 pixels, light, dark, right to left; the keyboard alone; axe finds nothing serious.
  */
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { Page } from '@playwright/test'
 import { DRAWINGS_LIMITS } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { nameGiven } from '../support/downloads.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { originOf, stack } from '../support/stack.ts'
@@ -526,6 +531,39 @@ test('KNW-5, uploads: what is wrong with a file is said before it is sent; 2 MB;
   await showTab(page, 'comments')
   await page.locator('[data-frame-page="comments"]').getByRole('button', { name: en('specs.drawings.comments.go') }).click()
   await expect(page.locator('#drawing-comments')).toBeFocused()
+})
+
+// #2498: on a computer of one's own nobody tells the browser any more how the letters of a file are written
+test('KNW-5, a page on the own computer: saved, opened from there and uploaded again it has the same words, whatever it says of its letters', async ({ browser, browserName, specsTeam }) => {
+  const team = await specsTeam(browser, [TEAM[0]])
+  const shop = await basketShop(team, { connected: false })
+  const eddie = team.people[EDDIE]!
+  const { page } = eddie
+  const WORDS = 'Rückgabe für 5 € – „Größe“'
+  const html = `<!DOCTYPE html><html><head><meta charset="windows-1252"><title>x</title></head><body><h1 id="words" data-criterion="1.1">${WORDS}</h1></body></html>`
+  await open(page, shop, (await withPage(shop, html, 'Rückgabe: Übersicht हिन्दी')).id)
+  await expect(drawnPage(page).locator('#words')).toHaveText(WORDS)
+  const coming = page.waitForEvent('download')
+  await page.locator('[data-page-bar-menu]').click()
+  await page.getByRole('menuitem', { name: en('specs.drawings.download') }).click()
+  const saved = await coming
+  expect(nameGiven(saved.suggestedFilename(), browserName)).toBe('Rückgabe Übersicht हिन्दी.html')
+  const folder = await mkdtemp(join(tmpdir(), 'drawing-'))
+  const path = join(folder, saved.suggestedFilename())
+  await saved.saveAs(path)
+  const own = await eddie.context.newPage()
+  await own.goto(pathToFileURL(path).href)
+  await expect(own.locator('#words')).toHaveText(WORDS)
+  await own.close()
+
+  await page.locator('[data-page-bar-menu]').click()
+  await page.locator('[data-drawing-new-version]').click()
+  const next = page.getByRole('dialog', { name: en('specs.drawings.upload.version') })
+  await next.locator('[data-drawing-file]').setInputFiles(path)
+  await next.getByRole('button', { name: en('specs.drawings.upload.button') }).click()
+  await expect(onPage(page, 2)).toBeVisible({ timeout: 20_000 })
+  await expect(drawnPage(page).locator('#words')).toHaveText(WORDS)
+  await rm(folder, { recursive: true })
 })
 
 // ── slides ───────────────────────────────────────────────────────────────────

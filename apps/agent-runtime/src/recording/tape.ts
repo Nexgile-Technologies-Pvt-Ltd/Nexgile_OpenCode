@@ -108,6 +108,7 @@ interface PlaceOfRun {
 export class Tape {
   private readonly player: Player | null
   private readonly places = new Map<string, Promise<PlaceOfRun>>()
+  private readonly toldNames = new Set<string>()
   /** By their id: the runs that a step of another one started, with the run that nobody else started. */
   private readonly inner = new Map<string, { root: string; name: string }>()
   /** What people gave with their answers and what runs began with, by the run that nobody else started. */
@@ -171,7 +172,10 @@ export class Tape {
     this.gave(root, { name, id })
   }
 
-  told(event: RecordedRun['events'][number], at: Date): void {
+  /** `name`: of an event that somebody may send again, and which the runs hear once then. */
+  told(event: RecordedRun['events'][number], at: Date, name?: string): void {
+    if (name !== undefined && this.toldNames.has(name)) return
+    if (name !== undefined) this.toldNames.add(name)
     this.write({ kind: 'event', at: at.toISOString(), event })
   }
 
@@ -225,6 +229,8 @@ export class Tape {
         },
       }),
       ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
+      // a recording answers at once
+      ...(client.comesBackIn && !player && { comesBackIn: (request) => client.comesBackIn!(request) }),
       highestCost: async (request) => {
         const place = await this.place(request.areaId)
         if (!place) return client.highestCost(request)
@@ -234,14 +240,14 @@ export class Tape {
         this.keep(place, { kind: 'cost', asked, answer })
         return answer
       },
-      call: async (request, signal, watch) => {
+      call: async (request, signal, watch, inLine) => {
         const place = await this.place(request.areaId)
-        if (!place) return client.call(request, signal, watch)
+        if (!place) return client.call(request, signal, watch, inLine)
         const asked = askedOf(request, place.own)
         if (player) return player.askModel(place, asked, JSON.stringify([request.instructions, request.messages]))
-        const answer = await client.call(request, signal, watch)
-        // a replay is not broken off at the same moment
-        if (answer.kind === 'failed' && answer.code === 'canceled') return answer
+        const answer = await client.call(request, signal, watch, inLine)
+        // a replay is not broken off at the same moment, and nobody stands before it at the vendor
+        if (answer.kind === 'failed' && (answer.code === 'canceled' || answer.inLine)) return answer
         this.keep(place, { kind: 'model', asked, answer: withoutTimes(answer) })
         return answer
       },

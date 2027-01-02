@@ -159,6 +159,7 @@ export const NO_ROW: ReadonlyArray<{ why: string; kinds: readonly string[] }> = 
   { why: 'It says who may see something that was shared. The kind "sharing" of a set of rules is the row for who may share.', kinds: ['previews', 'published-pages', 'shared-chats'] },
   { why: 'It lets people in, and takes nothing from anybody.', kinds: ['invitations', 'guests', 'git-sign-ins'] },
   { why: 'It gives a person more money for a while, on top of a budget. The row about budgets tries the end.', kinds: ['budget-raises'] },
+  { why: 'It says what the words and numbers of the company mean, and forbids nothing. What a program says there waits for a person, whoever asks it to (`kept.integration.ts`).', kinds: ['company-map-entries'] },
   { why: 'It stops all automations of the organisation at once, for everybody the same.', kinds: ['automation-pause', 'automations', 'outside-actions'] },
 ]
 
@@ -230,7 +231,7 @@ export const FIELDS: Readonly<Record<RuleId, Readonly<Record<DoorId, Field>>>> =
   repository: {
     page: there('This workspace is closed for you', route('repository_rights')), api: here('This workspace is closed for you', route('repository_rights')), program: here('This workspace is closed for you', route('repository_rights')), mcp: here('This workspace is closed for you', tool('forbidden')), slack: here('I find no repository', door('workspace')), teams: here('I find no repository', door('workspace')),
     voice: here('This repository was not found', route('repository_rights')), comment: here('No workspace of yours holds this repository', door('workspace')), ticket: here('may start work in no workspace', door('workspace')), finding: here('404 not_found', NOT_THERE), alert: here('no_right', door('rights')), address: here('waiting for rights', WAITS),
-    schedule: there('they may not start work here now', inside('start')), shared: here('This chat is not shared with you, or not any more', NOT_SHARED), terminal: there('This workspace is closed for you', route('repository_rights')), ssh: here('This workspace is closed for you', route('repository_rights')), preview: there('"state":"ask"', MAY_ASK),
+    schedule: there('they may not start work here now', inside('threads')), shared: here('This chat is not shared with you, or not any more', NOT_SHARED), terminal: there('This workspace is closed for you', route('repository_rights')), ssh: here('This workspace is closed for you', route('repository_rights')), preview: there('"state":"ask"', MAY_ASK),
   },
   left: {
     page: there('404 not_found', route('not_member')), api: here('404 not_found', route('not_member')), program: here('404 not_found', STRANGER), mcp: here('a member of no organisation', STRANGER), slack: here('Connect your account first', UNLINKED), teams: here('Connect your account first', UNLINKED), voice: here('404 not_found', STRANGER), comment: here('Nexgile does not know who you are', door('not_known')),
@@ -259,9 +260,9 @@ export const FIELDS: Readonly<Record<RuleId, Readonly<Record<DoorId, Field>>>> =
   },
   plugin: {
     page: NOT_LOADED, api: NOT_LOADED, program: NOT_LOADED, mcp: NOT_LOADED, slack: NOT_LOADED, teams: NOT_LOADED, voice: NOT_LOADED, comment: NOT_LOADED, ticket: NOT_LOADED, finding: NOT_LOADED, alert: NOT_LOADED, address: NOT_LOADED, schedule: NOT_LOADED,
-    shared: never('A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat.'),
-    terminal: never('A terminal has no plugins: they belong to agents. Whoever types there uses their own programs.'),
-    ssh: never('A shell has no plugins: they belong to agents. Whoever types there uses their own programs.'),
-    preview: never('A preview has no plugins.'),
+    shared: never('A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat.', 'dev200'),
+    terminal: never('A terminal has no plugins: they belong to agents. Whoever types there uses their own programs.', 'dev200'),
+    ssh: never('A shell has no plugins: they belong to agents. Whoever types there uses their own programs.', 'dev200'),
+    preview: never('A preview has no plugins.', 'dev200'),
   },
 }

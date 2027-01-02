@@ -1,5 +1,5 @@
 /** The judges that are a program: the same answer gives the same result for ever, and costs nothing. */
-import { SHAPE_WORDS } from '../own-questions/counted.ts'
+import { SHAPE_WORDS } from '../own-questions/titles/counted.ts'
 import { Pattern, PatternError } from '../expr/index.ts'
 import { characterCount, checkData, compareDecimals, DECIMAL_PATTERN, durationMs, type JudgeCheck, type JudgePersonal, type Json, pathText } from '../schema/index.ts'
 import { languageOf } from './language.ts'

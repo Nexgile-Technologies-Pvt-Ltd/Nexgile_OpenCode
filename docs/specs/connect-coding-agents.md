@@ -68,6 +68,9 @@ client's name, such as "via Claude Code", and the organisation's audit log names
 doing, to answer it and to read what it changed. You allow that on the consent page, or later by signing in once more:
 [Start and follow threads from another AI tool](../cloud/threads-from-other-tools.md) says how for each client below.
 
+**Ask the company map.** Where your organisation has it, the same address also tells the agent what the company means by its words, and lets it ask the company's systems with your
+rights. That is allowed in the same way: [Ask the company map from another AI tool](../cloud/company-map-from-other-tools.md).
+
 ## How it signs in
 
 | | OAuth (the default) | API token |

@@ -1,9 +1,10 @@
 /** A decision table to read (FLW-4): its rows as the editor writes them, without a way to change them. */
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Rule } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { columnsOf, draftOf } from '@nexgile/agent-spec/tables'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { FOCUS, LINK } from '../changes/parts'
 import { useFirstNew } from '../first-new'
@@ -17,7 +18,7 @@ const CELL = 'min-w-28 px-3 py-2 text-start align-top text-label wrap-anywhere'
 
 export function Rows({ rule }: { rule: Rule }) {
   const { t } = useTranslation()
-  const [most, setMost] = useState(LINES)
+  const [most, setMost] = useMoreLines(LINES)
   const [body, goOn] = useFirstNew<HTMLTableSectionElement>()
   const { columns, draft } = useMemo(() => {
     const read = rule as Parameters<typeof draftOf>[0]

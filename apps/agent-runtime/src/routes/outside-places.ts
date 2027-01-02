@@ -3,7 +3,8 @@
  * That is a setting (`outsidePlaces.<place>`); here stands how it is now, and here somebody tries it before it is used. docs/agents/outside-places.md is
  * the page.
  */
-import type { Json, ServiceState } from '@nexgile/agent-runtime/contracts'
+import type { RemoteBoxes } from '@nexgile/agent-runtime/box'
+import type { Json } from '@nexgile/agent-runtime/contracts'
 import { BOX_TRIAL_KINDS } from '@nexgile/agent-runtime/contracts'
 import { BROWSER_REGIONS, OUTSIDE_PLACES, PLACE_NAMES, PLACE_SCHEMAS, PLACE_USES, type PlaceName, type PlaceSettings } from '@nexgile/agent-runtime/outside-places'
 import { browserSitesOf, searchOfConnection } from '@nexgile/agent-runtime/connectors/web'
@@ -104,9 +105,10 @@ const Answer = z.object({
 })
 
 const NO_SERVICE: z.input<typeof Own> = { is: 'none', why: null, atWork: 0, most: 0 }
-function ownOf(state: ServiceState | null | 'none', kind: 'code' | 'browsers'): z.input<typeof Own> {
-  if (state === 'none') return NO_SERVICE
-  if (state === null) return { ...NO_SERVICE, is: 'silent' }
+function ownOf(there: Awaited<ReturnType<RemoteBoxes['look']>> | 'none', kind: 'code' | 'browsers'): z.input<typeof Own> {
+  if (there === 'none') return NO_SERVICE
+  const { state } = there
+  if (state === null) return { ...NO_SERVICE, is: there.why === null ? 'silent' : 'off', why: there.why }
   const of = kind === 'code' ? state : state.computers
   return of === null ? NO_SERVICE : { is: of.way === null ? 'off' : 'works', why: of.why, atWork: of.atWork, most: of.most }
 }
@@ -126,8 +128,8 @@ export const outsidePlaceRoutes = [
       const { areaSettings, boxes, outsideAbove, outsidePlaces, settings, settingsDesk, store } = runtime
       await areaSettings.look()
       const [hasWeb, hasComputers] = [hasFeature(settings, area, 'web'), hasFeature(settings, area, 'computers')]
-      const [state, { open, proposals, connections, refused }] = await Promise.all([
-        boxes === null ? 'none' as const : boxes.state(),
+      const [there, { open, proposals, connections, refused }] = await Promise.all([
+        boxes === null ? 'none' as const : boxes.look(),
         store.inArea(area, async (tx) => ({
           open: await countOutsideSessions(tx), proposals: await listSettingProposals(tx), connections: hasWeb ? await listConnections(tx) : [],
           refused: hasComputers && maySeeValues(caller, area) ? await lastRefusedSite(tx) : null,
@@ -141,8 +143,8 @@ export const outsidePlaceRoutes = [
       const people = await namesIn(runtime, area, [...new Set(names.flatMap((name) => [changes.get(name)?.by, waiting(name)?.by].filter((by) => by !== undefined)))])
       const person = (id: string) => ({ id, name: people.get(id) ?? null })
       return {
-        code: hasFeature(settings, area, 'sealed_box') ? ownOf(state, 'code') : null,
-        browsers: hasComputers ? ownOf(state, 'browsers') : null,
+        code: hasFeature(settings, area, 'sealed_box') ? ownOf(there, 'code') : null,
+        browsers: hasComputers ? ownOf(there, 'browsers') : null,
         places: names.map((name): z.input<typeof Place> => {
           const { title, runs, leaves, address, keyAt, pricesAt } = OUTSIDE_PLACES[name]
           const forbidden = whyNotPlace(its, name, outsideAbove)

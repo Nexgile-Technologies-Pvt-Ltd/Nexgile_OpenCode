@@ -4,6 +4,7 @@
  * narrow strip with its name and count. Without swimlanes the column scrolls on its own and reads its next 50 cards as
  * its end comes into view.
  */
+import { formatNumber } from '../../format'
 import { SPECS_LINK } from '../components/specs-styles'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -48,7 +49,7 @@ export function BoardColumnBox(props: BoardColumnBoxProps) {
           </button>
         )}
         <span className="text-caption text-foreground/70 [writing-mode:vertical-rl]">
-          {name} · <span data-column-count={column.count}>{column.count}</span>
+          {name} · <span data-column-count={column.count}>{formatNumber(column.count)}</span>
         </span>
       </section>
     )
@@ -79,6 +80,7 @@ function LaneCell(props: BoardColumnBoxProps & { scroll: boolean; label: string 
     <div
       ref={drop.setNodeRef}
       className={`flex min-h-16 flex-1 flex-col gap-2 rounded-md p-1.5 ${drop.isOver ? 'bg-accent-tint' : 'bg-foreground/[0.03]'} ${props.scroll ? 'max-h-[65vh] overflow-y-auto' : ''}`}
+      data-keeps-place={props.scroll ? `column.${column.id}` : undefined}
       data-column-cards={column.id}
       data-lane-cards={lane.id}
     >

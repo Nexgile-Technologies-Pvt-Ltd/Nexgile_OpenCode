@@ -3,6 +3,7 @@ import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ListChecks, Plus, X } from 'lucide-react'
 import { STANDARDS_API_LIMITS, type PlatformClient, type Standards } from '@nexgile/platform-client'
+import { amountText } from '../typed-numbers'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { costWords } from '../agent/model'
@@ -18,7 +19,8 @@ interface StandardsSettingsFormProps {
   client: Pick<PlatformClient, 'call'>
   orgId: string
   standards: Standards
-  spentTodayUsd: number | null
+  /** `null`: nobody knows. `undefined`: the answer is on the way. */
+  spentTodayUsd: number | null | undefined
   /** Nobody entered a price for the organisation's model. */
   isUnpriced: boolean
   onSaved(value: Standards): void
@@ -32,7 +34,7 @@ export function kindsWith(kinds: readonly string[], { out, put }: { out: readonl
 }
 
 const NO_KINDS = { out: [], put: [] } as const
-const fieldsOf = (standards: Standards) => ({ enabled: standards.enabled, cost: String(standards.dailyCostUsd) })
+const fieldsOf = (standards: Standards) => ({ enabled: standards.enabled, cost: amountText(standards.dailyCostUsd) })
 
 export function StandardsSettingsForm({ client, orgId, standards, spentTodayUsd, isUnpriced, onSaved, onChanged }: StandardsSettingsFormProps) {
   const { t, i18n } = useTranslation()
@@ -113,14 +115,14 @@ export function StandardsSettingsForm({ client, orgId, standards, spentTodayUsd,
               </label>
               <p id={`${id}-enabled-hint`} className="ps-6 text-label-sm text-foreground/70">{t('specs.standards.settings.enabledHint')}</p>
             </div>
-            <div className="[&_input]:min-w-0 [&_input]:w-full">
+            <div className="[&_input]:min-w-0 [&_input]:w-full" data-answer-waits={spentTodayUsd === undefined ? '' : undefined}>
               <TextField
                 ref={costRef}
                 id={`${id}-cost`}
                 inputMode="decimal"
                 autoComplete="off"
                 label={t('specs.standards.settings.dailyCost')}
-                hint={isUnpriced || spentTodayUsd === null ? undefined : t('specs.standards.settings.spent', { spent: costWords(spentTodayUsd, i18n.language) })}
+                hint={isUnpriced || typeof spentTodayUsd !== 'number' ? undefined : t('specs.standards.settings.spent', { spent: costWords(spentTodayUsd, i18n.language) })}
                 error={costError}
                 value={cost}
                 disabled={busy}

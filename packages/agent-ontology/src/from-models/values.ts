@@ -1,4 +1,5 @@
 /** Plain values out of YAML and JSON. A file is data: no tag makes an object of a class, no reference leads to another file, and nothing in it is run. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { LineCounter, parseDocument } from 'yaml'
 import type { Left, ModelFile, PartKind, Place } from './model.ts'
 import { refuse, type ReadModel } from './model.ts'
@@ -76,7 +77,7 @@ function yamlOf(path: string, clean: string, before: number): { ok: true; value:
     if (error) {
       const { line: own, col } = lines.linePos(error.pos[0])
       const line = own + before
-      return refuse('not_readable', `"${path}" cannot be read: ${error.message.split('\n')[0]!.slice(0, 200)} (line ${line}, character ${col})`, { file: path, line })
+      return refuse('not_readable', `"${path}" cannot be read: ${startOf(error.message.split('\n')[0]!, 200)} (line ${line}, character ${col})`, { file: path, line })
     }
     return { ok: true, value: document.toJS({ maxAliasCount: 1000 }) as unknown }
   } catch {

@@ -26,6 +26,7 @@ import {
 import { threadState } from '@nexgile/shared/threads/state'
 import type { PlannedThread, ThreadRecord } from '@nexgile/shared/threads/types'
 import { wantsWorktree } from '@nexgile/shared/threads/worktrees'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { ThreadAppsContext, useOpenThreadApp } from './ThreadApp'
 
 type T = ReturnType<typeof useTranslation>['t']
@@ -105,28 +106,30 @@ export function ThreadWorksOn({ thread, workspaceId, projectSlug, readOnly }: { 
   const labelId = useId()
   const machines = useContext(ThreadMachinesContext)
   const mayChange = useRoleAllows('threads:setThreadMachine') && !readOnly
-  const [isBusy, setBusy] = useState(false)
+  // What was chosen stands there while it is on its way, and goes back when it was not taken. The select stays enabled: it has the focus
+  const [asked, setAsked] = useState<ThreadWorksOn>()
   const comesHome = mayWorkHere(thread)
   if (!mayChange || !(comesHome || (machines && mayChooseMachine(thread) && wantsWorktree(thread) && !thread.movedFromChat))) return null
   const set = async (next: ThreadWorksOn) => {
-    if (isBusy) return
-    setBusy(true)
+    if (asked) return
+    setAsked(next)
     try {
       await window.electronAPI.threads.setThreadMachine(workspaceId, projectSlug, thread.id, next)
     } catch (error) {
       toast.error(t('threads.worksOn.failed'), { description: errorText(error) })
     } finally {
-      setBusy(false)
+      setAsked(undefined)
     }
   }
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-label" data-testid="thread-works-on">
       {comesHome ? (
-        <Button size="sm" variant="secondary" disabled={isBusy} onClick={() => void set({ own: false })} data-testid="thread-works-here">{t('threads.worksOn.useHere')}</Button>
+        <Button size="sm" variant="secondary" disabled={!!asked} onClick={() => void set({ own: false })} data-testid="thread-works-here">{t('threads.worksOn.useHere')}</Button>
       ) : (
         <>
           <span id={labelId} className="text-secondary">{t('threads.worksOn.label')}</span>
-          <WorksOnSelect offer={machines!.offer} value={threadWorksOn(thread, machines!.worksOn)} onChange={(next) => void set(next)} label={t('threads.worksOn.label')} disabled={isBusy} />
+          <WorksOnSelect offer={machines!.offer} value={asked ?? threadWorksOn(thread, machines!.worksOn)} onChange={(next) => void set(next)} label={t('threads.worksOn.label')} />
+          <span role="status" className="text-tertiary">{asked ? t('common.saving') : ''}</span>
         </>
       )}
     </div>
@@ -136,14 +139,25 @@ export function ThreadWorksOn({ thread, workspaceId, projectSlug, readOnly }: { 
 /** MCH-2: **Threads work on**: this workspace's machine, or one of their own. Shown where the platform has such machines, or a workstream still asks for one. */
 export function ThreadsWorkOnSetting({ machines, value, onSave }: { machines: ThreadMachinesOffer | undefined; value: ThreadWorksOn; onSave: (next: ThreadWorksOn) => Promise<boolean> }) {
   const { t } = useTranslation()
+  // What was chosen stands there while it is on its way, and goes back when it was not taken
+  const [asked, setAsked] = useState<ThreadWorksOn>()
   if (!machines && !value.own) return null
   const label = t('projectSettings.worksOn.label')
   const count = machines?.max
+  const shown = asked ?? value
+  const choose = async (next: ThreadWorksOn) => {
+    if (asked) return
+    setAsked(next)
+    try { await onSave(next) } finally { setAsked(undefined) }
+  }
   return (
     <ProjectSettingsBlock label={label} hint={machines ? t('projectSettings.worksOn.hint') : t('projectSettings.worksOn.off')} testId="project-settings-works-on">
-      <div className="space-y-1.5">
-        <WorksOnSelect offer={machines ?? { max: null, sizes: [] }} value={value} onChange={(next) => { void onSave(next) }} label={label} />
-        {machines && value.own && count != null && <div className="text-label-sm text-tertiary" data-testid="project-settings-works-on-most">{t('projectSettings.atOnce.machines', { count })}</div>}
+      <div className="space-y-1.5" aria-busy={!!asked || undefined}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <WorksOnSelect offer={machines ?? { max: null, sizes: [] }} value={shown} onChange={(next) => { void choose(next) }} label={label} />
+          <span role="status" className="text-label-sm text-tertiary">{asked ? t('common.saving') : ''}</span>
+        </div>
+        {machines && shown.own && count != null && <div className="text-label-sm text-tertiary" data-testid="project-settings-works-on-most">{t('projectSettings.atOnce.machines', { count })}</div>}
       </div>
     </ProjectSettingsBlock>
   )
@@ -192,7 +206,7 @@ function useSince(since: string | undefined): string | undefined {
     const timer = setInterval(() => again(n => n + 1), 30_000)
     return () => clearInterval(timer)
   }, [since])
-  return since ? forHowLong(Date.now() - Date.parse(since), i18n.resolvedLanguage ?? 'en') : undefined
+  return since ? forHowLong(hostNow() - Date.parse(since), i18n.resolvedLanguage ?? 'en') : undefined
 }
 
 export function ThreadMachineLine({ thread, className }: { thread: ThreadRecord; className?: string }) {

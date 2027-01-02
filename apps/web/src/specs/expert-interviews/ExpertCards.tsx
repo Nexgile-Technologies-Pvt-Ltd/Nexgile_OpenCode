@@ -81,7 +81,7 @@ export function QuestionCard({ question, before = null, busy, focus, onSend, onL
   return (
     <form className={CARD} onSubmit={submit} aria-labelledby={`${id}-question`} data-expert-question={question.id} data-expert-question-kind={question.kind}>
       {feature && <p className="min-w-0 text-label-sm text-foreground/70 wrap-anywhere">{t('specs.expertInterviews.card.about')} <span className="font-medium text-foreground" dir="auto">{feature.title}</span></p>}
-      <div className="flex min-w-0 flex-col gap-2 border-s-4 border-accent-solid ps-3 sm:ps-4">
+      <div className="flex min-w-0 flex-col gap-2 border-s-4 border-accent ps-3 sm:ps-4">
         <h2 ref={heading} id={`${id}-question`} tabIndex={-1} className={HEADING} dir="auto">{questionWords(question, t)}</h2>
         {question.kind === 'last' && <p className="min-w-0 text-label-sm text-foreground/70">{t('specs.expertInterviews.lastHint')}</p>}
         {context && <p className="min-w-0 text-label-sm wrap-anywhere" dir="auto" data-expert-context="">{context}</p>}
@@ -165,7 +165,7 @@ export function StatementCard({ statement, said, busy, focus, onSend }: Statemen
         <p id={`${id}-said`} className="font-medium text-foreground">{t(SAID[what])}</p>
         {feature && <p className="min-w-0 wrap-anywhere">{t('specs.expertInterviews.card.about')} <span dir="auto">{feature.title}</span></p>}
       </div>
-      <h2 ref={heading} id={`${id}-text`} tabIndex={-1} aria-describedby={`${id}-said`} className={`${HEADING} border-s-4 border-accent-solid ps-3 sm:ps-4`} dir="auto" data-expert-statement-text="">{statement.text}</h2>
+      <h2 ref={heading} id={`${id}-text`} tabIndex={-1} aria-describedby={`${id}-said`} className={`${HEADING} border-s-4 border-accent ps-3 sm:ps-4`} dir="auto" data-expert-statement-text="">{statement.text}</h2>
       {said && (
         <div className="min-w-0 text-label-sm" data-statement-note="said">
           <span className="text-foreground/70">{t('specs.expertInterviews.statement.said')}</span>

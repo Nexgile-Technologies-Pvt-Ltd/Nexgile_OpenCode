@@ -2,6 +2,7 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RULE_REASON_REVIEW_LIMITS, type RuleReasons } from '@nexgile/platform-client'
+import { amountText } from '../typed-numbers'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
@@ -21,7 +22,7 @@ export function CompareDialog({ client, params, reasons, onClose, onStale, onSta
   const id = useId()
   const { check, estimate } = reasons
   const { busy, problem, send } = useSendOf(ruleReasonProblem, onStale)
-  const [budget, setBudget] = useState(() => String(budgetOffered(reasons)))
+  const [budget, setBudget] = useState(() => amountText(budgetOffered(reasons)))
   const [follows, setFollows] = useState(check?.follows ?? false)
   const [touched, setTouched] = useState(false)
   const isUnpriced = useWithoutPrice(params.projectId)

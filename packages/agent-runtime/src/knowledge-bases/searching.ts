@@ -13,7 +13,7 @@ import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { type Aged, EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, type OutsideOfBases, type SearchAnswer, settingsProblem, type WithoutMeaning } from '../search/index.ts'
 import {
-  type AreaTx, type BaseDocumentRow, type BaseRow, countDays, countReadBefore, type DaysInBase, countWithoutVectors, draftCostOf, dropRebuild, findKnownQuestion, getArea, getBase, hiddenThere, sourcesWithRights, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
+  type AreaTx, type BaseDocumentRow, type BaseRow, countDays, countReadBefore, type DaysInBase, countWithoutVectors, draftCostOf, dropRebuild, findKnownQuestion, getArea, getBase, hiddenThere, sourcesWithRights, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, namesOfIds, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
 } from '../store/index.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, settingsOutside } from './allowed.ts'
 import { approvedOn } from './approval.ts'
@@ -290,7 +290,8 @@ export class BaseSearching {
     return this.parts.store.inArea(areaId, async (tx) => {
       const { base } = await baseFor(tx, asker, id, 'set')
       const people = await listAreaPeople(tx, { limit, ...(search !== undefined && { search }), ...(after !== undefined && { after }) })
-      return people.map((person) => ({ id: person.id, name: person.name, maySearch: rightsOf(base, { kind: 'person', roles: new Set(person.roles.map(({ role }) => role)) }).search }))
+      const names = (await namesOfIds(tx, { people: people.map((person) => person.id) })).people
+      return people.map((person) => ({ id: person.id, name: names[person.id] ?? person.name, maySearch: rightsOf(base, { kind: 'person', roles: new Set(person.roles.map(({ role }) => role)) }).search }))
     }, 'bases.people')
   }
 

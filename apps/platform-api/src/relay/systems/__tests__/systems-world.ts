@@ -3,7 +3,7 @@
  * runner registered, platform-api listening on ports of this process, one or more copies of it, and both ends of a connection, written a
  * second time from the words of the protocol.
  */
-import type { RelayOrder, RelaySystem, RelaySystemsBody } from '@nexgile/platform-client'
+import type { RelayOrder, RelaySystem, RelaySystemsBody, RulePlaceRef } from '@nexgile/platform-client'
 import { SYSTEMS_TUNNEL_PATH } from '@nexgile/platform-client/internal'
 import { TunnelFailed, TunnelStream } from '@nexgile/tunnel'
 import type { AppDeps } from '../../../http/deps.ts'
@@ -22,6 +22,7 @@ export { app, call, flip, ok, paired, relays } from '../../__tests__/relay-world
 export { workspaceWith } from '../../__tests__/git-world.ts'
 
 export const FLAG = 'cloud.private_network'
+export const SETS = 'cloud.rule_sets'
 /** Tests wait less. */
 export const LIMITS = { lineMs: 1_500, askMs: 1_000, lookMs: 300 }
 
@@ -76,7 +77,28 @@ export async function clearSystems(): Promise<void> {
   await clearGit()
   await w.t.admin`delete from relays`
   await w.t.admin`delete from relay_system_uses`
+  await w.t.admin`delete from org_rule_set_places`
+  await w.t.admin`delete from org_rule_sets`
   await flip(FLAG, true)
+  await flip(SETS, true)
+}
+
+// ── sets of rules (CTL-6) ────────────────────────────────────────────────────
+
+/** A set of rules, and where it is given to. */
+export async function ruleSet(name: string, ...to: RulePlaceRef[]): Promise<{ id: string; give(...to: RulePlaceRef[]): Promise<void>; takeAll(): Promise<void>; remove(): Promise<void> }> {
+  const { id } = ok(await call('POST', '/rule-sets', { name, rules: { mergeWhenReady: false } }), 201) as { id: string }
+  const places = async () => ok(await call('GET', `/rule-sets/${id}/places`)).items as { placeId: string }[]
+  const give = async (...more: RulePlaceRef[]) => void ok(await call('POST', `/rule-sets/${id}/places`, { to: more }))
+  if (to.length > 0) await give(...to)
+  return {
+    id,
+    give,
+    async takeAll() {
+      for (const place of await places()) ok(await call('DELETE', `/rule-sets/${id}/places/${place.placeId}`), 204)
+    },
+    remove: async () => void ok(await call('DELETE', `/rule-sets/${id}?expectedVersion=1&evenInUse=true`), 204),
+  }
 }
 
 // ── what a relay offers ──────────────────────────────────────────────────────

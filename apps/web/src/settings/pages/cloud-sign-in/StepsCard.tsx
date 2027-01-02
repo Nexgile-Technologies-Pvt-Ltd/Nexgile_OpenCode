@@ -64,7 +64,7 @@ export function StepsCard({ orgId, list, cloud, one, isFull, mayChange, onCloud,
       {ofCloud.length > 1 && one && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <label htmlFor={`${id}-which`} className="text-label-sm font-medium">{t('web.settings.cloudSignIn.which')}</label>
-          <select id={`${id}-which`} value={one.id} onChange={(event) => onPick(event.target.value)} className="h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-3 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11" data-steps-which="">
+          <select id={`${id}-which`} value={one.id} onChange={(event) => onPick(event.target.value)} className="h-9 min-w-0 max-w-full rounded-md border border-[color:var(--border-control)] bg-background px-3 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11" data-steps-which="">
             {ofCloud.map((other) => <option key={other.id} value={other.id}>{other.name}</option>)}
           </select>
         </div>

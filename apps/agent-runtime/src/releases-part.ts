@@ -1,5 +1,5 @@
 /** The installed releases in the program: whose keys are trusted, what became of their tests, and the folders whose releases are installed by themselves. */
-import { pause } from '@nexgile/agent-runtime/clock'
+import { eachOf, pause } from '@nexgile/agent-runtime/clock'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { dollarsFor, lacksInRole, reportValuesOf, withoutTools } from '@nexgile/agent-runtime/models'
@@ -10,7 +10,7 @@ import { choicesNow } from './area-settings/connection-choices.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
-import type { Part } from './parts.ts'
+import { AREAS_AT_ONCE, type Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
 /** An exception ends with a day, tests get old after some days, and the time of a key is over one day: an hour later is soon enough. */
@@ -73,6 +73,7 @@ export function releasesPart({ settings, areaSettings, releases, studioTrust, cl
   const look = async (): Promise<void> => {
     while (!over.signal.aborted) {
       for (const { id: area } of settings.areas) {
+        if (over.signal.aborted) break
         await lookAtTests(area)
         await releases.lookAtKeyEnds(area).catch((err: unknown) => log.warn('release_keys_not_looked_at', { area, ...errorWords(err) }))
       }
@@ -119,11 +120,11 @@ export function releasesPart({ settings, areaSettings, releases, studioTrust, cl
   return {
     name: 'releases',
     async start() {
-      for (const { id: area } of settings.areas) {
+      await eachOf(settings.areas, AREAS_AT_ONCE, async ({ id: area }) => {
         await followKeys(area)
         for (const release of await releases.followStarts(area)) log.warn('release_not_read', { area, release })
         await lookAtNeeds(area)
-      }
+      })
       const folders = settings.areas.flatMap(({ id: areaId, releasesFolder: folder }) => (folder === null ? [] : [new ReleaseFolder({ areaId, folder, releases, clock, log })]))
       watching = Promise.all([look(), ...folders.map((folder) => folder.run(over.signal))])
     },

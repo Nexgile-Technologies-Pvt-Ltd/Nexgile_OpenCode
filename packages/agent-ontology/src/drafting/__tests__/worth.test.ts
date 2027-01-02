@@ -60,6 +60,43 @@ describe('what belongs in no map', () => {
       expect([name, why(`public.${name}`, { id: 'integer', note: 'text', at: 'moment' })]).toEqual([name, null])
     }
   })
+  test('a name that people use too leaves a table out only when its columns are those of a program, or when there is next to nothing in it', () => {
+    const ofPeople: [string, Record<string, string>][] = [
+      ['service.jobs', { job_no: 'integer', machine: 'text(20)', customer_no: 'text(12)', done_on: 'date', cost: 'decimal' }],
+      ['dbo.Jobs', { JobNo: 'integer', CustomerNo: 'text(12)', StartedAt: 'moment', FinishedAt: 'moment', Priority: 'integer', WorkerId: 'integer' }],
+      ['hr.jobs', { id: 'integer', title: 'text(200)', location: 'text(80)', expires_at: 'date', url: 'text(200)' }],
+      ['school.sessions', { id: 'integer', course_id: 'integer', teacher_id: 'integer', held_on: 'date', seats: 'integer' }],
+      ['plant.sequences', { line: 'text(10)', order_no: 'text(12)', planned_for: 'moment' }],
+      ['lab.parameters', { id: 'integer', sample_no: 'text(20)', name: 'text(40)', value: 'decimal', unit: 'text(10)', measured_at: 'moment' }],
+      ['quality.audits', { audit_no: 'text(12)', supplier_no: 'text(12)', held_on: 'date', result: 'text(20)' }],
+      ['shop.configurations', { id: 'integer', product_no: 'text(20)', color: 'text(20)', width: 'integer' }],
+      ['bank.queues', { branch: 'text(20)', counter: 'integer', waited_minutes: 'integer', day: 'date' }],
+    ]
+    for (const [place, columns] of ofPeople) {
+      expect([place, why(place, columns, { rows: { count: 937, how: 'counted' } })]).toEqual([place, null])
+      // nobody knows how many there are
+      expect([place, why(place, columns, { rows: { count: null, how: 'unknown' } })]).toEqual([place, null])
+      expect([place, why(place, columns, { rows: { count: 3, how: 'counted' } })]).toEqual([place, 'by_itself'])
+    }
+    const ofPrograms: [string, Record<string, string>][] = [
+      ['service.jobs', { id: 'integer', queue: 'text(80)', payload: 'text', attempts: 'integer', reserved_at: 'integer', available_at: 'integer' }],
+      ['HangFire.Job', { Id: 'integer', StateName: 'text(20)', InvocationData: 'text', Arguments: 'text', CreatedAt: 'moment', ExpireAt: 'moment' }],
+      ['pgboss.job', { id: 'uuid', name: 'text', priority: 'integer', data: 'text', state: 'text(20)', retry_limit: 'integer', start_after: 'moment' }],
+      ['public.jobs', { id: 'integer', name: 'text(80)', schedule: 'text(40)', command: 'text(200)', is_active: 'boolean' }],
+      ['public.sessions', { id: 'text(200)', user_id: 'integer', ip_address: 'text(45)', user_agent: 'text', last_activity: 'integer' }],
+      ['public.Session', { sid: 'text(200)', sess: 'text', expire: 'moment' }],
+      ['public.sessions', { id: 'text(40)', sessionToken: 'text(200)', userId: 'text(40)', expires: 'moment' }],
+      ['public.locks', { name: 'text(64)', lock_until: 'moment', locked_at: 'moment', locked_by: 'text(200)' }],
+      ['dbo.Sequences', { Name: 'text(40)', CurrentValue: 'integer' }],
+      ['dbo.Parameters', { ParamName: 'text(40)', ParamValue: 'text(200)', Description: 'text(200)' }],
+      ['public.configuration', { key: 'text(80)', value: 'text', updated_at: 'moment' }],
+      ['public.audits', { id: 'integer', user_id: 'integer', auditable_type: 'text(80)', old_values: 'text', new_values: 'text' }],
+      ['public.tokens', { id: 'integer', user_id: 'integer', token: 'text(200)', expires_at: 'moment' }],
+      ['public.queue', { id: 'integer', message: 'text', locked_by: 'text(80)' }],
+      ['public.jobs', { id: 'integer', created_at: 'moment' }],
+    ]
+    for (const [place, columns] of ofPrograms) expect([place, Object.keys(columns)[1], why(place, columns, { rows: { count: 50_000, how: 'counted' } })]).toEqual([place, Object.keys(columns)[1], 'by_itself'])
+  })
   test('an old copy says so itself, in its name or in its comment', () => {
     expect(why('dbo.customers_old', { id: 'integer', name: 'text(80)' })).toBe('old')
     expect(why('dbo.CUSTOMERS_2019_EXPORT', { id: 'integer', name: 'text(80)' })).toBe('old')

@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { readCard } from '@nexgile/agent-spec/a2a'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
+import type { PublicFace } from '@nexgile/agent-runtime/public-agents'
 import type { AskedTaskRow } from '@nexgile/agent-runtime/store'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import { cardOf, CardSigner, fieldForText, FORM_EXTENSION, sampleInput } from '../asked/card.ts'
@@ -11,6 +12,8 @@ import { meantBy, saidIn } from '../asked/input.ts'
 import type { Asking } from '../asked/operations.ts'
 import { AskedError, assertVersion, type Part, readRequest } from '../asked/protocol.ts'
 import { streamOf } from '../asked/stream.ts'
+import { approvalToAsk } from '../asked/tasks.ts'
+import { visitorsCardOf } from '../asked/without-key.ts'
 import { askerOf } from '../asked/who.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -152,7 +155,7 @@ function modelOf(files: Record<string, string>): AgentPackage {
 const withText = (id: string, change: (text: string) => string, more: Parameters<typeof workflow>[0] = {}): Record<string, string> => Object.fromEntries(Object.entries(workflow({ id, ...more })).map(([path, text]) => [path, change(text)]))
 
 describe('the card of a workflow', () => {
-  const place = { url: 'https://agents.acme.test/a2a/finance/returns', area: 'finance', signIns: { program: null, person: null }, hasKeysOfPeople: false, canCallBack: false }
+  const place = { url: 'https://agents.acme.test/a2a/finance/returns', area: 'finance', signIns: { program: null, person: null }, hasKeysOfPeople: false, canCallBack: false, isForTests: false }
   const card = (files: Record<string, string>, id: string, how = { isLong: false }, where: Parameters<typeof cardOf>[0] = place): any => cardOf(where, { kind: 'workflow', pkg: modelOf(files), id }, how)
 
   test('is one of the protocol, and says what has to be sent', () => {
@@ -162,6 +165,21 @@ describe('the card of a workflow', () => {
     expect(one.description).toBe('What comes back to the shop. Send one part "data" with order (text). Can be there too: pieces (a whole number), note (text).')
     expect(one.capabilities.extensions).toBeUndefined()
     expect(JSON.stringify(one)).not.toContain('role:')
+  })
+  test('from an area for tests says so first, because the list of another program shows the same agent of the real work beside it', () => {
+    const [real, one] = [false, true].map((isForTests) => card(workflow(), 'returns', { isLong: false }, { ...place, isForTests }))
+    expect([one.name, one.skills[0].name]).toEqual(['Test: Take back an order', 'Test: Take back an order'])
+    expect(one.description).toBe(`This agent is there for tests, not for real work. ${real.description}`)
+    expect(one.skills[0].description).toBe('This agent is there for tests, not for real work. What comes back to the shop.')
+    expect(readCard(one)).toMatchObject({ ok: true })
+    expect(JSON.stringify(real)).not.toMatch(/Test: |for tests/)
+  })
+  test('so does the card that everybody may read, in its own language', () => {
+    const face = { name: 'Hilfe für den Laden', greeting: 'Was suchen Sie?', language: 'de', data: null, privacy: null, questions: [], canHandOver: false } as unknown as PublicFace
+    const [real, one] = [face, { ...face, isForTests: true as const }].map((face) => visitorsCardOf({ url: 'https://agents.acme.test/a2a/kiosk/help', version: '1.0.0', face }) as any)
+    expect([one.name, one.skills[0].name, one.description]).toEqual(['Test: Hilfe für den Laden', 'Test: Hilfe für den Laden', 'Dieser Agent ist für Tests da, nicht für echte Arbeit.\n\nWas suchen Sie?'])
+    expect([real.name, real.description]).toEqual(['Hilfe für den Laden', 'Was suchen Sie?'])
+    expect(readCard(one)).toMatchObject({ ok: true })
   })
   test('has the fields as JSON Schema for whoever may ask', () => {
     const [{ uri, params }] = card(workflow(), 'returns', { isLong: true }).capabilities.extensions
@@ -266,4 +284,21 @@ test('an example holds what has to be there, and no file', () => {
       d: { type: 'boolean' }, e: { type: 'integer', minimum: 7 }, f: { type: 'string', format: 'file' }, g: { type: 'string' },
     }, required: ['a', 'b', 'c', 'd', 'e', 'f'],
   })).toEqual({ a: 'x', b: '1.50', c: [{ day: '2027-01-15' }], d: true, e: 7 })
+})
+
+test('an approval that another program shows to the person: only in an area for tests, with a system that nobody has called one for tests, it says that it can happen for real', () => {
+  const asked = (more: object) => approvalToAsk({ kind: 'approval', id: 'a1', runId: 'r1', title: 'Book the refund', about: { action: 'book-refund', effect: 'final', ...more } })
+  const [plain, data] = asked({})
+  expect(plain!.text).toStartWith('Book the refund\n\nThis needs your yes.')
+  expect(data!.data).toEqual({ approval: 'a1', title: 'Book the refund', action: 'book-refund', effect: 'final' })
+  const [real, more] = asked({ realSystem: 'ledgerly' })
+  expect(real!.text).toContain('Book the refund\n\nThis comes from an area for tests, but nothing says that the system behind "ledgerly" is one for tests too. So it can happen for real. This needs your yes.')
+  expect(more!.data).toMatchObject({ realSystem: 'ledgerly' })
+})
+
+test('an approval that another program shows to the person says when nothing proves who sent the email behind it', () => {
+  const asked = (mailSender: string) => approvalToAsk({ kind: 'approval', id: 'a1', runId: 'r1', title: 'Change the bank details', about: { action: 'change-bank', effect: 'final', mailSender } })
+  expect(asked('not_proven')[0]!.text).toContain('Nothing proves that the email behind this comes from the address in it, so ask the person another way first. This needs your yes.')
+  expect(asked('failed')[0]!.text).toContain('The check of who sent the email behind this has failed: most often somebody else wrote this address into it. This needs your yes.')
+  expect(asked('failed')[1]!.data).toMatchObject({ mailSender: 'failed' })
 })

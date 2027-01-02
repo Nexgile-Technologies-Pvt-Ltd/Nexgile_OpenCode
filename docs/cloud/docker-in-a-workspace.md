@@ -36,7 +36,8 @@ $ npm test -- orders.testcontainers
 ### Memory and disk
 
 An Owner or Admin sets both for the organisation: at first 2 GB of memory and 8 GB of disk for each workspace. The memory comes out of the workspace's
-own, and is never more than 60 % of it. A container that wants more is ended by Docker with exit code 137, and the workspace goes on. A full disk of Docker
+own, and is never more than 60 % of it. A container that wants more is ended by Docker with exit code 137, and the workspace goes on. When the commands of the
+workspace take all its memory, the system ends commands first, and Docker with its containers only when that is not enough. A full disk of Docker
 says `no space left on device` in the command; the files of the project are not touched. The same is said when the workspace's own disk has 512 MB left,
 also where Docker may have more. `docker system prune` makes room, and **Delete everything** in the card begins again. New limits hold from Docker's next start. A smaller disk than the one that is there takes effect after "Delete everything".
 
@@ -50,7 +51,7 @@ docker: Error response from daemon: Not allowed in a workspace: --privileged. â€
 ```
 
 That is so for `--privileged`, more capabilities, devices, the processes of the others (`--pid=host`), and mounts outside of the
-project. `--network host` works: the "host" is the small machine that holds the containers, and not the one of the workspace. The engine's socket can be
+project. A volume is one of Docker's own, of the type `tmpfs`, or a folder of the project (`type=none`, `o=bind`). `--network host` works: the "host" is the small machine that holds the containers, and not the one of the workspace. The engine's socket can be
 given to a container (`-v /var/run/docker.sock:/var/run/docker.sock`), and the same rules hold there.
 
 ### The network
@@ -80,7 +81,7 @@ secret of the organisation or of a workspace ([Secrets](organisation-settings.md
 ### What is slower, and what does not work
 
 - Programs that compute are as fast as outside of a container. Programs that make many small system calls take 2 to 5 times as long. A container with
-  PostgreSQL, whose image is there, answers after about four seconds.
+  PostgreSQL, whose image is there, answers after three to four seconds.
 - **Changes of files** are not told into a container: a watcher there has to look for them itself (`CHOKIDAR_USEPOLLING=1`, `usePolling` in Vite,
   `DOTNET_USE_POLLING_FILE_WATCHER=1`).
 - **Images for other processors** (`linux/arm64`) do not run; the answer says so.

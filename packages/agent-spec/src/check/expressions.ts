@@ -28,6 +28,7 @@ const FIXES: Record<ExprCode, string> = {
   wrong_type: 'use a value of the type that is asked for, or change the schema that receives it',
   wrong_arguments: 'correct what stands between the brackets of the function',
   wrong_currency: 'use amounts of one currency, because nothing is converted',
+  wrong_tax: 'use amounts that all have the tax in them, or amounts that are all without it',
   never_equal: 'compare with one of the possible values',
   not_allowed: 'use another column, or change what its table allows',
   bad_pattern: 'correct the pattern',
@@ -162,7 +163,7 @@ export function fixOf({ code, file, path, message }: PackageExprProblem): string
     if (message.includes('Ask first')) return `${at}: begin the expression with "not is_missing(${value}) and", or ${sure}.`
     return file.startsWith('workflows/') ? `${at}: add "when: not is_missing(${value})" to this step or to the branch around it, or ${sure}.` : `${at}: ${sure}.`
   }
-  if (/^(case\.key|triggers\[\d+\]\.case_key)$/.test(pathText(path)) && (/without a sign between them\.$/.test(message) || /^"[-+*/]" needs numbers/.test(message))) {
+  if (/^(case\.key|triggers\[\d+\]\.(case_key|about))$/.test(pathText(path)) && (/without a sign between them\.$/.test(message) || /^"[-+*/]" needs numbers/.test(message))) {
     return `${at}: ${ONE_KEY}.`
   }
   const needed = /^The field "([^"]+)" is needed here/.exec(message)?.[1]

@@ -1,4 +1,5 @@
 /** At which domains people may be asked, and by which packages. Nobody at the beginning. The address of the page has the search in it. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -17,7 +18,7 @@ const FEW = 10
 /** So many stand there at first: a thousand rows take a slow browser more than a second. */
 const FIRST = 50
 
-const hasWords = ({ domain, packages, reason, addedBy }: Domain, search: string): boolean => [domain, ...(packages ?? []), reason, addedBy].some((text) => text.toLowerCase().includes(search.toLowerCase()))
+const hasWords = ({ domain, packages, reason, addedBy }: Domain, search: string): boolean => [domain, ...(packages ?? []), reason, addedBy].some((text) => lookedFor(text).includes(lookedFor(search)))
 
 export function Domains({ area, rules, known, mayChange }: RulesPart) {
   const { t } = useTexts()
@@ -180,7 +181,7 @@ function Allow({ area, rules, known, domain: before, of }: Omit<RulesPart, 'mayC
           <p id={`${id}-hint`} className="mb-1 text-label text-secondary">
             {t('outside.domain.hint')}
           </p>
-          <input id={`${id}-domain`} name="domain" type="text" inputMode="url" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-describedby={`${id}-hint`} value={domain} onChange={(event) => setDomain(event.target.value)} className={FIELD} />
+          <input id={`${id}-domain`} name="domain" type="text" maxLength={253} inputMode="url" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-describedby={`${id}-hint`} value={domain} onChange={(event) => setDomain(event.target.value)} className={FIELD} />
         </div>
       )}
       <fieldset className="text-label">

@@ -12,37 +12,40 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { dropDatabase, prepareDatabase, type TrialDatabase } from '../trial/database.ts'
 import { addPerson, call } from './callers.ts'
 import { recordedRun } from './recorded-run.ts'
+import { serverOfPrograms, type ServerOfPrograms } from './server-of-programs.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-const ADMIN = process.env.TEST_DATABASE_URL!
 const GUIDE = readFileSync(resolve(import.meta.dir, '../../../../docs/agents/restore.md'), 'utf8')
 /** The command as the guide has it. */
 const inGuide = (program: string): string => new RegExp(`^(?:PGOPTIONS=\\S+ \\S+ )?${program} .+$`, 'm').exec(GUIDE)![0]
 const passwords = { admin: '', owner: randomBytes(16).toString('hex'), program: randomBytes(16).toString('hex') }
 const names = ['before', 'after'].map((one) => `nexgile_test_${one}_${randomBytes(4).toString('hex')}`) as [string, string]
 
+let server: ServerOfPrograms
 let admin: SQL
 let t: TestInstallation
 beforeAll(async () => {
-  admin = new SQL(ADMIN, { max: 1 })
+  server = await serverOfPrograms()
+  admin = new SQL(server.adminUrl, { max: 1 })
   t = await createInstallation()
-})
+}, 60_000)
 afterAll(async () => {
   await t.drop()
   await admin.unsafe(`drop database if exists ${names[1]} with (force)`)
-  await dropDatabase(ADMIN, names[0])
+  await dropDatabase(server.adminUrl, names[0])
   await admin.close()
-})
+  await server.stop()
+}, 60_000)
 
 /** An empty database with these letters, for the two logins of the guide to the installation. */
 async function database(name: string, letters: string): Promise<TrialDatabase> {
   await admin.unsafe(`create database ${name} template template0 encoding 'UTF8' ${letters}`)
-  const made = await prepareDatabase(ADMIN, names[0], passwords)
+  const made = await prepareDatabase(server.adminUrl, names[0], passwords)
   await admin.unsafe(`alter database ${name} owner to ${names[0]}_owner`)
   // as docs/agents/search.md says it, where the server has it: only an administrator may
   const [vector] = await admin`select 1 from pg_available_extensions where name = 'vector'`
   if (vector) {
-    const there = new SQL(Object.assign(new URL(ADMIN), { pathname: `/${name}` }).href, { max: 1 })
+    const there = new SQL(Object.assign(new URL(server.adminUrl), { pathname: `/${name}` }).href, { max: 1 })
     await there`create extension vector`
     await there.close()
   }
@@ -55,11 +58,11 @@ const startOn = ({ url, ownerUrl }: TrialDatabase) => {
   return t.start({}, t.settings())
 }
 const events = (): string[] => t.lines.map(({ event }) => event)
-const run = (command: string, env: Record<string, string>) => spawnSync('sh', ['-c', command], { cwd: t.folder, encoding: 'utf8', env: { PATH: process.env.PATH!, ...env } })
+const run = (command: string, env: Record<string, string>) => spawnSync('sh', ['-c', command], { cwd: t.folder, encoding: 'utf8', env: { PATH: server.PATH, ...env } })
 
 /** How many rows each table has, for whoever may see all. */
 async function countRows(name: string): Promise<Record<string, number>> {
-  const sql = new SQL(Object.assign(new URL(ADMIN), { pathname: `/${name}` }).href, { max: 1 })
+  const sql = new SQL(Object.assign(new URL(server.adminUrl), { pathname: `/${name}` }).href, { max: 1 })
   try {
     const tables = (await sql`select n.nspname || '.' || quote_ident(c.relname) as name from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname !~ '^(pg_|information_schema)' order by 1`) as Array<{ name: string }>
     return Object.fromEntries(await Promise.all(tables.map(async ({ name: table }) => [table, (await sql.unsafe(`select count(*)::int as n from ${table}`))[0].n])))

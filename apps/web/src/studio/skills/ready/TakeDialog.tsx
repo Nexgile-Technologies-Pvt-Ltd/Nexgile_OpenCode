@@ -2,11 +2,12 @@
  * Takes a ready skill (BLD-6): into a project, or a branch of it (BLD-8), where the person says which agents read it, or into the library, where somebody else approves it first. What comes in is a copy that
  * belongs to them. The dialog says what an agent of the project cannot do yet and the skill needs, and afterwards where it is and how to use it.
  */
+import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { STUDIO_PROJECT_LIMITS, studioRightAllows, type StudioBranch, type StudioProject, type StudioReadySkill, type StudioReadySkillOne, type StudioReadyTake, type StudioReadyTakeInto } from '@nexgile/platform-client'
-import { formatList, formatNumber, lowerCase } from '../../../format'
+import { formatList, formatNumber } from '../../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { reasonOf } from '../../../shell/errors'
@@ -44,7 +45,6 @@ function Projects({ client, from, chosen, onChoose, disabled }: { client: Studio
   const id = useId()
   const [words, setWords] = useState('')
   const { value, error, reading, again } = useRead(useCallback((signal: AbortSignal) => client.call('studio.projects.list', { params: { orgId } }, { signal }), [client, orgId]))
-  const plain = (text: string) => lowerCase(text.normalize('NFKC'))
   const all = useMemo(() => (value?.projects ?? []).filter((project) => studioRightAllows(project, 'studio.package.edit')), [value])
   const isShared = useMemo(() => sharesTitle(all), [all])
   const start = useRef(from)
@@ -61,7 +61,7 @@ function Projects({ client, from, chosen, onChoose, disabled }: { client: Studio
   if (error !== null) return <Problem error={error} reading={reading} onRetry={again} />
   if (!value) return <Reading text={t('studio.skills.share.reading')} />
   if (all.length === 0) return <p className="text-label-sm" data-take-no-project="">{t('studio.skills.ready.take.noProject')}</p>
-  const found = all.filter(({ title }) => plain(title).includes(plain(words.trim())))
+  const found = all.filter(({ title }) => lookedFor(title).includes(lookedFor(words.trim())))
   const shown = found.slice(0, MOST)
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -173,7 +173,7 @@ export function TakeDialog({ client, skill, one, words, language: first, from, o
   const intoProject = async (to: StudioBranch, base: number) => {
     const body: StudioReadyTakeInto = {
       readyId: skill.id, version: skill.version, language, base, agents, always, ...(wanted !== skill.id && { name: wanted }),
-      message: t('studio.skills.ready.take.message', { title: skill.words[language].title, version: skill.version }).slice(0, STUDIO_PROJECT_LIMITS.message),
+      message: textStart(t('studio.skills.ready.take.message', { title: skill.words[language].title, version: skill.version }), STUDIO_PROJECT_LIMITS.message),
     }
     const saved = await once({ to: to.id, ...body }, (idempotencyKey) => client.call('studio.readySkills.takeInto', { params: { orgId, projectId: to.id }, body }, { idempotencyKey }))
     setDone({ in: 'project', project: project!, branch: to, version: saved.version.version, readers: readers.filter((reader) => agents.includes(reader.id) || always.includes(reader.id)).map(({ id: agent, title: called }) => ({ id: agent, title: called })) })

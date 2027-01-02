@@ -181,10 +181,10 @@ describe('words', () => {
     expect(peopleByOwner(null).size).toBe(0)
   })
 
-  test('for a request for review: three owners a person at most, and the first five that nobody is known for', () => {
+  test('for a request for review: every owner of a person, and every one that nobody is known for', () => {
     const many = Array.from({ length: 5 }, (_, i) => ({ name: `@t${i}`, links: 5 - i, people: [DANA] }))
     const { owns, withoutPeople } = reviewOwners([...many, { name: '@k', links: 1, people: [KIM, DANA] }, ...Array.from({ length: 7 }, (_, i) => ({ name: `@n${i}`, links: 1, people: [] }))])
-    expect([owns.get(DANA.id), owns.get(KIM.id), withoutPeople]).toEqual([['@t0', '@t1', '@t2'], ['@k'], ['@n0', '@n1', '@n2', '@n3', '@n4']])
+    expect([owns.get(DANA.id), owns.get(KIM.id), withoutPeople]).toEqual([['@t0', '@t1', '@t2', '@t3', '@t4', '@k'], ['@k'], ['@n0', '@n1', '@n2', '@n3', '@n4', '@n5', '@n6']])
   })
 })
 

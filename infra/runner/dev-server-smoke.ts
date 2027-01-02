@@ -144,11 +144,13 @@ import { createPortRouter, type InboundSocket } from '/app/packages/server-core/
 
 const port = Number(process.argv[2])
 const sockets: InboundSocket[] = []
-for (const base of readdirSync('/tmp').filter(name => name.startsWith('nxsbx-'))) {
+// Each sandbox has a folder in that of its chat (packages/shared/src/sandbox/work-folders.ts)
+const root = '/tmp/.nexgile-work'
+for (const base of readdirSync(root).flatMap(chat => readdirSync(\`\${root}/\${chat}\`).map(name => \`\${root}/\${chat}/\${name}\`))) {
   let ids: string[] = []
-  try { ids = readdirSync(\`/tmp/\${base}/inbound\`) } catch { continue }
+  try { ids = readdirSync(\`\${base}/inbound\`) } catch { continue }
   for (const id of ids) {
-    const socket = \`/tmp/\${base}/inbound/\${id}/in.sock\`
+    const socket = \`\${base}/inbound/\${id}/in.sock\`
     try { sockets.push({ owner: id, terminalId: id, socket, startedAt: statSync(socket).mtimeMs }) } catch { /* gone */ }
   }
 }

@@ -10,6 +10,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_FILE_LABELS_SHOWN, KNOWLEDGE_LABEL_RULES, type KnowledgeFileLabel, type KnowledgeFileLabels, type KnowledgeLabelRule } from '@nexgile/platform-client'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** `refused_reason` of a file whose label says that nothing of it is kept here, as `rule:line` (files.ts `refusedOf`). */
 export const LABEL_RULE = 'label'
@@ -42,7 +43,7 @@ export const LABEL_COLUMNS = (tx: OrgTx) => tx.fragment`
       union all select s.id, case when up.depth = 0 then 1 else 3 end from up, unnest(up.source_ids) s(id)
       union all select i.id, case when up.depth = 0 then 2 else 3 end from up, unnest(up.inner_ids) i(id)
     )
-    select jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'origin', l.origin, 'from', (array['person', 'source', 'file', 'attached_to'])[n.place + 1], 'rule', ${RULE_OF(tx)}) order by l.position nulls first, lower(l.name), l.id)
+    select jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'origin', l.origin, 'from', (array['person', 'source', 'file', 'attached_to'])[n.place + 1], 'rule', ${RULE_OF(tx)}) order by l.position nulls first, ${nameOrder(tx, tx.fragment`l.name`)}, l.id)
     from (select id, min(place) as place from said group by id) n join knowledge_labels l on l.org_id = f.org_id and l.id = n.id
   ) end as labels,
   (select u.display_name from users u where u.id = f.label_set_by) as "labelSetByName", f.label_set_at as "labelSetAt"`

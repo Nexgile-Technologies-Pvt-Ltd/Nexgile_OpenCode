@@ -4,6 +4,7 @@
  */
 import { type ContentShape, PLACE_MEANINGS } from '../../contracts/index.ts'
 import type { FoundPlace } from '../places/find-places.ts'
+import { outsideCodes } from './codes.ts'
 import { type FoundMeaning, MEANING_KINDS } from './find-meanings.ts'
 import type { MeaningFinder } from './finder.ts'
 
@@ -23,7 +24,7 @@ export async function findByMeaning(finder: Pick<MeaningFinder, 'find' | 'places
     asksNames ? finder.find([...texts, ...others], signal) : nothing(),
     asksPlaces ? finder.places(texts, signal) : nothing(),
   ])
-  return names.map((found, i) => (places[i]?.length ? joined(found, oneOfEach(places[i], asked), asked) : [...found]))
+  return names.map((found, i) => outsideCodes(i < texts.length ? texts[i]! : others[i - texts.length]!, places[i]?.length ? joined(found, oneOfEach(places[i], asked), asked) : found))
 }
 
 /** Of what a word can be, the likeliest that the area does something with: `Kent` is a county and a town, and a rule for towns holds for it too. */

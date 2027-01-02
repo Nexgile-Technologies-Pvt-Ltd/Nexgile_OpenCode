@@ -10,7 +10,7 @@
 import type { FindingCounts } from './store.ts'
 import type { ReviewCategory, ReviewCertainty, ReviewSeverity } from '@nexgile/spec-model/agent-jobs-review'
 import type { CoworkThread } from '@nexgile/platform-client'
-import { findingMark, fixMark, SUMMARY_MARK, type CheckState } from './host.ts'
+import { COVER_MARK, findingMark, fixMark, SUMMARY_MARK, type CheckState } from './host.ts'
 import type { HostWords } from './hosts/words.ts'
 import { NOTHING_TO_READ, type NotReadWhy } from './reading.ts'
 
@@ -177,6 +177,7 @@ const REASON_WORDS: Readonly<Record<string, string>> = {
   draft: 'The pull request became a draft.',
   author_left_out: 'The settings of this repository leave out the pull requests of this account. It is reviewed all the same when {again}.',
   fork_left_out: 'It comes from a fork, and an Owner or Admin has not allowed reviews of those (Nexgile, Settings, Git, Automatic review).',
+  stranger_left_out: 'Whoever opened it may not write to this repository, and an Owner or Admin has not allowed reviews of pull requests from outside (Nexgile, Settings, Git, Automatic review). It is reviewed all the same when {again}.',
   fork_unreadable: 'It comes from a fork, and this code host does not give its commits to a connection of this repository.',
   pr_cost_limit: `It reached what the reviews of this pull request may cost. They begin again ${RAISE_LIMIT}`,
 }
@@ -268,7 +269,7 @@ export function summaryComment(o: SummaryInput, h: HostWords): string {
 }
 
 /** The review's own words, above its comments: the summary has the rest. */
-export const reviewWords = (headSha: string, written: number, h: HostWords): string => `Nexgile read this change at ${short(headSha)} and wrote ${many(written, 'comment', 'comments')}. The summary stands in the conversation of the ${h.request}.`
+export const reviewWords = (headSha: string, written: number, h: HostWords): string => `${h.hidden(COVER_MARK)}\n\nNexgile read this change at ${short(headSha)} and wrote ${many(written, 'comment', 'comments')}. The summary stands in the conversation of the ${h.request}.`
 
 /** What the check of a commit says. `holdsMerge` false: also a mistake that must be fixed does not let it fail, because the team wants no merge held back. */
 export function checkState(row: { status: string; reason: string | null; counts: FindingCounts | null; finishedAt?: Date | null }, summary: string | null, h: HostWords, holdsMerge = true): CheckState {

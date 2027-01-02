@@ -79,6 +79,8 @@ export interface SpecsEvent<V extends SpecsVerb = SpecsVerb> {
    * which every member may open: never of a file, a document or somebody's own view.
    */
   objectName?: string
+  /** The time of the row is the one at which it is written, and not the one at which the transaction began. */
+  atThisMoment?: boolean
   /** The audit row's actor when it is not `auditActorOf`'s: the token of a change made with an API token (SRC-1). */
   auditActor?: { type: AuditActorType; id: string | null }
   meta?: SpecsRequestMeta
@@ -189,9 +191,9 @@ export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, ctx: Spec
   const data = event.data as Record<string, unknown>
   const documentId = event.documentId ?? (event.objectType === 'spec_document' ? event.objectId : null)
   const rows = await tx.named('specs.activity.insert')<{ id: string; at: Date }>`
-    insert into spec_activity (org_id, project_id, actor_user_id, source, source_ref, chain_depth, verb, object_type, object_id, spec_id, document_id, event_type, object_name, data)
+    insert into spec_activity (org_id, project_id, actor_user_id, source, source_ref, chain_depth, verb, object_type, object_id, spec_id, document_id, event_type, object_name, data, at)
     values (${tx.orgId}, ${event.projectId}, ${actorUserId}::uuid, ${event.source}, ${sourceRef}, ${chainDepth}, ${event.verb}, ${event.objectType}, ${event.objectId},
-            ${event.specId ?? null}::uuid, ${documentId}::uuid, ${event.eventType ?? null}, ${event.objectName?.slice(0, 200) || null}, ${data}::jsonb)
+            ${event.specId ?? null}::uuid, ${documentId}::uuid, ${event.eventType ?? null}, ${event.objectName?.slice(0, 200) || null}, ${data}::jsonb, ${event.atThisMoment ? tx.fragment`clock_timestamp()` : tx.fragment`now()`})
     returning id::text as id, at`
   const row = rows[0]
   if (!row) throw new Error('specs activity: the insert returned no row')
@@ -359,7 +361,7 @@ const REGISTRIES = new Set<JobRegistry>()
  * Jobs are enqueued only inside the change's transaction (every call passes it), so this queue never opens a
  * connection of its own.
  */
-const IN_TX = createJobQueue(
+export const IN_TX = createJobQueue(
   new Proxy({} as Db, {
     get() {
       throw new Error('specs activity jobs are enqueued in the transaction of the change only')

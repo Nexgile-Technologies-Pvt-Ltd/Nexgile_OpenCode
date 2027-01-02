@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { onePath } from '../../connections/address.ts'
 import { newPath } from '../../connections/new-path.ts'
 import { mayConnect } from '../../http-services/address.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import { accessPath, nameOf } from '../../identities/address.ts'
 import { mayGiveAccess } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
@@ -49,7 +50,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
   }
   const mayChange = mayChangeReleases(area.roles)
   const toList = (): void => address.go(areaPath(area.id, 'releases'))
-  // this person has deleted it, and only the answer got lost
+  // this person deletes it, and the news comes before the answer, or instead of it
   const [deleting, setDeleting] = useState<string | null>(null)
   const wasDeleted = deleting !== null && known.error?.code === 'not_found'
   useEffect(() => {
@@ -60,7 +61,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
   return (
     <Page
       title={release ? called : t('agents.release.one')}
-      known={known}
+      known={wasDeleted ? undefined : known}
       actions={
         release && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'release', id, name: t('agents.stop.covers.release', { name: called }), openRuns: release.openRuns }]} stops={stops} onStopped={refresh} />
       }
@@ -68,7 +69,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
       {release && (
         <div className="max-w-3xl space-y-6">
           {holding.length > 0 && (
-            <Section title={t('agents.stops.ofAgent')}>
+            <Section title={t('agents.stop.ofAgent')}>
               <StopsThatHold area={area} stops={holding} names={new Map([[`release:${id}`, called]])} at={stops.at} refresh={refresh} />
             </Section>
           )}
@@ -84,7 +85,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
                 <ActivateButton area={area.id} package={release.package} release={release} active={active} isBack={active?.before?.id === id} isMain at={known.at} refresh={refresh} />
               )}
               {release.state === 'installed' && <RetireButton area={area.id} package={release.package} release={release} isActive={release.isActive} openRuns={release.openRuns} at={known.at} refresh={refresh} />}
-              {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} at={known.at} refresh={refresh} onLost={() => setDeleting(called)} onDone={toList} />}
+              {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} at={known.at} refresh={refresh} onLeave={(is) => setDeleting(is ? called : null)} onDone={toList} />}
             </div>
           )}
           <Section title={t(isActive ? 'agents.changes.ofActive' : 'agents.changes')}>
@@ -308,7 +309,7 @@ function NoAccount({ area, release }: { area: AreaOfMe; release: OneRelease }) {
           madeFor !== undefined && <li key={`${connection} other`}>{t('agents.release.accounts.other', { connection: visible(connection), system, madeFor: visible(madeFor) })}</li>,
           state !== 'ready' && (
             <li key={connection}>
-              <span id={`account-${connection}`}>{t(ACCOUNT_IS[state], { connection: visible(connection), system })}</span>{' '}
+              <span id={`account-${connection}`}>{inWords(t, ACCOUNT_IS, state, { connection: visible(connection), system })}</span>{' '}
               {isHere({ feature: 'connections' }, area) && (
                 <Link to={onePath(area.id, connection, '', `releases/${release.id}`)} aria-describedby={`account-${connection}`} className="font-medium underline underline-offset-2">
                   {t('agents.release.accounts.open')}
@@ -400,7 +401,7 @@ function ReportText({ area, release }: { area: string; release: string }) {
   const known = useAnswer('releases.report', { params: { area, release } }, { every: 60 * 60_000 })
   return (
     <KnownPart known={known}>
-      <pre tabIndex={0} role="region" aria-label={t('agents.report')} className="max-h-[70vh] overflow-auto rounded-lg border bg-paper px-4 py-3 text-label whitespace-pre-wrap">
+      <pre tabIndex={0} role="group" aria-label={t('agents.report')} className="max-h-[70vh] overflow-auto rounded-lg border bg-paper px-4 py-3 text-label whitespace-pre-wrap">
         {known.data && visible(known.data.markdown)}
       </pre>
     </KnownPart>

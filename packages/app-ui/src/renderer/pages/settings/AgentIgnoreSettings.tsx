@@ -21,6 +21,7 @@ import {
   SettingsCard,
   SettingsCardDivider,
   SettingsToggle,
+  useSettingOff,
 } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { usePlatform } from '@nexgile/ui'
@@ -30,6 +31,7 @@ import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export function AgentIgnoreSettings() {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   // The ignore file opens in an editor (not the in-app preview)
   const { onOpenFileExternal, onOpenFile } = usePlatform()
   const openIgnoreFile = onOpenFileExternal ?? onOpenFile
@@ -140,34 +142,38 @@ export function AgentIgnoreSettings() {
             {view.files.map((name) => (
               <li key={name} className="flex items-center justify-between gap-2 rounded-md px-2 py-0.5 hover:bg-fill-hover">
                 <code className="text-label">{name}</code>
-                <IconButton
-                  size="sm"
-                  aria-label={t('settings.agentIgnore.removeFile', { name })}
-                  icon={<X className="size-3.5" />}
-                  onClick={() => handleRemove(name)}
-                />
+                {!isOff && (
+                  <IconButton
+                    size="sm"
+                    aria-label={t('settings.agentIgnore.removeFile', { name })}
+                    icon={<X className="size-3.5" />}
+                    onClick={() => handleRemove(name)}
+                  />
+                )}
               </li>
             ))}
           </ul>
-          <form
-            className="mt-2 flex items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void handleAdd()
-            }}
-          >
-            <Input
-              value={newName}
-              onChange={(event) => setNewName(event.target.value)}
-              placeholder=".gitignore"
-              aria-label={t('settings.agentIgnore.newFileLabel')}
-              className="h-control"
-            />
-            <Button type="submit" variant="secondary" disabled={!newName.trim()}>
-              <Plus />
-              {t('settings.agentIgnore.addFile')}
-            </Button>
-          </form>
+          {!isOff && (
+            <form
+              className="mt-2 flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void handleAdd()
+              }}
+            >
+              <Input
+                value={newName}
+                onChange={(event) => setNewName(event.target.value)}
+                placeholder=".gitignore"
+                aria-label={t('settings.agentIgnore.newFileLabel')}
+                className="h-control"
+              />
+              <Button type="submit" variant="secondary" disabled={!newName.trim()}>
+                <Plus />
+                {t('settings.agentIgnore.addFile')}
+              </Button>
+            </form>
+          )}
         </div>
         <SettingsCardDivider />
         <SettingsToggle
@@ -184,6 +190,7 @@ export function AgentIgnoreSettings() {
           </p>
           <Textarea
             value={globalDraft}
+            readOnly={isOff}
             onChange={(event) => setGlobalDraft(event.target.value)}
             rows={5}
             spellCheck={false}
@@ -191,17 +198,19 @@ export function AgentIgnoreSettings() {
             aria-label={t('settings.agentIgnore.globalPatternsLabel')}
             className="mt-2 font-mono text-label"
           />
-          <div className="mt-2 flex items-center justify-end gap-2">
-            {/* In the browser the file is the workspace machine's own: it is edited here, no editor opens it */}
-            {hostShowsSavedFiles() && (
-              <Button type="button" variant="ghost" onClick={() => void handleOpenGlobal()}>
-                {t('settings.agentIgnore.openGlobal')}
+          {!isOff && (
+            <div className="mt-2 flex items-center justify-end gap-2">
+              {/* In the browser the file is the workspace machine's own: it is edited here, no editor opens it */}
+              {hostShowsSavedFiles() && (
+                <Button type="button" variant="ghost" onClick={() => void handleOpenGlobal()}>
+                  {t('settings.agentIgnore.openGlobal')}
+                </Button>
+              )}
+              <Button type="button" variant="secondary" disabled={!globalDirty || isSaving} onClick={() => void handleSaveGlobal()}>
+                {t('settings.agentIgnore.saveGlobal')}
               </Button>
-            )}
-            <Button type="button" variant="secondary" disabled={!globalDirty || isSaving} onClick={() => void handleSaveGlobal()}>
-              {t('settings.agentIgnore.saveGlobal')}
-            </Button>
-          </div>
+            </div>
+          )}
         </div>
       </SettingsCard>
     </SettingsSection>

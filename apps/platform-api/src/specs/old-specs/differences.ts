@@ -27,6 +27,7 @@ import {
 import { testBugKey } from '@nexgile/platform-client/schemas/specs-tests'
 import { sentencesTouched } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
+import { folded, foldedIn } from '../../text-search/looked-for.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { calledOutdated, type QuotedSide } from '../open-points/alike.ts'
 import { peopleOf } from '../parity/reads.ts'
@@ -38,6 +39,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { addressesOf, NOWHERE } from './addresses.ts'
 import { bySentence, standOf, type Decided, type ExpertAnswer, type NowSide, type PointOfDifference, type Sides } from './known.ts'
 import type { CodePlace, PlanRow } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 const L = OLD_SPEC_DIFFERENCE_LIMITS
 
@@ -203,13 +205,13 @@ async function aboutWhich(tx: OrgTx, listed: readonly Difference[]): Promise<{ d
   const counts = Map.groupBy(listed, (d) => (d.documentId && titles.has(d.documentId) ? d.documentId : null))
   const named = [...titles.values()]
     .map((d) => ({ document: { id: d.id, title: d.title, specTitle: d.specTitle }, count: counts.get(d.id)!.length }))
-    .toSorted((a, b) => b.count - a.count || (a.document.title < b.document.title ? -1 : a.document.title > b.document.title ? 1 : a.document.id < b.document.id ? -1 : 1))
+    .toSorted((a, b) => b.count - a.count || compareNames(a.document.title, b.document.title) || (a.document.id < b.document.id ? -1 : 1))
   const none = counts.get(null)?.length ?? 0
   return { documents: [...named.slice(0, L.documents), ...(none > 0 ? [{ document: null, count: none }] : [])], titles }
 }
 
 /**
- * Those of the differences that have each of the words (in small letters): in the question, on one of the sides, or in the name of the
+ * Those of the differences that have each of the words (`folded`): in the question, on one of the sides, or in the name of the
  * file, its chapter, the document or the lines of code; one word may stand on one side and the next on the other. The words of an old
  * file are looked for as the reader, so that a search never says something of a file that they may not open; what holds today is shown
  * to every reader.
@@ -218,7 +220,7 @@ async function withWords(tx: OrgTx, differences: readonly Difference[], words: r
   const has = new Map(differences.map((d) => [d.id, new Set<string>()]))
   const ids = uuidArray(differences.filter((d) => d.fileIds.length > 0).map((d) => d.id))
   const theirWords = (from: ReturnType<typeof tx.fragment>, text: ReturnType<typeof tx.fragment>) => tx.fragment`
-    select distinct t.id, w.word from (select x.same_id as id, lower(${text}) as text from ${from} where x.org_id = ${tx.orgId} and x.same_id = any(${ids}::uuid[])) t
+    select distinct t.id, w.word from (select x.same_id as id, ${foldedIn(tx, text)} as text from ${from} where x.org_id = ${tx.orgId} and x.same_id = any(${ids}::uuid[])) t
       join unnest(${textArray(words)}::text[]) w(word) on strpos(t.text, w.word) > 0`
   const add = (rows: ReadonlyArray<{ id: string; word: string }>) => rows.forEach((r) => has.get(r.id)?.add(r.word))
   if (ids !== '{}') {
@@ -244,7 +246,7 @@ async function withWords(tx: OrgTx, differences: readonly Difference[], words: r
     for (const r of rules) {
       const of = ofRules.get(r.id)
       if (!of) continue
-      const text = [r.text, titles.get(r.documentId)?.title, ...(codeOf.get(r.at) ?? []).map((c) => c.path)].join(' ').toLowerCase()
+      const text = folded([r.text, titles.get(r.documentId)?.title, ...(codeOf.get(r.at) ?? []).map((c) => c.path)].join(' '))
       for (const word of words) if (text.includes(word)) for (const d of of) has.get(d.id)!.add(word)
     }
   }
@@ -258,7 +260,7 @@ export async function differencesJson(tx: OrgTx, plan: PlanRow, query: ListOldSp
   const listed = mine.filter((d) => d.state === (query.state ?? 'open') && (query.kind === undefined || d.kind === query.kind))
   const { documents, titles } = await aboutWhich(tx, listed)
   const ofDocument = query.document === undefined ? listed : listed.filter((d) => (d.documentId && titles.has(d.documentId) ? d.documentId : 'none') === query.document)
-  const words = [...new Set((query.q ?? '').toLowerCase().split(/[\s\u0000]+/).filter(Boolean))].slice(0, L.words)
+  const words = [...new Set(folded(query.q ?? '').split(/[\s\u0000]+/).map((word) => word.replace(/^[(:,]+|[):,]+$/g, '')).filter(Boolean))].slice(0, L.words)
   const having = words.length === 0 ? null : await withWords(tx, ofDocument, words, titles)
   const found = having ? ofDocument.filter((d) => having.has(d.id)) : ofDocument
   const wanted = after === null ? found : found.filter((d) => byAmount(after, d) < 0)

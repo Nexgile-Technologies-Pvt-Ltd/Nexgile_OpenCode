@@ -530,6 +530,20 @@ describe('an action that cannot be taken back', () => {
     expect((await m.approve(id, ACTION)).entry.state).toBe('approved')
     expect(await auditOf(id)).toEqual({ 'studio.map.settings_changed': [expect.objectContaining({ details: { peopleForFinal: { from: 2, to: 1 } } })], 'studio.entry.approved': [expect.objectContaining({ details: expect.objectContaining({ needed: 1 }) })] })
   })
+
+  test('two admins say how many at the same time: the second one is told, and the first one holds', async () => {
+    const id = await m.project()
+    const set = (who: MapWorld['c']['members']['A']['owner'], peopleForFinal: number, was?: number) => m.w.call(who, 'PATCH', m.url(id), { peopleForFinal, ...(was && { was: { peopleForFinal: was } }) })
+    const { owner, admin } = m.c.members.A
+    expect((await set(owner, 3, 2)).body).toEqual({ peopleForFinal: 3 })
+    const answer = await set(admin, 1, 2)
+    expect([answer.status, answer.body.error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { peopleForFinal: 3 } }])
+    // the same wish, or the same request twice, is no conflict
+    expect((await set(admin, 3, 2)).body).toEqual({ peopleForFinal: 3 })
+    // whoever knows it replaces it
+    expect((await set(admin, 1, 3)).body).toEqual({ peopleForFinal: 1 })
+    expect((await auditOf(id))['studio.map.settings_changed']!.map(({ details }) => details.peopleForFinal as { from: number; to: number }).sort((a, b) => b.from - a.from)).toEqual([{ from: 3, to: 1 }, { from: 2, to: 3 }])
+  })
 })
 
 describe('rejecting', () => {
@@ -798,6 +812,19 @@ describe('who approved how many in which time', () => {
     m.w.clock.now += 900_000
     await m.approve(id, `object/fast-${L.fastApprovals + 2}`)
     expect((await people())[0]!.fast.length).toBe(1)
+
+    // an organisation that shows nobody what single people do: everybody reads the sum and themselves
+    const read = async (who: typeof admin) => StudioMapReviewers.parse((await m.w.call(who, 'GET', m.url(id, '/reviewers'))).body)
+    const show = async (shown: boolean) => expect((await m.w.call(owner, 'PUT', `/api/v1/orgs/${m.c.orgA.id}/studio/builders/people`, { shown })).status).toBe(200)
+    const all = { people: 2, approved: L.fastApprovals + 4, rejected: 2, changed: expect.any(Number), fast: 1 }
+    expect(await read(m.c.members.A.viewer)).toMatchObject({ shown: true, all, people: [{}, {}] })
+    await show(false)
+    try {
+      expect(await read(m.c.members.A.viewer)).toMatchObject({ shown: false, all, people: [] })
+      expect(await read(admin)).toMatchObject({ shown: false, all, people: [{ person: { id: admin.userId }, approved: L.fastApprovals + 3, fast: [{}] }] })
+    } finally {
+      await show(true)
+    }
   })
 })
 

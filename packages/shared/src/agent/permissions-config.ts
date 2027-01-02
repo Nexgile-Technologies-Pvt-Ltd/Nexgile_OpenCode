@@ -11,10 +11,12 @@
  * Rules are additive - custom configs extend the defaults (more permissive).
  */
 
-import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, mkdirSync, writeFileSync } from '../utils/guarded-fs.ts';
+import { saveFileSync } from '../utils/files.ts';
 import { resolveConfigDir } from '../config/paths.ts';
 import { join } from 'path';
 import { debug } from '../utils/debug.ts';
+import type { CommandShell } from './command-shell.ts';
 import { isPlainMcpVerb } from './mcp-tool-names.ts';
 import { readJsonFileSync, safeJsonParse } from '../utils/files.ts';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -123,7 +125,7 @@ export function ensureDefaultPermissions(): void {
 
     if (bundledVersion > installedVersion) {
       const merged = migratePermissions(installed, bundled);
-      writeFileSync(destPath, JSON.stringify(merged, null, 2), 'utf-8');
+      saveFileSync(destPath, JSON.stringify(merged, null, 2));
       debug('[Permissions] Migrated from', installedVersion, 'to', bundledVersion);
     } else {
       debug('[Permissions] Already up to date:', installedVersion);
@@ -284,6 +286,8 @@ export interface MergedPermissionsConfig {
   readOnlyMcpPatterns: RegExp[];
   /** Read verbs from the app defaults, matched as whole words (see ModeConfig.readOnlyMcpVerbs) */
   readOnlyMcpVerbs: string[];
+  /** Plain words of the workspace's and the sources' files (see ModeConfig.readOnlyMcpWords) */
+  readOnlyMcpWords: Array<{ word: string; source?: string }>;
   /** Fine-grained API endpoint rules */
   allowedApiEndpoints: CompiledApiEndpointRule[];
   /** File paths allowed for writes in Explore mode (glob patterns) */
@@ -298,6 +302,8 @@ export interface MergedPermissionsConfig {
   rules: CompiledPermissionRule[];
   /** The preset in effect, if any */
   preset?: PermissionPreset;
+  /** The shell that reads the commands. Absent: bash */
+  shell?: CommandShell;
 }
 
 /**
@@ -309,6 +315,8 @@ export interface PermissionsContext {
   activeSourceSlugs?: string[];
   /** Commands that this session may run although it only reads (`session-limits.ts`): their beginnings, word by word. */
   readCommands?: readonly string[];
+  /** The shell that reads the commands of this session (`commandShellOf`). Absent: bash */
+  shell?: CommandShell;
 }
 
 // ============================================================
@@ -411,6 +419,24 @@ function compileBlockedCommandHint(hint: BlockedCommandHintRule): CompiledBlocke
     whenNotMatching: hint.whenNotMatching,
     whenNotMatchingRegex,
   };
+}
+
+/** `list_*`, as the app's own hints write it: the names that begin so. As a regex it was every name with `list` in it, `delete_list` too. */
+const BEGINS_SO = /^([a-zA-Z0-9_-]*[_-])\*$/;
+
+/**
+ * A source's MCP pattern for its own tools only. `^` is the beginning of the tool's name, and a pattern may also name the source, as the
+ * permissions guide shows it (`^mcp__linear__list`). Null: it is about another source, which this file has no say in.
+ */
+function scopedMcpPattern(pattern: string, sourceSlug: string): string | null {
+  const own = `mcp__${sourceSlug}__`;
+  const begins = BEGINS_SO.exec(pattern);
+  if (begins) return `^${own}${begins[1]}`;
+  const isAnchored = /^\^|^mcp__/.test(pattern);
+  // Each alternative of `^list|^get` begins so
+  const rest = isAnchored ? pattern.replaceAll(new RegExp(`(^|\\|)\\^?(?:${own})?`, 'g'), '$1') : pattern;
+  if (/mcp__/.test(rest)) return null;
+  return isAnchored ? `^${own}(?:${rest})` : `^${own}.*(?:${rest})`;
 }
 
 function shouldCompileBashPattern(pattern: string): boolean {
@@ -559,7 +585,7 @@ export function loadRawSourcePermissions(workspaceRootPath: string, sourceSlug: 
 export function saveWorkspacePermissions(workspaceRootPath: string, config: PermissionsConfigFile): void {
   const filePath = getWorkspacePermissionsPath(workspaceRootPath);
   mkdirSync(workspaceRootPath, { recursive: true });
-  writeFileSync(filePath, `${JSON.stringify(config, null, 2)}\n`, 'utf-8');
+  saveFileSync(filePath, `${JSON.stringify(config, null, 2)}\n`);
   permissionsConfigCache.invalidateWorkspace(workspaceRootPath);
 }
 
@@ -570,7 +596,7 @@ export function saveSourcePermissions(workspaceRootPath: string, sourceSlug: str
   const filePath = getSourcePermissionsPath(workspaceRootPath, sourceSlug);
   const sourceDir = getSourcePath(workspaceRootPath, sourceSlug);
   mkdirSync(sourceDir, { recursive: true });
-  writeFileSync(filePath, `${JSON.stringify(config, null, 2)}\n`, 'utf-8');
+  saveFileSync(filePath, `${JSON.stringify(config, null, 2)}\n`);
   permissionsConfigCache.invalidateSource(workspaceRootPath, sourceSlug);
 }
 
@@ -637,33 +663,6 @@ export function setWorkspacePermissionPreset(workspaceRootPath: string, preset: 
   if (!existing && existsSync(filePath)) throw new Error(`${filePath} is not valid; fix it before changing the preset`);
   const { preset: _old, ...rest } = existing ?? {};
   saveWorkspacePermissions(workspaceRootPath, preset ? { ...rest, preset } : rest);
-}
-
-// ============================================================
-// API Endpoint Checking
-// ============================================================
-
-/**
- * Check if an API call is allowed by endpoint rules
- */
-export function isApiEndpointAllowed(
-  method: string,
-  path: string,
-  config: MergedPermissionsConfig
-): boolean {
-  const upperMethod = method.toUpperCase();
-
-  // GET is always allowed
-  if (upperMethod === 'GET') return true;
-
-  // Check fine-grained endpoint rules
-  for (const rule of config.allowedApiEndpoints) {
-    if (rule.method === upperMethod && rule.pathPattern.test(path)) {
-      return true;
-    }
-  }
-
-  return false;
 }
 
 // ============================================================
@@ -746,13 +745,13 @@ class PermissionsConfigCache {
     debug(`[Permissions] Invalidating source config: ${workspaceRootPath}/${sourceSlug}`);
     this.sourceConfigs.delete(`${workspaceRootPath}::${sourceSlug}`);
     // Clear merged configs that include this source
-    // Cache key format: "{workspaceRootPath}::{source1},{source2},..."
+    // Cache key format: "{workspaceRootPath}::{source1},{source2},...::{what else decides}"
     // Use precise matching to avoid false positives (e.g., "linear" matching "linear-triage")
     for (const key of this.mergedConfigs.keys()) {
       if (!key.startsWith(`${workspaceRootPath}::`)) continue;
 
-      // Extract sources portion after the ::
-      const sourcesStr = key.slice(workspaceRootPath.length + 2);
+      // The sources stand between the first :: and the next
+      const sourcesStr = key.slice(workspaceRootPath.length + 2).split('::')[0];
       if (!sourcesStr) continue;
 
       // Check for exact match: at start, end, or between commas
@@ -791,6 +790,7 @@ class PermissionsConfigCache {
       blockedCommandHints: [...(defaults.blockedCommandHints ?? [])],
       readOnlyMcpPatterns: [...defaults.readOnlyMcpPatterns],
       readOnlyMcpVerbs: [...(defaults.readOnlyMcpVerbs ?? [])],
+      readOnlyMcpWords: [],
       allowedApiEndpoints: [],
       allowedWritePaths: [],
       displayName: defaults.displayName,
@@ -802,6 +802,7 @@ class PermissionsConfigCache {
         docsPath: join(CONFIG_DIR, 'docs', 'permissions.md'),
       },
       rules: [],
+      ...(context.shell ? { shell: context.shell } : {}),
     };
 
     // Load and apply app-level default permissions from JSON
@@ -949,9 +950,14 @@ class PermissionsConfigCache {
       }
     }
 
-    // Add allowed MCP patterns
+    // Add allowed MCP patterns. A plain word is one here too: as a regex `list` also matched `delete_list` and each tool of `playlist`
     for (const pattern of custom.allowedMcpPatterns) {
-      const regex = validateRegex(pattern);
+      if (isPlainMcpVerb(pattern)) {
+        merged.readOnlyMcpWords.push({ word: pattern });
+        continue;
+      }
+      const begins = BEGINS_SO.exec(pattern);
+      const regex = validateRegex(begins ? `^mcp__(?:(?!__).)+__${begins[1]}` : pattern);
       if (regex) {
         merged.readOnlyMcpPatterns.push(regex);
       } else {
@@ -1003,16 +1009,19 @@ class PermissionsConfigCache {
     }
 
     // MCP patterns - AUTO-SCOPE to this source
-    // User writes: "list" → becomes: "mcp__<sourceSlug>__.*list"
-    // This ensures patterns only match tools from THIS source
+    // User writes: "list" → a tool of THIS source with the word `list` in its own name; "list_.*" → "^mcp__<sourceSlug>__.*list_.*"
     for (const pattern of custom.allowedMcpPatterns) {
-      const scopedPattern = `mcp__${sourceSlug}__.*${pattern}`;
-      const regex = validateRegex(scopedPattern);
+      if (isPlainMcpVerb(pattern)) {
+        merged.readOnlyMcpWords.push({ word: pattern, source: sourceSlug });
+        continue;
+      }
+      const scopedPattern = scopedMcpPattern(pattern, sourceSlug);
+      const regex = scopedPattern && validateRegex(scopedPattern);
       if (regex) {
         merged.readOnlyMcpPatterns.push(regex);
         debug(`[Permissions] Scoped MCP pattern for ${sourceSlug}: ${pattern} → ${scopedPattern}`);
       } else {
-        debug(`[Permissions] Invalid MCP pattern after scoping, skipping: ${scopedPattern}`);
+        debug(`[Permissions] Invalid MCP pattern after scoping, skipping: ${pattern}`);
       }
     }
 
@@ -1035,13 +1044,14 @@ class PermissionsConfigCache {
       }
     }
 
-    // API endpoints - apply normally (API tools are already source-scoped as api_<slug>)
+    // API endpoints - this source's only: `POST ^/search` of one API says nothing about another one
     for (const rule of custom.allowedApiEndpoints) {
       const pathRegex = validateRegex(rule.path);
       if (pathRegex) {
         merged.allowedApiEndpoints.push({
           method: rule.method,
           pathPattern: pathRegex,
+          source: sourceSlug,
         });
       } else {
         debug(`[Permissions] Invalid API endpoint path pattern, skipping: ${rule.path}`);
@@ -1059,7 +1069,7 @@ class PermissionsConfigCache {
 
   private buildCacheKey(context: PermissionsContext): string {
     const sources = context.activeSourceSlugs?.sort().join(',') ?? '';
-    return `${context.workspaceRootPath}::${sources}${context.readCommands?.length ? `::${JSON.stringify(context.readCommands)}` : ''}`;
+    return `${context.workspaceRootPath}::${sources}${context.readCommands?.length ? `::${JSON.stringify(context.readCommands)}` : ''}${context.shell ? `::${context.shell}` : ''}`;
   }
 
   /**

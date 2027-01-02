@@ -8,8 +8,9 @@ import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { Problem, Reading } from '../changes/parts'
 import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
-import { isPassing } from '../studio-errors'
-import { useKept } from '../tests/use-kept'
+import { useSeen } from '../seen'
+import { isPassing, isUnanswered } from '../studio-errors'
+import { useKeptFresh } from '../tests/use-kept'
 import { isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import type { ReleasesProps } from './Overview'
 import { FIELD, LABEL, Part, Refused, SUMMARY, useStep } from './parts'
@@ -108,11 +109,20 @@ function SetKey({ client, params, now, onSet, onChanged }: OfOrg & { now: Studio
   )
 }
 
-function ReportDays({ client, params, signing, onSet }: OfOrg & { signing: StudioSigning; onSet(signing: StudioSigning): void }) {
+function ReportDays({ client, params, signing, onSet, onRefused }: OfOrg & { signing: StudioSigning; onSet(signing: StudioSigning): void; onRefused(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [text, setText] = useState(signing.reportDays === null ? '' : String(signing.reportDays))
-  const { busy, error, run } = useStep()
+  /** What was typed and is not what holds. While a person types, somebody else may set it: what was typed stays. */
+  const [typed, setTyped] = useState<string | null>(null)
+  const holds = signing.reportDays === null ? '' : String(signing.reportDays)
+  const text = typed ?? holds
+  const [seen, orTold] = useSeen(signing.reportDays, (one) => one, typed !== null)
+  const { busy, error, run, isDone } = useStep(onRefused)
+  if (typed === holds) {
+    setTyped(null)
+    // no answer came, and what was read after that says that it is done
+    if (isUnanswered(error)) isDone()
+  }
   const days = text.trim() === '' ? null : Number(text)
   const isWrong = days !== null && !(Number.isInteger(days) && days >= 1 && days <= STUDIO_RELEASE_LIMITS.reportDays)
   if (!signing.mayChange) return <p data-report-days={signing.reportDays ?? ''}>{signing.reportDays === null ? t('studio.releases.days.none') : t('studio.releases.days.now', { count: signing.reportDays, number: formatNumber(signing.reportDays) })}</p>
@@ -121,10 +131,10 @@ function ReportDays({ client, params, signing, onSet }: OfOrg & { signing: Studi
       noValidate className="flex min-w-0 max-w-2xl flex-col gap-3" data-report-days={signing.reportDays ?? ''}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!isWrong) void run('days', async () => onSet(await client.call('studio.signing.update', { params: { orgId: params.orgId }, body: { reportDays: days } })))
+        if (!isWrong) void run('days', async () => onSet(await orTold(client.call('studio.signing.update', { params: { orgId: params.orgId }, body: { reportDays: days, was: { reportDays: seen } } }))))
       }}
     >
-      <TextField id={id} inputMode="numeric" autoComplete="off" label={t('studio.releases.days.label')} hint={t('studio.releases.days.hint')} value={text} disabled={busy !== null} error={isWrong ? t('studio.releases.days.wrong', { max: formatNumber(STUDIO_RELEASE_LIMITS.reportDays) }) : null} onChange={(event) => setText(event.target.value)} />
+      <TextField id={id} inputMode="numeric" autoComplete="off" label={t('studio.releases.days.label')} hint={t('studio.releases.days.hint')} value={text} disabled={busy !== null} error={isWrong ? t('studio.releases.days.wrong', { max: formatNumber(STUDIO_RELEASE_LIMITS.reportDays) }) : null} onChange={(event) => setTyped(event.target.value)} />
       <Refused error={error} />
       <SecondaryButton type="submit" disabled={busy !== null || isWrong || days === signing.reportDays} className="w-fit">{t(busy ? 'studio.releases.days.busy' : 'studio.releases.days.save')}</SecondaryButton>
     </form>
@@ -135,7 +145,7 @@ export function KeyPage({ client, params, heading, onArrived, onSay }: ReleasesP
   const { t } = useTranslation()
   useNameInTitle(t('studio.releases.key.title'))
   const read = useCallback((signal: AbortSignal) => client.call('studio.signing.get', { params: { orgId: params.orgId } }, { signal }), [client, params.orgId])
-  const { value, error, again } = useKept(read)
+  const { value, error, again } = useKeptFresh(read)
   const isThere = value !== null
   useEffect(() => {
     if (isThere) onArrived()
@@ -176,7 +186,7 @@ export function Keys({ client, params, heading, onSay, signing, onChanged, about
       )}
       {!isKeyOnly && (
         <Part title={t('studio.releases.days.title')} name="days">
-          <ReportDays key={String(signing.reportDays)} client={client} params={params} signing={signing} onSet={isSet(t('studio.releases.done.days'))} />
+          <ReportDays client={client} params={params} signing={signing} onSet={isSet(t('studio.releases.done.days'))} onRefused={onChanged} />
         </Part>
       )}
     </div>

@@ -204,7 +204,8 @@ for name in ('queue.acme.internal', 'queue2.acme.internal'):
 
       test('hears in one sentence that a name is not open, and whom to ask', async () => {
         const got = await command('curl -sS --max-time 20 https://wiki.acme.internal/')
-        expect(got.code).toBe(56)
+        // curl says "could not connect" since a newer version, and "nothing came" before (Ubuntu 26.04 and 24.04)
+        expect([7, 56]).toContain(got.code ?? 0)
         expect(got.err.split('\n')[0]).toBe(CLOSED)
         expect(got.err).toContain('403')
         const plain = await command('curl -sS --max-time 20 http://wiki.acme.internal:443/')
@@ -356,6 +357,22 @@ describe('the list', () => {
     const text = readFileSync(join(folder, 'shared', 'hosts'), 'utf8')
     expect(text).toContain('# secret-db.acme.internal:5432 is not open for this workspace. Ask Adam Admin, who can open it under Settings, Network access.')
     expect(text).not.toContain('\nwiki')
+  })
+
+  test('is known once the first answer was looked at, whatever it said, and a build does not wait for ever', async () => {
+    const fresh = () => new InnerSystems({ folder: join(work, `known-${Math.random()}`), runtime: process.execPath, token: () => 'nrs_test', personOf: () => null, api: { baseUrl: 'http://platform.test', call: (async () => LIST) as never } })
+    const [told, none, never] = [fresh(), fresh(), fresh()]
+    let isKnown = false
+    const waiting = told.known().then(() => (isKnown = true))
+    await Bun.sleep(20)
+    expect(isKnown).toBe(false)
+    await told.onHeartbeat('one')
+    await waiting
+    expect(existsSync(told.certificates)).toBe(true)
+    await none.onHeartbeat(undefined)
+    await none.known()
+    await never.known(20)
+    for (const one of [told, none, never]) await one.stop()
   })
 
   test('without systems every sandbox is as it was, in both kinds', async () => {

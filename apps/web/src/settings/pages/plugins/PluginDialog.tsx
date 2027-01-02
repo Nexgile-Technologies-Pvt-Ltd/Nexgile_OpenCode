@@ -109,7 +109,7 @@ export function PluginDialog({ orgId, orgSlug, plugin: { id: pluginId, name }, d
     >
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="plugin" />}
-      <span role="status" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-plugin-said="">{said}</span>
+      <span role="status" data-press-result="" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-plugin-said="">{said}</span>
       <ProblemNotice problem={problem} inline />
       {detail && plugin && (
         <>

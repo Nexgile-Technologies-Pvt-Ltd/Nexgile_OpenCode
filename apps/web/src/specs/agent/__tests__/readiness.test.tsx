@@ -9,7 +9,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { AgentSetupCardView, setupCardOf } from '../AgentSetupCard'
 import { makeDefaultConnection, OFFERED_CONNECTIONS, type SetupClient } from '../connect-ai'
 import { NOT_READY_PROBLEMS } from '../model'
-import { agentMayStart, createReadinessStore, guestMayAsk, needsSetup, noteAgentRefusal, readinessStoreFor, type ReadinessClient } from '../readiness'
+import { agentMayStart, createReadinessStore, guestMayAsk, needsSetup, noteAgentRefusal, readinessChanged, readinessStoreFor, type ReadinessClient } from '../readiness'
 
 const readiness = (o: Partial<AgentReadiness> = {}): AgentReadiness => ({ ready: false, reason: 'no_default_connection', canFix: true, connection: null, ...o })
 const HREF = '/o/acme-dev/settings/ai'
@@ -197,6 +197,21 @@ describe('the readiness store', () => {
     await readinessStoreFor(client, 'o2', 'p2').load()
     expect(calls.length).toBeGreaterThanOrEqual(1)
     expect(needsSetup(readinessStoreFor(client, 'o2', 'p2').snapshot())).toBe(true)
+  })
+
+  test('an AI provider that was connected while the readiness was on its way counts: the answer from before is not the last one (#2493)', async () => {
+    const release: ((r: AgentReadiness) => void)[] = []
+    const { client, calls } = fakeClient(() => new Promise<AgentReadiness>((r) => release.push(r)) as never)
+    const store = readinessStoreFor(client, 'o4', 'p4')
+    const opened = store.load()
+    readinessChanged(client)
+    release[0]!(readiness())
+    await opened
+    await new Promise((r) => setTimeout(r, 0))
+    expect(calls).toHaveLength(2)
+    release[1]!(readiness({ ready: true, reason: null }))
+    await store.load()
+    expect(needsSetup(store.snapshot())).toBe(false)
   })
 
   test("the agent's buttons: unknown or ready, they go at once; known not ready, readiness is read again first", async () => {

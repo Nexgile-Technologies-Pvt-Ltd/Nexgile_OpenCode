@@ -47,9 +47,8 @@ describe("locale registry entries", () => {
       expect(Object.keys(entry.messages).length).toBeGreaterThan(0);
     });
 
-    it(`${code} has a dateLocale`, () => {
-      expect(entry.dateLocale).toBeDefined();
-      expect(entry.dateLocale.code).toBeDefined();
+    it(`${code} has a date locale of its own language`, () => {
+      expect(getDateLocale(code).code?.slice(0, 2)).toBe(code.slice(0, 2));
     });
   }
 });

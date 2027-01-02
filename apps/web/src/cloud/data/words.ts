@@ -1,9 +1,11 @@
 /** What the page and the panel about the databases of an organisation say about states, names and sizes, and why something was refused (WIS-4). */
-import { DATA_SYSTEM_TITLES, isDataApp, type DataConnection, type DataHidden, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
+import { DATA_SYSTEM_TITLES, isDataApp, type DataConnection, type DataHidden, type DataLoad, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import type { TFunction } from 'i18next'
-import { activeLanguage, formatList, formatNumber, numberFormat } from '../../format'
+import { activeLanguage, dateTimeFormat, formatDateTime, formatList, formatNumber, numberFormat } from '../../format'
+import { serverNow } from '../../server-clock'
 import type { SettingsProblem } from '../../settings/settings-errors'
-import { codeOf, detailNumber, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailNumber, invalidPaths, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 /** The part of the address that says which database is open. */
 export const DATABASE_PART = 'connection'
@@ -22,6 +24,44 @@ export function stateOf({ state, isChecking, confirmed }: Pick<DataConnection, '
   if (state === 'choose') return { key: 'web.data.state.choose', tone: 'warn' }
   // a person said it here, where the system does not tell it
   return { key: confirmed ? 'web.data.state.confirmed' : 'web.data.state.ready', tone: 'good' }
+}
+
+const ANSWERS_IN = /^The server answers in (\d+) ms\.$/
+const CAN_READ = /^It can read ([\d,]+) tables and views\.$/
+const HIDES = [
+  ['web.data.check.says.hides.rows', /^The database shows this account only some rows of (.+), by a rule of its own\. A number counts only those\.$/],
+  ['web.data.check.says.hides.values', /^The database does not show this account what stands in (.+), and gives something else in its place, such as 0 or "xxxx"\. No number is made of it\.$/],
+  ['web.data.check.says.hides.maybe', /^The database can give this account something else than what stands in (.+), such as 0 or "xxxx", and does not say whether it does\.$/],
+] as const
+/** What the database itself hides from the account (platform-api, src/data-connections/hides.ts): names, and after five of them how many more there are. */
+function hiddenWords(line: string, t: TFunction): string | null {
+  for (const [key, is] of HIDES) {
+    const said = is.exec(line)?.[1]
+    if (said === undefined) continue
+    const more = Number(/ and ([\d,]+) more (?:tables|columns)$/.exec(said)?.[1]?.replaceAll(',', '') ?? 0)
+    const names = said.replace(/ and [\d,]+ more (?:tables|columns)$/, '').split(/, | and /)
+    return t(key, { names: formatList(more > 0 ? [...names, t('web.data.check.says.hides.more', { number: formatNumber(more) })] : names) })
+  }
+  return null
+}
+/** A line of the check. It is kept in English, as the platform cannot know who reads it; what a server said itself stays as it is. */
+export function checkWords(line: string, t: TFunction): string {
+  const ms = ANSWERS_IN.exec(line)?.[1]
+  if (ms !== undefined) return t('web.data.check.says.answers', { time: formatNumber(Number(ms)) })
+  const count = Number(CAN_READ.exec(line)?.[1]?.replaceAll(',', '') ?? NaN)
+  return Number.isNaN(count) ? hiddenWords(line, t) ?? builtIn(line) : t('web.data.check.says.tables', { count, number: formatNumber(count) })
+}
+
+const isSameDay = (one: Date, other: Date): boolean => one.toDateString() === other.toDateString()
+/** "10:12" today, and with the day before. */
+export function whenOf(at: string, now: number = serverNow()): string {
+  const date = new Date(at)
+  return isSameDay(date, new Date(now)) ? dateTimeFormat(activeLanguage(), { hour: '2-digit', minute: '2-digit' }).format(date) : formatDateTime(date)
+}
+/** ACR-9: how it answers now, in a sentence. Null: as usual. */
+export function loadWords({ away, slow }: Pick<DataLoad, 'away' | 'slow'>, t: TFunction): string | null {
+  if (away) return t('web.data.budget.away', { time: whenOf(away.since) })
+  return slow && t('web.data.budget.slow', { times: formatNumber(slow.times), count: slow.atOnce, number: formatNumber(slow.atOnce) })
 }
 
 const OVER: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', 'calls'])
@@ -87,10 +127,15 @@ export interface DataProblem extends SettingsProblem {
   wrong?: Record<string, string>
 }
 const CONFLICTS: Readonly<Record<string, DataProblem>> = {
+  // the text of a note that stands in the company map is changed there (CMP-6)
+  in_company_map: { key: 'web.data.refused.inMap', isOld: true },
   name_taken: { key: 'web.data.refused.nameTaken', wrong: { name: 'web.data.refused.nameTaken' } },
   version_conflict: { key: 'web.data.refused.changed', isOld: true },
   paused: { key: 'web.data.refused.paused', isOld: true },
 }
+
+/** What somebody else saved is not on the page yet: another press on Save would be refused in the same words. */
+export const isBehind = (refused: unknown, version: number): boolean => (detailNumber(refused, 'currentVersion') ?? 0) > version
 
 /** Why it was refused, and what to do. */
 export function dataProblem(error: unknown): DataProblem {
@@ -108,7 +153,8 @@ export function dataProblem(error: unknown): DataProblem {
   if (code === 'forbidden' || status === 403) return { key: 'web.data.refused.notAllowed', notAllowed: true }
   if (code === 'not_found' || status === 404) return { key: 'web.data.refused.gone', gone: true, isOld: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) }, retryAfterSeconds: retryAfterOf(error) }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
+  return lastWords(error)
 }

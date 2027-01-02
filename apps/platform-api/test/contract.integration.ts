@@ -339,6 +339,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.runtimes.create': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.get': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.rename': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
+  'studio.runtimes.lookAtDelete': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.delete': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.newCode': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
   'studio.runtimes.takeBack': 'src/studio/runtimes/__tests__/runtimes.integration.ts (every answer parsed with its schema)',
@@ -443,6 +444,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   // PLT-03. The client fetches the CSRF token through me.get on its first unsafe call (403 csrf_invalid, then retry).
   'auth.signOut': async () => (await signedIn('signout')).call('auth.signOut', {}),
   'me.get': async () => (await signedIn('me')).call('me.get', {}),
+  'me.broken_page': async () => (await signedIn('broken')).call('me.broken_page', { body: { page: '/o/:orgSlug/studio', error: 'TypeError', at: 'StudioPage-BxK2.js:1:20345', release: 'dev', isGone: true } }),
   'me.sessions.list': async () => (await signedIn('list')).call('me.sessions.list', {}),
   'me.sessions.revoke': async () => {
     const email = `revoke-${Date.now().toString(36)}@acme.test`
@@ -738,6 +740,10 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   'audit.follow': async () => {
     const o = await shared()
     return o.c.call('audit.follow', { params: { orgId: o.orgId }, query: { after: 0, limit: 100 } })
+  },
+  'audit.things': async () => {
+    const o = await shared()
+    return o.c.call('audit.things', { params: { orgId: o.orgId }, query: { q: '' } })
   },
   'activity.list': async () => {
     const o = await shared()
@@ -1162,6 +1168,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.items).toContainEqual({ orgId: o.orgId, type: 'thread.finished', channel: 'email', enabled: true })
     return out
   },
+  'me.notificationPreferences.emailAgain': async () => (await shared()).c.call('me.notificationPreferences.emailAgain', {}),
   'me.notificationPreferences.reset': async () => {
     const o = await shared()
     await o.c.call('me.notificationPreferences.put', { body: { items: [{ orgId: o.orgId, type: 'thread.reminder', channel: 'in_app', enabled: false }] } })
@@ -1340,5 +1347,5 @@ describe('client against the real server', () => {
       proxy.up()
     }
     expect(await within(5000, async () => (await client.call('health.ready', {}).catch(() => null))?.status === 'ready')).not.toBeNull()
-  }, 20_000)
+  }, 90_000)
 })

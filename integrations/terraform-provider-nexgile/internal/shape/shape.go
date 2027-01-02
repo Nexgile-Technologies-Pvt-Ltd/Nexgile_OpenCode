@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -125,13 +126,13 @@ func Encode(s *kinds.Shape, v tftypes.Value) (any, error) {
 		}
 		return encodeFields(s.Fields, items, false)
 	case "any":
-		return encodeAny(v)
+		return encodeAny(v, s.Nulls)
 	}
 	return nil, fmt.Errorf("a shape that nobody knows: %s", s.Type)
 }
 
-// encodeAny takes a value as it is written, whatever type it has.
-func encodeAny(v tftypes.Value) (any, error) {
+// encodeAny takes a value as it is written, whatever type it has. A field that is null is left out, unless `nulls` says that it means something.
+func encodeAny(v tftypes.Value, nulls bool) (any, error) {
 	if v.IsNull() {
 		return nil, nil
 	}
@@ -149,10 +150,10 @@ func encodeAny(v tftypes.Value) (any, error) {
 		}
 		out := make(map[string]any, len(items))
 		for name, item := range items {
-			if item.IsNull() {
+			if item.IsNull() && !nulls {
 				continue
 			}
-			one, err := encodeAny(item)
+			one, err := encodeAny(item, nulls)
 			if err != nil {
 				return nil, err
 			}
@@ -166,7 +167,7 @@ func encodeAny(v tftypes.Value) (any, error) {
 		}
 		out := make([]any, 0, len(items))
 		for _, item := range items {
-			one, err := encodeAny(item)
+			one, err := encodeAny(item, nulls)
 			if err != nil {
 				return nil, err
 			}
@@ -491,8 +492,30 @@ func Text(s *kinds.Shape, v tftypes.Value) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if s.Type == "any" && s.Nulls {
+		is = withDays(is)
+	}
 	text, err := json.Marshal(sorted(s, is))
 	return norm.NFC.String(string(text)), err
+}
+
+var dayStart = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})T00:00:00Z$`)
+
+// withDays: what a file of YAML says as a day without quotes is a moment for `yamldecode`, and a day for the platform.
+func withDays(is any) any {
+	switch v := is.(type) {
+	case string:
+		return dayStart.ReplaceAllString(v, "$1")
+	case []any:
+		for i := range v {
+			v[i] = withDays(v[i])
+		}
+	case map[string]any:
+		for name := range v {
+			v[name] = withDays(v[name])
+		}
+	}
+	return is
 }
 
 // sorted puts sets in order. Fields of an object are in order already where JSON is written.

@@ -28,6 +28,18 @@ func TestWhatAWorkspaceDoesNotAllow(t *testing.T) {
 		{create, `{"HostConfig":{"Mounts":[{"Type":"volume","VolumeOptions":{"DriverConfig":{"Options":{"type":"none","o":"bind","device":"/"}}}}]}}`, "a mount of /"},
 		{exec, `{"Privileged":true,"Cmd":["sh"]}`, "docker exec --privileged"},
 		{volume, `{"Driver":"local","DriverOpts":{"type":"none","o":"bind","device":"/dev"}}`, "a mount of /dev"},
+		{volume, `{"DriverOpts":{"type":"none","o":"ro,rbind","device":"/"}}`, "a mount of /."},
+		// "bind" counts more than the type, and a path that begins nowhere begins at /
+		{volume, `{"DriverOpts":{"type":"tmpfs","o":"bind","device":"/"}}`, "a mount of /."},
+		{volume, `{"DriverOpts":{"type":"none","o":"bind","device":"proc"}}`, "a mount of /proc"},
+		// A disk of this kind needs no folder to show the machine
+		{volume, `{"DriverOpts":{"type":"proc","device":"proc"}}`, "a volume of the type proc"},
+		{volume, `{"DriverOpts":{"type":"hostfs","device":"none","o":"/"}}`, "a volume of the type hostfs"},
+		{volume, `{"DriverOpts":{"type":"overlay","device":"overlay","o":"lowerdir=/opt:/etc"}}`, "a volume of the type overlay"},
+		{volume, `{"DriverOpts":{"type":"ext4","device":"/dev/ubda"}}`, "a volume of the type ext4"},
+		{volume, `{"DriverOpts":{"type":"none","device":"/data/workspace/app"}}`, "a volume of the type none"},
+		{create, `{"HostConfig":{"Mounts":[{"Type":"volume","VolumeOptions":{"DriverConfig":{"Options":{"type":"cgroup2","device":"cgroup2"}}}}]}}`, "a volume of the type cgroup2"},
+		{create, `{"HostConfig":{"CgroupnsMode":"host","SecurityOpt":["writable-cgroups=true"]}}`, "writable-cgroups"},
 		{"/v1.52/swarm/init", `{}`, "swarm"},
 		{"/services/create", `{}`, "swarm"},
 		{"/plugins/pull", `{}`, "swarm"},
@@ -36,9 +48,12 @@ func TestWhatAWorkspaceDoesNotAllow(t *testing.T) {
 		{create, `{"HostConfig":{"Binds":["/data/workspace/app:/app","named:/var/lib","/var/run/docker.sock:/var/run/docker.sock","` + "/run/docker.sock" + `:/s"]}}`, ""},
 		{create, `{"HostConfig":{"Binds":["/data/workspace/not-yet-there:/app"]}}`, ""},
 		{create, `{"HostConfig":{"Mounts":[{"Type":"tmpfs","Target":"/x"},{"Type":"volume","Source":"v","Target":"/y"}]}}`, ""},
-		{create, `not json`, ""},
+		{create, `{"HostConfig":{"CgroupnsMode":"private","SecurityOpt":["writable-cgroups=true","seccomp=unconfined"]}}`, ""},
+		{create, `{"HostConfig":{"CgroupnsMode":"host"}}`, ""},
 		{exec, `{"Cmd":["sh"]}`, ""},
 		{volume, `{"DriverOpts":{"type":"tmpfs","device":"tmpfs"}}`, ""},
+		{volume, `{"DriverOpts":{"type":"none","o":"bind","device":"/data/workspace/app"}}`, ""},
+		{volume, `{"DriverOpts":{"type":"none","o":"bind"}}`, ""},
 		{volume, `{}`, ""},
 	} {
 		rule := ruleFor(c.path)
@@ -83,6 +98,16 @@ func TestLinksAreFollowed(t *testing.T) {
 		if got := folderRule(link); c.says == "" && got != "" || !strings.Contains(got, c.says) {
 			t.Errorf("a link to %s: %q, not %q", c.to, got, c.says)
 		}
+	}
+	// Docker makes a folder that is not there yet, behind the link too; and `..` leads on from where the link leads
+	if got := folderRule(filepath.Join(home, "proc", "new", "folder")); !strings.Contains(got, "a mount of /proc/new/folder") {
+		t.Errorf("a new folder behind a link: %q", got)
+	}
+	if err := os.Symlink("/proc/self", filepath.Join(home, "deep")); err != nil {
+		t.Fatal(err)
+	}
+	if got := folderRule(home + "/deep/.."); !strings.Contains(got, "a mount of /proc") {
+		t.Errorf("beside a link: %q", got)
 	}
 	if got := folderRule(hidden + "/docker.img"); !strings.Contains(got, "a mount of "+hidden) {
 		t.Errorf("the disk itself: %q", got)

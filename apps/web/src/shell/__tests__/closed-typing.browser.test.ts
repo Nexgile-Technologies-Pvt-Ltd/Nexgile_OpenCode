@@ -62,6 +62,87 @@ describe.skipIf(fixture.isMissing)('a form that closes', () => {
     })
   }, 60_000)
 
+  test('before the answer to what was sent is there, since somebody was faster: its words are given back when the answer is no, and only then', async () => {
+    const answer = (page: Page, status: number) => page.evaluate((status) => (window as unknown as { answerLate(status: number): void }).answerLate(status), status)
+    await atForms(async (page) => {
+      await type(page, '#first-text')
+      await page.locator('#first-slowly').click()
+      await from(page, 'close', 'first')
+      expect(await given(page)).toEqual([])
+      await answer(page, 409)
+      expect(await given(page)).toEqual([GONE])
+    })
+    await atForms(async (page) => {
+      await type(page, '#first-text')
+      await page.locator('#first-slowly').click()
+      await from(page, 'close', 'first')
+      await answer(page, 200)
+      expect(await given(page)).toEqual([])
+    })
+    // closed with Cancel while something from before is still on its way
+    await atForms(async (page) => {
+      await type(page, '#second-text', 'This one is sent.')
+      await page.locator('#second-slowly').click()
+      await type(page, '#first-text')
+      await page.locator('#first-cancel').click()
+      await answer(page, 409)
+      expect(await given(page)).toEqual([])
+    })
+  }, 60_000)
+
+  test('with words in it that its person typed before and that the form kept for them: they are given back as well, and never what stood there without them', async () => {
+    const withKept = (kept: { was: string; is: string }, work: (page: Page) => Promise<void>) => atForms(async (page) => {
+      await page.evaluate((kept) => sessionStorage.setItem('nexgile.studio.unsent.olivia.first', JSON.stringify(kept)), kept)
+      await page.reload()
+      await page.locator('#first-text').waitFor()
+      await work(page)
+    })
+    const own = { was: '', is: WORDS }
+    await withKept(own, async (page) => {
+      await page.locator('#first-late').click()
+      await page.locator('#first').waitFor({ state: 'detached' })
+      expect(await given(page)).toEqual([GONE])
+    })
+    await withKept(own, async (page) => {
+      await page.locator('#first-text').focus()
+      await from(page, 'close', 'first')
+      expect(await given(page)).toEqual([GONE])
+    })
+    await withKept(own, async (page) => {
+      await page.locator('#first-text').focus()
+      await page.locator('#first-cancel').click()
+      expect(await given(page)).toEqual([])
+    })
+    await withKept({ was: WORDS, is: WORDS }, async (page) => {
+      await page.locator('#first-late').click()
+      await page.locator('#first').waitFor({ state: 'detached' })
+      expect(await given(page)).toEqual([])
+    })
+  }, 60_000)
+
+  test('because it was sent, while its person typed on: all words are given back, with what of them is stored', async () => {
+    const answer = (page: Page, status: number) => page.evaluate((status) => (window as unknown as { answer(status: number): void }).answer(status), status)
+    const LATER = { ...GONE.fields[0], text: `${WORDS} And in June.` }
+    for (const [status, field] of [[200, { ...LATER, saved: WORDS }], [409, LATER]] as const) {
+      await atForms(async (page) => {
+        await type(page, '#first-text')
+        await page.locator('#first-open').click()
+        await page.locator('#first-text').press('End')
+        await page.keyboard.type(' And in June.')
+        // the button still waits for the first press: a second one sends nothing
+        await page.locator('#first-open').click({ force: true })
+        await answer(page, status)
+        expect(await given(page)).toEqual([{ ...GONE, fields: [field] }])
+      })
+    }
+    await atForms(async (page) => {
+      await type(page, '#first-text')
+      await page.locator('#first-open').click()
+      await answer(page, 200)
+      expect(await given(page)).toEqual([])
+    })
+  }, 60_000)
+
   test('a few letters, a key, and words that the page shows itself are not given back', async () => {
     await atForms(async (page) => {
       await type(page, '#first-text', 'Yes')

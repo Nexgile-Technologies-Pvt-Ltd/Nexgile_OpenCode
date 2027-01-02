@@ -3,10 +3,12 @@
  * use, written once. A table comes out of a project, so nothing is made here. The list stands beside the table that is open. On a narrow page,
  * each of them has the page for itself.
  */
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search, Table2 } from 'lucide-react'
 import { memberAllows, STUDIO_PROJECT_LIMITS, type StudioDecisionTableInfo, type StudioDecisionTableList } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -16,7 +18,6 @@ import { useOpenedHeadingFocus, usePageHeadingFocus } from '../../shell/page-hea
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { Problem, SaidHere } from '../changes/parts'
@@ -29,6 +30,7 @@ import { useWhileOn } from '../while-on'
 import { finds } from './library-words'
 import { TableList } from './TableList'
 import { TableView } from './TableView'
+import { useEntryTitle } from '../project/title'
 
 /** What somebody else writes or approves shows without a reload. */
 const REFRESH_MS = 30_000
@@ -50,7 +52,7 @@ function Tools({ tables, search, waits, onChange }: { tables: readonly StudioDec
       {canSearch && (
         <div className="relative flex min-w-0 flex-1 basis-48 items-center">
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
-          <input type="search" dir="auto" aria-label={t('studio.tableLibrary.find')} placeholder={t('studio.tableLibrary.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-table="" />
+          <LookFor dir="auto" aria-label={t('studio.tableLibrary.find')} placeholder={t('studio.tableLibrary.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onLook={setWords} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-table="" />
         </div>
       )}
       {(waiting > 0 || waits) && (
@@ -68,14 +70,14 @@ function OpenLibrary({ client, tableId }: { client: StudioClient; tableId: strin
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.tableLibrary.title')
   const query = new URLSearchParams(useShellSearch())
-  const [search, waits] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1']
+  const [search, waits] = [startOfMaybe(query.get('search'), STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1']
   const isWide = useMedia(WIDE)
   const { value, error, reading, again } = useRead(useCallback((signal: AbortSignal) => client.call('studio.decisionTables.list', { params: { orgId } }, { signal }), [client, orgId]))
   /** While the list is read again, the one of before stays. */
   const known = useRef<StudioDecisionTableList | null>(null)
   if (value) known.current = value
+  useEntryTitle(known.current?.tables.find(({ id }) => id === tableId)?.title, t('studio.tableLibrary.title'))
   usePeriodicRefresh(again, REFRESH_MS)
   const isAlone = tableId !== null && !isWide
   const tableHeading = useOpenedHeadingFocus(tableId, isAlone)

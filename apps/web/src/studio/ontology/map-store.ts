@@ -18,16 +18,22 @@ export interface MapSnapshot<Filters extends MapFilters = MapFilters> {
 }
 
 const PAGE = 50
+/** In what steps so many entries are read. */
+export const stepOf = (wanted: number): number => (wanted > PAGE ? 100 : PAGE)
 /** So many entries are read again after a new version; the others come with a press. */
 const MOST_AGAIN = 300
 /** Fewer than this many below the last decision: the next page is read before it is needed. */
 const SOON = 10
 
 const WAITS: readonly StudioMapState[] = ['draft', 'tested', 'outdated']
-/** Whether an entry waits for a decision. In the company map somebody can also want an approved one out. */
-export const waits = ({ state, leaving }: Pick<MapItem, 'state' | 'leaving'>): boolean => WAITS.includes(state) || (leaving === true && state === 'approved')
+/** Whether what it says now is not approved: then it can be approved or rejected. */
+export const isUndecided = ({ state }: Pick<MapItem, 'state'>): boolean => WAITS.includes(state)
+/** Whether an entry waits for a decision. In the company map somebody can also want an approved one out, or a change waits beside it. */
+export const waits = ({ state, leaving, proposed }: Pick<MapItem, 'state' | 'leaving' | 'proposed'>): boolean => isUndecided({ state }) || ((leaving === true || proposed === true) && state === 'approved')
 /** How many wait for a decision, over the whole map. */
-export const waitingOf = ({ states, leaving = 0 }: Pick<MapEntries, 'states' | 'leaving'>): number => states.draft + states.tested + states.outdated + leaving
+export const waitingOf = ({ states, leaving = 0, proposed = 0 }: Pick<MapEntries, 'states' | 'leaving' | 'proposed'>): number => states.draft + states.tested + states.outdated + leaving + proposed
+/** All of the map: what waits, and the approved ones that do not. */
+export const entriesOf = (about: Pick<MapEntries, 'states' | 'leaving' | 'proposed'>): number => waitingOf(about) + about.states.approved - (about.leaving ?? 0) - (about.proposed ?? 0)
 /** Nothing is in the way of an approval by this person. */
 export const canApprove = ({ state, blocks, digest }: Pick<MapEntry, 'state' | 'blocks' | 'digest'>): boolean => WAITS.includes(state) && blocks.length === 0 && digest !== null
 const inState = (item: MapItem, state: MapState): boolean => state === 'all' || (state === 'open' ? waits(item) : item.state === state)
@@ -77,7 +83,7 @@ export class MapStore<Filters extends MapFilters = MapFilters> {
       const entries: MapItem[] = []
       let list: MapEntries
       do {
-        list = await this.page(filters, entries.length > 0 ? list!.next : null, wanted > PAGE ? 100 : PAGE)
+        list = await this.page(filters, entries.length > 0 ? list!.next : null, stepOf(wanted))
         if (turn !== this.turn) return
         entries.push(...list.entries)
       } while (list.next !== null && entries.length < wanted)
@@ -144,7 +150,10 @@ export class MapStore<Filters extends MapFilters = MapFilters> {
       states[item.state] += 1
     }
     const isLeaving = (one: MapItem) => (one.leaving === true && one.state === 'approved' ? 1 : 0)
-    const leaving = about.leaving === undefined ? {} : { leaving: Math.max(0, about.leaving - isLeaving(before) + isLeaving(item)) }
+    const isProposed = (one: MapItem) => (one.proposed === true && one.state === 'approved' && one.leaving !== true ? 1 : 0)
+    const leaving = {
+      ...(about.leaving !== undefined && { leaving: Math.max(0, about.leaving - isLeaving(before) + isLeaving(item)) }), ...(about.proposed !== undefined && { proposed: Math.max(0, about.proposed - isProposed(before) + isProposed(item)) }),
+    }
     const { total, keys } = about.approvedByYou
     const wasMine = keys.some((key) => sameKey(key, item))
     const approvedByYou = wasMine === waitsForOthers ? about.approvedByYou

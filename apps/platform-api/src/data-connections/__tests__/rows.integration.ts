@@ -2,7 +2,7 @@
  * ACR-5 (#2460): each person sees only their rows, in the running service against a real PostgreSQL: on a page, in a chat, in a kept page, by the clock and in "Try it as somebody", with each of
  * the ways to say whose a row is. Every number here is compared with what the database says to an administrator of it.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { type DataConnection, type DataPerson, DataRowsTry, type DataRowsTable, type DataAnswerLook } from '@nexgile/platform-client'
 import { RunnerData, RunnerDataLine } from '@nexgile/platform-client/internal'
 import { addMember, type Person } from '../../../test/helpers/two-orgs.ts'
@@ -102,6 +102,16 @@ describe('by a column', () => {
       expect(answer!.notes[0]).toBe('Only the rows that you may see: invoices. There can be others, and nothing here counts them.')
     }
   })
+  test('where each table stands in the list of their rows, the database hears that no index helps, and nowhere else', async () => {
+    const read = spyOn(x.env.sessions, 'read')
+    try {
+      const hears = async (sql: string) => { expect((await x.ask(erp.id, sql, mia)).state).toBe('ok'); return read.mock.lastCall![1].isInLists }
+      expect(await hears('select count(*) as n from invoices i join plans p on p.id = i.id')).toBe(true)
+      expect(await hears('select c.name, count(*) as n from invoices i join cities c on c.id = i.city group by c.name')).toBe(false)
+      expect(await hears('select name from cities')).toBe(false)
+    } finally { read.mockRestore() }
+  })
+
   test('their address counts also in capitals, and their groups as they are written', async () => {
     expect([await count(erp.id, 'select count(*) from visits', mia), await count(erp.id, 'select count(*) from visits', ben)]).toEqual([100, 100])
     expect([await count(erp.id, 'select count(*) from plans', mia), await count(erp.id, 'select count(*) from plans', ben)]).toEqual([10, 10])
@@ -273,6 +283,10 @@ describe('each person with an account of their own', () => {
     expect((await enter(mia, `mia_${shop.reader}`)).body.error.details.reason).toBe('not_own_account')
     await x.change(desk.id, { rows: { by: 'own_account', tables: [own('crm', 'deals'), all('crm', 'free')] } })
     expect((await enter(mia, `mia_${shop.reader}`)).status).toBe(200)
+    // the clock by which its times are read is no other place
+    const { sign_in: _, ...settings } = (await x.get(desk.id)).settings as Record<string, string | number>
+    await x.change(desk.id, { place: { way: 'password', settings: { ...settings, time_zone: 'Europe/Berlin' }, relaySystemId: null } })
+    expect([await left(), (await x.get(desk.id)).state, await count(desk.id, 'select count(*) from deals', mia)]).toEqual([[mia.userId], 'ready', 10])
     await x.change(desk.id, { place: { way: 'password', settings: { ...shop.settings(), host: 'localhost' }, relaySystemId: null, secret: { password: PASSWORD } } })
     await x.work()
     expect(await left()).toEqual([])

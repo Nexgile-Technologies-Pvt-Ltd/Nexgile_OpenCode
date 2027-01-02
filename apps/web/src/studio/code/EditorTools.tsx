@@ -1,4 +1,5 @@
 /** What the keys do in the text, as buttons: a tablet and a phone have no Ctrl, and nobody can rest a finger on a word. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useState } from 'react'
 import { CircleHelp, Lightbulb, Redo2, Undo2, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +21,7 @@ export function EditorTools({ place, mayEdit, onPress, isNarrow = false }: { pla
   const press = (name: EditorCommand) => {
     const line = onPress(name)
     if (!line || (name !== 'undo' && name !== 'redo')) return
-    const text = line.text.trim().slice(0, LONGEST)
+    const text = startOf(line.text.trim(), LONGEST)
     setSaid(t(DID[name][text === '' ? 'empty' : 'words'], { line: line.number, text }))
   }
   const tool = (name: EditorCommand, Icon: LucideIcon, label: string, { disabled = false, withWords = false } = {}) => (

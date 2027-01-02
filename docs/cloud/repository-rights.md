@@ -47,6 +47,8 @@ repositories stay closed for everybody, and the card names the server.
 - A public repository is open to everybody in the organisation, and nobody is asked.
 - Where the organisation has more than one GitHub account connected and one of them suspended or removed the App, what is there stays closed. What a person may read at the others counts all the same.
 - When somebody unlinks their account, or links another one, everything that the account before could read is closed in the same moment.
+- When the last connection to a server goes, or the application with which people sign in there, the accounts of everybody at that server go with it, and nothing of it can be read any more. The
+  first 500 places in workspaces close or open in the same moment, and the rest within a minute.
 
 This was tried with made-up services that answer as the documents of the hosts say, not yet with accounts at real ones.
 
@@ -71,7 +73,9 @@ without rights and fails when one names a repository.
 that they cannot see would hold unseen. They do not see its code there. The description of an environment is their text, and shown as they wrote it.
 
 **Specs** asks the same question before it shows code or gives it to an agent: the wiki, answers from the code, coverage and checks. The settings of a spec project name its repositories to
-the people of the project, as before.
+the people of the project, as before. The lines of code that a document quotes, such as the
+[evidence of a rule](../specs/rule-evidence.md) or the file of an oddity, are part of that document: whoever has a role on the spec project reads them there, also without the
+right to read the repository. So give a role on a project only to people who may see its code.
 
 ## Workspaces
 

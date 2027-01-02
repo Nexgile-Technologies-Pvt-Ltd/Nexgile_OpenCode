@@ -181,7 +181,7 @@ function DialogCard({ card, canAnswer, onAnswer, onTakeOver }: BrowserPageCardPr
           disabled={disabled}
           aria-label={t('browser.pageCard.answerLabel')}
           onChange={(e) => setText(e.target.value)}
-          className="h-8 rounded-md border border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+          className="h-8 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent"
         />
       )}
       {!canAnswer && (
@@ -368,7 +368,7 @@ function WorkspaceFileList({ card, projectFolder, onChoose }: { card: BrowserFil
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t('browser.pageCard.searchFiles')}
         aria-label={t('browser.pageCard.searchFiles')}
-        className="h-7 rounded border border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+        className="h-7 rounded border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent"
       />
       <ul role="listbox" aria-multiselectable={card.multiple || undefined} className="max-h-48 overflow-y-auto">
         {files === null && <li className="px-2 py-1 text-secondary">{t('common.loading')}</li>}
@@ -494,7 +494,7 @@ function SelectPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v
           }}
           placeholder={t('browser.pageCard.searchOptions')}
           aria-label={t('browser.pageCard.searchOptions')}
-          className="h-7 rounded border border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+          className="h-7 rounded border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent"
         />
       )}
       <ul ref={listRef} role="listbox" aria-multiselectable={card.multiple || undefined} onKeyDown={onListKey} className="max-h-56 overflow-y-auto rounded-md border border-subtle p-1">
@@ -515,7 +515,7 @@ function SelectPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v
                 tabIndex={index === first ? 0 : -1}
                 onClick={() => { if (!option.disabled) choose(option.value) }}
                 onKeyDown={(e) => { if (!option.disabled && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(option.value) } }}
-                className={cn('cursor-default rounded px-2 py-1 outline-none focus-visible:ring-1 focus-visible:ring-accent-solid', option.disabled ? 'text-disabled' : 'text-foreground hover:bg-fill-hover', selected && 'bg-fill-selected', option.group && 'pl-4')}
+                className={cn('cursor-default rounded px-2 py-1 outline-none focus-visible:ring-1 focus-visible:ring-accent', option.disabled ? 'text-disabled' : 'text-foreground hover:bg-fill-hover', selected && 'bg-fill-selected', option.group && 'pl-4')}
               >
                 {option.label || option.value || ' '}
               </li>
@@ -618,7 +618,7 @@ function CalendarPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: 
         <NavButton label={t('browser.pageCard.nextMonth')} onClick={() => setShown(s => addMonths(s, 1))}><ChevronRight className="size-4" /></NavButton>
         <NavButton label={t('browser.pageCard.nextYear')} onClick={() => setShown(s => addMonths(s, 12))}><ChevronRight className="size-3.5" /><ChevronRight className="-ml-2 size-3.5" /></NavButton>
       </div>
-      <table ref={gridRef} role="grid" onKeyDown={onGridKey} className="w-full table-fixed border-collapse text-center" data-calendar="">
+      <table ref={gridRef} role="grid" aria-label={`${names.long(shown.month)} ${shown.year}`} onKeyDown={onGridKey} className="w-full table-fixed border-collapse text-center" data-calendar="">
         <thead>
           <tr>
             {week && <th className="py-0.5 text-[0.6875rem] font-normal text-tertiary">{t('browser.pageCard.weekShort')}</th>}
@@ -649,7 +649,7 @@ function CalendarPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: 
                         tabIndex={sameDate(date, first) ? 0 : -1}
                         onClick={() => pick(date)}
                         className={cn(
-                          'h-7 w-full rounded text-[0.75rem] outline-none focus-visible:ring-1 focus-visible:ring-accent-solid hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled',
+                          'h-7 w-full rounded text-[0.75rem] outline-none focus-visible:ring-1 focus-visible:ring-accent hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled',
                           outside ? 'text-tertiary' : 'text-foreground',
                           sameDate(date, now) && 'font-semibold underline',
                           selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid',
@@ -712,26 +712,30 @@ function MonthPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
         <div className="flex-1 text-center font-medium text-foreground" aria-live="polite">{year}</div>
         <NavButton label={t('browser.pageCard.nextYear')} onClick={() => setYear(y => y + 1)}><ChevronRight className="size-4" /></NavButton>
       </div>
-      <div ref={gridRef} role="grid" onKeyDown={onGridKey} className="grid grid-cols-4 gap-1">
-        {Array.from({ length: 12 }, (_, i) => {
-          const at = { year, month: i + 1 }
-          const selected = current?.year === year && current.month === i + 1
-          return (
-            <button
-              key={i}
-              type="button"
-              role="gridcell"
-              aria-selected={selected || undefined}
-              disabled={!monthAllowed(at, limits)}
-              data-month={formatMonth(at)}
-              tabIndex={first?.month === at.month ? 0 : -1}
-              onClick={() => onSet(formatMonth(at))}
-              className={cn('h-8 rounded text-[0.75rem] text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled', selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid')}
-            >
-              {names.short(i + 1)}
-            </button>
-          )
-        })}
+      <div ref={gridRef} role="grid" aria-label={String(year)} onKeyDown={onGridKey} className="grid grid-cols-4 gap-1">
+        {[0, 4, 8].map(from => (
+          <div key={from} role="row" className="contents">
+            {[from, from + 1, from + 2, from + 3].map((i) => {
+              const at = { year, month: i + 1 }
+              const selected = current?.year === year && current.month === i + 1
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  role="gridcell"
+                  aria-selected={selected || undefined}
+                  disabled={!monthAllowed(at, limits)}
+                  data-month={formatMonth(at)}
+                  tabIndex={first?.month === at.month ? 0 : -1}
+                  onClick={() => onSet(formatMonth(at))}
+                  className={cn('h-8 rounded text-[0.75rem] text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled', selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid')}
+                >
+                  {names.short(i + 1)}
+                </button>
+              )
+            })}
+          </div>
+        ))}
       </div>
       <PickerActions
         card={card}
@@ -750,7 +754,7 @@ function TimeColumns({ step, value, onChange }: { step?: string; value: CivilTim
       aria-label={label}
       value={current}
       onChange={(e) => onChange(apply(Number(e.target.value)))}
-      className="h-7 rounded border border-subtle bg-background px-1 text-foreground"
+      className="h-7 rounded border border-[color:var(--border-control)] bg-background px-1 text-foreground"
     >
       {Array.from({ length: Math.ceil(count / every) }, (_, i) => i * every).map(n => <option key={n} value={n}>{String(n).padStart(2, '0')}</option>)}
     </select>
@@ -815,7 +819,7 @@ function ColorPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
             data-card-first={index === first ? '' : undefined}
             tabIndex={index === first ? 0 : -1}
             onClick={() => onSet(color)}
-            className={cn('h-6 rounded border border-subtle', valid === color && 'ring-2 ring-accent-solid')}
+            className={cn('h-6 rounded border border-subtle', valid === color && 'ring-2 ring-accent')}
             style={{ backgroundColor: color }}
           />
         ))}
@@ -823,13 +827,14 @@ function ColorPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
       <div className="flex items-center gap-2">
         <span className="size-6 shrink-0 rounded border border-subtle" style={{ backgroundColor: valid ?? 'transparent' }} aria-hidden="true" />
         <input
+          spellCheck={false}
           type="text"
           value={hex}
           onChange={(e) => setHex(e.target.value)}
           enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter' && valid) { e.preventDefault(); onSet(valid) } }}
           aria-label={t('browser.pageCard.hex')}
-          className="h-7 w-28 rounded border border-subtle bg-background px-2 font-mono text-foreground"
+          className="h-7 w-28 rounded border border-[color:var(--border-control)] bg-background px-2 font-mono text-foreground"
         />
       </div>
       <PickerActions card={card} onSet={onSet} onConfirm={() => { if (valid) onSet(valid) }} confirmDisabled={!valid} />

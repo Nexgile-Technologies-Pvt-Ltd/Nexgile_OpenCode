@@ -209,6 +209,17 @@ export function freshStepId(draft: PolicyDraft, taken: Iterable<string> = []): s
   return `step-${n}`
 }
 
+/** A rule that one press turned into another one: the steps that became one list, or the rule of one phase that gave way to the rule of all. */
+export interface PutAside {
+  was: RuleDraft
+  /** What holds in its place since then. */
+  became: RuleDraft
+}
+
+/** The press back: the rule as it was, with the names of its steps, unless what took its place was changed since. */
+export const broughtBack = (aside: PutAside | undefined, now: RuleDraft): RuleDraft | null =>
+  aside && JSON.stringify(aside.became) === JSON.stringify(now) ? aside.was : null
+
 /** The ids of every step a policy has. */
 export function stepIdsOf(policy: ApprovalPolicy): string[] {
   return [policy, ...Object.values(policy.phases ?? {})].flatMap((rule) => rule?.steps?.map((s) => s.id) ?? [])

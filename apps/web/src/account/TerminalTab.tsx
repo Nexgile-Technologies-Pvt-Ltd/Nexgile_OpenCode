@@ -22,7 +22,8 @@ export function systemOf(userAgent: string): TerminalSystem {
 
 /** Where the program signs in: this very address, which is all that it has to know. */
 export const signInCommand = (origin: string): string => `nexgile login cloud ${origin}`
-export const CLOUD_COMMAND = 'nexgile cloud run --here --watch "Repair the test that fails"'
+/** The task is one word of the shell, whatever its language writes in it. */
+export const cloudCommand = (task: string): string => `nexgile cloud run --here --watch "${task.replace(/["$`\\!]/g, '')}"`
 
 export default function TerminalTab() {
   const { t } = useTranslation()
@@ -83,13 +84,13 @@ export default function TerminalTab() {
       {hasThreads && (
         <section aria-labelledby={`${id}-cloud`} className="flex min-w-0 flex-col gap-3">
           <h3 id={`${id}-cloud`} className="text-label font-semibold">{t('web.account.terminal.cloud')}</h3>
-          <Command line={CLOUD_COMMAND} name="cloud" />
+          <Command line={cloudCommand(t('web.account.terminal.cloudTask'))} name="cloud" />
           <p className="text-label-sm text-secondary"><Trans i18nKey="web.account.terminal.cloudText" components={[link(guidePath('terminal-cloud'))]} /></p>
         </section>
       )}
       {hasTunnels && (
         <section aria-labelledby={`${id}-workspaces`} className="flex min-w-0 flex-col gap-3">
-          <h3 id={`${id}-workspaces`} className="text-label font-semibold">{t('web.account.terminal.workspaces')}</h3>
+          <h3 id={`${id}-workspaces`} className="text-label font-semibold">{t('web.account.terminal.workspaces', { step: hasThreads ? 5 : 4 })}</h3>
           <Command line="nexgile cloud ssh-config" name="ssh-config" />
           <p className="text-label-sm text-secondary">{t('web.account.terminal.workspacesText')}</p>
           <Command line="nexgile cloud forward 5432" name="forward" />

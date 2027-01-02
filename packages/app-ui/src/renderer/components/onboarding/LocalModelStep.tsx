@@ -6,6 +6,7 @@
  * Pre-filled with Ollama defaults (localhost:11434, qwen3-coder).
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Input } from "@/components/ui/input"
@@ -170,7 +171,7 @@ export function LocalModelStep({
           )}>
             <Input
               id="local-api-key"
-              type="password"
+              type="password" {...KEY_FIELD}
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               className="border-0 bg-transparent shadow-none"

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { leaveOutOfSearches } from '../search-ignore.ts'
@@ -27,5 +27,25 @@ describe('the folders a search over the whole workspace leaves out', () => {
     writeFileSync(join(folder, '.ignore'), 'vendor/')
     leaveOutOfSearches(folder, ['.index'])
     expect(readFileSync(join(folder, '.ignore'), 'utf8')).toBe('vendor/\n/.index/\n')
+  })
+
+  // No command runs beside a runner on Windows, and a link needs rights of its own there
+  test.skipIf(process.platform === 'win32')('a command that puts a link to another file there has nothing written into that file, and it may be a folder', () => {
+    const folder = root()
+    const hidden = join(root(), 'settings')
+    writeFileSync(hidden, 'of the runner')
+    symlinkSync(hidden, join(folder, '.ignore'))
+    leaveOutOfSearches(folder, ['.index'])
+    expect(readFileSync(hidden, 'utf8')).toBe('of the runner')
+    expect(lstatSync(join(folder, '.ignore')).isSymbolicLink()).toBe(true)
+    // one that leads to nothing makes nothing
+    const other = root()
+    symlinkSync(join(hidden, '..', 'new'), join(other, '.ignore'))
+    leaveOutOfSearches(other, ['.index'])
+    expect(readdirSync(join(hidden, '..'))).toEqual(['settings'])
+    const third = root()
+    mkdirSync(join(third, '.ignore'))
+    leaveOutOfSearches(third, ['.index'])
+    expect(readdirSync(join(third, '.ignore'))).toEqual([])
   })
 })

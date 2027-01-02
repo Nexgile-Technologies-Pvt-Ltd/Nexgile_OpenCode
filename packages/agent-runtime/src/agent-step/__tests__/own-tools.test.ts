@@ -69,7 +69,7 @@ describe('a rule as a tool', () => {
     for (const startedAt of ['2026-12-01T09:00:00Z', '2027-06-01T09:00:00Z', '2028-06-01T09:00:00Z']) {
       const { told, events } = await oneCall('refund-allowed', { amount: '1.00', status: 'paid' }, request({}, startedAt), { rules: new MemoryRules({ now: () => new Date(now) }) })
       if (why === null) expect(told).toMatchObject({ isError: false })
-      else expect(told).toMatchObject({ isError: true, text: `The rule "refund-allowed" cannot be used. ${why}` })
+      else expect(told).toMatchObject({ isError: true, text: `The rule "refund-allowed" cannot be used. ${why} Never decide it yourself: say in your answer that this is not decided.` })
       expect(events.map(({ type }) => type)).toEqual(why === null ? ['rule.decided'] : [])
     }
   })
@@ -89,7 +89,7 @@ describe('a rule as a tool', () => {
     const questions = new PlayedQuestions()
     for (const [rule, input] of [['refund-allowed', { amount: '1.00', status: 'paid' }], ['goodwill', { invoiceId: 'R-1' }]] as const) {
       const { told, events } = await oneCall(rule, input, request(), { rules, questions })
-      expect(told).toMatchObject({ isError: true, text: `The rule "${rule}" cannot be used. Its source has changed since it was approved.` })
+      expect(told).toMatchObject({ isError: true, text: `The rule "${rule}" cannot be used. Its source has changed since it was approved. Never decide it yourself: say in your answer that this is not decided.` })
       expect(events).toEqual([])
     }
     expect(questions.asked).toEqual([])
@@ -145,7 +145,7 @@ describe('a rule that a person decides', () => {
         title: 'Whether the shop pays out of goodwill',
         text: 'Finance decides whether this customer gets the money all the same.\ninvoiceId: R-1',
         form: { type: 'object', properties: { allowed: { type: 'boolean' } }, required: ['allowed'] },
-        people: { role: 'role:finance-lead', standInRole: null, deadline: '2027-01-06T09:00:00.000Z', end: '2027-01-08T09:00:00.000Z' },
+        people: { role: 'role:finance-lead', standInRole: null, deadline: '2027-01-06T09:00:00.000Z', end: '2027-01-08T09:00:00.000Z', ours: true },
       },
     ])
     kept.signals.set(signal, [{ state: 'answered', answer: { allowed: true }, answeredBy: 'lea' }])

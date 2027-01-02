@@ -143,7 +143,7 @@
       "name": "a failure inside of the Runtime is told, and not tried again",
       "faults": [{"at": "^POST", "status": 500, "body": {"error": {"code": "internal", "message": "Something went wrong here.", "requestId": "r-1"}}}],
       "steps": [
-        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "Refused", "status": 500, "code": "internal", "text": {"$matches": "Something went wrong here"}}},
+        {"do": "start", "as": "run", "with": {"workflow": "echo", "input": {"order": "one"}}, "fails": {"kind": "Refused", "status": 500, "code": "internal", "requestId": "r-1", "message": {"$matches": "Something went wrong here\\. \\(request r-1\\)"}, "text": {"$matches": "Something went wrong here"}}},
         {"world": "seen", "with": {"at": "^POST"}, "gives": {"$length": 1}}
       ]
     },

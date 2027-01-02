@@ -12,6 +12,8 @@ import { SIGN_FORMS } from '@nexgile/agent-runtime/event-addresses'
 import { CALL_PACKAGE } from '@nexgile/agent-runtime/schedules'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
 import { INFORMATION_CLASSES, type InformationClass } from '@nexgile/agent-spec/classes'
+import { startOf } from '@nexgile/agent-spec/cut'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { z } from 'zod'
 import { addressOfEvents } from '../event-secrets.ts'
 import { MAX_BODY, MOST_OF_ANY_BODY } from '../http/body.ts'
@@ -27,9 +29,11 @@ import { errorWords } from '../log.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import { choicesForForm, FormChoices } from './connection-choices.ts'
 import { workflowTitles } from '../runs/workflow-titles.ts'
+import { realSystems } from '../real-systems.ts'
 import { giverOf, refusedFile } from './files.ts'
 import { howTaken, HowTaken } from './how-files-are-taken.ts'
 import { classStated, NamedClass, namedClass } from './classes.ts'
+import { StoppedNow } from './stopped-now.ts'
 
 const CODES: Record<StartRefusal, HttpErrorCode> = {
   no_such_workflow: 'not_found',
@@ -243,7 +247,7 @@ async function formOf(pieces: AsyncIterable<Uint8Array>, contentType: string | n
       continue
     }
     const field = FORM_FIELDS.find((one) => one === name)
-    if (!field) throw wrong(name.slice(0, 100), 'is no file and no part of this form. The fields of the input stand in "input", as JSON')
+    if (!field) throw wrong(startOf(name, 100), 'is no file and no part of this form. The fields of the input stand in "input", as JSON')
     if (texts.has(field)) throw wrong(field, 'is there twice')
     texts.set(field, await textOf(field, bytes))
   }
@@ -251,7 +255,7 @@ async function formOf(pieces: AsyncIterable<Uint8Array>, contentType: string | n
     const text = texts.get(field)
     if (text === undefined) return undefined
     try {
-      return JSON.parse(text)
+      return parseJson(text)
     } catch {
       throw wrong(field, 'is not JSON')
     }
@@ -352,6 +356,8 @@ const Form = z.object({
   description: z.string().nullable(),
   /** `input` of the workflow, as its file has it: docs/agents/package-format.md. */
   input: z.record(z.string(), z.unknown()),
+  /** Something holds this work now: the workflow, an agent that works in it, its release or the area. Null: nothing does. */
+  stopped: StoppedNow,
   /** What the workflow cannot do without `inMyName`: the connections that it uses with the access of a person, its actions with a limit for each person, its reads that answer a question with the rows that a person may see, and (`named`) what tells its system who the person is. Null: it needs nobody. */
   needsPerson: z.object({ connections: z.array(z.object({ id: z.string(), title: z.string() })), limits: z.array(z.object({ id: z.string(), title: z.string() })), questions: z.array(z.object({ id: z.string(), title: z.string() })).optional(), named: z.array(z.object({ id: z.string(), title: z.string() })).optional() }).nullable(),
   /** The run works in the name of the caller whether they ask for it or not: the start is open to a role of theirs, and they are no operator and no builder. */
@@ -364,6 +370,8 @@ const Form = z.object({
   connections: z.array(FormChoices),
   /** The classes of information that `class` of a start can be, from the lowest to the highest. Empty: the area has no rules for them. */
   classes: z.array(NamedClass),
+  /** Of an area for tests: the connections through which its runs can change something outside, and that the settings do not call ones for tests. Empty: there are none, or the area is one for real work. */
+  realSystems: z.array(z.string()),
 })
 
 /** What a start waits for, in words for people and with the address for its events. */
@@ -422,7 +430,7 @@ export const startRoutes = [
       await runtime.areaSettings.look()
       const found = await runtime.starts.form(area, params.start, openTo ?? undefined, { personId: caller.kind === 'person' ? caller.id : null, accessKey: caller.kind === 'access_key' ? caller.id : null })
       if ('reason' in found) throw refusedStart(found.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchStart() : found)
-      return { ...found, input: { ...found.input }, connections: await choicesForForm(runtime, caller, area, found.connections), isInYourName: openTo !== null, classes: runtime.classChanges.choices(area).map(namedClass), examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? howTaken(runtime.files, area) : null }
+      return { ...found, input: { ...found.input }, connections: await choicesForForm(runtime, caller, area, found.connections), isInYourName: openTo !== null, classes: runtime.classChanges.choices(area).map(namedClass), examples: hasFeature(runtime.settings, area, 'hosted') ? found.examples : [], files: runtime.files.isOn(area) ? howTaken(runtime.files, area) : null, realSystems: (await realSystems(runtime, area, [found]))[0]! }
     },
   }),
   route({
@@ -520,7 +528,7 @@ export const startRoutes = [
       maxHere: ({ files, settings }, { address = '' }) => (hasFeature(settings, areaIn(address), 'event_addresses') ? MOST_OF_AN_EVENT : mostOfAnEvent(files.isOn(areaIn(address)))),
       anyTypeHere: ({ settings }, { address = '' }) => hasFeature(settings, areaIn(address), 'event_addresses'),
     },
-    answer: { own: '202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.', json: { 200: TakenEvent, 202: TakenEvent } },
+    answer: { own: '202, or 200 where the documents of the other system ask for exactly that: the run is written down, and its work begins. The same event again gives the same run. A question of the other system, whether somebody is there, is answered as text.', type: 'text/plain', json: { 200: TakenEvent, 202: TakenEvent } },
     errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict', 'unprocessable', 'too_many'],
     async handle({ runtime, request, params, query, file: body }) {
       const { headers } = request
@@ -556,7 +564,7 @@ export const startRoutes = [
     anyText: 'an address that cannot be saved is one that nobody has, and a stranger hears the same about it as about every other',
     // the question whether somebody is there comes as an empty text
     file: { type: ['application/json', 'text/plain'], max: MAX_BODY },
-    answer: { own: 'The event is taken. A question of the system, whether somebody is there, is answered with its own text (text/plain).', json: { 200: z.object({ /** How many runs there are for it. */ runs: z.int() }) } },
+    answer: { own: 'The event is taken. A question of the system, whether somebody is there, is answered with its own text (text/plain).', type: 'text/plain', json: { 200: z.object({ /** How many runs there are for it. */ runs: z.int() }) } },
     errors: ['not_signed_in', 'unavailable'],
     async handle({ runtime, request: { headers }, params, query, file: body }) {
       const [, area, connection] = CONNECTION_ADDRESS.exec(params.address) ?? []
@@ -597,9 +605,10 @@ export const startRoutes = [
     answer: z.object({ heard: z.number() }),
     async handle({ runtime, request, caller, area, body: { event, key, value } }) {
       // The same name of another caller, or for another event, means something else
-      const eventId = sha256(JSON.stringify([actorOf(caller), event, key, idempotencyKey(request) ?? crypto.randomUUID()]))
-      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, eventId, by: actorOf(caller) })
-      if (heard > 0) runtime.recording?.tape.told({ event, key, value: value as JsonObject }, runtime.clock.now())
+      const name = idempotencyKey(request)
+      const eventId = name === undefined ? undefined : sha256(JSON.stringify([actorOf(caller), event, key, name]))
+      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, ...(eventId !== undefined && { eventId }), by: actorOf(caller) })
+      if (heard > 0) runtime.recording?.tape.told({ event, key, value: value as JsonObject }, runtime.clock.now(), eventId)
       return { heard }
     },
   }),

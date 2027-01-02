@@ -13,7 +13,8 @@ setDefaultTimeout(120_000)
 type Content = Record<string, unknown>
 let m: CompanyWorld
 const PERSON = { kind: 'person', ref: 'The head of finance' }
-const fieldsWith = (more: Content): Content => ({ ...(WORDS.object('x').fields as Content), ...more })
+/** What tables are brought together by says that it may be used for that. */
+const fieldsWith = (more: Content): Content => ({ ...(WORDS.object('x').fields as Content), number: { type: 'string', title: 'Number', agents_may: ['show', 'group', 'join'] }, customer: { type: 'string', title: 'Customer', agents_may: ['show', 'join'] }, ...more })
 const CUSTOMER = { in: { crm: { object: 'account', key: 'number' }, erp: { object: 'kna1', key: 'number' } }, leading: 'crm', leads: { amount: 'erp' }, source: [from('crm'), from('erp')] }
 const across = (formula: string, more: Content = {}): Content => ({ object: undefined, thing: 'customer', day: undefined, formula, source: PERSON, ...more })
 
@@ -26,7 +27,7 @@ beforeAll(async () => {
   await m.addApproved('object/kna1', { source: from('erp', 'dbo.KNA1'), fields: fieldsWith({ weight: { type: 'string', format: 'decimal', title: 'Weight', agents_may: ['show', 'add_up'] } }) }, m.owner)
   await m.addApproved('thing/customer', CUSTOMER, m.owner)
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const status = async (key: string, who = m.editor) => (await m.w.call(who, 'GET', m.url(`/entries/${key}`))).status
 const needs = async (key: string) => { const [kind, id] = key.split('/') as [CompanyMapKey['kind'], string]; return (await m.inA((tx) => readEntry(tx, { kind, id })))!.needs }
@@ -95,9 +96,36 @@ test('nobody writes a number about a source that they may not ask, and hears not
   await change('thing/customer', { leading: 'crm' })
 })
 
+test('an example about a thing is there for who may ask the sources of its columns and numbers, and nobody writes one about the others', async () => {
+  const example = (query: string): Content => ({ question: 'Which of them?', query, source: PERSON })
+  const QUERIES: Record<string, [query: string, seenBySales: boolean]> = {
+    'by-region': ['SELECT region, customers FROM customer GROUP BY region', true], 'all-of-them': ['SELECT count(*) AS n FROM customer', true], 'named-so': ['SELECT c.region AS weight, count(*) AS n FROM customer c GROUP BY weight', true],
+    'as-of-now': ['SELECT count(*) AS n FROM customer WHERE region > now() OR region > current_date', true],
+    'heavy-ones': ['SELECT count(*) AS n FROM customer WHERE weight > 10', false], 'amounts': ['SELECT region, sum(amount) AS amount FROM customer GROUP BY region', false],
+    'with-credit': ['SELECT region, credit() FROM customer GROUP BY region', false], 'with-its-title': ['SELECT credit', false],
+    'chosen': ['SELECT count(*) AS n FROM customer c WHERE EXISTS (SELECT 1 FROM kna1 k WHERE k.number = c.number)', false], 'chosen-by-weight': ['SELECT count(*) AS n FROM account a WHERE EXISTS (SELECT 1 FROM customer c WHERE c.weight > 1)', false],
+  }
+  for (const [id, [query]] of Object.entries(QUERIES)) await m.add(`example/${id}`, example(query), m.owner)
+  const seen = Object.fromEntries(await Promise.all(Object.keys(QUERIES).map(async (id) => [id, [await status(`example/${id}`, m.admin), await status(`example/${id}`)]])))
+  expect(seen).toEqual(Object.fromEntries(Object.entries(QUERIES).map(([id, [, isSeen]]) => [id, [200, isSeen ? 200 : 404]])))
+  expect((await m.entry('example/by-region', m.owner)).names.map(({ kind, id }) => `${kind}/${id}`).sort()).toEqual(['number/customers', 'thing/customer'])
+
+  const send = (query: string) => m.w.call(m.editor, 'POST', m.url('/entries'), { kind: 'example', content: { ...WORDS.example('mine'), id: 'mine', ...example(query) } })
+  const said = async (query: string) => { const answer = await send(query); expect([query, answer.status]).toEqual([query, 400]); return JSON.stringify(answer.body.error.details) }
+  // what is in the ERP, and what is nowhere
+  for (const [closed, nowhere] of [['weight', 'wieght'], ['amount', 'amuont'], ['credit', 'cerdit']]) {
+    for (const query of ['SELECT region, sum(WORD) AS n FROM customer GROUP BY region', 'SELECT c.WORD FROM customer c', 'SELECT WORD() FROM customer', 'SELECT count(*) AS n FROM account a WHERE EXISTS (SELECT 1 FROM customer c WHERE c.WORD > 1)']) {
+      expect((await said(query.replace('WORD', closed!))).replaceAll(closed!, 'X')).toBe((await said(query.replace('WORD', nowhere!))).replaceAll(nowhere!, 'X'))
+    }
+  }
+  expect((await said('SELECT count(*) AS n FROM kna1')).replaceAll('kna1', 'X')).toBe((await said('SELECT count(*) AS n FROM kna2')).replaceAll('kna2', 'X'))
+  const put = async (query: string) => CompanyMapDrafted.parse((await m.w.call(m.editor, 'POST', m.url('/drafts'), { from: 'x', entries: [{ kind: 'example', content: { ...WORDS.example('found'), id: 'found', ...example(query), source: from('crm') } }] })).body)
+  expect([(await put('SELECT weight FROM customer')).noSuchSource, (await put('SELECT credit() FROM customer')).noSuchSource, (await put('SELECT region, customers FROM customer GROUP BY region')).added]).toEqual([1, 1, 1])
+})
+
 test('what is wrong with a number is said while somebody writes it, with the links and things around it', async () => {
   const problems = async (id: string, content: Content) => (await m.add(`number/${id}`, content, m.owner)).problems.map(({ path, message }) => `${path.join('.')}: ${message}`)
-  await m.addApproved('object/invoice', { source: from('erp', 'dbo.INVOICES') }, m.owner)
+  await m.addApproved('object/invoice', { source: from('erp', 'dbo.INVOICES'), fields: fieldsWith({}) }, m.owner)
   expect(await problems('late', across('sum(invoice.amount)'))).toEqual([])
   expect(await problems('by-region', across('sum(invoice.amount, region == "North")'))).toEqual(['formula: No link of the map leads from "Object invoice" to "Object account". Draw one. So "sum" cannot be worked out with fields of both.'])
   await m.addApproved('link/invoice-customer', { from: { object: 'invoice', fields: ['customer'] }, to: { thing: 'customer' }, many: 'from', source: from('erp') }, m.owner)

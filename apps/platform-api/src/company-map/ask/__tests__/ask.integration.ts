@@ -82,6 +82,17 @@ describe('a question', () => {
     expect(numberOf(await w.ask('How many customers of Berlin have no number?'))).toBe('0')
   })
 
+  test('what a statement leaves out and nobody has seen in the source: the model is told once to look, and the same number stays when it is right', async () => {
+    const without = (city: string) => count({ sql: `select count(*) as n from sales.customers where city <> '${city}'`, check_sql: `select coalesce(sum(case when city <> '${city}' then 1 end), 0) as n from sales.customers` })
+    w.model.reset(first([without('Koeln')], [['look_at_rows', { source: 'shop', title: 'Cities', sql: 'select distinct city from sales.customers' }]], [without('Köln')]))
+    const got = await w.ask('How many customers do not live in Koeln?')
+    expect(w.model.asked[1]!.talk.at(-1)).toContain('leaves out "Koeln", and nobody has seen this in the source')
+    expect(got.steps).toEqual(['count', 'look', 'count'])
+    w.model.reset(first([without('Hamburg')], [without('Hamburg')]))
+    const all = await w.ask('How many customers do not live in Hamburg?')
+    expect([all.steps, Number(numberOf(all)) > Number(numberOf(got))]).toEqual([['count', 'count'], true])
+  })
+
   test('several numbers, and the largest of them', async () => {
     const sql = 'select city, count(*) as n from sales.customers group by city order by city'
     w.model.reset(first([count({ sql, check_sql: 'select city, count(distinct id) as n from sales.customers group by city order by city', label_column: 'city', row: 'all' })]))
@@ -143,6 +154,64 @@ describe('a question', () => {
     expect(w.model.asked).toHaveLength(1)
     expect(later.answer!.card!.statement).toContain(day(-7))
   })
+
+  test('"this year" is never answered with all years or with the one before, and nothing yet is 0', async () => {
+    const year = new Date(w.w.clock.now).getUTCFullYear()
+    const orders = (where: string, more: object = {}) => count({ sql: `select count(*) as n from sales.orders${where}`, check_sql: null, no_check: 'one table', unit: 'orders', ...more })
+    const from = (one: number, sign = '<') => ` where paid_at >= date '${one}-01-01' and paid_at ${sign} '${one + 1}-01-01'`
+    const right = orders(from(year), { period: String(year) })
+    w.model.reset(first([orders('')], [orders(from(year - 1), { period: String(year - 1) })], [orders(from(year - 1), { period: String(year - 1) })], [right]))
+    const got = await w.ask('How many orders did we get this year?')
+    // neither of the three was asked of the source
+    expect(got.steps).toEqual(['count'])
+    expect(got.answer!.card).toMatchObject({ period: String(year), statement: expect.stringContaining(`'${year}-01-01'`) })
+    expect(w.told()).toMatch(new RegExp(`names a time \\("this year"\\)[\\s\\S]*"this year" is ${year} as far as it has come[\\s\\S]*counts other days than the question names[\\s\\S]*counts other days than the question names`))
+
+    // whoever stays with the year before gets no number
+    w.model.reset(first([orders(from(year - 1))], [orders(from(year - 1))]))
+    expect((await w.ask('How many orders came in so far this year?')).answer).toMatchObject({ result: 'none', card: null })
+
+    // no row at all is no reason to take another year
+    const byDay = (sql: string) => count({ sql, check_sql: null, no_check: 'one table', label_column: null, unit: 'orders' })
+    w.model.reset(first([byDay(`select date_trunc('month', paid_at) as m, count(*) as n from sales.orders where paid_at >= '${year}-01-01' and id < 0 group by 1`)], [byDay(`select count(*) as n from sales.orders where paid_at >= '${year}-01-01' and id < 0`)]))
+    const none = await w.ask('How many orders without a number did we get by month this year?')
+    expect(w.told()).toContain(`"this year" is ${year} as far as it has come, and never the one before. When there is nothing in it yet, 0 is the answer`)
+    expect(numberOf(none)).toBe('0')
+  })
+
+  test('0 for a time before the first row of a table is no answer, and 0 of a time that it knows is one', async () => {
+    const year = new Date(w.w.clock.now).getUTCFullYear()
+    const orders = (where: string, period: string) => count({ sql: `select count(*) as n from sales.orders where ${where}`, check_sql: null, no_check: 'one table', unit: 'orders', period })
+    // the first order of this source is of December of the year before
+    for (const where of [`paid_at >= date '${year - 2}-01-01' and paid_at < '${year - 1}-01-01'`, `extract(year from paid_at) = ${year - 2}`]) {
+      w.model.reset(first([orders(where, String(year - 2))]))
+      const got = await w.ask(`How many orders did we get in ${year - 2}${where.startsWith('extract') ? ' altogether' : ''}?`)
+      expect(got.answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: expect.stringContaining(`is of ${year - 1}-12-01`) } })
+    }
+    // the sum of no row is empty, and says as little of that year
+    w.model.reset(first([count({ sql: `select sum(total) as n from sales.orders where extract(year from paid_at) = ${year - 2}`, check_sql: null, no_check: 'one table', unit: 'EUR', period: String(year - 2) })]))
+    expect((await w.ask(`What did our orders come to in ${year - 2}?`)).answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: expect.stringContaining(`is of ${year - 1}-12-01`) } })
+    // within the days that it knows, nothing is 0
+    w.model.reset(first([orders(`paid_at >= date '${year - 1}-01-01' and paid_at < '${year}-01-01' and id < 0`, String(year - 1))]))
+    expect(numberOf(await w.ask(`How many orders without a number did we get in ${year - 1}?`))).toBe('0')
+  })
+
+  test('0 for a day behind the last row of a table says up to when the table goes', async () => {
+    const day = (back: number): string => new Date(w.w.clock.now - back * 86_400_000).toISOString().slice(0, 10)
+    await w.shop.admin.query(`create table sales.nightly as select n as id, date '${day(3)}' - n as sold_on from generate_series(0, 40) n; grant select on sales.nightly to ${w.shop.reader}`)
+    await w.x.call(w.P.admin, 'POST', `${w.x.at(w.sales.id)}/check`)
+    await w.x.work()
+    let ways = 0
+    const sold = async (where: string): Promise<[string | null, string[]]> => {
+      w.model.reset(first([count({ sql: `select count(*) as n from sales.nightly where ${where}`, check_sql: null, no_check: 'one table', unit: 'sales' })]))
+      const got = await w.ask(`How many sales are there of way ${++ways}?`)
+      return [numberOf(got) ?? null, got.answer?.card?.says ?? []]
+    }
+    for (const where of [`sold_on >= '${day(1)}'`, `sold_on = '${day(1)}'`]) expect(await sold(where)).toEqual(['0', [expect.stringContaining(`The newest "sold_on" of the rows of "sales.nightly" is ${day(3)}, so there is none of ${day(1)}`)]])
+    // a day that it knows has a number, and so has one on which nothing was sold
+    expect(await sold(`sold_on >= '${day(3)}'`)).toEqual(['1', []])
+    expect(await sold(`sold_on >= '${day(3)}' and id < 0`)).toEqual(['0', []])
+  })
 })
 
 describe('a question after another one', () => {
@@ -159,6 +228,18 @@ describe('a question after another one', () => {
     expect(three.answer!.card!.question).toBe('How many customers do we have in Berlin? And in Köln?')
     expect(w.model.asked[0]!.instructions).toContain('2. "How many customers do we have in Berlin?"')
     expect((await w.list()).items.map(({ question, follows }) => [question, follows?.question ?? null])).toEqual([['And in Köln?', 'And in Berlin?'], ['And in Berlin?', 'How many customers do we have?'], ['How many customers do we have?', null]])
+  })
+  test('that is whole by itself keeps its own words, and the one before it is not written in front of it', async () => {
+    const after = async (question: string, whole: string | null) => {
+      w.model.reset(first([count()]))
+      const one = await w.ask('How many customers do we have?')
+      w.model.reset(first([count({ whole_question: whole })]))
+      return (await w.ask(question, { follows: one.id })).answer!.card!.question
+    }
+    expect(await after('How many people buy from us today?', null)).toBe('How many people buy from us today?')
+    // these say nothing alone, whatever the model leaves out
+    expect(await after('And how many of them do we still have today?', null)).toBe('How many customers do we have? And how many of them do we still have today?')
+    expect(await after('By city?', null)).toBe('How many customers do we have? By city?')
   })
   test('the same short words after another question are another question', async () => {
     w.model.reset(first([count()], [count()], [count()], [count()]))
@@ -216,6 +297,7 @@ describe('a question that is not answered', () => {
     const got = await w.ask('How many customers do we have?', { by: app })
     expect(got.answer).toMatchObject({ result: 'no', no: { why: 'away' }, connection: { name: 'shop' } })
     w.model.reset()
+    await w.halfAMinute()
     const again = await w.ask('How many customers do we have?', { id: got.id })
     expect(numberOf(again)).toBe('200')
     expect(w.model.asked).toHaveLength(0)
@@ -241,7 +323,8 @@ describe('a model that makes something up', () => {
   test('words around the number that say another number, a name or an address do not stand on the card', async () => {
     const got = await none([count({ unit: '318 customers', period: 'in March 2019', checked_how: 'Both gave 318, see https://x.example', whole_question: 'Something else' })])
     expect(got.answer!.card).toMatchObject({ value: '200', unit: null, period: null, question: 'How many customers do we have?', check: { state: 'same', how: null } })
-    expect(got.body).not.toMatch(/318|2019|x\.example|Something else/)
+    // an id can have any digits in it
+    expect(got.body.replace(/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/g, '')).not.toMatch(/318|2019|x\.example|Something else/)
   })
   test('two ways that differ give no number, and the model is told both', async () => {
     const wrong = count({ check_sql: 'select count(*) as n from sales.orders' })
@@ -271,7 +354,7 @@ describe('a model that makes something up', () => {
     w.model.reset(() => ({ calls: [['find_tables', { source: 'shop', words: 'customer' }]] }))
     const got = await w.ask('How many customers do we have?')
     expect(got.error).toBe('steps')
-    expect(w.model.asked).toHaveLength(7)
+    expect(w.model.asked).toHaveLength(9)
     expect(w.model.asked.at(-1)!.tools).toEqual(['count', 'cannot_answer', 'ask_back'])
   })
 })

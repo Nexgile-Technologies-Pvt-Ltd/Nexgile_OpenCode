@@ -838,6 +838,25 @@ describe('podManifest', () => {
   })
 })
 
+describe("podManifest: a company's own authorities (CTL-10)", () => {
+  const req = sandboxRequest()
+  const trusted = { secret: req.secrets.names[1]!, file: 'authorities.pem', mountPath: '/etc/ssl/certs/ca-certificates.crt' }
+  const bodyOf = (r: HostSandboxRequest) => (podManifest(r, SETTINGS) as Record<string, any>).spec
+
+  test('one file of the secret stands in place of the list of the image, for every program to read, and the key beside it stays away', () => {
+    const spec = bodyOf({ ...req, trusted })
+    expect(spec.containers[0].volumeMounts).toContainEqual({ name: 'authorities', mountPath: trusted.mountPath, subPath: 'authorities.pem', readOnly: true })
+    expect(spec.volumes).toContainEqual({ name: 'authorities', secret: { secretName: trusted.secret, defaultMode: 0o444, items: [{ key: 'authorities.pem', path: 'authorities.pem' }] } })
+    expect(spec.containers[0].env.filter((one: { name: string }) => one.name === 'NODE_EXTRA_CA_CERTS')).toEqual([{ name: 'NODE_EXTRA_CA_CERTS', value: trusted.mountPath }])
+    expect(JSON.stringify(bodyOf(req))).not.toContain('authorities')
+  })
+
+  test('only a file of its own secrets, and only below /etc/ssl', () => {
+    expect(() => checkSandboxRequest({ ...req, trusted }, SETTINGS)).not.toThrow()
+    for (const change of [{ secret: 'another' }, { file: '../key' }, { mountPath: '/usr/bin/git' }, { mountPath: '/etc/ssl/../passwd' }]) expect(() => checkSandboxRequest({ ...req, trusted: { ...trusted, ...change } }, SETTINGS)).toThrow('/etc/ssl')
+  })
+})
+
 describe('sandboxOf', () => {
   const pod = (status: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
     metadata: { name: 'p', labels: { 'nexgile.managed': '1', 'app.kubernetes.io/name': 'nexgile-runner' }, ...extra },
@@ -899,6 +918,11 @@ describe("docker-egress.ts's gatewayEnv and runnerProxyEnv (shared by the Docker
     expect(dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'production', NEXGILE_EGRESS_ONLY_LISTED: '1', NEXGILE_EGRESS_LIST_URL: 'https://app.example.test/list', NEXGILE_EGRESS_LIST_KEY: 'k' } }).slice(-2)).toEqual([
       ['NEXGILE_EGRESS_LIST_URL', 'https://app.example.test/list'],
       ['NEXGILE_EGRESS_LIST_KEY', 'k'],
+    ])
+    // CTL-10: where the proxy of the company is the only way out
+    expect(dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'production', NEXGILE_EGRESS_UPSTREAM: 'http://proxy.acme.test:3128', NEXGILE_EGRESS_UPSTREAM_DIRECT: '.acme.test' } }).slice(-2)).toEqual([
+      ['NEXGILE_EGRESS_UPSTREAM', 'http://proxy.acme.test:3128'],
+      ['NEXGILE_EGRESS_UPSTREAM_DIRECT', '.acme.test'],
     ])
     expect(() => dockerEgress.gatewayEnv({ workspaceId: 'w1', env: {} })).toThrow(/would run as development/)
     expect(() => dockerEgress.gatewayEnv({ workspaceId: 'w1', env: { NEXGILE_ENV: 'prod' } })).toThrow(dockerEgress.DockerEgressError)

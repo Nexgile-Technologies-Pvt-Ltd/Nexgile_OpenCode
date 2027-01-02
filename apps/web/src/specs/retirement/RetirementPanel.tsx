@@ -370,6 +370,7 @@ export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey,
   const on = useFlag(RETIREMENT_FLAG, orgId) || retired
   const [answer, setAnswer] = useState<FeatureRetirement | null>(null)
   const [unread, setUnread] = useState<RetirementProblem | null>(null)
+  const [isRead, setRead] = useState(false)
   const [open, setOpen] = useState<Open | null>(null)
   // what the person did here; somebody else's answer to it makes the line untrue ("It waits for the approval")
   const [told, setTold] = useState<{ words: string; stand: string } | null>(null)
@@ -383,9 +384,11 @@ export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey,
       const found = await client.call('specs.retirement.get', { params: { orgId, documentId } })
       if (mine !== round.current) return
       setAnswer(found)
+      setRead(true)
       setUnread(null)
     } catch (error) {
       if (mine !== round.current) return
+      setRead(true)
       const why = retirementProblem(error)
       // a document that is gone, or that they may no longer read, is for the page itself to say
       setUnread(why.gone || why.notAllowed ? null : why)
@@ -433,11 +436,11 @@ export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey,
       text: answer?.standsInFor ? t('specs.retirement.waiting.standIn', { name: answer.standsInFor }) : t('specs.retirement.waiting.you'),
       main: { label: t('specs.frame.alert.retirement.main'), onPress: () => showRetirement(frame) },
     },
-  ])
+  ], on && !isRead)
 
   if (!on) return null
   if (unread && !answer) return <SpecsProblemNotice problem={unread} onRetry={() => void read()} />
-  if (!answer) return null
+  if (!answer) return <div data-answer-waits="" />
 
   const done = (now: FeatureRetirement, words: string) => {
     // an answer that is under way was asked for before this
@@ -456,7 +459,7 @@ export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey,
   const dialog = { client, params, answer, onClose: () => setOpen(null), onDone: done, onStale: () => void read() }
   return (
     <>
-      <div role="status" className="empty:hidden">
+      <div role="status" data-press-result="" className="empty:hidden">
         {said && <p ref={saidLine} tabIndex={-1} className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-retirement-said="">{said}</p>}
       </div>
       <RetirementView

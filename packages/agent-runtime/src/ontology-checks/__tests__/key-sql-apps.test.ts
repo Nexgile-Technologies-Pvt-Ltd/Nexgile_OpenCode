@@ -1,13 +1,15 @@
-/** The key rules of the map in the engine that works the answers out for the systems that are no database (ACR-8). It needs no server, so it is among the usual tests. */
+/** The key rules of the map, and days that a system keeps in digits, in the engine that works the answers out for the systems that are no database (ACR-8). It needs no server, so it is among the usual tests. */
 import { appRows } from '@nexgile/agent-ontology/checks'
 import type { ColumnDescription, DatabaseReader, SqlConnection, TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { inText } from '../../connectors/sql/apps/text.ts'
 import { asked, duck } from '../../connectors/sql/apps/__tests__/duck.ts'
 import { keySqlTests } from './key-sql-tests.ts'
+import type { MeaningsServer } from './meanings-tests.ts'
+import { writtenDaysTests } from './written-days-tests.ts'
 
-const KINDS: ReadonlyArray<readonly [RegExp, ColumnDescription['kind']]> = [[/INT$/, 'integer'], [/^(?:DECIMAL|DOUBLE|FLOAT)/, 'decimal'], [/^DATE$/, 'date'], [/^UUID$/, 'uuid']]
+const KINDS: ReadonlyArray<readonly [RegExp, ColumnDescription['kind']]> = [[/INT(?:EGER)?$/, 'integer'], [/^(?:DECIMAL|DOUBLE|FLOAT)/, 'decimal'], [/^DATE$/, 'date'], [/^UUID$/, 'uuid']]
 
-keySqlTests('dynamics', async () => {
+const place = async (): Promise<MeaningsServer> => {
   const engine = await duck()
   // the values of a question stand in the statement of such a system, as the session writes them
   const query = async (sql: string, values: readonly unknown[]): Promise<Record<string, unknown>[]> => {
@@ -26,4 +28,7 @@ keySqlTests('dynamics', async () => {
     url: () => ({ reader: { describe, find: (names: readonly string[][]) => Promise.resolve(names.map(([schema, name]) => ({ schema, name, readable: true }))), engine: 'dynamics', name: 'crm' } as unknown as DatabaseReader, rows: appRows('dynamics')(connection), connection, close: () => Promise.resolve() }),
     schema: 'main', run: (statement) => engine.run(statement), close: () => Promise.resolve(engine.closeSync()),
   }
-}, 600)
+}
+
+keySqlTests('dynamics', place, 600)
+writtenDaysTests('sap', place)

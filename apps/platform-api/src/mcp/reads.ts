@@ -20,6 +20,7 @@ import { decodeCursor, encodeCursor } from '../modules/orgs/store.ts'
 import { viewableProjectCondition } from '../specs/authz.ts'
 import { inTreeOrder, type TreeFeatureRow } from '../specs/feature-tree.ts'
 import { ofToday } from '../specs/past-work/today.ts'
+import { holdsWords, wordsStandIn } from '../text-search/looked-for.ts'
 
 export interface McpItemRow {
   id: string
@@ -131,8 +132,8 @@ export interface McpSpecDocuments {
 export interface McpDocumentFilter {
   specId?: string | null
   kind?: string | undefined
-  /** Lower case; each is in the title or the name. */
-  words?: readonly string[]
+  /** Each of its words is in the title or the name. */
+  query?: string | undefined
   /** BIG-1: only the features below this one, by its id. */
   underId?: string | null
 }
@@ -142,7 +143,7 @@ const literal = (texts: readonly string[]) => `{${texts.map((t) => `"${t.replace
 /** The live specs a filter names, without their documents: with `kind`, those that have one. */
 const specsNamed = (tx: OrgTx, projectId: string, f: McpDocumentFilter) => tx.fragment`
   s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null and (${f.specId ?? null}::uuid is null or s.id = ${f.specId ?? null}::uuid)
-  and not exists (select 1 from unnest(${literal(f.words ?? [])}::text[]) w where position(w in lower(s.title || ' ' || s.slug)) = 0)
+  and ${holdsWords(tx, tx.fragment`s.title || ' ' || s.slug`, f.query)}
   and (${f.kind ?? null}::text is null or exists (
     select 1 from spec_documents k where k.org_id = s.org_id and k.spec_id = s.id and k.deleted_at is null and k.kind = ${f.kind ?? null}::text))`
 
@@ -206,14 +207,13 @@ export async function projectDocumentsOf(tx: OrgTx, projectId: string, f: McpDoc
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and deleted_at is null and retired_at is null
       and kind = any(${literal(PROJECT_DOCUMENT_KINDS)}::text[]) and (${f.kind ?? null}::text is null or kind = ${f.kind ?? null}::text)
     order by array_position(${literal(PROJECT_DOCUMENT_KINDS)}::text[], kind), lower(title), id`
-  const words = f.words ?? []
   const arranged = inTreeOrder(rows)
   // the tree is depth first: a feature stands after the one it is under
   const below = new Set<string>()
   if (f.underId) for (const r of arranged) if (r.treeParentId !== null && (r.treeParentId === f.underId || below.has(r.treeParentId))) below.add(r.id)
   return arranged
     .filter((r) => !f.underId || below.has(r.id))
-    .filter((r) => words.every((w) => `${r.title} ${r.name}`.toLowerCase().includes(w)))
+    .filter((r) => wordsStandIn(f.query, r.title, r.name ?? ''))
     .map((r) => ({ id: r.id, kind: r.kind, name: r.name, title: r.title, parentId: r.treeParentId, revision: r.revision, approved: r.lock === 'approved', updatedAt: r.updatedAt }))
 }
 

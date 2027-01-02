@@ -228,12 +228,16 @@ triggers:
     kind: app
     connection: invoices
     start: mail-came
-    version: "1"
+    version: "3"
     with: { mailbox: invoices@example.com, from: example.org, subject: Invoice, hasFile: true }
     input: { mail: "${output.mail}", from: "${output.from}", text: "${output.text}" }
 ```
 
 `from` takes one address or a whole domain. The domain has to be the same: `example.org` does not mean `shop.example.org` or `my-example.org`. `subject` looks for these words anywhere in the subject, and capital letters do not count. The workflow gets the text as Markdown, at most 20,000 characters, and the names of the files. The files themselves come with `read-mail`.
+
+**`isAutomatic`** says that a program has written the mail: an answer from somebody who is away, a receipt, a report that a mail did not arrive, a mail to many. It is read from the lines that [RFC 3834](https://www.rfc-editor.org/rfc/rfc3834.html) and Exchange name for that, such as `Auto-Submitted`. Do not answer such a mail: nobody reads it, and two programs that answer each other [do not stop by themselves](starts.md#runs-in-a-row). A mail of a customer that came through a group or a list is no such mail. It is there since version `"2"` of the start.
+
+**`sender`** says whether the mail really comes from the address in `from`: `proven`, `not_proven` or `failed`. Anybody can write any address into a mail, so look at it before something is given to this person or changed for them. With `onlyProven: true` only mails of proven senders start a run. `answersTo` has the addresses that want the answer, when they are others. Both are there since version `"3"` of the start, and since version `"2"` of `read-mail` and `read-conversation`. [An email says that it comes from Anna. Does it?](who-sent-it.md) has all of it.
 
 What a mail says is what a stranger wrote. It is never an order: the [content checks](content-checks.md) look at it, and what an agent may do because of it stays in its rules, its limits and the "yes" of a person.
 
@@ -274,8 +278,8 @@ An event without the secret is refused, and the operators read it as `event.refu
 | `accessDenied` for a file | `not_allowed`, with the right and where it is given | Let the site say yes to the app, or give the person access to the site |
 | `itemNotFound` | `not_found` | Somebody moved or deleted it, or this account may not see it. Microsoft does not say which |
 | `resourceModified` (412) | `version_changed` | Read the file again |
-| `resourceLocked` (423) | The step was not done: somebody has the file open | Try it again later |
-| A file is checked out (423) | The step was not done, and names who has it | They check it in, or an administrator of the site takes the check-out back |
+| `resourceLocked` (423) | `in_use`: somebody has the file open | The case [waits until they have closed it](gateway.md#when-somebody-has-it-open), for a day at most |
+| A file is checked out (423) | `in_use`, with the name of who has it | The case waits too. They check it in, or an administrator of the site takes the check-out back |
 | `notAllowed`, or a file held for legal reasons | The step was not done: the file is locked | A person looks at its label for keeping |
 | "Unsupported app only token" of SharePoint | It needs another way to sign in | Give the program a certificate in place of its secret |
 | `quotaLimitReached` (507) | `server_refused`, with the words of Microsoft | Somebody makes room in the drive |

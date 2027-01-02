@@ -159,6 +159,7 @@ test('nothing is lost: with the switch off the page is as it was; with it on eac
   const addresses = await tiles.evaluateAll((all) => all.map((link) => link.getAttribute('href')!))
   expect(addresses).toHaveLength(13)
   await openStill(page, `${specsPaths.project(team.orgSlug, 'SHOP')}/tools`)
+  await expect(page.locator('[data-tool]').first()).toBeVisible() // the page stands still a moment before it draws them, too
   const toolsBefore = await page.locator('[data-tool]').count()
 
   await turn(team, true)
@@ -484,6 +485,22 @@ test.describe('on a phone', () => {
     await page.goBack()
     await expect(details(page)).toHaveCount(0)
     await expectNoSeriousViolations(page)
+    // the numbers come later than the features: no row goes away from under the thumb (#2500)
+    await page.setViewportSize({ width: 390, height: 844 })
+    let letGo = () => {}
+    const waited = new Promise<void>((resolve) => { letGo = resolve })
+    await page.route('**/features/numbers', async (route) => {
+      await waited
+      await route.continue()
+    })
+    await page.reload()
+    await expect(page.locator('[data-numbers="loading"]')).toHaveCount(26, { timeout: 30_000 })
+    const tops = () => page.locator('.in-depth-row').evaluateAll((all) => all.map((one) => [one.querySelector('a')?.textContent, one.getBoundingClientRect().top] as const))
+    const before = await tops()
+    letGo()
+    await expect(page.locator('[data-numbers="loading"]')).toHaveCount(0)
+    await expect(depth(page, 'basket')).toBeVisible()
+    expect((await tops()).filter(([, top], i) => Math.abs(top - before[i]![1]) > 2)).toEqual([])
   })
 })
 

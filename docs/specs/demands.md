@@ -195,7 +195,9 @@ too, a list for named people only when they are one of them.
   version of the file is counted and left out.
 
 No answer can start a formula in either file, whatever it begins with. When the Excel file has formulas, Excel is asked to
-work them out again as it opens. LibreOffice may go on showing a sum it stored itself until Ctrl+Shift+F9.
+work them out again as it opens. What a formula came to before the answers were there (the customer's "Answered: 0 of 120")
+is taken out of the copy, and every other result stays. So LibreOffice works it out as well, and a preview that cannot
+calculate shows nothing there instead of an old number.
 
 ## A new version of the source
 

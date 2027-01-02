@@ -1,10 +1,12 @@
 /**
- * Where the graph gets its entries from, and where it keeps the places of its boxes (GRF-1). The page reads again while somebody looks at it, so what others
- * change comes by itself; an answer with the same entries changes nothing in the picture.
+ * Where the graph gets its entries from, and where it keeps the places of its boxes (GRF-1). The page hears what others change and reads that (GRF-5), and every few minutes everything; an
+ * answer with the same entries changes nothing in the picture.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { GraphEntry, GroupBy } from '@nexgile/agent-ontology/graph'
 import type { Place } from '@nexgile/agent-picture/map'
+import type { LookersLine } from './lookers'
+import { MapReader, type ReaderState } from './reader'
 import type { Names } from './words'
 
 /** Boxes stand somewhere else when they are in groups, so each way to group them has places of its own. */
@@ -19,104 +21,45 @@ export interface MapAnswer {
   names?: Names
   /** They may write entries, and so they may also move boxes for everybody. */
   mayWrite: boolean
+  /** They may approve and reject. */
+  mayApprove?: boolean
+  /** There are many: what is in them comes with `parts`. */
+  isShort?: boolean
+  /** How many more the person may see that have no box here, such as a match of two lists, and how many of them wait. */
+  beside?: { entries: number; waiting: number }
+}
+/** Some entries, with everything that the graph has of them. One that was asked for and is not among them is not there. */
+export interface MapParts extends Pick<MapAnswer, 'entries' | 'places' | 'names'> {
+  /** More name them than one answer holds. */
+  isMore?: boolean
 }
 export interface GraphSource {
   read(signal: AbortSignal): Promise<MapAnswer>
+  /** `isNear`: also what names them. Left out: everything is read again for each change. */
+  parts?(keys: readonly string[], isNear: boolean, signal: AbortSignal): Promise<MapParts>
+  /** Keys of the entries that have these letters anywhere in them. Of a short answer the page has only the names. */
+  find?(words: string, signal: AbortSignal): Promise<readonly string[]>
   /** These boxes stand here from now on. The others stay where they are. */
   keep(view: MapView, places: Places): Promise<void>
-  /** Calls back when something changed in the map, as long as somebody looks. */
-  hear?(onChange: () => void): () => void
+  /** Calls back with the key of an entry that somebody changed, or with null when nobody knows what changed, as long as somebody looks. */
+  hear?(onChange: (key: string | null) => void): () => void
+  /** Who else looks at it. */
+  lookers?: LookersLine
 }
-
-const EVERY_MS = 60_000
-/** Many changes at once, as of a program that puts in drafts, are one look at the map. */
-const TOGETHER_MS = 400
-const APART_MS = 3_000
-
-export interface MapRead {
-  answer: MapAnswer | null
-  /** Why there is none, or why there is no newer one. */
-  error: unknown
-  isReading: boolean
-  /** Done when the newest answer is there, and not before: whoever has changed something takes their own picture of it away then. */
-  again(): Promise<void>
+export interface MapRead extends ReaderState {
+  /** Done when the newest answer is there, and not before: whoever has changed something takes their own picture of it away then. `keys`: only these have changed. */
+  again(keys?: readonly string[]): Promise<void>
   /** Shown at once, and kept. False: it could not be kept. */
   keep(view: MapView, places: Places): Promise<boolean>
+  /** Somebody looks at these boxes from near: what is in them comes into `details`. */
+  look(keys: readonly string[]): void
+  find?: GraphSource['find']
+  lookers?: LookersLine
 }
 
 export function useMapEntries(source: GraphSource): MapRead {
-  const [state, setState] = useState<Pick<MapRead, 'answer' | 'error' | 'isReading'>>({ answer: null, error: null, isReading: true })
-  /** The read whose answer counts. One that began before something was kept would bring the old places back. */
-  const [turn] = useState(() => ({ now: 0 }))
-  const same = useRef('')
-  const reading = useRef<AbortController | null>(null)
-  const latest = useRef<Promise<void>>(Promise.resolve())
-  const readOnce = useCallback(async (): Promise<void> => {
-    reading.current?.abort()
-    const abort = (reading.current = new AbortController())
-    const own = ++turn.now
-    setState((before) => ({ ...before, isReading: true }))
-    try {
-      const answer = await source.read(abort.signal)
-      if (own !== turn.now) return
-      const text = textOf(answer)
-      const isSame = text === same.current
-      same.current = text
-      setState((before) => ({ answer: isSame && before.answer ? before.answer : answer, error: null, isReading: false }))
-    } catch (error) {
-      if (own === turn.now) setState((before) => ({ ...before, error, isReading: false }))
-    }
-  }, [source, turn])
-  const read = useCallback(async (): Promise<void> => {
-    latest.current = readOnce()
-    for (let now: Promise<void> | null = null; now !== latest.current;) await (now = latest.current)
-  }, [readOnce])
-  useEffect(() => {
-    same.current = ''
-    setState({ answer: null, error: null, isReading: true })
-    void read()
-    const isSeen = (): boolean => document.visibilityState === 'visible'
-    let last = Date.now()
-    const look = (): void => {
-      if (!isSeen() || Date.now() - last < EVERY_MS) return
-      last = Date.now()
-      void read()
-    }
-    const timer = setInterval(look, 5_000)
-    document.addEventListener('visibilitychange', look)
-    let heard: ReturnType<typeof setTimeout> | undefined
-    const deaf = source.hear?.(() => {
-      heard ??= setTimeout(() => {
-        heard = undefined
-        last = Date.now()
-        void read()
-      }, Math.max(TOGETHER_MS, last + APART_MS - Date.now()))
-    })
-    return () => {
-      deaf?.()
-      clearTimeout(heard)
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', look)
-      turn.now++
-      reading.current?.abort()
-    }
-  }, [read, turn, source])
-  const keep = useCallback(async (view: MapView, places: Places): Promise<boolean> => {
-    turn.now++
-    setState((before) => {
-      if (!before.answer) return before
-      const answer = { ...before.answer, places: { ...before.answer.places, [view]: new Map([...before.answer.places[view], ...places]) } }
-      same.current = textOf(answer)
-      return { ...before, answer, isReading: false }
-    })
-    try {
-      await source.keep(view, places)
-      return true
-    } catch {
-      return false
-    }
-  }, [source, turn])
-  return { ...state, again: read, keep }
+  const reader = useMemo(() => new MapReader(source), [source])
+  useEffect(() => reader.start(), [reader])
+  const state = useSyncExternalStore(reader.subscribe, reader.now)
+  return { ...state, again: reader.again, keep: reader.keep, look: reader.look, ...(source.find && { find: source.find }), ...(source.lookers && { lookers: source.lookers }) }
 }
-
-const textOf = ({ entries, places, names, mayWrite }: MapAnswer): string => JSON.stringify([entries, names, VIEWS.map((view) => [...places[view]].sort(([a], [b]) => (a < b ? -1 : 1))), mayWrite])

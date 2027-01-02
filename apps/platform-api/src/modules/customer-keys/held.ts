@@ -14,6 +14,11 @@ import { keyPlaceIn } from './store.ts'
 
 /** A key that said no, or nothing, is not asked again by every request. */
 const FAILED_MS = 5_000
+/**
+ * So long whoever holds a connection to the database waits for a data key, counted from when the key service was asked. All organisations share the connections: a
+ * service that says nothing takes up to a quarter of a minute to be given up, and the requests of its organisation alone would hold them all for that long.
+ */
+export const HOLDS_MOST_MS = 2_000
 /** Keys with their sign-in in memory; the one that was used longest ago goes first. */
 const HELD_MAX = 2_000
 
@@ -34,8 +39,8 @@ interface Held {
   orgId: string
   at: CustomerKeyAt
   failed: { until: number; error: CustomerKeyError } | null
-  /** One call at a time for the same data key, however many wait for it. */
-  asked: Map<string, Promise<Uint8Array>>
+  /** One call at a time for the same data key, however many wait for it, and when it began. */
+  asked: Map<string, { since: number; dek: Promise<Uint8Array> }>
 }
 
 export interface HeldDeps extends CloudDeps {
@@ -72,10 +77,13 @@ export class HeldCustomerKeys implements CustomersKeys {
     const one = typeof tx === 'string' ? this.held.get(keyId) : await this.of(tx, keyId)
     // only what is not in memory needs the database: whoever has no transaction asks again with one
     if (!one) throw new KeyUnavailableError('own_key_no_answer')
-    const open = one.asked.get(aad) ?? this.guard(one.orgId, one, () => one.at.unwrap(unpack(packed, one.at.place.settings.key), aad)).finally(() => one.asked.delete(aad))
-    one.asked.set(aad, open)
+    let asked = one.asked.get(aad)
+    if (!asked) {
+      asked = { since: performance.now(), dek: this.guard(one.orgId, one, () => one.at.unwrap(unpack(packed, one.at.place.settings.key), aad)).finally(() => one.asked.delete(aad)) }
+      one.asked.set(aad, asked)
+    }
     // a copy for each: whoever is done with a data key overwrites it
-    return new Uint8Array(await open)
+    return new Uint8Array(await (typeof tx === 'string' ? asked.dek : inTime(asked.dek, asked.since + HOLDS_MOST_MS - performance.now())))
   }
 
   private async of(tx: OrgTx, keyId: string): Promise<Held> {
@@ -109,3 +117,12 @@ export class HeldCustomerKeys implements CustomersKeys {
 }
 
 const unavailable = (error: CustomerKeyError): KeyUnavailableError => new KeyUnavailableError(error.isRefusal ? 'own_key_refused' : 'own_key_no_answer', undefined, error.fault)
+
+/** What comes within `ms`, else that nobody answered. The call goes on: whoever waits for it without a connection gets what it brings. */
+function inTime<T>(answer: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(unavailable(new CustomerKeyError('no_answer', null))), Math.max(0, ms))
+  })
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer))
+}

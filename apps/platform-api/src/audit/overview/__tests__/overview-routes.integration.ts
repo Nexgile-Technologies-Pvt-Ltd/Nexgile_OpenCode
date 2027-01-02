@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AUDIT_OVERVIEW_ROUTES, AuditLookSchema, AuditLooksSchema, AuditOverviewSchema, AuditSealSchema, type AuditLook } from '@nexgile/platform-client'
 import { addMember, BASE, orgsWorld, type OrgsWorld, type Person, twoOrgs, type TwoOrgContext, uniqueEmail } from '../../../../test/helpers/two-orgs.ts'
+import { pdfFile } from '../../../doc-files/__tests__/pdf-files.ts'
 import type { JobContext } from '../../../jobs/registry.ts'
 import { JobRegistry } from '../../../jobs/registry.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -248,10 +249,7 @@ describe('the PDF', () => {
     const file = await w.fetch(`${BASE}${base()}/overview/file?${query(filters)}`, { headers: { cookie: olivia.cookie } as never })
     expect([file.status, file.headers.get('content-type'), file.headers.get('cache-control')]).toEqual([200, 'application/pdf', 'no-store'])
     expect(file.headers.get('content-disposition')).toMatch(/^attachment; filename="audit-overview-[a-z0-9-]+\.pdf"$/)
-    const path = `/tmp/overview-${crypto.randomUUID()}.pdf`
-    await Bun.write(path, await file.arrayBuffer())
-    const text = (await new Response(Bun.spawn(['pdftotext', '-layout', path, '-']).stdout).text()).replace(/[‪-‮⁦-⁩]/g, '')
-    await Bun.file(path).delete()
+    const { text } = await pdfFile(new Uint8Array(await file.arrayBuffer()))
     for (const words of [c.orgA.name, 'Europe/Berlin', 'Outcome: Refused', `${overview.sums.events}`, '<b>Zoë</b>', 'Worth a look', 'The seal']) expect(text).toContain(words)
     const saved = (await rowsOf('audit.overview_saved')).at(-1)!
     expect(saved).toEqual({ actor_id: olivia.userId, details: { from: overview.from, to: overview.to, filters: { outcome: 'denied' }, events: overview.sums.events } })

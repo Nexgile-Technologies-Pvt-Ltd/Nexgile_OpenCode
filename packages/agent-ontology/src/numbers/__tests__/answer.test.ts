@@ -51,13 +51,21 @@ describe('the lines of a query', () => {
     expect((await ask(query('orders > 0'), { map })).notes).toEqual(['"Orders for each claim" has no number in 1 of these 3 lines, because it is divided by something that is 0 there. Say so, and do not write 0.'])
   })
 
+  test('of the largest are never what belongs to nobody, and it says what that is', async () => {
+    const { lines: found, notes } = await ask('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover LIMIT 1')
+    expect(found).toEqual(['South | 160'])
+    expect(notes.slice(0, 1)).toEqual([expect.stringMatching(/^What belongs to no "[^"]+" is in none of these lines: "Turnover" 7\.77 EUR\. Say so\.$/)])
+    // where it is not cut off, it stands there, and nothing has to be said twice
+    expect((await ask('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover DESC LIMIT 3')).notes.join()).not.toContain('belongs to no')
+  })
+
   test('stand in the order of the query, what is empty at the end, and ties by their groups', async () => {
-    expect(await lines('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover')).toEqual(['- | 7.77', 'South | 160', 'North | 330.1'])
+    expect(await lines('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover')).toEqual(['South | 160', 'North | 330.1', '- | 7.77'])
     expect(await lines('SELECT region, orders FROM customer GROUP BY region ORDER BY region DESC')).toEqual(['South | 1', 'North | 3', '- | 1'])
     expect(await lines('SELECT country, orders FROM customer GROUP BY country ORDER BY orders DESC')).toEqual(['AT | 2', 'DE | 2', 'IT | 1'])
     const map = company()
     map.numbers['orders-per-claim'] = number('orders-per-claim', { title: 'Orders for each claim', thing: 'customer', formula: 'orders / claims' })
-    for (const way of ['', ' DESC']) expect((await lines(`SELECT region, orders_per_claim FROM customer GROUP BY region ORDER BY orders_per_claim${way}`, { map })).at(-1)).toBe('South | -')
+    for (const way of ['', ' DESC']) expect((await lines(`SELECT region, orders_per_claim FROM customer GROUP BY region ORDER BY orders_per_claim${way}`, { map })).slice(-2)).toEqual(['South | -', '- | 0.5'])
   })
 
   test('go by the letters of a language, and not by the numbers of their signs', async () => {
@@ -90,6 +98,29 @@ describe('calculations with numbers', () => {
     const query = "SELECT turnover FILTER (WHERE during('2026-11')) AS november, turnover FILTER (WHERE during('2026-10')) AS october, november - october, 100 * (november - october) / october FROM order"
     expect(await lines(query)).toEqual(['210 | 280.1 | -70.1 | -25.0268'])
     expect(await lines("SELECT turnover FROM order WHERE during('2026-10', '2026-12')")).toEqual(['287.87'])
+  })
+
+  test('of a year that begins in November, and beside the year before', async () => {
+    expect(await lines("SELECT turnover, orders WHERE during('2026-11 to 2027-10')")).toEqual(['217.77 | 3'])
+    expect(await lines("SELECT orders FILTER (WHERE during('2026-11 to 2027-10')) AS now, orders FILTER (WHERE during('2025-11 to 2026-10')) AS before, now - before FROM order")).toEqual(['3 | 2 | 1'])
+  })
+
+  test('are a percent of percents and an average of everything, and not one of the values that stand there', async () => {
+    const map = company()
+    map.numbers.cancelled = number('cancelled', { title: 'Cancelled', thing: 'order', formula: '100 * count(state == "cancelled") / count()', day: 'ordered_on' })
+    map.numbers.online = number('online', { title: 'Online', thing: 'order', formula: '100 * count(channel == "web") / count()', day: 'ordered_on' })
+    map.numbers['of-both'] = number('of-both', { title: 'Of both', thing: 'order', formula: '100 * cancelled / online' })
+    map.numbers['average-order'] = number('average-order', { title: 'Average order', thing: 'order', formula: 'average(net_amount)', where: 'currency == "EUR"', day: 'ordered_on', unit: 'EUR' })
+    // one of six is cancelled and four of six came over the web: a quarter, whatever the groups say. Euros are shown in cents: 524.995 and 289.465
+    expect(await lines('SELECT cancelled, online, of_both FROM order', { map })).toEqual(['16.6667 | 66.6667 | 25'])
+    expect(await lines("SELECT date_trunc('month'), of_both, average_order FROM order GROUP BY 1", { map })).toEqual(['2026-10 | 0 | 100.1', '2026-11 | 33.3333 | 525', '2026-12 | - | 7.77'])
+    expect(await lines('SELECT average_order FROM order', { map })).toEqual(['289.47'])
+  })
+
+  test('have a customer who moved in July where the CRM says today', async () => {
+    const own = rows()
+    own.account![0]!.region = 'South'
+    expect(await lines('SELECT c.region, orders FROM customer c GROUP BY c.region', { rows: own })).toEqual(['North | 1', 'South | 3', '- | 1'])
   })
 
   test('with nothing are nothing, with the reason, and never 0', async () => {
@@ -125,5 +156,43 @@ describe('the answer says', () => {
   test('nothing of a source twice: each sum goes through its table once', async () => {
     const { memory } = await ask("SELECT region, claims, orders, 1000 * claims / orders AS mine, claims_per_thousand FROM customer WHERE during('2026') GROUP BY region HAVING orders > 0 ORDER BY claims")
     expect(memory.asked.map(({ object }) => object).sort()).toEqual(['letter', 'order'])
+  })
+})
+
+describe('a number that looks back from a day', () => {
+  const map = () => {
+    const all = company()
+    all.numbers['active-buyers'] = number('active-buyers', { title: 'Active buyers', thing: 'order', formula: 'count_different(buyer_no)', where: 'state != "cancelled"', day: 'ordered_on', looks_back: '30 days' })
+    all.numbers['turnover-back'] = number('turnover-back', { title: 'Turnover of two months', thing: 'order', formula: 'sum(net_amount)', where: 'state != "cancelled"', unit: 'EUR', day: 'ordered_on', rates: { object: 'rate' }, looks_back: '2 months' })
+    all.numbers['orders-each'] = number('orders-each', { title: 'Orders for each active buyer', thing: 'customer', formula: 'orders / active_buyers' })
+    return all
+  }
+  /** Counted by hand out of the rows, in another way: each day by itself. */
+  const buyersUpTo = (to: string, back: number): number => {
+    const from = new Date(Date.parse(to) - (back - 1) * 86_400_000).toISOString().slice(0, 10)
+    return new Set(rows().order!.filter((one) => one.state !== 'cancelled' && one.ordered_on! >= from && one.ordered_on! <= to).map((one) => one.buyer_no)).size
+  }
+  test('counts them for the day that is asked for, and for none as of today', async () => {
+    for (const to of ['2026-10-31', '2026-11-15', '2026-12-31']) expect([to, await lines(`SELECT active_buyers WHERE during('${to}')`, { map: map() })]).toEqual([to, [String(buyersUpTo(to, 30))]])
+    expect(await lines('SELECT active_buyers', { map: map() })).toEqual([String(buyersUpTo('2026-12-31', 30))])
+  })
+  test('has a line for each month, where an order counts in each month that looks back to it', async () => {
+    const ends = ['2026-10-31', '2026-11-30', '2026-12-31']
+    expect(await lines("SELECT date_trunc('month'), active_buyers, orders WHERE during('2026-Q4') GROUP BY 1", { map: map() })).toEqual(ends.map((to, at) => `${to.slice(0, 7)} | ${buyersUpTo(to, 30)} | ${[2, 2, 1][at]}`))
+    // two months up to the end of November are October and November, in euros as ever
+    const [october, november] = (await lines("SELECT date_trunc('month'), turnover WHERE during('2026-10 to 2026-11') GROUP BY 1")).map((line) => Number(line.split(' | ')[1]))
+    const made = await ask("SELECT date_trunc('month'), turnover_back WHERE during('2026-11') GROUP BY 1", { map: map() })
+    expect(made.lines).toEqual([`2026-11 | ${Number((october! + november!).toFixed(2))}`])
+    expect(made.notes.filter((note) => note.startsWith('Amounts in'))).toHaveLength(1)
+  })
+  test('stands beside others in a formula, each with its own days, and split by a field', async () => {
+    expect(await lines("SELECT orders_each WHERE during('2026-12')", { map: map() })).toEqual([String(1 / buyersUpTo('2026-12-31', 30))])
+    const split = await lines("SELECT region, date_trunc('month'), active_buyers FROM customer WHERE during('2026-11', '2026-12') GROUP BY 1, 2", { map: map() })
+    expect(split.every((line) => /^(North|South|-) \| 2026-1[12] \| \d$/.test(line))).toBeTrue()
+    expect(split.reduce((sum, line) => sum + Number(line.split(' | ')[2]), 0)).toBe(buyersUpTo('2026-11-30', 30) + buyersUpTo('2026-12-31', 30))
+  })
+  test('has no number for a day before its source begins', async () => {
+    const before = await ask("SELECT active_buyers WHERE during('2025-12-31')", { map: map() })
+    expect(before.lines).toEqual(['-'])
   })
 })

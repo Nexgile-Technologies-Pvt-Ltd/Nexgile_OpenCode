@@ -4,7 +4,7 @@
  * host may be asked. Behind `cloud.findings`; an agent repairs only where threads may start from outside (`cloud.start_outside`) too.
  */
 import type { CODE_FINDING_ROUTES } from '@nexgile/platform-client'
-import type { OrgTx } from '@nexgile/db'
+import { asUpkeep, type OrgTx } from '@nexgile/db'
 import { memberAllows } from '../../authz/policy.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -54,7 +54,7 @@ export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING
     return deps.db.withOrg(
       orgId,
       async (tx) => {
-        await endAccepted(tx, env)
+        await asUpkeep(tx, () => endAccepted(tx, env))
         return work(tx, open, userId)
       },
       { ...(userId ? { userId } : {}), name },
@@ -129,14 +129,14 @@ export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING
     },
     'security.file.get': {
       authz: READ, rateLimit: FILES, audit: { none: 'security.findings_exported is recorded with the number of findings in the file' },
-      async handle(ctx, { query: { format, separator, ...filter } }) {
+      async handle(ctx, { query: { format, separator, timeZone, ...filter } }) {
         const { rows, day, slug } = await withFindings(ctx, 'security.file.get', (tx, open, userId) => fileOf(tx, open, userId, format, filter, actorOf(ctx)))
         const pageOf = (id: string) => `${deps.config.publicOrigin}/o/${slug}/agents/security/${id}`
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return format === 'csv'
-          ? { body: findingsCsv(rows, { pageOf, separator }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`security findings ${day}`) }
-          : { body: sarifFile(rows, { pageOf, titleOfKind }), contentType: 'application/sarif+json', fileName: `security-findings-${day}.sarif` }
+          ? { body: findingsCsv(rows, { pageOf, separator, timeZone }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`${slug} security findings ${day}`) }
+          : { body: sarifFile(rows, { pageOf, titleOfKind }), contentType: 'application/sarif+json', fileName: `${slug}-security-findings-${day}.sarif` }
       },
     },
     'security.file.take': {

@@ -2,6 +2,7 @@
 import { useId, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioPastLooked, StudioPastSample } from '@nexgile/platform-client'
+import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import { decidedBy } from '../row-words'
@@ -44,12 +45,12 @@ export function FileCases({ looked, read, form, onForm, isFresh, heading, disabl
         {differ > 0 && <li>{t('studio.tests.found.differ', { count: differ, number: formatNumber(differ) })}</li>}
         {unusable > 0 && <li>{t('studio.tests.found.unusable', { count: unusable, number: formatNumber(unusable) })}</li>}
       </ul>
-      {notes.length > 0 && <ul className="flex flex-col gap-1">{notes.map((note, index) => <li key={index} dir="auto" className="wrap-anywhere">{note}</li>)}</ul>}
+      {notes.length > 0 && <ul className="flex flex-col gap-1">{notes.map((note, index) => <li key={index} dir="auto" className="wrap-anywhere">{written(note)}</li>)}</ul>}
       {firstUnusable.length > 0 && (
         <details open={firstUnusable.length <= 5 || undefined} data-unusable={unusable}>
           <summary className={SUMMARY}>{t('studio.tests.found.why')}</summary>
           <ul className="mt-1 flex flex-col gap-1">
-            {firstUnusable.map(({ place, message }, index) => <li key={index} dir="auto" className="wrap-anywhere">{t('studio.tests.found.reason', { place: t(`studio.tests.found.place.${looked.file.kind}`, { place }), message })}</li>)}
+            {firstUnusable.map(({ place, message }, index) => <li key={index} dir="auto" className="wrap-anywhere">{t('studio.tests.found.reason', { place: t(`studio.tests.found.place.${looked.file.kind}`, { place }), message: written(message) })}</li>)}
           </ul>
           {unusable > firstUnusable.length && <p>{t('studio.tests.found.moreUnusable', { count: unusable - firstUnusable.length, number: formatNumber(unusable - firstUnusable.length) })}</p>}
         </details>
@@ -63,7 +64,7 @@ export function FileCases({ looked, read, form, onForm, isFresh, heading, disabl
               {found.map((name) => (
                 <label key={name} className="flex min-w-0 items-start gap-2">
                   <input type="checkbox" checked={chosen(name)} disabled={disabled} onChange={(event) => setNames(event.target.checked ? [...form.names, name] : form.names.filter((other) => other !== name))} className="mt-1 shrink-0 accent-[var(--color-accent-solid)]" data-name={name} />
-                  <span dir="auto" className="min-w-0 wrap-anywhere">{name}</span>
+                  <span dir="auto" className="min-w-0 wrap-anywhere">{written(name)}</span>
                 </label>
               ))}
             </div>
@@ -98,18 +99,19 @@ export function FileCases({ looked, read, form, onForm, isFresh, heading, disabl
 function Sample({ one, looked, isLeft, disabled, onLeave }: { one: StudioPastSample; looked: StudioPastLooked; isLeft: boolean; disabled: boolean; onLeave(isLeft: boolean): void }) {
   const { t } = useTranslation()
   const { place, input, start, decision, day, replaced, perhapsNames, isBlind, now } = one
+  const names = perhapsNames.map((name) => written(name))
   const count = Object.values(replaced).reduce((sum, number) => sum + number, 0)
   const words = t(`studio.tests.found.place.${looked.file.kind}`, { place })
   return (
     <li className={`flex min-w-0 flex-col gap-2 rounded-md border border-border p-3 ${isLeft ? 'opacity-60' : ''}`} data-sample={place}>
       <p className="font-medium">{day ? t('studio.tests.found.placeDay', { place: words, day: dayWords(day) }) : words}</p>
-      <Values values={input} fields={looked.fields.input} marks={perhapsNames} />
-      {start && <Values values={start} fields={[]} marks={perhapsNames} />}
-      <p dir="auto" className="wrap-anywhere"><Marked text={t('studio.tests.case.said', { decision: decisionWords(t, decision, looked.fields.decision) })} words={perhapsNames} /></p>
+      <Values values={input} fields={looked.fields.input} marks={names} />
+      {start && <Values values={start} fields={[]} marks={names} />}
+      <p dir="auto" className="wrap-anywhere"><Marked text={t('studio.tests.case.said', { decision: decisionWords(t, decision, looked.fields.decision) })} words={names} /></p>
       {now?.decision && <p dir="auto" className="wrap-anywhere" data-sample-now="">{t('studio.tests.case.now', { decision: decisionWords(t, now.decision, looked.fields.decision) })}{decidedBy(t, now)}</p>}
       {now && !now.decision && <p dir="auto" className="wrap-anywhere">{t('studio.tests.case.silent')} {now.message}</p>}
       {count > 0 && <p className="text-label-sm text-secondary" data-replaced={count}>{t('studio.tests.found.replaced', { count })}</p>}
-      {perhapsNames.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere">{t('studio.tests.found.perhaps', { names: perhapsNames.join(', ') })}</p>}
+      {names.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere">{t('studio.tests.found.perhaps', { names: names.join(', ') })}</p>}
       {isBlind && <p className="text-label-sm">{t('studio.tests.found.blind')}</p>}
       <label className="flex w-fit items-start gap-2">
         <input type="checkbox" checked={isLeft} disabled={disabled} onChange={(event) => onLeave(event.target.checked)} aria-label={t('studio.tests.found.leaveOutOf', { place: words })} className="mt-1 shrink-0 accent-[var(--color-accent-solid)]" data-leave-out={place} />

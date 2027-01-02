@@ -6,6 +6,7 @@
  * - https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select_dateformats.htm
  * - https://developer.salesforce.com/docs/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_relationships_and_polymorph_keys.htm
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { FieldType, RecordField, RecordKind } from '../fields.ts'
 import type { FunctionParts } from '../index.ts'
@@ -82,7 +83,7 @@ export async function readQuestion(source: string, { kinds, given, most }: { kin
   const take = (...words: string[]) => isWord(...words) && ((at += words.length), true)
   const isSign = (value: string, ahead = 0) => peek(ahead)?.is === 'sign' && peek(ahead)!.value === value
   const sign = (value: string) => isSign(value) && (at++, true)
-  const odd = (wanted: string) => new BadInput(`The question cannot be read ${peek() ? `at ${JSON.stringify(tokens.slice(at, at + 4).map(({ value }) => value).join(' ').slice(0, 60))}` : 'to its end'}: ${wanted} has to stand here.`)
+  const odd = (wanted: string) => new BadInput(`The question cannot be read ${peek() ? `at ${JSON.stringify(startOf(tokens.slice(at, at + 4).map(({ value }) => value).join(' '), 60))}` : 'to its end'}: ${wanted} has to stand here.`)
   const needSign = (value: string) => { if (!sign(value)) throw odd(`"${value}"`) }
 
   async function kindNamed(name: string): Promise<RecordKind> {
@@ -189,7 +190,7 @@ export async function readQuestion(source: string, { kinds, given, most }: { kin
       if (values.length > 1 && !isList) throw new BadInput(`"${called}" has several values, and only one can stand here. With IN, several can.`)
       return values.map((value) => valueFor(left, value, isLike))
     }
-    if (token.is === 'word' && !/^(?:null|true|false)$/i.test(token.value) && !LITERALS.test(token.value)) throw new BadInput(`"${token.value.slice(0, 60)}" is no value. A text stands between two ', and SOQL cannot compare two fields.`)
+    if (token.is === 'word' && !/^(?:null|true|false)$/i.test(token.value) && !LITERALS.test(token.value)) throw new BadInput(`"${startOf(token.value, 60)}" is no value. A text stands between two ', and SOQL cannot compare two fields.`)
     return [token.value]
   }
   const listed = (left: Side): string => {

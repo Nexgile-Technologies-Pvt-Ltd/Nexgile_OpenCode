@@ -545,8 +545,11 @@ test('somebody with a part of the project has a list of the files that are linke
   await their.locator('[data-tree-filter-button]').click()
   await their.locator('[data-tree-search]').fill('discount')
   await expect(their.locator('[data-knowledge-search-page="done"]')).toBeVisible()
-  await expect(their.locator('[data-knowledge-hit]')).toHaveCount(0)
-  await expectLines(their, [])
+  // where the search by meaning runs, it can find their own file, and says that it is by meaning
+  const hits = their.locator('[data-knowledge-hit]')
+  await expect(hits.filter({ hasNotText: 'Parcels.md' })).toHaveCount(0)
+  await expect(hits.filter({ hasNot: their.locator('[data-knowledge-hit-meaning]') })).toHaveCount(0)
+  await expect.poll(async () => (await linesOf(their)).filter((line) => !line.includes('Parcels.md'))).toEqual([])
   const prices = (await shop.files()).find((file) => file.name === 'Prices.md')!
   await openShown(their, team, `${shop.path}/${prices.id}`, their.locator('[data-knowledge-file-gone]'))
   await expect(their.getByRole('main')).not.toContainText('Prices.md')

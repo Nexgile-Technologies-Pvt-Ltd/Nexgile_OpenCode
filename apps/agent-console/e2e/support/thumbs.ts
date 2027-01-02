@@ -24,9 +24,9 @@ const tooSmall = (): string[] => {
     if (boxes.length === 0) continue
     let width = Math.max(...boxes.map(({ right }) => right)) - Math.min(...boxes.map(({ left }) => left))
     let height = Math.max(...boxes.map(({ bottom }) => bottom)) - Math.min(...boxes.map(({ top }) => top))
-    // a link that lies over its whole row does it with something drawn before or after it
-    for (const part of ['::before', '::after']) {
-      const drawn = getComputedStyle(one, part)
+    // a link that lies over its whole row does it with something drawn before or after it, and so do the words of a box
+    for (const drawer of [one, ...((one as HTMLInputElement).labels ?? [])]) for (const part of ['::before', '::after']) {
+      const drawn = getComputedStyle(drawer, part)
       if (drawn.content === 'none' || drawn.position !== 'absolute') continue
       width = Math.max(width, Number.parseFloat(drawn.width) || 0)
       height = Math.max(height, Number.parseFloat(drawn.height) || 0)

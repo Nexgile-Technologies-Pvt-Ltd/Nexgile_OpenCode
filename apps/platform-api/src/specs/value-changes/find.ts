@@ -21,6 +21,7 @@ import type { WorkItemRow } from '../work-items/records.ts'
 import { hasTaskLine } from '../work-items/records.ts'
 import { LOOKED_AT } from './notice.ts'
 import { isExample, isForPeople, type Facts, type FoundPlace } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const L = VALUE_CHANGE_LIMITS
 const SENTENCE = 1200
@@ -188,7 +189,7 @@ export async function pageRows(tx: OrgTx, projectId: string, where: SqlFragment)
     select d.id, d.spec_id as "specId", d.kind, d.title, s.title as "specTitle", d.markdown, ${STAYS(tx)} as stays
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.retired_at is null and s.deleted_at is null and ${where}
-    order by coalesce(s.title, d.title), d.kind, d.id limit ${TEXTS}`
+    order by ${nameOrder(tx, tx.fragment`coalesce(s.title, d.title)`)}, d.kind, d.id limit ${TEXTS}`
 }
 
 interface CaseRow {
@@ -302,7 +303,7 @@ async function placesInTexts(tx: OrgTx, projectId: string, { facts, may, find, o
   }
   const specs = await tx.named('specs.value_changes.spec_titles')<{ id: string; title: string; finished: boolean; documentId: string | null }>`
     select s.id, s.title, s.finished_at is not null as finished, (select d.id from spec_documents d where d.org_id = s.org_id and d.spec_id = s.id and d.deleted_at is null order by d.kind in ('requirements', 'bugfix') desc, d.created_at limit 1) as "documentId"
-    from specs s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null and ${may(tx.fragment`s.title`)} order by s.title, s.id limit ${TEXTS}`
+    from specs s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null and ${may(tx.fragment`s.title`)} order by ${nameOrder(tx, tx.fragment`s.title`)}, s.id limit ${TEXTS}`
   for (const s of specs) out.push(...find(titlePiece(s.title)).flatMap((h) => placeFrom({ foundOn: 'title', name: s.title, documentId: s.documentId, specId: s.id, stays: s.finished ? 'finished' : null }, h) ?? []))
 
   const cases = await tx.named('specs.value_changes.cases')<CaseRow>`
@@ -317,7 +318,7 @@ async function placesInTexts(tx: OrgTx, projectId: string, { facts, may, find, o
   // the rows are made from their plan, which is no sentence
   const sets = isNear ? [] : await tx.named('specs.value_changes.test_data')<{ id: string; name: string; plan: TestDataPlan }>`
     select id, name, plan from test_data_sets where org_id = ${tx.orgId} and project_id = ${projectId} and state in ('draft', 'ready') and plan is not null and (keep_until is null or keep_until >= current_date)
-      and ${may(tx.fragment`(plan -> 'rules')::text`)} order by name, id limit ${TEXTS}`
+      and ${may(tx.fragment`(plan -> 'rules')::text`)} order by ${nameOrder(tx, tx.fragment`name`)}, id limit ${TEXTS}`
   for (const set of sets) {
     await pause()
     // the rows are made from its plan: a person says what the rule is, and they are made again
@@ -348,7 +349,7 @@ async function placesInTheRest(tx: OrgTx, projectId: string, { facts, may, find,
     select w.id, w.title, v.html, d.id as "documentId", case when s.finished_at is not null then 'finished' end as stays
     from spec_drawings w join lateral (select html from spec_drawing_versions v where v.org_id = w.org_id and v.drawing_id = w.id and v.kept_at is not null order by v.number desc limit 1) v on true
       left join spec_documents d on d.org_id = w.org_id and d.id = w.document_id left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and d.deleted_at is null and s.deleted_at is null and ${may(tx.fragment`v.html`)} order by w.title, w.id limit ${TEXTS}`
+    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and d.deleted_at is null and s.deleted_at is null and ${may(tx.fragment`v.html`)} order by ${nameOrder(tx, tx.fragment`w.title`)}, w.id limit ${TEXTS}`
   for (const w of drawings) {
     await pause()
     out.push(...find(linesOf(wordsOfDrawing(w.html))).flatMap((h) => placeFrom({ foundOn: 'drawing', name: w.title, documentId: w.documentId, objectId: w.id, stays: w.stays }, { ...h, nowText: null }) ?? []))
@@ -363,7 +364,7 @@ async function placesInTheRest(tx: OrgTx, projectId: string, { facts, may, find,
     with newest as (select id, name, created_at from spec_releases where org_id = ${tx.orgId} and project_id = ${projectId} and frozen_at is not null and deleted_at is null order by frozen_at desc, id desc limit 1)
     select n.id as "releaseId", n.name as release, r.document_id as "documentId", r.kind, coalesce(r.spec_title, r.title) as title, v.markdown
     from newest n join spec_release_documents r on r.org_id = ${tx.orgId} and r.release_id = n.id join spec_document_versions v on v.org_id = r.org_id and v.id = r.version_id join spec_documents d on d.org_id = r.org_id and d.id = r.document_id
-    where r.kind = any(string_to_array(${LOOKED_AT.join(',')}, ',')) and ${may(tx.fragment`v.markdown`)} order by title, r.document_id limit ${TEXTS}`
+    where r.kind = any(string_to_array(${LOOKED_AT.join(',')}, ',')) and ${may(tx.fragment`v.markdown`)} order by ${nameOrder(tx, tx.fragment`coalesce(r.spec_title, r.title)`)}, r.document_id limit ${TEXTS}`
   for (const r of released) {
     await pause()
     // one line for each page of a release: nobody goes through what cannot change
@@ -388,7 +389,7 @@ async function placesInFiles(tx: OrgTx, projectId: string, { may, find }: Search
       and (f.valid_to is null or f.valid_to >= current_date) and f.id is distinct from ${decidedIn}::uuid
       and v.content_type <> all (string_to_array(${KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES.join(',')}, ','))
       and not exists (select 1 from knowledge_recordings k where k.org_id = f.org_id and k.file_id = f.id) and ${may(tx.fragment`c.text`)}
-    order by f.name, f.id, c.ordinal limit ${TEXTS}`
+    order by ${nameOrder(tx, tx.fragment`f.name`)}, f.id, c.ordinal limit ${TEXTS}`
   if (rows.length === 0) return []
   const closed = new Set((await restrictedAmong(tx, projectId, await peopleOf(tx, projectId), rows.map((r) => r.fileId))).map((f) => f.id))
   const seen = new Set<string>()

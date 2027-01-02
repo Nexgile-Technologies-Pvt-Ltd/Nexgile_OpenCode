@@ -103,7 +103,7 @@ test('an update in the middle of a run: the call before it was not measured, and
   await expectAccessible(page)
 })
 
-test('a run with 1,000 calls is there within a second, with its first lines and calls, and the others on demand', async ({ bench, context }) => {
+test('a run with 1,000 calls is there within a second, with its first lines and calls, and the others on demand', { tag: '@speed' }, async ({ bench, context }) => {
   const { page, id } = await open(bench, context, 'many')
   await page.goto(`${bench.address}/areas/equinox/runs/${id}/steps`)
   await expect(main(page).getByRole('link', { name: 'Agents and costs' })).toBeVisible()
@@ -182,7 +182,7 @@ test('while it runs, the page follows', async ({ bench, context }) => {
 
 test('what a model thought stands with its call where the area keeps it, for whoever may read the case', async ({ bench, context }) => {
   const { page, id } = await open(bench, context, 'thought')
-  const thought = calls(page).getByRole('region', { name: 'What it thought' })
+  const thought = calls(page).getByRole('group', { name: 'What it thought' })
   await expect(thought).toBeHidden()
   await calls(page).getByText('What it thought').press('Enter')
   await expect(thought).toHaveText('The customer names INV-1.\nThe amount fits.')

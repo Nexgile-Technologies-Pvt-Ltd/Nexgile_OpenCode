@@ -68,9 +68,9 @@ export async function setOriginals(
     if (bytes > 0 && !room.allowed) throw await d.quotas.refusal(tx, 'storage.bytes.max', room, { requestId: caller.meta?.requestId ?? null })
   }
   await tx.named('knowledge.originals.set')`
-    update knowledge_sources set originals = ${originals}, originals_at = ${now}, change_marker = case when ${originals === COPIED} then null else change_marker end, updated_at = now()
+    update knowledge_sources set originals = ${originals}, originals_at = ${now}, updated_at = now()
     where id = ${sourceId} and org_id = ${tx.orgId}`
-  if (originals === COPIED) await syncSoon(tx, sourceId, now)
+  if (originals === COPIED) await syncSoon(tx, sourceId, now, { all: true })
   else await enqueueLetGo(tx, sourceId)
   await recordSource(tx, ctx, caller, 'specs.knowledge.source_originals_set', source, { project_id: source.projectId, kind: source.kind, originals, files, bytes })
   return answer({ changed: true, files, bytes })

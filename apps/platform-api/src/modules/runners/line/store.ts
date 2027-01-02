@@ -4,6 +4,7 @@
  */
 import { createJobQueue, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { MachineKind, WorkspaceDesiredState, WorkspaceState } from '@nexgile/platform-client'
+import { hasMachine } from '../has-machine.ts'
 import type { Took } from './estimate.ts'
 import type { BlockedBy, LineKind, LineRank } from './order.ts'
 
@@ -71,19 +72,38 @@ export async function insertWaiting(tx: OrgTx, r: NewLineRow): Promise<void> {
       ${r.startReason}, ${r.actorType}, ${r.actorId}, 'waiting', ${r.askedAt}, ${r.at})`
 }
 
-/** It is asked for again: it stands where it stood. A workspace that was made anew meanwhile takes the place of the old one. */
-export async function askedAgain(tx: OrgTx, id: string, r: { workspaceId: string; at: Date; waitsAgain: boolean }): Promise<void> {
+/**
+ * It is asked for again: it stands where it stood. A workspace that was made anew meanwhile takes the place of the old one. `waitsAgain`: it had its
+ * place, and who asks now is who starts it.
+ */
+export async function askedAgain(tx: OrgTx, id: string, r: { workspaceId: string; at: Date; waitsAgain: Pick<NewLineRow, 'startReason' | 'actorType' | 'actorId'> | null }): Promise<void> {
+  const [again, by] = [r.waitsAgain !== null, r.waitsAgain]
   await tx.named('runners.line_again')`
     update workspace_line set workspace_id = ${r.workspaceId}, seen_at = ${r.at},
-      state = case when ${r.waitsAgain} then 'waiting' else state end,
-      started_at = case when ${r.waitsAgain} then null else started_at end,
-      begun_at = case when ${r.waitsAgain} then null else begun_at end
+      state = case when ${again} then 'waiting' else state end,
+      started_at = case when ${again} then null else started_at end,
+      begun_at = case when ${again} then null else begun_at end,
+      start_reason = case when ${again} then ${by?.startReason ?? null} else start_reason end,
+      actor_type = case when ${again} then ${by?.actorType ?? null} else actor_type end,
+      actor_id = case when ${again} then ${by?.actorId ?? null} else actor_id end
     where org_id = ${tx.orgId} and id = ${id}`
 }
 
 /** Everybody who waits, oldest first. */
 export async function waitingRows(tx: OrgTx): Promise<LineRow[]> {
   return tx.named('runners.line_waiting')<LineRow>`select ${COLUMNS(tx)} from workspace_line l where l.org_id = ${tx.orgId} and l.state = 'waiting' order by l.asked_at, l.id`
+}
+
+/**
+ * Takes the rows of these requests for this transaction, and says which it got: one that is not among them is ended at this moment by somebody else. Without
+ * waiting: whoever ends several pieces of work, such as those of a project that goes, has their rows one after the other and may go on to ask for what
+ * the round has (#2487).
+ */
+export async function holdWaiting(tx: OrgTx, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const rows = await tx.named('runners.line_hold')<{ id: string }>`
+    select id from workspace_line where org_id = ${tx.orgId} and id = any(${[...ids]}::uuid[]) and state = 'waiting' order by id for update skip locked`
+  return new Set(rows.map((r) => r.id))
 }
 
 /**
@@ -129,10 +149,12 @@ export async function markStarted(tx: OrgTx, ids: readonly string[], at: Date): 
     where org_id = ${tx.orgId} and id = any(${[...ids]}::uuid[]) and state = 'waiting'`
 }
 
+/** What they wait for. A row that somebody ends at this moment needs no word of it, and is not waited for. */
 export async function markBlocked(tx: OrgTx, ids: readonly string[], by: BlockedBy): Promise<void> {
-  if (ids.length === 0) return
+  const mine = await holdWaiting(tx, ids)
+  if (mine.size === 0) return
   await tx.named('runners.line_blocked')`
-    update workspace_line set blocked_by = ${by} where org_id = ${tx.orgId} and id = any(${[...ids]}::uuid[]) and state = 'waiting' and blocked_by is distinct from ${by}`
+    update workspace_line set blocked_by = ${by} where org_id = ${tx.orgId} and id = any(${[...mine]}::uuid[])`
 }
 
 /** The work of a subject has begun, or its instance still works on it: it is not started a second time. */
@@ -212,15 +234,23 @@ const REMOVAL_MS = 5 * 60_000
  */
 export async function machines(tx: OrgTx, at: Date): Promise<MachineRow[]> {
   return tx.named('runners.line_machines')<MachineRow>`
-    select w.id, home.name, w.kind, home.id as "homeId", w.spec_project_id as "projectId", w.owner_user_id as "ownerUserId", w.desired_state as "desiredState", w.state, w.state_changed_at as "stateChangedAt",
+    select w.id, case when w.thread_of is null then w.name else coalesce((select home.name from workspaces home where home.org_id = w.org_id and home.id = w.thread_of), w.name) end as name,
+      w.kind, coalesce(w.thread_of, w.id) as "homeId", w.spec_project_id as "projectId", w.owner_user_id as "ownerUserId", w.desired_state as "desiredState", w.state, w.state_changed_at as "stateChangedAt",
       w.last_active_at as "lastActiveAt", w.next_wake_at as "nextWakeAt", w.desired_state <> 'running' as "isDraining"
-    from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
-    where w.org_id = ${tx.orgId} and w.state <> 'deleted' and (
-      runner_capacity_holds(w.desired_state, w.state) = 1 or w.state in ('provisioning', 'starting', 'running')
-      or (w.state = 'deleting' and w.state_changed_at > ${new Date(at.getTime() - REMOVAL_MS)}
-        and exists (select 1 from runner_instances i where i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null)))
+    from workspaces w where w.org_id = ${tx.orgId} and ${takesPlace(tx, at)}
     order by w.id`
 }
+
+/** How many they are. */
+export async function machineCount(tx: OrgTx, at: Date): Promise<number> {
+  const rows = await tx.named('runners.line_machine_count')<{ n: number }>`select count(*)::int as n from workspaces w where w.org_id = ${tx.orgId} and ${takesPlace(tx, at)}`
+  return rows[0]?.n ?? 0
+}
+
+const takesPlace = (tx: OrgTx, at: Date) => tx.fragment`${hasMachine(tx)} and (
+  runner_capacity_holds(w.desired_state, w.state) = 1 or w.state in ('provisioning', 'starting', 'running')
+  or (w.state = 'deleting' and w.state_changed_at > ${new Date(at.getTime() - REMOVAL_MS)}
+    and exists (select 1 from runner_instances i where i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null)))`
 
 /** Which of these workspaces run on a machine of the organisation (MCH-9), and not in our environment. */
 export async function onOwnMachines(tx: OrgTx, workspaceIds: readonly string[]): Promise<Set<string>> {

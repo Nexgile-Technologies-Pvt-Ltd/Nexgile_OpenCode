@@ -247,9 +247,12 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
       expect(of('ticket_view')).toMatchObject({ kind: 'view', primaryKey: [], references: [] })
       expect(JSON.stringify(contents)).not.toContain('acme.test')
       // a warehouse in the cloud is not woken up for it
-      expect(await shop.connector.answers('sales', 'warehouse', signal)).toEqual(['snowflake', 'databricks', 'bigquery', 'redshift'].includes(system) ? null : { ok: true })
+      const isLeftAsleep = ['snowflake', 'databricks', 'bigquery', 'redshift'].includes(system)
+      expect(await shop.connector.answers('sales', 'warehouse', signal)).toEqual(isLeftAsleep ? null : { ok: true })
       shop.connections.nobody = { settings: { ...shop.settings, ...(nobody ?? { user: 'nobody' }) } as JsonObject, password: shop.secret }
-      if (system !== 'snowflake') expect(await shop.connector.answers('sales', 'nobody', signal)).toMatchObject({ ok: false, code: expect.stringMatching(/^(no_login|no_access)$/) })
+      const refused = await shop.connector.answers('sales', 'nobody', signal)
+      if (isLeftAsleep) expect(refused).toBeNull()
+      else expect(refused).toMatchObject({ ok: false, code: expect.stringMatching(/^(no_login|no_access)$/) })
     }, 90_000)
 
     describe('a table with its columns', () => {

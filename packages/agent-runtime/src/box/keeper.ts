@@ -4,7 +4,8 @@
  */
 import { setTimeout as sleep } from 'node:timers/promises'
 import { BOX_LANGUAGES, type Boxes, type BoxCall, type BoxEnd, type BoxLanguage, type BoxLimits, type BoxState, type BoxTimes, type BoxTrial, BROWSER, type Clock, COMPUTER, READER, WORKBENCH } from '../contracts/index.ts'
-import { type BoxMaker, type MadeFor, NoBox, NoRoom } from './maker.ts'
+import { lastError } from './last-error.ts'
+import { type BoxMaker, type MadeFor, NoBox, NoRoom, whyNoBox } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { type ProbePlace, PROBE_PLACES, probeAnswer, probeCall } from './probe.ts'
 import { BoxSession, GRACE_MS, type SessionEnd } from './session.ts'
@@ -162,7 +163,7 @@ export class BoxKeeper implements Boxes {
     const cancel = () => void end()
     this.over.signal.addEventListener('abort', cancel, { once: true })
     void session.run(call, { inside: [], ...this.options.sites, ...sites }, () => performance.now(), output).then(({ errors }) => {
-      if (errors !== '') this.options.log.warn(`${call.language}_said`, { box: session.box.name, why: errors.slice(-1000) })
+      if (errors !== '') this.options.log.warn(`${call.language}_said`, { box: session.box.name, ...lastError(errors) })
     }, () => {}).finally(async () => {
       clearTimeout(time)
       this.over.signal.removeEventListener('abort', cancel)
@@ -258,7 +259,7 @@ export class BoxKeeper implements Boxes {
         this.warm.push({ session: await this.make(), since: performance.now() })
       } catch (error) {
         if (this.over.signal.aborted) return
-        log.warn('box_not_made', { why: (error as Error).message })
+        log.warn('box_not_made', { why: whyNoBox(error) })
         return
       } finally {
         this.warming--
@@ -271,7 +272,7 @@ export class BoxKeeper implements Boxes {
     const known = this.gone.get(session)
     if (known) return known
     const going = session.box.remove(isLost).catch((error: unknown) => {
-      this.options.log.warn('box_not_taken_away', { box: session.box.name, why: (error as Error).message })
+      this.options.log.warn('box_not_taken_away', { box: session.box.name, why: whyNoBox(error) })
       return { outOfMemory: false }
     })
     this.gone.set(session, going)
@@ -350,7 +351,7 @@ export class BoxKeeper implements Boxes {
         if (signal.aborted) return
         this.doesNotWork(error instanceof NoBox ? error.message : 'No box can be made.')
         this.isTried()
-        if (!(error instanceof NoBox)) log.warn('box_broken', { why: String((error as Error).message) })
+        if (!(error instanceof NoBox)) log.warn('box_broken', { why: whyNoBox(error) })
       }
       await sleep(againMs, undefined, { signal }).catch(() => {})
     }

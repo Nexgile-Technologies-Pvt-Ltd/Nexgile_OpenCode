@@ -834,6 +834,22 @@ describe('ensureRunning', () => {
     expect((await driven.ensureRunning(A(), ws.id, 'platform_call')).runnerInstanceId).not.toBe(answer.runnerInstanceId)
     await driven.idle()
   })
+
+  test('`unlessStopped`: one that a person stops stays stopped, from the moment of the stop; one that fell asleep wakes', async () => {
+    const driven = runnerServices(cfg, fake, { inProcess: true })
+    const ws = await newWorkspace()
+    await settle(ws.id)
+    const reports = () => driven.ensureRunning(A(), ws.id, 'platform_call', { unlessStopped: true })
+    const running = await reports()
+    await app.call(ctx.members.A.owner, 'POST', wsPath(A(), ws.id, '/stop'))
+    await expect(reports()).rejects.toMatchObject({ reason: 'not_running' })
+    await settle(ws.id)
+    await expect(reports()).rejects.toMatchObject({ reason: 'not_running' })
+    expect([(await row(ws.id)).state, (await auditOf(A(), 'workspace.started', ws.id)).length]).toEqual(['stopped', 0])
+    await w.t.admin`update workspaces set desired_reason = 'idle', state_reason = 'idle' where id = ${ws.id}`
+    expect((await reports()).runnerInstanceId).not.toBe(running.runnerInstanceId)
+    await driven.idle()
+  })
 })
 
 // ---- M3: access (D11), transfer, project agent workspaces, hooks ----

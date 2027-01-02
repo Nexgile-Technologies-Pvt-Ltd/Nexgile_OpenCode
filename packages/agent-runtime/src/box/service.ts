@@ -3,8 +3,8 @@
  * over HTTP with a key. It has no database, no secret but this key, and knows neither areas nor runs: whether a call may be made at all, the
  * Runtime has decided before.
  */
-import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
+import { hasOneOf } from '../http/service-key.ts'
 import { BadFrame, fileFrames, frameOf, FrameReader, piecesOf } from './frames.ts'
 import { type BoxKeeper, MOST_PROGRAM } from './keeper.ts'
 import type { BenchKeeper } from './benches.ts'
@@ -139,8 +139,6 @@ const ReaderAskBody = z.object({
 const MOST_GIVEN = 64 * 1024 * 1024
 const NO_READERS: ReaderOpened = { kind: 'refused', code: 'no_box', message: 'The service of the sealed boxes keeps no browsers that read pages here.' }
 
-const sameKey = (one: string, other: string): boolean => timingSafeEqual(createHash('sha256').update(one).digest(), createHash('sha256').update(other).digest())
-
 type Keeper = Pick<BoxKeeper, 'run' | 'state' | 'stop'> & { hasTried?: boolean }
 const NO_BROWSER: BoxEnd = { kind: 'refused', code: 'no_box', message: 'The service of the sealed boxes has no box with a browser here.' }
 
@@ -156,12 +154,14 @@ export interface ServiceOptions {
   readers?: { boxes: Keeper; keeper: Pick<ReaderKeeper, 'open' | 'ask' | 'close' | 'stop'> }
   /** The Runtime sends it with each request. */
   key: string
+  /** Counts as well, while the key is changed: the programs of the Runtime get the new one after each other. */
+  oldKey?: string | null
   listen: { host: string; port: number }
   onError(error: unknown): void
 }
 
 /** Opens the port. */
-export function serveBoxes({ keeper, browser, computers, benches, readers, key, listen, onError }: ServiceOptions): { url: string; stop(): Promise<void> } {
+export function serveBoxes({ keeper, browser, computers, benches, readers, key, oldKey = null, listen, onError }: ServiceOptions): { url: string; stop(): Promise<void> } {
   const mostBytes = Math.max(keeper.state.limits.disk + MOST_PROGRAM, benches ? MOST_ASKED : 0, readers ? MOST_GIVEN : 0) + 4 * 1024 * 1024
   const server = Bun.serve({
     hostname: listen.host,
@@ -173,7 +173,7 @@ export function serveBoxes({ keeper, browser, computers, benches, readers, key, 
       const { pathname } = new URL(request.url)
       // whether it lives, and not whether boxes work: a new start of the service makes no Docker
       if (pathname === '/health/live') return new Response('ok')
-      if (!sameKey(request.headers.get('authorization') ?? '', `Bearer ${key}`)) return Response.json({ error: 'This key is not right.' }, { status: 401 })
+      if (!hasOneOf([key, oldKey], request)) return Response.json({ error: 'This key is not right.' }, { status: 401 })
       if (pathname === '/v1/state' && request.method === 'GET') return Response.json({ ...keeper.state, browser: browser?.state ?? null, computers: computers?.boxes.state ?? null, readers: readers?.boxes.state ?? null, benches: benches ? { ...benches.boxes.state, images: benches.keeper.images, processors: benches.keeper.processors } : null, hasTried: keeper.hasTried && browser?.hasTried !== false && computers?.boxes.hasTried !== false && benches?.boxes.hasTried !== false } satisfies ServiceState & { hasTried?: boolean })
       if (pathname.startsWith('/v1/computers') && request.method === 'POST') {
         // an act may wait for the one before it, and for a site

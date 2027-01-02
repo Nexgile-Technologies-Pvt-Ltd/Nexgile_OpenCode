@@ -7,7 +7,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
-import { dirname, join, resolve, sep } from 'node:path'
+import ownPaths, { dirname, join, resolve, sep } from 'node:path'
 import { StoreError } from './errors.ts'
 
 export interface ObjectStore {
@@ -82,10 +82,30 @@ async function syncNames(folder: string): Promise<void> {
   }
 }
 
+/**
+ * The folders whose names have to be on the disk for a file in `folder`: this one, and those above it up to the one that was there before. `made` is the first
+ * folder that `mkdir` has made, in its own words: Windows can say it in the long form, `\\?\D:\objects`. The way up ends at the top of the disk in any case.
+ */
+export function foldersWithNames(folder: string, made: string | undefined, { dirname, toNamespacedPath }: Pick<typeof ownPaths, 'dirname' | 'toNamespacedPath'> = ownPaths): string[] {
+  const folders = [folder]
+  if (made === undefined) return folders
+  const before = toNamespacedPath(dirname(made))
+  for (let at = folder; toNamespacedPath(at) !== before && dirname(at) !== at; folders.push(at)) at = dirname(at)
+  return folders
+}
+
+/** In the folder of the values: the files that are being written. No key begins with a dot, so nobody finds one as a value. */
+export const MAKING_FOLDER = '.making'
+const TIDY_MS = 60 * 60_000
+/** What a program that was killed has left. A day is longer than any file takes, and than the clocks of machines that share a disk lie apart. */
+const LEFT_AFTER_MS = 24 * 60 * 60_000
+
 /** A folder on this machine, or on a disk that several machines share. */
 export class FolderObjects implements ObjectStore {
   readonly kind = 'folder'
   private readonly root: string
+  private readonly making: string
+  private tidiedAt = -Infinity
 
   /** `keepNames` waits until the names in a folder are on the disk. A test looks which ones it is asked for. */
   constructor(
@@ -93,6 +113,7 @@ export class FolderObjects implements ObjectStore {
     private readonly keepNames: (folder: string) => Promise<void> = syncNames,
   ) {
     this.root = resolve(folder)
+    this.making = join(this.root, MAKING_FOLDER)
   }
 
   private pathOf(key: string): string {
@@ -114,9 +135,10 @@ export class FolderObjects implements ObjectStore {
 
   private async write(path: string, bytes: Uint8Array): Promise<void> {
     // a reader never sees half a file, and the bytes are on the disk before a row names them
-    const making = `${path}.${randomUUID()}.part`
+    const making = join(this.making, randomUUID())
     try {
       const made = await mkdir(dirname(path), { recursive: true })
+      await mkdir(this.making, { recursive: true })
       const file = await open(making, 'wx')
       try {
         await file.writeFile(bytes)
@@ -126,14 +148,23 @@ export class FolderObjects implements ObjectStore {
       }
       await rename(making, path)
       // a loss of power takes away a name that only the memory knows, also that of a new folder, and the bytes with it
-      const top = made === undefined ? dirname(path) : dirname(made)
-      for (let folder = dirname(path); ; folder = dirname(folder)) {
-        await this.keepNames(folder)
-        if (folder === top) break
-      }
+      for (const folder of foldersWithNames(dirname(path), made)) await this.keepNames(folder)
     } catch (err) {
       await rm(making, { force: true }).catch(() => {})
       throw err
+    }
+    void this.tidy()
+  }
+
+  /** Nobody knows the files of a program that was killed while it wrote them, so nothing else would ever delete them. */
+  private async tidy(): Promise<void> {
+    const now = Date.now()
+    if (now - this.tidiedAt < TIDY_MS) return
+    this.tidiedAt = now
+    for (const name of await readdir(this.making).catch(() => [])) {
+      const path = join(this.making, name)
+      const at = await stat(path).then(({ mtimeMs }) => mtimeMs, () => now)
+      if (now - at > LEFT_AFTER_MS) await rm(path, { force: true }).catch(() => {})
     }
   }
 
@@ -164,6 +195,7 @@ export class FolderObjects implements ObjectStore {
     const walk = async (dir: string): Promise<void> => {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
         if (entry.isDirectory()) await walk(join(dir, entry.name))
+        // before 2027 a file had this name while it was written
         else if (!entry.name.endsWith('.part')) count++
       }
     }

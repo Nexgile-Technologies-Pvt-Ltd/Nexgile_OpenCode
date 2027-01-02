@@ -161,11 +161,6 @@ export async function forgetFolder(tx: AreaTx, { runId, step }: Pick<WorkbenchRo
   return true
 }
 
-/** With the record of a run goes what is left of its workbenches. */
-export async function forgetWorkbenches(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from workbenches where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
-}
-
 /** What was done on one workbench, by the numbers of the events, the newest first. `act`: its own number on the workbench. `before`: only what stands before this event. */
 export async function listActsOnWorkbench(tx: AreaTx, { runId, step }: Pick<WorkbenchRow, 'runId' | 'step'>, { before = null, limit }: { before?: number | null; limit: number }): Promise<Array<{ number: number; act: number }>> {
   return all(await sqlOf(tx)<{ number: number; act: number }>`

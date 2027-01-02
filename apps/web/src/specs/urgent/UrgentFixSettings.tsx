@@ -6,6 +6,7 @@
 import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { URGENT_FIX_LIMITS, type SpecProjectDetail, type UrgentFixSettings as Settings } from '@nexgile/platform-client'
+import { numberField, wholeWithin } from '../typed-numbers'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
 import { saveSettings } from '../../settings/merge-settings'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -33,15 +34,13 @@ interface Values {
 
 const valuesOf = (s: Settings): Values => ({ label: s.label, workingDays: String(s.workingDays), blocks: s.blockAt !== null, blockAt: String(s.blockAt ?? BLOCK_AT) })
 
-const wholeNumber = (value: string, max: number): number | null => (/^\d{1,4}$/.test(value.trim()) && Number(value) >= 1 && Number(value) <= max ? Number(value) : null)
-
 /** The settings the form says, or the first field that is wrong. */
 export function settingsOf(v: Values): { settings: Settings } | { fault: 'label' | 'workingDays' | 'blockAt' } {
   const label = v.label.trim()
   if (!label || [...label].length > URGENT_FIX_LIMITS.labelChars) return { fault: 'label' }
-  const workingDays = wholeNumber(v.workingDays, URGENT_FIX_LIMITS.workingDaysMax)
+  const workingDays = wholeWithin(v.workingDays, 1, URGENT_FIX_LIMITS.workingDaysMax)
   if (workingDays === null) return { fault: 'workingDays' }
-  const blockAt = v.blocks ? wholeNumber(v.blockAt, URGENT_FIX_LIMITS.blockAtMax) : null
+  const blockAt = v.blocks ? wholeWithin(v.blockAt, 1, URGENT_FIX_LIMITS.blockAtMax) : null
   if (v.blocks && blockAt === null) return { fault: 'blockAt' }
   return { settings: { label, workingDays, blockAt } }
 }
@@ -93,13 +92,13 @@ export function SettingsForm({ settings, mayChange, onSave }: { settings: Settin
       data-urgent-settings={mayChange ? 'edit' : 'read'}
     >
       <TextField id={`${id}-label`} label={t('specs.urgentFixes.settings.label')} value={values.label} maxLength={URGENT_FIX_LIMITS.labelChars} autoComplete="off" spellCheck={false} disabled={!mayChange || busy} hint={t('specs.urgentFixes.settings.labelHint')} error={fault === 'label' ? t('specs.urgentFixes.errors.label') : null} onChange={event => set({ label: event.target.value })} data-urgent-setting="label" />
-      <TextField id={`${id}-days`} type="number" inputMode="numeric" min={1} max={URGENT_FIX_LIMITS.workingDaysMax} className="w-28" label={t('specs.urgentFixes.settings.workingDays')} value={values.workingDays} disabled={!mayChange || busy} hint={t('specs.urgentFixes.settings.workingDaysHint')} error={fault === 'workingDays' ? t('specs.urgentFixes.errors.workingDays') : null} onChange={event => set({ workingDays: event.target.value })} data-urgent-setting="workingDays" />
+      <TextField id={`${id}-days`} className="w-28" label={t('specs.urgentFixes.settings.workingDays')} {...numberField(values.workingDays, workingDays => set({ workingDays }), { isWhole: true, least: 1, most: URGENT_FIX_LIMITS.workingDaysMax })} disabled={!mayChange || busy} hint={t('specs.urgentFixes.settings.workingDaysHint')} error={fault === 'workingDays' ? t('specs.urgentFixes.errors.workingDays') : null} data-urgent-setting="workingDays" />
       <div className="flex flex-col gap-2.5">
         <label className="flex w-fit items-center gap-2 text-label-sm font-medium">
           <input type="checkbox" className="size-4" checked={values.blocks} disabled={!mayChange || busy} onChange={event => set({ blocks: event.target.checked })} data-urgent-setting="blocks" />
           {t('specs.urgentFixes.settings.blocks')}
         </label>
-        {values.blocks && <TextField id={`${id}-block`} type="number" inputMode="numeric" min={1} max={URGENT_FIX_LIMITS.blockAtMax} className="w-28" label={t('specs.urgentFixes.settings.blockAt')} value={values.blockAt} disabled={!mayChange || busy} error={fault === 'blockAt' ? t('specs.urgentFixes.errors.blockAt') : null} onChange={event => set({ blockAt: event.target.value })} data-urgent-setting="blockAt" />}
+        {values.blocks && <TextField id={`${id}-block`} className="w-28" label={t('specs.urgentFixes.settings.blockAt')} {...numberField(values.blockAt, blockAt => set({ blockAt }), { isWhole: true, least: 1, most: URGENT_FIX_LIMITS.blockAtMax })} disabled={!mayChange || busy} error={fault === 'blockAt' ? t('specs.urgentFixes.errors.blockAt') : null} data-urgent-setting="blockAt" />}
       </div>
       <BothChanged
         fields={[

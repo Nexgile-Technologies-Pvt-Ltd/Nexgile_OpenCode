@@ -46,7 +46,7 @@ export function rangesIn(inner: string): LineRange[] {
   const out: LineRange[] = []
   // a path may have a comma in it
   let before = ''
-  for (const part of inner.split(/\s*[,;]\s*(?=[^,;]*(?::|#)L?\d|L?\d)/)) {
+  for (const part of inner.split(/(?<!\s)\s*[,;]\s*(?!\s)(?=[^,;]*(?::|#)L?\d|L?\d)/)) {
     const text = `${before}${part}`.trim().replace(/^`|`$/g, '').replace(/^\.?\//, '')
     const one = ONE.exec(text)
     const more = one ? null : MORE_OF_THE_SAME.exec(text)

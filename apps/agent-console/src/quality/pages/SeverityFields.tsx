@@ -1,6 +1,7 @@
 /** How bad a finding of one judge is (EVA-2), to change: a word where there is one bad result alone, and else up to which result it is critical, high or medium. All others that are not good are low. */
-import { useId, useState } from 'react'
+import { type ComponentProps, useId, useState } from 'react'
 import { isSingle, NAMED, SEVERITIES, severityFrom, type Severity, severityWith } from '@nexgile/agent-spec/severity'
+import { type NumberInputOptions, useNumberInput } from '@nexgile/ui/typed-number'
 import { useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
@@ -23,6 +24,12 @@ export interface SeverityFieldsProps {
 /** On a scale of a hundred nobody looks for a number in a list. */
 const MOST_IN_A_LIST = 20
 
+/** What is no whole number is none that the judge can give, and the sentence below says which it can. */
+function ResultField({ value, onChange, ...shared }: Pick<NumberInputOptions, 'value' | 'onChange'> & Omit<ComponentProps<'input'>, 'value' | 'onChange'>) {
+  const { input } = useNumberInput({ value, onChange, isWhole: true })
+  return <input {...shared} {...input} aria-invalid={shared['aria-invalid'] ?? input['aria-invalid']} />
+}
+
 export function SeverityFields({ title, scale, value, ofPackage, proposed, onChange }: SeverityFieldsProps) {
   const texts = useTexts()
   const { t } = texts
@@ -35,11 +42,11 @@ export function SeverityFields({ title, scale, value, ofPackage, proposed, onCha
   const change = (word: Severity, upTo: number | undefined): void => onChange(severityWith(value, word, upTo, scale, { isTyped }))
   return (
     <details data-severity-of={title} open={isOpen} onToggle={(event) => setOpen(event.currentTarget.open)} className="text-label">
-      <summary className="inline-flex min-h-8 max-w-full cursor-pointer items-center text-secondary underline underline-offset-2 wrap-anywhere pointer-coarse:min-h-11">
+      <summary aria-describedby={`${id}-judge`} className="inline-flex min-h-8 max-w-full cursor-pointer items-center text-secondary underline underline-offset-2 wrap-anywhere pointer-coarse:min-h-11">
         {t('quality.severity', { what: problem ? '…' : value || ofPackage ? severityWords(texts, (value ?? ofPackage)!, scale) : t('quality.severity.unsaid') })}
       </summary>
       <fieldset className="space-y-2 pt-1 pb-2">
-        <legend className="sr-only">{t('quality.severity.of', { judge: visible(title) })}</legend>
+        <legend id={`${id}-judge`} className="sr-only">{t('quality.severity.of', { judge: visible(title) })}</legend>
         <label className="flex min-h-8 items-start gap-2 pointer-coarse:min-h-11">
           <input type="checkbox" className="mt-1 size-4 shrink-0" checked={value !== undefined} onChange={(event) => onChange(event.target.checked ? (proposed ?? ofPackage ?? severityFrom({}, scale)) : undefined)} />
           <span className="min-w-0">
@@ -65,7 +72,7 @@ export function SeverityFields({ title, scale, value, ofPackage, proposed, onCha
               <label key={word} className="min-w-0">
                 <span className="mb-1 block">{t('quality.severity.upTo', { severity: t(`severity.${word}`) })}</span>
                 {isTyped ? (
-                  <input {...shared} type="number" inputMode="numeric" step={1} min={least} max={goodFrom - 1} value={value[word] ?? ''} onChange={(event) => change(word, event.target.value === '' ? undefined : event.target.valueAsNumber)} />
+                  <ResultField {...shared} value={value[word]} onChange={(upTo) => change(word, upTo)} />
                 ) : (
                   <select {...shared} value={value[word] ?? ''} onChange={(event) => change(word, event.target.value === '' ? undefined : Number(event.target.value))}>
                     <option value="">{t('quality.severity.noResult')}</option>

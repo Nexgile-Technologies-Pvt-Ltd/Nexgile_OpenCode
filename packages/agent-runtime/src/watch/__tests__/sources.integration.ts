@@ -126,7 +126,7 @@ https://agents.example.com/areas/finance/sources
 
 Everything that waits for you: https://agents.example.com/areas/finance/inbox
 
-This email was sent by a program. Answers to it are not read.
+This email was sent by a program. Nobody reads a reply to it: what you decide, you decide on the page.
 `)
     expect(await w.troubles()).toMatchObject([{ code: 'map.stopped', about: { kind: 'database', source: 'erp' }, message: expect.stringContaining('"object/invoice" of the package "refunds" (owner: finance-head)') }])
     expect(await w.events()).toEqual(['map.stopped {"kind":"database","source":"erp","entries":[{"entry":"object/invoice","package":"refunds"}]}'])
@@ -172,7 +172,8 @@ This email was sent by a program. Answers to it are not read.
     w.clock.forward(30 * MINUTE)
     expect(await w.round()).toMatchObject({ looked: 1, freed: 1, stopped: 0 })
     expect(await w.states()).toMatchObject([{ entry: 'object/invoice', state: 'approved' }])
-    expect(await w.findings()).toEqual([])
+    // and the operators read nothing of it any more
+    expect([await w.findings(), await w.troubles()]).toEqual([[], []])
     expect((await w.events())[0]).toStartWith('map.freed ')
     // from now on once a day again
     w.clock.forward(30 * MINUTE)
@@ -598,6 +599,7 @@ describe('a source that cannot be read is no change', () => {
     w.clock.forward(HOUR)
     await w.round()
     expect((await w.looks()).every(({ failures, messageId }) => failures === 0 && messageId === null)).toBe(true)
+    expect(await w.troubles()).toEqual([])
     w.openapi = 'no description at all'
     for (let day = 0; day < 4; day++) {
       w.clock.forward(DAY)
@@ -605,6 +607,11 @@ describe('a source that cannot be read is no change', () => {
     }
     expect(w.mails).toHaveLength(4)
     expect(w.mails[3]!.text).toContain('not seen since Saturday, 9 January 2027')
+    expect(await w.troubles()).toMatchObject([{ code: 'map.no_look', times: 1 }])
+    // no entry rests on it any more
+    w.packages = []
+    await w.round()
+    expect(await w.troubles()).toEqual([])
   })
   test('nobody has written where the documents are, or the database shows nothing', async () => {
     const folder = w.settings.documentsFolder
@@ -642,6 +649,10 @@ describe('a source that cannot be read is no change', () => {
       expect(await w.round()).toMatchObject({ failed: port === 1 ? 1 : 0 })
     }
     expect(await w.troubles()).toMatchObject([{ times: 1 }])
+    await alter(`grant select on finance.invoices to ${w.shop.reader}`)
+    w.clock.forward(DAY)
+    await w.round()
+    expect(await w.troubles()).toEqual([])
   })
   test('nor is it one for an entry that is stopped: it stays so, and is looked at every half hour', async () => {
     await alter('alter table finance.invoices drop column total')
@@ -771,6 +782,7 @@ describe('an owner who was told and leaves', () => {
     await w.give('dana', 'finance-head')
     await w.round()
     expect(w.mails.slice(1).map(({ to }) => to)).toEqual(['dana@acme.test'])
+    expect((await w.troubles()).map(({ code }) => code)).not.toContain('map.nobody')
     expect(w.mails[1]!.text.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(text.split('\n').filter((line) => line.startsWith('- ')).length)
   })
   test('who was told more than 30 days ago is not forgotten while it still waits', async () => {

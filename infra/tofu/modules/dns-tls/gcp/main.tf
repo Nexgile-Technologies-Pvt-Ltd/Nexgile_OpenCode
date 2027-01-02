@@ -60,8 +60,9 @@ resource "google_certificate_manager_certificate" "this" {
 
 locals {
   outputs = {
-    zone_id         = google_dns_managed_zone.this.id
-    name_servers    = google_dns_managed_zone.this.name_servers
-    certificate_ids = { for n in var.certificate_names : n => google_certificate_manager_certificate.this[n].id }
+    cdn_own_certificate_ids = {}
+    zone_id                 = google_dns_managed_zone.this.id
+    name_servers            = google_dns_managed_zone.this.name_servers
+    certificate_ids         = { for n in var.certificate_names : n => google_certificate_manager_certificate.this[n].id }
   }
 }

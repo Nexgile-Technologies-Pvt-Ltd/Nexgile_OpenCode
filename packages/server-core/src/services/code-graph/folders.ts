@@ -3,7 +3,7 @@
  * it: the graph is built from the repository's main checkout, and a worktree's questions read source from the worktree.
  */
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from '@nexgile/shared/utils/guarded-fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, parse, resolve, sep } from 'node:path'
 

@@ -7,10 +7,11 @@ import { createHmac } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { oneAfterTheOther } from '../../../../../test/helpers/at-once.ts'
 import { Measure } from '../../../../../../../infra/hosted/measure/measure.ts'
 import { settleSilent } from '../jobs.ts'
 import { DAY, HOUR, MINUTE, monthOf, startOfMonth } from '../rule.ts'
-import { dropOld, keptFrom } from '../store.ts'
+import { dropOld, holdWatched, keptFrom } from '../store.ts'
 import { sendMessages } from '../tell.ts'
 import { KEYS, watchWorld, type WatchWorld } from './watch-world.ts'
 
@@ -221,6 +222,19 @@ describe('what counts neither way', () => {
     await world.minutes(id, 'ppuuu')
     expect(await world.told()).toMatchObject([{ until: null, minutes: 1 }, { until: iso(from + 5 * MINUTE), minutes: 2 }])
     expect(await sameNumber()).toMatchObject({ down: 2, planned: 3 })
+  })
+
+  test('one that is stopped while somebody works out how it was is stopped for them, too', async () => {
+    const { w, c } = world.all
+    const id = await ready()
+    await world.minutes(id, 'u')
+    const seen = await oneAfterTheOther(
+      w,
+      (tx) => tx`select from studio_hosted_watch where hosted_id = ${id} for no key update`,
+      () => w.t.db.withOrg(c.orgA.id, (tx) => holdWatched(tx, id)),
+      (tx) => tx`update studio_hosted set state = 'stopped', stopped_why = 'key_away' where id = ${id}`,
+    )
+    expect(seen?.state).toBe('stopped')
   })
 
   test('the customer changes the size, and stands it still', async () => {

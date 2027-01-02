@@ -15,6 +15,7 @@ import { personSignInOf, rightsLacking } from '@nexgile/agent-runtime/connectors
 import { type A2aSettings, notAllowed, skillsSeen, type SignatureState, USUAL_SECONDS } from '@nexgile/agent-runtime/connectors/a2a'
 import { type ConnectionTest, type JsonObject, type ToolConnector, WAKE_WITHIN_MS } from '@nexgile/agent-runtime/contracts'
 import { skillKey } from '@nexgile/agent-spec/a2a'
+import { parseJson } from '@nexgile/agent-spec/json-text'
 import { isGitCall, ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
 import { checkPlace, placesOfRead } from '@nexgile/agent-spec/places'
 import { written } from '@nexgile/agent-spec/signs'
@@ -430,7 +431,7 @@ function readIn(path: string): Read {
 function inputFor(read: Read | null, text = '{}'): JsonObject {
   let value: unknown
   try {
-    value = JSON.parse(text)
+    value = parseJson(text)
   } catch {
     throw new WrongCall('--input is no JSON. Write it in single quotes: --input \'{"orderId":"A-1"}\'')
   }

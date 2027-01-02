@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_KINDS, DEMAND_LIMITS, type Demand, type DemandList, type DemandState, type UpdateDemandBody } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ControlSection } from '../controls/ControlSection'
@@ -71,6 +72,13 @@ export function followed(form: Form, before: Demand, now: Demand): Form {
   const isStated = form.state !== old.state || form.reason !== old.reason
   for (const f of FIELDS) if (form[f] === old[f] && !(isStated && (f === 'state' || f === 'reason'))) Object.assign(out, { [f]: next[f] })
   return out
+}
+
+/** Both changed the same of it, to something else: then the person decides, when they save. */
+export function meets(form: Form, before: Demand, now: Demand): boolean {
+  const [old, next] = [formOf(before), formOf(now)]
+  const bothChanged = (fields: readonly (keyof Form)[]) => fields.some((f) => form[f] !== old[f]) && fields.some((f) => next[f] !== old[f]) && fields.some((f) => form[f] !== next[f])
+  return bothChanged(['state', 'reason']) || FIELDS.some((f) => bothChanged([f]))
 }
 
 /** Where the words stand: the file, its headings, the row of a sheet. */
@@ -152,6 +160,12 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
     )
   }
 
+  // The list behind the dialog was read again: it goes on from there. Who opened it right after a change of their own is not asked about that change
+  if (known && known.revision > demand.revision && theirs === null && !busy && !meets(form, demand, known)) {
+    setForm(followed(form, demand, known))
+    setDemand(known)
+  }
+
   const body = answerBody(demand, form)
   const isClause = demand.clause !== null && clauseOn && mayEdit
   const accepted = demand.requirements.filter((r) => r.status === 'accepted')
@@ -213,7 +227,7 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
         mayEdit ? (
           <>
             <SecondaryButton onClick={leave} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
-            {onNext && <SecondaryButton onClick={() => save('next')} disabled={busy || theirs !== null} data-demand-save-next="">{t('specs.demands.answer.saveNext')}</SecondaryButton>}
+            {onNext && <SecondaryButton onClick={(event) => !saysHalfDate(event.currentTarget.form) && save('next')} disabled={busy || theirs !== null} data-demand-save-next="">{t('specs.demands.answer.saveNext')}</SecondaryButton>}
             <PrimaryButton type="submit" disabled={busy || theirs !== null} aria-disabled={busy || theirs !== null} data-demand-save="">{t(busy ? 'specs.demands.saving' : 'specs.demands.save')}</PrimaryButton>
           </>
         ) : (

@@ -34,7 +34,7 @@ const ITEMS = [
 const FACTS = factsOf({ items: ITEMS })
 const of = (n: number) => FACTS.get(ID(n))!
 const titles = (nodes: readonly { title: string }[]) => nodes.map((n) => n.title)
-const found = (filter: string, only: DepthQuery['only'] = []) => titles(hitsOf(NODES, FACTS, { filter, only, locale: 'en' }))
+const found = (filter: string, only: DepthQuery['only'] = []) => titles(hitsOf(NODES, FACTS, { filter, only }))
 
 describe('what a row stands for', () => {
   test('is the feature with everything below it: numbers, open cases and flags', () => {
@@ -92,14 +92,14 @@ describe('the filters', () => {
   })
 
   test('without the numbers only the words narrow the list', () => {
-    expect(titles(hitsOf(NODES, null, { filter: '', only: ['flags'], locale: 'en' }))).toEqual(titles(NODES))
-    expect(titles(hitsOf(NODES, null, { filter: 'sea', only: ['flags'], locale: 'en' }))).toEqual(['Search'])
+    expect(titles(hitsOf(NODES, null, { filter: '', only: ['flags'] }))).toEqual(titles(NODES))
+    expect(titles(hitsOf(NODES, null, { filter: 'sea', only: ['flags'] }))).toEqual(['Search'])
   })
 
   test('a feature that somebody added since the numbers were read is no hit of a filter, but is there without one', () => {
     const more = [...NODES, node(6, 'New one', null, 1)]
-    expect(titles(hitsOf(more, FACTS, { filter: '', only: ['incomplete'], locale: 'en' }))).not.toContain('New one')
-    expect(titles(hitsOf(more, FACTS, { filter: '', only: [], locale: 'en' }))).toContain('New one')
+    expect(titles(hitsOf(more, FACTS, { filter: '', only: ['incomplete'] }))).not.toContain('New one')
+    expect(titles(hitsOf(more, FACTS, { filter: '', only: [] }))).toContain('New one')
   })
 
   test('nobody may say what is tested: it is neither with nor without', () => {
@@ -108,10 +108,10 @@ describe('the filters', () => {
 
   test('what stands above a hit stays in the tree, down to the fifth level; the other branches go', () => {
     const deep = [node(1, 'One', null, 1), node(2, 'Two', 1, 2), node(3, 'Three', 2, 3), node(4, 'Four', 3, 4), node(5, 'Five', 4, 5), node(6, 'Beside', null, 1)]
-    const rows = visibleRows(deep, { view: 'tree', filter: '', hits: new Set([ID(5)]), collapsed: new Set(), locale: 'en' })
+    const rows = visibleRows(deep, { view: 'tree', filter: '', hits: new Set([ID(5)]), collapsed: new Set() })
     expect(rows.map((r) => (r.kind === 'feature' ? r.feature.title : r.kind))).toEqual(['One', 'Two', 'Three', 'Four', 'Five'])
     // closed by the person, a branch stays closed
-    const closed = visibleRows(deep, { view: 'tree', filter: '', hits: new Set([ID(5)]), collapsed: new Set([rows[1]!.key]), locale: 'en' })
+    const closed = visibleRows(deep, { view: 'tree', filter: '', hits: new Set([ID(5)]), collapsed: new Set([rows[1]!.key]) })
     expect(closed.map((r) => (r.kind === 'feature' ? r.feature.title : r.kind))).toEqual(['One', 'Two'])
   })
 
@@ -130,7 +130,7 @@ describe('what is open first', () => {
     const tops = [node(5, 'Search', null, 1), node(4, 'Login', null, 1), node(1, 'Shop', null, 1)]
     expect(titles([...tops].sort(openFirst(FACTS)))).toEqual(['Shop', 'Login', 'Search'])
     // in the tree the branches keep together
-    const rows = visibleRows([node(5, 'Search', null, 1), node(4, 'Login', null, 1), node(1, 'Shop', null, 1), node(3, 'Voucher', 1, 2), node(2, 'Basket', 1, 2)], { view: 'open', filter: '', order: openFirst(FACTS), collapsed: new Set(), locale: 'en' })
+    const rows = visibleRows([node(5, 'Search', null, 1), node(4, 'Login', null, 1), node(1, 'Shop', null, 1), node(3, 'Voucher', 1, 2), node(2, 'Basket', 1, 2)], { view: 'open', filter: '', order: openFirst(FACTS), collapsed: new Set() })
     expect(rows.map((r) => (r.kind === 'feature' ? r.feature.title : r.kind))).toEqual(['Shop', 'Basket', 'Voucher', 'Login', 'Search'])
   })
 })

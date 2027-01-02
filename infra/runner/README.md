@@ -36,7 +36,7 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | Docker 29.10.2 with Compose and Buildx, and the small machine that its engine runs in (amd64, about 390 MB) | `/opt/nexgile/engine`; `docker` and `docker-compose` in `/usr/local/bin` are links that lead somewhere only while a workspace has Docker | Docker for the commands of a workspace (MCH-5, [ADR 0050](../../docs/adr/0050-docker-in-a-workspace.md)); see "Docker" |
 | fakeroot, and the programs behind `sudo`, `su`, `apt-get`, `dpkg` and the features of an environment | a Debian package; `/opt/nexgile/libexec/system` and `/opt/nexgile/libexec/feature`; the names in `/usr/local/bin` are links that lead somewhere only while a workspace has system packages | what a command installs stays in the workspace (MCH-5); see "System packages" |
 | Playwright Test 1.63.0 | `/opt/nexgile/playwright` (`NEXGILE_PLAYWRIGHT_DIR`) | `run_journeys` reruns a recorded test with it in a repository that has none of its own |
-| Node.js 22.23.5 (LTS) | `/opt/node` (the official build without its C headers), `node` linked as `/usr/local/bin/node` (`NEXGILE_PTY_NODE`) | the terminal's PTY host (RUN-07): node-pty cannot run an interactive shell under Bun 1.3.10, so one Node.js child process of the runner owns every terminal (`apps/cloud-runner/src/terminal/pty-host.mjs`). `/usr/local/bin` comes before the base image's Bun shim (`/usr/local/bun-node-fallback-bin/node`) on `PATH`, so `node` is Node.js for commands too |
+| Node.js 24.24.0 (LTS) | `/opt/node` (the official build without its C headers), `node` linked as `/usr/local/bin/node` (`NEXGILE_PTY_NODE`) | the terminal's PTY host (RUN-07): node-pty cannot run an interactive shell under Bun 1.3.10, so one Node.js child process of the runner owns every terminal (`apps/cloud-runner/src/terminal/pty-host.mjs`). `/usr/local/bin` comes before the base image's Bun shim (`/usr/local/bun-node-fallback-bin/node`) on `PATH`, so `node` is Node.js for commands too |
 | `LICENSE`, `NOTICE`, `TRADEMARK.md`, `THIRD_PARTY_LICENSES.txt` | `/app` (the first three) and `/usr/share/doc/nexgile` | the licence notices and the third-party list: every npm package of the production install with its licence texts (scripts/licenses/collect.ts) and the image's Debian packages (infra/notices/debian-packages.sh), OPS-14 |
 
 Not in it: the desktop app's Electron, renderer and build tools, `apps/{cli,platform-api,web}`, `packages/{app-ui,db}`
@@ -56,7 +56,7 @@ in the code the runner loads resolves from the production install
 | Playwright and Chromium | 1.63.0 (`@playwright/test` in `package.json`), Chromium build 1243 | `PLAYWRIGHT_VERSION` | `playwright install --with-deps chromium` at that version; the build renders `about:blank` headless |
 | Python | 3.12 (3.12.12 at the time of writing) | `PYTHON_VERSION` | `uv python install` (uv's managed builds, checked by uv against its own hashes) |
 | debugpy | 1.8.22, the wheel with speedups on amd64 and the pure Python one elsewhere | `DEBUGPY_VERSION`, `DEBUGPY_SHA256_{AMD64,ANY}` | the hashes PyPI lists for the release's wheels; `uv pip install --require-hashes`, and the build imports it. MIT; its licence is beside it (`debugpy-*.dist-info/licenses`) |
-| Node.js | 22.23.5, `node-v22.23.5-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
+| Node.js | 24.24.0, `node-v24.24.0-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
 | npm, npx, yarn, pnpm | npm 11; yarn and pnpm through corepack, in the version a project names | `infra/runner/bin/npm` | not in the image: Bun fetches each at its first use; see "Building projects" |
 | Claude Code | 2.1.354, from `@anthropic-ai/claude-agent-sdk` 0.3.354 | `bun.lock` | the smoke test runs `claude --version` |
 | Docker | Engine and CLI 29.10.2, containerd 2.4.3 with its runc, Buildx 0.39.1, Compose 5.8.1, amd64 | `DOCKER_VERSION`, `CONTAINERD_VERSION`, `BUILDX_VERSION`, `COMPOSE_VERSION` and a SHA-256 for each | see "Docker" |
@@ -79,7 +79,7 @@ Do the same for a new version.
 The two SHA-256 values are the release's `SHASUMS256.txt` lines for the `linux-x64` and `linux-arm64` `.tar.xz`.
 That file was checked against its signature, `SHASUMS256.txt.asc`, made with the key
 `5BE8A3F6C8A5C01D106C0AD820B1A390B168D356` (Antoine du Hamel), which is one of the release keys listed in the
-README of Node.js v22.23.5 (`gpg --verify SHASUMS256.txt.asc` says "Good signature"). Do the same for a new
+README of Node.js v24.24.0 (`gpg --verify SHASUMS256.txt.asc` says "Good signature"). Do the same for a new
 version: the signing key must be in that release's own list.
 
 The build then runs `apps/cloud-runner/scripts/pty-check.mjs` on each platform (an arm64 build under QEMU): the
@@ -102,8 +102,8 @@ What the image carries for a project's own build, and what it leaves to the work
   registry and keeps it in the workspace's `~/.bun`. For pnpm it also names the store in the home folder
   (`~/.local/share/pnpm/store`): a chat's commands see the home folder and the project as two mounts, and across mounts
   pnpm would keep all packages in the project, once for each worktree.
-- **`node` without a warning at every start** (`infra/runner/bin/node`, for commands only): Node.js 22 calls the setting
-  that takes it through the workspace's proxy experimental each time it starts.
+- **`node` without a warning at every start** (`infra/runner/bin/node`, for commands only): Node.js 22 called the setting
+  that takes it through the workspace's proxy experimental each time it started. 24 does not, and the option keeps it so.
 - **No Java, Go, Rust, .NET, PHP or Ruby.** Each unpacks into the home folder's tool folders
   (`apps/cloud-runner/src/tool-folders.ts`) without an administrator, in the version the project wants. ICU, a
   library that every .NET program looks for when it starts, is in the image, since it only comes as a Debian package.
@@ -127,7 +127,8 @@ Linux exists for x86-64 only: the arm64 image has none of this, and `docker` say
 | `/usr/share/doc/nexgile/docker` | the licences and notices, and for Linux (GPL-2.0) the changes, the settings and where the source is |
 
 `engine/linux` holds the settings and the changes to Linux, each with its reason and what was measured. Two of them are
-repairs of User-mode Linux itself (`0005`); `engine/memory-test.c` shows what goes wrong without them.
+repairs of User-mode Linux itself (`0005`); `engine/memory-test.c` shows what goes wrong without them. Two make each system
+call and page fault cheaper (`0001`, `0006`): a database starts in a container within seconds because of them.
 
 **A new version.** Docker's packages: the versions and SHA-256 values are in
 `https://download.docker.com/linux/debian/dists/trixie/stable/binary-amd64/Packages`, which the signed `InRelease` beside it

@@ -5,7 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { CompanySourceReference } from '@nexgile/platform-client'
 import { textArray } from '../../modules/directory/store.ts'
-import { like } from '../../data-connections/store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** A connection of an area of a Runtime. */
 export interface ToldAt {
@@ -19,6 +19,8 @@ export interface ToldRow extends ToldAt {
   exact: string[]
   short: string[]
   isOnlyHere: boolean
+  /** So many questions each program of the Runtime asks it at the same time. Null: an older one that does not say it. */
+  atOnce: number | null
   contentsAt: Date | null
   tables: number | null
 }
@@ -33,7 +35,7 @@ export interface RuntimeOf {
 }
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
-  r.runtime_id as "runtimeId", r.area, r.name as connection, r.system, r.state, to_jsonb(r.marks_exact) as exact, to_jsonb(r.marks_short) as short, r.is_only_here as "isOnlyHere", r.contents_at as "contentsAt",
+  r.runtime_id as "runtimeId", r.area, r.name as connection, r.system, r.state, to_jsonb(r.marks_exact) as exact, to_jsonb(r.marks_short) as short, r.is_only_here as "isOnlyHere", r.at_once as "atOnce", r.contents_at as "contentsAt",
   case when r.contents_at is null then null else (select count(*)::int from studio_runtime_source_tables t where t.org_id = r.org_id and t.runtime_id = r.runtime_id and t.area = r.area and t.connection = r.name and t.contents = r.contents_digest) end as tables`
 
 /** All of them, or those of these Runtimes. */
@@ -60,7 +62,7 @@ export interface ToldTable {
   kind: 'table' | 'view'
   about: string | null
   rows: number | null
-  columns: Array<{ name: string; type: string; about: string | null }>
+  columns: Array<{ name: string; type: string; named?: string; about: string | null }>
   primaryKey: string[] | null
   references: CompanySourceReference[] | null
 }
@@ -69,10 +71,9 @@ const ofWay = (tx: OrgTx, { runtimeId, area, connection }: ToldAt) => tx.fragmen
   where t.org_id = ${tx.orgId} and t.runtime_id = ${runtimeId} and t.area = ${area} and t.connection = ${connection}`
 
 export async function pageOfToldTables(tx: OrgTx, at: ToldAt, { query, schema, after, limit }: { query?: string; schema?: string; after?: { schema: string; name: string }; limit: number }): Promise<Array<Omit<ToldTable, 'columns' | 'primaryKey' | 'references'> & { columns: number }>> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('company_sources.told_tables')<Omit<ToldTable, 'columns' | 'primaryKey' | 'references'> & { columns: number }>`
     select t.schema_name as schema, t.name, t.kind, t.about, t.row_count as rows, jsonb_array_length(t.columns) as columns from ${ofWay(tx, at)}
-      and (${schema ?? null}::text is null or t.schema_name = ${schema ?? null}::text) and (t.schema_name || '.' || t.name || ' ' || coalesce(t.about, '')) ilike all (${textArray(words)}::text[])
+      and (${schema ?? null}::text is null or t.schema_name = ${schema ?? null}::text) and ${holdsWords(tx, tx.fragment`concat_ws(' ', t.schema_name || '.' || t.name, t.about)`, query)}
       and (${after?.schema ?? null}::text is null or (t.schema_name, t.name) > (${after?.schema ?? null}::text, ${after?.name ?? null}::text))
     order by t.schema_name, t.name limit ${limit}`
   return rows.map((row) => ({ ...row }))

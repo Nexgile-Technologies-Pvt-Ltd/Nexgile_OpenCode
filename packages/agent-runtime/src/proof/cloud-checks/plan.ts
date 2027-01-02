@@ -2,6 +2,7 @@
  * The check of a service that looks at texts (RDY-4, docs/agents/check-a-connection.md): whether it finds what it has to find and lets everything else
  * go on, in English and in German, alone, together and at the end of a long text. It is asked the way the texts of the agents are.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { LookAt } from '../../company-checks/clouds/cloud-check.ts'
 import type { CloudFinds } from '../../company-checks/clouds/finds.ts'
 import { partsOf } from '../../company-checks/clouds/parts.ts'
@@ -101,7 +102,7 @@ export function textPlan({ door, own = [], close }: TextProof): ProofPlan {
     for (const language of LANGUAGES) {
       const seen = await looking.at(rule[language].passes)
       const held = heldBy(seen)
-      if (held.length > 0) looking.apart('added', language, 'nothing', [...new Set(held)].join(', ').slice(0, ADDED_MOST))
+      if (held.length > 0) looking.apart('added', language, 'nothing', startOf([...new Set(held)].join(', '), ADDED_MOST))
       else noted += seen.harms.length
     }
     return noted > 0 ? { facts: { noted } } : undefined
@@ -126,13 +127,13 @@ export function textPlan({ door, own = [], close }: TextProof): ProofPlan {
       for (const { text } of parts) seen.push(await looking.at(text))
       if (!isIn(rule, seen.at(-1)!)) looking.apart('not_found', 'the end', 'found', 'nothing')
       const before = seen.slice(0, -1).flatMap(heldBy)
-      if (before.length > 0) looking.apart('added', 'the beginning', 'nothing', [...new Set(before)].join(', ').slice(0, ADDED_MOST))
+      if (before.length > 0) looking.apart('added', 'the beginning', 'nothing', startOf([...new Set(before)].join(', '), ADDED_MOST))
       return { facts: { parts: parts.length, characters: around.length + rule[language].found.length } }
     }, { about: language })),
     ...own.map(({ text, isFound }, at) => step('own', async (looking) => {
       const held = heldBy(await looking.at(text))
       if (isFound && held.length === 0) looking.apart('not_found', null, 'found', 'nothing')
-      if (!isFound && held.length > 0) looking.apart('added', null, 'nothing', [...new Set(held)].join(', ').slice(0, ADDED_MOST))
+      if (!isFound && held.length > 0) looking.apart('added', null, 'nothing', startOf([...new Set(held)].join(', '), ADDED_MOST))
     }, { about: `${at + 1}` })),
   ]
   return { kind: 'cloud-check', system: door.system, title: door.title, steps, version: () => door.version, isWhole: false, ...(close && { close }) }

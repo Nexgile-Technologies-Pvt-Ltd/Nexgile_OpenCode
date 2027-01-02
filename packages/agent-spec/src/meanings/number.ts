@@ -4,6 +4,7 @@
  */
 import { checkTree, closest, parseExpression, type Expr, type ExprField, type ExprProblem, type ExprType } from '../expr/index.ts'
 import type { PackageNumber } from '../schema/numbers.ts'
+import { taxOfField, taxOfTree, type TaxSaid } from './tax.ts'
 import { checkRowsTree, checkRows, columnOf, columnsIn, currencyOf, fixedIn, inWordsOfRows, isNever, partsOf, rightsOf, rowTypes, type AskedTable, type Columns } from './rows.ts'
 
 export const NUMBER_FUNCTIONS = ['sum', 'average', 'min', 'max', 'count', 'count_different'] as const
@@ -18,7 +19,7 @@ export const NUMBER_HELP: Readonly<Record<NumberFunction, { usage: string; help:
   count_different: { usage: 'count_different(column) or count_different(column, condition)', help: 'How many different values a column has. An empty one does not count.' },
 }
 /** What can be worked out for each row beside + - * /: how long something took. */
-const IN_EACH_ROW: ReadonlySet<string> = new Set(['days_between', 'today'])
+const IN_EACH_ROW: ReadonlySet<string> = new Set(['days_between', 'minutes_between', 'today'])
 const isFunction = (name: string): name is NumberFunction => (NUMBER_FUNCTIONS as readonly string[]).includes(name)
 
 export interface CheckedFormula {
@@ -127,7 +128,7 @@ class Formula {
   private inEachRow(name: Exclude<NumberFunction, 'count'>, value: Expr, condition: Expr | undefined): ExprType | null {
     const { fields } = this.added
     const inner = [...partsOf(value)].find((part) => part.kind === 'call' && !IN_EACH_ROW.has(part.name))
-    if (inner?.kind === 'call') return this.say('not_allowed', isFunction(inner.name) ? `"${inner.name}" stands inside "${name}", and each of them goes through all rows. Write them side by side.` : `"${inner.name}" is not possible inside "${name}". Only + - * / and days_between are.`, inner)
+    if (inner?.kind === 'call') return this.say('not_allowed', isFunction(inner.name) ? `"${inner.name}" stands inside "${name}", and each of them goes through all rows. Write them side by side.` : `"${inner.name}" is not possible inside "${name}". Only + - * /, days_between and minutes_between are.`, inner)
     const never = columnsIn(value).find((column) => Object.hasOwn(fields, column) && isNever(fields[column]))
     if (never !== undefined) return this.say('not_allowed', `Agents may never use "${never}", so no number is made of it. Say in its table what they may do ("agents_may"), or take another column.`, value)
     // sum(net_amount, currency == "EUR") fixes the currency for this function alone
@@ -140,7 +141,10 @@ class Formula {
     if (name === 'count_different') return column === null ? this.say('wrong_arguments', `Write ${NUMBER_HELP[name].usage}. Different values are counted of one column.`, value) : type.kind === 'list' || type.kind === 'object' ? this.say('wrong_type', `"${column}" holds several values in one row, so nobody can say how many are different.`, value) : { kind: 'whole' }
     if (name === 'min' || name === 'max') return type.kind === 'whole' || type.kind === 'decimal' || type.kind === 'money' ? this.inOneCurrency(type, value, fields) : this.say('wrong_type', `A number comes out of a formula, and "${name}" of ${column === null ? 'this' : `"${column}"`} is none.`, value)
     if (type.kind !== 'whole' && type.kind !== 'decimal' && type.kind !== 'money') return this.say('wrong_type', `${column === null ? 'This' : `"${column}"`} is no number, so it cannot be added up.`, value)
-    if (column !== null && !rightsOf(fields[column]).includes('add_up')) return this.say('not_allowed', `"${column}" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something.`, value)
+    const rights = column === null ? null : rightsOf(fields[column])
+    // whoever may see each price may see the average price, although a sum of prices means nothing
+    if (rights !== null && !rights.includes('add_up') && name === 'average' && !rights.includes('show')) return this.say('not_allowed', `There is no average of "${column}": its table says neither "show" nor "add_up" for it. Take another column, or add one of them.`, value)
+    if (rights !== null && !rights.includes('add_up') && name === 'sum') return this.say('not_allowed', `"${column}" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. ${rights.includes('show') ? `Write average(${column}), take` : 'Take'} another column, or add "add_up" when a sum of it means something.`, value)
     const one = this.inOneCurrency(type, value, fields)
     return one && name === 'average' && one.kind === 'whole' ? { kind: 'decimal' } : one
   }
@@ -149,6 +153,8 @@ class Formula {
     if (type.kind !== 'money' || type.currency !== null) return type
     const amount = columnsIn(value).find((name) => currencyOf(fields, name) !== undefined)
     const holder = amount === undefined ? undefined : currencyOf(fields, amount)
+    // a formula over one table can neither choose by another one nor change these amounts
+    if (this.numbers === undefined && holder?.includes('.')) return this.say('wrong_currency', `The amounts in "${amount}" are in the currency that "${holder}" names, and that stands in another table. Make a number over a thing of it, with "thing" in place of "object", and name a table of rates with "rates".`, value)
     return this.say('wrong_currency', `The amounts in "${amount}" are in the currency that "${holder}" names in each row, and two currencies cannot be added up. Let only one count: ${holder} == "EUR" in "where"${this.numbers === undefined ? '' : ', or name a table of rates with "rates", and each amount is changed before'}.`, value)
   }
 }
@@ -183,12 +189,22 @@ export interface CheckedNumber {
   knownWhere: Expr | null
   /** The currency in which it comes out, when it is money. */
   currency: string | null
+  /** Whether the tax is in it: as its file says, or as its fields do. Null: nobody has said it, or it is no amount. */
+  tax: TaxSaid | null
   columns: string[]
   problems: NumberProblem[]
 }
 
+const TAX_WORDS: Readonly<Record<TaxSaid, string>> = { included: 'with the tax in it', excluded: 'without the tax', alone: 'the tax alone' }
+/** What a number says of the tax, held against what its formula gives. An amount whose currency nobody has said can have tax in it, and a count or a number of days cannot. */
+export function wrongTax({ tax: said, unit }: Pick<PackageNumber, 'tax' | 'unit'>, made: TaxSaid | null, type: ExprType | null): string | null {
+  if (said === undefined) return null
+  if (type?.kind !== 'money' && (type?.kind !== 'decimal' || (unit !== undefined && !/^[A-Z]{3}$/.test(unit)))) return 'This number is no amount of money, so there is no tax in it. Take "tax" out.'
+  return made === null || made === said ? null : `What its formula gives is ${TAX_WORDS[made]}, and "tax" says "${said}". Write ${made}, or repair the formula.`
+}
+
 /** Checks a number against the table over which it is worked out. */
-export function checkNumber(number: Pick<PackageNumber, 'formula' | 'where' | 'unit' | 'day' | 'known'>, table: AskedTable): CheckedNumber {
+export function checkNumber(number: Pick<PackageNumber, 'formula' | 'where' | 'unit' | 'day' | 'known' | 'tax'>, table: AskedTable): CheckedNumber {
   const problems: NumberProblem[] = []
   const add = (path: string[], { errors, warnings }: { errors: readonly ExprProblem[]; warnings: readonly ExprProblem[] }) =>
     problems.push(...errors.map((one) => ({ ...one, path, severity: 'error' as const })), ...warnings.map((one) => ({ ...one, path, severity: 'warning' as const })))
@@ -202,6 +218,10 @@ export function checkNumber(number: Pick<PackageNumber, 'formula' | 'where' | 'u
   add(['formula'], formula)
   const currency = formula.type?.kind === 'money' ? formula.type.currency : null
   if (currency !== null && number.unit !== undefined && number.unit !== currency) wrong(['unit'], 'wrong_currency', `This number comes out in ${currency}, and "unit" says "${number.unit}". Nothing is converted. Write ${currency}, or take "unit" out.`)
+  const ofFields = formula.expr === null ? null : taxOfTree(formula.expr, ([name]) => (Object.hasOwn(table.fields, name!) ? taxOfField(table.fields[name!]!, '', table.fields[name!]!.title ?? name!) : null))
+  for (const { message, from, to, isWarning } of ofFields?.problems ?? []) problems.push({ path: ['formula'], code: 'wrong_tax', message, from, to, severity: isWarning ? 'warning' : 'error' })
+  const ofSaid = formula.type === null ? null : wrongTax(number, ofFields?.tax?.tax ?? null, formula.type)
+  if (ofSaid !== null) wrong(['tax'], 'wrong_tax', ofSaid)
 
   const { day, known } = number
   if (day !== undefined) {
@@ -215,7 +235,7 @@ export function checkNumber(number: Pick<PackageNumber, 'formula' | 'where' | 'u
   const knownWhere = known?.where === undefined ? null : checkRows(known.where, table, { fixed })
   if (knownWhere) add(['known', 'where'], knownWhere)
   return {
-    formula: formula.expr, where: where?.expr ?? null, knownWhere: knownWhere?.expr ?? null, currency,
+    formula: formula.expr, where: where?.expr ?? null, knownWhere: knownWhere?.expr ?? null, currency, tax: number.tax ?? ofFields?.tax?.tax ?? null,
     columns: [...new Set([...formula.columns, ...(where?.columns ?? []), ...(knownWhere?.columns ?? []), ...(day === undefined ? [] : [day])])],
     problems,
   }

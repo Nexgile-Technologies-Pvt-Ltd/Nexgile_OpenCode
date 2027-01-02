@@ -173,7 +173,7 @@ test('a private project: a group may change it, one person approve it, and for e
     await expect(theirs.locator('main')).not.toContainText('Refunds of the pilot')
     for (const address of [projectPath(org, project), membersPath(org, project)]) {
       await theirs.goto(address)
-      await expect(theirs.locator('main')).toContainText(en('studio.errors.gone'))
+      await expect(theirs.locator('main')).toContainText(en('web.shell.notFound.description'))
       await expect(theirs.locator('body')).not.toContainText('Refunds of the pilot')
     }
     await shot(theirs, 'not-there')
@@ -213,7 +213,7 @@ test('a right that is taken away closes the page that is open, and gives nothing
     await expect(theirs.locator('body')).not.toContainText('Refunds of the pilot')
     await theirs.goBack()
     await theirs.goto(projectPath(org, project))
-    await expect(theirs.locator('main')).toContainText(en('studio.errors.gone'))
+    await expect(theirs.locator('main')).toContainText(en('web.shell.notFound.description'))
   })
   // The only one who manages it stays
   await row(page, 'Olivia Owner').locator('[data-access-take]').click()
@@ -508,6 +508,19 @@ test('slow answers, errors and a lost line are said, nothing happens twice, and 
   await tab.close()
   await expect(page.locator('[data-access-entries="1"]')).toBeVisible({ timeout: 10_000 })
 
+  // A page with several lists: when the line is back, one press brings all of them, not only the one beside the button
+  const PARTS = /\/api\/v1\/orgs\/[^/]+\/studio\//
+  await page.route(PARTS, (route) => route.abort())
+  await page.goto(`/o/${org.slug}/studio/access`)
+  const retries = page.locator('main').getByRole('button', { name: en('common.retry') })
+  await expect(retries).toHaveCount(4)
+  await page.unroute(PARTS)
+  await retries.first().click()
+  await expect(retries).toHaveCount(0)
+  await expect(page.locator('main')).not.toContainText(en('cloud.common.offline'))
+  await expect(page.locator('[data-access-new-projects]')).toBeVisible()
+  await expect(page.locator('[data-access-groups]')).toBeVisible()
+
   // The sign-in ends by itself while a reason is written, and while a group gets its name
   await shutFor(page.request, org, project)
   await as(browser, ADMIN, async (theirs) => {
@@ -632,7 +645,7 @@ test('with the switch off nothing of it shows, and a private project stays priva
   await colleagueSaves(page, org, project, 1, [{ path: 'policies/new.cedar', content: 'forbid (principal, action, resource);\n' }])
   await as(browser, EDITOR, async (theirs) => {
     await theirs.goto(projectPath(org, project))
-    await expect(theirs.locator('main')).toContainText(en('studio.errors.gone'))
+    await expect(theirs.locator('main')).toContainText(en('web.shell.notFound.description'))
   })
   await setGaps(page.request, org, 'org', true)
 })

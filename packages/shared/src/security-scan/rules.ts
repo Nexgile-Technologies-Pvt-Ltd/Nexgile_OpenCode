@@ -110,6 +110,14 @@ export const CONTENT_RULES: ContentRule[] = [
     pattern: /(base64\s+(-d|--decode|-D)\b[^\n]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|\beval\s*\(\s*(atob|Buffer\.from)\s*\(|exec\s*\(\s*(base64\.b64decode|codecs\.decode)|powershell[^\n]*-(e|enc|encodedcommand)\s+[A-Za-z0-9+/=]{20,})/i,
     scope: 'all',
   },
+  {
+    id: 'obfuscation.program-front-matter',
+    severity: 'critical',
+    category: 'obfuscation',
+    message: 'The head of the file is a program (---js): some tools run it when they only read the file',
+    pattern: /^\uFEFF?---[ \t]*(?:js|javascript|coffee(?:script)?|cson)[ \t]*(?=\r?\n)/i,
+    scope: 'all',
+  },
 
   // ── Exfiltration ──────────────────────────────────────────────────────
   {

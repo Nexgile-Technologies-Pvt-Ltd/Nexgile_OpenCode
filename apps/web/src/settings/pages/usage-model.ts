@@ -3,7 +3,7 @@
  * plan limit, the daily view's range (UTC days, as PLT-11 counts them; the last 30 by default, at most 400) and its
  * rows and chart, and the CSV export's file name.
  */
-import { USAGE_RANGE_MAX_DAYS, type UsageDaily } from '@nexgile/platform-client'
+import { USAGE_RANGE_MAX_DAYS, type FlagKey, type UsageDaily } from '@nexgile/platform-client'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { z } from 'zod'
 
@@ -60,6 +60,9 @@ const TEAM_ONLY: ReadonlySet<string> = new Set(['members.max', 'members', 'guest
 export function shownInSpace(key: string, personal: boolean): boolean {
   return !(personal && TEAM_ONLY.has(key))
 }
+
+/** The limits of a part that is off until somebody turns it on, and its switch: where it is off, the plan says nothing of it. */
+export const SWITCH_OF_LIMIT: Readonly<Record<string, FlagKey>> = { 'code_index.repositories.max': 'cloud.platform_code_index' }
 
 /** The groupings the daily view offers (PLT-11's `groupBy`); `''` is the day's total. */
 export const DAILY_GROUPS = ['', 'workspace', 'user', 'project', 'resourceClass', 'model'] as const

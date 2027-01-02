@@ -477,6 +477,7 @@ export {
   CODE_GRAPH_TOOL_NAMES,
   COMPUTER_TOOL_NAMES,
   DATABASE_TOOL_NAMES,
+  COMPANY_MAP_TOOL_NAMES,
   OFFICE_TOOLS,
   THREAD_ONLY_TOOLS,
   TRY_OUT_ONLY_TOOLS,
@@ -521,8 +522,8 @@ export {
   isPathWithinDirectory,
   isPathWithinDirectoryForCreation,
 } from './runtime/path-security.ts';
-export { createScriptRuntimeEnv } from './runtime/sandbox-env.ts';
-export { applyScriptIsolation } from './runtime/script-isolation.ts';
+export { createSanitizedEnv, createScriptRuntimeEnv, definedEnv } from './runtime/sandbox-env.ts';
+export { applyScriptIsolation, canIsolateAgentScripts } from './runtime/script-isolation.ts';
 
 export type { RunJourneysToolArgs } from './handlers/run-journeys.ts';
 export type { LookAt3dModelToolArgs } from './handlers/look-at-3d-model.ts';

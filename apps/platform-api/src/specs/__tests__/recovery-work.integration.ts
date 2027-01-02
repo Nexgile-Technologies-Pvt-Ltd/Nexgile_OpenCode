@@ -602,7 +602,7 @@ describe('the branches of a tree (WHL-1)', () => {
       expect(problems).toEqual([])
       const end = await run(ids)
       expect(end).toMatchObject({ state: 'done', model: { word: 'recommended', mayBeWeaker: false, models: { strong: OPUS }, away: [], did: [{ step: 'write', model: OPUS, insteadOf: null, count: 4 }] } })
-      expect(asked()).toEqual([`CAT ${OPUS}`, `ORD ${OPUS}`])
+      expect(asked().toSorted()).toEqual([`CAT ${OPUS}`, `ORD ${OPUS}`])
       expect(turns.map((t) => t.req.llmConnection)).toEqual(Array.from({ length: 4 }, () => `org-${connection.slug}`))
       // the designs are written with the strong one too (DGN-3)
       expect((await areas(ids)).map((a) => a.models)).toEqual(Array.from({ length: 4 }, () => [{ model: OPUS, insteadOf: null, word: 'recommended' }]))
@@ -848,7 +848,7 @@ describe('the branches of a tree (WHL-1)', () => {
       expect([factors.recommended, factors.quick]).toEqual([factors.strong, factors.strong])
       ok(await approve(ids, { model: 'quick' }))
       await pass(ids, 60, isOver(ids))
-      expect(asked()).toEqual([`CAT ${SONNET}`, `ORD ${SONNET}`])
+      expect(asked().toSorted()).toEqual([`CAT ${SONNET}`, `ORD ${SONNET}`])
     })
 
     test('the estimates of the three words differ before the approval, and the price of the models decides', async () => {

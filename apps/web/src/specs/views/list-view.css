@@ -129,7 +129,7 @@
   border-radius: .5rem;
   background: var(--background);
   color: var(--foreground);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
 
   .work-fold:hover > & { background: var(--fill-hover); }
 }
@@ -184,7 +184,7 @@
   &::after { position: absolute; inset: 0; content: ""; }
 }
 .work-key { min-width: 3.875rem; flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.work-title { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.work-title { min-width: 0; overflow: hidden; font-weight: var(--font-weight-medium, 500); text-overflow: ellipsis; white-space: nowrap; }
 .work-line[data-status=done] .work-title, .work-line[data-status=canceled] .work-title { color: var(--text-secondary); font-weight: 400; }
 .work-line[data-status=canceled] .work-title { text-decoration-line: line-through; }
 .work-chip {
@@ -196,7 +196,7 @@
   border-radius: .4375rem;
   background: var(--info-tint);
   color: var(--info-text);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium, 500);
   text-overflow: ellipsis;
   white-space: nowrap;
 
@@ -234,7 +234,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--accent-tint-strong);
-  color: var(--accent-text);
+  color: var(--foreground); /* the tint lies over the tint of a chosen row */
   font-size: .5625rem;
   font-weight: 600;
 }
@@ -277,7 +277,10 @@
     min-width: 0;
     height: 2rem;
     flex: 1 1 auto;
-    outline: none;
+    padding-inline: .375rem;
+    border: 1px solid var(--border-control);
+    border-radius: .375rem;
+    outline-offset: -2px; /* the line itself: index.css, a field without a look of its own */
     background: none;
   }
 }
@@ -294,7 +297,7 @@
   @media (pointer: coarse) { min-height: 2.75rem; }
 }
 
-.work-list :is(.work-line, .work-choose, .work-main, .work-field, .work-menu, .work-fold):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: .4375rem; }
+.work-list :is(.work-line, .work-choose, .work-main, .work-field, .work-menu, .work-fold):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: .4375rem; }
 
 @media (forced-colors: active) {
   .work-chip { border: 1px solid; }

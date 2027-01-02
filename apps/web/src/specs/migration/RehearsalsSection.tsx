@@ -168,6 +168,7 @@ export function RehearsalsSection({ client, orgId, specId, mayEdit, expected, re
   usePeriodicRefresh(() => void load(at.current), list?.migration ? REFRESH_MS : IDLE_REFRESH_MS)
 
   if (!list && problem && expected) return <SpecsProblemNotice problem={problem} onRetry={() => void load(offset)} retrying={reading} />
+  if (!list && !problem) return <div data-answer-waits="" />
   // most specs move no data: they show nothing, also when the read failed
   if (!list || (!list.migration && list.total === 0)) return null
   const fold = (next: boolean) => {

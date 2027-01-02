@@ -1,5 +1,6 @@
 import { durationMs, PACKAGE_LIMITS, type Workbench } from '@nexgile/agent-spec/schema'
 import type { Json } from '../contracts/index.ts'
+import type { AnswerLengths } from '../work-time/index.ts'
 
 export interface BenchPlace { areaId: string; runId: string; step: string }
 
@@ -22,7 +23,7 @@ export interface WorkOnBench {
   /** The numbers of the files that lie in `/work/given` from the start on. */
   given: string[]
   /** Null: nobody can be asked for a package. */
-  ask: { to: string; stand_in?: string; deadlineMs: number; endMs: number } | null
+  ask: ({ to: string; stand_in?: string } & AnswerLengths) | null
   /** Not there: the package names none. */
   repositories?: RepositoryOfWork[]
   /** What the agent is called. Its commits have this name. */
@@ -54,5 +55,5 @@ export function workOnBench(of: Omit<WorkOnBench, 'ask'>): WorkOnBench {
   if (!ask) return { ...of, ask: null }
   // the schema lets only times through
   const deadlineMs = durationMs(ask.deadline)!
-  return { ...of, ask: { to: ask.to, ...(ask.stand_in !== undefined && { stand_in: ask.stand_in }), deadlineMs, endMs: ask.give_up === undefined ? 2 * deadlineMs : durationMs(ask.give_up)! } }
+  return { ...of, ask: { to: ask.to, ...(ask.stand_in !== undefined && { stand_in: ask.stand_in }), deadlineMs, endMs: ask.give_up === undefined ? 2 * deadlineMs : durationMs(ask.give_up)!, ...(ask.clock !== undefined && { clock: ask.clock }) } }
 }

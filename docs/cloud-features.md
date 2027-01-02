@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1117 channels.
+1122 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 872 | 0 |
+| Served by runner | 875 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 180 | |
+| Not offered | 182 | |
 
 ### Planned, by issue
 
@@ -59,7 +59,7 @@ Not offered:
 
 ### sessions
 
-35 channels: 32 work, 3 not offered.
+36 channels: 33 work, 3 not offered.
 
 Works in the cloud:
 
@@ -96,6 +96,7 @@ Works in the cloud:
 | `sessions:filesChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `sessions:searchContent` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:export` | Served by runner | viewer and up | Returns the export to the tab; nothing is written on the person's computer. |
+| `sessions:getCopy` | Served by runner | viewer and up | A chat as Markdown or HTML, or the path of its folder: what a person who sees the chat can copy by hand. The tab saves it. |
 | `sessions:import` | Served by runner | editor and up, with `cowork.threads.start` | Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override). |
 
 Not offered:
@@ -129,7 +130,7 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `tasks:validate` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `tasks:create` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop; a task's cwd is only a folder inside the checkouts folder or the temporary folder (runner override). |
-| `tasks:generate` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
+| `tasks:generate` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop; the folder that the plan is written in is only one inside the checkouts folder or the temporary folder (runner override). |
 | `tasks:generated` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `tasks:run` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `tasks:pause` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
@@ -697,12 +698,12 @@ Works in the cloud:
 | `skills:create` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `skills:deleteAt` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `skills:setModes` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `skills:marketplaceSearch` | Served by runner | viewer and up | As on the desktop. |
+| `skills:marketplaceSearch` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `skills:marketplaceSetGithubToken` | Served by runner | owner and up, with `cowork.settings` | A token every member's installs use. |
 | `skills:marketplaceDetail` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `skills:marketplaceInstall` | Served by runner | owner and up, with `cowork.settings` | Installs a skill for every member. |
-| `skills:marketplaceUpdate` | Served by runner | owner and up, with `cowork.settings` | Updates a skill for every member. |
-| `skills:marketplaceUninstall` | Served by runner | owner and up, with `cowork.settings` | Removes a skill for every member. |
+| `skills:marketplaceInstall` | Served by runner | owner and up, with `cowork.settings` | Installs a skill for every member. Paths only inside the workspace's folders (runner override). |
+| `skills:marketplaceUpdate` | Served by runner | owner and up, with `cowork.settings` | Updates a skill for every member. Paths only inside the workspace's folders (runner override). |
+| `skills:marketplaceUninstall` | Served by runner | owner and up, with `cowork.settings` | Removes a skill for every member. Paths only inside the workspace's folders (runner override). |
 | `skills:marketplaceInstalled` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `skills:marketplaceResolveUrl` | Served by runner | owner and up, with `cowork.settings` | Fetches a skill repository's address for an install. |
 | `skills:marketplaceScanCancel` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
@@ -1631,7 +1632,7 @@ Works in the cloud:
 
 ### screen
 
-12 channels: 12 work.
+13 channels: 13 work.
 
 Works in the cloud:
 
@@ -1648,6 +1649,7 @@ Works in the cloud:
 | `screen:frame-ack` | Served by runner | viewer and up | Asks for the next frame of the screen. |
 | `screen:input` | Served by runner | editor and up, with `cowork.browser.use` | Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50. |
 | `screen:state-changed` | Served by runner | sent to clients | To every client of the runner: the screen started, ended, changed its size, or changed hands. |
+| `screen:thread-state-changed` | Served by runner | sent to clients | To every client of the runner: the same of the screen of a thread's own machine, with the chats of that thread; asleep when its machine sleeps. |
 | `screen:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of the screen. |
 
 ### phone
@@ -1931,7 +1933,7 @@ Works in the cloud:
 
 ### threads
 
-81 channels: 79 work, 2 not offered.
+82 channels: 80 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1978,6 +1980,7 @@ Works in the cloud:
 | `threads:setGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above. A command that measures also needs the terminal right, a source the right to use sources. |
 | `threads:actOnGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: Pause, Resume, End, Measure now and Count from now. |
 | `threads:tryGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: measures once and keeps nothing. Needs what setting it needs. |
+| `threads:findGoalNumbers` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: the numbers of the company map that can measure a goal (`cloud.company_map`), as far as this person may ask for them. |
 | `threads:runInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:useInsightsChange` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:rememberInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
@@ -2225,7 +2228,7 @@ Works in the cloud:
 
 ### cloudAccount
 
-7 channels: 0 work, 7 not offered.
+8 channels: 0 work, 8 not offered.
 
 Not offered:
 
@@ -2236,6 +2239,7 @@ Not offered:
 | `cloudAccount:signInWithCode` | The sign-in to Nexgile Cloud of a computer without a browser (CLI-1): the person types its code at /oauth/device; the web app is already signed in. |
 | `cloudAccount:waitForCode` | How the sign-in with a code of this computer stands (CLI-1); the web app is already signed in. |
 | `cloudAccount:openTunnel` | The nexgile program of a computer reaches a cloud workspace with SSH, or one of its ports, as the person who is signed in there (CLI-4); a page of the browser cannot do SSH. |
+| `cloudAccount:companyMap` | The chats of a computer ask the company map (USE-2) with its own cloud sign-in, and keep nothing of an answer; the web app asks the API itself (`companyMap.ask`). |
 | `cloudAccount:addWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |
 | `cloudAccount:getGatewayToken` | The desktop app's token for its connection to a cloud workspace (HND-05); the web app connects with its session. |
 
@@ -2327,7 +2331,7 @@ Works in the cloud:
 
 ### terminalProgram
 
-4 channels: 0 work, 4 not offered.
+5 channels: 0 work, 5 not offered.
 
 Not offered:
 
@@ -2337,6 +2341,7 @@ Not offered:
 | `terminalProgram:handOver` | The desktop app takes the place of the engine that the program for the terminal started on the same computer (CLI-1). |
 | `terminalProgram:folderParts` | The program for the terminal asks which hooks and MCP servers a folder of its computer brings, and which of them the person allowed (CLI-1). |
 | `terminalProgram:cloudThreads` | The program for the terminal starts and follows threads in the cloud (CLI-2) with the sign-in of its computer; the web app asks the API itself. |
+| `terminalProgram:cloudMap` | The program for the terminal asks the company map (USE-2) with the sign-in of its computer; the web app asks the API itself (`companyMap.ask`). |
 
 ### chatToComputer
 

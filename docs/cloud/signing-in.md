@@ -172,6 +172,15 @@ the browser you are using.
 same browser goes to the sign-in page within a couple of seconds. When the Nexgile account offers it, the browser also
 visits its sign-out page; otherwise you land on **Sign in**. Signing out clears the tab even when the connection fails.
 
+Signing out also takes what you wrote and did not send out of this browser, and the list of what you opened last, so that
+the next person at the same computer finds nothing of you. One thing stays: chats without a workspace are kept in your
+browser only, so a sign-out that deleted them would lose them for good. When this browser has such chats, the menu and the
+Account page also offer **Sign out and delete my chats here**. Use it on a computer that other people use too.
+
+What you typed into a field is not offered to the next person: the browser is told not to remember it, except where it should fill in your name,
+your address or a password. Your browser itself keeps which pages you opened, with the words of a search in their addresses, and what you
+downloaded. The app cannot take that away. A guest window of the browser forgets it when it is closed.
+
 ## What the browser keeps
 
 - The session is an `HttpOnly` cookie that no script can read.
@@ -184,8 +193,8 @@ visits its sign-out page; otherwise you land on **Sign in**. Signing out clears 
 
 ## When something goes wrong
 
-- **Could not connect** with **Retry**: the web app could not reach the cloud service. Retry once the connection is
-  back; you stay signed in. A development build also links to the development runner (`/__dev/runner`), which works
+- **Could not connect** with **Retry**: the web app could not reach the cloud service. You stay signed in, and the page
+  opens by itself when the connection is back; Retry asks at once. A development build also links to the development runner (`/__dev/runner`), which works
   without the cloud service.
 - **Too many attempts. Try again in N seconds**: wait for the time shown; the button comes back by itself.
 - **Something went wrong** with a reference: give the reference to support; it finds the request in the service's logs.

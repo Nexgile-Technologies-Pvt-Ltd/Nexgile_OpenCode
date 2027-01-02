@@ -15,7 +15,8 @@ const PASSAGES = 30
 
 export async function readDays(tx: OrgTx, fileId: string): Promise<void> {
   if (!validityOn(tx.orgId)) return forgetDays(tx, fileId)
-  const [file] = await tx.named('knowledge.validity.name')<{ name: string }>`select name from knowledge_files where id = ${fileId} and org_id = ${tx.orgId}`
+  // held: another name or text that comes meanwhile waits, and reads again after this
+  const [file] = await tx.named('knowledge.validity.name')<{ name: string }>`select name from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for no key update`
   if (!file) return
   const passages = await tx.named('knowledge.validity.start')<{ headingPath: string[]; text: string }>`
     select heading_path as "headingPath", text from knowledge_chunks where org_id = ${tx.orgId} and file_id = ${fileId} order by ordinal limit ${PASSAGES}`

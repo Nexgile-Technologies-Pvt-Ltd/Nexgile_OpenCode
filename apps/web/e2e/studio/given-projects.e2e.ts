@@ -532,3 +532,17 @@ test('while the switch is off nothing of it is there, and what was given is seen
   await page.goto(storePath(org, '?from=others'))
   await expect(page.locator('[data-store-shelf="all"] [data-store-card]').first(), 'an address of others shows the own ones').toBeVisible()
 })
+
+test('without the library nothing leads to them, and their addresses say which new part an owner turns on', async ({ page, org }) => {
+  const { entry, givenId } = await givenProject(page.request, org)
+  await page.goto(storePath(org, `/${entry.id}`))
+  await expect(page.locator('[data-give-entry]')).toBeVisible()
+  await setGaps(page.request, org, 'lib', false)
+  await page.goto(storePath(org, `/${entry.id}`))
+  await expect(page.getByRole('heading', { level: 1, name: TITLE })).toBeVisible()
+  await expect(page.locator('[data-give-entry]')).toHaveCount(0)
+  for (const path of [`/given/${givenId}`, '/giving']) {
+    await page.goto(storePath(org, path))
+    await expect(page.locator('[data-feature-flag="studio.gaps.lib"]').getByRole('link', { name: en('web.flags.newPartLook') })).toHaveAttribute('href', `/o/${org.slug}/settings/new-parts`)
+  }
+})

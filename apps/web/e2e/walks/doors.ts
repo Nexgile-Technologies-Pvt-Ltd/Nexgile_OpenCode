@@ -36,10 +36,15 @@ export interface Door {
   /** They write once more. */
   write(asked: string, words: string): Promise<void>
   /** Waits until what stands there has these words. */
-  says(asked: string, words: string, timeout?: number): Promise<void>
+  says(asked: string, words: RegExp): Promise<void>
   /** Somebody asks who may not; what they are told. */
   refused(words: string): Promise<string>
   close(): Promise<void>
+}
+
+/** A door of the developers' stack, at which somebody can also read everything that came back. */
+export interface OpenDoor extends Door {
+  answers(asked: string): Promise<string[]>
 }
 
 export interface Place {
@@ -54,7 +59,7 @@ const LONG = 240_000
 const CHANNEL = 'shop-bugs'
 
 /** One made-up Slack serves the whole stack, so one walk at a time has it. */
-async function slackDoor({ org, page, asker }: Place): Promise<Door> {
+async function slackDoor({ org, page, asker }: Place): Promise<OpenDoor> {
   await slack.reset()
   await setChatPrograms(page.request, org, true)
   await connectSlack(page, org)
@@ -67,7 +72,8 @@ async function slackDoor({ org, page, asker }: Place): Promise<Door> {
     name: 'Slack', task: 'DOR-5', first: 'A message in the channel',
     ask: async (title, words) => (await slack.does('say', { person: 'mia', channel: CHANNEL, text: `${title}. ${words}` })).ts,
     write: async (asked, words) => { await slack.does('say', { person: 'mia', channel: CHANNEL, text: words, thread_ts: asked }) },
-    says: async (asked, words, timeout = LONG) => { await slack.waitFor(CHANNEL, asked, words, timeout) },
+    says: async (asked, words) => { await slack.waitFor(CHANNEL, asked, words, LONG) },
+    answers: async asked => (await slack.under(CHANNEL, asked)).map(({ text }) => text),
     refused: async (words) => {
       // somebody whose account nobody knows
       const { ts } = await slack.does('say', { person: 'eddie', channel: CHANNEL, text: words })
@@ -79,7 +85,7 @@ async function slackDoor({ org, page, asker }: Place): Promise<Door> {
 
 const TICKETS = 'cloud.ticket_agents'
 
-async function jiraDoor({ org, page, asker, repository }: Place): Promise<Door> {
+async function jiraDoor({ org, page, asker, repository }: Place): Promise<OpenDoor> {
   await setFlag(TICKETS, '--enabled', 'true', '--allow-org', org.slug)
   const client = platformClient(page.request)
   const team = { org, orgId: org.id, orgSlug: org.slug, owner: { page }, people: {} } as unknown as SpecsTeam
@@ -103,8 +109,8 @@ async function jiraDoor({ org, page, asker, repository }: Place): Promise<Door> 
   const { item } = await client.call('ticketStarts.read', { params })
   const { item: on } = await client.call('ticketStarts.update', { params, body: { assigned: true, mentioned: true, version: item.version } })
   expect([on.missing, on.assigned, on.mentioned]).toEqual([null, true, true])
-  const says = async (key: string, words: string, timeout = LONG) =>
-    expect.poll(async () => (await ticketOf(key)).comments, { timeout, message: `the ticket says ${words}` }).toEqual(expect.arrayContaining([expect.stringContaining(words)]))
+  const says = async (key: string, words: RegExp) =>
+    expect.poll(async () => (await ticketOf(key)).comments, { timeout: LONG, message: `the ticket says ${String(words)}` }).toEqual(expect.arrayContaining([expect.stringMatching(words)]))
   return {
     name: 'Jira', task: 'DOR-7', first: 'A ticket is given to the agent',
     ask: async (title, words) => {
@@ -114,17 +120,18 @@ async function jiraDoor({ org, page, asker, repository }: Place): Promise<Door> 
     },
     write: async (key, words) => { await change(key, { comment: words, by: eddie }) },
     says,
+    answers: async key => (await ticketOf(key)).comments,
     refused: async (words) => {
       const key = await add('Somebody asks', { text: words, by: stranger })
       await change(key, { assignee: agent, by: stranger })
-      await says(key, 'cannot take work from you')
+      await says(key, /cannot take work from you/)
       return (await ticketOf(key)).comments.at(-1)!
     },
     close: async () => { await setFlag(TICKETS, '--remove-allow-org', org.slug) },
   }
 }
 
-async function apiDoor({ org, asker, repository }: Place): Promise<Door> {
+async function apiDoor({ org, asker, repository }: Place): Promise<OpenDoor> {
   const tokenOf = async (email: string) => {
     const { request } = await signedInRequestContext(email)
     try {
@@ -149,8 +156,9 @@ async function apiDoor({ org, asker, repository }: Place): Promise<Door> {
     name: 'API', task: 'DOR-2', first: 'A call to the API',
     ask: async (title, words) => (await good('POST', '/threads', { repository: repository.fullName, title, task: words })).id,
     write: async (id, words) => { await good('POST', `/threads/${id}/messages`, { text: words }) },
-    says: async (id, words, timeout = LONG) =>
-      expect.poll(async () => JSON.stringify(await good('GET', `/threads/${id}`)), { timeout, message: `the API says ${words}` }).toContain(words),
+    says: async (id, words) =>
+      expect.poll(async () => JSON.stringify(await good('GET', `/threads/${id}`)), { timeout: LONG, message: `the API says ${String(words)}` }).toMatch(words),
+    answers: async id => [(await good('GET', `/threads/${id}`)).report ?? ''],
     refused: async (words) => {
       const { status, body } = await call(await tokenOf('viewer@acme.test'), 'POST', '/threads', { repository: repository.fullName, task: words })
       expect(status).toBeGreaterThanOrEqual(400)
@@ -160,4 +168,4 @@ async function apiDoor({ org, asker, repository }: Place): Promise<Door> {
   }
 }
 
-export const openDoor = (name: DoorName, place: Place): Promise<Door> => ({ Slack: slackDoor, Jira: jiraDoor, API: apiDoor })[name](place)
+export const openDoor = (name: DoorName, place: Place): Promise<OpenDoor> => ({ Slack: slackDoor, Jira: jiraDoor, API: apiDoor })[name](place)

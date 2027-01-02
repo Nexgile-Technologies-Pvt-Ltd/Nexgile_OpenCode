@@ -19,8 +19,9 @@ import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { holds } from '../support/waits.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
-import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
+import { ALL_ON, closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -35,6 +36,10 @@ const details = (page: Page, id: string) => page.locator(`[data-step-details="${
 const steps = (page: Page) => page.locator('[data-step]').evaluateAll(cards => cards.map(card => card.getAttribute('data-step')!))
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute('data-step') ?? document.activeElement?.tagName)
 const inView = (locator: Locator) => expect(locator).toBeInViewport({ ratio: 0.9 })
+const isSeen = (locator: Locator) => locator.evaluate((one) => {
+  const { left, top, height } = one.getBoundingClientRect()
+  return one.contains(document.elementFromPoint(left + 20, top + height / 2))
+})
 
 /** Where each card stands in the picture, whatever the window and the size. */
 const places = (page: Page) => page.locator('[data-canvas-picture] [data-step]').evaluateAll(cards => cards.map((card) => {
@@ -144,7 +149,7 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
   await expect(canvas(page)).toBeVisible()
   const order = await steps(page)
 
-  // Tab reaches the search, the switch, the sizes, and one step of the picture
+  // Tab reaches the search, the page for programs where that part is on, the switch, the sizes, and one step of the picture
   const search = page.getByRole('searchbox', { name: en('studio.canvas.search.label') })
   const reached: string[] = []
   await search.focus()
@@ -153,6 +158,7 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
     await page.keyboard.press('Tab')
     reached.push(await page.evaluate(() => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.textContent!.slice(0, 20)))
   }
+  if (ALL_ON) expect(en('studio.useIt.title')).toContain(reached.shift()!)
   expect(reached.slice(0, 6)).toEqual([en('studio.canvas.form.picture'), en('studio.canvas.form.list'), en('studio.canvas.size.smaller'), en('studio.canvas.size.full', { size: '100%' }), en('studio.canvas.size.larger'), en('studio.canvas.size.fit')])
   expect(await focused(page)).toBe('think')
 
@@ -254,6 +260,10 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
   await expect(page.locator('[data-step-details]')).toHaveCount(0)
   await search.fill('Failed')
   await inView(step(page, 'failed'))
+  // Whoever goes on with the keyboard right after the last letter keeps sight of the step that they are on
+  await search.fill('Fail')
+  await step(page, order[0]!).focus()
+  await holds(() => isSeen(step(page, order[0]!)), true, 600, 'whether the step with the focus can be seen')
   // The choice is kept in this browser
   await page.reload()
   await expect(canvas(page, 'list')).toBeVisible()
@@ -455,6 +465,8 @@ test('a newer version while the page is open, a deleted project that comes back,
   await expectNoSeriousViolations(page)
   await page.getByRole('button', { name: en('studio.project.deleted.bringBack') }).click()
   await expect(canvas(page)).toBeVisible()
+  // how far it is stands there again too
+  await expect(page.locator('[data-project-progress]')).toContainText('rules checked')
   await expect(details(page, 'book')).toBeVisible()
 
   const outside = await signedInRequestContext('owner@globex.test')
@@ -464,7 +476,7 @@ test('a newer version while the page is open, a deleted project that comes back,
     await outside.request.dispose()
   }
   await page.goto(projectPath(org, { id: '00000000-0000-4000-8000-000000000000' }))
-  await expect(page.getByText(en('studio.errors.gone'))).toBeVisible()
+  await expect(page.getByText(en('web.shell.notFound.description'))).toBeVisible()
   await page.goto(`${projectPath(org, project)}/nothing`)
   await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
 

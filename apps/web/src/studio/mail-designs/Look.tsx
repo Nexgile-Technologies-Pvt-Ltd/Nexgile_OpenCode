@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { bytesOfBase64, type CleanHtml, MAIL_DESIGN_LIMITS as L, type MailDesign, NEEDED_PLACES } from '@nexgile/agent-spec/mail-designs'
 import { MAIL_LANGUAGES, type MailLanguage } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAIL_DESIGN_LIMITS } from '@nexgile/platform-client'
+import { UNREADABLE } from '@nexgile/ui/typed-number'
 import { formatLanguageName, formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
+import { NumberField } from '../../shell/NumberInput'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, LINK, SaidHere } from '../changes/parts'
 import { Card } from '../content-rules/parts'
@@ -55,7 +57,7 @@ export function Look({ written, change, wrong, clean, fronts, settingsHref }: Lo
       {isOwn ? (
         <>
           <OwnHtml design={design} set={change && set} clean={clean} problem={wrongAt(wrong, 'html')} />
-          <Pictures design={design} set={change && set} problem={wrongAt(wrong, 'pictures')} />
+          <Pictures design={design} set={change && set} wrong={wrong} />
           <details open={['colours', 'logo', 'texts'].some((part) => wrongAt(wrong, part) !== undefined) || undefined} data-design-more=""><summary className={SUMMARY}>{t('studio.mailDesigns.own.more')}</summary><div className="mt-3 flex min-w-0 flex-col gap-3">{looks}</div></details>
         </>
       ) : looks}
@@ -95,7 +97,7 @@ function Looks({ design, set, wrong }: { design: MailDesign; set: SetDesign; wro
         <ColourField name="header" label={t('studio.mailDesigns.simple.headerColour')} value={colours.header} problem={wrongAt(wrong, 'colours.header')} onChange={set && ((header) => set({ colours: { ...colours, header } }))} />
         <ColourField name="button" label={t('studio.mailDesigns.simple.buttonColour')} value={colours.button} problem={wrongAt(wrong, 'colours.button')} onChange={set && ((button) => set({ colours: { ...colours, button } }))} />
       </div>
-      <OnePicture name="logo" label={t('studio.mailDesigns.simple.logo')} design={design} set={set} problem={wrongAt(wrong, 'logo')} />
+      <OnePicture name="logo" label={t('studio.mailDesigns.simple.logo')} design={design} set={set} wrong={wrong} />
       {MAIL_LANGUAGES.map((language) => {
         const words = texts[language]
         const name = formatLanguageName(language)
@@ -117,7 +119,10 @@ function Looks({ design, set, wrong }: { design: MailDesign; set: SetDesign; wro
 
 const WHY_NOT: Readonly<Record<NoPicture, string>> = { too_large: 'studio.mailDesigns.picture.tooLarge', no_picture: 'studio.mailDesigns.picture.none', no_room: 'studio.mailDesigns.picture.noRoom' }
 
-function OnePicture({ name, label, design, set, problem }: { name: string; label: string; design: MailDesign; set: SetDesign; problem: string | undefined }) {
+const LEAST_WIDTH = 16
+const MOST_WIDTH = 600
+
+function OnePicture({ name, label, design, set, wrong }: { name: string; label: string; design: MailDesign; set: SetDesign; wrong: LookProps['wrong'] }) {
   const { t } = useTranslation()
   const id = useId()
   const [why, setWhy] = useState<NoPicture | null>(null)
@@ -135,27 +140,31 @@ function OnePicture({ name, label, design, set, problem }: { name: string; label
     setWhy(typeof made === 'string' ? made : null)
     if (typeof made !== 'string') put(made)
   }
-  const said = why ? t(WHY_NOT[why], { room: formatNumber(L.pictureBytes / 1_000) }) : problem
+  const place = isLogo ? 'logo' : `pictures.${name}`
+  const said = why ? t(WHY_NOT[why], { room: formatNumber(L.pictureBytes / 1_000) }) : wrong.get(place) ?? wrong.get(`${place}.data`)
   return (
     <div className="flex min-w-0 flex-col gap-2" data-design-picture={name}>
       <Labelled id={id} label={label} {...(isLogo && { hint: t('studio.mailDesigns.picture.hint') })} problem={said}>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {picture && <img src={addressOfPicture(picture)} alt="" className="h-9 max-w-32 rounded border border-border object-contain p-1" style={{ backgroundColor: design.colours.header }} />}
+          {picture && <img src={addressOfPicture(picture)} alt="" className="h-9 max-w-32 rounded border border-border object-contain p-1 forced-color-adjust-none" style={{ backgroundColor: design.colours.header }} />}
           <input {...saidOf(id, isLogo, said)} type="file" accept={CHOSEN_TYPES} disabled={!set} onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = '' }} className={`min-w-0 flex-1 basis-40 text-label-sm file:me-2 file:h-8 file:rounded-md file:border file:border-solid file:border-border file:bg-background file:px-3 file:text-label-sm file:font-medium ${FOCUS}`} />
           {picture && set && <SecondaryButton className={SMALL} aria-label={t('studio.mailDesigns.picture.removeName', { name: label })} onClick={() => { setWhy(null); put(undefined) }}>{t('studio.mailDesigns.picture.remove')}</SecondaryButton>}
         </div>
       </Labelled>
       {picture && (
         <div className="grid min-w-0 grid-cols-[1fr_6rem] gap-3">
-          <TextField id={`${id}-alt`} label={t('studio.mailDesigns.picture.alt')} value={picture.alt} maxLength={L.header} autoComplete="off" disabled={!set} onChange={(event) => put({ ...picture, alt: event.target.value })} />
-          <TextField id={`${id}-width`} type="number" min={16} max={600} label={t('studio.mailDesigns.picture.width')} value={String(picture.width)} disabled={!set} onChange={(event) => put({ ...picture, width: Number(event.target.value) })} />
+          <TextField id={`${id}-alt`} label={t('studio.mailDesigns.picture.alt')} value={picture.alt} maxLength={L.header} autoComplete="off" disabled={!set} error={wrong.get(`${place}.alt`)} onChange={(event) => put({ ...picture, alt: event.target.value })} />
+          <NumberField
+            id={`${id}-width`} isWhole least={LEAST_WIDTH} most={MOST_WIDTH} label={t('studio.mailDesigns.picture.width')} value={picture.width} disabled={!set} onChange={(width) => put({ ...picture, width: width ?? UNREADABLE })}
+            error={picture.width === UNREADABLE ? t('common.number.range', { least: formatNumber(LEAST_WIDTH), most: formatNumber(MOST_WIDTH) }) : undefined}
+          />
         </div>
       )}
     </div>
   )
 }
 
-function Pictures({ design, set, problem }: { design: MailDesign; set: SetDesign; problem: string | undefined }) {
+function Pictures({ design, set, wrong }: { design: MailDesign; set: SetDesign; wrong: LookProps['wrong'] }) {
   const { t } = useTranslation()
   const id = useId()
   const [why, setWhy] = useState<NoPicture | null>(null)
@@ -171,10 +180,10 @@ function Pictures({ design, set, problem }: { design: MailDesign; set: SetDesign
   return (
     <div role="group" aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3" data-design-pictures={names.length}>
       <h3 id={`${id}-title`} className="text-label-sm font-medium">{t('studio.mailDesigns.own.pictures')}</h3>
-      {names.map((name) => <OnePicture key={name} name={name} label={`<img src="picture:${name}">`} design={design} set={set} problem={undefined} />)}
+      {names.map((name) => <OnePicture key={name} name={name} label={`<img src="picture:${name}">`} design={design} set={set} wrong={wrong} />)}
       {set && hasRoom && (
-        <Labelled id={id} label={t('studio.mailDesigns.own.addPicture')} hint={t('studio.mailDesigns.own.addPictureHint')} problem={why ? t(WHY_NOT[why], { room: formatNumber(L.pictureBytes / 1_000) }) : problem}>
-          <input {...saidOf(id, true, why ?? problem)} type="file" accept={CHOSEN_TYPES} onChange={(event) => { void add(event.target.files?.[0]); event.target.value = '' }} className={`min-w-0 text-label-sm file:me-2 file:h-8 file:rounded-md file:border file:border-solid file:border-border file:bg-background file:px-3 file:text-label-sm file:font-medium ${FOCUS}`} data-picture-add="" />
+        <Labelled id={id} label={t('studio.mailDesigns.own.addPicture')} hint={t('studio.mailDesigns.own.addPictureHint')} problem={why ? t(WHY_NOT[why], { room: formatNumber(L.pictureBytes / 1_000) }) : wrong.get('pictures')}>
+          <input {...saidOf(id, true, why ?? wrong.get('pictures'))} type="file" accept={CHOSEN_TYPES} onChange={(event) => { void add(event.target.files?.[0]); event.target.value = '' }} className={`min-w-0 text-label-sm file:me-2 file:h-8 file:rounded-md file:border file:border-solid file:border-border file:bg-background file:px-3 file:text-label-sm file:font-medium ${FOCUS}`} data-picture-add="" />
         </Labelled>
       )}
     </div>

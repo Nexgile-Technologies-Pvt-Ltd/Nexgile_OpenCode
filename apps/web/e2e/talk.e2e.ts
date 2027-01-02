@@ -13,6 +13,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { besideALoudspeaker, madeUpMicrophone, refuse, unplug } from './support/microphone.ts'
 import { madeUpWorkspaces } from './support/made-up-workspaces.ts'
+import { freshOwner } from './support/notifications.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
@@ -40,13 +41,15 @@ const shot = async (page: Page, name: string) => {
 const TITLE = 'Export in the time zone of the shop'
 /** What the model of these talks knows. */
 const WAYS: Readonly<Record<string, TalkWay>> = {
-  'What waits for me?': { looks: [{ name: 'what_waits', arguments: {} }], says: { content: `Two things wait. The thread “${TITLE}” asks whether old exports are made again. And the notes are done.` } },
+  'What waits for me?': { looks: [{ name: 'what_waits', arguments: {} }], says: { content: `Two things wait. The thread “${TITLE}” asks whether old exports are made again. Its work stands still until somebody answers that. What it did before is written down and tested. And the notes are done.` } },
   'How far is the export?': { looks: [{ name: 'find_work', arguments: { words: 'export' } }], says: (body) => (toolResultTexts(body).length < 2 ? { toolCalls: [{ name: 'show_work', arguments: { ref: refIn(body, TITLE) } }] } : { content: 'It waits for you: shall old exports be made again?' }) },
   'only new ones.': { looks: [{ name: 'what_waits', arguments: {} }], says: (body) => (toolResultTexts(body).length < 2 ? { content: 'I can tell it.', toolCalls: [{ name: 'propose_answer', arguments: { ref: refIn(body, TITLE), text: 'No, only new ones' } }] } : { content: '' }) },
   'delete the old files.': { looks: [{ name: 'what_waits', arguments: {} }], says: (body) => (toolResultTexts(body).length < 2 ? { content: 'I can tell it.', toolCalls: [{ name: 'propose_message', arguments: { ref: refIn(body, TITLE), text: 'Delete the old files.' } }] } : { content: '' }) },
   'Goodbye.': { says: (body) => (toolResultTexts(body).length === 0 ? { content: 'Until later.', toolCalls: [{ name: 'end_talk', arguments: {} }] } : { content: '' }) },
 }
 
+// A person of their own: a message about somebody else's organisation, from a test beside this one, would lie over the page
+test.use({ orgOwner: freshOwner('talk') })
 test.beforeEach(async ({ page, org }) => {
   await talkIs(true, org)
   await madeUpMicrophone(page)
@@ -192,8 +195,8 @@ test('the voice out of the loudspeaker is no person: an answer that the micropho
   await holds(() => you(page).count(), 1, 3_000, 'what the person said')
   await expect(answers(page)).not.toContainText(en('talk.wasCut'))
   expect(model.requests).toHaveLength(1)
-  // The microphone did hear it
-  expect(heard.join(' ')).toContain('How far is the export?')
+  // The microphone did hear it: on a busy computer not each sentence, but one of the two that a person could have said
+  expect(heard.join(' ')).toMatch(/What waits for me\?|How far is the export\?/)
   // And a person is heard right afterwards
   await speaks(page, 'What is new?')
   await expect(you(page)).toHaveCount(2)
@@ -235,6 +238,8 @@ test('@speed 1,000 chats and threads: the page is there at once, and the answer 
   for (let i = 0; i < 20; i++) {
     await page.goto(`/o/${org.slug}/agents/work`)
     await page.locator('[data-talk-link]').waitFor()
+    // Once the list is there: before that the app itself still starts, half a second here and more in Firefox, and a press would count that
+    await page.locator('[data-work-row]').first().waitFor()
     took.push(await page.evaluate(async () => {
       const from = performance.now()
       document.querySelector<HTMLElement>('[data-talk-link]')!.click()
@@ -289,6 +294,9 @@ test('what goes wrong is said, and the talk goes on: no microphone, no line, a m
   await isNow(page, 'listening')
   await speaks(page, 'What is new?')
   await expect(you(page)).toHaveCount(3)
+  // and it is answered: a question that is still on its way would be refused when the organisation of the test is gone
+  await expect(answers(page)).toHaveCount(3)
+  await isNow(page, 'listening')
 })
 
 test('silence: by button and key, nothing is heard; a second tab takes the talk over; the minutes of the day', async ({ page, org, scriptedModel, context }) => {

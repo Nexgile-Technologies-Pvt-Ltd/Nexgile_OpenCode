@@ -25,7 +25,7 @@ import {
   type WorkItemTableColumn,
   type WorkItemType,
 } from '@nexgile/platform-client'
-import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { csvFile, csvName, type CsvSeparator, csvTimeHead, csvTimes } from '@nexgile/shared/audit/csv'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import { ApiError } from '../../http/errors.ts'
 import { pullRequestName } from '../repo-sync/host-pages.ts'
@@ -124,10 +124,10 @@ export function exportFields(columns: readonly WorkItemTableColumn[]): WorkItemQ
 }
 
 /** One cell's value as the table shows it (null for an empty cell). */
-export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem, names: ExportNames, words: Words): string | null {
+export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem, names: ExportNames, words: Words, timeZone?: string): string | null {
   switch (column) {
     case 'key':
-      return item.key
+      return item.key === undefined ? null : csvName(item.key)
     case 'title':
       return item.title ?? null
     case 'status':
@@ -141,9 +141,9 @@ export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem,
       if (!item.assigneeId) return null
       return item.assigneeFormer ? words(FORMER_MEMBER) : item.assigneeName || words(UNNAMED_MEMBER)
     case 'phase':
-      return item.phaseId ? (names.phases.get(item.phaseId) ?? null) : null
+      return item.phaseId ? csvName(names.phases.get(item.phaseId) ?? '') || null : null
     case 'labels':
-      return (item.labels ?? []).length > 0 ? (item.labels ?? []).map((l) => l.name).join(', ') : null
+      return (item.labels ?? []).length > 0 ? csvName((item.labels ?? []).map((l) => l.name).join(', ')) : null
     case 'start':
       return item.startDate ?? null
     case 'due':
@@ -153,7 +153,7 @@ export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem,
     case 'pullRequests':
       return (item.pullRequests ?? []).length > 0 ? (item.pullRequests ?? []).map((pr) => pullRequestName({ provider: pr.provider ?? 'github', fullName: pr.repo }, pr.number)).join(', ') : null
     case 'updated':
-      return item.updatedAt
+      return csvTimes(timeZone)(item.updatedAt) || null
   }
 }
 
@@ -161,11 +161,11 @@ export function exportValue(column: WorkItemTableColumn, item: WorkItemListItem,
 export const FROM_PAST_HEADER_KEY = 'specs.pastWork.mark'
 const YES = 'specs.pastWork.exportYes'
 
-/** The whole file: the header row and one row per item. */
-export function workItemsCsv(columns: readonly WorkItemTableColumn[], items: readonly WorkItemListItem[], names: ExportNames, words: Words = englishWords, separator?: CsvSeparator): string {
+/** The whole file: the header row and one row per item. `timeZone`: the clock of its times, which a spreadsheet can sort then. */
+export function workItemsCsv(columns: readonly WorkItemTableColumn[], items: readonly WorkItemListItem[], names: ExportNames, words: Words = englishWords, { separator, timeZone }: { separator?: CsvSeparator; timeZone?: string } = {}): string {
   const past = items.some((item) => item.fromPast)
-  const header = [...columns.map((c) => words(EXPORT_HEADER_KEYS[c])), ...(past ? [words(FROM_PAST_HEADER_KEY)] : [])]
-  return csvFile([header, ...items.map((item) => [...columns.map((c) => exportValue(c, item, names, words)), ...(past ? [item.fromPast ? words(YES) : null] : [])])], separator)
+  const header = [...columns.map((c) => csvTimeHead(words(EXPORT_HEADER_KEYS[c]), c === 'updated' ? timeZone : undefined)), ...(past ? [words(FROM_PAST_HEADER_KEY)] : [])]
+  return csvFile([header, ...items.map((item) => [...columns.map((c) => exportValue(c, item, names, words, timeZone)), ...(past ? [item.fromPast ? words(YES) : null] : [])])], separator)
 }
 
 /** The file's name: the project's key and today's date (`NEX-work-items-2027-03-14.csv`). */
@@ -180,7 +180,7 @@ export interface WorkItemsExport {
 /** What the export writes, read in the request's transaction; `maxRows` is `WORK_ITEM_EXPORT_LIMITS.rows` but in tests. */
 export async function exportWorkItems(tx: OrgTx, scope: QueryScope, query: WorkItemExportQuery, opts: { maxRows?: number; onLimit?: () => void } = {}): Promise<WorkItemsExport> {
   const maxRows = opts.maxRows ?? WORK_ITEM_EXPORT_LIMITS.rows
-  const { columns: asked, tz: _tz, separator, ...filters } = query
+  const { columns: asked, tz: timeZone, separator, ...filters } = query
   const total = await countItems(tx, scope, filters)
   if (total > maxRows) {
     opts.onLimit?.()
@@ -195,7 +195,7 @@ export async function exportWorkItems(tx: OrgTx, scope: QueryScope, query: WorkI
     phases: columns.includes('phase') ? await phaseNames(tx, scope.projectId) : new Map(),
     specs: columns.includes('spec') ? await specNames(tx, [...new Set(items.map((i) => i.specId).filter((id): id is string => !!id))]) : new Map(),
   }
-  return { csv: workItemsCsv(columns, items, names, englishWords, separator), rows: items.length, columns }
+  return { csv: workItemsCsv(columns, items, names, englishWords, { separator, timeZone }), rows: items.length, columns }
 }
 
 async function phaseNames(tx: OrgTx, projectId: string | null): Promise<Map<string, string>> {

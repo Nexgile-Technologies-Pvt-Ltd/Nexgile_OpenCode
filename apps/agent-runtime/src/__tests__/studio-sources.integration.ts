@@ -63,7 +63,7 @@ test('only areas that allow it, and only databases: with their marks, and withou
   const sources = made()
   expect(sources.areas()).toEqual(['finance'])
   const [one, ...others] = await sources.of('finance', SECRET, never)
-  expect([others, one]).toEqual([[], { name: 'erp', system: 'postgresql', state: 'checking', marks: { exact: [expect.any(String)], short: [expect.any(String)], isOnlyHere: false } }])
+  expect([others, one]).toEqual([[], { name: 'erp', system: 'postgresql', state: 'checking', atOnce: 5, marks: { exact: [expect.any(String)], short: [expect.any(String)], isOnlyHere: false } }])
   expect(JSON.stringify(one)).not.toMatch(/hidden|5432/)
   expect((await sources.of('finance', null, never))[0]!.marks).toEqual({ exact: [], short: [], isOnlyHere: false })
   allows = []

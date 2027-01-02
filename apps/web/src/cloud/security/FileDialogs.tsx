@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_FINDING_LIMITS as L, type TakenCodeFindingFile } from '@nexgile/platform-client'
-import { formatBytes, formatList, formatNumber } from '../../format'
+import { browserTimeZone, formatBytes, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { saveBlobAs } from '../../settings/audit-export'
@@ -29,7 +29,7 @@ export function WriteFile({ client, orgId, asked, total, onClose }: { client: Se
       name="findings-write-file" wide busy={busy} title={t('web.security.write.title')} onClose={onClose}
       description={<p>{t(total > L.perFile ? 'web.security.write.aboutFirst' : 'web.security.write.about', { count, number: formatNumber(count) })}</p>}
       onSubmit={() => run(async () => {
-        const answer = await client.download('security.file.get', { params: { orgId }, query: { ...filterOf(asked), format, ...(format === 'csv' && spreadsheetQuery()) } })
+        const answer = await client.download('security.file.get', { params: { orgId }, query: { ...filterOf(asked), format, ...(format === 'csv' && { ...spreadsheetQuery(), timeZone: browserTimeZone() ?? 'UTC' }) } })
         saveBlobAs(await answer.blob(), fileNameOf(answer, `security-findings.${format}`))
         onClose()
       })}
@@ -113,7 +113,7 @@ export function TakeFile({ client, orgId, repositoryId, onClose, onTaken }: { cl
           <RightsNote orgId={orgId} onLooked={readRepositories} />
           {repositories?.length === 0 ? <Notice tone="info">{t(forThem?.sentence ?? 'web.security.take.noRepository')}</Notice> : (
             <Labelled id={`${id}-repository`} label={t('web.security.take.repository')} hint={repositories === null && !notRead ? t('web.security.take.reading') : undefined} problem={problems.repository}>
-              <select id={`${id}-repository`} value={repository?.id ?? ''} disabled={busy || repositories === null} aria-invalid={problems.repository ? true : undefined} onChange={({ target }) => setChosen(target.value)} className={`${FIELD} h-9 w-full`} data-take-repository="">
+              <select id={`${id}-repository`} value={repository?.id ?? ''} disabled={busy || repositories === null} aria-invalid={problems.repository ? true : undefined} aria-describedby={problems.repository ? `${id}-repository-problem` : undefined} onChange={({ target }) => setChosen(target.value)} className={`${FIELD} h-9 w-full`} data-take-repository="">
                 <option value="">{t('web.security.take.choose')}</option>
                 {repositories?.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
               </select>

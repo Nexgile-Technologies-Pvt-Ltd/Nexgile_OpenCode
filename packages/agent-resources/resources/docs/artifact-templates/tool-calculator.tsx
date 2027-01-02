@@ -7,9 +7,9 @@ const money = (value: number) => `${value < 0 ? '-' : ''}$${Math.round(Math.abs(
 const thousands = (value: number) => (value === 0 ? '$0' : `${value < 0 ? '-' : ''}$${Math.round(Math.abs(value) / 1000)}k`)
 const WEEKS_A_MONTH = 52 / 12
 
-/** A number box's text as a number, or null when it is not a number in range. */
+/** A box's text as a number, or null when it is not a number in range. `1,000` is a thousand, and `2,50` is refused: a box of type "number" would make 250 of it. */
 function parse(text: string, min: number, max: number): number | null {
-  const value = Number(text)
+  const value = Number(text.replace(/,(?=\d{3}\b)/g, ''))
   return text.trim() !== '' && Number.isFinite(value) && value >= min && value <= max ? value : null
 }
 
@@ -53,10 +53,10 @@ export default function App() {
               <Slider min={0.5} max={10} step={0.5} value={hours} onValueChange={setHours} valueText={value => `${value} hours a week`} />
             </Field>
             <Field label="Cost of an hour" hint="Salary plus overheads." error={rate === null ? 'Write a number from 1 to 1,000.' : undefined}>
-              <Input type="number" inputMode="decimal" prefix="$" suffix="an hour" value={rateText} onChange={event => setRateText(event.currentTarget.value)} />
+              <Input className="ui-num" inputMode="decimal" prefix="$" suffix="an hour" value={rateText} onChange={event => setRateText(event.currentTarget.value)} />
             </Field>
             <Field label="Price per person" error={price === null ? 'Write a number from 0 to 500.' : undefined}>
-              <Input type="number" inputMode="decimal" prefix="$" suffix="a month" value={priceText} onChange={event => setPriceText(event.currentTarget.value)} />
+              <Input className="ui-num" inputMode="decimal" prefix="$" suffix="a month" value={priceText} onChange={event => setPriceText(event.currentTarget.value)} />
             </Field>
             <Switch label="Count 4 hours of setup per person" checked={setup} onCheckedChange={setSetup} />
           </Stack>

@@ -88,9 +88,18 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
     }
   }, [activeWorkspaceId, filters])
 
+  // What comes after the rows that are there is of the filter of before: it is asked for only once the new rows say where they end
+  const changeFilters = useCallback((next: WorkItemListFilters) => {
+    setFilters(next)
+    setNextCursor(null)
+  }, [])
+
   const loadMore = useCallback(async () => {
     if (!activeWorkspaceId || !nextCursor) return
+    // The next page belongs to the list that is there: after another choice it is not added to the new one
+    const seq = loadSeq.current
     const result = await window.electronAPI.listWorkItems(activeWorkspaceId, listFilter(filters, nextCursor))
+    if (seq !== loadSeq.current) return
     if (result.ok) {
       setItems(current => [...current, ...result.items.filter(item => !current.some(known => known.organisation === item.organisation && known.key === item.key))])
       setNextCursor(result.nextCursor)
@@ -208,7 +217,7 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
                 items={items}
                 projects={projects}
                 filters={filters}
-                onFiltersChange={setFilters}
+                onFiltersChange={changeFilters}
                 selected={selected}
                 onSelect={item => navigate(routes.view.workItems({ organisation: item.organisation, key: item.key }))}
                 loading={loading}
@@ -220,6 +229,7 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
           {(!isCompactMode || selected) && <div className="flex min-w-0 flex-1 flex-col overflow-y-auto rounded-md border border-subtle">
             {selected ? (
               <WorkItemDetail
+                key={`${activeWorkspaceId}/${selected.organisation}/${selected.key}`}
                 workspaceId={activeWorkspaceId}
                 organisation={selected.organisation}
                 itemKey={selected.key}

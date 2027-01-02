@@ -36,6 +36,7 @@ import { isPersonalWorkspace } from './personal-workspace'
 import { workspaceWith } from './repository-search'
 import { executeInChat } from './first-message'
 import { leaveLineQuietly, MessageInLine } from './MessageInLine'
+import { takeFocus } from './take-focus'
 import { workspacesStoreFor } from './workspaces-store'
 import { CodePicker } from './CodePicker'
 import { ChatSetForYou } from './ChatSetForYou'
@@ -44,6 +45,7 @@ import { DirectChatHeader } from './DirectChatHeader'
 import { useTalkSwitch } from '../../talk/host'
 import type { Props } from './DirectChatMenu'
 import type ConnectHere from './ConnectHere'
+import { NewInCowork } from '../tours'
 import { UseSign } from '../../budgets/OwnUse'
 import './home-chat.css'
 
@@ -51,7 +53,7 @@ import './home-chat.css'
 const AskedInChat = lazy(withMapStrings(i18n, () => import('../../company-map/ask/AskedInChat')))
 const suggestions = pickNewChatSuggestions([])
 
-export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayConnect }: Props) {
+export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, mayConnect }: Props) {
   const { t } = useTranslation()
   const { active, pending, error, asks, draft, repository, lost, look, storageFailed, retryExecution, modelId, selection } = useSyncExternalStore(book.subscribe, book.snapshot)
   const store = workspacesStoreFor(orgId)
@@ -252,7 +254,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   const isCovered = !!opened && isNarrow
   return (
     <div ref={both} className="code-chat" data-covered={isCovered ? '' : undefined}>
-    <section className="flex h-full min-h-0 min-w-0 flex-col [@media(max-height:32rem)]:overflow-y-auto" data-direct-chat="" {...(isCovered && { inert: '' })} onKeyDown={event => {
+    <section className="flex h-full min-h-0 min-w-0 flex-col [@media(max-height:32rem)]:overflow-y-auto" data-direct-chat="" data-composer-bounds="" {...(isCovered && { inert: '' })} onKeyDown={event => {
       if (event.key !== 'Escape') return
       if (panel) { setPanel(null); input.current?.focus() } else if (opened) closePlace()
     }}>
@@ -262,90 +264,99 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
           if (workspaceVisibility.isActive() && transcript.current) navigateShell(workspacePath(slug, workspace.id))
         }} />
       {looksInCode && <LookIn key={orgId} orgId={orgId} slug={slug} look={look} onChange={next => book.chooseLook(next)} onReady={setHasCode} isBusy={busy} />}
-      <div ref={transcript} className="min-h-0 flex-1 overflow-y-auto" onPointerDown={() => setPanel(null)}
-        onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72 }}>
-        {!thread && !busy && <div className="relative h-full min-h-52">
-          <NewChatEmptyState>
-            <NewChatSuggestions suggestions={suggestions} onSelect={suggestion => {
-              edit(newChatSuggestionMessage(suggestion, (key, opts) => t(key, opts)))
-              if (!repository) setPanel('repository')
-              input.current?.focus()
-            }} />
-          </NewChatEmptyState>
-        </div>}
-        {(thread || pending) && <div className="home-chat-turn">
-          {thread?.turns.map((turn, index) => <div key={index} className="flex min-w-0 flex-col gap-5">
-            <p className="home-chat-bubble" dir="auto"><TextWithSigns text={ownWords(turn.question)} /></p>
-            {turn.underRules && <UnderRulesNote underRules={turn.underRules} className="-mt-3 self-end" />}
-            {turn.answer && <div className="min-w-0 overflow-x-auto [overflow-wrap:anywhere]" data-direct-answer="">
-              {turn.code ? <CodeAnswer text={turn.answer} code={turn.code} depth={turn.depth ?? 'quick'} steps={turn.steps ?? []} isLast={turn === last} isBusy={busy} open={opened?.place ?? null}
-                onOpen={place => setOpened({ place, from: document.activeElement as HTMLElement | null })} onGoOn={() => goOnInWorkspace(turn)} />
-                : <AnswerMarkdown text={turn.answer} citations={[]} place={null} />}
-            </div>}
-            {turn.asked && <Suspense fallback={<LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />}>
-              <AskedInChat key={turn.asked.id} orgId={orgId} slug={slug} userId={userId} question={turn.question} asked={turn.asked} rules={thread.rules} isNew={book.isNewlyAsked(turn.asked.id)} isLast={turn === last}
-                onAsk={(question, follows) => void book.askMap(question, follows)} />
-            </Suspense>}
-            {turn.cut && turn === last && !busy && <div className="flex flex-wrap items-center gap-3 text-label text-secondary">
-              <p>{t('cloud.cowork.direct.cut')}</p>
-              <button type="button" className="font-medium text-accent hover:underline" onClick={() => void book.ask({ text: t('cloud.cowork.direct.goOnMessage'), files: [] })}>{t('cloud.cowork.direct.goOn')}</button>
-            </div>}
-            {turn.session && !turn.answer && pending?.session !== turn.session && (
-              <p role="status" className="text-label text-secondary">
-                {t(turn.needsApproval ? 'cloud.cowork.direct.approval' : 'cloud.cowork.direct.checkTask')}
-              </p>
-            )}
-            {turn.session && turn.session.startsWith('/o/' + encodeURIComponent(slug) + '/agents/w/') && (
-              <a href={turn.session} className="self-start text-label text-accent hover:underline">{t('cloud.cowork.direct.openTask')}</a>
-            )}
-            {turn.scope && !turn.session && <p className="text-label text-secondary">{t(turn.scope === 'repository' ? 'cloud.cowork.direct.needsRepo' : 'cloud.cowork.direct.needsRunner')}</p>}
-            {turn === offer && !busy && !draft.text.trim() && <button type="button" onClick={() => run({ text: turn.question, files: [] }, turn)}
-              className="self-start rounded-lg bg-accent-solid px-4 py-2 text-label font-medium text-on-accent">
-              {t(turn.scope === 'repository' ? 'cloud.cowork.repository' : 'cloud.cowork.direct.run')}
-            </button>}
-          </div>)}
-          {pending && <>
-            {!pending.session && (!pending.execution || pending.text !== offer?.question) && <p className="home-chat-bubble" dir="auto" data-direct-message=""><TextWithSigns text={pending.text} /></p>}
-            {pending.line ? <MessageInLine orgId={orgId} line={pending.line} onOut={() => book.stop()} /> : pending.answer ? <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.answer}</p> : pending.steps ? <LooksNow steps={pending.steps} depth={look.depth} /> : (
-              <p role="status" className="flex items-center gap-2 text-label text-secondary">
-                <LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />
-                {t(!pending.execution || pending.session ? 'cloud.cowork.waitingForReply' : inWorkspace ? 'cloud.cowork.direct.workspaceStarting' : 'cloud.cowork.direct.preparing')}
-              </p>
-            )}
-          </>}
-        </div>}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={transcript} className="min-h-0 flex-1 overflow-y-auto" onPointerDown={() => setPanel(null)}
+          onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72 }}>
+          {!thread && !busy && <div className="relative h-full min-h-52">
+            <NewChatEmptyState>
+              <div className="flex flex-col items-center gap-4">
+                <NewChatSuggestions suggestions={suggestions} onSelect={suggestion => {
+                  edit(newChatSuggestionMessage(suggestion, (key, opts) => t(key, opts)))
+                  if (!repository) setPanel('repository')
+                  input.current?.focus()
+                }} />
+                <NewInCowork org={org} userId={userId} onClosed={() => input.current?.focus()} />
+              </div>
+            </NewChatEmptyState>
+          </div>}
+          {(thread || pending) && <div className="home-chat-turn">
+            {thread?.turns.map((turn, index) => <div key={index} className="flex min-w-0 flex-col gap-5">
+              <p id={`turn-${index}`} className="home-chat-bubble" dir="auto"><TextWithSigns text={ownWords(turn.question)} /></p>
+              {turn.underRules && <UnderRulesNote underRules={turn.underRules} className="-mt-3 self-end" />}
+              {turn.answer && !turn.asked && <div className="min-w-0 overflow-x-auto [overflow-wrap:anywhere]" data-direct-answer="">
+                {turn.code ? <CodeAnswer text={turn.answer} code={turn.code} depth={turn.depth ?? 'quick'} steps={turn.steps ?? []} isLast={turn === last} isBusy={busy} open={opened?.place ?? null}
+                  onOpen={place => setOpened({ place, from: document.activeElement as HTMLElement | null })} onGoOn={() => goOnInWorkspace(turn)} />
+                  : <AnswerMarkdown text={turn.answer} citations={[]} place={null} />}
+              </div>}
+              {turn.asked && <Suspense fallback={<LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />}>
+                <AskedInChat key={turn.asked.id} orgId={orgId} slug={slug} userId={userId} question={turn.question} asked={turn.asked} kept={turn.answer} rules={thread.rules} isNew={book.isNewlyAsked(turn.asked.id)} isLast={turn === last}
+                  onAsk={(question, follows) => void book.askMap(question, follows)} />
+              </Suspense>}
+              {turn.cut && turn === last && !busy && <div className="flex flex-wrap items-center gap-3 text-label text-secondary">
+                <p>{t('cloud.cowork.direct.cut')}</p>
+                <button type="button" className="font-medium text-accent hover:underline" onClick={() => void book.ask({ text: t('cloud.cowork.direct.goOnMessage'), files: [] })}>{t('cloud.cowork.direct.goOn')}</button>
+              </div>}
+              {turn.session && !turn.answer && pending?.session !== turn.session && (
+                <p role="status" className="text-label text-secondary">
+                  {t(turn.needsApproval ? 'cloud.cowork.direct.approval' : 'cloud.cowork.direct.checkTask')}
+                </p>
+              )}
+              {turn.session && turn.session.startsWith('/o/' + encodeURIComponent(slug) + '/agents/w/') && (
+                <a href={turn.session} aria-describedby={`turn-${index}`} className="self-start text-label text-accent hover:underline">{t('cloud.cowork.direct.openTask')}</a>
+              )}
+              {turn.scope && !turn.session && <p className="text-label text-secondary">{t(turn.scope === 'repository' ? 'cloud.cowork.direct.needsRepo' : 'cloud.cowork.direct.needsRunner')}</p>}
+              {turn === offer && !busy && !draft.text.trim() && <button type="button" onClick={() => run({ text: turn.question, files: [] }, turn)}
+                className="self-start rounded-lg bg-accent-solid px-4 py-2 text-label font-medium text-on-accent">
+                {t(turn.scope === 'repository' ? 'cloud.cowork.repository' : 'cloud.cowork.direct.run')}
+              </button>}
+            </div>)}
+            {pending && <>
+              {!pending.session && (!pending.execution || pending.text !== offer?.question) && <p className="home-chat-bubble" dir="auto" data-direct-message=""><TextWithSigns text={pending.text} /></p>}
+              {pending.line ? <MessageInLine orgId={orgId} line={pending.line} onOut={() => book.stop()} /> : pending.answer ? <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.answer}</p> : pending.steps ? <LooksNow steps={pending.steps} depth={look.depth} /> : (
+                <p role="status" className="flex items-center gap-2 text-label text-secondary">
+                  <LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />
+                  {t(!pending.execution || pending.session ? 'cloud.cowork.waitingForReply' : inWorkspace ? 'cloud.cowork.direct.workspaceStarting' : 'cloud.cowork.direct.preparing')}
+                </p>
+              )}
+            </>}
+          </div>}
+        </div>
+        {/* No higher than the chat above the message box, whatever stands beside that one */}
+        <div className="direct-picker-place">
+          {panel && !busy && <section key={panel} ref={takeFocus} tabIndex={-1} className="direct-picker outline-none" role="dialog" aria-label={t(`cloud.cowork.direct.${panel}`)}>
+            <div className="flex items-center justify-between gap-3 px-4 py-2">
+              <h3 className="text-label font-medium">{t(`cloud.cowork.direct.${panel}`)}</h3>
+              <button type="button" className="direct-action" aria-label={t('common.close')} onClick={() => {
+                setPanel(null)
+                input.current?.focus()
+              }}><X /></button>
+            </div>
+            {panel === 'repository' ? <>
+              <div className="chat-where" data-chat-code="">
+                <CodePicker orgId={orgId} orgSlug={slug} userId={userId} value={repository} onChange={next => book.chooseRepository(next)} mayConnect={mayConnect} />
+                <ChatSetForYou orgId={orgId} orgSlug={slug} repository={repository} existing={existing} settings={settings} onChange={next => {
+                  if (next.limitUsd !== settings.limitUsd) keepLimit(next.limitUsd)
+                  setSettings(next)
+                }} />
+              </div>
+              <div className="sticky bottom-0 flex items-center justify-end gap-3 bg-background px-4 py-2 text-label-sm">
+                {repository && <span className="truncate">{t('cloud.cowork.direct.confirmRepo', { name: repository.fullName })}</span>}
+                <button type="button" className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent"
+                  onClick={() => { setPanel(null); input.current?.focus() }}>{t('common.done')}</button>
+              </div>
+            </> : panel === 'mode' ? <p className="px-4 pb-4 text-label text-secondary">{t(repository ? 'cloud.cowork.direct.repoMode' : inWorkspace ? 'cloud.cowork.direct.workspaceNote' : 'cloud.cowork.direct.autoMode')}</p>
+              : <div className="grid gap-1 p-2 pt-0">
+                {models?.models.map(id => <button key={id} type="button" aria-pressed={model === id}
+                  className="rounded-lg px-3 py-2 text-start text-label hover:bg-fill-hover aria-pressed:bg-accent-tint aria-pressed:text-accent"
+                  onClick={() => { book.chooseModel(id); setPanel(null); input.current?.focus() }}>{id}</button>)}
+                {!models?.models.length && <p className="px-2 text-label-sm text-secondary">{t(inWorkspace ? 'cloud.cowork.direct.workspaceNote' : models ? 'cloud.cowork.direct.noModel' : 'cloud.cowork.direct.modelFallback')}</p>}
+                {mayConnect && <ShellLink href={settingsPath(slug, 'ai')} className="flex items-center px-3 py-2 text-label-sm text-accent pointer-coarse:min-h-11">{t('cloud.cowork.direct.settingsAI')}</ShellLink>}
+              </div>}
+          </section>}
+        </div>
       </div>
-      <div className="relative mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-2 pt-3 sm:px-6">
-        {panel && !busy && <section className="direct-picker" role="dialog" aria-label={t(`cloud.cowork.direct.${panel}`)}>
-          <div className="flex items-center justify-between gap-3 px-4 py-2">
-            <h3 className="text-label font-medium">{t(`cloud.cowork.direct.${panel}`)}</h3>
-            <button type="button" className="direct-action" aria-label={t('common.close')} onClick={() => {
-              setPanel(null)
-              input.current?.focus()
-            }}><X /></button>
-          </div>
-          {panel === 'repository' ? <>
-            <div className="chat-where" data-chat-code="">
-              <CodePicker orgId={orgId} orgSlug={slug} userId={userId} value={repository} onChange={next => book.chooseRepository(next)} mayConnect={mayConnect} />
-              <ChatSetForYou orgId={orgId} orgSlug={slug} repository={repository} existing={existing} settings={settings} onChange={next => {
-                if (next.limitUsd !== settings.limitUsd) keepLimit(next.limitUsd)
-                setSettings(next)
-              }} />
-            </div>
-            <div className="sticky bottom-0 flex items-center justify-end gap-3 bg-background px-4 py-2 text-label-sm">
-              {repository && <span className="truncate">{t('cloud.cowork.direct.confirmRepo', { name: repository.fullName })}</span>}
-              <button type="button" className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent"
-                onClick={() => { setPanel(null); input.current?.focus() }}>{t('common.done')}</button>
-            </div>
-          </> : panel === 'mode' ? <p className="px-4 pb-4 text-label text-secondary">{t(repository ? 'cloud.cowork.direct.repoMode' : inWorkspace ? 'cloud.cowork.direct.workspaceNote' : 'cloud.cowork.direct.autoMode')}</p>
-            : <div className="grid gap-1 p-2 pt-0">
-              {models?.models.map(id => <button key={id} type="button" aria-pressed={model === id}
-                className="rounded-lg px-3 py-2 text-start text-label hover:bg-fill-hover aria-pressed:bg-accent-tint aria-pressed:text-accent"
-                onClick={() => { book.chooseModel(id); setPanel(null); input.current?.focus() }}>{id}</button>)}
-              {!models?.models.length && <p className="px-2 text-label-sm text-secondary">{t(inWorkspace ? 'cloud.cowork.direct.workspaceNote' : models ? 'cloud.cowork.direct.noModel' : 'cloud.cowork.direct.modelFallback')}</p>}
-              {mayConnect && <ShellLink href={settingsPath(slug, 'ai')} className="flex items-center px-3 py-2 text-label-sm text-accent pointer-coarse:min-h-11">{t('cloud.cowork.direct.settingsAI')}</ShellLink>}
-            </div>}
-        </section>}
+      {/* 8px below the row of choices: it has 4 of them itself, for the focus rings */}
+      <div className="relative mx-auto w-full max-w-[60rem] shrink-0 px-4 pb-1 pt-3 sm:px-6">
         {storageFailed && <p className="mb-2 text-label-sm text-secondary">{t('cloud.cowork.direct.temporary')}</p>}
         {inWorkspace && !thread && !busy && !error && <div className="mb-3" data-answers-in-workspace=""><Notice tone="info">{t('cloud.cowork.direct.workspaceNote')}</Notice></div>}
         {missing && !error && <NoModelNote orgSlug={slug} mayConnect={mayConnect} helper={missing.helper} onConnect={missing.isFirst ? connectHere : undefined} />}

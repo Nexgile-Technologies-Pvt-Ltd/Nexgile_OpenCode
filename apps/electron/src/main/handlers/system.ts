@@ -257,7 +257,7 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     }
     const { app, dialog, BrowserWindow } = await import('electron')
     const { basename, dirname, join } = await import('path')
-    const { writeFile } = await import('fs/promises')
+    const { overwriteFile } = await import('@nexgile/shared/utils/overwrite')
     const win = (ctx.webContentsId != null ? windowManager?.getWindowByWebContentsId(ctx.webContentsId) : null)
       ?? BrowserWindow.getFocusedWindow()
       ?? undefined
@@ -270,8 +270,8 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     }
     const result = win ? await dialog.showSaveDialog(win, dialogOptions) : await dialog.showSaveDialog(dialogOptions)
     if (result.canceled || !result.filePath) return null
-    if (options.encoding === 'base64') await writeFile(result.filePath, Buffer.from(options.content, 'base64'))
-    else await writeFile(result.filePath, options.content, 'utf-8')
+    if (options.encoding === 'base64') await overwriteFile(result.filePath, Buffer.from(options.content, 'base64'))
+    else await overwriteFile(result.filePath, options.content)
     lastSaveDirectory = dirname(result.filePath)
     return { filePath: result.filePath }
   })
@@ -318,7 +318,7 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     }
     const { app, dialog, BrowserWindow } = await import('electron')
     const { basename, dirname, join } = await import('path')
-    const { writeFile } = await import('fs/promises')
+    const { overwriteFile } = await import('@nexgile/shared/utils/overwrite')
     const win = (ctx.webContentsId != null ? windowManager?.getWindowByWebContentsId(ctx.webContentsId) : null)
       ?? BrowserWindow.getFocusedWindow()
       ?? undefined
@@ -331,7 +331,7 @@ export function registerSystemGuiHandlers(server: RpcServer, deps: HandlerDeps):
     const result = win ? await dialog.showSaveDialog(win, dialogOptions) : await dialog.showSaveDialog(dialogOptions)
     if (result.canceled || !result.filePath) return null
     const { printHtmlToPdf } = await import('../export-pdf')
-    await writeFile(result.filePath, await printHtmlToPdf(options.html, { cssPageSize: options.cssPageSize === true }))
+    await overwriteFile(result.filePath, await printHtmlToPdf(options.html, { cssPageSize: options.cssPageSize === true }))
     lastSaveDirectory = dirname(result.filePath)
     return { filePath: result.filePath }
   })

@@ -433,7 +433,7 @@ describe('the files', () => {
     await tellRuns(north, [run({ runtime: 'n', centre: '=1+1', ms: 1_500, score: 4 }, 12_345), run({ runtime: 'n', centre: '10.12', failed: true }, 1)], [{ id: 'finance', tells: 'numbers' }], [s.day()])
     const res = await file('time=today&by=runtime&then=cost_centre')
     expect([res.status, res.headers.get('content-type'), res.headers.get('cache-control')]).toEqual([200, 'text/csv; charset=utf-8', 'private, no-store'])
-    expect(res.headers.get('content-disposition')).toContain(`use-${s.day()}-${s.day()}.csv`)
+    expect(res.headers.get('content-disposition')).toMatch(new RegExp(`''[a-z0-9-]+-use-${s.day()}-${s.day()}\\.csv$`))
     const day = s.day()
     expect(res.text.split('\r\n')).toEqual([
       'from,to,runtime,cost_centre,runs,model_calls,model_calls_without_price,tokens_in,tokens_cached,tokens_out,tokens_thinking,cost_usd,people,all_runs,conversations,runs_failed,runs_waited,middle_ms,average_ms,p95_ms,first_word_ms,score,saved_minutes',
@@ -459,6 +459,9 @@ describe('the files', () => {
     expect(sheet).toContain('Cost in USD')
     // a number is a number there, so that it can be added up
     expect(sheet).toContain('<v>1.2345</v>')
+    // and a day is a day, so that it can be put in order and into groups
+    const nth = Date.parse(s.day()) / 86_400_000 + 25_569
+    expect(sheet).toContain(`<c r="A2" s="8"><v>${nth}</v></c><c r="B2" s="8"><v>${nth}</v></c>`)
   })
 
   test('every column has a word of its own and a cell', async () => {

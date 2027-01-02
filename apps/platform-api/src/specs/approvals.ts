@@ -76,7 +76,7 @@ import { approvePhase, currentPhase, flowPhases, isGatedFlow, isPhaseApproved, p
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { orgScope } from '../authz/authorize.ts'
 import { guestDocument, type GuestDocument } from '../authz/guest.ts'
-import { standingOfRow } from '../authz/own-roles.ts'
+import { standingOfEveryRow } from '../authz/own-roles.ts'
 import type { FlagKey } from '../flags/registry.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
@@ -143,6 +143,7 @@ import { isStarterText, type FirstText } from './starter-text.ts'
 import { lockProjectsOf, type SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
 import { notifyReworded } from './work-items/notify.ts'
+import { compareNames, nameOrder } from '../text-search/name-order.ts'
 
 /** Step 10: approve, withdraw, Finish and reopen, 30 a minute per person (each route its own count). */
 export const APPROVAL_CALLS: RateLimitRule = { key: 'user', limit: APPROVAL_LIMITS.perMinute, windowSeconds: 60 }
@@ -296,7 +297,7 @@ export async function projectPeople(tx: OrgTx, projectId: string): Promise<Proje
   const project = await findLiveProject(tx, projectId)
   if (!project) return []
   const rows = await tx.named('specs.approvals.people')<{ userId: string; displayName: string | null; who: MemberStanding; projectRole: SpecsRole | null }>`
-    select m.user_id::text as "userId", u.display_name as "displayName", ${standingOfRow(tx)} as who, pm.role as "projectRole"
+    select m.user_id::text as "userId", u.display_name as "displayName", ${standingOfEveryRow(tx)} as who, pm.role as "projectRole"
     from memberships m
     join organizations o on o.id = m.org_id
     left join users u on u.id = m.user_id
@@ -1485,7 +1486,7 @@ export async function approvalCandidates(tx: OrgTx, actor: SpecsChangeActor, spe
     return r !== 'guest' && ROLE_RANK[r] >= ROLE_RANK.editor ? [{ userId, displayName, role: r as ApproverRole }] : []
   })
   const byName = (a: { userId: string; displayName: string | null }, b: { userId: string; displayName: string | null }) =>
-    (a.displayName ?? '').localeCompare(b.displayName ?? '') || (a.userId < b.userId ? -1 : 1)
+    compareNames(a.displayName, b.displayName) || (a.userId < b.userId ? -1 : 1)
   people.sort(byName)
   const may = new Set(people.map((p) => p.userId))
   const named = [...new Set(namedInPolicy(spec.approvalPolicy))].filter((userId) => !may.has(userId))
@@ -1652,7 +1653,7 @@ async function readSendBacks(tx: OrgTx, specId: string, id: string | null = null
     from spec_phase_reopens r left join users u on u.id = r.reopened_by
       left join lateral (${stayAt(tx, tx.fragment`r.reopened_by`, tx.fragment`r.created_at`)}) g on true
     where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and r.cause = 'sent_back' and (${id}::uuid is null or r.id = ${id}::uuid)
-    order by r.created_at desc, r.id desc limit 200`
+    order by r.created_at desc, r.id desc limit ${APPROVAL_LIMITS.historyListed}`
   return rows.map(({ guestDomain, forUserId, forName, ...r }) => ({ ...r, ...(guestDomain ? { guest: { domain: guestDomain } } : {}), ...(forUserId ? { standingInFor: { userId: forUserId, displayName: forName } } : {}), createdAt: iso(r.createdAt) as string }))
 }
 
@@ -1961,7 +1962,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
   const open = await openApprovals(tx, specId)
   const openRequests = await readRequests(tx, specId, { open: true })
   const docs = await tx.named('specs.approvals.documents')<{ id: string; kind: string; name: string | null; revision: number }>`
-    select id, kind, name, revision::float8 as revision from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null order by lower(name)`
+    select id, kind, name, revision::float8 as revision from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null order by ${nameOrder(tx, tx.fragment`name`)}`
   // what the Approve dialog shows of each document: its pending suggestions and open comment threads
   const counts = await tx.named('specs.approvals.blocking_counts')<{ documentId: string; suggestions: number; comments: number }>`
     select d.id::text as "documentId",
@@ -2052,7 +2053,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     : []
   const historyApprovals = await tx.named('specs.approvals.history')<ApprovalRow>`
     select ${APPROVAL_COLUMNS(tx)} from spec_phase_approvals a left join users u on u.id = a.user_id
-    where a.org_id = ${tx.orgId} and a.spec_id = ${specId} order by a.created_at desc, a.id desc limit 200`
+    where a.org_id = ${tx.orgId} and a.spec_id = ${specId} order by a.created_at desc, a.id desc limit ${APPROVAL_LIMITS.historyListed}`
   // the people Request review offers: of the current phase, with steps of its open ones
   const current = cur ? standings.get(cur as SpecPhase) : undefined
   const approvers = peopleOfSteps(cur ? forPhase(people, cur as SpecPhase) : people.filter((p) => !p.guest), current ? askable(current) : [spec.approvalPolicy])
@@ -2080,7 +2081,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
       case when f.id is not null then jsonb_build_object('id', f.id, 'text', f.body) end as "urgentFix"
     from spec_phase_reopens r left join users u on u.id = r.reopened_by
       left join change_requests c on c.org_id = r.org_id and c.id = r.change_request_id left join urgent_fixes f on f.org_id = r.org_id and f.id = r.urgent_fix_id
-    where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and r.cause <> 'sent_back' order by r.created_at desc, r.id desc limit 200`
+    where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and r.cause <> 'sent_back' order by r.created_at desc, r.id desc limit ${APPROVAL_LIMITS.historyListed}`
   return {
     specId,
     gated,
@@ -2096,7 +2097,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     mayManagePolicy: managesPolicy,
     mayRequestReview: !!role && ROLE_RANK[role] >= ROLE_RANK.editor,
     approverCount: approvers.length,
-    approvers: approvers.map((p) => ({ userId: p.userId, displayName: p.displayName, ...(p.guest ? { guest: { domain: p.guest.domain } } : {}), ...standInsFor(p) })).sort((x, y) => (x.displayName ?? '\uffff').localeCompare(y.displayName ?? '\uffff') || x.userId.localeCompare(y.userId)).slice(0, 500),
+    approvers: approvers.map((p) => ({ userId: p.userId, displayName: p.displayName, ...(p.guest ? { guest: { domain: p.guest.domain } } : {}), ...standInsFor(p) })).sort((x, y) => compareNames(x.displayName, y.displayName) || x.userId.localeCompare(y.userId)).slice(0, 500),
     history: {
       approvals: historyApprovals.map((a) => approvalJson(a)),
       reopens: reopens.map((r) => ({
@@ -2166,7 +2167,7 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
   const texts = await tx.named('specs.approvals.guest_texts')<{ documentId: string; specId: string; kind: string; name: string; revision: number; suggestions: number }>`
     select d.id::text as "documentId", d.spec_id::text as "specId", d.kind, coalesce(d.name, '') as name, d.revision::float8 as revision,
       (select count(*)::int from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending') as suggestions
-    from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = any(${specIds}::uuid[]) and d.deleted_at is null order by lower(d.name), d.id`
+    from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = any(${specIds}::uuid[]) and d.deleted_at is null order by ${nameOrder(tx, tx.fragment`d.name`)}, d.id`
   const sentBack = await tx.named('specs.approvals.guest_sent_back')<{ specId: string; phase: string; at: Date }>`
     select r.spec_id::text as "specId", r.phase, max(r.created_at) as at from spec_phase_reopens r
     where r.org_id = ${tx.orgId} and r.spec_id = any(${specIds}::uuid[]) and r.cause = 'sent_back'

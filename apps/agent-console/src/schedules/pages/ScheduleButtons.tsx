@@ -5,6 +5,10 @@ import type { TextKey } from '../../i18n/index.ts'
 import { namesOfRequests } from '../../api/names-of-requests.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { useInTests } from '../../ui/ForTests.tsx'
+import { inQuotes } from '../../ui/in-quotes.ts'
+import { useOpensLater } from '../../ui/opens-later.ts'
+import { visible } from '../../ui/outside.ts'
 import { Asking } from '../../ui/ReasonDialog.tsx'
 import { changes } from '../call.ts'
 import type { Schedule } from '../form.ts'
@@ -34,6 +38,7 @@ export interface ScheduleButtonsProps {
 
 export function ScheduleButtons({ area, schedule, only = null, at, refresh, onDone }: ScheduleButtonsProps) {
   const texts = useTexts()
+  const isForTests = useInTests()
   const { t } = texts
   const { client } = useConsole()
   const now = useNow()
@@ -45,6 +50,12 @@ export function ScheduleButtons({ area, schedule, only = null, at, refresh, onDo
   const title = nameOf(schedule)
   const params = { area, schedule: schedule.id }
   const isPaused = schedule.paused !== null
+  const opens = useOpensLater<'start' | 'pause' | 'go_on'>((what) => {
+    // what the page has heard since the press, such as that it is paused already
+    if (what !== 'start' && (what === 'go_on') !== isPaused) return
+    setAlsoMissed(false)
+    setAsks(what)
+  })
   const close = (): void => setAsks(null)
   const shared = {
     look: 'main', reasonLabel: null, refresh, at, close,
@@ -57,11 +68,12 @@ export function ScheduleButtons({ area, schedule, only = null, at, refresh, onDo
   } as const
   const missed = schedule.missed
   const isCall = schedule.call !== null
+  const real = schedule.realSystems
   const isStart = only === null && schedule.state !== 'gone' && schedule.state !== 'no_connection'
   return (
     <div className="flex flex-wrap gap-2">
       {isStart && (
-        <Button aria-haspopup="dialog" aria-label={t(isCall ? 'schedules.call.now.of' : 'schedules.start.of', { title })} onClick={() => setAsks('start')}>
+        <Button aria-haspopup="dialog" aria-label={t(isCall ? 'schedules.call.now.of' : 'schedules.start.of', { title })} onClick={() => opens.press('start')}>
           {t(isCall ? 'schedules.call.now' : 'schedules.start')}
         </Button>
       )}
@@ -69,10 +81,7 @@ export function ScheduleButtons({ area, schedule, only = null, at, refresh, onDo
         <Button
           aria-haspopup="dialog"
           aria-label={t(isPaused ? 'schedules.goOn.of' : 'schedules.pause.of', { title })}
-          onClick={() => {
-            setAlsoMissed(false)
-            setAsks(isPaused ? 'go_on' : 'pause')
-          }}
+          onClick={() => opens.press(isPaused ? 'go_on' : 'pause')}
         >
           {t(isPaused ? 'schedules.goOn' : 'schedules.pause')}
         </Button>
@@ -96,7 +105,9 @@ export function ScheduleButtons({ area, schedule, only = null, at, refresh, onDo
           failed={(failure) => <NotDone failure={{ ...failure, isHeard: false }} unsure={isCall ? 'schedules.call.now.unsure' : 'schedules.start.unsure'} />}
         >
           <ul className="list-disc space-y-1 ps-5 text-label">
-            <li>{t(isCall ? 'schedules.call.now.once' : 'schedules.start.more')}</li>
+            {real.length > 0 && !isCall
+              ? <li className="font-medium">{t('schedules.start.more.real', { count: real.length, systems: inQuotes(texts, real.map(visible)) })}</li>
+              : <li>{t(isCall ? 'schedules.call.now.once' : isForTests ? 'schedules.start.more.test' : 'schedules.start.more')}</li>}
             {isCall && changes(schedule.call!.method) && <li className="font-medium">{t('schedules.call.now.changes')}</li>}
             <li>{t(isPaused ? 'schedules.start.paused' : 'schedules.start.next')}</li>
             {schedule.state === 'stopped' && <li className="font-medium">{t('schedules.start.stopped')}</li>}

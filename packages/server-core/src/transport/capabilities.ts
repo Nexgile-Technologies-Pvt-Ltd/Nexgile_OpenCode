@@ -31,6 +31,8 @@ export const CLIENT_BROWSER_INVOKE = 'client:browser:invoke'
  */
 export const CLIENT_EDITOR_READ = 'client:editor:read'
 export const CLIENT_EDITOR_WRITE = 'client:editor:write'
+/** A terminal there shows what a command of the agent writes. Arguments: the chat's id, and the command with its folder (`ShownCommand`). Answers at once. */
+export const CLIENT_EDITOR_TERMINAL = 'client:editor:terminal'
 
 /** All capabilities a local Electron client advertises on handshake. */
 export const LOCAL_CLIENT_CAPABILITIES: readonly string[] = [

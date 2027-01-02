@@ -2,6 +2,8 @@
 
 A shop, an ERP or a script wants to start a run, wait until it is over, and use what comes out. It can do that with a few HTTP requests ([over the API](starts.md#a-person-or-a-program-over-the-api)). But then it has to know by itself when a request may be sent again, how long to wait, and where to go on after a line has broken. These libraries know it. There is one for **Python**, **TypeScript**, **Java** and **C#**, with the same words in each, and none of them needs a package of somebody else.
 
+For another language, [a generator makes a client](programs-from-the-api.md) from the description of the API.
+
 They are for programs that **use** agents. To **write** an agent package, take the kit for [TypeScript](kit-typescript.md) or [Python](../../sdks/python/README.md).
 
 ## Six lines
@@ -127,6 +129,7 @@ A second time it prints the same at once, because the same key is the same start
 - **Nothing starts twice.** Each start goes out with a key. Without one of yours the library makes one, so a request that is repeated finds its run. For a start of your program that is repeated after a crash, give your own.
 - **It never repeats what could do something twice**, such as a `call` of your own that is no reading and has no key.
 - **What it has done itself is no error.** You delete a file or lift a stop, and the line breaks before the answer is there. The library asks once more, and nothing being left to delete then means that it is done. If it was gone before you asked, you hear that, as always.
+- **It waits for the work, and not for one run.** When an agent was repaired and [the work goes on as a new run](programs.md#when-the-work-goes-on-as-a-new-run), the number that your program has stays good: `result` gives what the new run brings out.
 - **Events come once and in their order.** After a break it goes on behind the last one. An area where [`programs`](programs.md) is off gives them page by page, and your program sees no difference.
 - **It never follows an address that the answer names.** A key goes only to the address that you gave.
 - **The key stands in no error**, in no `toString` and in no log of the library.
@@ -157,6 +160,8 @@ Every error of a library is a `NexgileError` (Java and C#: `NexgileException`).
 | The run has failed, was canceled or came too late: `state`, `code`, and the id of the run | `RunFailed` | `NexgileException.RunFailed` | `RunFailedException` |
 | A file was refused after a look into it, such as one with a virus | `FileRefused` | `NexgileException.FileRefused` | `FileRefusedException` |
 | A call is not from the Runtime, or it is old | `WrongSignature` | `NexgileException.WrongSignature` | `WrongSignatureException` |
+
+A "no" of the Runtime also has the number of the request (`requestId`, in Python `request_id`). With a mistake of the Runtime itself, a status of 500 and above, the number stands in the text of the error too, so it gets into the log of your program. Whoever runs the Runtime [finds the line with it](log.md#from-a-number-to-the-line).
 
 A run that is over with a result such as "refused by the rule" has not failed. That is in its `output`.
 

@@ -24,6 +24,7 @@ import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { marksOf } from '../restricted/marks.ts'
 import { numbered, short, within, type FoundPlace, type Place } from './rules.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const L = SKILL_LEARNING_LIMITS
 const DAY_MS = 86_400_000
@@ -278,7 +279,7 @@ async function threadWords(tx: OrgTx, places: readonly Place[]): Promise<Array<[
   const threads = textArray(places.filter((p) => p.k === 'rating' || p.k === 'finding').map((p) => p.id))
   const rows = await tx.named('specs.learning.thread_words')<{ id: string; title: string; why: string | null; skills: string[]; said: Array<{ who: string; body: string; id: string }> }>`
     select t.id, d.title, t.not_a_problem as why,
-      array(select k.title from spec_documents k where k.org_id = t.org_id and k.id = any(t.rated_skill_ids) order by k.title) as skills,
+      array(select k.title from spec_documents k where k.org_id = t.org_id and k.id = any(t.rated_skill_ids) order by ${nameOrder(tx, tx.fragment`k.title`)}) as skills,
       (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'who', c.source, 'body', left(c.body, 1000)) order by c.seq), '[]')
         from (select * from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id and c.deleted_at is null order by c.seq limit 12) c) as said
     from spec_comment_threads t join spec_documents d on d.org_id = t.org_id and d.id = t.document_id and d.deleted_at is null

@@ -4,10 +4,11 @@
  * when it starts, and nothing in it is real. It speaks version 3 of the protocol, as OpenSSH does:
  * https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02
  *
- *     bun infra/dev/fake-sftp.ts [--port 4158]
+ *     bun infra/dev/fake-sftp.ts [--port 4158] [--slowly 60]
  *
  * It refuses as a real one does: a name that is there (`rename`, `mkdir`, `open` with "wx"), a folder without a right, a full disk, and a step that it
- * does not know (`replaces: false`).
+ * does not know (`replaces: false`). And like a real one it shows a file from its first byte on, while somebody still writes it (`writes`). With
+ * `--slowly 60` somebody writes "arrivals/payments.csv" for 60 seconds, again and again, and takes a minute of rest in between.
  */
 import { createHash } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
@@ -46,6 +47,20 @@ export interface FakeSftpOptions {
   hostname?: string
   now?: () => Date
 }
+/** Somebody over there who writes one file, as a bank or an old program does it. Nothing tells the others that more is coming. */
+export interface SlowWriter {
+  /** Writes so many of the bytes that are left, or all of them. With the last one the file is whole: it gets its name and its sign. */
+  more(count?: number): void
+  /** So many bytes are still to come. */
+  readonly left: number
+}
+export interface SlowFile {
+  /** Its name until it is whole, such as "payments.csv.part". Without it, it has its own name from the first byte on. */
+  as?: string
+  /** A second file, which comes last. */
+  sign?: string
+}
+
 export interface FakeSftp {
   readonly port: number
   /** As `ssh-keygen -l` prints it. */
@@ -56,12 +71,17 @@ export interface FakeSftp {
   rules: { replaces: boolean; readAtMost: number; free: number; asksInConversation: boolean; password: string }
   /** The steps that were done, in order: "RENAME /home/desk/a.txt". */
   readonly steps: string[]
+  /** Hears of each of these steps right before it is done. */
+  onStep: ((step: string) => void) | null
   /** How many have signed in, and how many are there now. */
   signIns: number
   open(): number
   /** The next steps of this kind go wrong. `after`: so many of them go right before. */
   fault(on: SftpStep, fault: SftpFault, order?: { times?: number; after?: number }): void
-  put(path: string, content: string | Uint8Array): void
+  /** `changed`: when it was changed last. Without it, now. */
+  put(path: string, content: string | Uint8Array, changed?: Date): void
+  /** The file is there and still empty. It grows only when the writer is told so. */
+  writes(path: string, content: string | Uint8Array, how?: SlowFile): SlowWriter
   folder(path: string): void
   link(path: string, to: string): void
   read(path: string): Uint8Array | null
@@ -93,6 +113,8 @@ function saysThatItReplaces(sftp: SFTPWrapper): void {
     },
   }) as typeof protocol
 }
+
+const bytesIn = (content: string | Uint8Array): Uint8Array => (typeof content === 'string' ? new TextEncoder().encode(content) : content)
 
 export async function startFakeSftp({ port = FAKE_SFTP_PORT, hostname = '127.0.0.1', now = () => new Date() }: FakeSftpOptions = {}): Promise<FakeSftp> {
   const own = ssh2.utils.generateKeyPairSync('ed25519')
@@ -134,6 +156,7 @@ export async function startFakeSftp({ port = FAKE_SFTP_PORT, hostname = '127.0.0
     faults = []
     fake.rules = usual()
     fake.steps.length = 0
+    fake.onStep = null
     fake.signIns = 0
   }
 
@@ -178,7 +201,10 @@ export async function startFakeSftp({ port = FAKE_SFTP_PORT, hostname = '127.0.0
     const step = (on: SftpStep, id: number, path: string, work: () => () => void) => {
       // what was on its way when the connection broke is not done
       if (isOver) return
-      if (on !== 'WRITE' && on !== 'READ' && on !== 'CLOSE') fake.steps.push(`${on} ${path}`)
+      if (on !== 'WRITE' && on !== 'READ' && on !== 'CLOSE') {
+        fake.steps.push(`${on} ${path}`)
+        fake.onStep?.(`${on} ${path}`)
+      }
       const order = faults.find((one) => one.on === on && one.times > 0)
       const isNow = order && order.after-- <= 0
       if (isNow) order.times--
@@ -198,10 +224,13 @@ export async function startFakeSftp({ port = FAKE_SFTP_PORT, hostname = '127.0.0
       const filename = real(path)
       return () => sftp.name(id, [{ filename, longname: filename, attrs: {} as never }])
     }))
-    const stat = (id: number, path: string, node: Node | undefined) => step('STAT', id, path, () => (node ? () => sftp.attrs(id, attrsOf(node)) : missing(id)))
-    sftp.on('STAT', (id, path) => stat(id, path, nodes.get(real(path))))
-    sftp.on('LSTAT', (id, path) => stat(id, path, nodes.get(placeOf(path))))
-    sftp.on('FSTAT', (id, handle) => stat(id, handleOf(handle)?.path ?? '', handleOf(handle)?.node))
+    const stat = (id: number, path: string, find: () => Node | undefined) => step('STAT', id, path, () => {
+      const node = find()
+      return node ? () => sftp.attrs(id, attrsOf(node)) : missing(id)
+    })
+    sftp.on('STAT', (id, path) => stat(id, path, () => nodes.get(real(path))))
+    sftp.on('LSTAT', (id, path) => stat(id, path, () => nodes.get(placeOf(path))))
+    sftp.on('FSTAT', (id, handle) => stat(id, handleOf(handle)?.path ?? '', () => handleOf(handle)?.node))
     sftp.on('OPENDIR', (id, path) => step('OPENDIR', id, path, () => {
       const at = real(path)
       return isFolder(at) ? () => opened(id, at, nodes.get(at)!) : missing(id)
@@ -291,13 +320,38 @@ export async function startFakeSftp({ port = FAKE_SFTP_PORT, hostname = '127.0.0
     robotKey: robot.private,
     rules: usual(),
     steps: [],
+    onStep: null,
     signIns: 0,
     open: () => connections.size,
     fault: (on, fault, { times = 1, after = 0 } = {}) => void faults.push({ on, fault, times, after }),
-    put(path, content) {
+    put(path, content, changed) {
       folder(posix.dirname(absolute(path)))
-      const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content
-      nodes.set(placeOf(path), { bytes, size: bytes.length, changed: seconds() })
+      const bytes = bytesIn(content)
+      nodes.set(placeOf(path), { bytes, size: bytes.length, changed: changed ? Math.floor(changed.getTime() / 1000) : seconds() })
+    },
+    writes(path, content, { as, sign } = {}) {
+      const all = bytesIn(content)
+      const beside = (name: string) => posix.join(posix.dirname(path), name)
+      const at = as === undefined ? path : beside(as)
+      fake.put(at, '')
+      const node = nodes.get(placeOf(at))!
+      node.bytes = all
+      return {
+        get left() {
+          return all.length - node.size
+        },
+        more(count = all.length) {
+          if (node.size === all.length) return
+          node.size = Math.min(all.length, node.size + count)
+          node.changed = seconds()
+          if (node.size < all.length) return
+          if (as !== undefined) {
+            nodes.delete(placeOf(at))
+            nodes.set(placeOf(path), node)
+          }
+          if (sign !== undefined) fake.put(beside(sign), '')
+        },
+      }
     },
     folder,
     link(path, to) {
@@ -321,8 +375,22 @@ export async function startFakeSftp({ port = FAKE_SFTP_PORT, hostname = '127.0.0
 }
 
 if (import.meta.main) {
-  const port = Number(/^--port[ =](\d+)$/.exec(process.argv.slice(2).join(' '))?.[1] ?? FAKE_SFTP_PORT)
+  const given = (name: string): number | null => Number(new RegExp(`--${name}[ =](\\d+)(?: |$)`).exec(process.argv.slice(2).join(' '))?.[1] ?? NaN) || null
+  const port = given('port') ?? FAKE_SFTP_PORT
+  const slowly = given('slowly')
   const fake = await startFakeSftp({ port })
   console.log(`A made-up server for files over SFTP at 127.0.0.1:${fake.port}. Its key: ${fake.hostKey}`)
   console.log(`The account "${DEV_SFTP.clerk.user}" signs in with the made-up password in DEV_SFTP, and its folder is ${DEV_SFTP.home}. Its files are gone when it stops.`)
+  if (slowly !== null) {
+    console.log(`Somebody writes ${DEV_SFTP.home}/arrivals/payments.csv for ${slowly} seconds, again and again.`)
+    for (;;) {
+      const lines = Array.from({ length: slowly }, (_, at) => `P-${1_000 + at};${(at + 1) * 10}.00;EUR\n`)
+      const writer = fake.writes('arrivals/payments.csv', lines.join(''))
+      for (const line of lines) {
+        await Bun.sleep(1_000)
+        writer.more(line.length)
+      }
+      await Bun.sleep(60_000)
+    }
+  }
 }

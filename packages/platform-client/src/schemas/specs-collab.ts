@@ -34,6 +34,11 @@ export const SPECS_COLLAB_MESSAGE = {
   access: 2,
   /** Asks for every awareness state of the room. */
   queryAwareness: 3,
+  /**
+   * Whether what was written is stored: varUint 0 while the service holds it and cannot store it (its database takes no change, or is
+   * away), 1 once it is stored again. Nothing is said while all is well. A browser from before does not know it and leaves it out.
+   */
+  stored: 4,
 } as const
 
 /** Close codes of the socket (SPC-02 step 3). The browser provider turns each into a status. */

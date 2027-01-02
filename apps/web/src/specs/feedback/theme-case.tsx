@@ -32,6 +32,7 @@ import {
 } from '@nexgile/platform-client'
 import { Check, Copy, Scale } from 'lucide-react'
 import { unlessGone } from '../specs-errors'
+import { numberField } from '../typed-numbers'
 import { formatDate, formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
@@ -431,7 +432,7 @@ function CaseForm({ initial, busy, problem, onSave, onCancel, onReload }: { init
         <div className="flex flex-wrap items-end gap-2">
           <div className="flex w-32 flex-col gap-1">
             <label htmlFor={`${id}-${field}-amount`} className="text-label-sm font-medium">{field === 'people' ? t(CASE_FIELD_KEYS.people) : t('specs.cases.number.amount')}</label>
-            <input id={`${id}-${field}-amount`} type="number" inputMode={field === 'people' ? 'numeric' : 'decimal'} min={0} step={field === 'people' ? 1 : 'any'} value={n.amount} onChange={(event) => change({ amount: event.target.value })} className={INPUT} {...errorProps(id, shown, field)} />
+            <input id={`${id}-${field}-amount`} {...numberField(n.amount, (amount) => change({ amount }), { isWhole: field === 'people', most: THEME_CASE_LIMITS.amount })} className={INPUT} {...errorProps(id, shown, field)} />
           </div>
           {field !== 'people' && (
             <div className="flex w-44 max-w-full flex-col gap-1">

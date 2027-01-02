@@ -21,8 +21,9 @@
  * and is not one of them: it goes on beside, and what the checkout held when it began is what it checked.
  */
 import { execFile } from 'node:child_process'
-import { closeSync, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { classifyModeTool, EXPLORE_MODE_SLUG } from '@nexgile/shared/modes'
 import { parseMcpToolName } from '@nexgile/shared/agent/tool-categories'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
@@ -44,6 +45,7 @@ import { cutForPeople, cutText } from '@nexgile/shared/threads'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import { RUN_FILES_FOLDER } from './run-files'
 import { folderChanges } from './verify'
+import { readAsInGit } from '@nexgile/shared/agent/project-files'
 
 /** A sub-task that a thread's chat started. */
 export interface SubtaskSeen {
@@ -127,7 +129,7 @@ const textOf = (value: unknown): string => (typeof value === 'string' ? value : 
 /** `git` in `folder`: its output, or null when it failed. */
 function git(folder: string, args: readonly string[]): Promise<string | null> {
   return new Promise(done => {
-    execFile('git', ['-c', 'core.quotePath=false', ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 30_000 }, (error, stdout) => done(error ? null : stdout))
+    execFile(programOnPath('git'), ['-c', 'core.quotePath=false', ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 30_000 }, (error, stdout) => done(error ? null : stdout))
   })
 }
 
@@ -173,7 +175,7 @@ function linesOf(path: string): number {
     } finally {
       closeSync(fd)
     }
-    const text = readFileSync(path)
+    const text = readAsInGit(path).bytes
     if (text.length === 0 || text.includes(0)) return 0
     let lines = 0
     for (const byte of text) if (byte === 10) lines++

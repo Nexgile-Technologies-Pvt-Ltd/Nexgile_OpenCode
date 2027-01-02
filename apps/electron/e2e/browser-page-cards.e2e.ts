@@ -148,9 +148,22 @@ test('confirm(), a date field and a file field become cards the agent and the us
   const dateCard = card(window, 'field')
   await expect(dateCard).toBeVisible()
   await expect(dateCard.locator('[data-calendar]')).toBeVisible()
+  await expect(dateCard.getByRole('grid')).toHaveAccessibleName(/^[A-Z][a-z]+ \d{4}$/)
   await dateCard.getByRole('gridcell', { name: '2026-11-20' }).click()
   await expect(dateCard).toHaveCount(0)
   await expect.poll(() => result(app, form)).toBe('date:2026-11-20')
+
+  // A month: three rows of four under the name of the year, with the keys of a calendar
+  await inPage(app, form, `document.getElementById('month').showPicker(); true`)
+  const year = dateCard.getByRole('grid', { name: '2026', exact: true })
+  await expect(year.getByRole('row')).toHaveCount(3)
+  await expect(year.getByRole('row').last().getByRole('gridcell')).toHaveCount(4)
+  await year.getByRole('gridcell', { name: 'Nov' }).focus()
+  await window.keyboard.press('ArrowUp')
+  await expect(year.getByRole('gridcell', { name: 'Jul' })).toBeFocused()
+  await window.keyboard.press('Enter')
+  await expect(dateCard).toHaveCount(0)
+  await expect.poll(() => result(app, form)).toBe('month:2026-07')
 
   // "From workspace…" lists the project's files the field takes
   await inPage(app, form, `document.getElementById('doc').showPicker(); true`)

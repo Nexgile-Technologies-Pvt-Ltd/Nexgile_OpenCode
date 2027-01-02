@@ -83,7 +83,7 @@ async function repositoriesOf(tx: OrgTx, workspaceId: string | null): Promise<st
   if (!workspaceId) return null
   const [row] = await tx.named('spend.repositories')<{ names: string | null }>`
     select string_agg(r.full_name, ', ' order by lower(r.full_name)) as names
-    from workspaces w join workspace_repositories wr on wr.org_id = w.org_id and wr.workspace_id = coalesce(w.thread_of, w.id) join repositories r on r.org_id = w.org_id and r.id = wr.repository_id
+    from workspaces w join workspace_repositories wr on wr.org_id = w.org_id and wr.workspace_id = case when w.thread_of is null then w.id else w.thread_of end join repositories r on r.org_id = w.org_id and r.id = wr.repository_id
     where w.org_id = ${tx.orgId} and w.id = ${workspaceId}`
   return row?.names?.slice(0, REPOSITORIES_MAX) ?? null
 }
@@ -175,6 +175,13 @@ export async function byWork(tx: OrgTx, subject: string, span: { start: Date; en
 export async function budgetsVersion(tx: OrgTx): Promise<number> {
   const [row] = await tx.named('spend.version')<{ version: number }>`select version from spend_orgs where org_id = ${tx.orgId}`
   return row?.version ?? 0
+}
+
+/** Whether there is anything that `ensureHistory` and `ensureGroups` would copy. */
+export async function hasHistory(tx: OrgTx, now: Date): Promise<boolean> {
+  const [row] = await tx.named('spend.history_there')<{ is: boolean }>`
+    select exists (select 1 from usage_events where org_id = ${tx.orgId} and meter = 'ai.cost_estimate_microusd' and quantity > 0 and occurred_at >= ${new Date(now.getTime() - HISTORY_DAYS * 86_400_000)}) as is`
+  return row!.is
 }
 
 /**

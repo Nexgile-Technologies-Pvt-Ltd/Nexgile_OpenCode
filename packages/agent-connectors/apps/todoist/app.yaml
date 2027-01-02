@@ -308,6 +308,7 @@ starts:
       is: { at: event_name, one_of: [item:completed] }
       account: user_id
       value: event_data
+    circle: { of: [{ task: task }] }
     ask:
       every: 5m
       id: "{task}/{finishedAt}"

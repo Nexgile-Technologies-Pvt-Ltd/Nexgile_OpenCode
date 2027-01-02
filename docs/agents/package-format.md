@@ -95,6 +95,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `ontology/links/<id>.yaml` | [One link](#links): how two objects belong together |
 | `ontology/things/<id>.yaml` | [One thing](#things) that lies in several sources, such as the customer of the CRM and of the ERP |
 | `ontology/words/<id>.yaml` | [One word](#words) of the company: what it means, and which thing or number it stands for |
+| `ontology/matches/<id>.yaml` | [One match](#matches): how the same customers are found in two lists that have no number in common, by name, address and phone |
 | `ontology/reads/<id>.yaml` | [One way to read](#reads) from a business system |
 | `ontology/rules/<id>.yaml` | [One rule](#rules): expressions, a decision table, or a person who decides |
 | `ontology/actions/<id>.yaml` | [One action](#actions): a change in a business system |
@@ -345,6 +346,7 @@ timeout: 5m
 | `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
+| `workbench.ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files. |
 | `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `html`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md, txt or html, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
@@ -501,7 +503,10 @@ Each of them may have `title`, `description` and `nullable`.
   and 6 behind it. For a number of an answer with more of them, such as a coordinate, leave `format` out: then it is a text with every digit.
 - A field that is not in `required` may be missing. A field that is not in `properties` is refused in an input, and left
   out of an output.
-- `currency_field: currency` says that the field `currency` beside this one holds the currency.
+- `currency_field: currency` says that the field `currency` beside this one holds the currency. In an object it can also be a field of another
+  table, `currency_field: order.currency` for the lines of an order ([Amounts in several currencies](questions.md#amounts-in-several-currencies)).
+- An amount of an object says with `tax: included`, `tax: excluded` or `tax: alone` whether the tax is in it. Amounts with the tax and without it are then
+  never added up or compared as if they were the same ([With the tax, or without it](questions.md#with-the-tax-or-without-it)). A Runtime from before refuses a package with this field, and names it.
 
 ### What the text holds
 
@@ -717,9 +722,16 @@ Every start has `kind` and these fields:
 | `id` | yes | text | The name of this start. |
 | `title` |  | text | A short name for people, in any language. |
 | `case_key` |  | text | The key of the case for this start, when it is another one than in "case". |
-| `limit` |  | fields | Above it, starts wait in line. |
 | `limit.at_once` |  | whole number | The most runs at the same time. |
 | `limit.per_hour` |  | whole number | The most starts in an hour. |
+
+For `api`, `event`, `app`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line, or for a person. |
+| `limit.in_a_row` |  | whole number | The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written. |
+| `about` |  | text | What a start is about, when something begins it again and again: the number of the order, "${input.order}". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself. |
 
 For `event`, `app`, `schedule`:
 
@@ -737,6 +749,7 @@ For `event`, `app`, `schedule`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line. |
 | `open_to` |  | list: text | Who may use this start beside the operators and builders of the area: [role:employee]. These people see their own runs and no others. |
 
 **`kind: api`** has no other fields.
@@ -761,6 +774,7 @@ For `event`, `app`, `schedule`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line. |
 | `cron` | yes | text | Minute, hour, day of the month, month, day of the week: "0 6 * * 1-5". |
 | `time_zone` |  | text | The time zone of the schedule, when it is another one than that of the workflow. |
 | `when_missed` |  | `once`, `never` | When the program was off at that time: do it once, or never late. "once" when nothing is written. |
@@ -873,6 +887,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `deadline` | yes | text | After this time the stand-in is asked too. |
 | `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
 | `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
 | `mail.texts.en` |  | fields | In English. |
@@ -995,7 +1010,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22. |
+| `language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 24. |
 | `script` | yes | text | A file in scripts/: "days-late" is scripts/days-late.py, or scripts/days-late.js for JavaScript. It has a function "run" that gets the input and gives the result. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | The shape of what the script gets. Without it, it gets nothing. |
 | `output` | yes | [shape](#shapes-of-data) | The shape of what the script gives. Fields that are not named here are left out. |
@@ -1110,6 +1125,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `approval.deadline` | yes | text | After this time the stand-in is asked too. |
 | `approval.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `approval.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `approval.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the plans, all workers and the result may cost together. A part of it is kept for the result: when the rest is used up, nobody else begins, and what is there is put together. |
 | `timeout` |  | text | The longest time of the whole step, without the time it waits for a person. When it is up, nobody else begins, and what is there is put together. |
 
@@ -1134,6 +1150,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `ask.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the work may cost. It ends before the call that would pass it. |
 | `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
@@ -1171,6 +1188,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
+| `workbench.ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the calls of the model may cost. The work ends before the call that would pass it. |
 | `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
@@ -1340,7 +1358,7 @@ Every field of a form has `kind` and these fields:
 
 ### What every entry says
 
-Objects, links, things, words, reads, rules, actions, numbers and examples are entries of the map. Each of them says where it comes from, who stands for it and
+Objects, links, things, words, matches, reads, rules, actions, numbers and examples are entries of the map. Each of them says where it comes from, who stands for it and
 from when it holds. A machine may write a `draft`. Only an entry that a named person approved leads to an action.
 
 <!-- fields: entry -->
@@ -1399,7 +1417,8 @@ valid: { from: 2027-01-01, until: null }
 <!-- end -->
 
 A field has a [shape](#shapes-of-data), and may also say `column` (its name in the source), `personal: true` (it says
-something about a person) and `ignore_changes: true` (it changes all the time and decides nothing).
+something about a person) and `ignore_changes: true` (it changes all the time and decides nothing). A day that its source keeps
+as digits says with `written: yyyymmdd` or `written: yyyy-mm-dd` [how it stands there](questions.md#days-that-are-kept-as-digits).
 
 An object with `questions` is a table that agents may be asked about. Then each field says with `agents_may` what a question may do
 with it, and may name other words for itself (`also`) and for its values (`value_words`). What nobody has said is not allowed: a field
@@ -1481,6 +1500,7 @@ valid: { from: 2027-01-01, until: null }
 | `questions.rows[].where` |  | text | The rows that this role sees: region == "DE", or sales_person == ${person.email}. A name without quotes is a field of this object. |
 | `questions.rows[].all` |  | `true` | This role sees every row. |
 | `questions.time_zone` |  | text | By which clock a day begins, for columns that hold a time: "Europe/Berlin". UTC when nothing stands here. |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
@@ -1530,11 +1550,18 @@ approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0
 | `when` |  | fields | The link holds only then. For a column that means two things: type 1 is a person, type 2 a company. |
 | `when.field` | yes | text | A field of the object on the side "from". |
 | `when.equals` | yes | text or `true`, `false` or whole number | The value it has when this link holds. |
+| `missing` |  | fields | What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20. |
+| `missing.beside` |  | whole number | From more than so many percent on it stands beside the number, and not only below the answer. |
+| `missing.no_number` |  | whole number | From more than so many percent on there is no number. 100: there is always one. |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
 A link between two objects stays inside of one database. One that goes across sources names a [thing](#things) on one side or on both. What is meant is then its common key, and
 `key_rule` says how the fields on the other side become this key. The rows of a thing that are linked by another field than its key have `fields` beside `thing`.
+
+Across two sources some rows find nobody: a plant number that the other system does not know. An answer of Cowork says how many, and `missing` says what it does then: from more than `beside` percent on it
+stands beside the number, and from more than `no_number` percent on there is no number. Without it these are 2 and 20. A part of a thing has the same field for the things that are not in that source.
 
 <!-- example: one-customer/ontology/links/customer-plant.yaml -->
 
@@ -1544,6 +1571,7 @@ title: gets its goods from
 from: { thing: customer, fields: [delivering_plant], key_rule: { zeros: 4 } }
 to: { thing: plant }
 many: from
+missing: { beside: 5, no_number: 40 }
 state: approved
 source: { kind: person, ref: The head of the warehouse }
 owner: role:sales-head
@@ -1568,10 +1596,11 @@ in:
   crm: { object: account, key: account_no, strip: "C-", zeros: none, fields: { name: account_name } }
   # 0000004711 becomes 4711
   erp: { object: kna1, key: kunnr, zeros: none }
-  # c4711 becomes 4711
-  support: { object: client, key: ref, only: digits, zeros: none }
+  # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
+  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since, missing: { beside: 10, no_number: 30 } }
 leading: crm
 leads: { name: crm, country: erp, account_manager: crm }
+company_map: 2027-01-04T09:00:00Z
 state: approved
 source: { kind: person, ref: The head of sales, quote: The CRM says who our customers are. }
 owner: role:sales-head
@@ -1589,20 +1618,29 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `in.<name>.source` |  | text | The connection in which it lies. Only needed when the name of the part is another one, such as for two parts that lie in one source. |
 | `in.<name>.object` | yes | text | What it is there: a file in ontology/objects/. |
 | `in.<name>.key` | yes | text or list: text | Its field that holds the number or the code by which the other sources know it too. A list, when it takes several fields. |
-| `in.<name>.match` |  | text | In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. It goes from this object to the object of another part. |
+| `in.<name>.moved_to` |  | text | Where a row can get another number, such as a customer who was typed in twice: the field that holds the new one, such as merged_into. A row in which it is filled belongs to the thing with that number, and is none of its own. |
+| `in.<name>.first_by` |  | text | Where several rows are one thing, such as the letters of a claim: the field with the day or the time by which one of them is the first. Only that one counts, with everything that it says. |
+| `in.<name>.match` |  | text | In place of a rule, where this source has no number of the others: the match in ontology/matches/ that finds the same ones by name, address and phone. It goes from this object to the object of another part. |
 | `in.<name>.fields` |  | by name: text | Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object. |
+| `in.<name>.missing` |  | fields | What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20. |
+| `in.<name>.missing.beside` |  | whole number | From more than so many percent on it stands beside the number, and not only below the answer. |
+| `in.<name>.missing.no_number` |  | whole number | From more than so many percent on there is no number. 100: there is always one. |
 | `leading` |  | text | The part that leads. It says which ones there are. Without this field it is the only part. |
 | `leads` |  | by name: text | Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so. |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
 - **The parts.** `in` has a part for each source, by the name of its connection. When two parts lie in one source, or the name should be another one, `source` names the connection.
 - **The common key** is the one that comes out after the rules: `4711`. All parts have to come to the same form. A part that fills its keys up with zeros and another one that takes them off never agree, and the check says so.
 - **The fields** of a thing are those of its objects. Two parts that call a field by the same name mean the same field. Where the names differ, `fields` says how the thing calls it: `{ name: account_name }`.
-- **No common number.** The support knows a customer only by a name and a phone number. In place of a rule, such a part names a match of the company map with `match`: `{ object: client, key: ref, match: client-account }`. The match goes from this object to the object of another part, and the pairs that it found are the way from the one key to the other ([matching](matching.md)). The leading part cannot have one.
+- **A row with a new number.** A customer was typed in twice, and the second row names the number that counts: `moved_to: merged_into`. A row in which this field is filled belongs to the thing with that number and is none of its own, so nobody counts the customer twice, and the orders of the old number are theirs. It is followed once: a row that names another one that moved itself is found by the check of the map.
+- **Several rows for one thing.** A claim has a row for each letter: `first_by: written_at`. Of the rows with one key only the first one counts, with its day, its stars and everything else that it says. Of two rows of the same time the key of the table decides, and a row without a day comes last. Without `first_by` a number that adds something up goes through all of the rows.
+- **No common number.** The support knows a customer only by a name and a phone number. In place of a rule, such a part names a [match](#matches) with `match`: `{ object: caller, key: id, match: callers-and-accounts }`. The match goes from this object to the object of another part, and the pairs that it finds are the way from the one key to the other. The leading part cannot have one. Where only some rows have no number, the part keeps its rule and names no match: a match between two of its objects then finds the partners of those rows alone.
+- **Who is not there.** A customer of the CRM whom the support does not know: `missing: { beside: 10 }` of that part says from which share on an answer names them beside the number, and not only below it.
 - **Who leads.** `leading` says which part knows which customers there are. `leads` says for a field that several parts have which one of them counts. As long as nobody decided that, an answer shows both values and says so.
 
-A Runtime from before January 2027 does not know things and words. It refuses a package that has one, and names the file.
+A Runtime from before January 2027 does not know things, words and matches. It refuses a package that has one, and names the file.
 
 ### Key rules
 
@@ -1658,6 +1696,7 @@ also: [client, buyer]
 avoid: [account, debtor]
 language: en
 stands_for: { thing: customer }
+company_map: 2027-01-04T09:00:00Z
 state: approved
 source: { kind: person, ref: The head of sales }
 owner: role:sales-head
@@ -1679,8 +1718,71 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `stands_for` |  | fields | What of the map it stands for. Without it the word only has a meaning. |
 | `stands_for.thing` |  | text | A thing: a file in ontology/things/. |
 | `stands_for.number` |  | text | A number: a file in ontology/numbers/. |
+| `business_year` |  | fields | Only for the word of the company for its business year, such as "Fiscal year" or "Geschäftsjahr". With it a program knows the days of each of these years and of its quarters. An older Runtime does not know this field, and refuses a package that has it. |
+| `business_year.begins_in` | yes | whole number | The month in which it begins, on its first day: 10 is October. |
+| `business_year.called_after` |  | `start`, `end` | Which one people mean by "business year 2026": the one that begins in 2026 (`start`), or the one that ends in it (`end`). Without it the year has to be named with both numbers, "2025/26". |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
+
+### Matches
+
+Two lists in which the same customers stand, and no number that both have: the support knows a caller only by a name and a town. A match says which fields are compared and from where on a pair is sure.
+It says nothing about a single record: what it finds is found for each question, with the rights of whoever asks, and a package holds none of it.
+
+<!-- example: client-by-name/ontology/matches/callers-and-accounts.yaml -->
+
+```yaml
+id: callers-and-accounts
+title: Callers and accounts
+description: The same company writes its name in two ways when it calls and when it buys. Nobody typed the number of its account into the support system.
+from: { object: caller, changed: changed_on }
+to: { object: account, changed: updated_on }
+compare:
+  # "Lamp House Ltd" and "LAMP HOUSE LIMITED" are the same name for a match
+  - { as: name, from: [name], to: [company] }
+  - { as: town, from: [town], to: [town] }
+# two companies of one name in one town are rare here, so a pair counts a little earlier than elsewhere
+sure: "0.9"
+look: "0.55"
+company_map: 2027-01-04T09:00:00Z
+state: approved
+source: { kind: person, ref: The head of the support, quote: We look them up by their name and their town. }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }
+```
+
+<!-- end -->
+
+<!-- fields: matches -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `from` | yes | fields | The list whose records look for a partner. Each of them has one at most. |
+| `from.object` | yes | text | The object whose records look for a partner, such as the clients of Support. |
+| `from.changed` |  | text | The field that says when a record was changed last. By it the company map asks each night only for what is new. A Runtime reads the list for each question and does not need it. |
+| `to` | yes | fields | The list in which the partners are. |
+| `to.object` | yes | text | The object in which the partners are, such as the customers of the CRM. |
+| `to.changed` |  | text | The field that says when a record was changed last. By it the company map asks each night only for what is new. A Runtime reads the list for each question and does not need it. |
+| `compare` | yes | list: fields | What is compared, with the fields of both sides. At least the name, the phone, the mail address or a number. |
+| `compare[].as` | yes | `name`, `street`, `postalCode`, `town`, `country`, `phone`, `mail`, `born`, `number` | What these fields hold: the name, the street with its number, the postal code, the town, the country, the phone, the mail address, the day of birth, or a number that both sides have for some. |
+| `compare[].from` | yes | list: text | The fields of the object on the side "from". Several are read as one, in this order. |
+| `compare[].to` | yes | list: text | The fields of the object on the side "to". |
+| `sure` |  | text | From here on two records are the same thing. Without it, "0.92". |
+| `look` |  | text | From here on somebody should look. Below it, they are two things. Without it, "0.6". |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
+
+<!-- end -->
+
+- **Both sides are objects.** Where the two lists lie, their keys and who sees which rows is said there, once. Both need a key of one field, by which a pair names its record.
+- **Which fields.** At least the name, a phone, a mail address or a number that both sides have for some. Each further one makes a pair surer: two companies of one name in two towns are two.
+- **Several columns for one field** are read as one, in the order in which they stand: `from: [first_name, last_name]`.
+- **Agents may join by them.** Comparing two lists by a field is a way to join them, so each field and both keys have `join` in `agents_may`. The check names one that does not.
+- **`sure` and `look`.** A question counts only pairs from `sure` on. What lies between the two is for a person to look at, which the [company map](matching.md) has a page for. A Runtime leaves it out.
+- **Who sees the pairs.** Nobody who may not see both lists as a whole: a pair would say something about a record that is closed to them. Their question is answered without the match, and the answer says so.
+
+How two records are compared, and how good it is, stands in [matching](matching.md). What a question makes of the pairs stands in [questions over several sources](questions-across.md).
 
 ### Reads
 
@@ -2002,6 +2104,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `deadline` | yes | text | After this time the stand-in is asked too. |
 | `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
+| `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
 | `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
 | `own.only` |  | `true` | Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by". |
@@ -2181,7 +2284,7 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | --- | --- | --- | --- |
 | `question` | yes | list: text | The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables" or "things". |
 | `across` |  | list: text | The other connections that one question may ask beside "connection", by their names in connections.yaml. Each of them gets its own part of the question, and the answers are put together where the agent runs. Without it a question goes to one database. |
-| `things` |  | list: text | Only beside "across": the things of several sources that a question can be about, such as [customer]. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked. |
+| `things` |  | list: text | The things that a question can be about, such as [customer], with the numbers over them. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked. |
 | `given_tables` |  | `true` | The tables of the CSV, Excel and JSON files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables". |
 | `person` |  | `row_rules` | The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person. |
 | `limit` | yes | whole number | The most lines of an answer. |
@@ -2211,6 +2314,9 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `age.day` |  | `changed`, `made` | Which day counts: when the document was changed, or when it was made. Without this and without "field", what the settings of the knowledge base say, and else "changed". |
 | `age.field` |  | text | In place of "day": a field of the documents that holds a day, such as "valid from". Before that day has come, a document counts as an old one. |
 | `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
+| `things` |  | list: text | Only for a connection of the kind "knowledge": the things of the business map whose numbers and names the base has found in its documents, such as [customer]. The answer says about which of them a document is, when whoever asks may see them in their own system too. |
+| `across` |  | list: text | Only beside "things": the connections in which their leading parts lie. Each of them is asked whether a record is there, and whether this person may see it. |
+| `about` |  | text | Only beside "things": the number or the name of one of them: "${input.customer}". Then only its documents are searched. Empty, or left out by whoever asks: all of them. |
 | `finds` |  | `pages`, `news`, `pictures`, `videos` | Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos". |
 | `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
 | `until` |  | text | Only for the web, and only with a day in "since": the last day that counts, such as "2027-03-31". |
@@ -2322,16 +2428,19 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount). |
 | `where` |  | text | Which rows count, always: state != "cancelled". Without it, every row counts. |
 | `unit` |  | text | What it is counted in: a currency such as "EUR", "days", "%". |
+| `tax` |  | `included`, `excluded`, `alone` | Whether the tax is in this amount: "included", "excluded", or "alone" for the tax itself. It is only needed where the fields in the formula do not say it, or where the formula adds the tax: sum(net_amount) * 1.19. |
 | `rates` |  | fields | For amounts in several currencies: each of them is changed with the rate of its day before it is added up. Without it, amounts of two currencies are never added up. Only for a number over a thing. |
 | `rates.object` | yes | text | The table of rates: an object with "rates", a file in ontology/objects/. |
 | `rates.day` |  | text | The field with the day whose rate counts, such as the day of the order. Without it, it is the "day" of the number. |
 | `day` |  | text | The field that says on which day a row counts, for "in 2025" or "last month". Over a thing it can be one of another table, with its name in front: order.ordered_on. |
+| `looks_back` |  | text | It counts over the time that ends with the day somebody asks for, such as "90 days" or "12 months" for the customers who have ordered in them. So "on 31 December" are the 90 days up to that day, and "by month" are the 90 days up to the end of each. Needs "day". Only for a number over a thing. |
 | `also` |  | list: text | Other words that people use for it, such as "sales" and "revenue" for turnover. |
 | `known` |  | fields | One answer that somebody knows to be right, of a time that is over. The checks of the map work the number out and compare. |
 | `known.from` |  | day | The first day of the rows that count for this answer. |
 | `known.to` |  | day | The last day. |
 | `known.where` |  | text | Only these rows, beside the days: region == "DE". |
 | `known.is` | yes | text | The right answer, in quotes: "4812330.10". |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
@@ -3072,7 +3181,7 @@ Exactly one of `ready`, `question` and `check` says how it is judged. With `vers
 | `question` |  | text | What a model is asked about the answer. |
 | `check` |  | [check by a program](#checks-by-a-program) | What a program looks at. No model is asked. |
 | `code` |  | fields | A program of this package decides. It runs in the sealed box and asks no model. |
-| `code.language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22. |
+| `code.language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 24. |
 | `code.script` | yes | text | A file in scripts/: "sums" is scripts/sums.py, or scripts/sums.js for JavaScript. It has a function "judge" that gets what the judge sees, and gives "mark", "reason" and "places". |
 | `code.values` |  | by name: text or whole number or `true`, `false` or list: text | What can be set without changing the program, with the names that the function has for it: "tolerance: "0.01"". A number with a point is written as text. |
 | `code.limits` |  | fields | What the program may have at most. One that needs more is ended, and the answer is not judged. |
@@ -3371,7 +3480,7 @@ note whose step or workflow is gone stays, and says so.
 | Bytes of all files | 20,971,520 |
 | Agents | 50 |
 | Workflows | 100 |
-| Objects, links, things, words, reads, rules, actions, numbers and examples, each | 1,000 |
+| Objects, links, things, words, matches, reads, rules, actions, numbers and examples, each | 1,000 |
 | Steps of a workflow, with those inside others | 200 |
 | Branches of a step | 60 |
 | Rounds of `repeat` | 50 |

@@ -217,7 +217,7 @@ describe('a source in the list', () => {
     expect(markup).toMatch(/<a href="https:\/\/notes\.example\.test\/p\/1" target="_blank" rel="noopener noreferrer nofollow"[^>]*data-knowledge-at-source/)
     expect(textOf(markup)).toContain('Open in Notion')
     const inEmail = view([source({ atSource: { url: null, source: null, email: 'Rates.eml' } })])
-    expect(textOf(inEmail)).toContain('The file is in the email Rates.eml, at its source.')
+    expect(textOf(inEmail)).toContain('The file is attached to Rates.eml, at its source.')
     expect(inEmail).not.toContain('data-source-download')
   })
   test('a page opens in a new tab without telling where from; an item opens in its project; a comment can be shown; a statement is its words', () => {

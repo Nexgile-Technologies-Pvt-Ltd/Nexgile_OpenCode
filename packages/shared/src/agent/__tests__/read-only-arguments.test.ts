@@ -55,10 +55,21 @@ const CHANGING = [
   'markitdown f.docx -o out.md', 'pdf-tool extract f.pdf -o out.txt', 'doc-diff a b --output out',
   // --help says nothing about what comes before it
   `bash -c 'touch x' --help`, `sh -c "rm x" --help`, 'python tool.py --help', 'python3 -c "print(1)" -h', 'node tool.js --help', './tool --help', 'rm -rf x --help', 'rm x -h', 'touch x -h', 'chown me f -h',
+  // A question for help that first runs something: in a container, a tool of the module, a script of the project
+  'docker compose run web tool --help', 'docker compose exec web tool --help', 'docker container exec web tool --help', 'go tool x --help', 'yarn build --help', 'yarn test --help', 'yarn workspace app build --help', 'yarn workspaces foreach build --help',
+  'pnpm build --help', 'pnpm start --help', 'pnpm recursive exec x --help', 'dotnet tool run x --help',
+  // ruby goes on after it said its version
+  'ruby -v tool.rb', `ruby -v -e 'x'`, 'ruby --version -e x', 'node --version tool.js', 'python3 --version tool.py', 'yarn -v build', 'bun -v run build',
+  // One letter of a long option is enough for GNU programs
+  'sort --o=out in', 'sort --o out in', 'sed --i -n p f', 'sed -n --i=.bak p f', 'date --s=2020-01-01',
+  // Connections and logs
+  'ss -K dst 10.0.0.1', 'ss -tK', 'ss --kill', 'ss --k', 'ss -D out', 'ss -tD out', 'ss --diag=out', 'pip list --local-log out', 'pip list --local-l=out', `yq --security-enable-system-operator '.a = system("x")' f.yaml`,
   'shutdown -h', 'env touch x --help', 'sudo rm x --help', 'npm run build --help', 'docker run image --help', 'make build --help', 'git commit -m x --help',
 ];
 
 const READING = [
+  'ss -tanp', 'ss -f inet -F filter.txt', 'ss --family=inet --no-header', 'ruby -v', 'ruby --version', 'node -v', 'python3 --version', 'java -version', 'sort --r in', 'sort --key=2 in', 'pip list --local',
+  'yarn add --help', 'yarn run --help', 'yarn workspaces --help', 'pnpm install --help', 'docker compose run --help', 'docker compose exec --help', 'go tool --help', 'dotnet tool --help', 'npm exec --help',
   `awk '{print $1}' f`, `awk -F: '$3 > 100 { print $1 }' /etc/passwd`, `awk -F ',' -v min=3 'NR > min && $2 >= 7 { n++ } END { print n, (n > 3) }' f`, `awk 'NR==1, /x>y/ { print FILENAME ": " $0 }' a b`,
   `awk '{ print ($1 > $2) ? "a" : "b" }' f`, `awk '{ printf "%s\\n", $1 / 2 }' f`, `awk '/^[[:space:]]*#/ { next } { total += $2 } END { print total / NR }' f`, `awk 'length > 80 { print FILENAME ":" FNR; } # long > lines' f`,
   `awk '{ if ($1 > 3) print $1; else print "less" > "/dev/stderr" }' f`, `awk '{ a[$1 > 2]++ } END { for (k in a) print k, a[k] }' f`, `awk '$1 ~ /"/ || $2 > 1' f`, `awk "NR>1 {print \\$2}" f`,

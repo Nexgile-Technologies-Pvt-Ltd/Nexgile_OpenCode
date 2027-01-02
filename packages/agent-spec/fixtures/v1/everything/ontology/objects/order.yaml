@@ -5,8 +5,9 @@ table: shop.orders
 key: [orderId, line]
 fields:
   orderId: { type: string, title: Number, description: The number., nullable: false, format: uri, enum: [a, b], minLength: 1, maxLength: 20, column: ORDER_NO, personal: false, ignore_changes: false }
-  price: { type: string, format: decimal, minimum: "0.00", maximum: "9.99", currency: EUR, sent_as: number }
-  other: { type: string, format: decimal, currency_field: currency }
+  price: { type: string, format: decimal, minimum: "0.00", maximum: "9.99", currency: EUR, sent_as: number, tax: included }
+  other: { type: string, format: decimal, currency_field: currency, tax: excluded }
+  vat: { type: string, format: decimal, currency: EUR, tax: alone }
   currency: { type: string }
   line: { type: integer, title: Line, description: Its place., nullable: false, enum: [1, 2], minimum: 1, maximum: 2, column: LINE_NO, personal: false, ignore_changes: false }
   open: { type: boolean, title: Open, description: Still open., nullable: false, column: OPEN, personal: false, ignore_changes: true }
@@ -15,6 +16,8 @@ fields:
   tags: { type: array, title: Tags, description: Words., nullable: true, items: { type: string }, minItems: 0, maxItems: 5, column: TAGS, personal: false, ignore_changes: true }
   scan: { type: string, title: Scan, description: On paper., nullable: true, format: file, types: [application/pdf, image/*], max_bytes: 5000000, reading: text, column: SCAN, personal: true, ignore_changes: false }
   buyer: { type: object, title: Buyer, description: Who ordered., nullable: true, properties: { name: { type: string } }, required: [name], column: BUYER, personal: true, ignore_changes: false }
+  placed: { type: string, format: date, nullable: true, column: ERDAT, written: yyyymmdd }
+  promised: { type: string, format: date, nullable: true, column: LFDAT, written: yyyy-mm-dd }
 questions:
   connection: warehouse
   rows: [{ who: role:shop-lead, all: true }]

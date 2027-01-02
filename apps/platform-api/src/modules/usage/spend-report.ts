@@ -9,6 +9,7 @@ import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { GROUP_BUDGET_LIMITS as L, SPEND_WORKS, type BudgetReport, type BudgetReportBy, type BudgetReportKind, type BudgetReportLine } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { showsPeople } from '../../studio/builders/store.ts'
+import { wordsStandIn } from '../../text-search/looked-for.ts'
 import { toUsd } from './budget-rules.ts'
 import { spendTimeZone } from './budgets.ts'
 import { localDayOf, spanOf, startOfDay, type Span } from './local-days.ts'
@@ -64,7 +65,7 @@ function keyOf(tx: OrgTx, by: BudgetReportBy): SqlFragment {
 const repositoriesNow = (tx: OrgTx): SqlFragment => tx.fragment`
   left join lateral (
     select left(string_agg(re.full_name, ', ' order by lower(re.full_name)), 1000) as names
-    from workspaces w join workspace_repositories wr on wr.org_id = w.org_id and wr.workspace_id = coalesce(w.thread_of, w.id) join repositories re on re.org_id = w.org_id and re.id = wr.repository_id
+    from workspaces w join workspace_repositories wr on wr.org_id = w.org_id and wr.workspace_id = case when w.thread_of is null then w.id else w.thread_of end join repositories re on re.org_id = w.org_id and re.id = wr.repository_id
     where e.repositories is null and w.org_id = ${tx.orgId} and w.id = e.workspace_id
   ) r on true`
 
@@ -72,7 +73,7 @@ const repositoriesNow = (tx: OrgTx): SqlFragment => tx.fragment`
 async function onTheWayBy(tx: OrgTx, by: BudgetReportBy): Promise<Array<{ key: string | null; microusd: number }>> {
   const key =
     by === 'group' ? tx.fragment`p.group_id::text` : by === 'person' ? tx.fragment`p.user_id::text` : by === 'work' ? tx.fragment`p.work` : by === 'model' ? tx.fragment`null::text`
-    : tx.fragment`(select left(string_agg(re.full_name, ', ' order by lower(re.full_name)), 1000) from workspaces w join workspace_repositories wr on wr.org_id = w.org_id and wr.workspace_id = coalesce(w.thread_of, w.id)
+    : tx.fragment`(select left(string_agg(re.full_name, ', ' order by lower(re.full_name)), 1000) from workspaces w join workspace_repositories wr on wr.org_id = w.org_id and wr.workspace_id = case when w.thread_of is null then w.id else w.thread_of end
         join repositories re on re.org_id = w.org_id and re.id = wr.repository_id where w.org_id = p.org_id and w.id = p.workspace_id)`
   return tx.named('spend_report.on_the_way')<{ key: string | null; microusd: number }>`
     select k.key, sum(k.microusd)::float8 as microusd from (
@@ -140,8 +141,7 @@ export async function report(tx: OrgTx, asked: { by: BudgetReportBy; month?: str
   const months = await monthsOf(tx, asked.month, now)
   const { lines, used, before } = await reportLines(tx, asked.by, months)
   const shown = asked.by !== 'person' || (await showsPeople(tx))
-  const q = asked.q?.trim().toLowerCase() ?? ''
-  const found = !shown ? [] : q === '' ? lines : lines.filter((l) => l.name?.toLowerCase().includes(q))
+  const found = !shown ? [] : lines.filter((l) => wordsStandIn(asked.q, l.name ?? ''))
   const from = offsetOf(asked.cursor)
   return {
     by: asked.by,

@@ -84,6 +84,7 @@ import { specsProblem } from '../specs-errors'
 import { useCurrentTabInSight } from './open-at-text'
 import { CopyLinkEntry } from './CopyLinkEntry'
 import { DocumentName, isSameName } from './DocumentName'
+import { AlertsToCome } from './DocumentAlerts'
 import { DocumentFrame, InFrame } from './DocumentFrame'
 import { InDocumentMenu, type DocumentMenuEntry } from './document-menu'
 import { DocumentPageBar, type DocumentBar } from './DocumentPageBar'
@@ -130,6 +131,7 @@ export function shownDocumentKind(shown: SpecDocKind | null, spec: Pick<Spec, 'w
 
 /** The `thread` of the address, when it is an id (SPC-05). */
 export { threadOfSearch } from '../comments/model'
+import { compareNames } from '../by-name'
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
 
@@ -285,7 +287,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     if (changed) {
       setContracts((now) => {
         const items = now.status === 'ready' ? now.value.items.filter((c) => c.id !== changed.id) : []
-        return { status: 'ready', value: { mayEdit: now.status === 'ready' ? now.value.mayEdit : true, items: [...items, changed].sort((a, b) => (a.name < b.name ? -1 : 1)) } }
+        return { status: 'ready', value: { mayEdit: now.status === 'ready' ? now.value.mayEdit : true, items: [...items, changed].sort((a, b) => compareNames(a.name, b.name)) } }
       })
     }
     void loadContracts()
@@ -568,7 +570,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                 />
               </div>
             )}
-            {!aside && doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
+            {!aside && doc.status === 'loading' && <><SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} /><AlertsToCome /></>}
             {!aside && doc.status === 'notFound' && <SpecsProblemNotice problem={{ key: 'specs.project.errors.notFound' }} onRetry={() => void loadSpec(false)} />}
             {!aside && doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void loadDocument(false)} comesBack={() => loadDocument(true)} />}
             {!aside && doc.status === 'ready' && session && (
@@ -611,7 +613,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title} whole>
       <DocumentFrame label={ready?.title ?? t('specs.project.spec.loadingDocument')} tree={<DocumentTree client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />} isWide={aside}>
-        {spec.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loading')} />}
+        {spec.status === 'loading' && <><SkeletonRows rows={8} label={t('specs.project.spec.loading')} /><AlertsToCome /></>}
         <InFrame part="phases"><PhaseLine phases={phases} isLoading={spec.status === 'loading'} /></InFrame>
         {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} comesBack={() => loadSpec(true)} />}
         {ready && (

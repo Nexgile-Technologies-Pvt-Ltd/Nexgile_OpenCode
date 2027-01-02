@@ -131,6 +131,44 @@ test('days that make no sense are said and not asked; days without a call are sa
   await expect(page).toHaveURL(new RegExp(`from=${dayAgo(2)}&to=${dayAgo(2)}$`))
 })
 
+test('what models cost that no run has asked stands beside the runs, with what it was for, and is in no other number', async ({ browser, bench }) => {
+  await bench.asWritten('plateau')
+  await bench.tell('bookings', { area: 'plateau', sponsor: 'Paula Sponsor' })
+  const { runId } = await bench.tell('book', { area: 'plateau' })
+  await bench.tell('called', { area: 'plateau', runId, calls: [{ day: dayAgo(2), usd: '1.5' }] })
+  // the run itself asked a model today
+  const lastDays = `?from=${dayAgo(6)}&to=${dayAgo(1)}`
+  const context = await browser.newContext()
+  const page = await open(bench, context, 'plateau', costAt(bench, 'plateau', lastDays))
+  await expect(region(page, 'All together').getByText('USD 1.50', { exact: true })).toBeVisible()
+  await expect(main(page).getByText('Beside the runs')).toHaveCount(0)
+
+  await bench.tell('besideRuns', { area: 'plateau', calls: [{ day: dayAgo(2), what: 'checks', usd: '0.25' }, { day: dayAgo(1), what: 'checks', usd: '0.25' }, { day: dayAgo(1), what: 'questions', usd: null }, { day: dayAgo(9), what: 'tests', usd: '7' }] })
+  await page.reload()
+  const beside = region(page, 'Beside the runs')
+  await expect(beside).toContainText('None of it is in the other numbers of this page or in a limit.')
+  await expect(beside.getByRole('listitem')).toHaveText([/^Checks of texts by topics and by rules in words.*USD\s0\.50.*2 calls/, /^Questions of people about runs.*USD\s0.*1 call.*1 call without a price/])
+  await expect(beside).toContainText(/All together\s*USD\s0\.50/)
+  await expect(region(page, 'All together').getByText('USD 1.50', { exact: true })).toBeVisible()
+  await expectAccessible(page)
+
+  // nine days ago nothing but a test of the model was there
+  await page.goto(costAt(bench, 'plateau', `?from=${dayAgo(9)}&to=${dayAgo(9)}`))
+  await expect(main(page).getByText('No model was called on these days.')).toBeVisible()
+  await expect(beside.getByRole('listitem')).toHaveText([/^Tests of the models of this area.*USD\s7/])
+  // before that nobody counted it
+  await page.goto(costAt(bench, 'plateau', `?from=${dayAgo(20)}&to=${dayAgo(0)}`))
+  await expect(beside).toContainText(`Counted from ${shownDay(dayAgo(9))} on.`)
+  await context.close()
+
+  const small = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 }, colorScheme: 'dark' })
+  const narrow = await open(bench, small, 'plateau', costAt(bench, 'plateau', lastDays))
+  await expect(region(narrow, 'Neben den Läufen').getByRole('listitem')).toHaveCount(2)
+  await fits(narrow)
+  await expectAccessible(narrow)
+  await small.close()
+})
+
 test('an auditor sees all of it without a button that stops, and an approver sees none of it', async ({ browser, bench }) => {
   await bench.asWritten('canal')
   await bench.tell('bookings', { area: 'canal', sponsor: 'Paula Sponsor' })

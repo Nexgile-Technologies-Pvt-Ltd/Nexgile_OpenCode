@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { type LawSetId, wordsOfPoint, wordsOfRule } from '@nexgile/agent-spec/content-rules'
 import type { Db } from '@nexgile/db'
 import { RULE_PAPERS_SETS, type RulePapersSet, type StudioControlState, type StudioRulePaper, type StudioRulePapers, type StudioRulesReport } from '@nexgile/platform-client'
-import { csvFile, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { csvFile, type CsvSeparator, csvTimeHead, csvTimes } from '@nexgile/shared/audit/csv'
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { pdfOf } from '../../specs/doc-files/one-pdf.ts'
@@ -76,45 +76,57 @@ export const rulesWords = (t: Translate, id: LawSetId, { law }: SetSaid, { point
   point.rules.map((rule) => t(wordsOfRule(id, law.rules.find((one) => one.id === rule)!, 'title'))).join('; ')
 export const filesOfPoint = ({ filesOf, entryOf }: Papers, id: LawSetId, point: string): string[] => (filesOf.get(`${id}:${point}`) ?? []).map((file) => entryOf.get(file.id)!)
 
-export function pointsCsv(papers: Papers, t: Translate, separator?: CsvSeparator): string {
+/** What stands between the cells, and by whose clock the times are. Without the two, the tables are for a program. */
+interface ForWhom {
+  separator?: CsvSeparator
+  timeZone?: string
+}
+const head = (t: Translate, column: string, timeZone?: string): string => csvTimeHead(t(`${WORDS}.csv.${column}`), ['answeredAt', 'at', 'addedAt'].includes(column) ? timeZone : undefined)
+
+export function pointsCsv(papers: Papers, t: Translate, { separator, timeZone }: ForWhom = {}): string {
   const { points, set, nameOf } = papers
+  const time = csvTimes(timeZone)
   return csvFile([
-    ['point', 'words', 'state', 'rules', 'answer', 'answeredBy', 'answeredAt', 'files'].map((column) => t(`${WORDS}.csv.${column}`)),
+    ['point', 'words', 'state', 'rules', 'answer', 'answeredBy', 'answeredAt', 'files'].map((column) => head(t, column, timeZone)),
     ...points.points.map((said) => [
-      said.point.id, t(wordsOfPoint(set, said.point.id)), stateWord(t, said), rulesWords(t, set, points, said), said.answer?.words ?? '', nameOf(said.answer?.by) ?? '', said.answer?.on ?? said.answer?.at ?? '',
+      said.point.id, t(wordsOfPoint(set, said.point.id)), stateWord(t, said), rulesWords(t, set, points, said), said.answer?.words ?? '', nameOf(said.answer?.by) ?? '', said.answer?.on ?? time(said.answer?.at),
       filesOfPoint(papers, set, said.point.id).join('; '),
     ]),
   ], separator)
 }
 
 /** Every control, also those that nobody has looked at, and those that an older edition had and somebody wrote about. */
-export function controlsCsv(papers: Papers, t: Translate, separator?: CsvSeparator): string {
+export function controlsCsv(papers: Papers, t: Translate, { separator, timeZone }: ForWhom = {}): string {
   const { controls, states } = papers
+  const time = csvTimes(timeZone)
   const id = controls.law.id
   const known = new Set(controls.points.map(({ point }) => point.id))
   const said = (point: string): string[] => {
     const one = states.get(point)
     return [
-      t(`${WORDS}.state.${one?.state ?? 'not_assessed'}`), one?.evidence ? t(`${WORDS}.evidence.${one.evidence}`) : '', one?.reason ?? '', one?.edition ?? '', one?.changedBy?.name ?? '', one?.changedAt ?? '',
+      t(`${WORDS}.state.${one?.state ?? 'not_assessed'}`), one?.evidence ? t(`${WORDS}.evidence.${one.evidence}`) : '', one?.reason ?? '', one?.edition ?? '', one?.changedBy?.name ?? '', time(one?.changedAt),
       filesOfPoint(papers, id, point).join('; '),
     ]
   }
   return csvFile([
-    ['control', 'words', 'product', 'rules', 'state', 'evidence', 'reason', 'edition', 'by', 'at', 'files'].map((column) => t(`${WORDS}.csv.${column}`)),
+    ['control', 'words', 'product', 'rules', 'state', 'evidence', 'reason', 'edition', 'by', 'at', 'files'].map((column) => head(t, column, timeZone)),
     ...controls.points.map((one) => [one.point.id, t(wordsOfPoint(id, one.point.id)), stateWord(t, one), rulesWords(t, id, controls, one), ...said(one.point.id)]),
     ...[...states.keys()].filter((point) => !known.has(point)).map((point) => [point, t(`${WORDS}.goneControl`), '', '', ...said(point)]),
   ], separator)
 }
 
-export const filesCsv = ({ papers: { files }, entryOf }: Papers, t: Translate, separator?: CsvSeparator): string => csvFile([
-  ['file', 'name', 'bytes', 'sha256', 'addedBy', 'addedAt', 'points'].map((column) => t(`${WORDS}.csv.${column}`)),
-  ...files.toReversed().map(({ id, name, bytes, digest, addedBy, addedAt, points }) => [entryOf.get(id), name, String(bytes), digest, addedBy?.name ?? '', addedAt, points.map((one) => one.slice(one.indexOf(':') + 1)).join('; ')]),
-], separator)
+export function filesCsv({ papers: { files }, entryOf }: Papers, t: Translate, { separator, timeZone }: ForWhom = {}): string {
+  const time = csvTimes(timeZone)
+  return csvFile([
+    ['file', 'name', 'bytes', 'sha256', 'addedBy', 'addedAt', 'points'].map((column) => head(t, column, timeZone)),
+    ...files.toReversed().map(({ id, name, bytes, digest, addedBy, addedAt, points }) => [entryOf.get(id), name, String(bytes), digest, addedBy?.name ?? '', time(addedAt), points.map((one) => one.slice(one.indexOf(':') + 1)).join('; ')]),
+  ], separator)
+}
 
-function readme({ organization, madeAt, madeBy, version, papers: { files } }: Papers, reports: readonly StudioRulesReport[], t: Translate): string {
+function readme({ organization, madeAt, madeBy, version, papers: { files } }: Papers, reports: readonly StudioRulesReport[], t: Translate, timeZone?: string): string {
   const w = (key: string, values: Record<string, unknown> = {}) => t(`${WORDS}.readme.${key}`, values)
   return [
-    w('title', { name: organization }), w('made', { time: madeAt, name: madeBy ?? '' }), '', w('none'), '', w('overview'), w('points'), w('controls'), w('fileList'), w('files', { count: files.length, number: files.length }),
+    w('title', { name: organization }), w('made', { time: timeZone === undefined ? madeAt : `${csvTimes(timeZone)(madeAt)} (${timeZone})`, name: madeBy ?? '' }), '', w('none'), '', w('overview'), w('points'), w('controls'), w('fileList'), w('files', { count: files.length, number: files.length }),
     ...reports.map(({ set }) => w('report', { file: `product/${set.id}.pdf`, set: set.title })), ...(reports.length === 0 ? [w('noReport')] : []), version === null ? w('noVersion') : w('version', { number: version }), '',
     w('check'), '', '    sha256sum -c SHA256SUMS', '', w('checkWindows'), '', '    Get-ChildItem -Recurse -File | Get-FileHash -Algorithm SHA256 | Format-List Hash, Path', '',
   ].join('\r\n')
@@ -180,7 +192,7 @@ export interface PapersArchive {
   name: string
   body: ReadableStream<Uint8Array>
 }
-export async function papersArchive(env: ReleaseEnv & { db: Db; objects: ObjectsService }, orgId: string, actor: RulesActor, set: RulePapersSet, { timeZone = 'UTC', separator }: { timeZone?: string; separator?: CsvSeparator }): Promise<PapersArchive> {
+export async function papersArchive(env: ReleaseEnv & { db: Db; objects: ObjectsService }, orgId: string, actor: RulesActor, set: RulePapersSet, { timeZone, separator }: ForWhom): Promise<PapersArchive> {
   const t = translator()
   const { papers, reports } = await env.db.withOrg(orgId, async (tx) => {
     const papers = await readPapers(env, tx, actor, set)
@@ -192,14 +204,14 @@ export async function papersArchive(env: ReleaseEnv & { db: Db; objects: Objects
   }, { userId: actor.userId, name: 'studio.rule_papers.archive' })
 
   const parts: Part[] = [
-    { name: 'README.txt', bytes: encoder.encode(readme(papers, reports, t)) },
-    { name: 'overview.pdf', bytes: await pdfOf(papersPdf(papers, t, timeZone)) },
-    { name: 'points.csv', bytes: encoder.encode(pointsCsv(papers, t, separator)) },
-    { name: 'controls.csv', bytes: encoder.encode(controlsCsv(papers, t, separator)) },
-    { name: 'files.csv', bytes: encoder.encode(filesCsv(papers, t, separator)) },
+    { name: 'README.txt', bytes: encoder.encode(readme(papers, reports, t, timeZone)) },
+    { name: 'overview.pdf', bytes: await pdfOf(papersPdf(papers, t, timeZone ?? 'UTC')) },
+    { name: 'points.csv', bytes: encoder.encode(pointsCsv(papers, t, { separator, timeZone })) },
+    { name: 'controls.csv', bytes: encoder.encode(controlsCsv(papers, t, { separator, timeZone })) },
+    { name: 'files.csv', bytes: encoder.encode(filesCsv(papers, t, { separator, timeZone })) },
   ]
   for (const report of reports) {
-    parts.push({ name: `product/${report.set.id}.pdf`, bytes: await pdfOf(reportPdf(report, t, timeZone)) }, { name: `product/${report.set.id}.json`, bytes: encoder.encode(`${JSON.stringify(report, null, 2)}\n`) })
+    parts.push({ name: `product/${report.set.id}.pdf`, bytes: await pdfOf(reportPdf(report, t, timeZone ?? 'UTC')) }, { name: `product/${report.set.id}.json`, bytes: encoder.encode(`${JSON.stringify(report, null, 2)}\n`) })
   }
   for (const { id, digest } of papers.papers.files.toReversed()) parts.push({ name: papers.entryOf.get(id)!, digest, read: () => env.objects.read(orgId, id) })
   return { name: `${set}-papers-${papers.madeAt.slice(0, 10)}.zip`, body: streamOf(zipped(parts, Date.parse(papers.madeAt))) }

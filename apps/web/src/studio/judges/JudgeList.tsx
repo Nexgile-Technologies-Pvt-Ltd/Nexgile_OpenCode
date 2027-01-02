@@ -1,10 +1,11 @@
 /** The judges beside each other (QUA-1): those of the library, or those of the project, each with a switch for this project, what it looks at, and how often it says what people say (EVA-1). */
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useRef, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import type { StudioJudgeInfo, StudioJudgeProposal, StudioProjectJudge } from '@nexgile/platform-client'
 import { groupOf, isReadyCheck, JUDGE_GROUPS, looksAt, READY, type JudgeGroup } from '@nexgile/agent-spec/judges'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -67,13 +68,11 @@ interface Line {
   toggle: { name: string; isOn: boolean } | null
 }
 
-const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-
 export function JudgeList({ heading, orgName, library, ofProject, proposal, files, isProject, onTab, open, hrefOf, onMove, mayEdit, busy, onSwitch, hasPrograms }: JudgeListProps) {
   const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useFindInAddress('find')
-  const wanted = useDeferredValue(plain(search.trim()))
+  const wanted = useDeferredValue(lookedFor(search.trim()))
   const lines = useMemo((): Line[] => {
     const notesOf = (has: StudioProjectJudge): string[] => [
       ...(has.of && has.of.version < has.of.newest ? [t('studio.judges.has.old', { version: has.of.version, newest: has.of.newest })] : []),
@@ -120,12 +119,12 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
     const words = wanted.split(/\s+/)
     const some = group === 'all' ? lines : lines.filter((one) => one.group === group)
     return wanted === '' ? some : some.filter(({ title, about, looks, key }) => {
-      const text = plain(`${title} ${about} ${looks} ${key}`)
+      const text = lookedFor(`${title} ${about} ${looks} ${key}`)
       return words.every((word) => text.includes(word))
     })
   }, [lines, wanted, group])
-  const [most, setMost] = useState(PAGE)
-  useEffect(() => setMost(PAGE), [wanted, group, isProject])
+  const [most, setMost] = useMoreLines(PAGE)
+  useEffect(() => setMost(PAGE), [wanted, group, isProject, setMost])
   // Whoever asked for more goes on at the first new line
   const body = useRef<HTMLTableSectionElement>(null)
   const next = useRef<number | null>(null)

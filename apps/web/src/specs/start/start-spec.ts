@@ -14,6 +14,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { suggestProjectKey, KEY_MAX } from '../key-suggest'
 import { WORK_ITEM_EDITORS } from '../permissions'
 import { placesRead, readDocuments, type DocumentDeps, type ReadDocuments } from './documents'
+import { compareNames } from '../by-name'
 
 /** Another key when the first one is another project's, which the person may not even see. */
 const KEY_TRIES = 6
@@ -31,7 +32,7 @@ export function projectKeys(name: string): string[] {
 export function startableProjects(projects: readonly SpecProjectListItem[]): SpecProjectListItem[] {
   return projects
     .filter(project => project.kind !== 'programme' && WORK_ITEM_EDITORS.includes(project.myRole))
-    .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt) || a.name.localeCompare(b.name))
+    .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt) || compareNames(a.name, b.name))
 }
 
 /** The spec of the project that has the name already, and the number for another one of the same name. */

@@ -87,8 +87,8 @@ describe('what the program for the terminal asks of the engine (CLI-1)', () => {
     await shell('a', 'gone', {}, { editor: { readsFiles: true, writesFiles: true } })
     await shell('a', 'four', {})
     expect([...editors.keys()]).toEqual(['one', 'two'])
-    expect(editors.get('two')!.text.write).toBeUndefined()
-    const { text } = editors.get('one')!
+    expect(editors.get('two')!.text!.write).toBeUndefined()
+    const text = editors.get('one')!.text!
     expect(await text.read('/w/a.ts')).toBe('typed')
     expect(await text.read('/w/closed.ts')).toBeNull()
     await text.write!('/w/a.ts', 'new')
@@ -101,6 +101,39 @@ describe('what the program for the terminal asks of the engine (CLI-1)', () => {
     endRunsOfClient('a')
     expect(editors.has('one')).toBe(true)
     endRunsOfClient('b')
+    expect(editors.size).toBe(0)
+  })
+
+  it('shows the commands of a chat in the terminals of that editor, and goes on where one does not open (CLI-3)', async () => {
+    const asked: unknown[][] = []
+    const { shell, editors } = engine({}, async (...call) => { asked.push(call); throw new Error('No more terminals.') })
+    await shell('a', 'one', {}, { editor: { readsFiles: false, writesFiles: false, hasTerminals: true } })
+    await shell('a', 'two', {}, { editor: { readsFiles: true, writesFiles: false, hasTerminals: false } })
+    expect(Object.keys(editors.get('one')!)).toEqual(['show'])
+    expect(Object.keys(editors.get('two')!)).toEqual(['text'])
+    const command = { callId: 'b', cwd: '/w', folder: '/tmp/x' }
+    editors.get('one')!.show!(command)
+    await Bun.sleep(0)
+    expect(asked).toEqual([['a', 'client:editor:terminal', 'one', command]])
+    endRunsOfClient('a')
+    expect(editors.size).toBe(0)
+  })
+
+  it('gives a chat the servers of that editor, with and without its texts (CLI-3)', async () => {
+    const { shell, editors } = engine()
+    const servers = [{ name: 'Shop', command: '/bin/shop', args: ['--fast'], env: { KEY: 'x' } }, { name: 'Wiki', url: 'https://wiki.test/mcp', headers: { Authorization: 'Bearer x' } }]
+    await shell('a', 'one', {}, { editorServers: servers })
+    expect(editors.get('one')).toEqual({ servers })
+    await shell('a', 'one', {}, { editor: { readsFiles: true, writesFiles: false }, editorServers: servers })
+    expect(editors.get('one')).toMatchObject({ servers, text: {} })
+    await shell('a', 'one', {}, { editorServers: [] })
+    expect(editors.size).toBe(0)
+    await shell('a', 'one', {}, { editorServers: servers })
+    endRunsOfClient('a')
+    expect(editors.size).toBe(0)
+    for (const wrong of [{ name: '', command: 'x', args: [], env: {} }, { name: 'x', command: '', args: [], env: {} }, { name: 'x', url: 'file:///etc/passwd', headers: {} }, { name: 'x', url: 'https://a.test', headers: {}, command: 'y' }, { name: 'x', command: 'y', args: 'z', env: {} }]) {
+      await expect(shell('a', 'one', {}, { editorServers: [wrong] })).rejects.toThrow()
+    }
     expect(editors.size).toBe(0)
   })
 

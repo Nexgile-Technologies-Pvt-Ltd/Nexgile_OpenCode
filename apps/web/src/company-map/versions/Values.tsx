@@ -4,20 +4,22 @@
  */
 import { useEffect, useRef } from 'react'
 import type { CompanyMapValue, CompanyMapValueOf, CompanyMapValues } from '@nexgile/platform-client'
+import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { useAnswer } from '../../cloud/use-answer'
+import { activeLanguage } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import { useMapText } from '../../studio/ontology/map-text'
 import { Problem } from '../../studio/ontology/parts'
 import { written } from '@nexgile/agent-spec/signs'
 import { CHIP } from '../Chips'
-import { changeOfValues, periodName, valueInWords } from './words'
+import { changeOfValues, daysName, periodName, valueInWords } from './words'
 import type { VersionsClient } from './use-versions'
 
 /** What is known of both values, for whoever decides with them. `unknown`: the source did not say them. */
 export type ValuesSeen = 'asking' | 'known' | 'unknown'
 
-const NOT_SAID: ReadonlySet<CompanyMapValue['why']> = new Set(['away', 'too_long', 'other'])
+const NOT_SAID: ReadonlySet<CompanyMapValue['why']> = new Set(['away', 'too_long', 'limit', 'other'])
 /** The source did not say what this changes. Something that is missing in a text is said where the text is, and a number without a row has no value. */
 export const isUnknown = ({ periods }: Pick<CompanyMapValues, 'periods'>): boolean => periods.some(({ before, after }) => NOT_SAID.has(before.why) || NOT_SAID.has(after.why))
 
@@ -54,7 +56,8 @@ export function Values({ client, orgId, id, before, after, second, isWanted, isS
   return (
     <div className="flex min-w-0 flex-col gap-2" data-values={isAsking ? 'asking' : error !== null ? 'failed' : 'said'} aria-busy={isAsking || undefined}>
       {shown?.periods.map((period) => <Period key={period.period} period={period} second={second} />)}
-      <div role="status" className="text-label-sm text-secondary empty:hidden">
+      {shown?.known && <Known known={shown.known} />}
+      <div role="status" className="text-label-sm text-secondary empty:hidden" data-answer-waits={isAsking && !shown ? '' : undefined}>
         {isAsking && !shown ? t('companyMap.values.asking') : shown ? [shown.isOwnRows ? t('companyMap.values.ownRows') : null, t('companyMap.values.askedNow')].filter(Boolean).join(' ') : null}
       </div>
       {error !== null && codeOf(error) !== 'rate_limited' && <Problem error={error} onRetry={again} reading={reading} />}
@@ -86,19 +89,34 @@ export function Period({ period, second }: { period: CompanyMapValues['periods']
   )
 }
 
+/** Somebody knows what comes out for some days. A change that makes it wrong can be right all the same, and whoever approves has to know of it. */
+export function Known({ known: { is, comesTo, isRight, ...days } }: { known: NonNullable<CompanyMapValues['known']> }) {
+  const t = useMapText()
+  const words = { period: daysName(t, days), answer: valueInWords(is, comesTo.unit) }
+  if (isRight !== false) return (
+    <p className="min-w-0 text-label text-secondary wrap-anywhere" data-known-answer={isRight ? 'right' : 'unknown'}>{t(isRight ? 'companyMap.values.known.right' : 'companyMap.values.known.unknown', words)}{!isRight && <> <Why of={comesTo} /></>}</p>
+  )
+  return (
+    <div className="rule-point text-label" data-risk="high" data-known-answer="wrong">
+      <p className="min-w-0 wrap-anywhere">{t('companyMap.values.known.wrong', words)} <Said of={comesTo} /></p>
+      <p className="min-w-0 text-label-sm wrap-anywhere">{t('companyMap.values.known.which')}</p>
+    </div>
+  )
+}
+
 function Said({ of }: { of: CompanyMapValue }) {
   const t = useMapText()
   if (of.value !== null) return <strong className="font-semibold tabular-nums">{valueInWords(of.value, of.unit)}</strong>
   return of.why === null ? <span className="text-secondary" data-no-value="none">{t('companyMap.values.why.none')}</span> : <Why of={of} />
 }
 
-/** Here the platform knows more than the reason: what is missing, or what the source said. Every other reason has words of its own. */
-const SAYS_MORE: ReadonlySet<CompanyMapValue['why']> = new Set(['not_complete', 'other'])
+/** Here the platform knows more than the reason: what is missing, what the source said, and which one of several it was. Every other reason has words of its own. */
+const SAYS_MORE: ReadonlySet<CompanyMapValue['why']> = new Set(['not_complete', 'closed', 'away', 'limit', 'no_day', 'other'])
 function Why({ of: { why, message } }: { of: CompanyMapValue }) {
   const t = useMapText()
   return (
     <span className="text-secondary" data-no-value={why ?? 'none'}>
-      {t(`companyMap.values.why.${why ?? 'none'}`)}{message !== null && SAYS_MORE.has(why) && <>. <span dir="auto">{written(message)}</span></>}
+      {t(`companyMap.values.why.${why ?? 'none'}`)}{message !== null && SAYS_MORE.has(why) && <>. <span dir="auto">{noteInWords(written(message), activeLanguage(), (key, values) => t(key, values))}</span></>}
     </span>
   )
 }

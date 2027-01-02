@@ -2,10 +2,10 @@ id: customer
 title: Customer
 description: "A company that buys from us. Each system writes its number in another way, and all of them mean the same one."
 in:
-  # C-004711 becomes 4711
-  crm: { object: account, key: account_no, strip: "C-", zeros: none, fields: { since: customer_since } }
-  # 0000004711 becomes 4711
-  erp: { object: erp-customer, key: customer_no, zeros: none, fields: { since: created_on } }
+  # C-004711 becomes 4711. Who was typed in twice has a second row, and it names the one that counts
+  crm: { object: account, key: account_no, strip: "C-", zeros: none, moved_to: merged_into, fields: { since: customer_since } }
+  # 0000004711 becomes 4711. Who got a new number has both, and the old one names the new one
+  erp: { object: erp-customer, key: customer_no, zeros: none, moved_to: new_no, fields: { since: created_on } }
   # c4711, C-4711 and 4711 become 4711
   support: { object: client, key: ref, only: digits, zeros: none, fields: { postal_code: zip, city: town } }
   # C-004711 becomes 4711

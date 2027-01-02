@@ -9,12 +9,13 @@ import type { OrgTx } from '@nexgile/db'
 import { PLATFORM_LIMITS as LIMITS, type Platform, type PlatformObjectsQuery, type PlatformReadNote, type PlatformRisk, type PlatformWay, type UpgradeVerdict } from '@nexgile/platform-client'
 import { API_VERSIONS_LEAVING_BELOW, waysOf, wayOf, type FileFacts, type NamedVerdict, type PlatformObject, type ReadRepository } from '@nexgile/shared/platform-inventory'
 import type { z } from 'zod'
-import { likePattern } from '../../automations/test-runs.ts'
 import { ofProject } from '../../knowledge/shared/rule.ts'
 import { unbreakTags } from '../../text-search/breaks.ts'
 import { withHashJoins } from '../hash-joins.ts'
 import { readKey, type TextRead } from '../repo-sync/files-once.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 type Json = Record<string, unknown>
 const cut = (text: string, max: number) => (text.length <= max ? text : text.slice(0, max).replace(/[\uD800-\uDBFF]$/, ''))
@@ -496,8 +497,6 @@ async function objectsPage(tx: OrgTx, of: ObjectsOf, risks: ReadonlyMap<string, 
   // what is gone is read from the inventory before
   const [here, there] = isGone ? [of.before!.inventoryId, of.inventoryId] : [of.inventoryId, of.before?.inventoryId ?? null]
   const known = isGone ? of.before!.goneIn : (of.before?.newIn ?? [])
-  const pattern = f.query === undefined ? null : likePattern(f.query)
-  const about = f.about === undefined ? null : likePattern(f.about)
   const table = [...risks].map(([id, risk]) => ({ p: id.split(' ')[0]!, w: id.split(' ')[1]!, rank: RANKS.indexOf(risk) }))
   const from = tx.fragment`
     from vendor_objects o
@@ -514,8 +513,8 @@ async function objectsPage(tx: OrgTx, of: ObjectsOf, risks: ReadonlyMap<string, 
       and (${f.risk === undefined ? null : RANKS.indexOf(f.risk)}::int is null or r.rank = ${f.risk === undefined ? null : RANKS.indexOf(f.risk)}::int)
       and (${f.api !== 'saved'} or (o.platform = 'salesforce' and o.api_version < ${API_VERSIONS_LEAVING_BELOW}))
       and (${f.api !== 'calls'} or exists (select 1 from jsonb_array_elements(o.calls) c where (c ->> 'version')::numeric < ${API_VERSIONS_LEAVING_BELOW}))
-      and (${pattern}::text is null or o.name ilike ${pattern} or o.type ilike ${pattern})
-      and (${about}::text is null or o.name ilike ${about} or o.type ilike ${about} or exists (select 1 from unnest(o.uses) n where n ilike ${about}))
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', o.name, o.type)`, f.query)}
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', o.name, o.type, array_to_string(o.uses, ' '))`, f.about)}
       and (${f.list ?? null}::text is null or coalesce(f.verdict, 'not_named') = ${f.list ?? null})
       and (${f.since ?? null}::text is null or s.since = ${f.since ?? null})
       and (${f.outdated === undefined} or f.outdated)
@@ -528,7 +527,7 @@ async function objectsPage(tx: OrgTx, of: ObjectsOf, risks: ReadonlyMap<string, 
            case when f.object_key is not null then jsonb_build_object('repositoryId', f.repository_id, 'key', f.object_key, 'verdict', f.verdict, 'found', f.found, 'names', f.names, 'said', f.said, 'reason', f.reason,
              'saidBy', f.said_by, 'agent', f.said_by_agent, 'saidAt', f.said_at, 'saidAbout', f.said_about, 'saidFile', f.said_file, 'saidPassage', f.said_passage, 'outdated', f.outdated, 'isThere', f.is_there) end as finding
     ${from}
-      and (${after?.id ?? null}::uuid is null or (r.rank, lower(o.name) collate "C", o.id) > (${after?.rank ?? 0}::int, ${after?.name ?? ''}::text collate "C", ${after?.id ?? null}::uuid))
-    order by r.rank, lower(o.name) collate "C", o.id limit ${page.limit}`
+      and (${after?.id ?? null}::uuid is null or (r.rank, ${nameOrder(tx, tx.fragment`o.name`)}, o.id) > (${after?.rank ?? 0}::int, ${after?.name ?? ''}::text, ${after?.id ?? null}::uuid))
+    order by r.rank, ${nameOrder(tx, tx.fragment`o.name`)}, o.id limit ${page.limit}`
   return { rows: rows.map((r) => ({ ...r, finding: r.finding && { ...r.finding, saidAt: r.finding.saidAt === null ? null : new Date(r.finding.saidAt) } })), total: total[0]!.n }
 }

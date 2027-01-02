@@ -30,6 +30,9 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ownUseOfHost } from '@/host'
 import { navigate, routes } from '@/lib/navigate'
+import { twoWaysWords } from '@/lib/typed-number-words'
+import { useInOrder } from '@/hooks/useInOrder'
+import { FieldsForRole } from '@/components/ui/fields-for-role'
 
 /** Rows a breakdown shows before "Show all". */
 const FIRST_ROWS = 5
@@ -66,15 +69,18 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
   }, [i18n.resolvedLanguage])
   const count = React.useCallback((value: number) => value.toLocaleString(i18n.resolvedLanguage), [i18n.resolvedLanguage])
 
+  const begin = useInOrder(`${workspaceId}/${project.config.id}`)
   const load = React.useCallback(async () => {
+    const isToShow = begin()
     try {
-      setUsage(await window.electronAPI.getProjectUsage(workspaceId, project.config.id))
+      const next = await window.electronAPI.getProjectUsage(workspaceId, project.config.id)
+      if (isToShow()) setUsage(next)
     } catch (err) {
       console.error('[ProjectUsage] Failed to load usage:', err)
     } finally {
-      setLoading(false)
+      if (isToShow()) setLoading(false)
     }
-  }, [workspaceId, project.config.id])
+  }, [workspaceId, project.config.id, begin])
 
   // Again when the limit changes (the project reloads), and when the window comes back into focus.
   React.useEffect(() => { void load() }, [load, savedLimit])
@@ -89,7 +95,7 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
   const changed = limitText.trim() ? typed !== savedLimit : savedLimit !== undefined
   const problemText = problem === 'too-high'
     ? t('projectUsage.limitTooHigh', { max: usd(PROJECT_COST_LIMIT_MAX_USD) })
-    : problem ? t('projectUsage.badLimit') : null
+    : problem ? twoWaysWords(t, limitText) ?? t('projectUsage.badLimit') : null
 
   const saveLimit = React.useCallback(async (value: number | null) => {
     setSaving(true)
@@ -133,7 +139,7 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
           <label className="block text-label font-medium text-foreground" htmlFor="project-cost-limit">
             {t('projectUsage.costLimit')}
           </label>
-          <div className="flex flex-wrap items-center gap-2">
+          <FieldsForRole channel="projects:update" className="flex min-w-0 flex-wrap items-center gap-2">
             <Input
               id="project-cost-limit"
               value={limitText}
@@ -141,6 +147,7 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
               placeholder={t('projectUsage.noLimit')}
               inputMode="decimal"
               aria-invalid={!!problem}
+              aria-describedby="project-cost-limit-problem"
               className="w-40"
             />
             <Button type="submit" variant="secondary" disabled={saving || !!problem || !changed}>
@@ -151,10 +158,10 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
                 {t('projectUsage.removeLimit')}
               </Button>
             )}
-          </div>
+          </FieldsForRole>
           {problemText
-            ? <div role="alert" className="text-label-sm text-destructive">{problemText}</div>
-            : <div className="text-label-sm text-tertiary">{t('projectUsage.costLimitHint')}</div>}
+            ? <div id="project-cost-limit-problem" role="alert" className="text-label-sm text-destructive">{problemText}</div>
+            : <div id="project-cost-limit-problem" className="text-label-sm text-tertiary">{t('projectUsage.costLimitHint')}</div>}
         </form>
 
         {reached && usage?.limitUsd !== undefined && (

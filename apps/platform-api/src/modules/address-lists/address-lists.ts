@@ -19,6 +19,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { AddressSet, type AddressListMode, type CallerGroup, CALLER_GROUPS, type OwnKeyRefusedDetails, type Range, readRange, writeAddress } from '@nexgile/platform-client'
+import { isOwnerRow } from '../../authz/own-roles.ts'
 import type { Principal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -38,6 +39,7 @@ const REPEAT_MS = 3_600_000
 export const LINK_SECONDS = 60
 /** Callers that are counted in memory between two writes; what is more is left out of the page, never let in. */
 const COUNTED_MAX = 20_000
+const WRITTEN_AT_ONCE = 1_000
 
 interface Loaded {
   organisation: string
@@ -142,9 +144,10 @@ export class AddressLists {
 
   /**
    * Whether the list of the transaction's organisation refuses this caller, whom the organisation knows. `isOwner`: they may have come in with a way
-   * back. In `tx`, in which their rights are read.
+   * back. In `tx`, in which their rights are read. `isRepeat` is asked by whoever writes the refusal into the audit log, and by nobody else: asked once, it
+   * is taken for written.
    */
-  async refuses(tx: OrgTx, principal: Principal, isOwner: boolean): Promise<(AddressRefusalOf & { isRepeat: boolean }) | null> {
+  async refuses(tx: OrgTx, principal: Principal, isOwner: boolean): Promise<(AddressRefusalOf & { isRepeat: () => boolean }) | null> {
     const group = groupOf(principal)
     if (!group || !this.isOn(tx.orgId)) return null
     const list = await this.listFor(tx)
@@ -152,7 +155,7 @@ export class AddressLists {
     if (!list || this.holds(list, group, from)) return null
     if (list.mode === 'on' && isOwner && (await this.cameBack(tx, principal))) return null
     this.count(tx.orgId, list.mode === 'on', group, principal, from)
-    return list.mode === 'on' ? { ...refusalOf(list, from), isRepeat: this.isRepeat(tx.orgId, principal, from) } : null
+    return list.mode === 'on' ? { ...refusalOf(list, from), isRepeat: () => this.isRepeat(tx.orgId, principal, from) } : null
   }
 
   /**
@@ -295,11 +298,16 @@ export class AddressLists {
     for (const [orgId, all] of byOrg) {
       try {
         await db.withOrg(orgId, async (tx) => {
-          for (const [, one] of all) {
+          // all of them in one question: an organisation that refuses a whole network has thousands at a time
+          for (let i = 0; i < all.length; i += WRITTEN_AT_ONCE) {
+            const rows = all.slice(i, i + WRITTEN_AT_ONCE).map(([, { orgId: _orgId, ...one }]) => ({ id: Bun.randomUUIDv7(), ...one }))
             await tx.named('address_lists.count')`
               insert into org_address_refusals (org_id, id, refused, caller, who, user_id, app, address, user_agent, times, first_at, last_at)
-              select ${orgId}, ${Bun.randomUUIDv7()}, ${one.refused}, ${one.caller}, ${one.who}, (select id from users where id = ${one.userId}), ${one.token}, ${one.address}::inet, ${one.userAgent}, ${one.times}, ${one.first}, ${one.last}
+              select ${orgId}, min(one.id::text)::uuid, one.refused, min(one.caller), one.who, min(u.id::text)::uuid, min(one.token), one.address, one."userAgent", least(sum(one.times), 2000000000)::int, min(one.first), max(one.last)
+              from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as one (id uuid, refused boolean, caller text, who uuid, "userId" uuid, token text, address inet, "userAgent" text, times int, first timestamptz, last timestamptz)
+                left join users u on u.id = one."userId"
               where exists (select 1 from organizations where id = ${orgId})
+              group by one.refused, one.who, one.address, one."userAgent"
               on conflict (org_id, refused, who, address, user_agent) do update set times = least(org_address_refusals.times::bigint + excluded.times, 2000000000), last_at = greatest(org_address_refusals.last_at, excluded.last_at)`
           }
         }, { name: 'address_lists.count' })
@@ -338,7 +346,8 @@ export class AddressLists {
           select o.id as org_id, o.name as organisation, coalesce(k.trouble, 'refused') as reason, coalesce(k.trouble_since, o.key_locked_at) as since
           from organizations o left join org_customer_keys k on k.org_id = o.id where o.key_locked_at is not null`
         const ways = await tx.named('address_lists.ways')<{ org_id: string; session_id: string; until: Date }>`
-          select org_id, session_id, let_in_until as until from org_address_ways_back where let_in_until > ${new Date(began)}`
+          select w.org_id, w.session_id, w.let_in_until as until from org_address_ways_back w join memberships m on m.org_id = w.org_id and m.user_id = w.user_id
+          where w.let_in_until > ${new Date(began)} and ${isOwnerRow(tx)}`
         const news = heads.filter((head) => this.lists.get(head.org_id)?.version !== head.version).map((head) => head.org_id)
         const rows = news.length === 0 ? [] : await tx.named('address_lists.load')<Row>`${selectLists(tx)} where l.mode <> 'off' and l.org_id = any(${uuidArray(news)}::uuid[])`
         const next = new Map(heads.flatMap(({ org_id, organisation }) => { const known = this.lists.get(org_id); return known ? [[org_id, { ...known, organisation }] as const] : [] }))

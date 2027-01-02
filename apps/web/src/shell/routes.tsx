@@ -11,7 +11,7 @@ import type { ComponentType, LazyExoticComponent } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import type { FlagKey } from '@nexgile/platform-client'
-import { loadAppStrings, loadStudioStrings, withCoworkStrings, withMapStrings, withSettingsStrings, withSpecsStrings } from '../app-strings'
+import { loadAppStrings, loadStudioStrings, withCoworkStrings, withMapStrings, withSettingsStrings, withSpecsStrings, withStudioStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
@@ -167,27 +167,59 @@ const loadSpecsCode = (pathname: string) => {
   loadPageCode().then((code) => code.fetchPageAhead(pathname)).catch(() => undefined)
   return loadArea()
 }
-/**
- * The code of a page of Specs is asked for as the app starts (`main.tsx`), not once the session has answered: it is most of what such a page
- * waits for. Whoever has to sign in first comes back to this address and has it then. What the page asks the server waits for the session.
- */
-export function startSpecsCode(pathname: string): void {
-  if (/^\/o\/[^/]+\/specs(?:\/|$)/.test(pathname)) loadSpecsCode(pathname).catch(() => undefined)
-}
 const loadSpecs = () => {
   const { pathname } = window.location
   startReadAhead(pathname)
   return loadSpecsCode(pathname)
 }
 const SpecsArea = lazy(loadSpecs)
+const loadStudioProject = withStudioStrings(i18n, () => import('../studio/project/ProjectPage'))
+/**
+ * What the page of a project asks for once the area is there, asked for with it: its code, and the schemas of its first two questions to the
+ * server. One after the other these were two more steps, each about a tenth of a second. Who asks for them again says it when they do not come.
+ */
+function fetchStudioAhead(pathname: string): void {
+  if (!/^\/o\/[^/]+\/studio\/projects\/./.test(pathname)) return
+  for (const code of [loadStudioProject(), import('@nexgile/platform-client/schemas/studio-projects'), import('@nexgile/platform-client/schemas/studio-progress')]) code.catch(() => undefined)
+}
 /** The Studio area (STU-1) with its strings: neither is in what the shell loads at its start (build/guards.ts holds that). */
 async function loadStudio() {
+  fetchStudioAhead(window.location.pathname)
   const [page] = await Promise.all([import('../studio/routes'), loadStudioStrings(i18n)])
   return page
 }
-const StudioArea = lazy(loadStudio)
-/** The company map (#2424) with its strings. */
+/** The company map (#2424) with its strings. It asks for the code of its open tab itself (`company-map/tabs.ts`). */
 const loadMap = withMapStrings(i18n, () => import('../company-map/MapPage'))
+const loadMapEntries = withMapStrings(i18n, () => import('../company-map/EntriesPage'))
+const loadMapEntry = withMapStrings(i18n, () => import('../company-map/open-entry'))
+/**
+ * People come to the tab Entries with a link to an entry. What its page asks first is asked as soon as it is known who is there (`company-map/entries-ahead.ts`), and its
+ * code comes beside the map's page, which would ask for it only once it is there itself (`company-map/tabs.ts`).
+ */
+function fetchMapAhead(pathname: string): void {
+  if (!/^\/o\/[^/]+\/map\/entries\/?$/.test(pathname)) return
+  // the few files that ask, and then the two hundred that show: a browser runs them in the order in which they come
+  const page = () => {
+    loadMapEntries().catch(() => undefined)
+    if (/[?&]entry=/.test(window.location.search)) loadMapEntry().catch(() => undefined)
+  }
+  import('../company-map/entries-ahead').then(({ startEntriesAhead }) => startEntriesAhead()).then(page, page)
+}
+/**
+ * The code of a page of Specs, of Studio or of the company map is asked for as the app starts (`main.tsx`), not once the session has answered: it is most of what
+ * such a page waits for. Whoever has to sign in first comes back to this address and has it then. What the page asks the server waits for the
+ * session.
+ */
+export function startAreaCode(pathname: string): void {
+  const area = /^\/o\/[^/]+\/(specs|studio|map)(?:\/|$)/.exec(pathname)?.[1]
+  if (area === 'specs') loadSpecsCode(pathname).catch(() => undefined)
+  if (area === 'studio') loadStudio().catch(() => undefined)
+  if (area === 'map') {
+    loadMap().catch(() => undefined)
+    fetchMapAhead(pathname)
+  }
+}
+const StudioArea = lazy(loadStudio)
 const MapPage = lazy(loadMap)
 const TryLinkPage = lazy(async () => ({ default: (await loadStudio()).TryLinkPage }))
 const ImproveLinkPage = lazy(async () => ({ default: (await loadStudio()).ImproveLinkPage }))
@@ -218,7 +250,7 @@ const TriesPage = lazy(withSpecsStrings(i18n, () => import('../specs/connection-
 const MemberAnswerPage = lazy(withSpecsStrings(i18n, () => import('../specs/question-sets/MemberAnswerPage')))
 
 /** The development runner (`/__dev/runner`) and the shared pieces of the Specs pages: in a development build only, never in production. */
-const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
+export const DEV_ROUTES: readonly ShellRouteDefinition[] = import.meta.env.DEV
   ? [
       { name: 'devRunner', pattern: DEV_RUNNER_PATH, page: lazy(() => import('../dev/DevRunnerPage')), signIn: false, area: 'workspace', fullScreen: true },
       // A creation's own tab (WEB-09's Open in browser) on the development server

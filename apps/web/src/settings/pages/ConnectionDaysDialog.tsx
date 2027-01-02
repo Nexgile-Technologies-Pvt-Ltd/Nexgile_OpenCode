@@ -83,7 +83,7 @@ export function ConnectionDaysDialog({ connection, onSaved, onClose }: { connect
           aria-invalid={wrong || undefined}
           aria-describedby={wrong ? `${id}-${name}-wrong` : undefined}
           onChange={(event) => set(event.target.value)}
-          className={`h-9 min-w-0 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${wrong ? 'border-destructive' : 'border-border'}`}
+          className={`h-9 min-w-0 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${wrong ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
           data-connection-days-field={name}
         />
         {wrong && <p id={`${id}-${name}-wrong`} role="alert" className="text-label-sm text-destructive">{t(fault === 'same' ? 'web.settings.connections.days.same' : 'web.settings.connections.days.noName')}</p>}

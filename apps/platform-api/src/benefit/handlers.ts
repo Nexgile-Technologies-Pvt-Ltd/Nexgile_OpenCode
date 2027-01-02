@@ -21,6 +21,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { noStore, signedIn } from '../modules/usage/budget-handlers.ts'
+import { slugForFile } from '../modules/orgs/file-name.ts'
 import { dayText, localDayOf } from '../modules/usage/local-days.ts'
 import { spendTimeZone } from '../modules/usage/budgets.ts'
 import { showsPeople } from '../studio/builders/store.ts'
@@ -78,13 +79,13 @@ export function benefitHandlers(deps: AppDeps, env: BenefitEnv = benefitEnv(deps
       async handle(ctx, { params, query }) {
         noStore(ctx)
         const { by, separator, ...filters } = query
-        const { from, to, rows } = await deps.db.withOrg(params.orgId, async (tx) => {
+        const { from, to, rows, slug } = await deps.db.withOrg(params.orgId, async (tx) => {
           const asked = await askedFor(tx, filters, now())
           const found = await lines(tx, by, asked)
           await audit(ctx, tx, 'benefit.exported', { by, from: asked.from, to: asked.to, lines: found.lines.length })
-          return { from: asked.from, to: asked.to, rows: fileRows(by, found.lines) }
+          return { from: asked.from, to: asked.to, rows: fileRows(by, found.lines), slug: await slugForFile(tx) }
         }, { name: 'benefit.file' })
-        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="benefit-by-${by}-${from}-to-${to}.csv"`)
+        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${slug}-benefit-by-${by}-${from}-to-${to}.csv"`)
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return { body: new Response(CSV_BEGIN + csvLines(rows, separator)).body!, contentType: 'text/csv' }
       },

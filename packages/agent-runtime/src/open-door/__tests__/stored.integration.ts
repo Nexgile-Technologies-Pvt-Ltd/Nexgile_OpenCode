@@ -759,6 +759,26 @@ describe('what the second look at slice 2 found (#1473)', () => {
     expect(await keysOf((await doorRuns(other.caseId))[0]!.id)).toEqual(['key-clerk'])
   })
 
+  test('a second key asks in a case while the work of the first call holds the run and then its case: neither waits for the other', async () => {
+    const { invoiceId, caseId } = fresh()
+    expect((await read(CLERK, invoiceId, caseId)).state).toBe('done')
+    const [run] = await doorRuns(caseId)
+    const [reached, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    // as every step does it that is the first to keep something personal of the case
+    const work = w.people.sql.begin(async (sql) => {
+      await sql`select 1 from runs where id = ${run!.id} for no key update`
+      reached.resolve()
+      await goOn.promise
+      return await sql`update cases set data_key = data_key where id = (select case_id from runs where id = ${run!.id}) returning id`
+    })
+    await reached.promise
+    const asked = read(NEW_KEY, invoiceId, caseId)
+    while ((await w.people.sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+    goOn.resolve()
+    expect([(await work).length, (await asked).state]).toEqual([1, 'done'])
+    expect(await keysOf(run!.id)).toEqual(['key-clerk', 'key-new'])
+  }, 20_000)
+
   test('a run from before the keys were kept knows the key that began it: a second key is added to it, and both makers are left out', () =>
     withLeads(async () => {
       const { invoiceId, caseId } = fresh()
@@ -1069,7 +1089,7 @@ describe('what ends a run from outside', () => {
     const { invoiceId, caseId } = fresh()
     await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })
     const [run] = await doorRuns(caseId)
-    expect(await journal.runIsCanceled('finance', run!.id, 'An operator ended it.')).toBe(true)
+    expect(await journal.runIsCanceled('finance', run!.id, { code: 'canceled', message: 'An operator ended it.' })).toBe(true)
     expect((await door.call(CLERK, { tool: 'book-refund', input: refund(`${invoiceId}-b`, '10.00'), caseId })).state).toBe('done')
     expect((await doorRuns(caseId)).map(({ state, caseId: id }) => [state, id === run!.caseId])).toEqual([['canceled', true], ['running', true]])
   })

@@ -13,7 +13,9 @@ import { commentAuthor } from '../comments/model'
 import { isNotTheirs, notRead } from '../components/choices'
 import { dayWords, hasColumn, rowName, tableName } from '../config-tables/model'
 import { shortened } from './model'
+import { byName, byTitle } from '../by-name'
 import type { SourcesClient } from './store'
+import { holdsWords } from '../../shell/find-words'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -96,7 +98,7 @@ export async function fileChoices(client: SourcesClient, at: { orgId: string; pr
   const items = read.flatMap((list) =>
     list.items.map((f): FileChoice => ({ id: f.id, text: f.name, version: f.currentVersion, note: t(f.projectId === null ? 'specs.sources.add.fileOfOrg' : 'specs.sources.add.fileOfProject', { version: f.currentVersion }) })),
   )
-  return { items, more: read.some((list) => list.more), ...unreadOf(lists, items.length === 0) }
+  return { items: byName(items, (file) => file.text), more: read.some((list) => list.more), ...unreadOf(lists, items.length === 0) }
 }
 
 /**
@@ -128,8 +130,7 @@ export async function quoteChoices(client: SourcesClient, orgId: string, fileId:
 /** The project's configuration tables whose name or system holds `query`. */
 export async function tableChoices(client: SourcesClient, at: { orgId: string; projectId: string }, query: string, t: Translate): Promise<Choices> {
   const { items } = await client.call('specs.configTables.list', { params: at })
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const found = items.filter((table) => words.every((w) => tableName(table).toLowerCase().includes(w)))
+  const found = items.filter((table) => holdsWords(query, tableName(table)))
   return {
     items: found.slice(0, PER_LIST * 2).map((table) => ({ id: table.id, text: tableName(table), note: `${t('specs.configTables.rows', { count: table.rows, rows: formatNumber(table.rows) })} · ${t('specs.configTables.exportOf', { day: dayWords(table.takenOn) })}` })),
     more: found.length > PER_LIST * 2,
@@ -160,20 +161,17 @@ export async function workItemChoices(client: SourcesClient, at: { orgId: string
 const SPEC_PAGES = 10
 
 /** The documents of the specs whose name or address holds every word of `query`: a document's text need not say what its spec is called. */
-async function documentsOfNamedSpecs(client: SourcesClient, at: { orgId: string; projectId: string }, query: string): Promise<Choice[]> {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const named: Choice[] = []
+async function documentsOfNamedSpecs(client: SourcesClient, at: { orgId: string; projectId: string }, query: string): Promise<{ documents: Choice[]; more: boolean }> {
+  const named: Spec[] = []
   let cursor: string | null = null
   for (let page = 0; page < SPEC_PAGES; page++) {
     const specs: { items: Spec[]; nextCursor: string | null } = await client.call('specs.specs.list', { params: at, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-    for (const spec of specs.items) {
-      const name = `${spec.title} ${spec.slug}`.toLowerCase()
-      if (words.every((w) => name.includes(w))) named.push(...spec.documents.map((d) => ({ id: d.id, text: d.title, note: spec.slug })))
-    }
+    named.push(...specs.items.filter((spec) => holdsWords(query, spec.title, spec.slug)))
     cursor = specs.nextCursor
     if (cursor === null) break
   }
-  return named
+  const documents = byTitle(named).flatMap((spec) => spec.documents.map((d): Choice => ({ id: d.id, text: d.title, note: spec.slug })))
+  return { documents, more: cursor !== null || documents.length > PER_LIST }
 }
 
 /**
@@ -189,7 +187,7 @@ export async function documentChoices(client: SourcesClient, at: { orgId: string
   ])
   if (named.status === 'rejected' && page.status === 'rejected') throw page.reason
   const found = new Map<string, Choice>()
-  if (named.status === 'fulfilled') for (const one of named.value.slice(0, PER_LIST)) found.set(one.id, one)
+  if (named.status === 'fulfilled') for (const one of named.value.documents.slice(0, PER_LIST)) found.set(one.id, one)
   const hits = new Set<string>()
   // a found document says its own title, wherever it stands in the list
   if (page.status === 'fulfilled')
@@ -198,7 +196,7 @@ export async function documentChoices(client: SourcesClient, at: { orgId: string
         hits.add(hit.documentId)
         found.set(hit.documentId, { id: hit.documentId, text: hit.title, note: hit.specSlug ?? hit.documentName ?? '' })
       }
-  return { items: [...found.values()], ...unreadOf([named, page], found.size === 0), more: (page.status === 'fulfilled' && page.value.nextCursor !== null) || (named.status === 'fulfilled' && named.value.length > PER_LIST) }
+  return { items: [...found.values()], ...unreadOf([named, page], found.size === 0), more: (page.status === 'fulfilled' && page.value.nextCursor !== null) || (named.status === 'fulfilled' && named.value.more) }
 }
 
 /** The sentences of a document that hold every word of `query`, read from its text as it is stored. */
@@ -210,12 +208,11 @@ export async function documentQuoteChoices(client: SourcesClient, orgId: string,
 
 /** The document's comments whose words or author hold `query`, the newest first. */
 export function commentChoices(threads: readonly SpecCommentThread[], query: string, t: Translate): Choices {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const all = threads
     .flatMap((thread) => thread.comments)
     .filter((c) => !c.deletedAt)
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     .map((c): Choice => ({ id: c.id, text: shortened(plainSnippet(c.body, WORDS), WORDS), note: commentAuthor(c, t) }))
-    .filter((c) => words.every((w) => `${c.text} ${c.note}`.toLowerCase().includes(w)))
+    .filter((c) => holdsWords(query, c.text, c.note))
   return { items: all.slice(0, PER_LIST * 2), more: all.length > PER_LIST * 2 }
 }

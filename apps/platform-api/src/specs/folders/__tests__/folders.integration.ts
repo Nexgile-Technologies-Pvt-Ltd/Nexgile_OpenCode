@@ -138,6 +138,23 @@ describe('folders and their order', () => {
     expect(await shown(shop)).toEqual(['1 Karten', '1.1 Cards', '2 EINLEITUNG', '2.1 Search', '3 Bezahlen und Mahnen', '3.1 Refunds', '- Goals', '- Basket'])
   })
 
+  test('#2523: two people describe a folder from the same moment: the second one is told, and nothing is overwritten', async () => {
+    const shop = await aShop([])
+    const folderId = await add(shop, 'Cards')
+    const change = (body: object) => call(s.P.whole, 'specs.contents.changeFolder', { ...shop, folderId }, body)
+    const now = async () => (await read(shop)).tree.folders.find((f) => f.id === folderId)
+    const was = { name: 'Cards', description: null }
+    for (let i = 0; i < 2; i++) good(await change({ description: 'What belongs here', was }))
+    const late = await change({ name: 'Cards and banks', description: 'Everything about cards', was })
+    expect([late.status, (late.body as any).error.details]).toEqual([409, { reason: 'changed_meanwhile', now: { description: 'What belongs here' } }])
+    expect(await now()).toMatchObject({ name: 'Cards', description: 'What belongs here' })
+    good(await change({ name: 'Cards and banks', was: { name: 'Cards' } }))
+    expect((await change({ name: 'Money', was: { name: 'Cards' } })).status).toBe(409)
+    good(await change({ name: 'Money' }))
+    expect(await now()).toMatchObject({ name: 'Money', description: 'What belongs here' })
+    expect((await change({ was })).status).toBe(400)
+  })
+
   test('a deleted folder deletes nothing: what it held takes its place, and a name that is taken there gets a number', async () => {
     const shop = await aShop()
     const pay = await add(shop, 'Payments')

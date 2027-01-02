@@ -14,6 +14,7 @@
  */
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { apart } from './display'
 import { useOptionalCurrentOrg } from './OrgRoute'
 import type { ShellRouteName } from './routes'
 
@@ -104,9 +105,12 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   notFound: 'web.titles.notFound',
 }
 
-/** `<page> · <organisation> · <product>`, without the organisation when there is none. */
+/**
+ * `<page> · <organisation> · <product>`, without the organisation when there is none. Two names in Arabic or Hebrew beside each other, such as a
+ * page's and its project's, would change places in the tab: each of them is held (`apart`).
+ */
 export function shellTitle(page: string, product: string, organisation?: string | null): string {
-  return [page, organisation, product].filter(part => !!part).join(' · ')
+  return [page, organisation, product].filter(part => !!part).join(' · ').split(' · ').map(part => apart(part)).join(' · ')
 }
 
 /** A title's place: a page's own (1) wins over its route's (0); among equals the one that showed last. */

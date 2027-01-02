@@ -59,6 +59,15 @@ refusals:
   code: [error, code]
   codes: { "/IWFND/MED/170": not_allowed }
   statuses: { "428": version_changed }
+  # Each object has messages of its own for this, all with 400 or 409: V1/042 "Sales document 4711 is currently being processed (by user MILLER)", ME/006 "User MILLER
+  # already processing purchase order 4500000001", M3/024 "Valuation data for material 100 is locked by the user MILLER". The Runtime asks for the words in English.
+  unless:
+    - { status: 400, says: being processed, means: in_use }
+    - { status: 400, says: already processing, means: in_use }
+    - { status: 400, says: locked by, means: in_use }
+    - { status: 409, says: being processed, means: in_use }
+    - { status: 409, says: already processing, means: in_use }
+    - { status: 409, says: locked by, means: in_use }
   details:
     - { at: [error, message, value] }
     - { at: [error, message] }
@@ -989,4 +998,5 @@ starts:
     output: { type: object, properties: { <<: *sale, changedAt: *when }, required: [order, changedAt] }
     codes: *sale_codes
     only: { customer: customer, organization: organization }
+    circle: { of: [{ order: order }] }
     ask: { every: 5m, code: new-sales-orders, id: "{order}/{changedAt}", time: changedAt, answer: { list: orders } }

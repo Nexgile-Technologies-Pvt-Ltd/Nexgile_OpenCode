@@ -14,6 +14,8 @@ import { withMarketplaceSecrets, type McpSecretStore } from '../../mcp-config/ma
 import { collectHome, lookAtSetup, setSourceKeys, takeSetup, unpackHome, waitingSources, letCommandsRun, type SetupContext, type SetupItem, type SetupKeys, type SetupLook } from '../index.ts';
 import { checkSkillFileContent } from '../../skills/problems.ts';
 import { discoverCommandFiles } from '../../slash-commands/commands.ts';
+import { isMemoryOfRepository, isRepositoryFolder } from '../home-files.ts';
+import { readSetupRecord, writeSetupRecord } from '../record.ts';
 import { OUR_FOLDER } from '../sources.ts';
 import { whyNotWritten } from '../take.ts';
 import { SETUPS, writeFiles, type MadeUpSetup } from './homes.ts';
@@ -289,6 +291,20 @@ describe('two at once', () => {
     writeFileSync(join(config, 'setup-import.lock'), '999999999');
     expect((await taking(context)).problems).toEqual([]);
   });
+
+  test('what a killed program had begun and not written gets the same name the next time', async () => {
+    const { context, config } = computer({ home: { '.claude/commands/import.md': 'I' }, repository: { '.cursor/commands/review.md': 'R', '.cursor/commands/goal.md': 'G' } });
+    const first = look(context).items.map(item => `${item.name} ${item.becomes}`);
+    await taking(context);
+    const whole = Object.keys(tree(join(config, '..'))).filter(path => path.endsWith('.md'));
+    // The record is written before the files: as it stands when the program ends in between
+    const record = readSetupRecord(config);
+    writeSetupRecord(config, { ...record, items: {}, pending: record.items });
+    for (const { target } of Object.values(record.items)) rmSync(target);
+    expect(look(context).items.map(item => `${item.name} ${item.becomes}`)).toEqual(first);
+    await taking(context);
+    expect(Object.keys(tree(join(config, '..'))).filter(path => path.endsWith('.md'))).toEqual(whole);
+  });
 });
 
 describe('corner cases', () => {
@@ -416,7 +432,7 @@ describe('corner cases', () => {
   });
 
   test('names with 200 characters, umlauts, emoji, right-to-left letters and <b> are shown as they are', async () => {
-    const names = ['x'.repeat(200), 'Prüfen äöü', '🚀 los', 'שלום', '<b>fett<_b>'];
+    const names = ['x'.repeat(200), 'Prüfen äöü', '🚀 los', 'שלום', process.platform === 'win32' ? '{b}fett{_b}' : '<b>fett<_b>'];
     const { context, config } = computer({ home: Object.fromEntries(names.map(name => [`.claude/commands/${name}.md`, name])) });
     expect(look(context).items.map(item => item.name).sort()).toEqual([...names].sort());
     expect((await taking(context)).problems).toEqual([]);
@@ -479,6 +495,14 @@ describe('corner cases', () => {
       expect(hook.args.at(-1)).toBe(`"${join(config, 'setup-files/.claude/hooks/done.py')}" --now`);
       expect(readFileSync(join(config, 'setup-files/.claude/hooks/done.py'), 'utf-8')).toBe('print(1)');
     } finally { unpacked.remove(); }
+  });
+
+  test('a repository on Windows is the same one however its folder is written', () => {
+    const there = { folder: 'C:\\Users\\Ada\\shop' };
+    for (const folder of ['C:\\Users\\Ada\\shop', 'C:/Users/Ada/shop', 'c:/Users/ada/shop/', 'c:\\Users\\Ada\\Shop\\']) expect([folder, isRepositoryFolder(folder, there)]).toEqual([folder, true]);
+    for (const folder of ['D:/Users/Ada/shop', 'C:/Users/Ada/shop-2', 'C:/Users/Ada', '/c/Users/Ada/shop']) expect([folder, isRepositoryFolder(folder, there)]).toEqual([folder, false]);
+    expect(isRepositoryFolder('/Home/ada/shop', { folder: '/home/ada/shop' })).toBe(false);
+    expect([isMemoryOfRepository('C--Users-Ada-shop', there), isMemoryOfRepository('c--Users-Ada-shop', there), isMemoryOfRepository('D--Users-Ada-shop', there), isMemoryOfRepository('-HOME-ada', { folder: '/home/ada' })]).toEqual([true, true, false, false]);
   });
 });
 

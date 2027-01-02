@@ -25,7 +25,7 @@ export const isReadable = (contentType: string): contentType is ReadableContentT
 const isText = (contentType: string): boolean => contentType.startsWith('text/') || isTranscriptType(contentType)
 
 export interface ReadingOptions {
-  /** Which files attached to an email the caller reads as well: the email names the others as left out. */
+  /** Which files attached to an email or a PDF the caller reads as well: the notes name the others as left out. */
   attachments: AttachmentRules
   /** The text may have so many characters. An Excel and a CSV file say where they stopped. */
   maxChars?: number
@@ -42,10 +42,40 @@ export async function readableFile<Bytes extends FileBytes>(file: Bytes, content
   return isOldOfficeType(contentType) ? (await import('./old-office.ts')).modernFile(wholeOf(bytes), contentType) : { bytes, contentType }
 }
 
+/**
+ * A part with whole letters. Some PDF files and programs of macOS write "ü" as "u" and its two dots: it looks the same, but whoever looks for
+ * the word, or quotes a sentence, does not find it. What stands at a place in the text moves with it.
+ */
+function withWholeLetters(part: ReadPart): ReadPart {
+  let [markdown, from] = ['', 0]
+  const pictures = part.pictures.map((picture) => {
+    markdown += part.markdown.slice(from, picture.at).normalize('NFC')
+    from = picture.at
+    return { ...picture, at: markdown.length, place: picture.place.normalize('NFC') }
+  })
+  return {
+    ...part,
+    markdown: markdown + part.markdown.slice(from).normalize('NFC'),
+    pictures,
+    notes: part.notes.map((note) => ({ ...note, places: note.places.map((place) => place.normalize('NFC')) })),
+    ...(part.whole !== undefined && { whole: part.whole.normalize('NFC') }),
+  }
+}
+
 /** The file open to be read part by part. One that is not cut has one part. */
-export async function openFile(bytes: FileBytes, contentType: string, { attachments, maxChars = Infinity, password = null, isMine = false }: ReadingOptions): Promise<OpenFile> {
+export async function openFile(bytes: FileBytes, contentType: string, options: ReadingOptions): Promise<OpenFile> {
+  const { total, parts } = await opened(bytes, contentType, options)
+  return {
+    total,
+    async *parts(from) {
+      for await (const part of parts(from)) yield part && withWholeLetters(part)
+    },
+  }
+}
+
+async function opened(bytes: FileBytes, contentType: string, { attachments, maxChars = Infinity, password = null, isMine = false }: ReadingOptions): Promise<OpenFile> {
   const size = Math.min(PART_CHARS, maxChars)
-  if (contentType === 'application/pdf') return (await import('./pdf.ts')).openPdf(wholeOf(bytes), password, { isMine })
+  if (contentType === 'application/pdf') return (await import('./pdf.ts')).openPdf(wholeOf(bytes), password, { isMine, attachments })
   if (contentType === DOCX) return (await import('./docx.ts')).openDocx(bytes, size)
   const converted = await convert(bytes, contentType, maxChars, attachments)
   if (contentType !== 'text/plain' && contentType !== 'text/markdown') return filed(contentType, [converted])

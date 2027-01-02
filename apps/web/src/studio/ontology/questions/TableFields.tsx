@@ -1,13 +1,14 @@
 /** The form of a table that agents may ask (DAT-4): what its columns are called and mean, what may be done with them, and which rows each role sees. */
 import { useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react'
 import { Trash2 } from 'lucide-react'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { MoreButton } from '../../changes/parts'
 import { useMapText } from '../map-text'
 import { FIELD, LABEL } from '../parts'
-import { COLUMN_RIGHTS, type ColumnRight } from './asked-words'
+import { COLUMN_RIGHTS, TAXES, type ColumnRight } from './asked-words'
+import { waysOfDays, withDays } from './digit-days'
 import { comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf, TEXT_BUTTON, withField, WordsField, type Fields } from './form-parts'
 
 export interface AskedFieldsProps {
@@ -39,9 +40,9 @@ export function ColumnsForm({ content, disabled, aboutColumn = null, onChange, t
   const id = useId()
   const [words, setWords] = useState('')
   const [rows, setRows] = useState(ROWS)
-  const wanted = useDeferredValue(words).normalize('NFC').trim().toLowerCase()
+  const wanted = lookedFor(useDeferredValue(words).trim())
   const columns = useMemo(() => Object.entries(fieldsOf(content.fields)).map(([name, value]) => [name, fieldsOf(value)] as const), [content.fields])
-  const found = wanted === '' ? columns : columns.filter(([name, { title, column }]) => `${name}\n${textOf(title)}\n${textOf(column)}`.normalize('NFC').toLowerCase().includes(wanted))
+  const found = wanted === '' ? columns : columns.filter(([name, { title, column }]) => lookedFor(`${name}\n${textOf(title)}\n${textOf(column)}`).includes(wanted))
   const drawn = Math.max(rows, wanted === '' && aboutColumn !== null ? found.findIndex(([name]) => name === aboutColumn) + 1 : 0)
   const setColumn = (name: string, next: Fields) => onChange({ ...content, fields: { ...fieldsOf(content.fields), [name]: next } })
   return (
@@ -118,12 +119,53 @@ function ColumnForm({ name, field, disabled, onChange, takeOut }: { name: string
             <div className="mt-2 grid min-w-0 gap-3 sm:grid-cols-2">
               <WordsField name="also" label={t('studio.form.label.fields_also')} hint={t('studio.map.questions.form.comma')} value={itemsOf(also)} disabled={disabled} onChange={(words) => onChange(withField(field, 'also', words.length > 0 ? words : undefined))} />
               {hasValues && <WordsField name="examples" label={t('studio.form.label.fields_examples')} hint={t('studio.map.questions.form.examplesHint')} value={itemsOf(examples)} disabled={disabled} onChange={(words) => onChange(withField(field, 'examples', typed(words).length > 0 ? typed(words) : undefined))} />}
+              <DaysChoice field={field} disabled={disabled} onChange={onChange} />
+              <TaxChoice field={field} disabled={disabled} onChange={onChange} />
               {hasValues && <ValueWords value={itemsOf(valueWords).map(fieldsOf)} disabled={disabled} typed={typed} onChange={(next) => onChange(withField(field, 'value_words', next.length > 0 ? next : undefined))} />}
             </div>
           </details>
         )}
       </div>
     </li>
+  )
+}
+
+/** Many systems keep a day as digits, and nothing in them says it. Once somebody has said how it stands there, questions take the column for one with days. */
+function DaysChoice({ field, disabled, onChange }: { field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void }) {
+  const t = useMapText()
+  // what the column was, for whoever takes the days back again
+  const [before, setBefore] = useState<Fields | null>(null)
+  const ways = waysOfDays(before ?? field)
+  if (ways.length === 0) return null
+  const choose = (way: string) => {
+    if (before === null && field.format !== 'date') setBefore(field)
+    onChange(withDays(field, way === '' ? null : way, before))
+  }
+  return (
+    <Labelled label={t('studio.map.questions.form.days')} hint={t('studio.map.questions.form.daysHint')}>
+      {(ids) => (
+        <select {...ids} value={textOf(field.written)} disabled={disabled} onChange={({ target }) => choose(target.value)} className={INPUT} data-column-days="">
+          <option value="">{t(field.format === 'date' && before === null ? 'studio.map.questions.form.daysReal' : 'studio.map.questions.form.daysNone')}</option>
+          {ways.map(([way, day]) => <option key={way} value={way}>{t('studio.map.questions.form.daysLike', { day })}</option>)}
+        </select>
+      )}
+    </Labelled>
+  )
+}
+
+/** What people have paid and the price without the tax are both euros, and a source rarely says which of them a column holds. Nobody has to say it, and then nothing is refused. */
+function TaxChoice({ field, disabled, onChange }: { field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void }) {
+  const t = useMapText()
+  if (field.type !== 'string' || field.format !== 'decimal') return null
+  return (
+    <Labelled label={t('studio.map.questions.form.tax')} hint={t('studio.map.questions.form.taxHint')}>
+      {(ids) => (
+        <select {...ids} value={textOf(field.tax)} disabled={disabled} onChange={({ target }) => onChange(withField(field, 'tax', target.value || undefined))} className={INPUT} data-column-tax="">
+          <option value="">{t('studio.map.questions.form.taxNone')}</option>
+          {TAXES.map((tax) => <option key={tax} value={tax}>{t(`studio.map.questions.form.taxIs.${tax}`)}</option>)}
+        </select>
+      )}
+    </Labelled>
   )
 }
 

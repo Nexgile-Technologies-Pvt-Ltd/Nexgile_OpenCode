@@ -210,11 +210,11 @@ test('an auditor looks and has no buttons, a builder finds there only what is ab
   await expect(elsewhere.getByRole('heading', { name: 'Memory', level: 1 })).toBeVisible()
   await expect(elsewhere.getByRole('link', { name: 'Values of workflows' })).toHaveCount(0)
   await elsewhere.goto(`${bench.address}/areas/finance/memory/values`)
-  await expect(elsewhere.getByRole('main').getByRole('alert').or(elsewhere.getByRole('main').getByText(/not found|not there|nothing here/i)).first()).toBeVisible()
+  await expect(elsewhere.getByRole('heading', { level: 1, name: 'There is no such page' })).toBeVisible()
   await others.close()
 })
 
-test('with a thousand values the page is there within a second, in parts, in German and in the dark', async ({ context, bench }) => {
+test('with a thousand values the page is there within a second, in parts, in German and in the dark', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(90_000)
   await bench.tell('thousandKept', {})
   const page = await open(bench, context, { area: 'archive' })

@@ -24,7 +24,7 @@ export function CopyButton({ text, name, label, copied, onCopied }: { text: stri
 /** What became of the copy, for the eye and for a screen reader. */
 export function CopiedLine({ copied }: { copied: Copied }) {
   const { t } = useTranslation()
-  return <p role="status" className="text-label-sm empty:sr-only" data-programs-copied={copied ? (copied.done ? 'yes' : 'no') : ''}>{copied && t(copied.done ? 'studio.programs.build.wasCopied' : 'studio.programs.build.copyFailed')}</p>
+  return <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-programs-copied={copied ? (copied.done ? 'yes' : 'no') : ''}>{copied && t(copied.done ? 'studio.programs.build.wasCopied' : 'studio.programs.build.copyFailed')}</p>
 }
 
 /** `id`: the tabs are `<id>-tab-<name>`, and what they open is `<id>-panel`. The arrow keys, Home and End go from one to the next. */

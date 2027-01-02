@@ -4,6 +4,7 @@ import type { TextKey, Texts } from '../i18n/index.ts'
 import type { PillTone } from '../ui/Pill.tsx'
 import { visible } from '../ui/outside.ts'
 import { momentIn, sinceIn } from '../ui/time.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import { whyUnreadable } from './words.ts'
 
 export type Source = Answer<'knowledge_bases.sources'>['sources'][number]
@@ -124,11 +125,6 @@ export type FieldName = keyof WrittenSource
 export type WrongSource = Partial<Record<FieldName, TextKey>>
 
 const numberText = ({ language }: Pick<Texts, 'language'>, number: number): string => new Intl.NumberFormat(language).format(number)
-/** `2,000` and `2.000` are both two thousand: nobody has half a page. Null: no whole number. */
-export function numberOf(text: string): number | null {
-  const digits = text.replace(/(?<=\d)[.,'’\s](?=\d{3}(?!\d))/g, '').trim()
-  return /^\d{1,9}$/.test(digits) ? Number(digits) : null
-}
 
 export const newSource = (texts: T): WrittenSource => ({ start: '', title: '', taken: '', depth: String(USUAL.depth), most: numberText(texts, USUAL.most), repeats: USUAL.repeats, files: false, connection: '', read: 'plain', waitsFor: '', leavesOut: '', places: '' })
 export const writtenOf = (texts: T, { title, repeats, website: { start, take, leave, depth, most, files, connection, read, waitsFor, leavesOut, places } }: Pick<WebsiteSource, 'title' | 'repeats' | 'website'>): WrittenSource => ({
@@ -163,7 +159,7 @@ export function wrongSource({ start, title, taken, depth, most, repeats, waitsFo
   const { take, leave } = takenOf(taken)
   if (![...take, ...leave].every(isPattern)) wrong.taken = 'bases.sources.wrong.pages'
   else if (take.length > LIMITS.patterns || leave.length > LIMITS.patterns) wrong.taken = 'bases.sources.wrong.patterns'
-  const isFrom = (least: number, last: number, text: string): boolean => ((number) => number !== null && number >= least && number <= last)(numberOf(text))
+  const isFrom = (least: number, last: number, text: string): boolean => ((number) => number !== null && number >= least && number <= last)(wholeNumberOf(text))
   if (!isFrom(0, LIMITS.deepest, depth)) wrong.depth = 'bases.sources.wrong.depth'
   if (!isFrom(1, LIMITS.pages, most)) wrong.most = 'bases.sources.wrong.most'
   if (repeats === '') wrong.repeats = 'bases.sources.wrong.time'
@@ -180,7 +176,7 @@ type Given = Pick<Source, 'repeats' | 'title'> & { website: Website }
 export function givenOf({ start, title, taken, depth, most, repeats, files, connection, read, waitsFor, leavesOut, places }: WrittenSource): Given {
   return {
     title: title.trim(), repeats,
-    website: { start: linesOf(start), ...takenOf(taken), depth: numberOf(depth)!, most: numberOf(most)!, files, connection: connection === '' ? null : connection, read, waitsFor: waitsFor.trim() || null, leavesOut: leavesOut.trim() || null, places: [...new Set(linesOf(places).map((one) => placeIn(one) ?? one))] },
+    website: { start: linesOf(start), ...takenOf(taken), depth: wholeNumberOf(depth)!, most: wholeNumberOf(most)!, files, connection: connection === '' ? null : connection, read, waitsFor: waitsFor.trim() || null, leavesOut: leavesOut.trim() || null, places: [...new Set(linesOf(places).map((one) => placeIn(one) ?? one))] },
   }
 }
 /** Only what is another one than before. Null: nothing. */
@@ -256,7 +252,7 @@ export const PAGE_WHYS = {
   other_site: 'bases.sources.why.otherSite', loop: 'bases.sources.why.loop', timeout: 'bases.sources.why.timeout', no_host: 'bases.sources.why.noHost', host_inside: 'bases.sources.why.hostInside', host_never: 'bases.sources.why.hostNever', certificate: 'bases.sources.why.certificate',
   elsewhere: 'bases.sources.why.elsewhere', blocked: 'bases.sources.why.blocked', not_published: 'bases.sources.why.notPublished', being_edited: 'bases.sources.why.beingEdited', too_many_rows: 'bases.sources.why.tooManyRows',
   export_too_large: 'bases.sources.why.exportTooLarge', unsupported_type: 'bases.sources.why.unsupportedType', empty_file: 'bases.sources.why.emptyFile',
-  connection: 'bases.sources.why.connection', too_large: 'bases.sources.why.tooLarge', type: 'bases.sources.why.type', busy: 'bases.sources.why.busy', scripts: 'bases.sources.why.scripts', pictures: 'bases.sources.why.pictures', empty: 'bases.sources.why.empty', unreadable: 'bases.sources.why.unreadable',
+  proxy: 'bases.sources.why.proxy', host_refused: 'bases.sources.why.hostRefused', connection: 'bases.sources.why.connection', too_large: 'bases.sources.why.tooLarge', type: 'bases.sources.why.type', busy: 'bases.sources.why.busy', scripts: 'bases.sources.why.scripts', pictures: 'bases.sources.why.pictures', empty: 'bases.sources.why.empty', unreadable: 'bases.sources.why.unreadable',
   settings: 'bases.sources.why.settings', person: 'bases.sources.why.person', most: 'bases.sources.why.most', refused: 'bases.sources.why.refused', of_others: 'bases.sources.why.ofOthers', leads_out: 'bases.sources.why.leadsOut', next_time: 'bases.sources.why.nextTime',
   missing: 'bases.sources.why.missing', heavy: 'bases.sources.why.heavy', page_broke: 'bases.sources.why.pageBroke', no_browser: 'bases.sources.why.noBrowser', places: 'bases.sources.why.places', is_file: 'bases.sources.why.isFile', browser_busy: 'bases.sources.why.browserBusy',
 } as const satisfies Record<string, TextKey>

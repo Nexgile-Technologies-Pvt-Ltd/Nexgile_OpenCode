@@ -11,6 +11,7 @@
  *   not stubbed, the box gets no inline height (the desktop's path).
  * - A browser that never runs the app (JavaScript off stands in for one that cannot parse the bundle) shows the static
  *   notice after 15 s and not before; where the app runs, the notice is gone.
+ * - The program or its style sheet gets lost on the way (`packages/ui/src/lib/first-files.ts`): the page asks again by itself, and says so after a while.
  * - Step 4: in a browser on Windows (`navigator.platform` stubbed) the workspace page keeps no space for window controls
  *   and names the project from the runner's path, as on Linux.
  */
@@ -225,5 +226,59 @@ test.describe('the fallback notice', () => {
     await expect(signInHeading(page)).toBeVisible()
     await expect(page.locator('#_unsupported')).toHaveCount(0)
     await expect(page.locator('#_loader')).toHaveCount(0)
+  })
+})
+
+test.describe('a first file that gets lost on the way', () => {
+  /** Loses the files of this name in so many loads of the page, and says what was asked for. */
+  const loses = async (page: Page, what: RegExp, times: number): Promise<string[]> => {
+    const asked: string[] = []
+    const left = new Map<string, number>()
+    await page.route(what, route => {
+      const path = new URL(route.request().url()).pathname
+      asked.push(path)
+      const now = left.get(path) ?? times
+      left.set(path, now - 1)
+      return now > 0 ? route.abort('connectionreset') : route.fallback()
+    })
+    return asked
+  }
+
+  test('the program twice, one of its parts, and the style sheet: the page begins by itself and looks as ever', async ({ page, consoleGuard }) => {
+    consoleGuard.allow(/ERR_CONNECTION_RESET|NS_ERROR_NET_RESET|Failed to load resource|access control checks|connection was lost/i)
+    const first = await page.request.get('/sign-in').then(answer => answer.text())
+    const names = (tag: RegExp) => [...first.matchAll(tag)].map(([, path]) => path!)
+    const [program] = names(/<script[^>]*type="module"[^>]*src="([^"]+)"/g)
+    const styles = names(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)
+    test.skip(!program?.startsWith('/assets/'), 'the development server builds each file when it is asked for')
+    const asked = await loses(page, new RegExp(`${program!.replaceAll('.', '\\.')}$`), 2)
+    await page.goto('/sign-in')
+    await expect(signInHeading(page)).toBeVisible({ timeout: 20_000 })
+    expect(asked).toHaveLength(3)
+    await page.unrouteAll()
+    const part = names(/<link[^>]*rel="modulepreload"[^>]*href="([^"]*react[^"]*)"/g)[0]!
+    await loses(page, new RegExp(`${part.replaceAll('.', '\\.')}$`), 1)
+    await page.reload()
+    await expect(signInHeading(page)).toBeVisible({ timeout: 20_000 })
+    await page.unrouteAll()
+    await loses(page, /\/assets\/[^/]+\.css$/, 1)
+    await page.reload()
+    await expect.poll(() => page.evaluate(() => [...document.styleSheets].length)).toBeGreaterThanOrEqual(styles.length)
+    await expect(signInHeading(page)).toBeVisible()
+    await shot(page, 'after-lost-styles')
+  })
+
+  test('nothing comes for a while: the page says so with a button, and begins when it comes again', async ({ page, consoleGuard }) => {
+    consoleGuard.allow(/ERR_CONNECTION_RESET|NS_ERROR_NET_RESET|Failed to load resource|access control checks|connection was lost/i)
+    test.skip(!(await page.request.get('/sign-in').then(answer => answer.text())).includes('/assets/'), 'the development server builds each file when it is asked for')
+    await page.route(/\/assets\//, route => route.abort('connectionreset'))
+    await page.goto('/sign-in')
+    const notice = page.locator('#_unsupported')
+    await expect(notice).toHaveText('The connection was lost while Nexgile Code was loading. The page tries again by itself. Reload', { timeout: 15_000 })
+    await expect(notice).toBeVisible()
+    await shot(page, 'first-files-lost')
+    await page.unrouteAll()
+    await expect(signInHeading(page)).toBeVisible({ timeout: 20_000 })
+    await expect(notice).toHaveCount(0)
   })
 })

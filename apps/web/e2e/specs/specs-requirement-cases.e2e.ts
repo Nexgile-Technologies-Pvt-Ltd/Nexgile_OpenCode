@@ -12,7 +12,7 @@ import { Finger, middleOf } from '../support/finger.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { sideways } from '../support/sideways.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, isInDepth, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { dragInSteps } from './support/drag.ts'
 import { liesOver } from './support/lies-over.ts'
 
@@ -266,9 +266,9 @@ test('two people at once; an answer that is slow, that fails, that is lost; with
   await expect(row(page, 'done_twice').getByRole('switch')).not.toBeChecked()
 
   // the switch goes off: the templates are as they were before it, and nothing of the list is lost
-  // (the page draws with the switch as it last knew it, so its first question for the page of a feature may be refused)
-  consoleGuard.allow(/status of 403 .*\/templates\/feature/)
   await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
+  // a page that opens before the service has read the switch again asks for what it is refused a moment later
+  await expect.poll(() => isInDepth(team), { timeout: 60_000 }).toBe(false)
   await page.reload()
   await expect(page.locator('[data-template-editor], [data-settings-tab="templates"]').first()).toBeVisible()
   await expect(cases(page)).toHaveCount(0)

@@ -1,4 +1,5 @@
 /** The places in a message, for whoever chooses from an example which of them becomes which value of the run (docs/agents/event-addresses.md). */
+import { parseJson } from '@nexgile/agent-spec/json-text'
 
 export type Step = string | number
 /** A name that can stand without quotation marks. */
@@ -60,7 +61,7 @@ export const lastOf = (place: string): string => /(?:\.([^.[\]]+)|\[("?)(.*?)\2\
 /** Where somebody writes a message as JSON. Null: it is none. */
 export function messageIn(text: string): { body: unknown } | null {
   try {
-    return { body: JSON.parse(text) as unknown }
+    return { body: parseJson(text) }
   } catch {
     return null
   }

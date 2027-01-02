@@ -12,7 +12,7 @@ import type { SpecProjectDetail, UrgentFixList, UrgentFixSummary } from '@nexgil
 import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
-import { usePagedList } from '../../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -161,13 +161,11 @@ export function ExportQuarter({ client, orgId, project, now, save = saveBlobAs }
 function UrgentFixes({ org, project, client, exportClient }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient }) {
   const { t } = useTranslation()
   const [filter, setFilter] = useInAddress<UrgentFixFilter | null>(filterOf, filterSearch)
-  const [head, setHead] = useState<ListHead | null>(null)
   const [now] = useNow()
-  const [list, pages] = usePagedList<UrgentFixSummary>(`urgent-fixes:${org.orgId}:${project.id}:${filter ?? ''}`, async cursor => {
-    const page = await client.call('specs.urgentFixes.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 50, ...(filter ? { show: filter } : {}), ...(cursor ? { cursor } : {}) } })
-    setHead({ counts: page.counts, settings: page.settings, blocked: page.blocked })
-    return page
-  })
+  const [list, pages] = usePagedList<UrgentFixSummary, UrgentFixList>(`urgent-fixes:${org.orgId}:${project.id}:${filter ?? ''}`, cursor =>
+    client.call('specs.urgentFixes.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 50, ...(filter ? { show: filter } : {}), ...(cursor ? { cursor } : {}) } }),
+  )
+  const head = useSaidBeside(list)
   useProjectEvents(org.orgId, project.id, () => void pages.refresh())
 
   return (

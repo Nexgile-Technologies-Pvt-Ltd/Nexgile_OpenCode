@@ -9,7 +9,7 @@ import { GUESSED_MS, hashOfCode, isCode, MOST_CODE_TRIES, newCode, newLinkToken,
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addChannelOffer, claimChannelOffer, countOfferTry, endChannelOffer, findPersonOfDirectory, getChannelOffer, getChannelPerson, getPersonInArea, hasGuessed, linkChannelPerson, listLinksOfGone, sha256, unlinkChannelPerson, type AreaTx, type ChannelPersonRow, type PersonInArea,
+  addChannelOffer, claimChannelOffer, countOfferTry, endChannelOffer, findPersonOfDirectory, getChannelOffer, getChannelPerson, getPersonInArea, hasGuessed, holdArea, linkChannelPerson, listLinksOfGone, sha256, unlinkChannelPerson, type AreaTx, type ChannelPersonRow, type PersonInArea,
   type Store,
 } from '../store/index.ts'
 
@@ -119,6 +119,8 @@ export class ChannelLinks {
   /** Ends a link at once. False: there is none. `mine`: only when it is the one of this person. */
   async undo(areaId: string, channelPersonId: string, by: string, { mine = false }: { mine?: boolean } = {}): Promise<boolean> {
     return this.deps.store.inArea(areaId, async (tx) => {
+      // the record of the area says it, and whoever signs in there holds the area first too
+      await holdArea(tx)
       const found = await getChannelPerson(tx, channelPersonId, { hold: true })
       if (!found?.personId || (mine && found.personId !== by)) return false
       await this.end(tx, found, { kind: 'person', id: by }, found.personId === by ? 'by_themselves' : 'by_administrator')
@@ -130,7 +132,10 @@ export class ChannelLinks {
   async round(areaId: string): Promise<number> {
     const gone = await this.deps.store.inArea(areaId, (tx) => listLinksOfGone(tx), 'channels.gone')
     // one after the other: a transaction that holds several people and the record of the area could wait for another one that does the same
-    for (const link of gone) await this.deps.store.inArea(areaId, (tx) => this.end(tx, link, { kind: 'system' }, 'left'), 'channels.left')
+    for (const link of gone) await this.deps.store.inArea(areaId, async (tx) => {
+      await holdArea(tx)
+      await this.end(tx, link, { kind: 'system' }, 'left')
+    }, 'channels.left')
     return gone.length
   }
 

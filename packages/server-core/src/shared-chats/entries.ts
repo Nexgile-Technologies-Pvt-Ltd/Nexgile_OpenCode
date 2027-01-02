@@ -8,7 +8,7 @@
  * It says what is, and keeps nothing but what it has looked at already: a message that did not change is not looked at again.
  */
 import { createHash } from 'node:crypto'
-import { basename, isAbsolute, relative } from 'node:path'
+import { basename, isAbsolute, relative, sep } from 'node:path'
 import { type Message, senderNoticeText, type StoredAttachment } from '@nexgile/core/types'
 import { noBidiControls, withoutBidiControls } from '@nexgile/platform-client/schemas/common'
 import {
@@ -18,7 +18,7 @@ import {
 import type { MessageRulesInForce } from '@nexgile/shared/message-rules'
 import { type OutsideFile, outsideFilesOf } from '@nexgile/shared/threads/outside-files'
 import { isFromSharedChat } from '@nexgile/shared/threads/shared-chat'
-import { type FileNamed, fileIn, filesOfChat, filesShownIn, firstBytes, pathsToWrite, sha256Of, typeByBytes, writtenBy } from './files.ts'
+import { type FileNamed, fileIn, type FileOfChat, filesOfChat, filesShownIn, pathsToWrite, typeByBytes, writtenBy } from './files.ts'
 import { type KnownSecrets, Masker, personalDataIn, textsIn } from './looks.ts'
 
 /** A chat as it is now (`session-manager/shared-chats.ts`). */
@@ -373,14 +373,19 @@ export class SharedChatCopier {
   private async shown(chat: ChatToShare, { path, kind }: FileNamed, only: ReadonlySet<string> | null): Promise<{ file: SharedChatFile; here?: FileToSend }> {
     const file: SharedChatFile = { key: null, why: 'gone', kind, name: fileName(basename(path)), type: kind === 'film' ? 'video/webm' : 'image/png', size: 0, ...(path.length <= 1_000 ? { path } : {}) }
     const at = await fileIn(path, [chat.ownFolder, ...(kind === 'picture' && chat.folder ? [chat.folder] : [])], chat.folder)
-    if (!at || (only && !only.has(at.path))) return { file }
-    const bytes = await firstBytes(at.path, 16).then(typeByBytes, () => null)
-    if (!bytes) return { file }
-    if (at.size > L.fileBytes) return { file: { ...file, ...bytes, why: 'too_large', size: at.size } }
-    const key = await sha256Of(at.path).catch(() => null)
-    if (!key) return { file }
-    const { why: _, ...there } = file
-    return { file: { ...there, ...bytes, key, size: at.size }, here: { key, path: at.path, size: at.size } }
+    if (!at) return { file }
+    try {
+      if (only && !only.has(at.path)) return { file }
+      const bytes = await at.first(16).then(typeByBytes, () => null)
+      if (!bytes) return { file }
+      if (at.size > L.fileBytes) return { file: { ...file, ...bytes, why: 'too_large', size: at.size } }
+      const key = await at.sha256().catch(() => null)
+      if (!key) return { file }
+      const { why: _, ...there } = file
+      return { file: { ...there, ...bytes, key, size: at.size }, here: { key, path: at.path, size: at.size } }
+    } finally {
+      await at.close()
+    }
   }
 
   /** What somebody attached. One with a key in it stays here; one that nobody can look into goes only when whoever shares the chat lets it through. */
@@ -388,14 +393,23 @@ export class SharedChatCopier {
     const file: SharedChatFile = { key: null, why: 'gone', kind: type === 'image' ? 'picture' : 'file', name: fileName(mask.all(name)), type: cut(mimeType || 'application/octet-stream', 100), size: 0 }
     const at = storedPath ? await fileIn(storedPath, [chat.ownFolder, ...(chat.outsideFolder ? [chat.outsideFolder] : [])]) : null
     if (!at) return { file, kinds: [], isRead: true }
-    const picture = await firstBytes(at.path, 16).then(typeByBytes, () => null)
+    const markdown = markdownPath ? await fileIn(markdownPath, [chat.ownFolder]) : null
+    try {
+      return await this.attached(file, at, markdown ?? at, { name, isMarkdown: Boolean(markdownPath) })
+    } finally {
+      await Promise.all([at.close(), markdown?.close()])
+    }
+  }
+
+  private async attached(file: SharedChatFile, at: FileOfChat, text: FileOfChat, { name, isMarkdown }: { name: string; isMarkdown: boolean }): Promise<{ file: SharedChatFile; here?: FileToSend; kinds: string[]; isRead: boolean }> {
+    const picture = await at.first(16).then(typeByBytes, () => null)
     const isPicture = picture?.kind === 'picture'
-    const words = isPicture ? '' : await textOf(markdownPath ? (await fileIn(markdownPath, [chat.ownFolder]))?.path ?? at.path : at.path)
-    const kinds = words ? personalDataIn([words], !markdownPath && /\.[ct]sv$/i.test(name)) : []
+    const words = isPicture ? '' : await textOf(text)
+    const kinds = words ? personalDataIn([words], !isMarkdown && /\.[ct]sv$/i.test(name)) : []
     const known = { kinds, isRead: words !== null }
     if (at.size > L.fileBytes) return { file: { ...file, why: 'too_large', size: at.size }, ...known }
     if (words && new Masker(this.o.known).all(words) !== words) return { file: { ...file, why: 'held', size: at.size }, ...known }
-    const key = await sha256Of(at.path).catch(() => null)
+    const key = await at.sha256().catch(() => null)
     if (!key) return { file, ...known }
     const { why: _, ...there } = file
     return { file: { ...there, ...(isPicture ? { kind: 'picture', type: picture.type } : { kind: 'file' }), key, size: at.size }, here: { key, path: at.path, size: at.size }, ...known }
@@ -478,8 +492,8 @@ function onlyPaths(step: Pick<Message, 'role' | 'toolName' | 'toolInput'>, input
   return Object.fromEntries(Object.entries(input).filter(([key]) => PATH_FIELDS.includes(key)))
 }
 
-/** A path as somebody reads it who knows the folder of the chat. */
-const inFolder = (folder: string | null, path: string): string => (isAbsolute(path) && folder && !relative(folder, path).startsWith('..') ? relative(folder, path) || path : path)
+/** A path as somebody reads it who knows the folder of the chat, in the same form from every system. */
+const inFolder = (folder: string | null, path: string): string => (isAbsolute(path) && folder && !relative(folder, path).startsWith('..') ? relative(folder, path).split(sep).join('/') || path : path)
 
 function withoutFiles({ entry, files }: MadeEntry, why: NonNullable<SharedChatFile['why']>, isKept: (key: string) => boolean): MadeEntry {
   const next = { ...entry, files: entry.files?.map(file => (file.key && !isKept(file.key) ? { ...file, key: null, why } : file)) }
@@ -487,9 +501,9 @@ function withoutFiles({ entry, files }: MadeEntry, why: NonNullable<SharedChatFi
 }
 
 /** Null: it is no text, or too long to be looked at. */
-async function textOf(path: string): Promise<string | null> {
+async function textOf(file: FileOfChat): Promise<string | null> {
   try {
-    const bytes = await firstBytes(path, MOST_OF_A_FILE + 1)
+    const bytes = await file.first(MOST_OF_A_FILE + 1)
     return bytes.length > MOST_OF_A_FILE || bytes.subarray(0, 8_000).includes(0) ? null : new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
     return null

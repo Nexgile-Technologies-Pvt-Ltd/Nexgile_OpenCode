@@ -16,6 +16,8 @@ import { diffBlocks } from '../agent-jobs/block-diff.ts'
 import { viewableProjectCondition } from '../authz.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { asksOfShared } from './open.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const SHARED_REQUIREMENTS_FLAG = 'specs.shared_requirements'
 
@@ -250,7 +252,7 @@ export async function usesFor(tx: OrgTx, userId: string, sharedId: string, limit
       left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
       left join specs c on c.org_id = d.org_id and c.id = d.spec_id left join users u on u.id = w.different_by
     where (d.spec_id is null or c.deleted_at is null) and ${viewableProjectCondition(tx, who)}
-    order by ${asksOfShared(tx)} desc, lower(p.name), p.id, c.created_at, w.source_id limit ${limit}`
+    order by ${asksOfShared(tx)} desc, ${nameOrder(tx, tx.fragment`p.name`)}, p.id, c.created_at, w.source_id limit ${limit}`
 }
 
 // ── what a source says ──────────────────────────────────────────────────────
@@ -388,13 +390,10 @@ export interface AvailableRow {
   usedAt: string | null
 }
 
-const likePattern = (words: string) => `%${words.replace(/[\\%_]/g, '\\$&')}%`
-
 /** The requirements that a document of `projectId` can take: of projects the person may open, those of the project's programmes first. */
 export async function availableFor(tx: OrgTx, userId: string, input: { projectId: string; documentId: string; query: string; limit: number }): Promise<{ items: AvailableRow[]; total: number }> {
   const who = await memberStanding(tx, userId)
-  const words = input.query.split(/\s+/).filter(Boolean).slice(0, 8).map(likePattern)
-  const matches = words.reduce((all, word) => tx.fragment`${all} and (p.key || ' ' || p.name || ' ' || q.requirement_id || ' ' || q.title || ' ' || v.markdown) ilike ${word}`, tx.fragment`true`)
+  const matches = holdsWords(tx, tx.fragment`concat_ws(' ', p.key, p.name, q.requirement_id, q.title, v.markdown)`, input.query)
   const rows = await tx.named('specs.shared.available')<AvailableRow & { total: number }>`
     select q.id, p.id as "projectId", p.key, left(p.name, 200) as name, q.requirement_id as "requirementId", q.title, q.version, v.published_at as "publishedAt", v.markdown as text,
       (select r.anchor from requirement_source_shared w join requirement_sources r on r.org_id = w.org_id and r.id = w.source_id and r.removed_at is null and r.anchor_gone_at is null
@@ -404,7 +403,7 @@ export async function availableFor(tx: OrgTx, userId: string, input: { projectId
       join spec_projects p on p.org_id = q.org_id and p.id = q.project_id and p.archived_at is null
       left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
     where q.org_id = ${tx.orgId} and q.withdrawn_at is null and q.project_id <> ${input.projectId} and ${viewableProjectCondition(tx, who)} and ${matches}
-    order by exists (select 1 from programme_projects g where g.org_id = q.org_id and g.programme_id = q.project_id and g.project_id = ${input.projectId}) desc, lower(p.name), p.id, q.created_at, q.id limit ${input.limit}`
+    order by exists (select 1 from programme_projects g where g.org_id = q.org_id and g.programme_id = q.project_id and g.project_id = ${input.projectId}) desc, ${nameOrder(tx, tx.fragment`p.name`)}, p.id, q.created_at, q.id limit ${input.limit}`
   return { items: rows.map(({ total: _, ...r }) => r), total: rows[0]?.total ?? 0 }
 }
 

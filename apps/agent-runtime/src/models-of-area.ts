@@ -2,14 +2,15 @@
 import type { PartSince } from '@nexgile/agent-runtime/area-settings'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import type { ConnectionSettings, LevelModel, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
-import { ASKED_WITHIN_MS, DRAFT_ROLE, EMBEDDING_ROLE, knownLeftOut, lacksLabels, makesPictures, modelsInOrder, mostTemperature, PICTURE_ROLE, type PriceSource, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn, toolsInList, writesTexts } from '@nexgile/agent-runtime/models'
+import { ASKED_WITHIN_MS, canMove, type CanMove, DRAFT_ROLE, EMBEDDING_ROLE, knownLeftOut, lacksLabels, makesPictures, modelsInOrder, mostTemperature, PICTURE_ROLE, type PriceSource, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn, toolsInList, versionsIn, type VersionsOfModel, writesTexts } from '@nexgile/agent-runtime/models'
 import { type HeldRules, type NotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { agentsWithTools, labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
-import { getArea, type LevelsOfMonth, levelsSince, type KnownModelRow, listModelTroubles, listSettingProposals, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
+import { getArea, type LevelsOfMonth, levelsSince, type KnownModelRow, listModelVersions, type ModelVersionRow, listModelTroubles, listSettingProposals, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { firstDayOf, monthOf } from '@nexgile/agent-runtime/usage'
 import { type AgentPackage, modelLabelsOf, PICTURE_KIND } from '@nexgile/agent-spec/schema'
 import { type LevelsRefusal, type ReportNumbers, rolesAtWork } from '@nexgile/agent-spec/test-report'
+import { answersHere } from './model-versions.ts'
 import { asPromised } from './models-part.ts'
 import { hasName } from './area-settings/names.ts'
 import { hasFeature } from './features.ts'
@@ -48,6 +49,10 @@ export interface ModelOfRole {
   onlyTries: boolean
   sees: { pictures: boolean; from: 'settings' | 'list' } | null
   doesNotTake: Array<'temperature' | 'top_p'>
+  /** What its maker calls the one that answers behind this name. Null: only the name itself, or nobody has asked it yet. */
+  version: VersionsOfModel | null
+  /** Another model can come behind this name without a change here. Null: it cannot, or nobody knows it. */
+  moves: CanMove | null
   test: ModelTestRow | null
   isTesting: boolean
   /** `nextTryAt` null: nobody holds the next call back, so whoever needs it asks. */
@@ -68,6 +73,8 @@ export interface ModelOfLevel {
   listed: ModelOfRole['listed']
   source: ModelOfRole['source']
   onlyTries: boolean
+  version: ModelOfRole['version']
+  moves: ModelOfRole['moves']
   test: ModelTestRow | null
   isTesting: boolean
   stopped: ModelOfRole['stopped']
@@ -137,7 +144,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
   const choices = areaSettings.of(area, 'models')
   const canChange = hasFeature(settings, area, 'settings')
   const ofFile = settings.areas.find(({ id }) => id === area)
-  const [active, asked, known, stops, priceSince, { timeZone, states, proposals, months }] = await Promise.all([
+  const [active, asked, known, stops, priceSince, { timeZone, states, versions, proposals, months }] = await Promise.all([
     releases.activeReleases(area),
     wantedTests.of(area),
     modelTests.known(area),
@@ -146,7 +153,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
     store.inArea(area, async (tx) => {
       const { timeZone } = (await getArea(tx))!
       const months = Object.values(choices).some(({ levels }) => levels) ? await levelsSince(tx, { from: firstDayOf(monthOf(dayOf(clock.now(), timeZone))), timeZone }) : new Map<string, LevelsOfMonth>()
-      return { timeZone, months, states: await listModelTroubles(tx, new Date(0)), proposals: canChange ? await listSettingProposals(tx) : [] }
+      return { timeZone, months, states: await listModelTroubles(tx, new Date(0)), versions: await listModelVersions(tx), proposals: canChange ? await listSettingProposals(tx) : [] }
     }, 'models.of_area'),
   ])
   const standing = await modelConnections.states(area, known)
@@ -188,8 +195,9 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
         const waiting = proposals.find(({ name }) => name === setting?.name)
         const writes = writesTexts(role, choice)
         const inOrder = choice ? modelsInOrder(choice) : []
+        const here = answersHere(versions, choice)
         const { thinking = 'off', temperature, topP, agentsMaySet, slowAfter = SLOW_AFTER_SECONDS } = choice ?? {}
-        const parts: Omit<RoleParts, 'inOrder' | 'next'> = { role, priceSince, users, connections, known, states, stops, modelTests, releases, area, allowed: organizationRules.held?.models ?? null, promised: (name, connection) => asPromised(settings, area, name, connection) }
+        const parts: Omit<RoleParts, 'inOrder' | 'next'> = { role, priceSince, users, connections, known, states, versions, stops, modelTests, releases, area, allowed: organizationRules.held?.models ?? null, promised: (name, connection) => asPromised(settings, area, name, connection) }
         const levels = choice?.levels ? await levelsOfRole(parts, choice, months.get(role) ?? NOTHING_YET, ofFile?.forTests !== true) : null
         const whyNoLevels = new Map(levels?.on ? levels.releases.map((one) => [one.package, one.why]) : [])
         const levelsSince = levels?.on ? (settingsDesk.one(area, `models.${role}`)?.change?.row.at ?? null) : null
@@ -209,7 +217,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
               package: name, title, version,
               agents: agents.map(({ id, title }) => ({ id, title })),
               // its tests ask no provider for a picture, so another model for them changes nothing in a report
-              tests: tests && !makesPictures(role, choice) ? { at: tests.at, again: whyAgain(tests, role, whyNoLevels.get(name)), last: last ? lastTestsOf(last, { digest, version }, role, (tested) => releases.otherModels(area, pkg, tested), levelsSince) : null } : null,
+              tests: tests && !makesPictures(role, choice) ? { at: tests.at, again: whyAgain(tests, role, whyNoLevels.get(name), here), last: last ? lastTestsOf(last, { digest, version }, role, (tested) => releases.otherModels(area, pkg, tested), levelsSince, here) : null } : null,
             }]
           }),
           labels: modelLabelsOf(users.flatMap(({ agents }) => agents)),
@@ -235,6 +243,7 @@ interface RoleParts extends Pick<Runtime, 'modelTests' | 'releases'> {
   connections: ModelSettings['connections']
   known: Known
   states: readonly KnownModelRow[]
+  versions: readonly ModelVersionRow[]
   stops: readonly OpenStop[]
   allowed: HeldRules['models']
   /** Since when a price that somebody saved counts. */
@@ -243,7 +252,7 @@ interface RoleParts extends Pick<Runtime, 'modelTests' | 'releases'> {
   promised(name: string, connection: ConnectionSettings): ConnectionSettings
 }
 
-async function modelsOfRole({ area, role, inOrder, next, users, connections, known, states, stops, modelTests, releases, allowed, promised, priceSince }: RoleParts): Promise<ModelOfRole[]> {
+async function modelsOfRole({ area, role, inOrder, next, users, connections, known, states, versions, stops, modelTests, releases, allowed, promised, priceSince }: RoleParts): Promise<ModelOfRole[]> {
   const others = inOrder.slice(1)
   const questions = others.map((one) => ({ role, model: one.model, values: reportValuesOf(one), isInList: true }))
   const tested = questions.length === 0 ? [] : await Promise.all(users.map(async ({ digest, pkg }) => ({ package: pkg.manifest.name, with: await releases.testedWith(area, digest, questions) })))
@@ -254,6 +263,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
     const { listed, prices } = facts[index]!
     const state = known.get(modelTests.digestOf(one, connections, testedAs(role, one))!) ?? null
     const test = state?.test ?? null
+    const version = versionsIn(versions, one)
     const stop = stops.find(({ covers, id }) => (covers === 'model' && id === model) || (covers === 'connection' && id === name))
     // only the list of a role waits between two calls. Without one, what was found out long ago says nothing about now
     const isHeldBack = (reason: KnownModelRow['reason']): boolean => next.length > 0 && reason !== 'refused' && reason !== 'gone'
@@ -274,6 +284,8 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       onlyTries: listed?.onlyTries === true,
       sees: one.sees !== undefined ? { pictures: one.sees, from: 'settings' } : listed && { pictures: listed.sees, from: 'list' },
       doesNotTake: connection.kind === 'on-this-machine' ? [] : [...new Set([...knownLeftOut(connection, one, listed), ...((test?.leftOut ?? []) as Array<'temperature' | 'top_p'>)])],
+      version,
+      moves: connection.kind === 'on-this-machine' ? null : canMove(connection, model, version?.name ?? null),
       test,
       isTesting: state !== null && modelTests.isTesting(state),
       away: away && { reason: away.reason, since: away.since, nextTryAt: isHeldBack(away.reason) ? away.nextTryAt : null, message: away.message },
@@ -298,8 +310,8 @@ async function levelsOfRole(parts: Omit<RoleParts, 'inOrder' | 'next'>, choice: 
     const given = levels[level]
     if (!given) return null
     const [one] = await modelsOfRole({ ...parts, inOrder: [{ ...given, thinking, temperature, topP, agentsMaySet }], next: [] })
-    const { connection, model, knownAs, price, listed, source, onlyTries, test, isTesting, stopped, staysOut, notAllowed: isNotAllowed, notFor } = one!
-    return { connection, model, knownAs, price, listed, source, onlyTries, test, isTesting, stopped, staysOut: isNotAllowed ? 'not_allowed' : staysOut === null ? null : 'no_price', notFor }
+    const { connection, model, knownAs, price, listed, source, onlyTries, version, moves, test, isTesting, stopped, staysOut, notAllowed: isNotAllowed, notFor } = one!
+    return { connection, model, knownAs, price, listed, source, onlyTries, version, moves, test, isTesting, stopped, staysOut: isNotAllowed ? 'not_allowed' : staysOut === null ? null : 'no_price', notFor }
   }
   const [easy, hard, decides, ofReleases] = await Promise.all([
     modelOf('easy'), modelOf('hard'), modelOf('decides'),

@@ -33,7 +33,7 @@ test('a thing and a word are found, and approved by who may, one after the other
   const id = await m.project(DRAFTS)
   const map = await m.map(id)
   expect(map.entries.map(({ kind, id: name }) => `${kind}/${name}`)).toEqual(expect.arrayContaining([CUSTOMER, 'thing/order-line', 'thing/plant', WORD, LINK]))
-  expect(map.facets.kinds).toEqual(expect.arrayContaining([{ value: 'thing', count: 3 }, { value: 'word', count: 3 }]))
+  expect(map.facets.kinds).toEqual(expect.arrayContaining([{ value: 'thing', count: 3 }, { value: 'word', count: 4 }]))
   expect(await m.entry(id, CUSTOMER)).toMatchObject({ title: 'Customer', file: CUSTOMER_FILE, state: 'draft', problems: [] })
 
   // whoever may not decide is refused, and nothing of it is in the other organisation
@@ -51,6 +51,21 @@ test('a thing and a word are found, and approved by who may, one after the other
   expect(log.map(({ details }) => (details as { entry: string }).entry).sort()).toEqual([LINK, CUSTOMER, WORD].sort())
   // the log names the entry, and holds no rule and no text of it
   expect(JSON.stringify(log)).not.toMatch(/kunnr|C-|zeros|buys from us/)
+})
+
+test('a match is found, approved like every other entry, and a change of what it compares takes the approval away (#2511)', async () => {
+  const MATCH = 'match/callers-and-accounts'
+  const file = 'ontology/matches/callers-and-accounts.yaml'
+  const id = await m.project(example('client-by-name').map((one) => ({ ...one, content: one.content.replace(/^state: approved$/m, 'state: draft').replace(/^approved: .*$/m, '') })))
+  expect((await m.map(id)).facets.kinds).toEqual(expect.arrayContaining([{ value: 'match', count: 1 }]))
+  expect(await m.entry(id, MATCH)).toMatchObject({ title: 'Callers and accounts', file, state: 'draft', problems: [] })
+  await m.approve(id, MATCH)
+  expect(await m.file(id, file)).toContain('state: approved')
+  const log = (await auditRows(m.w.t.admin, m.c.orgA.id, 'studio.entry.approved')).filter((row) => row.target_id === id)
+  expect(log.map(({ details }) => (details as { entry: string }).entry)).toEqual([MATCH])
+  expect(JSON.stringify(log)).not.toMatch(/company|0\.9/)
+  await m.save(id, [{ path: file, content: (await m.file(id, file))!.replace('sure: "0.9"', 'sure: "0.7"') }])
+  expect((await m.entry(id, MATCH)).state).not.toBe('approved')
 })
 
 test('another key rule is another meaning: the approval is gone, and so are the results of the checks', async () => {
@@ -92,6 +107,25 @@ test('a number over a thing is complete when each row counts once, and the map s
   expect([several, depends]).toEqual([expect.stringMatching(/^formula: One row of .+ can have several of .+, so it would count once for each of them/), 1])
   expect((await said('sum(kost)'))[0]).toEqual(['formula: The thing "order-line" has no field "kost". Did you mean "cost"?'])
   expect((await said('sum(cost)', '\nwhere: nobody.knows == "1"'))[0]).toEqual(['where: There is no thing and no object "nobody" in the map.'])
+})
+
+test('numbers and examples over a part that only a match finds are complete, and say so when the match is gone (#2511)', async () => {
+  const papers = 'state: draft\nsource: { kind: person, ref: The head of the support }\nowner: role:sales-head\nvalid: { from: 2027-01-01, until: null }\n'
+  const FILE = 'ontology/matches/callers-and-accounts.yaml'
+  const files: StudioFileInput[] = [
+    ...example('client-by-name'),
+    ...[['callers', 'object: caller\nformula: count()'], ['accounts', 'object: account\nformula: count()'], ['callers-per-account', 'thing: customer\nformula: callers / accounts']]
+      .map(([name, rest]) => ({ path: `ontology/numbers/${name}.yaml`, content: `id: ${name}\ntitle: ${name}\n${rest}\n${papers}` })),
+    { path: 'ontology/examples/callers-by-town.yaml', content: `id: callers-by-town\ntitle: Callers by town\nquestion: How many callers and accounts are there in each town?\nquery: SELECT town, callers, accounts FROM customer GROUP BY town\n${papers}` },
+  ]
+  const said = async (id: string) => Promise.all(['number/callers-per-account', 'example/callers-by-town'].map(async (key) => (await m.entry(id, key)).problems.map(({ message }) => message).join(' ')))
+  const id = await m.project(files)
+  expect(await said(id)).toEqual(['', ''])
+  // without the match nobody knows which caller is which account, so the callers have no town of an account. Both are still counted, each for itself
+  await m.save(id, [], [FILE])
+  expect(await said(id)).toEqual(['', expect.stringContaining('only by the match "callers-and-accounts", and that one cannot be used here: it is not in the map')])
+  await m.save(id, [files.find(({ path }) => path === FILE)!])
+  expect(await said(id)).toEqual(['', ''])
 })
 
 test('two organisations write the same customer at the same time, and nothing of the one is with the other', async () => {

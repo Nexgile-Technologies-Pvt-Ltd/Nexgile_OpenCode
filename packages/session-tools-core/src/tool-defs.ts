@@ -367,11 +367,26 @@ export const DatabaseProposeNoteSchema = z.object({
   note: z.string().describe('What it means or what to look out for, in one sentence, for example "One with a paid order in the last 90 days, without the customers of tests" (at most 600 characters).'),
 });
 const answerText = (what: string) => z.string().nullable().optional().describe(what);
+export const CompanyMapSearchSchema = z.object({
+  question: z.string().describe('The question of the person, in their words, with what they said before when it belongs to it: the tables and numbers that fit come first (at most 2,000 characters).'),
+});
+export const CompanyMapReadSchema = z.object({
+  names: z.array(z.string()).describe('The names of tables of the company map of which you saw only the name (at most 10).'),
+});
+export const DataAskSchema = z.object({
+  title: z.string().describe('What it asks, in a few words that the person understands, for example "Turnover of customers with an open complaint" (at most 120 characters).'),
+  query: z.string().describe('One SELECT with the names of the company map, as company_map_search told you. Never the SQL of a database.'),
+});
+export const CompanyMapAskSchema = z.object({
+  question: z.string().describe('The question in one whole sentence, in the words of the person and in their language, with the time it is about, for example "Turnover of December by country" (at most 4,000 characters).'),
+  follows: z.string().nullable().optional().describe('The id of the question of this chat that this one goes on from, as its answer has it ("and in France?"). null for a new question.'),
+  organisation: z.string().nullable().optional().describe('The organisation to ask in, by its name. Only when the tool said that there are several; else null.'),
+});
 export const DatabaseAnswerSchema = z.object({
-  database: databaseName,
+  database: z.string().nullable().optional().describe('The database, by its name in database_list. null: the numbers came from data_ask.'),
   question: z.string().describe('What the person asked, in their words (at most 300 characters).'),
-  asked: answerText('The id of the question whose rows have the number: it stands at the beginning of the answer of database_ask.'),
-  checked: answerText('The id of the question that counted the same in a second way.'),
+  asked: answerText('The id of the question whose rows have the number: it stands at the beginning of the answer of database_ask or data_ask.'),
+  checked: answerText('The id of the question that counted the same in a second way: in another source when one holds the same, else from another table or as a sum of parts.'),
   checked_how: answerText('How the second question counts, in a few words, for example "from the payments instead of the orders".'),
   value_column: answerText('The column with the number. null: the only one with numbers.'),
   label_column: answerText('The column that says what each row is, for example its week. With it there is a chart. null: there is one row.'),
@@ -384,6 +399,7 @@ export const DatabaseAnswerSchema = z.object({
   why: answerText('Why the number is as it is, in one or two sentences, when you found out with a question.'),
   because: answerText('Only when the two ways differ though both are right, or when there is no second way: the reason.'),
   notes: z.array(z.string()).nullable().optional().describe('The ids of the notes that you went by.'),
+  not_from_map: answerText('Only after you were told that the company map has an approved number for the question: why that one cannot answer it, in one sentence. The card shows it.'),
   does_not_say: answerText('Instead of a number: why the data does not have the answer, for example "No table has the reason of a return".'),
 });
 
@@ -1334,7 +1350,7 @@ Example: Completing after updating CSS
 
   run_slash_command: `Run a slash command, as the user would by typing /name in the composer: a custom command file (.nexgile/commands, .claude/commands, .cursor/commands, .github/prompts, or the global ones), a built-in prompt command (init, review, security-review, create-skill), or an MCP server's prompt (mcp__<source>__<prompt>).
 
-The result is the command's instructions with its arguments filled in: follow them in this turn. Commands marked disable-model-invocation, and the app's own commands (btw, context, goal…), are only for the user and are refused. An unknown name returns the commands you can run.`,
+The result is the command's instructions with its arguments filled in: follow them in this turn. It names the mode that the command is written for; switch_mode asks the person about the change. Commands marked disable-model-invocation, and the app's own commands (btw, context, goal…), are only for the user and are refused. An unknown name returns the commands you can run.`,
 
   run_journeys: `Rerun saved end-to-end journeys and get the pass/fail grid: journeys down, environments (on each device) across.
 
@@ -1382,6 +1398,20 @@ You never get a password or an address, and there is no other way to them: do no
   database_estimate: `Ask how much a statement would read, and whether it fits into the limits, without running it. Use it before a statement over big tables, and when database_ask said that a question is over a limit.`,
   database_notes: `Read what people of the organisation wrote about the tables and the words of a database: which table is the right one, what counts as an "active customer", which currency an amount has. Read them before you write the first statement for a question. Two notes about the same thing may differ: then ask the person which one counts.`,
   database_propose_note: `Propose a note about a table or a word of a database, so that the next question is counted in the same way. Use it when the person told you what they mean, or when you found a trap in a table, such as rows of tests or a table that nobody fills any more. A person takes it over before anybody gets it. Never put a value of a row, a name of a person or a secret into a note.`,
+  company_map_search: `Look up what the company map says for a question about the company's numbers: the tables, numbers and links that fit, over all sources that the person may ask, and how to write the question. The map holds what the company has agreed on: what "turnover" or "active customer" means, where it lies, and how things of several systems belong together. Call it first for every question about numbers, before you look into a single database.
+
+Call it too before you write code, a page or a report with such a word in it, in every mode: it gives the definition, such as the formula and the conditions of "turnover", so that what you build counts as the company does. Say in it which entry it goes by, and do not invent a definition when there is none.
+
+You get names and meanings, no rows. It costs nothing. Search again with other words when nothing fits.`,
+  company_map_read: `Read tables of the company map in full, when company_map_search gave you only their names: their columns, numbers and links. It costs nothing.`,
+  data_ask: `Ask one question with the names of the company map. It may go over several sources at once: the program asks each of them for its part with the rights of the person, puts the rows together and adds up. You write what is wanted, and never how it is fetched: no database, no order, no statement of a source.
+
+It is all or nothing. When one source gives no answer you get a sentence with its name and the reason, and no number. The answer has the first 100 rows, what follows from them (sums, differences), and a file with all rows for a \`datatable\` or \`transform_data\`. Each question is kept with the person's name.
+
+In your answer to the person, say the number, which sources it came from, and what the answer says is missing or left out.`,
+  company_map_ask: `Ask for a number of the company in words: turnover, orders, customers, open claims, stock and the like. It goes to Nexgile Cloud with the sign-in of this computer. There the question is worked out with what the company has agreed on (the company map), and the sources are asked with the rights of the person. Use it whenever somebody asks what the company has, sells, earns or owes. Never guess such a number, and do not look for a database or a password on this computer.
+
+The answer goes to the person, on a card, and not to you: nothing of it is kept on this computer. Put the block that you get into your message as it is, in one short sentence or none, and say nothing of what the number is or could be. When they want to go on with the numbers here, such as in a file or a program, tell them to save them with "As a file" on the card and to say where the file is.`,
   database_answer: `Make the card that shows the answer to a question about data: the number, the change, a small chart, whether it was counted in two ways, the statement, the tables and the notes. You never give the number: you say which question of this chat has it, and the card takes it from its rows.
 
 Count twice before: ask once for the number, and once in another way that must give the same. When the two differ you get no card but the difference; find the reason first. When the data cannot answer the question, give does_not_say with the reason instead of a number. The answer has a block to put into your message.`,
@@ -1586,7 +1616,7 @@ Use this tool when you need to transform large datasets (20+ rows) into structur
 - For datatable/spreadsheet: output must be valid JSON: \`{"title": "...", "columns": [...], "rows": [...]}\`
 - For html-preview: output is an HTML file (any valid HTML)
 
-**Security:** Runs in an isolated subprocess with no access to API keys or credentials. In a cloud workspace it has no network either and writes only in the session's data folder: use the standard library, or prepare files with Bash first. 30-second timeout.`,
+**Security:** Runs in a sandbox: it reads only its input files and the session's data folder, writes only in the data folder, and has no network and no environment variables of the person. Use the standard library, or prepare files with Bash first. 30-second timeout.`,
 
   script_sandbox: `Run quick inline diagnostics in a sandboxed subprocess with network isolation.
 
@@ -1599,9 +1629,9 @@ Use this for short Python/Node/Bun snippets when strict Explore-mode Bash parsin
 - Requires enforced network and filesystem isolation; if unsupported or unusable, execution is blocked
 
 **Safety:**
-- Sensitive credential env vars are stripped
-- Input files are restricted to the current session directory
-- Filesystem writes are restricted to the current session directory
+- Only harmless environment variables are there
+- Input files are restricted to the current session directory, and no other file of the person can be read
+- Filesystem writes are restricted to the session's data folder, where the script also starts
 - Timeout is capped (default 5000ms, max 15000ms)
 - Network/filesystem isolation is required in all permission modes; if unavailable, execution is blocked`,
 
@@ -1840,7 +1870,7 @@ A change that is still to be written: operation "post" with a one-line summary a
 An existing large branch: first operation "look" with branch: its files and their sizes; then "look" with files for those that two parts would share. Propose two to six parts that each make sense on their own, and post them with branch and with files for each part. Git checks that the parts together are the branch, byte for byte; the branch itself and its pull request stay as they are, and you say so to the person.
 operation "start": the person said go in their own message after the card. operation "add": one more part on a thread of this workstream.
 
-A stack stays in one repository. The app opens nothing and merges nothing by itself here: each thread opens its own pull request, the app keeps bases and branches in order when a part below changes or is merged, and a person presses Merge stack from below.`,
+A stack stays in one repository. The app opens nothing and merges nothing by itself here: each thread opens its own pull request, the app keeps bases and branches in order when a part below changes or is merged, and a person presses Merge stack from below. When a part has to change, write to its thread alone: the app brings the parts above up to date once that is pushed. Write to a thread above it only when its own code has to change too, and not before the one below has reported.`,
 
   recommend_setup: `Post a Setup recommendations card in the project chat: a folder for a project that has none, threads to start, scheduled tasks to create, the project's setup and run commands and .worktreeinclude lines, each switched on. Nothing is added or started until the person clicks Update setup with the rows they kept; a setup_updated event then tells you what was done. Never recommend what the project already has, and never start a thread you recommended yourself.`,
   ask_person: `Put a choice that changes the goal to the person on a Decision card: one question, two to four options (each with what it leads to) and the one you recommend. Returns at once: their choice arrives later as a card_decided event. Pass thread_id when a thread asked you to put the choice to the person: the option they choose is sent to that thread too.`,
@@ -2061,6 +2091,12 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'code_history', description: TOOL_DESCRIPTIONS.code_history, inputSchema: CodeHistorySchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeHistory },
   // WIS-3: the wiki of the workspace's repository, offered where there is one (includeRepositoryWiki)
   { name: 'read_repository_wiki', description: TOOL_DESCRIPTIONS.read_repository_wiki, inputSchema: RepositoryWikiSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleRepositoryWiki },
+  // ACR-3: the company map, offered where the host reaches one that the person may ask with (includeCompanyMap)
+  { name: 'company_map_search', description: TOOL_DESCRIPTIONS.company_map_search, inputSchema: CompanyMapSearchSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('company_map_search') },
+  { name: 'company_map_read', description: TOOL_DESCRIPTIONS.company_map_read, inputSchema: CompanyMapReadSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('company_map_read') },
+  { name: 'data_ask', description: TOOL_DESCRIPTIONS.data_ask, inputSchema: DataAskSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('data_ask') },
+  // USE-2: the company map for a chat on somebody's own computer, which asks in words and never sees the answer (includeMapQuestions)
+  { name: 'company_map_ask', description: TOOL_DESCRIPTIONS.company_map_ask, inputSchema: CompanyMapAskSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('company_map_ask') },
   // WIS-4: the databases of the organisation, offered where the host reaches them and there is one to ask (includeDatabases)
   { name: 'database_list', description: TOOL_DESCRIPTIONS.database_list, inputSchema: DatabaseListSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_list') },
   { name: 'database_describe', description: TOOL_DESCRIPTIONS.database_describe, inputSchema: DatabaseDescribeSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_describe') },
@@ -2241,6 +2277,12 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   code_history: 'always',
   // Still behind includeRepositoryWiki
   read_repository_wiki: 'always',
+  // Still behind includeCompanyMap
+  company_map_search: 'always',
+  company_map_read: 'always',
+  data_ask: 'always',
+  // Still behind includeMapQuestions
+  company_map_ask: 'always',
   // Still behind includeDatabases
   database_list: 'always',
   database_describe: 'always',
@@ -2412,6 +2454,10 @@ export interface SessionToolFilterOptions {
   includeRepositoryWiki?: boolean;
   /** Include the tools `database_*` (WIS-4). Defaults to FALSE: offered only where the host reaches databases of an organisation (the cloud's runner). */
   includeDatabases?: boolean;
+  /** Include `company_map_search`, `company_map_read` and `data_ask` (ACR-3). Defaults to FALSE: offered only where there is a company map that somebody here may ask with. */
+  includeCompanyMap?: boolean;
+  /** Include `company_map_ask` (USE-2). Defaults to FALSE: offered only on somebody's own computer, while its sign-in to Nexgile Cloud may ask a company map. */
+  includeMapQuestions?: boolean;
   /** Include the tools `computer_*` (CLI-7). Defaults to FALSE: offered only in a person's own chat while they let the cloud use a folder of their computer. */
   includeComputers?: boolean;
   /** Include `fetch_large_file`. Defaults to FALSE: offered only where the host fetches files kept in Git LFS (the cloud runner). */
@@ -2487,6 +2533,9 @@ export interface SessionToolFilterOptions {
 /** The tools that ask the databases of the organisation (WIS-4). */
 export const DATABASE_TOOL_NAMES: ReadonlySet<string> = new Set(['database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer']);
 
+/** The tools that ask with the company map (ACR-3). */
+export const COMPANY_MAP_TOOL_NAMES: ReadonlySet<string> = new Set(['company_map_search', 'company_map_read', 'data_ask']);
+
 /** The tools for folders of the person's own computer (CLI-7). */
 export const COMPUTER_TOOL_NAMES: ReadonlySet<string> = new Set(['computer_folders', 'computer_list', 'computer_read', 'computer_search', 'computer_write', 'computer_run']);
 
@@ -2554,6 +2603,15 @@ const WITH_WORKSPACE_SCREEN: Readonly<Record<string, Partial<SessionToolDef>>> =
 };
 const DEFS_WITH_WORKSPACE_SCREEN: SessionToolDef[] = SESSION_TOOL_DEFS.map(def => ({ ...def, ...WITH_WORKSPACE_SCREEN[def.name] } as SessionToolDef));
 
+/** The card of an answer where there are databases and no company map (PRV-6): its arguments name neither the map nor the tool that asks it. */
+const DATABASE_ANSWER_WITHOUT_MAP = {
+  inputSchema: DatabaseAnswerSchema.omit({ not_from_map: true }).extend({
+    database: z.string().nullable().optional().describe('The database, by its name in database_list.'),
+    asked: answerText('The id of the question whose rows have the number: it stands at the beginning of the answer of database_ask.'),
+  }),
+};
+const withoutMap = (def: SessionToolDef): SessionToolDef => (def.name === 'database_answer' ? { ...def, ...DATABASE_ANSWER_WITHOUT_MAP } as SessionToolDef : def);
+
 /** The agent that tries out what has a window works on the screen alone, and any other that tries something out does not (CWK-4, MCH-7). */
 const isOfOtherTry = (name: string, tries: SessionToolFilterOptions['includeTryOut']): boolean =>
   tries !== undefined && (tries === 'windows' ? name === 'browser_tool' || name === 'browser_handle_dialog' : name === 'computer_use');
@@ -2574,7 +2632,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
   const includeLargeFiles = options?.includeLargeFiles ?? false;
   const coding = options?.profile === 'coding';
 
-  return (includeComputerUse === 'workspace' ? DEFS_WITH_WORKSPACE_SCREEN : SESSION_TOOL_DEFS).filter(def => {
+  const offered = (includeComputerUse === 'workspace' ? DEFS_WITH_WORKSPACE_SCREEN : SESSION_TOOL_DEFS).filter(def => {
     if (!includeDeveloperFeedback && def.name === 'send_developer_feedback') {
       return false;
     }
@@ -2603,6 +2661,12 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeDatabases && DATABASE_TOOL_NAMES.has(def.name)) {
+      return false;
+    }
+    if (!options?.includeCompanyMap && COMPANY_MAP_TOOL_NAMES.has(def.name)) {
+      return false;
+    }
+    if (!options?.includeMapQuestions && def.name === 'company_map_ask') {
       return false;
     }
     if (!options?.includeComputers && COMPUTER_TOOL_NAMES.has(def.name)) {
@@ -2678,6 +2742,7 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
     }
     return true;
   });
+  return options?.includeCompanyMap ? offered : offered.map(withoutMap);
 }
 
 /**

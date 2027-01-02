@@ -97,12 +97,16 @@ export async function stateOfOwnIndex(tx: AreaTx, id: string): Promise<OwnIndexS
 }
 /** Nothing is over there any more: it has to be made, and all has to be written, once more. */
 export async function startOwnIndexAnew(tx: AreaTx, id: string, at: Date): Promise<void> {
-  await sqlOf(tx)`delete from outside_documents where area_id = ${tx.area} and index_id = ${id}::uuid`
+  // the index before its documents, as whoever deletes it
   await sqlOf(tx)`update outside_indexes set state = 'begins', there = null, whole_to = 0, changed_at = ${at} where area_id = ${tx.area} and id = ${id}::uuid and state in ('fills', 'ready')`
+  await sqlOf(tx)`delete from outside_documents where area_id = ${tx.area} and index_id = ${id}::uuid`
 }
 /** Who may read a document of this shelf has changed, or one is gone, and no version says so: an index of the shelf is to be looked through once more. */
 export async function ownIndexesAreBehind(tx: AreaTx, shelf: string): Promise<void> {
-  await sqlOf(tx)`update outside_indexes set whole_to = 0 where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and whole_to > 0`
+  const sql = sqlOf(tx)
+  // held also where it is not whole yet: who finds that it is (`ownIndexIsWhole`) waits here, and sees what has changed
+  await sql`select from outside_indexes where area_id = ${tx.area} and shelf_id = ${shelf}::uuid order by id for no key update`
+  await sql`update outside_indexes set whole_to = 0 where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and whole_to > 0`
 }
 /** `null`: it has worked. `isUsual`: waiting for it is no failure. */
 export async function sayHowOwnIndexIs(tx: AreaTx, id: string, now: { problem: string; nextAt: Date; isUsual?: boolean } | null): Promise<void> {
@@ -196,8 +200,11 @@ export async function documentsAreRemoved(tx: AreaTx, index: string, documents: 
 
 /** When nothing waits any more, all versions that there are now are whole over there. Never, as long as a part had to stay here. Gives back up to which one they are. */
 export async function ownIndexIsWhole(tx: AreaTx, { id, base, shelf, model, texts }: Pick<OwnIndexRow, 'id' | 'base' | 'shelf' | 'model' | 'texts'>): Promise<number | null> {
+  const sql = sqlOf(tx)
+  // held by a statement of its own: one that waited here for somebody who changes who may read a document (`ownIndexesAreBehind`) would still see the readers of before
+  await sql`select from outside_indexes where area_id = ${tx.area} and id = ${id}::uuid for no key update`
   // one statement: a version that comes in the middle is not taken for one that is there
-  return one(await sqlOf(tx)<{ wholeTo: number }>`
+  return one(await sql<{ wholeTo: number }>`
     update outside_indexes i set whole_to = b.latest from knowledge_bases b
     where i.area_id = ${tx.area} and i.id = ${id}::uuid and b.area_id = i.area_id and b.id = ${base} and b.shelf_id = ${shelf}::uuid and not exists (
       select 1 from ${withWritten(tx, id)} where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.parts > 0 and not isempty(d.editions) and not (${isAsWritten(tx)} and ${isMade(tx, model)} and ${isAllThere(tx, texts)}))

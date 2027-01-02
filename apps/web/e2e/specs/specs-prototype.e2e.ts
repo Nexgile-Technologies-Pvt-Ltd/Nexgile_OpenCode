@@ -22,7 +22,7 @@ import { answerQuestions, SKIP } from './support/question-card.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { editorContent, storedMarkdown } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
-import { askedChat, callTool, turnClient, turnToken, type ToolAnswer } from './support/turn-tools.ts'
+import { askedChat, callTool, isToAnswer, turnClient, turnToken, type ToolAnswer } from './support/turn-tools.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
@@ -66,7 +66,7 @@ test('SCP-13: Prototype to product from the "/" menu: one card, three specs with
     let messageId = ''
     await expect
       .poll(async () => {
-        messageId = (await anas.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId } })).messages.find((m) => m.role === 'agent' && m.status === 'streaming')?.id ?? ''
+        messageId = (await anas.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId } })).messages.find(isToAnswer)?.id ?? ''
         return messageId !== ''
       }, { timeout: 15_000 })
       .toBe(true)

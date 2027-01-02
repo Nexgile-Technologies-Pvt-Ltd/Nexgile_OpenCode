@@ -132,6 +132,29 @@ test('five files are added, read, opened, moved in three ways, and found by a se
     await expect(page).toHaveURL(/\/knowledge$/)
   })
 
+  await test.step('words that are in no text, while the names of the files cannot be read: nobody says that nothing matches', async () => {
+    consoleGuard.allow(/status of 500/)
+    const names = /\/knowledge\?(?=.*query=)(?=.*limit=8\b)/
+    await page.route(names, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'x' } } }))
+    // the search by meaning finds something for every word
+    const passages = /\/knowledge\/search\?/
+    await page.route(passages, (route) => route.fulfill({ json: { hits: [] } }))
+    await page.locator('[data-tree-search]').fill('quokka')
+    const found = page.locator('[data-knowledge-search-page="done"]')
+    const unread = found.locator('[data-specs-problem="specs.project.notRead.fileNames"]')
+    await expect(unread).toBeVisible()
+    await expect(found).toContainText('0 passages found')
+    await expect(found.locator('[data-nothing-found]')).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+    await page.unroute(names)
+    await unread.getByRole('button', { name: 'Retry', exact: true }).click()
+    await expect(found.locator('[data-nothing-found]')).toBeVisible()
+    await expect(unread).toHaveCount(0)
+    await page.unroute(passages)
+    await page.locator('[data-tree-search]').fill('')
+    await expect(homeOf(page)).toBeVisible()
+  })
+
   await test.step('a text is shown as it looks too, and the next file begins with its text alone', async () => {
     const look = page.locator('[data-knowledge-look-toggle]')
     await rowOf(page, 'Ann.md').getByRole('link').click()

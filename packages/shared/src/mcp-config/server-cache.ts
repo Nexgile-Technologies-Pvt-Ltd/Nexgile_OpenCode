@@ -5,7 +5,7 @@
  * the file, and deleting the source deletes it.
  */
 
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from '../utils/guarded-fs.ts'
 import { join } from 'node:path'
 import { getSourcePath } from '../sources/storage.ts'
 import { atomicWriteFileSync } from '../utils/files.ts'

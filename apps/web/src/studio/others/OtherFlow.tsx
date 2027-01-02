@@ -2,6 +2,7 @@
  * Which flow a step of the kind `workflow` starts (FLW-5, docs/agents/other-packages.md): one of this project, or one of another project of the
  * company, in which releases. What it wants and gives stands in a table, as the chosen release says it, and nobody has to write it by hand.
  */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ExternalLink, TriangleAlert } from 'lucide-react'
@@ -14,7 +15,8 @@ import { ShellLink } from '../../shell/ShellLink'
 import { formatNumber } from '../../format'
 import type { Context } from '../canvas/facts'
 import { FOCUS, Problem, Reading, SaidHere } from '../changes/parts'
-import { shapeLines, speakerOf } from '../data-words'
+import { speakerOf } from '../changes/phrase'
+import { shapeLines } from '../data-words'
 import { PANEL_BUTTON, PANEL_LABEL } from '../edit/panel'
 import type { Editing } from '../edit/use-editing'
 import { CONTROL } from '../form/inputs'
@@ -40,13 +42,15 @@ const OWN = ''
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '')
 const fieldsOf = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 
-function Labelled({ label, children, about }: { label: string; children(id: string, describedBy: string | undefined): ReactNode; about?: string | null }) {
+/** `wrongAt`: where it stands why this field is wrong, when that is said in another place of the part. */
+function Labelled({ label, children, about, problem, wrongAt }: { label: string; children(id: string, describedBy: string | undefined): ReactNode; about?: string | null; problem?: string; wrongAt?: string | null }) {
   const id = useId()
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className={PANEL_LABEL}>{label}</label>
-      {children(id, about ? `${id}-about` : undefined)}
+      {children(id, [about && `${id}-about`, problem && `${id}-problem`, wrongAt].filter(Boolean).join(' ') || undefined)}
       {about && <p id={`${id}-about`} className="text-label-sm text-secondary wrap-anywhere">{about}</p>}
+      {problem && <p id={`${id}-problem`} dir="auto" className="text-label-sm text-destructive wrap-anywhere">{problem}</p>}
     </div>
   )
 }
@@ -56,6 +60,7 @@ export function OtherFlow({ editing, context, step, at, path }: OtherFlowProps) 
   const org = useCurrentOrg()
   const { files, findings, others, run, isLocked } = editing
   const { ask, caller, list, known, state } = others
+  const fitProblem = `${useId()}-fit-problem`
   const now = step.value as Fields
   const [name, flow, range] = [textOf(now.package), textOf(now.workflow), textOf(now.release)]
   const isOther = name !== ''
@@ -78,8 +83,8 @@ export function OtherFlow({ editing, context, step, at, path }: OtherFlowProps) 
 
   const open = list.filter(({ offers: some }) => some.some(({ kind }) => kind === 'workflow'))
   const isMany = open.length > MANY
-  const word = wanted.trim().toLowerCase()
-  const found = isMany && word !== '' ? open.filter((one) => one.name === name || `${one.title}\n${one.name}\n${one.unit ?? ''}`.toLowerCase().includes(word)) : open
+  const word = lookedFor(wanted.trim())
+  const found = isMany && word !== '' ? open.filter((one) => one.name === name || lookedFor(`${one.title}\n${one.name}\n${one.unit ?? ''}`).includes(word)) : open
   const twice = new Set(open.map((one) => one.title).filter((one, index, all) => all.indexOf(one) !== index))
   const labelOf = (one: (typeof open)[number]) => [twice.has(one.title) ? `${one.title} (${one.name})` : one.title, one.unit].filter(Boolean).join(' · ')
   const shut = list.length - open.length
@@ -93,14 +98,14 @@ export function OtherFlow({ editing, context, step, at, path }: OtherFlowProps) 
 
   return (
     <section aria-label={t('studio.others.label')} className="flex min-w-0 flex-col gap-3" data-other-flow={isOther ? name : 'own'}>
-      <Labelled label={t('studio.others.project')}>
-        {(id) => (
+      <Labelled label={t('studio.others.project')} problem={problemAt('package')} wrongAt={fit?.state === 'no_project' ? fitProblem : null}>
+        {(id, describedBy) => (
           <>
             {isMany && (
               <input type="search" value={wanted} aria-label={t('studio.others.search')} placeholder={t('studio.others.search')} onChange={(event) => setWanted(event.target.value)} className={`${CONTROL} min-h-8`} data-other-search="" />
             )}
             <select
-              id={id} value={name} disabled={isLocked} aria-invalid={problemAt('package') !== undefined || fit?.state === 'no_project' || undefined} className={`${CONTROL} select-long-label min-h-8`} data-other-project=""
+              id={id} value={name} disabled={isLocked} aria-describedby={describedBy} aria-invalid={problemAt('package') !== undefined || fit?.state === 'no_project' || undefined} className={`${CONTROL} select-long-label min-h-8`} data-other-project=""
               onChange={({ target: { value } }) => {
                 if (value === name) return
                 set(choose('workflow', now, value === OWN ? undefined : packageOf(value)), t('studio.others.project'))
@@ -122,9 +127,9 @@ export function OtherFlow({ editing, context, step, at, path }: OtherFlowProps) 
       {others.isMore && <p className="text-label-sm text-secondary">{t('studio.others.more', { count: list.length })}</p>}
 
       {!isOther && (
-        <Labelled label={t('studio.others.flow')}>
-          {(id) => (
-            <select id={id} value={flow} disabled={isLocked} aria-invalid={problemAt('workflow') !== undefined || undefined} className={`${CONTROL} select-long-label min-h-8`} onChange={({ target: { value } }) => set({ workflow: value || undefined }, t('studio.others.flow'))} data-own-flow="">
+        <Labelled label={t('studio.others.flow')} problem={problemAt('workflow')}>
+          {(id, describedBy) => (
+            <select id={id} value={flow} disabled={isLocked} aria-describedby={describedBy} aria-invalid={problemAt('workflow') !== undefined || undefined} className={`${CONTROL} select-long-label min-h-8`} onChange={({ target: { value } }) => set({ workflow: value || undefined }, t('studio.others.flow'))} data-own-flow="">
               {flow === '' && <option value="" disabled>{t('studio.form.choose')}</option>}
               {flow !== '' && !own.some((one) => one.id === flow) && <option value={flow}>{t('studio.form.missing', { name: flow })}</option>}
               {own.map((one) => <option key={one.id} value={one.id}>{one.title && one.title !== one.id ? `${one.title} (${one.id})` : one.id}</option>)}
@@ -134,9 +139,9 @@ export function OtherFlow({ editing, context, step, at, path }: OtherFlowProps) 
       )}
 
       {isOther && (offers.length > 1 || releases.length === 0) && other && (
-        <Labelled label={t('studio.others.flow')}>
-          {(id) => (
-            <select id={id} value={flow} disabled={isLocked} className={`${CONTROL} select-long-label min-h-8`} aria-invalid={releases.length === 0 || undefined} onChange={({ target: { value } }) => set(choose('workflow', now, other, { id: value }), t('studio.others.flow'))} data-other-id="">
+        <Labelled label={t('studio.others.flow')} wrongAt={releases.length === 0 ? fitProblem : null}>
+          {(id, describedBy) => (
+            <select id={id} value={flow} disabled={isLocked} aria-describedby={describedBy} className={`${CONTROL} select-long-label min-h-8`} aria-invalid={releases.length === 0 || undefined} onChange={({ target: { value } }) => set(choose('workflow', now, other, { id: value }), t('studio.others.flow'))} data-other-id="">
               {flow === '' && <option value="" disabled>{t('studio.form.choose')}</option>}
               {flow !== '' && releases.length === 0 && <option value={flow}>{t('studio.others.notOffered', { name: flow })}</option>}
               {offers.map((one) => <option key={one.id} value={one.id}>{one.title === one.id ? one.id : `${one.title} (${one.id})`}</option>)}
@@ -146,7 +151,7 @@ export function OtherFlow({ editing, context, step, at, path }: OtherFlowProps) 
       )}
 
       {isOther && flow !== '' && releases.length > 0 && (
-        <Labelled label={t('studio.others.release')} about={version === null ? null : t(version === range ? 'studio.others.release.only' : 'studio.others.release.later', { version, range })}>
+        <Labelled label={t('studio.others.release')} about={version === null ? null : t(version === range ? 'studio.others.release.only' : 'studio.others.release.later', { version, range })} wrongAt={version === null ? fitProblem : null}>
           {(id, describedBy) => (
             <select id={id} value={range} disabled={isLocked} aria-describedby={describedBy} aria-invalid={version === null || undefined} className={`${CONTROL} select-long-label min-h-8`} onChange={({ target: { value } }) => set(choose('workflow', now, other, { id: flow, release: value }), t('studio.others.release'))} data-other-release="">
               {version === null && <option value={range}>{t('studio.others.release.none', { range })}</option>}
@@ -196,7 +201,7 @@ export function OtherFlow({ editing, context, step, at, path }: OtherFlowProps) 
         )}
         {state === 'there' && fit && fit.state !== 'fits' && fit.state !== 'differs' && (
           <p className="flex min-w-0 items-start gap-1.5 text-label-sm"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <span dir="auto" className="min-w-0 wrap-anywhere">
+            <span id={fitProblem} dir="auto" className="min-w-0 wrap-anywhere">
               {fit.state === 'misfit' ? t('studio.others.misfit', { version: fit.version, why: fit.message })
                 : fit.state === 'shut_later' ? t('studio.others.shutLater', { version: fit.version, shut: fit.shut })
                 : fit.state === 'no_project' ? t('studio.others.noProject', { name })

@@ -65,7 +65,7 @@ const answerSchema = z.object({ pieces: z.array(pieceSchema).max(2_000) })
 type Said = z.output<typeof pieceSchema>
 
 /** One line, without the signs that nobody sees. */
-const clean = (said: string): string => said.normalize('NFC').replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()
+const clean = (said: string): string => said.toWellFormed().normalize('NFC').replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()
 
 function contentOf(piece: Said): PieceContent | null {
   switch (piece.kind) {

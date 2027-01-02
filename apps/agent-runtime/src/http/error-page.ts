@@ -2,6 +2,7 @@
  * What a person reads when an address that they open in a browser does not work: the page to print of a decision, a file, or a page of the
  * sign-in. A browser says that it opens a page (`accept`). Programs, and the pages of the Console, do not say so and get JSON.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { escape, languageFor, smallPage } from '../sign-in/pages.ts'
 import { HTTP_ERRORS, type HttpError, type HttpErrorCode } from './errors.ts'
 
@@ -55,7 +56,7 @@ export function errorPage(error: HttpError, options: { request: Request; request
   // a link does not send a form a second time
   const back = isForm ? '' : `?to=${encodeURIComponent(wanted)}`
   const [way, name] = kind === 'signIn' ? [`${base}/sign-in${back}`, texts.toSignIn] : [`${base}/`, texts.toStart]
-  const more = kind === 'signIn' ? '' : `<p><small>${escape(texts.more)}: <span lang="en">${escape(error.message.slice(0, LONGEST_MESSAGE))}</span></small></p>`
+  const more = kind === 'signIn' ? '' : `<p><small>${escape(texts.more)}: <span lang="en">${escape(startOf(error.message, LONGEST_MESSAGE))}</span></small></p>`
   const body = `<p>${escape(text)}</p><p><a href="${escape(way)}">${escape(name)}</a></p>${more}<p><small>${escape(texts.number)}: ${escape(requestId)}</small></p>`
   return smallPage({ request, title, body, status: HTTP_ERRORS[error.code], headers: new Headers(error.more.headers) })
 }

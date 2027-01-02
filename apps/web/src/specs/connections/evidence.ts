@@ -1,6 +1,7 @@
 /** The file of evidence (LNK-4): of what one can be made, on which paper, and what a refused request says. */
 import { EVIDENCE_CODE, EVIDENCE_MAX_PARTS, EVIDENCE_PAPERS, type Connections, type EvidenceCode, type EvidencePaper } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
+import { formatNumber } from '../../format'
+import { codeOf, detailNumber, detailString, reasonOf, serviceWords } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** A contract is a file of its own, and a file of the knowledge is a source: nobody agrees to either of them. */
@@ -71,11 +72,13 @@ export function keepCode(code: EvidenceCode, storage: PaperStorage | null = pape
 export function evidenceProblem(error: unknown): SpecsProblem {
   const code = codeOf(error)
   if (code === 'limit_reached' && detailString(error, 'limit') === 'evidence_parts') {
-    return { key: 'specs.connections.evidence.errors.tooMany', values: { number: detailNumber(error, 'count') ?? 0, max: detailNumber(error, 'max') ?? EVIDENCE_MAX_PARTS } }
+    return { key: 'specs.connections.evidence.errors.tooMany', values: { number: formatNumber(detailNumber(error, 'count') ?? 0), max: detailNumber(error, 'max') ?? EVIDENCE_MAX_PARTS } }
   }
   if (code === 'secret_in_export') return { key: 'specs.connections.evidence.errors.secret' }
   if (code === 'conflict' && reasonOf(error) === 'page_changing') return { key: 'specs.connections.evidence.errors.changing', retryable: true }
   if (code === 'conflict' && reasonOf(error) === 'no_font') return { key: 'specs.connections.evidence.errors.noFont' }
+  const ofService = serviceWords(error)
+  if (ofService) return { ...ofService, retryable: true }
   if (code === 'unavailable') return { key: 'specs.connections.evidence.errors.unavailable', retryable: true }
   return specsProblem(error)
 }

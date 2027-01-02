@@ -9,7 +9,7 @@
  * folder: after the marketplace is refreshed, a different hash is an update.
  */
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -23,6 +23,7 @@ import { marketplacePluginName } from './catalog.ts';
 import {
   describeMarketplaceSource,
   findMarketplace,
+  marketplacePluginFolder,
   marketplaceStatus,
   readMarketplace,
   syncMarketplace,
@@ -64,8 +65,8 @@ export function locateMarketplacePlugin(
   if (plugin.source.type !== 'relative') {
     return { error: `"${pluginName}" now comes from ${plugin.source.url}. Remove it and add it again from the Directory.` };
   }
-  const folder = plugin.source.path ? join(root, plugin.source.path) : root;
-  if (!existsSync(folder) || !statSync(folder).isDirectory()) {
+  const folder = marketplacePluginFolder(root, plugin.source.path, marketplace.source.type);
+  if (!folder) {
     return { error: `"${pluginName}": folder ${plugin.source.path || '.'} not found in the marketplace "${status.name}"` };
   }
   return { located: { marketplace, marketplaceName: status.name, commit: status.commit, plugin, folder } };
@@ -103,7 +104,7 @@ function prepareFolder(located: LocatedPlugin): { folder: string; cleanup: () =>
   const staged = join(parent, name);
   const cleanup = () => rmSync(parent, { recursive: true, force: true });
   try {
-    cpSync(folder, staged, { recursive: true, filter: src => basename(src) !== '.git' });
+    cpSync(realpathSync(folder), staged, { recursive: true, verbatimSymlinks: true, filter: src => basename(src) !== '.git' });
     if (!hasManifestFile(staged)) {
       mkdirSync(join(staged, '.claude-plugin'), { recursive: true });
       writeFileSync(join(staged, '.claude-plugin', 'plugin.json'), JSON.stringify(manifestFromEntry(plugin, name), null, 2));

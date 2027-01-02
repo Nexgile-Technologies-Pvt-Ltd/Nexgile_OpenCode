@@ -12,6 +12,8 @@ describe('a first connection that does not begin', () => {
       ['certificate has expired', 'Renew it'],
       ["Hostname/IP does not match certificate's altnames: IP: 10.0.0.2 is not in the cert's list: ", 'Write the name that the certificate has'],
       ['no pg_hba.conf entry for host "10.0.0.3", user "agents_owner", database "agents", no encryption', '?sslmode=verify-full'],
+      ['Unable to access caFile path', 'sslrootcert'],
+      ['channel binding required, but SSL not in use', 'sslmode=verify-full'],
       ['Server does not support SSL', 'cannot encrypt'],
       ['The server does not support SSL connections', 'cannot encrypt'],
     ] as const) {
@@ -20,6 +22,19 @@ describe('a first connection that does not begin', () => {
       expect([problem.code, problem.message]).toEqual(['wrong_encryption', expect.stringContaining(does)])
       expect(problem.message).not.toContain('10.0.0')
     }
+  })
+
+  test('says which part behind the "?" of the address the server does not take, and not what it was given', () => {
+    for (const [message, does] of [
+      ['unrecognized configuration parameter "sslmod"', 'has "sslmod" behind its "?", and the server knows no setting of this name'],
+      ['invalid value for parameter "statement_timeout": "hidden"', 'has "statement_timeout" behind its "?", with a value that the server cannot use'],
+    ] as const) {
+      const problem = openingError(Object.assign(new Error(message), { code: '42704' }), 'open') as StoreError
+      expect([problem.code, problem.message]).toEqual(['wrong_login', expect.stringContaining(does)])
+      expect(problem.message).not.toContain('hidden')
+    }
+    // a piece of a password that was taken for a parameter
+    expect((openingError(Object.assign(new Error('unrecognized configuration parameter "hidden@db.example.com/agents"'), { code: '42704' }), 'open') as StoreError).message).not.toContain('hidden')
   })
 
   test('leaves everything else to the other rules', () => {
@@ -34,6 +49,11 @@ describe('a first connection that does not begin', () => {
 
 describe('what PostgreSQL says about itself and not about the statement', () => {
   const said = (code: string) => storeError(Object.assign(new Error('of a row with 4111'), { code }), 'save') as StoreError
+  test('tells a database that only reads from one that is away', () => {
+    expect(said('25006')).toMatchObject({ code: 'unreachable', takesNoChanges: true })
+    for (const code of ['57P01', '53100', '53300', '28P01']) expect(said(code)).toMatchObject({ takesNoChanges: false })
+    expect(storeError(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }), 'save')).toMatchObject({ code: 'unreachable', takesNoChanges: false })
+  })
   test.each([
     ['53000', 'busy', 'not enough memory or another resource'],
     ['53100', 'full', 'disk of the database is full'],
@@ -51,6 +71,11 @@ describe('what PostgreSQL says about itself and not about the statement', () => 
     const problem = said(state)
     expect([problem.code, isDown(problem), problem.message]).toEqual([code, true, expect.stringContaining(text)])
     expect(problem.message).not.toContain('4111')
+  })
+
+  test('a table that got a column while the statement was known: nothing was written, and whoever has time asks again', () => {
+    const problem = storeError(mapDbError(Object.assign(new Error('cached plan must not change result type'), { code: '0A000' }), 'save'), 'save') as StoreError
+    expect([problem.code, isDown(problem), problem.message]).toEqual(['busy', true, 'A table of the database has just got another shape (save). Nothing was written.'])
   })
 
   test('a transaction that ended for another one is as busy when it comes from the layer above the driver', () => {

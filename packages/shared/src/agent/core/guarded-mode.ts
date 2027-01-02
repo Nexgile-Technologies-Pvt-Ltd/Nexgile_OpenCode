@@ -30,11 +30,14 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { resolveConfigDir } from '../../config/paths.ts';
 import { isPermissionModeAllowed } from '../../managed-settings/match.ts';
 import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts';
 import { getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
+import { commandShellOf } from '../command-shell.ts';
+import { apiCallOf } from '../../sources/api-call.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { isDecidedForComputer } from './computer-approval.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
@@ -48,6 +51,7 @@ import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
 import { asEditOfFile, isSaveInEditor } from '../editor/index.ts';
+import { agentScriptCommand, agentScriptsRunApart, isTransformDataToolName } from '../../sandbox/script-launch.ts';
 
 /** Why Auto left a call with the person. `unchecked`: the reviewer gave no usable answer. */
 export type GuardedModeRisk = 'irreversible' | 'outside_workspace' | 'external' | 'unchecked';
@@ -171,9 +175,9 @@ function isTempFile(target: string, workspaceRootPath: string): boolean {
 export function getGuardedModeCall(
   toolName: string,
   input: Record<string, unknown>,
-  ctx: Pick<PreToolUseInput, 'workspaceRootPath' | 'activeSourceSlugs' | 'plansFolderPath' | 'dataFolderPath' | 'workingDirectory' | 'additionalDirectories'>,
+  ctx: Pick<PreToolUseInput, 'workspaceRootPath' | 'activeSourceSlugs' | 'plansFolderPath' | 'dataFolderPath' | 'workingDirectory' | 'additionalDirectories' | 'shellProfile'>,
 ): GuardedModeCall | null {
-  const permissionsContext: PermissionsContext = { workspaceRootPath: ctx.workspaceRootPath, activeSourceSlugs: ctx.activeSourceSlugs };
+  const permissionsContext: PermissionsContext = { workspaceRootPath: ctx.workspaceRootPath, activeSourceSlugs: ctx.activeSourceSlugs, shell: commandShellOf(ctx.shellProfile) };
   // Without a session working directory the agent runs in the workspace root.
   const workingDirectory = ctx.workingDirectory ?? ctx.workspaceRootPath;
 
@@ -212,10 +216,17 @@ export function getGuardedModeCall(
 
   // A dev server start runs its command in a shell as Bash does; list / output / stop only look or stop it
   if (isDevServerToolName(toolName)) {
-    const command = devServerStartCommand(input);
+    const command = devServerStartCommand(input, workingDirectory);
     if (!command?.trim()) return null;
     const call = getGuardedModeCall('Bash', { command }, ctx);
     return call ? { ...call, toolName, description: `Start a dev server: ${command}` } : null;
+  }
+
+  // A script that nothing keeps apart is a command
+  if (isTransformDataToolName(toolName) && !agentScriptsRunApart()) {
+    const command = agentScriptCommand(input);
+    const call = getGuardedModeCall('Bash', { command }, ctx);
+    return call ? { ...call, toolName, description: `Run a script: ${command}` } : null;
   }
 
   // Saving what the person typed in their editor is an edit of that file (CLI-3)
@@ -224,20 +235,19 @@ export function getGuardedModeCall(
     return call ? { ...call, toolName, description: `Save in the editor: ${call.command}` } : null;
   }
 
+  const api = apiCallOf(toolName, input);
+  if (api) {
+    const policy = evaluateApiEndpointPolicy(api.method, api.path, permissionsContext, api.source);
+    if (policy.decision === 'allow') return null;
+    return { toolName, promptType: 'api_mutation', description: `API: ${api.source} ${policy.description}`, command: policy.description, arguments: input, workingDirectory };
+  }
+
   if (toolName.startsWith('mcp__') && !BOOKKEEPING_SESSION_TOOLS.has(toolName)) {
     // Read-only by the same rules as Explore mode, including the workspace and source patterns
     // (built-in session tools too: pages, agent messages and the like are what Explore blocks).
     if (shouldAllowToolInMode(toolName, input, 'safe', { plansFolderPath: ctx.plansFolderPath, dataFolderPath: ctx.dataFolderPath, permissionsContext }).allowed) return null;
     const serverAndTool = toolName.replace('mcp__', '').replace(/__/g, '/');
     return { toolName, promptType: 'mcp_mutation', description: `MCP: ${serverAndTool}`, command: toolName, arguments: input, workingDirectory };
-  }
-
-  if (toolName.startsWith('api_')) {
-    const method = ((input.method as string) || 'GET').toUpperCase();
-    const path = input.path as string | undefined;
-    const policy = evaluateApiEndpointPolicy(method, path, permissionsContext);
-    if (policy.decision === 'allow') return null;
-    return { toolName, promptType: 'api_mutation', description: `API: ${policy.description}`, command: policy.description, arguments: input, workingDirectory };
   }
 
   return null;
@@ -303,7 +313,7 @@ const GIT_CONFIG_TIMEOUT_MS = 3_000;
  */
 function gitConfig(dir: string, args: string[]): string | undefined {
   try {
-    const run = spawnSync('git', ['config', ...args], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
+    const run = spawnSync(programOnPath('git'), ['config', ...args], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
     if (run.error) return undefined;
     if (run.status === 0) return run.stdout;
     return run.status === 1 ? '' : undefined;
@@ -371,7 +381,7 @@ const CD_ALONE = new RegExp(String.raw`^cd\s+(${FOLDER_WORD})$`);
 /** The refs that hold the last commit of `dir`, or undefined when git cannot say. */
 function refsWithHead(dir: string): string[] | undefined {
   try {
-    const run = spawnSync('git', ['for-each-ref', '--contains', 'HEAD', '--format=%(refname)'], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
+    const run = spawnSync(programOnPath('git'), ['for-each-ref', '--contains', 'HEAD', '--format=%(refname)'], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
     return run.error || run.status !== 0 ? undefined : run.stdout.split('\n').filter(Boolean);
   } catch {
     return undefined;
@@ -465,7 +475,7 @@ export function unnamedOwnBranchPush(command: string, own: ThreadOwnBranches, di
 /** The branch that is checked out in `dir`, or undefined when there is none or git cannot say. */
 function branchIn(dir: string): string | undefined {
   try {
-    const run = spawnSync('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
+    const run = spawnSync(programOnPath('git'), ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: dir, encoding: 'utf8', timeout: GIT_CONFIG_TIMEOUT_MS, windowsHide: true });
     return run.error || run.status !== 0 ? undefined : run.stdout.trim() || undefined;
   } catch {
     return undefined;

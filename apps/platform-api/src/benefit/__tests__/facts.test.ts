@@ -20,6 +20,10 @@ describe('who made a pull request', () => {
   test('a thread of ours, by its branch, by what it wrote, or because the platform began it', () => {
     expect([made({ headRef: 'nexgile/thread-a1b2c3d4/round-price' }), made({ headRef: 'round-price', body: 'Rounds the price.\n\nWritten by Nexgile OpenCode.' }), made({}, thread), made({ author: { id: '9', login: 'Nexgile[bot]', name: 'Nexgile[bot]' } })]).toEqual(Array(4).fill('agent'))
   })
+  test("our App by the name that GitHub's GraphQL gives it, and not a person who is called the same", () => {
+    const named = { id: '9', login: 'Nexgile', name: 'Nexgile' }
+    expect([made({ author: named, isByProgram: true }), made({ author: named })]).toEqual(['agent', 'person'])
+  })
   test('people', () => {
     expect([made({}), made({ author: null }), made({ headRef: 'thread-price' }), made({ headRef: 'feature/nexgile/thread-1' })]).toEqual(['person', 'person', 'person', 'person'])
   })

@@ -115,6 +115,8 @@ const TYPES: Record<SqlEngine, Types> = {
   redshift: { ...POSTGRES, amount: 'decimal(14, 2)', weight: 'decimal(9, 3)' },
   snowflake: { ...POSTGRES, amount: 'number(14, 2)', weight: 'number(9, 3)', count: 'number(9)', instant: 'timestamp_tz(9)', local: 'timestamp_ntz(9)' },
 }
+/** A backslash in a text begins another sign there. */
+const BACKSLASH_BEGINS: readonly SqlEngine[] = ['mysql', 'mariadb', 'snowflake', 'redshift']
 const HAS_YES: readonly SqlEngine[] = ['postgresql', 'snowflake', 'databricks', 'bigquery', 'redshift']
 /** The columns whose times have no zone in the database. */
 const LOCAL: ReadonlySet<string> = new Set(['opened', 'closed'])
@@ -132,7 +134,8 @@ export function tableStatements(engine: SqlEngine, fields: BusinessObject['field
     const { type, format } = fields[name] as { type: string; format?: string }
     if (type === 'integer') return types.count
     if (type === 'boolean') return types.yes
-    if (format === 'decimal') return name === 'weight' ? types.weight : types.amount
+    // a rate has more digits than an amount
+    if (format === 'decimal') return name === 'weight' ? types.weight : name === 'euros' ? types.amount.replace('14, 2', '18, 6') : types.amount
     return format === 'date' ? types.day : format === 'date-time' ? (LOCAL.has(name) ? types.local : types.instant) : types.text(80)
   }
   const cell = (name: string, value: FigureValue): string => {
@@ -143,8 +146,8 @@ export function tableStatements(engine: SqlEngine, fields: BusinessObject['field
     if (format === 'date') return engine === 'sqlserver' ? `'${value}'` : `date '${value}'`
     if (format === 'date-time') return timeIn(engine, String(value).replace('T', ' ').replace('Z', ''), LOCAL.has(name))
     const text = String(value)
-    if (engine === 'databricks' || engine === 'bigquery') return `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
-    const own = `'${text.replaceAll("'", "''")}'`
+    if (engine === 'databricks' || engine === 'bigquery') return `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n')}'`
+    const own = `'${(BACKSLASH_BEGINS.includes(engine) ? text.replaceAll('\\', '\\\\') : text).replaceAll("'", "''")}'`
     return engine === 'sqlserver' ? `N${own}` : own
   }
   const columns = names.map((name) => quoted(columnIn(engine, fields[name]!.column ?? name)))
@@ -156,6 +159,15 @@ export function tableStatements(engine: SqlEngine, fields: BusinessObject['field
     fill.push(engine === 'oracle' ? `${into} ${some.map((line) => `select ${line} from dual`).join(' union all ')}` : `${into} values ${some.map((line) => `(${line})`).join(', ')}`)
   }
   return [`create table ${place} (${names.map((name, at) => `${columns[at]} ${typeOf(name)}`).join(', ')})`, ...fill]
+}
+/** PostgreSQL has a day for "without an end" and one for "before all others", which count as the last day and the first one there is. After these statements they stand in their places. */
+export function endlessStatements(fields: BusinessObject['fields'], place: string, quoted: (name: string) => string): string[] {
+  return Object.entries(fields).flatMap(([name, field]) => {
+    const { format, column = name } = field as { format?: string; column?: string }
+    const own = quoted(columnIn('postgresql', column))
+    const ends = format === 'date' ? ['9999-12-31', '0001-01-01'] : format === 'date-time' ? ['9999-12-31 23:59:59', '0001-01-01 00:00:00'] : []
+    return ends.map((end, at) => `update ${place} set ${own} = '${at === 0 ? '' : '-'}infinity' where ${own} = '${end}${LOCAL.has(name) || format === 'date' ? '' : '+00'}'`)
+  })
 }
 /** Oracle and Snowflake keep a name in big letters when nobody puts it in quotes, and so do the people who make tables there. */
 export const columnIn = (engine: SqlEngine, column: string): string => (engine === 'oracle' || engine === 'snowflake' ? column.toUpperCase() : column)

@@ -5,6 +5,7 @@
 import type { Expr } from '@nexgile/agent-spec/expr'
 import type { CheckedNumber } from '@nexgile/agent-spec/meanings'
 import { by, exactOf, minus, plus, times, type Exact } from './exact.ts'
+import { refusedForNumber } from './hidden.ts'
 import type { QuestionSql } from './sql.ts'
 import { NotWritten, RowsWriter, type AskedRows, type Asking } from './write.ts'
 
@@ -90,6 +91,8 @@ export interface NumberRows {
 /** The query that gives the values of a number, over the rows that always count for it. `number`: without a mistake. */
 export function writeNumber(sql: QuestionSql, rows: AskedRows, number: Pick<CheckedNumber, 'formula' | 'where' | 'knownWhere'>, asking: Asking, { days, known }: NumberRows = {}): NumberQuery {
   if (!number.formula) throw new NotWritten('The formula has a mistake.')
+  const refused = refusedForNumber({ formula: number.formula, where: number.where, knownWhere: known ? number.knownWhere : null }, rows, days?.of)
+  if (refused !== null) throw new NotWritten(refused)
   const writer = new RowsWriter(sql, rows, asking)
   const { columns, read } = writeFormula(sql, writer, number.formula)
   const conditions = [

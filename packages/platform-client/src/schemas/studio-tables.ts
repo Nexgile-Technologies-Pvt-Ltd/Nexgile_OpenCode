@@ -166,5 +166,5 @@ export const STUDIO_TABLES_ROUTES = {
   'studio.tables.places': defineRoute({ ...studioRead, id: 'studio.tables.places', method: 'GET', path: DATABASES, params: ofProject, response: StudioTablesPlaces }),
   'studio.tables.ask': defineRoute({ ...studioWrite, id: 'studio.tables.ask', ...STUDIO_PACKAGE_WORK, method: 'POST', path: WORK, params: ofProject, body: StudioTablesAsk, response: StudioTablesWork, status: 201, idempotency: 'supported' }),
   'studio.tables.work': defineRoute({ ...studioRead, id: 'studio.tables.work', method: 'GET', path: `${WORK}/:workId`, params: ofWork, response: StudioTablesWork }),
-  'studio.tables.stop': defineRoute({ ...studioWrite, id: 'studio.tables.stop', method: 'POST', path: `${WORK}/:workId/stop`, params: ofWork, response: StudioTablesWork }),
+  'studio.tables.stop': defineRoute({ ...studioWrite, id: 'studio.tables.stop', method: 'POST', repeatable: true, path: `${WORK}/:workId/stop`, params: ofWork, response: StudioTablesWork }),
 } as const

@@ -74,6 +74,17 @@ const OWN: Readonly<Record<string, string>> = {
   'uploads/upload.ts: specs.codeImports.delete': NOBODY_PRESSED,
 }
 
+/** `DeleteForGood` has the `unlessGone` itself. */
+const BY_DELETE_FOR_GOOD = /\sremove=\{\(\) => client\.$/
+
+/** What goes for good with the work of several people: its dialog looks once more before it deletes (`components/last-look.tsx`). */
+const FOR_GOOD = [
+  'specs.aiTestSets.remove', 'specs.changeRequests.delete', 'specs.codeImports.delete', 'specs.controlLists.delete', 'specs.cutover.delete', 'specs.cutover.deleteStep',
+  'specs.demandLists.delete', 'specs.drawings.delete', 'specs.lostPrograms.delete', 'specs.lostPrograms.deleteScreen', 'specs.oldSpecs.delete', 'specs.parity.delete',
+  'specs.places.delete', 'specs.platform.upgrades.delete', 'specs.productMerges.delete', 'specs.programmeReleases.delete', 'specs.programmeWeeks.delete', 'specs.questionSets.delete',
+  'specs.standards.remove', 'specs.testData.delete', 'specs.testRuns.delete', 'specs.workItems.delete',
+]
+
 const refused = (status: number, code: string) => Promise.reject(new PlatformApiError({ status, code, message: code } as never))
 
 describe('unlessGone', () => {
@@ -98,8 +109,8 @@ test('every request that takes something away', async () => {
     for (const call of text.matchAll(/\bcall\('([\w.]+)'/g)) {
       const id = call[1]!
       // the beginning of the statement, where the answer may be one of two requests: `unlessGone(a ? client.call(…) : client.call(…))`
-      if (!takes.has(id) || /unlessGone\([^;]{0,260}$/.test(text.slice(0, call.index))) continue
-      const place = `${file}: ${id}`
+      if (!takes.has(id) || /unlessGone\([^;]{0,260}$/.test(text.slice(0, call.index)) || BY_DELETE_FOR_GOOD.test(text.slice(0, call.index))) continue
+      const place = `${file.replaceAll('\\', '/')}: ${id}`
       if (place in OWN) own.add(place)
       else without.push(place)
     }
@@ -107,4 +118,14 @@ test('every request that takes something away', async () => {
   expect(without.sort()).toEqual([])
   // and nothing stands here that is no longer so
   expect([...own].sort()).toEqual(Object.keys(OWN).sort())
+})
+
+test('what goes for good is looked at once more before it goes', async () => {
+  const looked = new Set<string>()
+  for await (const file of new Bun.Glob('**/*.tsx').scan({ cwd: SPECS })) {
+    if (file.includes('__tests__')) continue
+    const text = await Bun.file(join(SPECS, file)).text()
+    for (const id of FOR_GOOD) if (text.includes(`call('${id}'`) && (/\buseLastLook\(/.test(text) ? /await look\(\)/ : /<Delete(?:ForGood|WeekDialog)\n/).test(text)) looked.add(id)
+  }
+  expect([...looked].sort()).toEqual(FOR_GOOD)
 })

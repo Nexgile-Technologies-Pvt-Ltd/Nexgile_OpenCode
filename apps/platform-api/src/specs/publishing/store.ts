@@ -169,12 +169,15 @@ export async function forgetYes(tx: OrgTx, projectId: string): Promise<void> {
   await tx.named('specs.publishing.forget_yes')`update spec_publications set accepted_sources = null where org_id = ${tx.orgId} and project_id = ${projectId} and accepted_sources is not null`
 }
 
-/** A target works again: what failed because of it, or waits for it (`targetWaits`), is tried again. */
+/**
+ * A target works again: what failed because of it, or waits for it (`targetWaits`), is tried again. So is what is being published now: it may have
+ * begun with what did not work, and would end as failed with nobody to try it again. One that gets through all the same is found as it is.
+ */
 export async function targetMended(tx: OrgTx, targetId: string, at: Date): Promise<void> {
   await tx.named('specs.publishing.mended')`
     update spec_publications u set state = 'waiting', problem = null, target_problem = null, failures = 0, due_at = ${at}, updated_at = ${at}
     from publish_projects p where p.org_id = u.org_id and p.project_id = u.project_id and p.target_id = ${targetId} and u.org_id = ${tx.orgId}
-      and (u.problem in ('target_failing', 'place_closed', 'unreachable') or (u.state = 'waiting' and u.due_at > ${at}))`
+      and (u.problem in ('target_failing', 'place_closed', 'unreachable') or (u.state = 'waiting' and u.due_at > ${at}) or (u.due_at <= ${at} and u.lease_until > ${at}))`
 }
 
 // ── a run ────────────────────────────────────────────────────────────────────
@@ -307,12 +310,34 @@ export async function documentPages(tx: OrgTx, targetId: string, documentIds: re
   return new Map(rows.map((r) => [r.documentId, r]))
 }
 
+/** A page or a file that we asked for: as long as no page of ours came of it, it may be there all the same, with an answer that got lost. */
+export interface AskedPage {
+  targetId: string
+  /** Null: the page of the spec. */
+  documentId: string | null
+  /** The title, or the name of the file. */
+  name: string
+  /** What tells that it is the one (`ConfluencePages.lost`, `SharePointFiles.lost`). */
+  mark: string
+}
+
+/** Before each new page is asked for. */
+export async function noteAsked(tx: OrgTx, specId: string, asked: AskedPage): Promise<void> {
+  await tx.named('specs.publishing.page_asks')`update spec_publications set asked = ${JSON.stringify(asked)}::text::jsonb where org_id = ${tx.orgId} and spec_id = ${specId}`
+}
+
+export async function askedPage(tx: OrgTx, specId: string): Promise<AskedPage | null> {
+  const [row] = await tx.named('specs.publishing.page_asked')<{ asked: AskedPage | null }>`select asked from spec_publications where org_id = ${tx.orgId} and spec_id = ${specId}`
+  return row?.asked ?? null
+}
+
 /** Right after the page was made, before anything else is asked: from now on only this page is ever changed. */
 export async function insertPage(tx: OrgTx, p: { system: string; externalId: string; targetId: string; specId: string; documentId: string | null; title: string; url: string | null; version: string | null }): Promise<string> {
   const id = Bun.randomUUIDv7()
   await tx.named('specs.publishing.page_insert')`
     insert into published_pages (id, org_id, system, external_id, target_id, spec_id, document_id, title, url, external_version)
     values (${id}, ${tx.orgId}, ${p.system}, ${p.externalId}, ${p.targetId}, ${p.specId}, ${p.documentId}, ${p.title}, ${p.url}, ${p.version})`
+  await tx.named('specs.publishing.page_answered')`update spec_publications set asked = null where org_id = ${tx.orgId} and spec_id = ${p.specId}`
   return id
 }
 

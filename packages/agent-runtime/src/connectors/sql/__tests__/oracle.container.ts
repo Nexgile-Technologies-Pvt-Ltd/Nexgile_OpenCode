@@ -3,8 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import { shapeOf } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { openDatabase } from '../catalogue.ts'
+import { acrossByChance, besidePostgres, numbersByChance } from './across-by-chance.ts'
 import { askedReadTests, askedShopOf } from './asked-read-tests.ts'
 import { tryMadeChecks } from './made-checks.ts'
+import { reachTests } from './reach-tests.ts'
 import { changesOn, sourceChangesTests } from './source-changes-tests.ts'
 import { addressOf, codeOf, expectSameTables, idsOf, query, startSystem, systemTests } from './system-tests.ts'
 import { TEXTS } from './told-before.ts'
@@ -16,7 +18,15 @@ const text = { type: 'string' }
 const amount = { type: 'string', format: 'decimal' }
 const FORM = `'YYYY-MM-DD"T"HH24:MI:SS`
 
-askedReadTests('oracle', async () => { const started = await startSystem('oracle')(); return askedShopOf(await started.openShop(), () => started.stop()) })
+const openAsked = async () => { const started = await startSystem('oracle')(); return askedShopOf(await started.openShop(), () => started.stop()) }
+askedReadTests('oracle', openAsked)
+reachTests('oracle', openAsked)
+acrossByChance('oracle and a PostgreSQL', besidePostgres(openAsked))
+acrossByChance('oracle and a PostgreSQL, with strange values', besidePostgres(openAsked), { odd: 'all' })
+acrossByChance('oracle and a PostgreSQL, with amounts of 14 digits', besidePostgres(openAsked), { odd: 'large' })
+acrossByChance('oracle and a PostgreSQL, with strange days', besidePostgres(openAsked), { odd: 'days' })
+acrossByChance('oracle and a PostgreSQL, with customers who have an old and a new number', besidePostgres(openAsked), { kind: 'moved' })
+numbersByChance('oracle and a PostgreSQL', besidePostgres(openAsked))
 sourceChangesTests('Oracle', changesOn('oracle'))
 systemTests(
   {

@@ -28,6 +28,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { useAnswerOrder } from '../hooks/answer-order'
+import { useOpened, writtenMeanwhile } from '../../shell/opened'
 import { WithProject } from '../pages/WithProject'
 import { feedbackItemPath, specPath, workItemPath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
@@ -64,7 +65,7 @@ export interface ThemeViewProps {
   choices?: ThemeChoices
   /** FB-2: the brief editor's refusal. */
   briefProblem?: FeedbackProblem | null
-  onFields?(body: UpdateThemeBody, then?: () => void): void
+  onFields?(body: UpdateThemeBody, then?: (stored: ThemeDetail) => void): void
   /** The documents that mention it. */
   mentionedIn?: ReactNode
   /** The theme's quotes, newest first (null while they load), and how many it has. */
@@ -226,6 +227,8 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [made, setMade] = useState<Made | null>(null)
   const [editing, setEditing] = useState(false)
+  /** The title and the description as they were when the form was opened. */
+  const words = useOpened<{ title: string; description: string | null }>({ title: '', description: null })
   const [editProblem, setEditProblem] = useState<FeedbackProblem | null>(null)
   const [briefProblem, setBriefProblem] = useState<FeedbackProblem | null>(null)
   const specs = useSpecsByName(org.orgId, project.id, client)
@@ -318,7 +321,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
         (answer) => {
           setBusy(null)
           setLoad({ status: 'ready', theme: answer.theme })
-          then?.()
+          then?.(answer.theme)
         },
         (error: unknown) => {
           setBusy(null)
@@ -349,7 +352,7 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
           if (Object.keys(changed).length === 0) return setEditing(false)
           setBusy('edit')
           setEditProblem(null)
-          void client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body: changed }).then(
+          void words.send((was) => client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body: { ...changed, was } })).then(
             (answer) => {
               setBusy(null)
               setEditing(false)
@@ -358,12 +361,14 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
             (error: unknown) => {
               setBusy(null)
               setEditProblem(feedbackProblem(error))
+              // what stands on the page is old; the form keeps what was typed
+              if (writtenMeanwhile(error)) void read()
             },
           )
         }}
       />
     ) : null,
-    addLink: canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'theme', id: theme.id }} specs={specs} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null,
+    addLink: canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} projectId={project.id} from={{ kind: 'theme', id: theme.id }} specs={specs} onAdded={(link) => withLinks(withLink(theme.links, link))} /> : null,
     businessCase: (
       <ThemeCaseSection
         client={client}
@@ -380,7 +385,11 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
       />
     ),
     mentionedIn: <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="theme" itemRef={theme.key} client={client} />,
-    onEdit: () => setEditing(true),
+    onEdit: () => {
+      words.saw({ title: theme.title, description: theme.description })
+      setEditProblem(null)
+      setEditing(true)
+    },
     onStatus: (status) =>
       void run('status', async () => {
         const answer = await client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body: { status } })

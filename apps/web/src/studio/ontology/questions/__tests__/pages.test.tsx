@@ -143,6 +143,15 @@ describe('the form', () => {
     expect(page.match(/data-role-form=/g)).toHaveLength(3)
     expect(textOf(page)).not.toMatch(RAW)
   })
+  test('asks of each amount whether the tax is in it, and of nothing else', () => {
+    const order = shown('object', 'order')
+    const fields = order.content.fields as Record<string, object>
+    const choices = (page: string) => [...page.matchAll(/<select[^>]*data-column-tax="".*?<\/select>/g)].map(([all]) => all)
+    const [only, ...others] = choices(form(order))
+    expect([textOf(only!).trim(), others]).toEqual(['Nobody has said The tax is in it Without the tax The tax itself', []])
+    const page = form({ ...order, content: { ...order.content, fields: { ...fields, net_amount: { ...fields.net_amount, tax: 'excluded' } } } } as StudioMapEntry)
+    expect(choices(page)[0]).toContain('<option value="excluded" selected="">Without the tax</option>')
+  })
   test('of a number has its formula and its known answer', () => {
     const page = form(shown('number', 'turnover'))
     expect(page).toContain('data-number-fields')
@@ -150,6 +159,12 @@ describe('the form', () => {
     // the columns are not read yet: the one of the formula stands there by its name, and nothing is lost
     expect(page).toMatch(/<option value="net_amount"[^>]*>net_amount</)
     expect(textOf(page)).not.toMatch(RAW)
+  })
+  test('of a number over a thing says that other numbers can stand in its formula', () => {
+    const { object: _object, known: _known, ...content } = shown('number', 'turnover').content
+    const page = (over: object) => textOf(html(<AskedForm kind="number" content={{ ...content, ...over, formula: '1000 * claims / orders' }} disabled={false} asked={SALES} calls={CALLS} onChange={() => {}} />))
+    expect(page({ thing: 'order' })).toContain('Other numbers of the map can stand in it too')
+    expect(page({ object: 'order' })).not.toContain('Other numbers of the map can stand in it too')
   })
   test('of an object that agents may not ask offers to let them, and of a rule nothing of this', () => {
     const plain = shown('object', 'order')

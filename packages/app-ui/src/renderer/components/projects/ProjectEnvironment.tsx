@@ -14,6 +14,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, KeyRound, Play, Plus, Square, Terminal, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useMarkdownLinks } from '@nexgile/ui'
 import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
 import type { LoadedProject, ProjectRunKind, ProjectRunStatus } from '@nexgile/shared/projects/types'
@@ -34,6 +35,7 @@ import {
   type EnvironmentForm,
 } from './project-environment'
 import { unlessTypedOn } from '@/hooks/useTypedOn'
+import { useInOrder } from '@/hooks/useInOrder'
 
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix. */
 function cleanError(err: unknown): string {
@@ -50,6 +52,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
   const { t } = useTranslation()
   const slug = project.config.slug
   const secretNames = project.config.environment?.secretNames ?? []
+  const id = React.useId()
   const [form, setForm] = React.useState<EnvironmentForm>(() => environmentFormFromConfig(project.config))
   const [saving, setSaving] = React.useState(false)
   const [secretName, setSecretName] = React.useState('')
@@ -141,15 +144,18 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
                 <li key={row.key}>
                   <div className="flex items-center gap-2">
                     <Input
+                      spellCheck={false}
                       value={row.name}
                       onChange={(e) => updateRow(row.key, { name: e.target.value })}
                       placeholder={t('projectEnvironment.namePlaceholder')}
                       aria-label={t('projectEnvironment.nameLabel', { index: index + 1 })}
                       aria-invalid={!!problem}
+                      aria-describedby={problem ? `${id}-${row.key}-problem` : undefined}
                       className="w-56 font-mono"
                     />
                     <span className="text-tertiary">=</span>
                     <Input
+                      spellCheck={false}
                       value={row.value}
                       onChange={(e) => updateRow(row.key, { value: e.target.value })}
                       placeholder={t('projectEnvironment.valuePlaceholder')}
@@ -163,7 +169,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
                       onClick={() => setForm(prev => ({ ...prev, variables: prev.variables.filter(r => r.key !== row.key) }))}
                     />
                   </div>
-                  {problem && <div className="mt-1 text-label-sm text-destructive">{problem}</div>}
+                  {problem && <div id={`${id}-${row.key}-problem`} className="mt-1 text-label-sm text-destructive">{problem}</div>}
                 </li>
               )
             })}
@@ -202,6 +208,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
           )}
           <div className="flex items-center gap-2">
             <Input
+              spellCheck={false}
               value={secretName}
               onChange={(e) => setSecretName(e.target.value)}
               placeholder={t('projectEnvironment.secretNamePlaceholder')}
@@ -211,7 +218,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
             <span className="text-tertiary">=</span>
             <Input
               type="password"
-              autoComplete="off"
+              {...KEY_FIELD}
               value={secretValue}
               onChange={(e) => setSecretValue(e.target.value)}
               placeholder={t('projectEnvironment.secretValuePlaceholder')}
@@ -234,6 +241,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
         <label className="block">
           <div className="mb-1.5 text-label font-medium text-foreground">{t('projectEnvironment.setupCommand')}</div>
           <Input
+            spellCheck={false}
             value={form.setupCommand}
             onChange={(e) => setForm(prev => ({ ...prev, setupCommand: e.target.value }))}
             placeholder="bun install"
@@ -245,6 +253,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
           <label className="block flex-1">
             <div className="mb-1.5 text-label font-medium text-foreground">{t('projectEnvironment.runCommand')}</div>
             <Input
+              spellCheck={false}
               value={form.runCommand}
               onChange={(e) => setForm(prev => ({ ...prev, runCommand: e.target.value }))}
               placeholder="bun run dev"
@@ -259,12 +268,13 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
               onChange={(e) => setForm(prev => ({ ...prev, basePort: e.target.value }))}
               placeholder="3000"
               aria-invalid={basePortProblem(form.basePort)}
+              aria-describedby={basePortProblem(form.basePort) ? `${id}-port-problem` : undefined}
               className="font-mono"
             />
           </label>
         </div>
         <div className="-mt-3 text-label-sm text-tertiary">{t('projectEnvironment.runCommandHint')}</div>
-        {basePortProblem(form.basePort) && <div className="text-label-sm text-destructive">{t('projectEnvironment.problem.port')}</div>}
+        {basePortProblem(form.basePort) && <div id={`${id}-port-problem`} className="text-label-sm text-destructive">{t('projectEnvironment.problem.port')}</div>}
 
         <div className="flex justify-end">
           <Button variant="primary" disabled={!canSave} onClick={() => void handleSave()}>
@@ -287,13 +297,16 @@ export function ProjectRunBar({ workspaceId, project }: SectionProps) {
   const [starting, setStarting] = React.useState<ProjectRunKind | null>(null)
   const [showOutput, setShowOutput] = React.useState(false)
 
+  const begin = useInOrder(`${workspaceId}/${slug}`)
   const refresh = React.useCallback(async () => {
+    const isToShow = begin()
     try {
-      setRuns(await window.electronAPI.getProjectRunStatus(workspaceId, slug))
+      const next = await window.electronAPI.getProjectRunStatus(workspaceId, slug)
+      if (isToShow()) setRuns(next)
     } catch {
       // Keep the last state; the next poll tries again
     }
-  }, [workspaceId, slug])
+  }, [workspaceId, slug, begin])
 
   const anyRunning = runs.some(r => r.running)
   React.useEffect(() => {

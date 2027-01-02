@@ -41,7 +41,7 @@ function exceptionsIn(tx: AreaTx, { from, to }: Span): Readonly<Record<ProofWith
     settings: part`select 'settings' as kind, e.at, null::text as run_id, e.number, e.details -> 'changed' as about from ${ofArea('settings_file.changed')}`,
     lists: part`select 'lists' as kind, t.last_at as at, t.about ->> 'run' as run_id, (t.about ->> 'number')::int as number, t.about -> 'problem' as about from troubles t
       where t.area_id = ${tx.area} and t.code = 'record.wrong' and ${inTime(part`t.last_at`)}`,
-    sign_ins: part`select 'sign_ins' as kind, s.started_at as at, null::text as run_id, null::int as number, to_jsonb(p.name) as about from sign_ins s join people p on p.id = s.person_id
+    sign_ins: part`select 'sign_ins' as kind, s.started_at as at, null::text as run_id, null::int as number, to_jsonb(shown_name(p)) as about from sign_ins s join people p on p.id = s.person_id
       where ${inTime(part`s.started_at`)} and p.deactivated_at <= s.started_at and exists (select from area_roles r where r.area_id = ${tx.area} and r.person_id = s.person_id)`,
   }
 }
@@ -117,8 +117,8 @@ export async function listAreaChanges(tx: AreaTx, { from, to }: Span, { types, b
       order by x.at desc, x.number desc limit ${most}
     )
     select f.number, f.at, f.type, f.actor_kind as kind, f.actor_id as id, f.details::text as details,
-      case f.actor_kind when 'person' then (select nullif(p.name, '') from people p where p.id = f.actor_id) when 'access_key' then (select k.name from access_keys k where k.area_id = ${tx.area} and k.id = f.actor_id) end as "actorName",
-      case when f.type like 'role.%' then (select nullif(p.name, '') from people p where p.id = f.details ->> 'person') when f.type like 'key.%' then (select k.name from access_keys k where k.area_id = ${tx.area} and k.id = f.details ->> 'id') end as "aboutName"
+      case f.actor_kind when 'person' then (select nullif(shown_name(p), '') from people p where p.id = f.actor_id) when 'access_key' then (select k.name from access_keys k where k.area_id = ${tx.area} and k.id = f.actor_id) end as "actorName",
+      case when f.type like 'role.%' or f.type like 'person.%' then (select nullif(shown_name(p), '') from people p where p.id = f.details ->> 'person') when f.type like 'key.%' then (select k.name from access_keys k where k.area_id = ${tx.area} and k.id = f.details ->> 'id') end as "aboutName"
     from found f order by f.at desc, f.number desc`)
   return rows.map(({ kind, id, details, ...row }) => ({ ...row, actor: { kind, id }, details: JSON.parse(details) as AreaChange['details'] }))
 }
@@ -164,7 +164,7 @@ export interface LastChange {
 /** The newest event of the area that changed something of a group. `settings`: also the changes of settings on a page with one of these names, or whose names begin with one of them. */
 export async function lastChanges(tx: AreaTx, groups: Readonly<Record<string, { types: readonly string[]; settings?: readonly string[] }>>): Promise<Map<string, LastChange>> {
   const rows = all(await sqlOf(tx)<{ key: string; number: number; at: Date; type: string; kind: LastChange['actor']['kind']; id: string | null; name: string | null }>`
-    select g.key, e.number, e.at, e.type, e.actor_kind as kind, e.actor_id as id, (select nullif(p.name, '') from people p where e.actor_kind = 'person' and p.id = e.actor_id) as name
+    select g.key, e.number, e.at, e.type, e.actor_kind as kind, e.actor_id as id, (select nullif(shown_name(p), '') from people p where e.actor_kind = 'person' and p.id = e.actor_id) as name
     from jsonb_each(${JSON.stringify(groups)}::text::jsonb) g cross join lateral (
       select x.* from (
         (select a.* from jsonb_array_elements_text(g.value -> 'types') t(type) cross join lateral (

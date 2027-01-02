@@ -5,6 +5,7 @@
 import { THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
 import { THREAD_BRANCH_PREFIX, threadIdKey } from '@nexgile/shared/threads/worktrees'
 import type { BenefitWork } from '@nexgile/platform-client'
+import { isBotLogin } from '../modules/git/github/bot.ts'
 import { requestsTakenBack, takenBackIn } from '../specs/github/mentions.ts'
 import type { CommitToRead, OpenRequest, RequestToRead } from '../specs/repo-sync/request-to-read.ts'
 
@@ -55,7 +56,7 @@ export function madeByOf(request: Pick<OpenRequest, 'headRef' | 'author' | 'isBy
   if (known || request.headRef.startsWith(THREAD_BRANCH_PREFIX) || request.body?.includes(THREAD_PR_SIGNATURE)) return 'agent'
   if (OWN_BRANCHES.test(request.headRef)) return 'program'
   const login = request.author?.login?.toLowerCase()
-  if (botLogin && login === botLogin.toLowerCase()) return 'agent'
+  if (isBotLogin(login, botLogin, request.isByProgram)) return 'agent'
   return request.isByProgram || PROGRAM.test(login ?? '') ? 'program' : 'person'
 }
 

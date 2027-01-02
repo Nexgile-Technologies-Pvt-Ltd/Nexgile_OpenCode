@@ -8,9 +8,11 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Eye, FileChartColumn, ListFilter, Search, ShieldCheck } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import {
-  memberAllows, ownerKey, STUDIO_FINDING_KINDS, STUDIO_FINDINGS_ONLY, STUDIO_SEVERITIES, type StudioAgentOfFindings, type StudioFindingKind, type StudioFindingsAgents, type StudioFindingsOnly, type StudioSeverity,
+  memberAllows, ownerKey, STUDIO_ALL_FINDINGS_LIMITS as L, STUDIO_FINDING_KINDS, STUDIO_FINDINGS_ONLY, STUDIO_SEVERITIES, type StudioAgentOfFindings, type StudioFindingKind, type StudioFindingsAgents, type StudioFindingsOnly, type StudioSeverity,
 } from '@nexgile/platform-client'
 import { lazyPart } from '@nexgile/ui/lazy-part'
+import { LookFor } from '@nexgile/ui/look-for'
+import { useDrawnEachMinute } from '../../../shell/use-now'
 import { browserTimeZone, formatNumber } from '../../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
@@ -95,6 +97,7 @@ interface AgentsViewProps {
 }
 
 function AgentsView({ client, asked, onAsked, list }: AgentsViewProps) {
+  useDrawnEachMinute()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, slug } = org
@@ -133,7 +136,7 @@ function AgentsView({ client, asked, onAsked, list }: AgentsViewProps) {
           </div>
         </div>
       </header>
-      <SaidHere>{done && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-many-done="">{done}</p>}</SaidHere>
+      <SaidHere isResult>{done && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-many-done="">{done}</p>}</SaidHere>
       {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!said && error === null && <LoadingRows label={t('studio.findings.reading')} />}
       {isNever && <p className="max-w-3xl rounded-xl border border-border bg-raised px-4 py-6 text-secondary" data-findings-never="">{t('studio.findings.all.neverAny')}</p>}
@@ -146,10 +149,10 @@ function AgentsView({ client, asked, onAsked, list }: AgentsViewProps) {
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <div className="relative flex min-w-0 items-center max-sm:w-full">
                   <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
-                  <input type="search" dir="auto" aria-label={t('studio.findings.all.find')} placeholder={t('studio.findings.all.find')} maxLength={200} value={words} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-56 max-w-full ps-8 text-label-sm max-sm:h-11 max-sm:w-full`} data-agents-find="" />
+                  <LookFor dir="auto" aria-label={t('studio.findings.all.find')} placeholder={t('studio.findings.all.find')} maxLength={200} value={words} onLook={setWords} className={`${FIELD} h-9 w-56 max-w-full ps-8 text-label-sm max-sm:h-11 max-sm:w-full`} data-agents-find="" />
                 </div>
                 {menus.map(({ name, label, options }) => (
-                  <FilterMenu key={name} name={name} label={label} options={options} now={asked[name] ?? undefined} onChoose={(key) => onAsked({ ...asked, [name]: (key ?? null) as StudioSeverity & StudioFindingKind })} />
+                  <FilterMenu key={name} name={name} label={label} options={options} most={L.choices} now={asked[name] ?? undefined} onChoose={(key) => onAsked({ ...asked, [name]: (key ?? null) as StudioSeverity & StudioFindingKind })} />
                 ))}
               </div>
             </div>

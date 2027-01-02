@@ -179,13 +179,16 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isLeavingKey = (key: string) => key === 'web.notifications.types.handover.left.description' || key === 'web.privacy.delete.leaving';
   // QAL-1 (#1865): the notice that an automation of a Specs project is paused says why: the person it runs as may not open that project any more
   const isPausedAutomationKey = (key: string) => key === 'web.notifications.inbox.automationPaused.run_as_no_access';
+  // #2215: the email that the sign-in of a tracker ends leads to the page of a Specs project that sends its tickets with it
+  const isTrackerEndingKey = (key: string) => key === 'web.notifications.email.ending.near.tracker.do';
   // #1123: before the workspace of a Specs project's agent is deleted, the web app names that project
   const isAgentWorkspaceKey = (key: string) => key === 'cloud.workspace.delete.ofProject';
   // #1113: the usage page splits the agent's jobs by the Specs project they were for; only the web app has the page
   const isUsageSplitKey = (key: string) => key === 'web.settings.usage.daily.groupProject' || key === 'web.settings.usage.daily.deletedProject';
   // STU-1 (#1402), ADR 0033: a project of Studio holds the versions of business agents; only the web app has the area
-  // ORG-1 (#2053), ORG-4 (#2056): and the notices that an Owner or Admin let themselves into one, and that one is locked, say so. EVA-8 (#2193): of which project the agent is that makes a mistake
-  const isStudioKey = (key: string) => key.startsWith('studio.') || key.startsWith('web.apiTokens.scopes.studio') || ['types.studio.access.', 'email.studio.access.', 'types.studio.given.', 'email.studio.given.', 'types.studio.lock.', 'email.studio.lock.', 'types.studio.finding.', 'email.studio.finding.', 'inbox.studioLock.', 'types.studio.note.', 'email.studio.note.', 'inbox.noteNamed'].some((start) => key.startsWith(`web.notifications.${start}`));
+  // ORG-1 (#2053), ORG-4 (#2056): and the notices that an Owner or Admin let themselves into one, and that one is locked, say so. EVA-8 (#2193): of which project the agent is that makes a mistake.
+  // #2215: and that a project for the app store, or something that projects take, waits for an approval or has got it
+  const isStudioKey = (key: string) => key.startsWith('studio.') || key.startsWith('web.apiTokens.scopes.studio') || ['types.studio.access.', 'email.studio.access.', 'types.studio.given.', 'email.studio.given.', 'types.studio.lock.', 'email.studio.lock.', 'types.studio.finding.', 'email.studio.finding.', 'inbox.studioLock.', 'types.studio.note.', 'email.studio.note.', 'inbox.noteNamed', 'types.studio.library.', 'email.studio.library.', 'types.studio.proposal.', 'email.studio.proposal.'].some((start) => key.startsWith(`web.notifications.${start}`));
   // SEE-6 (#2199): the audit log says who may do more in a project of Studio or of Specs now, and what an event was done to; only the web app has it
   const isAuditKey = (key: string) => key.startsWith('web.settings.audit.look.right.') || key.startsWith('web.settings.audit.target.');
   // SEE-5 (#2198): the list of the members says in how many projects of Studio each one works, and which; only the web app has it
@@ -204,6 +207,10 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isBuiltInText = (key: string) => key.startsWith('builtIn.');
   // CMP-7 (#2439): a project of Studio that uses an entry of the company map stands in its list as what Studio calls it; only the web app has the page
   const isMapUseKey = (key: string) => key === 'companyMap.uses.part.studio';
+  // CMP-5 (#2437): from which project of Studio somebody gave an entry to the company map; only the web app has the page
+  const isMapGivenKey = (key: string) => key.startsWith('companyMap.card.givenFrom');
+  // CMP-6 (#2438): in which project of Specs a term stands that somebody wrote; only the web app has the pages
+  const isMapNoteKey = (key: string) => key.startsWith('companyMap.notes.');
   /** A sentence that calls something a project (a cloud provider's "project ID" is that provider's word, not ours). */
   const saysProject = (value: string) => /\bprojects?\b(?!\s+ID\b)/i.test(value);
 
@@ -231,7 +238,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !isBuiltInText(key) && !isModelFileKey(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isMapUseKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isGroupKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isPublicCodeKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key) && !isBrowserSignInKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !isBuiltInText(key) && !isModelFileKey(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isMapUseKey(key) && !isMapGivenKey(key) && !isMapNoteKey(key) && !isTrackerEndingKey(key) && !isLeavingKey(key) && !isAuditKey(key) && !isGroupKey(key) && !isRoleRightKey(key) && !isMembersKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isScannerKey(key) && !isPublicCodeKey(key) && !isIncidentsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key) && !isTaskTriggerKey(key) && !isBrowserSignInKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });

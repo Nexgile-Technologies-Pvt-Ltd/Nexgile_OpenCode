@@ -3,6 +3,7 @@ import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Table2 } from 'lucide-react'
 import type { CompanySource, CompanySourceTable, DataTableEntry } from '@nexgile/platform-client'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { NotRead, Pill } from '../../cloud/data/parts'
 import { tableTitle } from '../../cloud/data/words'
 import { CARD, FIELD } from '../../cloud/looks'
@@ -17,6 +18,7 @@ import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { sourceProblem } from './words'
+import { holdsWords } from '../../shell/find-words'
 
 const COLUMNS = 100
 type Schema = { name: string; tables: number }
@@ -65,7 +67,7 @@ export function TablesCard({ source }: { source: CompanySource }) {
         )}
       </div>
       {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} describe={sourceProblem} />}
-      {!rows.items && rows.error === null && <p role="status" className="text-label text-secondary">{t('companyMap.sources.loading')}</p>}
+      {!rows.items && rows.error === null && <p role="status" className="text-label text-secondary" data-answer-waits="">{t('companyMap.sources.loading')}</p>}
       {rows.items?.length === 0 && <ListEmpty icon={Table2} title={t(isNothing ? 'companyMap.sources.inside.none' : 'web.data.tables.noneFound')}>{isNothing ? t('companyMap.sources.inside.noneAbout') : null}</ListEmpty>}
       {rows.items && rows.items.length > 0 && (
         <ul className={`flex min-w-0 flex-col divide-y divide-border ${rows.isOther ? 'opacity-60' : ''}`} aria-busy={rows.isOther || undefined} data-tables={rows.items.length}>
@@ -107,7 +109,7 @@ function TableDialog({ sourceKey, table, onClose }: { sourceKey: string; table: 
   return (
     <SettingsDialog name="source-table" wide="lg" scrollBody title={<span {...nameProps(title, 120)} />} onClose={onClose} onSubmit={onClose} actions={<PrimaryButton type="submit" data-done="">{t('web.data.table.done')}</PrimaryButton>}>
       {read.error !== null && <NotRead error={read.error} reading={read.reading} onRetry={read.again} describe={sourceProblem} />}
-      {!read.value && read.error === null && <p role="status" className="text-label text-secondary">{t('companyMap.sources.loading')}</p>}
+      {!read.value && read.error === null && <p role="status" className="text-label text-secondary" data-answer-waits="">{t('companyMap.sources.loading')}</p>}
       {read.value && <Columns table={read.value} />}
     </SettingsDialog>
   )
@@ -117,10 +119,10 @@ function Columns({ table }: { table: CompanySourceTable }) {
   const { t } = useTranslation()
   const id = useId()
   const [text, setText] = useState('')
-  const [most, setMost] = useState(COLUMNS)
+  const [most, setMost] = useMoreLines(COLUMNS)
   const { columns, primaryKey, references, rows, about } = table
-  const words = text.trim().toLowerCase()
-  const matching = useMemo(() => (words === '' ? columns : columns.filter(({ name, about: said }) => `${name} ${said ?? ''}`.toLowerCase().includes(words))), [columns, words])
+  const words = text.trim()
+  const matching = useMemo(() => columns.filter(({ name, about: said }) => holdsWords(words, name, said ?? '')), [columns, words])
   /** Where the values of a column stand too. */
   const leads = useMemo(() => {
     const to = new Map<string, string[]>()

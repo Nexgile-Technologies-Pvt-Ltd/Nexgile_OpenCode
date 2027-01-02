@@ -1,5 +1,6 @@
 /** What the page of a talk asks the Runtime (`apps/agent-runtime/src/routes/visitors.ts`). All of it is about one agent and one visitor. */
 import type { TalkSettings } from '@nexgile/agent-spec/public-window'
+import { noteServerDate } from '@nexgile/ui/server-clock'
 import type { OtherRoutes } from '../api/routes.ts'
 import type { Source } from '../api/follow-stream.ts'
 import { solve } from './riddle.ts'
@@ -23,6 +24,8 @@ export class Refusal extends Error {
     readonly say: string | null = null,
     /** So long the Runtime wants nobody to ask the same again. */
     readonly seconds: number | null = null,
+    /** Under which the log of the Runtime has it, when the mistake was there and not on the way. */
+    readonly number: string | null = null,
   ) {
     super(reason)
   }
@@ -64,12 +67,16 @@ export class VisitorApi {
         signal: signal && isStream ? signal : signal ? AbortSignal.any([signal, late]) : late,
       })
     } catch {
+      // who asked has given it up, such as a stream that something on the way keeps to itself: that says nothing about the Runtime
+      signal?.throwIfAborted()
       throw new Refusal('line')
     }
+    noteServerDate(answer.headers.get('date'))
     if (answer.ok) return answer
-    const { error } = (await answer.json().catch(() => ({}))) as { error?: { reason?: string; say?: string } }
-    const reason = error?.reason !== undefined && REASONS.has(error.reason) ? (error.reason as Reason) : answer.status === 404 ? 'gone' : answer.status === 429 ? 'too_fast' : answer.status >= 500 ? 'line' : 'wrong'
-    throw new Refusal(reason, error?.say ?? null, Number(answer.headers.get('retry-after')) || null)
+    const { error } = (await answer.json().catch(() => ({}))) as { error?: { reason?: string; say?: string; requestId?: string } }
+    // a no without the words of the Runtime is from something in between, such as a filter of the visitor's network: nobody may read there that a talk is deleted
+    const reason = error?.reason !== undefined && REASONS.has(error.reason) ? (error.reason as Reason) : answer.status === 429 ? 'too_fast' : error === undefined || answer.status >= 500 ? 'line' : answer.status === 404 ? 'gone' : 'wrong'
+    throw new Refusal(reason, error?.say ?? null, Number(answer.headers.get('retry-after')) || null, answer.status >= 500 ? (error?.requestId ?? null) : null)
   }
 
   async look(): Promise<{ face: Face; talk: string | null; handedOver: boolean }> {

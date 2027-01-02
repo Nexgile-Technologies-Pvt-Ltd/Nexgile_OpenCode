@@ -6,6 +6,11 @@
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drop <name>
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts questions <id of a connection> <n>    writes so many made-up questions into its record
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts asked <id of a connection> <n>        puts so many made-up questions of whoever connected it on their page Ask (USE-10)
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts wrong <id of a connection> <n>        so many more questions of which somebody said "This is wrong" as they did of the newest one (DRF-5)
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drafted <id of a connection>          says that the newest draft of the agent over it wrote every word that stands in the company map (DRF-1)
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts told <id of a connection>             says that the company map of its organisation has rested for three minutes, and waits until whoever uses it was told (CMP-7)
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts worked <id of a connection> <days>   writes the made-up questions of so many days into its record, of four people and some programs (ACR-9)
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts answers <id of a connection> <usual|slow|away>   how the source answers now, as the platform would have found it out (ACR-9)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts pages <id of a connection> <n>        keeps its first kept answer so many times more (WIS-5)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts sql <name> <statement>                 changes something in the shop, as its owner
  *
@@ -90,6 +95,28 @@ else if (command === 'make') {
     select gen_random_uuid(), c.org_id, c.id, c.name, c.created_by, 'Question ' || n, 'SELECT ' || n || ' FROM sales.orders', case when n % 5 = 0 then 'refused' else 'ok' end, case when n % 5 = 0 then 'writes' end, '["sales.orders"]'::jsonb,
       case when n % 5 = 0 then null else n end, 1000 * n, 1000 * n, 20, now() - n * interval '7 minutes', now() - n * interval '7 minutes'
     from data_connections c, generate_series(1, $2::int) n where c.id = $1`, [given, Number(options[0])]))
+} else if (command === 'worked') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  // the same rows in each run: on a weekday more than on a Sunday, and the nights belong to the programs
+  await withClient(platform.toString(), (client) => client.query(`
+    insert into data_questions (id, org_id, connection_id, connection_name, user_id, title, statement, state, reason, tables, row_count, stated_bytes, read_bytes, usd, ms, is_program, asked_at, seen_at)
+    select gen_random_uuid(), c.org_id, c.id, c.name, p.ids[1 + k % cardinality(p.ids)], 'Question ' || d || '-' || k, 'SELECT ' || k || ' FROM sales.orders', case when k % 9 = 8 then 'refused' else 'ok' end, case when k % 9 = 8 then 'bytes' end,
+      '["sales.orders"]'::jsonb, case when k % 9 = 8 then null else k end, 40000000 * (1 + k % 7), case when k % 9 = 8 then null else 40000000 * (1 + k % 7) end, case when k % 9 = 8 then null else 0.00025 * (1 + k % 7) end,
+      case when k % 9 = 8 then null else 400 + 900 * ((d * 5 + k * 3) % 11) end, k % 6 = 5, t.at, t.at
+    from data_connections c
+    cross join lateral (select array_agg(m.user_id order by m.user_id = c.created_by desc, m.user_id) as ids from memberships m where m.org_id = c.org_id) p
+    cross join generate_series(0, $2::int - 1) d cross join generate_series(0, 24) k
+    cross join lateral (select now() - d * interval '1 day' - k * interval '1 second' as at) t
+    where c.id = $1 and k < case extract(isodow from t.at) when 7 then 4 when 6 then 7 else 12 + d % 5 * 3 end`, [given, Number(options[0])]))
+} else if (command === 'answers') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  const how = options[0] ?? 'usual'
+  await withClient(platform.toString(), (client) => client.query(`
+    insert into data_source_load (org_id, connection_id, away_since, tried_at, slow_since, slow_times, looked_at)
+    select c.org_id, c.id, case when $2 = 'away' then now() - interval '6 minutes' end, case when $2 = 'away' then now() end, case when $2 = 'slow' then now() - interval '4 minutes' end, case when $2 = 'slow' then 4.5 end, now() from data_connections c where c.id = $1
+    on conflict (org_id, connection_id) do update set away_since = excluded.away_since, tried_at = excluded.tried_at, slow_since = excluded.slow_since, slow_times = excluded.slow_times, looked_at = excluded.looked_at`, [given, how]))
 } else if (command === 'asked') {
   const platform = new URL(adminUrl)
   platform.pathname = new URL(process.env.DATABASE_URL!).pathname
@@ -98,6 +125,45 @@ else if (command === 'make') {
     select c.org_id, gen_random_uuid(), c.created_by, 'How many lamps did we sell in week ' || n || '?', encode(sha256(convert_to('made up ' || n, 'UTF8')), 'hex'), 'none', '[{"why": "other"}]'::jsonb,
       now() - n * interval '9 minutes', now() - n * interval '9 minutes'
     from data_connections c, generate_series(1, $2::int) n where c.id = $1`, [given, Number(options[0])]))
+} else if (command === 'wrong') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  await withClient(platform.toString(), (client) => client.query(`
+    with last as (select w.* from company_wrong_answers w join data_connections c on c.org_id = w.org_id where c.id = $1 order by w.created_at desc limit 1),
+    more as (
+      insert into company_wrong_answers (org_id, id, question, question_key, plan, needs, state, reason, entry, time_zone, looker_id, created_at, looked_at)
+      select org_id, gen_random_uuid(), 'How many lamps did we sell in week ' || n || '?', encode(sha256(convert_to('made up ' || n, 'UTF8')), 'hex'), plan, needs, 'unsure', 'nothing', entry, time_zone, looker_id,
+        created_at - n * interval '1 minute', created_at
+      from last, generate_series(1, $2::int) n returning *)
+    insert into company_wrong_said (org_id, id, wrong_id, person_id, about_kind, about_id, question, said, right_is, at, told_state)
+    select m.org_id, gen_random_uuid(), m.id, s.person_id, s.about_kind, s.about_id, m.question, 'There were more of them.', '371', m.created_at, 'unsure'
+    from more m join last l on l.org_id = m.org_id join company_wrong_said s on s.org_id = l.org_id and s.wrong_id = l.id`, [given, Number(options[0])]))
+} else if (command === 'drafted') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  await withClient(platform.toString(), (client) => client.query(`
+    insert into company_draft_entries (org_id, run_id, kind, entry_id, part, title, place, written_at)
+    select e.org_id, r.id, e.kind, e.entry_id, 'area Area ' || (row_number() over (order by e.entry_id)) / 25, 'Area ' || (row_number() over (order by e.entry_id)) / 25, 10 + (row_number() over (order by e.entry_id)) / 25, now()
+    from data_connections c, company_map_entries e, lateral (select id from company_draft_runs where org_id = c.org_id order by created_at desc limit 1) r
+    where c.id = $1 and e.org_id = c.org_id and e.kind = 'word' on conflict do nothing`, [given]))
+} else if (command === 'told') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  await withClient(platform.toString(), async (client) => {
+    // Nothing of these texts comes from outside: the words stand here, and the connection is a parameter
+    const ofMap = 'from company_maps m join data_connections c on c.org_id = m.org_id where c.id = $1'
+    // every version together, so that each moment still means the same one
+    for (const [table, moment] of [['company_maps', 'version_at'], ['company_map_versions', 'made_at']]) {
+      // nosemgrep: sql-built-from-strings
+      await client.query(`update ${table} set ${moment} = ${moment} - interval '3 minutes' where org_id = (select m.org_id ${ofMap})`, [given])
+    }
+    for (const until = Date.now() + 100_000; ; await Bun.sleep(1_000)) {
+      // nosemgrep: sql-built-from-strings
+      const { rows } = await client.query(`select m.told_version >= m.version as told ${ofMap}`, [given])
+      if (rows[0]?.told) break
+      if (Date.now() > until) throw new Error('Nobody was told within 100 seconds.')
+    }
+  })
 } else if (command === 'pages') {
   const platform = new URL(adminUrl)
   platform.pathname = new URL(process.env.DATABASE_URL!).pathname
@@ -109,4 +175,4 @@ else if (command === 'make') {
   const url = new URL(adminUrl)
   url.pathname = `/${name}`
   await withClient(url.toString(), (client) => client.query(options.join(' ')))
-} else throw new Error('Say make, company, drop, questions, asked, pages or sql.')
+} else throw new Error('Say make, company, drop, questions, asked, wrong, drafted, told, pages or sql.')

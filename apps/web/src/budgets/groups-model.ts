@@ -27,7 +27,7 @@ import { dateTimeFormat, formatDay, formatMonth, formatNumber } from '../format'
 import { settingsProblem, type SettingsProblem } from '../settings/settings-errors'
 import { apart } from '../shell/display'
 import { codeOf, detailsOf, detailString, reasonOf } from '../shell/errors'
-import { amountOf, budgetProblem, percentOf, WORK_KEYS, type BudgetProblem, type Say } from './model'
+import { amountFault, amountOf, amountText, budgetProblem, percentOf, WORK_KEYS, type BudgetProblem, type Say } from './model'
 
 const HOW_KEYS: Readonly<Record<BudgetShare, Readonly<Record<BudgetPeriod, string>>>> = {
   shared: { day: 'web.budgets.groups.shared.day', week: 'web.budgets.groups.shared.week', month: 'web.budgets.groups.shared.month' },
@@ -62,7 +62,7 @@ export const groupFormOf = (b: GroupBudget): GroupForm => ({
   share: b.share,
   work: b.work,
   period: b.period,
-  amount: String(b.amountUsd),
+  amount: amountText(b.amountUsd),
   warn: String(b.warnPercent),
   owner: b.owner ? { userId: b.owner.id, name: b.owner.name } : null,
 })
@@ -71,7 +71,7 @@ type Problem = { key: string; values?: Record<string, string> }
 /** What is wrong with an amount that somebody typed; `isMore`: nothing at all is not an amount either. */
 export function amountProblem(typed: string, locale: string, isMore = false): Problem | null {
   const amount = amountOf(typed)
-  if (amount === null || (isMore && amount === 0)) return { key: typed.trim() === '' && !isMore ? 'web.budgets.form.amountMissing' : 'web.budgets.form.amountWrong' }
+  if (amount === null || (isMore && amount === 0)) return typed.trim() === '' && !isMore ? { key: 'web.budgets.form.amountMissing' } : amountFault(typed, 'web.budgets.form.amountWrong')
   return amount > BUDGET_AMOUNT_MAX_USD ? { key: 'web.budgets.form.amountTooHigh', values: { max: budgetAmount(BUDGET_AMOUNT_MAX_USD, locale) } } : null
 }
 export function groupProblems(form: GroupForm, locale: string): Partial<Record<GroupField, Problem>> {
@@ -178,7 +178,7 @@ export interface AskForm {
   until: string
   reason: string
 }
-export const newAskForm = (budget: Pick<OwnAskBudget, 'atOnceUsd'>, today: string): AskForm => ({ amount: String(budget.atOnceUsd ?? BUDGET_RAISE_USD), until: today, reason: '' })
+export const newAskForm = (budget: Pick<OwnAskBudget, 'atOnceUsd'>, today: string): AskForm => ({ amount: amountText(budget.atOnceUsd ?? BUDGET_RAISE_USD), until: today, reason: '' })
 export type AskField = 'amount' | 'until'
 export function askProblems(form: AskForm, budget: Pick<OwnAskBudget, 'lastDay'>, today: string, locale: string): Partial<Record<AskField, Problem>> {
   const amount = amountProblem(form.amount, locale, true)

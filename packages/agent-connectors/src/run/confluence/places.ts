@@ -7,6 +7,7 @@
  *
  * The title of a page is there once in a space, so a copy whose answer is lost is found by it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, NotDone, NotYet } from '../../calls/fill.ts'
 import type { JsonObject } from '../../json.ts'
 import { afterAnOrder, attemptAt, CLOCKS_MS, inAnswer, isText, NOTHING_BEGUN, stillComing, textOrNull } from '../common.ts'
@@ -158,7 +159,7 @@ async function finished({ ask, wait }: FunctionParts, task: string): Promise<voi
     // it is forgotten some time after its end, and then the page says whether it is there
     if (status === 404) return
     const { finished: isOver, successful, percentageComplete: done = 0, errors = [] } = value as unknown as Task
-    if (isOver === true && successful === false) throw new NotDone(`Confluence could not copy all of them: ${errors.map(({ translation }) => translation).filter(isText).join(' ').slice(0, 500) || 'it does not say why'}.`)
+    if (isOver === true && successful === false) throw new NotDone(`Confluence could not copy all of them: ${startOf(errors.map(({ translation }) => translation).filter(isText).join(' '), 500) || 'it does not say why'}.`)
     if (isOver === true) return
     if (look === LOOKS) throw new NotYet(`Confluence is still copying the pages (${Math.round(done)} %).`)
     await afterAnOrder(() => wait(LOOK_MS * look), COPYING)
@@ -207,7 +208,7 @@ export function filled(body: string, values: JsonObject): string {
   const fields = fieldsOf(body)
   const unknown = Object.keys(values).filter((name) => !fields.some((one) => one.name === name))
   const names = fields.map(({ name }) => `"${name}"`).join(', ')
-  if (unknown.length > 0) throw new BadInput(`The template has no field "${unknown[0]!.slice(0, 200)}". ${fields.length === 0 ? 'It has none at all.' : `It has: ${names}.`}`)
+  if (unknown.length > 0) throw new BadInput(`The template has no field "${startOf(unknown[0]!, 200)}". ${fields.length === 0 ? 'It has none at all.' : `It has: ${names}.`}`)
   const missing = fields.filter(({ name }) => values[name] === undefined || values[name] === null)
   if (missing.length > 0) throw new BadInput(`Fill in each field of the template. Nothing stands for ${missing.map(({ name }) => `"${name}"`).join(', ')}.`)
   for (const { name, type, choices } of fields) if (type === 'choice' && !choices.includes(String(values[name]))) throw new BadInput(`"${name}" is one of these: ${choices.map((one) => `"${one}"`).join(', ')}.`)

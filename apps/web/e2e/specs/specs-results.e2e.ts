@@ -16,6 +16,7 @@ import { RESULT_NUMBERS, type OrgResults, type ProjectResults, type ResultNumber
 import { resultPeriodAt, resultPeriodFrom, resultPeriodName, resultPeriodStep } from '@nexgile/shared/specs/project-results'
 import { savedAt } from '../support/downloads.ts'
 import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
+import { palePartsOf } from '@nexgile/ui/pale-parts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { pasteElsewhere } from '../support/clipboard.ts'
 import { signedInRequestContext } from '../support/people.ts'
@@ -330,6 +331,8 @@ test('like the target: its words, the small line under the pointer, sorting, and
   await expect(page.locator('[data-results-length]')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.locator('[data-results-later]')).toBeFocused()
+  // the numbers of the other period are there: before, the next stop is behind the cards
+  await expect(opener(page, 'agreed')).toBeVisible()
   await page.keyboard.press('Tab')
   await expect(opener(page, 'agreed')).toBeFocused()
   expect(await card(page, 'agreed').evaluate((one) => getComputedStyle(one).boxShadow), 'the card shows that it has the focus').not.toBe('none')
@@ -339,6 +342,16 @@ test('like the target: its words, the small line under the pointer, sorting, and
   await page.keyboard.press('Escape')
   await expect(sheet(page, 'agreed')).toHaveCount(0)
   await expect(opener(page, 'agreed')).toBeFocused()
+
+  // a card of the organisation is a button, and shows where the keyboard stands too
+  await openShown(page, team, orgPath(team), cards(page))
+  const ring = () => card(page, 'agreed').evaluate((one) => getComputedStyle(one).boxShadow)
+  const before = await ring()
+  await page.locator('[data-results-later]').focus()
+  await page.keyboard.press('Tab')
+  await expect(opener(page, 'agreed')).toBeFocused()
+  expect(await ring()).not.toBe(before)
+  expect(await palePartsOf(page, { stops: 1 })).toEqual([])
 })
 
 /** What is cut or stands outside its card or line. */

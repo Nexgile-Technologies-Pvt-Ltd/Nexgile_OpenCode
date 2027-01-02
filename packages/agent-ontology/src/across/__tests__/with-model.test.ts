@@ -141,6 +141,18 @@ describe('a model that says what is not so', () => {
   })
 })
 
+describe('the same in languages that write a name and the next word without a space', () => {
+  const data = JSON.stringify({ tables: [{ table: 'sales.orders', columns: ['order_no', 'client_no', 'state', '顧客_番号', '売上2026'], rows: 2_026 }, { table: 'claims.letters', columns: ['claimNo', 'K13'] }] })
+  test.each([
+    ['1行は顧客からの1件の注文を表す', null], ['client_noは顧客番号です', null], ['ordersの状態はstateにある', null], ['2026年の注文', null], ['２０２６年の注文', null], ['claimNoごとに１件のクレーム', null], ['K13が空のときは', null],
+    ['sales.ordersの注文', null], ['顧客_番号は顧客の番号', null], ['売上2026は年の売上', null], ['SKUごとの在庫', null],
+    ['client_idは顧客番号です', 'client_id'], ['3社の注文', '3'], ['11件の注文', '11'], ['2025年の注文', '2025'], ['K14が空のときは', 'K14'], ['sales.invoicesの注文', 'sales.invoices'], ['注文_番号は注文の番号', '注文_番号は注文の番号'], ['KUNNRは顧客番号', 'KUNNR'],
+    ['每行是一个客户的1个订单', null], ['client_no是客户编号', null], ['客户有12个订单', '12'], ['client_id是客户编号', 'client_id'],
+    ['한 행은 고객의 주문 1건입니다', null], ['client_no는 고객 번호입니다', null], ['claimNo마다 편지가 있습니다', null], ['client_id는 고객 번호입니다', 'client_id'], ['고객 5명의 주문', '5'],
+    ['ग्राहक का client_no है, 2026में', null], ['رقم العميل في client_noللطلب', null], ['رقم العميل في client_idللطلب', 'client_id'],
+  ])('%s', (sentence, invented) => { expect(inventedIn(sentence, data)).toBe(invented) })
+})
+
 describe('a model that does not answer', () => {
   const unchanged = async (model: DraftModel, why: string, options: Parameters<typeof ask>[1] = {}) => {
     const after = await ask(model, options)
@@ -189,7 +201,7 @@ describe('a model that does not answer', () => {
   test('whoever stops the run stops it here too', async () => {
     const stop = new AbortController()
     const model = scripted(() => { stop.abort(new Error('stopped')); throw new Error('the request was broken off') })
-    expect(ask(model, { signal: stop.signal })).rejects.toThrow('the request was broken off')
-    expect(ask(scripted(GOOD), { signal: stop.signal })).rejects.toThrow('stopped')
+    await expect(ask(model, { signal: stop.signal })).rejects.toThrow('the request was broken off')
+    await expect(ask(scripted(GOOD), { signal: stop.signal })).rejects.toThrow('stopped')
   })
 })

@@ -6,7 +6,8 @@
  *
  * - of the caller of a route: `memberAllows(orgScope(ctx).standing, action)`;
  * - of somebody else: `standingIn(tx, userId)`;
- * - of the rows of a statement over `memberships m`: the column `standingOfRow(tx)`, or the condition `memberMay(tx, action)`;
+ * - of the rows of a statement over `memberships m`: the column `standingOfRow(tx)` (`standingOfEveryRow(tx)` where it asks for everybody), or the condition
+ *   `memberMay(tx, action)`;
  * - everybody who may do something, to tell them of it: `peopleWho(tx, action)`.
  *
  * The operator's switch is `cloud.own_roles`. While it is off for an organisation, nobody there has an own role.
@@ -32,10 +33,18 @@ const names = (tx: Fragments, list: readonly string[]) => tx.fragment`${`{${list
 
 /** The rights of a person's own roles in the organisation of `tx`, for a statement. */
 const rightsColumn = (tx: Pick<OrgTx, 'fragment' | 'orgId'>, m: SqlFragment) => (ownRolesOn(tx.orgId) ? tx.fragment`own_rights(${m}.org_id, ${m}.user_id)` : tx.fragment`null::text[]`)
+const standing = (tx: Fragments, m: SqlFragment, rights: SqlFragment) =>
+  tx.fragment`jsonb_strip_nulls(jsonb_build_object('role', ${m}.role, 'studioApprover', nullif(${m}.studio_approver, false), 'auditor', nullif(${m}.auditor, false), 'rights', ${rights}))`
 
-/** A column with who a row of `memberships` is (`Standing`). */
-export const standingOfRow = (tx: Pick<OrgTx, 'fragment' | 'orgId'>, m = tx.fragment`m`) =>
-  tx.fragment`jsonb_strip_nulls(jsonb_build_object('role', ${m}.role, 'studioApprover', nullif(${m}.studio_approver, false), 'auditor', nullif(${m}.auditor, false), 'rights', ${rightsColumn(tx, m)}))`
+/** A column with who a row of `memberships` is (`Standing`), for one person or a few. */
+export const standingOfRow = (tx: Pick<OrgTx, 'fragment' | 'orgId'>, m = tx.fragment`m`) => standing(tx, m, rightsColumn(tx, m))
+
+/**
+ * The same in a statement over everybody of the organisation: the own roles of all are read once, and each row only finds its person among them. Asked for
+ * each row by itself, they take 4 seconds of an organisation with 10,000 people.
+ */
+export const standingOfEveryRow = (tx: Pick<OrgTx, 'fragment' | 'orgId'>, m = tx.fragment`m`) =>
+  standing(tx, m, ownRolesOn(tx.orgId) ? tx.fragment`(select own_rights_by_person(${tx.orgId})) -> ${m}.user_id::text` : tx.fragment`null::text[]`)
 
 /**
  * The same in a statement over several organisations, or where the row may be missing: null then. `acrossOrganisations` first, for the own roles. Where an
@@ -45,7 +54,7 @@ export const standingAcross = (tx: Fragments, m = tx.fragment`m`) =>
   tx.fragment`case when ${m}.user_id is null then null else jsonb_strip_nulls(jsonb_build_object('role', ${m}.role, 'studioApprover', nullif(${m}.studio_approver, false), 'auditor', nullif(${m}.auditor, false), 'rights', case when own_roles_on(${m}.org_id) then own_rights(${m}.org_id, ${m}.user_id) end)) end`
 
 /** An action, or several of which one is enough. */
-type Actions = Action | readonly Action[]
+export type Actions = Action | readonly Action[]
 const listOf = (actions: Actions): readonly Action[] => (typeof actions === 'string' ? [actions] : actions)
 const rolesWithOne = (actions: Actions): string[] => [...new Set(listOf(actions).flatMap((a) => rolesWith(a)))]
 const rightsOf = (actions: Actions): string[] => [...new Set(listOf(actions).flatMap((a) => rightOf(a) ?? []))]
@@ -56,7 +65,7 @@ const marks = (tx: Fragments, actions: Actions, m: SqlFragment): SqlFragment =>
 /** The SQL condition "`memberAllows` this action" (or one of these) for a row of `memberships` of the organisation of `tx`. */
 export function memberMay(tx: Pick<OrgTx, 'fragment' | 'orgId'>, actions: Actions, m = tx.fragment`m`): SqlFragment {
   const rights = ownRolesOn(tx.orgId) ? rightsOf(actions) : []
-  const own = rights.length > 0 ? tx.fragment` or ${m}.user_id = any (array(select people_with_own_right(${tx.orgId}, ${names(tx, rights)})))` : tx.fragment``
+  const own = rights.length > 0 ? tx.fragment` or ${m}.user_id in (select people_with_own_right(${tx.orgId}, ${names(tx, rights)}))` : tx.fragment``
   return tx.fragment`(${m}.role = any (${names(tx, rolesWithOne(actions))})${marks(tx, actions, m)}${own})`
 }
 

@@ -26,6 +26,7 @@
  * apps/web/e2e/README.md has the fixtures, the conventions for new journeys and the flake policy.
  */
 import { defineConfig, devices } from '@playwright/test'
+import { scrollBarsLog, WITH_SCROLL_BARS } from '@nexgile/ui/scroll-bars'
 import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -79,7 +80,7 @@ export default defineConfig({
   },
   projects: [
     // LC_ALL: on a Linux machine without a language Chromium saves every file whose name is not plain ASCII as `download`
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: { env: { ...process.env, LC_ALL: process.env.LC_ALL || 'C.UTF-8' } } }, testIgnore: DESKTOP_IGNORE },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: { env: { ...process.env, LC_ALL: process.env.LC_ALL || 'C.UTF-8' }, ...(scrollBarsLog() && WITH_SCROLL_BARS) } }, testIgnore: DESKTOP_IGNORE },
     // Firefox's own opener-policy handling off: Playwright's driver loses navigations with it (support/firefox.ts)
     { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: FIREFOX_LAUNCH_OPTIONS }, testIgnore: DESKTOP_IGNORE },
     { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: DESKTOP_IGNORE },

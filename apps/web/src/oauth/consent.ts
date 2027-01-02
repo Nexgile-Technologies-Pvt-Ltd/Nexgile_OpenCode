@@ -2,7 +2,7 @@
  * The pure parts of HND-06's consent and error pages (`/oauth/consent?request=<id>`, `/oauth/error?code=<code>`) and of `/oauth/device` (CLI-1):
  * reading the address, the message key of each case, and the problems of the two consent calls.
  */
-import { isCoworkOAuthScope, OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES, type OAuthErrorPageCode, type OAuthScope } from '@nexgile/platform-client'
+import { isCoworkOAuthScope, isMapOAuthScope, OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES, type OAuthErrorPageCode, type OAuthScope } from '@nexgile/platform-client'
 import { codeOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 
 /** What each scope lets the app do, in plain words. */
@@ -15,6 +15,9 @@ export const OAUTH_SCOPE_KEYS: Readonly<Record<OAuthScope, string>> = {
   'cowork:read': 'web.oauth.scope.coworkRead',
   'cowork:write': 'web.oauth.scope.coworkWrite',
   'cowork:approve': 'web.oauth.scope.coworkApprove',
+  'company_map:read': 'web.oauth.scope.companyMapRead',
+  'company_map:write': 'web.oauth.scope.companyMapWrite',
+  'data:read': 'web.oauth.scope.dataRead',
 }
 
 /** The error page's message for each `code`. */
@@ -42,23 +45,35 @@ export function errorPageCode(search: string): OAuthErrorPageCode {
   return (OAUTH_ERROR_PAGE_CODES as readonly string[]).includes(code ?? '') ? (code as OAuthErrorPageCode) : 'invalid_request'
 }
 
+const READS: ReadonlySet<OAuthScope> = new Set(['specs:read', 'cowork:read', 'company_map:read', 'data:read'])
+const CHANGES: ReadonlySet<OAuthScope> = new Set(['specs:write', 'cowork:write', 'company_map:write'])
 /**
- * The scopes of **Allow read only**: offered when the app asks to change something (`specs:write`, `cowork:write`) and to read, so a
+ * The scopes of **Allow read only**: offered when the app asks to change something (`specs:write`, `cowork:write`, `company_map:write`) and to read, so a
  * person can try it without letting it change anything; null otherwise.
  */
 export function readOnlyScopes(requested: readonly OAuthScope[]): OAuthScope[] | null {
-  const reads = requested.filter((scope) => scope === 'specs:read' || scope === 'cowork:read')
-  return reads.length > 0 && (requested.includes('specs:write') || requested.includes('cowork:write')) ? reads : null
+  const reads = requested.filter((scope) => READS.has(scope))
+  return reads.length > 0 && requested.some((scope) => CHANGES.has(scope)) ? reads : null
 }
 
+/**
+ * USE-8: of the company map and the company's sources a person allows each right by itself. Without the map the other two are of no use: a question is asked with the names that it has,
+ * and a proposal changes what stands there.
+ */
+export function chosenWithout(left: ReadonlySet<OAuthScope>, requested: readonly OAuthScope[]): OAuthScope[] {
+  const noMap = left.has('company_map:read')
+  return requested.filter((scope) => !left.has(scope) && !(noMap && isMapOAuthScope(scope)))
+}
+
+export type ScopeArea = 'map' | 'cowork' | 'specs'
 export interface ScopeGroup<S> {
-  area: 'cowork' | 'specs'
+  area: ScopeArea
   scopes: S[]
 }
-/** DOR-3: what a tool asks for that wants to work with threads of Cowork, those first. */
+const areaOf = (scope: OAuthScope): ScopeArea => (isMapOAuthScope(scope) ? 'map' : isCoworkOAuthScope(scope) ? 'cowork' : 'specs')
+/** DOR-3, USE-8: what a tool asks for in the company map and with threads of Cowork, those first. */
 export function scopeGroups<S extends { scope: OAuthScope }>(scopes: readonly S[]): ScopeGroup<S>[] {
-  const isCowork = (s: S) => isCoworkOAuthScope(s.scope)
-  return [{ area: 'cowork' as const, scopes: scopes.filter(isCowork) }, { area: 'specs' as const, scopes: scopes.filter((s) => !isCowork(s)) }].filter((group) => group.scopes.length > 0)
+  return (['map', 'cowork', 'specs'] as const).map((area) => ({ area, scopes: scopes.filter(({ scope }) => areaOf(scope) === area) })).filter((group) => group.scopes.length > 0)
 }
 
 /** The requested scopes in the order the page lists them. */

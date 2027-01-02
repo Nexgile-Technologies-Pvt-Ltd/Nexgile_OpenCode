@@ -4,9 +4,10 @@
  */
 import { holdsWords, plainWords, readOut } from '@nexgile/agent-spec/answer-text'
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
-import { filePath, HELD_KINDS, inputWithoutPerson, OWN_KINDS, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
+import { connectionsOfRead, filePath, HELD_KINDS, inputWithoutPerson, OWN_KINDS, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryMessageFile } from '@nexgile/platform-client'
 import { heardIn, idFrom, type KeptAsMadeUp } from '../as-test'
@@ -112,18 +113,23 @@ function systemsOf(model: PackageModel, turns: readonly TestedTurn[], madeUp: Re
           actions.set(key, { action: id, with: asked, times: (actions.get(key)?.times ?? 0) + 1 })
         }
       }
+      const kindOf = (name: string): string | undefined => own(model.connections?.connections ?? {}, name)?.kind
+      const isHeld = (name: string): boolean => HELD_KINDS.has(kindOf(name) ?? '')
       const connection = own(model.connections?.connections ?? {}, one.connection)
-      if (connection && HELD_KINDS.has(connection.kind)) {
+      // a question over several sources has one answer, which the test holds as soon as one of them is a system that it does not reach
+      const asksTable = asksTables(model, { kind, id })
+      const sources = asksTable ? connectionsOfRead(model.reads[id]!) : [one.connection]
+      if (connection && sources.every(isHeld)) {
         if (!OWN_KINDS.has(connection.kind) && state === 'done' && output && 'value' in output) addDocuments(found, one.connection, output.value, connection.kind === 'web')
         if (output && 'value' in output) others.add(output.value as Json)
         continue
       }
-      if (madeUp.has(one.connection) && asksTables(model, { kind, id })) {
+      if (asksTable && sources.every((name) => madeUp.has(name) || isHeld(name))) {
         if (output && 'value' in output) others.add(output.value as Json)
         continue
       }
       const isWith = Object.keys(asked).length > 0 && { with: asked }
-      if (state === 'failed' && problem) recorded.push({ [kind]: id, ...isWith, refused: { code: problem.code.slice(0, 200), message: problem.message.slice(0, 2_000) || problem.code } } as Recorded)
+      if (state === 'failed' && problem) recorded.push({ [kind]: id, ...isWith, refused: { code: startOf(problem.code, 200), message: startOf(problem.message, 2_000) || problem.code } } as Recorded)
       if (state !== 'done') continue
       if (output && 'cut' in output) {
         tooLong.add(one.title)

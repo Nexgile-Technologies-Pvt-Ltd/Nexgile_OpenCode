@@ -3,6 +3,7 @@
  * shapes and drawings, the words under ruby signs, and what stands in a simple field, a custom XML element or an
  * element that turns the direction of writing.
  */
+import { hasChart } from './office-charts.ts'
 import { formulaText } from './office-math.ts'
 import { allOf, isWord, runsOf, textRun, wordElement } from './word-xml.ts'
 import { child, children, descendants, remove, rename, type XmlDocument, type XmlElement } from './xml.ts'
@@ -13,13 +14,13 @@ const hasTextBox = (el: XmlElement | null) => el !== null && allOf(el, 'txbxCont
 
 /**
  * Word writes a drawing twice, for newer (`mc:Choice`) and older readers (`mc:Fallback`). mammoth reads the older one,
- * so the other goes, unless only the newer one is there or has text.
+ * so the other goes, unless only the newer one is there or has text, or a chart of which the older one says that Word cannot show it.
  */
 function keepOneCopy(document: XmlDocument): void {
   for (const el of descendants(document)) {
     if (el.localName !== 'AlternateContent') continue
     const [choice, older] = [child(el, 'Choice'), child(el, 'Fallback')]
-    const newer = choice && (!older || (hasTextBox(choice) && !hasTextBox(older))) ? choice : null
+    const newer = choice && (!older || (hasTextBox(choice) && !hasTextBox(older)) || hasChart(choice)) ? choice : null
     for (const copy of children(el)) if (copy !== (newer ?? older)) remove(copy)
     if (newer) rename(newer, 'Fallback')
   }

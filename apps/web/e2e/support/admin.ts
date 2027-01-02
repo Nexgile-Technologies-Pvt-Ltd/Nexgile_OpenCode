@@ -17,7 +17,7 @@ import { oneProgram } from './one-program.ts'
 import { REPO_ROOT } from './people.ts'
 
 const run = promisify(execFile)
-const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
+export const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
 
 const ENV_FILE = '--env-file=../../infra/.env.local'
 
@@ -37,7 +37,19 @@ const ask = (...args: string[]): Promise<string> => {
   return program(args)
 }
 
-export const setFlag = (key: string, ...options: string[]): Promise<string> => ask('flag', key, ...options, '--reason', 'e2e', '--operator', 'e2e@example.test')
+/** With every part on for everybody (`parts.ts`), an organisation that is only taken off the list would have the part all the same. */
+const asMeant = (key: string, option: string): string => (option === '--remove-allow-org' && (process.env.NEXGILE_TEST_PARTS_ON ?? '').split(' ').includes(key) ? '--deny-org' : option)
+
+export const setFlag = (key: string, ...options: string[]): Promise<string> => ask('flag', key, ...options.map((option) => asMeant(key, option)), '--reason', 'e2e', '--operator', 'e2e@example.test')
+
+/** One notification to somebody, by platform-api's `scripts/dev-notify.ts`; answers its line. */
+export const sendNotification = (...args: string[]): Promise<string> => ask('notify', ...args)
+
+/** Every switch of Cowork and Settings that is delivered off is on for everybody, or for nobody but the organisations that are named in it. Answers their names. */
+export const everyPart = async (to: 'on' | 'off'): Promise<string[]> => (await ask('parts', to)).split('\n').filter(Boolean)
+
+/** The same for one organisation alone: it has all of them, none of them, or again what everybody has. */
+export const everyPartOf = async (org: { slug: string }, to: 'on' | 'off' | 'asBefore'): Promise<string[]> => (await ask('parts', to, org.slug)).split('\n').filter(Boolean)
 
 /** The file of weaknesses of one system of packages is read now, and not tomorrow, and every repository of the organisation is compared with it (SCN-4). */
 export async function readWeaknesses(orgId: string, system = 'npm'): Promise<void> {
@@ -72,8 +84,8 @@ export async function internalMetric(name: string): Promise<number> {
   throw new Error(`no ${name} on the internal /metrics`)
 }
 
-/** The platform ends in the middle of its work and begins anew, as with a new version of it: the stack starts its service again when one of its files was written. */
-export async function renewPlatform(): Promise<void> {
+/** The platform ends in the middle of its work and begins anew, as with a new version of it: the stack starts its service again when one of its files was written. `meanwhile`: done while nothing answers. */
+export async function renewPlatform(meanwhile?: () => Promise<void>): Promise<void> {
   const answers = () => internalMetric('process_cpu_seconds_total').then(() => true, () => false)
   const file = join(PLATFORM_DIR, 'src', 'index.ts')
   writeFileSync(file, readFileSync(file))
@@ -82,5 +94,6 @@ export async function renewPlatform(): Promise<void> {
       if (Date.now() > end) throw new Error(isBack ? 'the platform did not come back' : 'the platform did not end')
       await wait(100)
     }
+    if (!isBack) await meanwhile?.()
   }
 }

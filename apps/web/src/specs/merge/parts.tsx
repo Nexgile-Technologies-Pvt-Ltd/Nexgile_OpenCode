@@ -58,7 +58,7 @@ export function Sides({ merge, orgSlug, projectKey }: { merge: ProductMerge; org
           <li key={s.side} className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3 text-label-sm" data-merge-side={s.side} data-merge-total={s.features.total}>
             <p className="flex min-w-0 items-center gap-2">
               <Letter merge={merge} side={s.side} />
-              <span className="min-w-0 font-semibold wrap-anywhere">{nameOfSide(merge, s.side)}</span>
+              <span id={`merge-side-${s.side}`} className="min-w-0 font-semibold wrap-anywhere">{nameOfSide(merge, s.side)}</span>
             </p>
             <p>{t('specs.productMerge.side.total', { count: s.features.total, formatted: formatNumber(s.features.total) })}</p>
             <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5">
@@ -72,7 +72,7 @@ export function Sides({ merge, orgSlug, projectKey }: { merge: ProductMerge; org
             {s.parity.waiting > 0 && <p className={`w-fit rounded px-1.5 py-0.5 ${NOTE}`} data-merge-waiting={s.parity.waiting}>{t('specs.productMerge.side.waiting', { count: s.parity.waiting, formatted: formatNumber(s.parity.waiting) })}</p>}
             {s.parity.notDropped > 0 && <p className={`w-fit rounded px-1.5 py-0.5 ${NOTE}`} data-merge-not-dropped={s.parity.notDropped}>{t('specs.productMerge.side.notDropped', { count: s.parity.notDropped, formatted: formatNumber(s.parity.notDropped) })}</p>}
             {note && <p className={`w-fit rounded px-1.5 py-0.5 ${NOTE}`} data-merge-side-note="">{t(note)}</p>}
-            <ShellLink href={`${parityPath(orgSlug, projectKey)}?plan=${s.planId}`} className={`w-fit ${LINK}`} data-merge-parity="">{t('specs.productMerge.side.list')}</ShellLink>
+            <ShellLink href={`${parityPath(orgSlug, projectKey)}?plan=${s.planId}`} className={`w-fit ${LINK}`} aria-describedby={`merge-side-${s.side}`} data-merge-parity="">{t('specs.productMerge.side.list')}</ShellLink>
           </li>
         )
       })}
@@ -213,7 +213,7 @@ export function Row({ merge, row, orgSlug, projectKey, ticked, busy, acts }: { m
         {change && <input type="checkbox" className="size-4 shrink-0" checked={ticked} disabled={busy} onChange={(event) => acts.onTick(row, event.target.checked)} aria-labelledby={id} data-merge-tick="" />}
         <h3 id={id} className="min-w-0 text-label font-semibold wrap-anywhere">{row.name}</h3>
         <ChoiceBadge merge={merge} choice={choice} />
-        {made?.document && <ShellLink href={featurePath(orgSlug, projectKey, made.document.name)} className={`inline-flex min-w-0 items-center gap-1 ${LINK}`} data-merge-made=""><FileText aria-hidden="true" className="size-4 shrink-0" />{t('specs.productMerge.row.made')}</ShellLink>}
+        {made?.document && <ShellLink href={featurePath(orgSlug, projectKey, made.document.name)} className={`inline-flex min-w-0 items-center gap-1 ${LINK}`} aria-describedby={id} data-merge-made=""><FileText aria-hidden="true" className="size-4 shrink-0" />{t('specs.productMerge.row.made')}</ShellLink>}
       </div>
       <ul className="grid min-w-0 gap-3 lg:grid-cols-2">{row.features.map((f) => <Feature key={f.id} merge={merge} feature={f} orgSlug={orgSlug} />)}</ul>
       {difference && (
@@ -242,7 +242,7 @@ export function Row({ merge, row, orgSlug, projectKey, ticked, busy, acts }: { m
       {back.length > 0 && (
         <p className={`w-fit max-w-full rounded px-1.5 py-0.5 wrap-anywhere ${NOTE}`} data-merge-row-not-dropped="">
           {t('specs.productMerge.row.notDropped', { names: back.map((f) => f.title).join(', ') })}{' '}
-          <ShellLink href={`${parityPath(orgSlug, projectKey)}?plan=${merge.sides.find((s) => s.side === back[0]!.side)!.planId}`} className={LINK}>{t('specs.productMerge.side.list')}</ShellLink>
+          <ShellLink href={`${parityPath(orgSlug, projectKey)}?plan=${merge.sides.find((s) => s.side === back[0]!.side)!.planId}`} className={LINK} aria-describedby={id}>{t('specs.productMerge.side.list')}</ShellLink>
         </p>
       )}
       {merge.mayEdit && !row.mayRead && <p className="text-foreground/80" data-merge-hidden="">{t('specs.productMerge.row.hidden')}</p>}

@@ -10,6 +10,7 @@ import { AnimatedCollapsibleContent } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { settingsUI } from './SettingsUIConstants'
 import { SettingsCardDivider } from './SettingsCard'
+import { useSettingOff } from './OwnerOnlySettings'
 
 // ============================================
 // Context
@@ -47,6 +48,8 @@ function RadioIndicator({ selected, className }: { selected: boolean; className?
 // ============================================
 
 export interface SettingsRadioGroupProps<T extends string = string> {
+  /** What is chosen here: the words above the group, for those who do not see that it stands below them */
+  label: string
   /** Currently selected value */
   value: T
   /** Change handler */
@@ -61,12 +64,13 @@ export interface SettingsRadioGroupProps<T extends string = string> {
  * SettingsRadioGroup - Container for radio card options
  *
  * @example
- * <SettingsRadioGroup value={model} onValueChange={setModel}>
+ * <SettingsRadioGroup label={name} value={model} onValueChange={setModel}>
  *   <SettingsRadioCard value="opus" label="Opus 4.8" description="Most capable" />
  *   <SettingsRadioCard value="sonnet" label="Sonnet 4.6" description="Balanced" />
  * </SettingsRadioGroup>
  */
 export function SettingsRadioGroup<T extends string = string>({
+  label,
   value,
   onValueChange,
   children,
@@ -83,6 +87,7 @@ export function SettingsRadioGroup<T extends string = string>({
     >
       <div
         role="radiogroup"
+        aria-label={label}
         className={cn(
           'rounded-lg bg-raised shadow-elev-1 overflow-hidden',
           className
@@ -116,6 +121,8 @@ export interface SettingsRadioCardProps {
   badge?: React.ReactNode
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Content to show when this option is selected */
   expandedContent?: React.ReactNode
   /** Additional className */
@@ -145,13 +152,15 @@ export function SettingsRadioCard({
   description,
   icon,
   badge,
-  disabled,
+  disabled: isOff,
+  changes,
   expandedContent,
   className,
   selected,
   onClick,
   inCard,
 }: SettingsRadioCardProps) {
+  const disabled = useSettingOff(changes) || isOff
   const context = useRadioGroupContext()
   // Support both context-based and standalone usage
   const isSelected = context ? context.value === value : (selected ?? false)
@@ -167,7 +176,8 @@ export function SettingsRadioCard({
         'overflow-hidden transition-colors duration-micro ease-out-subtle',
         needsCardStyling && 'rounded-lg bg-raised shadow-elev-1',
         !disabled && 'hover:bg-fill-hover hover:duration-instant',
-        disabled && 'opacity-50 cursor-not-allowed',
+        isOff && 'opacity-50',
+        disabled && 'cursor-not-allowed',
         className
       )}
     >
@@ -179,7 +189,8 @@ export function SettingsRadioCard({
         disabled={disabled}
         onClick={() => !disabled && handleClick?.()}
         className={cn(
-          'w-full px-3.5 py-3 text-left flex items-start gap-3 -outline-offset-2',
+          // the circle says which one is on: no line under it as well (base.css)
+          'w-full px-3.5 py-3 text-left flex items-start gap-3 -outline-offset-2 inset-shadow-none',
           !disabled && 'cursor-pointer'
         )}
       >
@@ -226,6 +237,8 @@ export interface SettingsRadioOptionProps {
   description?: string
   /** Disabled state */
   disabled?: boolean
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Additional className */
   className?: string
 }
@@ -239,9 +252,11 @@ export function SettingsRadioOption({
   value,
   label,
   description,
-  disabled,
+  disabled: isOff,
+  changes,
   className,
 }: SettingsRadioOptionProps) {
+  const disabled = useSettingOff(changes) || isOff
   const context = useRadioGroupContext()
   if (!context) {
     throw new Error('SettingsRadioOption must be used within SettingsRadioGroup')
@@ -259,9 +274,10 @@ export function SettingsRadioOption({
       disabled={disabled}
       onClick={() => !disabled && onValueChange(value)}
       className={cn(
-        'w-full min-h-11 px-3.5 py-2.5 text-left flex items-center gap-3 -outline-offset-2',
+        'w-full min-h-11 px-3.5 py-2.5 text-left flex items-center gap-3 -outline-offset-2 inset-shadow-none',
         'transition-colors duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant',
-        disabled && 'opacity-50 cursor-not-allowed',
+        isOff && 'opacity-50',
+        disabled && 'cursor-not-allowed',
         !disabled && 'cursor-pointer',
         className
       )}

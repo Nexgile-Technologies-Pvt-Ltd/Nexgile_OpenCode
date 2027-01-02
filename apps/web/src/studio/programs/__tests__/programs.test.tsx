@@ -18,6 +18,7 @@ import { ANSWER, EXAMPLES, FILES, isExample, requestWith, studioAddress, VALUES 
 import { Checks } from '../Checks'
 import { Libraries, LibraryVersions } from '../Libraries'
 import { BuildServer, Rights } from '../ProgramsPage'
+import { textOf } from '../../../specs/__tests__/fixtures'
 import { chosenRights, OPENS, PEOPLE_ONLY, rightsInAddress } from '../rights'
 
 setupI18n()
@@ -48,14 +49,17 @@ describe('the rights', () => {
     expect(PEOPLE_ONLY.map(([why]) => why)).toEqual([...STUDIO_PEOPLE_ONLY])
     const said = [...Object.values(OPENS), ...PEOPLE_ONLY.map(([, key]) => key)].map((key) => words[key])
     expect(said.every(Boolean)).toBe(true)
+    // without the company map nothing names it
+    const without = textOf(show(<Rights isMapOn={false} who={{ role: 'viewer' }} chosen={[]} onChoose={() => {}} tokens={null} />))
+    expect([/company map/i.test(without), /company map/i.test(textOf(show(<Rights isMapOn who={{ role: 'viewer' }} chosen={[]} onChoose={() => {}} tokens={null} />)))]).toEqual([false, true])
     expect(new Set(said).size).toBe(STUDIO_SCOPES.length + STUDIO_PEOPLE_ONLY.length)
   })
   test('what the role does not allow is locked, and says why', () => {
-    const html = show(<Rights who={{ role: 'viewer' }} chosen={['studio:read']} onChoose={() => {}} tokens={null} />)
+    const html = show(<Rights isMapOn who={{ role: 'viewer' }} chosen={['studio:read']} onChoose={() => {}} tokens={null} />)
     const boxes = [...html.matchAll(/<input[^>]*>/g)].map(([box]) => [box.includes('checked=""'), box.includes('disabled=""')])
     expect(boxes).toEqual([[true, false], [false, true], [false, true]])
     expect(html.match(/data-programs-locked/g)).toHaveLength(2)
-    expect(show(<Rights who={{ role: 'editor' }} chosen={[]} onChoose={() => {}} tokens={null} />)).not.toContain('data-programs-locked')
+    expect(show(<Rights isMapOn who={{ role: 'editor' }} chosen={[]} onChoose={() => {}} tokens={null} />)).not.toContain('data-programs-locked')
   })
 })
 

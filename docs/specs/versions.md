@@ -46,6 +46,7 @@ is named to nobody (AGT-2.4).
     to what an agent or an automation did, to days, and with **About** to one place of the menu: "who changed the settings?" is **About**: Settings.
     A person's own acts are those without what an agent did for them. What was said or changed in a text stands where its document does: a comment
     on a design under Designs, one on a skill under Agents (`apps/platform-api/src/specs/activity-areas.ts`).
+    What happens while you read moves none of the lines: **3 new** beside the first day says that there is more, and a press brings it.
   - **Document versions**: the versions of every document of the project the person can read, narrowed by spec, document, person, kind
     and dates. **Open** shows that version on its document. **Project history** in the tab History of a document opens it narrowed to that
     document.

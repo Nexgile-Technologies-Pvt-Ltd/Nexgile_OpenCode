@@ -90,7 +90,7 @@ describe('the form', () => {
     for (const threadsADay of ['', ' 0 ', '1000']) expect(wrong({ threadsADay })).toEqual({})
     const names = typed({}).names
     for (const network of ['https://example.com', 'example.com/a', 'localhost', '10.0.0.1:x', '*']) expect(wrong({ lists: ['network'], names: { ...names, network } }).network!.values).toEqual({ host: network })
-    expect(wrong({ lists: ['skills'], names: { ...names, skills: Array.from({ length: RULE_SET_LIMITS.list + 1 }, (_, i) => `s${i}`).join('\n') } }).skills!.values).toEqual({ max: 100, n: 101 })
+    expect(wrong({ lists: ['skills'], names: { ...names, skills: Array.from({ length: RULE_SET_LIMITS.list + 1 }, (_, i) => `s${i}`).join('\n') } }).skills!.values).toEqual({ max: 100, n: '101' })
     // What is switched off is not looked at
     expect(wrong({ names: { ...names, network: 'https://' } })).toEqual({})
   })
@@ -206,5 +206,7 @@ test('each refusal of the platform has its words', () => {
   expect(problem(409, 'conflict', { reason: 'name_taken' })).toMatchObject({ isName: true })
   expect(problem(404, 'not_found', { reason: 'place_not_found' })).toMatchObject({ gone: true })
   expect(problem(404, 'not_found', { reason: 'place_gone' })).toMatchObject({ gone: true })
+  expect(problem(403, 'forbidden', { reason: 'right_missing', rights: ['organisation.change'] }).key).toBe('web.settings.ruleSets.problem.opensSystems')
+  expect(problem(403, 'forbidden', { reason: 'right_missing', rights: ['organisation.change', 'secrets.manage'] }).key).toBe('web.settings.ruleSets.problem.opensAccounts')
   for (const found of [problem(404, 'not_found'), problem(403, 'feature_disabled'), problem(422, 'limit_reached'), problem(409, 'conflict', { reason: 'version_conflict' })]) expect(t(found.key, found.values)).not.toBe('')
 })

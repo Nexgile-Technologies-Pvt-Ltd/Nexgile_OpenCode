@@ -39,7 +39,3 @@ export async function getAskedWork(tx: AreaTx, observationId: string): Promise<A
   return one(await sqlOf(tx)<AskedWork>`select run_id as "runId", request_key as "requestKey", retries from asked_back where area_id = ${tx.area} and observation_id = ${observationId} limit 1`)
 }
 
-/** The words of a system can be about a person, so they go with the data of the case. */
-export async function forgetAsked(tx: AreaTx, runIds: readonly string[]): Promise<void> {
-  await sqlOf(tx)`delete from asked_back where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
-}

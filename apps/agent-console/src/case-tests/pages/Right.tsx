@@ -1,4 +1,5 @@
 /** What would have been right in a case: the form for whoever says it, and the same to read for whoever has to agree. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { ReactNode } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -148,7 +149,7 @@ function Value({ field, place, value, error, onWrite }: ValueProps) {
 }
 
 /** With which input it was done, in one line: the same action can stand there twice. */
-const shortOf = (fields: readonly ShownField[]): string => fields.map(({ name, value }) => `${visible(plainOf(name))}: ${visible(plainOf(value).replace(/\s+/g, ' '))}`).map((one) => (one.length > 80 ? `${one.slice(0, 80).trimEnd()}…` : one)).slice(0, 4).join(' · ')
+const shortOf = (fields: readonly ShownField[]): string => fields.map(({ name, value }) => `${visible(plainOf(name))}: ${visible(plainOf(value).replace(/\s+/g, ' '))}`).map((one) => (one.length > 80 ? `${startOf(one, 80).trimEnd()}…` : one)).slice(0, 4).join(' · ')
 
 /** The same to read. */
 export function RightSaid({ open: { shown: { end, could, answers }, judges, right }, level: Title }: { open: OpenCase; level: Level }) {

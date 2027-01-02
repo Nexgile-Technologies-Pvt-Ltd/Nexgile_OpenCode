@@ -10,7 +10,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { PlanTickets, SpecWorkPlan, TicketFields, type MakePlanTicketsBody, type PlanTicketTarget, type TicketFieldValues } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
-import { A, add, answers, app, azureOrg, azureProject, boards, capture, clear, closeWorld, cloud, connect, drain, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
+import { A, add, answers, app, azureOrg, azureProject, boards, capture, clear, closeWorld, cloud, connect, drain, one, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
 import { audit, levelsDeps, makings, minutes, NOBODY, sending, settle, shop, SITE, start, started, stop, writerIn, writerTokens } from '../../send/__tests__/send-world.ts'
 import { clearItems, item, patch, read, set } from '../../sync/__tests__/sync-world.ts'
 import { startDueLevels } from '../follow.ts'
@@ -210,6 +210,30 @@ describe('Jira Cloud', () => {
     await minutes(trackerId, 12)
     expect(tree().slice(4)).toEqual(['SHOP-5 Sub-task Wallets < SHOP-2'])
     expect((await target(id)).there).toEqual({ epic: 1, story: 2, task: 2 })
+  })
+
+  test('the answers get lost and the tracker cannot be read for an hour: what is made waits for it, and nothing is made twice', async () => {
+    writerIn(cloud)
+    const { id: trackerId } = await shop([])
+    await started(trackerId)
+    const { id } = await spec(TASKS.slice(0, 1))
+    const lost = async () => {
+      server.fail({ method: 'POST', path: '/issue' }, { kind: 'cut', afterBytes: 5 })
+      const before = cloud.keys('SHOP').length
+      expect((await make(id)).status).toBe(202)
+      // the jobs that make tickets go on, and nothing is read
+      await settle({ later: w.clock.now + 60 * 60_000 })
+      expect(cloud.keys('SHOP')).toHaveLength(before + 1)
+      expect((await target(id)).run).toMatchObject({ state: 'waiting' })
+      await minutes(trackerId, 12)
+      expect((await target(id)).run).toMatchObject({ state: 'done' })
+    }
+    await lost()
+    const all = ['SHOP-1 Epic Checkout', 'SHOP-2 Story Pay by card < SHOP-1', 'SHOP-3 Sub-task Card form < SHOP-2', 'SHOP-4 Story Get a receipt < SHOP-1']
+    expect(tree()).toEqual(all)
+    await item({ title: 'Wallets', specId: id, requirementIds: ['1'] }, null)
+    await lost()
+    expect(tree()).toEqual([...all, 'SHOP-5 Sub-task Wallets < SHOP-2'])
   })
 
   test('what Jira refuses is said with its words, and nothing goes on without the epic', async () => {
@@ -434,6 +458,51 @@ describe('the tickets of a spec afterwards', () => {
     const mapping = await app.call(P.owner, 'GET', `/api/v1/orgs/${A}/trackers/${trackerId}/mapping`)
     expect(mapping.status).toBe(200)
     expect((mapping.body as { mapping: { numbers: Record<string, unknown> } }).mapping.numbers).toMatchObject({ propose: 0, imported: 7 })
+  })
+
+  test('another meaning of a status: the tickets of the spec get it as those of its tasks do, and nobody is blamed for it (#2506)', async () => {
+    writerIn(cloud)
+    cloud.status('In Review', 'indeterminate')
+    const { id: trackerId } = await shop([], { status: 'nexgile' })
+    await started(trackerId)
+    const { id, keys } = await spec(TASKS)
+    await made(id)
+    for (const key of keys) await patch(key, { status: 'in_progress' })
+    await minutes(trackerId, 2)
+    const now = () => ['SHOP-1', 'SHOP-2', 'SHOP-3', 'SHOP-5'].map((key) => cloud.see(key).status)
+    expect(now()).toEqual(['In Progress', 'In Progress', 'In Progress', 'In Progress'])
+    const v = (await app.call(P.owner, 'GET', `${one(trackerId)}/mapping`)).body.mapping
+    const means: Record<string, string> = { 'In Progress': 'blocked', 'In Review': 'in_progress' }
+    const statuses = v.statuses.map((s: { id: string; name: string; to: string }) => ({ id: s.id, name: s.name, to: means[s.name] ?? s.to }))
+    const kept = await app.call(P.owner, 'PUT', `${one(trackerId)}/mapping`, { mapping: { types: v.types.map(({ id, name, to }: Record<string, string>) => ({ id, name, to })), statuses, resolutions: [], fields: v.fields, notChangedSince: null, groupBy: v.groupBy } })
+    expect(kept.status).toBe(200)
+    await minutes(trackerId, 2)
+    expect(now()).toEqual(['In Review', 'In Review', 'In Review', 'In Review'])
+    expect(cloud.see('SHOP-1').comments).toEqual([])
+    const writes = cloud.writes.length
+    await minutes(trackerId, 3)
+    expect(cloud.writes).toHaveLength(writes)
+  })
+
+  test('a turn that is over before the last ticket: the next minute goes on with the others (#2506)', async () => {
+    writerIn(cloud)
+    const { id: trackerId } = await shop([], { status: 'nexgile' })
+    await started(trackerId)
+    const { id } = await spec([])
+    const many = (word: string) => `# Requirements\n\n## Requirements\n${Array.from({ length: 60 }, (_, i) => `\n### Requirement ${i + 1}: ${word} ${i + 1}\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL do it\n`).join('')}`
+    await write(id, many('Step'))
+    await made(id)
+    await minutes(trackerId, 1)
+    const named = (word: string) => cloud.keys('SHOP').filter((key) => cloud.see(key).title.startsWith(`${word} `)).length
+    expect(named('Step')).toBe(60)
+    // at the time of this clock, which goes ahead of the database's
+    await w.t.admin`update spec_documents set markdown = ${many('Stage')}, updated_at = ${new Date(w.clock.now)} where spec_id = ${id} and kind = 'requirements'`
+    for (const told of [50, 60]) {
+      w.clock.now += 60_000
+      await startDueLevels(levelsDeps(), { db: w.t.db, log: capture.logger, now: () => new Date(w.clock.now) })
+      await settle({ later: w.clock.now + 30_000, turnMs: 0 })
+      expect(named('Stage')).toBe(told)
+    }
   })
 
   test('a look without changes asks Jira for nothing', async () => {

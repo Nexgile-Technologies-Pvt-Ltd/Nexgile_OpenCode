@@ -18,7 +18,7 @@ import { useCheckedForm } from '../../components/use-checked-form'
 import { reportSettingsProblem } from '../../settings-crash'
 import { bodyOf, formOf, formProblems, hasForks, holdsKey, LABEL_KEYS, languageChoices, rebasedForm, reviewSettingsProblem, STRICTNESS_KEYS, type ReviewField, type ReviewForm, type ReviewSettingsProblem } from './review-model'
 
-const SELECT = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11'
+const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11'
 
 export function SettingDialog({ orgId, repository, usualPrUsd, readNow, onSaved, onClose }: {
   orgId: string

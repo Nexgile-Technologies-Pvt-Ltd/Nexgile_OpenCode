@@ -112,11 +112,12 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
   // one that waits for a place here goes on only when it has one, or when somebody goes on with it in the app
   if (isOnItsWay || (row.waitsFor === 'active_runs' && state !== 'working')) return { result: 'applied', row: await changeThread(env, tx, row, known) }
   const error = errorOf(state, change)
-  if ((state === 'finished' || state === 'failed' || state === 'stopped') && (await waitingMessages(tx, row.id)).length > 0) {
+  const waiting = state === 'finished' || state === 'failed' || state === 'stopped' ? await waitingMessages(tx, row.id) : []
+  if (waiting.length > 0) {
     if (error?.code === 'stopped_by_person') await refuseWaiting(env, tx, row.id, error.code)
     else {
       const after = await changeThread(env, tx, row, { ...known, state: 'queued', waitsFor: null, pause: null, question: null })
-      await goOn(env, tx, after, `ended:${change.at}`)
+      await goOn(env, tx, after, `ended:${change.at}`, waiting)
       return { result: 'applied', row: after }
     }
   }

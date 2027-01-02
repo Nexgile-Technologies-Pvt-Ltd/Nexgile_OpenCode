@@ -2,10 +2,14 @@
  * What a person writes for a policy of "Guardrails as a service", and the setting `guards.<name>` that becomes of it (GRD-6, docs/agents/checks-for-programs.md). The
  * fields say what most policies need. What only a text can say, such as a rule for one place alone, is written as text, and the Runtime reads both the same way.
  */
+import { parseJson } from '@nexgile/agent-spec/json-text'
+import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { CONTENT_HARMS, CONTENT_SHAPES, type ContentHarm, type ContentShape, HARM_LEVELS, type HarmLevel, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content'
+import { readTypedNumber } from '@nexgile/ui/typed-number'
 import type { TextKey } from '../i18n/index.ts'
 import { type SetId, SETS } from '../rules/sets.ts'
 import type { Severity } from '../rules/words.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 
 export const DATA_RULES = ['let_through', 'note', 'hide', 'ask', 'refuse'] as const
 export type DataRule = (typeof DATA_RULES)[number]
@@ -74,7 +78,11 @@ export const NEW_TOOL: ToolDraft = { tool: '', value: '', when: 'moreThan', than
 export const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
 const NUMBER = /^-?\d{1,18}(\.\d{1,6})?$/
 const MONEY = /^\d{1,6}(\.\d{1,6})?$/
-const WHOLE = /^[1-9]\d{0,6}$/
+/** From 1 on. Null: none. */
+function countOf(text: string): number | null {
+  const number = wholeNumberOf(text)
+  return number !== null && number >= 1 && number < 10_000_000 ? number : null
+}
 const MOST_MINUTES = 43_200
 
 /** One below the other, or with commas. */
@@ -144,16 +152,21 @@ export function valueOf(draft: PolicyDraft, { isNew = false, taken = new Set<str
     if (when !== 'always' && when !== 'to' && when !== 'notTo') need(`${at}.value`, value, 'guard.form.value.missing')
     const words = listOf(than)
     if (isList(when) && words.length === 0) problems[`${at}.than`] = 'guard.form.than.missing'
-    if ((when === 'moreThan' || when === 'lessThan') && !NUMBER.test(than.trim())) problems[`${at}.than`] = 'guard.form.than.number'
+    const isNumber = when === 'moreThan' || when === 'lessThan'
+    const limit = readTypedNumber(than)
+    const plain = limit.is === 'number' ? limit.text : ''
+    if (isNumber && !NUMBER.test(plain)) problems[`${at}.than`] = limit.is === 'two_ways' ? 'unsure.number' : 'guard.form.than.number'
     return {
-      tool: tool.trim(), ...(when !== 'always' && value.trim() !== '' && { value: value.trim() }), ...(when !== 'always' && { [when]: isList(when) ? words : than.trim() }), then, ...(reason.trim() !== '' && { reason: reason.trim() }),
+      tool: tool.trim(), ...(when !== 'always' && value.trim() !== '' && { value: value.trim() }), ...(when !== 'always' && { [when]: isList(when) ? words : isNumber ? plain : than.trim() }), then, ...(reason.trim() !== '' && { reason: reason.trim() }),
     }
   })
-  const minutes = WHOLE.test(draft.time.trim()) ? Number(draft.time) * UNITS[draft.unit] : 0
+  const minutes = (countOf(draft.time) ?? 0) * UNITS[draft.unit]
   if (draft.kept !== 'nowhere' && (minutes < 1 || minutes > MOST_MINUTES)) problems.time = 'guard.form.time.wrong'
-  if (draft.perMinute.trim() !== '' && !WHOLE.test(draft.perMinute.trim())) problems.perMinute = 'guard.form.perMinute.wrong'
+  const perMinute = countOf(draft.perMinute)
+  if (draft.perMinute.trim() !== '' && perMinute === null) problems.perMinute = 'guard.form.perMinute.wrong'
   const usdPerDay = draft.usdPerDay.trim().replace(',', '.')
-  if (usdPerDay !== '' && !MONEY.test(usdPerDay)) problems.usdPerDay = 'guard.form.usdPerDay.wrong'
+  if (isUnclear(usdPerDay)) problems.usdPerDay = 'unsure.number'
+  else if (usdPerDay !== '' && !MONEY.test(usdPerDay)) problems.usdPerDay = 'guard.form.usdPerDay.wrong'
   const rules = {
     ...(data.length > 0 && { data }), ...(Object.keys(as).length > 0 && { hidden_as: as }), ...(own.length > 0 && { own }), ...(draft.topics.length > 0 && { topics: draft.topics.map(({ name, about: said, then }) => ({ name: name.trim(), about: said.trim(), then })) }),
     ...(harm.length > 0 && { harm }), ...(draft.orders && { orders_wait: true }), ...(draft.only.length > 0 && { only_topics: { topics: draft.only.map(({ name, about: said }) => ({ name: name.trim(), about: said.trim() })) } }),
@@ -166,7 +179,7 @@ export function valueOf(draft: PolicyDraft, { isNew = false, taken = new Set<str
   return {
     value: {
       ...(draft.title.trim() !== '' && { title: draft.title.trim() }), ...(hasRules && { rules }), ...(tools.length > 0 && { tools }), map: { kept: draft.kept, minutes: draft.kept === 'nowhere' ? UNITS.days : minutes },
-      ...(draft.says.trim() !== '' && { says: draft.says.trim() }), ...(draft.perMinute.trim() !== '' && { perMinute: Number(draft.perMinute) }), ...(usdPerDay !== '' && { usdPerDay }),
+      ...(draft.says.trim() !== '' && { says: draft.says.trim() }), ...(perMinute !== null && { perMinute }), ...(usdPerDay !== '' && { usdPerDay }),
     },
   }
 }
@@ -174,7 +187,7 @@ export function valueOf(draft: PolicyDraft, { isNew = false, taken = new Set<str
 const isObject = (value: unknown): value is Value => typeof value === 'object' && value !== null && !Array.isArray(value)
 export function readText(text: string): Value | null {
   try {
-    const value: unknown = JSON.parse(text)
+    const value: unknown = parseJson(text)
     return isObject(value) ? value : null
   } catch {
     return null
@@ -258,7 +271,7 @@ export function draftOf(value: unknown): PolicyDraft | null {
     const when = CONDITIONS.find((one) => rule[one] !== undefined) ?? 'always'
     const than = rule[when]
     if (Array.isArray(than) && than.some((one) => words(one).includes(','))) return null
-    tools.push({ tool: words(rule.tool), value: words(rule.value), when, than: Array.isArray(than) ? than.join('\n') : words(than), then, reason: words(rule.reason) })
+    tools.push({ tool: words(rule.tool), value: words(rule.value), when, than: Array.isArray(than) ? than.join('\n') : when === 'moreThan' || when === 'lessThan' ? clearOf(words(than)) : words(than), then, reason: words(rule.reason) })
   }
   const map = value.map ?? { kept: 'here', minutes: UNITS.days }
   const kept = isObject(map) ? oneOf(MAPS, map.kept) : null
@@ -267,7 +280,7 @@ export function draftOf(value: unknown): PolicyDraft | null {
   const unit = (['days', 'hours'] as const).find((one) => minutes % UNITS[one] === 0) ?? 'minutes'
   return {
     ...NOTHING, title: words(value.title), data, as: as as HiddenAs, harm, orders: rules.orders_wait === true, sense: rules.sense !== undefined, own, topics, only, sets, worded, tools, kept, time: String(minutes / UNITS[unit]), unit, says: words(value.says),
-    perMinute: typeof value.perMinute === 'number' ? String(value.perMinute) : '', usdPerDay: words(value.usdPerDay),
+    perMinute: typeof value.perMinute === 'number' ? String(value.perMinute) : '', usdPerDay: clearOf(words(value.usdPerDay)),
   }
 }
 export const textOf = (value: unknown): string => JSON.stringify(value, null, 2)

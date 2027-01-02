@@ -1,6 +1,8 @@
 /** The fields of "At most" (AUT-5): what is typed, what it means, and what is said of it. No React, no window. */
 import { TASK_LIMIT_MAX, type RaisedLimits, type TaskLimitName, type TaskLimits, type TaskLimitsView } from '@nexgile/shared/automations/task-limits'
 import { parseTypedDollars } from '@nexgile/shared/projects/usage'
+import { readTypedNumber } from '@nexgile/ui/typed-number'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 export type LimitNumber = Exclude<keyof TaskLimits, 'whenFull'>
 export type RaisedNumber = keyof RaisedLimits
@@ -16,7 +18,8 @@ export interface LimitsDraft {
   whenFull?: TaskLimits['whenFull']
 }
 
-export type FieldProblem = { key: 'number' | 'dollars' | 'least' | 'most'; max?: number }
+/** `typed`: an amount that can be read in two ways, such as `1.500`. */
+export type FieldProblem = { key: 'number' | 'dollars' | 'least' | 'most'; max?: number; typed?: string }
 
 /** A number of runs as it is typed: digits, with commas between groups of three. Empty is no limit. */
 function parseCount(text: string): number {
@@ -30,7 +33,7 @@ export function readField(name: LimitNumber, text: string): { value: number | nu
   if (!text.trim()) return { value: null }
   const isMoney = MONEY.has(name)
   const value = isMoney ? parseTypedDollars(text) : parseCount(text)
-  if (!Number.isFinite(value) || value < 0) return { problem: { key: isMoney ? 'dollars' : 'number' } }
+  if (!Number.isFinite(value) || value < 0) return { problem: isMoney ? { key: 'dollars', ...(readTypedNumber(text).is === 'two_ways' && { typed: text }) } : { key: 'number' } }
   if (value > TASK_LIMIT_MAX[name]) return { problem: { key: 'most', max: TASK_LIMIT_MAX[name] } }
   if (name === 'offAfter' && value < 1) return { problem: { key: 'least' } }
   return { value: isMoney ? Math.round(value * 100) / 100 : value }
@@ -107,7 +110,7 @@ export function amountOf(value: number, language: string | undefined): string {
 }
 
 /** The time alone for a moment of today, with the day for a later one, on the clock of the person who reads it. */
-export function momentOf(at: string, language: string | undefined, now = Date.now()): string {
+export function momentOf(at: string, language: string | undefined, now = hostNow()): string {
   const day = new Date(at)
   const time: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
   return new Intl.DateTimeFormat(language, day.toDateString() === new Date(now).toDateString() ? time : { month: 'short', day: 'numeric', ...time }).format(day)

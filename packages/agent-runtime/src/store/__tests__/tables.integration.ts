@@ -161,7 +161,8 @@ describe('schedules and events', () => {
 
 describe('people, roles and keys', () => {
   test('somebody with a fixed id who comes from several transactions at the same moment is one person, and none of them is refused', async () => {
-    for (let round = 0; round < 25; round++) {
+    // so many: with one `on conflict do update`, one in 160 rounds had somebody who was refused
+    for (let round = 0; round < 400; round++) {
       const rows = await Promise.all(Array.from({ length: 6 }, (_, i) => asAdmin((tx) => store.putPerson(tx, { id: `fixed-${round}`, issuer: 'nexgile', subject: `fixed-${round}`, email: null, name: `Tester ${i}`, at: at(i) }))))
       expect(new Set(rows.map(({ id }) => id))).toEqual(new Set([`fixed-${round}`]))
     }
@@ -172,7 +173,7 @@ describe('people, roles and keys', () => {
   test('two administrators take the role from each other at the same moment: one of them stays', async () => {
     for (let round = 0; round < 10; round++) {
       const [ada, bo] = [await addPerson(`ada-${round}`), await addPerson(`bo-${round}`)]
-      for (const personId of [ada, bo]) expect(await inFinance((tx) => store.giveRole(tx, { personId, role: 'administrator', by: 'settings', at: at(0) }))).toBe(true)
+      for (const personId of [ada, bo]) expect(await inFinance((tx) => store.giveRole(tx, { personId, role: 'administrator', by: 'settings', at: at(0) }))).toBe('new')
       const answers = await Promise.all([ada, bo].map((personId) => inFinance((tx) => store.takeRole(tx, { personId, role: 'administrator' }))))
       expect(answers.map((answer) => (typeof answer === 'string' ? answer : answer.role)).sort()).toEqual(['administrator', 'last'])
       const [left] = await inFinance((tx) => store.listAreaPeople(tx, { role: 'administrator' }))
@@ -187,9 +188,9 @@ describe('people, roles and keys', () => {
   test('the roles of groups follow the groups, and the ones given by hand stay', async () => {
     const mo = await addPerson('mo')
     await inFinance((tx) => store.giveRole(tx, { personId: mo, role: 'approver', by: 'ada', at: at(0) }))
-    expect(await inFinance((tx) => store.giveRole(tx, { personId: mo, role: 'approver', by: 'bo', at: at(1) }))).toBe(false)
+    expect(await inFinance((tx) => store.giveRole(tx, { personId: mo, role: 'approver', by: 'bo', at: at(1) }))).toBe('same')
     const set = (roles: Array<{ area: string; role: store.Role }>) => asAdmin((tx) => store.setGroupRoles(tx, mo, roles, at(2)))
-    const roles = async () => (await asAdmin((tx) => store.rolesInAreas(tx, mo))).map((r) => `${r.area}:${r.role}`)
+    const roles = async () => (await asAdmin((tx) => store.rolesInAreas(tx, mo, at(3)))).map((r) => `${r.area}:${r.role}`)
     await set([{ area: 'finance', role: 'operator' }, { area: 'sales', role: 'auditor' }, { area: 'finance', role: 'approver' }, { area: 'finance', role: 'operator' }, { area: 'nowhere', role: 'builder' }])
     expect(await roles()).toEqual(['finance:approver', 'finance:operator', 'sales:auditor'])
     await set([{ area: 'sales', role: 'auditor' }])
@@ -590,7 +591,7 @@ describe('connections, observations, entries and stops', () => {
       await tx`select set_config('role', ${store.PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', 'finance', true)`
       await tx`update stops set reason = 'x' where id = 'all'`
     })
-    expect(change).rejects.toThrow('row-level security')
+    await expect(change).rejects.toThrow('row-level security')
     await change.catch(() => {})
     await owner.close()
     expect(await inFinance((tx) => store.remindStop(tx, 'one', at(3)))).toBe(true)

@@ -271,7 +271,7 @@ test('who sees what a judge said about a conversation: whoever had it, and never
   for (const { page } of [olga, adam, mia, kim]) await page.context().close()
 })
 
-test('a thousand conversations and a thousand calls with a low score: a page of them at a time, and the filters hold', async ({ context, bench }) => {
+test('a thousand conversations and a thousand calls with a low score: a page of them at a time, and the filters hold', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   const area = 'talk-thousand'
   await bench.tell('helpDesk', { area, invoices: { 'INV-7': '480.00' } })

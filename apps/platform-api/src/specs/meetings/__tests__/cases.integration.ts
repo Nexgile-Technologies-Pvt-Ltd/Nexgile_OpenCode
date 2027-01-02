@@ -92,6 +92,9 @@ const MEETING = {
   ] as const,
 }
 
+/** Two parts: in the second one they think of the deputies again. */
+const LONG: Lines = [...MEETING.lines, ...Array.from({ length: 20 }, (_, i) => [`00:${String(6 + i).padStart(2, '0')}:00`, 'Eddie', 'And that is how it is done today. '.repeat(50)] as const), ['00:55:00', 'Olivia', 'About the deputies: we leave them out again.']]
+
 const TEXT = {
   two: 'WHEN an invoice above 10,000 is approved THEN THE SYSTEM SHALL ask two different people, first the orderer and then the manager',
   twice: 'IF the orderer is the manager too THEN THE SYSTEM SHALL refuse the second approval of the same person',
@@ -450,8 +453,7 @@ describe('once more', () => {
   })
 
   test('a later part takes a decision back: it needs nothing any more', async () => {
-    const long: Lines = [...MEETING.lines, ...Array.from({ length: 20 }, (_, i) => [`00:${String(6 + i).padStart(2, '0')}:00`, 'Eddie', 'And that is how it is done today. '.repeat(50)] as const), ['00:55:00', 'Olivia', 'About the deputies: we leave them out again.']]
-    const s = await scene({ lines: long })
+    const s = await scene({ lines: LONG })
     agent.script = (prompt) => (isCases(prompt) || prompt.includes('part 1 of') ? answering()(prompt) : answering({ points: [], back: ['B2'] })(prompt))
     const m = await read(s)
     expect(m.reading).toMatchObject({ state: 'done', parts: 2 })
@@ -694,6 +696,64 @@ describe('a page that changed since the meeting was read', () => {
     await acceptAll(s)
     const text = await markdownOf(s.approve)
     for (const words of [TEXT.two, TEXT.twice, TEXT.again, TEXT.deputy, TEXT.record, WHO_IS_TOLD.answers[0]!.text]) expect([words, text.split(words).length]).toEqual([words, 2])
+  })
+})
+
+// ── a press in the moment in which an agent begins or ends ──────────────────
+
+/** Somebody takes the point over, and their press is stored only once somebody else waits for the point (or nobody comes at all). */
+async function takenSlowly(point: MeetingPoint): Promise<{ wasWaitedFor: Promise<boolean> }> {
+  const { promise: isHeld, resolve: holds } = Promise.withResolvers<void>()
+  let waited = false
+  const wasWaitedFor = w.t.admin
+    .begin(async (tx) => {
+      await tx`update spec_meeting_points set state = 'done', result_type = 'suggestion', result_id = id, done_by = ${P.mia.userId}, done_at = now() where id = ${point.id}`
+      holds()
+      for (let i = 0; i < 150 && !waited; i++) {
+        await Bun.sleep(20)
+        waited = ((await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%spec_meeting_points%'`) as [{ n: number }])[0].n > 0
+      }
+    })
+    .then(() => waited)
+  await isHeld
+  return { wasWaitedFor }
+}
+
+describe('a decision is taken over in the moment in which an agent begins or ends', () => {
+  test('an agent begins with its cases: it stays taken over', async () => {
+    const s = await scene()
+    agent.script = answering()
+    const first = await read(s)
+    const { wasWaitedFor } = await takenSlowly(by(first, DEPUTY))
+    good(await find(s, { points: [by(first, DEPUTY).id, by(first, TWO).id] }))
+    expect(await wasWaitedFor).toBe(true)
+    await agent.settle()
+    expect((await seen(s)).points.map((p) => [p.short, p.state])).toEqual([[TWO, 'open'], [DEPUTY, 'done'], [CREDIT, 'open']])
+  })
+
+  test('the meeting is read once more: its card is no open one again, and nothing is there twice', async () => {
+    const s = await scene()
+    agent.script = answering()
+    const first = await read(s)
+    const { wasWaitedFor } = await takenSlowly(by(first, DEPUTY))
+    good(await w.call(P.eddie, 'POST', at(s, '/read'), { again: true }))
+    expect(await wasWaitedFor).toBe(true)
+    await agent.settle()
+    // what stays stands first, and what was found anew comes after it
+    expect((await seen(s)).points.map((p) => [p.short, p.state])).toEqual([[DEPUTY, 'done'], [TWO, 'open'], [CREDIT, 'open']])
+  })
+
+  test('a later part takes the decision back: what it became stands, and the card says that the meeting went on', async () => {
+    const s = await scene({ lines: LONG })
+    let press: Promise<boolean> | undefined
+    agent.script = async (prompt) => {
+      if (isCases(prompt) || prompt.includes('part 1 of')) return answering()(prompt)
+      press = (await takenSlowly(by(await seen(s), DEPUTY))).wasWaitedFor
+      return answering({ points: [], back: ['B2'] })(prompt)
+    }
+    await read(s)
+    expect(await press).toBe(true)
+    expect(by(await seen(s), DEPUTY)).toMatchObject({ state: 'done', droppedSecond: expect.any(Number) })
   })
 })
 

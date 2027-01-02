@@ -3,7 +3,7 @@
  * SessionManager, as a program of its own (`packages/server-core/src/chat-moves/__tests__/move-program.ts`).
  */
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,12 +11,15 @@ import { fakeGitlabFiles, fakeGitlabToken } from './gitlab.ts'
 
 const PROGRAM = fileURLToPath(new URL('../../../../packages/server-core/src/chat-moves/__tests__/move-program.ts', import.meta.url))
 
-/** A computer: its home, its Git with the fake GitLab's certificate and token, and the desktop app's engine. */
+/** A computer: its home, its Git with the fake GitLab's certificate and token where the stack has one, and the desktop app's engine. */
 export function computer() {
   const home = mkdtempSync(join(tmpdir(), 'nexgile-e2e-computer-'))
+  const gitlab = fakeGitlabFiles()
   const settings: Record<string, string> = {
-    'http.sslCAInfo': fakeGitlabFiles().certFile,
-    'http.extraHeader': `Authorization: Basic ${Buffer.from(`oauth2:${fakeGitlabToken()}`).toString('base64')}`,
+    ...(existsSync(gitlab.tokenFile) ? {
+      'http.sslCAInfo': gitlab.certFile,
+      'http.extraHeader': `Authorization: Basic ${Buffer.from(`oauth2:${fakeGitlabToken(gitlab)}`).toString('base64')}`,
+    } : {}),
     'user.name': 'Olivia Owner', 'user.email': 'owner@acme.test', 'init.defaultBranch': 'main',
   }
   const env: Record<string, string> = {

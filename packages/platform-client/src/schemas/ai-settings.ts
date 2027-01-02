@@ -455,6 +455,8 @@ export const AI_SETTINGS_ROUTES = {
       turns: z.array(z.strictObject({
         question: z.string().min(1).max(64000),
         answer: z.string().min(1).max(64000),
+        /** The company map answered it with a card, and no model wrote it (USE-10). `answer`: what the browser knows of the card. */
+        byMap: z.literal(true).optional(),
       })).max(20),
       message: z.string().trim().min(1).max(64000),
       rules: CoworkRulesKnown.optional(),

@@ -20,12 +20,12 @@ import { Bell, Building2, Layers, Monitor, UserRound } from 'lucide-react'
 import { formatList } from '../format'
 import { ChoiceMenu } from '../shell/ChoiceMenu'
 import { SecondaryButton } from '../pages/page-parts'
-import { descriptionKeyOf, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
-import { browserNotifications, browserNotificationSwitch, toastError } from '../notifications/runtime'
+import { descriptionKeyOf, KIND_SWITCHES, typesListedFor, type NotificationTypeInfo } from '../notifications/catalogue'
+import { browserNotifications, browserNotificationSwitch, inboxStores, toastError } from '../notifications/runtime'
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { platform } from '../shell/platform'
-import { flagsStore } from '../shell/flags'
+import { flagsStore, useFlagInAny } from '../shell/flags'
 import { useSession } from '../shell/session'
 import { everySpaceWording, spaceWording } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
@@ -45,6 +45,12 @@ function useOpenIn(orgIds: readonly string[], ...keys: FlagKey[]): boolean {
   }, [asked])
   return orgIds.some(orgId => keys.every(key => flagsStore.isSetOn(orgId, key)))
 }
+/** Those of the switches that at least one of these organisations has on. The same set as long as its answer is the same. */
+function useSwitchesOnIn(orgIds: readonly string[], keys: readonly FlagKey[]): ReadonlySet<FlagKey> {
+  useSyncExternalStore(flagsStore.subscribe, flagsStore.snapshot, flagsStore.snapshot)
+  const on = keys.filter(key => orgIds.some(orgId => flagsStore.isSetOn(orgId, key))).join()
+  return useMemo(() => new Set((on ? on.split(',') : []) as FlagKey[]), [on])
+}
 const useStudioIn = (orgIds: readonly string[], ...keys: FlagKey[]): boolean => useOpenIn(orgIds, 'studio.enabled', ...keys)
 
 /** The types that any of these organisations can send. */
@@ -61,13 +67,15 @@ function useListedTypes(orgIds: readonly string[], personal: boolean): readonly 
   const studioGiven = useStudioIn(orgIds, 'studio.given_projects')
   const benefit = useOpenIn(orgIds, 'cloud.adoption_numbers')
   const companyMap = useOpenIn(orgIds, 'cloud.company_map')
-  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven }), [personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven])
+  const switchesOn = useSwitchesOnIn(orgIds, KIND_SWITCHES)
+  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven, switchesOn }), [personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven, switchesOn])
 }
 
 const FAILED_KEYS = {
   save: 'web.notifications.preferences.saveFailed',
   reset: 'web.notifications.preferences.saveFailed',
   load: 'web.notifications.error.load',
+  emailAgain: 'web.notifications.preferences.heldBack.failed',
 } as const
 
 function Switch({ checked, disabled, label, describedBy, onChange, name }: { checked: boolean; disabled?: boolean; label: string; describedBy?: string; onChange(next: boolean): void; name: string }) {
@@ -81,9 +89,9 @@ function Switch({ checked, disabled, label, describedBy, onChange, name }: { che
       disabled={disabled}
       onClick={() => onChange(!checked)}
       data-preference-switch={name}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${checked ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${checked ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)]'}`}
     >
-      <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${checked ? 'translate-x-4' : 'translate-x-0.5'}`} />
+      <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform ${checked ? 'translate-x-4 bg-background' : 'translate-x-0.5 bg-[color:var(--border-control)]'}`} />
     </button>
   )
 }
@@ -98,8 +106,11 @@ export default function NotificationPreferencesTab() {
   const store = useMemo(() => new PreferencesStore({ client: platform, failed: kind => toastError(FAILED_KEYS[kind]), confirmed: rows => pushStore.noteRows(rows) }), [])
   const snap = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   const push = useSyncExternalStore(pushStore.subscribe, pushStore.snapshot, pushStore.snapshot)
-  const isPushOpen = useOpenIn(memberships.map(m => m.orgId), 'cloud.push')
+  const pushIs = useFlagInAny('cloud.push', memberships.map(m => m.orgId))
+  const isPushOpen = pushIs === 'on'
   const hasPush = isPushOpen && push.state?.isOn === true
+  // its part stands above all others: until it is known whether and what, it keeps its place, and nothing below is seen and then pushed down
+  const waitsForPush = isPushOpen && (push.state ? hasPush && snap.status === 'loading' : push.status !== 'error')
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
@@ -157,7 +168,8 @@ export default function NotificationPreferencesTab() {
     <div className="flex min-w-0 flex-col gap-4 sm:gap-6" data-preferences="">
       {hasPush && snap.status === 'ready' && <PushPart id={id} snap={push} memberships={memberships} types={typesOfAll} preferences={store} rows={snap.rows} saved={saved} />}
       {/* what comes from the platform a moment later has its place already */}
-      {isPushOpen && push.status !== 'error' && !push.state && snap.status !== 'loading' && <SettingsTableSkeleton />}
+      {pushIs === 'wait' && <div className="-mb-4 sm:-mb-6" data-answer-waits="" />}
+      {waitsForPush && <SettingsTableSkeleton />}
       {isPushOpen && push.status === 'error' && !push.state && (
         <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-push-failed="">
           <span className="flex-1">{t('web.notifications.push.loadFailed')}</span>
@@ -207,6 +219,18 @@ export default function NotificationPreferencesTab() {
 
       {snap.emailIsOff && <p className="rounded-md border border-border bg-sunken px-3 py-2 text-label-sm" data-preferences-no-email="">{t('web.notifications.preferences.noEmail')}</p>}
 
+      <div role="status" className="empty:hidden" data-press-result="">
+        {snap.heldBackAddress !== null ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm" data-preferences-held-back="">
+            <p className="min-w-0 flex-1 basis-64 wrap-anywhere">
+              <strong className="block font-semibold">{t('web.notifications.preferences.heldBack.title', { email: snap.heldBackAddress })}</strong>
+              {t('web.notifications.preferences.heldBack.body')}
+            </p>
+            <SecondaryButton className="min-h-9 max-sm:w-full" disabled={snap.resetting} onClick={() => void store.emailAgain().then(() => inboxStores.reload())} data-preferences-email-again="">{t('web.notifications.preferences.heldBack.again')}</SecondaryButton>
+          </div>
+        ) : snap.sendsAgain !== null && <p className="rounded-md border border-border bg-sunken px-3 py-2 text-label-sm wrap-anywhere">{t('web.notifications.preferences.heldBack.done', { email: snap.sendsAgain })}</p>}
+      </div>
+
       <p id={mandatoryNote} className="sr-only">{t('web.notifications.mandatory')}</p>
 
       {snap.status === 'ready' &&
@@ -230,17 +254,19 @@ export default function NotificationPreferencesTab() {
                   const email = switchValue(snap.rows, orgId, info, 'email', snap.fixed)
                   const fixed = fixedIn(snap.fixed, orgId, info.type).map(one => memberships.find(m => m.orgId === one)).filter(one => one !== undefined).map(one => spaceName(one, t))
                   const fixedNote = `${id}-fixed-${info.type}`
+                  // Some kinds have the same title (a document was shared: with a colleague, with a guest), so a switch also says what its kind is about
+                  const about = `${id}-about-${info.type}`
                   return (
                     <tr key={info.type} className="border-b border-border/60 align-top last:border-0" data-preferences-type={info.type}>
                       <th scope="row" className="px-3 py-3 text-start font-normal sm:px-5">
                         <span className="block font-medium text-foreground">{title}</span>
-                        <span className="block max-w-3xl text-muted-foreground">{t(descriptionKeyOf(info.type), wording)}</span>
+                        <span id={about} className="block max-w-3xl text-muted-foreground">{t(descriptionKeyOf(info.type), wording)}</span>
                         {info.mandatory && <span className="block text-foreground/65" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
                         {!info.mandatory && fixed.length > 0 && <span id={fixedNote} dir="auto" className="block text-foreground/65" data-preferences-fixed="">{t('web.notifications.preferences.fixed', { names: formatList(fixed) })}</span>}
                       </th>
                       <td className="px-2 py-2 text-center">
                         {hasSwitch(info, 'in_app') ? (
-                          <Switch name={`${info.type}:in_app`} checked={inApp.enabled} disabled={inApp.locked} describedBy={inApp.locked ? fixedNote : undefined} label={t('web.notifications.preferences.inAppOf', { title })} onChange={next => change(info, 'in_app', next)} />
+                          <Switch name={`${info.type}:in_app`} checked={inApp.enabled} disabled={inApp.locked} describedBy={inApp.locked ? `${fixedNote} ${about}` : about} label={t('web.notifications.preferences.inAppOf', { title })} onChange={next => change(info, 'in_app', next)} />
                         ) : (
                           <>
                             <span className="text-foreground/50" aria-hidden="true">{'–'}</span>
@@ -251,7 +277,7 @@ export default function NotificationPreferencesTab() {
                       {hasPush && (
                         <td className="px-2 py-2 text-center">
                           {hasSwitch(info, 'push') ? (
-                            <Switch name={`${info.type}:push`} checked={switchValue(snap.rows, orgId, info, 'push').enabled} label={t('web.notifications.preferences.pushOf', { title })} onChange={next => change(info, 'push', next)} />
+                            <Switch name={`${info.type}:push`} checked={switchValue(snap.rows, orgId, info, 'push').enabled} describedBy={about} label={t('web.notifications.preferences.pushOf', { title })} onChange={next => change(info, 'push', next)} />
                           ) : (
                             <>
                               <span className="text-foreground/50" aria-hidden="true">{'–'}</span>
@@ -265,7 +291,7 @@ export default function NotificationPreferencesTab() {
                           name={`${info.type}:email`}
                           checked={email.enabled}
                           disabled={email.locked}
-                          describedBy={email.locked ? (info.mandatory ? mandatoryNote : fixedNote) : undefined}
+                          describedBy={email.locked ? `${info.mandatory ? mandatoryNote : fixedNote} ${about}` : about}
                           label={t('web.notifications.preferences.emailOf', { title })}
                           onChange={next => change(info, 'email', next)}
                         />

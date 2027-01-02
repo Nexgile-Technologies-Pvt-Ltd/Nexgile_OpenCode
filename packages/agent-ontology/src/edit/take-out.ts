@@ -2,7 +2,7 @@
 import { type Content, groupOf, idIn, keyOf, type MapText, type MapTexts, partsOf, textOf, withField } from './types.ts'
 import { Draft, type Plan, type Why } from './plan.ts'
 import { compareNumber, hasFields, withoutParts } from './parts.ts'
-import { examplesWith, fieldsOfNumber, fieldsOfSides, followNumbers, followReads, namesInCall, sidesOf, type Use, usesOf } from './uses.ts'
+import { examplesWith, fieldsOfNumber, fieldsOfSides, followCurrencies, followNumbers, followReads, namesInCall, sidesOf, type Use, usesOf } from './uses.ts'
 
 /** The entry without the name of one that goes, or null when it cannot be without it. */
 function withoutName({ text: { kind, content }, field, to }: Use, goes: ReadonlySet<string>): Content | null {
@@ -38,7 +38,8 @@ export function takeOut(map: MapTexts, keys: readonly string[]): Plan {
     for (const use of usesOf(now, goes, map)) {
       const key = keyOf(use.text)
       const text = draft.now(key)
-      if (!text) continue
+      // an object names only the tables with the currencies of its amounts
+      if (!text || text.kind === 'object') continue
       const content = withoutName({ ...use, text }, goes)
       if (content === null) { draft.out(key); next.push(key); said.delete(key); why.set(key, 'needs_it') } else { draft.put({ ...text, content }); said.set(key, text) }
       if (content === null || text.kind !== 'thing') continue
@@ -52,6 +53,7 @@ export function takeOut(map: MapTexts, keys: readonly string[]): Plan {
       }
     }
     for (const key of next) { const text = map.get(key)!; draft.say(text, { becomes: 'out', choice: 'out', why: why.get(key)! }) }
+    next.push(...followCurrencies(map, draft))
     news = next
   }
   for (const key of said.keys()) {

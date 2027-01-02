@@ -10,7 +10,8 @@
  *   When the account server is unreachable the saved license stays and the status says so.
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { dirname, join } from 'node:path'
 import type { JWTPayload } from 'jose'
 import type {
@@ -53,6 +54,8 @@ export interface AccountCredentialStore {
 export interface CallbackServerLike {
   url: string
   promise: Promise<{ query: Record<string, string> }>
+  /** The state of the sign-in whose answer is awaited; anything else that arrives is not taken */
+  expectState(state: string): void
   close(): void | Promise<void>
 }
 
@@ -163,7 +166,7 @@ export class NexgileAccountService {
       return
     }
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, JSON.stringify(this.saved, null, 2), { mode: 0o600 })
+    saveFileSync(path, JSON.stringify(this.saved, null, 2), 0o600)
   }
 
   /** Reads the saved sign-in. A sign-in made with another account server does not count. */
@@ -303,6 +306,7 @@ export class NexgileAccountService {
       const pkce = generatePKCE()
       const state = generateState()
       const nonce = generateState()
+      callback.expectState(state)
       const open = this.opts.openUrl ?? (async (url: string) => (await import('@nexgile/shared/utils')).openUrl(url))
       await open(buildAuthorizationUrl({ discovery, clientId: server.clientId, redirectUri, state, nonce, codeChallenge: pkce.codeChallenge }))
       options.onBrowserOpened?.()

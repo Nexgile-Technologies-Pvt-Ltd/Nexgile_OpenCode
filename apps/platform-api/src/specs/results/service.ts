@@ -13,6 +13,7 @@ import { allowedSpecsActions, findLiveProject, wholeProjectCondition, type Specs
 import { openDifferences } from '../old-specs/open-count.ts'
 import { countResults, type CountedNumbers, type CountOptions } from './counts.ts'
 import { catchUpReleaseCriteria } from './release-criteria.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const DAY_MS = 86_400_000
 /** What a page waits for: one number, all of them, and the criteria of releases that nobody counted yet. */
@@ -147,7 +148,7 @@ export async function orgResults(env: ResultsEnv, orgId: string, userId: string,
     (tx) => tx.named('specs.results.projects')<ProjectRow>`
       select p.id, p.key, left(p.name, 200) as name, p.created_at as "createdAt" from spec_projects p left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
       where p.org_id = ${tx.orgId} and p.archived_at is null and p.kind = 'project' and ${wholeProjectCondition(tx, who)}
-      order by lower(p.name), p.id`,
+      order by ${nameOrder(tx, tx.fragment`p.name`)}, p.id`,
     as,
   )
   const ids = projects.map((p) => p.id)

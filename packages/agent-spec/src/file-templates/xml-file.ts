@@ -141,7 +141,7 @@ export function fillXml({ pieces }: XmlTemplate, levels: readonly Level[], writi
     if (NO_SIGN.test(text) || !text.isWellFormed()) throw new NotWritten('A value has a sign in it that XML cannot hold.')
     return asXml(text)
   }
-  const text = writePieces(pieces, levels, writing, { value, free: (markdown) => value(plainLines(blocksOf(markdown))), ownNumber: () => 0, asInData: true }, room)
+  const text = writePieces(pieces, levels, writing, { value, free: (markdown) => value(plainLines(blocksOf(markdown, { isFree: true }))), ownNumber: () => 0, asInData: true }, room)
   const whole = text.startsWith('<?xml') ? text : `${HEAD}${text}`
   const read = readXml(whole)
   if (!read.ok) throw new NotWritten(read.why === 'too_large' ? 'With these values the file would have too many elements. Give it fewer entries, or write several files.' : `With these values the file would be no XML: line ${read.line} cannot be read.`)

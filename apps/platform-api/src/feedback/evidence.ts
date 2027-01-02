@@ -7,13 +7,13 @@
  * monitoring tool (BTN-4) is a report and nobody. **A week** is
  * seven days, the last one ends now: the home, the inbox (`days=7`) and the bars all mean the same "this week".
  *
- * Every page that says how many people are behind a theme counts them with `personKey` and `isReportOf`.
+ * Every page that says how many people are behind a theme counts them with `personKey` and `reportsOf`.
  */
 import type { OrgTx } from '@nexgile/db'
 import { feedbackKey, THEME_ANSWER_LIMITS, type FeedbackAround, type FeedbackAroundQuery, type FeedbackKind, type FeedbackMetadata, type FeedbackSource, type FeedbackStatus, type ThemeCover, type ThemeOften, type ThemeReports } from '@nexgile/platform-client'
 import { isBefore, reportVersion } from '@nexgile/spec-model/feedback-verdict'
 import { ApiError } from '../http/errors.ts'
-import { livesOf } from './lives.ts'
+import { countsFrom, livesOf } from './lives.ts'
 import { uuidArray, type ThemeRow } from './store.ts'
 
 export const WEEK_MS = 7 * 86_400_000
@@ -27,10 +27,13 @@ export const personKey = (tx: OrgTx) => tx.fragment`case when i.source <> 'alarm
   'n:' || lower(i.submitter ->> 'name'),
   'i:' || i.id::text) end`
 
-/** Whether the item `i` is a report of the theme `t`. */
-export const isReportOf = (tx: OrgTx) => tx.fragment`
-  i.org_id = t.org_id and i.status <> 'declined'
-    and (i.theme_id = t.id or i.id in (select o.item_id from feedback_quotes o where o.org_id = t.org_id and o.theme_id = t.id))`
+/**
+ * The items `i` that are reports of the theme `t`, for a `from` that has `t` already. Their ids come first, from the two places that say so: with "the theme of the
+ * item, or a quote of it" in one condition every item of the organisation is read for one theme.
+ */
+export const reportsOf = (tx: OrgTx) => tx.fragment`
+  (select h.id from feedback_items h where h.org_id = t.org_id and h.theme_id = t.id union select o.item_id from feedback_quotes o where o.org_id = t.org_id and o.theme_id = t.id) behind
+    join feedback_items i on i.org_id = t.org_id and i.id = behind.id and i.status <> 'declined'`
 
 export interface PeopleBehind {
   people: number
@@ -64,7 +67,7 @@ export async function oftenOf(tx: OrgTx, themeId: string, now: number): Promise<
     select w.week, count(distinct w.person)::int as people, count(distinct w.id)::int as reports
     from (
       select i.id, ${personKey(tx)} as person, greatest(0, ceil(extract(epoch from ${new Date(now)}::timestamptz - i.created_at) / ${WEEK_MS / 1000}) - 1)::int as week
-      from feedback_themes t join feedback_items i on ${isReportOf(tx)}
+      from feedback_themes t cross join lateral ${reportsOf(tx)}
       where t.org_id = ${tx.orgId} and t.id = ${themeId}
     ) w
     group by grouping sets ((w.week), ())`
@@ -202,7 +205,7 @@ export async function reportsOfTheme(tx: OrgTx, theme: Pick<ThemeRow, 'id'>, q: 
       select i.id, i.number, i.title, i.source, i.kind, i.status, coalesce(i.theme_id = t.id, false) as "inTheme", o.words, o."quoteIds", coalesce(o.chars, 0)::int as "quotedChars", left(i.body, ${L.reportChars}) as head,
         char_length(btrim(i.body)) as "bodyChars", i.metadata, i.sender_id, i.times, coalesce(i.last_at, i.created_at) as "lastAt", i.created_at as "createdAt", i.updated_at as "updatedAt"
       from feedback_themes t
-      join feedback_items i on ${isReportOf(tx)}
+      cross join lateral ${reportsOf(tx)}
       left join lateral (
         select to_jsonb((array_agg(w.text order by w.start_offset, w.end_offset))[1:${L.quotesPerReport}]) as words, to_jsonb((array_agg(w.id order by w.start_offset, w.end_offset))[1:${L.quotesPerReport}]) as "quoteIds", sum(char_length(w.text)) as chars from feedback_quotes w where w.org_id = i.org_id and w.theme_id = t.id and w.item_id = i.id
       ) o on true
@@ -213,12 +216,12 @@ export async function reportsOfTheme(tx: OrgTx, theme: Pick<ThemeRow, 'id'>, q: 
     order by (r.words is not null) desc, r.number desc
     limit ${q.limit + 1}`
   const [counted] = await tx.named('feedback.theme_reports_total')<{ n: number }>`
-    select count(*)::int as n from feedback_themes t join feedback_items i on ${isReportOf(tx)} where t.org_id = ${tx.orgId} and t.id = ${theme.id}`
+    select count(*)::int as n from feedback_themes t cross join lateral ${reportsOf(tx)} where t.org_id = ${tx.orgId} and t.id = ${theme.id}`
   const page = rows.slice(0, q.limit)
   const last = page.at(-1)
   // FDB-3: who writes after the fix and has an older version needs an update, and nothing else
   const [life] = await livesOf(tx, theme.id)
-  const fix = life && (life.ended === null || life.ended === 'came_back') ? { version: life.version, at: new Date(life.liveAt).getTime() } : null
+  const fix = life && (life.ended === null || life.ended === 'came_back') ? { version: life.version, at: countsFrom(life) } : null
   return {
     items: page.map((r) => ({
       id: r.id,
@@ -251,7 +254,7 @@ export async function reportsAround(tx: OrgTx, projectId: string, themeId: strin
   const rows = await tx.named('feedback.theme_reports_around')<Row>`
     with reports as (
       select i.id, i.number, i.title, exists (select from feedback_quotes q where q.org_id = i.org_id and q.theme_id = t.id and q.item_id = i.id) as quoted
-      from feedback_themes t join feedback_items i on ${isReportOf(tx)}
+      from feedback_themes t cross join lateral ${reportsOf(tx)}
       where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.id = ${themeId}
     ), placed as (
       select r.*, r.number = ${at}::int as is_it, (r.quoted, r.number) > (exists (

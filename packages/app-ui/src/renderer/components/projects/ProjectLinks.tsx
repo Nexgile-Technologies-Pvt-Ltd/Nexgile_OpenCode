@@ -14,6 +14,8 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/types'
 import { unlessTypedOn } from '@/hooks/useTypedOn'
+import { useRoleAllows } from '@/host'
+import { cn } from '@/lib/utils'
 
 export function ProjectLinksSection({ workspaceId, project, onChanged }: { workspaceId: string; project: LoadedProject; onChanged?: () => void }) {
   const { t } = useTranslation()
@@ -21,6 +23,8 @@ export function ProjectLinksSection({ workspaceId, project, onChanged }: { works
   const [url, setUrl] = React.useState('')
   const [title, setTitle] = React.useState('')
   const [adding, setAdding] = React.useState(false)
+  const mayAdd = useRoleAllows('projects:addUrl')
+  const mayRemove = useRoleAllows('projects:removeUrl')
   const links: ProjectContextUrl[] = project.config.contextUrls ?? []
 
   const add = async () => {
@@ -53,39 +57,41 @@ export function ProjectLinksSection({ workspaceId, project, onChanged }: { works
 
   return (
     <Info_Section title={t('projectInfo.linksTitle')} description={t('projectInfo.linksHint')}>
-      <form
-        className="flex flex-wrap gap-2 px-3.5 py-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void add()
-        }}
-      >
-        <Input
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder={t('projectInfo.linkUrlPlaceholder')}
-          aria-label={t('projectInfo.linkUrlLabel')}
-          className="min-w-48 flex-[2]"
-          inputMode="url"
-        />
-        <Input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder={t('projectInfo.linkTitlePlaceholder')}
-          aria-label={t('projectInfo.linkTitleLabel')}
-          className="min-w-32 flex-1"
-        />
-        <Button type="submit" size="lg" variant="secondary" disabled={adding || !url.trim()}>
-          <Plus className="size-3.5" />
-          {t('projectInfo.addLink')}
-        </Button>
-      </form>
+      {mayAdd && (
+        <form
+          className="flex flex-wrap gap-2 px-3.5 py-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void add()
+          }}
+        >
+          <Input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder={t('projectInfo.linkUrlPlaceholder')}
+            aria-label={t('projectInfo.linkUrlLabel')}
+            className="min-w-48 flex-[2]"
+            inputMode="url"
+          />
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={t('projectInfo.linkTitlePlaceholder')}
+            aria-label={t('projectInfo.linkTitleLabel')}
+            className="min-w-32 flex-1"
+          />
+          <Button type="submit" size="lg" variant="secondary" disabled={adding || !url.trim()}>
+            <Plus className="size-3.5" />
+            {t('projectInfo.addLink')}
+          </Button>
+        </form>
+      )}
       {links.length === 0 ? (
-        <div className="px-3.5 pb-6 pt-1 text-label text-tertiary">
-          {t('projectInfo.noLinks')}
+        <div className={cn('px-3.5 pb-6 text-label text-tertiary', mayAdd ? 'pt-1' : 'pt-6')}>
+          {mayAdd ? t('projectInfo.noLinks') : t('projectInfo.noLinksViewer')}
         </div>
       ) : (
-        <ul className="divide-y divide-separator border-t border-separator" aria-label={t('projectInfo.linksTitle')}>
+        <ul className={cn('divide-y divide-separator', mayAdd && 'border-t border-separator')} aria-label={t('projectInfo.linksTitle')}>
           {links.map((entry) => (
             <li key={entry.id} className="flex min-h-11 items-center gap-3 px-3.5 py-2">
               <Link2 className="size-3.5 shrink-0 text-tertiary" aria-hidden />
@@ -102,13 +108,15 @@ export function ProjectLinksSection({ workspaceId, project, onChanged }: { works
                 icon={<ExternalLink className="size-3.5" />}
                 onClick={event => onUrlClick?.(entry.url, event.ctrlKey || event.metaKey)}
               />
-              <IconButton
-                size="sm"
-                aria-label={t('projectInfo.removeLink', { name: entry.title ?? entry.url })}
-                icon={<Trash2 className="size-3.5" />}
-                onClick={() => { void remove(entry) }}
-                className="text-destructive hover:bg-destructive-tint hover:text-destructive"
-              />
+              {mayRemove && (
+                <IconButton
+                  size="sm"
+                  aria-label={t('projectInfo.removeLink', { name: entry.title ?? entry.url })}
+                  icon={<Trash2 className="size-3.5" />}
+                  onClick={() => { void remove(entry) }}
+                  className="text-destructive hover:bg-destructive-tint hover:text-destructive"
+                />
+              )}
             </li>
           ))}
         </ul>

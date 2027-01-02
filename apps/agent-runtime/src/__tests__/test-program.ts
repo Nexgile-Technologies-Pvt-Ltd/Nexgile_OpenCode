@@ -7,6 +7,7 @@ import { testKey } from '@nexgile/agent-runtime/releases/testing'
 import { deadlockProblem } from '@nexgile/agent-runtime/store/testing'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
 import type { AreaFeature } from '../features.ts'
+import { NOT_DESCRIBED } from '../http/handler.ts'
 import { jsonLog, type Log } from '../log.ts'
 import { CALL_INSIDE, startProgram, type Program, type ProgramOptions } from '../program.ts'
 import { parseSettings, type Settings } from '../settings.ts'
@@ -94,8 +95,10 @@ export async function createInstallation(change: (text: string) => string = (tex
       await rm(folder, { recursive: true, force: true })
       // as `createTestStore` does it: the program may have taken the failure for another one
       const inside = lines.filter(({ event }) => event === CALL_INSIDE)
+      const notDescribed = lines.filter(({ event }) => event === NOT_DESCRIBED)
       if (deadlock) throw new Error(deadlock)
       if (inside.length > 0) throw new Error(`The program asked for a second connection to the database while it held one: ${JSON.stringify(inside[0])}`)
+      if (notDescribed.length > 0) throw new Error(`A route answered with a status that its description does not have. Add the error to its \`errors\`, then \`bun run openapi\`: ${JSON.stringify(notDescribed)}`)
     },
   }
 }

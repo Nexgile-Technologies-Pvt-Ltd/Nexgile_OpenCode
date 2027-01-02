@@ -5,6 +5,7 @@
  * are in `invitations.e2e.ts`.
  */
 import { randomBytes } from 'node:crypto'
+import { openFirst } from '@nexgile/ui/opened-first'
 import { expect, test } from './support/fixtures.ts'
 import { localStack, NEEDS_LOCAL_STACK, waitForMail } from './support/notifications.ts'
 import { waitForSignedIn } from './support/people.ts'
@@ -21,6 +22,22 @@ test('the links of the subprocessor list are read when they are opened a second 
   }
 })
 
+test('a link that a program wrote anew on its way is itself again, and the address bar keeps nothing of it', async ({ page, consoleGuard }) => {
+  // the secret is made up, so the last request is refused
+  consoleGuard.allow(/status of 400/)
+  const secret = 'a-token_of-this-test'
+  for (const way of [`confirm%23t=${secret}`, `confirm%23t%3D${secret}`, `confirm#t=${secret}).`, `unsubscribe%23t=${secret}%3E`]) {
+    await page.goto('about:blank')
+    await page.goto(`/legal/subprocessors/${way}`)
+    await expect(page.locator('[data-subprocessor-list-question]')).toBeVisible()
+    await expect(page).toHaveURL(`${stack.web}/legal/subprocessors/${/^[a-z]+/.exec(way)![0]}`)
+  }
+  // what the page sends is the whole secret, and nothing that stood behind it
+  const sent = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/legal/subprocessors/unsubscribe'))
+  await page.getByRole('button', { name: en('web.legal.subprocessorList.unsubscribe.action') }).click()
+  expect((await sent).postDataJSON()).toEqual({ t: secret })
+})
+
 test("the email's button signs in, in the tab that waits for the code", async ({ browser }) => {
   test.skip(!localStack(), NEEDS_LOCAL_STACK)
   const email = `same-tab-${randomBytes(4).toString('hex')}@example.test`
@@ -32,6 +49,8 @@ test("the email's button signs in, in the tab that waits for the code", async ({
   await expect(tab.getByLabel(en('web.signIn.code.label'))).toBeVisible()
   const link = /http\S+\/sign-in#code=\d{8}/.exec((await waitForMail(email, /sign-in code$/)).Text)?.[0]
   expect(link, 'the email has a link with the code').toBeTruthy()
+  // A mail system opens it first, in a browser of its own: the code is still there for the person
+  await openFirst(browser, [link!])
   await tab.goto(link!)
   // Someone new lands on the page that sets their company up: signed in
   await expect(tab.getByRole('heading', { level: 1, name: en('web.firstRun.create.heading') })).toBeVisible()

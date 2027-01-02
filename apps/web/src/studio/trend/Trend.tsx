@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { ChartLine, Download } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioTrendFormat, StudioTrendReport } from '@nexgile/platform-client'
-import { formatDateTime, formatNumber } from '../../format'
+import { useMoreLines, usePageSearch } from '@nexgile/ui/page-search'
+import { browserTimeZone, formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -16,7 +17,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { holdsWords } from '../../shell/find-words'
-import { fileNameOf } from '../../specs/demands/model'
+import { fileNameOf } from '../../specs/file-name'
 import { spreadsheetQuery } from '../../specs/spreadsheet'
 import { LINK, Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
@@ -61,7 +62,7 @@ export function Trend({ client, params, place, hrefOf, onMove, version }: TrendP
   const versions = useMemo(() => pointsOf(reports, null).length, [reports])
   const points = useMemo(() => pointsOf(reports, place.span), [reports, place.span])
   const save = (format: StudioTrendFormat) => void file.run(format, async () => {
-    const res = await platform.download('studio.testReports.file', { params, query: { format, ...(format === 'csv' && spreadsheetQuery()) } })
+    const res = await platform.download('studio.testReports.file', { params, query: { format, ...(format === 'csv' && { timeZone: browserTimeZone() ?? 'UTC', ...spreadsheetQuery() }) } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), `test-reports.${format}`))
   })
   const turn = (to: Partial<TestsPlace>) => navigateShell(hrefOf({ ...place, ...to }), { replace: true })
@@ -173,15 +174,18 @@ function Table({ reports, hrefOf, onMove }: { reports: readonly StudioTrendRepor
   const { t } = useTranslation()
   const id = useId()
   const [isOpen, setOpen] = useState(false)
+  // the browser opens a fold by itself when its search finds something in it
+  const isSearched = usePageSearch()
+  const isThere = isOpen || isSearched
   const [search, setSearch] = useFindInAddress('find')
-  const [most, setMost] = useState(PAGE)
-  const lines = useMemo(() => (isOpen ? reports.map((report) => ({ report, changed: changedWords(t, report) })) : []), [isOpen, reports, t])
+  const [most, setMost] = useMoreLines(PAGE)
+  const lines = useMemo(() => (isThere ? reports.map((report) => ({ report, changed: changedWords(t, report) })) : []), [isThere, reports, t])
   const found = lines.filter(({ report: { version, release, read }, changed }) => holdsWords(search, String(version), release?.version ?? '', read ? t(`studio.trend.result.${read.result}`) : t('studio.trend.unread'), ...changed, ...(read?.numbers.judges.map(({ title }) => title) ?? [])))
   const cell = 'px-2 py-1.5 align-top'
   return (
     <details open={isOpen} onToggle={(event) => setOpen(event.currentTarget.open)} data-trend-table={reports.length}>
       <summary className={SUMMARY}><span><ChartLine aria-hidden="true" className="me-1 inline size-4" />{t('studio.trend.table.title', { count: reports.length, number: formatNumber(reports.length) })}</span></summary>
-      {isOpen && (
+      {isThere && (
         <div className="mt-2 flex min-w-0 flex-col gap-2">
           {reports.length > SEARCHED && (
             <div className="flex min-w-0 flex-col gap-1">

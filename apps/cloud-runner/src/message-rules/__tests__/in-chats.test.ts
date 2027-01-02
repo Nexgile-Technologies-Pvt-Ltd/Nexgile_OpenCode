@@ -226,7 +226,7 @@ describe('what an agent writes down for itself', () => {
     expect(text.startsWith(before)).toBe(true)
     expect(text.endsWith(thought)).toBe(true)
     expect(JSON.parse(text.split('\n')[1]!)).toEqual({ ...FAILED, message: { role: 'user', content: [{ ...FAILED.message.content[0]!, content: expect.stringMatching(SIGN) }] }, toolUseResult: expect.stringMatching(/^Error: Exit code 3\n\[email/) })
-    expect(statSync(place).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(place).mode & 0o777).toBe(0o600)
     await until(() => !readFileSync(join(dir, 'engine', 'talk', 'long.txt'), 'utf8').includes('carl') && !readFileSync(join(dir, 'engine', 'talk', 'subagents', 'agent-1.jsonl'), 'utf8').includes('anna'))
 
     // more of it, after the next turn

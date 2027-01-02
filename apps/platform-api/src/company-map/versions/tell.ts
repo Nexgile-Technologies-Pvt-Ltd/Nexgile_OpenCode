@@ -4,6 +4,8 @@
  * Somebody who approves ten entries in a row makes ten versions, and whoever uses them is told once: the clock waits until the map has rested for two minutes, or for a quarter of an hour at
  * most. Then it compares what counted when people were told last with what counts now. What was changed and changed back in between is no change, and nobody hears of it.
  *
+ * A version that waits to be measured gives nobody another number yet (PRV-2, quality/gate.ts), and people hear of it when it counts.
+ *
  * Who is told what goes by what they may see at that moment: a place that is theirs, and an entry that they may read. Nobody is told of what they have just done themselves.
  *
  * The messages and the version up to which people were told (`company_maps.told_version`) are written in one transaction. A worker that is killed has told everybody or nobody, and the next one
@@ -15,12 +17,12 @@ import { memberAllows } from '../../authz/policy.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Notifier } from '../../notifications/notify.ts'
-import { openSources, type OpenSources } from '../access.ts'
+import { EVERYTHING, openSources, type OpenSources } from '../access.ts'
 import { nameOf } from '../needs.ts'
 import { COMPANY_MAP_FLAG } from '../sources/env.ts'
-import { readHead, tellUpTo } from '../store.ts'
+import { headThatCounts, tellUpTo } from '../store.ts'
 import { changedAfter, changedBy, type Difference, differences, namedFrom, organisationsToTell, restsOn, toldVersion, usesOf, type UseRow, versionRow } from './store.ts'
-import { seenPlaces, thereAre } from './uses.ts'
+import { fixedOf, seenPlaces, thereAre } from './uses.ts'
 import { sameForThem } from './versions.ts'
 
 export const TELL_JOB = 'company_map.tell'
@@ -31,7 +33,6 @@ export const REST_MS = 2 * 60_000
 export const WAIT_MS = 15 * 60_000
 /** A message names so many places. The page has all of them. */
 const NAMED = 3
-const EVERYTHING: OpenSources = { all: true, keys: new Set() }
 const short = (title: string): string => title.slice(0, 200)
 /** More than a map has. */
 const ALL = 1_000_000
@@ -69,13 +70,20 @@ async function touchedBy(tx: OrgTx, altered: readonly Difference[]): Promise<Map
   const names = new Map(altered.map((one) => [nameOf(one), one]))
   const uses = await usesOf(tx, await namedFrom(tx, [...names.keys()]))
   const rests = await restsOn(tx, [...new Set(uses.flatMap(({ entries }) => entries.map(nameOf)))])
-  const touched = uses.map((use): Touched => ({ use, names: [...new Set(use.entries.flatMap((key) => rests.get(nameOf(key)) ?? [nameOf(key)]))].filter((name) => names.has(name)) }))
+  const touched = uses.map((use) => {
+    const moments = fixedOf(use, rests)
+    // a project hears of its own copies, each with its own moment
+    const on = use.part === 'studio' ? [...moments.keys()] : use.entries.flatMap((key) => rests.get(nameOf(key)) ?? [nameOf(key)])
+    return { use, moments, names: [...new Set(on)].filter((name) => names.has(name)) }
+  })
   // a place that was made with the text of now has nothing to hear
-  const fixed = await changedAfter(tx, touched.flatMap(({ use, names: on }) => (use.version === null ? [] : on.map((name) => ({ name, moment: use.version! })))))
-  const left = touched.map(({ use, names: on }): Touched => ({
+  const fixed = await changedAfter(tx, touched.flatMap(({ moments, names: on }) => on.flatMap((name) => { const moment = moments.get(name); return moment === undefined ? [] : [{ name, moment }] })))
+  // what is new to the map is no change for a place that works with what counts, unless it was used already and is another text since: both can happen before anybody is told
+  const isNew = (name: string, moments: ReadonlyMap<string, string>): boolean => !moments.has(name) && names.get(name)!.became === 'new'
+  const since = await changedAfter(tx, touched.flatMap(({ use, moments, names: on }) => on.filter((name) => isNew(name, moments)).map((name) => ({ name, moment: use.usedAt.toISOString() }))), { onlyWhatCounted: true })
+  const left = touched.map(({ use, moments, names: on }): Touched => ({
     use,
-    // what is new to the map did not count when somebody began to work with what counts, so for them it is no change
-    names: on.filter((name) => (use.version === null ? names.get(name)!.became !== 'new' : fixed.has(`${name} ${use.version}`))),
+    names: on.filter((name) => (isNew(name, moments) ? since.has(`${name} ${use.usedAt.toISOString()}`) : !moments.has(name) || fixed.has(`${name} ${moments.get(name)}`))),
   })).filter(({ names: on }) => on.length > 0)
   const people = new Map<string, Touched[]>()
   const there = await thereAre(tx, left.map(({ use }) => use))
@@ -105,7 +113,7 @@ async function messageFor(tx: OrgTx, userId: string, touched: readonly Touched[]
 export async function tellOrganisation({ db, notifier }: TellEnv, orgId: string, signal?: AbortSignal): Promise<number> {
   return asPlatform(async () => {
     const found = await db.withOrg(orgId, async (tx) => {
-      const [{ version: to, versionAt }, from] = [await readHead(tx), await toldVersion(tx)]
+      const [{ version: to, versionAt }, from] = [await headThatCounts(tx), await toldVersion(tx)]
       if (to <= from || versionAt === null) return null
       const altered = await alteredIn(tx, EVERYTHING, { from, to })
       const people = await touchedBy(tx, altered)
@@ -125,7 +133,8 @@ export async function tellOrganisation({ db, notifier }: TellEnv, orgId: string,
         await notifier.notify(tx, {
           type: 'company_map.changed', orgId, recipients: [userId], dedupeKey: `${TELL_JOB}:${orgId}:${found.to}`,
           payload: {
-            kind, id, title: short(title), became, more: entries.length - 1, places: places.slice(0, NAMED).map(short), morePlaces: Math.max(0, places.length - NAMED),
+            // whoever is told of it worked with it before
+            kind, id, title: short(title), became: became === 'new' ? 'changed' : became, more: entries.length - 1, places: places.slice(0, NAMED).map(short), morePlaces: Math.max(0, places.length - NAMED),
             since: found.since?.toISOString() ?? null, at: found.at.toISOString(),
           },
         })

@@ -78,6 +78,16 @@ fields_of:
   docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/query-schema-definitions
   right: user_impersonation
 
+# the one that was given up stays there, turned off, and names the one that is left
+merged:
+  docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/merge-entity-using-web-api
+  code: merged-into
+  # without a word about the kind, a record is a case
+  kinds: [incidents, contacts, accounts, leads]
+  fields: { case: incidents, contact: contacts, company: accounts, customer: contacts, record: "{object}" }
+  seen_at: [_masterid_value]
+  stays: true
+
 actions:
   find-cases:
     version: "1"
@@ -1453,6 +1463,7 @@ starts:
     output: { type: object, properties: *case_fields, required: *case_there }
     codes: *case_codes
     fields: *from_case
+    circle: { of: [{ case: case }] }
     ask: { every: 5m, prepare: case-made, open_end: true, id: "{case}", time: madeAt, request: { method: GET, path: /incidents, query: &news { $select: "${made.select}", $expand: "${made.expand}", $filter: "${made.filter}", $orderby: "${made.order}" } }, answer: { list: value, next: { link: ["@odata.nextLink"] } } }
 
   case-changed:
@@ -1476,6 +1487,7 @@ starts:
     output: { type: object, properties: *case_fields, required: *case_there }
     codes: *case_codes
     fields: *from_case
+    circle: { of: [{ case: case }] }
     ask: { every: 5m, prepare: case-changed, open_end: true, id: "{case}/{changedAt}", time: changedAt, request: { method: GET, path: /incidents, query: *news }, answer: { list: value, next: { link: ["@odata.nextLink"] } } }
 
   mail-came:
@@ -1517,6 +1529,7 @@ starts:
       mail: sender
       files: attachmentcount
       at: { time: createdon }
+    circle: { of: [{ case: case }], by: [answer-case] }
     ask:
       every: 5m
       prepare: mail-came
@@ -1545,6 +1558,7 @@ starts:
     output: { type: object, properties: *contact_fields, required: *contact_there }
     codes: *contact_codes
     fields: *from_contact
+    circle: { of: [{ contact: contact }] }
     ask: { every: 5m, prepare: contact-made, open_end: true, id: "{contact}", time: madeAt, request: { method: GET, path: /contacts, query: *news }, answer: { list: value, next: { link: ["@odata.nextLink"] } } }
 
   opportunity-made:
@@ -1565,6 +1579,7 @@ starts:
     output: { type: object, properties: *opportunity_fields, required: *opportunity_there }
     codes: *opportunity_codes
     fields: *from_opportunity
+    circle: { of: [{ opportunity: opportunity }] }
     ask: { every: 5m, prepare: opportunity-made, open_end: true, id: "{opportunity}", time: madeAt, request: { method: GET, path: /opportunities, query: *news }, answer: { list: value, next: { link: ["@odata.nextLink"] } } }
 
   opportunity-changed:
@@ -1587,6 +1602,7 @@ starts:
     output: { type: object, properties: *opportunity_fields, required: *opportunity_there }
     codes: *opportunity_codes
     fields: *from_opportunity
+    circle: { of: [{ opportunity: opportunity }] }
     ask: { every: 5m, prepare: opportunity-changed, open_end: true, id: "{opportunity}/{changedAt}", time: changedAt, request: { method: GET, path: /opportunities, query: *news }, answer: { list: value, next: { link: ["@odata.nextLink"] } } }
 
   record-made:
@@ -1600,6 +1616,7 @@ starts:
     input: &kind { type: object, properties: { object: { type: string, title: "Kind of record: its name in an address of Dynamics 365, such as incidents or new_machines", maxLength: 128 } }, required: [object] }
     output: { type: object, properties: *record_fields, required: [record, madeAt] }
     fields: &news_of_record { record: ["${made.number}"], name: ["${made.called}"], link: { text: "https://${settings.environment}.dynamics.com/main.aspx?pagetype=entityrecord&etn=${made.page}&id={${made.number}}" }, madeAt: { time: createdon }, changedAt: { time: modifiedon } }
+    circle: { of: [{ record: record }] }
     ask: { every: 5m, prepare: record-made, open_end: true, id: "{record}", time: madeAt, request: { method: GET, path: "/{object}", query: *news }, answer: { list: value, next: { link: ["@odata.nextLink"] } } }
 
   record-changed:
@@ -1613,4 +1630,28 @@ starts:
     input: *kind
     output: { type: object, properties: *record_fields, required: [record, changedAt] }
     fields: *news_of_record
+    circle: { of: [{ record: record }] }
     ask: { every: 5m, prepare: record-changed, open_end: true, id: "{record}/{changedAt}", time: changedAt, request: { method: GET, path: "/{object}", query: *news }, answer: { list: value, next: { link: ["@odata.nextLink"] } } }
+
+  records-merged:
+    version: "1"
+    title: { en: "Two records were made one", de: "Zwei Datensätze wurden zu einem" }
+    about:
+      en: "Somebody has put two records of the same customer together. The number of one of them is gone, and what you keep under it somewhere else belongs to the one that is left."
+      de: "Jemand hat zwei Datensätze desselben Kunden zusammengeführt. Die Nummer des einen gibt es nicht mehr, und was du anderswo unter ihr aufbewahrst, gehört zu dem, der geblieben ist."
+    words:
+      en: [duplicates merged, two contacts merged, customer was there twice, accounts put together]
+      de: [Dubletten zusammengeführt, doppelter Kunde bereinigt, zwei Kontakte zusammengelegt, Konten vereint]
+    docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/merge-entity-using-web-api
+    right: user_impersonation
+    input: { type: object, properties: { object: { type: string, title: "Kind of record", enum: [accounts, contacts, leads, incidents] } }, required: [object] }
+    output:
+      type: object
+      properties:
+        object: { type: string, title: "Kind of record" }
+        gone: { type: string, title: "Number of the record that is gone" }
+        record: { type: string, title: "Number of the record that is left" }
+        name: { type: string, title: "Name of the record that is left", nullable: true }
+        mergedAt: { type: string, format: date-time, title: "Put together at" }
+      required: [object, gone, record, mergedAt]
+    ask: { every: 5m, id: "{gone}/{record}", time: mergedAt, code: records-merged, answer: { list: merges } }

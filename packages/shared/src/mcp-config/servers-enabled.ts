@@ -11,7 +11,7 @@
  * (`setMcpServersEnabled`), so this module does not import the config store.
  */
 
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from '../utils/guarded-fs.ts'
 import { join } from 'node:path'
 import { resolveConfigDir } from '../config/paths.ts'
 

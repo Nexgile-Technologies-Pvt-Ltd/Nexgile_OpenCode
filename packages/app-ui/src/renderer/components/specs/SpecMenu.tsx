@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { FileText, FolderOpen, Trash2 } from 'lucide-react'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { showFileLabel } from '@/lib/file-place'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 
 export interface SpecMenuProps {
   onOpenInEditor: () => void
@@ -25,6 +25,7 @@ export function SpecMenu({ onOpenInEditor, onShowInFolder, onDelete, canReveal =
   const { isMethodAvailable } = useHostCapabilities()
   const canOpenInEditor = isMethodAvailable('openSpecInEditor')
   const canShowInFolder = isMethodAvailable('openSpecInFinder')
+  const mayDelete = useRoleAllows('specs:delete')
 
   return (
     <>
@@ -40,11 +41,13 @@ export function SpecMenu({ onOpenInEditor, onShowInFolder, onDelete, canReveal =
           <span className="flex-1">{showFileLabel(t)}</span>
         </MenuItem>
       )}
-      {(canOpenInEditor || canShowInFolder) && <Separator />}
-      <MenuItem onClick={onDelete} variant="destructive">
-        <Trash2 className="h-3.5 w-3.5" />
-        <span className="flex-1">{t('specs.delete')}</span>
-      </MenuItem>
+      {(canOpenInEditor || canShowInFolder) && mayDelete && <Separator />}
+      {mayDelete && (
+        <MenuItem onClick={onDelete} variant="destructive">
+          <Trash2 className="h-3.5 w-3.5" />
+          <span className="flex-1">{t('specs.delete')}</span>
+        </MenuItem>
+      )}
     </>
   )
 }

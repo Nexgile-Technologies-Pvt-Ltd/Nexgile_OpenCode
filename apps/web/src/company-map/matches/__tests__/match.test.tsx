@@ -30,13 +30,13 @@ const run = (over: Partial<MapMatchRun> = {}): MapMatchRun => ({
   numbers: { lefts: 1940, rights: 8211, without: { lefts: 12, rights: 0 }, same: 1702, look: 96, none: 142, ms: 41_200 }, at: '2027-01-01T09:00:00.000Z', endedAt: '2027-01-01T09:00:42.000Z', nextAt: null, ...over,
 })
 const waiting = (over: Partial<MapMatchRun> = {}) => run({ id: '00000000-0000-7000-8000-000000000002', state: 'waiting', kind: null, numbers: null, endedAt: null, nextAt: '2027-01-01T10:00:00.000Z', ...over })
-const match = (over: Partial<MapMatch> = {}): MapMatch => MapMatch.parse({ entryId: 'clients', borders: { sure: 0.92, look: 0.6 }, counts: true, why: null, runs: [run()], kept: null, may: { run: true, keep: true }, ...over })
+const match = (over: Partial<MapMatch> = {}): MapMatch => MapMatch.parse({ entryId: 'clients', borders: { sure: 0.92, look: 0.6 }, counts: true, why: null, runs: [run()], kept: null, answers: null, may: { run: true, keep: true, decide: false }, ...over })
 const never = async () => { throw new Error('not in this test') }
-const stateOf = (over: Partial<MapMatch> | null, more: Partial<MatchState> = {}): MatchState => ({ match: over && match(over), error: null, isReading: false, doing: null, refused: null, read: never, run: never, stop: never, keep: never, pairs: never, ...more })
+const stateOf = (over: Partial<MapMatch> | null, more: Partial<MatchState> = {}): MatchState => ({ match: over && match(over), error: null, isReading: false, doing: null, refused: null, read: never, run: never, stop: never, keep: never, pairs: never, forget: never, said: never, looks: { look: never, answer: never, back: never }, answered: () => {}, ...more })
 const numbers = (over: Partial<MapMatch> | null, more?: Partial<MatchState>) => html(<MatchNumbers entry={entry} state={stateOf(over, more)} names={NAMES} />)
 const aside = (over: Partial<MapMatch>) => html(<MatchAside state={stateOf(over)} names={NAMES} />)
 const chip = (over: Partial<MapMatch>) => textOf(html(<MatchChip match={match(over)} />)).trim()
-const kept = { person: ADAM, since: '2026-12-30T09:00:00.000Z', paused: null, matchedAt: '2027-01-01T01:12:00.000Z', nextAt: '2099-01-02T01:12:00.000Z' }
+const kept = { person: ADAM, since: '2026-12-30T09:00:00.000Z', paused: null, numbers: run().numbers, matchedAt: '2027-01-01T01:12:00.000Z', nextAt: '2099-01-02T01:12:00.000Z' }
 
 describe('what came out', () => {
   test('the four numbers, by what, in how many, and how long it took', () => {
@@ -91,8 +91,8 @@ describe('what came out', () => {
   })
 
   test('whoever may not press sees no button, and without both sources nobody sees a number', () => {
-    expect(numbers({ may: { run: false, keep: false } })).not.toContain('<button')
-    const closed = { runs: [], why: { reason: 'no_source', details: { list: 'Customer' } }, borders: null, may: { run: false, keep: false } } as const
+    expect(numbers({ may: { run: false, keep: false, decide: false } })).not.toContain('<button')
+    const closed = { runs: [], why: { reason: 'no_source', details: { list: 'Customer' } }, borders: null, may: { run: false, keep: false, decide: false } } as const
     const markup = numbers({ ...closed, runs: [] })
     expect(textOf(markup)).toContain('The source of “Customer” is not there any more, or you may not ask it.')
     expect(markup).not.toContain('data-match-number')
@@ -112,10 +112,10 @@ describe('beside it', () => {
     expect(aside({})).not.toMatch(/<input[^>]* (?:checked|disabled)=/)
     expect(aside({ kept })).toMatch(/<input[^>]* checked=/)
     expect(textOf(aside({ kept }))).toContain('On. Found with the rights of Adam Admin, for lists of up to 200,000 records.')
-    expect(aside({ counts: false, may: { run: true, keep: false } })).toMatch(/<input[^>]* disabled=/)
-    expect(textOf(aside({ counts: false, may: { run: true, keep: false } }))).toContain('It can be switched on when somebody has approved the match.')
+    expect(aside({ counts: false, may: { run: true, keep: false, decide: false } })).toMatch(/<input[^>]* disabled=/)
+    expect(textOf(aside({ counts: false, may: { run: true, keep: false, decide: false } }))).toContain('It can be switched on when somebody has approved the match.')
     for (const paused of ['no_right', 'entry'] as const) {
-      const markup = aside({ kept: { ...kept, paused, matchedAt: null, nextAt: null } })
+      const markup = aside({ kept: { ...kept, paused, numbers: null, matchedAt: null, nextAt: null } })
       expect(markup).toContain(`data-match-kept="${paused}"`)
       expect(markup).not.toMatch(/<input[^>]* checked=/)
       expect(textOf(markup)).not.toMatch(RAW)
@@ -140,7 +140,7 @@ describe('beside it', () => {
 
 describe('words', () => {
   test('every reason is a sentence, with what it is about', () => {
-    const details = { list: 'Customer', source: 'CRM', object: 'customer', field: 'phone', column: 'phone_no', table: 'crm.customers', rows: 1_200_000, most: 200_000, questions: 900, bytes: 5_000_000, left: 1_000, said: 'It said no.' }
+    const details = { entry: 'Clients with Customer', list: 'Customer', source: 'CRM', object: 'customer', field: 'phone', column: 'phone_no', table: 'crm.customers', rows: 1_200_000, most: 200_000, questions: 900, bytes: 5_000_000, left: 1_000, said: 'It said no.' }
     for (const reason of MAP_MATCH_REASONS) {
       const words = whyWords(t, { reason, details })
       expect([reason, RAW.exec(words)?.[0] ?? null, /[.]$/.test(words)]).toEqual([reason, null, true])
@@ -202,9 +202,14 @@ describe('the entry of a match beside the others of the map', () => {
     expect(rowsOf(t, 'match', { compare: 'everything' }).map(({ lines }) => lines)).toEqual([['everything']])
   })
 
-  test('a change of it is shown in whole lines', () => {
+  test('a change of it is said in whole sentences, and in whole lines as long as something is missing in it', () => {
     const after = { ...clients, compare: [clients.compare[0]!, { as: 'phone', from: ['tel'], to: ['phone'] }], look: '0.5' }
-    expect(changeLines(t, 'match', { id: 'it', ...clients }, { id: 'it', ...after })).toEqual([
+    expect(changeLines(t, 'match', { id: 'it', ...clients }, { id: 'it', ...after }).map((line) => (line.form === 'sentence' ? [line.risk, line.sentence.pieces.map(({ text }) => text).join('')] : line))).toEqual([
+      ['unclear', 'These fields are compared now: name: company with name; phone: tel with phone. Before: name: company with name; street: street and house_no with street.'],
+      ['neutral', 'A person now looks at a pair from 50% on.'],
+    ])
+    const open = (content: object) => ({ id: 'it', ...content, to: {} })
+    expect(changeLines(t, 'match', open(clients), open(after))).toEqual([
       { form: 'values', label: 'What is compared', before: 'name: company with name; street: street and house_no with street', after: 'name: company with name; phone: tel with phone' },
       { form: 'values', label: 'A person looks from', before: null, after: '0.5' },
     ])

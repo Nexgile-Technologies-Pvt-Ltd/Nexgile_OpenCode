@@ -54,3 +54,5 @@ ones. Traces wait for up to a week.
 - The Runtime does not start and the reason is not in its log: treat it as an incident
   ([incident-response.md](incident-response.md)). Tell the owners of the areas that their agents stand still.
 - It starts and ends again and again: stop trying, keep the log, and go back to the version before.
+- Whoever you ask for help needs the log and [the report of `report`](../agents/report.md). The report also works when the
+  Runtime does not start, and holds no name and no secret of yours.

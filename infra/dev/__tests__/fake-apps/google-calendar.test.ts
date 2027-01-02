@@ -292,14 +292,11 @@ describe('what is new', () => {
     expect(await refusal(stop(await asPerson('eddie', 'calendar')))).toEqual([403, 'forbidden'])
     expect(await refusal(stop(mia, 'other'))).toEqual([404, 'notFound'])
     // An app that is away hears it again; one that says no does not
-    let status = 503
-    app.answers = () => new Response(null, { status })
+    const says = [503, 404]
+    app.answers = () => new Response(null, { status: says.shift() ?? 404 })
     app.seen.length = 0
     await post(berlin('2026-10-09', '10:00', '11:00'))
-    await apps.settle()
-    status = 404
-    await apps.settle()
-    await apps.settle()
+    for (let n = 0; n < 3; n++) await apps.settle()
     expect(app.seen).toHaveLength(2)
     apps.fault({ fault: 'wrong_signature', service: 'google' })
     await post(berlin('2026-10-09', '10:00', '11:00'))

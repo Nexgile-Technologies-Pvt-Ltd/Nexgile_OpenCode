@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { OUT } from './build.ts'
 
 const ROOT = resolve(import.meta.dir, '../../..')
@@ -16,23 +17,23 @@ const isWindows = process.platform === 'win32'
 const SYSTEM = isWindows ? 'windows' : process.platform === 'darwin' ? 'macos' : null
 export type PackageTarget = 'windows-x64' | 'macos-arm64' | 'macos-x64'
 
-const NODE_VERSION = '22.23.5'
+export const NODE_VERSION = '24.24.0'
 const GH_VERSION = '2.106.0'
 const UV_VERSION = '0.10.6'
 /** Each was read from the list that its makers publish beside the files of that version, as for the image (infra/runner/README.md, "Versions"). */
 const DOWNLOADS: Record<PackageTarget, Record<'node' | 'gh' | 'uv', [url: string, sha256: string]>> = {
   'windows-x64': {
-    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-win-x64.zip`, '4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3'],
+    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-win-x64.zip`, '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc'],
     gh: [`https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_windows_amd64.zip`, 'd406f442ca0baa3d3e9c695e9cded1aa48e67dad3294b8947e5ab84f980b4844'],
     uv: [`https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-pc-windows-msvc.zip`, 'b27eb789f281e398a82197477de727fc8faf08605152115686da2c3cba0d25f7'],
   },
   'macos-arm64': {
-    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-darwin-arm64.tar.gz`, 'e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d'],
+    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-darwin-arm64.tar.gz`, 'a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14'],
     gh: [`https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_macOS_arm64.zip`, '22b2b723dfbc69b6022b1b08604ff51c0db5aa8b6774b4ced1a47b8413a995d6'],
     uv: [`https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-aarch64-apple-darwin.tar.gz`, '3993249d8f51deaf34cfce037e57e294e82267ff1f9dc45b7983a17afaf065b4'],
   },
   'macos-x64': {
-    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-darwin-x64.tar.gz`, 'c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422'],
+    node: [`https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-darwin-x64.tar.gz`, '584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272'],
     gh: [`https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_macOS_amd64.zip`, 'f43a04a5ffe0717e2e39d7591cbc50db24c6c38d09d0ea4998be27cd197758e3'],
     uv: [`https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-apple-darwin.tar.gz`, 'd7647571fb17a5107d4d23cc190418039c157fd7361ddb59bc6f8127a49e3eac'],
   },
@@ -68,15 +69,19 @@ async function fetched(work: string, [url, sha256]: [string, string]): Promise<s
   return inside.length === 1 && lstatSync(join(folder, inside[0]!)).isDirectory() ? join(folder, inside[0]!) : folder
 }
 
-/** The tracked files of the apps and the packages, without their tests. */
-async function sources(to: string): Promise<void> {
-  const listed = Bun.spawnSync(['git', 'ls-files', '-z', 'apps', 'packages', 'patches', 'package.json', 'bun.lock', 'bunfig.toml'], { cwd: ROOT, maxBuffer: 64 * 1024 ** 2 })
+/** The tracked files of the apps and the packages, without their tests, and what the runner reads from elsewhere. `../test/runner-package.test.ts` looks for one that is missing. */
+export function sourceFiles(): string[] {
+  const listed = Bun.spawnSync(['git', 'ls-files', '-z', 'apps', 'packages', 'patches', 'package.json', 'bun.lock', 'bunfig.toml', 'infra/runner/security/provider-hosts.json'], { cwd: ROOT, maxBuffer: 64 * 1024 ** 2 })
   if (listed.exitCode !== 0) throw new Error('git does not list the files')
-  for (const file of listed.stdout.toString().split('\0').filter(Boolean)) {
+  return listed.stdout.toString().split('\0').filter(Boolean).filter((file) => {
     const top = file.split('/').slice(0, 2).join('/')
     // `bun install` wants the package.json of every workspace
-    const isNeeded = file.endsWith('/package.json') && file.split('/').length === 3 ? true : !WITHOUT_SOURCE.has(top) && !(NOT_LOADED.test(file) && !/vendor\/[^/]+\.tgz$/.test(file)) && !/\/(?:__tests__|test|tests|e2e)\//.test(file)
-    if (!isNeeded) continue
+    return file.endsWith('/package.json') && file.split('/').length === 3 ? true : !WITHOUT_SOURCE.has(top) && !(NOT_LOADED.test(file) && !/vendor\/[^/]+\.tgz$/.test(file)) && !/\/(?:__tests__|test|tests|e2e)\//.test(file)
+  })
+}
+
+async function sources(to: string): Promise<void> {
+  for (const file of sourceFiles()) {
     mkdirSync(dirname(join(to, file)), { recursive: true })
     copyFileSync(join(ROOT, file), join(to, file))
   }
@@ -156,6 +161,7 @@ export async function runnerPackage(): Promise<string> {
     // for the command line of Windows and for PowerShell, which do not read the first line of a file
     if (isWindows) writeFileSync(at('helpers', `${helper}.cmd`), `@"%~dp0..\\bin\\bun.exe" --no-env-file --config=NUL "%~dp0${helper}" %*\r\n`)
   }
+  if (SYSTEM === 'macos') copyFileSync(join(import.meta.dir, '..', 'macos', 'nohup'), at('helpers', 'nohup'))
   if (!isWindows) for (const folder of ['bin', 'helpers']) for (const file of readdirSync(at(folder))) chmodSync(at(folder, file), 0o755)
 
   // on Node.js, as in the image: under Bun it does not find the address of the files
@@ -167,7 +173,7 @@ export async function runnerPackage(): Promise<string> {
   const file = join(OUT, `${name}.tar.gz`)
   await must([TAR, '-czf', `${file}.new`, '-C', to, '.'], OUT)
   renameSync(`${file}.new`, file)
-  for (const folder of [work, to]) rmSync(folder, { recursive: true, force: true, maxRetries: 10 })
+  for (const folder of [work, to]) await removeFolder(folder)
   say(`${file}: ${Math.round(statSync(file).size / 1024 ** 2)} MB`)
   return file
 }

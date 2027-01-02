@@ -11,6 +11,7 @@ import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { MayAnswer, Seen } from '../people/index.ts'
 import type { MayNot } from '../people/who.ts'
+import type { StoppedForNow } from '../stops/for-new.ts'
 import type { ApprovalRowState, AreaActor, AreaTx, ConversationRow, QuestionRowState, Store, WholeRoom } from '../store/index.ts'
 import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
@@ -165,6 +166,8 @@ export interface TalkAgentView {
   keepMs: number | null
   /** What a conversation has to choose when it begins, as `StartForm.connections`. */
   connections: ChoicesToSee[]
+  /** Null: nothing holds the agent. */
+  stopped: StoppedForNow | null
 }
 
 export interface ConversationView {
@@ -230,6 +233,8 @@ export interface AskedPart {
   to: string[]
   /** The role that stands in and is asked too by now. */
   standIn: string | null
+  /** The emails about it have reached nobody: it stands in their inbox alone. */
+  isUnreached: boolean
   at: Date
   /** Until then somebody has to say something, or the stand-in is asked, or it is over. */
   until: Date

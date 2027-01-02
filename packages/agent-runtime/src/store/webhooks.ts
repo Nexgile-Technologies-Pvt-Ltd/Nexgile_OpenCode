@@ -51,7 +51,7 @@ export interface ListedWebhook extends WebhookRow {
 
 export async function listWebhooks(tx: AreaTx, now: Date): Promise<ListedWebhook[]> {
   return all(await sqlOf(tx)<ListedWebhook>`
-    select ${columns(tx)}, p.name as "createdByName", s.source as "secretSource", s.reference as "secretReference", s.made_at as "secretAt",
+    select ${columns(tx)}, shown_name(p) as "createdByName", s.source as "secretSource", s.reference as "secretReference", s.made_at as "secretAt",
       (select max(o.good_until) from webhook_secrets o where o.area_id = w.area_id and o.webhook_id = w.id and o.good_until > ${now}) as "oldSecretUntil",
       (select count(*)::int from webhook_calls c where c.area_id = w.area_id and c.webhook_id = w.id and c.state = 'waits') as waiting,
       l.tried_at as "lastAt", l.status as "lastStatus", l.code as "lastCode", l.took_ms as "lastMs", l.next_at as "lastNextAt"
@@ -98,6 +98,12 @@ export async function changeWebhook(tx: AreaTx, id: string, to: Pick<WebhookRow,
 export async function switchWebhook(tx: AreaTx, id: string, off: { at: Date; why: WebhookOff } | null): Promise<void> {
   await sqlOf(tx)`
     update webhooks set off_at = ${off?.at ?? null}, off_why = ${off?.why ?? null}, version = version + 1, fails = 0, failing_since = null, rest_until = null where area_id = ${tx.area} and id = ${id}`
+  if (off === null) await endWebhookTrouble(tx, id)
+}
+
+/** It is called again, or it is gone: that it was switched off is over. */
+async function endWebhookTrouble(tx: AreaTx, id: string): Promise<void> {
+  await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and code = 'webhook.off' and about ->> 'webhook' = ${id}`
 }
 
 /** What waits for it is not sent any more. */
@@ -106,6 +112,7 @@ export async function removeWebhook(tx: AreaTx, id: string, at: Date): Promise<v
   await sql`update webhooks set removed_at = ${at} where area_id = ${tx.area} and id = ${id}`
   await sql`update webhook_calls set state = 'not_needed', next_at = null, taken_until = null, ended_at = ${at} where area_id = ${tx.area} and webhook_id = ${id} and state = 'waits'`
   await sql`delete from webhook_secrets where area_id = ${tx.area} and webhook_id = ${id}`
+  await endWebhookTrouble(tx, id)
 }
 
 // ── secrets ───────────────────────────────────────────────────────────────
@@ -299,11 +306,11 @@ export interface CallOutcome {
 /** The receiver has it. What waits for an address that had a rest goes out at once. */
 export async function endWebhookCall(tx: AreaTx, call: Pick<WebhookCallRow, 'id' | 'webhookId'>, { status, code, tookMs }: CallOutcome, at: Date): Promise<void> {
   const sql = sqlOf(tx)
+  // an address that has failed comes before its call, as with whoever changes it, or notes that another call of it failed: then none of them waits for the other
+  const before = one(await sql<{ fails: number }>`select fails from webhooks where area_id = ${tx.area} and id = ${call.webhookId} and fails > 0 for no key update`)?.fails ?? 0
   await sql`update webhook_calls set state = 'sent', next_at = null, taken_until = null, status = ${status}, code = ${code}, took_ms = ${tookMs}, ended_at = ${at} where area_id = ${tx.area} and id = ${call.id} and state = 'waits'`
-  const before = one(await sql<{ fails: number }>`
-    with old as (select fails from webhooks where area_id = ${tx.area} and id = ${call.webhookId} for no key update)
-    update webhooks w set fails = 0, failing_since = null, rest_until = null from old where w.area_id = ${tx.area} and w.id = ${call.webhookId} and w.fails > 0 returning old.fails`)
-  if (before && before.fails >= REST_AFTER_FAILS) await sql`update webhook_calls set next_at = ${at} where area_id = ${tx.area} and webhook_id = ${call.webhookId} and state = 'waits' and next_at > ${at}`
+  if (before > 0) await sql`update webhooks set fails = 0, failing_since = null, rest_until = null where area_id = ${tx.area} and id = ${call.webhookId}`
+  if (before >= REST_AFTER_FAILS) await sql`update webhook_calls set next_at = ${at} where area_id = ${tx.area} and webhook_id = ${call.webhookId} and state = 'waits' and next_at > ${at}`
 }
 
 /** It failed. `nextAt` null: it is given up. Answers how often the address has failed in a row now, and since when. */

@@ -45,7 +45,7 @@ export class CallRecord {
     return atWork.begins(scope, { key: callKey, eventKey, actor, most })
   }
 
-  /** The run was canceled in the middle of the call, or before the step that tells it. True: the end of the run writes it down. */
+  /** The run was canceled in the middle of the call, or before the step that tells it. Or nothing was sent at all. True: the end of the run writes it down. */
   async breaksOff(callKey: string, request: AskedFor, answer: ModelAnswer): Promise<boolean> {
     return this.keepLines(callKey, wasSent(answer) ? named(`${callKey}/event`, this.linesOf(request, answer)) : [])
   }
@@ -71,7 +71,7 @@ export class CallRecord {
     if (saysSomething(note) && noted !== this.noted) {
       this.noted = noted
       const place = 'to_model'
-      events.push({ type: 'content.checked', v: 1, step, requestKey: null, place, ...keptNote(note) })
+      events.push({ type: 'content.checked', v: 2, step, requestKey: null, place, ...keptNote(note) })
     }
     for (const one of shown) {
       if (this.notedShown.get(one.file) === JSON.stringify(one)) continue

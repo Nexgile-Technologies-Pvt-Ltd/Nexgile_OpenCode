@@ -76,6 +76,10 @@ test.skipIf(!uv).each([
   ['lending', 'tests/packages/lending.py'],
   // a customer that lies in three systems, the rule for each of its keys, and the words of the company
   ['one-customer', 'tests/packages/one_customer.py'],
+  // two lists that have no number in common
+  ['client-by-name', 'tests/packages/client_by_name.py'],
+  // a search that knows which customer a document names
+  ['customer-papers', 'tests/packages/customer_papers.py'],
   // which models may answer for an agent, and how different the answers may be
   ['region', 'tests/packages/region.py'],
   // a tool, the texts and a prompt of an MCP server

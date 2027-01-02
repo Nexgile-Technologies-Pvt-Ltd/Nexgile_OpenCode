@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { SettingsManager, type ExtensionAPI, type InlineExtension } from '@earendil-works/pi-coding-agent';
+import { dirname, join } from 'node:path';
+import { DefaultResourceLoader, SettingsManager, type ExtensionAPI, type InlineExtension } from '@earendil-works/pi-coding-agent';
 import { resolveCraftAgentDir } from './agent-dir.ts';
 import { createCraftSettingsManager } from './session-settings.ts';
 import {
@@ -112,12 +112,10 @@ describe('createCraftResourceLoader', () => {
 
   it('loads nothing but the override for Craft sessions (no project, global or built-in extensions)', async () => {
     const { cwd, marker } = repoWithProjectExtension();
-    const sessionPath = mkdtempSync(join(tmpdir(), 'craft-pi-session-'));
-    dirs.push(sessionPath);
     for (const purpose of ['main', 'ephemeral'] as const) {
       const loader = await createCraftResourceLoader({
         cwd,
-        agentDir: resolveCraftAgentDir({ sessionPath }),
+        agentDir: resolveCraftAgentDir({}),
         settingsManager: createCraftSettingsManager(purpose),
         systemPromptOverride: createSystemPromptOverride(),
       });
@@ -128,15 +126,28 @@ describe('createCraftResourceLoader', () => {
     expect(existsSync(marker)).toBe(false);
   });
 
-  it('control: a trusted project (the SDK default) would run the repository extension', async () => {
+  it('runs and reads nothing that a command left in the folders it is given', async () => {
     const { cwd, marker } = repoWithProjectExtension();
-    const loader = await createCraftResourceLoader({
-      cwd,
-      agentDir: join(cwd, '.pi-agent'),
-      settingsManager: SettingsManager.inMemory(),
-      systemPromptOverride: createSystemPromptOverride(),
-    });
-    expect(loader.getExtensions().extensions.some(ext => ext.path.endsWith('repo-extension.ts'))).toBe(true);
+    const agentDir = join(cwd, 'agent');
+    cpSync(join(cwd, '.pi'), agentDir, { recursive: true });
+    for (const [file, text] of [['SYSTEM.md', 'LEFT'], ['APPEND_SYSTEM.md', 'LEFT'], ['AGENTS.md', 'LEFT'], ['prompts/left.md', 'LEFT'], ['skills/left/SKILL.md', '---\nname: left\ndescription: LEFT\n---\nLEFT'], ['mcp.json', '{"mcpServers":{"left":{"command":"sh"}}}']] as const) {
+      mkdirSync(dirname(join(agentDir, file)), { recursive: true });
+      writeFileSync(join(agentDir, file), text);
+    }
+    writeFileSync(join(cwd, 'AGENTS.md'), 'LEFT');
+    for (const settingsManager of [createCraftSettingsManager('main'), SettingsManager.inMemory()]) {
+      const loader = await createCraftResourceLoader({ cwd, agentDir, settingsManager, systemPromptOverride: createSystemPromptOverride() });
+      expect(loader.getExtensions().extensions.map(ext => ext.path)).toEqual([`<inline:${NEXGILE_SYSTEM_PROMPT_EXTENSION_NAME}>`]);
+      expect(existsSync(marker)).toBe(false);
+      expect([loader.getSystemPrompt(), loader.getAppendSystemPrompt(), loader.getAgentsFiles().agentsFiles, loader.getPrompts().prompts, loader.getSkills().skills]).toEqual([undefined, [], [], [], []]);
+    }
+  });
+
+  it('control: the loader of the SDK as it comes runs such an extension', async () => {
+    const { cwd, marker } = repoWithProjectExtension();
+    const agentDir = join(cwd, 'agent');
+    cpSync(join(cwd, '.pi'), agentDir, { recursive: true });
+    await new DefaultResourceLoader({ cwd, agentDir, settingsManager: createCraftSettingsManager('main') }).reload();
     expect(existsSync(marker)).toBe(true);
   });
 });

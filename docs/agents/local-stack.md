@@ -383,7 +383,7 @@ curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/jso
 
 ### A server for files
 
-`bun infra/dev/fake-sftp.ts` is a server for files over SFTP on port 4158, for the kind `sftp` of [a connection](file-places.md#sftp). `agents:dev` does not start it. It prints the fingerprint of its key, which is new at each start, and the name of its made-up account. The password stands in `DEV_SFTP` in that file. Its files lie in memory. It begins with one empty folder, `/home/desk`.
+`bun infra/dev/fake-sftp.ts` is a server for files over SFTP on port 4158, for the kind `sftp` of [a connection](file-places.md#sftp). `agents:dev` does not start it. It prints the fingerprint of its key, which is new at each start, and the name of its made-up account. The password stands in `DEV_SFTP` in that file. Its files lie in memory. It begins with one empty folder, `/home/desk`. With `--slowly 60`, somebody writes `/home/desk/arrivals/payments.csv` there for 60 seconds, again and again, so you can look how [a run waits for it](file-places.md#a-file-that-is-still-being-written).
 
 ## The made-up outside services
 
@@ -626,7 +626,8 @@ NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_B
 | `Stockly, the made-up database, could not be installed … tables in the schemas public and archive that are not Stockly's` | The database `stockly` of this cluster is Stockly's alone, and each start replaces it. Move your tables to a database of another name, or delete the cluster with `reset --yes` |
 | `status` shows `down` for Stockly while the rest is up | The stack was started before Stockly came. `bun run agents:dev stop`, then start again |
 | `port 5182 (the console) is in use on 127.0.0.1` although `status` says that agents:dev is not running | A part was ended by force and not by `stop`, and a child of it still holds the port: the console is a `vite` that a `bun` started, and that `bun` is gone. `stop` ends only what a start recorded, so end this one yourself. On Linux `lsof -ti tcp:5182` prints its number for `kill` |
-| A part `did not answer in 60 seconds` or `ended with code …` | The message has the last lines of its log. The logs are `infra/.data/logs/agents-<part>.log` |
+| `Runtime does not answer yet` | Wait. On a computer that reads the files for the first time, and above all on Windows, the first start can take more than a minute. The next ones take seconds |
+| A part `did not answer in 3 minutes` or `ended with code …` | The message has the last lines of its log. The logs are `infra/.data/logs/agents-<part>.log` |
 
 `reset` without `--yes` deletes nothing and lists what it would delete. It deletes the folder of the cluster only when it is a cluster of PostgreSQL or is empty.
 

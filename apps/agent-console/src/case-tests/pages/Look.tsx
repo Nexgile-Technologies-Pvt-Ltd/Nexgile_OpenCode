@@ -33,8 +33,8 @@ export interface LookProps {
   open: Pick<OpenCase, 'shown' | 'notes'>
   /** On a page of its own. Beside a list it has its own height, so that what has to be said below it stays in view. */
   isWhole: boolean
-  /** Somebody has marked these words with the mouse, the finger or the keyboard. */
-  onMark?(words: string): void
+  /** Somebody has marked these words with the mouse, the finger or the keyboard. Null: the browser has translated them, and the case has other ones. */
+  onMark?(words: string | null): void
 }
 
 export function Look({ open: { shown, notes }, isWhole, onMark }: LookProps) {
@@ -46,7 +46,7 @@ export function Look({ open: { shown, notes }, isWhole, onMark }: LookProps) {
   useEffect(() => {
     const heard = (): void => {
       const words = box.current && wordsMarkedIn(box.current)
-      if (words) mark.current?.(words)
+      if (words) mark.current?.(isTranslated(box.current!) ? null : words)
     }
     document.addEventListener('selectionchange', heard)
     return () => document.removeEventListener('selectionchange', heard)
@@ -95,6 +95,9 @@ export function wordsMarkedIn(box: Element): string | null {
   for (const note of part.querySelectorAll(`[${NOTE}]`)) note.remove()
   return part.textContent.trim() || null
 }
+
+/** The browser's translator puts its words into elements that no page of the Console has (`@nexgile/ui/translated-page`). */
+const isTranslated = (box: Element): boolean => box.querySelector('font') !== null
 
 /** Drawn anew only when it changes: whoever writes below a long case does not wait for it. */
 const Parts = memo(function Parts({ shown, level }: { shown: ShownCase; level: Level }) {

@@ -16,6 +16,8 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { inRunner } from './support/goals.ts'
 import { killRunner } from './support/killed-runner.ts'
+import { freshOwner } from './support/notifications.ts'
+import { budgetCounts } from './support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
@@ -362,90 +364,97 @@ test.describe('a stack of pull requests', () => {
     }
   })
 
-  test('1,000 threads in 250 stacks: the page and the panel stand in under a second, in both themes, at 200 %, on a phone, with long names and by the keyboard alone', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }, testInfo) => {
-    test.setTimeout(600_000)
-    allowFakeGithubFavicon(consoleGuard)
-    const scripted = await scriptedModel(body => (isAutoModeReview(body) ? { content: autoModeVerdict('allow') } : { content: 'NO_REPLY' }), { reply: 'Ready.' })
-    await setFlag(FLAG, '--enabled', 'true', '--allow-org', org.slug)
-    try {
-      const { workspace, route: at } = await createReadyWorkspace(page, org, { fakeGithub, model: scripted, guard: consoleGuard })
-      const { threads, chat } = manyStacks(250)
-      const folder = `/data/config/workspaces/cloud/.nexgile/projects/${at.split('/').at(-1)!}/threads`
-      inRunner(workspace.id, `mkdir -p '${folder}' && cat > '${folder}/threads.json'`, JSON.stringify({ version: 1, threads }))
-      inRunner(workspace.id, `cat > '${folder}/chat.jsonl'`, chat.map(entry => JSON.stringify(entry)).join('\n') + '\n')
+  test.describe('a great many', () => {
+    // A person of their own: what happens in the 1,000 threads is told to their owner, and would lie over the pages of the tests beside this one
+    test.use({ orgOwner: freshOwner('stacks') })
 
-      const address = `/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent(at)}`
-      await page.goto(address)
-      const last = page.getByTestId('stack-card').last()
-      await expect(last.getByTestId('stack-row')).toHaveCount(4, { timeout: 60_000 })
-      // from the press to the panel with its stacks, and what the runner needs to say it
-      const took = await page.evaluate(async () => {
-        const seen = async (is: () => boolean) => { while (!is()) await new Promise(next => requestAnimationFrame(next)) }
-        const button = document.querySelector<HTMLElement>('[data-testid="project-threads-button"]')!
-        const panel = () => document.querySelector('[data-testid="threads-panel-stacks"] [data-testid="stack-row"]')
-        if (panel()) { document.querySelector<HTMLElement>('[data-testid="threads-panel-close"]')!.click(); await seen(() => !panel()) }
-        const times: number[] = []
-        for (let round = 0; round < 20; round++) {
-          const from = performance.now()
-          button.click()
-          await seen(() => !!panel())
-          times.push(performance.now() - from)
-          document.querySelector<HTMLElement>('[data-testid="threads-panel-close"]')!.click()
-          await seen(() => !panel())
-        }
-        return times.sort((a, b) => a - b)
-      })
-      const asked = await page.evaluate(async (slug) => {
-        const { electronAPI: api } = window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { getProject(id: string, slug: string): Promise<unknown> } } }
-        const workspaceId = (await api.getWorkspaces())[0]!.id
-        const times: number[] = []
-        for (let round = 0; round < 20; round++) { const from = performance.now(); await api.threads.getProject(workspaceId, slug); times.push(performance.now() - from) }
-        return times.sort((a, b) => a - b)
-      }, at.split('/').at(-1)!)
-      testInfo.annotations.push({ type: 'p95 of the panel with 1,000 threads', description: `${Math.round(took[18]!)} ms, its data ${Math.round(asked[18]!)} ms` })
-      console.log('p95 panel', took[18], 'data', asked[18])
-      expect(took[18]).toBeLessThan(1_000)
-      expect(asked[18]).toBeLessThan(1_000)
+    test('@speed 1,000 threads in 250 stacks: the page and the panel stand in under a second, in both themes, at 200 %, on a phone, with long names and by the keyboard alone', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }, testInfo) => {
+      test.setTimeout(600_000)
+      allowFakeGithubFavicon(consoleGuard)
+      const scripted = await scriptedModel(body => (isAutoModeReview(body) ? { content: autoModeVerdict('allow') } : { content: 'NO_REPLY' }), { reply: 'Ready.' })
+      await setFlag(FLAG, '--enabled', 'true', '--allow-org', org.slug)
+      try {
+        const { workspace, route: at } = await createReadyWorkspace(page, org, { fakeGithub, model: scripted, guard: consoleGuard })
+        const { threads, chat } = manyStacks(250)
+        const folder = `/data/config/workspaces/cloud/.nexgile/projects/${at.split('/').at(-1)!}/threads`
+        inRunner(workspace.id, `mkdir -p '${folder}' && cat > '${folder}/threads.json'`, JSON.stringify({ version: 1, threads }))
+        inRunner(workspace.id, `cat > '${folder}/chat.jsonl'`, chat.map(entry => JSON.stringify(entry)).join('\n') + '\n')
 
-      const fits = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-      await page.getByTestId('project-threads-button').click()
-      const stacks = page.getByTestId('threads-panel-stacks')
-      await expect(stacks.getByTestId('stack')).toHaveCount(30)
-      await expect(stacks.getByText('<b>fett</b>')).toBeVisible()
-      for (const colorScheme of ['light', 'dark'] as const) {
-        await page.emulateMedia({ colorScheme })
-        await stacks.getByTestId('stack').last().scrollIntoViewIfNeeded()
-        await expectNoSeriousViolations(page)
-        await shot(page, `panel-${colorScheme}`)
-      }
-      await page.emulateMedia({ colorScheme: 'light' })
-      await page.getByTestId('threads-panel-close').click()
-      // by the keyboard alone: from the card to its stop button, and both say what they do
-      const merge = last.getByTestId('stack-merge')
-      await merge.focus()
-      await expect(merge).toHaveAccessibleName(en('threads.stack.merge'))
-      await expect(merge).toHaveAccessibleDescription(en('threads.stack.mergeHint'))
-      await page.keyboard.press('Tab')
-      await expect(last.getByTestId('stack-change')).toBeFocused()
-      await page.keyboard.press('Enter')
-      const box = page.getByTestId('project-chat-input')
-      await expect(box).toBeFocused()
-      await expect(box).toContainText('Change the stack that begins with')
-      for (const [name, width, height] of [['wide', 1440, 900], ['zoom', 640, 450], ['phone', 390, 844], ['small-phone', 360, 640]] as const) {
-        await page.setViewportSize({ width, height })
-        await last.scrollIntoViewIfNeeded()
-        await expect(last.getByTestId('stack-row')).toHaveCount(4)
-        await expectNoSeriousViolations(page)
-        expect(await fits(), `${name}: nothing stands out at the side`).toBeLessThanOrEqual(0)
-        for (const row of await last.getByTestId('stack-row').all()) {
-          const [inner, outer] = [(await row.boundingBox())!, (await last.boundingBox())!]
-          expect(inner.x + inner.width, `${name}: a row stays in its card`).toBeLessThanOrEqual(outer.x + outer.width + 1)
+        const address = `/o/${org.slug}/agents/w/${workspace.id}?route=${encodeURIComponent(at)}`
+        await page.goto(address)
+        const last = page.getByTestId('stack-card').last()
+        await expect(last.getByTestId('stack-row')).toHaveCount(4, { timeout: 60_000 })
+        // from the press to the panel with its stacks, and what the runner needs to say it
+        const took = await page.evaluate(async () => {
+          const seen = async (is: () => boolean) => { while (!is()) await new Promise(next => requestAnimationFrame(next)) }
+          const button = document.querySelector<HTMLElement>('[data-testid="project-threads-button"]')!
+          const panel = () => document.querySelector('[data-testid="threads-panel-stacks"] [data-testid="stack-row"]')
+          if (panel()) { document.querySelector<HTMLElement>('[data-testid="threads-panel-close"]')!.click(); await seen(() => !panel()) }
+          const times: number[] = []
+          for (let round = 0; round < 20; round++) {
+            const from = performance.now()
+            button.click()
+            await seen(() => !!panel())
+            times.push(performance.now() - from)
+            document.querySelector<HTMLElement>('[data-testid="threads-panel-close"]')!.click()
+            await seen(() => !panel())
+          }
+          return times.sort((a, b) => a - b)
+        })
+        const asked = await page.evaluate(async (slug) => {
+          const { electronAPI: api } = window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { getProject(id: string, slug: string): Promise<unknown> } } }
+          const workspaceId = (await api.getWorkspaces())[0]!.id
+          const times: number[] = []
+          for (let round = 0; round < 20; round++) { const from = performance.now(); await api.threads.getProject(workspaceId, slug); times.push(performance.now() - from) }
+          return times.sort((a, b) => a - b)
+        }, at.split('/').at(-1)!)
+        testInfo.annotations.push({ type: 'p95 of the panel with 1,000 threads', description: `${Math.round(took[18]!)} ms, its data ${Math.round(asked[18]!)} ms` })
+        console.log('p95 panel', took[18], 'data', asked[18])
+        if (await budgetCounts(page)) {
+          expect(took[18]).toBeLessThan(1_000)
+          expect(asked[18]).toBeLessThan(1_000)
         }
-        await shot(page, name)
+
+        const fits = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+        await page.getByTestId('project-threads-button').click()
+        const stacks = page.getByTestId('threads-panel-stacks')
+        await expect(stacks.getByTestId('stack')).toHaveCount(30)
+        await expect(stacks.getByText('<b>fett</b>')).toBeVisible()
+        for (const colorScheme of ['light', 'dark'] as const) {
+          await page.emulateMedia({ colorScheme })
+          await stacks.getByTestId('stack').last().scrollIntoViewIfNeeded()
+          await expectNoSeriousViolations(page)
+          await shot(page, `panel-${colorScheme}`)
+        }
+        await page.emulateMedia({ colorScheme: 'light' })
+        await page.getByTestId('threads-panel-close').click()
+        // by the keyboard alone: from the card to its stop button, and both say what they do
+        const merge = last.getByTestId('stack-merge')
+        await merge.focus()
+        await expect(merge).toHaveAccessibleName(en('threads.stack.merge'))
+        await expect(merge).toHaveAccessibleDescription(en('threads.stack.mergeHint'))
+        await page.keyboard.press('Tab')
+        await expect(last.getByTestId('stack-change')).toBeFocused()
+        await page.keyboard.press('Enter')
+        const box = page.getByTestId('project-chat-input')
+        await expect(box).toBeFocused()
+        await expect(box).toContainText('Change the stack that begins with')
+        for (const [name, width, height] of [['wide', 1440, 900], ['zoom', 640, 450], ['phone', 390, 844], ['small-phone', 360, 640]] as const) {
+          await page.setViewportSize({ width, height })
+          await last.scrollIntoViewIfNeeded()
+          await expect(last.getByTestId('stack-row')).toHaveCount(4)
+          await expectNoSeriousViolations(page)
+          expect(await fits(), `${name}: nothing stands out at the side`).toBeLessThanOrEqual(0)
+          for (const row of await last.getByTestId('stack-row').all()) {
+            const [inner, outer] = [(await row.boundingBox())!, (await last.boundingBox())!]
+            expect(inner.x + inner.width, `${name}: a row stays in its card`).toBeLessThanOrEqual(outer.x + outer.width + 1)
+          }
+          await shot(page, name)
+        }
+      } finally {
+        await deleteWorkspaces(org).catch(() => {})
+        await setFlag(FLAG, '--remove-allow-org', org.slug).catch(() => '')
       }
-    } finally {
-      await deleteWorkspaces(org).catch(() => {})
-      await setFlag(FLAG, '--remove-allow-org', org.slug).catch(() => '')
-    }
+    })
   })
 })

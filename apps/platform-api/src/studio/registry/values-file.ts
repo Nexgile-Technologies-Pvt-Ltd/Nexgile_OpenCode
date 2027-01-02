@@ -1,7 +1,8 @@
 /**
  * Notes about many agents out of a file (BLD-3, docs/agents/agents-list.md): first a look that says what the file would change and which rows are
- * wrong, and then the taking in, which leaves those rows out. An empty cell changes nothing. Whatever a person may not change over the page, a
- * file of theirs does not change either: both go through `write` in values.ts.
+ * wrong, and then the taking in, which leaves those rows out. An empty cell changes nothing, and neither does one that says what is noted already:
+ * the list that somebody has saved (csv.ts) comes back with all of it, also with what they may not change and what would not fit any more.
+ * Whatever a person may not change over the page, a file of theirs does not change either: both go through `write` in values.ts.
  */
 import { secretsInWords } from '@nexgile/agent-spec/secrets'
 import type { OrgTx } from '@nexgile/db'
@@ -9,6 +10,7 @@ import {
   noBidiControls, registryKeyOf, STUDIO_FILE_COLUMNS, STUDIO_VALUES_LIMITS as V, StudioNoteName, type StudioAgentRef, type StudioRegistryConflict, type StudioRowProblem, type StudioValuesFileLook,
   type StudioValuesFileLooked, type StudioValuesFileTake, type StudioValuesFileTaken,
 } from '@nexgile/platform-client'
+import { csvText } from '@nexgile/shared/audit/csv'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { englishWords } from '../../specs/work-items/export-csv.ts'
@@ -77,6 +79,9 @@ async function agentsOf(tx: OrgTx): Promise<One[]> {
   ]
 }
 
+/** What the saved list says of a note, a member by the name that was noted with them. */
+const nowIn = ({ vals, personId, personName }: Kept & { personName?: string | null }): string | null => (personId !== null ? (personName ?? null) : vals.join(', '))
+
 const wordsOf = ({ vals, personId }: Kept, names: ReadonlyMap<string, string>): string | null => (personId ? (names.get(personId) ?? null) : vals.length > 0 ? vals.join(', ') : null)
 
 async function read(tx: OrgTx, by: Reader, { content, columns: chosen }: { content: string; columns?: string[] | undefined }): Promise<Read> {
@@ -90,12 +95,23 @@ async function read(tx: OrgTx, by: Reader, { content, columns: chosen }: { conte
   const rowsNow = await db.listValues(tx)
   const spelled = new Map(rowsNow.filter((row) => !isEmpty(row)).map(({ nameKey, name }) => [nameKey, name]))
   const taken = chosen && new Set(chosen.map(registryKeyOf))
-  const columns = table.columns.map((name): Column & { field: db.FieldRow | null; key: string } => {
-    const key = registryKeyOf(name)
+  const isNoted = (key: string): boolean => spelled.has(key) || fields.some(({ nameKey }) => nameKey === key)
+  // two columns with one name come as "Model" and "Model (2)"
+  const heads = table.columns.map(csvText).map((name, at, all) => {
+    const first = name.replace(/ \(2\)$/, '')
+    return first !== name && !isNoted(registryKeyOf(name)) && all.slice(0, at).some((one) => registryKeyOf(one) === registryKeyOf(first)) ? first : name
+  })
+  const keys = heads.map(registryKeyOf)
+  const columns = heads.map((name, at): Column & { field: db.FieldRow | null; key: string } => {
+    const key = keys[at]!
     const field = fields.find(({ nameKey }) => nameKey === key) ?? null
-    const is: (typeof STUDIO_FILE_COLUMNS)[number] = IDS.has(key) || NAMES.has(key) ? 'agent' : PROJECTS.has(key) ? 'project'
+    const isNote = isNoted(key)
+    // a note can have the name of a column that the list writes itself. In a saved list it stands behind that one
+    const isBehind = isNote && [IDS, NAMES, PROJECTS].some((of) => of.has(key) && keys.findIndex((one) => of.has(one)) < at)
+    const isOwn = KNOWN.has(key) && keys.indexOf(key) === at && keys.lastIndexOf(key) !== at
+    const is: (typeof STUDIO_FILE_COLUMNS)[number] = !isBehind && (IDS.has(key) || NAMES.has(key)) ? 'agent' : !isBehind && PROJECTS.has(key) ? 'project' : isOwn ? 'known'
       : field ? (field.changedBy === 'manages' && !runsRegistry(by) ? 'not_yours' : 'note')
-      : spelled.has(key) ? 'note' : KNOWN.has(key) ? 'known' : StudioNoteName.safeParse(name).success && secretsInWords(name).length === 0 ? 'new' : 'no_name'
+      : isNote ? 'note' : KNOWN.has(key) ? 'known' : StudioNoteName.safeParse(name).success && secretsInWords(name).length === 0 ? 'new' : 'no_name'
     return { name, is, isTaken: (is === 'note' || is === 'new') && (taken ? taken.has(key) : is === 'note'), field, key }
   })
   if (!columns.some(({ is }) => is === 'agent')) throw refuse('no_agent_column', 'The file needs a column with the name "Agent" or "File name", which says which agent each row is about.')
@@ -120,12 +136,12 @@ async function read(tx: OrgTx, by: Reader, { content, columns: chosen }: { conte
   const wanted: Wanted[] = []
   const first: StudioValuesFileLooked['first'] = []
   let [rows, wrong, writesOver] = [0, 0, 0]
-  const cellOf = (cells: readonly string[], at: number): string => (at < 0 ? '' : (cells[at] ?? '').trim())
+  const cellOf = (cells: readonly string[], at: number): string => (at < 0 ? '' : (cells[at] ?? '').trim().replaceAll('\r\n', '\n'))
 
   for (const { number, cells } of table.rows) {
     if (cells.every((cell) => cell.trim() === '')) continue
     rows += 1
-    const [id, title, place] = [cellOf(cells, idAt), cellOf(cells, nameAt), cellOf(cells, placeAt)]
+    const [id, title, place] = [idAt, nameAt, placeAt].map((at) => csvText(cellOf(cells, at))) as [string, string, string]
     const problems: Wrong[] = []
     const say = (problem: StudioRowProblem, column: string | null = null, value: string | null = null): void => void problems.push({ row: number, agent: short(title || id), column, value: value === null ? null : short(value), problem })
 
@@ -143,8 +159,10 @@ async function read(tx: OrgTx, by: Reader, { content, columns: chosen }: { conte
     const changes: Array<{ want: Wanted; before: Kept }> = []
     if (one && problems.length === 0) {
       for (const { name, key, field, at } of notes) {
-        const text = cellOf(cells, at)
-        if (text === '') continue
+        const cell = cellOf(cells, at)
+        const text = csvText(cell).trim()
+        const before = now.get(`${ref} ${key}`) ?? EMPTY
+        if (text === '' || [cell, text].includes(nowIn(before) ?? '')) continue
         if (field && !mayChangeField(field.changedBy, one.ownerId, by)) {
           say('not_yours', name)
           continue
@@ -157,7 +175,6 @@ async function read(tx: OrgTx, by: Reader, { content, columns: chosen }: { conte
         if (people && people.length > 1) { say('several_members', name, text); continue }
         const fitted = fit(field ?? FREE, people ? [people[0] ?? text] : [text], (member) => nameOfMember.has(member))
         if (!fitted.ok) { say(fitted.problem, name, text); continue }
-        const before = now.get(`${ref} ${key}`) ?? EMPTY
         if (!isSameValue(before, fitted.kept)) changes.push({ want: { of: one.of, field, name: field?.name ?? spelled.get(key) ?? name, kept: fitted.kept, revision: null }, before })
       }
       const own = new Set([...(ownNotes.get(ref!) ?? []), ...changes.flatMap(({ want }) => (want.field ? [] : [registryKeyOf(want.name)]))])

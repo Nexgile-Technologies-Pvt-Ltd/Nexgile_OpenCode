@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { FILE_SEARCH_LIMIT } from '@nexgile/shared/search'
 import type { MentionSection } from '../mention-menu'
-import { answersFor, filterSections, narrowed, specsItems } from '../mention-search'
+import { answersFor, filterSections, mapItems, narrowed, specsItems } from '../mention-search'
 
 const files = (count: number) => Array.from({ length: count }, (_, i) => ({ name: `o${i}`, path: `/r/o${i}`, relativePath: `o${i}`, type: 'file' as const }))
 const labels = (sections: MentionSection[]) => sections.flatMap(section => section.items.map(item => item.label))
@@ -62,5 +62,27 @@ describe('what "@" finds in Specs (CWK-1)', () => {
 
   test('an item and a document are told apart', () => {
     expect(found.map(item => item.type)).toEqual(['work_item', 'spec_document', 'spec_document', 'work_item', 'work_item'])
+  })
+})
+
+describe('what "@" finds in the company map (USE-1)', () => {
+  const items = mapItems([
+    { kind: 'number', id: 'turnover-south', title: 'Turnover', says: 'Turnover (turnover_south)', about: 'Of the company in the south.' },
+    { kind: 'thing', id: 'customer', title: 'Customer', says: 'Customer', about: null },
+  ])
+  const others: MentionSection[] = [
+    { id: 'skills', label: 'Skills', items: [{ id: 'turnover-report', type: 'skill', label: 'turnover report' }, { id: 'about', type: 'skill', label: 'about', description: 'Knows the turnover' }] },
+    { id: 'files', label: 'Files', items: [{ id: '/r/turnover.sql', type: 'file', label: 'turnover.sql' }] },
+  ]
+  const map: MentionSection = { id: 'map', label: 'Company map', items }
+  const ids = (sections: MentionSection[]) => filterSections(sections, 'turnover').flatMap(section => section.items).map(item => item.id)
+
+  test('each is shown as it goes into the question, a number and a thing of one id are two', () => {
+    expect(items.map(({ id, type, label, description }) => [id, type, label, description])).toEqual([['number/turnover-south', 'map_entry', 'Turnover (turnover_south)', 'Of the company in the south.'], ['thing/customer', 'map_entry', 'Customer', undefined]])
+  })
+
+  test('in the mode Data they come first, and elsewhere after the files; the platform found them, so none is left out here', () => {
+    expect(ids([map, ...others])).toEqual(['number/turnover-south', 'thing/customer', 'turnover-report', '/r/turnover.sql', 'about'])
+    expect(ids([...others, map])).toEqual(['turnover-report', '/r/turnover.sql', 'number/turnover-south', 'thing/customer', 'about'])
   })
 })

@@ -21,11 +21,13 @@ export interface RuntimeProgram {
   close(): Promise<void>
 }
 
-export function startProgram(file: 'test-runtime-program.ts' | 'data-walk-runtime-program.ts' | 'customer-runtime-program.ts' | 'tables-runtime-program.ts' | 'questions-runtime-program.ts' | 'sheets-runtime-program.ts' | 'systems-runtime-program.ts' | 'databases-runtime-program.ts' | 'company-runtime-program.ts' | 'offices-runtime-program.ts' | 'library-runtime-program.ts', args: readonly string[]): RuntimeProgram {
+export function startProgram(file: 'test-runtime-program.ts' | 'data-walk-runtime-program.ts' | 'customer-runtime-program.ts' | 'tables-runtime-program.ts' | 'questions-runtime-program.ts' | 'lamps-runtime-program.ts' | 'sheets-runtime-program.ts' | 'systems-runtime-program.ts' | 'databases-runtime-program.ts' | 'company-runtime-program.ts' | 'offices-runtime-program.ts' | 'library-runtime-program.ts', args: readonly string[]): RuntimeProgram {
   const port = process.env.NEXGILE_DEV_PG_PORT || stackSetting('NEXGILE_DEV_PG_PORT') || '5442'
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^https?_proxy$/i.test(key)))
-  const program = spawn(process.env.NEXGILE_E2E_BUN ?? 'bun', [join(REPO_ROOT, 'apps/agent-runtime/src/__tests__', file), ...args], {
-    cwd: REPO_ROOT, stdio: ['pipe', 'pipe', 'pipe'], env: { ...env, TEST_DATABASE_URL: `postgres://nexgile:nexgile-dev@127.0.0.1:${port}/postgres` },
+  // a customer's Runtime is older than Studio nearly every day (README, "An older Runtime")
+  const from = process.env.NEXGILE_E2E_RUNTIME_FROM || REPO_ROOT
+  const program = spawn(process.env.NEXGILE_E2E_BUN ?? 'bun', [join(from, 'apps/agent-runtime/src/__tests__', file), ...args], {
+    cwd: from, stdio: ['pipe', 'pipe', 'pipe'], env: { ...env, TEST_DATABASE_URL: `postgres://nexgile:nexgile-dev@127.0.0.1:${port}/postgres` },
   })
   let said = ''
   let deeds = 0
@@ -89,7 +91,7 @@ export function startProgram(file: 'test-runtime-program.ts' | 'data-walk-runtim
 
 export type ConnectedRuntime = RuntimeProgram & { id: string }
 /** One that takes only the address of Studio and a pairing code. It is connected with the organisation, and Studio knows its areas. */
-export async function startConnected(request: APIRequestContext, org: StudioOrg, file: 'tables-runtime-program.ts' | 'questions-runtime-program.ts' | 'sheets-runtime-program.ts' | 'systems-runtime-program.ts' | 'databases-runtime-program.ts' | 'data-walk-runtime-program.ts', name: string, ...args: string[]): Promise<ConnectedRuntime> {
+export async function startConnected(request: APIRequestContext, org: StudioOrg, file: 'tables-runtime-program.ts' | 'questions-runtime-program.ts' | 'lamps-runtime-program.ts' | 'sheets-runtime-program.ts' | 'systems-runtime-program.ts' | 'databases-runtime-program.ts' | 'data-walk-runtime-program.ts', name: string, ...args: string[]): Promise<ConnectedRuntime> {
   const client = platformClient(request)
   const { runtime, pairing } = await client.call('studio.runtimes.create', { params: { orgId: org.id }, body: { name } })
   const program = startProgram(file, [stack.api, pairing.code, ...args])

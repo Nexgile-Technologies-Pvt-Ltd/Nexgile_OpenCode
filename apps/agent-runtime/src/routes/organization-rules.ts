@@ -15,7 +15,7 @@ import { HttpError } from '../http/errors.ts'
 import { reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
-import { namesIn, personOf } from './people.ts'
+import { administersAll, namesIn, personOf } from './people.ts'
 
 /** Through whom something came: Studio, a person, or a command on the server with the name that was given there. */
 const Through = z.object({ kind: z.enum(['studio', 'person', 'server']), name: z.string().nullable() })
@@ -58,10 +58,6 @@ const Rules = z.object({
   mayDecide: z.boolean(),
 })
 
-/** The rules hold in every area, so a role in one of them is not enough. */
-export function administersAll({ settings }: Runtime, caller: Caller): boolean {
-  return caller.kind === 'person' && settings.areas.every(({ id }) => caller.areas.get(id)?.has('administrator') ?? false)
-}
 function assertAdministersAll(runtime: Runtime, caller: Caller): void {
   if (!administersAll(runtime, caller)) throw new HttpError('forbidden', 'These rules hold in every area of this Runtime, so this needs the role administrator in all of them.', { reason: 'not_every_area' })
 }

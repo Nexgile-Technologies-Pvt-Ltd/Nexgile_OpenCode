@@ -76,7 +76,7 @@ export function ReleaseChoice({ release: r, own, busy, problem, onSay }: ChoiceP
   const chosen = r.projectRelease
   return (
     <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3" data-programme-choice={r.id} data-programme-choice-state={r.readiness}>
-      <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2">
+      <div role="group" aria-label={r.name} className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
           <label htmlFor={id} className="text-label-sm font-medium wrap-anywhere">{r.date ? t('specs.programmes.choice.labelDay', { name: r.name, date: day(r.date) }) : t('specs.programmes.choice.label', { name: r.name })}</label>
           <select
@@ -125,7 +125,7 @@ export function ReleaseChoices({ programmeId, org, projectId, projectKey, client
   const [problem, setProblem] = useState<{ id: string; problem: SpecsProblem } | null>(null)
   const [said, setSaid] = useState('')
   const running = useRef(false)
-  if (state.status === 'loading') return null
+  if (state.status === 'loading') return <div data-answer-waits="" />
   if (state.status === 'error') return <SpecsProblemNotice problem={programmeProblem(state.error)} onRetry={() => void reload(false)} />
   const planned = state.value.planned.filter(r => r.programmeId === programmeId)
   if (planned.length === 0) return null
@@ -168,7 +168,7 @@ export function ReleaseChoices({ programmeId, org, projectId, projectKey, client
       <ul className="flex min-w-0 flex-col gap-2">
         {planned.map(r => <ReleaseChoice key={r.id} release={shown(r)} own={own} busy={busy !== null} problem={problem?.id === r.id ? problem.problem : null} onSay={body => void say(r, body)} />)}
       </ul>
-      <p role="status" className="text-label-sm empty:sr-only" data-programme-choice-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-programme-choice-said="">{said}</p>
     </div>
   )
 }

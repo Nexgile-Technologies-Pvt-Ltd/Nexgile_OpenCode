@@ -127,8 +127,8 @@ describe('behind a relay', () => {
   const names = (form: PlaceForm) => Object.values(fieldsOf(form)).flat().map(({ name }) => name).sort()
 
   test('nobody is asked for what the relay says', () => {
-    expect(names({ ...FORM, behind: TCP })).toEqual(['ca', 'database', 'password', 'user'])
-    expect(names({ ...FORM, behind: SIGNED })).toEqual(['database'])
+    expect(names({ ...FORM, behind: TCP })).toEqual(['ca', 'database', 'password', 'time_zone', 'user'])
+    expect(names({ ...FORM, behind: SIGNED })).toEqual(['database', 'time_zone'])
     expect(names({ ...FORM, behind: NONE_CHOSEN })).toEqual(names({ ...FORM, behind: TCP }))
     // the relay answers with a certificate of its own there
     expect(names({ ...FORM, system: 'databricks', behind: { systemId: ID, kind: 'https', signsIn: false } })).not.toContain('ca')
@@ -180,6 +180,9 @@ describe('behind a relay', () => {
 test('limits are read as people type them, and nothing outside of what the platform takes', () => {
   expect(['20', '0.001', '0,5', ' 100000 ', '٣'].map(gigabytesIn)).toEqual([20_000_000_000, 1_000_000, 500_000_000, 100_000_000_000_000, null])
   expect(['', '0', '0.0001', '100001', '-1', '1e3', 'x'].map(gigabytesIn)).toEqual([null, null, null, null, null, null, null])
+  // a thousand and a half, or one and a half: nobody knows
+  expect(['1,500', '1.500', '12,000', '1,5', '1500', '1.1250', '0.125'].map(gigabytesIn)).toEqual([null, null, null, 1_500_000_000, 1_500_000_000_000, 1_125_000_000, 125_000_000])
+  expect(['1,500', '1.250', '1,5', '1500', '0,125'].map(priceIn)).toEqual([undefined, undefined, 1.5, 1500, 0.125])
   expect(['5', '60', '4', '61', '5.5', ''].map((typed) => countIn(typed, 5, 60))).toEqual([5, 60, null, null, null, null])
   expect(['1000000', '1000001', '20', '0'].map((typed) => countIn(typed, 1, 1_000_000))).toEqual([1_000_000, null, 20, null])
   expect(['', '6.25', '$5', '0', '10000', '10001', 'x', '-1'].map(priceIn)).toEqual([null, 6.25, 5, 0, 10_000, undefined, undefined, undefined])

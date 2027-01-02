@@ -188,7 +188,11 @@ describe('a new value', () => {
     expect(await named.dropNext('finance', 'shop-key', ADAM)).toBe(false)
     const id = await wait('second')
     expect(await named.toTry('finance', 'shop-key')).toEqual({ id, value: 'second' })
-    expect(await named.dropNext('finance', 'shop-key', ADAM)).toBe(true)
+    // somebody who looks at an older one throws nothing away that they have not seen
+    expect(await named.dropNext('finance', 'shop-key', ADAM, 'the one before')).toBe('other')
+    expect(await named.toTry('finance', 'shop-key')).toEqual({ id, value: 'second' })
+    expect(await named.dropNext('finance', 'shop-key', ADAM, id)).toBe(true)
+    expect(await named.dropNext('finance', 'shop-key', ADAM, id)).toBe(false)
     expect(await named.toTry('finance', 'shop-key')).toEqual({ id: null, value: 'first' })
     expect(await take(id)).toMatchObject({ code: 'nothing_waits' })
     expect(await read()).toBe('first')

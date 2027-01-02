@@ -44,7 +44,8 @@ test('the free room of the tables that all databases of the server share is not 
 test('what was deleted counts no more as soon as its room can be used again, also of long texts, and nothing of the look stays', async () => {
   const measure = () => databaseMeter(adminUrl, name)()
   const empty = await measure()
-  await owner`create table letters (id int primary key, words text)`
+  // PostgreSQL's own look at a new table would keep what is deleted meanwhile, for as long as it takes
+  await owner`create table letters (id int primary key, words text) with (autovacuum_enabled = false, toast.autovacuum_enabled = false)`
   // long ones lie beside the table, and this one cannot be made shorter
   await owner`insert into letters select n, case when n % 100 = 0 then (select string_agg(md5(m::text || random()::text), '') from generate_series(1, 2000) m) else repeat(md5(n::text), 10) end from generate_series(1, 20000) n`
   await owner`vacuum letters`
@@ -74,10 +75,10 @@ test('the pages of a large database are looked through seldom, and its size is a
   expect((await measure()) - before).toBeGreaterThan(5 * MB)
 })
 
-test('files are counted in a folder with all below it, and a folder that is not there has none', async () => {
+test('files are counted in a folder with all below it but those that are being written, and a folder that is not there has none', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'nexgile-storage-'))
-  await mkdir(join(folder, 'a/b'), { recursive: true })
-  await Promise.all([writeFile(join(folder, 'one'), 'x'.repeat(10)), writeFile(join(folder, 'a/b/two'), 'x'.repeat(5))])
+  await Promise.all([mkdir(join(folder, 'a/b'), { recursive: true }), mkdir(join(folder, '.making'))])
+  await Promise.all([writeFile(join(folder, 'one'), 'x'.repeat(10)), writeFile(join(folder, 'a/b/two'), 'x'.repeat(5)), writeFile(join(folder, '.making/half'), 'x'.repeat(100))])
   expect([await bytesOf(inFolder(folder)), await bytesOf(inFolder(join(folder, 'none')))]).toEqual([15, 0])
   await rm(folder, { recursive: true })
 })

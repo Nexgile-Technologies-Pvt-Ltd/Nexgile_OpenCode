@@ -80,7 +80,8 @@ export function createGitRepositories(options: Omit<HttpWayOptions, 'dayLimits'>
       const api = new Api(system, host.headers)
       const request = number !== null ? await host.pullRequest(api, repository, number) : (await host.pullRequests(api, repository, { branch, state: 'open', most: 10 })).find((one) => one.branch === branch) ?? null
       const checks = await host.checks(api, repository, { commit, number: request?.number ?? null, branch })
-      return { kind: 'pull_request' as const, request, checks, comments: request && comments > 0 ? await host.comments(api, repository, request.number, comments) : [] }
+      const said = request && comments > 0 ? await host.comments(api, repository, request.number, comments) : { comments: [], hasOlder: false }
+      return { kind: 'pull_request' as const, request, checks, ...said }
     }),
   }
 }

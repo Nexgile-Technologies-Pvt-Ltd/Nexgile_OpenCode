@@ -47,20 +47,20 @@ async function decisionOf(runtime: Runtime, area: string, caller: Caller, runId:
   const { run, facts } = found
   const pack = await releases.load(area, facts.release.digest).catch((err: unknown) => {
     log.warn('decision_without_package', { area, ...errorWords(err) })
-    throw no(new HttpError('unavailable', 'The release of this run cannot be read at the moment. Try again in a minute.'))
+    throw no(new HttpError('unavailable', 'The release of this run cannot be read at the moment. Try again in a minute.', { reason: 'not_now' }))
   })
   if (!pack) throw no(new HttpError('not_found', 'The release of this run cannot be opened any more, and without it nobody can say what its rules were called.'))
   const workflow = workflowOf(pack, run)
   if (!workflow?.decides_about) throw no(new HttpError('not_found', 'The workflow of this run does not say that it decides about a person, so there is no decision record.'))
   if (!mayRead(caller, area, workflow.decides_about.review.by)) throw no(new HttpError('forbidden', ''))
   if (facts.valuesDeleted || facts.recordDeleted) throw new HttpError('not_found', 'The personal data of this case was deleted, and with it the reasons and the data of the decision.')
-  if (run.endedAt === null) throw new HttpError('conflict', 'This run is not over. The decision record comes with its end.')
+  if (run.endedAt === null) throw new HttpError('conflict', 'This run is not over. The decision record comes with its end.', { reason: 'not_over' })
   if (await restsOnOthersData(runtime, area, caller, run.id, workflow.decides_about.review.by)) throw new HttpError('forbidden', 'This decision rests on data that was read with the own access of a person. Only an auditor, or who has the role for the review of this decision, may read it.')
 
   const reader = new DecisionReader(pack, workflow)
   for await (const event of record.each({ areaId: area, runId: run.id })) {
     // half of what happened is no reason to give to a person
-    if (event.event.type === 'newer') throw new HttpError('unavailable', 'A newer version of the Runtime wrote a part of this record, and this one does not know what it says. Ask for the decision record when the newer version runs again.')
+    if (event.event.type === 'newer') throw new HttpError('unavailable', 'A newer version of the Runtime wrote a part of this record, and this one does not know what it says. Ask for the decision record when the newer version runs again.', { reason: 'newer' })
     reader.add(event)
   }
   const { package: name, caseKey, isTest, createdAt, endedAt } = run
@@ -79,7 +79,7 @@ export const decisionRoutes = [
     summary: 'The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review. An operator reads none that rests on data that was read with the own access of a person.',
     params: RunPath,
     errors: ['conflict'],
-    answer: { own: `\`{ "format": "nexgile.decision-record/v1", "decision", "reasons", "data", "ai", "review", … }\`: ${FORMAT}` },
+    answer: { own: `\`{ "format": "nexgile.decision-record/v1", "decision", "reasons", "data", "ai", "review", … }\`: ${FORMAT}`, type: 'application/json' },
     handle: async ({ runtime, area, caller, params }) => Response.json(await decisionOf(runtime, area, caller, params.run)),
   }),
   route({
@@ -91,7 +91,7 @@ export const decisionRoutes = [
     params: RunPath,
     query: z.object({ language: z.enum(['en', 'de']).default('en') }),
     errors: ['conflict'],
-    answer: { own: 'The page, as HTML that needs nothing from outside' },
+    answer: { own: 'The page, as HTML that needs nothing from outside', type: 'text/html' },
     handle: async ({ runtime, area, caller, params, query }) => {
       const record = await decisionOf(runtime, area, caller, params.run)
       const { names, reviewers } = await runtime.store.inArea(area, async (tx) => ({

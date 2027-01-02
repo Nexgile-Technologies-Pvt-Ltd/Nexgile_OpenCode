@@ -1,18 +1,22 @@
 /** What waits in an area and who has not heard of it, for the look after somebody got a role or lost one (`people/changed-roles.ts`). */
 import { all, sqlOf, type AreaTx } from './internal.ts'
+import { awayMark } from './away.ts'
 import { type InboxKind, type NoticeKind, type PersonInArea, tellOfAsked } from './inbox.ts'
 
-/** Another text as soon as anybody of the area has other roles, another address, or an account that is turned off or on. */
-export async function rolesMark(tx: AreaTx): Promise<string> {
+/**
+ * Another text as soon as anybody of the area has other roles, another address, an account that is turned off or on, or goes away or comes back. `rolesMarks` asks
+ * for that of all areas.
+ */
+export async function rolesMark(tx: AreaTx, now: Date): Promise<string> {
   const [row] = await sqlOf(tx)<{ mark: string }>`
-    select coalesce(md5(string_agg(r.person_id || ' ' || r.role || ' ' || coalesce(p.email, ''), chr(10) order by r.person_id, r.role, r.source)), '') as mark
-    from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null`
+    select coalesce(md5(string_agg(r.person_id || ' ' || r.role || ' ' || coalesce(address_of(p), '') || ${awayMark(tx, now)}, chr(10) order by r.person_id, r.role, r.source)), '') as mark
+    from area_roles r join people p on p.id = r.person_id join areas a on a.id = r.area_id left join absences x on x.area_id = r.area_id and x.person_id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null`
   return row!.mark
 }
 
 export async function listEverybody(tx: AreaTx): Promise<PersonInArea[]> {
   return all(await sqlOf(tx)<PersonInArea>`
-    select p.id, p.name, p.email, true as active, array_agg(distinct r.role) as roles from area_roles r join people p on p.id = r.person_id
+    select p.id, p.name, address_of(p) as email, true as active, array_agg(distinct r.role) as roles from area_roles r join people p on p.id = r.person_id
     where r.area_id = ${tx.area} and p.deactivated_at is null group by p.id order by p.id`)
 }
 

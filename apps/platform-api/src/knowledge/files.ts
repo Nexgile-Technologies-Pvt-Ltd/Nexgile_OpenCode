@@ -28,6 +28,7 @@ import { isKnowledgeRecordingType, type KnowledgeRecordingContentType } from '@n
 import type { KnowledgeFileContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { eventActor, recordSpecsEvent, tellKnowledgeChanged, type SpecsEvent, type SpecsEventContext } from '../specs/activity.ts'
 import type { SpecsActor } from '../specs/authz.ts'
@@ -68,6 +69,8 @@ import { enqueueDocumentIndex, enqueueIngest, enqueueLanguage, enqueuePurge } fr
 import { parseReadingReport } from './reading-report.ts'
 import { isTextLanguage, type TextLanguage } from '@nexgile/spec-model/text-language'
 import { forgetPassages, forgetTexts, replacedDue, sourcesDue } from './version-texts.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
+import { nameOrder } from '../text-search/name-order.ts'
 
 export interface KnowledgeActor {
   /** The person, or the one who owns or made the API token. */
@@ -620,8 +623,6 @@ function decodeCursor(cursor: string | undefined): { name: string; id: string } 
   throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
 }
 
-const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
-
 /** The live files that `where` says, each with its current version. */
 function readFiles(tx: OrgTx, { where, order, limit }: { where: ReturnType<OrgTx['fragment']>; order: ReturnType<OrgTx['fragment']>; limit: number }): Promise<FileRow[]> {
   return tx.named('knowledge.files.list')<FileRow>`
@@ -648,9 +649,10 @@ function readFiles(tx: OrgTx, { where, order, limit }: { where: ReturnType<OrgTx
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
       left join knowledge_files w on ${replacesIt(tx)}
       left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
-    where f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${where}
-    order by ${order}
-    limit ${limit}`
+    where f.org_id = ${tx.orgId} and f.id = any(array(
+      select f.id from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
+      where f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${where} order by ${order} limit ${limit}))
+    order by ${order}`
 }
 
 /** EAS-4: the files of a place whose version of now this person added since then, by hand and not with an email, the newest first. */
@@ -676,20 +678,16 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const place = projectId === null ? tx.fragment`f.project_id is null` : q.sourceId === undefined ? tx.fragment`f.project_id = ${projectId}` : ofProject(tx, projectId)
   const counted = q.inProject === undefined ? tx.fragment`` : q.inProject === 'every' ? tx.fragment`and not ${isShared(tx)}` : tx.fragment`and ${countsIn(tx, q.inProject)}`
   const ofSource = q.sourceId === undefined ? tx.fragment`` : tx.fragment`and f.source_id = ${q.sourceId}`
-  const [kept, fromMac] = formsOf(q.query ?? '')
-  const named =
-    q.query === undefined ? tx.fragment``
-    : kept === fromMac ? tx.fragment`and f.name ilike ${likePattern(kept)}`
-    : tx.fragment`and (f.name ilike ${likePattern(kept)} or f.name ilike ${likePattern(fromMac)})`
+  const named = q.query === undefined ? tx.fragment`` : tx.fragment`and ${holdsWords(tx, tx.fragment`f.name`, q.query)}`
   const inFolder = q.folderId === undefined ? tx.fragment`` : q.folderId === 'none' ? tx.fragment`and f.folder_id is null` : tx.fragment`and f.folder_id = ${q.folderId}`
   const undecided = q.personalData === undefined ? tx.fragment`` : tx.fragment`and v.personal_data in ('held', 'listed')`
   const unowned = q.owner === undefined ? tx.fragment`` : tx.fragment`and ${UNOWNED(tx)}`
   const needing = q.needs === undefined ? tx.fragment`` : tx.fragment`and ${NEEDS(tx)} = ${q.needs}`
   const ofKind = q.kind === undefined ? tx.fragment`` : tx.fragment`and f.kind = ${q.kind}`
-  const further = after ? tx.fragment`and (f.name, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
+  const further = after ? tx.fragment`and (${nameOrder(tx, tx.fragment`f.name`)}, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
   const rows = await readFiles(tx, {
     where: tx.fragment`${place} ${named} ${inFolder} ${undecided} ${unowned} ${needing} ${ofKind} ${ofSource} ${counted} ${further}`,
-    order: tx.fragment`f.name, f.id`,
+    order: tx.fragment`${nameOrder(tx, tx.fragment`f.name`)}, f.id`,
     limit: q.limit + 1,
   })
   const page = rows.slice(0, q.limit)
@@ -713,7 +711,7 @@ export async function fileDetail(tx: OrgTx, fileId: string, viewer: string | nul
     where v.file_id = ${fileId} and v.org_id = ${tx.orgId}
     order by v.version desc`
   const attachments = await tx.named('knowledge.files.attachments')<{ id: string; name: string }>`
-    select id, name from knowledge_files where attached_to = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' order by name, id limit ${ATTACHMENTS_SHOWN}`
+    select id, name from knowledge_files where attached_to = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' order by ${nameOrder(tx, tx.fragment`name`)}, id limit ${ATTACHMENTS_SHOWN}`
   return {
     file: fileJson(file),
     attachments,
@@ -797,6 +795,9 @@ export async function recordFiled(tx: OrgTx, ctx: KnowledgeContext, actor: Sourc
   )
 }
 
+type FileWords = { name?: string; description?: string | null; language?: TextLanguage | null }
+type FileChange = FileWords & { projectId?: string | null; folderId?: string | null; /** #2523: what the person saw of the words. */ was?: FileWords }
+
 /**
  * Rename, move and describe (step 3's `PATCH`). The caller checked `knowledge.manage` where the file is and, for a
  * move, where it goes. A name taken there is 409 `name_taken`; a move takes the file's chunks along, so search follows
@@ -817,13 +818,14 @@ export async function updateFile(
   ctx: KnowledgeContext,
   actor: SourceActor,
   fileId: string,
-  body: { name?: string; projectId?: string | null; description?: string | null; folderId?: string | null; language?: TextLanguage | null },
+  body: FileChange,
   /** SRC-1: the change is the source's own (a push, or a sync), which alone renames its files. */
   opts: { bySource?: boolean } = {},
 ): Promise<KnowledgeFile> {
   // The organisation's lock before the file's row, as a push takes them: the other way round the two could wait for each other
   if (body.name !== undefined || body.projectId !== undefined || body.folderId !== undefined) await lockKnowledge(tx)
   const file = await requireFile(tx, fileId, { lock: true })
+  refuseOverwriting({ name: file.name, description: file.description, language: file.language }, body, body.was)
   const name = body.name ?? file.name
   const projectId = body.projectId === undefined ? file.projectId : body.projectId
   const description = body.description === undefined ? file.description : body.description && body.description !== file.description ? await enforceText(tx, body.description, KNOWLEDGE_DESCRIPTION_MAX_CHARS) : body.description

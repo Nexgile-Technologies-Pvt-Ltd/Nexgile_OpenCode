@@ -23,6 +23,7 @@ import { placeToImprove } from '../where-to-try.ts'
 import { caseTestsOf, OfCaseTest } from '../runs/case-tests-of.ts'
 import { FINDER, SentFilter } from '../runs/finder.ts'
 import { rolesOf, runsOf } from '../runs/may-see.ts'
+import { checkNotOfOne } from '../runs/of-one-person.ts'
 import { WORDS, wordsForAll } from '../runs/others-data.ts'
 import { asking } from './find-runs.ts'
 import { ChangedBy } from './people.ts'
@@ -251,7 +252,9 @@ type Asked = z.output<z.ZodObject<typeof Which>>
 export async function whichOf(runtime: Runtime, area: string, caller: Caller, { filter, runs, agents, most }: Asked): Promise<{ asked: RunsToChoose; chosen: z.input<typeof Chosen>; kept: Record<string, string> | null }> {
   const chosen = { most, agents: agents ?? null }
   if (runs) return { asked: { finder: runsOf(caller, area), runs, agents, most }, chosen: { ...chosen, filter: null, searched: false, named: runs.length }, kept: null }
-  const { finder } = await runtime.store.inArea(area, (tx) => asking(tx, { runtime, caller, area, query: z.object(FINDER).parse(filter) }), 'quality_rounds.asking')
+  const query = z.object(FINDER).parse(filter)
+  checkNotOfOne(runtime, area, caller, query, 'chosen')
+  const { finder } = await runtime.store.inArea(area, (tx) => asking(tx, { runtime, caller, area, query }), 'quality_rounds.asking')
   const { last: _last, from: _from, to: _to, ...rest } = filter!
   const kept: Record<string, string> = { ...rest, ...(finder.from && { from: finder.from.toISOString() }), ...(finder.to && { to: finder.to.toISOString() }) }
   // what somebody has typed into the search can be the name of a person, and a round stays when the case is deleted
@@ -640,7 +643,7 @@ export const qualityRoundRoutes = [
       /** What the spreadsheet of the person takes between two cells, by the region of their computer. Without it, `semicolon` for `de` and else `comma`. */
       separator: z.enum(CSV_SEPARATORS).optional(),
     }),
-    answer: { own: `The file. Without a language it has these columns: ${COLUMNS.join(', ')}` },
+    answer: { own: `The file. Without a language it has these columns: ${COLUMNS.join(', ')}`, type: 'text/csv' },
     async handle({ runtime, area, caller, params: { round }, query: { language = null, separator = separatorFor(language) } }) {
       const row = await runtime.qualityRounds.get(area, round)
       if (!row) throw noSuchRound()

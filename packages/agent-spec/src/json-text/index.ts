@@ -1,9 +1,10 @@
 /**
  * JSON as it is written, for somebody who looks at it (BLD-5): a number keeps all of its digits, a name that stands there twice is there twice, and a text that
- * ends too early shows its beginning. Whoever calculates with it takes `JSON.parse`.
+ * ends too early shows its beginning. Whoever calculates with it takes `parseJson`.
  */
 import type { JsonNode } from './types.ts'
 
+export { isRawJson, parseJson, type RawJson, rawJson } from './digits.ts'
 export type { JsonField, JsonNode } from './types.ts'
 
 const NAME = /^[A-Za-z_$][\w$]*$/
