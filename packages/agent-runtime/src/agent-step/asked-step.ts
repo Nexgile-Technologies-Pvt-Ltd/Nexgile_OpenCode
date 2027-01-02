@@ -61,6 +61,10 @@ function wordsOf({ chat, input }: Pick<AgentStepRequest, 'chat' | 'input'>): str
 }
 const textsIn = (value: Json): string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsIn) : [])
 
+const HEADING = '# Questions about tables'
+/** The instructions without our own rules for a query: a number in one of their examples, such as `share > 5`, tells nobody a figure. */
+export const withoutRules = (instructions: string): string => instructions.replace(new RegExp(`${HEADING}\\n\\n.*?\\n\\n`, 's'), '')
+
 /** The part of the instructions about them. `always`: so many letters at its beginning stay the same with other words. */
 export function tablesText(all: readonly TablesOf[], { lookUp, isChat }: { lookUp: string | null; isChat: boolean }): { text: string; always: number } {
   const tools = all.map(({ tool }) => `"${tool}"`).join(' and ')
@@ -76,7 +80,7 @@ export function tablesText(all: readonly TablesOf[], { lookUp, isChat }: { lookU
   ]
   const given = all.filter(({ isGiven }) => isGiven).map(({ tool }) => `"${tool}"`)
   if (given.length > 0) more.push(GIVEN_RULE(given.join(' and '), isChat))
-  const head = `# Questions about tables\n\nThis is for ${all.length === 1 ? 'the tool' : 'the tools'} ${tools}. ${rules}\n${more.join('\n')}`
+  const head = `${HEADING}\n\nThis is for ${all.length === 1 ? 'the tool' : 'the tools'} ${tools}. ${rules}\n${more.join('\n')}`
   const headingOf = (tool: string): string => (all.length === 1 ? '' : `# The tables of "${tool}"\n\n`)
   const first = all[0]?.always ?? 0
   return {
