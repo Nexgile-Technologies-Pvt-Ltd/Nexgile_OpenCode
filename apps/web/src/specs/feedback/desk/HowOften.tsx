@@ -1,9 +1,12 @@
 /** How often people wrote in a theme: one bar for each of the last eight weeks with its number, and the same as a table for screen readers (FDB-2). */
 import { useTranslation } from 'react-i18next'
 import type { ThemeOften } from '@nexgile/platform-client'
-import { formatDateTimeRange, formatNumber } from '../../../format'
+import { activeLanguage, formatDateTimeRange, formatNumber, numberFormat } from '../../../format'
 import { barHeights, weekWords } from './model'
 import { DeskCard } from './parts'
+
+/** A bar has room for four signs: "1.2K" above it. The number itself is in the title of the bar, and in the table. */
+const inShort = (people: number): string => (people < 1_000 ? formatNumber(people) : numberFormat(activeLanguage(), { notation: 'compact', maximumFractionDigits: people < 10_000 ? 1 : 0 }).format(people))
 
 export function HowOften({ often }: { often: ThemeOften }) {
   const { t } = useTranslation()
@@ -19,7 +22,7 @@ export function HowOften({ often }: { often: ThemeOften }) {
         <div className="flex h-24 items-end gap-1.5 border-b border-border">
           {weeks.map((week, i) => (
             <div key={week.from} className="flex h-full min-w-0 flex-1 flex-col justify-end" title={`${formatDateTimeRange(week.from, week.to)}: ${t('specs.feedback.desk.people.all', { count: week.people, n: formatNumber(week.people) })}`} data-desk-week={week.people}>
-              <span className={`pb-0.5 text-center text-caption tabular-nums ${week.people === 0 ? 'text-secondary' : ''}`}>{formatNumber(week.people)}</span>
+              <span className={`pb-0.5 text-center text-caption whitespace-nowrap tabular-nums ${week.people === 0 ? 'text-secondary' : ''}`}>{inShort(week.people)}</span>
               {/* the running week is the one to look at; the others say whether it is new */}
               <span className={`block w-full rounded-t-[4px] ${i === weeks.length - 1 ? 'bg-accent' : 'bg-accent/35 forced-colors:bg-[CanvasText]'}`} style={{ height: `${heights[i]! * 0.78}%` }} />
             </div>
