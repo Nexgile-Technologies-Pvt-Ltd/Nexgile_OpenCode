@@ -64,8 +64,8 @@ test('its two marks are its own: whatever else carried one would not be seen, or
   const [hides, waits]: [string[], string[]] = [[], []]
   for await (const [file, text] of sources()) {
     if (text.includes('data-comes-below')) hides.push(file)
-    // it waits or it does not: a value, such as a number of things that wait, is the mark of something else
-    for (const [, value] of text.matchAll(/data-answer-waits=("[^"]*"|\{[^}]*\})/g)) if (!/^("(beside)?"|\{.+ \? '' : undefined\})$/.test(value!)) waits.push(`${file}: ${value}`)
+    // it waits or it does not (`{undefined}`, for work that takes minutes): a value, such as a number of things that wait, is the mark of something else
+    for (const [, value] of text.matchAll(/data-answer-waits=("[^"]*"|\{[^}]*\})/g)) if (!/^("(beside)?"|\{(.+ \? '' : )?undefined\})$/.test(value!)) waits.push(`${file}: ${value}`)
   }
   expect(hides.sort()).toEqual(['apps/agent-console/src/style.css', 'apps/web/src/index.css', 'packages/ui/src/lib/from-above.ts'])
   expect(waits).toEqual([])

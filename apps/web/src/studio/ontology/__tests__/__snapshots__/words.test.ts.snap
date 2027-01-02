@@ -7,7 +7,7 @@ exports[`what an entry says one entry of each kind, in full 1`] = `
   "input: country: a text, can be left out. / amount: a number or an amount, can be left out. / days: a whole number, can be left out.",
   "output: yes: yes or no, can be left out. / who: a text, can be left out.",
   "owner: the role shop-lead",
-  "valid: From Jan 1, 2027 until Dec 31, 2027",
+  "valid: From Jan 1, 2027 until Dec 31, 2099",
 ]
 `;
 
