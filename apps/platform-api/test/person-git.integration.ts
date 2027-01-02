@@ -468,9 +468,13 @@ describe('ending it', () => {
     await g.w.t.admin`update person_git_accounts set renews_until = now() + interval '3 days'`
     const before = await tokenOf(who)
     const run = async () => {
-      await g.w.t.db.system('jobs.claim', (tx) => tx.named('test.sweep')`update jobs set status = 'queued', run_at = now(), finished_at = null, attempts = 0 where kind = 'git.person_accounts.sweep'`, { name: 'test.sweep' })
-      const n = () => g.workerLines.filter((l) => l.includes('git.person_accounts_swept')).length
+      const n = () => g.workerLines.filter((l) => l.includes('git.person_accounts_looked_after')).length
       const had = n()
+      await g.w.t.db.system('jobs.claim', async (tx) => {
+        // an organisation has one such job in a day
+        await tx.named('test.sweep_of')`delete from jobs where kind = 'git.person_accounts.look_after'`
+        await tx.named('test.sweep')`update jobs set status = 'queued', run_at = now(), finished_at = null, attempts = 0 where kind = 'git.person_accounts.sweep'`
+      }, { name: 'test.sweep' })
       await g.until(15_000, async () => n() > had, 'the daily job')
     }
     await run()
