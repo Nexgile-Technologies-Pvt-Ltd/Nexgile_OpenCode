@@ -7,9 +7,11 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   CLOUD_PATH_REFUSAL,
+  COMMANDS_TEMP_REFUSAL,
+  commandsTempRefusal,
   classifyCloudPath,
   classifyCloudSearchRoot,
   isClosedInCloud,
@@ -384,6 +386,34 @@ linuxOnly("what the Claude engine wrote of the commands of each chat (CTL-8)", (
     expect(attached(join(temp, SESSION, 'tasks', 'b1.output'))).toBe('run')
     expect(attached('~/.claude/projects/x/tool-results/1.txt')).toBe('home')
     expect(asked('Read', join(home, '.claude', 'projects', 'x', 'tool-results', '1.txt'), SESSION)).toBeNull()
+  })
+})
+
+linuxOnly('the `/tmp` of the commands', () => {
+  const told = (tool: string, path: string, cwd = checkout) => commandsTempRefusal(tool, toolInput(tool, path), { cwd, sessionId: SESSION, sessionPath: session })
+
+  it('is not the one of the file tools, which say so in place of "no such file" and of a file that no command finds', () => {
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    const gone = `/tmp/nx-not-there-${process.pid}.png`
+    for (const tool of SEVEN) expect([tool, told(tool, gone)]).toEqual([tool, COMMANDS_TEMP_REFUSAL])
+    expect(told('Write', '/tmp/../tmp/nx-not-there/x.sh')).toBe(COMMANDS_TEMP_REFUSAL)
+    expect(runPreToolUseChecks(checkInput('Write', { file_path: gone, content: 'x' }, 'allow-all'))).toEqual({ type: 'block', reason: COMMANDS_TEMP_REFUSAL })
+    // What the agent's program itself has there, a project in such a folder, and every other place
+    const there = join(mkdtempSync('/tmp/nx-there-'), 'long-output.log')
+    try {
+      writeFileSync(there, 'x')
+      expect(told('Read', there)).toBeNull()
+      expect(told('Write', join(dirname(there), 'new.ts'), dirname(there))).toBeNull()
+    } finally {
+      rmSync(dirname(there), { recursive: true, force: true })
+    }
+    for (const path of ['/tmpx/a', '/srv/a', 'tmp/a']) expect(told('Read', path, '/srv/code')).toBeNull()
+    expect(commandsTempRefusal('Bash', { command: `cat ${gone}` }, { cwd: checkout })).toBeNull()
+  })
+
+  it('is the one of everybody on a person\'s own computer', () => {
+    delete process.env.NEXGILE_SANDBOX_REQUIRED
+    expect(told('Write', `/tmp/nx-not-there-${process.pid}.png`)).toBeNull()
   })
 })
 

@@ -26,7 +26,7 @@
 import type { SandboxSettings as SdkSandboxSettings } from '@anthropic-ai/claude-agent-sdk';
 import type { SandboxBackendInfo } from './backends.ts';
 import { getSandboxBackend, type SessionSandbox } from './session-sandbox.ts';
-import { isSandboxForced, readSandboxSettings, type SandboxSettings } from './settings.ts';
+import { isSandboxForced, readSandboxSettings, SANDBOX_TEMP_ENV, type SandboxSettings } from './settings.ts';
 
 export interface ClaudeSdkSandboxPlan {
   /** The SDK `sandbox` option, when Bash runs sandboxed. */
@@ -34,12 +34,15 @@ export interface ClaudeSdkSandboxPlan {
   /** Leave out the Bash tool: the sandbox is on but the SDK cannot use it here. */
   disableBash: boolean;
   reason?: string;
+  /** What the CLI's process gets for the `bwrap` that it finds: the `/tmp` of the commands (the cloud). */
+  env?: Record<string, string>;
 }
 
 /** What the plan needs of the session's sandbox (`readable`: paths let through inside hidden folders, RUN-16). */
 export interface ClaudeSdkSandboxSource {
   getEgressProxyPort: SessionSandbox['getEgressProxyPort'];
   pathPolicy(cwd: string): { writable: string[]; hidden: string[]; readable?: string[] };
+  commandsTemp?: SessionSandbox['commandsTemp'];
 }
 
 export interface ClaudeSdkSandboxOptions {
@@ -81,9 +84,11 @@ export async function planClaudeSdkSandbox(
   }
   for (const p of writable) hidden.delete(p);
   for (const p of readable) hidden.delete(p);
+  const temp = sandbox.commandsTemp?.();
   const deniedEnv = [...new Set(options.deniedEnv ?? [])].filter(Boolean);
   return {
     disableBash: false,
+    ...(temp && { env: { [SANDBOX_TEMP_ENV]: temp } }),
     sandbox: {
       enabled: true,
       failIfUnavailable: true,

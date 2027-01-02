@@ -246,6 +246,10 @@ export function buildClaudeSubprocessEnv(
     // program offers in its place since then, showed neither
     env.CLAUDE_CODE_ENABLE_TASKS ??= '0';
 
+    // How much the program reads back of what a command printed, in characters (the most that it takes). Of a failed command it shows the two ends of this
+    // part alone, and no hook can change that: at its usual 30,000 the end of a longer output, where a build says what went wrong, was missing.
+    env.BASH_MAX_OUTPUT_LENGTH ??= '150000';
+
     // Claude Code asks a model for a title with the first message of each chat, as its own request beside the answer. The app
     // makes the title that people see by itself, so that one was paid for and never shown.
     env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE ??= '1';

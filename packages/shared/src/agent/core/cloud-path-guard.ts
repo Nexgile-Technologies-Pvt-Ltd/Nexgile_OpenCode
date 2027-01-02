@@ -25,7 +25,7 @@
  * (`sandbox/agent-view.ts`). The container is the boundary to everybody else (D2).
  */
 
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
@@ -265,6 +265,23 @@ export function closedToFileTools(ctx: Omit<CloudPathGuardContext, 'cwd'>, ownTe
     list.push(keptApartDenyEntry(config, ctx.sessionPath));
   }
   return list;
+}
+
+/** Why a file tool does not find what a command left in `/tmp`, in place of "no such file", and does not write there what no command would find. */
+export const COMMANDS_TEMP_REFUSAL = 'In this workspace `/tmp` is the commands\' own: the file tools do not see what is there, and a command would not see what they write there. Read or write this file with a command, or use a file in the working folder.';
+
+/**
+ * In the cloud each chat's commands have a `/tmp` of their own (`sandbox/backends.ts`), which is not the one of the agent's program: a picture that a command
+ * took was "not found", and a script was "written" that no command could run. What is there for the program itself, such as the long output of a command, stays open.
+ */
+export function commandsTempRefusal(toolName: string, input: Record<string, unknown>, ctx: CloudPathGuardContext): string | null {
+  const tool = FILE_TOOLS[toolName];
+  if (!tool || !isSandboxForced(ctx.env ?? process.env)) return null;
+  const raw = input[tool.field] ?? input.path ?? input.file_path;
+  if (typeof raw !== 'string') return null;
+  const path = resolve(ctx.cwd, raw.trim());
+  const isIn = (folder: string | undefined) => !!folder && (path === folder || path.startsWith(`${folder}${sep}`));
+  return isIn('/tmp') && !isIn(ctx.cwd) && !isIn(ctx.sessionPath) && !existsSync(path) ? COMMANDS_TEMP_REFUSAL : null;
 }
 
 type Observer = (refusal: CloudPathRefusal & { sessionId?: string }) => void;

@@ -209,12 +209,12 @@ export function toCustomEndpointModel(model: ModelDefinition | string): CustomEn
  * still streaming/processing a previous turn.
  *
  * - 'steer': Try to deliver the message into the in-flight turn (Pi's native
- *   `.steer()` or Claude's PreToolUse `additionalContext` hook). Falls back to
+ *   `.steer()` or a hook of Claude's with `additionalContext`). Falls back to
  *   abort+queue when the backend can't steer.
  * - 'queue': Hold the message; let the current turn finish naturally; replay
  *   as a new turn afterwards. No abort, no destructive interruption.
  *
- * Default is per-`providerType` via {@link defaultMidStreamBehavior}; reads
+ * Default is {@link DEFAULT_MID_STREAM_BEHAVIOR}; reads
  * everywhere should go through {@link resolveMidStreamBehavior} so connections
  * created before this field existed still pick up the right default.
  */
@@ -276,8 +276,8 @@ export interface LlmConnection {
   /**
    * Behavior when the user sends a message while the agent is still streaming.
    * Optional for backward compat with config.json from before this field existed —
-   * read via {@link resolveMidStreamBehavior} which falls back to a per-provider
-   * default ({@link defaultMidStreamBehavior}).
+   * read via {@link resolveMidStreamBehavior} which falls back to
+   * {@link DEFAULT_MID_STREAM_BEHAVIOR}.
    */
   midStreamBehavior?: MidStreamBehavior;
 
@@ -701,19 +701,11 @@ export function isPiProvider(providerType: LlmProviderType): boolean {
 }
 
 /**
- * Default mid-stream send behavior for a given provider type.
- *
- * - 'anthropic' → 'queue': Claude's emulated steer (PreToolUse hook injection)
- *   has a real failure mode — if no tool fires before the turn ends, the steer
- *   becomes `steer_undelivered` and gets re-queued anyway, paying for the
- *   original turn's tokens for nothing. Default to queue for predictability.
- * - 'pi' / 'pi_compat' → 'steer': Pi's native `.steer()` is non-destructive
- *   (delivers after the current tool finishes, keeps full context). No
- *   downside to defaulting to immediate steering.
+ * A message sent while the agent works goes into the running turn, whatever the provider: the box says "Enter to send now", and what the project chat writes
+ * to a thread is for the work that runs. Our own engine takes it after the current tool (`.steer()`), and so does the Claude program (`PendingSteers.afterTools`).
+ * Claude waited for the end of the turn before, because a turn without another tool gives the message back; that one is queued then, as it was anyway.
  */
-export function defaultMidStreamBehavior(providerType: LlmProviderType): MidStreamBehavior {
-  return providerType === 'anthropic' ? 'queue' : 'steer';
-}
+export const DEFAULT_MID_STREAM_BEHAVIOR: MidStreamBehavior = 'steer';
 
 /**
  * Read the effective mid-stream behavior for a connection.
@@ -721,15 +713,15 @@ export function defaultMidStreamBehavior(providerType: LlmProviderType): MidStre
  * Single source of truth — every call site that needs to decide steer-vs-queue
  * should go through here so legacy connections (created before the field
  * existed) and connections with corrupt/unexpected values fall through to the
- * provider-appropriate default.
+ * default.
  */
 export function resolveMidStreamBehavior(
-  connection: Pick<LlmConnection, 'midStreamBehavior' | 'providerType'>,
+  connection: Pick<LlmConnection, 'midStreamBehavior'>,
 ): MidStreamBehavior {
   if (connection.midStreamBehavior === 'steer' || connection.midStreamBehavior === 'queue') {
     return connection.midStreamBehavior;
   }
-  return defaultMidStreamBehavior(connection.providerType);
+  return DEFAULT_MID_STREAM_BEHAVIOR;
 }
 
 /**

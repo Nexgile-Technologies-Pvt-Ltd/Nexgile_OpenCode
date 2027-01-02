@@ -177,6 +177,11 @@ describe('runnerEnv (PLT-07 step 5)', () => {
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_PHONES_ON_TRIAL')
   })
 
+  test('NEXGILE_TEST_PROVIDER_STANDINS only when RUNNER_ANTHROPIC_STANDIN is set', () => {
+    expect(runnerEnv(loadConfig({ ...BASE, RUNNER_ANTHROPIC_STANDIN: 'http://host.docker.internal:4120' }), new FakeRunnerProvider(), ctx()).NEXGILE_TEST_PROVIDER_STANDINS).toBe('api.anthropic.com=host.docker.internal:4120')
+    expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_TEST_PROVIDER_STANDINS')
+  })
+
   test('NEXGILE_RUNNER_LAYERS_URL only when RUNNER_LAYERS_URL is set', () => {
     expect(runnerEnv(loadConfig({ ...BASE, RUNNER_LAYERS_URL: 'https://mirror.example.com/layers' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNER_LAYERS_URL).toBe('https://mirror.example.com/layers')
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_LAYERS_URL')

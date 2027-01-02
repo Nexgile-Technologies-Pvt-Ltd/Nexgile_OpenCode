@@ -44,6 +44,8 @@ export const THREADS_ON_OWN_MACHINES = process.env.NEXGILE_E2E_THREADS_ON === 'o
  * run with the Claude program in place of our own engine. The test's script stays as it is (apps/electron/e2e/support/anthropic-shape.ts).
  */
 export const WITH_CLAUDE = process.env.NEXGILE_E2E_ENGINE === 'claude'
+/** Whether the stack answers in Anthropic's place. Only there does an organisation's connection run with the Claude program: one with an address of its own stays with our engine, which then speaks Anthropic's language. */
+const ANTHROPIC_IS_FAKE = process.env.NEXGILE_DEV_ANTHROPIC === 'fake'
 
 /** Anthropic's address is given without the version: the program adds it. */
 const ofAnthropic = (baseUrl: string): string => baseUrl.replace(/\/v1\/?$/, '')
@@ -191,7 +193,7 @@ export async function shareModels(org: TestOrg, { baseUrl }: Pick<ModelEndpoint,
     const modelDetails = Object.fromEntries(Object.entries(models).filter(([, details]) => Object.keys(details).length > 0))
     await client.call('ai.connections.create', {
       params,
-      body: { slug: 'house', name: 'House model', ...(WITH_CLAUDE ? { presetId: 'anthropic', providerType: 'anthropic', baseUrl: ofAnthropic(baseUrl) } : { presetId: 'custom', providerType: 'pi_compat', baseUrl }), models: Object.keys(models), modelDetails, defaultModel, apiKey: TEST_MODEL_KEY, workspaceScope: 'all' },
+      body: { slug: 'house', name: 'House model', ...(WITH_CLAUDE ? { presetId: 'anthropic', providerType: 'anthropic', ...(!ANTHROPIC_IS_FAKE && { baseUrl: ofAnthropic(baseUrl) }) } : { presetId: 'custom', providerType: 'pi_compat', baseUrl }), models: Object.keys(models), modelDetails, defaultModel, apiKey: TEST_MODEL_KEY, workspaceScope: 'all' },
     })
     const { policy: { version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } } = await client.call('ai.policy.get', { params })
     await client.call('ai.policy.put', { params, body: { expectedVersion: version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: 'house' } })

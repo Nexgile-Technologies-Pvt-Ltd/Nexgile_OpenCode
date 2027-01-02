@@ -411,18 +411,25 @@ describe('AI provider settings (RUN-11)', () => {
     expect(p.join('\n')).not.toContain('S3CRET')
   })
 
-  it('NEXGILE_TEST_PROVIDER_STANDINS (RUN-23): provider hosts at loopback stand-ins, only with NEXGILE_ENV=test', () => {
+  it('NEXGILE_TEST_PROVIDER_STANDINS (RUN-23): provider hosts at loopback stand-ins with NEXGILE_ENV=test, at those of the computer itself in development', () => {
     expect(readRunnerConfig(dev()).testProviderStandIns.size).toBe(0)
     const standIns = readRunnerConfig(dev({ NEXGILE_ENV: 'test', NEXGILE_TEST_PROVIDER_STANDINS: 'oauth2.googleapis.com=127.0.0.1:4801, europe-west4-aiplatform.googleapis.com=127.0.0.1:4801' })).testProviderStandIns
     expect(Object.fromEntries(standIns)).toEqual({ 'oauth2.googleapis.com': 'http://127.0.0.1:4801', 'europe-west4-aiplatform.googleapis.com': 'http://127.0.0.1:4801' })
-    for (const environment of ['development', 'staging', 'production']) {
-      const env = environment === 'development' ? dev({ NEXGILE_TEST_PROVIDER_STANDINS: 'oauth2.googleapis.com=127.0.0.1:4801' }) : platform({ NEXGILE_ENV: environment, HOME: '/data/home', NEXGILE_TEST_PROVIDER_STANDINS: 'oauth2.googleapis.com=127.0.0.1:4801' })
-      expect(problems(env), environment).toContain('NEXGILE_TEST_PROVIDER_STANDINS is allowed only when NEXGILE_ENV is test')
+    const local = readRunnerConfig(dev({ NEXGILE_TEST_PROVIDER_STANDINS: 'api.anthropic.com=host.docker.internal:4120' })).testProviderStandIns
+    expect(Object.fromEntries(local)).toEqual({ 'api.anthropic.com': 'http://host.docker.internal:4120' })
+    for (const environment of ['staging', 'production']) {
+      for (const at of ['127.0.0.1:4801', 'host.docker.internal:4801']) {
+        expect(problems(platform({ NEXGILE_ENV: environment, HOME: '/data/home', NEXGILE_TEST_PROVIDER_STANDINS: `oauth2.googleapis.com=${at}` })), environment).toContain('NEXGILE_TEST_PROVIDER_STANDINS is allowed only when NEXGILE_ENV is test or development')
+      }
+    }
+    // Each of the two has its own place, and no other computer is one
+    for (const [environment, at] of [['test', 'host.docker.internal:4120'], ['development', '127.0.0.1:4120'], ['development', '10.0.0.5:80']]) {
+      expect(problems(dev({ NEXGILE_ENV: environment, NEXGILE_TEST_PROVIDER_STANDINS: `api.anthropic.com=${at}` })).join()).toContain('NEXGILE_TEST_PROVIDER_STANDINS must be a comma list')
     }
     // Only loopback stand-ins, only host names (lower case), and the value is never printed
     for (const raw of ['oauth2.googleapis.com=10.0.0.5:80', 'oauth2.googleapis.com=127.0.0.1', 'OAuth2.googleapis.com=127.0.0.1:1', '=127.0.0.1:1', 'oauth2.googleapis.com', 'localhost=127.0.0.1:1', 'S3CRET-VALUE-do-not-print=127.0.0.1:1']) {
       const p = problems(dev({ NEXGILE_ENV: 'test', NEXGILE_TEST_PROVIDER_STANDINS: raw }))
-      expect(p, raw).toContain('NEXGILE_TEST_PROVIDER_STANDINS must be a comma list of host=127.0.0.1:port entries')
+      expect(p, raw).toContain('NEXGILE_TEST_PROVIDER_STANDINS must be a comma list of host=127.0.0.1:port entries (in development host=host.docker.internal:port)')
       expect(p.join('\n')).not.toContain('S3CRET')
     }
   })

@@ -385,7 +385,7 @@ export async function sendAdmittedMessage(
 
   // If currently processing, behavior depends on the connection's
   // `midStreamBehavior` (resolved via {@link resolveMidStreamBehavior},
-  // defaults to provider-appropriate value):
+  // `steer` unless somebody chose otherwise):
   //
   // - 'steer': try to deliver into the in-flight turn. Pi steers natively;
   //   Claude emulates via PreToolUse hook. While the agent isn't streaming

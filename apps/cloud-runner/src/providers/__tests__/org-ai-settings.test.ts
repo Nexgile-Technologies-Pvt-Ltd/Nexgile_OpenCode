@@ -68,7 +68,7 @@ describe('orgLlmConnection: a shared connection as the setup screen saves its pr
       slug: 'org-acme-deepseek', name: 'Acme DeepSeek', createdAt: 1,
       providerType: 'pi', authType: 'api_key', piAuthProvider: 'deepseek',
       models: ['pi/deepseek-chat', 'pi/deepseek-reasoner'], defaultModel: 'pi/deepseek-chat', modelSelectionMode: 'userDefined3Tier',
-      midStreamBehavior: engine.midStreamBehavior('pi'),
+      midStreamBehavior: engine.midStreamBehavior,
     })
     // A default model not among the listed ones (the platform refuses it) falls back to the first; repeats go
     expect(orgLlmConnection(deepseek({ models: ['deepseek-chat', 'deepseek-chat'], defaultModel: 'other' }), engine, 1)).toMatchObject({ models: ['pi/deepseek-chat'], defaultModel: 'pi/deepseek-chat' })
@@ -98,7 +98,7 @@ describe('orgLlmConnection: a shared connection as the setup screen saves its pr
       providerType: 'pi_compat', authType: 'api_key_with_endpoint', piAuthProvider: 'openai',
       baseUrl: 'https://llm.acme.example/v1', customEndpoint: { api: 'openai-completions' },
       models: ['acme-large'], defaultModel: 'acme-large', modelSelectionMode: 'userDefined3Tier',
-      midStreamBehavior: engine.midStreamBehavior('pi_compat'),
+      midStreamBehavior: engine.midStreamBehavior,
     })
     expect(orgLlmConnection(custom({ providerType: 'anthropic' }), engine, 1)).toMatchObject({ piAuthProvider: 'anthropic', customEndpoint: { api: 'anthropic-messages' } })
     expect(orgLlmConnection(custom({ presetId: 'manifest', baseUrl: undefined, models: ['auto'] }), engine, 1)).toMatchObject({ providerType: 'pi_compat', baseUrl: 'https://app.manifest.build/v1', customEndpoint: { api: 'openai-completions' } })

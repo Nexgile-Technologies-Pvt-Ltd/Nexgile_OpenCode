@@ -494,6 +494,7 @@ host service and to `docker compose`. Rules:
 | `NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN` | `http://127.0.0.1:9500` (the S3 server: the page's `connect-src` for signed uploads and PDF previews of large files) | WEB-14 |
 | `NEXGILE_WEB_PUBLIC_PREVIEWS_ADDRESS` | `http://previews.localhost:4100` (the same as `PLATFORM_PREVIEWS_ADDRESS`: the page may show the [editor in the browser](web-editor.md)) | SHW-6 |
 | `NEXGILE_DEV_RUNNERS` | `host` (default) or `provider` (cloud workspaces in containers, PLT-07) | OPS-01 |
+| `NEXGILE_DEV_ANTHROPIC` | `fake`, only with runner containers: a workspace that asks `api.anthropic.com` reaches the fake model (`RUNNER_ANTHROPIC_STANDIN`), for the [browser tests with the Claude engine](../../apps/web/e2e/README.md#with-the-claude-engine); unset: Anthropic | LST |
 | `NEXGILE_DEV_CONTAINER_HOST` | unset; in provider mode on Docker Engine for Linux, the address `container-gateway` listens on (when unset: the gateway of Docker's bridge network, `docker network inspect bridge`) | OPS-01 |
 | `NEXGILE_DEV_GITHUB_WEBHOOK_SECRET` | generated | OPS-01 |
 | `NEXGILE_DEV_WEBHOOK_PROXY_URL` | unset; a smee.io channel URL for `--github=app` | OPS-01 |

@@ -704,6 +704,8 @@ export interface RunnersConfig {
   layersUrl: string | null
   /** RUNNER_PHONES_ON_TRIAL (MCH-8, development and test only): what `NEXGILE_RUNNER_PHONES_ON_TRIAL` of each runner is; null: phones only where the machine can run them. */
   phonesOnTrial: string | null
+  /** RUNNER_ANTHROPIC_STANDIN (development and test only): the made-up model that answers a runner in Anthropic's place (`NEXGILE_TEST_PROVIDER_STANDINS`), so that an organisation's connection to Anthropic can be tried; null: Anthropic. */
+  anthropicStandIn: string | null
   /** RUNNER_EXTENSION_STORE_URL: the store that the editor in the browser takes its extensions from (SHW-6, `NEXGILE_RUNNER_EXTENSION_STORE_URL`), in the form of Open VSX; null: Open VSX. */
   extensionStoreUrl: string | null
   /**
@@ -1746,6 +1748,7 @@ const EnvSchema = z.object({
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_LAYERS_URL: z.string().max(2048).optional(),
   RUNNER_PHONES_ON_TRIAL: z.enum(['', 'made-up', 'without-kvm']).optional(),
+  RUNNER_ANTHROPIC_STANDIN: z.union([z.literal(''), z.url({ protocol: /^http$/, hostname: /^(127\.0\.0\.1|localhost|host\.docker\.internal)$/ })]).optional(),
   RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
@@ -2003,7 +2006,9 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   }
   const layersUrl = placeOf('RUNNER_LAYERS_URL')
   const extensionStoreUrl = placeOf('RUNNER_EXTENSION_STORE_URL')
-  if (e.RUNNER_PHONES_ON_TRIAL && strict) problems.push(`RUNNER_PHONES_ON_TRIAL: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
+  for (const key of ['RUNNER_PHONES_ON_TRIAL', 'RUNNER_ANTHROPIC_STANDIN'] as const) {
+    if (e[key] && strict) problems.push(`${key}: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
+  }
 
   const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
     .split(',')
@@ -2068,6 +2073,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     otlpEndpoint,
     layersUrl,
     phonesOnTrial: e.RUNNER_PHONES_ON_TRIAL || null,
+    anthropicStandIn: e.RUNNER_ANTHROPIC_STANDIN || null,
     extensionStoreUrl,
     tlsCaFile,
     dialProxy,

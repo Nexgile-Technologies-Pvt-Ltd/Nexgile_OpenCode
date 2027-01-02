@@ -342,7 +342,7 @@ export async function* chatTurn(
     ).catch((error) => {
       const reason = error instanceof Error ? error.message : String(error);
       debug(`[ClaudeAgent] Sandbox setup failed, Bash is off for this turn: ${reason}`);
-      return { disableBash: true, reason, sandbox: undefined };
+      return { disableBash: true, reason, sandbox: undefined, env: undefined };
     });
     const sdkSandbox = sandboxPlan.sandbox;
     if (sandboxPlan.disableBash) {
@@ -805,17 +805,13 @@ export async function* chatTurn(
                   };
                 }
 
+                const turn = this.activeTurnState;
                 const allowed = await permissionPromise;
                 if (!allowed) {
-                  // A PermissionRequest hook's refusal: the agent reads its reason and carries on,
-                  // as on Pi (hooks finding 7). The person's own No still ends the turn.
-                  const hookDenial = this.takeHookPermissionDenial(requestId);
-                  if (hookDenial) return blockWithReason(hookDenial);
-                  return {
-                    continue: false,
-                    decision: 'block' as const,
-                    reason: 'User denied permission',
-                  };
+                  if (turn?.aborted) return { continue: false, decision: 'block' as const, reason: 'The turn was stopped before permission was answered. The tool was not run.' };
+                  // The model reads the No, or the reason of a PermissionRequest hook, and says how it goes on without it, as with our own engine:
+                  // a turn that ended here left a chat without a word and a thread without a report
+                  return blockWithReason(this.takeHookPermissionDenial(requestId) ?? 'Permission denied by user.');
                 }
 
                 const meanwhile = await refusedMeanwhile(preToolUseInput);
@@ -879,8 +875,8 @@ export async function* chatTurn(
         // The run's limit of steps (a sub-task's `maxTurns`, `nexgile -p --max-steps`): the last one's tools are done, and no
         // further request goes out. The steps of a sub-agent are not counted
         PostToolBatch: [{
-          hooks: [async (input) => (input as { agent_id?: string }).agent_id || !endDelegatedTurnsWhenSpent(this.config.session?.id)
-            ? { continue: true }
+          hooks: [async (...args) => (args[0] as { agent_id?: string }).agent_id || !endDelegatedTurnsWhenSpent(this.config.session?.id)
+            ? this.pendingSteers.afterTools(...args)
             : { continue: false, stopReason: 'The limit of steps is reached.' }],
         }],
         // The program shortened the chat, also in the middle of a turn: what the agent was told once goes behind its summary
@@ -1014,6 +1010,8 @@ export async function* chatTurn(
     // auto-discovery via node_modules). Used by the ENOENT classifier to tell
     // "binary missing" apart from "cwd missing" — both surface as ENOENT from spawn().
     const resolvedBinaryPath = options.pathToClaudeCodeExecutable;
+
+    if (sandboxPlan.env) options.env = { ...options.env, ...sandboxPlan.env };
 
     // In a cloud workspace the program, whose file tools open what was asked about a moment before, does not see what the runner keeps for others (#2305)
     const seen = throughAgentView(resolvedBinaryPath, sessionId);
@@ -1308,8 +1306,7 @@ This is a branched conversation. All prior messages in this conversation are par
           }
 
           // Suppress resumeSessionAt branch-cutoff failures when the requested
-          // parent message UUID no longer exists server-side (e.g., compaction/TTL).
-          // We'll retry once without resumeSessionAt.
+          // parent message UUID no longer exists (e.g., compaction): the chat begins anew below.
           if (
             attemptedBranchCutoff && wasResuming && !_isRetry &&
             event.type === 'error' &&
@@ -1368,13 +1365,10 @@ This is a branched conversation. All prior messages in this conversation are par
         return;
       }
 
-      // Missing-UUID fallback: branch cutoff failed because resumeSessionAt target
-      // no longer exists server-side. Retry once by resuming the child session
-      // that was already established (without re-applying resumeSessionAt).
-      if (suppressedBranchCutoffError && !_isRetry && this.sessionId) {
-        debug('[SESSION_DEBUG] >>> DETECTED MISSING-UUID BRANCH CUTOFF ERROR - retrying on child session without cutoff');
-        yield { type: 'info', message: 'Branch point was compacted on server, retrying with nearest available context...' };
-        yield* this.chat(userMessage, attachments);
+      // The program does not know the place any more where the chat is cut (it condensed what lies before): the chat begins anew with what the app kept of it
+      if (suppressedBranchCutoffError) {
+        debug('[SESSION_DEBUG] >>> DETECTED MISSING-UUID BRANCH CUTOFF ERROR - beginning anew');
+        yield* this.recoverFromStaleBranchFork(userMessage, attachments, /* isPreSpawn */ false);
         return;
       }
 
@@ -1397,7 +1391,7 @@ This is a branched conversation. All prior messages in this conversation are par
         const retryMessage = await this.beginAnew(userMessage);
 
         yield { type: 'info', message: 'Restoring conversation context...' };
-        yield* this.chat(retryMessage, attachments, { isRetry: true });
+        yield* this.chatTurn(retryMessage, attachments, { isRetry: true });
         return;
       }
 
@@ -1532,7 +1526,7 @@ This is a branched conversation. All prior messages in this conversation are par
         // on the retry — it will repair the file before the next subprocess spawn
         resetClaudeConfigCheck();
         yield { type: 'info', message: 'Repairing configuration file...' };
-        yield* this.chat(userMessage, attachments, { isRetry: true });
+        yield* this.chatTurn(userMessage, attachments, { isRetry: true });
         return;
       }
 
@@ -1568,13 +1562,10 @@ This is a branched conversation. All prior messages in this conversation are par
         (stderrContext || '').includes(SESSION_EXPIRED_MARKER);
       debug('[SESSION_DEBUG] isSessionExpired:', isSessionExpired, 'suppressedSessionExpiredError:', suppressedSessionExpiredError);
 
-      // Missing-UUID fallback may surface as a generic process-exit error in catch,
-      // even after we suppressed the underlying stream error event above.
-      // If branch cutoff failed but child session is established, retry once without cutoff.
-      if (suppressedBranchCutoffError && wasResuming && !_isRetry && this.sessionId) {
+      // The same may surface as a generic process-exit error, after the stream error event above was suppressed
+      if (suppressedBranchCutoffError) {
         debug('[SESSION_DEBUG] >>> TAKING PATH: missing-UUID branch-cutoff fallback from catch');
-        yield { type: 'info', message: 'Branch point was compacted on server, retrying with nearest available context...' };
-        yield* this.chat(userMessage, attachments);
+        yield* this.recoverFromStaleBranchFork(userMessage, attachments, /* isPreSpawn */ false);
         return;
       }
 
@@ -1596,7 +1587,7 @@ This is a branched conversation. All prior messages in this conversation are par
         const retryMessage = await this.beginAnew(userMessage);
 
         yield { type: 'info', message: 'Session expired, restoring context...' };
-        yield* this.chat(retryMessage, attachments, { isRetry: true });
+        yield* this.chatTurn(retryMessage, attachments, { isRetry: true });
         return;
       }
 
@@ -1650,7 +1641,7 @@ This is a branched conversation. All prior messages in this conversation are par
           });
           yield { type: 'info', message: 'Reconnecting after update...' };
           await new Promise(r => setTimeout(r, 2000));
-          yield* this.chat(userMessage, attachments, { isRetry: true });
+          yield* this.chatTurn(userMessage, attachments, { isRetry: true });
           return;
         }
 
@@ -1797,7 +1788,7 @@ This is a branched conversation. All prior messages in this conversation are par
           : 'Request failed, retrying with context...';
 
         yield { type: 'info', message: statusMessage };
-        yield* this.chat(retryMessage, attachments, { isRetry: true });
+        yield* this.chatTurn(retryMessage, attachments, { isRetry: true });
         return;
       }
 

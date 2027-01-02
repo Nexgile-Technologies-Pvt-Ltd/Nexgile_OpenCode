@@ -50,6 +50,11 @@ describe('provider mode', () => {
     expect(r.notes).toEqual(['provider mode: runner containers reach host.docker.internal (172.17.0.1) through container-gateway'])
   })
 
+  it('lets the fake model answer in the place of Anthropic only when it is asked to', () => {
+    const standIn = (env: Record<string, string>) => applyRunnersMode({ NEXGILE_DEV_RUNNERS: 'provider', ...env }, engine, 'linux').env.RUNNER_ANTHROPIC_STANDIN
+    expect([standIn({}), standIn({ NEXGILE_DEV_ANTHROPIC: 'fake' }), standIn({ NEXGILE_DEV_ANTHROPIC: 'fake', NEXGILE_DEV_LLM_PORT: '4220' })]).toEqual([undefined, 'http://host.docker.internal:4120', 'http://host.docker.internal:4220'])
+  })
+
   it('follows moved ports, keeps values set in infra/.env.local, and uses NEXGILE_DEV_CONTAINER_HOST over the gateway', () => {
     const r = applyRunnersMode({ NEXGILE_DEV_RUNNERS: 'provider', NEXGILE_DEV_PLATFORM_PORT: '4200', NEXGILE_DEV_PLATFORM_INTERNAL_PORT: '4201', RUNNER_IMAGE: 'my/runner:test', NEXGILE_DEV_CONTAINER_HOST: '172.18.0.1' }, engine, 'linux')
     expect(r.env.RUNNER_IMAGE).toBe('my/runner:test')

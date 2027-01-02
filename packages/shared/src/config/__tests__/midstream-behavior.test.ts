@@ -4,7 +4,6 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import { pathToFileURL } from 'url'
 import {
-  defaultMidStreamBehavior,
   resolveMidStreamBehavior,
   type LlmConnection,
 } from '../llm-connections.ts'
@@ -13,23 +12,9 @@ import {
 // Pure helpers
 // ============================================================
 
-describe('defaultMidStreamBehavior', () => {
-  it("returns 'queue' for anthropic (Claude's emulated steer is fragile)", () => {
-    expect(defaultMidStreamBehavior('anthropic')).toBe('queue')
-  })
-
-  it("returns 'steer' for pi (Pi's native steer is non-destructive)", () => {
-    expect(defaultMidStreamBehavior('pi')).toBe('steer')
-  })
-
-  it("returns 'steer' for pi_compat (same backend as pi)", () => {
-    expect(defaultMidStreamBehavior('pi_compat')).toBe('steer')
-  })
-})
-
 describe('resolveMidStreamBehavior', () => {
-  const baseAnthropic = { providerType: 'anthropic' as const }
-  const basePi = { providerType: 'pi' as const }
+  const baseAnthropic: Partial<LlmConnection> = { providerType: 'anthropic' }
+  const basePi: Partial<LlmConnection> = { providerType: 'pi' }
 
   it('returns the explicit value when set to steer', () => {
     expect(resolveMidStreamBehavior({ ...baseAnthropic, midStreamBehavior: 'steer' })).toBe('steer')
@@ -40,14 +25,14 @@ describe('resolveMidStreamBehavior', () => {
   })
 
   it('falls back to default when midStreamBehavior is undefined (legacy connection)', () => {
-    expect(resolveMidStreamBehavior(baseAnthropic)).toBe('queue')
+    expect(resolveMidStreamBehavior(baseAnthropic)).toBe('steer')
     expect(resolveMidStreamBehavior(basePi)).toBe('steer')
   })
 
   it('falls back to default when midStreamBehavior has an unknown value (corrupt config.json)', () => {
     const corruptAnthropic = { ...baseAnthropic, midStreamBehavior: 'invalid' as never }
     const corruptPi = { ...basePi, midStreamBehavior: '' as never }
-    expect(resolveMidStreamBehavior(corruptAnthropic)).toBe('queue')
+    expect(resolveMidStreamBehavior(corruptAnthropic)).toBe('steer')
     expect(resolveMidStreamBehavior(corruptPi)).toBe('steer')
   })
 })

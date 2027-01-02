@@ -5,6 +5,7 @@
  */
 
 import { join } from 'path'
+import { readFileSync } from 'fs'
 import { readFile } from 'fs/promises'
 import { makeProjectFolder, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
@@ -113,14 +114,15 @@ export function getClaudeTurnAnchorsPath(sessionPath: string): string {
   return join(sessionPath, 'meta', CLAUDE_TURN_ANCHORS_FILE)
 }
 
-export function isClaudeMessageUuid(turnId: string): boolean {
-  return /^msg_[A-Za-z0-9]+$/.test(turnId)
+/** Whether the program finds its transcript's place by this. Up to January 2027 the model's own id (`msg_…`) was kept, which the program knows nothing of. */
+export function isClaudeMessageUuid(id: string): boolean {
+  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)
 }
 
-export async function loadClaudeTurnAnchors(sessionPath: string): Promise<ClaudeTurnAnchorsIndex> {
+export function loadClaudeTurnAnchors(sessionPath: string): ClaudeTurnAnchorsIndex {
   const filePath = getClaudeTurnAnchorsPath(sessionPath)
   try {
-    const raw = await readFile(filePath, 'utf-8')
+    const raw = readFileSync(filePath, 'utf-8')
     const parsed = JSON.parse(raw) as Partial<ClaudeTurnAnchorsIndex>
     const anchors = (parsed.anchors && typeof parsed.anchors === 'object') ? parsed.anchors : {}
     const normalized: Record<string, ClaudeTurnAnchorRecord> = {}
@@ -149,8 +151,7 @@ export async function loadClaudeTurnAnchors(sessionPath: string): Promise<Claude
 
 export async function getClaudeTurnAnchor(sessionPath: string, messageId: string): Promise<ClaudeTurnAnchorRecord | undefined> {
   if (!messageId) return undefined
-  const index = await loadClaudeTurnAnchors(sessionPath)
-  return index.anchors[messageId]
+  return loadClaudeTurnAnchors(sessionPath).anchors[messageId]
 }
 
 export async function saveClaudeTurnAnchor(
@@ -161,7 +162,7 @@ export async function saveClaudeTurnAnchor(
 ): Promise<void> {
   if (!messageId || !sdkSessionId || !sdkMessageUuid) return
 
-  const index = await loadClaudeTurnAnchors(sessionPath)
+  const index = loadClaudeTurnAnchors(sessionPath)
   const previous = index.anchors[messageId]
   if (previous && previous.sdkSessionId === sdkSessionId && previous.sdkMessageUuid === sdkMessageUuid) return
 
@@ -173,4 +174,16 @@ export async function saveClaudeTurnAnchor(
   const filePath = getClaudeTurnAnchorsPath(sessionPath)
   makeProjectFolder(join(sessionPath, 'meta'))
   writeProjectFile(filePath, JSON.stringify(index))
+}
+
+/**
+ * A chat of the program that began as a copy of another one, cut at a place, holds the same messages at the same places. Without this only the first change of
+ * a message, or the first branch, was cut in the program's own history: the next one at an earlier reply got a transcript in words, without what the tools said.
+ */
+export function carryClaudeTurnAnchors(from: string, to: string, parentSdkSessionId: string, sdkSessionId: string, messageIds: ReadonlySet<string>): void {
+  const carried = Object.entries(loadClaudeTurnAnchors(from).anchors)
+    .flatMap(([id, anchor]) => (anchor.sdkSessionId === parentSdkSessionId && messageIds.has(id) ? [[id, { ...anchor, sdkSessionId }] as const] : []))
+  if (carried.length === 0) return
+  makeProjectFolder(join(to, 'meta'))
+  writeProjectFile(getClaudeTurnAnchorsPath(to), JSON.stringify({ version: CLAUDE_TURN_ANCHORS_VERSION, anchors: { ...loadClaudeTurnAnchors(to).anchors, ...Object.fromEntries(carried) } }))
 }

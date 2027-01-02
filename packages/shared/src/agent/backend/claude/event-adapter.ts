@@ -89,6 +89,8 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
   private pendingText: string | null = null;
   /** Turn of `pendingText` (the API message its text came from). */
   private pendingTextTurnId: string | undefined;
+  /** The place of `pendingText` in the program's transcript, where a changed message or a branch cuts it. */
+  private pendingTextUuid: string | undefined;
   /** The session agent's last API message ended with stop_reason "refusal" (until the next one starts). */
   private refusalStopped = false;
   /** The session agent's thoughts, which the chat does not show. Its tool calls are rows from their first word. */
@@ -142,6 +144,7 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
     this.activeParentTools = new Set();
     this.pendingText = null;
     this.pendingTextTurnId = undefined;
+    this.pendingTextUuid = undefined;
     this.refusalStopped = false;
     this.pulse.reset();
     this.lastAssistantUsage = null;
@@ -272,6 +275,7 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
         text: this.pendingText,
         isIntermediate: false,
         turnId: this.pendingTextTurnId ?? (this.currentTurnId || undefined),
+        sdkMessageUuid: this.pendingTextUuid,
       };
       this.pendingText = null;
       return event;
@@ -423,6 +427,7 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
       // Don't emit text_complete yet — wait for message_delta to get stop_reason
       this.pendingText = textContent;
       this.pendingTextTurnId = turnId;
+      this.pendingTextUuid = (message as { uuid?: string }).uuid;
     }
   }
 
@@ -480,6 +485,7 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
           isIntermediate,
           turnId: this.pendingTextTurnId ?? (this.currentTurnId || undefined),
           parentToolUseId: (message as any).parent_tool_use_id || undefined,
+          sdkMessageUuid: this.pendingTextUuid,
         });
         this.pendingText = null;
       }

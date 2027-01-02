@@ -1,11 +1,11 @@
 /**
  * RUN-23 tests: provider hosts answered by local stand-ins (`NEXGILE_TEST_PROVIDER_STANDINS`, read only when
- * `NEXGILE_ENV` is `test`; `providers/runner-settings.ts`). The agent and the runner use the provider's real address
+ * `NEXGILE_ENV` is `test` or `development`; `providers/runner-settings.ts`). The agent and the runner use the provider's real address
  * (`europe-west4-aiplatform.googleapis.com`, `oauth2.googleapis.com`) and only the last hop, from the key proxy or the
- * runner's token requests, goes to `http://127.0.0.1:<port>` instead, so a test checks the path the cloud takes.
+ * runner's token requests, goes to `http://127.0.0.1:<port>` (from a container of the local stack `host.docker.internal`) instead, so a test checks the path the cloud takes.
  */
 
-/** Provider host (`name` or `name:port`, lower case) → the stand-in's origin (`http://127.0.0.1:<port>`). */
+/** Provider host (`name` or `name:port`, lower case) → the stand-in's origin (`http://127.0.0.1:<port>`, `http://host.docker.internal:<port>`). */
 export type StandIns = ReadonlyMap<string, string>
 
 export const NO_STAND_INS: StandIns = new Map()

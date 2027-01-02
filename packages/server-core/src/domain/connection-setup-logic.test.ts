@@ -119,39 +119,17 @@ describe('resolveCustomEndpointSetup', () => {
   })
 })
 
-// New connections must persist a per-provider midStreamBehavior default so the
-// per-connection submenu in Settings → AI shows a checkmark on the right item
-// out of the box (no read-time fallback needed for fresh connections).
+// New connections persist the default, so the submenu of a connection in Settings → AI shows a checkmark on the right item from the start
 describe('createBuiltInConnection seeds midStreamBehavior', () => {
-  it("Anthropic API key → 'queue' (Claude's emulated steer is fragile)", () => {
-    const conn = createBuiltInConnection('anthropic-api')
-    expect(conn.providerType).toBe('anthropic')
-    expect(conn.midStreamBehavior).toBe('queue')
-  })
-
-  it("Claude Max OAuth → 'queue' (still uses Claude SDK)", () => {
-    const conn = createBuiltInConnection('claude-max')
-    expect(conn.providerType).toBe('anthropic')
-    expect(conn.midStreamBehavior).toBe('queue')
-  })
-
-  it("ChatGPT Plus → 'steer' (Pi backend, native polite steer)", () => {
-    const conn = createBuiltInConnection('chatgpt-plus')
-    expect(conn.providerType).toBe('pi')
-    expect(conn.midStreamBehavior).toBe('steer')
-  })
-
-  it("Pi API key (Craft Agents Backend) → 'steer'", () => {
-    const conn = createBuiltInConnection('pi-api-key')
-    expect(conn.providerType).toBe('pi')
-    expect(conn.midStreamBehavior).toBe('steer')
-  })
-
-  it("anthropic-api with custom endpoint becomes pi_compat → 'steer'", () => {
-    const conn = createBuiltInConnection('anthropic-api', 'http://localhost:11434/v1')
-    expect(conn.providerType).toBe('pi_compat')
-    expect(conn.midStreamBehavior).toBe('steer')
-  })
+  for (const [slug, baseUrl, providerType] of [
+    ['anthropic-api', undefined, 'anthropic'], ['claude-max', undefined, 'anthropic'], ['chatgpt-plus', undefined, 'pi'], ['pi-api-key', undefined, 'pi'],
+    ['anthropic-api', 'http://localhost:11434/v1', 'pi_compat'],
+  ] as const) {
+    it(`${slug}${baseUrl ? ' at an address of its own' : ''}: what is written while the agent works goes into the running turn`, () => {
+      const conn = createBuiltInConnection(slug, baseUrl)
+      expect([conn.providerType, conn.midStreamBehavior]).toEqual([providerType, 'steer'])
+    })
+  }
 })
 
 describe('API key masking for the edit form', () => {

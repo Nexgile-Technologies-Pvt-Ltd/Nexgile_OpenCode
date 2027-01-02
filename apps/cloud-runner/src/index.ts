@@ -130,7 +130,7 @@ const tls = cfg.tls
 // RUN-11: the sign-ins a test build turns on (config.ts accepts them only with NEXGILE_ENV=test)
 setTestEnabledSignIns(cfg.testEnabledSignIns)
 // RUN-23 tests: the runner's own requests to a stood-in provider host (a sign-in's code exchange and refresh) go to its
-// stand-in too (config.ts accepts NEXGILE_TEST_PROVIDER_STANDINS only with NEXGILE_ENV=test)
+// stand-in too (config.ts accepts NEXGILE_TEST_PROVIDER_STANDINS only with NEXGILE_ENV=test and development)
 if (cfg.testProviderStandIns.size > 0) globalThis.fetch = withStandIns(globalThis.fetch, cfg.testProviderStandIns)
 if (cfg.mode === 'platform' && process.getuid?.() === 0) fail('the runner must not run as root')
 if (cfg.system) {

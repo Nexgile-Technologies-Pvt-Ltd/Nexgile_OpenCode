@@ -72,7 +72,7 @@ describe('## Environment', () => {
     const linux = { platform: 'linux', release: '6.8.0', sandboxEnabled: true } as const
     const section = environmentPromptSection(facts({ ...linux, cloudHosts: ['registry.npmjs.org', 'github.com'] }))
     // A loop started with dev_server wrote /tmp/tick.txt, and the agent looked for it in its own /tmp
-    expect(section).toContain('what `dev_server` runs has a `/tmp` of its own')
+    expect(section).toContain('Only commands see it: a picture or a script for your file tools goes into the working folder. What `dev_server` runs has a `/tmp` of its own too')
     expect(section).toContain('no `sudo` and no `apt-get`')
     expect(section).toContain('Commands reach only these hosts: registry.npmjs.org, github.com. Every other')
     expect(section).toContain('Settings > Network access')

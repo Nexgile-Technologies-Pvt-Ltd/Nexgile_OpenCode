@@ -13,7 +13,7 @@
  */
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { anthropicStream, anthropicUsage, asOpenAiRequest } from './anthropic-shape.ts'
+import { anthropicStream, anthropicUsage, asOpenAiRequest, isOfClaudeProgram } from './anthropic-shape.ts'
 
 export interface RecordedRequest {
   method: string
@@ -177,6 +177,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
       let body: any = null
       try { body = raw ? JSON.parse(raw) : null } catch { body = raw }
       const asClaude = req.method === 'POST' && path.endsWith('/messages')
+      const ofProgram = asClaude && isOfClaudeProgram(body)
       if (asClaude) body = asOpenAiRequest(body)
       requests.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers, body })
 
@@ -208,7 +209,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
         }
         if (body?.stream) {
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
-          const claude = asClaude ? anthropicStream((text) => res.write(text), { id: `msg_e2e_${started}_${requests.length}`, model }) : undefined
+          const claude = asClaude ? anthropicStream((text) => res.write(text), { id: `msg_e2e${started}x${requests.length}`, model, ofProgram }) : undefined
           const send = (delta: object, finishReason: string | null, extra: object = {}) => {
             res.write(`data: ${JSON.stringify({
               id: 'chatcmpl-e2e',
@@ -270,7 +271,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
         }
         res.writeHead(200, { 'content-type': 'application/json' })
         if (asClaude) {
-          res.end(JSON.stringify({ id: `msg_e2e_${started}_${requests.length}`, type: 'message', role: 'assistant', model, content: [{ type: 'text', text: review ?? options.reply }], stop_reason: 'end_turn', stop_sequence: null, usage: anthropicUsage(usage) }))
+          res.end(JSON.stringify({ id: `msg_e2e${started}x${requests.length}`, type: 'message', role: 'assistant', model, content: [{ type: 'text', text: review ?? options.reply }], stop_reason: 'end_turn', stop_sequence: null, usage: anthropicUsage(usage) }))
           return
         }
         res.end(JSON.stringify({

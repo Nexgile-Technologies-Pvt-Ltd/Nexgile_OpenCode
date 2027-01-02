@@ -28,6 +28,7 @@ import { connectionSecretMask, keyVariablesOf } from './connection-secrets.ts'
 import { commandWithVariables, withoutVariables } from '../extra-env.ts'
 import { maskTexts, sessionSecretMask, showsSecrets, together } from '../secret-output.ts'
 import { withoutUnseenWords } from '../unseen-words.ts'
+import { withBothEnds } from './long-output.ts'
 import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
 import { afterCallInEditor, commandBeforeEditor, commandThatShows, type EditorCall, endedInEditor, readFromEditor, shownInEditor } from '../editor/index.ts'
 
@@ -130,7 +131,7 @@ export async function enforceCommandTimeoutHook(this: ClaudeAgent, input: SdkAut
  * PostToolUse: what the model and the chat get of a tool's output. The values of the workspace's and the project's
  * secrets are replaced by their names (`secret-output.ts`), and a large MCP output by its saved-file form. One hook,
  * because the SDK runs hooks in parallel on the original output and two replacements would not add up.
- * Words in signs that no program shows are left out with a note (`unseen-words.ts`).
+ * Words in signs that no program shows are left out with a note (`unseen-words.ts`). Of a long output of a command both ends are shown (`long-output.ts`).
  * Where the organisation has rules for messages (CTL-13), they hold here too, after the ignore files and before a summary.
  * A file that the person has in an editor is read with what they typed there, before any of these (CLI-3).
  * The output of a failed command cannot be replaced here; the chat's copy is masked when it is stored.
@@ -144,8 +145,10 @@ export async function replaceToolOutput(this: ClaudeAgent, input: SdkAutomationI
   const mask = showsSecrets(input.tool_name, input.tool_input, cwd) ? null : together(connectionSecretMask(this.connectionEnv), sessionSecretMask(this.config.envOverrides));
   const editor = await readFromEditor(editorCall.call(this, input), input.tool_response);
   const response: unknown = editor?.response ?? input.tool_response;
-  let masked = withoutUnseenWords(mask ? maskTexts(response, mask) : response);
   const chat = this.config.session?.id;
+  let masked = mask ? maskTexts(response, mask) : response;
+  if (input.tool_name === 'Bash' && chat) masked = await withBothEnds(masked, { mask, sessionPath: getSessionPath(this.workspaceRootPath, chat) });
+  masked = withoutUnseenWords(masked);
   const rules = messageRulesOf(chat);
   if (rules && chat) {
     const shown = (await withoutIgnoredPaths.call(this, input)).hookSpecificOutput;

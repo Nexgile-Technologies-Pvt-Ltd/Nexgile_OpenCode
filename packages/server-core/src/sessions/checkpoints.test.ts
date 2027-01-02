@@ -13,6 +13,9 @@ import { setCloudDenyList } from '@nexgile/shared/agent/cloud-path-guard'
 import { SessionManager, createManagedSession, hasConversationStarted } from './SessionManager.ts'
 import { getClaudeTurnAnchor } from './session-manager/turn-anchors.ts'
 
+/** Where the Claude program's transcript has a reply: its own id, which is another one than the model's (`msg_…`). */
+const placeOf = (reply: number) => `3f2b8c1e-0000-4000-8000-${String(reply).padStart(12, '0')}`
+
 describe('session checkpoints', () => {
   let tmpRoot: string
   let work: string
@@ -62,7 +65,7 @@ describe('session checkpoints', () => {
         // An edit that finds nothing to replace: noted before it runs, then nothing is written
         if (verb === 'miss' && name) await captureCheckpointForToolUse(id, 'Edit', { file_path: name })
         reply++
-        yield { type: 'text_complete', text: `done ${reply}`, turnId: `msg_reply${reply}` }
+        yield { type: 'text_complete', text: `done ${reply}`, turnId: `msg_reply${reply}`, sdkMessageUuid: placeOf(reply) }
         yield { type: 'complete' }
       },
     }
@@ -224,11 +227,11 @@ describe('session checkpoints', () => {
 
     // The backend forks its own session at the remaining reply (Claude: resumeSessionAt).
     const anchor = await getClaudeTurnAnchor(sm.getSessionPath(managed.id)!, firstReply.id)
-    expect(anchor?.sdkMessageUuid).toBe('msg_reply1')
+    expect(anchor?.sdkMessageUuid).toBe(placeOf(1))
     expect(managed.sdkSessionId).toBeUndefined()
     expect(managed.branchContextStrategy).toBe('sdk-fork')
     expect(managed.branchFromSdkSessionId).toBe('sdk-1')
-    expect(managed.branchFromSdkTurnId).toBe('msg_reply1')
+    expect(managed.branchFromSdkTurnId).toBe(placeOf(1))
     expect(managed.branchFromMessageId).toBe(firstReply.id)
 
     // Checkpoints of the dropped prompts are gone; the remaining one still restores.

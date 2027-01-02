@@ -584,6 +584,11 @@ export class SessionSandbox {
     return this.baseDir;
   }
 
+  /** In a cloud workspace the folder that commands have as their `/tmp`, for a sandbox that is not made here (claude-sdk.ts); null elsewhere. */
+  commandsTemp(): string | null {
+    return this.platform === 'linux' && isSandboxForced() && !this.disposed ? join(this.ensureBaseDir(), 'tmp') : null;
+  }
+
   /** The session's extra folders that exist (multi-root, E2-10). */
   private additionalWritable(): string[] {
     const dirs = this.options.additionalDirectories?.() ?? [];

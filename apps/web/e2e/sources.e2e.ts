@@ -48,6 +48,8 @@ import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './s
 
 /** Not "Docs": a source of that name gets Google Docs' icon from Google's servers. */
 const SOURCE_NAME = 'Handbook'
+/** A call of the handbook's tool, with the reason that the app asks the model for. */
+const SEARCH = { query: 'hosted sign-in', _intent: 'Search the handbook for the hosted sign-in.' }
 /** The fake's authorize page as a browser on this computer opens it (`--browser-url`, `http://localhost:4130`). */
 const PROVIDER_PAGE = new URL(stack.fakeOauthMcp).origin.replace('127.0.0.1', 'localhost')
 const WIDE = { width: 1280, height: 900 }
@@ -159,12 +161,12 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
       if (!tool) return undefined
       searchTool = tool
       const last = lastMessageRole(body)
-      if (last === 'user' && lastUserText(body).includes('SEARCH-THE-DOCS')) return { toolCalls: [{ name: tool, arguments: { query: 'hosted sign-in' } }] }
+      if (last === 'user' && lastUserText(body).includes('SEARCH-THE-DOCS')) return { toolCalls: [{ name: tool, arguments: SEARCH }] }
       if (last !== 'tool') return undefined
       const answer = messageText(body.messages.at(-1))
       // The app asks for the source's guide to be read before its first call, as a model does
       const guide = /Read (\S+) first/.exec(answer)?.[1]
-      if (guide) return { toolCalls: [{ name: offeredToolName(body, /^read$/i) ?? 'read', arguments: { path: guide } }, { name: tool, arguments: { query: 'hosted sign-in' } }] }
+      if (guide) return { toolCalls: [{ name: offeredToolName(body, /^read$/i) ?? 'read', arguments: { path: guide } }, { name: tool, arguments: SEARCH }] }
       return { content: `The tool answered: ${answer.slice(0, 200)}` }
     })
     const { workspace, target, owner, engine, slug } = await workspaceWithSource(page, org, { fakeGithub, model }, addMember)
@@ -223,7 +225,7 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
       allowSourceIcons({ requestGuard, consoleGuard })
       const name = kind === 'mcp' ? SOURCE_NAME : `${SOURCE_NAME} API`
       const toolPattern = kind === 'mcp' ? /handbook.*search$/i : /api_handbook/i
-      const args = kind === 'mcp' ? { query: 'hosted sign-in' } : { path: '/search', method: 'GET', params: { query: 'hosted sign-in' }, _intent: 'Search the handbook for the hosted sign-in.' }
+      const args = kind === 'mcp' ? SEARCH : { path: '/search', method: 'GET', params: { query: 'hosted sign-in' }, _intent: SEARCH._intent }
       // The chat's model: the source's tool on "CALL-THE-SOURCE" (its guide read first when the app asks), then the answer
       const model = await scriptedModel((body) => {
         if (!Array.isArray(body?.tools) || body.tools.length === 0 || !lastUserText(body).includes('CALL-THE-SOURCE')) return undefined
@@ -489,7 +491,8 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     await tab.waitForURL(url => url.pathname === '/oauth/done', { timeout: 60_000 })
     expect(new URL(tab.url()).searchParams.get('result')).toBe('ok')
     await expect(page.getByText(en('chat.authCard.connected', { name: SOURCE_NAME }))).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText('Signed in to the handbook; carrying on with the search.')).toBeVisible({ timeout: 120_000 })
+    // (the guess at the person's next message, in the empty field, is made by the same script)
+    await expect(page.getByRole('paragraph').filter({ hasText: 'Signed in to the handbook; carrying on with the search.' })).toBeVisible({ timeout: 120_000 })
     expect(continued).toBe(true)
     expect(await connectionOf(owner, slug)).toBe('connected')
     await tab.close().catch(() => {})
@@ -616,6 +619,8 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     // Its details, opened in Settings while the connection is away, show its tools once it is back (#1116: they kept
     // "The connection to the workspace was interrupted" until they were closed and opened again)
     consoleGuard.allow(new RegExp(CONNECTION_LOST))
+    // Chromium, of what the page sends between the break and the moment when it hears of it
+    consoleGuard.allow('WebSocket is already in CLOSING or CLOSED state.')
     const sockets = await routeRunnerSockets(page)
     await page.goto(workspaceAddress(org, workspace, 'settings/mcp'))
     const row = page.locator(`[data-testid="mcp-server-row"][data-slug="${slug}"]`)

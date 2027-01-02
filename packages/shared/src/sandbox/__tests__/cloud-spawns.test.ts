@@ -13,7 +13,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { execFileSync, spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { detectSandboxBackend } from '../backends.ts'
@@ -21,7 +21,8 @@ import { planClaudeSdkSandbox } from '../claude-sdk.ts'
 import { setCommandEnvRule } from '../command-env.ts'
 import { setCommandLauncher, type LaunchRequest } from '../command-launcher.ts'
 import { SessionSandbox } from '../session-sandbox.ts'
-import { normalizeSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_REQUIRED_ENV } from '../settings.ts'
+import { normalizeSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_REQUIRED_ENV, SANDBOX_TEMP_ENV } from '../settings.ts'
+import { workFolder } from '../work-folders.ts'
 import { runSkillShellProcess, SKILL_SHELL_NO_LAUNCHER } from '../../skills/skill-shell-process.ts'
 import { forgetHookCommandEnvForTests, hookCommandEnv } from '../../hooks/env-file.ts'
 import { buildClaudeSubprocessEnv, CLI_CONNECTION_ENV_KEYS } from '../../agent/options.ts'
@@ -170,6 +171,19 @@ describe('the Claude SDK\'s Bash sandbox', () => {
       },
       credentials: { envVars: [{ name: 'ANTHROPIC_API_KEY', mode: 'deny' }, { name: 'NEXGILE_RUNNER_MODE', mode: 'deny' }] },
     })
+  })
+
+  it('in the cloud: names the folder that the commands have as /tmp, which goes with the sandbox of the chat', async () => {
+    process.env[SANDBOX_REQUIRED_ENV] = '1'
+    const sandbox = new SessionSandbox({ sessionId: 'plans-a-temp', platform: 'linux' })
+    const temp = (await planClaudeSdkSandbox(sandbox, ['/data/workspaces/w1'], on, linux)).env![SANDBOX_TEMP_ENV]!
+    expect(temp).toStartWith(`${workFolder('plans-a-temp')}/`)
+    expect(statSync(temp).isDirectory()).toBe(true)
+    await sandbox.dispose()
+    expect(existsSync(temp)).toBe(false)
+    expect(sandbox.commandsTemp()).toBeNull()
+    delete process.env[SANDBOX_REQUIRED_ENV]
+    expect(new SessionSandbox({ sessionId: 'plans-a-temp' }).commandsTemp()).toBeNull()
   })
 
   it('on the desktop the plan is as before: no allowRead, no unix sockets, no credentials entry', async () => {

@@ -120,7 +120,7 @@ import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
-import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
+import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal, commandsTempRefusal } from './cloud-path-guard.ts';
 import { engineFolderRefusal } from './engine-folder-guard.ts';
 import { asEditOfFile, isSaveInEditor } from '../editor/index.ts';
 import { agentScriptCommand, agentScriptsRunApart, isTransformDataToolName } from '../../sandbox/script-launch.ts';
@@ -1344,6 +1344,8 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (cloudFileToolRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, sessionId, sessionPath: getSessionPath(workspaceRootPath, sessionId) })) {
     return { type: 'block', reason: CLOUD_PATH_REFUSAL };
   }
+  const notItsTemp = commandsTempRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, sessionPath: getSessionPath(workspaceRootPath, sessionId) });
+  if (notItsTemp) return { type: 'block', reason: notItsTemp };
   // CLI-1: whoever has the engine's token answers approvals, so the agent never sees it
   const engineOnly = engineFolderRefusal(toolName, input, workingDirectory ?? workspaceRootPath);
   if (engineOnly) return { type: 'block', reason: engineOnly };

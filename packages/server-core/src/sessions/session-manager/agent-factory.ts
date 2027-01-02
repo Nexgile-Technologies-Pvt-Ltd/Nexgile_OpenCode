@@ -105,6 +105,7 @@ import { buildServersFromSources, sessionProjectRoot, sourcesForSession } from '
 import { refuseWithoutSignIn, sourceTurnOf } from './own-sign-ins'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
 import { showsPromptSuggestions } from './prompt-suggestions'
+import { carryClaudeTurnAnchors } from './turn-anchors'
 import type { SessionManager } from '../SessionManager'
 import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession, skillRefusalForSession } from './project-tools'
 import { noteBrowserTextOnly } from './browser-text-only'
@@ -327,6 +328,14 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         sessionLog.info(`Branch fork established for ${managed.id}: child=${sdkSessionId}, retiring parent fork metadata (parent=${managed.branchFromSdkSessionId})`)
         const startTotals = branchStartTotals(this.branchParent(managed), managed.branchFromSdkSessionId)
         if (startTotals) managed.tokenUsage = { ...(managed.tokenUsage ?? DEFAULT_TOKEN_USAGE), lastRunningTotals: startTotals }
+        if (provider === 'anthropic') {
+          const own = getSessionStoragePath(managed.workspace.rootPath, managed.id)
+          try {
+            carryClaudeTurnAnchors(managed.branchFromSessionPath ?? own, own, managed.branchFromSdkSessionId, sdkSessionId, new Set(managed.messages.map(({ id }) => id)))
+          } catch (error) {
+            sessionLog.warn(`The places of the replies of ${managed.id} could not be kept:`, error)
+          }
+        }
         managed.branchFromSdkSessionId = undefined
         managed.branchFromSdkCwd = undefined
         managed.branchFromSdkTurnId = undefined

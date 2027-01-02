@@ -115,6 +115,8 @@ export async function* recoverFromStaleBranchFork(
     parentCwd: this.branchFromSdkCwd,
   });
 
+  // A program that could not open its history still takes a message, and answers none
+  this.teardownPersistentQuery('history-gone');
   this.sessionId = null;
   this.branchFromSdkSessionId = null;
   this.branchFromSdkCwd = null;
@@ -139,9 +141,9 @@ export async function* recoverFromStaleBranchFork(
 
   const statusMessage = isPreSpawn
     ? 'Branch source unavailable on this machine, restoring context from history...'
-    : 'Branch fork failed, restoring context from history...';
+    : 'Restoring conversation context...';
   yield { type: 'info', message: statusMessage };
-  yield* this.chat(retryMessage, attachments, { isRetry: true });
+  yield* this.chatTurn(retryMessage, attachments, { isRetry: true });
 }
 
 /**
@@ -149,6 +151,7 @@ export async function* recoverFromStaleBranchFork(
  * it (`buildRecoveryContext`). Only for a chat that is not a branch; a branch has more to forget (`recoverFromStaleBranchFork`).
  */
 export async function beginAnew(this: ClaudeAgent, userMessage: string): Promise<string> {
+  this.teardownPersistentQuery('history-gone');
   this.sessionId = null;
   this.clearSessionForRecovery();
   this.pinnedPreferencesPrompt = null;

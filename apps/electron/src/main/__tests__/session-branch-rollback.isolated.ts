@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, it, mock } from 'bun:test'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 const workspaceRootPath = '/tmp/ws-rollback'
+afterAll(() => rmSync(workspaceRootPath, { recursive: true, force: true }))
 const workspace = {
   id: 'ws-1',
   name: 'Workspace',
@@ -18,7 +21,7 @@ let mockedProvider: 'anthropic' | 'pi' = 'anthropic'
 const actualSharedAgentModule = await import('../../../../../packages/shared/src/agent/index.ts')
 const actualSharedAgentBackendModule = await import('../../../../../packages/shared/src/agent/backend/index.ts')
 // Spread the real config barrel under the stubs below, so a new export used by
-// server-core (e.g. defaultMidStreamBehavior) doesn't break module linking here.
+// server-core (e.g. DEFAULT_MID_STREAM_BEHAVIOR) doesn't break module linking here.
 const actualSharedConfigModule = await import('../../../../../packages/shared/src/config/index.ts')
 // The same for the workspaces barrel (server-core's artifacts/service.ts imports getWorkspaceSessionsPath)
 const actualSharedWorkspacesModule = await import('../../../../../packages/shared/src/workspaces/index.ts')
@@ -331,6 +334,30 @@ describe('session branch rollback on preflight failure', () => {
     expect((manager as any).sessions.has('child-1')).toBe(false)
     expect(destroyCalled).toBe(true)
     expect(poolStopCalled).toBe(true)
+  })
+
+  it('cuts a branch of a Claude chat at the place that its program knows, and nowhere when it knows none', async () => {
+    const place = '3f2b8c1e-0000-4000-8000-000000000001'
+    const meta = join(workspaceRootPath, 'sessions', 'source-1', 'meta')
+    mkdirSync(meta, { recursive: true })
+    const cutAt = async (sdkSessionId: string, sdkMessageUuid: string) => {
+      writeFileSync(join(meta, 'claude-turn-anchors.json'), JSON.stringify({ version: 1, anchors: { m1: { sdkSessionId, sdkMessageUuid } } }))
+      const manager = new SessionManager()
+      let cut: string | undefined
+      ;(manager as any).ensureMessagesLoaded = async () => {}
+      ;(manager as any).persistSession = () => {}
+      ;(manager as any).getOrCreateAgent = async (managed: any) => {
+        cut = managed.branchFromSdkTurnId
+        managed.agent = { supportsBranching: true, ensureBranchReady: async () => {}, destroy: () => {} }
+        return managed.agent
+      }
+      await manager.createSession('ws-1', { branchFromSessionId: 'source-1', branchFromMessageId: 'm1' } as any)
+      return cut
+    }
+    expect(await cutAt('sdk-parent', place)).toBe(place)
+    // another chat's, and the id of the model, which was kept up to January 2027
+    expect(await cutAt('sdk-other', place)).toBeUndefined()
+    expect(await cutAt('sdk-parent', 'msg_01AbCdEf')).toBeUndefined()
   })
 
   it('fails branch creation when parent claude sdk session id is missing', async () => {

@@ -13,7 +13,7 @@ import {
   type CustomEndpointApi,
   getDefaultModelsForConnection,
   getDefaultModelForConnection,
-  defaultMidStreamBehavior,
+  DEFAULT_MID_STREAM_BEHAVIOR,
 } from '@nexgile/shared/config'
 
 // ============================================================
@@ -432,7 +432,7 @@ export function createBuiltInConnection(slug: string, baseUrl?: string | null): 
     defaultModel: getDefaultModelForConnection(providerType, template.piAuthProvider),
     modelSelectionMode: providerType === 'pi' ? 'automaticallySyncedFromProvider' : undefined,
     piAuthProvider: template.piAuthProvider,
-    midStreamBehavior: defaultMidStreamBehavior(providerType),
+    midStreamBehavior: DEFAULT_MID_STREAM_BEHAVIOR,
     createdAt: Date.now(),
   }
 }

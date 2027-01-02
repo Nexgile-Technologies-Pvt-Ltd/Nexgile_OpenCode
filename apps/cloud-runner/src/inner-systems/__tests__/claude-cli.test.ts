@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
@@ -18,6 +18,7 @@ import { getDefaultOptions } from '@nexgile/shared/agent'
 import { detectSandboxBackend, normalizeSandboxSettings, SandboxSystems, SessionSandbox } from '@nexgile/shared/sandbox'
 import { setAgentView, throughAgentView } from '@nexgile/shared/sandbox/agent-view'
 import { ownChatPorts, SANDBOX_CHAT_PORTS_ENV } from '@nexgile/shared/sandbox/chat-ports'
+import { SANDBOX_TEMP_ENV } from '@nexgile/shared/sandbox/settings'
 import { TunnelFailed } from '@nexgile/tunnel'
 import { agentView } from '../../agent-view.ts'
 import { dockerFiles, prepareFolder } from '../../containers/folder.ts'
@@ -225,4 +226,19 @@ test.if(canRun)('a command finds the project as it is, and changes each file of 
     'for f in "$HOME/.claude/settings.json" "$HOME/.gitconfig"; do (echo x > $f) 2>/dev/null && echo "open $f" || echo closed; done',
   ], async () => undefined)
   expect(got.map((text) => text.trim())).toEqual(['.claude\n.git\nlooked', '3', 'two merged', 'host\nsecond\n.git/hooks/pre-commit', 'closed\nclosed'])
+}, 90_000)
+
+// The engine told the agent of its TMPDIR; the scripts of a project, a database and a screen without a picture name `/tmp` themselves
+test.if(canRun)('the commands of a chat have a /tmp of their own, which stays from one to the next', async () => {
+  const own = join(work, 'of-chat')
+  mkdirSync(own)
+  const name = `nx-own-${process.pid}`
+  const got = await chat([
+    `echo one > /tmp/${name} && cat /tmp/${name}; ls -d /tmp/.nexgile-* | wc -l; (echo x > /tmp/.nexgile-claude/x) 2>/dev/null && echo open || echo closed`,
+    `cat /tmp/${name}; node -e 'require("net").createServer().listen("/tmp/${name}.sock", function () { console.log("heard"); this.close() })'`,
+  ], async () => undefined, { [SANDBOX_TEMP_ENV]: own })
+  const folders = readdirSync('/tmp').filter((entry) => entry.startsWith('.nexgile-') && !entry.startsWith('.nexgile-work')).length
+  expect(got.map((text) => text.trim())).toEqual([`one\n${folders}\nclosed`, 'one\nheard'])
+  expect(existsSync(`/tmp/${name}`)).toBe(false)
+  expect(readFileSync(join(own, name), 'utf8')).toBe('one\n')
 }, 90_000)

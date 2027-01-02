@@ -1,6 +1,6 @@
 /** The same script answers our own engine and the Claude program (apps/electron/e2e/support/anthropic-shape.ts). */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { anthropicCall, anthropicUsage, asOpenAiRequest } from '../../../../electron/e2e/support/anthropic-shape.ts'
+import { anthropicCall, anthropicStream, anthropicUsage, asOpenAiRequest, isOfClaudeProgram } from '../../../../electron/e2e/support/anthropic-shape.ts'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, systemPromptText, toolResultTexts, type FakeLlmServer, type FakeResponder } from '../../../../electron/e2e/support/fake-llm-server.ts'
 
 let server: FakeLlmServer | undefined
@@ -60,6 +60,15 @@ describe('a call of a script as the Claude program knows it', () => {
   it('takes the one that is there where a script writes both', () => {
     expect(anthropicCall('write', { path: 'a', file_path: '/b/a', content: '' })).toEqual({ name: 'Write', input: { file_path: '/b/a', content: '' } })
   })
+})
+
+it('leaves the names of our own engine, which speaks this language with an address of an organisation', () => {
+  const called = (tool: string) => {
+    let written = ''
+    anthropicStream(text => { written += text }, { id: 'm', model: 'x', ofProgram: isOfClaudeProgram({ tools: [{ name: 'mcp__session__start_thread' }, { name: tool }] }) }).call('c', 'bash', { command: 'ls' })
+    return /"name":"(\w+)"/.exec(written)?.[1]
+  }
+  expect([called('bash'), called('Bash')]).toEqual(['bash', 'Bash'])
 })
 
 it('counts what came out of the cache beside the input', () => {

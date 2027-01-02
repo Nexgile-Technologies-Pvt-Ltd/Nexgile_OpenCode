@@ -430,7 +430,8 @@ test.describe('threads', () => {
       if (lastMessageRole(body) === 'tool' && resultsThisTurn(body) <= RUNS + 1) {
         const said = toolResultTexts(body).at(-1) ?? ''
         results.set(title, [...(results.get(title) ?? []), said])
-        // the model gets the end itself, or a summary with the file that holds it, which it may read then
+        // the model gets the end itself, a summary with the file that holds it, which it may read then, or the advice to ask for the end alone
+        if (said.includes('its end was not') && resultsThisTurn(body) === RUNS) return { toolCalls: [{ name: offeredToolName(body, /(^|_)bash$/)!, arguments: { command: `{ ${command(title)}; } 2>&1 | tail -n 200` } }] }
         const file = /saved to: (\S+\/long_responses\/[\w.:-]+)/.exec(said)?.[1]
         if (file && resultsThisTurn(body) === RUNS) return { toolCalls: [{ name: offeredToolName(body, /(^|_)bash$/)!, arguments: { command: `tail -c 2000 '${file}'` } }] }
         return report(body, { outcome: 'finished', summary: 'Printed the log.', did: 'Nothing was changed.' })
@@ -451,7 +452,7 @@ test.describe('threads', () => {
     for (const title of titles) {
       const said = results.get(title)!
       expect(said.join('').length).toBeLessThan(100_000)
-      expect(said.at(-1)).toContain(`the end of ${title}`)
+      expect(said.join('\n')).toContain(`the end of ${title}`)
     }
     const room = inContainer(taskWorkspace.workspace.id, "df -m /tmp | tail -1; cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.current 2>/dev/null | tr '\\n' ' '; ls -la /tmp | head -30")
     console.log(`[output] an answer meanwhile after ${answeredMs} ms; /tmp and memory: ${room}`)

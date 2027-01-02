@@ -90,12 +90,16 @@ export function asOpenAiRequest(body: any): any {
     model: body.model,
     stream: body.stream === true,
     messages: [...(system.length > 0 ? [{ role: 'system', content: system.join('\n') }] : []), ...messages],
-    ...(Array.isArray(body.tools) && { tools: body.tools.map(({ name, description, input_schema: parameters }: any) => ({ type: 'function', function: { name: byClaude.get(name)?.own ?? name, description, parameters } })) }),
+    // The program says "no tools" with an empty list, our engine with none: a script tells a title from a turn of the agent by it
+    ...(Array.isArray(body.tools) && body.tools.length > 0 && { tools: body.tools.map(({ name, description, input_schema: parameters }: any) => ({ type: 'function', function: { name: byClaude.get(name)?.own ?? name, description, parameters } })) }),
   }
 }
 
+/** Whether a request comes from the Claude program. Our own engine speaks this language too, with its own names, for an organisation's connection with an address. */
+export const isOfClaudeProgram = (body: any): boolean => Array.isArray(body?.tools) && body.tools.some(({ name }: any) => byClaude.has(name))
+
 /** The events of an answer, one call after the other as the real one sends them: `start`, `text` for each piece, `calls`, `end`. */
-export function anthropicStream(write: (text: string) => void, { id, model }: { id: string; model: string }) {
+export function anthropicStream(write: (text: string) => void, { id, model, ofProgram }: { id: string; model: string; ofProgram: boolean }) {
   const send = (type: string, data: object) => write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
   let index = 0
   let writes = false
@@ -114,7 +118,7 @@ export function anthropicStream(write: (text: string) => void, { id, model }: { 
     },
     call(callId: string, name: string, values: Values) {
       stop()
-      const { name: claude, input } = anthropicCall(name, values)
+      const { name: claude, input } = ofProgram ? anthropicCall(name, values) : { name, input: values }
       send('content_block_start', { index, content_block: { type: 'tool_use', id: callId, name: claude, input: {} } })
       send('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) } })
       send('content_block_stop', { index: index++ })

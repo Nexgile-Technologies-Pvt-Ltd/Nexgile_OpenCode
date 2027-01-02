@@ -1107,7 +1107,8 @@ export type AgentEvent =
    */
   | { type: 'info'; message: string; compactionTrigger?: 'manual' | 'auto'; isSaidAgain?: boolean; goal?: 'info' | 'success' | 'warning'; hookLevel?: 'info' | 'warning'; compactSummary?: string }
   | { type: 'text_delta'; text: string; turnId?: string; parentToolUseId?: string }
-  | { type: 'text_complete'; text: string; isIntermediate?: boolean; turnId?: string; parentToolUseId?: string; sdkMessageId?: string }
+  /** `sdkMessageUuid`: where the Claude program's transcript has it (its own id, not the model's `msg_…`). */
+  | { type: 'text_complete'; text: string; isIntermediate?: boolean; turnId?: string; parentToolUseId?: string; sdkMessageId?: string; sdkMessageUuid?: string }
   | { type: 'pi_turn_anchor'; sdkMessageId: string; sdkTurnAnchor: string }
   | { type: 'tool_start'; toolName: string; toolUseId: string; input: Record<string, unknown>; intent?: string; displayName?: string; turnId?: string; parentToolUseId?: string; toolDisplayMeta?: ToolDisplayMeta }
   | { type: 'tool_result'; toolUseId: string; toolName?: string; result: string; isError: boolean; input?: Record<string, unknown>; turnId?: string; parentToolUseId?: string }

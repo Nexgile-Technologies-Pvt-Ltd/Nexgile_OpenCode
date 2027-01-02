@@ -93,8 +93,8 @@ export interface OrgConnectionEngine {
   catalogSetup(input: { providerPreset: string; baseUrl?: string; credential: string; models: string[]; defaultModel?: string }): { ok: true; updates: Partial<LlmConnection> } | { ok: false; error: string } | null
   /** `getDefaultModelsForConnection` (Anthropic's models; a Pi provider's from the Pi catalog, when registered). */
   defaultModels(providerType: LlmConnection['providerType'], piAuthProvider?: string): Array<NonNullable<LlmConnection['models']>[number]>
-  /** `defaultMidStreamBehavior`. */
-  midStreamBehavior(providerType: LlmConnection['providerType']): LlmConnection['midStreamBehavior']
+  /** `DEFAULT_MID_STREAM_BEHAVIOR`. */
+  midStreamBehavior: LlmConnection['midStreamBehavior']
 }
 
 export interface OrgAiSettingsOptions {
@@ -224,7 +224,7 @@ function connectionOf(entry: RunnerAiConnection, engine: OrgConnectionEngine, cr
   const listed = [...new Set(entry.models)]
   const chosenDefault = entry.defaultModel && (listed.length === 0 || listed.includes(entry.defaultModel)) ? entry.defaultModel : listed[0]
   const base = { slug: entry.slug, name: entry.name, createdAt }
-  const withMid = (connection: LlmConnection): LlmConnection => ({ ...connection, midStreamBehavior: engine.midStreamBehavior(connection.providerType) })
+  const withMid = (connection: LlmConnection): LlmConnection => ({ ...connection, midStreamBehavior: engine.midStreamBehavior })
 
   const branded = OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(entry.presetId)
   const customAddress = entry.presetId === 'custom' || branded || (entry.presetId === 'anthropic' && !!entry.baseUrl)

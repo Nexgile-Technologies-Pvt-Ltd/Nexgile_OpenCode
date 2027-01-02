@@ -53,6 +53,23 @@ describe('Claude steering delivery', () => {
     expect(pending.drain()).toEqual(messages);
   });
 
+  it('gives what arrived while the tools of a step ran to the model with their results, once, and never to a sub-agent', async () => {
+    const pending = queue();
+    const ended = { hook_event_name: 'PostToolBatch', tool_calls: [] };
+    expect(await pending.afterTools({ ...ended, agent_id: 'sub' }, '', {})).toEqual({ continue: true });
+    const before = await pending.wrapHook(async () => ({ continue: true }))({ ...input, agent_id: 'sub' }, 'tool', {});
+    expect(before).toEqual({ continue: true });
+    const result = await pending.afterTools(ended, '', {}) as any;
+    expect(result.hookSpecificOutput.hookEventName).toBe('PostToolBatch');
+    expect(result.hookSpecificOutput.additionalContext.match(/same/g)).toHaveLength(3);
+    expect(await pending.afterTools(ended, '', {})).toEqual({ continue: true });
+    // A turn that was stopped keeps what nobody has read
+    pending.enqueue(messages[0]!);
+    pending.pause();
+    expect(await pending.afterTools(ended, '', {})).toEqual({ continue: true });
+    expect(pending.drain()).toEqual([messages[0]!]);
+  });
+
   it('recovers leftover handoff input before opening an unrelated turn', async () => {
     const pending = queue();
     pending.pause();

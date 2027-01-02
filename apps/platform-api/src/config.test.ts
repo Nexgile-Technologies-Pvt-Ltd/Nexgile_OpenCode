@@ -597,6 +597,7 @@ describe('runner settings (PLT-07)', () => {
       otlpEndpoint: null,
       layersUrl: null,
       phonesOnTrial: null,
+      anthropicStandIn: null,
       extensionStoreUrl: null,
       tlsCaFile: null,
       dialProxy: null,
@@ -719,6 +720,15 @@ describe('runner settings (PLT-07)', () => {
     }
     expect(loadConfig({ RUNNER_PHONES_ON_TRIAL: '' }).runners.phonesOnTrial).toBeNull()
     expect(() => loadConfig({ RUNNER_PHONES_ON_TRIAL: 'yes' })).toThrow('RUNNER_PHONES_ON_TRIAL')
+  })
+
+  test('RUNNER_ANTHROPIC_STANDIN: a made-up model on this computer, in development and test only', () => {
+    for (const value of ['http://host.docker.internal:4120', 'http://127.0.0.1:4120']) {
+      expect(loadConfig({ RUNNER_ANTHROPIC_STANDIN: value }).runners.anthropicStandIn).toBe(value)
+      expect(() => loadConfig({ ...prod, RUNNER_ANTHROPIC_STANDIN: value })).toThrow('RUNNER_ANTHROPIC_STANDIN')
+    }
+    expect(loadConfig({ RUNNER_ANTHROPIC_STANDIN: '' }).runners.anthropicStandIn).toBeNull()
+    for (const value of ['https://model.example.com', 'http://10.0.0.5:4120', '4120']) expect(() => loadConfig({ RUNNER_ANTHROPIC_STANDIN: value }), value).toThrow('RUNNER_ANTHROPIC_STANDIN')
   })
 
   test('RUNNER_LAYERS_URL and RUNNER_EXTENSION_STORE_URL: an https address without credentials; unset by default', () => {

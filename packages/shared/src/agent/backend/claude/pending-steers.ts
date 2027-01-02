@@ -4,6 +4,9 @@ import type { AgentEvent } from '@nexgile/core/types';
 import type { PendingSteer } from '../types.ts';
 import { midTurnMessagesText } from '../../core/mid-turn-messages.ts';
 
+/** A tool of a sub-agent: what the person writes is for the agent of the chat, and would end in a conversation that nobody continues. */
+const isOfSubAgent = (input: object): boolean => !!(input as { agent_id?: string }).agent_id;
+
 /** Turn-scoped FIFO. Only an emitting hook may consume accepted messages. */
 export class PendingSteers {
   private pending: PendingSteer[] = [];
@@ -41,7 +44,7 @@ export class PendingSteers {
     return async (...args) => {
       const generation = this.generation;
       const result = await hook(...args);
-      if (!this.active || generation !== this.generation || args[0].hook_event_name !== 'PreToolUse'
+      if (!this.active || generation !== this.generation || args[0].hook_event_name !== 'PreToolUse' || isOfSubAgent(args[0])
         || ('async' in result && result.async)) return result;
       const output = result as SyncHookJSONOutput;
       if (output.continue === false || output.decision === 'block'
@@ -66,6 +69,16 @@ export class PendingSteers {
       };
     };
   }
+
+  /**
+   * `PostToolBatch`: the tools of a step are done and the model is asked next. What arrived meanwhile goes with their results, as with our
+   * own engine. Without it the words waited for one more step, which the model had chosen without them, and a turn without one never heard them.
+   */
+  readonly afterTools: SdkAutomationCallback = async (input) => {
+    const batch = this.active && !isOfSubAgent(input) ? this.drain() : [];
+    if (!batch.length) return { continue: true };
+    return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolBatch' as const, additionalContext: midTurnMessagesText(batch) } };
+  };
 
   /** Consumers may return at complete; recover BEFORE publishing that event. */
   async *runTurn(events: AsyncGenerator<AgentEvent>): AsyncGenerator<AgentEvent> {

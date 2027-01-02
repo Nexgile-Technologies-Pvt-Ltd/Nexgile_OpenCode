@@ -167,13 +167,16 @@ The tests of Studio have a word of their own, `all` ([new-parts.md](../../../doc
 ### With the Claude engine
 
 ```bash
-NEXGILE_E2E_ENGINE=claude bun run test:e2e:web -- workstream-goal.e2e.ts tasks.e2e.ts --project=chromium
+NEXGILE_DEV_ANTHROPIC=fake NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+NEXGILE_DEV_ANTHROPIC=fake NEXGILE_E2E_ENGINE=claude bun run test:e2e:web -- workstream-goal.e2e.ts tasks.e2e.ts --project=chromium
 ```
 
 A workspace whose model is one of Anthropic runs the Claude program, every other one our own engine, and the tests of a workspace use a model of the second
 kind. With this switch the connection that the helpers make (`addModelConnection`, `shareModels`) is one to Anthropic, and the same scripted model answers in
 Anthropic's language (`apps/electron/e2e/support/anthropic-shape.ts`). The script of a test stays as it is: it reads `bash`, `read` and `write` with the arguments
-of our engine, and its calls are translated. A script that is about one engine only says so: `test.skip(WITH_CLAUDE, 'why')`.
+of our engine, and its calls are translated. An organisation's shared connection (`shareModels`) has no address, so the runner asks `api.anthropic.com`:
+with `NEXGILE_DEV_ANTHROPIC=fake` the stack's fake model answers in its place. Without that word such a connection has the address of the fake model, and a
+connection with an address stays with our own engine, which then speaks Anthropic's language. A script that is about one engine only says so: `test.skip(WITH_CLAUDE, 'why')`.
 The connection of our engine also hears, that of Anthropic does not, so a test that dictates needs a service for it or leaves the speaking out.
 
 ### Every page, with every part on and off

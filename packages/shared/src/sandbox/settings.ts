@@ -232,6 +232,8 @@ export function phoneCommandEnv(home: string | undefined): Record<string, string
 export const SANDBOX_SERVICES_ENV = 'NEXGILE_SANDBOX_SERVICES';
 /** The database that the command works with: each thread has its own (`sideDatabaseName`). */
 export const SANDBOX_DATABASE_ENV = 'NEXGILE_SANDBOX_DATABASE';
+/** The folder that the commands of a chat have as `/tmp`, for the `bwrap` of the cloud runner that the Claude program finds. */
+export const SANDBOX_TEMP_ENV = 'NEXGILE_SANDBOX_TMP';
 /** In that folder: a file for each open port, and the socket that says where its server is. */
 export const SERVICES_PORTS_FOLDER = 'ports';
 /** `PORT <n> <database>\n`; the answer is `AT <path of the server's socket>\n`, or `NO <kind> <why, in one line>\n`. The line stays open as long as the connection is used. */

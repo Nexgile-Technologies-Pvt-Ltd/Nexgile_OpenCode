@@ -5,7 +5,7 @@
  */
 import { resolveCatalogProviderSetup } from '@nexgile/server-core/domain'
 import {
-  defaultMidStreamBehavior,
+  DEFAULT_MID_STREAM_BEHAVIOR,
   getDefaultLlmConnection,
   getDefaultModelsForConnection,
   getLlmConnections,
@@ -36,6 +36,6 @@ export function engineOrgConnectionSetup(): OrgConnectionEngine {
       return resolved.ok ? { ok: true, updates: resolved.updates } : { ok: false, error: resolved.error }
     },
     defaultModels: (providerType, piAuthProvider) => getDefaultModelsForConnection(providerType, piAuthProvider),
-    midStreamBehavior: providerType => defaultMidStreamBehavior(providerType),
+    midStreamBehavior: DEFAULT_MID_STREAM_BEHAVIOR,
   }
 }

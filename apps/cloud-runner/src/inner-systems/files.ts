@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import type { RunnerSystem, RunnerSystems } from '@nexgile/platform-client/internal'
 import { BRIDGE_SCRIPT_SOURCE } from '@nexgile/shared/sandbox/bridge-script'
 import { SANDBOX_CHAT_PORTS_ENV } from '@nexgile/shared/sandbox/chat-ports'
-import { DOCKER_PORTS_SOCKET, SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_PHONE_PORTS_ENV, SANDBOX_SERVICES_ENV, SERVICES_VARIABLES_FILE } from '@nexgile/shared/sandbox/settings'
+import { DOCKER_PORTS_SOCKET, SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_PHONE_PORTS_ENV, SANDBOX_SERVICES_ENV, SANDBOX_TEMP_ENV, SERVICES_VARIABLES_FILE } from '@nexgile/shared/sandbox/settings'
 import { SYSTEMS_OVERLAYS, systemsFiles, type SystemsBridge, type SystemsList } from '@nexgile/shared/sandbox/systems'
 import { describeSystemTree, SANDBOX_APART_ENV, SYSTEM_READY_FILE, systemTreeArgs } from '@nexgile/shared/sandbox/system-tree'
 import { certificatesOf, JAVA_STORE_PASSWORD, javaTrustStore } from './trust-store.ts'
@@ -172,6 +172,8 @@ export class SystemsFolder {
    * cannot be merged. The same for `.git`: its `config`, `hooks` and `worktrees` were read-only, so `git push -u`, `git config`, `git remote add`,
    * `git worktree add` and the installer of a hook failed. Our own calls of Git run no program that a repository names (`git/own-programs.ts`), nor do the
    * CLI's, and a person is asked before a command writes a hook (`core/always-ask.ts`). What the CLI protects in the home folder stays.
+   * The commands of a chat have a `/tmp` of their own, as with our own engine (`sandbox/backends.ts`), with what the runner has there for them: the CLI's own `TMPDIR`
+   * can be written, but programs that name `/tmp` themselves found it read-only, and all chats saw the same one.
    * Where the kernel refuses `--disable-userns`, no command gets that option (`closesUserNamespaces`).
    */
   private wrapper(): void {
@@ -199,8 +201,22 @@ set -- "\${options[@]}" "$@"
   esac
   return 1
 }
+tmp=\${${SANDBOX_TEMP_ENV}:-}
+[ -d "$tmp" ] || tmp=
 kept=()
+sockets=()
 while [ $# -gt 0 ] && [ "$1" != -- ]; do
+  if [ -n "$tmp" ] && [ "$1 \${2:-} \${3:-}" = '--ro-bind / /' ]; then
+    kept+=(--ro-bind / / --bind "$tmp" /tmp)
+    for place in /tmp/.nexgile-* /tmp/.X11-unix; do
+      # where that folder lies: no command may put a link in its place
+      [[ "$place" != /tmp/.nexgile-work* ]] && [ -d "$place" ] && kept+=(--ro-bind "$place" "$place")
+    done
+    kept+=("\${sockets[@]}")
+    shift 3
+    continue
+  fi
+  [ "$1" = --bind ] && [[ "\${2:-}" = /tmp/* ]] && sockets+=(--bind "$2" "$3")
   if [ "$1" = --ro-bind ] && { [ "\${2:-}" = /dev/null ] || [ "\${2:-}" = "\${3:-}" ]; } && ofProject "\${3:-}"; then
     shift 3
     continue

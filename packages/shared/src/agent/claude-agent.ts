@@ -573,6 +573,7 @@ export class ClaudeAgent extends BaseAgent {
     yield* this.pendingSteers.runTurn(this.chatTurn(userMessage, attachments, options));
   }
 
+  /** One turn of the program. What failed is asked again with this and not with `chat`: the message has the turn's context by then, and `chat` would take the words in it for the person's own. */
   chatTurn(
     userMessage: string,
     attachments?: FileAttachment[],

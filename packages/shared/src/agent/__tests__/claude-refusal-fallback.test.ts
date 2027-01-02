@@ -78,13 +78,13 @@ describe('ClaudeEventAdapter: refusals', () => {
       start('msg_3'), delta('Fallback answer'), text('uuid-3', 'msg_3', 'Fallback answer', { supersedes: ['uuid-2'] }), stop('end_turn'),
     ])).toEqual([
       // The first stopped reply stays (the model keeps it too), with the CLI's notice under it
-      { type: 'text_complete', text: 'Sure, here is how to', isIntermediate: false, turnId: 'msg_1', parentToolUseId: undefined },
+      { type: 'text_complete', text: 'Sure, here is how to', isIntermediate: false, turnId: 'msg_1', parentToolUseId: undefined, sdkMessageUuid: 'uuid-1' },
       { type: 'model_refusal', message: RETRY_NOTICE },
       { type: 'text_discard', turnId: 'msg_2' },
       { type: 'messages_retracted', turnIds: ['msg_2'], toolUseIds: [] },
       { type: 'model_refusal', message: FALLBACK_NOTICE, fallbackModel: 'claude-opus-4-8' },
       // `supersedes` names the frame the notice already took back: nothing more to remove
-      { type: 'text_complete', text: 'Fallback answer', isIntermediate: false, turnId: 'msg_3', parentToolUseId: undefined },
+      { type: 'text_complete', text: 'Fallback answer', isIntermediate: false, turnId: 'msg_3', parentToolUseId: undefined, sdkMessageUuid: 'uuid-3' },
     ]);
   });
 
@@ -93,12 +93,12 @@ describe('ClaudeEventAdapter: refusals', () => {
       ...stoppedTwice, stop('refusal'),
       start('msg_3'), text('uuid-3', 'msg_3', 'Fallback answer', { supersedes: ['uuid-2'] }), stop('end_turn'),
     ])).toEqual([
-      { type: 'text_complete', text: 'Sure, here is how to', isIntermediate: false, turnId: 'msg_1', parentToolUseId: undefined },
+      { type: 'text_complete', text: 'Sure, here is how to', isIntermediate: false, turnId: 'msg_1', parentToolUseId: undefined, sdkMessageUuid: 'uuid-1' },
       { type: 'model_refusal', message: RETRY_NOTICE },
       // msg_2's message_delta completed it before the answer named it
-      { type: 'text_complete', text: 'Sure, here is how to', isIntermediate: false, turnId: 'msg_2', parentToolUseId: undefined },
+      { type: 'text_complete', text: 'Sure, here is how to', isIntermediate: false, turnId: 'msg_2', parentToolUseId: undefined, sdkMessageUuid: 'uuid-2' },
       { type: 'messages_retracted', turnIds: ['msg_2'], toolUseIds: [] },
-      { type: 'text_complete', text: 'Fallback answer', isIntermediate: false, turnId: 'msg_3', parentToolUseId: undefined },
+      { type: 'text_complete', text: 'Fallback answer', isIntermediate: false, turnId: 'msg_3', parentToolUseId: undefined, sdkMessageUuid: 'uuid-3' },
     ]);
   });
 
@@ -126,7 +126,7 @@ describe('ClaudeEventAdapter: refusals', () => {
 
   it("shows the CLI's informational notices only after a stopped reply", async () => {
     expect(await feed([informational('Git Bash was not found'), start('msg_1'), text('uuid-1', 'msg_1', 'Done'), stop('end_turn'), informational('Started in the background')]))
-      .toEqual([{ type: 'text_complete', text: 'Done', isIntermediate: false, turnId: 'msg_1', parentToolUseId: undefined }]);
+      .toEqual([{ type: 'text_complete', text: 'Done', isIntermediate: false, turnId: 'msg_1', parentToolUseId: undefined, sdkMessageUuid: 'uuid-1' }]);
   });
 
   it('ends the turn with the explanation when no model answers instead, after the stopped text', async () => {
@@ -137,7 +137,7 @@ describe('ClaudeEventAdapter: refusals', () => {
     ]);
     expect(mappedErrors).toEqual([]);
     expect(events.slice(2)).toEqual([
-      { type: 'text_complete', text: 'Sure, here is how to', isIntermediate: false, turnId: 'msg_2' },
+      { type: 'text_complete', text: 'Sure, here is how to', isIntermediate: false, turnId: 'msg_2', sdkMessageUuid: 'uuid-2' },
       {
         type: 'typed_error',
         error: {

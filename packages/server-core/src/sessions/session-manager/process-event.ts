@@ -165,9 +165,9 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
 
         // Claude branch-cutoff support: persist message UUID + SDK session lineage in sidecar.
         // Used to guard resumeSessionAt so we only send anchors valid for the parent SDK session.
-        if (event.turnId && managed.sdkSessionId && isClaudeMessageUuid(event.turnId)) {
+        if (managed.sdkSessionId && event.sdkMessageUuid && isClaudeMessageUuid(event.sdkMessageUuid)) {
           try {
-            await saveClaudeTurnAnchor(sessionPath, assistantMessage.id, managed.sdkSessionId, event.turnId)
+            await saveClaudeTurnAnchor(sessionPath, assistantMessage.id, managed.sdkSessionId, event.sdkMessageUuid)
           } catch (error) {
             sessionLog.warn(`Failed to persist Claude turn anchor for session ${sessionId}:`, error)
           }
