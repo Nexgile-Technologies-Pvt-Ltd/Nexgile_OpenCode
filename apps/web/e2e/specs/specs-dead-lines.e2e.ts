@@ -146,6 +146,31 @@ for (const [what, answer] of [['held back until it is complete, which it never i
   })
 }
 
+test('the service is a release older than the page, and refuses what it does not know: the page follows all the same', async ({ browser, consoleGuard, specsTeam }) => {
+  consoleGuard.allow(/the server responded with a status of 400/)
+  const team = await specsTeam(browser, [])
+  const { at, isFollowedBy } = await projectOf(team)
+  const { page } = team.owner
+  await page.route(
+    (url) => /\/spec-projects\/[^/]+\/events$/.test(url.pathname) && ['window', 'once'].some((word) => url.searchParams.has(word)),
+    (route) => route.fulfill({ status: 400, json: { error: { code: 'validation_failed', message: 'Unrecognized key' } } }),
+  )
+  await page.clock.install()
+  await page.goto(at)
+  await expect(page.locator('#main h1')).toBeVisible()
+  const meanwhile = await isFollowedBy(page)
+  const opened = page.waitForResponse((answer) => isStream(new URL(answer.url())) && answer.status() === 200)
+  await page.clock.fastForward('00:31')
+  await opened
+  await expect(meanwhile).toBeVisible()
+  // now it hears of everything at once, on this page and on the next one
+  await expect(await isFollowedBy(page)).toBeVisible()
+  await page.getByRole('link', { name: 'Work', exact: true }).first().click()
+  await page.waitForURL(/\/items/)
+  await page.goBack()
+  await expect(await isFollowedBy(page)).toBeVisible()
+})
+
 test('what the page reads after a change finds no server: it stays as it is, and reads again once there is one', async ({ browser, consoleGuard, specsTeam }) => {
   consoleGuard.allow(/the server responded with a status of 503/)
   const team = await specsTeam(browser, [])

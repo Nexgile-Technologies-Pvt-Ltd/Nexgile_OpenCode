@@ -86,22 +86,28 @@ describe('MissedReads', () => {
   })
 })
 
-test('a reading that nobody answered or that took too long is told; what the server itself refuses, and a press, are not', async () => {
+test('a reading that nobody answered, that took too long or that a busy service put off is told; what the server itself refuses, and a press, are not', async () => {
   const told: boolean[] = []
   const end = onMissedReading((isSlow) => told.push(isSlow))
-  const fails = async (init: { status: number; code: string; method?: string; requestId?: string }) => {
+  const fails = async (init: { status: number; code: string; method?: string; requestId?: string; details?: unknown }) => {
     const client = noticingClient({ call: () => Promise.reject(new PlatformApiError({ message: 'no', ...init } as never)) } as unknown as PlatformClient)
     await expect((client.call as unknown as () => Promise<unknown>)()).rejects.toThrow('no')
   }
   await fails({ status: 0, code: 'network', method: 'GET' })
   await fails({ status: 503, code: 'unavailable', method: 'GET' })
   await fails({ status: 0, code: 'timeout', method: 'GET' })
-  expect(told).toEqual([false, false, true])
+  // its database is busy, or the person's pages asked too often
   await fails({ status: 503, code: 'unavailable', method: 'GET', requestId: 'req_1' })
+  await fails({ status: 429, code: 'rate_limited', method: 'GET', requestId: 'req_1' })
+  expect(told).toEqual([false, false, true, true, true])
+  await fails({ status: 503, code: 'unavailable', method: 'GET', requestId: 'req_1', details: { reason: 'github_app_not_configured' } })
+  await fails({ status: 503, code: 'unavailable', method: 'POST', requestId: 'req_1' })
+  await fails({ status: 403, code: 'forbidden', method: 'GET', requestId: 'req_1' })
+  await fails({ status: 401, code: 'unauthorized', method: 'GET', requestId: 'req_1' })
   await fails({ status: 404, code: 'not_found', method: 'GET' })
   await fails({ status: 0, code: 'network', method: 'POST' })
   await fails({ status: 0, code: 'timeout', method: 'POST' })
   end()
   await fails({ status: 0, code: 'network', method: 'GET' })
-  expect(told).toHaveLength(3)
+  expect(told).toHaveLength(5)
 })

@@ -4,7 +4,7 @@
  * nobody answered. It stands alone: `platform.ts` is loaded before the router and the pages, and must not ask for them.
  */
 import { ROUTES_NOT_LOADED, type PlatformClient } from '@nexgile/platform-client'
-import { codeOf, isUnanswered, reasonOf, tookTooLong } from './errors'
+import { codeOf, isBusyNow, isUnanswered, reasonOf, tookTooLong } from './errors'
 
 let listener: (() => void) | null = null
 let missed: ((isSlow: boolean) => void) | null = null
@@ -15,7 +15,7 @@ export function onUnreadAnswer(next: (() => void) | null): void {
 }
 
 /**
- * A reading of the page found no server, or waited too long for it (`isSlow`), and is over. A page that read for the first time says so. One that
+ * A reading of the page found no server, or one that was too slow or too busy for it (`isSlow`), and is over. A page that read for the first time says so. One that
  * reads again after somebody else's change stays as it is, so `specs/hooks/use-missed-reads.ts` listens here.
  */
 export function onMissedReading(next: (isSlow: boolean) => void): () => void {
@@ -36,7 +36,7 @@ export function noticingClient(client: PlatformClient): PlatformClient {
     } catch (error) {
       if (codeOf(error) === 'invalid_response' || reasonOf(error) === ROUTES_NOT_LOADED) listener?.()
       if (isUnanswered(error)) missed?.(false)
-      else if (tookTooLong(error)) missed?.(true)
+      else if (tookTooLong(error) || isBusyNow(error)) missed?.(true)
       throw error
     }
   }

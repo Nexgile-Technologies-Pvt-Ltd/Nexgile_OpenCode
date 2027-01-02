@@ -4,7 +4,7 @@
  * next change. So once there is a server again, everything on the page that follows the project reads once more, as after a drop of the stream.
  *
  * A reading that fails again and again is asked for less and less often: after 5 seconds, then 10 more, 20 more and so on, up to five
- * minutes. One that took too long may be slow in itself: that begins with half a minute.
+ * minutes. One that took too long may be slow in itself, and a service that is busy is asked for less: that begins with half a minute.
  */
 import { useEffect } from 'react'
 import { tellMissed } from '@nexgile/spec-editor/collab/events'

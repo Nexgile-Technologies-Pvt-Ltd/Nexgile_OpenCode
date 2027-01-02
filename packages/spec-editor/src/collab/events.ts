@@ -35,6 +35,8 @@
  * - A stream gives a sign of life at once and every 25 seconds (`STREAM_ALIVE_EVENT`). One that gave none for `SILENT_MS` is dead, and is
  *   opened again. Where none comes at all (something on the way holds the answer back until it is complete, or the server refuses the
  *   stream because too many are open), the page asks every `ASK_EVERY_MS` what changed (`once`), until a stream comes through.
+ * - A server that is a release older than the page (one that was taken back, or machines that change one after the other) refuses
+ *   `window` and `once`. Where both the stream and the question were refused, the page leaves the words out.
  */
 import { backoffDelay } from './backoff.ts'
 import { onComesBack } from './comes-back.ts'
@@ -287,6 +289,9 @@ export function projectEventsUrl(baseUrl: string, orgId: string, projectId: stri
   return query.length > 0 ? `${path}?${query.join('&')}` : path
 }
 
+/** The servers, by `baseUrl`, that know neither `window` nor `once` and give no sign of life, so that a stream which is open counts as alive. */
+const olderServers = new Set<string>()
+
 /** One open stream and what it tells: the events and its status. */
 interface StreamListener {
   onEvent(e: ProjectEvent): void
@@ -366,6 +371,7 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
   const began = Math.min(now(), opts.readAt ?? Infinity)
   let reopening: ReturnType<typeof setTimeout>[] = []
   const life = opts.lifeTimes ?? { askEveryMs: ASK_EVERY_MS, silentMs: SILENT_MS, againMs: AGAIN_MS }
+  const server = opts.baseUrl ?? ''
   // a stream of its own, beside the one that the page shares, has a name of its own
   const window = opts.lastEventId === undefined ? pageWindow : globalThis.crypto?.randomUUID?.()
   let silence: ReturnType<typeof setTimeout> | null = null
@@ -403,7 +409,7 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
     // one that has no end after all this time never comes
     if (answer) noAnswer()
     const asked = now()
-    const es = new ES(projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, lastId, rolesRead.get(projectId), Math.min(READ_MS_MAX, Math.max(0, Math.round(asked - (knownAt ?? began))) + READ_BEFORE_MS), { once: true }), { withCredentials: true })
+    const es = new ES(projectEventsUrl(server, orgId, projectId, lastId, rolesRead.get(projectId), Math.min(READ_MS_MAX, Math.max(0, Math.round(asked - (knownAt ?? began))) + READ_BEFORE_MS), { once: true }), { withCredentials: true })
     answer = es
     es.onmessage = hear
     es.addEventListener?.(AGENTS_AT_WORK_EVENT, hearAgents)
@@ -416,7 +422,15 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
       if (!wasKnown) to.onStatus('open')
     })
     es.onerror = () => {
-      if (answer === es) noAnswer()
+      if (answer !== es) return
+      const isRefused = es.readyState === CLOSED
+      noAnswer()
+      if (!isRefused || attempt === 0 || olderServers.has(server)) return
+      // the stream was refused too: the next one goes without the words that an older server does not know
+      olderServers.add(server)
+      if (timer) clearTimeout(timer)
+      source?.close()
+      connect()
     }
   }
   const noAnswer = () => {
@@ -426,9 +440,13 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
     if (source?.readyState !== OPEN) to.onStatus('reconnecting')
   }
 
-  const isAlive = () => {
+  const isHeard = () => {
     stopAsking()
     if (silence) clearTimeout(silence)
+    silence = null
+  }
+  const isAlive = () => {
+    isHeard()
     silence = setTimeout(reopen, life.silentMs)
   }
 
@@ -441,7 +459,8 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
     if (knownAt === null) to.onStatus(attempt === 0 && !missed ? 'connecting' : 'reconnecting')
     const asked = now()
     const readMs = lastId === null ? Math.min(READ_MS_MAX, Math.max(0, Math.round(asked - began)) + READ_BEFORE_MS) : undefined
-    const es = new ES(projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, lastId, rolesRead.get(projectId), readMs, { window }), { withCredentials: true })
+    const isOlder = olderServers.has(server)
+    const es = new ES(projectEventsUrl(server, orgId, projectId, lastId, rolesRead.get(projectId), readMs, isOlder ? {} : { window }), { withCredentials: true })
     source = es
     /** Its first request has no answer yet, and nobody was told that something may be missing. */
     let isAsking = readMs !== undefined && attempt === 0 && !missed
@@ -452,12 +471,15 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
       isAsking = false
       attempt = 0
       missed = false
+      if (isOlder) isHeard()
       to.onStatus('open')
     }
     es.onmessage = hear
     es.addEventListener?.(AGENTS_AT_WORK_EVENT, hearAgents)
     es.addEventListener?.(STREAM_ALIVE_EVENT, () => {
-      if (source === es) isAlive()
+      if (source !== es) return
+      olderServers.delete(server)
+      isAlive()
     })
     es.onerror = () => {
       if (stopped || source !== es) return
@@ -467,6 +489,8 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
         // the browser gave up on this one (an error answer): a new one, later, from the last event seen
         es.close()
         source = null
+        // refused without the words as well: they were not the reason
+        if (isOlder) olderServers.delete(server)
         timer = setTimeout(connect, backoffDelay(attempt++, min, max, opts.random))
         to.onRefused()
       }

@@ -899,6 +899,67 @@ describe('a stream that is dead, refused or held back (#2563: the page stood sti
     p.sub.close()
   })
 
+  describe('a server that is a release older than the page refuses what it does not know', () => {
+    const streams = (p: ReturnType<typeof page>) => p.made().filter((es) => !es.url.includes('once=true'))
+    const other = (baseUrl: string) => subscribeProjectEvents(ORG, '01a2273d-97a2-7000-9e62-0000000000b2', () => undefined, { EventSource: Living, baseUrl })
+
+    test('the stream and the question were refused: the next stream goes without these words, and counts as alive when it is open', async () => {
+      const p = page({ baseUrl: 'http://older.test', lifeTimes: { askEveryMs: T, silentMs: 2 * T, againMs: 2 * T } })
+      p.made()[0]!.fail()
+      expect(p.made()[0]!.window).toBeDefined()
+      p.clock.ms += 1_000
+      ;(await nextAsked(p)).fail()
+      const [, plain] = streams(p)
+      expect(plain!.window).toBeUndefined()
+      expect(plain!.url).toEndWith(`/events?readMs=${1_000 + READ_BEFORE_MS}`)
+      plain!.open()
+      plain!.send(JSON.stringify(event('7')))
+      expect(p.heard).toEqual(['7'])
+      expect(p.statuses.at(-1)).toBe('open')
+      // it says nothing for long, and that is no reason to open it again or to ask
+      const all = p.made().length
+      await tick(5 * T)
+      expect(p.made()).toHaveLength(all)
+      expect(plain!.closed).toBe(false)
+
+      // another project on the same page knows it already; the newer server is there again and says so
+      const late = other('http://older.test')
+      expect(p.made().at(-1)!.window).toBeUndefined()
+      p.made().at(-1)!.open()
+      p.made().at(-1)!.alive()
+      late.close()
+      other('http://older.test').close()
+      expect(p.made().at(-1)!.window).toBeDefined()
+      p.sub.close()
+    })
+
+    test('refused without these words too: they come back with the next stream', async () => {
+      const p = page({ baseUrl: 'http://out.test', backoff: { minMs: 1, maxMs: 1 } })
+      p.made()[0]!.fail()
+      const question = await nextAsked(p)
+      streams(p).at(-1)!.fail()
+      question.fail()
+      expect(streams(p).at(-1)!.window).toBeUndefined()
+      const before = streams(p).length
+      streams(p).at(-1)!.fail()
+      for (let i = 0; i < 100 && streams(p).length === before; i++) await tick(2)
+      expect(streams(p).at(-1)!.window).toBeDefined()
+      p.sub.close()
+    })
+
+    test('a question alone that is refused, or gets lost beside a refused stream, changes nothing', async () => {
+      const p = page({ baseUrl: 'http://lost.test' })
+      ;(await nextAsked(p)).fail()
+      expect(streams(p)).toHaveLength(1)
+      p.made()[0]!.fail()
+      ;(await nextAsked(p)).drop()
+      expect(streams(p)).toHaveLength(1)
+      other('http://lost.test').close()
+      expect(p.made().at(-1)!.window).toBeDefined()
+      p.sub.close()
+    })
+  })
+
   test('the name of the sign is the one that the server uses', () => {
     expect(STREAM_ALIVE_EVENT).toBe(SPECS_STREAM_ALIVE_EVENT)
   })
