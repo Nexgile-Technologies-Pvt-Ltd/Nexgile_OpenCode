@@ -1,11 +1,12 @@
 /** The tab Entries without a browser (CMP-4): what each state of an entry shows, and to whom. In the browser: apps/web/e2e/company-map.e2e.ts. */
-import { describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { COMPANY_MAP_DECISIONS, COMPANY_MAP_KINDS, COMPANY_MAP_OWNER_GONE, type CompanyMapEntry, type CompanyMapKind } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
+import { changeWords } from '../../studio/ontology/change-words'
 import { Decisions } from '../../studio/ontology/Decisions'
 import type { MapItem } from '../../studio/ontology/map-entry'
 import { MapFiltersBar, mayGoTogether } from '../../studio/ontology/MapList'
@@ -15,6 +16,8 @@ import { MapWords } from '../../studio/ontology/map-text'
 import { Problem } from '../../studio/ontology/parts'
 import { AreaFact } from '../AreaFact'
 import { AsFile } from '../AsFile'
+import { FileText } from '../FileText'
+import { ruleCode } from '../rule-code'
 import { Row } from '../Chips'
 import { EntryCard, wroteLast } from '../EntryCard'
 import { FiltersBar } from '../FiltersBar'
@@ -28,6 +31,8 @@ import { ChooseKind } from '../write/NewEntry'
 import { ADAM, EDDIE, madeUpMap, NOW, OLIVIA, ORG, VICTOR, type CompanyServer, type Person } from './server'
 
 setupI18n()
+// the page shows an entry when these are there (entry-code.ts)
+beforeAll(() => Promise.all([changeWords.ask(), ruleCode.ask()]))
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><MapWords.Provider value={COMPANY_WORDS}>{node}</MapWords.Provider></I18nextProvider>)
 const textOf = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
 /** A key instead of its words, or a value that is none. */
@@ -45,7 +50,7 @@ function page(server: CompanyServer, who: Person, entry: CompanyMapEntry) {
       calls={calls} entry={entry} was={null} refused={null} busy={false} mayDecide={who.approve || who.write} hrefOf={({ kind, id }) => `/map/${kind}/${id}`} uses={<p>Nobody</p>} keptIn={<AsFile entry={entry} />} onDecide={() => {}} onSeen={() => {}}
       card={(ref) => <EntryCard entry={entry} calls={calls} heading={ref} hrefOf={({ kind, id }) => `/map/${kind}/${id}`} area={<AreaFact area={entry.area} areas={[]} busy={false} onSay={who.write ? () => {} : null} />} />}
     >
-      {(who.write || who.approve) && <Decisions entry={entry} sending={null} calls={calls} client={platform} orgId={ORG} roles={[]} may={{ write: who.write, approve: who.approve }} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />}
+      {(who.write || who.approve) && <Decisions entry={entry} sending={null} calls={calls} client={platform} orgId={ORG} roles={[]} formOf={null} may={{ write: who.write, approve: who.approve }} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />}
     </EntryView>,
   )
 }
@@ -68,6 +73,15 @@ describe('an entry of the company map', () => {
       // what somebody wrote is theirs
       const ours = textsIn(content).sort((a, b) => b.length - a.length).reduce((left, said) => left.replaceAll(said, ''), text)
       expect([name, OF_A_PROJECT.exec(ours)?.[0] ?? null]).toEqual([name, null])
+    }
+  })
+
+  test('every example can be read as a file, and it is written only when somebody opens it', async () => {
+    const server = madeUpMap()
+    for (const { kind, content } of server.rows.values()) {
+      const entry = await entryOf(server, OLIVIA, kind, content.id)
+      expect(page(server, OLIVIA, entry)).toMatch(/<details[^>]*data-entry-file=""[^>]*><summary[^>]*>[^<]+<\/summary><\/details>/)
+      expect(textOf(html(<FileText entry={entry} />))).toContain(`id: ${content.id}`)
     }
   })
 

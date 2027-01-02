@@ -9,7 +9,7 @@ import { COMPANY_MAP_OWNER_GONE, memberAllows } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { PrimaryButton } from '../pages/page-parts'
 import { keptCount, useKeepPlace } from '../shell/kept-place'
-import { lateCode, useLate } from '../shell/late-code'
+import { useLate } from '../shell/late-code'
 import { LoadingRows } from '../shell/LoadingState'
 import type { CurrentOrg } from '../shell/OrgRoute'
 import { navigateShell, useShellSearch, useWayFromHere } from '../shell/router'
@@ -30,6 +30,7 @@ import { keyText, sameKey } from '../studio/ontology/place'
 import { useReview } from '../studio/ontology/use-review'
 import { useNameInTitle } from '../studio/project/title'
 import { Row } from './Chips'
+import { askFor, matchCode, numberCode, openCode, problemCode, restOfCode, thingCode, withItsCode } from './entry-code'
 import { useSayFacts } from './facts'
 import { FiltersBar } from './FiltersBar'
 import { useMapEvents, type EventsClient } from './live'
@@ -49,14 +50,13 @@ import { COMPANY_WORDS, READER_WORDS } from './words'
 import { formCode } from './write/ChangeForm'
 import type { Writing } from './write/EntryForm'
 
-/** The list is there without the code of what an entry holds, which is twelve times as much. That comes as soon as the browser has nothing else to do, and with the entry for whoever is faster. */
-const openCode = lateCode(() => import('./open-entry'))
 const newCode = () => import('./write/NewEntry')
 const ChooseKind = lazyPart(() => newCode().then((code) => ({ default: code.ChooseKind })))
 const NewEntry = lazyPart(() => newCode().then((code) => ({ default: code.NewEntry })))
 const TogetherPage = lazyPart(() => import('./CompanyTogether'))
 // who comes with an address of an entry waits for both at the same time
-if (typeof window !== 'undefined' && placeOf(window.location.search).entry !== null) openCode.ask().catch(() => {})
+const linked = typeof window === 'undefined' ? null : placeOf(window.location.search).entry
+if (linked !== null) askFor(linked.kind).catch(() => {})
 
 /** `database crm` is the source `crm`. */
 const sourceKey = (source: string): string => source.replace(/^\S+ /, '')
@@ -104,7 +104,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
 
   const calls = useMemo(() => companyMap(client, org.orgId), [client, org.orgId])
   const list = useMemo(() => new MapStore<CompanyFilters>(calls, keptCount('company-map'), ALL), [calls])
-  const one = useMemo(() => new EntryStore({ ...calls, get: async (key) => (await Promise.all([calls.get(key), openCode.ask()]))[0] }), [calls])
+  const one = useMemo(() => new EntryStore({ ...calls, get: withItsCode((key) => calls.get(key)) }), [calls])
   const code = useLate(openCode, openKey !== null)
   const listed = useSyncExternalStore(list.subscribe, list.getSnapshot, list.getSnapshot)
   const { about, entries } = listed
@@ -142,7 +142,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   })
   const isReady = about !== null
   const mayWrite = about?.may?.write === true
-  useEffect(() => (isReady ? whenIdle([() => void openCode.ask().catch(() => {}), () => { if (mayWrite) formCode.ask().then(newCode).catch(() => {}) }]) : undefined), [isReady, mayWrite])
+  useEffect(() => (isReady ? whenIdle([...restOfCode.map((one) => () => void one.ask().catch(() => {})), () => { if (mayWrite) formCode.ask().then(newCode).catch(() => {}) }]) : undefined), [isReady, mayWrite])
   // whoever comes with a link to an entry, or to the next one, sees its place in the list too
   const listing = useRef<HTMLDivElement>(null)
   const isListed = openKey !== null && entries.some((item) => sameKey(openKey, item))
@@ -246,11 +246,11 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
                 >{below}</code.EntryCard>
               )
               const { kind, id, revision, state, counts } = shown.entry!
-              if (kind === 'match' && matches) return <code.MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} />
-              if (kind === 'thing' && leads && state !== 'removed') {
-                return <>{card()}<code.LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={(content, approve) => change(content, approve, true)} /></>
+              if (kind === 'match' && matches && matchCode.now) return <matchCode.now.MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} />
+              if (kind === 'thing' && leads && thingCode.now && state !== 'removed') {
+                return <>{card()}<thingCode.now.LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={(content, approve) => change(content, approve, true)} /></>
               }
-              return <>{card(null, kind === 'number' && counts && numbers && memberAllows(org, 'data.ask') && <code.SplitBy key={openText} id={id} revision={revision} orgId={org.orgId} client={numbers} />)}{kind === 'number' && versions && mayAsk && state !== 'removed' && <code.WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}{kind === 'number' && counts && watches && memberAllows(org, 'data.ask') && <code.NumberAtWork key={`${openText} watched`} place={{ orgId: org.orgId, slug: org.slug, client: watches, isPersonal: org.personal }} id={id} title={shown.entry!.title} revision={revision} hasRows={typeof shown.entry!.content.object === 'string'} />}</>
+              return <>{card(null, kind === 'number' && counts && numbers && memberAllows(org, 'data.ask') && <code.SplitBy key={openText} id={id} revision={revision} orgId={org.orgId} client={numbers} />)}{kind === 'number' && versions && mayAsk && state !== 'removed' && <code.WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}{kind === 'number' && counts && watches && numberCode.now && memberAllows(org, 'data.ask') && <numberCode.now.NumberAtWork key={`${openText} watched`} place={{ orgId: org.orgId, slug: org.slug, client: watches, isPersonal: org.personal }} id={id} title={shown.entry!.title} revision={revision} hasRows={typeof shown.entry!.content.object === 'string'} />}</>
             }}
             uses={!versions ? <p className="text-secondary">{t('companyMap.uses.notKnown')}</p> : (
               <>
@@ -259,7 +259,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
               </>
             )}
             {...(notes && shown.entry!.state !== 'removed' && { from: <code.FromNotes key={openText} entry={shown.entry!} read={noted} client={notes} orgId={org.orgId} allHref={notesPath(org.slug, { entry: openText })} onChanged={() => void one.read()} /> })}
-            sayProblem={(problem) => code.problemWords(t, shown.entry!.kind, shown.entry!.content, problem)} keptIn={<code.AsFile entry={shown.entry!} />}
+            sayProblem={(problem) => problemCode.now?.problemWords(t, shown.entry!.kind, shown.entry!.content, problem) ?? problem.message} keptIn={<code.AsFile entry={shown.entry!} />}
             givenFrom={(from) => <p className="text-label-sm"><code.GivenFrom {...from} /></p>}
             onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
             {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}

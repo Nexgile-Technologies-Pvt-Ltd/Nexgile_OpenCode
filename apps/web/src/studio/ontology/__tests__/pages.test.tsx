@@ -1,5 +1,5 @@
 /** The pages of the review of the map (ONT-6) without a browser: what each state of an entry shows, and to whom. In the browser: apps/web/e2e/studio/map.e2e.ts. */
-import { describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import type { ComponentProps, ReactNode } from 'react'
@@ -12,6 +12,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { IDS } from '../../../shell/__tests__/fake-fetch'
 import { platform } from '../../../shell/platform'
 import { ChangeForm } from '../ChangeForm'
+import { changeWords } from '../change-words'
 import { Decisions } from '../Decisions'
 import { daysProblem, missingIn } from '../DraftsStanding'
 import { CHECK_WORDS } from '../entry-words'
@@ -26,6 +27,8 @@ import { keyText, NO_FILTERS } from '../place'
 import { AT, DIGEST, entry, EXAMPLES, item, list } from './made-up'
 
 setupI18n()
+// the page shows an entry that differs from what counts when these are there (change-words.ts)
+beforeAll(() => changeWords.ask())
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
 const textOf = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
 const RAW = /studio\.(changes|words|map)|\{\{|\}\}|undefined|\[object|NaN/
@@ -41,7 +44,7 @@ const REFUND = (() => {
 
 const NO_CALLS = projectMap({ call: () => new Promise<never>(() => {}) }, { orgId: 'o', projectId: 'p' })
 const view = (one: StudioMapEntry, over: Partial<EntryViewProps> = {}) => html(<EntryView calls={NO_CALLS} entry={one} was={null} refused={null} busy={false} mayDecide uses={<Uses model={REFUND} entry={one} />} keptIn={<InFile entry={one} />} hrefOf={(key) => `/map/${keyText(key)}`} onDecide={() => {}} onSeen={() => {}} {...over} />)
-const decisions = (one: StudioMapEntry) => html(<Decisions entry={one} sending={null} calls={projectMap(platform, { orgId: IDS.acme, projectId: IDS.created })} client={platform} orgId={IDS.acme} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />)
+const decisions = (one: StudioMapEntry) => html(<Decisions formOf={null} entry={one} sending={null} calls={projectMap(platform, { orgId: IDS.acme, projectId: IDS.created })} client={platform} orgId={IDS.acme} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />)
 const buttonsOf = (markup: string) => [...markup.matchAll(/data-(?:decide|open)="([^"]+)"|data-(later)=""/g)].map(([, name, late]) => name ?? late)
 
 describe('what was decided about an entry', () => {

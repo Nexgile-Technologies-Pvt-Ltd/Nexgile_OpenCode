@@ -10,6 +10,7 @@ import { IDS } from '../../../shell/__tests__/fake-fetch'
 import { platform } from '../../../shell/platform'
 import { ChangeForm } from '../ChangeForm'
 import { Decisions } from '../Decisions'
+import { variantCode } from '../change-words'
 import { changeLines, withSide } from '../entry-changes'
 import { rowsOf } from '../entry-words'
 import { EntryView, type EntryViewProps } from '../EntryView'
@@ -25,7 +26,7 @@ import { AT, entry, example, item, list } from './made-up'
 setupI18n()
 const { t } = i18n
 const spoken = i18n.resolvedLanguage
-beforeAll(() => { i18n.resolvedLanguage = 'en' })
+beforeAll(async () => { i18n.resolvedLanguage = 'en'; await variantCode.ask() })
 afterAll(() => { i18n.resolvedLanguage = spoken })
 const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
 const textOf = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
@@ -37,7 +38,7 @@ const variantEntry = (id: string, over: Partial<StudioMapEntry> = {}) => entry(o
 const NO_CALLS = projectMap({ call: () => new Promise<never>(() => {}) }, { orgId: 'o', projectId: 'p' })
 const EMPTY = readPackage(new Map()).package.model
 const view = (one: StudioMapEntry, over: Partial<EntryViewProps> = {}) => html(<EntryView calls={NO_CALLS} entry={one} was={null} refused={null} busy={false} mayDecide uses={<Uses model={EMPTY} entry={one} />} keptIn={<InFile entry={one} />} hrefOf={(key) => `/map/${keyText(key)}`} onDecide={() => {}} onSeen={() => {}} {...over} />)
-const buttonsOf = (one: StudioMapEntry) => [...html(<Decisions entry={one} sending={null} calls={projectMap(platform, { orgId: IDS.acme, projectId: IDS.created })} client={platform} orgId={IDS.acme} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />).matchAll(/data-(?:decide|open)="([^"]+)"|data-(later)=""/g)].map(([, name, late]) => name ?? late)
+const buttonsOf = (one: StudioMapEntry) => [...html(<Decisions formOf={null} entry={one} sending={null} calls={projectMap(platform, { orgId: IDS.acme, projectId: IDS.created })} client={platform} orgId={IDS.acme} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />).matchAll(/data-(?:decide|open)="([^"]+)"|data-(later)=""/g)].map(([, name, late]) => name ?? late)
 const linesOf = (kind: StudioMapEntry['kind'], content: Record<string, unknown>) => rowsOf(t, kind, content).map(({ field, label, lines }) => [field, label, ...lines])
 
 describe('what it says', () => {

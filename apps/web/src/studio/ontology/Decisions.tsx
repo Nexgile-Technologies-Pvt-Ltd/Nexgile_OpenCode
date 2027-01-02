@@ -10,7 +10,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../page
 import type { StudioClient } from '../home-store'
 import { useKeptBar } from '../kept-bar'
 import { isGroup, isText, keepUnsent, unsentOf } from '../unsent'
-import { ChangeForm, type ChangeFormProps } from './ChangeForm'
+import type { ChangeFormProps } from './ChangeForm'
 import { isUnsavedChange, type UnsavedChange } from './change-values'
 import { approveWords } from './entry-words'
 import type { MapDecide, MapEntry } from './map-entry'
@@ -52,8 +52,8 @@ export interface DecisionsProps {
   asked?: StudioAsked | null
   /** What the person may do, where a map gives the right to write and the right to approve each by itself. Such a map also takes an entry out with a decision of its own. */
   may?: { write: boolean; approve: boolean }
-  /** Another form to change an entry than the one of a project. */
-  formOf?(props: ChangeFormProps): ReactNode
+  /** The form to change it: a project has another one than the company map. Null: nobody changes it here. */
+  formOf: ((props: ChangeFormProps) => ReactNode) | null
   /** Beside a picture there is room for what decides about a proposal and no more. Everything else stands on the page of the entry. `change`: what is opened there to change it, and how its button is called. */
   small?: { change?: { says: string; open(): void } }
   /** What stands below the buttons, such as who has to approve it. */
@@ -129,7 +129,7 @@ export interface DecisionsHandle {
   reject(): void
 }
 
-export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, calls, client, orgId, roles, asked, may, formOf = (props) => <ChangeForm {...props} />, small, about: below, onOpen, hasApprove = false, sure = null, onDecide, onChange, onLater }, handle) {
+export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, calls, client, orgId, roles, asked, may, formOf, small, about: below, onOpen, hasApprove = false, sure = null, onDecide, onChange, onLater }, handle) {
   const t = useMapText()
   const id = useId()
   const { revision, state, rejectMeans } = entry
@@ -247,7 +247,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
       {open === null && !asksFirst && below}
       {isOlder && open !== null && open !== 'change' && <Notice tone="info"><span data-written-before="">{t('studio.map.decide.older')}</span></Notice>}
       {open === 'change' && (
-        formOf({ entry, busy, first: unsent?.open === 'change' ? unsent.change : null, about, asked, calls, isOlder, onWrite: (change) => keep(change && { open, change }), onSave: onChange, onCancel: cancel })
+        formOf?.({ entry, busy, first: unsent?.open === 'change' ? unsent.change : null, about, asked, calls, isOlder, onWrite: (change) => keep(change && { open, change }), onSave: onChange, onCancel: cancel })
       )}
       {open === 'give' && <Give entry={entry} client={client} orgId={orgId} roles={roles} busy={busy} isAgain={unsent !== null} everyone={may !== undefined} first={unsent?.open === 'give' ? unsent : may !== undefined ? TO_NOBODY : NOT_GIVEN} onWrite={(given) => keep(given && { open, ...given })} onGive={(owner, words) => onDecide({ decision: 'give', revision, owner, note: words })} onCancel={cancel} />}
       {open === 'note' && !asksFirst && (

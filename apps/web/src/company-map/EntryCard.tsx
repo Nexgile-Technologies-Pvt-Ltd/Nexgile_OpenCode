@@ -7,6 +7,7 @@ import { KNOWN_ANSWER } from '@nexgile/agent-ontology/entry'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDate, formatList } from '../format'
 import { Notice } from '../pages/page-parts'
+import { useLate } from '../shell/late-code'
 import { ShellLink } from '../shell/ShellLink'
 import { CARD } from '../studio/layout'
 import { rowsOf } from '../studio/ontology/entry-words'
@@ -24,6 +25,7 @@ import { ownerWord } from './graph/words'
 import { KeyTable } from './KeyTable'
 import { fieldsOfOthers, namedIn, plainOf, type Named } from './plain'
 import { useRead } from './read'
+import { ruleCode } from './rule-code'
 import { useSourceName } from './sources'
 
 interface Fact { name: string; label: string; value: ReactNode }
@@ -71,7 +73,8 @@ export const useNamed = (entry: MapEntry, calls: Pick<MapCalls, 'get'>): Named =
 function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>, isShort = false) {
   const t = useMapText()
   const { read, named } = useOthers(entry, calls)
-  return { named, read, sentences: useMemo(() => plainOf(t, entry, named, isShort), [t, entry, named, isShort]) }
+  const cases = useLate(ruleCode, entry.kind === 'rule')
+  return { named, read, sentences: useMemo(() => plainOf(t, entry, named, isShort), [t, entry, named, isShort, cases]) } // eslint-disable-line react-hooks/exhaustive-deps -- `plainOf` says more of a rule once its words are there
 }
 /** Of a thing each place is a line of its own, and of a rule each case, because somebody compares them. */
 const IN_LINES: ReadonlySet<MapKind> = new Set(['thing', 'rule'])
