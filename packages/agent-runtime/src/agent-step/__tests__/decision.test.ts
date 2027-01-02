@@ -284,7 +284,7 @@ describe('two approved sources that disagree', () => {
   test('with one owner ask this one, and after two days the administrators', async () => {
     const owner = { owner: 'role:lead', until: '2027-12-31', holdsFor: {} }
     const { questions } = await play({ documents: two.map((one) => ({ ...one, approval: owner })), person: ['over'] })
-    expect(questions.asked[0]!.people).toEqual({ role: 'role:lead', standInRole: 'administrator', deadline: '2027-01-06T09:00:00.000Z', end: '2027-01-08T09:00:00.000Z' })
+    expect(questions.asked[0]!.people).toEqual({ role: 'role:lead', standInRole: 'administrator', deadline: '2027-01-06T09:00:00.000Z', end: '2027-01-08T09:00:00.000Z', ours: true })
   })
   test('about two fields are one question, and three sources are asked about two at a time', async () => {
     const fields = await play({ documents: [page('a', 'days: 14 fee: 1.00'), page('b', 'days: 30 fee: 2.00')], person: [{ right: 'a' }], script: [asks(), answers({ days: 14, fee: '1' })] })

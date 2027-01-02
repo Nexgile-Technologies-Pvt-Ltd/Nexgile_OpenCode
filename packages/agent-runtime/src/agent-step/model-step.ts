@@ -317,7 +317,7 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
       // the last thing before the call: from here on it counts as on its way
       const may = await room?.askCall({
         areaId: scope.areaId, runId: scope.runId, step: input.step, agentId: who.agentIds[0] ?? null, callKey: key, place: input.key, most: { usd: highest.cost === null ? null : asMoney(highest.cost), tokens: highest.tokens }, lastsMs: leftMs + GRACE_MS,
-        hasWaited: forRoom, ...(input.isWatched && { patienceMs: LONGEST_WATCHED_MS }),
+        hasWaited: forRoom, ...(input.isAskedOnce ? { patienceMs: 0 } : input.isWatched && { patienceMs: LONGEST_WATCHED_MS }),
       })
       if (may && may.kind !== 'goes') {
         for (const one of taken) Object.assign(one, { cost: 0, tokens: 0 })

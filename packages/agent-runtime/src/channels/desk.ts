@@ -663,6 +663,7 @@ export class ChannelDesk {
     const code = event.place.isPrivate ? codeIn(event.text) : null
     if (code !== null) {
       const isDone = await this.write(areaId, async (tx) => {
+        await holdArea(tx)
         const held = (await getChannelPerson(tx, person.id, { hold: true }))!
         const { kind, name } = await this.links.finish(tx, held, code)
         if (kind === 'no_offer') return false

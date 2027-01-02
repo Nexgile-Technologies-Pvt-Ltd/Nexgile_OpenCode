@@ -324,7 +324,7 @@ const BUDGET_RUN: store.NewBudgetRun = { runId: 'r', package: 'refunds', personI
 const BUDGET_ASKED: store.BudgetAsked = { id: 'each', kind: 'person', subject: PERSON, what: 'money', from: '2026-12-04', to: '2026-12-04', window: 'day:2026-12-04' }
 const BUDGET_EXTRA: store.BudgetExtra = { id: 'extra-of-sales', budget: 'each', subject: '', window: BUDGET_ASKED.window, what: 'money', amount: '3', reason: 'r', by: PERSON, at, endsAt: null }
 const HOUR_ASKED: store.BudgetAsked = { ...BUDGET_ASKED, id: 'hour', what: 'tokens', since: new Date(at.getTime() - 3_600_000) }
-const TURN_ON_ITS_WAY = { callKey: 'step/model-1', budgets: [`each ${PERSON}`], most: { usd: '2', tokens: 20 }, at, until: new Date('2030-01-01') }
+const TURN_ON_ITS_WAY = { step: 'step/model-1', callKey: 'step/model-1', budgets: [`each ${PERSON}`], most: { usd: '2', tokens: 20 }, at, until: new Date('2030-01-01') }
 const REST = { step: 'step/model-1', budget: 'each', subject: PERSON, since: at, until: new Date('2030-01-01') }
 const JUDGED: store.AgentOfPackage = { package: 'refunds', agent: 'refund-agent' }
 const JUDGING = { program: 'their program', today: '2026-12-05', at, until: new Date('2030-01-01') }
@@ -1178,6 +1178,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteSecret: { call: (tx) => store.deleteSecret(tx, 'free-key'), answer: false },
   setSecretEnds: { call: (tx) => store.setSecretEnds(tx, 'desk-key', { endsAt: at, oldUntil: null }), answer: false },
   deleteOldSecrets: { call: (tx) => store.deleteOldSecrets(tx, { until: at }), answer: [] },
+  hasOldSecrets: { call: (tx) => store.hasOldSecrets(tx, new Date('2030-01-01')), answer: false },
   // named-secrets.ts: `shop-key` is of `sales`, with a value, the one before and a new one
   noteSecretUse: { call: (tx) => store.noteSecretUse(tx, 'shop-key', new Date('2030-01-01')), answer: undefined },
   listNamedSecrets: { call: (tx) => store.listNamedSecrets(tx), answer: new Map() },

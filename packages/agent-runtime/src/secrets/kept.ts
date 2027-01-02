@@ -7,7 +7,7 @@ import { secretsOfFunctions, siteSecretName, sitesWithSignIn } from '@nexgile/ag
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { type AreaActor, type AreaTx, type ConnectionRow, deleteOldSecrets, deleteStoredSecret, deleteTrouble, forgetConnectionLook, getConnection, getSecret, holdArea, isOfPeople, listConnections, listSecrets, putSecret, putStoredSecret, type SecretRow, setSecretEnds, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
+import { type AreaActor, type AreaTx, type ConnectionRow, deleteOldSecrets, deleteStoredSecret, deleteTrouble, forgetConnectionLook, getConnection, getSecret, hasOldSecrets, holdArea, isOfPeople, listConnections, listSecrets, putSecret, putStoredSecret, type SecretRow, setSecretEnds, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
 import { LEAST_SECRET_BYTES } from '../triggers/signature.ts'
 import { workerSecretName } from '../workers/settings.ts'
 import { clean, NEW_REFUSED_TROUBLE } from './area-secrets.ts'
@@ -242,7 +242,11 @@ export class KeptSecrets {
   async endOldOnes(areaId: string): Promise<void> {
     const { store, clock } = this.deps
     await store.inArea(areaId, async (tx) => {
-      const ended = await deleteOldSecrets(tx, { until: clock.now() })
+      const now = clock.now()
+      if (!(await hasOldSecrets(tx, now))) return
+      // whoever changes a secret holds the area before it
+      await holdArea(tx)
+      const ended = await deleteOldSecrets(tx, { until: now })
       if (ended.length === 0) return
       const names = new Map((await listConnections(tx)).flatMap(({ name, secret }) => (secret === null ? [] : [[secret, name] as const])))
       for (const row of ended) {

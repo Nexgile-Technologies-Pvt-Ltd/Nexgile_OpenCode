@@ -217,6 +217,11 @@ export async function deleteOldSecrets(tx: AreaTx, which: { name: string } | { u
   return rows.map((row) => row.name).sort()
 }
 
+/** Whether a secret of the area has one before it whose time is over. */
+export async function hasOldSecrets(tx: AreaTx, until: Date): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from secrets where area_id = ${tx.area} and old_until <= ${until} limit 1`).length > 0
+}
+
 /** Deletes a secret that no connection and no trigger names. */
 export async function deleteSecret(tx: AreaTx, name: string): Promise<boolean> {
   const rows = await sqlOf(tx)`

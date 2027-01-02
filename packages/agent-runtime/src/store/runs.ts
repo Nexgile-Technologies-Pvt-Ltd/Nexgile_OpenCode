@@ -556,7 +556,9 @@ export async function endStep(
   step: { runId: string; key: string; attempt?: number; state: 'done' | 'failed' | 'skipped' | 'canceled'; output?: Kept; error?: RunError; at: Date },
 ): Promise<boolean> {
   const output = toColumns(step.output, `runs/${step.runId}`)
+  // a call in it that waited for room in a budget waits no more, also when the step came to its end in the middle of it
   const rows = await sqlOf(tx)`
+    with rests as (delete from budget_rests where area_id = ${tx.area} and run_id = ${step.runId} and starts_with(step, ${step.key} || '/'))
     update run_steps set state = ${step.state}, output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
       error = ${step.error ? JSON.stringify(step.error) : null}::text::jsonb, waits_until = null, ended_at = ${step.at}
     where area_id = ${tx.area} and run_id = ${step.runId} and key = ${step.key} and attempt = ${step.attempt ?? 1} and ended_at is null returning key`

@@ -269,6 +269,66 @@ describe('a program that ends in the middle', () => {
     expect([model.asked.length, await calls(run), await rests(), await turns()]).toEqual([4, 4, 0, 0])
   }, 60_000)
 
+  describe('what it wrote down about its wait is taken away by whoever goes on', () => {
+    const call = (runId: string, more: Partial<CallToAsk> = {}): CallToAsk => ({ areaId: 'finance', runId, step: 'step-1', agentId: 'clerk', callKey: 'step-1/model-9', place: 'step-1/model-9', most: { usd: '0.10', tokens: 1000 }, lastsMs: MINUTE, hasWaited: false, ...more })
+    /** A run that has used the budget of this hour up and is not over, and the wait of a program that has ended before the engine heard of it. */
+    const leftBehind = async (budget: Budget, before?: (run: string) => Promise<unknown>): Promise<string> => {
+      world.budgets = { hour: budget }
+      loops(1)
+      const run = await start()
+      await world.over(run)
+      await world.sql`update runs set state = 'running', ended_at = null where id = ${run}`
+      await before?.(run)
+      expect(await world.desk.askCall(call(run))).toMatchObject({ kind: 'waits' })
+      expect(await rests()).toBe(1)
+      return run
+    }
+    const ends = (run: string) => world.sql`update runs set state = 'done', ended_at = now() where id = ${run}`
+
+    test('when the same call asks again as if for the first time', async () => {
+      const run = await leftBehind(anHour({ money: '0.20' }))
+      world.clock.forward(HOUR + SECOND)
+      expect(await world.desk.askCall(call(run))).toEqual({ kind: 'goes', isCounted: true })
+      expect(await rests()).toBe(0)
+      await world.desk.endCall(call(run))
+      await ends(run)
+    })
+
+    test('a call does not wait behind what it has left itself', async () => {
+      const other = (run: string) => call(run, { callKey: 'step-1/model-8', place: 'step-1/model-8' })
+      const run = await leftBehind(anHour({ money: '0.20', atEnd: 'slow' }), async (run) => expect(await world.desk.askCall(other(run))).toEqual({ kind: 'goes', isCounted: true }))
+      await world.sql`delete from budget_turns`
+      expect(await world.desk.askCall(call(run))).toEqual({ kind: 'goes', isCounted: true })
+      expect(await rests()).toBe(0)
+      await world.desk.endCall(call(run))
+      await ends(run)
+    })
+
+    test('when the budget is there no more', async () => {
+      const run = await leftBehind(anHour({ money: '0.20' }))
+      world.budgets = {}
+      await world.desk.round('finance')
+      // it was told, and has the time to say so itself
+      expect(await rests()).toBe(1)
+      world.clock.forward(31 * SECOND)
+      await world.desk.round('finance')
+      expect(await rests()).toBe(0)
+      await ends(run)
+    })
+  })
+
+  test('a step that comes to its end while it waits leaves nothing behind, and one that cannot wait writes nothing down', async () => {
+    world.budgets = { hour: anHour({ money: '0.20' }) }
+    const model = loops(3)
+    const workflow = `- { id: step-1, title: Step, kind: agent, agent: clerk, with: { customerId: "\${input.invoiceId}" } }`
+    const run = await start(packageWith(workflowFile('flow', workflow, `output: { got: "\${steps.step-1.output.text}" }\ndeadline: 4s`), ['agents/clerk.yaml', agent('clerk')]))
+    await world.until(async () => (await rests()) === 1, 'the run waits')
+    expect(await world.desk.askCall({ areaId: 'finance', runId: run, step: 'step-1', agentId: 'clerk', callKey: 'asked-once', place: 'asked-once', most: { usd: '0.10', tokens: 1000 }, lastsMs: MINUTE, hasWaited: false, patienceMs: 0 })).toMatchObject({ kind: 'refused' })
+    expect(await rests()).toBe(1)
+    expect(await world.over(run)).toMatchObject({ result: 'overdue' })
+    expect([model.asked.length, await rests(), await turns()]).toEqual([2, 0, 0])
+  })
+
   test('while a call is on its way: its place is free again after its time, also when nobody goes on with it', async () => {
     world.budgets = { slow: anHour({ money: '0.01', atEnd: 'slow' }) }
     loops(0)

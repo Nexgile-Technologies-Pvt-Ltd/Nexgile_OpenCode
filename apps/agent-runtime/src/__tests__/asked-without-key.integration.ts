@@ -258,6 +258,26 @@ describe('an open line', () => {
     expect((await caller.rpc('SubscribeToTask', { id: task.id })).error.code).toBe(-32004)
   })
 
+  test('over HTTP it is the same, and an answer that is being written can be followed and ended there too', async () => {
+    const caller = new Caller()
+    const openHttp = (path: string, body: object = {}) =>
+      fetch(`${program.url}${caller.at}${path}`, { method: 'POST', headers: { 'content-type': 'application/a2a+json', 'x-forwarded-for': caller.network, ...VERSION }, body: JSON.stringify(body) })
+    world.model.script = () => ({ pieces: ['One. ', () => Bun.sleep(8_000), 'Two.'] })
+    const line = await openHttp('/message:stream', { message: said('Count') })
+    expect([line.status, line.headers.get('content-type')]).toEqual([200, 'text/event-stream; charset=utf-8'])
+    const events = eventsOf(line)
+    const { task } = (await events.next()).value
+    expect(['TASK_STATE_SUBMITTED', 'TASK_STATE_WORKING']).toContain(task.status.state)
+    const beside = await openHttp(`/tasks/${task.id}:subscribe`)
+    expect([beside.status, beside.headers.get('content-type')]).toEqual([200, 'text/event-stream; charset=utf-8'])
+    expect(await caller.http('POST', `/tasks/${task.id}:cancel`, {})).toMatchObject({ status: 200, body: { id: task.id, status: { state: 'TASK_STATE_CANCELED' } } })
+    for (const rest of [events, eventsOf(beside)]) {
+      let last: any
+      for await (const event of rest) last = event
+      expect(last.statusUpdate).toMatchObject({ taskId: task.id, status: { state: 'TASK_STATE_CANCELED' } })
+    }
+  })
+
   test('somebody follows later, and hears the end', async () => {
     const caller = new Caller()
     let go = (): void => {}
