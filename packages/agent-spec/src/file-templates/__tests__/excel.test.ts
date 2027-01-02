@@ -90,7 +90,8 @@ describe('a cell with a place', () => {
     file.write('xl/worksheets/sheet1.xml', file.text('xl/worksheets/sheet1.xml').replace('<sheetData>', '<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'))
     const written = fill('xlsx', file, DATA, TYPE)
     expect(cellsOf(written)).toEqual({ A1: '"0471"', B1: '1' })
-    expect(partsOf(written)['xl/sharedStrings.xml']).toBe(file.text('xl/sharedStrings.xml'))
+    // no cell names the text with the place any more, and whoever searches the file does not find it
+    expect(partsOf(written)['xl/sharedStrings.xml']).toBe(file.text('xl/sharedStrings.xml').replace('<t>{{number}}</t>', '<t/>'))
   })
 })
 
@@ -209,6 +210,12 @@ test.each([
   expect(problemsOf('xlsx', book(all))).toEqual([problem])
 })
 
-test('a place in the foot of the printed page or in a note is said, because nobody fills it', () => {
-  expect(problemsOf('xlsx', book([['x']], { tail: '<headerFooter><oddFooter>&amp;C{{number}}</oddFooter></headerFooter>' }))).toEqual(['Lines | {{number}} stands in the head or the foot of the printed page, or in a rule of the sheet, where no place is filled. Write it into a cell.'])
+test('a place in a rule, in a note at a cell, in a formula or in the name of a sheet is said, because nobody fills it', () => {
+  const rule = '<dataValidations count="1"><dataValidation type="list" sqref="A1" prompt="{{number}}"><formula1>"a,b"</formula1></dataValidation></dataValidations>'
+  expect(problemsOf('xlsx', book([['x']], { tail: rule }))).toEqual(['Lines | {{number}} stands in a rule of the sheet, such as one for a format or for what may be typed, where no place is filled. Write it into a cell, and the name of that cell into the rule.'])
+  const noted = book([['x']])
+  noted.add('xl/comments1.xml', '<comments><commentList><comment ref="A1"><text><t>{{number}}</t></text></comment></commentList></comments>', { type: 'spreadsheetml.comments+xml', kind: 'comments', of: 'xl/worksheets/sheet1.xml' })
+  expect(problemsOf('xlsx', noted)).toEqual([' | {{number}} stands in a part of the file in which no place is filled: a note at a cell. Write it into the text.'])
+  expect(problemsOf('xlsx', book([['="No. {{number}}"&B1']]))).toEqual(['Lines!A1 | {{number}} stands in a formula, where no place is filled. Write it into a cell of its own, and the name of that cell into the formula.'])
+  expect(problemsOf('xlsx', excelFile([{ name: '{{number}}', rows: rows([['x']]) }]))).toEqual([' | {{number}} stands in the name of a sheet, or in a name that somebody has given to cells, where no place is filled. Give it a name that is always the same.'])
 })

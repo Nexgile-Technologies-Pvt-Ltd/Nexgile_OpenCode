@@ -1034,6 +1034,11 @@ export const CODES = codes({
     says: 'Nothing uses a template.',
     why: 'Whoever approves the package reads every file of it, and this one for nothing.',
   },
+  GOES_ALONG: {
+    group: 'written', severity: 'warning',
+    says: 'Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, or a field of a mail merge.',
+    why: 'The program hardly shows it to whoever makes the template. Whoever gets the file sees it, or can show it with two clicks.',
+  },
   TAKEN_OUT_OF_PAGE: {
     group: 'written', severity: 'warning',
     says: 'Something in a template of HTML will not be in the file: a script, a frame, a form, or something from outside.',
