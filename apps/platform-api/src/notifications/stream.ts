@@ -8,7 +8,8 @@
  * - `event: me` says that the person is no member of an organisation any more, or that it was deleted (`open-pages.ts`): their pages read again
  *   where they belong.
  * - What the person reads or archives on one device is told to their streams too (`<userId>:read`): each sends the new `event: unread`.
- * - A stream starts with `retry: 5000` and the unread count; with `Last-Event-ID` it first sends up to 100 newer rows.
+ * - A stream starts with `retry: 5000` and the unread count; with `Last-Event-ID` it first sends up to 100 newer rows. The first count carries
+ *   where the stream starts as its `id:`, so a page that was sent nothing yet is told what came while its line was dead, too.
  *   A comment line every 25 s keeps proxies from closing it.
  * - The listener is checked every second (a `ping:` NOTIFY of its own). When it is lost (a ping missing for 2 s) or
  *   comes back (PostgreSQL connection replaced), every stream gets `event: resync` and, until the listener works
@@ -45,6 +46,8 @@ export const STREAM_SENT_MEMORY = 1_000
 export const STREAM_READS_AT_ONCE = 8
 /** Pages a catch-up reads at the most (each `STREAM_CATCH_UP` rows). */
 const CATCH_UP_PAGES = 10
+/** The `id:` of a stream whose person has no notification yet: every one that comes is newer. */
+const BEFORE_ALL = '00000000-0000-7000-8000-000000000000'
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const ENCODER = new TextEncoder()
 
@@ -192,7 +195,7 @@ export class NotificationStreams {
     sub.send(`retry: ${STREAM_RETRY_MS}\n\n`)
     comment = setInterval(() => sub.send(': keep-alive\n\n'), this.commentMs)
     if (resumeFrom) this.enqueue(sub, () => this.catchUp(sub))
-    else this.enqueue(sub, () => this.sendUnread(sub))
+    else this.enqueue(sub, () => this.sendUnread(sub, start ?? BEFORE_ALL))
     return body
   }
 
@@ -402,8 +405,8 @@ export class NotificationStreams {
     if (sent > 0 || alwaysCount) await this.sendUnread(sub)
   }
 
-  private async sendUnread(sub: Sub): Promise<void> {
+  private async sendUnread(sub: Sub, id?: string): Promise<void> {
     const count = await this.o.inbox.unreadCount(sub.userId, undefined, sub.hidden())
-    sub.send(`event: unread\ndata: ${JSON.stringify({ count })}\n\n`)
+    sub.send(`${id === undefined ? '' : `id: ${id}\n`}event: unread\ndata: ${JSON.stringify({ count })}\n\n`)
   }
 }

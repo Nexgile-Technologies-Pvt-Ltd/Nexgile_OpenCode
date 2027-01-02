@@ -50,7 +50,7 @@ test('the network goes away again and again: each time the page follows what oth
   }
 })
 
-test('the same for the bell: each time it counts what is new for its person', async ({ browser, specsTeam }) => {
+test('the same for the bell: each time it counts what is new for its person, and says also what came while the line was dead', async ({ browser, specsTeam }) => {
   test.slow()
   // somebody of their own: the places for streams are counted for a person, whatever else runs
   const email = `train-${randomUUID().slice(0, 8)}@acme.test`
@@ -70,12 +70,18 @@ test('the same for the bell: each time it counts what is new for its person', as
     await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/items`)
     await open
     const bell = page.getByRole('button', { name: /^Notifications/ })
+    const assign = (title: string) => clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title, assigneeId: person.userId } }, { idempotencyKey: randomUUID() })
     const isCounted = async (drop: number) => {
       const before = (await bell.getAttribute('aria-label'))!
-      await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: `For you ${drop}`, assigneeId: person.userId } }, { idempotencyKey: randomUUID() })
+      await assign(`For you ${drop}`)
       await expect(bell, `after drop ${drop}`).not.toHaveAccessibleName(before)
     }
-    await isCounted(0)
+    // nothing has come yet since the page was opened
+    await expect(bell).toBeVisible()
+    way.breaks(true)
+    await assign('From the tunnel')
+    await way.comesBack()
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'From the tunnel' })).toBeVisible()
     for (let drop = 1; drop <= 8; drop++) {
       const again = page.waitForResponse((answer) => isBell(new URL(answer.url())))
       way.breaks(true)
