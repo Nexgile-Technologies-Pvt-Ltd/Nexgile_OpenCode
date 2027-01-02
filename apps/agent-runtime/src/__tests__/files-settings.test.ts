@@ -90,7 +90,7 @@ test('the languages of scans and photos: English and German come with the progra
     // a place without "/" in front stands beside the settings
     expect(parseSettings(SOUND.replace(/^( {4})timeZone: /m, '$1files: { pictures: { languages: [fra], languageFolder: . } }\n$1timeZone: '), { folder, env: ENV }).areas[0]!.files.pictures.languages.folder).toBe(folder)
     expect(problemOf('{ pictures: { languages: [eng, fra] } }')).toBe('files.pictures.languages.1 comes not with the program: name the folder in which "fra.traineddata" lies as "languageFolder"')
-    expect(problemOf(`{ pictures: { languages: [spa], languageFolder: ${JSON.stringify(folder)} } }`)).toBe(`files.pictures.languages.0 has no file "spa.traineddata" in "${folder}"`)
+    expect(problemOf(`{ pictures: { languages: [spa], languageFolder: ${JSON.stringify(folder)} } }`)).toBe(`files.pictures.languages.0 has no file "spa.traineddata" in ${JSON.stringify(folder)}`)
     expect(problemOf('{ pictures: { languages: ["../eng"] } }')).toContain('files.pictures.languages.0 is not the code of a language, such as "eng", "deu" or "fra"')
     expect(problemOf('{ pictures: { languages: [] } }')).toBe('files.pictures.languages needs at least one language')
     expect(problemOf('{ pictures: { languages: [eng, eng] } }')).toBe('files.pictures.languages has the same language twice')
@@ -111,10 +111,10 @@ test('the letter head and the slides of the company are files of this machine, a
     expect(Object.values(look).map((words) => bytesOfWords(words).length)).toEqual([wordFile({ body: p('Acme') + p('{{free text}}') }).length, slides.bytes.length])
     expect(Object.keys(read(`{ look: { powerPoint: ${JSON.stringify(powerPoint)} } }`).look)).toEqual(['pptx'])
     expect(read('{ look: {} }').look).toEqual({})
-    expect(problemOf(`{ look: { word: "${join(folder, 'nothing.docx')}" } }`)).toBe(`files.look.word cannot be read: "${join(folder, 'nothing.docx')}" (ENOENT)`)
-    expect(problemOf(`{ look: { word: "${write('plain.docx', wordFile({ body: p('Acme') }))}" } }`)).toBe('files.look.word cannot be used: A letter head has one place, {{free text}}, alone in a line where the text begins, and no other one. This file has none.')
-    expect(problemOf(`{ look: { powerPoint: "${word}" } }`)).toStartWith('files.look.powerPoint cannot be used: This is no presentation of PowerPoint')
-    expect(problemOf(`{ look: { word: "${write('large.docx', new Uint8Array(10 * 1024 * 1024 + 1))}" } }`)).toBe('files.look.word has 11 MB, and at most 10 MB can be used: make its pictures smaller')
+    expect(problemOf(`{ look: { word: ${JSON.stringify(join(folder, 'nothing.docx'))} } }`)).toBe(`files.look.word cannot be read: ${JSON.stringify(join(folder, 'nothing.docx'))} (ENOENT)`)
+    expect(problemOf(`{ look: { word: ${JSON.stringify(write('plain.docx', wordFile({ body: p('Acme') })))} } }`)).toBe('files.look.word cannot be used: A letter head has one place, {{free text}}, alone in a line where the text begins, and no other one. This file has none.')
+    expect(problemOf(`{ look: { powerPoint: ${JSON.stringify(word)} } }`)).toStartWith('files.look.powerPoint cannot be used: This is no presentation of PowerPoint')
+    expect(problemOf(`{ look: { word: ${JSON.stringify(write('large.docx', new Uint8Array(10 * 1024 * 1024 + 1)))} } }`)).toBe('files.look.word has 11 MB, and at most 10 MB can be used: make its pictures smaller')
     expect(problemOf('{ look: { excel: a.xlsx } }')).toContain('excel')
   } finally {
     rmSync(folder, { recursive: true, force: true })
