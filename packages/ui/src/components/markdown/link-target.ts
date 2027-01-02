@@ -1,4 +1,5 @@
 import { splitFilePosition, type FilePosition } from '../../lib/file-position'
+import { hasFileEnding } from '../../lib/file-classification'
 import { splitPassage } from '../../lib/passage'
 import { isFilePathTarget } from './linkify'
 
@@ -101,6 +102,18 @@ function resolveFileTarget(target: string): FilePosition | null {
 }
 
 /**
+ * The file of a target without a scheme that is no usual path: a folder or a file by its bare name (`invoices`, `Dockerfile`), a heading of a document
+ * (`docs/setup.md#install`), a name with `#`, `?` or `:` in it (`50% of #4.txt`, `10:30.md`). A browser cannot open any of them.
+ */
+function resolveUnusualFile(target: string): FilePosition | null {
+  if (!target || /^(?:[a-z][a-z\d+.-]*:|[#?])|\s/i.test(target)) return null
+  const name = decodeFilePath(target)
+  if (name.includes(':') && !hasFileEnding(name)) return null // the time 10:30
+  const before = /^(.*?)[#?]/s.exec(name)?.[1]
+  return { path: before && hasFileEnding(before) ? before : name }
+}
+
+/**
  * Resolve markdown link targets for click dispatch.
  *
  * - Raw filesystem paths are routed through onFileClick, with the lines they point at
@@ -133,6 +146,9 @@ export function resolveMarkdownLinkTarget(target: string): ResolvedMarkdownLinkT
   const decoded = decodeFilePath(trimmed)
   const decodedFile = decoded === trimmed ? null : resolveFileTarget(decoded)
   if (decodedFile) return { kind: 'file', ...decodedFile }
+
+  const unusual = resolveUnusualFile(trimmed)
+  if (unusual) return { kind: 'file', ...unusual }
 
   return { kind: 'url', url: trimmed }
 }

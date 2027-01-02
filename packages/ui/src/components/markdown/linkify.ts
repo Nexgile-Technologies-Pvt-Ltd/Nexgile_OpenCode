@@ -1,6 +1,6 @@
 import LinkifyIt from 'linkify-it'
 import { endAtWideMark, WIDE_MARKS } from '@nexgile/shared/utils/written-address'
-import { FILE_EXTENSIONS_PATTERN, isFileNameInText } from '../../lib/file-classification'
+import { FILE_EXTENSIONS_PATTERN, hasFileEnding, isFileNameInText } from '../../lib/file-classification'
 import { FILE_POSITION_PATTERN, splitFilePosition } from '../../lib/file-position'
 
 /**
@@ -19,6 +19,7 @@ const linkify = new LinkifyIt()
 // such as C:\Users\ADMINI~1\AppData\Local\Temp\run.log included
 // A Chinese sentence has its own marks around one: 见（src/main.ts），
 // A line after the path belongs to it (src/main.rs:49), so the link opens the file there
+// Agents put the name of a file in bold (**made/orders.xlsx**) or in quotes
 // Extensions derived from file-classification.ts to stay in sync with preview support
 //
 // Names have the letters of any language: docs/übersicht.md, отчёт.xlsx, site/商品案内.html. Chinese, Japanese and Thai put no
@@ -31,10 +32,10 @@ const NAME = `(?![${NO_SPACES}])[\\p{L}0-9_](?:(?![${NO_SPACES}])[\\w\\-.@%\\p{L
 const AFTER_SLASH = '/(?![のをへ])[\\w\\-.@%\\p{L}\\p{M}]*'
 // A name that begins in the middle of such a sentence has at most 30 folders: a long text without a space (商a/商a/…) begins one at each of them
 const FILE_PATH_REGEX_SOURCE = `(?:${[
-  `(?<=^|[\\s([\\{<${WIDE_MARKS}])(?:[A-Za-z]:[\\\\/][\\w\\-./\\\\@%~\\p{L}\\p{M}]*|(?:~|\\.\\.?)?(?:${AFTER_SLASH})+|${NAME}(?:${AFTER_SLASH})*)`,
+  `(?<=^|[\\s([\\{<${WIDE_MARKS}]|(?:^|[\\s([])(?:\\*{1,3}|["'‘«]))(?:[A-Za-z]:[\\\\/][\\w\\-./\\\\@%~\\p{L}\\p{M}]*|(?:~|\\.\\.?)?(?:${AFTER_SLASH})+|${NAME}(?:${AFTER_SLASH})*)`,
   `(?<=[${NO_SPACES}])(?:(?:~|\\.\\.?)(?:${AFTER_SLASH}){1,30}|[A-Za-z0-9_][\\w\\-.@%]*(?:${AFTER_SLASH}){0,30})`,
   `(?<=[(（「『【《〈“])\\p{L}[\\w\\-.@%\\p{L}\\p{M}]*(?:${AFTER_SLASH})*`,
-].join('|')})\\.(?:${FILE_EXTENSIONS_PATTERN})(?:${FILE_POSITION_PATTERN})?(?=[\\s)\\]}\\.,:;!?>،؛؟।${WIDE_MARKS}${NO_SPACES}\\p{Script=Hangul}]|$)`
+].join('|')})\\.(?:${FILE_EXTENSIONS_PATTERN})(?:${FILE_POSITION_PATTERN})?(?=[\\s)\\]}\\.,:;!?>*"'’»،؛؟।${WIDE_MARKS}${NO_SPACES}\\p{Script=Hangul}]|$)`
 const FILE_PATH_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'giu')
 /** Where the sentence goes on right behind a name: site/商品.htmlを開いて次にindex.html. Not in the pattern above: as a look ahead at each letter it made a long text take seconds. */
 const SENTENCE_GOES_ON = new RegExp(`\\.(?:${FILE_EXTENSIONS_PATTERN})(?=[${NO_SPACES}])`, 'iu')
@@ -67,32 +68,73 @@ interface CodeRange {
   end: number
 }
 
+/** A stretch of code; `words` is what stands in it when it is code in a line. */
+interface Code extends CodeRange {
+  words?: string
+}
+
+/** The signs of lists and quotations before what a line says. */
+const LINE_SIGNS = /^(?:[ \t>]|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t]))*/
+const LIST_SIGN = /^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+/
+const widthOf = (signs: string): number => signs.replace(/\t/g, '    ').length
+
 /**
- * Find all code block and inline code ranges in text
- * These ranges should be excluded from link detection
+ * Where the code in text is, in the order of the text: blocks between ``` or ~~~, which hold lines with fewer such signs and, while an answer is being
+ * written, go on until its end; blocks of four spaces; and code in a line. A link put into it would stand there as `[src/a.ts](src/a.ts)`, also in the copy.
  */
-function findCodeRanges(text: string): CodeRange[] {
-  const ranges: CodeRange[] = []
-
-  // Find fenced code blocks (```...```)
-  const fencedRegex = /```[\s\S]*?```/g
-  let match
-  while ((match = fencedRegex.exec(text)) !== null) {
-    ranges.push({ start: match.index, end: match.index + match[0].length })
-  }
-
-  // Find inline code (`...`)
-  // But skip escaped backticks and code inside fenced blocks
-  const inlineRegex = /(?<!`)`(?!`)([^`\n]+)`(?!`)/g
-  while ((match = inlineRegex.exec(text)) !== null) {
-    const pos = match.index
-    // Check if this is inside a fenced block
-    const insideFenced = ranges.some(r => pos >= r.start && pos < r.end)
-    if (!insideFenced) {
-      ranges.push({ start: pos, end: pos + match[0].length })
+export function findCodeRanges(text: string): Code[] {
+  const ranges: Code[] = []
+  let fence: { sign: string; length: number; start: number } | null = null
+  let isAfterBlank = true
+  let isIndented = false
+  /** How far the text of the last point of a list is indented. */
+  let list = 0
+  let start = 0
+  for (const line of text.split('\n')) {
+    const end = start + line.length
+    const signs = LINE_SIGNS.exec(line)![0]
+    const said = line.slice(signs.length)
+    const [run = ''] = /^(?:`{3,}|~{3,})/.exec(said) ?? []
+    if (fence) {
+      if (run.startsWith(fence.sign) && run.length >= fence.length && !said.slice(run.length).trim()) {
+        ranges.push({ start: fence.start, end })
+        fence = null
+        isAfterBlank = true
+      }
+    } else if (!said.trim() && !LIST_SIGN.test(line)) isAfterBlank = true
+    else {
+      const indent = widthOf(/^[ \t]*/.exec(line)![0])
+      isIndented = (isAfterBlank || isIndented) && indent >= list + 4
+      if (isIndented) ranges.push({ start, end })
+      else {
+        const point = LIST_SIGN.exec(line)?.[0]
+        if (point) list = widthOf(point)
+        else if (isAfterBlank && indent === 0) list = 0
+        if (run && !(run[0] === '`' && said.includes('`', run.length))) fence = { sign: run[0]!, length: run.length, start: start + signs.length }
+        else if (said.includes('`')) ranges.push(...codeInLine(line, start))
+      }
+      isAfterBlank = /^ {0,3}#{1,6}[ \t]/.test(line)
     }
+    start = end + 1
   }
+  if (fence) ranges.push({ start: fence.start, end: text.length })
+  return ranges
+}
 
+/** The stretches of code in one line: between two equally long runs of ` */
+function codeInLine(line: string, offset: number): Code[] {
+  const ranges: Code[] = []
+  const runs = Array.from(line.matchAll(/`+/g), run => ({ at: run.index, length: run[0].length }))
+  for (let i = 0; i < runs.length; i++) {
+    const open = runs[i]!
+    // \` is the sign itself
+    if (/(?<!\\)(?:\\\\)*\\$/.test(line.slice(Math.max(0, open.at - 20), open.at))) continue
+    const close = runs.findIndex((run, k) => k > i && run.length === open.length)
+    if (close < 0) continue
+    const end = runs[close]!.at + open.length
+    ranges.push({ start: offset + open.at, end: offset + end, words: line.slice(open.at + open.length, runs[close]!.at) })
+    i = close
+  }
   return ranges
 }
 
@@ -101,6 +143,47 @@ function findCodeRanges(text: string): CodeRange[] {
  */
 function isInsideCode(pos: number, ranges: CodeRange[]): boolean {
   return ranges.some(r => pos >= r.start && pos < r.end)
+}
+
+/** What stands in a command and not in the name of a file: a second path, an option, a sign of the shell. */
+const OF_A_COMMAND = /[|<>;$*?=`\n]|&&|\s(?:--?\w|\.{0,2}[\\/]|~)/
+/** A folder as an agent writes it: `invoices/`, `src/components/` */
+const FOLDER = /^(?:\.\/)?(?:[\w.-]+\/)+$/
+
+/**
+ * The file or folder that code in a line names, when it names one and nothing else: `src/main.rs:49`, `reports/March 2027.xlsx`, `invoices/`. Agents write
+ * nearly each path as code. Where a space stands in a name, it has to look like a name and not like a command (`node src/index.js`): with a folder in front
+ * of the space, or a capital or a digit at the beginning. `directory`: what lies in it is a path whatever its name.
+ */
+export function pathOfCode(code: string, directory?: string | null): string | null {
+  const words = code.trim()
+  if (!words || words.length > 500) return null
+  const [link, ...others] = detectLinks(words)
+  if (link?.type === 'file' && !others.length && link.start === 0 && link.end === words.length) return words
+  if (OF_A_COMMAND.test(words)) return null
+  const { path } = splitFilePosition(words)
+  const [first = ''] = path.split(/\s/)
+  if (FOLDER.test(path) || (directory && first === path && path.startsWith(directory.replace(/[\\/]*$/, '/')))) return words
+  if (!hasFileEnding(path) || !isFileNameInText(path) || /^[a-z][a-z\d+.-]+:/i.test(path)) return null
+  if (first === path) return /[\\/]/.test(path) ? words : null
+  if (hasFileEnding(first)) return null
+  const isName = /[\\/]/.test(first) ? !/(?:^|[\\/])bin[\\/]|^\.[\\/]/.test(first) : /^[\p{Lu}\p{N}]/u.test(first)
+  return isName ? words : null
+}
+
+/** A link whose address has spaces, which Markdown takes for no link at all. The address may have one pair of parentheses in it, and a title behind it. */
+const LINK_WITH_SPACES = /(?<!\\)\[((?:[^[\]\\\n]|\\.)+)\]\((?=[^()<>\n]*[^\s()<>])([^()<>\n]*(?:\([^()<>\n]*\)[^()<>\n]*){0,3})\)/g
+
+/** `[the report](made/March 2027.docx)`, as agents write it, becomes a link to that file: its address in <…>. */
+function linkNamesWithSpaces(text: string): string {
+  if (!/\]\([^)\n]*\s/.test(text)) return text
+  const codeRanges = findCodeRanges(text)
+  return text.replace(LINK_WITH_SPACES, (link, words: string, address: string, offset: number) => {
+    const [, path = '', title = ''] = /^(.*?)(\s+(?:"[^"]*"|'[^']*'))?$/s.exec(address.trim())!
+    if (!/\s/.test(path) || isInsideCode(offset, codeRanges) || /^(?!file:|[a-z]:[\\/])[a-z][a-z\d+.-]*:/i.test(path)) return link
+    const isPath = hasFileEnding(splitFilePosition(path).path) || /^(?:\/|~\/|\.{1,2}\/|file:|[a-z]:[\\/])/i.test(path) || /#(?:page=\d+&)?quote=/.test(path)
+    return isPath ? `[${words}](<${path}>${title})` : link
+  })
 }
 
 /**
@@ -215,6 +298,7 @@ export function detectLinks(text: string): DetectedLink[] {
     }
     if (!isFileNameInText(splitFilePosition(path).path)) continue // `user.profile`
     const start = fileMatch.index
+    if (!areBold(text, start, start + path.length)) continue
 
     // Check for overlaps with URL matches (URLs take precedence), except a
     // schemeless URL inside a Windows path (`C:\proj\README.md` holds `README.md`)
@@ -235,6 +319,12 @@ export function detectLinks(text: string): DetectedLink[] {
 
   // Sort by position
   return links.sort((a, b) => a.start - b.start)
+}
+
+/** Whether the stars beside a path are Markdown's, with their other half in the same line. Those of a pattern for many files (`src/main.ts*`) have none. */
+function areBold(text: string, start: number, end: number): boolean {
+  if (text[start - 1] === '*' && !/[^\s*/]\*/.test(text.slice(end - 1, end + 300).split('\n', 1)[0]!)) return false
+  return text[end] !== '*' || /(?:^|[\s([])\*{1,3}[^\s*]/.test(text.slice(Math.max(0, start - 300), start + 1).split('\n').at(-1)!)
 }
 
 /**
@@ -279,20 +369,28 @@ function stripPlaceholderLinks(text: string): string {
 /**
  * Preprocess text to convert raw URLs and file paths into markdown links
  * Skips code blocks and already-linked content
+ * `opensFiles`: a click on a path opens the file here, so a path that is written as code is a link too. `directory`: where the agent works.
  */
-export function preprocessLinks(text: string): string {
+export function preprocessLinks(text: string, opensFiles = false, directory?: string | null): string {
   // First pass: strip markdown links with placeholder/fabricated URLs
   // (e.g., AI-generated `[commit](https://github.com/...)` → `\`commit\``)
-  text = stripPlaceholderLinks(text)
+  text = linkNamesWithSpaces(stripPlaceholderLinks(text))
 
   // Quick check - if no potential links, return early
-  if (!linkify.pretest(text) && !FILE_PATH_PRETEST_REGEX.test(text)) {
+  if (!linkify.pretest(text) && !FILE_PATH_PRETEST_REGEX.test(text) && !(opensFiles && text.includes('`'))) {
     return text
   }
 
   const codeRanges = findCodeRanges(text)
   const markdownLinkRanges = [...findMarkdownLinkRanges(text), ...findTagRanges(text)]
-  const links = detectLinks(text)
+  const links = detectLinks(text).filter(link => !isInsideCode(link.start, codeRanges))
+  if (opensFiles) {
+    for (const { start, end, words } of codeRanges) {
+      const path = words === undefined ? null : pathOfCode(words, directory)
+      if (path) links.push({ type: 'file', text: text.slice(start, end), url: `<${path}>`, start, end })
+    }
+    links.sort((a, b) => a.start - b.start)
+  }
 
   if (links.length === 0) return text
 
@@ -301,9 +399,6 @@ export function preprocessLinks(text: string): string {
   let lastIndex = 0
 
   for (const link of links) {
-    // Skip if inside code block
-    if (isInsideCode(link.start, codeRanges)) continue
-
     // Skip if inside an existing markdown link (text or href portion) or an HTML tag
     if (isInsideMarkdownLink(link.start, markdownLinkRanges)) continue
 

@@ -70,14 +70,17 @@ const MODEL_EXTENSIONS: ReadonlySet<string> = new Set(MODEL_FORMATS)
  * but classifyFile() returns canPreview: false so they route to the system opener.
  */
 const EXTERNAL_EXTENSIONS = new Set([
-  'xlsx', 'xls', 'xlsm',   // Spreadsheets
-  'docx', 'doc',             // Word documents
-  'pptx', 'ppt',             // Presentations
-  'zip', 'tar', 'gz', 'rar', '7z',  // Archives
-  'dmg', 'pkg', 'exe', 'msi',       // Installers
-  'mp3', 'wav', 'flac', 'aac',      // Audio
-  'mp4', 'mov', 'avi', 'mkv',       // Video
-  'heic', 'heif', 'tiff', 'tif',    // Images Chromium can't decode
+  'xlsx', 'xls', 'xlsm', 'xlsb', 'xltx', 'xltm', 'ods',   // Spreadsheets
+  'docx', 'doc', 'docm', 'dotx', 'dotm', 'odt',           // Word documents
+  'pptx', 'ppt', 'pptm', 'potx', 'ppsx', 'odp',           // Presentations
+  'epub', 'eml', 'msg', 'mbox', 'ics', 'vcf',             // Books, mail, dates and people
+  'zip', 'tar', 'gz', 'rar', '7z', 'tgz', 'bz2', 'xz', 'zst', 'jar', 'war', 'whl',  // Archives
+  'dmg', 'pkg', 'exe', 'msi', 'apk', 'deb', 'rpm', 'iso',  // Installers
+  'mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'opus',      // Audio
+  'mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v',              // Video
+  'heic', 'heif', 'tiff', 'tif', 'psd', 'eps',            // Images Chromium can't decode
+  'parquet', 'sqlite', 'sqlite3', 'db', 'accdb', 'bin', 'dat',  // Data
+  'ttf', 'otf', 'woff', 'woff2',    // Letters
 ])
 
 /**
@@ -108,6 +111,7 @@ const ENDINGS_THAT_ARE_WORDS = new Set([
   'module', 'install', 'theme', 'page', 'component', 'tag', 'master', 'app', 'trigger', 'object', 'flow', 'workflow', 'labels',
   'profile', 'layout', 'email', 'queue', 'config', 'settings', 'properties', 'liquid', 'slim', 'metal', 'elm', 'mustache', 'handlebars',
   'local', 'development', 'production', 'lock', 'template', 'service',
+  'msg', 'db', 'bin', 'dat', 'war', 'opus',
   'm', 'mm', 't', 'v', 'ml', 'pl', 'pm', 'tld', 'sc', 'fs', 'ex', 'cu', 'pp', 'inc', 'mac', 'tab', 'typ', 'vm', 'cls', 'cmp', 'evt', 'intf', 'svc', 'sol', 'ctl', 'pas', 'sas',
 ])
 
@@ -117,6 +121,12 @@ const PROGRAMS_NAMED_LIKE_FILES = /^(?:Node|Vue|React|Angular|Next|Nuxt|Nest|Exp
 /** Where a program reads its environment, which a file `staging.env` is not. */
 const ENVIRONMENT_OBJECTS = /^(?:process|import\.meta|Bun|Deno)\.env$/
 
+/** Whether a name ends as a file the app knows, or is one of the names without an ending (`Makefile`). */
+export function hasFileEnding(path: string): boolean {
+  const { name, extension } = fileNameParts(path)
+  return KNOWN_ENDINGS.has(extension) || TEXT_NAMES.has(name) || classifyFile(path).canPreview
+}
+
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
@@ -124,7 +134,7 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * Derived from the classification sets above so link detection stays in sync
  * with preview support automatically. `isFileNameInText` judges what it finds.
  */
-export const FILE_EXTENSIONS_PATTERN = [...new Set([
+const KNOWN_ENDINGS: ReadonlySet<string> = new Set([
   ...IMAGE_EXTENSIONS,
   ...FILE_TYPES.flatMap(type => type.extensions),
   ...MARKDOWN_EXTENSIONS,
@@ -133,7 +143,8 @@ export const FILE_EXTENSIONS_PATTERN = [...new Set([
   ...PDF_EXTENSIONS,
   ...MODEL_EXTENSIONS,
   ...EXTERNAL_EXTENSIONS,
-])].map(escaped).join('|')
+])
+export const FILE_EXTENSIONS_PATTERN = [...KNOWN_ENDINGS].map(escaped).join('|')
 
 /** Whether a path found by its ending in running text is one: a word (`user.profile`), a program (`Node.js`) or `process.env` is not. */
 export function isFileNameInText(path: string): boolean {

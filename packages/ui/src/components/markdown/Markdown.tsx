@@ -48,7 +48,7 @@ import { useCollapsibleMarkdown } from './CollapsibleMarkdownContext'
 import { wrapWithSafeProxy } from './safe-components'
 import { MARKDOWN_MATH_OPTIONS } from './math-options'
 import { markdownUrlTransform } from './url-transform'
-import { useMarkdownLinks } from './MarkdownLinkScope'
+import { useMarkdownDirectory, useMarkdownLinks } from './MarkdownLinkScope'
 import { MarkdownPicture, type MarkdownPictureProps } from './MarkdownPicture'
 
 /**
@@ -733,6 +733,8 @@ export function Markdown({
   const links = useMarkdownLinks()
   const onUrlClick = explicitUrlClick ?? links.onUrlClick
   const onFileClick = explicitFileClick ?? links.onFileClick
+  const opensFiles = !!onFileClick
+  const directory = useMarkdownDirectory()
   // Get collapsible context if enabled
   const collapsibleContext = useCollapsibleMarkdown()
 
@@ -756,8 +758,8 @@ export function Markdown({
 
   // Preprocess to convert raw URLs and file paths to markdown links
   const processedContent = React.useMemo(
-    () => preprocessLinks(children),
-    [children]
+    () => preprocessLinks(children, opensFiles, directory),
+    [children, opensFiles, directory]
   )
 
   // Conditionally include the collapsible sections plugin.
