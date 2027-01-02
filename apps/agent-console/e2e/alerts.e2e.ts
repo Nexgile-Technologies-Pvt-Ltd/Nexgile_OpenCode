@@ -34,10 +34,12 @@ type Api = Awaited<ReturnType<typeof open>>['api']
 const alertOf = async (api: Api, alert: string) => (await api('GET', 'alerts')).body.alerts.find((one: { alert: string }) => one.alert === alert)
 const save = async (api: Api, alert: string, rule: object, secrets: Record<string, string> = {}) =>
   expect((await api('PUT', `alerts/${alert}`, { rule, secrets, replaces: (await alertOf(api, alert))?.change ?? null, reason: 'For a test' })).status).toBe(200)
-async function keep(page: Page, name: string, reason = 'We want to know'): Promise<void> {
+/** `meanwhile`: what happens while the person writes down why. */
+async function keep(page: Page, name: string, reason = 'We want to know', meanwhile = async (): Promise<unknown> => null): Promise<void> {
   await settled(page)
   await box(page, name).getByRole('button', { name: 'Keep', exact: true }).click()
   await dialog(page).getByLabel(REASON).fill(reason)
+  await meanwhile()
   await settled(page)
   await dialog(page).getByRole('button', { name: 'Keep it now' }).click()
 }
@@ -312,8 +314,7 @@ test('what goes wrong is said, and what was written stays: a mistake of the serv
   const other = await browser.newContext()
   const { api: ofOther } = await open(bench, other, 'thaler', { name: 'Berta Boss' })
   const { rule } = await alertOf(ofOther, alert)
-  await save(ofOther, alert, { ...rule, when: { kind: 'queue_long', runs: 9 } })
-  await keep(page, 'More than 7 runs wait for their turn')
+  await keep(page, 'More than 7 runs wait for their turn', 'We want to know', () => save(ofOther, alert, { ...rule, when: { kind: 'queue_long', runs: 9 } }))
   await expect(dialog(page).getByRole('alert')).toContainText('Berta Boss')
   expect((await alertOf(api, alert)).rule.when.runs).toBe(9)
   await dialog(page).getByRole('button', { name: 'Go back' }).click()
